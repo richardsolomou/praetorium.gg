@@ -357,6 +357,35 @@ describe("VS Data's typed transport capacity", () => {
     })
   })
 
+  it('caps a kind of model within an allowance, each taking as many places as its Wounds, as an Orca Dropship carries Battlesuits', () => {
+    const orca = vsTransport({
+      loads: [
+        [
+          {
+            limit: 48,
+            count: 'models',
+            selectors: ['T’AU EMPIRE INFANTRY', 'BATTLESUIT'],
+            upTo: [{ limit: 6, selectors: ['BATTLESUIT'] }],
+          },
+        ],
+      ],
+      space: [{ selectors: ['BATTLESUIT'], size: 'wounds' }],
+    })
+    const tau = (name: string, alive: number, wounds: number | undefined, kind: string): Passenger => ({
+      name,
+      alive,
+      ...(wounds === undefined ? {} : { wounds }),
+      keywords: ["Faction: T'au Empire", kind],
+    })
+    const crisis = (alive: number, wounds: number | undefined = 5) => tau('Crisis Battlesuits', alive, wounds, 'Battlesuit')
+    const strikeTeam = (alive: number) => tau('Strike Team', alive, 1, 'Infantry')
+    const aboard = (...passengers: Passenger[]) => transportLoad(transportRule(orca ?? undefined)!, passengers)
+    expect(used(aboard(crisis(3), crisis(3), strikeTeam(18)))).toEqual([48])
+    expect(aboard(crisis(3), crisis(3), strikeTeam(19))).toMatchObject({ code: 'transport-full' })
+    expect(aboard(crisis(3), crisis(3), crisis(1, 1))).toMatchObject({ code: 'transport-full' })
+    expect(aboard(crisis(1, undefined))).toMatchObject({ code: 'transport-capacity-unknown' })
+  })
+
   it('leaves a capacity to the printed rule where the wargear changing it has no name', () => {
     expect(
       vsTransport({

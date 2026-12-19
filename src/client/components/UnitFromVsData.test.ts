@@ -71,6 +71,39 @@ it('names the Wounds above which a model takes more space', () => {
   expect(unitTransport(unit)).toEqual([[{ text: 'Each model with more than 1 Wound takes the space of 3 models.' }]])
 })
 
+it('names the cap within an allowance and the space a model takes by its Wounds, as an Orca Dropship’s', () => {
+  const unit = vsDataUnitSchema.parse({
+    sizes: [],
+    models: [],
+    options: [],
+    transport: {
+      loads: [
+        [
+          {
+            count: 'models',
+            limit: 48,
+            selectors: ['T’AU EMPIRE INFANTRY', 'BATTLESUIT'],
+            upTo: [{ limit: 6, selectors: ['BATTLESUIT'] }],
+          },
+        ],
+      ],
+      space: [{ selectors: ['BATTLESUIT'], size: 'wounds' }],
+    },
+  })
+  expect(unitTransport(unit)).toEqual([
+    [
+      { text: 'Carries 48 ' },
+      { text: 'T’AU EMPIRE INFANTRY', bold: true },
+      { text: ' or ' },
+      { text: 'BATTLESUIT', bold: true },
+      { text: ' models (up to 6 ' },
+      { text: 'BATTLESUIT', bold: true },
+      { text: ' models).' },
+    ],
+    [{ text: 'BATTLESUIT', bold: true }, { text: ' models take the space of as many models as their Wounds.' }],
+  ])
+})
+
 it('leaves a transport’s Firing Deck to its core ability', () => {
   expect(
     unitTransport({

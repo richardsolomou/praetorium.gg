@@ -394,6 +394,31 @@ it('names the wargear and model a transport carries less with, as a Land Raider 
   })
 })
 
+// The Orca Dropship's Battlesuits ride in its 48 places, at most 6 of them, each taking as many places as its Wounds.
+it('keeps a capped allowance and a space by Wounds, as an Orca Dropship carries Battlesuits', () => {
+  const unit = 'tau-empire.orca-dropship'
+  const roster = (kind: string, id: string, data: unknown, name = id) => ({ kind, id, name, aliases: [], category: 'rosters', data })
+  const capacity = {
+    loads: [
+      [{ count: 'models', limit: 48, selectors: ['T’AU EMPIRE INFANTRY', 'BATTLESUIT'], upTo: [{ limit: 6, selectors: ['BATTLESUIT'] }] }],
+    ],
+    space: [{ selectors: ['BATTLESUIT'], size: 'wounds' }],
+  }
+  const files = vsDataReleaseFiles([
+    record,
+    roster('unit', unit, { sizes: [1] }),
+    roster('model', `${unit}.orca-dropship`, { unit, min: 1, max: 1 }, 'Orca Dropship'),
+    { kind: 'transport-profile', id: unit, aliases: [], category: 'profiles', data: { unit, capacity } },
+  ])
+  fs.rmSync(directory, { recursive: true })
+  writeFiles(directory, files)
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
+  fs.rmSync(file)
+  expect(compact.units[unit].transport).toEqual(capacity)
+})
+
 it('keeps every spelling the localisation gives a unit, its pieces, a Detachment and a force disposition, English first', () => {
   fs.rmSync(directory, { recursive: true })
   const entries = [
