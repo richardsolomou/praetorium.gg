@@ -362,7 +362,8 @@ it('gives each side of a Combat Patrol battle the primary it picked, and holds t
     primary: { key, name: key, awards: [] },
     secondaryMode: 'fixed',
   })
-  const patrol = (...picks: [string, Command][]) =>
+  const patrol = (...picks: [string, Command][]) => onPatrol(2000, ...picks)
+  const onPatrol = (limit: number, ...picks: [string, Command][]) =>
     reduceBattle(
       PLAYERS,
       log(
@@ -370,7 +371,7 @@ it('gives each side of a Combat Patrol battle the primary it picked, and holds t
           ALICE,
           {
             kind: 'configure-battle',
-            limit: 2000,
+            limit,
             missionPackId: 'combat-patrol',
             terrainLayoutId: null,
             twistId: null,
@@ -415,6 +416,8 @@ it('gives each side of a Combat Patrol battle the primary it picked, and holds t
       return mission && [mission.id, mission.roundCap, mission.gameCap, mission.deploymentIds]
     }),
     setupReferenceError(picked, loaded)?.code,
+    // King of the Colosseum is played on its own primaries, never the pack's.
+    setupReferenceError(onPatrol(600, [ALICE, pick('strike')], [BOB, pick('hold')]), loaded)?.code,
     // A build from before the pack deals no secondaries sends its deck, or another pack's primary, which would erase the pick.
     [pick('strike'), { ...pick('strike'), secondaryDeck: [{ key: 'card', name: 'Card', awards: [] }] }, pick('scout')].map(
       (command) => setupPrepError(picked, command as Extract<Command, { kind: 'set-prep' }>, loaded)?.code ?? null,
@@ -426,6 +429,7 @@ it('gives each side of a Combat Patrol battle the primary it picked, and holds t
       ['hold', 15, 45, ['combat-patrol.a']],
     ],
     'missing-deployment',
+    'pack-format',
     [null, 'pack-format', 'pack-format'],
   ])
 })
