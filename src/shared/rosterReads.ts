@@ -17,8 +17,8 @@ import {
 import { reminderKey } from '../core/reminders'
 import { detachmentUpgradeRecords } from './abilitySummaryRecords'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
-import { detachmentKeywordsIn, fieldedSheet, unmetKeywordsAt, withKeywords } from './fieldedKeywords'
-import { vsDefinitionsOf, vsPickFieldedKeywordsFor, vsPickGivenKeywords } from './vsDataBuild'
+import { detachmentKeywordsIn, fieldedSheet, keywordKey, unmetKeywordsAt, withKeywords } from './fieldedKeywords'
+import { vsDefinitionsOf, vsPickFieldedKeywordsFor, vsPickSheetKeywords } from './vsDataBuild'
 import { vsOnlyLoadout, vsReleaseOf } from './vsOnlySheet'
 
 type ListData = {
@@ -348,14 +348,14 @@ function fieldedSheets<Views extends Record<string, FieldedSheet | null | undefi
   // and name the list's beside it where the two differ, as an ally's do. The conditions are the list's: its book, and the
   // Detachments it buys, as an ally's unit card reads them.
   const list = { ...data, catalogueId: data.listCatalogueId ?? data.catalogueId }
-  // A VS pick's sheet keeps every keyword its catalogue tree reads, as VS Data's own conditions hold it, and takes those its
-  // Detachments' rules give it as its card in pricing reads them, by the keywords VS Data fields it with, which its
-  // catalogue tree may lack.
+  // A VS pick's sheet lists the keywords it holds as pricing reads them: those its Detachments, its list or wargear
+  // meeting a conditional keyword, and the rules it holds give it, which its sheet may lack, and without each of its own
+  // a met conditional keyword replaces or a rule takes away, as Daemon of Change's SLAANESH (#3583).
   const vs = context.vsUnits[data.pickIndex]
-  const unmet = vs ? new Set<string>() : unmetKeywordsAt(loaded, list, context, data.pickIndex)
   const units = data.picks.map((pick, at) => ({ entryId: pick.entryId, vs: context.vsUnits[at] }))
-  const granted = vs ? (vsPickGivenKeywords(loaded, list, units, data.pickIndex) ?? []) : null
-  const given = granted ? (names: string[]) => withKeywords(names, granted) : detachmentKeywordsIn(loaded, list)
+  const changes = vs ? vsPickSheetKeywords(loaded, list, units, data.pickIndex) : null
+  const unmet = vs ? new Set((changes?.removed ?? []).map(keywordKey)) : unmetKeywordsAt(loaded, list, context, data.pickIndex)
+  const given = vs ? (names: string[]) => withKeywords(names, changes?.given ?? []) : detachmentKeywordsIn(loaded, list)
   const read = Object.entries(views).map(([key, sheet]) => [key, sheet && fieldedSheet(sheet, unmet, given)] as const)
   return read.every(([key, sheet]) => sheet === views[key]) ? views : (Object.fromEntries(read) as Views)
 }

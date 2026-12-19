@@ -177,18 +177,26 @@ export function keywordsOf(definitions: VsDataDefinitions, roster: VsRoster, pic
 }
 
 /**
- * Every keyword a picked unit's Detachments' rules give it in this roster, those its own keywords hold too included, and
- * each the rules it holds give it (`withKeywordChanges`), as a Marker Drone gives its unit MARKERLIGHT and a Tiger
- * Shark's Transport Bay TRANSPORT, so a sheet lacking one takes it as `keywordsOf` holds it.
+ * How a sheet printing a picked unit's own keywords changes to list those it holds in this roster (`keywordsOf`): `given`
+ * holds each beyond them, as its Detachments' rules, a conditional keyword its list or wargear meets and the rules it
+ * holds give it, as a Marker Drone gives its unit MARKERLIGHT and Daemon of Change a Daemonic Charioteer TZEENTCH and FLY;
+ * `removed` each of its own or conditional keywords it doesn't hold, as one a met conditional keyword replaces or a rule
+ * it holds takes away, unless a model it fields holds it (`countedKeywordsOf`).
  */
-export function givenKeywordsOf(definitions: VsDataDefinitions, roster: VsRoster, picked: VsRosterUnit): string[] {
-  const own = ownKeywordsOf(definitions, roster, picked)
-  if (!own) return []
-  const detachments = detachmentKeywordsOf(definitions, fieldingDetachments(roster), own)
-  if (picked.size !== undefined && !picked.models) return detachments
-  const held = new Set(upper(own))
-  const wargear = upper(withKeywordChanges(definitions, picked, own)).filter((keyword) => !held.has(keyword))
-  return [...new Set([...detachments, ...wargear])]
+export function sheetKeywordChangesOf(
+  definitions: VsDataDefinitions,
+  roster: VsRoster,
+  picked: VsRosterUnit,
+): { given: string[]; removed: string[] } {
+  const unit = definitions.get('unit', picked.unit)
+  if (!unit) return { given: [], removed: [] }
+  const printed = new Set(upper(unit.data.keywords))
+  const fielded = new Set(upper(countedKeywordsOf(definitions, roster, picked)))
+  const named = [...unit.data.keywords, ...(unit.data.conditionalKeywords ?? []).flatMap((conditional) => conditional.keywords)]
+  return {
+    given: keywordsOf(definitions, roster, picked).filter((keyword) => !printed.has(keyword.toUpperCase())),
+    removed: [...new Set(named.filter((keyword) => !fielded.has(keyword.toUpperCase())))],
+  }
 }
 
 /** A picked unit's keywords in this roster before its Detachments' rules give it any; null for a unit VS Data lacks. */
