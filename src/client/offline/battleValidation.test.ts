@@ -43,6 +43,8 @@ vi.mock('./localRuntime', () => ({
       storage: { read: async () => ({ operations: mocks.operations() ?? [] }) },
       send: mocks.send,
       settle: mocks.settle,
+      // Taking back a send that didn't land with the presses behind it is still taking that send back.
+      settleFrom: mocks.settle,
       holds: mocks.holds,
     },
   localOwner: () => ({ id: 'alice' }),
