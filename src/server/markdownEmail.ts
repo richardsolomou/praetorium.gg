@@ -1,4 +1,4 @@
-import type { List, Nodes, Parents } from 'mdast'
+import type { List, Nodes, Parents, Root } from 'mdast'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { escapeHtml } from './escapeHtml'
 
@@ -7,6 +7,25 @@ import { escapeHtml } from './escapeHtml'
 
 /** Only web and mail links reach an email; anything else, such as `javascript:` or a path in the app, stays as text. */
 const safeUrl = (url: string) => (/^(?:https?:|mailto:)/i.test(url.trim()) ? url.trim() : undefined)
+
+const walk = (node: Nodes, visit: (node: Nodes) => void) => {
+  visit(node)
+  if ('children' in node) for (const child of node.children) walk(child, visit)
+}
+
+/** The reply's syntax tree, with each reference link or image (`[text][id]`) made an inline one with its definition's URL. */
+function parse(markdown: string): Root {
+  const tree = fromMarkdown(markdown.trim())
+  const urls = new Map<string, string>()
+  walk(tree, (node) => {
+    if (node.type === 'definition') urls.set(node.identifier, node.url)
+  })
+  walk(tree, (node) => {
+    if (node.type === 'linkReference') Object.assign(node, { type: 'link', url: urls.get(node.identifier) ?? '' })
+    if (node.type === 'imageReference') Object.assign(node, { type: 'image', url: urls.get(node.identifier) ?? '' })
+  })
+  return tree
+}
 
 const marker = (list: List, index: number) => (list.ordered ? `${(list.start ?? 1) + index}.` : '-')
 
@@ -56,8 +75,6 @@ const html = (node: Nodes, tight = false): string => {
     case 'html':
       // Raw HTML in a reply shows as the text it is, never as markup.
       return escapeHtml(node.value).replaceAll('\n', '<br>')
-    case 'imageReference':
-      return escapeHtml(node.alt ?? '')
     case 'definition':
       return ''
     default:
@@ -82,7 +99,6 @@ const text = (node: Nodes): string => {
     case 'emphasis':
     case 'strong':
     case 'delete':
-    case 'linkReference':
       return inline(node)
     case 'text':
     case 'inlineCode':
@@ -115,8 +131,6 @@ const text = (node: Nodes): string => {
       const url = safeUrl(node.url)
       return url ? `Image (${url})` : (node.alt ?? '')
     }
-    case 'imageReference':
-      return node.alt ?? ''
     case 'definition':
       return ''
     default:
@@ -125,7 +139,7 @@ const text = (node: Nodes): string => {
 }
 
 /** A reply's Markdown as email HTML: escaped throughout, with web and mail links only, and no markup of its own. */
-export const markdownEmailHtml = (markdown: string) => html(fromMarkdown(markdown.trim()))
+export const markdownEmailHtml = (markdown: string) => html(parse(markdown))
 
 /** A reply's Markdown as it reads in plain text: no escapes or emphasis marks, links as `text (url)`, lists as lines. */
-export const markdownEmailText = (markdown: string) => text(fromMarkdown(markdown.trim())).trim()
+export const markdownEmailText = (markdown: string) => text(parse(markdown)).trim()

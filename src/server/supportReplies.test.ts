@@ -198,6 +198,12 @@ describe('supportReplyResponse', () => {
     expect(text).toContain('Open the conversation: https://praetorium.gg/support?conversation=t-1')
   })
 
+  it('keeps the address of a reference-style link in both parts', async () => {
+    const { html, text } = await sent('See [the changelog][notes].\n\n[notes]: https://praetorium.gg/changelog')
+    expect(html).toContain('See <a href="https://praetorium.gg/changelog">the changelog</a>.')
+    expect(text).toContain('See the changelog (https://praetorium.gg/changelog).')
+  })
+
   it('lets nothing in a reply add markup or a script link to the email', async () => {
     const { html, text } = await sent(
       '<img src=x onerror=alert(1)> [click](javascript:alert(1)) [quote](https://example.com/"onclick="x) ![](https://example.com/a.png)',

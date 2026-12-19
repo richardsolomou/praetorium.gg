@@ -34,7 +34,7 @@ it('sends the template by its PostHog id with the idempotency key', async () => 
   ])
 })
 
-it('sends written content with its Reply-To address, kept out of PostHog’s logs', async () => {
+it('sends written content with its plain-text part and Reply-To address, kept out of PostHog’s logs', async () => {
   const fetch = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ message_id: 'm-1', replayed: false }, { status: 202 }))
   vi.stubGlobal('fetch', fetch)
 
@@ -43,11 +43,12 @@ it('sends written content with its Reply-To address, kept out of PostHog’s log
     key: 'support-reply-conversation',
     subject: 'Re: Picker',
     html: '<p>Fixed</p>',
+    text: 'Fixed',
     replyTo: 'reply+t-1.sig@praetorium.gg',
   })
 
   expect(JSON.parse(fetch.mock.calls[0]![1].body as string)).toEqual(
-    expect.objectContaining({ to: 'ana@example.com', reply_to: ['reply+t-1.sig@praetorium.gg'], sensitive: true }),
+    expect.objectContaining({ to: 'ana@example.com', text: 'Fixed', reply_to: ['reply+t-1.sig@praetorium.gg'], sensitive: true }),
   )
 })
 
