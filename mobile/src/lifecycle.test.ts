@@ -1,5 +1,7 @@
+import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
-import { appStateChanged, initialAppLifecycle } from './lifecycle'
+import { NATIVE_EVENTS } from '../../src/contracts/nativeBridge'
+import { appStateChanged, initialAppLifecycle, WEB_RESUME_SCRIPT } from './lifecycle'
 
 describe('app lifecycle', () => {
   it('resumes the web application after a background cycle', () => {
@@ -21,5 +23,18 @@ describe('app lifecycle', () => {
     const inactive = appStateChanged(initialAppLifecycle('active'), 'inactive')
 
     expect(appStateChanged(inactive.lifecycle, 'active').shouldResumeWebApp).toBe(false)
+  })
+
+  it('tells the page it is back in the foreground without faking a network change', () => {
+    const events: string[] = []
+    const target = (name: string) => ({
+      dispatchEvent: (event: Event) => {
+        events.push(`${name}:${event.type}`)
+        return true
+      },
+    })
+    runInNewContext(WEB_RESUME_SCRIPT, { Event, window: target('window'), document: target('document') })
+
+    expect(events).toEqual([`window:${NATIVE_EVENTS.appResume}`, 'document:visibilitychange'])
   })
 })
