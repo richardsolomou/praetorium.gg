@@ -1026,7 +1026,7 @@ it('refuses native sign-in in the app it is switched off for, when it starts and
     if (requestUrl.pathname === '/login/oauth/access_token')
       return Response.json({ access_token: 'github-test-token', token_type: 'bearer' })
     if (requestUrl.pathname === '/user')
-      return Response.json({ id: 9078, login: 'switched', name: 'Switched', email: 'native-off@example.com', avatar_url: null })
+      return Response.json({ id: 9079, login: 'switched', name: 'Switched', email: 'native-off@example.com', avatar_url: null })
     if (requestUrl.pathname === '/user/emails') return Response.json([{ email: 'native-off@example.com', primary: true, verified: true }])
     throw new Error(`Unexpected OAuth request: ${requestUrl.origin}${requestUrl.pathname}`)
   })
