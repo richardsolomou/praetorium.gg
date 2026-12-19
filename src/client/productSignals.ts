@@ -164,6 +164,7 @@ const operationScopes = {
   setCollectionModels: ['collection'],
   setCollectionProgress: ['collection'],
   setCollectionWanted: ['collection'],
+  moveCollectionWishes: ['collection'],
   setCollectionCountsAs: ['collection'],
   setFavouriteFaction: ['favourites'],
   setFavouriteDetachment: ['favourites'],

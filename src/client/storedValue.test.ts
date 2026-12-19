@@ -48,3 +48,14 @@ it('removes an entry written as null', async () => {
   writeStoredValue('key', null)
   expect({ read: readStoredValue('key'), stored: storage.getItem('key') }).toEqual({ read: null, stored: null })
 })
+
+// The sample battle keeps its keys in the page; a caller that warns on a failed write must not warn for those.
+it('keeps a page-only key out of browser storage and reports it kept as asked', async () => {
+  const { keepInPage, readStoredValue, writeStoredValue } = await import('./storedValue')
+  keepInPage((key) => key.endsWith(':sample'))
+  expect(writeStoredValue('benchmarks:sample', 'value')).toBe(true)
+  expect({ read: readStoredValue('benchmarks:sample'), stored: storage.getItem('benchmarks:sample') }).toEqual({
+    read: 'value',
+    stored: null,
+  })
+})

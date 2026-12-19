@@ -1,6 +1,8 @@
 import { searchDatasheetEntries } from '../../core/datasheetSearch'
 import {
+  joinSlices,
   MAX_REFERENCE_PART_BYTES,
+  partAssets,
   referencePart,
   type OfflineAssets,
   type OfflineReferenceData,
@@ -111,7 +113,7 @@ export const MAX_SAVED_QUERIES = 64
 
 /** A read of one rules version's VS Data units that the download holds no part of its own for. */
 const unheldUnits = (saved: OfflineReferenceData, key: readonly unknown[]) =>
-  key[0] === 'rule-units' && typeof key[1] === 'string' && !Object.hasOwn(saved.download.reference.parts, `rule-units:${key[1]}`)
+  key[0] === 'rule-units' && typeof key[1] === 'string' && !partAssets(saved.download.reference.parts, `rule-units:${key[1]}`)
 
 /**
  * The key a download holds a units read under. It holds the current rules version's VS Data units under no version, as
@@ -121,21 +123,30 @@ const unheldUnits = (saved: OfflineReferenceData, key: readonly unknown[]) =>
 const heldUnitsKey = (key: readonly unknown[], index: FactionIndex | undefined) =>
   index?.factions.some((faction) => faction.edition?.default && faction.edition.id === key[1]) ? ['rule-units', null] : key
 
-const partAsset = (saved: OfflineReferenceData, key: readonly unknown[]) => {
+/** The parts holding a query: one, or each slice of one a download splits (`isSlicedQuery`), which a read joins. */
+const queryAssets = (saved: OfflineReferenceData, key: readonly unknown[]) => {
   const part = referencePart(key)
-  return part === null ? saved.download.reference.core : (saved.download.reference.parts[part] ?? null)
+  return part === null ? [saved.download.reference.core] : partAssets(saved.download.reference.parts, part)
 }
 
-const loadQuery = (asset: string, key: readonly unknown[]) =>
-  remember(queries, `${asset} ${JSON.stringify(key)}`, () => readSavedQuery(asset, key, partsReachable()), MAX_SAVED_QUERIES)
+const loadQuery = (assets: readonly string[], key: readonly unknown[]) =>
+  remember(
+    queries,
+    `${assets.join(' ')} ${JSON.stringify(key)}`,
+    () =>
+      assets.length === 1
+        ? readSavedQuery(assets[0]!, key, partsReachable())
+        : Promise.all(assets.map((asset) => readSavedQuery(asset, key, partsReachable()))).then(joinSlices),
+    MAX_SAVED_QUERIES,
+  )
 
 /** One saved query's data once read; otherwise undefined, and it starts reading for the next render. */
 export function savedQuery<T>(saved: OfflineReferenceData | undefined, key: readonly unknown[]): T | undefined {
   if (!saved) return undefined
   const held = unheldUnits(saved, key) ? heldUnitsKey(key, savedQuery<FactionIndex>(saved, factionIndexKey())) : key
-  const asset = partAsset(saved, held)
-  if (!asset) return undefined
-  const query = loadQuery(asset, held)
+  const assets = queryAssets(saved, held)
+  if (!assets) return undefined
+  const query = loadQuery(assets, held)
   if (!query.done) query.read.catch(() => {})
   return query.value as T | undefined
 }
@@ -144,8 +155,8 @@ export function savedQuery<T>(saved: OfflineReferenceData | undefined, key: read
 export async function loadSavedQuery<T>(saved: OfflineReferenceData | undefined, key: readonly unknown[]): Promise<T | undefined> {
   if (!saved) return undefined
   const held = unheldUnits(saved, key) ? heldUnitsKey(key, await loadSavedQuery<FactionIndex>(saved, factionIndexKey())) : key
-  const asset = partAsset(saved, held)
-  return asset ? ((await loadQuery(asset, held).read.catch(() => undefined)) as T | undefined) : undefined
+  const assets = queryAssets(saved, held)
+  return assets ? ((await loadQuery(assets, held).read.catch(() => undefined)) as T | undefined) : undefined
 }
 
 /** `revalidate`, when given, takes the service's answer while an older download's answers the read at once. */

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { calculateCombat, calculateCombatSequence, calculateCombatSteps, hitRollNeeded, type CombatInput } from './combat'
 import { combatMatchup, noExclusions, resolveCombatRequest, strongestWeaponPreferences, type CombatantSnapshot } from './combatMatchup'
 import type { CombatRecovery } from './combatRecovery'
-import { combatAttacks } from './combatScenario'
+import { combatAttacks, sequenceKey, sequencePreference } from './combatScenario'
 import type { Datasheet } from './datasheet'
 import { datasheetFixture } from './datasheet.fixtures'
 
@@ -221,6 +221,53 @@ describe("a datasheet's order of weapons", () => {
     const unsearched = resolveCombatRequest(combatMatchup(guns([light, heavy]), target, choices).request({})).ranged?.result
     expect(reversed).toEqual(listed)
     expect(listed!.meanDamage).toBeGreaterThan(unsearched!.meanDamage)
+  })
+
+  it('attacks one model in the order that does most past it, whichever the unit lists first', async () => {
+    // Every order destroys one three-wound model alike, so only the uncapped figures, read as if more models stood behind
+    // it, tell them apart: the 3-damage shot first wastes nothing, while after the 1-damage shot it loses a wound.
+    const one: CombatantSnapshot = { ...target, models: 1 }
+    const uncapped = (attacker: CombatantSnapshot, preferences: Record<string, string>) =>
+      resolveCombatRequest(combatMatchup(attacker, one, { ...choices, preferences }).request({})).ranged?.result?.uncappedDamage
+    const searched = async (attacker: CombatantSnapshot) =>
+      uncapped(
+        attacker,
+        await strongestWeaponPreferences(attacker, one, choices, {}, async (requests) =>
+          requests.map((request) => resolveCombatRequest(request)),
+        ),
+      )
+    const attacker = guns([light, heavy])
+    const ranged = sequenceKey('ranged')
+    const inOrder = (order: string[]) => uncapped(attacker, { [ranged]: sequencePreference(order) })!
+    const lightFirst = inOrder(['a', 'b'])
+    const heavyFirst = inOrder(['b', 'a'])
+    expect(heavyFirst).toBeGreaterThan(lightFirst)
+    expect(await searched(attacker)).toBeCloseTo(heavyFirst, 9)
+    expect(await searched(guns([heavy, light]))).toBeCloseTo(heavyFirst, 9)
+  })
+
+  it('never changes a fight of four or more weapons, whose order is placed a weapon at a time', async () => {
+    const gun = (id: string, characteristics: Record<string, string>) => ({ ...weapon(id, id, '1'), values: values(characteristics) })
+    // Against five three-wound models with no save, placing these one at a time from the order the unit lists them in
+    // settled on fewer kills when they were listed the other way round.
+    const profiles = [
+      gun('a', { A: '2', BS: '3+', S: '6', AP: '-2', D: '2' }),
+      gun('b', { A: '4', BS: '4+', S: '8', AP: '0', D: '1' }),
+      gun('c', { A: '2', BS: '4+', S: '6', AP: '-3', D: '1' }),
+      gun('d', { A: '3', BS: '3+', S: '4', AP: '-2', D: '1' }),
+    ]
+    const five: CombatantSnapshot = { ...target, models: 5 }
+    const read = async (listed: Datasheet['profiles']) => {
+      const attacker = guns(listed)
+      const preferences = await strongestWeaponPreferences(attacker, five, choices, {}, async (requests) =>
+        requests.map((request) => resolveCombatRequest(request)),
+      )
+      const result = resolveCombatRequest(combatMatchup(attacker, five, { ...choices, preferences }).request({})).ranged?.result
+      return [result!.wipe, result!.meanKills, result!.meanDamage]
+    }
+    const listed = await read(profiles)
+    const reversed = await read(profiles.toReversed())
+    for (const [at, value] of listed.entries()) expect(reversed[at]).toBeCloseTo(value, 9)
   })
 
   it('settles choices that interact the same whichever carrier the unit lists first', async () => {

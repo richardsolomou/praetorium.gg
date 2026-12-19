@@ -244,8 +244,17 @@ export type AttachmentData = {
   joins?: { units?: string[]; keywords?: string[]; ledBy?: string[]; required?: true; exclusive?: string[] }[]
   gaps?: Gap[]
 }
-/** One allowance of a load: up to `limit` models or units matching any of `selectors`, each a keyword or a run of them. */
-export type TransportPool = { limit: number; count: 'models' | 'units'; selectors: string[]; maxWounds?: number }
+/**
+ * One allowance of a load: up to `limit` models or units matching any of `selectors`, each a keyword or a run of them,
+ * of which at most each `upTo` entry's `limit` models match its selectors.
+ */
+export type TransportPool = {
+  limit: number
+  count: 'models' | 'units'
+  selectors: string[]
+  maxWounds?: number
+  upTo?: { limit: number; selectors: string[] }[]
+}
 /** A pool that replaces a transport's first while one of its models carries the wargear, or while the model itself stands. */
 export type TransportCondition = ({ wargear: string; model?: undefined } | { model: string; wargear?: undefined }) & { pool: TransportPool }
 /** The transport's alternative loads, refusals, places a model takes, and pools that replace the first with some wargear. */

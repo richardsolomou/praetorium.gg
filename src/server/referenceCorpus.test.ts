@@ -818,3 +818,35 @@ it('finds a mission record by the Game Datacards ID it once had', () => {
   const byId = new Map([[document.id, document]])
   expect(referenceDocument({ byId }, 'mission:secondary:56ceebfa-1be3-4520-a7cb-10b5e8b2a150')).toBe(document)
 })
+
+// Every Tyranids datasheet repeats Synapse, so a Trygon's would read as a SYNAPSE unit's without saying it holds no keyword.
+it('says whether a datasheet holds the keyword an army rule it repeats is named for', () => {
+  const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
+  loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
+  const compiled = compileCanonicalCatalogue(loaded, { definitions: 'one' })
+  const sheet = compiled.datasheets[0]!
+  const synapse = { id: 'synapse', name: 'Synapse', description: 'Army rule text.', kind: 'faction' as const }
+  const sheetOf = (slug: string, keywords: string[]) => ({
+    ...sheet,
+    id: slug,
+    slug,
+    name: slug,
+    keywords,
+    abilities: [synapse],
+    referenceRoute: { catalogueId: 'example-army', slug },
+  })
+  const corpus = referenceCorpusFor({
+    canonicalCatalogue: () => ({ ...compiled, datasheets: [sheetOf('swarmlord', ['Monster', 'Synapse']), sheetOf('trygon', ['Monster'])] }),
+    catalogue: () => loaded,
+    rules: () => null,
+    factions: [{ id: 'cat', slug: 'example-army', displayName: 'Example Army', ...noDetachments }],
+  })!
+  const synapseOf = (slug: string) =>
+    corpus.byId.get(`datasheet:example-army:${slug}`)?.sections.find((section) => section.id === 'ability-synapse')
+
+  expect(synapseOf('trygon')).toMatchObject({
+    title: 'Synapse (army rule)',
+    text: expect.stringContaining("doesn't have the SYNAPSE keyword"),
+  })
+  expect(synapseOf('swarmlord')?.text).toContain('This unit has the SYNAPSE keyword.')
+})

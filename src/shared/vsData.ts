@@ -270,12 +270,16 @@ export type VsDataBaseSize = z.infer<typeof vsDataBaseSizeSchema>
 export type VsDataSingleBase = z.infer<typeof singleBaseSchema>
 export type VsDataEquippedBase = z.infer<typeof equippedBaseSchema>
 
-/** One allowance of a transport's load: up to `limit` models or units matching a selector, with no more Wounds than `maxWounds`. */
+/**
+ * One allowance of a transport's load: up to `limit` models or units matching a selector, with no more Wounds than
+ * `maxWounds`, and of those at most `upTo`'s `limit` models matching its selectors, as a Sokar-pattern Stormbird's one Rhino.
+ */
 const vsDataTransportPoolSchema = z.object({
   count: z.string(),
   limit: z.number().int(),
   selectors: z.array(z.string()),
   maxWounds: z.number().int().optional(),
+  upTo: z.array(z.object({ limit: z.number().int(), selectors: z.array(z.string()) })).optional(),
 })
 /**
  * What a datasheet shows of a unit from VS Data's roster definitions and transport facts, with models and wargear

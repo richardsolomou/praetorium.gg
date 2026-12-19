@@ -4,7 +4,7 @@ import type { OfflineActionKind } from '../../contracts/offlineActions'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
 import type * as server from '../../server/functions'
 import { syncRoster, syncAction, syncBattleCommand } from '../../server/functions/offline'
-import { SyncEngine, hasSyncableWork, type SyncAnswer, type LocalDocumentUpdate } from './syncEngine'
+import { SyncEngine, changes, hasSyncableWork, type SyncAnswer, type LocalDocumentUpdate } from './syncEngine'
 import { nativeBridgeVersion, supportsNativeLocalState } from '../nativeBridge'
 import { localStateStorage } from './localStorage'
 import { invalidateSyncedQueries } from '../productSignals'
@@ -202,7 +202,7 @@ export async function rememberDocument(
   assertAccount()
   const saved = await engine.storage.change((state) => {
     assertAccount()
-    if (state.operations.some((operation) => operation.resource === resource)) return state
+    if (state.operations.some((operation) => changes(operation, resource))) return state
     const stored = state.documents[resource]
     if (stored && stored.serverVersion === serverVersion && sameDownload(stored.data, data)) return state
     if (expectedDataJson !== undefined && JSON.stringify({ data: state.documents[resource]?.data }) !== expectedDataJson) return state
@@ -248,7 +248,7 @@ export async function queueLocal(
 }
 export async function hasLocalChanges(resource?: string) {
   const engine = localEngine()
-  return engine ? (await engine.storage.read()).operations.some((operation) => !resource || operation.resource === resource) : false
+  return engine ? (await engine.storage.read()).operations.some((operation) => !resource || changes(operation, resource)) : false
 }
 export async function hasSyncableChanges(resource: string) {
   const engine = localEngine()

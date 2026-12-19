@@ -2,6 +2,7 @@ import { posthog } from 'posthog-js'
 import { jsonByteLength } from '../../core/json'
 import { MAX_LOCAL_OPERATIONS, MAX_LOCAL_STATE_BYTES, type LocalOperation, type LocalState } from '../../contracts/localState'
 import { OfflineRefusal } from './offlineRefusal'
+import { changedBeside } from './changedBeside'
 
 export const TOO_MANY_CHANGES_MESSAGE = 'Too many unsynced changes. Connect before making more edits.'
 export const NO_ROOM_MESSAGE = 'This device has no room for more saved changes.'
@@ -21,10 +22,16 @@ export function discardLocalResource(state: LocalState, resource: string): Local
   if (resource === '*') return { ...state, documents: {}, operations: [] }
   const documents = { ...state.documents }
   delete documents[resource]
-  const operations = state.operations
-    .filter((operation) => operation.resource !== resource)
-    .map((operation) =>
-      operation.dependencies?.includes(resource)
+  // A later edit to a document a discarded action changed beside its own was made on top of that action.
+  const heldBeside = new Set<string>()
+  const operations: LocalOperation[] = []
+  for (const operation of state.operations) {
+    if (operation.resource === resource) {
+      for (const related of changedBeside(operation)) heldBeside.add(related)
+      continue
+    }
+    operations.push(
+      operation.dependencies?.includes(resource) || (operation.status === 'pending' && heldBeside.has(operation.resource))
         ? {
             ...operation,
             status: 'refused' as const,
@@ -32,12 +39,17 @@ export function discardLocalResource(state: LocalState, resource: string): Local
           }
         : operation,
     )
+  }
   return { ...state, documents, operations }
 }
 
+/** Whether an operation changed this document on the device: its own resource, or one it updated beside it. */
+export const changes = (operation: LocalOperation, resource: string) =>
+  operation.resource === resource || changedBeside(operation).includes(resource)
+
 /** Saved work for a resource that can still sync; a conflict awaiting review holds back everything queued after it. */
 export function hasSyncableWork(state: LocalState, resource: string) {
-  return state.operations.find((operation) => operation.resource === resource)?.status === 'pending'
+  return state.operations.find((operation) => changes(operation, resource))?.status === 'pending'
 }
 
 const holderLock = (holder: string) => `praetorium-sync:${holder}`
@@ -105,7 +117,9 @@ export class SyncEngine {
         const updated = apply(documents[resource]?.data)
         if (updated !== undefined) documents[resource] = { data: updated, serverVersion: documents[resource]?.serverVersion ?? null }
       }
-      const next = { ...current, operations: [...operations, operation], documents }
+      const related = Object.keys(relatedUpdates)
+      const saved = related.length ? { ...operation, related } : operation
+      const next = { ...current, operations: [...operations, saved], documents }
       if (jsonByteLength(next) > MAX_LOCAL_STATE_BYTES) throw new OfflineRefusal(NO_ROOM_MESSAGE)
       return next
     })
@@ -132,11 +146,14 @@ export class SyncEngine {
     while (!this.stopped) {
       const state = await this.storage.read()
       const first = new Map<string, LocalOperation>()
-      for (const operation of state.operations) if (!first.has(operation.resource)) first.set(operation.resource, operation)
-      const operation = [...first.values()].find(
+      for (const operation of state.operations)
+        for (const resource of [operation.resource, ...changedBeside(operation)]) if (!first.has(resource)) first.set(resource, operation)
+      // An action waits behind earlier work on every document it changed, so a refused one holds back later edits to each.
+      const operation = state.operations.find(
         (candidate) =>
           candidate.status === 'pending' &&
           !attempted.has(candidate.id) &&
+          [candidate.resource, ...changedBeside(candidate)].every((resource) => first.get(resource) === candidate) &&
           !candidate.dependencies?.some((resource) => state.operations.some((pending) => pending.resource === resource)),
       )
       if (!operation) return

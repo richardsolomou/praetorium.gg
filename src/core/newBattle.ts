@@ -1,3 +1,5 @@
+import type { BattleView } from './battleView'
+
 export type NewBattlePlayers = { opponentId?: string; opponentIds?: string[]; allyId?: string }
 export type CreateBattleInput = NewBattlePlayers & {
   limit?: number | null
@@ -25,6 +27,29 @@ export function isGuestSeat(playerId: string) {
 /** A seat nobody signs in to that stands for no real opponent; a guest is also played by the table but is a real one. */
 export function isPracticeSeat(player: { id: string; automated: boolean }) {
   return player.automated && !isGuestSeat(player.id)
+}
+
+/**
+ * Whether the viewer can skip setup with the sample armies: a one-on-one draft they started alone, which nobody else has
+ * joined and nobody has sized or chosen an army for, so seating a practice opponent and fielding both armies sets it up
+ * whole. Anything further along keeps the setup the table started.
+ */
+export function mayQuickStartPractice(view: BattleView) {
+  const { settings } = view
+  return (
+    view.status === 'setup' &&
+    view.viewerId === view.creatorId &&
+    !view.refereeing &&
+    !view.referee &&
+    view.sealedEventToken === null &&
+    settings.playerCount === 2 &&
+    !settings.teamBattle &&
+    !settings.manual &&
+    settings.limit === null &&
+    settings.places?.[0] === 1 &&
+    settings.places[1] === 1 &&
+    view.players.every((player) => !player.roster && (player.isViewer || isPracticeSeat(player)))
+  )
 }
 
 /**

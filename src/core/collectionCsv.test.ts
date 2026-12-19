@@ -109,6 +109,25 @@ describe('collection CSV', () => {
     expect(status(read('datasheet,models\nSquiggoth,1\n'))).toEqual(['unmatched'])
   })
 
+  it('round-trips datasheets the current rules no longer list, named by their ids as the export names them', () => {
+    const retired = { faction: '', built: 0, painted: 0 }
+    const rows = [
+      { ...retired, entryId: 'old-owned', name: 'old-owned', models: 3, built: 2, painted: 1, wanted: 0, countsAs: ['overlord'] },
+      { ...retired, entryId: 'old-wanted', name: 'old-wanted', models: 0, wanted: 2 },
+      { ...retired, entryId: 'old-both', name: 'old-both', models: 1, wanted: 4 },
+    ]
+    const name = 'A datasheet from earlier rules'
+    expect(read(collectionCsv(rows))).toEqual([
+      { line: 2, name, status: 'recognised', entryId: 'old-both', models: 1, built: 0, painted: 0, wanted: 4 },
+      { line: 3, name, status: 'recognised', entryId: 'old-owned', models: 3, built: 2, painted: 1, wanted: 0, countsAs: ['overlord'] },
+      { line: 4, name, status: 'recognised', entryId: 'old-wanted', models: 0, built: 0, painted: 0, wanted: 2 },
+    ])
+  })
+
+  it('still reports an id the current rules lack when the file names its datasheet otherwise', () => {
+    expect(status(read('datasheet,datasheet_id,models\nSquiggoth,squiggoth,1\n'))).toEqual(['unmatched'])
+  })
+
   it('uses the first of two rows for one datasheet', () => {
     expect(status(read('datasheet_id,models\nwarriors,10\nwarriors,20\n'))).toEqual(['recognised', 'duplicate'])
   })

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { emptyLocalState, type LocalOperation, type LocalState } from '../../contracts/localState'
+import { emptyLocalState, queryResource, type LocalOperation, type LocalState } from '../../contracts/localState'
+import { collectionCountsAsKey, collectionCountsKey, collectionKey, collectionProgressKey, collectionWishesKey } from '../queries/queryKeys'
 import { discardLocalResource, hasSyncableWork, SyncEngine, type LocalStateStorage } from './syncEngine'
 
 function memory(initial = emptyLocalState('player')): LocalStateStorage {
@@ -235,6 +236,105 @@ it('retains dependent work for review instead of sending it after its prerequisi
     retained: ['refused'],
   })
 })
+
+it('holds later edits to every document a refused action changed, sending unrelated work', async () => {
+  const storage = memory()
+  const executed: string[] = []
+  const engine = engineFor(storage, async (edit) => {
+    executed.push(edit.resource)
+    return edit.resource === 'counts' ? { outcome: 'refused', message: 'The shelf is full.' } : { outcome: 'applied', data: null }
+  })
+  // A move to the shelf saves the counts and lowers the wishlist beside them; the next edit builds on that lowered wishlist.
+  await engine.enqueue(operation('counts'), { immortals: 10 }, undefined, { wishes: () => ({ immortals: 0 }) })
+  await engine.enqueue(operation('wishes'), { immortals: 1 })
+  await engine.enqueue(operation('favourites'), ['necrons'])
+  await engine.sync()
+  expect({ executed, retained: (await storage.read()).operations.map((edit) => [edit.resource, edit.status]) }).toEqual({
+    executed: ['counts', 'favourites'],
+    retained: [
+      ['counts', 'refused'],
+      ['wishes', 'pending'],
+    ],
+  })
+})
+
+it('retains for review later edits to a document a discarded action changed beside its own', async () => {
+  const initial = emptyLocalState('player')
+  // A refused move to the shelf, queued on the wishlist, also raised the counts; the next count edit was typed on top of it.
+  initial.operations = [
+    operation('counts'),
+    { ...operation('wishes'), related: ['counts'], status: 'refused' },
+    operation('counts'),
+    operation('favourites'),
+  ]
+  const storage = memory(discardLocalResource(initial, 'wishes'))
+  const executed: string[] = []
+  await engineFor(storage, async (edit) => {
+    executed.push(edit.resource)
+    return { outcome: 'applied', data: null }
+  }).sync()
+  expect({ executed, retained: (await storage.read()).operations.map((edit) => [edit.resource, edit.status]) }).toEqual({
+    executed: ['counts', 'favourites'],
+    retained: [['counts', 'refused']],
+  })
+})
+
+/** Storage as an older mobile shell keeps it: it reads the saved queue back with its bundled schema, which drops the
+ * documents an action changed beside its own. */
+function olderShell(): LocalStateStorage {
+  const saved = memory()
+  const parsedByOlderShell = (state: LocalState) => ({
+    ...state,
+    operations: state.operations.map(({ related: _related, ...kept }) => kept),
+  })
+  return {
+    read: async () => parsedByOlderShell(await saved.read()),
+    change: (update) => saved.change((state) => update(parsedByOlderShell(state))),
+  }
+}
+
+it('holds a shelf count typed after a move an older mobile shell saved, until the refused move is discarded', async () => {
+  const storage = olderShell()
+  const wishes = queryResource(collectionWishesKey())
+  const counts = queryResource(collectionCountsKey())
+  const executed: string[] = []
+  const engine = engineFor(storage, async (edit) => {
+    executed.push(edit.kind)
+    return edit.kind === 'moveCollectionWishes' ? { outcome: 'refused', message: 'The shelf is full.' } : { outcome: 'applied', data: null }
+  })
+  await engine.enqueue({ ...operation(wishes), kind: 'moveCollectionWishes' }, { immortals: 3 }, undefined, {
+    [counts]: () => ({ immortals: 7 }),
+  })
+  await engine.enqueue({ ...operation(counts), kind: 'setCollectionModels' }, { immortals: 8 })
+  await engine.sync()
+  const discarded = discardLocalResource(await storage.read(), wishes)
+  expect({ executed, held: discarded.operations.map((edit) => [edit.kind, edit.status]) }).toEqual({
+    executed: ['moveCollectionWishes'],
+    held: [['setCollectionModels', 'refused']],
+  })
+})
+
+it.each([
+  ['unowning a datasheet', 'setOwned', collectionKey(), { owned: false }, collectionCountsKey(), false],
+  ['unowning a datasheet', 'setOwned', collectionKey(), { owned: false }, collectionProgressKey(), false],
+  ['unowning a datasheet', 'setOwned', collectionKey(), { owned: false }, collectionCountsAsKey(), false],
+  ['owning a datasheet', 'setOwned', collectionKey(), { owned: true }, collectionCountsKey(), true],
+  ['setting a model count', 'setCollectionModels', collectionCountsKey(), { models: 3 }, collectionProgressKey(), false],
+] as const)(
+  'on an older mobile shell, a refused action %s (%s on %j) holds a later edit to %j unless sent=%s',
+  async (_, kind, own, input, key, sent) => {
+    const storage = olderShell()
+    const executed: string[] = []
+    const engine = engineFor(storage, async (edit) => {
+      executed.push(edit.kind)
+      return edit.kind === kind ? { outcome: 'refused', message: 'Refused.' } : { outcome: 'applied', data: null }
+    })
+    await engine.enqueue({ ...operation(queryResource(own)), kind, input: { input: { entryId: 'immortals', ...input } } })
+    await engine.enqueue({ ...operation(queryResource(key)), kind: 'later-edit' })
+    await engine.sync()
+    expect(executed).toEqual(sent ? [kind, 'later-edit'] : [kind])
+  },
+)
 
 it.each([
   ['pending', true],

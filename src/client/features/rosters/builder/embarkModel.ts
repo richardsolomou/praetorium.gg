@@ -8,7 +8,7 @@ import {
   transportLabel,
   type UnitState,
 } from '../../../../core/battle'
-import { attachedUnitList, attachedUnits } from '../../../../core/attachedUnits'
+import { attachedUnitList, attachedUnits, scoutingPassengers } from '../../../../core/attachedUnits'
 import type { KeyedPick } from '../rosterPicks'
 
 /** A card's line saying where its unit rides, or who rides in it; `passenger` is the card whose choice it shows. */
@@ -26,6 +26,8 @@ export type EmbarkCard = {
   canBoard: EmbarkChoice[]
   /** Units that could start in this transport. */
   canCarry: EmbarkChoice[]
+  /** The units it starts with whose Scouts move it makes, as a Dedicated Transport carrying only Scouts units does. */
+  scoutsFor?: string[]
 }
 
 export const NO_EMBARK: EmbarkCard = { carries: [], canBoard: [], canCarry: [] }
@@ -60,7 +62,8 @@ export function embarkCards(
   )
   const named = (unit: UnitState) => transportLabel(fielded, unit.key) ?? unit.name
   const transports = fielded.filter((unit) => canTransport(unit) && !unit.attachedTo)
-  const passengers = attachedUnitList(started).filter(({ host, joined }) => ![host, ...joined].some(canTransport))
+  const folded = attachedUnitList(started)
+  const passengers = folded.filter(({ host, joined }) => ![host, ...joined].some(canTransport))
   const aboard = (transport: UnitState) =>
     transportAboard(
       transport,
@@ -103,7 +106,12 @@ export function embarkCards(
       cards.get(card(candidate))!.canCarry.push({ ...choice, name: named(host), detail })
     }
   }
-  for (const transport of transports) cards.get(card(transport))!.canCarry = offered(cards.get(card(transport))!.canCarry)
+  for (const transport of transports) {
+    const transportCard = cards.get(card(transport))!
+    transportCard.canCarry = offered(transportCard.canCarry)
+    const scouting = scoutingPassengers(folded, transport)
+    if (scouting.length) transportCard.scoutsFor = scouting.map(({ host, joined }) => [host, ...joined].map(named).join(' + '))
+  }
 
   return {
     cards,

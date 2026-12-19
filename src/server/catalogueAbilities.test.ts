@@ -1035,6 +1035,13 @@ describe('the characteristics a VS pick’s wargear changes', () => {
                 per: 'carrier',
                 replaces: { [shield]: 1 },
               }),
+              'host.captain.spare-shield': record('Spare shield', {
+                unit: 'host.captain',
+                carrier: 'host.captain.captain',
+                choices: [shield],
+                choose: { min: 0, max: 1 },
+                per: 'carrier',
+              }),
             },
           },
         },
@@ -1047,15 +1054,24 @@ describe('the characteristics a VS pick’s wargear changes', () => {
     },
   })
   const book = bookWith()
-  const captainLine = (shelf: ReturnType<typeof bookWith>, selections: unknown[] = [{ id: 'captain' }]) =>
+  const captainLine = (
+    shelf: ReturnType<typeof bookWith>,
+    selections: unknown[] = [{ id: 'captain' }],
+    options: Record<string, Record<string, number>> = {},
+  ) =>
     datasheetIn(shelf, 'cat', 'captain', {
       selections: selections as never,
       unitSelectionIndex: 0,
-      vsAtSelection: { 0: { unit: 'host.captain', models: {}, options: {} } },
+      vsAtSelection: { 0: { unit: 'host.captain', models: {}, options } },
     })?.profiles.find((profile) => profile.type === 'Unit')?.values
 
   it('credits a change a hidden profile stands for under the name the sheet adds the ability by', () =>
     expect(captainLine(book)).toEqual([{ name: 'W', value: '6', baseValue: '5', modifiers: ['Relic Shield'] }]))
+
+  it('adds a bearer’s change once for each copy it carries, as a second Relic Shield gives a second wound', () =>
+    expect(captainLine(book, undefined, { 'host.captain.spare-shield': { [shield]: 1 } })).toEqual([
+      { name: 'W', value: '7', baseValue: '5', modifiers: ['Relic Shield'] },
+    ]))
 
   const annotatedFor = (piece: string) =>
     captainLine(
