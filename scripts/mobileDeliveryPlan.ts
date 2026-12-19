@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { z } from 'zod'
-import { mobileDeliveryFingerprint } from './mobileDelivery.ts'
+import { mobileDeliveryFingerprint, validationToolingChanged } from './mobileDelivery.ts'
 import { isEntryPoint } from './lib/entryPoint.ts'
 import { git, isAncestor } from './lib/git.ts'
 import { stepOutput } from './lib/stepOutput.ts'
@@ -15,6 +15,10 @@ type Deployment = z.infer<typeof deploymentSchema>
 const platformSchema = z.enum(['ios', 'android'])
 type Platform = z.infer<typeof platformSchema>
 const fingerprintPolicy = z.object({ policy: z.literal('fingerprint') })
+const receiptKinds = ['binary', 'update', 'metadata'] as const
+type ReceiptKind = (typeof receiptKinds)[number]
+/** The latest delivery of each kind on one platform and channel; a channel without store metadata leaves it out. */
+type Receipts = { binary: Deployment | null; update: Deployment | null; metadata?: Deployment | null }
 
 export function nativeRuntime(root: string, platform: Platform) {
   const mobile = path.join(root, 'mobile')
@@ -49,37 +53,31 @@ export function nativeRuntime(root: string, platform: Platform) {
   return runtimeSchema.parse({ runtimeVersion: resolved.runtimeVersion, appVersion: config[platform]?.version ?? config.version })
 }
 
-export function planMobileDelivery(
-  root: string,
-  revision: string,
-  current: Payload,
-  binary: Deployment | null,
-  update: Deployment | null,
-  forceBuild: boolean,
-) {
-  for (const previous of [binary, update]) {
+export function planMobileDelivery(root: string, revision: string, current: Payload, receipts: Receipts, forceBuild: boolean) {
+  for (const previous of Object.values(receipts)) {
     if (!previous || previous.sha === revision) continue
-    if (isAncestor(root, revision, previous.sha)) return { build: false, update: false }
+    if (isAncestor(root, revision, previous.sha)) return { build: false, update: false, metadata: false }
     if (!isAncestor(root, previous.sha, revision))
       throw new Error(`Mobile revision ${revision} does not contain delivered revision ${previous.sha}`)
   }
+  const { binary, update: published, metadata: synced } = receipts
   const build = forceBuild || binary?.payload.runtimeVersion !== current.runtimeVersion || binary.payload.appVersion !== current.appVersion
-  return {
-    build,
-    update:
-      build || update?.payload.runtimeVersion !== current.runtimeVersion || update.payload.inputFingerprint !== current.inputFingerprint,
-  }
+  const update =
+    build || published?.payload.runtimeVersion !== current.runtimeVersion || published.payload.inputFingerprint !== current.inputFingerprint
+  // Metadata keeps its own receipt, so a sync that fails after its update was recorded runs again on retry.
+  const metadata = synced !== undefined && (update || synced?.payload.inputFingerprint !== current.inputFingerprint)
+  return { build, update, metadata }
 }
 
 function github(...args: string[]) {
   return execFileSync('gh', ['api', ...args], { encoding: 'utf8' }).trim()
 }
 
-function environment(platform: Platform, channel: string, kind: 'binary' | 'update') {
-  return `mobile-${platform}-${channel}${kind === 'binary' ? '-binary' : ''}`
+function environment(platform: Platform, channel: string, kind: ReceiptKind) {
+  return `mobile-${platform}-${channel}${kind === 'update' ? '' : `-${kind}`}`
 }
 
-function delivered(platform: Platform, channel: string, kind: 'binary' | 'update') {
+function delivered(platform: Platform, channel: string, kind: ReceiptKind) {
   const records = z
     .array(z.unknown())
     .parse(
@@ -121,13 +119,14 @@ export function verifyAndroidBundle(bundle: string, expected: z.infer<typeof run
 if (isEntryPoint(import.meta.url)) {
   const [command, ...args] = process.argv.slice(2)
   const root = process.cwd()
-  if (command === 'native-changed' && args[0]) {
+  if (command === 'validation-builds' && args[0]) {
     const base = path.resolve(args[0])
+    const tooling = validationToolingChanged(root, git(base, 'rev-parse', 'HEAD').trim(), 'HEAD')
     stepOutput(
       Object.fromEntries(
         platformSchema.options.map((platform) => [
           platform,
-          JSON.stringify(nativeRuntime(root, platform)) !== JSON.stringify(nativeRuntime(base, platform)),
+          tooling || JSON.stringify(nativeRuntime(root, platform)) !== JSON.stringify(nativeRuntime(base, platform)),
         ]),
       ),
     )
@@ -153,15 +152,18 @@ if (isEntryPoint(import.meta.url)) {
             root,
             revision,
             payload,
-            delivered(platform, channel, 'binary'),
-            delivered(platform, channel, 'update'),
+            {
+              binary: delivered(platform, channel, 'binary'),
+              update: delivered(platform, channel, 'update'),
+              // Only the App Store listing syncs from this repository.
+              ...(platform === 'ios' && channel === 'stable' ? { metadata: delivered(platform, channel, 'metadata') } : {}),
+            },
             process.env.FORCE_MOBILE_BUILD === 'true',
           )
-        : { build: true, update: false }
+        : { build: true, update: false, metadata: false }
       stepOutput({ ...payload, ...plan })
     } else if (command === 'record') {
-      const kind = args[2]
-      if (kind !== 'binary' && kind !== 'update') throw new Error('Expected a binary or update receipt')
+      const kind = z.enum(receiptKinds, { error: 'Expected a binary, update or metadata receipt' }).parse(args[2])
       if (!main) throw new Error('Only main deliveries can be recorded')
       const payload = payloadSchema.parse({
         runtimeVersion: process.env.MOBILE_RUNTIME_VERSION,
@@ -196,7 +198,7 @@ if (isEntryPoint(import.meta.url)) {
       )
     } else {
       throw new Error(
-        'Usage: mobileDeliveryPlan.ts plan|record <ios|android> <canary|stable> [binary|update], verify <ios|android> <archive>, or native-changed <base-root>',
+        'Usage: mobileDeliveryPlan.ts plan|record <ios|android> <canary|stable> [binary|update|metadata], verify <ios|android> <archive>, or validation-builds <base-root>',
       )
     }
   }

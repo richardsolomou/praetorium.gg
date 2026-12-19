@@ -14,9 +14,10 @@ on:
       - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
-      - scripts/provisionExtensionsIos.js
+      - scripts/checkExpoPrecompiledLinks.sh
       - scripts/mobileDelivery.ts
       - scripts/mobileDeliveryPlan.ts
+      - scripts/provisionExtensionsIos.js
       - src/**
 
 concurrency:
@@ -30,9 +31,8 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     outputs:
-      # A runner or toolchain change builds the app differently without changing its native fingerprint.
-      ios: ${{ steps.native.outputs.ios == 'true' || steps.workflows.outputs.changed == 'true' }}
-      android: ${{ steps.native.outputs.android == 'true' || steps.workflows.outputs.changed == 'true' }}
+      ios: ${{ steps.builds.outputs.ios }}
+      android: ${{ steps.builds.outputs.android }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -45,22 +45,12 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/mobile-base" "$BASE_REVISION"
           cd "$RUNNER_TEMP/mobile-base"
           pnpm install --frozen-lockfile
-      - name: Check the native runtimes
-        id: native
+      - name: Choose the builds to validate
+        id: builds
         env:
           MOBILE_UPDATE_CHANNEL: canary
           POSTHOG_CLI_DRY_RUN: 'true'
-        run: pnpm exec tsx scripts/mobileDeliveryPlan.ts native-changed "$RUNNER_TEMP/mobile-base"
-      - name: Check the mobile workflows
-        id: workflows
-        env:
-          BASE_REVISION: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if git diff --quiet "$BASE_REVISION" HEAD -- .github/workflows/mobile.yml .github/workflows/mobile-validation.yml; then
-            echo changed=false >> "$GITHUB_OUTPUT"
-          else
-            echo changed=true >> "$GITHUB_OUTPUT"
-          fi
+        run: pnpm exec tsx scripts/mobileDeliveryPlan.ts validation-builds "$RUNNER_TEMP/mobile-base"
   build:
     # The required `build` check is CI's build lane; sharing its name let a skipped iOS build satisfy it.
     name: iOS build
