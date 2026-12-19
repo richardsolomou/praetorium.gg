@@ -45,6 +45,8 @@ async function rulesPage([documentId, sectionId, ...rest]: string[]) {
 
 async function missionsPage([packId, kind, ...ids]: string[]) {
   const data = await gameReferences()
+  if (!kind && data?.detachmentPacks.some((candidate) => candidate.id === packId))
+    return missionPackPreview(data.detachmentPacks.find((candidate) => candidate.id === packId)!.name)
   const pack = data?.packs.find((candidate) => candidate.id === packId)
   if (!data || !pack) return null
   if (!kind) return missionPackPreview(pack.name)

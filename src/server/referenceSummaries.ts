@@ -236,6 +236,25 @@ export function datasheetSummaries(
   }
 }
 
+/**
+ * Each ability's summary by its id, as `datasheetSummaries` finds it, so the datasheet's page renders it on the server and
+ * a crawler or agent reading the page's HTML gets it too; null where the page shows none.
+ */
+export function abilitySummariesById(
+  finder: RuleSummaryFinder,
+  sheet: Pick<CanonicalDatasheet, 'catalogueId' | 'id' | 'abilities' | 'keywordRules'>,
+): Record<string, RuleSummary | null> {
+  const found = datasheetSummaries(finder, sheet)
+  return Object.fromEntries(sheet.abilities.map((ability, at) => [ability.id, found.abilities[at] ?? null]))
+}
+
+/**
+ * An Enhancement or Detachment upgrade a unit's options offer, with the summary its Detachment's page shows (`card` in
+ * `detachmentSummaries`): by its VS Data record, in the rules version of `catalogueId`. Unchanged where it names none.
+ */
+export const withRecordSummary = <T extends object>(finder: RuleSummaryFinder, catalogueId: string, entry: T, record: string | undefined) =>
+  record ? withSummary(entry, finder.byId(catalogueId, record)) : entry
+
 /** A mission card's summary, then each award's and action's, as `MissionCardReference` shows them. */
 export const missionCardSummaries = (finder: RuleSummaryFinder, card: MissionCard) => ({
   card: finder.mission('mission-card', card.key),

@@ -324,7 +324,8 @@ it("surveys a chapter's detachments, including its codex's current one, when non
       points: 1,
       dispositions: ['Take and Hold'],
       rules: ['Combat Doctrines'],
-      enhancements: [{ name: 'Artificer Armour', points: 10 }],
+      // A null ruleSummary leaves the published answer (`withRuleSummaries`).
+      enhancements: [{ name: 'Artificer Armour', points: 10, ruleSummary: null }],
       referenceId: 'detachment:codex:gladius-task-force',
     },
   ])

@@ -577,9 +577,9 @@ test('the faction page shows its army rule in full when expanded', async ({ page
   await screenshot(page, 'faction-army-rule-phone.png', { fullPage: true })
 
   await page.goto('/factions/necrons/datasheets/overlord')
-  await page.getByRole('button', { name: 'Reanimation Protocols', exact: true }).click()
-  // The faction ability's chip shows the summary its faction's VS Data record gives it.
-  await expect(page.getByRole('tooltip').locator('[data-rule-summary]')).toHaveText(/\S/)
+  // The datasheet's faction ability is its army rule, shown in full with the summary its faction's VS Data record gives it.
+  const factionAbility = page.locator('article').filter({ has: page.getByRole('heading', { name: 'Reanimation Protocols', exact: true }) })
+  await expect(factionAbility.locator('[data-rule-summary]')).toHaveText(/\S/)
 })
 
 test('opening faction datasheets does not render the route error boundary', async ({ page }) => {
@@ -1141,7 +1141,7 @@ test('a player can enter through the roster library and browse the product', asy
   await expect(page.getByRole('heading', { name: /Melee weapons/ })).toBeVisible()
   await expect(page.getByRole('heading', { name: /Faction abilities/ })).toBeVisible()
   await expect(page.getByRole('heading', { name: /Datasheet abilities/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Reanimation Protocols' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Reanimation Protocols' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Tactical Leader' })).toBeVisible()
   await expect(page.getByRole('heading', { name: /Wargear abilities/ })).toBeVisible()
   await expect(page.getByText('1 model', { exact: true }).first()).toBeVisible()

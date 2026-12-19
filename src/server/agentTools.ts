@@ -120,6 +120,34 @@ export function structured<T extends Record<string, unknown>>(result: T, outcome
   }
 }
 
+/**
+ * A refused call also says which arguments the tool takes, by name, and which of them it got wrong: the MCP SDK's own
+ * refusal lists only what each argument expected, so an agent that sent `roster` where the tool takes `id` cannot tell
+ * which name to use. Every name a tool publishes keeps working; the refinement runs only on a refused call and leaves
+ * the published JSON Schema as it was.
+ */
+function withArgumentNames<Shape extends z.ZodRawShape>(name: string, schema: z.ZodObject<Shape>): z.ZodObject<Shape> {
+  // Required as the published listing says it, read only when a call is refused.
+  let said: string | undefined
+  const takes = () => {
+    if (said) return said
+    const required = new Set(toolInputSchema(schema).required ?? [])
+    const names = Object.keys(schema.shape).map((key) => (required.has(key) ? `${key} (required)` : key))
+    said = names.length ? `${name} takes ${names.join(', ')}, each at the top level by that name.` : `${name} takes no arguments.`
+    return said
+  }
+  return schema.superRefine(
+    (_input, context) => {
+      const wrong = [...new Set(context.issues.flatMap((issue) => (issue.path?.length ? [String(issue.path[0])] : [])))]
+      context.addIssue({ code: 'custom', message: wrong.length ? `${takes()} Check ${wrong.join(', ')}.` : takes() })
+    },
+    { when: (payload) => payload.issues.length > 0 },
+  )
+}
+
+/** A tool's arguments as its listing publishes them. */
+const toolInputSchema = (schema: z.ZodType) => z.toJSONSchema(schema, { io: 'input', target: 'draft-07', unrepresentable: 'any' })
+
 export class AgentTools {
   private readonly tools = new Map<string, RegisteredTool>()
   private category: string | undefined
@@ -140,11 +168,14 @@ export class AgentTools {
     execute: (input: z.output<z.ZodObject<Shape>>) => Promise<CallToolResult>,
   ) {
     if (this.tools.has(name)) throw new Error(`Tool already registered: ${name}`)
-    const schema = config.inputSchema instanceof z.ZodObject ? config.inputSchema : z.object(config.inputSchema)
+    const schema = withArgumentNames(name, config.inputSchema instanceof z.ZodObject ? config.inputSchema : z.object(config.inputSchema))
     const category = this.category
     const parse = async (input: unknown) => {
       const parsed = await schema.safeParseAsync(input)
-      if (!parsed.success) throw new Response('Tool input does not match the published schema.', { status: 400 })
+      if (!parsed.success)
+        throw new Response(`Tool input does not match the published schema. ${parsed.error.issues.at(-1)?.message ?? ''}`.trim(), {
+          status: 400,
+        })
       return parsed.data
     }
     this.tools.set(name, {
@@ -191,7 +222,7 @@ export class AgentTools {
   descriptors(accountTools: Readonly<Record<string, unknown>>): AgentToolDescriptor[] {
     return [...this.tools.values()].map(({ descriptor, inputSchema }) => ({
       ...descriptor,
-      inputSchema: z.toJSONSchema(inputSchema, { io: 'input', target: 'draft-07', unrepresentable: 'any' }),
+      inputSchema: toolInputSchema(inputSchema),
       account: Object.hasOwn(accountTools, descriptor.name),
     }))
   }

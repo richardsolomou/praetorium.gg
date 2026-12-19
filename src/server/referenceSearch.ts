@@ -16,8 +16,8 @@ import { searchReference as searchCatalogue, type GlobalSearchIndex } from '../c
 export const REFERENCE_QUERY_MAX_LENGTH = 120
 export const REFERENCE_RESULT_MAX = 25
 export const REFERENCE_FILTER_MAX_LENGTH = 160
-/** Moves with how reference search ranks, so a cached answer revalidates when the ranking changes but the data does not. */
-export const REFERENCE_RANKING_VERSION = 'section-summary-phrases-1'
+/** Moves with how reference search ranks and excerpts, so a cached answer revalidates when they change but the data does not. */
+export const REFERENCE_RANKING_VERSION = 'summary-excerpts-1'
 /** The fewest words a query needs before a section's summary may match it, which is a phrase rather than a term. */
 const SUMMARY_PHRASE_MIN_WORDS = 3
 const EXCERPT_MAX_LENGTH = 320
@@ -186,7 +186,9 @@ export function rankReferencePart(corpus: ReferenceCorpus, input: ReferenceSearc
         url: section.url,
         ...(section.ruleSummary ? { ruleSummary: section.ruleSummary } : {}),
       },
-      excerpt: excerpt(section.text, query, tokens),
+      // A rule's section says only its numbers, such as an Enhancement's points, or nothing where its words are withheld, so
+      // its excerpt is VS Data's summary of it, as its page shows.
+      excerpt: excerpt(section.ruleSummary?.text || section.text, query, tokens),
       revisions: document.revisions,
       attribution: document.attribution,
       score,

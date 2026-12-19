@@ -124,8 +124,15 @@ export const vsDataMissionPackSchema = z.object({
   layouts: z.array(
     memberSchema.extend({ deployments: z.array(z.string()), objectiveSetup: vsDataObjectiveSetupSchema.optional().catch(undefined) }),
   ),
+  // How many battle rounds the pack's battles last and what its battle ready bonus pays; compaction refuses a pack whose
+  // numbers differ from the ones every battle plays (`BATTLE_ROUNDS`, `PAINTED_ARMY_POINTS`), so neither is Praetorium's guess.
+  battleRounds: z.object({ count: z.number().int().min(1) }).optional(),
+  battleReady: z.object({ vp: z.number().int().min(0) }).optional(),
   primaries: z.array(
     memberSchema.extend({
+      // The Detachment whose army plays this primary, by VS Data ID, in a pack that picks primaries by Detachment, as
+      // Combat Patrol does, rather than by a pairing of force dispositions.
+      detachment: z.string().min(1).optional(),
       pairings: z
         .array(z.object({ friendly: z.string(), opposition: z.string(), deployments: z.array(z.string()), layouts: z.array(z.string()) }))
         .default([]),
@@ -455,6 +462,12 @@ export const vsDataSummariesSchema = z.object({
    * (`bsdataRecords`), so the datasheet that still prints Grand Strategist shows and joins Tactical Leader.
    */
   redirects: z.record(z.string(), z.string()).optional(),
+  /**
+   * Where VS Data retires a record into several successors, the one each unit's datasheet reads it as, by the retired
+   * record's key, id or alias, then the unit's id: the successor referencing that unit. A BSData profile aliased on the
+   * retired record joins it on that unit's datasheets only (`bsdataRecords`), so a lookup naming no datasheet joins none.
+   */
+  unitRedirects: z.record(z.string(), z.record(z.string(), z.string())).optional(),
   attributions: z.array(vsDataAttributionSchema).default([]),
   stratagems: z.array(vsDataStratagemSchema).default([]),
   missionPacks: z.array(vsDataMissionPackSchema).default([]),
@@ -537,12 +550,14 @@ export type BsdataRecords = { byId: Readonly<Record<string, string>>; bySheet: R
  * A rules version's `BsdataRecords`: its release's identity entries and the frozen map, read as `idsIn` reads one. A
  * BSData profile whose ability the release retires into exactly one successor (`redirects`) is that successor, as an
  * erratum replacing Imotekh's Grand Strategist with Tactical Leader leaves BSData's profile aliased on the retired record.
+ * One retired into several (`unitRedirects`) is, on each datasheet VS Data aliases a unit to, the successor that unit has.
  */
 export function bsdataRecords(
   entries: Readonly<Record<string, readonly string[]>>,
   frozen: Readonly<Record<string, string | null>>,
   edition: string | null,
   redirects: Readonly<Record<string, string>> = {},
+  unitRedirects: Readonly<Record<string, Readonly<Record<string, string>>>> = {},
 ): BsdataRecords {
   const byId: Record<string, string> = {}
   const idOf = (alias: string) => alias.slice('bsdata.'.length).replaceAll('.', '-')
@@ -553,7 +568,17 @@ export function bsdataRecords(
   // Compaction never redirects a name an active record holds, so a successor never displaces a current alias.
   for (const [alias, key] of Object.entries(redirects))
     if (alias.startsWith('bsdata.') && key.startsWith('ability:')) byId[idOf(alias)] ??= key
-  return { byId, bySheet: Object.fromEntries(idsIn(frozen, edition)) }
+  const bySheet: Record<string, string | null> = Object.fromEntries(idsIn(frozen, edition))
+  // A frozen row stays the datasheet's record, as it does over an alias.
+  for (const [alias, byUnit] of Object.entries(unitRedirects))
+    if (alias.startsWith('bsdata.'))
+      for (const [unit, key] of Object.entries(byUnit))
+        for (const sheet of entries[`unit:${unit}`] ?? [])
+          if (sheet.startsWith('bsdata.') && key.startsWith('ability:')) {
+            const row = `${idOf(sheet)}/${idOf(alias)}`
+            if (bySheet[row] === undefined) bySheet[row] = key
+          }
+  return { byId, bySheet }
 }
 
 /** The record a BSData id is, on the datasheet `sheet` where it is one. */

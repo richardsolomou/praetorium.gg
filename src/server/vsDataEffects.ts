@@ -6,7 +6,7 @@ import type { DefinitionTexts } from '../shared/catalogueIndex'
 import { vsDataRecordOfBsdata } from '../shared/vsData'
 import type { VsAbilityLinks } from '../shared/vsDataLegality'
 import { textFactsOfVsData, vsDataEffectsPath, type VsDataEffectsFile } from '../shared/vsDataEffects'
-import { bsdataRecordsIn, enhancementRecordsIn } from './bsdataRecords'
+import { bsdataRecordsIn, enhancementRecordsIn, successorAbilitiesIn } from './bsdataRecords'
 import { readCatalogueComposition } from './catalogueComposition'
 import { shareRecords } from './sharedJson'
 import { readVsDataRelease } from './vsDataSummaries'
@@ -117,9 +117,7 @@ export function vsDataTextFacts(
       return {
         records: { byId: only(records.byId, ability), bySheet },
         names,
-        successors: [...new Set(Object.values(release.redirects ?? {}).filter((key) => key.startsWith('ability:')))]
-          .map((key) => key.slice('ability:'.length))
-          .toSorted(),
+        successors: successorAbilitiesIn(release),
         unitRules,
         shared: Object.fromEntries(
           Object.entries(release.units).flatMap(([unit, held]) => (held.shared?.length ? [[unit, held.shared]] : [])),
