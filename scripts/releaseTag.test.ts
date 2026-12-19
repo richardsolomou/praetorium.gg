@@ -1,21 +1,48 @@
 import { expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
 import { parse } from 'yaml'
-import { RELEASE_PACKAGES, releaseTag } from './releaseTag'
+import { RELEASE_PACKAGES } from './releaseTag'
 
-const versions = (moved: Record<string, [string, string]>) => (dir: string, revision: 'HEAD' | 'worktree') =>
-  (moved[dir] ?? ['1.0.0', '1.0.0'])[revision === 'HEAD' ? 0 : 1]
+/** Runs the script as Release does: in a checkout whose working tree holds the versions `version-packages` just wrote. */
+function tagAfter(versions: Record<'.' | 'mobile', [committed: string, written: string]>) {
+  const checkout = mkdtempSync('/tmp/praetorium-release-tag-')
+  const write = (side: 0 | 1) => {
+    for (const [dir, pair] of Object.entries(versions)) {
+      mkdirSync(path.join(checkout, dir), { recursive: true })
+      writeFileSync(path.join(checkout, dir, 'package.json'), JSON.stringify({ version: pair[side] }))
+    }
+  }
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.com', ...args], { cwd: checkout })
+  try {
+    write(0)
+    git('init', '--quiet')
+    git('add', '.')
+    git('commit', '--quiet', '--message', 'release base')
+    write(1)
+    symlinkSync(path.resolve('node_modules'), path.join(checkout, 'node_modules'))
+    return execFileSync(process.execPath, ['--import', 'tsx', path.join(import.meta.dirname, 'releaseTag.ts')], {
+      cwd: checkout,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+  } finally {
+    rmSync(checkout, { recursive: true })
+  }
+}
 
 it('names the release after the app when its version moved', () => {
-  expect(releaseTag(versions({ '.': ['0.345.6', '0.345.7'], mobile: ['1.4.4', '1.5.0'] }))).toBe('v0.345.7')
+  expect(tagAfter({ '.': ['0.345.6', '0.345.7'], mobile: ['1.4.4', '1.5.0'] })).toBe('v0.345.7\n')
 })
 
 it('gives a release of the mobile app alone its own tag', () => {
-  expect(releaseTag(versions({ '.': ['0.345.6', '0.345.6'], mobile: ['1.4.4', '1.5.0'] }))).toBe('mobile-v1.5.0')
+  expect(tagAfter({ '.': ['0.345.6', '0.345.6'], mobile: ['1.4.4', '1.5.0'] })).toBe('mobile-v1.5.0\n')
 })
 
 it('refuses a release that moved no version', () => {
-  expect(() => releaseTag(versions({}))).toThrow('No released package changed its version')
+  expect(() => tagAfter({ '.': ['0.345.6', '0.345.6'], mobile: ['1.4.4', '1.4.4'] })).toThrow('No released package changed its version')
 })
 
 it('tags every workspace package, so a changeset can name only a package the release tags', () => {
