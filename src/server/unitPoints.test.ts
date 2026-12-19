@@ -652,7 +652,8 @@ describe('a catalogue pick on the current rules version, priced by VS Data’s c
     },
     points: [
       {
-        id: 'test',
+        // A snapshot of MFM 1.6, whose app build leaves the Valiant's two multi-meltas free.
+        id: 'mfm-1-6',
         factions: [
           {
             id: 'host',
@@ -812,13 +813,20 @@ describe('a catalogue pick on the current rules version, priced by VS Data’s c
     vsRoster: vsRosterData(construction, ids, null, nameOf),
     vsPoints: vsPointsIndex(vsDataDefinitions(construction), ids, null, nameOf),
   }
+  // The same points as an MFM 1.7 snapshot, whose app build charges every multi-melta.
+  const mfm17 = { ...construction, points: construction.points.map((snapshot) => ({ ...snapshot, id: 'mfm-1-7' })) }
+  const vsBook17 = {
+    ...vsBook,
+    vsRoster: vsRosterData(mfm17, ids, null, nameOf),
+    vsPoints: vsPointsIndex(vsDataDefinitions(mfm17), ids, null, nameOf),
+  }
   const price = (
     entryId: string,
-    { book = 'cat', detachments = [] as string[], models = undefined as number | undefined, copy = 1, choices = {} } = {},
+    { book = 'cat', detachments = [] as string[], models = undefined as number | undefined, copy = 1, choices = {}, on = vsBook } = {},
   ) => {
-    const built = buildUnit(entryId, vsBook.index, models, choices, { primaryCatalogueId: book, mustering: true, floor: true })!
-    const priced = detachments.flatMap((id) => vsMfmDetachment(vsBook.vsPoints, id) ?? [])
-    return vsDataUnitPoints(vsBook, book, entryId, detachments, priced, built, copy)
+    const built = buildUnit(entryId, on.index, models, choices, { primaryCatalogueId: book, mustering: true, floor: true })!
+    const priced = detachments.flatMap((id) => vsMfmDetachment(on.vsPoints, id) ?? [])
+    return vsDataUnitPoints(on, book, entryId, detachments, priced, built, copy)
   }
 
   it.each([
@@ -829,6 +837,8 @@ describe('a catalogue pick on the current rules version, priced by VS Data’s c
     ['with each priced item it takes', 'tank', { choices: { melta: '1' } }, 110],
     ['leaving free the items VS Data’s price leaves out', 'valiant', {}, 200],
     ['charging an item past those VS Data’s price leaves out', 'armed-valiant', {}, 215],
+    ['charging every item on a rules version whose app build prices them all', 'valiant', { on: vsBook17 }, 230],
+    ['charging every item past those on such a rules version', 'armed-valiant', { on: vsBook17 }, 245],
     ['at a size no mix of models decides', 'pack', { models: 3 }, 60],
     ['matching an item only among those VS Data prices', 'gunship', {}, 110],
   ])('prices it %s', (_, entryId, context, expected) => {
