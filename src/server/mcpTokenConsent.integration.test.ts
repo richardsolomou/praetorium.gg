@@ -244,7 +244,12 @@ it.each([
   const earlier = await connect(auth, player.cookie, clientId)
   const first = String(decodeJwt(earlier.access_token).consent_id)
   const newer = await addConsent(player.id, clientId, ['mcp:read', 'offline_access'])
-  const refreshed = await refresh(auth, clientId, earlier.refresh_token)
+  // A refresh replaces the refresh token, so the replacement is the one a revoke has to end.
+  const rotated = (await (await refreshResponse(auth, clientId, earlier.refresh_token)).json()) as {
+    access_token: string
+    refresh_token: string
+  }
+  const refreshed = rotated.access_token
   const before = {
     refreshedNames: decodeJwt(refreshed).consent_id,
     earlier: await mcpStatus(earlier.access_token),
@@ -257,7 +262,7 @@ it.each([
     before,
     earlier: await mcpStatus(earlier.access_token),
     refreshed: await mcpStatus(refreshed),
-    refresh: (await refreshResponse(auth, clientId, earlier.refresh_token)).ok,
+    refresh: (await refreshResponse(auth, clientId, rotated.refresh_token)).ok,
   }).toEqual({ before: { refreshedNames: newer, earlier: 200, refreshed: 200 }, earlier: 401, refreshed: 401, refresh: false })
 })
 
