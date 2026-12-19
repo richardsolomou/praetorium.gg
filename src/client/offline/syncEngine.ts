@@ -82,12 +82,20 @@ const withSends = (state: LocalState, sending: LocalSend[]): LocalState => {
   return sending.length ? { ...rest, sending } : rest
 }
 
+const lastSeq = (data: unknown) => (data as { log?: { seq: number }[] } | undefined)?.log?.at(-1)?.seq ?? 0
+
 /** A battle command saved against a history this copy no longer ends at, as another window's command made it. */
 function advancedElsewhere(documents: LocalState['documents'], operation: LocalOperation) {
   if (operation.kind !== 'battleCommand') return false
   const expected = (operation.input as { expectedSeq?: number }).expectedSeq
-  const log = (documents[operation.resource]?.data as { log?: { seq: number }[] } | undefined)?.log
-  return expected !== undefined && expected !== (log?.at(-1)?.seq ?? 0)
+  return expected !== undefined && expected !== lastSeq(documents[operation.resource]?.data)
+}
+
+/** A battle command saved against the history a send of the same window leaves, as a press made behind that one is. */
+function behindSend(sending: readonly LocalSend[], holder: string, operation: LocalOperation) {
+  const ahead = sending.findLast((send) => send.holder === holder && send.operation.resource === operation.resource)
+  const expected = (operation.input as { expectedSeq?: number }).expectedSeq
+  return operation.kind === 'battleCommand' && !!ahead && expected === lastSeq(ahead.data)
 }
 
 /** Whether a battle history this device downloaded already holds the command, so the service took it. */
@@ -111,7 +119,12 @@ function adoptSends(state: LocalState, abandoned: ReadonlySet<LocalSend>): Local
   for (const send of state.sending ?? []) {
     const { operation, data } = send
     if (operations.some((candidate) => candidate.id === operation.id)) continue
-    if (!abandoned.has(send) || operations.length >= MAX_LOCAL_OPERATIONS) {
+    // A press saved behind a send that stays waits behind it here too, so the two never sync out of order.
+    if (
+      !abandoned.has(send) ||
+      operations.length >= MAX_LOCAL_OPERATIONS ||
+      kept.some((ahead) => ahead.holder === send.holder && ahead.operation.resource === operation.resource)
+    ) {
       kept.push(send)
       continue
     }
@@ -188,9 +201,10 @@ export class SyncEngine {
 
   /**
    * Saves an operation this window is about to send straight to the service, with the document it leaves, so closing
-   * the window before the answer leaves it to `adopt`. Nothing syncs or shows it meanwhile; `settle` takes it back once
-   * the service answers. False when it isn't saved: the resource already holds saved work, another window moved its
-   * battle on, or there's no room.
+   * the window before the answer leaves it to `adopt`. A battle command may follow the history this window's last send
+   * leaves, as a press made while that one waits on its answer does, and `adopt` queues them in the order they were
+   * saved. Nothing syncs or shows it meanwhile; `settle` takes it back once the service answers. False when it isn't
+   * saved: the resource already holds saved work, another window moved its battle on, or there's no room.
    */
   async send(operation: LocalOperation, data: unknown) {
     // Another window takes a send for abandoned while this window's lock is not yet granted.
@@ -202,7 +216,7 @@ export class SyncEngine {
         sending.length >= MAX_LOCAL_SENDS ||
         sending.some((send) => send.operation.id === operation.id) ||
         current.operations.some((candidate) => candidate.id === operation.id || changes(candidate, operation.resource)) ||
-        advancedElsewhere(current.documents, operation)
+        (advancedElsewhere(current.documents, operation) && !behindSend(sending, this.holder, operation))
       )
         return current
       const next = withSends(current, [...sending, { holder: this.holder, operation, data }])
@@ -210,6 +224,17 @@ export class SyncEngine {
     })
     // Read from what storage kept, as a phone shell built before sends existed stores the state without them.
     return !!state.sending?.some((send) => send.holder === this.holder && send.operation.id === operation.id)
+  }
+
+  /** Whether this window still holds `id` saved, against the history ending at `expectedSeq`. */
+  async holds(id: string, expectedSeq: number) {
+    const { sending = [] } = await this.storage.read()
+    return sending.some(
+      (send) =>
+        send.holder === this.holder &&
+        send.operation.id === id &&
+        (send.operation.input as { expectedSeq?: number }).expectedSeq === expectedSeq,
+    )
   }
 
   /** Takes back a send the service answered, or that the queue saved in its place. */
