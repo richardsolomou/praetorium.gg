@@ -57,13 +57,21 @@ async function wishRow(page: Page, faction: string, name: string) {
   const fold = page.getByRole('region', { name: faction, exact: true }).locator('[data-army-fold] h3 button')
   const row = page.locator(`[data-wish="${name}"]`)
   const toggle = row.locator(':scope > button')
-  // A line already open may only be drawing what it holds yet, and a press would close it.
-  const open = (button: Locator) => async () => {
-    if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
-  }
-  await retryUntilVisible(toggle, open(fold))
-  await retryUntilVisible(row.getByRole('spinbutton', { name: `${name} models wanted`, exact: true }), open(toggle))
+  await opened(fold, toggle)
+  await opened(toggle, row.getByRole('spinbutton', { name: `${name} models wanted`, exact: true }))
   return row
+}
+
+/**
+ * Presses `button` until it reads open and `content` shows. A line already open may only be drawing its content yet, so
+ * it is never pressed; and a line closing still shows its content while it animates, so its state is read first.
+ */
+async function opened(button: Locator, content: Locator) {
+  await expect(async () => {
+    if ((await button.getAttribute('aria-expanded', { timeout: 5_000 })) !== 'true') await button.click({ timeout: 5_000 })
+    await expect(button).toHaveAttribute('aria-expanded', 'true', { timeout: 1_000 })
+    await expect(content).toBeVisible({ timeout: 5_000 })
+  }).toPass({ timeout: 30_000 })
 }
 
 const wanted = async (page: Page, faction: string, name: string) =>
