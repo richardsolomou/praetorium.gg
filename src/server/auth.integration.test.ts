@@ -874,6 +874,30 @@ it('records an MCP use only against the grant that made the call', async () => {
   expect({ afterRecovery, afterLateWrite: await lastUsed() }).toEqual({ afterRecovery: [minutes(3)], afterLateWrite: [minutes(11)] })
 })
 
+it('shows an MCP use under every consent the player holds for the app', async () => {
+  const auth = authFor(testEnvironment)
+  const { user: player } = await signUpAs(auth, 'Twice approving player', 'user')
+  const now = new Date()
+  const clientId = `https://client.example/${randomUUID()}`
+  await local.database
+    .insert(oauthClient)
+    .values({ id: randomUUID(), clientId, name: 'Twice approved client', redirectUris: [], createdAt: now })
+  // Two approvals at once can each store a consent.
+  const consents = [randomUUID(), randomUUID()]
+  for (const id of consents)
+    await local.database.insert(oauthConsent).values({
+      id,
+      clientId,
+      userId: player.id,
+      resources: ['https://praetorium.gg/mcp'],
+      scopes: ['mcp:read'],
+      createdAt: now,
+      updatedAt: now,
+    })
+  await auth.recordMcpUse({ consentId: consents[1]!, userId: player.id, clientId }, now)
+  expect((await auth.mcpConnectionsFor(player.id)).map((connection) => connection.lastUsedAt)).toEqual([now, now])
+})
+
 const githubEnvironment = {
   APP_URL: 'https://praetorium.gg',
   AUTH_RATE_LIMIT: 'off',

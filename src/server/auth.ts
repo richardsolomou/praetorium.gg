@@ -8,7 +8,7 @@ import { admin, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins'
 import { mcp } from '@better-auth/mcp'
 import { cimd } from '@better-auth/cimd'
 import { fetchClientMetadataResource } from '@better-auth/cimd/node'
-import { and, desc, eq, gt, lt, ne, or, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, isNotNull, lt, ne, or, sql } from 'drizzle-orm'
 import type { AppDatabase } from '../db/database'
 import { z } from 'zod'
 import { authEmails, type EmailDelivery } from '../adapters/email'
@@ -508,7 +508,16 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
       })
       .from(oauthConsent)
       .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
-      .leftJoin(mcpClientUse, eq(mcpClientUse.consentId, oauthConsent.id))
+      // A use row lives only as long as the consent that made the call, so it shows for the app under every consent the
+      // player still holds for it, as two approvals at once can leave two. A row an older server wrote names no consent.
+      .leftJoin(
+        mcpClientUse,
+        and(
+          eq(mcpClientUse.userId, oauthConsent.userId),
+          eq(mcpClientUse.clientId, oauthConsent.clientId),
+          isNotNull(mcpClientUse.consentId),
+        ),
+      )
       .where(eq(oauthConsent.userId, userId))
       .orderBy(desc(oauthConsent.createdAt))
       .limit(100)
