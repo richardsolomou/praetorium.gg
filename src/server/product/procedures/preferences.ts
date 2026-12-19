@@ -1,7 +1,7 @@
 import { hash } from 'node:crypto'
-import { eq } from 'drizzle-orm'
+import { and, eq, gt, inArray } from 'drizzle-orm'
 import { z } from 'zod'
-import { deletedUser } from '../../../db/authSchema'
+import { deletedUser, session } from '../../../db/authSchema'
 import {
   DEFAULT_PUSH_NOTIFICATIONS,
   NOTICE_ID,
@@ -521,12 +521,13 @@ export const setBattleChoices = procedure({ userId: t.string(), scope: t.string(
 })
 
 export const registerPushToken = procedure(
-  { userId: t.string(), token: t.string(), platform: t.string(), now: t.u64() },
+  { userId: t.string(), token: t.string(), platform: t.string(), sessionId: t.option(t.string()), now: t.u64() },
   async (ctx, input) => {
     if (
       !validId(input.userId) ||
       !input.token ||
       input.token.length > 256 ||
+      (input.sessionId !== undefined && !validId(input.sessionId)) ||
       !(PUSH_PLATFORMS as readonly string[]).includes(input.platform)
     ) {
       throw new SenderError('Invalid push device')
@@ -536,6 +537,7 @@ export const registerPushToken = procedure(
       token: input.token,
       userId: input.userId,
       platform: input.platform,
+      sessionId: input.sessionId,
       createdAt: current?.createdAt ?? input.now,
       lastSeenAt: input.now,
     }
@@ -552,11 +554,23 @@ export const registerPushToken = procedure(
   },
 )
 
-export const unregisterPushToken = procedure({ userId: t.string(), token: t.string() }, async (ctx, input) => {
-  const row = await ctx.db.pushTokens.token.find(input.token)
-  if (row?.userId !== input.userId) return
-  await ctx.db.pushTokens.token.delete(input.token)
-  await recheckAchievements(ctx, input.userId, true)
+export const unregisterPushToken = procedure(
+  { userId: t.string(), token: t.option(t.string()), sessionId: t.option(t.string()) },
+  async (ctx, input) => {
+    const named = input.token === undefined ? null : await ctx.db.pushTokens.token.find(input.token)
+    const registered = input.sessionId === undefined ? [] : await ctx.db.pushTokens.sessionId.filter(input.sessionId)
+    const owned = [...(named ? [named] : []), ...registered].filter((row) => row.userId === input.userId)
+    for (const token of new Set(owned.map((row) => row.token))) await ctx.db.pushTokens.token.delete(token)
+    if (owned.length) await recheckAchievements(ctx, input.userId, true)
+  },
+)
+
+/** Forgets the device a sign-in session registered, once the session has ended. */
+export const forgetPushSession = procedure({ sessionId: t.string() }, async (ctx, { sessionId }) => {
+  for (const row of await ctx.db.pushTokens.sessionId.filter(sessionId)) {
+    await ctx.db.pushTokens.token.delete(row.token)
+    await recheckAchievements(ctx, row.userId, true)
+  }
 })
 
 export const deletePushTokens = procedure({ tokens: t.array(t.string()) }, async (ctx, { tokens }) => {
@@ -569,14 +583,31 @@ export const deletePushTokens = procedure({ tokens: t.array(t.string()) }, async
   }
 })
 
+/**
+ * The devices a notice for these players goes to. A device registered by a session that has since ended or expired is
+ * left out, even if ending the session failed to forget it: the session, not the device's own goodbye, decides.
+ */
 export const pushTargets = readProcedure({ userIds: t.array(t.string()) }, async (tx, { userIds }) => {
   if (userIds.length > 100) throw new SenderError('Too many notification recipients')
-  const targets: { userId: string; token: string }[] = []
+  const devices: { userId: string; token: string; sessionId?: string }[] = []
   for (const userId of new Set(userIds)) {
     if (await tx.db.practiceOpponents.userId.find(userId)) continue
-    for (const device of await tx.db.pushTokens.userId.filter(userId)) targets.push({ userId, token: device.token })
+    devices.push(...(await tx.db.pushTokens.userId.filter(userId)))
   }
-  return targets
+  const sessionIds = [...new Set(devices.flatMap((device) => (device.sessionId === undefined ? [] : [device.sessionId])))]
+  const live = new Set(
+    sessionIds.length
+      ? (
+          await tx.sql
+            .select({ id: session.id })
+            .from(session)
+            .where(and(inArray(session.id, sessionIds), gt(session.expiresAt, new Date(Number(tx.now)))))
+        ).map((row) => row.id)
+      : [],
+  )
+  return devices
+    .filter((device) => device.sessionId === undefined || live.has(device.sessionId))
+    .map((device) => ({ userId: device.userId, token: device.token }))
 })
 
 /**

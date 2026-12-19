@@ -5,7 +5,7 @@ import { forSignedIn, requireUserId } from '../playerSession'
 import { registerPushDeviceRequest, registerWebPushRequest, unregisterPushDeviceRequest, unregisterWebPushRequest } from '../pushDevices'
 import { mutationRpc, rpc } from '../rpc'
 import { captureMutation } from '../mutationTelemetry'
-import { pushDeviceSchema, pushTokenOnlySchema, webPushEndpointSchema } from '../../contracts/schemas'
+import { pushDeviceSchema, pushDeviceForgetSchema, webPushEndpointSchema } from '../../contracts/schemas'
 import { NOTICES_PER_USER } from '../../core/notificationConfig'
 import { z } from 'zod'
 import { webPushSubscriptionSchema } from '../../core/notifications'
@@ -23,7 +23,7 @@ export const registerPushDevice = createServerFn({ method: 'POST' })
   .handler(({ data }) => registerPushDeviceRequest(getRequest(), data))
 
 export const unregisterPushDevice = createServerFn({ method: 'POST' })
-  .validator(pushTokenOnlySchema)
+  .validator(pushDeviceForgetSchema)
   .handler(({ data }) => unregisterPushDeviceRequest(getRequest(), data.token))
 
 /** The signed-in player's notices, newest first; none signed out. */

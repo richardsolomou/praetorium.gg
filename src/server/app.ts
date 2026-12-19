@@ -525,6 +525,7 @@ export function app(): App {
       environment: process.env,
       email,
       disconnectUser: realtimeDisconnect(process.env),
+      forgetSession: (sessionId: string) => operator.forgetPushSession(sessionId),
       deleteUserData: async (userId: string) => {
         await operator.deleteRosterEngagement(rosterReaderKey(userId))
         await operator.deleteUserData(userId)

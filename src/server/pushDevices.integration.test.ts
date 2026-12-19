@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { user } from '../db/authSchema'
+import { session, user } from '../db/authSchema'
+import { pushTokens } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
 import { SIGN_IN_REQUIRED } from '../core/session'
 import { createAuth } from './auth'
+import { ProductOperator } from './productOperator'
 
 const { instance } = vi.hoisted(() => {
   const current: { current: unknown } = { current: null }
@@ -20,9 +22,25 @@ const DEVICE = { token: 'ExponentPushToken[webview-device]', platform: 'ios' as 
 
 let local: Awaited<ReturnType<typeof freshDatabase>>
 let auth: ReturnType<typeof createAuth>
+let operator: ProductOperator
 let cookie: string
+let playerId: string
+let email: string
 let administrator: Headers
-let devices: Map<string, string>
+
+const register = (sessionCookie = cookie, device = DEVICE) =>
+  registerPushDeviceRequest(new Request(SERVER_FUNCTION, { method: 'POST', headers: webViewHeaders(ORIGIN, sessionCookie) }), device)
+
+/** The devices a notice for the player would go to now. */
+async function targets(userId = playerId) {
+  return (await operator.pushTargets([userId])).map((target) => target.token)
+}
+
+async function signUp(name: string) {
+  const address = `${name.toLowerCase()}-${randomUUID()}@example.com`
+  const signedUp = await auth.api.signUpEmail({ body: { email: address, password: 'password1234', name }, returnHeaders: true })
+  return { id: signedUp.response.user.id, email: address, cookie: cookieOf(signedUp.headers) }
+}
 
 function cookieOf(...responses: Headers[]) {
   const jar = new Map<string, string>()
@@ -42,9 +60,11 @@ function webViewHeaders(origin: string | null, sessionCookie = cookie) {
 describe.skipIf(!process.env.DATABASE_URL)('push device registration from the WebView', () => {
   beforeAll(async () => {
     local = await freshDatabase()
+    operator = new ProductOperator(local.database)
     auth = createAuth(local.database, 'praetorium-push-device-test-secret', {
       environment: { APP_URL: ORIGIN, AUTH_RATE_LIMIT: 'off' },
       deleteUserData: async () => {},
+      forgetSession: (sessionId) => operator.forgetPushSession(sessionId),
       storeSocialAvatar: async () => null,
       updateProfile: async (data) => ({ ok: true, data }),
     })
@@ -57,32 +77,22 @@ describe.skipIf(!process.env.DATABASE_URL)('push device registration from the We
   afterAll(() => local?.close())
 
   beforeEach(async () => {
-    devices = new Map()
     instance.current = {
       auth,
       service: {
         preferencesService: {
-          registerPushDevice: async (userId: string, device: typeof DEVICE) => {
-            devices.set(device.token, userId)
-          },
+          registerPushDevice: (userId: string, device: typeof DEVICE, sessionId: string) =>
+            operator.registerPushToken({ userId, ...device, sessionId, now: Date.now() }),
         },
       },
-      repository: {
-        unregisterPushToken: async (userId: string, token: string) => {
-          if (devices.get(token) === userId) devices.delete(token)
-        },
-      },
+      repository: operator,
     }
-    const signedUp = await auth.api.signUpEmail({
-      body: { email: `native-${randomUUID()}@example.com`, password: 'password1234', name: 'Native' },
-      returnHeaders: true,
-    })
-    cookie = cookieOf(signedUp.headers)
+    ;({ id: playerId, email, cookie } = await signUp('Native'))
   })
 
   it('registers the device for the signed-in account', async () => {
-    await registerPushDeviceRequest(new Request(SERVER_FUNCTION, { method: 'POST', headers: webViewHeaders(ORIGIN) }), DEVICE)
-    expect([...devices.keys()]).toEqual([DEVICE.token])
+    await register()
+    expect(await targets()).toEqual([DEVICE.token])
   })
 
   it('refuses a request whose cookie belongs to a session that has ended', async () => {
@@ -91,20 +101,20 @@ describe.skipIf(!process.env.DATABASE_URL)('push device registration from the We
     await expect(
       registerPushDeviceRequest(new Request(SERVER_FUNCTION, { method: 'POST', headers: webViewHeaders(ORIGIN, stale) }), DEVICE),
     ).rejects.toThrow(SIGN_IN_REQUIRED)
-    expect(devices.size).toBe(0)
+    expect(await targets()).toEqual([])
   })
 
   it.each([null, 'null', 'https://example.com'])('refuses an invalid Origin %s', async (origin) => {
     await expect(
       registerPushDeviceRequest(new Request(SERVER_FUNCTION, { method: 'POST', headers: webViewHeaders(origin) }), DEVICE),
     ).rejects.toThrow('cross-origin mutation rejected')
-    expect(devices.size).toBe(0)
+    expect(await targets()).toEqual([])
   })
 
   it('accepts a request supplied by another server runtime', async () => {
     const foreign = { url: SERVER_FUNCTION, method: 'POST', headers: webViewHeaders(ORIGIN) } as Request
     await registerPushDeviceRequest(foreign, DEVICE)
-    expect([...devices.keys()]).toEqual([DEVICE.token])
+    expect(await targets()).toEqual([DEVICE.token])
   })
 
   it('refuses to register an administrator’s device while impersonating a player', async () => {
@@ -122,12 +132,47 @@ describe.skipIf(!process.env.DATABASE_URL)('push device registration from the We
         DEVICE,
       ),
     ).rejects.toThrow('stop impersonating')
-    expect(devices.size).toBe(0)
+    expect(await targets(player.user.id)).toEqual([])
   })
 
   it('forgets the device on sign-out from the same WebView', async () => {
-    await registerPushDeviceRequest(new Request(SERVER_FUNCTION, { method: 'POST', headers: webViewHeaders(ORIGIN) }), DEVICE)
+    await register()
     await unregisterPushDeviceRequest(new Request(SERVER_FUNCTION, { method: 'POST', headers: webViewHeaders(ORIGIN) }), DEVICE.token)
-    expect(devices.size).toBe(0)
+    expect(await targets()).toEqual([])
+  })
+
+  it('stops pushing once the session signs out, though the app never said goodbye, and moves to the next account', async () => {
+    await register()
+    await auth.api.signOut({ headers: new Headers({ cookie }) })
+    expect(await targets()).toEqual([])
+    expect(await local.database.select().from(pushTokens).where(eq(pushTokens.token, DEVICE.token))).toEqual([])
+    const next = await signUp('Next')
+    await register(next.cookie)
+    expect(await targets(next.id)).toEqual([DEVICE.token])
+    expect(await targets()).toEqual([])
+  })
+
+  it('stops pushing once the session that registered the device expires', async () => {
+    await register()
+    await local.database
+      .update(session)
+      .set({ expiresAt: new Date(Date.now() - 1_000) })
+      .where(eq(session.userId, playerId))
+    expect(await targets()).toEqual([])
+  })
+
+  it('keeps pushing to the account’s other devices when one of its sessions signs out', async () => {
+    const other = { token: 'ExponentPushToken[other-device]', platform: 'android' as const }
+    const signedIn = await auth.api.signInEmail({ body: { email, password: 'password1234' }, returnHeaders: true })
+    await register()
+    await register(cookieOf(signedIn.headers), other)
+    await auth.api.signOut({ headers: new Headers({ cookie }) })
+    expect(await targets()).toEqual([other.token])
+  })
+
+  it('forgets the device its session registered once notifications are turned off and the shell gives no token', async () => {
+    await register()
+    await unregisterPushDeviceRequest(new Request(SERVER_FUNCTION, { method: 'POST', headers: webViewHeaders(ORIGIN) }))
+    expect(await targets()).toEqual([])
   })
 })
