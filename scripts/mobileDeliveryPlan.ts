@@ -75,6 +75,10 @@ export function planMobileDelivery(root: string, revision: string, current: Payl
   return { build, update, metadata }
 }
 
+export function checkIosAppVersion(appVersion: string, released: string | undefined) {
+  return [appVersion, released]
+}
+
 function github(...args: string[]) {
   return execFileSync('gh', ['api', ...args], { encoding: 'utf8' }).trim()
 }

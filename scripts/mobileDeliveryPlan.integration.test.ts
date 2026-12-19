@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { parse } from 'yaml'
-import { planMobileDelivery, verifyAndroidBundle, verifyIosArchive } from './mobileDeliveryPlan'
+import { checkIosAppVersion, planMobileDelivery, verifyAndroidBundle, verifyIosArchive } from './mobileDeliveryPlan'
 
 const repository = path.resolve(import.meta.dirname, '..')
 let root: string
@@ -57,6 +57,24 @@ test('builds when the public app version changes despite an unchanged native run
   expect(
     planMobileDelivery(root, base, { ...payload, appVersion: '1.1.0' }, { binary: { sha: base, payload }, update: null }, false).build,
   ).toBe(true)
+})
+
+test.each([
+  ['1.4.4', '1.4.4'],
+  ['1.4.3', '1.4.4'],
+  ['1.4', '1.4.1'],
+  ['1.9.0', '1.10.0'],
+])('refuses to build iOS %s once the App Store has released %s', (appVersion, released) => {
+  expect(() => checkIosAppVersion(appVersion, released)).toThrow('@praetorium/mobile changeset')
+})
+
+test.each([
+  ['1.4.5', '1.4.4'],
+  ['1.10.0', '1.9.0'],
+  ['2.0', '1.9.9'],
+  ['1.0.0', undefined],
+])('builds iOS %s when the App Store has released %s', (appVersion, released) => {
+  expect(() => checkIosAppVersion(appVersion, released)).not.toThrow()
 })
 
 test('skips an already delivered revision', () => {
