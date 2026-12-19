@@ -204,6 +204,7 @@ describe('a Detachment read by API version', () => {
   })
   afterEach(() => {
     Object.assign(corpus.catalogue, { revisions })
+    Reflect.deleteProperty(corpus, 'summaries')
   })
 
   // OpenAPI 1.8.0 requires both sources on a Detachment, its datacards an object with a revision; 2.0.0 drops them.

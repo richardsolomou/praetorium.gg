@@ -639,16 +639,16 @@ it('publishes no tuple-form items, which ChatGPT refuses for the whole server', 
 
 // Tools publish a pair as one `items` schema, so only the parse holds a score to two numbers.
 it.each([
-  { vp: [80], reported: false },
-  { vp: [80, 45], reported: true },
-  { vp: [80, 45, 10], reported: false },
-])('reports a league result only for a score of two numbers: $vp', async ({ vp, reported }) => {
+  { vp: [80], accepted: false },
+  { vp: [80, 45], accepted: true },
+  { vp: [80, 45, 10], accepted: false },
+])('accepts a league result only for a score of two numbers: $vp', async ({ vp, accepted }) => {
   try {
     const call = { token: 'league', fixture: 'round-1', vp, missionPackId: null }
     const response = await handleReferenceMcp(await signedRequest(toolRequest('report_league_result', call), 'mcp:manage'))
     const { result } = (await response.json()) as { result: Record<string, unknown> }
     expect(result).toMatchObject(
-      reported ? { structuredContent: { ok: true } } : { isError: true, content: [{ text: expect.stringContaining('vp') }] },
+      accepted ? { structuredContent: { ok: true } } : { isError: true, content: [{ text: expect.stringContaining('vp') }] },
     )
   } finally {
     vi.unstubAllGlobals()
