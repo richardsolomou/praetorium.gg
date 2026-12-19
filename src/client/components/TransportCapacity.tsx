@@ -1,6 +1,6 @@
 import { bold, line } from '../../shared/vsDataUnitLines'
 import { RuleSummaryText, Runs, textOf } from './RuleSummaryText'
-import { unitTransport, useDatasheetAbilitySummary, useUnitAbilitySummary, useVsDataSummaries, useVsDataUnit } from './UnitFromVsData'
+import { unitTransport, useDatasheetAbilitySummary, useUnitAbilitySummary, useVsDataSummaryRead, useVsDataUnit } from './UnitFromVsData'
 
 /**
  * What a transport carries, stated once: its Transport ability's summary, which states the capacity itself, or VS Data's
@@ -49,12 +49,14 @@ type TransportAbility = { id?: string; name: string; description?: string | null
  * The summary of this unit's own Transport that a Transport ability's card shows: its VS Data record's (`vsDataId`), else,
  * for a card with printed words, the record its datasheet ties its name and profile id to, as the Sororitas Rhino's
  * Transport reaches its summary through its profile's alias. Never the core Transport rule the card falls back to by name,
- * which states no capacity. Undefined while asked for, null where the card shows none of the unit's own.
+ * which states no capacity, and nothing where the record's rules version could not be read, as the card then shows nothing
+ * (`SummaryById`). Undefined while asked for, null where the card shows none of the unit's own.
  */
 function useCardSummary(catalogueId: string, card: TransportAbility | undefined) {
-  const recorded = useVsDataSummaries(catalogueId, [card?.vsDataId])(card?.vsDataId ?? '')
+  const recorded = useVsDataSummaryRead(catalogueId, card?.vsDataId ?? '')
   const worded = useDatasheetAbilitySummary(card?.description ? card.name : undefined, card?.id)
   if (!card) return null
+  if (card.vsDataId && recorded === 'failed') return null
   if (card.vsDataId && recorded !== null) return recorded
   return card.description ? worded : null
 }
