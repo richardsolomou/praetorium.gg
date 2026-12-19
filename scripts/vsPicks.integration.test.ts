@@ -335,7 +335,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
     })
   })
 
-  describe('the points of wargear its datasheet gives free', () => {
+  describe('the points of wargear a datasheet carries by default', () => {
     const pointsOf = (faction: string, unit: string, pick: Omit<RosterPick, 'entryId'> = {}) => {
       const catalogueId = loaded.factions.find((candidate) => candidate.name.endsWith(faction))!.id
       const entryId = Object.entries(loaded.vsRoster!.units).find(([, id]) => id === unit)![0]
@@ -346,20 +346,21 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
     const valiant = 'black-templars.gladiator-valiant'
     const thirdMelta = { [`${valiant}.gladiator-valiant-wargear`]: { [`${valiant}.multi-melta`]: 1 } }
 
-    it('leaves the two standard multi-meltas of a Black Templars Gladiator Valiant built from the catalogue free', () => {
-      expect(pointsOf('Black Templars', valiant)).toBe(145)
+    // MFM 1.7's app build charges the Valiant's two standard multi-meltas, which MFM 1.6's left free.
+    it('charges a Black Templars Gladiator Valiant built from the catalogue for its two standard multi-meltas', () => {
+      expect(pointsOf('Black Templars', valiant)).toBe(165)
     })
 
-    it('leaves the two standard multi-meltas of a Black Templars Gladiator Valiant fielded by VS Data IDs free', () => {
-      expect(pointsOf('Black Templars', valiant, { vs: { models: {}, options: {} } })).toBe(145)
+    it('charges a Black Templars Gladiator Valiant fielded by VS Data IDs for its two standard multi-meltas', () => {
+      expect(pointsOf('Black Templars', valiant, { vs: { models: {}, options: {} } })).toBe(165)
     })
 
     it('charges a Black Templars Gladiator Valiant built from the catalogue for a third multi-melta', () => {
-      expect(pointsOf('Black Templars', valiant, { spreads: { '4e12-0e6e-622d-3914': { '8968-b002-7d15-3ab0': 3 } } })).toBe(155)
+      expect(pointsOf('Black Templars', valiant, { spreads: { '4e12-0e6e-622d-3914': { '8968-b002-7d15-3ab0': 3 } } })).toBe(175)
     })
 
     it('charges a Black Templars Gladiator Valiant fielded by VS Data IDs for a third multi-melta', () => {
-      expect(pointsOf('Black Templars', valiant, { vs: { models: {}, options: thirdMelta } })).toBe(155)
+      expect(pointsOf('Black Templars', valiant, { vs: { models: {}, options: thirdMelta } })).toBe(175)
     })
 
     it('still charges a Ravager for the dark lances it carries by default', () => {
