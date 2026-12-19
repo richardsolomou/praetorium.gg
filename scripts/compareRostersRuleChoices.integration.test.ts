@@ -1,8 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { resolveCombatRequest, type CombatRequest } from '../src/core/combatMatchup'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { AgentTools } from '../src/server/agentTools'
+import { combatCalculationPool } from '../src/server/combatCalculationPool'
 import { registerRosterComparisonTools, type compareRosters } from '../src/server/rosterComparison'
 import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
@@ -10,7 +10,7 @@ import { snapshotCombatSource } from './lib/snapshotCombatSource'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-// compare_rosters reads catalogues through the app and calculates in a worker pool; here the snapshot serves them inline.
+// compare_rosters reads catalogues through the app, which the snapshot serves here; its worker pool runs as it does live.
 const served = vi.hoisted(() => ({ source: null as ReturnType<typeof snapshotCombatSource> | null }))
 vi.mock('../src/server/app', () => ({
   app: () => ({
@@ -21,9 +21,6 @@ vi.mock('../src/server/app', () => ({
 vi.mock('../src/server/servedVsData', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/server/servedVsData')>()),
   servedVsDataUnits: (id: string) => served.source!.catalogues.vsDataUnits(id),
-}))
-vi.mock('../src/server/combatCalculationPool', () => ({
-  combatCalculationPool: { calculate: async (request: CombatRequest) => resolveCombatRequest(request) },
 }))
 
 type Input = Parameters<typeof compareRosters>[0]
@@ -73,6 +70,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the keywor
       rankBy: 'expectedWoundsLost',
     })
   }, 300_000)
+  afterAll(() => combatCalculationPool.close())
 
   it('still refuses a number that names a different option on each unit', { timeout: 120_000 }, async () => {
     const answer = await compared(1)
