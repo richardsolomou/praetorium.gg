@@ -2835,8 +2835,21 @@ function weaponAbilitiesInAttachedUnit(context: DatasheetContext, loaded: Loaded
   const vsOnly = vsOnlyAt(context, unitSelectionIndex)
   // The simulator gives a VS pick's unit the weapon ability from the rule's combat reading where it reaches the unit its
   // leader leads, which follows the rule's toggle, so the sheet it fields leaves it off, as it does such a rule's save:
-  // a Deathwing Strikemaster's Tactical Precision switched off takes Lethal Hits from the unit it leads (#3516).
-  const readByRule = (facts: TextFacts | undefined) => Boolean(vsOnly && context.forCombat && facts?.combat?.judging.reachesAttached)
+  // a Deathwing Strikemaster's Tactical Precision switched off takes Lethal Hits from the unit it leads (#3516). Only a
+  // reading combat applies gives it back: an ability that changes no roll, as Swift Assault's Assault, rides only in the
+  // reading a datasheet shows, so the sheet keeps it.
+  const readByRule = (facts: TextFacts | undefined) => {
+    const keyword = facts?.ledWeaponGrant?.keyword
+    return Boolean(
+      keyword &&
+      vsOnly &&
+      context.forCombat &&
+      facts?.combat?.judging.reachesAttached &&
+      facts.combat.leaves.some((leaf) =>
+        leaf.compiled?.choices.some((choice) => choice.effects.some((effect) => effect.keyword === keyword)),
+      ),
+    )
+  }
   for (const at of [unitSelectionIndex, ...companionIndexes]) {
     const holding = vsHoldingAt(loaded, context, at)
     const absent = absentIn(selections, [at], index)
