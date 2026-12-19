@@ -73,6 +73,11 @@ describe('security headers', () => {
     ])
   })
 
+  // The iOS app's native sign-in post can carry no origin but this Referer, which no other site's page then sends.
+  it("sends a Referer on the application's own requests and never to another site", async () => {
+    expect(headersOf(await run(new Response('page'))).get('referrer-policy')).toBe('same-origin')
+  })
+
   it("builds the policy from the application's sources", async () => {
     const headers = headersOf(await run(new Response('page')))
     expect(headers.get('content-security-policy')).toContain(`connect-src ${contentSecurityPolicy['connect-src']?.join(' ')};`)

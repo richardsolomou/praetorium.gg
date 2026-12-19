@@ -129,6 +129,12 @@ it('passes the photo screening key to production only', () => {
   ).toEqual([true, false])
 })
 
+it('passes the native sign-in switch to the server, which the deploy otherwise rewrites without it', () => {
+  expect(nodeEnvironment({ ...environment, ...apple, NATIVE_SOCIAL_SIGN_IN_OFF: 'ios' }, 'production')).toMatch(
+    /^NATIVE_SOCIAL_SIGN_IN_OFF=ios$/m,
+  )
+})
+
 it('passes the Android app-signing fingerprints to production only, the domain the app verifies', () => {
   const fingerprints = Array(32).fill('AB').join(':')
   expect(
