@@ -6,6 +6,7 @@ import { servedOptions } from '../shared/vsDataServedOptions'
 import {
   EFFECT_BLOCKS,
   triggeredBattleShockBlock,
+  untriggeringBattleShockBlock,
   type VsDataEffectsFile,
   vsDataEffectBlocksSchema,
   vsDataEffectsPath,
@@ -635,15 +636,19 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     const references = z.array(refSchema).optional().parse(blocks.references)
     if (references) blocks.references = [...new Set(references.flatMap((reference) => names.get(vsDataKey(reference)) ?? []))]
     // A Battle-shock entry may leave out its trigger only on a Stratagem whose When VS Data types, as it takes that When.
-    const typedWhen = typedWhenSchema.safeParse(facts.data.fields.stratagem).success
+    // A test for the unit the When names needs the event, its `after`, that names it.
+    const when = typedWhenSchema.safeParse(facts.data.fields.stratagem)
+    const battleShockBlock = !when.success
+      ? triggeredBattleShockBlock
+      : when.data.when.after === undefined
+        ? untriggeringBattleShockBlock
+        : vsDataEffectBlocksSchema.shape.battleShock
     // A block Praetorium cannot read, as one holding a field it does not know, is held back as VS Data holds back its own.
     // An attachment block giving a role it cannot read stops the release instead: holding it back would drop a host or
     // read it in the wrong role, where legality places a role only on a list of units alone.
     for (const block of EFFECT_BLOCKS) {
       if (!(block in blocks)) continue
-      const read = (block === 'battleShock' && !typedWhen ? triggeredBattleShockBlock : vsDataEffectBlocksSchema.shape[block]).safeParse(
-        blocks[block],
-      )
+      const read = (block === 'battleShock' ? battleShockBlock : vsDataEffectBlocksSchema.shape[block]).safeParse(blocks[block])
       if (read.success) continue
       if (block === 'attachment' && typeof blocks[block] === 'object' && blocks[block] !== null && 'role' in blocks[block])
         throw new Error(
