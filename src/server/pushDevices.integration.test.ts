@@ -7,7 +7,10 @@ import { freshDatabase } from '../db/testDatabase'
 import { SIGN_IN_REQUIRED } from '../core/session'
 import type { PushPlatform } from '../core/notificationConfig'
 import { createAuth } from './auth'
+import { AccountRepository } from './accountRepository'
 import { ProductOperator } from './productOperator'
+import { ProductRepository } from './productRepository'
+import { PreferencesService } from './services/preferencesService'
 
 const { instance } = vi.hoisted(() => {
   const current: { current: unknown } = { current: null }
@@ -78,16 +81,8 @@ describe.skipIf(!process.env.DATABASE_URL)('push device registration from the We
   afterAll(() => local?.close())
 
   beforeEach(async () => {
-    instance.current = {
-      auth,
-      service: {
-        preferencesService: {
-          registerPushDevice: (userId: string, device: { token: string; platform: PushPlatform }, sessionId: string) =>
-            operator.registerPushToken({ userId, ...device, sessionId, now: Date.now() }),
-        },
-      },
-      repository: operator,
-    }
+    const repository = new ProductRepository(new AccountRepository(local.database), operator)
+    instance.current = { auth, service: { preferencesService: new PreferencesService(repository, Date.now) }, repository }
     ;({ id: playerId, email, cookie } = await signUp('Native'))
   })
 

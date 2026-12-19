@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { heldListBookSchema, saveRosterSchema, saveUnitLoadoutSchema } from './schemas'
+import { heldListBookSchema, pushDeviceForgetSchema, saveRosterSchema, saveUnitLoadoutSchema } from './schemas'
 
 const roster = { name: 'Army', catalogueId: 'necrons', detachmentIds: [], disposition: null, limit: 2000, picks: [], prep: null }
 
@@ -64,4 +64,9 @@ it('reads the family of a frozen book no fold covers as the current one, keeping
   // The Space Marines book of the early MFM 1.5 snapshot, which book-names.json names and no fold covers; retired-ids.json
   // replaces its family.
   expect(heldListBookSchema.parse('legacy-profiles~e0af-67df-9d63-8fb8')).toBe('legacy-profiles~e0af-67df-9d63-8fb7')
+})
+
+it('forgets a push device by its token, or without one once the shell no longer gives it', () => {
+  expect(pushDeviceForgetSchema.parse({ token: 'ExponentPushToken[device]' })).toEqual({ token: 'ExponentPushToken[device]' })
+  expect(pushDeviceForgetSchema.parse({})).toEqual({})
 })
