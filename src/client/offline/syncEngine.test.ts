@@ -211,6 +211,53 @@ it('lets another window send saved work once the window sending it stops', async
   await engineFor(storage, async () => ({ outcome: 'applied', data: 'saved' })).sync()
   expect((await storage.read()).operations).toEqual([])
 })
+it('syncs a press its window was still sending only once that window closes', async () => {
+  const storage = memory()
+  const sending = engineFor(storage, async () => new Promise<never>(() => {}))
+  const press = operation('battle:one')
+  await sending.send(press, { log: [{ seq: 1 }] })
+  const sent: string[] = []
+  const other = () => engineFor(storage, async ({ id }) => (sent.push(id), { outcome: 'applied', data: 'synced' }))
+  await other().sync()
+  const whileOpen = [...sent]
+  sending.stop()
+  await other().sync()
+  const { operations, sending: left } = await storage.read()
+  expect({ whileOpen, sent, operations, left }).toEqual({ whileOpen: [], sent: [press.id], operations: [], left: undefined })
+})
+it('keeps a battle history downloaded after a press was sent, dropping the press it holds', async () => {
+  const storage = memory()
+  await storage.change((state) => ({ ...state, documents: { 'battle:one': { data: { log: [{ seq: 6 }] }, serverVersion: 6 } } }))
+  const first = engineFor(storage, async () => new Promise<never>(() => {}))
+  const second = engineFor(storage, async () => new Promise<never>(() => {}))
+  const landed = { ...operation('battle:one'), input: { expectedSeq: 6 } }
+  await first.send(landed, { log: [{ seq: 6 }, { seq: 7, operationId: landed.id }] })
+  // The service took the first press, and another window downloaded it and pressed again before either heard back.
+  const downloaded = { log: [{ seq: 6 }, { seq: 7, operationId: landed.id }] }
+  await storage.change((state) => ({ ...state, documents: { 'battle:one': { data: downloaded, serverVersion: 7 } } }))
+  const next = { ...operation('battle:one'), input: { expectedSeq: 7 } }
+  await second.send(next, { log: [...downloaded.log, { seq: 8 }] })
+  first.stop()
+  second.stop()
+  await engineFor(storage, async () => new Promise<never>(() => {})).adopt()
+  const { operations, documents } = await storage.read()
+  expect({ queued: operations.map(({ id }) => id), log: documents['battle:one']?.data }).toEqual({
+    queued: [next.id],
+    log: { log: [...downloaded.log, { seq: 8 }] },
+  })
+})
+it('reports a press as unsaved when storage drops sends, as an older phone shell does', async () => {
+  const storage = memory()
+  const shell: LocalStateStorage = {
+    read: () => storage.read(),
+    change: (update) =>
+      storage.change((state) => {
+        const { sending: _dropped, ...kept } = update(state)
+        return kept
+      }),
+  }
+  expect(await engineFor(shell, async () => new Promise<never>(() => {})).send(operation('battle:one'), { log: [] })).toBe(false)
+})
 it('refuses a concurrent local battle append without replacing the saved history', async () => {
   const storage = memory()
   const engine = engineFor(storage, async () => ({ outcome: 'applied', data: null }))
