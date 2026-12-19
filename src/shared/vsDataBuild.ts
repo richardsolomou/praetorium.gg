@@ -7,9 +7,9 @@ import { steppedSizes, type VsBuiltUnit } from '../core/vsDataBuild'
 import {
   carried,
   countedKeywordsOf,
-  givenKeywordsOf,
   keywordsOf,
   priceVsRoster,
+  sheetKeywordChangesOf,
   type VsRoster,
   vsHeldAbilities,
   withKeywordChanges,
@@ -288,16 +288,19 @@ export function vsPickKeywords(
 }
 
 /**
- * Every keyword a VS pick's Detachments' rules and the rules it holds give it in its list (`givenKeywordsOf`), as `vsPickKeywords` reads them:
- * what a sheet drawn from its catalogue tree adds, each it lacks, to show the pick as VS Data fields it.
+ * How a VS pick's sheet changes to list the keywords it holds in its list (`sheetKeywordChangesOf`), as `vsPickKeywords`
+ * reads them: those to add, which a sheet drawn from its catalogue tree may lack too, and those to take off.
  */
-export function vsPickGivenKeywords(
+export function vsPickSheetKeywords(
   loaded: LoadedCatalogue,
   list: { catalogueId: string; detachmentIds: readonly string[] },
   units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
   position: number,
-): string[] | null {
-  return vsPickReadFor(loaded, list, units, givenKeywordsOf)(position)
+): { given: string[]; removed: string[] } | null {
+  return vsPickReadFor(loaded, list, units, (definitions, roster, picked) => {
+    const { given, removed } = sheetKeywordChangesOf(definitions, roster, picked)
+    return { given: given.map(keywordName), removed: removed.map(keywordName) }
+  })(position)
 }
 
 /**
@@ -310,16 +313,18 @@ export function vsPickKeywordsFor(
   stored: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
   units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
 ): (position: number) => string[] | null {
-  return vsPickReadFor(loaded, stored, units, countedKeywordsOf)
+  return vsPickReadFor(loaded, stored, units, (definitions, roster, picked) =>
+    countedKeywordsOf(definitions, roster, picked).map(keywordName),
+  )
 }
 
 /** One keyword `read` of each VS pick in a list under the Detachments it buys, reusing one VS Data roster. */
-function vsPickReadFor(
+function vsPickReadFor<T>(
   loaded: LoadedCatalogue,
   stored: { catalogueId: string; detachmentIds: readonly string[]; limit?: number },
   units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
-  read: (definitions: VsDataDefinitions, roster: VsRoster, picked: VsRoster['units'][number]) => string[],
-): (position: number) => string[] | null {
+  read: (definitions: VsDataDefinitions, roster: VsRoster, picked: VsRoster['units'][number]) => T,
+): (position: number) => T | null {
   const list = { ...stored, detachmentIds: boughtDetachmentIds(loaded, stored.catalogueId, stored.detachmentIds) }
   let definitions: VsDataDefinitions | null | undefined
   let roster: VsRoster | undefined
@@ -329,7 +334,7 @@ function vsPickReadFor(
     definitions ??= vsDefinitionsOf(loaded)
     if (!definitions?.get('unit', built.unit.unit)) return null
     roster ??= vsRosterOf(loaded, definitions, list, units).roster
-    return read(definitions, roster, built.unit).map(keywordName)
+    return read(definitions, roster, built.unit)
   }
 }
 
