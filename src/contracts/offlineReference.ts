@@ -164,34 +164,30 @@ export const QUERY_SLICE_BYTES = 2_500_000
  */
 export const isSlicedQuery = (key: readonly unknown[]) => key[0] === 'rule-units'
 
+/** An answer whose every field is a record, as a rules version's VS Data units are. */
+type RecordsAnswer = Record<string, Record<string, unknown>>
+
 const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 
-/**
- * An answer cut into `count` slices: each record field (a plain object) split into in-order runs of its entries, every
- * slice holding each such field, and any other field in the first slice alone. `joinSlices` restores it, keys in order.
- */
-export function sliceAnswer(value: Record<string, unknown>, count: number): Record<string, unknown>[] {
+/** An answer cut into `count` slices, each holding an in-order run of every field's entries, which `joinSlices` restores. */
+export function sliceAnswer(value: RecordsAnswer, count: number): RecordsAnswer[] {
   return Array.from({ length: count }, (_, at) =>
     Object.fromEntries(
-      Object.entries(value).flatMap(([field, held]) => {
-        if (!isRecord(held)) return at ? [] : [[field, held]]
+      Object.entries(value).map(([field, held]) => {
         const entries = Object.entries(held)
         const size = Math.ceil(entries.length / count)
-        return [[field, Object.fromEntries(entries.slice(at * size, (at + 1) * size))]]
+        return [field, Object.fromEntries(entries.slice(at * size, (at + 1) * size))]
       }),
     ),
   )
 }
 
-/** The answer `sliceAnswer` cut, from its slices in order; undefined when any slice is missing. */
-export function joinSlices(slices: readonly unknown[]): unknown {
+/** The answer `sliceAnswer` cut, from its slices in order, keys in order; undefined when any slice is missing. */
+export function joinSlices(slices: readonly unknown[]): RecordsAnswer | undefined {
   if (!slices.length || !slices.every(isRecord)) return undefined
-  const [first, ...rest] = slices as Record<string, unknown>[]
+  const [first, ...rest] = slices as RecordsAnswer[]
   return Object.fromEntries(
-    Object.entries(first!).map(([field, held]) => [
-      field,
-      isRecord(held) ? Object.assign({}, held, ...rest.map((slice) => slice[field])) : held,
-    ]),
+    Object.keys(first!).map((field) => [field, Object.assign({}, ...[first!, ...rest].map((slice) => slice[field]))]),
   )
 }
 

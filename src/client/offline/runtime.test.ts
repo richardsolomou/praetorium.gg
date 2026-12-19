@@ -151,7 +151,6 @@ it('joins units the download sliced across parts, in their order, and asks the s
     units: { warriors: { id: 'necrons.warriors' }, immortals: { id: 'necrons.immortals' }, lychguard: { id: 'necrons.lychguard' } },
     abilities: { 'necrons.reanimation': 'Reanimation', 'necrons.command': 'Command' },
     aliases: {},
-    note: 'kept once',
   }
   const slices = sliceAnswer(units, 2)
   mocks.parts.set(asset('sliced-index'), [{ key: ['faction-index'], data: { factions: [] } }])

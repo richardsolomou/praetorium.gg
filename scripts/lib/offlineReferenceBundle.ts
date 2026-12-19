@@ -76,6 +76,18 @@ export function encodeOfflinePart(value: unknown, limit = MAX_REFERENCE_PART_BYT
   return { revision: hash('sha256', json), compressed }
 }
 
+/**
+ * A reference part's queries under the names a download publishes them by: as one part, or a sliced query's answer
+ * (`isSlicedQuery`) as numbered parts each near `QUERY_SLICE_BYTES`, sliced however small, so a device reads one form of it.
+ */
+export function referenceParts(name: string, entries: ReferenceQuery[]): [string, ReferenceQuery[]][] {
+  const [{ key, data }] = entries as [ReferenceQuery]
+  if (entries.length > 1 || !isSlicedQuery(key)) return [[name, entries]]
+  const answer = data as Parameters<typeof sliceAnswer>[0]
+  const count = Math.max(1, Math.ceil(encodeReferencePart(answer).length / QUERY_SLICE_BYTES))
+  return sliceAnswer(answer, count).map((slice, at) => [`${name}/${at}`, [{ key, data: slice }]])
+}
+
 /** An edition's construction data with what it shares with the current rules replaced by references to it. */
 export function sharedEdition(source: OfflineConstructionSource, base: OfflineConstructionSource): OfflineConstructionSource {
   const ids = base.files.map((file) => (file.catalogue ?? file.gameSystem)!.id)
@@ -318,18 +330,8 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
   }
   const grouped = groupBy(queries, (query) => referencePart(query.key))
   const parts: Record<string, string> = {}
-  for (const [name, entries] of grouped) {
-    if (!name) continue
-    const [{ key, data }] = entries as [ReferenceQuery]
-    if (entries.length > 1 || !isSlicedQuery(key)) {
-      parts[name] = await write('reference', entries, undefined, name)
-      continue
-    }
-    // Sliced however small, so a device reads one form of it whatever its size.
-    const count = Math.max(1, Math.ceil(encodeReferencePart(data).length / QUERY_SLICE_BYTES))
-    for (const [at, slice] of sliceAnswer(data as Record<string, unknown>, count).entries())
-      parts[`${name}/${at}`] = await write('reference', [{ key, data: slice }], undefined, `${name}/${at}`)
-  }
+  for (const [name, entries] of grouped)
+    if (name) for (const [part, held] of referenceParts(name, entries)) parts[part] = await write('reference', held, undefined, part)
   const reference = {
     core: await write('reference', grouped.get(null) ?? []),
     search: await write('reference', publishedSearchIndex(versions.searchIndex()!)),
