@@ -233,7 +233,8 @@ export const deleteBattle = createServerFn({ method: 'POST' })
   .handler(({ data }) => signedInAction(productActions.deleteBattle, data))
 
 export const submit = createServerFn({ method: 'POST' })
-  .validator(submitSchema.extend({ workspace: z.boolean().optional() }))
+  // A device that may queue the command if the answer is lost names it, so the queued replay lands as this command.
+  .validator(submitSchema.extend({ workspace: z.boolean().optional(), operationId: z.uuid().optional() }))
   .handler(({ data }) => mutationRpc(async () => submitBattleCommand(await requireUserId(), data)))
 
 export const saveScoringDraft = createServerFn({ method: 'POST' })

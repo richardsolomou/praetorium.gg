@@ -166,12 +166,14 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
   if (queue && fieldedList && edited && !hasSyncableWork(queue, fieldedList))
     throw new OfflineRefusal('Review this roster’s sync conflict before bringing it to a battle.')
   if (edited && !playable) throw new OfflineRefusal('Your latest changes to this roster have not synced yet. Try again once they have.')
-  // A service that never answers is treated like no connection, so the command is saved and synced later. If
-  // it had landed after all, its expected sequence turns the replay into a conflict to review, never a second copy.
+  // A service that never answers is treated like no connection, so the command is saved and synced later under the
+  // operation ID it was sent with. If it had landed after all, the service knows that ID and acknowledges the replay
+  // as the command it holds, never a second copy or a conflict.
+  const operationId = crypto.randomUUID()
   let unreachable: unknown
   const answer =
     !playable || (navigator.onLine && !edited && !(await hasSyncableChanges(resource)))
-      ? await server.submit({ ...args, data: { ...args.data, workspace: true } }).catch((error: unknown) => {
+      ? await server.submit({ ...args, data: { ...args.data, workspace: true, operationId } }).catch((error: unknown) => {
           if (!playable || !isFetchNetworkFailure(error)) throw error
           unreachable = error
           return null
@@ -265,7 +267,6 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
     catalogueRevision: revision,
     ...(capturedRoster ? { capturedRoster: { ...rosterContentSchema.parse(capturedRoster), id: capturedRoster.id } } : {}),
   }
-  const operationId = crypto.randomUUID()
   log[log.length - 1]!.operationId = operationId
   const next = { ...workspace, log }
   await queueLocal('battleCommand', input, resource, {

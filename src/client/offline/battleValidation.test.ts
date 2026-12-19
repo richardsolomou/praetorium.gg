@@ -430,7 +430,7 @@ it('returns a competing connected defender choice without retaining a durable co
   const answer = await submit(input)
   expect({ answer, writes: mocks.submit.mock.calls, queued: mocks.queue.mock.calls }).toEqual({
     answer: authoritative,
-    writes: [[{ data: { ...input.data, workspace: true } }]],
+    writes: [[{ data: { ...input.data, workspace: true, operationId: expect.any(String) } }]],
     queued: [],
   })
 })
