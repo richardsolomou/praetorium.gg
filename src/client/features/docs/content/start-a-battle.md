@@ -13,6 +13,10 @@ Until everyone has joined with an army, a step you haven't reached shows only it
 
 A draft stays out of your battles until everyone has joined and chosen an army. **Continue your draft** on [Battles](/battles) takes you back to it, and its **⋮** menu or a right-click deletes it. **New battle** reuses a draft you haven't touched yet. A draft nobody changes for 14 days is deleted.
 
+To see the tracker before you set a battle up, choose **See a sample** on [Battles](/battles). It opens a 1,000-point game between Space Marines and Tyranids, already in its second round, and needs no account. Play as much of it as you like: nothing is saved, and **Start over** puts it back where it began.
+
+On a new draft nobody else has joined yet, **Skip setup with sample armies** under the title makes the same two armies yours to play: it tracks the other side on this device, sets up the battlefield and missions, and starts round 1. It's a practice battle, so it stays out of your record and the leaderboard.
+
 One phone in the middle of the table is enough, because anyone at the table can answer for either side. Everyone who has joined can also use their own device.
 
 **Start a battle** from a roster's menu in your library opens a draft with that list chosen. **Battle** next to a friend on [Friends](/friends) opens one with them already invited.

@@ -5,9 +5,25 @@ const STORED_VALUE_EVENT = 'praetorium-stored-value'
 /** What this page wrote, which stays readable when browser storage refuses a write. */
 const written = new Map<string, string | null>()
 
+/** Keys this page keeps to itself rather than browser storage, so a reload forgets them. */
+const pageOnly = new Set<(key: string) => boolean>()
+const keptInPage = (key: string) => [...pageOnly].some((test) => test(key))
+
+/**
+ * Keeps every key `test` accepts in this page's memory alone, never in browser storage, so a reload forgets them. The
+ * returned function forgets them sooner, such as when the screen writing them starts over.
+ */
+export function keepInPage(test: (key: string) => boolean) {
+  pageOnly.add(test)
+  return () => {
+    for (const key of written.keys()) if (test(key)) written.delete(key)
+  }
+}
+
 /** For event handlers that need the latest value, including writes earlier in the same handler. */
 export function readStoredValue(key: string) {
   if (written.has(key)) return written.get(key) ?? null
+  if (keptInPage(key)) return null
   try {
     return localStorage.getItem(key)
   } catch {
@@ -15,10 +31,17 @@ export function readStoredValue(key: string) {
   }
 }
 
-/** Stores `value`, or removes the entry for null, and says whether browser storage kept it beyond this page. */
+/**
+ * Stores `value`, or removes the entry for null, and says whether it was kept as asked: false only when browser storage
+ * refused it. A key `keepInPage` holds is kept as asked, in this page alone, so its callers warn of nothing.
+ */
 export function writeStoredValue(key: string, value: string | null) {
   written.set(key, value)
   let kept = true
+  if (keptInPage(key)) {
+    window.dispatchEvent(new CustomEvent(STORED_VALUE_EVENT, { detail: key }))
+    return true
+  }
   try {
     if (value === null) localStorage.removeItem(key)
     else localStorage.setItem(key, value)

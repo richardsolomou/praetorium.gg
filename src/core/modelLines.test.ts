@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { modelKindLines, modelLineDrafts, unitHeldWargearIn } from './modelLines'
+import { modelKindLines, modelLineDrafts, unitHeldWargearIn, unitTakenWargearIn } from './modelLines'
 import { wargearKey } from './wargearNames'
 import { lineSurvivors } from './combatSurvivors'
 
@@ -171,6 +171,19 @@ describe('model lines', () => {
 
   it('read no unit wargear from the Leader units a Bodyguard can have', () =>
     expect(unitHeldWargearIn('This unit can have up to two Leader units attached to it.')).toEqual([]))
+
+  it.each([
+    ['For every 3 models, the unit can take Plasmacyte.', ['Plasmacyte']],
+    ['The unit can take up to 2 of Tome-skull and Plasmacyte.', ['Tome-skull', 'Plasmacyte']],
+    [
+      'The unit can take Drakolithe (Once per battle, per token), Tome-skull or Plasmacyte.',
+      ['Drakolithe (Once per battle, per token)', 'Tome-skull', 'Plasmacyte'],
+    ],
+    ['The unit can take Holy fire and Plasma gun.', ['Holy fire and Plasma gun']],
+    ['The unit can take Holy fire and Plasma gun; Meltagun; or Plasmacyte.', ['Holy fire and Plasma gun', 'Meltagun', 'Plasmacyte']],
+    ['The unit can take up to 2 of Holy fire and Plasma gun; and Plasmacyte.', ['Holy fire and Plasma gun', 'Plasmacyte']],
+    ['The unit can take Twin heavy bolter in place of Twin lascannon.', []],
+  ])('read the wargear VS Data gives the unit from "%s"', (line, pieces) => expect(unitTakenWargearIn(line)).toEqual(pieces))
 
   it('field survivors of a battle saved without a line for unit wargear', () => {
     const carriers = [{ name: 'Ophydian Destroyer', models: 3, weapons: [{ name: 'Ophydian hyperphase weapons', count: 3 }] }]

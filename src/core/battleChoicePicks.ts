@@ -80,10 +80,11 @@ function newest(shown: Shown, group: readonly number[]) {
  * of its parts made, which it hands on if it is cut apart again. A place that falls keeps the pick it had, for when it
  * stands again.
  */
-function replayed(units: Units, whole: readonly number[], rule: string, battle: PicksBattle, picked: string[]): Shown {
+function replayed(units: Units, whole: readonly number[], rule: string, battle: PicksBattle, picked: string[], from: number): Shown {
   const shown: Shown = new Map(whole.map((place) => [place, { options: picked, order: -1 }]))
   // Keys are newest last, and the sort is stable, so picks made after the same change keep the order they were made in.
   const picks = Object.entries(units)
+    .slice(from)
     .flatMap(([key, options]) => {
       const kept = keptFor(key, whole, rule)
       return kept?.fielding === battle.fielding ? [{ ...kept, options }] : []
@@ -132,7 +133,12 @@ export function unitPicksOf(units: Units, standing: Placed, pickIndex: number, r
   const [hostKey, ...partKeys] = whole.map((place) => `${place}:${rule}`)
   const wholeKey = units[hostKey!] ? hostKey : partKeys.find((key) => units[key]?.length)
   const picked = (wholeKey && units[wholeKey]) || []
-  const options = battle ? (newest(replayed(units, whole, rule, battle, picked), partsOf(standing, pickIndex))?.options ?? []) : picked
+  // Every writer puts its key last, so a part's pick kept before the whole unit's is older than it: a client from
+  // before part picks followed the log keeps them when it picks for the whole unit, and its pick replaces them.
+  const from = wholeKey ? Object.keys(units).indexOf(wholeKey) + 1 : 0
+  const options = battle
+    ? (newest(replayed(units, whole, rule, battle, picked, from), partsOf(standing, pickIndex))?.options ?? [])
+    : picked
   return options.length ? options : undefined
 }
 
@@ -140,7 +146,8 @@ export function unitPicksOf(units: Units, standing: Placed, pickIndex: number, r
  * `units` with the options for a rule on the unit at `pickIndex` set for its Attached unit as it stands, or cleared when
  * none. A pick for the whole unit is newer than any its parts kept, so it replaces them all, and a clear of it leaves
  * nothing. A part cut from it keeps its pick, even a clear as an empty pick, after the unit's newest loss or return,
- * so the battle's log places it among them.
+ * so the battle's log places it among them; it replaces only its own earlier pick after the same change, so the list's
+ * part picks in another battle, and those a client from before picks followed the log reads, stay.
  */
 export function withUnitPicks(units: Units, standing: Placed, pickIndex: number, rule: string, options: string[], battle?: PicksBattle) {
   const whole = partsOf(battle?.fielded ?? standing, pickIndex)
@@ -152,13 +159,7 @@ export function withUnitPicks(units: Units, standing: Placed, pickIndex: number,
   }
   const after = Math.max(0, ...whole.flatMap((place) => battle.changes[place] ?? []))
   const own = `[${[...group].sort((a, b) => a - b).join(',')}]@${battle.fielding}/${after}:${rule}`
-  // A part's pick kept for another fielding, or before picks followed the log, no longer reads here: it goes, as does
-  // this part's own earlier pick after the same change, which this one replaces and moves to the end.
-  const next = Object.fromEntries(
-    Object.entries(units).filter(([key]) => {
-      const kept = keptFor(key, whole, rule)
-      return !kept || (key !== own && (kept.places === whole || kept.fielding === battle.fielding))
-    }),
-  )
+  // Its own key goes last, as every writer's does, which is how a reader tells which of two picks is newer.
+  const next = Object.fromEntries(Object.entries(units).filter(([key]) => key !== own))
   return { ...next, [own]: options }
 }

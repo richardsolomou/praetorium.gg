@@ -5,6 +5,8 @@ import type { Army } from '../../sides'
 import { setupPriceQuery } from '../../queries'
 import { Loadout } from '../rosters/builder/Loadout'
 import type { ChoiceBattle } from '../rosters/builder/BattleChoices'
+import { sampleChoiceScope } from '../rosters/builder/battleChoicePicks'
+import { isSampleSeat } from '../../../contracts/battles'
 import { normalisePicks } from '../rosters/rosterPicks'
 import { DatasheetPanel } from '../rosters/builder/DatasheetPanel'
 import { UnitPhoto } from '../rosters/builder/UnitPhoto'
@@ -16,7 +18,8 @@ import type { StandingWargear } from '../rosters/builder/LoadoutControls'
 import { sameWargear } from '../../../core/wargearNames'
 import { frozenRulesBook } from '../../../shared/frozenArmyRules'
 import { useArmyFaction } from './sideRules'
-import { standingAttachments } from '../../../core/attachedUnits'
+import { attachedUnitList, scoutingPassengers, standingAttachments } from '../../../core/attachedUnits'
+import { transportLabel } from '../../../core/battle'
 import type { RosterPick } from '../../../core/roster'
 
 /**
@@ -34,6 +37,13 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
   const standing = standingLoadoutPicks(picks, army.units, priced?.units ?? [])
   const choiceBattle = loadoutPicksBattle(picks, army.units, priced?.units ?? [], army.roster!.fieldedAt ?? 0)
   const matches = selected?.entryId === unit.entryId
+  const scoutsFor = useMemo(
+    () =>
+      scoutingPassengers(attachedUnitList(army.units), unit).map(({ host, joined }) =>
+        [host, ...joined].map((member) => transportLabel(army.units, member.key) ?? member.name).join(' + '),
+      ),
+    [army.units, unit],
+  )
   const catalogueId = selected ? (picks[selected.key]?.catalogueId ?? built.catalogueId) : built.catalogueId
   const frozen = Boolean(army.roster!.frozenRules)
   const faction = useArmyFaction(army.roster)
@@ -84,7 +94,13 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
             fielded={fielded}
             {...(frozen ? { detachmentRuleOwners: ruleOwners } : {})}
             // The list's key, so a pick reads the same here, on its roster page and in the builder.
-            battleChoices={army.rosterId ? `roster:${army.rosterId}` : `battle:${army.playerId}:${army.roster!.fieldedAt}`}
+            battleChoices={
+              isSampleSeat(army.playerId)
+                ? sampleChoiceScope(army.playerId)
+                : army.rosterId
+                  ? `roster:${army.rosterId}`
+                  : `battle:${army.playerId}:${army.roster!.fieldedAt}`
+            }
             standing={standingWargear(unit, seek?.line)}
             slotLabels={false}
             unavailable={<FieldedUnit unit={unit} reason={vsOnly ? 'vs-only' : 'retired'} />}
@@ -102,6 +118,7 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
                 detachmentRules={detachmentRules}
                 detachmentRuleOwners={ruleOwners}
                 fielded={fielded}
+                scoutsFor={scoutsFor}
               />
             }
           />

@@ -1,4 +1,4 @@
-import { sameWargear, wargearBaseName } from '../core/wargearNames'
+import { printedWeaponName, sameWargear, wargearBaseName } from '../core/wargearNames'
 import { splitWeaponKeywords as splitKeywords } from '../core/ruleReference'
 import { datasheetCharacteristicKindOf, datasheetProfileKindOf, weaponShaped } from '../core/datasheetStructure'
 import type { Datasheet } from '../contracts/catalogue'
@@ -176,7 +176,7 @@ export function weaponProfileGroupName(profiles: readonly Profile[]) {
 }
 
 export function weaponProfileMode(profile: Profile, profiles: readonly Profile[] = [profile]) {
-  const name = profile.name.replace(/^[^\p{L}\p{N}]+/u, '')
+  const name = printedWeaponName(profile.name).replace(/^[^\p{L}\p{N}]+/u, '')
   const base = weaponProfileGroupName(profiles).toLocaleLowerCase()
   const rest = (name.toLocaleLowerCase().startsWith(base) ? name.slice(base.length) : name).trim().replace(/^[-–—]\s*/, '')
   // Only a mode wrapped whole in brackets loses them; an annotation such as "(Tempestor Prime)" keeps its closing one.

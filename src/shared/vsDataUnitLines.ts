@@ -167,11 +167,14 @@ export function transportLines(
 const optionTakers = (option: VsDataUnit['options'][number]) =>
   option.carrier ? (option.perModels ? `For every ${option.perModels} models, 1 ${option.carrier}` : `Each ${option.carrier}`) : 'The unit'
 
-/** One option a unit's models take, in Praetorium's words: what it allows, then a short list of the limits on its choices. */
+/**
+ * One option a unit's models take, in Praetorium's words: what it allows, then a short list of the limits on its choices,
+ * each as the option's statement words it (`vsOptionStatements`) where the served option carries one, else its caps.
+ */
 export const unitOption = (option: VsDataUnit['options'][number]): RuleSummaryBlock[] => optionTakenBy(option)
 
 /** `unitOption` said of `who`, where the option reaches fewer models than its carrier names, as one of them alone. */
-export function optionTakenBy(option: VsDataUnit['options'][number], who = optionTakers(option)): RuleSummaryBlock[] {
+export function optionTakenBy(option: VsDataUnit['options'][number], who = option.taker ?? optionTakers(option)): RuleSummaryBlock[] {
   // Semicolons keep a choice of several pieces, as "Holy fire and Plasma gun", from reading as separate choices.
   const comma = option.choices.some((choice) => choice.includes(' and ')) ? ';' : ','
   const how =
@@ -185,13 +188,15 @@ export function optionTakenBy(option: VsDataUnit['options'][number], who = optio
     ...listed(counted(via.replaces), 'and'),
   ])
   const instead = option.replaces?.length ? [' in place of ', ...listed(counted(option.replaces), 'and'), ...routes] : []
-  const limits = (option.caps ?? []).map((cap) =>
-    line(
-      `At most ${cap.max} `,
-      ...listed(cap.choices),
-      `${cap.perModels ? ` for every ${cap.perModels} models` : ''}${cap.shared ? ', across the unit’s options' : ''}.`,
-    ),
-  )
+  const limits =
+    option.limits?.map((limit) => line(limit)) ??
+    (option.caps ?? []).map((cap) =>
+      line(
+        `At most ${cap.max} `,
+        ...listed(cap.choices),
+        `${cap.perModels ? ` for every ${cap.perModels} models` : ''}${cap.shared ? ', across the unit’s options' : ''}.`,
+      ),
+    )
   return [
     { paragraph: line(`${who} ${option.choose.min ? 'takes' : 'can take'} `, how, instead, '.') },
     ...(limits.length ? [{ list: 'unordered' as const, items: limits }] : []),

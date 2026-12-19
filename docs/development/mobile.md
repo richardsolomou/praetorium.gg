@@ -10,6 +10,7 @@
 - Web features check the specific capability in `src/client/nativeBridge.ts`, not `bridgeVersion`, and keep older installed shells usable.
 - Do not add native battle state or a separate fetch path; refetch through the web handlers.
 - On iOS, a back swipe previews the screen as it was drawn when its history entry was left, and WebKit skips entries a script added without a recent tap. Each tab keeps its own back stack: a reopened tab or a link into another tab pushes that tab's parents, and history pushed this way draws each screen from timers started during the tap only behind the `screen-cover` freeze and a frozen copy of the destination, since the web can't tell when the shell's snapshot is up; otherwise the parents join history undrawn so they never flash past, at the cost of their swipe previews.
+- The iOS shell keeps a copy of every cookie the page sets and restores it on the next launch, but never drops one the page expires. Write a cookie's default value instead of expiring it, or keep a per-device choice in `src/client/storedValue.ts`.
 - Haptics come from the four feels in `src/contracts/nativeBridge.ts`, each with one job; a shell without `haptic-styles` gets only the old confirmation, for `light` and `success`. Every enabled control ticks `selection` on press from one document listener (`PressHaptics`), so components add only the outcome feels.
 
 ## Authentication
@@ -25,6 +26,7 @@
 
 - Saved launches must preserve authentication, capabilities, cookies, and origin checks.
 - The shell stores only the saved application; its download's parts stay in the web view's Cache Storage, which hosted pages and the saved application share.
+- An installed shell reads the saved sync queue back with the schema it shipped with, so it drops any field added since. The sync engine must not rely on a new field alone: an action that changes documents beside its own is also named in `src/client/offline/changedBeside.ts`.
 - Run `just e2e-native-offline-ios` after changing saved launch or storage, and test an upgrade with a previous build's reference download intact.
 
 ## Notifications

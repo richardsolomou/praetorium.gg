@@ -17,7 +17,7 @@ import {
 import { uniqueBy } from './collections'
 import { recoverBetweenTurns, type CombatRecovery } from './combatRecovery'
 import { adjustCombatTarget, combineAttackAdjustments, combineWeaponAdjustments, type CombatAdjustments } from './combatAdjustments'
-import { compareOutcomes, EXHAUSTIVE_SEQUENCE, insertions, permutations, type LoadoutSides } from './combatLoadouts'
+import { compareOrders, compareOutcomes, EXHAUSTIVE_SEQUENCE, insertions, permutations, type LoadoutSides } from './combatLoadouts'
 import { SHOOTING_TYPE_KEY, type CombatWeaponChoice } from './combatProfiles'
 import { combatRuleOptions, ruleInSequence, withMemberAttacks } from './combatRules'
 import { combatAttackInput, combatAttacks, sequenceKey, sequencePreference, withoutAttackOrder } from './combatScenario'
@@ -198,10 +198,11 @@ const JOINT_COMBINATIONS = 16
  * order the unit offers them; a tie keeps the combination the unit offers first. More are settled one at a time in that
  * order with the rest at their defaults, so a unit whose choices interact may not get its best combination, though a
  * weapon's mode is also scored as the weapon its model fights with. Each combination or option is scored in its best
- * order of up to three weapons, else in the unit's own order. Up to three weapons then attack in the best of every order; more are
- * placed one at a time, each where it does most among those already placed, which may miss the best order. A tie keeps
- * the option and the order the unit lists first: never one by name or ID, which differ between a unit's catalogue and
- * VS Data builds. The order is always the search's own: one among the given choices is dropped.
+ * order of up to three weapons, else in the order of their characteristics (`combatAttacks`). Up to three weapons then
+ * attack in the best of every order; more are placed one at a time in that order, each where it does most among those
+ * already placed, which may miss the best order but never depends on the order the unit lists them in. A tie keeps the
+ * option the unit lists first: never one by name or ID, which differ between a unit's catalogue and VS Data builds. The
+ * order is always the search's own: one among the given choices is dropped.
  */
 export async function strongestWeaponPreferences(
   attacker: CombatantSnapshot | null,
@@ -236,8 +237,14 @@ export async function strongestWeaponPreferences(
   /**
    * Keeps the trial that does most in the phase, the first of those tied for it. A group's other trials run only once
    * its first resolves: they attack with the same weapons, so one too large to calculate is too large in every order.
+   * Trials that differ only in their order compare by `compareOrders`; those choosing between options by
+   * `compareOutcomes` alone, so a tie still keeps the option listed first.
    */
-  const strongest = async (phase: CombatPhase, groups: readonly Group[]) => {
+  const strongest = async (
+    phase: CombatPhase,
+    groups: readonly Group[],
+    compare: (left: CombatResult, right: CombatResult) => number = compareOutcomes,
+  ) => {
     const firsts = await results(
       phase,
       groups.map(({ first }) => first),
@@ -248,7 +255,7 @@ export async function strongestWeaponPreferences(
     groups.forEach((group, at) => {
       for (const entry of [group.first, ...others[at]!]) {
         const result = firsts.get(entry) ?? rests.get(entry)
-        if (result && (!best || compareOutcomes(result, best.result) > 0)) best = { entry, result }
+        if (result && (!best || compare(result, best.result) > 0)) best = { entry, result }
       }
     })
     if (!best) return undefined
@@ -344,14 +351,14 @@ export async function strongestWeaponPreferences(
     const keys = matchup.attacks?.[phase].sequence ?? []
     if (keys.length < 2) continue
     if (keys.length <= EXHAUSTIVE_SEQUENCE) {
-      await strongest(phase, [inEveryOrder(phase, {})])
+      await strongest(phase, [inEveryOrder(phase, {})], compareOrders)
       continue
     }
     let placed = [keys[0]!]
     for (const next of keys.slice(1)) {
-      // From the last place to the first, so a tie keeps the unit's own order.
+      // From the last place to the first, so a tie keeps the order of characteristics; those not yet placed follow in it.
       const [first, ...rest] = insertions(placed, next).map((order) => ({ [key]: sequencePreference(order) }))
-      const chosen = await strongest(phase, [{ first: trial(first!), rest: () => rest.map(trial) }])
+      const chosen = await strongest(phase, [{ first: trial(first!), rest: () => rest.map(trial) }], compareOrders)
       if (!chosen) break
       placed = JSON.parse(chosen[key]!) as string[]
     }

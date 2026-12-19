@@ -29,7 +29,7 @@ import {
 import { UNIT_GROUPS } from './unitGroups'
 import { NON_MATCHED_PLAY_KINDS } from './name'
 import { reminderTimingSchema, rosterReminderSchema, ROSTER_REMINDERS_MAX } from './reminders'
-import { CP_GAIN_CONDITIONS, CP_GAIN_EVENTS, CP_GAINS_MAX, EVENT_CP_GAINS_MAX } from './abilityCp'
+import { CLAIM_CP_GAINS_MAX, CP_GAIN_CONDITIONS, CP_GAIN_EVENTS, CP_GAINS_MAX, EVENT_CP_GAINS_MAX } from './abilityCp'
 import { MISSION_SELECTION_KINDS } from './missionSelections'
 import { UNIT_NICKNAME_MAX_LENGTH, UNIT_NOTE_MAX_LENGTH } from './unitNotes'
 import { PROFILE_NAME_MAX_LENGTH } from './profileName'
@@ -376,6 +376,10 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
             .array(z.object({ ability: name, event: z.enum(CP_GAIN_EVENTS), conditional: z.literal(true).optional() }))
             .max(EVENT_CP_GAINS_MAX)
             .optional(),
+          claimCpGains: z
+            .array(z.object({ ability: name }))
+            .max(CLAIM_CP_GAINS_MAX)
+            .optional(),
           borrowedDetachment: z.string().max(ROSTER_NAME_MAX_LENGTH).optional(),
           units: z
             .array(
@@ -543,6 +547,9 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
     kind: z.literal('adjust-cp'),
     delta: z.number().int(),
     ability: z.string().trim().min(1).max(ROSTER_NAME_MAX_LENGTH).optional(),
+    // A rule whose CP a roll, an event or a choice decides (`claimAbilityCpGains`). Its own field, not `ability`, so an older
+    // server, whose schema strips it, records the plain 1 CP it is rather than refusing a rule it doesn't know.
+    claim: z.string().trim().min(1).max(ROSTER_NAME_MAX_LENGTH).optional(),
     exempt: z.literal(true).optional(),
     playerId: id.optional(),
     missed,

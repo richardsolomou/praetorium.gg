@@ -120,10 +120,16 @@ export function unitHeldWargearIn(words: string): string[] {
  * said of the unit, as "For every 3 models, the unit can take Plasmacyte" or "The unit can take up to 2 of Tome-skull".
  */
 export function unitTakenWargearIn(line: string): string[] {
-  const choices = /\bthe unit (?:can take|takes) (?:up to \d+ of )?(.+?)(?: in place of |\.(?:\s|$)|$)/i.exec(line)?.[1] ?? ''
-  // A choice's own commas sit in brackets, as "Drakolithe (Once per battle, per token)".
-  return choices
-    .split(/(?:,? or |[,;])\s*(?![^(]*\))/)
+  const taken = /\bthe unit (?:can take|takes) (up to \d+ of )?(.+?)(?:\.(?:\s|$)|$)/i.exec(line)
+  // A swap's piece goes to the model that gives up the other, as one model's would, so the unit holds none of it.
+  if (!taken || / in place of /i.test(taken[2]!)) return []
+  // `optionTakenBy` lists choices as "A, B or C", or "up to 2 of A, B and C" where the unit takes several; semicolons set
+  // them apart where a choice holds an "and" of its own, as "Holy fire and Plasma gun". A choice's own commas sit in
+  // brackets, as "Drakolithe (Once per battle, per token)".
+  const last = taken[1] ? 'and' : 'or'
+  const apart = taken[2]!.includes(';') ? `;\\s*(?:${last}\\s+)?` : `,\\s*|\\s+${last}\\s+`
+  return taken[2]!
+    .split(new RegExp(`(?:${apart})(?![^(]*\\))`))
     .map((choice) => choice.replace(/^\d+×\s*/, '').trim())
     .filter(Boolean)
 }

@@ -1,5 +1,6 @@
 import type { VsPick } from '../core/roster'
 import { vsFirstPick } from '../core/unitChoices'
+import { vsResized } from '../core/vsDataUnit'
 import type { VsLoaded } from './vsLoaded'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import native from './vsNativeUnits.json' with { type: 'json' }
@@ -80,4 +81,22 @@ export function vsFirstPickOf(
   const sworn = vsSwornIn(loaded.vsRoster, entryId)
   const { unit: _unit, size: _size, models = {}, options = {}, ...held } = vsFirstPick(definitions, unit, { roster }, sworn)
   return { models, options, ...held }
+}
+
+/**
+ * The VS pick get_unit_options offers a unit of `models` models (its first pick where none are given), which a VS pick's
+ * choices, Enhancement among them, are read from; undefined where the unit is fielded as the catalogue builds it.
+ */
+export function vsOfferedPickOf(
+  loaded: VsLoaded,
+  list: { catalogueId: string; detachmentIds: readonly string[] },
+  entryId: string,
+  models?: number,
+): VsPick | undefined {
+  const first = vsFirstPickOf(loaded, list, entryId)
+  const definitions = vsDefinitionsOf(loaded)
+  const unit = vsUnitIdOf(loaded, list.catalogueId, entryId)
+  if (!first || !definitions || !unit || !models) return first
+  const sized = vsResized(definitions, { unit, models: first.models, options: first.options }, models, vsArmyOf(loaded, list.catalogueId))
+  return { ...first, models: sized.models ?? first.models, options: sized.options ?? {} }
 }

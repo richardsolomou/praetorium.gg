@@ -19,9 +19,15 @@ import {
 const VERSION_1 =
   'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 1.1.0 adds each rule summary’s optional source, citations and provisional marker, and grouped for a summary of several rules. Version 1.2.0 adds the optional record each summary, and each rule grouped in one, is in VS Data. Version 1.3.0 leaves every answer object open: a minor version only adds optional fields, so ignore properties you don’t know. It also deprecates textSources, which a later version removes, and names the datasheet and unit index fields answers already carried. Version 1.4.0 removes textSources: a rule with no VS Data summary carries no pointer in its place. Version 1.5.0 states a datasheet’s transport from VS Data and adds its optional transportRule, whether its card prints a transport rule. Version 1.6.0 deprecates provenance.definitions and provenance.datacards on datasheets and detachments, the upstream catalogue and datacard revisions a record was compiled from: version 1 keeps publishing them with the same values, and /api/reference/v2 drops them once the reference reads VS Data alone. Version 1.7.0 adds each keyword rule’s optional vsDataId, the VS Data army or Detachment rule record of its name.'
 
+/** What 1.9.0 and 2.1.0 each name: the fields answers already carried that the document left out, and what may be null. */
+const namesServedFields = (version: string) =>
+  `Version ${version} names the fields answers already carried: an Enhancement’s bearer, the vsDataId of a Detachment’s rules, Enhancements and Upgrades, a rule’s bsdataId, a datasheet’s modelKeywords and leadsBeside, and a granted ability’s models and condition. It states that a rule’s ruleSummary is null where VS Data has no summary, and a Stratagem’s cp null where VS Data does not publish it yet, and deprecates a datasheet’s wargearGroups, which no answer carries.`
+
 const DESCRIPTIONS: Record<ReferenceApiVersion, string> = {
-  1: `${VERSION_1} Version 1.8.0 follows the reference’s compile from VS Data: a datasheet’s provenance.datacards is null, as no datacard is joined by name any more, and revisions name VS Data where a record reads it, never the upstream catalogue or datacards. A detachment’s provenance lists only the definitions and datacards it publishes. /api/reference/v2 drops provenance.definitions and provenance.datacards.`,
-  2: 'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 2.0.0 answers as version 1.8.0 under /api/reference/v1 does, without a datasheet’s and a detachment’s provenance.definitions and provenance.datacards, the upstream catalogue and datacard revisions the reference no longer compiles from. A minor version only adds optional fields, so ignore properties you don’t know.',
+  1: `${VERSION_1} Version 1.8.0 follows the reference’s compile from VS Data: a datasheet’s provenance.datacards is null, as no datacard is joined by name any more, and revisions name VS Data where a record reads it, never the upstream catalogue or datacards. A detachment’s provenance lists only the definitions and datacards it publishes. /api/reference/v2 drops provenance.definitions and provenance.datacards. ${namesServedFields('1.9.0')}`,
+  2:
+    'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 2.0.0 answers as version 1.8.0 under /api/reference/v1 does, without a datasheet’s and a detachment’s provenance.definitions and provenance.datacards, the upstream catalogue and datacard revisions the reference no longer compiles from. A minor version only adds optional fields, so ignore properties you don’t know.' +
+    ` ${namesServedFields('2.1.0')}`,
 }
 
 export function referenceOpenApi(request: Request, version: ReferenceApiVersion) {
@@ -29,7 +35,7 @@ export function referenceOpenApi(request: Request, version: ReferenceApiVersion)
   const base = `/api/reference/v${version}`
   return {
     openapi: '3.1.0',
-    info: { title: 'Praetorium game reference API', version: version === 1 ? '1.8.0' : '2.0.0', description: DESCRIPTIONS[version] },
+    info: { title: 'Praetorium game reference API', version: version === 1 ? '1.9.0' : '2.1.0', description: DESCRIPTIONS[version] },
     servers: [{ url: origin }],
     paths: withFormat(base, {
       '/about': {
@@ -235,6 +241,11 @@ export function referenceOpenApi(request: Request, version: ReferenceApiVersion)
             name: { type: 'string' },
             points: nullable({ type: 'number' }),
             keywords: stringArray(),
+            modelKeywords: {
+              type: 'array',
+              description: 'Keywords only some models have, such as a command squad’s CHARACTER officer; keywords also lists them.',
+              items: objectSchema({ models: stringArray(), keywords: stringArray() }, ['models', 'keywords']),
+            },
             profiles: { type: 'array', items: schemaRef('DatasheetProfile') },
             abilities: {
               type: 'array',
@@ -246,6 +257,8 @@ export function referenceOpenApi(request: Request, version: ReferenceApiVersion)
                   description: nullable({ type: 'string' }),
                   kind: { type: 'string', enum: ['core', 'faction', 'datasheet', 'rule', 'upgrade', 'wargear'] },
                   vsDataId: { type: 'string', description: 'The VS Data ability whose summary this ability reads.' },
+                  models: { type: 'string', description: 'The keyword a granted ability is limited to, when only some models have it.' },
+                  condition: { type: 'string', description: 'When a granted ability holds, such as "against Psychic Attacks".' },
                   ...ruleWords,
                 },
                 ['id', 'name', 'description', 'kind'],
@@ -261,6 +274,8 @@ export function referenceOpenApi(request: Request, version: ReferenceApiVersion)
             wargearGroups: {
               type: 'array',
               items: objectSchema({ instruction: { type: 'string' }, options: stringArray() }, ['instruction', 'options']),
+              deprecated: true,
+              description: 'Deprecated in 1.9.0: no answer carries it, as wargearOptions holds a datasheet’s wargear.',
             },
             baseSize: nullable({ type: 'string' }),
             transport: {
@@ -286,6 +301,12 @@ export function referenceOpenApi(request: Request, version: ReferenceApiVersion)
               ),
             },
             attachments: { type: 'array', items: schemaRef('DatasheetRelationship') },
+            leadsBeside: {
+              type: 'array',
+              description:
+                'Bodyguards it leads even with one other Leader attached, by the names attachments gives them; beside names what that other Leader must be, where the rule limits it.',
+              items: objectSchema({ hosts: stringArray(), beside: stringArray() }, ['hosts']),
+            },
             leaders: { type: 'array', items: schemaRef('DatasheetRelationship') },
             supporters: { type: 'array', items: schemaRef('DatasheetRelationship') },
             keywordRules: { type: 'array', items: schemaRef('KeywordRule') },
@@ -419,19 +440,42 @@ export function referenceOpenApi(request: Request, version: ReferenceApiVersion)
             ...(version === 1 ? ['provenance'] : []),
           ],
         ),
-        NamedRule: objectSchema({ name: { type: 'string' }, description: nullable({ type: 'string' }), ...ruleWords }, [
-          'name',
-          'description',
-        ]),
+        NamedRule: objectSchema(
+          {
+            name: { type: 'string' },
+            description: nullable({ type: 'string' }),
+            vsDataId: RECORD_ID,
+            bsdataId: {
+              type: 'string',
+              description: 'For a rule only the upstream catalogue prints, its id there, by which VS Data’s alias names its record.',
+            },
+            ...ruleWords,
+          },
+          ['name', 'description'],
+        ),
         PointedRule: objectSchema(
-          { name: { type: 'string' }, points: nullable({ type: 'number' }), description: nullable({ type: 'string' }), ...ruleWords },
+          {
+            name: { type: 'string' },
+            points: nullable({ type: 'number' }),
+            description: nullable({ type: 'string' }),
+            vsDataId: RECORD_ID,
+            bearer: {
+              type: 'string',
+              description:
+                'For an Enhancement, who may take it beyond the keywords its summary’s Bearer line names, such as a CHARACTER that is not an EPIC HERO.',
+            },
+            ...ruleWords,
+          },
           ['name', 'points', 'description'],
         ),
         Stratagem: objectSchema(
           {
             id: { type: 'string' },
             name: { type: 'string' },
-            cp: { type: 'integer' },
+            cp: {
+              ...nullable({ type: 'integer' }),
+              description: 'Null for a Stratagem its rules print that VS Data does not publish yet.',
+            },
             type: nullable({ type: 'string' }),
             phases: stringArray(),
             turn: nullable({ type: 'string' }),
@@ -468,13 +512,13 @@ export function referenceOpenApi(request: Request, version: ReferenceApiVersion)
                             code: nullable({ type: 'string' }),
                             anchor: { type: 'string' },
                             title: { type: 'string' },
-                            ruleSummary: schemaRef('RuleSummary'),
+                            ...ruleWords,
                           },
                           ['id', 'code', 'anchor', 'title'],
                         ),
                       },
                       cost: nullable({ type: 'number' }),
-                      ruleSummary: schemaRef('RuleSummary'),
+                      ...ruleWords,
                     },
                     ['id', 'code', 'anchor', 'formerAnchors', 'title', 'clarifications', 'cost'],
                   ),
@@ -519,8 +563,14 @@ const jsonSchema = (schema: z.ZodType) => {
 
 const schemaRef = (name: string) => ({ $ref: `#/components/schemas/${name}` })
 
-/** What a rule an endpoint returns carries in place of its words: VS Data's summary, where it has one. */
-const ruleWords = { ruleSummary: schemaRef('RuleSummary') }
+const nullable = (schema: object) => ({ anyOf: [schema, { type: 'null' }] })
+const stringArray = () => ({ type: 'array', items: { type: 'string' } })
+
+/** What a rule an endpoint returns carries in place of its words: VS Data's summary, or null where it has none. */
+const ruleWords = { ruleSummary: nullable(schemaRef('RuleSummary')) }
+
+/** The VS Data record a detachment's rule is, whose summary its ruleSummary is. */
+const RECORD_ID = { type: 'string', description: 'The VS Data record of the rule, whose summary ruleSummary is.' }
 
 /** An answer object, open to properties it doesn't name, as every reference schema is (see `referenceSchemas.ts`). */
 const objectSchema = (properties: Record<string, unknown>, required: string[]) => ({
@@ -540,9 +590,6 @@ const recordSchema = (kind: ReferenceKind, data: object) =>
     },
     ['kind', 'canonicalUrl', 'revisions', 'attribution', 'data'],
   )
-
-const nullable = (schema: object) => ({ anyOf: [schema, { type: 'null' }] })
-const stringArray = () => ({ type: 'array', items: { type: 'string' } })
 
 /**
  * A provenance source the reference no longer compiles from. It stays required in version 1, because dropping a required

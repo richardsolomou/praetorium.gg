@@ -50,13 +50,17 @@ const agentPickFields = rosterPickSchema
 
 const withoutServed = <T extends z.output<typeof agentPickFields>>({ translatedVs: _served, ...pick }: T) => pick
 
-/** A roster as an agent sends it: the save shape, with each pick checked as `agentPickFields` says. */
-export const agentRosterSchema = saveRosterSchema.safeExtend({
-  picks: z
-    .array(agentPickFields.transform(withoutServed))
+const agentPicks = <T extends z.ZodType>(pick: T) =>
+  z
+    .array(pick)
     .max(ROSTER_PICKS_MAX)
-    .describe(saveRosterSchema.shape.picks.description ?? ''),
-})
+    .describe(saveRosterSchema.shape.picks.description ?? '')
+
+/** A roster as an agent sends it: the save shape, with each pick checked as `agentPickFields` says. */
+export const agentRosterSchema = saveRosterSchema.safeExtend({ picks: agentPicks(agentPickFields.transform(withoutServed)) })
+
+/** A roster as save_roster takes it: as `agentRosterSchema`, each pick keeping a served translation for the save to weigh. */
+export const agentSavedRosterSchema = saveRosterSchema.safeExtend({ picks: agentPicks(agentPickFields) })
 
 /** A list as a roster tool takes it: a saved roster's id or link, or the roster itself. */
 export const rosterSourceSchema = (roster: string) =>

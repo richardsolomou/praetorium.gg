@@ -19,6 +19,8 @@
   ],
   "catalogue": [
     "army-roster.spec.ts",
+    "battle-quick-start.spec.ts",
+    "battle-sample.spec.ts",
     "builder.rules.spec.ts",
     "combat-service.spec.ts",
     "custodes-codex.spec.ts",
@@ -56,11 +58,14 @@
     "battle": [
       "army-loadout.spec.ts",
       "army-roster.spec.ts",
+      "army-switches.spec.ts",
       "battle-command-failure.spec.ts",
       "battle-map.spec.ts",
+      "battle-quick-start.spec.ts",
       "battle-reserves.spec.ts",
       "battle-roster-chooser.spec.ts",
       "battle-roster-snapshot.spec.ts",
+      "battle-sample.spec.ts",
       "battle-simulator.spec.ts",
       "battle.spec.ts",
       "collaborative-setup.spec.ts",
@@ -85,8 +90,10 @@
     ],
     "battles": [
       "account-seats.spec.ts",
+      "battle-quick-start.spec.ts",
       "battle-replay.spec.ts",
       "battle-roster-chooser.spec.ts",
+      "battle-sample.spec.ts",
       "draft-battles.spec.ts",
       "guest-battles.spec.ts",
       "home-activity.spec.ts",
@@ -127,6 +134,7 @@
     "rosters": [
       "army-loadout.spec.ts",
       "army-roster.spec.ts",
+      "army-switches.spec.ts",
       "battle-roster-chooser.spec.ts",
       "battle-roster-snapshot.spec.ts",
       "builder-guidance.spec.ts",

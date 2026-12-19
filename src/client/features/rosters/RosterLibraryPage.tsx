@@ -28,16 +28,8 @@ import { useAccountPrompt } from './AccountPrompt'
 import { claimInput, GUEST_PATH, type GuestDraft, guestRosterSummary, readGuestDraft } from './guestDraft'
 import { useGuestRosterRow } from './GuestRoster'
 import { useNewRoster } from './newRoster'
-import { DEFAULT_ROSTER_ROWS, setRosterCookie, useRosterCookieChoice } from './rosterCookie'
-import {
-  NO_ROSTER_NOTICES,
-  ROSTER_GROUPING_COOKIE,
-  ROSTER_NOTICES_COOKIE,
-  ROSTER_ROWS_COOKIE,
-  ROSTER_SORT_COOKIE,
-  type RosterNotices,
-  rosterNoticesCookie,
-} from '../../../contracts/rosterCookies'
+import { DEFAULT_ROSTER_ROWS, keepRosterNotices, keepRosterRows, useRosterCookieChoice } from './rosterCookie'
+import { NO_ROSTER_NOTICES, ROSTER_GROUPING_COOKIE, ROSTER_SORT_COOKIE, type RosterNotices } from '../../../contracts/rosterCookies'
 import type { MissionReference } from './rosterStart'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
@@ -428,14 +420,13 @@ export function RosterLibraryPage({
   const keepNoticeLine = notices.older && !available && !libraryError
   const holdChangedNotice = Boolean(me) && notices.changed && !noticesKnown && !libraryError
   useEffect(() => {
-    if (noticesKnown)
-      setRosterCookie(ROSTER_NOTICES_COOKIE, rosterNoticesCookie({ older: Boolean(olderLists), changed: Boolean(changedLists) }))
+    if (noticesKnown) keepRosterNotices({ older: Boolean(olderLists), changed: Boolean(changedLists) })
   }, [noticesKnown, olderLists, changedLists])
   // A filtered address shows a different count, so only the plain library teaches the skeleton its size.
   const unfiltered = Object.values(search).every((value) => value === undefined)
   const shownRows = !staging && !libraryPending && !libraryError && unfiltered ? groups.length : undefined
   useEffect(() => {
-    if (shownRows !== undefined) setRosterCookie(ROSTER_ROWS_COOKIE, shownRows === DEFAULT_ROSTER_ROWS ? null : String(shownRows))
+    if (shownRows !== undefined) keepRosterRows(shownRows)
   }, [shownRows])
 
   const origin = useOrigin()

@@ -81,7 +81,13 @@ export const playerDefaultsQuery = () =>
 export const abilityRemindersQuery = () =>
   queryOptions({ queryKey: abilityRemindersKey(), queryFn: () => abilityReminders(), staleTime: SSR_STALE_TIME })
 export const battleChoicesQuery = (scope: string) =>
-  queryOptions({ queryKey: battleChoicesKey(scope), queryFn: () => battleChoices({ data: { scope } }), staleTime: SSR_STALE_TIME })
+  queryOptions({
+    queryKey: battleChoicesKey(scope),
+    queryFn: () => battleChoices({ data: { scope } }),
+    staleTime: SSR_STALE_TIME,
+    // The order of the picks' keys says which is newer, and shared structure keeps the old order of equal picks.
+    structuralSharing: false,
+  })
 export const mcpConnectionsQuery = () => queryOptions({ queryKey: ['mcp-connections'], queryFn: () => mcpConnections() })
 export const onboardingQuery = () =>
   queryOptions({ queryKey: onboardingKey(), queryFn: () => onboardingProgress(), staleTime: SSR_STALE_TIME })

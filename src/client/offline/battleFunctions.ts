@@ -13,27 +13,17 @@ import type { BattleWorkspace } from '../../contracts/battleWorkspace'
 import { holdsBattleWork, type LocalState } from '../../contracts/localState'
 import { commandSchema } from '../../core/commands'
 import { createBattleSchema, rosterContentSchema, submitSchema } from '../../contracts/schemas'
-import { appendLocalCommand, resolveLocalDraw, localBattleState } from '../../core/offlineBattle'
-import { battleView } from '../../core/battleView'
-import { actingSeat, commandArmy, refereeSeat, type Command } from '../../core/battle'
+import { localBattleState } from '../../core/offlineBattle'
+import { refereeSeat, type Command } from '../../core/battle'
 import { rosterWithoutUnitNotes } from '../../core/unitNotes'
-import { battleClock } from '../../core/battleClock'
-import { battleReport as foldReport } from '../../core/battleReport'
-import { battleLogThroughSeq, battleTimeline } from '../../core/battleReplay'
+import { battleLogThroughSeq } from '../../core/battleReplay'
 import { rosterSnapshot } from '../../core/rosterSnapshot'
 import { rosterUseError } from '../../core/rosterLegality'
 import { calculateRosterPrice, savedRosterPriceInput } from '../../shared/pricing'
 import type { LoadedRules } from '../../shared/rules'
 import { unitBattleDetailsIn } from '../../shared/unitBattleDetails'
 import { withFrozenCpGains } from '../../shared/abilityCpGains'
-import {
-  hydrateAuthoritativeAwards,
-  resolvedMissionForSide,
-  setupReferenceError,
-  repairPrepReferenceError,
-  scoringCapError,
-  withAuthoritativeAwards,
-} from '../../shared/battleRules'
+import { appendWithRules, workspaceReport, workspaceScreen as sharedWorkspaceScreen } from '../../shared/workspaceBattle'
 import { hasSyncableWork } from './syncEngine'
 import {
   localClient,
@@ -54,52 +44,11 @@ import { battleKey, battlesKey, meKey, opponentsKey, reportKey } from '../querie
 import { battleFilterActive, matchesBattle, type BattleFilter } from '../../core/battleFilter'
 import { withoutTranslation } from '../../core/savedPicks'
 
-const workspaceReport = ({ players, log }: BattleWorkspace, rules: LoadedRules | undefined) =>
-  foldReport(
-    players,
-    log,
-    players.map((player) => player.id),
-    players.map((player) => player.side),
-    rules,
-  )
-
 export function workspaceScreen(
   workspace: BattleWorkspace,
   viewerId: string,
 ): NonNullable<Awaited<ReturnType<typeof Server.openBattle>>> & { kind: 'battle' } {
-  const rules = localRules()?.rules
-  const state = localBattleState(workspace.players, workspace.log)
-  if (rules) hydrateAuthoritativeAwards(state, rules)
-  const view = battleView(workspace.battle, workspace.players, state, viewerId, workspace.refereeName ?? null)
-  const missions = [...new Set(workspace.players.map((player) => player.side))].map((side) => ({
-    side,
-    mission: rules ? resolvedMissionForSide(state, rules, side) : null,
-  }))
-  // A referee's mission is the side they act from, the opener's, as the service draws it.
-  const viewerSide = state.players.find((player) => player.id === actingSeat(state, viewerId))?.side
-  const report = state.status === 'finished' ? workspaceReport(workspace, rules) : []
-  const labels = new Map(report.map((entry) => [entry.seq, entry.text]))
-  return {
-    kind: 'battle',
-    view,
-    clock: battleClock(
-      workspace.players.map((player) => player.id),
-      workspace.log,
-      workspace.players.map((player) => player.side),
-      workspace.players.filter((player) => player.automated).map((player) => player.id),
-    ),
-    mission: missions.find((mission) => mission.side === viewerSide)?.mission ?? null,
-    missions,
-    ...(state.status === 'finished'
-      ? {
-          timeline: battleTimeline(
-            workspace.players.map((player) => player.id),
-            workspace.log,
-            workspace.players.map((player) => player.side),
-          ).map((point) => ({ ...point, text: labels.get(point.seq) ?? 'Undone action' })),
-        }
-      : {}),
-  }
+  return sharedWorkspaceScreen(workspace, viewerId, localRules()?.rules)
 }
 
 /** `workspaceScreen` once the rules it shows missions and scores from have loaded. */
@@ -166,12 +115,14 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
   if (queue && fieldedList && edited && !hasSyncableWork(queue, fieldedList))
     throw new OfflineRefusal('Review this roster’s sync conflict before bringing it to a battle.')
   if (edited && !playable) throw new OfflineRefusal('Your latest changes to this roster have not synced yet. Try again once they have.')
-  // A service that never answers is treated like no connection, so the command is saved and synced later. If
-  // it had landed after all, its expected sequence turns the replay into a conflict to review, never a second copy.
+  // A service that never answers is treated like no connection, so the command is saved and synced later under the
+  // operation ID it was sent with. If it had landed after all, the service knows that ID and acknowledges the replay
+  // as the command it holds, never a second copy or a conflict.
+  const operationId = crypto.randomUUID()
   let unreachable: unknown
   const answer =
     !playable || (navigator.onLine && !edited && !(await hasSyncableChanges(resource)))
-      ? await server.submit({ ...args, data: { ...args.data, workspace: true } }).catch((error: unknown) => {
+      ? await server.submit({ ...args, data: { ...args.data, workspace: true, operationId } }).catch((error: unknown) => {
           if (!playable || !isFetchNetworkFailure(error)) throw error
           unreachable = error
           return null
@@ -265,7 +216,6 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
     catalogueRevision: revision,
     ...(capturedRoster ? { capturedRoster: { ...rosterContentSchema.parse(capturedRoster), id: capturedRoster.id } } : {}),
   }
-  const operationId = crypto.randomUUID()
   log[log.length - 1]!.operationId = operationId
   const next = { ...workspace, log }
   await queueLocal('battleCommand', input, resource, {
@@ -277,10 +227,6 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
   return { result: { outcome: 'appended', seq: state.seq + 1 }, screen: workspaceScreen(next, owner.id) }
 }
 
-/**
- * Checks `submitted` against `workspace` and appends it the way the service records it, or names the rules data refusing
- * it. A referee's command is recorded as the opener's seat, as the service records it.
- */
 function appendOnDevice(
   workspace: BattleWorkspace,
   sender: string,
@@ -289,28 +235,7 @@ function appendOnDevice(
   recordedAt: number,
   randomIndex: (limit: number) => number,
 ) {
-  const state = localBattleState(workspace.players, workspace.log)
-  const viewerId = actingSeat(state, sender) ?? sender
-  let command = commandSchema.parse(submitted)
-  hydrateAuthoritativeAwards(state, rules)
-  if (command.kind === 'set-prep')
-    command = withAuthoritativeAwards(command, rules, state.status === 'playing' ? commandArmy(state, viewerId, command) : undefined)
-  if (command.kind === 'attach-roster' && command.prep)
-    command = {
-      ...command,
-      prep: withAuthoritativeAwards(command.prep, rules, state.status === 'playing' ? commandArmy(state, viewerId, command) : undefined),
-    }
-  command = resolveLocalDraw(workspace.players, workspace.log, viewerId, command, randomIndex)
-  const refused =
-    command.kind === 'begin-battle'
-      ? setupReferenceError(state, rules)
-      : command.kind === 'set-prep' && state.status === 'playing'
-        ? repairPrepReferenceError(state, viewerId, command, rules)
-        : command.kind === 'score' || command.kind === 'score-secondary' || command.kind === 'score-settlement'
-          ? scoringCapError(state, viewerId, command, rules)
-          : null
-  if (refused) return { refused }
-  return { command, log: appendLocalCommand(workspace.players, workspace.log, viewerId, command, recordedAt) }
+  return appendWithRules(workspace, sender, commandSchema.parse(submitted), rules, recordedAt, randomIndex)
 }
 
 /** The saved history a connected command can be shown from before the service answers, when it matches the screen at `seq`. */

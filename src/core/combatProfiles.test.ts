@@ -410,6 +410,31 @@ describe('automatic combat loadouts', () => {
       close: ['ranged:0:group'],
     })
   })
+  // #3552: catalogue profiles print a Hunter mode's targets in brackets or after the name, so the simulator's mode labels
+  // once read "➤Multi-melta (HUNTER:Monster/Vehicle)" beside "➤ Melta rifle HUNTER:Monster/Vehicle".
+  it('labels the Hunter modes of different weapons one way', () => {
+    const named = (name: string) => ({ ...weaponProfile(name, 'ranged', 1), id: name.replace(/\W+/g, '-') })
+    const data = {
+      ...sheet(),
+      profiles: [
+        named('➤ Multi-melta'),
+        named('➤Multi-melta (HUNTER:Monster/Vehicle)'),
+        named('➤ Melta rifle'),
+        named('➤ Melta rifle HUNTER:Monster/Vehicle'),
+        named('➤ Smash hammer - Hunter (Hunter: MONSTER/VEHICLE)'),
+        named('➤ Smash hammer'),
+      ],
+    }
+    // A Hunter mode is offered only against a target it names.
+    const labels = combatPlan(data, [carrier(1, ['Multi-melta', 1], ['Melta rifle', 1], ['Smash hammer', 1])], ['Vehicle'], 'ranged')
+      .choices.flatMap((choice) => choice.options.map((option) => option.label))
+      .filter((label) => /hunter/i.test(label))
+    expect(labels).toEqual([
+      '➤ Multi-melta HUNTER:Monster/Vehicle',
+      '➤ Melta rifle HUNTER:Monster/Vehicle',
+      '➤ Smash hammer HUNTER:Monster/Vehicle',
+    ])
+  })
   it('limits assault shooting to assault weapons', () => {
     const data = {
       ...sheet(),

@@ -65,15 +65,6 @@ export const ownWeaponGrantOf = (text: string, facts: TextFactsByKey | undefined
     holder,
   )
 
-export const ledWeaponGrantOf = (text: string, facts: TextFactsByKey | undefined, holder?: string) =>
-  readText(
-    text,
-    facts,
-    () => null,
-    (found) => found.ledWeaponGrant ?? null,
-    holder,
-  )
-
 export const invulnerableSaveOf = (text: string, facts: TextFactsByKey | undefined, holder?: string) =>
   readText(
     text,

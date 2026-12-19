@@ -244,7 +244,7 @@ if (typeof window !== 'undefined') {
 }
 
 /** How long the controls stay disabled after a press's result shows, so the second tap of a double tap lands on nothing. */
-const DOUBLE_TAP_MS = 300
+export const DOUBLE_TAP_MS = 300
 
 /**
  * Sends commands sequentially against the latest history this device has seen.

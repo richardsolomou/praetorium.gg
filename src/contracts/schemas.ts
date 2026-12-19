@@ -741,6 +741,7 @@ export const collectionProgressSchema = z
   .object({ entryId: id, built: collectionCount, painted: collectionCount })
   .refine((input) => input.painted <= input.built, 'Painted models must be built')
 export const collectionWantedSchema = z.object({ entryId: id, wanted: collectionCount })
+export const collectionWishMoveSchema = z.object({ entryId: id, models: collectionModels })
 const countsAs = z.array(id).max(MAX_COUNTS_AS)
 export const collectionCountsAsSchema = z.object({ entryId: id, countsAs })
 export const collectionImportSchema = z.object({

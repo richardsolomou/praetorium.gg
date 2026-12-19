@@ -367,7 +367,8 @@ it('reads only the packaged reference of the version asked for, past the cap', (
 
 /** What the serving construction built, in order, with the `codex` edition promoted to the default or not. */
 function builtServing(promoted: boolean) {
-  const loaded = versions(['child'], promoted, { read: () => new Map() } as unknown as CatalogueRuntime)
+  const runtime = { read: (key: string) => (key === 'shells' ? { base: {}, editions: {} } : new Map()) }
+  const loaded = versions(['child'], promoted, runtime as unknown as CatalogueRuntime)
   const edition = mocks.loadCatalogue()
   mocks.loadCatalogue.mockReset().mockImplementation(() => {
     mocks.built.push('edition codex')

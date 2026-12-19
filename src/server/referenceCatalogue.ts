@@ -9,6 +9,7 @@ import { datasheetInBySlug } from '../shared/catalogue'
 import { remember } from '../core/collections'
 import { searchDatasheetEntries, type DatasheetSearchFields } from '../core/datasheetSearch'
 import { datasheetPageBySlug } from '../core/datasheetSlug'
+import { armyKeywords, withArmyRuleKeywords } from '../core/armyRuleKeywords'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
 import { withVsReferenceKeywords, withVsReferenceProfiles, withVsReferenceSearchFields } from '../shared/vsReferenceSheet'
 import type { LoadedRules } from '../shared/rules'
@@ -23,11 +24,10 @@ type ReferenceSources = {
 export function referenceDatasheetBySlug(sources: ReferenceSources, data: { catalogueId: string; slug: string }) {
   const canonical = sources.canonicalCatalogue()
   if (canonical) {
-    return datasheetPageBySlug(
-      // The combined reference keeps lookups only under the IDs of a version that loads on demand, read from its own reference.
-      canonical.datasheets.filter(isFull).filter((sheet) => sheet.catalogueId === data.catalogueId),
-      data.slug,
-    )
+    // The combined reference keeps lookups only under the IDs of a version that loads on demand, read from its own reference.
+    const army = canonical.datasheets.filter(isFull).filter((sheet) => sheet.catalogueId === data.catalogueId)
+    const page = datasheetPageBySlug(army, data.slug)
+    return page && withArmyRuleKeywords(page, armyKeywords(army))
   }
   const loaded = sources.catalogue()
   const projected = loaded ? datasheetInBySlug(loaded, data.catalogueId, data.slug) : null

@@ -162,6 +162,15 @@ const conditionSchema = z.union([
   z.strictObject({ kind: z.enum(['for-models', 'for-units']), keywords: selectors, excludedKeywords: selectors.optional() }),
   z.strictObject({ kind: z.literal('stated'), label: z.string().min(1).optional() }),
   z.strictObject({ kind: z.enum(['enemy-status', 'own-status']), status: keyword }),
+  /**
+   * The model with the rule carries every piece of `wargear`, by VS Data ID (vs-data#331), as Thundercharge needs the
+   * Knight Destrier's chainsword and spear; `names` are theirs, which compaction adds for a label (`withWargearNames`).
+   */
+  z.strictObject({
+    kind: z.literal('carries'),
+    wargear: z.array(z.string().min(1)).min(1),
+    names: z.array(z.string().min(1)).optional(),
+  }),
 ])
 type VsDataCondition = z.infer<typeof conditionSchema>
 
@@ -394,6 +403,9 @@ const movementSchema = z
         models: selectors.optional(),
         excludedModels: selectors.optional(),
         terrainUpToInches: z.int().min(1).optional(),
+        // Every model, and terrain of any height (vs-data#372), which VS Data never gives beside the models or height.
+        anyModel: z.literal(true).optional(),
+        anyTerrain: z.literal(true).optional(),
       }),
       z.strictObject({
         kind: z.literal('transport'),
@@ -432,7 +444,8 @@ const battleShockSchema = z.strictObject({
         .strictObject({
           ...shockTrigger,
           ...shockReach,
-          to: z.enum(['engaged', 'within', 'hit', 'moved-over', 'on-objective']),
+          // `triggering` is the unit a Stratagem's typed `when.after` names, as the charging unit (vs-data#383).
+          to: z.enum(['engaged', 'within', 'hit', 'moved-over', 'on-objective', 'triggering']),
           select: z.enum(['one', 'each']).optional(),
           modifier: z.int().optional(),
           conditions: z.array(conditionSchema).min(1).optional(),
@@ -478,6 +491,11 @@ const rosterSchema = z.strictObject({
   movement: z
     .array(z.enum(['advance-and-charge', 'surge-after-enemy-shooting']))
     .min(1)
+    .optional(),
+  // A transport carrying the units it names as two halves (vs-data#269). No reader takes it yet; declaring it keeps the
+  // `addsUnits` and `movement` beside it, which a field this schema did not know held back with the whole block.
+  splitsUnit: z
+    .strictObject({ selectors, unsplitOnly: z.literal(true).optional(), oneHalfKeeps: z.array(z.string().min(1)).min(1).optional() })
     .optional(),
 })
 const attachmentSchema = z
@@ -605,6 +623,14 @@ export type VsDataEffectBlocks = z.infer<typeof vsDataEffectBlocksSchema>
  */
 export const triggeredBattleShockBlock = orUnresolved(
   battleShockSchema.refine((block) => [...(block.tests ?? []), ...(block.clears ?? [])].every((entry) => triggers(entry) === 1)),
+).optional()
+
+/**
+ * A `battleShock` block with no test for the unit a Stratagem's When names (`triggering`), which VS Data gives only a
+ * Stratagem whose `when.after` it types; compaction holds back any other block by it.
+ */
+export const untriggeringBattleShockBlock = orUnresolved(
+  battleShockSchema.refine((block) => !(block.tests ?? []).some((test) => test.to === 'triggering')),
 ).optional()
 
 /**
@@ -831,6 +857,10 @@ function conditionLabel(condition: VsDataCondition): string {
       return `Opponent ${condition.status.toLowerCase()}`
     case 'own-status':
       return `This unit is ${condition.status.toLowerCase()}`
+    case 'carries': {
+      const names = condition.names ?? condition.wargear
+      return `Carries ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}`
+    }
     case 'option':
       return ''
   }
@@ -899,6 +929,7 @@ function choiceOf(choice: z.infer<typeof choiceSchema>): CombatRuleChoice {
   const units = choice.conditions.find(
     (condition): condition is Extract<typeof condition, { kind: 'for-models' | 'for-units' }> => condition.kind === 'for-units',
   )
+  const carries = choice.conditions.flatMap((condition) => (condition.kind === 'carries' ? condition.wargear : []))
   return {
     label: label || 'Active',
     effects: choice.effects.flatMap((effect) => effectOf(effect) ?? []),
@@ -909,6 +940,7 @@ function choiceOf(choice: z.infer<typeof choiceSchema>): CombatRuleChoice {
     ...(units
       ? { units: { keywords: units.keywords, ...(units.excludedKeywords ? { excludedKeywords: units.excludedKeywords } : {}) } }
       : {}),
+    ...(carries.length ? { carries: [...new Set(carries)] } : {}),
   }
 }
 
@@ -1506,6 +1538,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(cpGain && 'event' in cpGain
       ? { cpGainEvent: { event: cpGain.event, ...(cpGain.conditional ? { conditional: true as const } : {}) } }
       : {}),
+    ...(claimsCpGain(blocks.cpGain) ? { cpGainClaim: true as const } : {}),
     // VS Data writes weapon abilities and the units a rule adds in capitals, as selectors; Praetorium names them as printed.
     ...(roster?.addsUnits ? { unitGeneration: roster.addsUnits.map((added) => ({ ...added, unit: titleCaseAbility(added.unit) })) } : {}),
     ...(roster?.movement ? { movementTools: roster.movement.map((movement) => MOVEMENT[movement]) } : {}),
@@ -1549,6 +1582,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
 const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'cpGain',
   'cpGainEvent',
+  'cpGainClaim',
   'reserveSelectors',
   'reserveExemption',
   'reserveUnread',
@@ -1569,6 +1603,18 @@ const NO_EFFECT = new Set<keyof TextFacts>([
   // Restates a `movement` entry, which never placed a rule in or out of a fight.
   'chargeBonus',
 ])
+/**
+ * VS Data's reason for a `cpGain` it leaves unresolved because the rules exempt the CP from the 1 CP a battle round, as
+ * Code Chivalric's: one of the fixed reasons its own tests pin. The side records that CP as exempt, never as a claim.
+ */
+const CP_GAIN_LIMIT_EXCEPTION = 'The CP is an exception to the limit of 1CP per battle round.'
+
+/** Whether VS Data leaves a rule's `cpGain` unresolved for a roll, an event or a choice, which its side claims by name. */
+function claimsCpGain(block: unknown) {
+  const unresolved = unresolvedSchema.safeParse(block)
+  return unresolved.success && unresolved.data.unresolved !== CP_GAIN_LIMIT_EXCEPTION
+}
+
 const isUnresolvedBlock = (value: unknown) => Boolean(value) && typeof value === 'object' && 'unresolved' in (value as object)
 
 /**
