@@ -6,6 +6,9 @@
  */
 export const GUEST_DRAFT_COOKIE = 'praetorium_guest_draft'
 
+/** Whether the guest-draft cookie says this browser holds a list. */
+export const keptGuestDraft = (value: string | undefined) => value === '1'
+
 /** The order a player keeps their library in, read by the server so the first frame is already sorted. */
 export const ROSTER_SORT_COOKIE = 'praetorium_roster_sort'
 
@@ -20,9 +23,9 @@ export type RosterNotices = { older: boolean; changed: boolean }
 
 export const NO_ROSTER_NOTICES: RosterNotices = { older: false, changed: false }
 
-/** The cookie's value for the notices shown, or null for none. */
+/** The cookie's value for the notices shown, `none` when there are none. */
 export const rosterNoticesCookie = ({ older, changed }: RosterNotices) =>
-  [...(older ? ['older'] : []), ...(changed ? ['changed'] : [])].join(',') || null
+  [...(older ? ['older'] : []), ...(changed ? ['changed'] : [])].join(',') || 'none'
 
 /** The notices a cookie names; `1`, from before the two were told apart, holds the line alone. */
 export function keptRosterNotices(value: string | null | undefined): RosterNotices {

@@ -13,6 +13,8 @@ it.each([
   '.changeset/fix.md',
   'plugin/.claude-plugin/plugin.json',
   'plugin/.claude-plugin/icon.png',
+  'chatgpt/mcp.json',
+  'chatgpt/plugin.json',
   'justfile',
   '.github/pull_request_template.md',
 ])('skips runtime checks for %s, which no runtime lane, build or deploy reads', (file) => {

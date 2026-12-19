@@ -381,6 +381,16 @@ describe('a unit joined to an attached unit', () => {
   })
 })
 
+// A Wound roll uses the bodyguard's Toughness while any of its models stands, however tough the characters leading it.
+it('wounds a led unit on its bodyguard’s Toughness while the bodyguard stands', async () => {
+  const firstModelLost = async (attached: { unit: string }[]) => {
+    const result = await simulateCombat({ attacker: { ...squad, models: 10 }, defender: { ...squad, attached } })
+    return (result.structuredContent as { shooting: { atLeastModelsDestroyedChance: number[] } }).shooting.atLeastModelsDestroyedChance[1]!
+  }
+  // The Protector is Toughness 6, the Squad and its Leader 4: on its Toughness the Rifles would wound on 5+, not 4+.
+  expect(await firstModelLost([{ unit: 'Leader' }, { unit: 'Protector' }])).toBeCloseTo(await firstModelLost([{ unit: 'Leader' }]), 3)
+})
+
 it('reports the chance of destroying at least each number of models', async () => {
   const result = await simulateCombat({ attacker: beast, defender: { ...squad, models: 5 } })
   const melee = (result.structuredContent as { melee: { atLeastModelsDestroyedChance: number[] } }).melee

@@ -351,6 +351,49 @@ it('keeps what a datasheet shows of a unit, its models and wargear named, under 
   ])
 })
 
+// A datasheet prints the capacity as "or 6 with an Explorator Augury Web", so the served unit names what changes it.
+it('names the wargear and model a transport carries less with, as a Land Raider Proteus with an Explorator Augury Web', () => {
+  const unit = 'adeptus-astartes.land-raider-proteus'
+  const roster = (kind: string, id: string, data: unknown, name = id) => ({ kind, id, name, aliases: [], category: 'rosters', data })
+  const pool = (limit: number) => ({ count: 'models', limit, selectors: ['ADEPTUS ASTARTES INFANTRY'] })
+  const files = vsDataReleaseFiles([
+    record,
+    roster('unit', unit, { sizes: [1] }),
+    roster('model', `${unit}.land-raider-proteus`, { unit, min: 1, max: 1 }, 'Land Raider Proteus'),
+    roster('model', `${unit}.command-crew`, { unit, min: 0, max: 1 }, 'Command crew'),
+    roster('wargear', `${unit}.explorator-augury-web`, {}, 'Explorator Augury Web'),
+    {
+      kind: 'transport-profile',
+      id: unit,
+      aliases: [],
+      category: 'profiles',
+      data: {
+        unit,
+        capacity: {
+          loads: [[pool(12)]],
+          whenEquipped: [
+            { wargear: `${unit}.explorator-augury-web`, pool: pool(6) },
+            { model: `${unit}.command-crew`, pool: pool(10) },
+          ],
+        },
+      },
+    },
+  ])
+  fs.rmSync(directory, { recursive: true })
+  writeFiles(directory, files)
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
+  fs.rmSync(file)
+  expect(compact.units[unit].transport).toEqual({
+    loads: [[pool(12)]],
+    whenEquipped: [
+      { wargear: 'Explorator Augury Web', pool: pool(6) },
+      { model: 'Command crew', pool: pool(10) },
+    ],
+  })
+})
+
 it('keeps every spelling the localisation gives a unit, its pieces, a Detachment and a force disposition, English first', () => {
   fs.rmSync(directory, { recursive: true })
   const entries = [
@@ -770,6 +813,43 @@ it('reads a Battle-shock entry with no trigger only on a Stratagem whose When is
     battleShock,
     battleShock,
     unresolved,
+    unresolved,
+    unresolved,
+  ])
+})
+
+// VS Data types moving over every model and terrain (vs-data#372), as the Translocation Shroud does beside its fixed Advance,
+// and a Stratagem's Battle-shock test for the unit its When names (vs-data#383), as Grav-inhibitor Field's charging unit.
+it('reads moving over every model and terrain, and a Battle-shock test for the unit a typed When names', () => {
+  fs.rmSync(directory, { recursive: true })
+  const movement = [
+    { kind: 'roll', to: 'unit', roll: 'advance', fixed: 6 },
+    { kind: 'move-over', to: 'unit', anyModel: true, anyTerrain: true },
+  ]
+  const battleShock = { tests: [{ to: 'triggering' }] }
+  const withFields = (id: string, fields: Record<string, unknown>) => ({
+    ...record,
+    id: `necrons.test.${id}`,
+    data: { facts: { format: 'vs-data-facts', version: '1', fields } },
+  })
+  const stratagem = (when: unknown) => ({ stratagem: { limit: 'phase', when, target: { unresolved: 'Not typed.' } }, battleShock })
+  writeFiles(
+    directory,
+    vsDataReleaseFiles([
+      withFields('shroud', { movement }),
+      withFields('charge', stratagem({ at: 'phase', after: 'enemy-declared-charge' })),
+      withFields('no-after', stratagem({ at: 'phase-start' })),
+      withFields('ability', { battleShock }),
+    ]),
+  )
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8'))
+  const unresolved = { unresolved: 'Praetorium cannot read this battleShock block' }
+  expect(effects['ability:necrons.test.shroud'].movement).toEqual(movement)
+  expect(textFactsOfVsData(effects['ability:necrons.test.shroud']).unreadEffects).toBeUndefined()
+  expect(['charge', 'no-after', 'ability'].map((id) => effects[`ability:necrons.test.${id}`].battleShock)).toEqual([
+    battleShock,
     unresolved,
     unresolved,
   ])
