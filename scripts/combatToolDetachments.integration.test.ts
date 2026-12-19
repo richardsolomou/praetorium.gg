@@ -74,7 +74,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the Detach
   const saved = async (detachments: string[], format: Parameters<typeof stored>[3] = {}) =>
     answer({
       roster: stored(
-        `saved-guard-${detachments.join('-')}-${format.limit ?? 2000}-${format.waivedRules?.join('-') ?? ''}`,
+        // A new id each, as a roster id holds at most 64 characters, too few to name every Detachment and format.
+        `saved-guard-${served.rosters.size}`,
         detachments,
         [{ ...guard, vs: { ...guard.vs!, enhancement: FURIOUS_ASSAULT } }],
         format,
