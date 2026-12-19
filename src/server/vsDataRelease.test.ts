@@ -2,10 +2,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { bsdataRecordsIn } from './bsdataRecords'
 import { missionPack, vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
 import { checkVsDataRelease, compactVsDataRelease, vsDataReleaseErrors, writeVsDataConstruction } from './vsDataRelease'
 import { vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
-import { vsDataUnitSchema } from '../shared/vsData'
+import { vsDataRecordOfBsdata, vsDataSummariesSchema, vsDataUnitSchema } from '../shared/vsData'
 import { actsOutsideCombat, textFactsOfVsData, vsDataEffectsPath } from '../shared/vsDataEffects'
 import { unitOption } from '../shared/vsDataUnitLines'
 
@@ -257,6 +258,47 @@ it('keeps a redirect from a retired record’s key, id and aliases to the one re
       'gdc.detachment-rule.b7c5bcb7.khorne': `ability:${marks.id}`,
     },
   })
+})
+
+// VS Data retires Kairos Fateweaver's One Head Looks Forward into two records, each referencing its own Kairos: the Index
+// datasheet's Tactical Leader and the Thousand Sons datasheet's own One Head Looks Forward. Both datasheets' BSData profiles
+// are aliased on the retired record, so each joins the successor its datasheet's unit has, and a lookup naming no
+// datasheet joins neither, never a guess.
+it('joins a profile of a record retired into several successors as the one its datasheet’s unit has', () => {
+  fs.rmSync(directory, { recursive: true, force: true })
+  const daemons = { kind: 'unit', id: 'chaos-daemons.kairos-fateweaver', name: 'Kairos Fateweaver', aliases: ['bsdata.26bd.56be'] }
+  const sons = { kind: 'unit', id: 'thousand-sons.kairos-fateweaver', name: 'Kairos Fateweaver', aliases: ['bsdata.bd22.9def'] }
+  const leader = {
+    kind: 'ability',
+    id: 'chaos-daemons.kairos-fateweaver.tactical-leader',
+    aliases: [],
+    summary: 'Gain a Command point.',
+    references: [{ kind: 'unit', id: daemons.id }],
+  }
+  const forward = {
+    kind: 'ability',
+    id: 'thousand-sons.kairos-fateweaver.one-head-looks-forward',
+    aliases: [],
+    summary: 'Look ahead.',
+    references: [{ kind: 'unit', id: sons.id }],
+  }
+  const retired = {
+    kind: 'ability',
+    id: 'chaos-daemons.kairos-fateweaver.one-head-looks-forward',
+    name: 'One Head Looks Forward',
+    aliases: ['bsdata.7b59.bde5', 'bsdata.f742.c180'],
+    retired: { replacedBy: [leader.id, forward.id] },
+  }
+  writeFiles(directory, vsDataReleaseFiles([leader, forward], 'MFM 1.7', [daemons, sons, retired]))
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const records = bsdataRecordsIn(vsDataSummariesSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))), null)
+  fs.rmSync(file)
+  expect({
+    index: vsDataRecordOfBsdata(records, '7b59-bde5', '26bd-56be'),
+    sons: vsDataRecordOfBsdata(records, 'f742-c180', 'bd22-9def'),
+    noSheet: vsDataRecordOfBsdata(records, 'f742-c180'),
+  }).toEqual({ index: `ability:${leader.id}`, sons: `ability:${forward.id}`, noSheet: undefined })
 })
 
 it('keeps a Detachment the identity marks absent from the build as absent', () => {
