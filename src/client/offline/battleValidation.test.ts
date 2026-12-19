@@ -400,12 +400,14 @@ it('saves a connected setup choice on the device when the service never answers'
   })
 })
 
-it('saves a connected automatic write on the device when the service never answers', async () => {
+it('saves a connected write the service never answered under the operation ID it was sent with', async () => {
   const input = settlement()
   vi.stubGlobal('navigator', { onLine: true })
   mocks.submit.mockRejectedValue(new TypeError('Failed to fetch'))
   await submit(input)
-  expect(mocks.queue).toHaveBeenCalledOnce()
+  // The service may have taken it, and knows it by that ID, so the replay is acknowledged rather than a conflict.
+  const sent = mocks.submit.mock.calls[0]?.[0].data.operationId
+  expect({ sent: typeof sent, queued: mocks.queue.mock.calls.map((call) => call[3].id) }).toEqual({ sent: 'string', queued: [sent] })
 })
 
 it('blames the lost connection rather than an earlier conflict the connected battle never waited on', async () => {
