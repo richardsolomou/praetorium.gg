@@ -57,8 +57,12 @@ async function wishRow(page: Page, faction: string, name: string) {
   const fold = page.getByRole('region', { name: faction, exact: true }).locator('[data-army-fold] h3 button')
   const row = page.locator(`[data-wish="${name}"]`)
   const toggle = row.locator(':scope > button')
-  await retryUntilVisible(toggle, () => fold.click())
-  await retryUntilVisible(row.getByRole('spinbutton', { name: `${name} models wanted`, exact: true }), () => toggle.click())
+  // A line already open may only be drawing what it holds yet, and a press would close it.
+  const open = (button: Locator) => async () => {
+    if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
+  }
+  await retryUntilVisible(toggle, open(fold))
+  await retryUntilVisible(row.getByRole('spinbutton', { name: `${name} models wanted`, exact: true }), open(toggle))
   return row
 }
 

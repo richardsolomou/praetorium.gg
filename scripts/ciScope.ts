@@ -10,7 +10,7 @@ const INERT = [
   /^changelog\/[^/]+\.md$/,
   // The server bundles plugin/skills and refuses to start on a malformed one.
   /^plugin\/(?!skills\/)/,
-  // ChatGPT's plugin manifest and logo, which only `just plugin-zip` reads.
+  // ChatGPT's plugin files (plugin.json, mcp.json, the logo link), which only `just plugin-zip` reads.
   /^chatgpt\//,
   /^justfile$/,
   /^\.github\/pull_request_template\.md$/,
