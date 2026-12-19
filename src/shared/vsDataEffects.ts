@@ -1506,6 +1506,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(cpGain && 'event' in cpGain
       ? { cpGainEvent: { event: cpGain.event, ...(cpGain.conditional ? { conditional: true as const } : {}) } }
       : {}),
+    ...(unresolvedSchema.safeParse(blocks.cpGain).success ? { cpGainClaim: true as const } : {}),
     // VS Data writes weapon abilities and the units a rule adds in capitals, as selectors; Praetorium names them as printed.
     ...(roster?.addsUnits ? { unitGeneration: roster.addsUnits.map((added) => ({ ...added, unit: titleCaseAbility(added.unit) })) } : {}),
     ...(roster?.movement ? { movementTools: roster.movement.map((movement) => MOVEMENT[movement]) } : {}),
@@ -1549,6 +1550,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
 const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'cpGain',
   'cpGainEvent',
+  'cpGainClaim',
   'reserveSelectors',
   'reserveExemption',
   'reserveUnread',

@@ -83,7 +83,14 @@ import {
 } from './battleSecondaries'
 import { playedMoment, momentOrder, missedMomentRefusal, missedScoreRefusal } from './battleMoments'
 import { flooredPicks } from './printedDefaults'
-import { cpGainAt, type CpBoundary, type CpGainCondition, type FrozenCpGain, type FrozenEventCpGain } from './abilityCp'
+import {
+  cpGainAt,
+  type CpBoundary,
+  type CpGainCondition,
+  type FrozenClaimCpGain,
+  type FrozenCpGain,
+  type FrozenEventCpGain,
+} from './abilityCp'
 import { nicknamedUnit } from './unitNotes'
 import type { ReminderMoment } from './reminders'
 
@@ -264,6 +271,8 @@ export type BuiltRoster = {
   printedDefaults?: true
   /** The 1 CP its Detachments' rules gain each time an event happens, by VS Data's `cpGain`; absent from older logs. */
   eventCpGains?: FrozenEventCpGain[]
+  /** The 1 CP the rules its units and Detachments hold gain on a roll, an event or a choice, by name; absent from older logs. */
+  claimCpGains?: FrozenClaimCpGain[]
   /**
    * The Detachment a valid King of the Colosseum borrow takes its Force Disposition from, as a readable list names it.
    * Frozen with a sealed list only; absent where it borrows none, elsewhere, and from lists sealed before.
@@ -1545,7 +1554,11 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         const capped = bonusCpRefusal(player, state.round, 1)
         if (capped) return capped
         const named = (gain: { ability: string }) => gain.ability === command.ability
-        if (!dueAbilityCpGains(state, player.side).some(named) && !eventAbilityCpGains(state, player.side).some(named))
+        if (
+          !dueAbilityCpGains(state, player.side).some(named) &&
+          !eventAbilityCpGains(state, player.side).some(named) &&
+          !claimAbilityCpGains(state, player.side).some(named)
+        )
           return refuse('ability-not-due', 'that ability gains no command point now')
       }
       if (command.missed) {
@@ -2632,9 +2645,26 @@ export function eventAbilityCpGains(state: BattleState, side: number): EventCpGa
   return gains
 }
 
-/** Red-first stub: the claims a roll, an event or a choice decides, which no list freezes yet. */
-export function claimAbilityCpGains(_state: BattleState, _side: number): { ability: string }[] {
-  return []
+/** A rule's CP gain that a roll, an event or a choice decides, which its side may claim by name (`claimAbilityCpGains`). */
+export type ClaimCpGain = { ability: string }
+
+/**
+ * The gains a roll, an event or a choice decides that the lists of `side` hold (`claimCpGains`), one per rule, which the
+ * side claims as an `adjust-cp` naming it when the rule gives the CP. The battle can't tell when that is, so each stays
+ * claimable through a guided battle, under the round's 1 CP beyond Core CP (`bonusCpRefusal`) like every other gain, and
+ * the player checks the rule. A manually tracked battle has none.
+ */
+export function claimAbilityCpGains(state: BattleState, side: number): ClaimCpGain[] {
+  if (state.settings.manual) return []
+  const gains: ClaimCpGain[] = []
+  for (const player of sidePlayers(state, side)) {
+    for (const gain of player.roster?.built?.claimCpGains ?? []) {
+      // Trimmed as a claim's ability is (`commandSchema`).
+      const ability = gain.ability.trim()
+      if (ability && !gains.some((held) => held.ability === ability)) gains.push({ ability })
+    }
+  }
+  return gains
 }
 
 /** Carries a CP change through every moment since the one it belongs to. */
