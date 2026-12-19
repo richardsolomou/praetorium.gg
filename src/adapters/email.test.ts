@@ -43,7 +43,6 @@ it('sends written content with its Reply-To address, kept out of PostHog’s log
     key: 'support-reply-conversation',
     subject: 'Re: Picker',
     html: '<p>Fixed</p>',
-    text: 'Fixed',
     replyTo: 'reply+t-1.sig@praetorium.gg',
   })
 

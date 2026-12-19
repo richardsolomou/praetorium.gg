@@ -4,6 +4,8 @@ import { hostVariable, postHogEnvironment, projectTokenVariable } from '../contr
 
 const ticketSchema = z.object({
   distinct_id: z.string().nullish(),
+  channel_source: z.string().nullish(),
+  identity_verified: z.boolean().nullish(),
   anonymous_traits: z.object({ name: z.string().nullish(), email: z.string().nullish() }).nullish(),
 })
 const messageSchema = z.object({
@@ -19,6 +21,12 @@ const messagePageSchema = z.object({ next: z.string().nullish(), results: z.arra
 const MAX_MESSAGE_PAGES = 20
 
 export type SupportTicket = z.infer<typeof ticketSchema>
+
+/**
+ * Whether PostHog checked the identity hash on this widget conversation, so its distinct id is the account that wrote it.
+ * A browser can open a conversation that only claims an account's distinct id; PostHog marks that one unverified.
+ */
+export const verifiedTicket = (ticket: SupportTicket) => ticket.channel_source === 'widget' && ticket.identity_verified === true
 export type SupportTicketMessage = z.infer<typeof messageSchema>
 
 /** Reads one Support ticket and its messages with a key scoped to reading tickets; undefined where none is configured. */

@@ -6,7 +6,6 @@
 
 /** The part of Cloudflare's `ForwardableEmailMessage` this Worker reads. */
 type IncomingEmail = {
-  readonly from: string
   readonly to: string
   readonly raw: ReadableStream<Uint8Array>
   readonly rawSize: number
@@ -33,7 +32,6 @@ export default {
       headers: {
         'content-type': 'message/rfc822',
         'x-praetorium-email-secret': environment.SUPPORT_EMAIL_WORKER_SECRET,
-        'x-praetorium-email-from': message.from,
         'x-praetorium-email-to': message.to,
       },
       body: await new Response(message.raw).arrayBuffer(),

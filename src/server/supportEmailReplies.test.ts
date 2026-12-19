@@ -1,20 +1,32 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { SupportTicket } from '../adapters/posthogSupport'
 import { supportEmailReplyResponse, supportReplyAddress, withoutQuotedHistory, type SupportEmailReplyDeps } from './supportEmailReplies'
 
 const SECRET = 'address-secret'
 const address = supportReplyAddress(SECRET, 'praetorium.gg', 't-1')!
 
-type Mail = { from?: string; envelopeFrom?: string; to?: string; text?: string; headers?: Record<string, string>; workerSecret?: string }
+const PASSES = 'mx.cloudflare.net; spf=pass smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com'
+
+type Mail = {
+  from?: string
+  to?: string
+  text?: string
+  /** What Cloudflare's Email Routing prepends, or null for nothing. */
+  authentication?: string | null
+  headers?: Record<string, string>
+  workerSecret?: string
+}
 
 function post({
   from = 'Tronic <Tronic@Example.com>',
-  envelopeFrom = 'tronic@example.com',
   to = address,
   text = 'Still broken on my phone.\r\n\r\nOn Tue, 24 Nov 2026 at 05:01, Praetorium <support@praetorium.gg> wrote:\r\n> Fixed, thanks!',
+  authentication = PASSES,
   headers = {},
   workerSecret = 'worker-secret',
 }: Mail = {}) {
   const raw = [
+    ...(authentication === null ? [] : [`Authentication-Results: ${authentication}`]),
     `From: ${from}`,
     `To: ${to}`,
     'Subject: Re: Picker will not scroll',
@@ -29,7 +41,6 @@ function post({
     headers: {
       'content-type': 'message/rfc822',
       'x-praetorium-email-secret': workerSecret,
-      'x-praetorium-email-from': envelopeFrom,
       'x-praetorium-email-to': to,
     },
     body: raw,
@@ -40,7 +51,15 @@ const deps = (overrides: Partial<SupportEmailReplyDeps> = {}): SupportEmailReply
   addressSecret: SECRET,
   workerSecret: 'worker-secret',
   domain: 'praetorium.gg',
-  readTicket: async (id) => (id === 't-1' || id === 't-2' ? { ticket: { distinct_id: id === 't-1' ? 'user-1' : 'guest-browser' } } : null),
+  readTicket: async (id) => {
+    const tickets: Record<string, SupportTicket> = {
+      't-1': { distinct_id: 'user-1', channel_source: 'widget', identity_verified: true },
+      't-2': { distinct_id: 'guest-browser', channel_source: 'widget', identity_verified: false },
+      // A browser can open a conversation that claims an account's distinct id without its identity hash.
+      't-4': { distinct_id: 'user-1', channel_source: 'widget', identity_verified: false },
+    }
+    return tickets[id] ? { ticket: tickets[id] } : null
+  },
   account: async (id) => (id === 'user-1' ? { email: 'tronic@example.com' } : null),
   post: vi.fn(async () => undefined),
   ...overrides,
@@ -56,13 +75,21 @@ describe('supportEmailReplyResponse', () => {
 
   const otherTicket = address.replace('reply+t-1.', 'reply+t-3.')
   const guestAddress = supportReplyAddress(SECRET, 'praetorium.gg', 't-2')!
+  const claimedAddress = supportReplyAddress(SECRET, 'praetorium.gg', 't-4')!
   it.each<[string, Mail]>([
     ['an address this server did not sign', { to: supportReplyAddress('another-secret', 'praetorium.gg', 't-1') }],
     ['an address whose conversation was changed', { to: otherTicket }],
     ['an address on another domain', { to: address.replace('@praetorium.gg', '@example.org') }],
     ['a sender that is not the account’s address', { from: 'Mallory <mallory@example.com>' }],
-    ['an envelope sender that is not the account’s address', { envelopeFrom: 'mallory@example.com' }],
+    ['a sender whose domain did not pass DMARC', { authentication: 'mx.cloudflare.net; spf=pass; dkim=pass; dmarc=fail' }],
+    ['a message Cloudflare left no result on', { authentication: null }],
+    [
+      'a DMARC pass the sender wrote below Cloudflare’s result',
+      { authentication: 'mx.cloudflare.net; dmarc=fail', headers: { 'Authentication-Results': 'mx.cloudflare.net; dmarc=pass' } },
+    ],
+    ['a result another server added', { authentication: 'mail.example.com; dmarc=pass' }],
     ['a conversation a guest started', { to: guestAddress }],
+    ['a conversation that only claims the account', { to: claimedAddress }],
     ['an out-of-office answer', { headers: { 'Auto-Submitted': 'auto-replied' } }],
     ['an answer with nothing above the quoted thread', { text: 'On Tue, 24 Nov 2026, Praetorium wrote:\r\n> Fixed, thanks!' }],
     ['an answer longer than the reply box takes', { text: 'a'.repeat(2001) }],
@@ -91,6 +118,24 @@ describe('withoutQuotedHistory', () => {
     expect(withoutQuotedHistory('Thanks!\r\n\r\nFrom: Praetorium Support\r\nSent: Tuesday\r\nSubject: Re: Picker\r\n\r\nFixed')).toBe(
       'Thanks!',
     )
+  })
+
+  it('drops an attribution in another language', () => {
+    expect(
+      withoutQuotedHistory('Danke!\n\nAm Di., 24. Nov. 2026 um 05:01 Uhr schrieb Praetorium Support <\nsupport@praetorium.gg>:\n> Behoben'),
+    ).toBe('Danke!')
+  })
+
+  it('drops an unquoted copy of the email under header lines in another language', () => {
+    expect(
+      withoutQuotedHistory(
+        'Danke!\n\nVon: Praetorium Support <support@praetorium.gg>\nGesendet: Dienstag\nBetreff: Re: Picker\n\nHi Tronic,\n\nReply to this email to answer.',
+      ),
+    ).toBe('Danke!')
+  })
+
+  it('keeps an answer typed below the quote', () => {
+    expect(withoutQuotedHistory('On Tue, 24 Nov 2026, Praetorium wrote:\n> Which phone?\n\nA Pixel 9.')).toBe('A Pixel 9.')
   })
 
   it('keeps a line that merely starts with From:', () => {

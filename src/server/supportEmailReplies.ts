@@ -1,7 +1,8 @@
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+import { createHmac, timingSafeEqual } from 'node:crypto'
 import PostalMime, { type Email } from 'postal-mime'
-import type { SupportTicket } from '../adapters/posthogSupport'
+import { verifiedTicket, type SupportTicket } from '../adapters/posthogSupport'
 import { FEEDBACK_MESSAGE_MAX_LENGTH } from '../contracts/feedback'
+import { sameSecret } from './supportReplies'
 
 /**
  * Answering support replies by email runs only where both secrets are set: one signs each conversation's reply address,
@@ -41,26 +42,47 @@ export function ticketFromReplyAddress(secret: string, domain: string, address: 
   return timingSafeEqual(Buffer.from(given), Buffer.from(signature(secret, ticketId))) ? ticketId : null
 }
 
-// Lines that start what a mail program quotes below an answer: "On … wrote:" (Gmail and Apple Mail, which may wrap it onto
-// a second line), Outlook's divider and header block, and a signature.
-const ATTRIBUTION = /^on\b.*\bwrote:$/i
-const OUTLOOK_DIVIDER = /^(?:-{2,}\s*original message\s*-{2,}|_{10,})$/i
-const OUTLOOK_HEADER = /^from:\s.+/i
+// What a mail program puts below an answer. Gmail and Apple Mail quote the thread with `>` under a short attribution line
+// that ends in a colon, in the program's own language ("On … wrote:", "Am … schrieb …:"), sometimes wrapped onto two
+// lines. Outlook copies it unquoted under a divider or a block of header lines ("From:", "Von:"). A signature starts at
+// "-- ".
+const ENGLISH_DIVIDER = /^(?:-{2,}\s*original message\s*-{2,}|_{10,})$/i
+const DIVIDER = /^-{2,}[^-]+-{2,}$/
+const HEADER_LINE = /^\p{L}[\p{L} .-]{0,24}:\s/u
 const SIGNATURE = /^-- $/
+// The footer of the email the player answers, which Outlook's unquoted copy carries whatever its language.
+const OWN_FOOTER = 'reply to this email to answer.'
 
-/** What the player typed in an emailed answer, without the thread their mail program quoted below it. */
+/** What the player typed in an emailed answer, without the thread their mail program quoted with or below it. */
 export function withoutQuotedHistory(text: string) {
   const lines = text.replace(/\r\n?/g, '\n').split('\n')
+  const quoted = (line: string | undefined) => line?.startsWith('>') ?? false
+  const blank = (line: string | undefined) => !line?.trim()
+  const copiesOwnEmail = (from: number) => lines.slice(from).join(' ').replace(/\s+/g, ' ').toLowerCase().includes(OWN_FOOTER)
+  const headerBlock = (at: number) => HEADER_LINE.test(lines[at]!) && lines.slice(at + 1, at + 4).some((next) => HEADER_LINE.test(next))
   const end = lines.findIndex(
     (line, at) =>
-      ATTRIBUTION.test(line.trim()) ||
-      (/^on\b/i.test(line.trim()) && ATTRIBUTION.test(`${line.trim()} ${lines[at + 1]?.trim() ?? ''}`)) ||
-      OUTLOOK_DIVIDER.test(line.trim()) ||
-      (OUTLOOK_HEADER.test(line) && lines.slice(at + 1, at + 4).some((next) => /^(?:sent|date):\s/i.test(next))) ||
-      SIGNATURE.test(line),
+      SIGNATURE.test(line) ||
+      ENGLISH_DIVIDER.test(line.trim()) ||
+      (/^from:\s/i.test(line) && lines.slice(at + 1, at + 4).some((next) => /^(?:sent|date):\s/i.test(next))) ||
+      ((DIVIDER.test(line.trim()) || (headerBlock(at) && lines[at]!.includes('@'))) && copiesOwnEmail(at)),
   )
-  return (end === -1 ? lines : lines.slice(0, end))
-    .filter((line) => !line.startsWith('>'))
+  const kept = end === -1 ? lines : lines.slice(0, end)
+
+  // An attribution is the paragraph of at most two lines that ends in a colon just above a quote. Whatever the player
+  // typed between or below quoted lines stays.
+  const attribution = new Set<number>()
+  kept.forEach((line, at) => {
+    if (!quoted(line) || quoted(kept[at - 1])) return
+    let last = at - 1
+    while (last >= 0 && blank(kept[last])) last--
+    if (last < 0 || quoted(kept[last]) || !kept[last]!.trimEnd().endsWith(':')) return
+    const wrapped = !blank(kept[last - 1]) && !quoted(kept[last - 1]) && blank(kept[last - 2])
+    const first = wrapped ? last - 1 : last
+    for (let drop = first; drop <= last; drop++) attribution.add(drop)
+  })
+  return kept
+    .filter((line, at) => !quoted(line) && !attribution.has(at))
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
@@ -83,6 +105,21 @@ function sentAutomatically(email: Email) {
   )
 }
 
+/**
+ * Whether Cloudflare found the message passes DMARC, which ties the From domain to the server that sent it. Email Routing
+ * prepends its result, so only the first Authentication-Results field counts: a sender can write their own below it.
+ */
+function passesDmarc(email: Email) {
+  const results = email.headers.find((line) => line.key === 'authentication-results')?.value
+  if (!results) return false
+  // RFC 8601: the authserv-id, then one result per method, separated by semicolons; comments are in parentheses.
+  const [authservId, ...methods] = results.replace(/\([^()]*\)/g, ' ').split(';')
+  return (
+    authservId?.trim().split(/\s+/)[0]?.toLowerCase() === 'mx.cloudflare.net' &&
+    methods.some((method) => /^dmarc\s*=\s*pass\b/i.test(method.trim()))
+  )
+}
+
 /** The one address a message says it is from, or null for none or several. */
 function fromAddress(email: Email) {
   const from = email.headers.filter((line) => line.key === 'from')
@@ -99,9 +136,6 @@ export type SupportEmailReplyDeps = {
   post: (userId: string, ticketId: string, message: string) => Promise<unknown>
 }
 
-const sameSecret = (given: string, expected: string) =>
-  timingSafeEqual(createHash('sha256').update(given).digest(), createHash('sha256').update(expected).digest())
-
 /**
  * The same answer for every message that isn't added, whichever check refused it, so a sender learns nothing about which
  * part of an address or account was wrong. The Email Worker turns it into a bounce that sends the player to the app.
@@ -115,9 +149,9 @@ async function bodyWithin(request: Request, limit: number) {
 }
 
 /**
- * Adds an emailed answer to the player's conversation. The Email Worker sends each message to a reply address here, with
- * its envelope. It is added only when this server signed the address, the conversation belongs to an account, and the
- * message comes from that account's email address in both its envelope and its From line.
+ * Adds an emailed answer to the player's conversation. The Email Worker sends each message to a reply address here. It is
+ * added only when this server signed the address, PostHog verified that the account opened the conversation, and the
+ * message is from that account's email address, which Cloudflare's DMARC pass proves.
  */
 export async function supportEmailReplyResponse(request: Request, deps: SupportEmailReplyDeps) {
   if (!sameSecret(request.headers.get('x-praetorium-email-secret') ?? '', deps.workerSecret)) return new Response(null, { status: 401 })
@@ -126,15 +160,12 @@ export async function supportEmailReplyResponse(request: Request, deps: SupportE
   const raw = await bodyWithin(request, SUPPORT_EMAIL_MAX_BYTES)
   if (!raw) return refused()
   const email = await PostalMime.parse(raw).catch(() => null)
-  if (!email || sentAutomatically(email)) return refused()
+  if (!email || sentAutomatically(email) || !passesDmarc(email)) return refused()
 
   const found = await deps.readTicket(ticketId)
-  const userId = found?.ticket.distinct_id
+  const userId = found && verifiedTicket(found.ticket) ? found.ticket.distinct_id : null
   const owner = userId ? await deps.account(userId) : null
-  if (!userId || !owner) return refused()
-  const sender = owner.email.toLowerCase()
-  if ((request.headers.get('x-praetorium-email-from') ?? '').trim().toLowerCase() !== sender || fromAddress(email) !== sender)
-    return refused()
+  if (!userId || !owner || fromAddress(email) !== owner.email.toLowerCase()) return refused()
 
   const message = withoutQuotedHistory(email.text ?? '')
   if (!message || message.length > FEEDBACK_MESSAGE_MAX_LENGTH) return refused()

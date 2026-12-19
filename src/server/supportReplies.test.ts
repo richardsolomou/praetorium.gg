@@ -130,12 +130,12 @@ describe('supportReplyResponse', () => {
   })
 
   const conversation: SupportReplyDeps['readTicket'] = async () => ({
-    ticket: { distinct_id: 'user-1' },
+    ticket: { distinct_id: 'user-1', channel_source: 'widget', identity_verified: true },
     messages: [
       { ...player(0), content: 'Picker will not scroll\n\nProblem · Praetorium 0.188.0' },
       { ...team(1), author_name: 'Richard Solomou', content: 'Which phone?' },
       { ...player(2), content: 'A Pixel <b>9</b>' },
-      { ...team(3), author_name: 'Richard Solomou', content: 'Fixed in the next release.' },
+      { ...team(3), author_name: 'Richard Solomou', content: 'Fixed in [the next release](https://praetorium.gg/changelog).' },
     ],
   })
   const replyAddress = (ticketId: string) => `reply+${ticketId}.signed@praetorium.gg`
@@ -166,13 +166,23 @@ describe('supportReplyResponse', () => {
         distinctId: 'user-1',
         replyTo: 'reply+t-1.signed@praetorium.gg',
         subject: 'Re: Picker will not scroll',
-        text: expect.stringContaining('Fixed in the next release.\n\nYou wrote:\n\n> A Pixel <b>9</b>'),
       }),
     )
-    const { html, text } = send.mock.calls[0]![0] as { html: string; text: string }
+    const { html } = send.mock.calls[0]![0] as { html: string }
+    expect(html).toContain('Fixed in <a href="https://praetorium.gg/changelog">the next release</a>.')
     expect(html).toContain('A Pixel &lt;b&gt;9&lt;/b&gt;')
-    expect(text).not.toContain('Which phone?')
-    expect(text).toContain('Reply to this email to answer.')
+    expect(html).not.toContain('Which phone?')
+    expect(html).toContain('Reply to this email to answer.')
+  })
+
+  it('keeps today’s email for a conversation PostHog did not verify the account opened', async () => {
+    const send = vi.fn(async () => undefined)
+    const claimed: SupportReplyDeps['readTicket'] = async (id) => {
+      const found = (await conversation(id))!
+      return { ...found, ticket: { ...found.ticket, identity_verified: false } }
+    }
+    await supportReplyResponse(post({ ticket_id: 't-1' }), deps({ send, readTicket: claimed, replyAddress }))
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ to: 'tronic@example.com', template: 'supportReply' }))
   })
 
   it('keeps today’s email for a guest, whose conversation has no account to answer as', async () => {

@@ -60,7 +60,7 @@ The sign-in window closed before handing you back, or its code expired. Return t
 
 ### My emailed answer to a reply bounced
 
-When you're signed in, the email that tells you about a reply carries it, and you can answer by replying to that email. Your answer joins the conversation as if you wrote it in Praetorium, without the earlier messages your mail program quotes below it. It bounces when it comes from an address other than your account's, when it's an automatic answer such as an out-of-office, or when it's longer than the reply box takes. Answer on your [Support](/support) page instead. Feedback you sent while signed out can be answered only there.
+When you're signed in, the email that tells you about a reply carries it, and you can answer by replying to that email. Your answer joins the conversation as if you wrote it in Praetorium, without the earlier messages your mail program quotes below it. It bounces when it comes from an address other than your account's, when your email provider can't prove it sent it from your address, when it's an automatic answer such as an out-of-office, or when it's longer than the reply box takes. If you signed in with Apple and hid your email, the email only says a reply is waiting. Answer on your [Support](/support) page instead. Feedback you sent while signed out can be answered only there.
 
 ### A reply link says "Conversation not found"
 
