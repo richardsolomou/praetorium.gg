@@ -107,7 +107,7 @@ async function fieldedArmy(army: (typeof SAMPLE_ARMIES)[number]) {
   const problem = rosterUseError(priced, saved)
   if (problem) throw new Error(`${army.name} can't be fielded: ${problem}`)
   return rosterSnapshot(
-    saved as never,
+    saved,
     priced,
     unitBattleDetailsIn(
       catalogue,
@@ -196,7 +196,8 @@ function openingCandidates(log: Log, scoredTurns: Set<string>): Command[] {
 function appended(log: Log, command: Command, rules: LoadedRules, at: number): { log: Log } | { refusal: string } {
   try {
     const result = appendWithRules({ players: SAMPLE.players, log }, VISITOR, command, rules, at, seededIndex(log.length + 1))
-    return 'refused' in result ? { refusal: result.refused.message } : { log: result.log }
+    if (result.refused) return { refusal: result.refused.message }
+    return { log: result.log }
   } catch (error) {
     return { refusal: error instanceof Error ? error.message : String(error) }
   }

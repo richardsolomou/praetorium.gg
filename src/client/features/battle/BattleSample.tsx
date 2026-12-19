@@ -125,12 +125,7 @@ export function BattleSample() {
       {screen.view.status === 'finished' ? (
         <>
           <div className="w-full px-3 pt-3 sm:px-6">
-            <Scoreboard
-              view={screen.view}
-              clock={screen.clock}
-              sides={sides(screen.view, screen.missions)}
-              onboarding="battle-live-score"
-            />
+            <Scoreboard view={screen.view} clock={screen.clock} sides={sides(screen.view, screen.missions)} />
           </div>
           <FullPageState
             icon={Swords}
