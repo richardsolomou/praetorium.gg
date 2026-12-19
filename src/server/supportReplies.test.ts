@@ -199,9 +199,17 @@ describe('supportReplyResponse', () => {
   })
 
   it('keeps the address of a reference-style link in both parts', async () => {
-    const { html, text } = await sent('See [the changelog][notes].\n\n[notes]: https://praetorium.gg/changelog')
+    const { html, text } = await sent(
+      'See [the changelog][notes].\n\n[notes]: https://praetorium.gg/changelog\n[notes]: https://example.com/later-definition',
+    )
     expect(html).toContain('See <a href="https://praetorium.gg/changelog">the changelog</a>.')
     expect(text).toContain('See the changelog (https://praetorium.gg/changelog).')
+  })
+
+  it('keeps a reply that opens with indented code as code', async () => {
+    const { html, text } = await sent('    **literal**')
+    expect(html).toContain('<pre style="white-space:pre-wrap">**literal**</pre>')
+    expect(text).toContain('**literal**')
   })
 
   it('lets nothing in a reply add markup or a script link to the email', async () => {

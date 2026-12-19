@@ -15,10 +15,12 @@ const walk = (node: Nodes, visit: (node: Nodes) => void) => {
 
 /** The reply's syntax tree, with each reference link or image (`[text][id]`) made an inline one with its definition's URL. */
 function parse(markdown: string): Root {
-  const tree = fromMarkdown(markdown.trim())
+  // Untrimmed, so a reply that opens with an indented code block stays code, as the app shows it.
+  const tree = fromMarkdown(markdown)
   const urls = new Map<string, string>()
   walk(tree, (node) => {
-    if (node.type === 'definition') urls.set(node.identifier, node.url)
+    // CommonMark takes the first definition of a label.
+    if (node.type === 'definition' && !urls.has(node.identifier)) urls.set(node.identifier, node.url)
   })
   walk(tree, (node) => {
     if (node.type === 'linkReference') Object.assign(node, { type: 'link', url: urls.get(node.identifier) ?? '' })
