@@ -146,6 +146,8 @@ async function execute(operation: LocalOperation, state: LocalState): Promise<Sy
 export async function restoreLocalWork() {
   const engine = localEngine()
   if (!engine) return
+  // A press whose window closed before its answer is saved work even offline, ahead of any press made since.
+  await engine.adopt()
   const state = await engine.storage.read()
   if (localOwner()?.id === state.owner) changed?.(state)
 }

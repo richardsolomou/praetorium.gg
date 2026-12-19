@@ -1399,6 +1399,29 @@ it('keeps the actions a mission pack says when each can start, leaving out one i
   expect(compact.missionPacks[0].actions).toEqual([{ ...action, aliases: [] }])
 })
 
+// Combat Patrol picks each primary by Detachment, and every pack states its battles' length and bonus (#2351).
+it('keeps a pack’s battle rounds, battle ready bonus and each primary’s Detachment, refusing numbers battles do not play', () => {
+  const compacted = (parts: Record<string, unknown>) => {
+    fs.rmSync(directory, { recursive: true, force: true })
+    const pack = { kind: 'mission-pack', id: 'test-pack', aliases: [], category: 'mission-packs', data: { ...missionPack(), ...parts } }
+    writeFiles(directory, vsDataReleaseFiles([record, pack]))
+    const file = `${directory}.json`
+    compactVsDataRelease(directory, file)
+    const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
+    fs.rmSync(file)
+    return compact.missionPacks[0]
+  }
+  const primary = { id: 'test-pack.strike', name: 'Strike', aliases: [], detachment: 'necrons.awakened-dynasty', pairings: [], awards: [] }
+  const kept = compacted({ battleRounds: { count: 5 }, battleReady: { vp: 10 }, primaries: [primary] })
+  expect([kept.battleRounds, kept.battleReady, kept.primaries[0].detachment]).toEqual([
+    { count: 5 },
+    { vp: 10 },
+    'necrons.awakened-dynasty',
+  ])
+  expect(() => compacted({ battleRounds: { count: 4 } })).toThrow('lasts 4 battle rounds')
+  expect(() => compacted({ battleReady: { vp: 5 } })).toThrow('pays 5 VP battle ready')
+})
+
 it('joins the separate objective setup to its pack and layout when compacting a release', () => {
   const layouts = ['test-layout-a', 'test-layout-b'].map((id) => ({ id, name: id, deployments: [], aliases: [] }))
   const first = { home: ['attacker'], expansion: ['defender'], central: 2, page: '4' }

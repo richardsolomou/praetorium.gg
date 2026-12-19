@@ -423,6 +423,7 @@ export function referenceRecord(
   } else if (id.startsWith('mission-pack:') && references) {
     const packId = id.slice('mission-pack:'.length)
     const pack = references.packs.find((candidate) => candidate.id === packId)
+    const byDetachment = references.detachmentPacks.find((candidate) => candidate.id === packId)
     data = pack
       ? {
           ...pack,
@@ -431,12 +432,19 @@ export function referenceRecord(
           dispositions: references.dispositions,
           secondaries: references.secondaries.map(cardSummary),
         }
-      : null
+      : byDetachment && {
+          ...byDetachment,
+          primaries: byDetachment.primaries.map((primary) => missionCardWithSummaries(finder, primary)),
+        }
   } else if (id.startsWith('mission:secondary:') && references) {
     const card = references.secondaries.find((candidate) => candidate.key === id.slice('mission:secondary:'.length))
     data = card && missionCardWithSummaries(finder, card)
   } else if (id.startsWith('mission:') && references) {
     const [, packId, missionId] = id.split(':')
+    const primary = references.detachmentPacks
+      .find((candidate) => candidate.id === packId)
+      ?.primaries.find((candidate) => candidate.key === missionId)
+    if (primary) return { document, data: missionCardWithSummaries(finder, primary) }
     const mission = references.packs.find((candidate) => candidate.id === packId)?.missions.find((candidate) => candidate.id === missionId)
     if (!mission) return null
     const setups = missionSetups(corpus, rules, mission.matchups)

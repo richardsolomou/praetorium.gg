@@ -20,6 +20,7 @@ const DISPOSITIONS = [
 const REFERENCES: NonNullable<QueryData<typeof gameReferencesQuery>> = {
   dispositions: DISPOSITIONS,
   packs: [],
+  detachmentPacks: [],
   secondaries: [],
   deployments: [],
 }

@@ -40,7 +40,7 @@ export async function handleReferenceMcp(request: Request) {
       async (verified, claims) => {
         if (typeof claims.sub !== 'string' || typeof claims.client_id !== 'string') return revokedMcpResponse(resource)
         const scopes = typeof claims.scope === 'string' ? claims.scope.split(/\s+/) : []
-        const importGrant = scopes.includes('mcp:manage') ? await auth.mcpGrant(claims.sub, claims.client_id, 'mcp:manage') : null
+        const importGrant = scopes.includes('mcp:manage') ? await auth.mcpTokenGrant(claims, 'mcp:manage') : null
         const canImport = Boolean(importGrant)
         const body = await boundedMcpBody(
           verified,
@@ -49,14 +49,13 @@ export async function handleReferenceMcp(request: Request) {
         if ('error' in body) return body.error
         const scope = body.tool && Object.hasOwn(ACCOUNT_MCP_SCOPES, body.tool) ? ACCOUNT_MCP_SCOPES[body.tool] : undefined
         if (scope && !scopes.includes(scope)) throw createInsufficientScopeError([scope])
-        const grant = importGrant && scope === 'mcp:manage' ? importGrant : await auth.mcpGrant(claims.sub, claims.client_id, scope)
+        const grant = importGrant && scope === 'mcp:manage' ? importGrant : await auth.mcpTokenGrant(claims, scope)
         if (!grant) return revokedMcpResponse(resource)
         // Unawaited: the record never throws and the call need not wait on it.
         void auth.recordMcpUse(grant)
         // A public roster tool reads the caller's own private rosters only under a read grant the account still holds.
         const subject = claims.sub
-        const client = claims.client_id
-        const reader = async () => (scopes.includes('mcp:read') && (await auth.mcpGrant(subject, client, 'mcp:read')) ? subject : null)
+        const reader = async () => (scopes.includes('mcp:read') && (await auth.mcpTokenGrant(claims, 'mcp:read')) ? subject : null)
         return serveMcp(verified, body.parsed, subject, reader)
       },
       {

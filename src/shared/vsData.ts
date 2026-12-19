@@ -124,8 +124,15 @@ export const vsDataMissionPackSchema = z.object({
   layouts: z.array(
     memberSchema.extend({ deployments: z.array(z.string()), objectiveSetup: vsDataObjectiveSetupSchema.optional().catch(undefined) }),
   ),
+  // How many battle rounds the pack's battles last and what its battle ready bonus pays; compaction refuses a pack whose
+  // numbers differ from the ones every battle plays (`BATTLE_ROUNDS`, `PAINTED_ARMY_POINTS`), so neither is Praetorium's guess.
+  battleRounds: z.object({ count: z.number().int().min(1) }).optional(),
+  battleReady: z.object({ vp: z.number().int().min(0) }).optional(),
   primaries: z.array(
     memberSchema.extend({
+      // The Detachment whose army plays this primary, by VS Data ID, in a pack that picks primaries by Detachment, as
+      // Combat Patrol does, rather than by a pairing of force dispositions.
+      detachment: z.string().min(1).optional(),
       pairings: z
         .array(z.object({ friendly: z.string(), opposition: z.string(), deployments: z.array(z.string()), layouts: z.array(z.string()) }))
         .default([]),

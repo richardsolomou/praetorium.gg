@@ -21,3 +21,30 @@ it('gives a card’s action the start its pack states, and none where the pack s
     startsOf([signal({ phase: 'deployment', turn: 'own' })]),
   ]).toEqual([{ phase: 'shooting', turn: 'own', fromRound: 2 }, undefined])
 })
+
+// Combat Patrol has no force dispositions: each army plays its Detachment's primary, which a battle does not record (#2351).
+it('lists a pack’s primaries by Detachment where it has no dispositions, and offers none to a battle', () => {
+  const patrol = vsDataMissionPackSchema.parse(
+    missionPack({
+      id: 'combat-patrol',
+      name: 'Combat Patrol',
+      primaries: [
+        { id: 'combat-patrol.strike', name: 'Strike', aliases: [], detachment: 'necrons.awakened-dynasty', pairings: [], awards: [] },
+      ],
+    }),
+  )
+  const read = vsDataMissions([patrol], [])
+  expect([read.detachmentPacks, read.primaries, read.missions.size]).toEqual([
+    [
+      {
+        id: 'combat-patrol',
+        name: 'Combat Patrol',
+        primaries: [
+          { key: 'combat-patrol.strike', name: 'Strike', detachment: 'necrons.awakened-dynasty', awards: [], actions: [], whenDrawn: null },
+        ],
+      },
+    ],
+    [],
+    0,
+  ])
+})

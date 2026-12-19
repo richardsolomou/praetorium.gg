@@ -1,5 +1,21 @@
 # praetorium
 
+## 0.344.7 (2026-12-19)
+
+### Patch Changes
+
+- 4e7e728: [reference] Combat Patrol has its own mission pack page, listing the primary mission each Detachment plays, and search finds those primaries.
+
+## 0.344.6 (2026-12-19)
+
+### Patch Changes
+
+- 9435c25: [battles] A battle change made just before closing the app on a phone now syncs the next time you open it, rather than being lost.
+- f84a004: [assistant] Connected apps' access tokens now work only under the approval that issued them, so an assistant may ask you to sign in to Praetorium again once.
+- ae927df: [reference] Datasheets get the latest unit data updates again, and an older version of the app shows unit compositions and loadouts offline once it updates.
+- d464e4e: [battles] Under a mission twist that gives both sides one primary, Start battle now waits until you choose or roll that primary, and the setup bar lists it as what is left.
+- 4e0de61: [simulator] A Knight Destrier gets Thundercharge only while it carries both its bellatus reaper chainsword and its thundershock spear.
+
 ## 0.344.5 (2026-12-19)
 
 ### Patch Changes
