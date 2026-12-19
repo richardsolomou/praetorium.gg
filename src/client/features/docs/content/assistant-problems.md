@@ -26,7 +26,7 @@ Finish signing in on the same browser the request opened in, then let it return 
 
 ### It says authorisation is no longer active
 
-You, or something else, revoked the app under **Connected apps**. Disconnect and reconnect Praetorium in your assistant to sign in again.
+You, or something else, revoked the app under **Connected apps**, or the app signed in before a Praetorium update that asks apps to sign in again. Disconnect and reconnect Praetorium in your assistant to sign in again.
 
 ### It can see my rosters but can't change them
 
