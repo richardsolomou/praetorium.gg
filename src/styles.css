@@ -417,8 +417,12 @@ html[data-native-shell='true'] [data-web-app-footer] {
   display: none !important;
 }
 
+/*
+ * Pinch zoom stays for players who need larger text; double-tap zoom goes, so two quick taps on a counter count twice.
+ * Fields never zoom on focus: the 16px floor on touch pointers below keeps them above iOS's threshold.
+ */
 html[data-native-shell='true'] {
-  touch-action: pan-x pan-y;
+  touch-action: manipulation;
 }
 
 html[data-native-shell='true'] [data-native-app-frame] {

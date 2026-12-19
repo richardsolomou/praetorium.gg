@@ -6,6 +6,8 @@ export const NATIVE_USER_AGENT_PRODUCT = 'PraetoriumNative'
 /** Events the native shell dispatches on `window` for the web application. */
 export const NATIVE_EVENTS = {
   appBack: 'praetorium-app-back',
+  /** The app came back to the foreground; not a network change, which the page hears from the browser itself. */
+  appResume: 'praetorium-native-app-resume',
   appSnapshot: 'praetorium-native-app-snapshot',
   capabilities: 'praetorium-native-capabilities',
   exportWork: 'praetorium-native-export-work',

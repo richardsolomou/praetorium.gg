@@ -884,6 +884,5 @@ const WEB_VIEW_PROPS = {
   thirdPartyCookiesEnabled: false,
   allowsLinkPreview: false,
   decelerationRate: WEB_DECELERATION,
-  setBuiltInZoomControls: false,
   setSupportMultipleWindows: true,
 } satisfies WebViewProps

@@ -1,9 +1,13 @@
 import type { AppStateStatus } from 'react-native'
+import { NATIVE_EVENTS } from '../../src/contracts/nativeBridge'
 
 type AppLifecycle = { backgrounded: boolean }
 
-export const WEB_RESUME_SCRIPT = `window.dispatchEvent(new Event('offline'));
-window.dispatchEvent(new Event('online'));
+/**
+ * Tells the page the app is back in the foreground, after the system may have dropped its connections without closing
+ * them. The realtime client reconnects on the event; the `visibilitychange` refetches what the page reads on focus.
+ */
+export const WEB_RESUME_SCRIPT = `window.dispatchEvent(new Event('${NATIVE_EVENTS.appResume}'));
 document.dispatchEvent(new Event('visibilitychange'));
 true;`
 
