@@ -1,6 +1,8 @@
 import fs from 'node:fs'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { PriceInput } from '../src/contracts/schemas'
+import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
+import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -58,5 +60,37 @@ describe.skipIf(!fs.existsSync(directory))('the wargear check_roster says a list
       free: [{ wargear: 'Shieldvanes', unmeasured: true }],
       tradeOffs: [],
     })
+  })
+
+  /** An Aeldari list of Corsair Voidscarred as VS Data fields them, leaving their free Mistshield off, and these picks after. */
+  const voidscarred = (...after: PriceInput['units']) => {
+    const loaded = snapshot.value!.catalogue as LoadedCatalogue
+    const catalogueId = [...loaded.index.catalogues.values()].find((book) => book.name === 'Xenos - Aeldari')!.id
+    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
+      (id) => loaded.index.definitions.get(id)?.name === 'Corsair Voidscarred',
+    )!
+    const vs = vsFirstPickOf(loaded, { catalogueId, detachmentIds: [] }, entryId)!
+    return rosterSummary({
+      catalogueId,
+      detachmentIds: [],
+      disposition: null,
+      limit: 2000,
+      name: 'Army',
+      picks: [{ entryId, vs }, ...after],
+    })
+  }
+
+  // A Mistshield gives its bearer a 4+ invulnerable save, which no model had, and makes nothing worse.
+  it('lists the Mistshield Corsair Voidscarred leave off as free, as the save it adds leaves no model worse off', async () => {
+    const summary = await voidscarred()
+    expect({
+      free: summary?.freeWargearLeftOut.filter((item) => item.wargear === 'Mistshield'),
+      tradeOffs: summary?.wargearTradeOffs.filter((item) => item.wargear === 'Mistshield'),
+    }).toEqual({ free: [{ unit: 'Corsair Voidscarred', entry: 1, wargear: 'Mistshield' }], tradeOffs: [] })
+  })
+
+  it('marks the Mistshield unmeasured where a unit attached to the Corsair Voidscarred has no datasheet to read', async () => {
+    const summary = await voidscarred({ entryId: 'retired-datasheet', attachedTo: 0 })
+    expect(summary?.freeWargearLeftOut.find((item) => item.wargear === 'Mistshield')).toMatchObject({ unmeasured: true })
   })
 })

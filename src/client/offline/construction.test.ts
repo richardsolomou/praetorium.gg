@@ -192,6 +192,25 @@ it('reconstructs shared archived construction only when selected and keeps its o
   })
 })
 
+// The download still writes an empty cards part only for tabs on releases before F2-7c; a later one may drop it.
+it('reads a download with no cards part, a shared rules version too', async () => {
+  const { datacards: _baseCards, ...base } = source(80)
+  const { datacards: _archivedCards, ...archived } = source(1001, true)
+  const shared = {
+    ...archived,
+    files: archived.files.map((file, index) =>
+      shareRuntimeData(file as unknown as RuntimeData, base.files[index] as unknown as RuntimeData, [String(index)]),
+    ),
+    mfm: shareRuntimeData(archived.mfm, base.mfm),
+    rules: shareRuntimeData(archived.rules, base.rules),
+  } as OfflineConstructionSource
+  saveDownload(base, [shared])
+  expect({
+    base: (await localConstruction('cat'))?.revision,
+    points: assessedPoints((await localConstruction('codex~cat'))!),
+  }).toEqual({ base: 'base-revision', points: 1001 })
+})
+
 it('builds nothing from a shared source whose base reference is missing', async () => {
   saveDownload(source(80), [{ ...source(80, true), datacards: { $praetoriumBase: ['missing'] } }])
   expect(await localConstruction('codex~cat')).toBeNull()

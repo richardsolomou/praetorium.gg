@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { Datasheet } from '../../../contracts/catalogue'
 import { abilityRecordKey } from '../../../core/datasheet'
 import { splitWeaponKeywords } from '../../../core/ruleReference'
+import { printedWeaponName } from '../../../core/wargearNames'
 import {
   datasheetCharacteristicKindOf,
   datasheetProfilesByKind,
@@ -71,7 +72,7 @@ const shownValue = (value: Profile['values'][number]) => value.value.trim() || '
 const keywordsOf = (profile: Profile) =>
   splitWeaponKeywords(profile.values.find((value) => datasheetCharacteristicKindOf(value) === 'keywords')?.value).join(', ')
 // Multi-profile weapons carry their mode in the name, after a leading marker the datacards use for indentation.
-const weaponName = (weapon: Profile) => weapon.name.replace(/^[^\p{L}\p{N}]+/u, '')
+const weaponName = (weapon: Profile) => printedWeaponName(weapon.name).replace(/^[^\p{L}\p{N}]+/u, '')
 const statsOf = (profile: Profile) => profile.values.filter((value) => datasheetCharacteristicKindOf(value) !== 'keywords')
 
 /** A VS Data weapon or core ability by its `kind:id`, at the pack's size: a skeleton while asked for, `fallback` where none. */

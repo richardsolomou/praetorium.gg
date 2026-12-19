@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { battleFilterSchema } from '../core/battleFilter'
 import { facetSchema } from '../core/listFilter'
 import { battleOutcome } from '../core/standings'
+import { withoutTranslation } from '../core/savedPicks'
 import { type AgentTools, READ_ONLY_TOOL, signedInPlayer } from './agentTools'
 import { app } from './app'
 import { factionSlugOf, withFactionSlugs } from '../shared/factionNames'
@@ -9,8 +10,8 @@ import { resultOf, WRITE } from './accountToolResult'
 import { additionalAccountScopes } from './additionalAccountTools'
 import type { McpAccountScope } from '../shared/mcpConsent'
 import { rosterActions } from './rosterActions'
-import { reusableRoster, rosterSaveCheck, rosterSummary, unsavedEntries } from './rosterTools'
-import { agentRosterSchema } from './rosterSources'
+import { reusableRoster, rosterSaveCheck, rosterSummary, unsavedEntries, withSentTranslations } from './rosterTools'
+import { agentSavedRosterSchema } from './rosterSources'
 import type { PraetoriumService } from './service'
 import { BATTLES_PAGE } from './services/battleFeedService'
 import { battlesFeedSchema, playerProfileSchema, rosterIdSchema, rosterVisibilitySchema } from '../contracts/schemas'
@@ -117,7 +118,7 @@ export function agentBattle(battle: BattleSummary, userId: string | null) {
 }
 
 /** A roster an agent saves, with the version of the saved roster its edit was written against. */
-const saveRosterInputSchema = agentRosterSchema.safeExtend({
+const saveRosterInputSchema = agentSavedRosterSchema.safeExtend({
   baseUpdatedAt: z
     .int()
     .min(0)
@@ -268,9 +269,12 @@ export function registerAccountMcpTools(server: AgentTools, userId: string | nul
       inputSchema: saveRosterInputSchema,
       annotations: WRITE,
     },
-    ({ baseUpdatedAt, ...data }) =>
+    ({ baseUpdatedAt, ...sent }) =>
       resultOf(async () => {
-        const dropped = await rosterSaveCheck(data)
+        const data = { ...sent, picks: await withSentTranslations(sent) }
+        // Checked without the translations get_my_roster served, kept or not, as a translation the save keeps beside an
+        // unchanged pick is: a frozen translation VS Data has moved past is the reader's to reset, never a refusal.
+        const dropped = await rosterSaveCheck({ ...sent, picks: sent.picks.map(withoutTranslation) })
         if (dropped.length)
           throw new Response(
             `Not saved: ${dropped.join('; ')} ${dropped.length === 1 ? 'holds' : 'each hold'} a choice this list can’t give it, such as an id its datasheet doesn’t offer or an Enhancement from a Detachment the list doesn’t take, which the saved list would leave out. Read the unit with get_unit_options: a unit returned with vs is saved as {entryId, vs} with ids from its choices and toggles, any other by models, choices, spreads and toggles.`,

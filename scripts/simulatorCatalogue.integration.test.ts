@@ -344,8 +344,14 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
     })
   })
 
-  it("leaves out Cronos's Pain Parasite, which its record reads no combat for", () => {
-    expect(side('Drukhari', ['Cronos']).rules.find((candidate) => candidate.name === 'Pain Parasite (Pain)')).toBeUndefined()
+  // By the name's start, as VS Data's spelling of the ability drops the catalogue's "(Pain)".
+  it("leaves out Cronos's Pain Parasite, which its record reads no combat for, though his datasheet prints it", () => {
+    const painParasite = (name: string) => name.startsWith('Pain Parasite')
+    const cronos = unit('Drukhari', 'Cronos')
+    expect({
+      printed: cronos.sheet.abilities.some((ability) => painParasite(ability.name)),
+      simulated: side('Drukhari', ['Cronos']).rules.filter((rule) => painParasite(rule.name)),
+    }).toEqual({ printed: true, simulated: [] })
   })
 
   it("keeps a Canoptek Reanimator's Feel No Pain 4+ among the defender's rules", () => {

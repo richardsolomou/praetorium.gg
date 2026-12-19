@@ -1,11 +1,13 @@
 import { KEYWORD_RECORD_KINDS } from '../core/datasheet'
 import { summaryBlocks } from '../core/summaryMarkdown'
-import { type VsDataConstruction, vsDataConstructionSchema } from '../core/vsDataConstruction'
+import { type VsDataConstruction, type VsDataDefinitions, vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
 import { abilityKey } from '../shared/vsDataAbilities'
+import { statedOption, vsOptionStatements } from '../shared/vsDataOptionLimits'
 import { servedOptions } from '../shared/vsDataServedOptions'
 import {
   EFFECT_BLOCKS,
   triggeredBattleShockBlock,
+  untriggeringBattleShockBlock,
   type VsDataEffectsFile,
   vsDataEffectBlocksSchema,
   vsDataEffectsPath,
@@ -289,6 +291,7 @@ function compactUnits(
   manifest: VsDataManifest,
   read: (name: string) => unknown,
   identity: readonly { kind: string; id: string; name?: string; aliases?: readonly string[]; retired?: unknown }[],
+  definitions: VsDataDefinitions,
 ) {
   // Records of different kinds can share an ID, as a weapon's wargear and its profile do, so each is named by its own
   // kind's entry, and by the ID's other entries only where its kind has none.
@@ -322,7 +325,14 @@ function compactUnits(
     optionRecords.set(data.unit, [...(optionRecords.get(data.unit) ?? []), { id: record.id, data }])
   }
   const unitDataById = new Map(unitData.map(({ id, data }) => [id, data]))
-  for (const [unit, records] of optionRecords) unitOf(unit).options = servedOptions(records, unitDataById.get(unit), { model, wargear })
+  // Each option words its limits as agents read them (`vsOptionStatements`), which the served caps alone leave out.
+  for (const [unit, records] of optionRecords) {
+    const statements = vsOptionStatements(definitions, unit)
+    unitOf(unit).options = servedOptions(records, unitDataById.get(unit), { model, wargear }).map((option, at) => {
+      const statement = statements.get(records[at]!.id)
+      return statement ? { ...option, ...statedOption(statement) } : option
+    })
+  }
   // A condition's summary is kept as the profile's own record, so it is served and withheld as any other summary is.
   const conditions: { kind: string; id: string; summary: string; source?: z.infer<typeof vsDataSourceSchema> }[] = []
   for (const record of recordsOf('profiles', 'unit-profile')) {
@@ -635,15 +645,19 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     const references = z.array(refSchema).optional().parse(blocks.references)
     if (references) blocks.references = [...new Set(references.flatMap((reference) => names.get(vsDataKey(reference)) ?? []))]
     // A Battle-shock entry may leave out its trigger only on a Stratagem whose When VS Data types, as it takes that When.
-    const typedWhen = typedWhenSchema.safeParse(facts.data.fields.stratagem).success
+    // A test for the unit the When names needs the event, its `after`, that names it.
+    const when = typedWhenSchema.safeParse(facts.data.fields.stratagem)
+    const battleShockBlock = !when.success
+      ? triggeredBattleShockBlock
+      : when.data.when.after === undefined
+        ? untriggeringBattleShockBlock
+        : vsDataEffectBlocksSchema.shape.battleShock
     // A block Praetorium cannot read, as one holding a field it does not know, is held back as VS Data holds back its own.
     // An attachment block giving a role it cannot read stops the release instead: holding it back would drop a host or
     // read it in the wrong role, where legality places a role only on a list of units alone.
     for (const block of EFFECT_BLOCKS) {
       if (!(block in blocks)) continue
-      const read = (block === 'battleShock' && !typedWhen ? triggeredBattleShockBlock : vsDataEffectBlocksSchema.shape[block]).safeParse(
-        blocks[block],
-      )
+      const read = (block === 'battleShock' ? battleShockBlock : vsDataEffectBlocksSchema.shape[block]).safeParse(blocks[block])
       if (read.success) continue
       if (block === 'attachment' && typeof blocks[block] === 'object' && blocks[block] !== null && 'role' in blocks[block])
         throw new Error(
@@ -682,7 +696,7 @@ export function compactVsDataRelease(directory: string, file: string) {
   const manifest = readVsDataManifest(directory)!
   const read = (name: string): unknown => JSON.parse(fs.readFileSync(path.join(directory, name), 'utf8'))
   const identity = identitySchema.parse(read(manifest.identity.path)).entries
-  const { units, conditions } = compactUnits(manifest, read, identity)
+  const { units, conditions } = compactUnits(manifest, read, identity, vsDataDefinitions(vsDataConstructionOf(directory)))
   const released = manifest.categories
     .filter((category) => SUMMARY_CATEGORIES.has(category.name))
     .flatMap((category) => category.records)
@@ -871,6 +885,11 @@ const CONSTRUCTION_CATEGORIES = new Set(['rosters', 'points', 'profiles'])
  * own rules version, the units its identity marks absent or retired there, and the one unit each retired unit is replaced by.
  */
 export function writeVsDataConstruction(directory: string, file: string) {
+  fs.writeFileSync(file, JSON.stringify(vsDataConstructionOf(directory)))
+}
+
+/** What `writeVsDataConstruction` writes of a verified release. */
+function vsDataConstructionOf(directory: string): VsDataConstruction {
   const manifest = readVsDataManifest(directory)!
   const read = (name: string): unknown => JSON.parse(fs.readFileSync(path.join(directory, name), 'utf8'))
   const identity = identitySchema.parse(read(manifest.identity.path))
@@ -974,7 +993,7 @@ export function writeVsDataConstruction(directory: string, file: string) {
     ),
     points: records.filter((record) => record.kind === 'points-snapshot').map((record) => record.data),
   }
-  fs.writeFileSync(file, JSON.stringify(vsDataConstructionSchema.parse(construction)))
+  return vsDataConstructionSchema.parse(construction)
 }
 
 const retiredSchema = z.object({ replacedBy: z.array(z.string()) })

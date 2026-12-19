@@ -38,6 +38,7 @@ import {
   collectionImportSchema,
   collectionProgressSchema,
   collectionWantedSchema,
+  collectionWishMoveSchema,
   collectionCountsAsSchema,
   favouriteDatasheetSchema,
   userSchema,
@@ -358,6 +359,10 @@ export const collectionWishes = createServerFn({ method: 'GET' }).handler(() =>
 export const setCollectionWanted = createServerFn({ method: 'POST' })
   .validator(collectionWantedSchema)
   .handler(({ data }) => signedInAction(productActions.setCollectionWanted, data))
+
+export const moveCollectionWishes = createServerFn({ method: 'POST' })
+  .validator(collectionWishMoveSchema)
+  .handler(({ data }) => signedInAction(productActions.moveCollectionWishes, data))
 
 export const importCollection = createServerFn({ method: 'POST' })
   .validator(collectionImportSchema)

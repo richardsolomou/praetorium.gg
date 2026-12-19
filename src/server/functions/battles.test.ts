@@ -123,11 +123,20 @@ it('reports a manually tracked battle', async () => {
   expect(mocks.capture.mock.calls[0]?.[2]).toMatchObject({ manual: true })
 })
 
-it('answers a device with the battle history from the same submission', async () => {
+it('answers a device with the battle history from the same submission, under the operation ID it may replay', async () => {
   const answer = { result: { outcome: 'appended' }, screen: { kind: 'battle' }, workspace: { serverSeq: 3 } }
   mocks.submitWithWorkspace.mockResolvedValue(answer)
-  const data = { ...submitSchema.parse({ token: 'private-battle', expectedSeq: 2, command: { kind: 'reset-setup' } }), workspace: true }
-  expect({ answer: await invokeSubmit({ data }), plain: mocks.submit.mock.calls.length }).toEqual({ answer, plain: 0 })
+  const operationId = crypto.randomUUID()
+  const data = {
+    ...submitSchema.parse({ token: 'private-battle', expectedSeq: 2, command: { kind: 'reset-setup' } }),
+    workspace: true,
+    operationId,
+  }
+  expect({
+    answer: await invokeSubmit({ data }),
+    plain: mocks.submit.mock.calls.length,
+    operationId: mocks.submitWithWorkspace.mock.calls[0]?.at(-1),
+  }).toEqual({ answer, plain: 0, operationId })
 })
 
 it('keeps the battle id it reports out of the submission answer', async () => {

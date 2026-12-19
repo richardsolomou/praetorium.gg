@@ -27,7 +27,7 @@ import { isRetiredTourTask, onboardingTaskIds, tourTaskIds } from '../../../core
 import { alliedSealedEventRosterLimit } from '../../../core/sealedEvent'
 import { swissResultLocked } from '../../../core/swiss'
 import { HIDDEN_LIST_GAME_SIDES } from '../../../core/group'
-import { boundedProgress, countsAsList, MAX_COLLECTION_MODELS, MAX_COUNTS_AS } from '../../../core/collection'
+import { boundedProgress, countsAsList, MAX_COLLECTION_MODELS, MAX_COUNTS_AS, wishMove } from '../../../core/collection'
 import { guestSeatId, isGuestSeat } from '../../../core/newBattle'
 import { externalPlayerKey } from '../../../core/importSources'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
@@ -684,6 +684,35 @@ export async function setCollectionWantedIn(ctx: Context, args: unknown[]) {
     if (!(await ctx.db.collectionWishes.key.delete(key))) return
   } else if (current) await ctx.db.collectionWishes.key.update({ ...current, wanted })
   else await ctx.db.collectionWishes.insert({ key, userId, entryId, wanted, at })
+  await touchCollection(ctx, userId)
+}
+
+/** Moves wanted models onto the shelf in one write, from the counts saved now, so a refused move changes neither list. */
+export async function moveCollectionWishesIn(ctx: Context, args: unknown[]) {
+  const [userId, entryId, models, at] = z
+    .tuple([textArg, textArg, z.number().int().min(1).max(MAX_COLLECTION_MODELS), timestampArg])
+    .parse(args)
+  await moveHeartsToFavourites(ctx, userId)
+  const key = JSON.stringify([userId, entryId])
+  const shelf = await ctx.db.collection.key.find(key)
+  const wish = await ctx.db.collectionWishes.key.find(key)
+  const moved = wishMove({ onShelf: shelf?.models ?? 0, wanted: wish?.wanted ?? 0 }, models)
+  if ('refusal' in moved) throw new SenderError(moved.refusal)
+  // More models never lower the built or painted counts they bound.
+  if (shelf) await ctx.db.collection.key.update({ ...shelf, models: moved.onShelf })
+  else
+    await ctx.db.collection.insert({
+      key,
+      userId,
+      entryId,
+      at,
+      models: moved.onShelf,
+      built: undefined,
+      painted: undefined,
+      countsAs: undefined,
+    })
+  if (wish && moved.wanted) await ctx.db.collectionWishes.key.update({ ...wish, wanted: moved.wanted })
+  else await ctx.db.collectionWishes.key.delete(key)
   await touchCollection(ctx, userId)
 }
 

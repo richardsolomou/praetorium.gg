@@ -204,7 +204,6 @@ describe('canonical catalogue', () => {
     ['costs', { points: [{ models: '1', cost: '100', keyword: null, faction: null, detachment: null }] }],
     ['loadout', { loadout: 'This unit is equipped with one rifle.' }],
     ['wargear', { wargear: ['One rifle'] }],
-    ['wargear groups', { wargearGroups: [{ instruction: 'Choose one.', options: ['One rifle'] }] }],
   ] as [string, Partial<DatasheetDetails>][])('prints none of a card’s %s where VS Data gives none', (_, details) => {
     const loaded = catalogue()
     loaded.factionContents.get('test-catalogue')!.datasheetDetails.set('Squad', card(details))
@@ -217,7 +216,6 @@ describe('canonical catalogue', () => {
       costs: sheet.costs,
       loadout: sheet.loadout,
       wargearOptions: sheet.wargearOptions,
-      wargearGroups: sheet.wargearGroups,
     }).toEqual({
       attribution: null,
       composition: [],
@@ -225,7 +223,6 @@ describe('canonical catalogue', () => {
       costs: [],
       loadout: null,
       wargearOptions: [],
-      wargearGroups: undefined,
     })
   })
 

@@ -1,5 +1,13 @@
 import { boughtDetachmentIds } from './rosterDetachments'
-import type { CharacteristicChange, PickedGrant, StatChange, UnitKeywordPath, WeaponAbilityGrant, WeaponChange } from '../core/textFacts'
+import type {
+  CharacteristicChange,
+  PickedGrant,
+  StatChange,
+  TextFacts,
+  UnitKeywordPath,
+  WeaponAbilityGrant,
+  WeaponChange,
+} from '../core/textFacts'
 import { datasheetCharacteristicKind, isWrittenInvulnerableSave, withInvulnerableColumn } from '../core/datasheetStructure'
 import { abilityKey } from './vsDataAbilities'
 import { routeSlug } from '../core/slug'
@@ -61,7 +69,6 @@ import { grantedDeployment, type GrantedAbility } from './rosterDeployment'
 import {
   abilityGrantsIn,
   invulnerableSaveOf,
-  ledWeaponGrantOf,
   normalizedAbilityGrantsIn,
   pickedGrantsOf,
   ownWeaponGrantOf,
@@ -2829,6 +2836,23 @@ function weaponAbilitiesInAttachedUnit(context: DatasheetContext, loaded: Loaded
   // The whole unit reads VS Data alone or the catalogue's words: `companions` leaves out the selected pick, so asking
   // `vsOnlyAt` at a companion would miss a catalogue pick selected beside it.
   const vsOnly = vsOnlyAt(context, unitSelectionIndex)
+  // The simulator gives a VS pick's unit the weapon ability from the rule's combat reading where it reaches the unit its
+  // leader leads, which follows the rule's toggle, so the sheet it fields leaves it off, as it does such a rule's save:
+  // a Deathwing Strikemaster's Tactical Precision switched off takes Lethal Hits from the unit it leads (#3516). Only a
+  // reading combat applies gives it back: an ability that changes no roll, as Swift Assault's Assault, rides only in the
+  // reading a datasheet shows, so the sheet keeps it.
+  const readByRule = (facts: TextFacts | undefined) => {
+    const keyword = facts?.ledWeaponGrant?.keyword
+    return Boolean(
+      keyword &&
+      vsOnly &&
+      context.forCombat &&
+      facts?.combat?.judging.reachesAttached &&
+      facts.combat.leaves.some((leaf) =>
+        leaf.compiled?.choices.some((choice) => choice.effects.some((effect) => effect.keyword === keyword)),
+      ),
+    )
+  }
   for (const at of [unitSelectionIndex, ...companionIndexes]) {
     const holding = vsHoldingAt(loaded, context, at)
     const absent = absentIn(selections, [at], index)
@@ -2837,14 +2861,23 @@ function weaponAbilitiesInAttachedUnit(context: DatasheetContext, loaded: Loaded
       for (const source of definitionAndTarget(definition, index)) {
         for (const profile of abilityProfilesOf(source, index, absent)) {
           const description = profileDescription(profile)
-          const grant = description ? ledWeaponGrantOf(description, pickFacts, profile.id) : null
-          if (!grant || (holding && !holding.counts(profile.id))) continue
+          const facts = description
+            ? readText<TextFacts | undefined>(
+                description,
+                pickFacts,
+                () => undefined,
+                (recorded) => recorded,
+                profile.id,
+              )
+            : undefined
+          const grant = facts?.ledWeaponGrant
+          if (!grant || readByRule(facts) || (holding && !holding.counts(profile.id))) continue
           add({ keyword: grant.keyword, source: profile.name, profileTypes: grant.profileTypes })
         }
       }
     }
     for (const { name, facts } of holding?.unshown() ?? [])
-      if (facts?.ledWeaponGrant)
+      if (facts?.ledWeaponGrant && !readByRule(facts))
         add({ keyword: facts.ledWeaponGrant.keyword, source: name, profileTypes: facts.ledWeaponGrant.profileTypes })
   }
   return [...found.values()]

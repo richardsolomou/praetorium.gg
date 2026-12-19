@@ -1,6 +1,6 @@
 import { CancelledError } from '@tanstack/react-query'
 import { accountRead, favouriteFactions, favouriteDetachments, favouriteDatasheets, onboardingProgress } from './accountReads'
-import { boundedProgress, withCountsAs, withProgress, withWanted, type CollectionProgress } from '../../core/collection'
+import { boundedProgress, wishMove, withCountsAs, withProgress, withWanted, type CollectionProgress } from '../../core/collection'
 import { withEntry, withMember } from '../../core/collections'
 import { withFavouriteDetachment, type FavouriteDetachment } from '../../core/favouriteDetachments'
 import { hiddenListGameOpen } from '../../core/group'
@@ -245,6 +245,34 @@ export async function setCollectionWanted(
   const wishes = (await localDocument<Record<string, number>>(queryResource(collectionWishesKey()))) ?? (await collectionWishes())
   await defer('setCollectionWanted', args.data, queryResource(collectionWishesKey()), undefined, {
     update: (current) => withWanted((current as typeof wishes | undefined) ?? wishes, args.data),
+  })
+}
+/** Moves wanted models onto the shelf as one saved action, refused here when it would lose a model as the server refuses it. */
+export async function moveCollectionWishes(
+  args: Parameters<typeof server.moveCollectionWishes>[0],
+): ReturnType<typeof server.moveCollectionWishes> {
+  const owner = localOwner()?.id
+  if (!localEngine()) return server.moveCollectionWishes(args)
+  const input = offlineActionSchemas.moveCollectionWishes.parse(args.data)
+  const ownedResource = queryResource(collectionKey())
+  const countsResource = queryResource(collectionCountsKey())
+  const wishesResource = queryResource(collectionWishesKey())
+  const owned = (await localDocument<string[]>(ownedResource)) ?? (await collection())
+  const counts = (await localDocument<Record<string, number>>(countsResource)) ?? (await collectionCounts())
+  const wishes = (await localDocument<Record<string, number>>(wishesResource)) ?? (await collectionWishes())
+  // An owned datasheet with no count saved yet holds one model.
+  const onShelf = owned.includes(input.entryId) ? (counts[input.entryId] ?? 1) : 0
+  const moved = wishMove({ onShelf, wanted: wishes[input.entryId] ?? 0 }, input.models)
+  if ('refusal' in moved) throw new Error(moved.refusal)
+  // Queued on the wishlist so later wishlist edits, built on the lowered count, wait behind it and go with it when it is
+  // discarded. That order needs no field an older mobile shell would drop from the saved queue.
+  await queueLocal('moveCollectionWishes', { input, identifiers: {} }, wishesResource, {
+    owner,
+    update: (current) => withWanted((current as typeof wishes | undefined) ?? wishes, { entryId: input.entryId, wanted: moved.wanted }),
+    relatedUpdates: {
+      [ownedResource]: (current) => withMember((current as typeof owned | undefined) ?? owned, input.entryId, true),
+      [countsResource]: (current) => ({ ...(current ?? counts), [input.entryId]: moved.onShelf }),
+    },
   })
 }
 export async function setFavouriteFaction(

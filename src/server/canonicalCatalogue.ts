@@ -121,7 +121,6 @@ const canonicalDatasheetSchema = z.object({
   modelCount: z.string().optional(),
   loadout: z.string().nullable(),
   wargearOptions: z.array(z.string()),
-  wargearGroups: z.array(z.object({ instruction: z.string(), options: z.array(z.string()) })).optional(),
   baseSize: z.string().nullable(),
   transport: z.string().nullable(),
   transportRule: z.boolean().optional(),
@@ -435,11 +434,9 @@ export function* canonicalCatalogueSteps(
         { reference: true },
       )
       if (!cardDescribed) continue
-      // A card's wargear groups are its own option words; the sheet's wargear is VS Data's alone (`wargearOptions`).
-      const { wargearGroups: _cardWargearGroups, ...cardless } = cardDescribed
       // Its keywords are its VS Data unit's, read by the frozen entry ID it keeps, as it keeps its name and route.
       const vsKeywords = vsReferenceKeywordsOf(loaded, faction.id, entryId)
-      const described = withVsReferenceKeywords(loaded, faction.id, entryId, cardless)
+      const described = withVsReferenceKeywords(loaded, faction.id, entryId, cardDescribed)
       // Costs, base, loadout and wargear are VS Data's alone: where its release has none, the sheet shows none and lists the
       // field unresolved, a VS Data gap, rather than BSData's or a card's value.
       const baseSize = described.baseSize || null

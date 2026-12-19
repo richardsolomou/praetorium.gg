@@ -1,5 +1,45 @@
 # praetorium
 
+## 0.344.0 (2026-12-19)
+
+### Minor Changes
+
+- 8ed3508: [battles] In a guided battle, a rule that gains CP on a roll, after something happens or by your choice can now be claimed by name from the menu beside **+1 CP**, and the battle report credits the rule.
+
+### Patch Changes
+
+- a583cbd: [assistant] Assistants comparing two rosters can now switch on a Detachment rule that reads differently on different units, such as Cold Fervour, by naming its options instead of being refused.
+- fb2f93c: [assistant] Connected apps now shows when a reconnected app was last used from its first request, even straight after an account recovery or a quick disconnect.
+- 6941760: [assistant] Assistants now take an enhancement by any name Praetorium prints for it, such as Dread Majesty or Dread Majesty (Aura), and the roster builder and assistants no longer offer Null Nodules or other enhancements the current rules retired, while lists that already hold one keep it.
+- 9a0e67b: [simulator] Against a single model, a unit's weapons now attack in the order that does the most damage, which can raise its average damage slightly.
+- ff1eb88: [assistant] Assistants now see what each transport carries when reading unit options, and checking a roster flags a unit saved as starting in a transport that can't carry it.
+- 5aa3e90: [simulator] A unit with four or more weapons in a phase now gets the same result however its datasheet lists them, which can move its numbers slightly either way.
+
+## 0.343.30 (2026-12-19)
+
+### Patch Changes
+
+- 858e038: [simulator] Switching off a leader's rule that gives its unit a weapon ability, such as a Deathwing Strikemaster's Tactical Precision, now takes that ability away from the whole unit in combat estimates.
+- a46926e: [simulator] A weapon's Hunter mode now reads the same way for every weapon, such as "Multi-melta HUNTER:Monster/Vehicle", in the simulator's mode choices and on datasheets.
+- b428f49: [battles] Leaving a battle just after the last army joins no longer marks it Needs review once you are back online.
+- 79240e9: [assistant] The reference API's description now lists every field its answers include, such as who may take each Enhancement.
+- e0700fe: [reference] Wargear options on datasheets now say every limit on a choice, such as a smaller maximum in a smaller unit, a choice every model must take alike, a choice that needs another one first, and only one of several choices.
+
+## 0.343.29 (2026-12-19)
+
+### Patch Changes
+
+- 31a48e6: [assistant] When an assistant edits a unit you saved before its current army data, such as renaming it, the unit now keeps its wargear instead of saving without it.
+- 993788c: [battles] A pick you make for a whole unit on a device still running an older version of the app now shows everywhere, and a pick you make for part of a unit no longer clears that list's picks in your other battles.
+
+## 0.343.28 (2026-12-19)
+
+### Patch Changes
+
+- ecb0eed: [battles] **See a sample** on Battles opens a game already under way, so you can try the battle tracker without setting one up or signing in.
+- 8fcae49: [reference] In Plan deployment, a large unit's sight shade now fills in a few models at a time on slower phones, and follows a move or a switch to one model without waiting for the whole unit first.
+- d643908: [rosters] In the iOS app, a library sort or grouping you set back to its default now stays that way after the app restarts or updates.
+
 ## 0.343.27 (2026-12-18)
 
 ### Patch Changes
@@ -2184,67 +2224,3 @@
 ### Minor Changes
 
 - cb2dc29: [simulator] Blessings of Khorne and other rules whose options you pick several of now have a switch for each option, so you can turn on all three blessings at once.
-
-## 0.298.1 (2026-12-05)
-
-### Patch Changes
-
-- 8d920fc: [battles] Destroying an attached unit's bodyguard now crosses it off in place, so the leaders and support characters who joined it stay where they were in **Units** instead of looking destroyed, and the unit count beside the army counts them as the one unit they joined.
-
-## 0.298.0 (2026-12-05)
-
-### Minor Changes
-
-- fd03460: [rosters] Roster grades now measure durability over two turns of shooting and a charging melee unit, with each unit's healing and returned models between the turns, and credit a Reanimator's beam to the unit it helps most.
-
-## 0.297.5 (2026-12-05)
-
-### Patch Changes
-
-- bd6a348: [rosters] An official-app list pasted with "*" bullets now imports every unit's models and wargear at their printed points.
-- ae50f63: [rosters] Changing a list's battle size or Detachment from the roster library no longer fails with "This roster changed after your review" on a list saved before its units moved onto VS Data.
-- 750aeae: [rosters] The battle reference pack now prints the weapons it left out for some units, such as a Relic Razorback's twin assault cannon or a Dire Avenger Exarch's diresword and shuriken pistol.
-
-## 0.297.4 (2026-12-05)
-
-### Patch Changes
-
-- 43ef802: [rosters] Pasting a Listhammer link into import now tells you to copy the list text from Listhammer instead.
-
-## 0.297.3 (2026-12-05)
-
-### Patch Changes
-
-- 39417b7: [rosters] After a reload, a tournament list opened from Discover keeps your search and filters on its way back.
-
-## 0.297.2 (2026-12-05)
-
-### Patch Changes
-
-- 56a2e44: [battles] Very large armies now keep the stats, weapons and rules they were fielded with in a battle's simulator, like every other army.
-
-## 0.297.1 (2026-12-05)
-
-### Patch Changes
-
-- 26d90ca: [battles] Record mission markers, sweeps, and consecrations directly with clearer objective choices.
-  [battles] Use the battlefield’s centre markers and player-relative objective names in mission prompts.
-  [battles] Keep previously downloaded battlefields available offline while their reference data refreshes.
-- 549c9d5: [rosters] Use the same unit actions in the list and card menus, including actions for each member of an attached unit.
-- 6b0454b: [rosters] Unit previews show copy and points warnings together.
-- af9ba42: [app] Tooltips appear as soon as you hover over an icon in the collapsed navigation.
-- cf8e2af: [battles] Hide for and Dismiss are the same height in battle reminders on phones.
-- cf8e2af: [battles] Model and wound controls stay inside attached unit cards on narrow screens.
-- 6b0454b: [app] Legends and Crucible choices carry between Datasheets and unit pickers, including the simulator, while global search still shows both.
-
-## 0.297.0 (2026-12-05)
-
-### Minor Changes
-
-- cdd6d1c: [battles] Turn times now sit beside the battle log while you play, and Battle options are beside Battle details.
-
-## 0.296.2 (2026-12-05)
-
-### Patch Changes
-
-- 05ef8d3: [rosters] An allied unit's in-battle choices in the builder now come from its list's Detachment and rules.

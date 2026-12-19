@@ -2,12 +2,13 @@ import { z } from 'zod'
 import { servedVsDataUnits } from './servedVsData'
 import { withVsDataSaves } from '../shared/vsDataSaves'
 import { saveRosterSchema } from '../contracts/schemas'
-import { combatRuleChoicesSchema } from '../contracts/simulatorState'
+import { combatRuleChoiceSchema } from '../contracts/simulatorState'
 import { uniqueBy } from '../core/collections'
 import type { CombatResult } from '../core/combat'
 import { ignoredAdjustments, type IgnoredAdjustment } from '../core/combatAdjustmentEffects'
 import { combatAdjustmentsSchema, type CombatAdjustments } from '../core/combatAdjustments'
 import { unquotedLabel } from '../core/combatReading'
+import { joinKey } from '../core/text'
 import {
   combatEffectAppliesTo,
   combatRuleChoices,
@@ -69,17 +70,29 @@ const phaseNames = Object.keys(PHASES) as [Phase, ...Phase[]]
 const measureNames = Object.keys(MEASURES) as [Measure, ...Measure[]]
 const rankNames = [...measureNames, ...SHARES] as [Rank, ...Rank[]]
 
+/**
+ * A side's rule choices by rule id: a number as simulate_combat takes it, or an option's label, or several labels, as
+ * simulate_combat's rules list them, which each unit holding the rule takes the first of it lists. A label settles a rule
+ * whose options differ with each unit's keywords, as Cold Fervour reads Active on Destroyers and its condition elsewhere.
+ */
+const sideRuleChoicesSchema = z
+  .record(
+    z.string().max(400),
+    z.union([combatRuleChoiceSchema, z.string().min(1).max(200), z.array(z.string().min(1).max(200)).min(1).max(10)]),
+  )
+  .refine((choices) => Object.keys(choices).length <= 60, 'Choose at most 60 rules.')
+
 const inputSchema = z.object({
   attacker: rosterSourceSchema('The attacking roster, in the shape save_roster and check_roster take.'),
   attackerPatch: rosterPatchSchema.optional().describe("Changes to try on the attacking roster, in the shape check_roster's patch takes."),
-  attackerRules: combatRuleChoicesSchema
+  attackerRules: sideRuleChoicesSchema
     .optional()
     .describe(
-      "Rules and stratagems to switch on for every attacking unit that has them, by rule id from simulate_combat's rules for those units: 0 turns a rule off and n selects its nth option, as there. A unit lists only the options its keywords allow, so where units list different options of one rule, n counts them on the unit that lists the most, and each other unit takes that same option when it lists it, or keeps its default; a number two units with as many options read as different options is refused. chosenRules names the option taken.",
+      'Rules and stratagems to switch on for every attacking unit that has them, by rule id from simulate_combat\'s rules for those units: 0 turns a rule off and n selects its nth option, as there. A unit lists only the options its keywords allow, so where units list different options of one rule, n counts them on the unit that lists the most, and each other unit takes that same option when it lists it, or keeps its default; a number two units with as many options read as different options is refused. Name the option instead, by its label in simulate_combat\'s rules, or give several labels, and each unit holding the rule takes the first of them it lists, or keeps its default: ["Active", "Condition the rule states"] switches on a rule whose one option reads differently on different units. chosenRules names the option taken.',
     ),
   defender: rosterSourceSchema('The defending roster, in the same shape.'),
   defenderPatch: rosterPatchSchema.optional().describe("Changes to try on the defending roster, in the shape check_roster's patch takes."),
-  defenderRules: combatRuleChoicesSchema
+  defenderRules: sideRuleChoicesSchema
     .optional()
     .describe('Rules and stratagems to switch on for every defending unit that has them, in the same shape as attackerRules.'),
   phases: z.array(z.enum(phaseNames)).min(1).max(phaseNames.length).optional().describe('Phases to return; defaults to all three.'),
@@ -109,6 +122,8 @@ type Input = Omit<z.output<typeof inputSchema>, 'attacker' | 'attackerPatch' | '
 
 type Role = CombatRuleEffect['role']
 type RuleChoices = Readonly<Record<string, number>>
+/** A side's rule choices as the agent gives them: by number, or by the labels of the options to take. */
+type SideRuleChoices = Readonly<Record<string, number | string | readonly string[]>>
 /**
  * A unit as the table fields it. `rules` holds every rule it and its attached units bring, each once, and `field`
  * fields it again with its passive rules and `choices` by rule id.
@@ -209,11 +224,11 @@ async function tableUnits(roster: Roster): Promise<TableUnit[] | 'unknown' | nul
  * nothing for this side, such as a defensive Stratagem on an attacking unit, an option for units of other keywords or a
  * rule its profile already counts. A rule no unit holds is `notOffered`. A choice past a rule's last option is refused,
  * since it would otherwise switch nothing on unnoticed, and so is a number two units with as many options read as
- * different options, which no one numbering settles. The choice replaces the default of each holder that lists it, as on a
- * unit that starts in one state, so such a unit never keeps an option the side did not choose; a holder without that
- * option keeps the default it fields, such as a Detachment rule that is simply active.
+ * different options, which no one numbering settles, and a label no unit lists. The choice replaces the default of each
+ * holder that lists it, as on a unit that starts in one state, so such a unit never keeps an option the side did not
+ * choose; a holder without that option keeps the default it fields, such as a Detachment rule that is simply active.
  */
-function withChosenRules(units: readonly TableUnit[], chosen: RuleChoices, role: Role) {
+function withChosenRules(units: readonly TableUnit[], chosen: SideRuleChoices, role: Role) {
   const choices = units.map((): Record<string, number> => ({}))
   const refusals: string[] = []
   const reach = Object.entries(chosen).map(([id, choice]) => {
@@ -224,35 +239,61 @@ function withChosenRules(units: readonly TableUnit[], chosen: RuleChoices, role:
     // A unit's keywords leave out the options meant for others (`forUnit`), so one number can name another option on
     // another unit: the choice is the option the unit with the most options numbers so, found on each by its label.
     const widest = holders.reduce((most, holder) => (holder.options.length > most.options.length ? holder : most))
-    const picked = widest.options[choice - 1]
-    if (choice > widest.options.length && widest.options.length)
+    const number = typeof choice === 'number' ? choice : null
+    const labels = typeof choice === 'number' ? [] : typeof choice === 'string' ? [choice] : choice
+    const named = number === null ? chosenOptions(holders, labels) : null
+    const picked = number === null ? undefined : widest.options[number - 1]
+    if (number !== null && number > widest.options.length && widest.options.length)
       refusals.push(
         `${widest.rule.name} (${id}) has ${widest.options.length} options; choose 0 to turn it off or 1 to ${widest.options.length}.`,
       )
     const rival =
-      picked && holders.find(({ options }) => options.length === widest.options.length && options[choice - 1]!.label !== picked.label)
+      picked && holders.find(({ options }) => options.length === widest.options.length && options[number! - 1]!.label !== picked.label)
     if (rival)
       refusals.push(
-        `${widest.rule.name} (${id}) lists different options on ${units[widest.index]!.name} and ${units[rival.index]!.name}, so choice ${choice} names a different option on each; compare those units with simulate_combat instead.`,
+        `${widest.rule.name} (${id}) lists different options on ${units[widest.index]!.name} and ${units[rival.index]!.name}, so choice ${number} names a different option on each; name the option, as its label in simulate_combat's rules, instead.`,
+      )
+    for (const { index, label } of named?.ambiguous ?? [])
+      refusals.push(
+        `${widest.rule.name} (${id}) has more than one option reading ${label} on ${units[index]!.name}; compare that unit with simulate_combat instead.`,
+      )
+    if (named && !named.taken.size && widest.options.length)
+      refusals.push(
+        `${widest.rule.name} (${id}) has no option named ${labels.join(' or ')}; its units list ${uniqueBy(
+          holders.flatMap(({ rule, options }) => options.map((option) => unquotedLabel(option.label, rule.description))),
+          joinKey,
+        ).join(', ')}.`,
       )
     const reached = new Set<number>()
     const notCalculated = new Set<number>()
     const noEffect = new Set<number>()
     for (const { index, rule, options } of holders) {
-      const at = picked ? options.findIndex((option) => option.label === picked.label) + 1 : 0
+      const at = named ? (named.taken.get(index) ?? 0) : picked ? options.findIndex((option) => option.label === picked.label) + 1 : 0
+      const off = !named && !picked
       const acts =
         options.length &&
-        (!picked || (at > 0 && options[at - 1]!.effects.some((effect) => effect.activates?.length || combatEffectAppliesTo(effect, role))))
-      if (options.length && (!picked || at > 0)) choices[index]![id] = at
+        (off || (at > 0 && options[at - 1]!.effects.some((effect) => effect.activates?.length || combatEffectAppliesTo(effect, role))))
+      if (options.length && (off || at > 0)) choices[index]![id] = at
       if (acts) reached.add(index)
       else if (!options.length && combatRuleNotCalculated(rule, [role])) notCalculated.add(index)
       else noEffect.add(index)
     }
+    const takenLabels = named
+      ? uniqueBy(
+          holders.flatMap(({ index, rule, options }) => {
+            const at = named.taken.get(index)
+            return at ? [unquotedLabel(options[at - 1]!.label, rule.description)] : []
+          }),
+          joinKey,
+        )
+      : []
     return {
       id,
       name: widest.rule.name,
       choice,
-      ...(widest.options.length ? { option: picked ? unquotedLabel(picked.label, widest.rule.description) : 'Off' } : {}),
+      ...(widest.options.length
+        ? { option: named ? takenLabels.join(', ') : picked ? unquotedLabel(picked.label, widest.rule.description) : 'Off' }
+        : {}),
       units: [...reached],
       ...(notCalculated.size ? { notCalculated: [...notCalculated] } : {}),
       ...(noEffect.size ? { noEffect: [...noEffect].filter((index) => !reached.has(index)) } : {}),
@@ -265,6 +306,29 @@ function withChosenRules(units: readonly TableUnit[], chosen: RuleChoices, role:
     reach,
     refusals,
   }
+}
+
+/**
+ * The option each holder takes of the labels an agent names, the first of them it lists: by its own label, or as
+ * simulate_combat prints it (`unquotedLabel`), by holder; and each holder on which a label reads as several options.
+ */
+function chosenOptions(
+  holders: readonly { index: number; rule: TableUnit['rules'][number]; options: ReturnType<typeof combatRuleChoices> }[],
+  labels: readonly string[],
+) {
+  const taken = new Map<number, number>()
+  const ambiguous: { index: number; label: string }[] = []
+  for (const { index, rule, options } of holders)
+    for (const label of labels) {
+      const key = joinKey(label)
+      const own = options.flatMap((option, at) => (joinKey(option.label) === key ? [at + 1] : []))
+      const printed = options.flatMap((option, at) => (joinKey(unquotedLabel(option.label, rule.description)) === key ? [at + 1] : []))
+      const found = own.length ? own : printed
+      if (found.length > 1) ambiguous.push({ index, label })
+      if (found.length === 1) taken.set(index, found[0]!)
+      if (found.length) break
+    }
+  return { taken, ambiguous }
 }
 
 const BUSY = 'The calculation service is busy.'
@@ -547,7 +611,7 @@ export function registerRosterComparisonTools(tools: AgentTools, reader: Private
     {
       title: 'Compare two rosters in combat',
       description:
-        "Runs every unit of one roster, with its attached units, against every unit of another in Praetorium's exact combat simulator, as the simulator's whole-roster table does: one call instead of a simulate_combat call per pairing. attackers and defenders list the units in roster order, entries giving their 1-based roster entries as check_roster numbers them, with their total wounds and, where the list prices them, points. Each phase's cells[attacker][defender] holds the measures in the order measures names, or null when that pairing could not be calculated; notCalculated groups those by phase and reason. bestTargetOf[attacker] lists the defenders that attacker does most to, and bestAttackerOf[defender] the attackers that do most to that defender, by rankBy; each is judged alone, ignores pairings it could not calculate, and is empty while any pairing in its row or column is unfinished or nothing does damage. Units start at full strength: passive rules apply, while stratagems and conditional rules stay off unless attackerRules or defenderRules choose them, conditions such as cover, range or a charge stay off unless modifiers set them, and each weapon choice takes the option that does most against that target. modifiers apply to every pairing, as simulate_combat's do, and ignoredModifiers names each that changes nothing, with the pairings it changes nothing in, or everyPairing; never read one as applied there. attackerRules and defenderRules switch on rules and stratagems for a whole side, by the rule ids and choice numbers simulate_combat's rules list for a unit of that side, such as a Detachment rule at one option: each applies to every unit of that side holding it, and where its units list different options, the number counts them on the unit that lists the most. chosenRules then lists, per side and in the order chosen, the option taken, the units (indices into attackers or defenders) each rule reached; notCalculated the units holding a rule the simulator cannot calculate, so their cells leave it out; noEffect the units holding it where that choice changes nothing for their side; and notOffered a rule no unit holds. Never read a rule as applied to a unit chosenRules does not list under units. Each cell is judged alone, so a stratagem or Command Re-roll used once per phase is counted in every cell, which overstates what one phase allows: read it as what one unit gains from it. A partial status means the table stopped early, as stoppedBy says; its finished pairings stand. Two 2,000-point lists take a second or two, and the table stops after 30 seconds. Drill into one pairing with simulate_combat for losses, weapon modes or a rule only one unit gets. Either side takes a saved roster's id or link instead of the roster, with its own patch; updatedAt.attacker and updatedAt.defender give a saved side's version, which its patch's baseUpdatedAt names, and patched.attacker and patched.defender name each entry a side's patch removed or replaced.",
+        "Runs every unit of one roster, with its attached units, against every unit of another in Praetorium's exact combat simulator, as the simulator's whole-roster table does: one call instead of a simulate_combat call per pairing. attackers and defenders list the units in roster order, entries giving their 1-based roster entries as check_roster numbers them, with their total wounds and, where the list prices them, points. Each phase's cells[attacker][defender] holds the measures in the order measures names, or null when that pairing could not be calculated; notCalculated groups those by phase and reason. bestTargetOf[attacker] lists the defenders that attacker does most to, and bestAttackerOf[defender] the attackers that do most to that defender, by rankBy; each is judged alone, ignores pairings it could not calculate, and is empty while any pairing in its row or column is unfinished or nothing does damage. Units start at full strength: passive rules apply, while stratagems and conditional rules stay off unless attackerRules or defenderRules choose them, conditions such as cover, range or a charge stay off unless modifiers set them, and each weapon choice takes the option that does most against that target. modifiers apply to every pairing, as simulate_combat's do, and ignoredModifiers names each that changes nothing, with the pairings it changes nothing in, or everyPairing; never read one as applied there. attackerRules and defenderRules switch on rules and stratagems for a whole side, by the rule ids and choice numbers simulate_combat's rules list for a unit of that side, such as a Detachment rule at one option: each applies to every unit of that side holding it, and where its units list different options, the number counts them on the unit that lists the most, or a choice names the options by label, each unit taking the first it lists. chosenRules then lists, per side and in the order chosen, the option taken, the units (indices into attackers or defenders) each rule reached; notCalculated the units holding a rule the simulator cannot calculate, so their cells leave it out; noEffect the units holding it where that choice changes nothing for their side; and notOffered a rule no unit holds. Never read a rule as applied to a unit chosenRules does not list under units. Each cell is judged alone, so a stratagem or Command Re-roll used once per phase is counted in every cell, which overstates what one phase allows: read it as what one unit gains from it. A partial status means the table stopped early, as stoppedBy says; its finished pairings stand. Two 2,000-point lists take a second or two, and the table stops after 30 seconds. Drill into one pairing with simulate_combat for losses, weapon modes or a rule only one unit gets. Either side takes a saved roster's id or link instead of the roster, with its own patch; updatedAt.attacker and updatedAt.defender give a saved side's version, which its patch's baseUpdatedAt names, and patched.attacker and patched.defender name each entry a side's patch removed or replaced.",
       inputSchema,
       annotations: READ_ONLY_TOOL,
     },

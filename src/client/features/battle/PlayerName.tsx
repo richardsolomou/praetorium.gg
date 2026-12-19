@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { Fragment, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
+import { isSampleSeat } from '../../../contracts/battles'
 import { isGuestSeat } from '../../../core/newBattle'
 import type { Army, Side } from '../../sides'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
@@ -22,7 +23,8 @@ export function SideDot({ side }: { side: number }) {
  */
 export function PlayerName({ army, linked = true, badge }: { army: Army; linked?: boolean; badge?: ReactNode }) {
   const guest = isGuestSeat(army.playerId)
-  if (army.automated) linked = false
+  // The sample battle's seats belong to no account either.
+  if (army.automated || isSampleSeat(army.playerId)) linked = false
   const inner = (
     <>
       <PlayerAvatar name={army.playerName} image={army.playerImage} className="size-6 text-xs" />

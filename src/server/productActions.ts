@@ -92,6 +92,10 @@ export const productActions = {
     await app().service.rosterService.setCollectionWanted(owner, data.entryId, data.wanted)
     captureMutation(owner, 'player_collection_wished', { wanted: data.wanted })
   }),
+  moveCollectionWishes: action(schemas.moveCollectionWishes, async (owner, data) => {
+    await app().service.rosterService.moveCollectionWishes(owner, data.entryId, data.models)
+    captureMutation(owner, 'player_collection_wish_moved', { models: data.models })
+  }),
   setFavouriteFaction: action(schemas.setFavouriteFaction, async (owner, data) => {
     await app().service.rosterService.setFavouriteFaction(owner, data.catalogueId, data.favourite, await previewFactions())
     captureMutation(owner, 'favourite_faction_updated', { favourite: data.favourite })

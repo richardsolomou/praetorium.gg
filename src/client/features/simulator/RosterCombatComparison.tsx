@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { combatUnitsQuery, factionIndexQuery } from '../../queries'
 import { openSealedEventRoster, sharedRoster } from '../../functions'
 import { rosterSourceFromKey, rosterSourceKey, type SimulatorRosterSource } from '../../../contracts/simulatorState'
+import { SAMPLE_BATTLE_TOKEN } from '../../../contracts/battles'
 import { localRosterKey, rosterUnitSide, type SimulatorContext } from './simulatorSession'
 import { loadRosterSource } from './rosterSearch'
 import type { RosterOption } from './RosterPicker'
@@ -63,6 +64,7 @@ export function RosterCombatComparison({
   liveKey,
   sessionKey = 'simulator',
   eventPairing = false,
+  ephemeral = false,
   units,
 }: {
   /** The rosters of the place the simulator opened from, listed first. */
@@ -72,6 +74,8 @@ export function RosterCombatComparison({
   liveKey?: string
   sessionKey?: string
   eventPairing?: boolean
+  /** Keeps the benchmark targets in page memory, under a key the sample battle forgets. */
+  ephemeral?: boolean
   /**
    * A unit-against-unit matchup, shown in place of the table while neither side holds more than one unit. Either side
    * can field one unit on its own, from any datasheet or roster; the unit matchup's own pickers choose each side, so the
@@ -93,7 +97,7 @@ export function RosterCombatComparison({
   const activeRosters = saved.data?.filter((roster) => !roster.archived) ?? []
   const factions = useQuery(factionIndexQuery())
   const catalogue = useQuery(combatUnitsQuery())
-  const storageKey = `praetorium.combat-benchmarks.v1:${me.data?.id ?? 'guest'}`
+  const storageKey = `praetorium.combat-benchmarks.v1:${me.data?.id ?? 'guest'}${ephemeral ? `:${SAMPLE_BATTLE_TOKEN}` : ''}`
   const storedBenchmarks = useStoredValue(storageKey)
   const storedTargets = useMemo(() => parseBenchmarkTargets(storedBenchmarks), [storedBenchmarks])
   // Each account keeps its own targets, so they are read once the browser knows whose they are.
@@ -583,6 +587,7 @@ export function RosterCombatComparison({
             initialRosters={{ attacker: [selected.context.rosters[0]!.key], defender: [selected.context.rosters[1]!.key] }}
             sessionKey={`${sessionKey}:pairing`}
             liveKey={liveKey}
+            ephemeral={ephemeral}
             inDialog
           />
         </CombatDialog>

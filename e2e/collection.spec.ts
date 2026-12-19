@@ -48,16 +48,30 @@ const loaded = (image: Locator) => expect.poll(() => image.evaluate((element: HT
 
 const owned = (scope: Page | Locator, name: string) => scope.getByRole('spinbutton', { name: `${name} models owned`, exact: true })
 
-/** Opens a wanted datasheet's row in its army's wishlist line, which remembers being open while each row starts closed. */
+/**
+ * Opens a wanted datasheet's row in its army's wishlist line, which remembers being open while each row starts closed.
+ * The server draws the line closed and hydration restores it open, so a press read against the server's state can close
+ * it again: press until the row, then its counter, shows.
+ */
 async function wishRow(page: Page, faction: string, name: string) {
   const fold = page.getByRole('region', { name: faction, exact: true }).locator('[data-army-fold] h3 button')
-  await expect(fold).toBeVisible()
-  if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
   const row = page.locator(`[data-wish="${name}"]`)
   const toggle = row.locator(':scope > button')
-  await expect(toggle).toBeVisible()
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+  await opened(fold, toggle)
+  await opened(toggle, row.getByRole('spinbutton', { name: `${name} models wanted`, exact: true }))
   return row
+}
+
+/**
+ * Presses `button` until it reads open and `content` shows. A line already open may only be drawing its content yet, so
+ * it is never pressed; and a line closing still shows its content while it animates, so its state is read first.
+ */
+async function opened(button: Locator, content: Locator) {
+  await expect(async () => {
+    if ((await button.getAttribute('aria-expanded', { timeout: 5_000 })) !== 'true') await button.click({ timeout: 5_000 })
+    await expect(button).toHaveAttribute('aria-expanded', 'true', { timeout: 1_000 })
+    await expect(content).toBeVisible({ timeout: 5_000 })
+  }).toPass({ timeout: 30_000 })
 }
 
 const wanted = async (page: Page, faction: string, name: string) =>
@@ -297,6 +311,26 @@ test('profiles show a new collection', async ({ page, browser }) => {
   const collection = page.locator('[data-player-collection]')
   await expect(collection).toContainText('31 models · 2 datasheets')
   await expect(page.getByRole('switch')).toHaveCount(0)
+  await guestContext.close()
+})
+
+test('a profile with only a wishlist offers visitors its Collection tab', async ({ page, browser }) => {
+  await signUp(page, uniqueName('Profile wishlist'))
+  await page.goto('/collection')
+  await pickDatasheet(page, 'wishlist', 'Immortals', 'Necrons')
+  await expectWorkSynced(page)
+  const owner = (await savedWork(page))!.owner
+  const operator = await productOperator()
+  await expect.poll(async () => (await operator.collectionProfile(owner, null))?.wishes.length).toBe(1)
+  const guestContext = await browser.newContext()
+  const guest = await guestContext.newPage()
+  await guest.goto(new URL(`/users/${owner}`, page.url()).href)
+  await guest.getByRole('tab', { name: 'Collection', exact: true }).click()
+  const shown = guest.locator('[data-player-collection]')
+  await expect(shown.getByRole('region', { name: 'Necrons', exact: true })).toContainText('1 datasheet wanted')
+  // A visitor reads that the shelf is empty, not the owner's prompt to fill it.
+  await expect(shown).toContainText('Nothing is on this shelf yet.')
+  await expect(shown).not.toContainText('Add the models you own')
   await guestContext.close()
 })
 
@@ -732,6 +766,31 @@ test('wishlist models move onto the shelf', async ({ page }) => {
   await expect(await wanted(page, 'Necrons', 'Immortals')).toHaveValue('5')
   await expect(reanimator).toHaveCount(0)
   await expect(page.locator('[data-unit]')).toHaveCount(2)
+})
+
+test('wishlist models move only as far as the shelf has room, and a full shelf says so, losing none', async ({ page }) => {
+  await signUp(page, uniqueName('Wishlist cap'))
+  await page.goto('/collection')
+  await addDatasheet(page, 'Immortals', 'Necrons')
+  await setOwned(page, 'Immortals', '9998')
+  await pickDatasheet(page, 'wishlist', 'Immortals', 'Necrons')
+  await setCount(await wanted(page, 'Necrons', 'Immortals'), '5')
+  await page.getByRole('button', { name: '5 more Immortals wanted', exact: true }).click()
+  const popover = page.locator('[data-slot="popover-content"]')
+  await popover.getByRole('button', { name: 'Move Immortals to shelf', exact: true }).click()
+  const dialog = page.getByRole('alertdialog')
+  // The shelf counts up to 10,000 of a datasheet, so the move offers only the two that fit.
+  await expect(dialog.getByRole('spinbutton', { name: 'Immortals models to move', exact: true })).toHaveValue('2')
+  await dialog.getByRole('button', { name: 'Move 2 models', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('button', { name: '3 more Immortals wanted', exact: true })).toBeVisible()
+  await popover.getByRole('button', { name: 'Move Immortals to shelf', exact: true }).click()
+  await expect(popover.getByRole('alert')).toHaveText('Your shelf already counts 10,000 of these models, the most it holds.')
+  await page.keyboard.press('Escape')
+  await expectWorkSynced(page)
+  await page.reload()
+  await expect(owned(page, 'Immortals')).toHaveValue('10000')
+  await expect(await wanted(page, 'Necrons', 'Immortals')).toHaveValue('3')
 })
 
 test('models that can also be another datasheet fill it in a roster and show as owned in the picker', async ({ page }) => {

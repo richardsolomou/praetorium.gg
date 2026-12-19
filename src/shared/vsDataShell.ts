@@ -248,6 +248,24 @@ function decidedShell(loaded: LoadedCatalogue, key: string) {
   return remember(decided, key, () => !vsShellRejection(shell, key, loaded)) ? shell : undefined
 }
 
+/** Whether each partly unmatched entry's shell holds, by key, for every entry this loaded catalogue has decided so far. */
+export const vsShellDecided = (loaded: LoadedCatalogue): Record<string, boolean> => {
+  const vsRoster = rosterOf(loaded)
+  return Object.fromEntries((vsRoster && kept.get(vsRoster)) ?? [])
+}
+
+/**
+ * Takes decisions a compiled runtime made from this same snapshot and code (`vsShellDecided`), as if each entry had been
+ * read: deciding them costs seconds per rules version. A key the catalogue doesn't hold partly unmatched is ignored.
+ */
+export function seedVsShellDecisions(loaded: LoadedCatalogue, decided: Record<string, boolean>) {
+  const vsRoster = rosterOf(loaded)
+  const partial = vsRoster?.partialShell
+  if (!partial) return
+  const memo = remember(kept, vsRoster, () => new Map<string, boolean>())
+  for (const [key, holds] of Object.entries(decided)) if (partial[key] && !memo.has(key)) memo.set(key, holds)
+}
+
 /** Reads every partly unmatched entry's shell a step at a time, so no later read has to decide one. */
 export function* vsShellDecisions(loaded: LoadedCatalogue): Steps<void> {
   for (const key of Object.keys(rosterOf(loaded)?.partialShell ?? {})) {

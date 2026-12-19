@@ -1,6 +1,10 @@
 import { hash } from 'node:crypto'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import type { CanonicalDatasheet, CanonicalDetachment } from '../contracts/catalogue'
+import type { ReferenceApiVersion } from '../contracts/reference'
 import { GLOBAL_SEARCH_INDEX_VERSION } from './globalSearch'
+import { referenceOpenApi } from './referenceOpenApi'
 import { PRAETORIUM_GUIDE } from './referenceGuide'
 import { fixedWindowRateLimit } from './rateLimit'
 
@@ -22,7 +26,24 @@ const { document, corpus, state } = vi.hoisted(() => {
       catalogue: {
         revisions: { datacards: 'revision' },
         datasheets: [],
-        detachments: [],
+        detachments: [
+          {
+            catalogueId: 'orks',
+            faction: 'Orks',
+            factionSlug: 'orks',
+            id: 'war-horde-id',
+            slug: 'war-horde',
+            name: 'War Horde',
+            points: null,
+            dispositions: [],
+            rules: [],
+            enhancements: [],
+            upgrades: [],
+            stratagems: [],
+            keywordRules: [],
+            attribution: 'Community data',
+          },
+        ],
         ruleDocuments: ['legends-orks', 'legends-space-marines'].map((slug) => ({
           id: slug,
           slug,
@@ -55,9 +76,12 @@ vi.mock('./app', () => ({
   }),
 }))
 
+import { ruleSummaryFinder } from './referenceSummaries'
 import {
   parseReferenceSearch,
   referenceDatasheetHome,
+  referenceDatasheetResponse,
+  referenceDetachmentResponse,
   referenceDocumentResponse,
   referenceGuideResponse,
   referenceIndexResponse,
@@ -163,6 +187,39 @@ it('serves product guidance, discovery, and the structured record behind a docum
   expect(guide).toMatchObject({ agentWorkflow: expect.arrayContaining([expect.stringContaining('list_units')]) })
   expect(index).toMatchObject({ corpusRevision: 'snapshot', kinds: { rule: 1 } })
   expect(record).toMatchObject({ document, data: document })
+})
+
+describe('a Detachment read by API version', () => {
+  const read = async (version: 1 | 2) =>
+    (
+      await referenceDetachmentResponse(
+        new Request(`https://praetorium.gg/api/reference/v${version}/factions/orks/detachments/war-horde`, {
+          headers: { 'X-Forwarded-For': '203.0.113.44' },
+        }),
+        'orks',
+        'war-horde',
+        version,
+      )
+    ).json()
+  const revisions = corpus.catalogue.revisions
+  beforeEach(() => {
+    // No snapshot pins a Game Datacards revision any more, and a Detachment's answer reads its rules' summaries.
+    Object.assign(corpus.catalogue, { revisions: { definitions: 'definitions-revision', summaries: 'summaries-revision' } })
+    Object.assign(corpus, { summaries: ruleSummaryFinder(null) })
+  })
+  afterEach(() => {
+    Object.assign(corpus.catalogue, { revisions })
+    Reflect.deleteProperty(corpus, 'summaries')
+  })
+
+  // OpenAPI 1.8.0 requires both sources on a Detachment, its datacards an object with a revision; 2.0.0 drops them.
+  it('publishes its upstream provenance sources under version 1 only, its datacards revision unknown', async () => {
+    const [one, two] = await Promise.all([read(1), read(2)])
+    expect({ one: one.data.provenance, two: two.data.provenance }).toEqual({
+      one: { definitions: { revision: 'definitions-revision', detachmentId: 'war-horde-id' }, datacards: { revision: 'unknown' } },
+      two: undefined,
+    })
+  })
 })
 
 it('changes an ETag when the active snapshot changes', async () => {
@@ -316,3 +373,146 @@ it('opens no section by the id of another document’s section of the same name'
   )
   expect(response.status).toBe(404)
 })
+
+/**
+ * Version `version`'s OpenAPI schema `name`, with every object it declares closed, so a field an answer carries that the
+ * document doesn't name fails as a wrong type does.
+ */
+function documented(version: ReferenceApiVersion, name: string) {
+  const { components } = referenceOpenApi(new Request(`https://praetorium.gg/api/reference/v${version}/openapi.json`), version)
+  const schemas = JSON.parse(JSON.stringify(components.schemas).replaceAll('#/components/schemas/', '#/$defs/'), (_, value) =>
+    value?.type === 'object' && value.properties && !('additionalProperties' in value) ? { ...value, additionalProperties: false } : value,
+  )
+  return z.fromJSONSchema({ $defs: schemas, $ref: `#/$defs/${name}` })
+}
+
+// A record holding each optional field the reference stores, and fields left to null where VS Data has nothing.
+const servedSheet = {
+  catalogueId: 'served',
+  faction: 'Served',
+  attribution: null,
+  id: 'captain',
+  vsUnitId: 'vs-captain',
+  slug: 'captain',
+  referenceRoute: { catalogueId: 'served', slug: 'captain' },
+  name: 'Captain',
+  points: 80,
+  keywords: ['INFANTRY', 'CHARACTER'],
+  modelKeywords: [{ models: ['Captain'], keywords: ['CHARACTER'] }],
+  profiles: [],
+  abilities: [
+    { id: 'aura', name: 'Aura', source: 'Ability', description: null, kind: 'datasheet', vsDataId: 'vs-aura' },
+    { id: 'ward', name: 'Ward', description: null, kind: 'wargear', models: 'CHARACTER', condition: 'against Psychic Attacks' },
+  ],
+  composition: ['1 Captain'],
+  modelCount: '1 model',
+  loadout: null,
+  wargearOptions: [],
+  baseSize: null,
+  transport: null,
+  transportRule: false,
+  costs: [],
+  attachments: [{ kind: 'leader', nonMatchedPlay: null, name: 'Squad', entryId: 'squad', route: null }],
+  leadsBeside: [{ hosts: ['Squad'], beside: ['Lieutenant'] }],
+  leaders: [],
+  supporters: [],
+  keywordRules: [{ name: 'Lethal Hits', description: 'Critical Hits wound automatically.', vsDataId: 'vs-lethal-hits' }],
+  provenance: {
+    rules: null,
+    fields: Object.fromEntries(
+      [
+        'identity',
+        'points',
+        'keywords',
+        'profiles',
+        'abilities',
+        'composition',
+        'loadout',
+        'wargear',
+        'baseSize',
+        'transport',
+        'costs',
+        'relationships',
+      ].map((field) => [field, { sources: ['summaries'], strategy: 'single-source' }]),
+    ) as CanonicalDatasheet['provenance']['fields'],
+  },
+} satisfies CanonicalDatasheet
+
+const servedDetachment = {
+  catalogueId: 'served',
+  faction: 'Served',
+  factionSlug: 'served',
+  id: 'host',
+  slug: 'host',
+  name: 'Host',
+  points: null,
+  dispositions: [],
+  rules: [{ name: 'Oath', description: null, vsDataId: 'vs-oath', bsdataId: 'bs-oath' }],
+  // Served only: added as the reference is read, by withEnhancementBearers, which detachmentReference.test.ts covers.
+  enhancements: [{ name: 'Banner', points: 15, description: null, vsDataId: 'vs-banner', bearer: 'a CHARACTER that is not an EPIC HERO' }],
+  upgrades: [{ name: 'Relic', points: 10, description: null, vsDataId: 'vs-relic' }],
+  // A Stratagem the rules print that VS Data does not publish yet has no cost.
+  stratagems: [{ id: 'host.unpublished', name: 'Unpublished', cp: null, type: null, phases: [], turn: null }],
+  keywordRules: [{ name: 'Lethal Hits', description: 'Critical Hits wound automatically.', vsDataId: 'vs-lethal-hits' }],
+  attribution: 'Community data',
+} satisfies CanonicalDetachment
+
+const servedSection = {
+  id: 'battle-rounds',
+  slug: 'battle-rounds',
+  title: 'Battle Rounds',
+  entries: [
+    {
+      id: 'vs-command-phase',
+      code: null,
+      anchor: 'command-phase',
+      formerAnchors: [],
+      title: 'Command Phase',
+      clarifications: [{ id: 'vs-command-phase-faq', code: null, anchor: 'command-phase-faq', title: 'Command Phase FAQ' }],
+      cost: null,
+    },
+  ],
+}
+
+it.each([1, 2] as const)(
+  'answers datasheets, Detachments and rules sections as version %i’s OpenAPI document describes them',
+  async (version) => {
+    const original = corpus.catalogue
+    const ruleDocument = {
+      id: 'core-rules',
+      slug: 'core-rules',
+      title: 'Core Rules',
+      sections: [servedSection],
+      provenance: { summaries: { revision: 'revision' } },
+    }
+    Object.assign(corpus, {
+      catalogue: { ...original, datasheets: [servedSheet], detachments: [servedDetachment], ruleDocuments: [ruleDocument] },
+      summaries: ruleSummaryFinder(null),
+    })
+    try {
+      const at = (path: string) =>
+        new Request(`https://praetorium.gg/api/reference/v${version}/${path}`, {
+          headers: { 'X-Forwarded-For': '203.0.113.44' },
+        })
+      const answers = [
+        ['DatasheetRecord', await referenceDatasheetResponse(at('factions/served/datasheets/captain'), 'served', 'captain', version)],
+        ['DetachmentRecord', await referenceDetachmentResponse(at('factions/served/detachments/host'), 'served', 'host', version)],
+        [
+          'RuleSectionRecord',
+          await referenceRuleSectionResponse(at(`rules/${ruleDocument.slug}/${servedSection.slug}`), ruleDocument.slug, servedSection.slug),
+        ],
+      ] as const
+      const mismatches = await Promise.all(
+        answers.map(async ([name, response]) => {
+          const checked = documented(version, name).safeParse(await response.json())
+          return [response.status, ...(checked.error?.issues.map((issue) => `${name} ${issue.path.join('.')}: ${issue.message}`) ?? [])]
+        }),
+      )
+
+      expect(mismatches).toEqual([[200], [200], [200]])
+    } finally {
+      Object.assign(corpus, { catalogue: original })
+      Reflect.deleteProperty(corpus, 'summaries')
+    }
+  },
+)
