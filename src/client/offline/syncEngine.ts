@@ -21,10 +21,16 @@ export function discardLocalResource(state: LocalState, resource: string): Local
   if (resource === '*') return { ...state, documents: {}, operations: [] }
   const documents = { ...state.documents }
   delete documents[resource]
-  const operations = state.operations
-    .filter((operation) => operation.resource !== resource)
-    .map((operation) =>
-      operation.dependencies?.includes(resource)
+  // A later edit to a document a discarded action changed beside its own was made on top of that action.
+  const changedBeside = new Set<string>()
+  const operations: LocalOperation[] = []
+  for (const operation of state.operations) {
+    if (operation.resource === resource) {
+      for (const related of operation.related ?? []) changedBeside.add(related)
+      continue
+    }
+    operations.push(
+      operation.dependencies?.includes(resource) || (operation.status === 'pending' && changedBeside.has(operation.resource))
         ? {
             ...operation,
             status: 'refused' as const,
@@ -32,6 +38,7 @@ export function discardLocalResource(state: LocalState, resource: string): Local
           }
         : operation,
     )
+  }
   return { ...state, documents, operations }
 }
 
