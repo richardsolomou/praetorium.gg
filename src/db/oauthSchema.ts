@@ -192,6 +192,23 @@ export const mcpClientUse = pgTable(
   (table) => [primaryKey({ columns: [table.userId, table.clientId] }), index('mcpClientUse_consentId_idx').on(table.consentId)],
 )
 
+/**
+ * The consent each MCP authorization was granted under, keyed by the hashed authorization code. Better Auth keeps that
+ * hash (`authorizationCodeId`) on every refresh token it rotates from the code, so a refresh finds its consent here and
+ * names only that one. Ours, not Better Auth's, so it stays out of `oauthSchema`. Ending the consent removes the row,
+ * and with it every refresh of that authorization, whichever refresh tokens are left.
+ */
+export const mcpAuthorizationConsent = pgTable(
+  'mcpAuthorizationConsent',
+  {
+    authorizationCodeId: text('authorizationCodeId').primaryKey(),
+    consentId: text('consentId')
+      .notNull()
+      .references(() => oauthConsent.id, { onDelete: 'cascade' }),
+  },
+  (table) => [index('mcpAuthorizationConsent_consentId_idx').on(table.consentId)],
+)
+
 export const oauthSchema = {
   oauthClient,
   oauthResource,

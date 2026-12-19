@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.344.9 (2026-12-19)
+
+### Patch Changes
+
+- df6beb7: [battles] Several quick battle changes made just before closing the app on a phone now all sync, in order, the next time you open it.
+
 ## 0.344.8 (2026-12-19)
 
 ### Patch Changes

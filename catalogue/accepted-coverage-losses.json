@@ -10019,6 +10019,18 @@
     ]
   },
   {
+    "reason": "The Chaos Lord on Steed of Slaanesh, the Servitors and the Corsair Cloud Dancer and Reaver Bands pass the choice parity, so the builder fields them from VS Data and lists no longer read them as unavailable.",
+    "entries": [
+      "chaos-space-marines / Chaos Lord on Steed of Slaanesh [Legends] roster errors: this saved datasheet is no longer available; choose a current unit",
+      "adeptus-mechanicus / Servitors [Legends] roster errors: this saved datasheet is no longer available; choose a current unit",
+      "grey-knights / Servitors [Legends] roster errors: this saved datasheet is no longer available; choose a current unit",
+      "aeldari / Corsair Cloud Dancer Band [Legends] roster errors: this saved datasheet is no longer available; choose a current unit",
+      "aeldari / Corsair Reaver Band [Legends] roster errors: this saved datasheet is no longer available; choose a current unit",
+      "drukhari / Corsair Cloud Dancer Band [Legends] roster errors: this saved datasheet is no longer available; choose a current unit",
+      "drukhari / Corsair Reaver Band [Legends] roster errors: this saved datasheet is no longer available; choose a current unit"
+    ]
+  },
+  {
     "reason": "A transport's Firing Deck now comes from VS Data, as its capacity does (#2867): the Doomhammer's Firing Deck 6 is Firing Deck 12 and the Fortress of Redemption's Firing Deck 15 is Firing Deck 20, so the old numbers leave its abilities and search.",
     "entries": [
       "chaos-daemons / Fortress of Redemption [Legends] abilities: Firing Deck 15",

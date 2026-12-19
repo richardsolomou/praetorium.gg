@@ -225,6 +225,50 @@ it('syncs a press its window was still sending only once that window closes', as
   const { operations, sending: left } = await storage.read()
   expect({ whileOpen, sent, operations, left }).toEqual({ whileOpen: [], sent: [press.id], operations: [], left: undefined })
 })
+it('saves a press made behind an unanswered one and syncs both in order once the window closes', async () => {
+  const storage = memory()
+  await storage.change((state) => ({ ...state, documents: { 'battle:one': { data: { log: [{ seq: 6 }] }, serverVersion: 6 } } }))
+  const page = engineFor(storage, async () => new Promise<never>(() => {}))
+  const first = { ...operation('battle:one'), input: { expectedSeq: 6 } }
+  const second = { ...operation('battle:one'), input: { expectedSeq: 7 } }
+  const firstLog = [{ seq: 6 }, { seq: 7, operationId: first.id }]
+  const saved = [
+    await page.send(first, { log: firstLog }),
+    // Pressed again while the first still waits on its answer, against the history the first leaves.
+    await page.send(second, { log: [...firstLog, { seq: 8, operationId: second.id }] }),
+  ]
+  page.stop()
+  const sent: unknown[] = []
+  await engineFor(storage, async ({ input }) => (sent.push(input), { outcome: 'refused', message: 'Refused.' })).sync()
+  const { operations, documents } = await storage.read()
+  // The first went to review and the second waits behind it, unsent.
+  expect({ saved, sent, queued: operations.map(({ id, status }) => [id, status]), log: documents['battle:one']?.data }).toEqual({
+    saved: [true, true],
+    sent: [{ expectedSeq: 6 }],
+    queued: [
+      [first.id, 'refused'],
+      [second.id, 'pending'],
+    ],
+    log: { log: [...firstLog, { seq: 8, operationId: second.id }] },
+  })
+})
+it('takes back the presses saved behind one that is taken back, keeping one another page saved without it', async () => {
+  const storage = memory()
+  await storage.change((state) => ({ ...state, documents: { 'battle:one': { data: { log: [{ seq: 6 }] }, serverVersion: 6 } } }))
+  const page = engineFor(storage, async () => new Promise<never>(() => {}))
+  const presses = [6, 7, 8].map((expectedSeq) => ({ ...operation('battle:one'), input: { expectedSeq } }))
+  const log: { seq: number; operationId?: string }[] = [{ seq: 6 }]
+  for (const press of presses) {
+    log.push({ seq: press.input.expectedSeq + 1, operationId: press.id })
+    await page.send(press, { log: [...log] })
+  }
+  // Another page of this window downloaded a history in which another device, not the second press, took sequence 8.
+  const other = { ...operation('battle:one'), input: { expectedSeq: 9 } }
+  const downloaded = [{ seq: 6 }, { seq: 7, operationId: presses[0]!.id }, { seq: 8 }, { seq: 9 }]
+  await page.send(other, { log: [...downloaded, { seq: 10, operationId: other.id }] })
+  await page.settleFrom(presses[1]!.id)
+  expect((await storage.read()).sending?.map(({ operation: { id } }) => id)).toEqual([presses[0]!.id, other.id])
+})
 it('keeps a battle history downloaded after a press was sent, dropping the press it holds', async () => {
   const storage = memory()
   await storage.change((state) => ({ ...state, documents: { 'battle:one': { data: { log: [{ seq: 6 }] }, serverVersion: 6 } } }))
