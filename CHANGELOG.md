@@ -1,5 +1,16 @@
 # praetorium
 
+## 0.345.4 (2026-12-19)
+
+### Patch Changes
+
+- 0f9f4d1: [reference] Each Combat Patrol primary mission names the Detachment that plays it, so the two Adeptus Custodes primaries read apart.
+- 0f9f4d1: [reference] The Thousand Sons Kairos Fateweaver sheet shows its own One Head Looks Forward, not the Index sheet's Tactical Leader.
+- 8a60b37: [simulator] In a Khorne Daemonkin army, Blood Legions units now get Blessings of Khorne once Blood Tithe's Might of Khorne is active.
+- 8a60b37: [reference] Strategic Commander now says you get no Command point while your Warlord is destroyed.
+- 0f9f4d1: [simulator] Thundercharge's switch names the wargear it needs, the bellatus reaper chainsword and the thundershock spear.
+- 8a60b37: [reference] The World Eaters page now lists Pact of Blood, the army rule that keeps Blood Legions from being chosen as your Army Faction.
+
 ## 0.345.3 (2026-12-19)
 
 ### Patch Changes
