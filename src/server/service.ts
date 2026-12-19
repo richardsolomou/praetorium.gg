@@ -538,14 +538,17 @@ export class PraetoriumService {
   /**
    * Fills every open place with a seat the creator plays, so one account holds every army on its own device. Those
    * seats are automated accounts that sign in for nobody; a battle names them by the army they bring (`playedSeatName`).
+   * With `places`, it seats nobody unless exactly that many are open: a quick start checked one place, and a place added
+   * since is for a person.
    */
-  async playBothSides(token: string, userId: string) {
+  async playBothSides(token: string, userId: string, places?: number) {
     const [history, automated] = await Promise.all([this.mustSeatHistory(token, userId), this.repository.practiceOpponentIds()])
     const seated = new Set(history.players.map((player) => player.id))
     const free = automated.filter((id) => !seated.has(id))
-    const places = openPlaces(foldHistory(history)).flatMap((count, side) => Array.from({ length: count }, () => side as 0 | 1))
-    if (free.length < places.length) throw new Response('playing every side is not available here', { status: 409 })
-    for (const [at, side] of places.entries()) {
+    const open = openPlaces(foldHistory(history)).flatMap((count, side) => Array.from({ length: count }, () => side as 0 | 1))
+    if (places !== undefined && open.length !== places) throw new Response('the places in this battle changed meanwhile', { status: 409 })
+    if (free.length < open.length) throw new Response('playing every side is not available here', { status: 409 })
+    for (const [at, side] of open.entries()) {
       const outcome = await this.repository.seatBattlePlayer({
         battleId: history.battle.id,
         userId: free[at]!,

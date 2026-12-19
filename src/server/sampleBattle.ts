@@ -309,12 +309,15 @@ export async function quickStartPractice(token: string, userId: string) {
     return screen
   }
   const refused = () => new Response('only a new draft nobody else has joined, with no army chosen yet, can skip setup', { status: 409 })
-  if (!mayQuickStartPractice((await seated()).view)) throw refused()
-  // A 409 here is a tap seating the opponent at the same moment; a later tap finds the place filled, and the appends'
-  // sequence check below stops it.
-  await service.playBothSides(token, userId).catch((error: unknown) => {
-    throw error instanceof Response && error.status === 409 ? refused() : error
-  })
+  const first = (await seated()).view
+  if (!mayQuickStartPractice(first)) throw refused()
+  // Seats only the one place checked above: a 409 is a tap seating it at the same moment, or a place added since, which
+  // stays open for a person. Once the practice opponent sits there, as after a quick start that failed partway, the
+  // appends' sequence check below stops a second tap instead.
+  if (first.players.length === 1)
+    await service.playBothSides(token, userId, 1).catch((error: unknown) => {
+      throw error instanceof Response && error.status === 409 ? refused() : error
+    })
   let screen = await seated()
   // Checked again on the screen the appends start from: another device may have chosen an army or added a place, or
   // someone joined through the link, since the check above, and that setup is theirs to keep.
