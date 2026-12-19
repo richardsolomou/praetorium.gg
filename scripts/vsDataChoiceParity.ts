@@ -490,6 +490,12 @@ const RULED: {
     why: 'Deathwatch Support is a Space Marines chapter Detachment in the app (build 995), which BSData has no copy of',
   },
   {
+    check: 'enhancements',
+    units: new Set(['chaos-space-marines.heretic-astartes-daemon-prince', 'chaos-space-marines.heretic-astartes-daemon-prince-with-wings']),
+    detail: /^Zarkan’s Daemonkin has no BSData Detachment$/,
+    why: 'Zarkan’s Daemonkin is the Chaos Space Marines Combat Patrol Detachment in the app (build 1008), which BSData has no copy of',
+  },
+  {
     check: 'sizes',
     units: new Set([
       'thousand-sons.chaos-spawn',
