@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.345.3 (2026-12-19)
+
+### Patch Changes
+
+- 30fcc1e: [battles] Drawing cards just before closing the app on a phone now syncs the next time you open it, along with any changes made after it.
+
 ## 0.345.2 (2026-12-19)
 
 ### Patch Changes
