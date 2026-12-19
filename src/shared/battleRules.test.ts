@@ -350,3 +350,76 @@ it('refuses to start until the table chooses the shared primary', () => {
   const { battle, loaded } = twisted(shared)
   expect(setupReferenceError(battle, loaded)?.code).toBe('twist-primary-unchosen')
 })
+
+// Combat Patrol pairs no Force Dispositions: each side plays the primary it picked by its Detachment, to the pack's caps (#3686).
+it('gives each side of a Combat Patrol battle the primary it picked, and holds the battle until both have', () => {
+  const pick = (key: string): Command => ({
+    kind: 'set-prep',
+    stratagems: [],
+    secondaries: [],
+    secondaryDeck: [],
+    primary: { key, name: key, awards: [] },
+    secondaryMode: 'fixed',
+  })
+  const patrol = (...picks: [string, Command][]) =>
+    reduceBattle(
+      PLAYERS,
+      log(
+        [
+          ALICE,
+          {
+            kind: 'configure-battle',
+            limit: 2000,
+            missionPackId: 'combat-patrol',
+            terrainLayoutId: null,
+            twistId: null,
+            clockLimitMinutes: null,
+          },
+        ],
+        [ALICE, builtRoster('First', [])],
+        [BOB, builtRoster('Second', [])],
+        ...picks,
+      ),
+    )
+  const primary = (key: string) => ({
+    key,
+    name: key,
+    awards: [],
+    detachment: { id: `necrons.${key}`, name: null, page: null },
+    faction: null,
+  })
+  const loaded = {
+    ...rules,
+    missions: new Map(),
+    detachmentPacks: [
+      {
+        id: 'combat-patrol',
+        name: 'Combat Patrol',
+        roundCap: 15,
+        gameCap: 45,
+        deploymentIds: ['combat-patrol.a'],
+        primaries: [primary('strike'), primary('hold')],
+      },
+    ],
+    deployments: [],
+    terrainLayouts: [],
+    primaries: [],
+    secondaries: [],
+  } as unknown as LoadedRules
+  const picked = patrol([ALICE, pick('strike')], [BOB, pick('hold')])
+  expect([
+    setupReferenceError(patrol([ALICE, pick('strike')]), loaded)?.code,
+    [0, 1].map((side) => {
+      const mission = resolvedMissionForSide(picked, loaded, side)
+      return mission && [mission.id, mission.roundCap, mission.gameCap, mission.deploymentIds]
+    }),
+    setupReferenceError(picked, loaded)?.code,
+  ]).toEqual([
+    'mission-cards-unprepared',
+    [
+      ['strike', 15, 45, ['combat-patrol.a']],
+      ['hold', 15, 45, ['combat-patrol.a']],
+    ],
+    'missing-deployment',
+  ])
+})
