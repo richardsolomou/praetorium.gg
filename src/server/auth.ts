@@ -358,8 +358,10 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
         extensions: [
           {
             claims: {
-              accessToken: async ({ user: holder, client }) => {
-                const grant = holder ? await mcpGrant(holder.id, client.clientId) : null
+              accessToken: async ({ user: holder, client, scopes }) => {
+                // Two approvals at once can leave two consents with different scopes, so name one that covers this token.
+                const mcpScopes = scopes.filter((scope) => MCP_ACCOUNT_SCOPES.some((granted) => granted === scope))
+                const grant = holder ? await findMcpGrant(holder.id, client.clientId, mcpScopes) : null
                 return grant ? { [MCP_CONSENT_CLAIM]: grant.consentId } : {}
               },
             },
@@ -558,7 +560,13 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
     await context.internalAdapter.deleteUserSessions(linked.userId)
   }
 
-  const findMcpGrant = async (userId: string, clientId: string, scope?: string, consentId?: string): Promise<McpGrant | null> => {
+  /** The newest of the player's consents for the app that lets it call MCP with every one of `scopes`, or null. */
+  const findMcpGrant = async (
+    userId: string,
+    clientId: string,
+    scopes: readonly string[],
+    consentId?: string,
+  ): Promise<McpGrant | null> => {
     const rows = await database
       .select({ id: oauthConsent.id, resources: oauthConsent.resources, scopes: oauthConsent.scopes })
       .from(oauthConsent)
@@ -569,12 +577,13 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
           consentId === undefined ? undefined : eq(oauthConsent.id, consentId),
         ),
       )
-    const granted = rows.find(({ resources, scopes }) => grantedMcpResource(resources) && (!scope || scopes.includes(scope)))
+      .orderBy(desc(oauthConsent.createdAt))
+    const granted = rows.find((row) => grantedMcpResource(row.resources) && scopes.every((scope) => row.scopes.includes(scope)))
     return granted ? { consentId: granted.id, userId, clientId } : null
   }
 
   /** The player's consent that lets the app call MCP, with `scope` when given, or null. */
-  const mcpGrant = (userId: string, clientId: string, scope?: string) => findMcpGrant(userId, clientId, scope)
+  const mcpGrant = (userId: string, clientId: string, scope?: string) => findMcpGrant(userId, clientId, scope ? [scope] : [])
 
   /**
    * The consent an MCP access token was issued under, while it still lets the app call MCP with `scope`, or null. A
@@ -585,7 +594,7 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
   const mcpTokenGrant = (claims: JWTPayload, scope?: string) => {
     const { sub, client_id: clientId, [MCP_CONSENT_CLAIM]: consentId } = claims
     if (typeof sub !== 'string' || typeof clientId !== 'string' || typeof consentId !== 'string') return Promise.resolve(null)
-    return findMcpGrant(sub, clientId, scope, consentId)
+    return findMcpGrant(sub, clientId, scope ? [scope] : [], consentId)
   }
 
   /**

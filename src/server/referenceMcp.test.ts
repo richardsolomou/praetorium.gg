@@ -47,6 +47,11 @@ const corpus: ReferenceCorpus = {
   summaries: ruleSummaryFinder(null),
 }
 
+function tokenGrant(claims: JWTPayload): McpGrant | null {
+  if (typeof claims.consent_id !== 'string') return null
+  return { consentId: claims.consent_id, userId: String(claims.sub), clientId: String(claims.client_id) }
+}
+
 const { importCollection, mcpTokenGrant, ownRoster, rateLimit, recordMcpUse, reportFixtureResult } = vi.hoisted(() => ({
   importCollection: vi.fn(),
   reportFixtureResult: vi.fn(async () => {}),
@@ -55,11 +60,8 @@ const { importCollection, mcpTokenGrant, ownRoster, rateLimit, recordMcpUse, rep
     userId === 'collector' && id === 'collectors-roster'
       ? { name: 'Army', catalogueId: 'cat', detachmentIds: [], disposition: null, limit: 2000, prep: null, picks: [{ entryId: 'unit' }] }
       : null,
-  mcpTokenGrant: vi.fn(async (claims: JWTPayload, _scope?: string): Promise<McpGrant | null> => ({
-    consentId: 'consent',
-    userId: String(claims.sub),
-    clientId: String(claims.client_id),
-  })),
+  // Like the real check, a token that names no consent gets no grant.
+  mcpTokenGrant: vi.fn(async (claims: JWTPayload, _scope?: string): Promise<McpGrant | null> => tokenGrant(claims)),
   recordMcpUse: vi.fn(async () => {}),
   rateLimit: vi.fn(() => null as Response | null),
 }))
@@ -100,11 +102,7 @@ import { PRAETORIUM_GUIDE } from './referenceGuide'
 
 beforeEach(() => {
   rateLimit.mockReturnValue(null)
-  mcpTokenGrant.mockImplementation(async (claims) => ({
-    consentId: 'consent',
-    userId: String(claims.sub),
-    clientId: String(claims.client_id),
-  }))
+  mcpTokenGrant.mockImplementation(async (claims) => tokenGrant(claims))
   importCollection.mockReset()
   recordMcpUse.mockClear()
 })
@@ -501,7 +499,7 @@ async function signedRequest(request: Request, scope: string) {
     'fetch',
     vi.fn(async () => Response.json({ keys: [{ ...key, kid: 'collection-import' }] })),
   )
-  const token = await new SignJWT({ scope, azp: 'review-client', client_id: 'review-client' })
+  const token = await new SignJWT({ scope, azp: 'review-client', client_id: 'review-client', consent_id: 'consent' })
     .setProtectedHeader({ alg: 'ES256', kid: 'collection-import' })
     .setIssuer('https://praetorium.gg/api/auth')
     .setAudience('https://praetorium.gg/mcp')
@@ -538,9 +536,7 @@ it.each([
   { scope: 'mcp:write', consent: true, read: false },
   { scope: 'mcp:read', consent: false, read: false },
 ])("reads the caller's own private roster by id only under a read grant: $scope, consent $consent", async ({ scope, consent, read }) => {
-  mcpTokenGrant.mockImplementation(async (claims, asked) =>
-    consent || asked !== 'mcp:read' ? { consentId: 'consent', userId: String(claims.sub), clientId: String(claims.client_id) } : null,
-  )
+  mcpTokenGrant.mockImplementation(async (claims, asked) => (consent || asked !== 'mcp:read' ? tokenGrant(claims) : null))
   try {
     const response = await handleReferenceMcp(await signedRequest(toolRequest('check_roster', { roster: 'collectors-roster' }), scope))
     const text = ((await response.json()) as { result: { content: { text: string }[] } }).result.content[0]!.text

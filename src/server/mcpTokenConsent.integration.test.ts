@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
+import { decodeJwt } from 'jose'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { oauthConsent } from '../db/oauthSchema'
 import { freshDatabase } from '../db/testDatabase'
@@ -59,15 +60,15 @@ async function registerClient(auth: ReturnType<typeof createAuth>) {
   return ((await registered.json()) as { client_id: string }).client_id
 }
 
-/** Approves the app for the signed-in player and returns the access token the app gets. */
-async function connect(auth: ReturnType<typeof createAuth>, cookie: string, clientId: string) {
+/** Approves the app for the signed-in player and returns the tokens the app gets. */
+async function connect(auth: ReturnType<typeof createAuth>, cookie: string, clientId: string, scope = 'mcp:read offline_access') {
   const verifier = randomBytes(32).toString('base64url')
   const authorizeUrl = new URL(`${origin}/api/auth/oauth2/authorize`)
   for (const [key, value] of Object.entries({
     client_id: clientId,
     redirect_uri: redirectUri,
     response_type: 'code',
-    scope: 'mcp:read offline_access',
+    scope,
     code_challenge: createHash('sha256').update(verifier).digest('base64url'),
     code_challenge_method: 'S256',
     resource,
@@ -98,7 +99,24 @@ async function connect(auth: ReturnType<typeof createAuth>, cookie: string, clie
       }),
     }),
   )
+  return (await token.json()) as { access_token: string; refresh_token: string }
+}
+
+async function refresh(auth: ReturnType<typeof createAuth>, clientId: string, refreshToken: string) {
+  const token = await auth.handler(
+    new Request(`${origin}/api/auth/oauth2/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'refresh_token', client_id: clientId, refresh_token: refreshToken, resource }),
+    }),
+  )
   return ((await token.json()) as { access_token: string }).access_token
+}
+
+async function signUp(auth: ReturnType<typeof createAuth>) {
+  const email = `${randomUUID()}@example.com`
+  const signup = await auth.api.signUpEmail({ body: { email, password: 'password1234', name: 'MCP player' }, returnHeaders: true })
+  return { id: signup.response.user.id, email, cookie: signup.headers.get('set-cookie')!.split(';')[0]! }
 }
 
 /** The status the MCP route answers an app's `tools/list` with. */
@@ -156,18 +174,42 @@ it.each([
 ])('refuses an MCP access token once %s removes the consent that issued it, though the app reconnects', async (_, end) => {
   const auth = servedAuth()
   const clientId = await registerClient(auth)
-  const email = `${randomUUID()}@example.com`
-  const signup = await auth.api.signUpEmail({ body: { email, password: 'password1234', name: 'MCP player' }, returnHeaders: true })
-  const player = { id: signup.response.user.id, email, cookie: signup.headers.get('set-cookie')!.split(';')[0]! }
-  const earlier = await connect(auth, player.cookie, clientId)
+  const player = await signUp(auth)
+  const earlier = (await connect(auth, player.cookie, clientId)).access_token
   const beforeEnd = await mcpStatus(earlier)
 
   const cookie = await end(auth, player, clientId)
-  const reconnected = await connect(auth, cookie, clientId)
+  const reconnected = (await connect(auth, cookie, clientId)).access_token
 
   expect({ beforeEnd, earlier: await mcpStatus(earlier), reconnected: await mcpStatus(reconnected) }).toEqual({
     beforeEnd: 200,
     earlier: 401,
     reconnected: 200,
   })
+})
+
+it('names the consent that covers a refreshed token, though a newer consent for the app lacks its scopes', async () => {
+  const auth = servedAuth()
+  const clientId = await registerClient(auth)
+  const player = await signUp(auth)
+  const managing = await connect(auth, player.cookie, clientId, 'mcp:read mcp:manage offline_access')
+  const [consent] = await local.database
+    .select({ id: oauthConsent.id })
+    .from(oauthConsent)
+    .where(and(eq(oauthConsent.userId, player.id), eq(oauthConsent.clientId, clientId)))
+  // Two approvals at once can leave a second consent for the app, here a newer read-only one.
+  const later = new Date(Date.now() + 60_000)
+  await local.database.insert(oauthConsent).values({
+    id: randomUUID(),
+    clientId,
+    userId: player.id,
+    resources: [resource],
+    scopes: ['mcp:read', 'offline_access'],
+    createdAt: later,
+    updatedAt: later,
+  })
+
+  const refreshed = await refresh(auth, clientId, managing.refresh_token)
+
+  expect({ consent: decodeJwt(refreshed).consent_id, status: await mcpStatus(refreshed) }).toEqual({ consent: consent!.id, status: 200 })
 })
