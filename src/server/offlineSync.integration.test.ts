@@ -390,7 +390,7 @@ describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
     const results = await Promise.all([operator.submit(input), operator.submit(input)])
     expect(results.map(({ applied }) => applied).sort((left, right) => Number(left) - Number(right))).toEqual([false, true])
   })
-  it('acknowledges the queued replay of a connected command whose answer was lost, and still refuses a competing one', async () => {
+  it('acknowledges the queued replay of a connected command whose answer was lost, unless the device resolved it differently or another device got in first', async () => {
     const operator = store()
     const service = new PraetoriumService(
       new ProductRepository(new AccountRepository(fresh.database), operator),
@@ -434,13 +434,18 @@ describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
     const operationId = randomUUID()
     const connected = await service.submitWithWorkspace(battle.token, owner, 2, prep(owner), null, undefined, true, operationId)
     // So the device queued its own copy under the same ID, and replays it once the player is back.
-    const replay = (expectedSeq: number, id: string) =>
-      service.submitWithWorkspace(battle.token, owner, expectedSeq, prep(owner), null, {
+    const replay = (expectedSeq: number, id: string, command = prep(owner)) =>
+      service.submitWithWorkspace(battle.token, owner, expectedSeq, command, null, {
         operationId: id,
         fingerprint: 'c'.repeat(64),
         recordedAt: Date.now(),
       })
     const replayed = await replay(2, operationId)
+    // A copy the device resolved to other cards is not the command the log holds, so the player reviews it.
+    const diverged = await replay(2, operationId, {
+      ...prep(owner),
+      primary: { key: 'scorched-earth', name: 'Scorched Earth' },
+    })
     // Another device's command lands first, so a queued command it never saw is a conflict to review.
     await operator.submit({ battleId: battle.id, userId: opponent, expectedSeq: 3, command: prep(opponent), now: Date.now() })
     const competing = await replay(3, randomUUID())
@@ -449,12 +454,14 @@ describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
       connected: connected.result,
       replayed: replayed.result,
       applied: replayed.applied,
+      diverged: diverged.result,
       competing: competing.result,
       preps: log.filter((entry) => entry.command.kind === 'set-prep').map((entry) => entry.by),
     }).toEqual({
       connected: { outcome: 'appended', seq: 3 },
       replayed: { outcome: 'appended', seq: 3 },
       applied: false,
+      diverged: { outcome: 'stale', seq: 3 },
       competing: { outcome: 'stale', seq: 4 },
       preps: [owner, opponent],
     })

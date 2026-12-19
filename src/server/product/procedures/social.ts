@@ -19,6 +19,7 @@ import { externalPlayerKey, IMPORT_SOURCES, type ImportSource } from '../../../c
 import { guestClaimRefusal, guestSessionCurrent } from '../../../core/guestSession'
 import { PROFILE_NAME_MAX_LENGTH } from '../../../core/profileName'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
+import { canonicalJson } from '../../../core/text'
 import { connectedOperationFingerprint } from '../../connectedOperation'
 import type * as schema from '../../../db/schema'
 import { battleCombatFreezes } from '../../../db/schema'
@@ -189,13 +190,15 @@ export const submitBattle = procedure(
       if (previous) {
         const stored = (await tx.db.commands.key.find(JSON.stringify([input.battleId, previous.seq])))!
         const metadata = (JSON.parse(stored.body) as { $sync: BattleSync }).$sync
+        const replayed = metadata.fingerprint === sync.fingerprint
         // A connected command the device queued again after losing its answer replays under its own fingerprint, so it
         // matches the connected one by the sequence it was sent at and its kind.
-        const same =
-          metadata.fingerprint === sync.fingerprint ||
-          metadata.fingerprint === connectedOperationFingerprint(input.expectedSeq, parsed.data.kind)
-        if (previous.by !== input.userId || !same) throw new SenderError('Operation ID reused for a different action')
-        return { result: { outcome: 'appended', seq: previous.seq }, log, ...appliedReport }
+        const connected = metadata.fingerprint === connectedOperationFingerprint(input.expectedSeq, parsed.data.kind)
+        if (previous.by !== input.userId || !(replayed || connected)) throw new SenderError('Operation ID reused for a different action')
+        // The device resolves its copy itself, so it is the command the log holds only when both came out alike. Cards it
+        // drew on its own differ from the ones the service drew, and that replay goes stale below for the player's review.
+        if (replayed || canonicalJson(previous.command) === canonicalJson(parsed.data))
+          return { result: { outcome: 'appended', seq: previous.seq }, log, ...appliedReport }
       }
     }
     if (input.expectedSeq !== state.seq) return { result: { outcome: 'stale', seq: state.seq }, log, ...appliedReport }
