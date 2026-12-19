@@ -34,7 +34,7 @@ type AuthOptions = {
   /** Ends a player's live connections, so each reconnects only if a session still lets it; never throws. */
   disconnectUser?: (userId: string) => void
   /** Forgets what a session set up for its own device, such as push notifications, once the session has ended. */
-  forgetSession?: (sessionId: string) => Promise<void>
+  forgetSession?: (userId: string, sessionId: string) => Promise<void>
   storeSocialAvatar: (url: string) => Promise<string | null>
   updateProfile: (
     data: Record<string, unknown>,
@@ -317,7 +317,7 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
             options.disconnectUser?.(deleted.userId)
             // Push targets already skip an ended session's device, so a failure here only leaves its row for later.
             await options
-              .forgetSession?.(deleted.id)
+              .forgetSession?.(deleted.userId, deleted.id)
               .catch(async (error: unknown) => (await auth.$context).logger.error('Forgetting an ended session failed', error))
           },
         },

@@ -68,7 +68,7 @@ describe.skipIf(!process.env.DATABASE_URL)('push device registration from the We
     auth = createAuth(local.database, 'praetorium-push-device-test-secret', {
       environment: { APP_URL: ORIGIN, AUTH_RATE_LIMIT: 'off' },
       deleteUserData: async () => {},
-      forgetSession: (sessionId) => operator.forgetPushSession(sessionId),
+      forgetSession: (userId, sessionId) => operator.unregisterPushToken(userId, undefined, sessionId),
       storeSocialAvatar: async () => null,
       updateProfile: async (data) => ({ ok: true, data }),
     })
@@ -155,6 +155,16 @@ describe.skipIf(!process.env.DATABASE_URL)('push device registration from the We
       .set({ expiresAt: new Date(Date.now() - 1_000) })
       .where(eq(session.userId, playerId))
     expect(await targets()).toEqual([])
+  })
+
+  it('ends standing access to a device whose session already expired, which push targets no longer list', async () => {
+    await register()
+    await local.database
+      .update(session)
+      .set({ expiresAt: new Date(Date.now() - 1_000) })
+      .where(eq(session.userId, playerId))
+    await operator.forgetPushDevices(playerId)
+    expect(await local.database.select().from(pushTokens).where(eq(pushTokens.userId, playerId))).toEqual([])
   })
 
   it('keeps pushing to the account’s other devices when one of its sessions signs out', async () => {

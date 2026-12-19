@@ -127,12 +127,13 @@ describe('Expo push sender', () => {
         : okTickets(body)
     const beforeRestart = sender(receipts)
     await beforeRestart.push.send([message(0)])
+    expect(beforeRestart.deferred).toHaveLength(1)
     const afterRestart = sender(receipts)
     await afterRestart.push.send([message(0)])
 
     afterRestart.deferred.forEach((work) => work())
     await vi.waitFor(() => expect(afterRestart.unregistered).toEqual([[message(0).to]]))
-    expect(beforeRestart.requests.map((request) => request.url)).toEqual(['https://exp.host/--/api/v2/push/send'])
+    expect(beforeRestart.unregistered).toEqual([])
   })
 
   it('logs a failed receipt after Expo accepts the ticket', async () => {

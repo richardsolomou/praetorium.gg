@@ -525,16 +525,16 @@ export function app(): App {
       environment: process.env,
       email,
       disconnectUser: realtimeDisconnect(process.env),
-      forgetSession: (sessionId: string) => operator.forgetPushSession(sessionId),
+      forgetSession: (userId: string, sessionId: string) => operator.unregisterPushToken(userId, undefined, sessionId),
       deleteUserData: async (userId: string) => {
         await operator.deleteRosterEngagement(rosterReaderKey(userId))
         await operator.deleteUserData(userId)
       },
       endStandingAccess: async (userId: string) => {
-        const [devices, browsers] = await Promise.all([operator.pushTargets([userId]), operator.webPushTargets([userId])])
+        const browsers = await operator.webPushTargets([userId])
         await Promise.all([
           operator.removeCalendarFeed(userId),
-          operator.deletePushTokens(devices.map((device) => device.token)),
+          operator.forgetPushDevices(userId),
           operator.deleteWebPushSubscriptions(browsers.map((browser) => browser.endpoint)),
         ])
       },

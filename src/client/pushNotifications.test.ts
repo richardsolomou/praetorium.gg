@@ -34,3 +34,15 @@ it('leaves a device that was never asked alone', async () => {
   expect(functions.unregisterPushDevice).not.toHaveBeenCalled()
   expect(functions.registerPushDevice).not.toHaveBeenCalled()
 })
+
+it('leaves the device bound when the player declines the prompt they asked for', async () => {
+  shell.answer = { status: 'denied' }
+  await registerThisDevice(true)
+  expect(functions.unregisterPushDevice).not.toHaveBeenCalled()
+})
+
+it('still answers the launch check when the server cannot be told notifications are off', async () => {
+  shell.answer = { status: 'denied' }
+  functions.unregisterPushDevice.mockRejectedValue(new Error('offline'))
+  await expect(registerThisDevice(false)).resolves.toEqual({ status: 'denied' })
+})

@@ -565,12 +565,11 @@ export const unregisterPushToken = procedure(
   },
 )
 
-/** Forgets the device a sign-in session registered, once the session has ended. */
-export const forgetPushSession = procedure({ sessionId: t.string() }, async (ctx, { sessionId }) => {
-  for (const row of await ctx.db.pushTokens.sessionId.filter(sessionId)) {
-    await ctx.db.pushTokens.token.delete(row.token)
-    await recheckAchievements(ctx, row.userId, true)
-  }
+/** Forgets every device of the account, whether or not the session that registered it is still live. */
+export const forgetPushDevices = procedure({ userId: t.string() }, async (ctx, { userId }) => {
+  const devices = await ctx.db.pushTokens.userId.filter(userId)
+  for (const device of devices) await ctx.db.pushTokens.token.delete(device.token)
+  if (devices.length) await recheckAchievements(ctx, userId, true)
 })
 
 export const deletePushTokens = procedure({ tokens: t.array(t.string()) }, async (ctx, { tokens }) => {

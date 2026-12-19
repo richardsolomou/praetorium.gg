@@ -78,9 +78,7 @@ export async function forSignedIn<T>(signedOut: NoInfer<T>, work: (userId: strin
 }
 
 export async function requireUser(request = getRequest()) {
-  const user = await currentUser(request)
-  if (!user) throw new Response(SIGN_IN_REQUIRED, { status: 401 })
-  return user
+  return (await requireSession(request)).player
 }
 
 export async function requireAdmin(request = getRequest()) {

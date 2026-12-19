@@ -3,8 +3,8 @@ import { registerPushDevice, unregisterPushDevice } from './functions'
 import { requestNativePush, syncNativeNotices } from './nativeBridge'
 
 /**
- * Bind this device to the signed-in session when the operating system allows it, and unbind it once the player has
- * turned notifications off in the system settings.
+ * Bind this device to the signed-in session when the operating system allows it. The silent check at launch also
+ * unbinds it once the player has turned notifications off in the system settings.
  *
  * `prompt` is only ever true after the player asked for notifications, so the
  * system prompt never appears on its own.
@@ -14,9 +14,10 @@ export async function registerThisDevice(prompt: boolean) {
   if (answer?.status === 'granted') {
     await registerPushDevice({ data: { token: answer.token, platform: answer.platform } })
     posthog.capture('push_device_registered', { platform: answer.platform, prompted: prompt })
-  } else if (answer?.status === 'denied') {
-    // The shell gives no token once notifications are off, so the server forgets whichever device this session registered.
-    await unregisterPushDevice({ data: {} })
+  } else if (answer?.status === 'denied' && !prompt) {
+    // The shell gives no token once notifications are off, so the server forgets whichever device this session
+    // registered. Best effort: the operating system already holds notices back, and the next launch tries again.
+    await unregisterPushDevice({ data: {} }).catch(() => undefined)
   }
   return answer
 }
