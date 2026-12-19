@@ -9,6 +9,7 @@ import { scoringDraftSchema, scoringMoment } from '../../../core/scoringDraft'
 import type { ScoringAnswers } from './ScoringDialog'
 import { takesPart } from '../../sides'
 import { storedBattleToken } from '../../../contracts/battles'
+import { onConnectionBack } from '../../connectionBack'
 
 /** How long after the last press the answers are sent, so a run of presses is one write. */
 const SAVE_DELAY_MS = 600
@@ -79,7 +80,7 @@ export function useScoringDrafts(view: BattleView) {
           setLocal(saved)
         }
       } catch {
-        // Offline or refused: the answers stay stored and go with the next reconnect or press.
+        // Offline or refused: the answers stay stored and go when the connection or page is back, or on the next press.
       } finally {
         sending.current = false
       }
@@ -96,10 +97,9 @@ export function useScoringDrafts(view: BattleView) {
   }, [flush, key, moment])
 
   useEffect(() => {
-    const online = () => void flush()
-    window.addEventListener('online', online)
+    const stop = onConnectionBack(() => void flush())
     return () => {
-      window.removeEventListener('online', online)
+      stop()
       window.clearTimeout(timer.current)
     }
   }, [flush])

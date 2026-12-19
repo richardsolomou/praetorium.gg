@@ -1,5 +1,6 @@
 import { Centrifuge, State, UnauthorizedError } from 'centrifuge'
 import { posthog } from 'posthog-js'
+import { NATIVE_EVENTS } from '../contracts/nativeBridge'
 
 /**
  * Fetches a connection token, or with `battle` a subscription token and the channel it opens. A 401 or 403 refuses this
@@ -30,6 +31,17 @@ export function createRealtimeClient(location: Pick<Location, 'host' | 'protocol
 export const STATE_INVALIDATED = 3014
 
 let shared: { client: Centrifuge; holders: number; signedIn?: boolean } | undefined
+let listening = false
+
+/**
+ * The app shell's foreground signal. The system may have dropped the socket while the app was away without closing it,
+ * so a held connection starts afresh rather than wait for a missed ping; a reconnect this page asks for is no outage.
+ */
+function resume() {
+  if (!shared || shared.client.state === State.Disconnected) return
+  shared.client.disconnect()
+  shared.client.connect()
+}
 
 /**
  * The page's one connection, shared by the product signals and an open battle, connected while anyone holds it. Holding it
@@ -37,6 +49,10 @@ let shared: { client: Centrifuge; holders: number; signedIn?: boolean } | undefi
  */
 export function holdRealtimeClient({ signedIn }: { signedIn?: boolean } = {}) {
   if (!shared) shared = { client: createRealtimeClient(), holders: 0 }
+  if (!listening) {
+    listening = true
+    window.addEventListener(NATIVE_EVENTS.appResume, resume)
+  }
   const held = shared
   held.holders++
   if (signedIn !== undefined && held.signedIn !== undefined && signedIn !== held.signedIn) {

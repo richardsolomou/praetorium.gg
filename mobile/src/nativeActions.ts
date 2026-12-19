@@ -137,13 +137,6 @@ export function parseNativeActionRequest(message: string): NativeActionRequest |
 export const NATIVE_BRIDGE_SCRIPT = `(() => {
   const capabilities = ['app-snapshot', 'local-state', 'back-gesture', 'battle-active', 'github-auth', 'haptic', 'haptic-styles', 'notice-sync', 'notifications', 'offline-reference', 'share'];
   window.PraetoriumNative = Object.freeze({ bridgeVersion: 3, capabilities });
-  const disableZoom = () => {
-    const viewport = document.querySelector('meta[name="viewport"]');
-    if (!viewport) return false;
-    viewport.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no');
-    return true;
-  };
-  if (!disableZoom()) document.addEventListener('DOMContentLoaded', disableZoom, { once: true });
   const markNativeApp = () => {
     if (!document.documentElement) return false;
     document.documentElement.dataset.nativeApp = 'true';

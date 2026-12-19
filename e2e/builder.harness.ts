@@ -42,12 +42,13 @@ export async function fadedEdges(element: Locator) {
   return { start: mask.includes('to right, rgba(0, 0, 0, 0)'), end: mask.endsWith('rgba(0, 0, 0, 0) 100%)') }
 }
 
+/** Pans only up and down, while a pinch still zooms the page. */
 export async function expectVerticalPanOnly(element: Locator) {
   const style = await element.evaluate((node) => {
     const computed = getComputedStyle(node)
     return { overflowX: computed.overflowX, overscrollX: computed.overscrollBehaviorX, touchAction: computed.touchAction }
   })
-  expect(style).toEqual({ overflowX: 'hidden', overscrollX: 'none', touchAction: 'pan-y' })
+  expect(style).toEqual({ overflowX: 'hidden', overscrollX: 'none', touchAction: 'pan-y pinch-zoom' })
 }
 
 /** Signs up and opens a new roster in the builder. */
