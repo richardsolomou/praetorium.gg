@@ -282,6 +282,19 @@ it('refuses a refresh once the consent its token was issued under is gone, thoug
   })
 })
 
+it('refuses a refresh once its consent no longer grants offline access, as approving the app again without it leaves', async () => {
+  const auth = servedAuth()
+  const clientId = await registerClient(auth)
+  const player = await signUp(auth)
+  const issued = await connect(auth, player.cookie, clientId)
+  await local.database
+    .update(oauthConsent)
+    .set({ scopes: ['mcp:read'] })
+    .where(eq(oauthConsent.id, String(decodeJwt(issued.access_token).consent_id)))
+
+  expect((await refreshResponse(auth, clientId, issued.refresh_token)).status).toBe(400)
+})
+
 it('refuses a refresh token stored after an account recovery cleared the app, though the app is approved again', async () => {
   const auth = servedAuth()
   const clientId = await registerClient(auth)
