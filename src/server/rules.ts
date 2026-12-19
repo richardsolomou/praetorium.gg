@@ -2,6 +2,7 @@ import { absentDetachmentRuleKeys } from './absentAbilities'
 import fs from 'node:fs'
 import path from 'node:path'
 import { uniqueBy } from '../core/collections'
+import { routeSlug } from '../core/slug'
 import { factionsFromVsData } from './vsDataFactions'
 import { missionTerrain } from './missionTerrain'
 import { kotcTerrain } from './kotcTerrain'
@@ -17,7 +18,7 @@ import { formerRuleIds } from '../core/legacyRuleIds'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import { catalogueDirectory } from './catalogueIndex'
 import { type LoadedCatalogue } from '../shared/catalogueIndex'
-import { joinKey } from '../core/text'
+import { compareText, joinKey } from '../core/text'
 import { type LoadedRules } from '../shared/rules'
 import { completeSteps, type Steps } from '../shared/steps'
 export function loadRules(...args: Parameters<typeof loadRulesSteps>): LoadedRules | null {
@@ -79,8 +80,9 @@ export function* loadRulesSteps(
   }
   const core = pools[0]?.core ?? []
   const absentRules = absentDetachmentRuleKeys(releases[0] ?? null)
+  const definitions = catalogue ? vsDefinitionsOf(catalogue) : null
   const factions = factionsFromVsData({
-    definitions: catalogue ? vsDefinitionsOf(catalogue) : null,
+    definitions,
     iconDirectory,
     detachmentCards: (name, owners) => {
       const { cards, unlisted, listing } = inDetachment(name, owners)
@@ -93,7 +95,24 @@ export function* loadRulesSteps(
     absentRules,
   })
   const packs = vsData?.missionPacks ?? []
-  const missions = vsDataMissions(packs, vsData?.missionActions ?? [])
+  const { detachmentPacks, ...missions } = vsDataMissions(packs, vsData?.missionActions ?? [])
+  // A Detachment-picked primary names its Detachment by VS Data ID, `<faction>.<detachment>`: shown by its record's name
+  // where VS Data has one (none has for Combat Patrol), and by its faction's, each linked to its page where the reference
+  // lists it.
+  const placeOf = (id: string) => {
+    const detachment = definitions?.get('detachment', id)
+    const faction = definitions?.get('faction', detachment?.data.faction ?? id.split('.')[0]!)
+    const factionId = faction && routeSlug(faction.name)
+    const page = factionId && detachment && { factionId, detachmentId: routeSlug(detachment.name) }
+    return {
+      detachment: {
+        id,
+        name: detachment?.name ?? null,
+        page: page && factions.detachmentReferences.get(page.factionId)?.has(page.detachmentId) ? page : null,
+      },
+      faction: faction ? { name: faction.name, page: factions.factionNames.has(factionId!) ? { factionId: factionId! } : null } : null,
+    }
+  }
   yield
   const { terrainLayouts, deployments } = missionTerrain(packs, battlemasterDirectory)
   yield
@@ -134,6 +153,12 @@ export function* loadRulesSteps(
       formerRuleIds,
     ),
     ...missions,
+    detachmentPacks: detachmentPacks.map((pack) => ({
+      ...pack,
+      primaries: pack.primaries
+        .map((primary) => ({ ...primary, ...placeOf(primary.detachment) }))
+        .sort((left, right) => compareText(left.faction?.name ?? '', right.faction?.name ?? '') || compareText(left.name, right.name)),
+    })),
     deployments,
     terrainLayouts,
     terrainTemplates: [],

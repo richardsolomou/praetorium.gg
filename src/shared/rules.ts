@@ -3,7 +3,7 @@ import { canonicalDetachmentName } from '../core/detachmentName'
 import type { Stratagem } from '../core/battle'
 import { routeSlug } from '../core/slug'
 import { type ConstructionDetachment, datacardsFactionKeys } from './datacards'
-import { type Mission, missionForIn, type MissionCard } from './rulesCards'
+import { type DetachmentPack, type Mission, missionForIn, type MissionCard } from './rulesCards'
 import type { DetachmentReference, DetachmentRulesDetail } from '../contracts/factions'
 import type { MissionTwist } from '../contracts/missions'
 import type { RuleDocument } from '../contracts/rules'
@@ -40,6 +40,8 @@ export type LoadedRules = {
   missionTwists: ReadonlyMap<string, MissionTwist[]>
   /** The most one Fixed Secondary Mission card may score all battle, by pack. */
   fixedSecondaryCaps: ReadonlyMap<string, number>
+  /** The packs whose primaries go by Detachment, which the reference lists and no battle offers. */
+  detachmentPacks?: DetachmentPack[]
   /** The five dispositions a detachment can have, by slug. */
   dispositions: Map<string, string>
   dispositionDetails: { id: string; name: string; text: string | null }[]
@@ -58,7 +60,15 @@ export type BattleMissionRules = Pick<LoadedRules, 'missions' | 'fixedSecondaryC
   Partial<Pick<LoadedRules, 'missionTwists' | 'primaries'>>
 export type BattleReadRules = Pick<
   LoadedRules,
-  'missions' | 'fixedSecondaryCaps' | 'primaries' | 'secondaries' | 'missionTwists' | 'dispositions' | 'dispositionDetails' | 'deployments'
+  | 'missions'
+  | 'fixedSecondaryCaps'
+  | 'primaries'
+  | 'secondaries'
+  | 'missionTwists'
+  | 'dispositions'
+  | 'dispositionDetails'
+  | 'deployments'
+  | 'detachmentPacks'
 >
 /**
  * Which faction directory a player-facing slug's rules are filed under.

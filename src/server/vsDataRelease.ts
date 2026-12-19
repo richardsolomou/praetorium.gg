@@ -1,3 +1,5 @@
+import { PAINTED_ARMY_POINTS } from '../core/battle'
+import { BATTLE_ROUNDS } from '../core/battlePhases'
 import { KEYWORD_RECORD_KINDS } from '../core/datasheet'
 import { summaryBlocks } from '../core/summaryMarkdown'
 import { type VsDataConstruction, vsDataConstructionSchema } from '../core/vsDataConstruction'
@@ -19,6 +21,7 @@ import {
   vsDataCitationSchema,
   vsDataSourceSchema,
   vsDataMissionPackSchema,
+  type VsDataMissionPack,
   vsDataObjectiveSetupSchema,
   vsDataTerrainSchema,
   type VsDataCoreRule,
@@ -678,6 +681,17 @@ function refuseUncreditedSources(record: z.infer<typeof recordSchema>) {
   if (named) throw new Error(`VS Data record ${vsDataKey(record)} credits ${named}, a source Praetorium never credits`)
 }
 
+/**
+ * Refuses a pack whose battle rounds or battle ready bonus differ from the ones every battle plays: a battle's length and
+ * bonus are not read per pack, so a pack printing others would be played by Praetorium's numbers without a sign of it.
+ */
+function refuseUnplayedBattleLength(pack: VsDataMissionPack) {
+  if (pack.battleRounds && pack.battleRounds.count !== BATTLE_ROUNDS)
+    throw new Error(`VS Data mission pack ${pack.id} lasts ${pack.battleRounds.count} battle rounds; battles play ${BATTLE_ROUNDS}`)
+  if (pack.battleReady && pack.battleReady.vp !== PAINTED_ARMY_POINTS)
+    throw new Error(`VS Data mission pack ${pack.id} pays ${pack.battleReady.vp} VP battle ready; battles pay ${PAINTED_ARMY_POINTS}`)
+}
+
 export function compactVsDataRelease(directory: string, file: string) {
   const manifest = readVsDataManifest(directory)!
   const read = (name: string): unknown => JSON.parse(fs.readFileSync(path.join(directory, name), 'utf8'))
@@ -744,6 +758,7 @@ export function compactVsDataRelease(directory: string, file: string) {
     .map((entry) => packRecordSchema.parse(read(entry.path)))
     .filter((record) => record.rulesVersion.update === manifest.rulesVersion.update)
     .map(({ data: pack }) => {
+      refuseUnplayedBattleLength(pack)
       const setup = setups.get(pack.id)
       if (setup === undefined) return pack
       if (setup === null) return { ...pack, hasObjectiveSetups: true as const }

@@ -39,6 +39,7 @@ function buildGameReferences(rules: BattleReadRules) {
   return {
     dispositions: dispositionDetails.map((disposition) => ({ ...disposition })),
     packs,
+    detachmentPacks: rules.detachmentPacks ?? [],
     secondaries: rules.secondaries.map((card) => ({ ...card, slug: secondarySlug(rules.secondaries, card) })),
     deployments: rules.deployments,
   }

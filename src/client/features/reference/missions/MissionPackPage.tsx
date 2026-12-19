@@ -8,12 +8,17 @@ import { PageContent, PageHeader } from '../../../components/Page'
 import { RuleSummarySkeleton, RuleSummaryText } from '../../../components/RuleSummaryText'
 import { useMissionSummary } from '../../../ruleSummaries'
 import type { MissionTwist } from '../../../../contracts/missions'
+import type { DetachmentPack, DetachmentPrimary } from '../../../../shared/rulesCards'
+import { MissionCardReference } from '../../../components/MissionCardReference'
 import { matchupMission } from '../../../../shared/gameReferences'
 import { SectionHeading } from '../../../components/SectionHeading'
 import { GuideHelp } from '../../onboarding/GuideHelp'
 
 export function MissionPackPage({ packId }: { packId: string }) {
   const { data } = useQuery(gameReferencesQuery())
+  // References downloaded before these packs were served hold none.
+  const byDetachment = data?.detachmentPacks?.find((entry) => entry.id === packId)
+  if (byDetachment) return <DetachmentPackPage pack={byDetachment} />
   const pack = data?.packs.find((entry) => entry.id === packId)
   if (!data || !pack) return null
   // The highest any mission in the pack states, and only what one of them actually
@@ -140,6 +145,63 @@ export function MissionPackPage({ packId }: { packId: string }) {
         ) : null}
       </PageContent>
     </main>
+  )
+}
+
+/** A pack whose primaries go by Detachment, as Combat Patrol: each army plays its own Detachment's primary. */
+function DetachmentPackPage({ pack }: { pack: DetachmentPack }) {
+  return (
+    <main className="w-full">
+      <PageHeader title={pack.name} help={<GuideHelp task="reference">Search help</GuideHelp>}>
+        <p className="readout mt-1 text-xs text-dim">Each army plays the primary mission of its Detachment.</p>
+      </PageHeader>
+      <PageContent className="space-y-6">
+        <section>
+          <SectionHeading title="Primary missions" count={pack.primaries.length} />
+          <div className="phone-bleed grid border-t border-edge md:grid-cols-2 md:gap-x-6">
+            {pack.primaries.map((primary) => (
+              <article
+                key={primary.key}
+                id={`primary-${primary.key}`}
+                className="scroll-mt-header space-y-3 border-b border-edge bleed-px-0 py-4"
+              >
+                <div>
+                  <h3 className="text-lg">{primary.name}</h3>
+                  <p className="text-sm text-dim">
+                    <PrimaryPlace primary={primary} />
+                  </p>
+                </div>
+                <MissionCardReference card={primary} />
+              </article>
+            ))}
+          </div>
+        </section>
+      </PageContent>
+    </main>
+  )
+}
+
+/** Whose army plays a Detachment-picked primary: its Detachment where VS Data names it, else its faction, linked where the reference has a page. */
+function PrimaryPlace({ primary }: { primary: DetachmentPrimary }) {
+  const { detachment, faction } = primary
+  if (detachment.page)
+    return (
+      <Link
+        to="/factions/$catalogueId/detachments/$detachmentId"
+        params={{ catalogueId: detachment.page.factionId, detachmentId: detachment.page.detachmentId }}
+        className="hover:text-info"
+      >
+        {detachment.name}
+      </Link>
+    )
+  if (detachment.name) return detachment.name
+  if (!faction) return null
+  return faction.page ? (
+    <Link to="/factions/$catalogueId" params={{ catalogueId: faction.page.factionId }} className="hover:text-info">
+      {faction.name}
+    </Link>
+  ) : (
+    faction.name
   )
 }
 

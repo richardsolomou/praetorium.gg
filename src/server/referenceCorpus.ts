@@ -286,6 +286,7 @@ function gameReferenceDocuments(
 ): ReferenceDocument[] {
   return [
     ...references.packs.flatMap((pack) => missionDocuments(files, pack, references, revisions)),
+    ...references.detachmentPacks.flatMap((pack) => detachmentPackDocuments(files, pack, revisions)),
     ...secondaryDocuments(files, references, revisions),
     ...deploymentDocuments(references, rules, revisions),
     ...terrainDocuments(references, rules, revisions),
@@ -364,6 +365,52 @@ function missionDocuments(
         ]),
       }
     }),
+  ]
+}
+
+/** A pack whose primaries go by Detachment, as Combat Patrol: one document for the pack, and one for each primary. */
+function detachmentPackDocuments(
+  files: CorpusFiles,
+  pack: GameReferences['detachmentPacks'][number],
+  revisions: CanonicalCatalogue['revisions'],
+): ReferenceDocument[] {
+  const url = `/missions/${pack.id}`
+  const metadata = { kind: 'mission' as const, faction: null, revisions: missionRevisions(revisions), attribution: [VS_DATA_ATTRIBUTION] }
+  const primaries = pack.primaries.map((primary) =>
+    section(
+      url,
+      `primary-${primary.key}`,
+      primary.name,
+      [
+        primary.faction ? `Faction: ${primary.faction.name}` : null,
+        primary.detachment.name ? `Detachment: ${primary.detachment.name}` : null,
+        ...missionCardLines(primary),
+      ],
+      missionCardSummary(files.summaries, primary),
+    ),
+  )
+  return [
+    {
+      ...metadata,
+      id: `mission-pack:${pack.id}`,
+      title: pack.name,
+      url,
+      sections: present([
+        section(
+          url,
+          'primaries',
+          'Primary missions by Detachment',
+          pack.primaries.map((primary) => `${primary.detachment.name ?? primary.faction?.name ?? primary.detachment.id}: ${primary.name}`),
+        ),
+      ]),
+    },
+    ...pack.primaries.map((primary, index) => ({
+      ...metadata,
+      id: `mission:${pack.id}:${primary.key}`,
+      title: primary.name,
+      url: `${url}#primary-${primary.key}`,
+      sections: present([primaries[index]]),
+    })),
   ]
 }
 
