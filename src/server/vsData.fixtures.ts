@@ -14,6 +14,8 @@ type FixtureRecord = {
   /** A summary record's further data, such as a Stratagem's typed fields, or another record's whole data. */
   data?: unknown
   attribution?: { credit: string; url: string; licence: string }
+  /** The entries the record's identity entry references, as an ability its unit. */
+  references?: { kind: string; id: string }[]
 }
 
 /** The files of a VS Data catalogue release holding `records`, and identity `entries` without records, as an archive lays them out. */
@@ -37,7 +39,13 @@ export function vsDataReleaseFiles(
     revision: 1,
     rulesVersion,
     entries: [
-      ...records.map(({ kind, id, aliases, summary, name }) => ({ kind, id, name: name ?? summary?.split(' ')[0], aliases })),
+      ...records.map(({ kind, id, aliases, summary, name, references }) => ({
+        kind,
+        id,
+        name: name ?? summary?.split(' ')[0],
+        aliases,
+        ...(references ? { references } : {}),
+      })),
       ...entries,
     ],
   })
