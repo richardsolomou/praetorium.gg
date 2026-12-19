@@ -385,8 +385,8 @@ it.each([false, true])('authorizes an MCP client with consent and resource-bound
     audience: 'https://praetorium.gg/mcp',
   })
   expect(payload).toMatchObject({ sub: signup.response.user.id, client_id: clientId, scope })
-  expect(await auth.hasMcpConsent(signup.response.user.id, clientId)).toBe(true)
-  expect(await auth.hasMcpConsent(signup.response.user.id, clientId, 'mcp:manage')).toBe(management)
+  expect(Boolean(await auth.mcpGrant(signup.response.user.id, clientId))).toBe(true)
+  expect(Boolean(await auth.mcpGrant(signup.response.user.id, clientId, 'mcp:manage'))).toBe(management)
   const consents = await auth.api.getOAuthConsents({ headers: new Headers({ cookie }) })
   await local.database.insert(oauthConsent).values({
     id: randomUUID(),
@@ -398,7 +398,7 @@ it.each([false, true])('authorizes an MCP client with consent and resource-bound
     updatedAt: new Date(),
   })
   await auth.revokeMcpConsent(signup.response.user.id, consents[0]!.id)
-  expect(await auth.hasMcpConsent(signup.response.user.id, clientId)).toBe(false)
+  expect(await auth.mcpGrant(signup.response.user.id, clientId)).toBeNull()
   expect(events.filter(({ event }) => event.startsWith('mcp_'))).toEqual(
     ['mcp_connected', 'mcp_disconnected'].map((event) => ({
       userId: signup.response.user.id,
@@ -804,10 +804,11 @@ it('lists a player’s MCP connections and revokes one with every token it issue
   await local.database.insert(mcpClientUse).values({ userId: player.user.id, clientId: granted!.clientId, lastUsedAt: minutes(-60) })
   const unused = await lastUsed()
   // A use within five minutes of the recorded one leaves it; a later one moves it.
-  await auth.recordMcpUse(player.user.id, granted!.clientId, minutes(0))
-  await auth.recordMcpUse(player.user.id, granted!.clientId, minutes(4))
+  const grant = (await auth.mcpGrant(player.user.id, granted!.clientId))!
+  await auth.recordMcpUse(grant, minutes(0))
+  await auth.recordMcpUse(grant, minutes(4))
   const recorded = await lastUsed()
-  await auth.recordMcpUse(player.user.id, granted!.clientId, minutes(6))
+  await auth.recordMcpUse(grant, minutes(6))
   const moved = await lastUsed()
   const listed = (await auth.mcpConnectionsFor(player.user.id)).map((connection) => connection.name)
   await auth.revokeMcpConsent(player.user.id, consents[0]!)
