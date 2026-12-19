@@ -258,6 +258,46 @@ export class SyncEngine {
     })
   }
 
+  /**
+   * Takes back a send of this window the service took, and saves the sends it saved behind it on the same battle again,
+   * in order, against `data`, the history the service answered with: `reappend` works out each one's operation and the
+   * history it leaves, or null when it no longer applies, which takes it back with the ones behind it. Resolves to the
+   * history the last one leaves, `data` when none was behind, or null when one was taken back.
+   */
+  async rebase(id: string, data: unknown, reappend: (history: unknown, operation: LocalOperation) => Omit<LocalSend, 'holder'> | null) {
+    let end: unknown = data
+    await this.storage.change((current) => {
+      end = data
+      const sending = current.sending ?? []
+      const from = sending.find((send) => send.holder === this.holder && send.operation.id === id)
+      if (!from) return current
+      const holdsFrom = (send: LocalSend) =>
+        send.holder === from.holder &&
+        send.operation.resource === from.operation.resource &&
+        !!(send.data as { log?: { operationId?: string }[] } | undefined)?.log?.some((entry) => entry.operationId === id)
+      const kept: LocalSend[] = []
+      for (const send of sending) {
+        if (send === from) continue
+        if (!holdsFrom(send)) {
+          kept.push(send)
+          continue
+        }
+        const again = end === null ? null : reappend(end, send.operation)
+        end = again?.data ?? null
+        if (again) kept.push({ holder: send.holder, ...again })
+      }
+      const next = withSends(current, kept)
+      // With no room for the new copies, the presses behind are taken back, as at a refusal, and saved at their own turn.
+      if (jsonByteLength(next) <= MAX_LOCAL_STATE_BYTES) return next
+      end = null
+      return withSends(
+        current,
+        sending.filter((send) => send !== from && !holdsFrom(send)),
+      )
+    })
+    return end
+  }
+
   /** Takes back a send the service answered, or that the queue saved in its place. */
   async settle(id: string) {
     await this.storage.change((current) =>

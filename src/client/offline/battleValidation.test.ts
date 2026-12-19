@@ -46,6 +46,8 @@ vi.mock('./localRuntime', () => ({
       settle: mocks.settle,
       // Taking back a send that didn't land with the presses behind it is still taking that send back.
       settleFrom: mocks.settle,
+      // So is taking back one that landed, with nothing saved behind it to save again.
+      rebase: async (id: string, data: unknown) => (await mocks.settle(id), data),
       holds: mocks.holds,
     },
   localOwner: () => ({ id: 'alice' }),

@@ -18,7 +18,7 @@ If the app can't reach Praetorium when it opens, it shows the copy saved on your
 
 Changes you make offline are saved on the phone and sync when you're back online. The bar then shows how many are waiting. Choose **Details** to open **Saved changes**, where **Sync now** tries again and **Export saved changes** downloads them as a file. Keep the app installed until they've synced.
 
-A battle change you make just before closing the app is saved on the phone too, and syncs the next time you open it. Several quick changes in a row sync in the order you made them. If your opponent changed the battle first, or an earlier change didn't go through, it waits in **Saved changes** for you to review.
+A battle change you make just before closing the app is saved on the phone too, and syncs the next time you open it. That includes drawing cards and choosing a saved roster; if Praetorium had already drawn the cards, you keep the ones it drew. Several quick changes in a row sync in the order you made them. If your opponent changed the battle first, or an earlier change didn't go through, it waits in **Saved changes** for you to review.
 
 If nothing has been saved on the phone yet, the app shows **Praetorium could not load**. Reconnect and choose **Try again**.
 
