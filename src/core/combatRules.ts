@@ -50,6 +50,11 @@ export type CombatRule = {
   keywords?: readonly string[]
   /** The keywords only some of the unit's models have, which `keywords` also lists. */
   partialKeywords?: readonly string[]
+  /**
+   * The wargear, by VS Data ID, each line of the unit's models carries, where its VS pick fields them: a choice that needs
+   * some (`CombatRuleChoice.carries`) holds only where one line carries it all, and stays the player's where this is unknown.
+   */
+  carried?: readonly (readonly string[])[]
   /** What the rule's words decide for this placement, recorded where a token stands for them. */
   reading?: CombatReading
   /** The ability profile of the wargear whose holders the rule's bearer-only effects reach. */
@@ -190,6 +195,8 @@ export type CombatRuleChoice = {
   selected?: string
   /** The units the choice is for, by any of `keywords` and none of `excludedKeywords`, as Spear Thrust gives both only to MOUNTED. */
   units?: { keywords: string[]; excludedKeywords?: string[] }
+  /** The wargear, by VS Data ID, a model of the unit carries all of for the choice to hold, as Thundercharge's two weapons. */
+  carries?: string[]
   /** A once-per-battle ability activated for one phase alone, as The Emperor's Shield: the simulator asks which (`usedIn`). */
   lasts?: 'phase'
 }
