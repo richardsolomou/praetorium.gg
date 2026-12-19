@@ -237,6 +237,25 @@ export class SyncEngine {
     )
   }
 
+  /**
+   * Takes back a send of this window and the sends it saved behind it on the same battle, which were worked out from the
+   * history that one predicted, so a press saved again at another sequence never syncs after the presses behind it.
+   */
+  async settleFrom(id: string) {
+    const expectedSeq = (send: LocalSend) => (send.operation.input as { expectedSeq?: number }).expectedSeq ?? 0
+    await this.storage.change((current) => {
+      const sending = current.sending ?? []
+      const from = sending.find((send) => send.operation.id === id)
+      if (!from) return current
+      const behind = (send: LocalSend) =>
+        send.holder === from.holder && send.operation.resource === from.operation.resource && expectedSeq(send) > expectedSeq(from)
+      return withSends(
+        current,
+        sending.filter((send) => send !== from && !behind(send)),
+      )
+    })
+  }
+
   /** Takes back a send the service answered, or that the queue saved in its place. */
   async settle(id: string) {
     await this.storage.change((current) =>

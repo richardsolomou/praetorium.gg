@@ -252,6 +252,15 @@ it('saves a press made behind an unanswered one and syncs both in order once the
     log: { log: [...firstLog, { seq: 8, operationId: second.id }] },
   })
 })
+it('takes back the presses saved behind one that is saved again at another sequence', async () => {
+  const storage = memory()
+  await storage.change((state) => ({ ...state, documents: { 'battle:one': { data: { log: [{ seq: 6 }] }, serverVersion: 6 } } }))
+  const page = engineFor(storage, async () => new Promise<never>(() => {}))
+  const presses = [6, 7, 8].map((expectedSeq) => ({ ...operation('battle:one'), input: { expectedSeq } }))
+  for (const press of presses) await page.send(press, { log: [{ seq: press.input.expectedSeq + 1 }] })
+  await page.settleFrom(presses[1]!.id)
+  expect((await storage.read()).sending?.map(({ operation: { id } }) => id)).toEqual([presses[0]!.id])
+})
 it('keeps a battle history downloaded after a press was sent, dropping the press it holds', async () => {
   const storage = memory()
   await storage.change((state) => ({ ...state, documents: { 'battle:one': { data: { log: [{ seq: 6 }] }, serverVersion: 6 } } }))

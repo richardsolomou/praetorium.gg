@@ -152,7 +152,7 @@ async function submitPress(
       // A press saved behind the one ahead of it is sent as saved when that one landed; otherwise it is saved again here.
       sending = !!waiting && (await engine.holds(waiting, args.data.expectedSeq))
       if (!sending) {
-        if (waiting) await engine.settle(waiting)
+        if (waiting) await engine.settleFrom(waiting)
         const workspace = await localDocument<BattleWorkspace>(resource)
         const next = workspace && (await saveBeforeSending(engine, owner.id, workspace, args.data, sent, operationId))
         saved(next || null)
