@@ -1,4 +1,3 @@
-import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 import { NATIVE_EVENTS } from '../../src/contracts/nativeBridge'
 import { appStateChanged, initialAppLifecycle, WEB_RESUME_SCRIPT } from './lifecycle'
@@ -33,7 +32,8 @@ describe('app lifecycle', () => {
         return true
       },
     })
-    runInNewContext(WEB_RESUME_SCRIPT, { Event, window: target('window'), document: target('document') })
+    // oxlint-disable-next-line typescript/no-implied-eval -- Execute the injected script the way the WebView does.
+    new Function('window', 'document', WEB_RESUME_SCRIPT)(target('window'), target('document'))
 
     expect(events).toEqual([`window:${NATIVE_EVENTS.appResume}`, 'document:visibilitychange (bubbles)'])
   })
