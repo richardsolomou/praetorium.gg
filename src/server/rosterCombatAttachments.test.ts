@@ -175,6 +175,15 @@ it('reports an attached member that cannot be projected instead of omitting it s
   ).toContainEqual({ entryId: 'missing', entryName: 'missing', message: 'attached unit could not be loaded', unloaded: true })
 })
 
+// A list places a pick of an entry its book holds, though not as a datasheet, as a saved pick of one a catalogue update
+// turned into wargear; it has no datasheet to field.
+it('reports an attached member its book holds no datasheet for as one that cannot be loaded', () => {
+  const book = bookOf({ selectionEntries: [unit('squad', 'Squad'), { id: 'kit', name: 'Kit', type: 'upgrade' }] })
+  expect(
+    rosterCombatant(book, null, { ...request, picks: [...request.picks, { entryId: 'kit', attachedTo: 0 }] })?.attachmentErrors,
+  ).toContainEqual({ entryId: 'kit', entryName: 'kit', message: 'attached unit could not be loaded', unloaded: true })
+})
+
 const characterRules = {
   factionKeys: new Map(),
   byDetachment: new Map(),

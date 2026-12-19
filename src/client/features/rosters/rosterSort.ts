@@ -7,16 +7,16 @@ import { ROSTER_SORTS, type RosterSort } from '../../../core/rosterSort'
 export const keptRosterSort = (value: string | undefined): RosterSort =>
   ROSTER_SORTS.includes(value as RosterSort) ? (value as RosterSort) : 'updated-desc'
 
-/** Remembers the chosen order on this device; the default needs no cookie. */
+/** Remembers the chosen order on this device. */
 export function keepRosterSort(sort: RosterSort) {
-  setRosterCookie(ROSTER_SORT_COOKIE, sort === 'updated-desc' ? null : sort)
+  setRosterCookie(ROSTER_SORT_COOKIE, sort)
 }
 
 /** What a player last grouped by, or no grouping when the cookie is missing or invalid. */
 export const keptRosterGrouping = (value: string | undefined): RosterGrouping =>
   ROSTER_GROUPINGS.includes(value as RosterGrouping) ? (value as RosterGrouping) : 'none'
 
-/** Remembers the chosen grouping on this device; no grouping needs no cookie. */
+/** Remembers the chosen grouping on this device. */
 export function keepRosterGrouping(grouping: RosterGrouping) {
-  setRosterCookie(ROSTER_GROUPING_COOKIE, grouping === 'none' ? null : grouping)
+  setRosterCookie(ROSTER_GROUPING_COOKIE, grouping)
 }

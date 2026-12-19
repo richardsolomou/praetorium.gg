@@ -16,8 +16,9 @@ const ability = (id: string, name: string, text: string) => ({
   characteristics: [{ name: 'Description', $text: text }],
 })
 
-// A Crucible datasheet VS Data prints stat lines for, as the Sentinel Commander. Its catalogue datasheet prints four rules:
-// Armour Hunter, which VS Data holds with no reading, as Longstrike's; Martial Zealot and Dauntless Veteran, which VS
+// A Crucible datasheet VS Data prints stat lines for, as the Sentinel Commander. Its catalogue datasheet prints five rules:
+// Armour Hunter, which VS Data holds with no reading, as Longstrike's; Iron Resolve, which VS Data holds with a reading of
+// its own; Martial Zealot and Dauntless Veteran, which VS
 // Data's records give only by the gear the pick may take, by its name and by its record; and Tactical Precision, which
 // VS Data holds no record of. Its launcher gives its unit EXPLOSIVES, as an assault launcher does.
 describe("a catalogue datasheet's VS pick that VS Data prints stat lines for", () => {
@@ -28,7 +29,7 @@ describe("a catalogue datasheet's VS pick that VS Data prints stat lines for", (
       contexts: { 'own.many.known': 0, 'own.one.known': 0 },
     },
   })
-  const printed = { 'Armour Hunter': 3, 'Martial Zealot': 5, 'Dauntless Veteran': 4, 'Tactical Precision': 6 }
+  const printed = { 'Armour Hunter': 3, 'Iron Resolve': 2, 'Martial Zealot': 5, 'Dauntless Veteran': 4, 'Tactical Precision': 6 }
   const words = (name: string) => `Each time an attack hits this model, roll one D6 (${name}).`
   const book = bookWithFacts(
     {
@@ -55,7 +56,12 @@ describe("a catalogue datasheet's VS pick that VS Data prints stat lines for", (
       definitions: {
         faction: { host: record('Host', {}) },
         unit: {
-          'host.sentinel': record('Sentinel', { faction: 'host', keywords: ['INFANTRY'], sizes: [1], abilities: ['host.sentinel.hunter'] }),
+          'host.sentinel': record('Sentinel', {
+            faction: 'host',
+            keywords: ['INFANTRY'],
+            sizes: [1],
+            abilities: ['host.sentinel.hunter', 'host.sentinel.resolve'],
+          }),
         },
         model: {
           'host.sentinel.model': record('Sentinel', {
@@ -103,12 +109,16 @@ describe("a catalogue datasheet's VS pick that VS Data prints stat lines for", (
     ...book,
     vsRoster: {
       ...vsRoster,
-      facts: { 'ability:host.sentinel.explosives': textFactsOfVsData({ grants: { keywords: [{ keyword: 'EXPLOSIVES', to: 'unit' }] } }) },
+      facts: {
+        'ability:host.sentinel.explosives': textFactsOfVsData({ grants: { keywords: [{ keyword: 'EXPLOSIVES', to: 'unit' }] } }),
+        'ability:host.sentinel.resolve': textFactsOfVsData(feelNoPain(2)),
+      },
       // VS Data names Dauntless Veteran's record otherwise, and links the catalogue's copy to it.
       abilities: {
         records: { byId: { 'sentinel-veteran': 'ability:host.sentinel.veteran' }, bySheet: {} },
         names: {
           'host.sentinel.hunter': 'Armour Hunter',
+          'host.sentinel.resolve': 'Iron Resolve',
           'host.sentinel.zealot': 'Martial Zealot',
           'host.sentinel.veteran': 'Veteran of the Watch',
           'host.sentinel.explosives': 'Explosives',
@@ -137,11 +147,11 @@ describe("a catalogue datasheet's VS pick that VS Data prints stat lines for", (
     ]).toEqual([['vs:host.sentinel', 'host.sentinel.blade'], [[['vs:host.sentinel'], ['host.sentinel.blade']]], ['Infantry', 'Explosives']])
   })
 
-  it("reads the printed rules VS Data gives no reading of, and those its records give by a choice only while it's taken", () => {
+  it("reads the printed rules VS Data gives no reading of, its own where it gives one, and those a choice gives while it's taken", () => {
     expect([fielded(), fielded('banner'), fielded('laurel')].map((sentinel) => sentinel.rules.map((rule) => rule.id))).toEqual([
-      ['unit:sentinel-hunter', 'unit:sentinel-precision'],
-      ['unit:sentinel-hunter', 'unit:vs:host.sentinel.zealot', 'unit:sentinel-precision'],
-      ['unit:sentinel-hunter', 'unit:vs:host.sentinel.veteran', 'unit:sentinel-precision'],
+      ['unit:sentinel-hunter', 'unit:vs:host.sentinel.resolve', 'unit:sentinel-precision'],
+      ['unit:sentinel-hunter', 'unit:vs:host.sentinel.resolve', 'unit:vs:host.sentinel.zealot', 'unit:sentinel-precision'],
+      ['unit:sentinel-hunter', 'unit:vs:host.sentinel.resolve', 'unit:vs:host.sentinel.veteran', 'unit:sentinel-precision'],
     ])
   })
 })
@@ -212,4 +222,102 @@ describe('an army rule that fights only by the abilities and keywords it grants'
         .rules.filter((rule) => rule.id.startsWith('army:'))
         .map((rule) => rule.vsDataId),
     ).toEqual(['host.veil', 'host.flight', 'host.pair', 'host.aegis', 'host.murk', 'host.chosen']))
+})
+
+// A catalogue datasheet's VS pick that VS Data prints no lines for fights from the catalogue's datasheet. Its Warden holds a
+// blade, which the default loadout prints, a pistol, which only a choice of the catalogue's gives it, and a grenade the
+// catalogue prints no profile of.
+describe("a catalogue datasheet's VS pick that VS Data prints no lines for", () => {
+  // A weapon the default loadout prints is one every Warden must take.
+  const weapon = (id: string, name: string, range: string, taken = false) => ({
+    id,
+    name,
+    type: 'upgrade' as const,
+    ...(taken ? { constraints: [{ id: `${id}-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' }] } : {}),
+    profiles: [
+      {
+        id: `${id}-profile`,
+        name,
+        typeName: range === 'Melee' ? 'Melee Weapons' : 'Ranged Weapons',
+        characteristics: [{ name: 'Range', typeId: 'range', $text: range }],
+      },
+    ],
+  })
+  const book = bookOf({
+    selectionEntries: [
+      {
+        id: 'warden',
+        name: 'Warden',
+        type: 'unit',
+        categoryLinks: categories('Faction: Host', 'Infantry'),
+        selectionEntries: [
+          {
+            id: 'warden-model',
+            name: 'Warden',
+            type: 'model',
+            constraints: [{ id: 'warden-model-min', type: 'min', value: 1, field: 'selections', scope: 'parent' }],
+            profiles: [{ id: 'warden-line', name: 'Warden', typeName: 'Unit', characteristics: [{ name: 'T', typeId: 't', $text: '4' }] }],
+            selectionEntries: [weapon('blade', 'Blade', 'Melee', true), weapon('pistol', 'Pistol', '12"')],
+          },
+        ],
+      },
+    ],
+  })
+  const units = { warden: 'host.warden' }
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        unit: { 'host.warden': record('Warden', { faction: 'host', keywords: ['INFANTRY'], sizes: [1] }) },
+        model: {
+          'host.warden.model': record('Warden', {
+            unit: 'host.warden',
+            min: 1,
+            max: 1,
+            wargear: { 'host.warden.blade': 1, 'host.warden.pistol': 1, 'host.warden.grenade': 1 },
+          }),
+        },
+        wargear: {
+          'host.warden.blade': record('Blade', {}),
+          'host.warden.pistol': record('Pistol', {}),
+          'host.warden.grenade': record('Grenade', {}),
+        },
+      },
+    },
+    { books: { cat: 'host' }, detachments: {}, units, enhancements: {} },
+    null,
+    () => 'Warden',
+  )
+  const loaded = {
+    ...book,
+    vsRoster,
+    vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
+    vsProfiles: vsProfilesIndex(vsRosterDefinitions(vsRoster), units, null, [], () => 'Warden'),
+  } as unknown as LoadedCatalogue
+
+  it('fires the profiles the catalogue prints of each weapon VS Data arms it with, one only a choice gives among them', () => {
+    const warden = rosterCombatant(loaded, null, {
+      catalogueId: 'cat',
+      detachmentIds: [],
+      picks: [{ entryId: 'warden', vs: { models: {}, options: {} } }],
+      pickIndex: 0,
+    })!
+    expect([
+      warden.selected.profiles.map((profile) => profile.id),
+      warden.carriers.map((carrier) => carrier.weapons.map((held) => [held.name, held.profileIds])),
+    ]).toEqual([
+      ['warden-line', 'blade-profile', 'pistol-profile'],
+      [
+        [
+          ['Blade', ['blade-profile']],
+          ['Pistol', ['pistol-profile']],
+          ['Grenade', undefined],
+        ],
+      ],
+    ])
+  })
 })
