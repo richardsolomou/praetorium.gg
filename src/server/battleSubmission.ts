@@ -9,7 +9,7 @@ import { factionOnlyArmy, rosterForUse } from './rosterUsage'
 /** A battle command from a page or an agent, with the capture both share; durable sync has its own entry point. */
 export async function submitBattleCommand(
   actorId: string,
-  data: z.infer<typeof submitSchema> & { workspace?: boolean },
+  data: z.infer<typeof submitSchema> & { workspace?: boolean; operationId?: string },
 ): Promise<Omit<Awaited<ReturnType<PraetoriumService['submitWithWorkspace']>>, 'battleId'>> {
   const startedAt = performance.now()
   const command = await submittedBattleCommand(actorId, data.token, data.command, data.expectedSeq)
@@ -23,6 +23,7 @@ export async function submitBattleCommand(
     undefined,
     // A faction-only army was checked at the sender's sequence alone (`factionOnlyArmyFormat`), so it never rebases.
     data.command.kind !== 'attach-army-only',
+    data.operationId,
   )
   await captureBattleCommand(actorId, battleId, command, answer, performance.now() - startedAt, 'direct')
   return answer

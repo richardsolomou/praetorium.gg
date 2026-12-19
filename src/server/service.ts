@@ -23,6 +23,7 @@ import {
 import { battleFoldArgs, visibleBattleLog } from '../core/offlineBattle'
 import type { BattleWorkspace } from '../contracts/battleWorkspace'
 import { randomUUID } from 'node:crypto'
+import { connectedOperationFingerprint } from './connectedOperation'
 import { randomToken } from './random'
 import type { AdminBattle } from '../admin'
 import {
@@ -135,6 +136,11 @@ type SubmitArgs = [
   sync?: { operationId: string; fingerprint: string; recordedAt: number },
   /** False for a command checked against the history at `expectedSeq` alone, which must land there or answer stale. */
   rebase?: boolean,
+  /**
+   * The ID the sending device gave a connected command, which it queues the command under if the answer is lost, so the
+   * replay lands as this command rather than a second one (`connectedOperationFingerprint`).
+   */
+  operationId?: string,
 ]
 
 export class PraetoriumService {
@@ -864,8 +870,14 @@ export class PraetoriumService {
   }
 
   /** Appends as the sender's seat, which for the battle's referee is its opener's, so the fold and its rules need no other actor. */
-  private async append(...[token, userId, expectedSeq, command, rules, sync, rebase = true]: SubmitArgs) {
+  private async append(...[token, userId, expectedSeq, command, rules, sync, rebase = true, operationId]: SubmitArgs) {
     const { history, actor } = await this.mustAct(token, userId)
+    // Fingerprinted at the sequence the device sent it at, which its replay carries too, before any rebase moves it.
+    const operation =
+      sync ??
+      (operationId
+        ? { operationId, fingerprint: connectedOperationFingerprint(expectedSeq, command.kind), recordedAt: this.clock() }
+        : undefined)
     if (command.kind === 'lock-sealed-event-rosters') throw new Response('sealed roster locks are created by the server', { status: 403 })
     if (command.kind === 'appoint-referee') throw new Response('a referee is appointed as the battle is created', { status: 403 })
     // The product database refuses a non-member too; asking first gives the refusal its code.
@@ -895,7 +907,7 @@ export class PraetoriumService {
         command,
         now: this.clock(),
         snapshot: { seats: history.players, log: history.log },
-        ...sync,
+        ...operation,
       },
       (state) => {
         if (groupRefusal) return groupRefusal
