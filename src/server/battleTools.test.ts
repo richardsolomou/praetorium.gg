@@ -166,13 +166,23 @@ it('submits New Orders against the player’s real deck at the requested sequenc
     null,
     undefined,
     true,
+    undefined,
   )
 })
 
 it('submits a battle command with the current sequence and account identity', async () => {
   submit.mockResolvedValueOnce({ screen: begunScreen(), result: { outcome: 'appended' } })
   await battleAction({ kind: 'set-painted', painted: true })
-  expect(submit).toHaveBeenLastCalledWith('battle-1', 'player-1', 4, { kind: 'set-painted', painted: true }, null, undefined, true)
+  expect(submit).toHaveBeenLastCalledWith(
+    'battle-1',
+    'player-1',
+    4,
+    { kind: 'set-painted', painted: true },
+    null,
+    undefined,
+    true,
+    undefined,
+  )
 })
 
 it('lets an agent record an exempt command point gain that leaves the round’s +1 CP open', async () => {
