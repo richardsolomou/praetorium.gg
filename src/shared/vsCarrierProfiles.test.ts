@@ -438,9 +438,17 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
         definitions: {
           unit: { pair: record('Pair', { faction: 'f', keywords: ['VEHICLE'], sizes: [2] }) },
           model: { 'pair.ui': record('Shas’ui', { unit: 'pair', min: 2, max: 2, wargear: { fist: 1 } }) },
+          // Options apply in ID order, as a Fireknife's do: the swap splits the Shas'ui before the drones go on.
           'roster-option': {
-            'pair.swap': record('Swap', { unit: 'pair', carrier: 'pair.ui', choices: ['gun'], replaces: { fist: 1 }, per: 'carrier' }),
-            'pair.drones': record('Drones', {
+            'pair.plasma': record('Swap', {
+              unit: 'pair',
+              carrier: 'pair.ui',
+              choose: { min: 0, max: 1 },
+              choices: ['gun'],
+              replaces: { fist: 1 },
+              per: 'carrier',
+            }),
+            'pair.wargear': record('Drones', {
               unit: 'pair',
               carrier: 'pair.ui',
               choose: { min: 0, max: 1 },
@@ -451,7 +459,7 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
           wargear: { drone: record('Shield Drone', { rules: ['drone'] }), fist: record('Fist', {}), gun: record('Gun', {}) },
         },
       })
-      const picked = { unit: 'pair', models: {}, options: { 'pair.swap': { gun: 1 }, 'pair.drones': { drone: 2 } } }
+      const picked = { unit: 'pair', models: {}, options: { 'pair.plasma': { gun: 1 }, 'pair.wargear': { drone: 2 } } }
       const { carriers } = vsBuiltUnit(definitions, 'pair', picked)
       const fielded = vsDefenderLines(withLines([line('ui', ['pair.ui'], '6')]), 'book', 'entry', carriers, grants)!
       const sheet = {
