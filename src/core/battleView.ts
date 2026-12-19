@@ -9,6 +9,8 @@ import {
   sideWarlord,
   dueAbilityCpGains,
   type DueCpGain,
+  claimAbilityCpGains,
+  type ClaimCpGain,
   eventAbilityCpGains,
   type EventCpGain,
   sideWarlordChoices,
@@ -136,6 +138,8 @@ export type BattleView = {
     dueCpGains?: DueCpGain[]
     /** The rules' CP gains on an event the side may claim whenever it happens (`eventAbilityCpGains`); absent from an older server's view. */
     eventCpGains?: EventCpGain[]
+    /** The rules' CP gains a roll, an event or a choice decides, which the side claims by name (`claimAbilityCpGains`); absent from an older server's view. */
+    claimCpGains?: ClaimCpGain[]
     primary: number
     secondary: number
     total: number
@@ -314,6 +318,7 @@ export function battleView(
         canGainCp: state.settings.manual === true || (resources.bonusCpByRound[state.round - 1] ?? 0) < 1,
         dueCpGains: dueAbilityCpGains(state, player.side),
         eventCpGains: eventAbilityCpGains(state, player.side),
+        claimCpGains: claimAbilityCpGains(state, player.side),
         primary: resources.primary,
         secondary: resources.secondary,
         total: resources.primary + resources.secondary + (state.status === 'setup' ? 0 : sidePaintedPoints(state, player.side)),

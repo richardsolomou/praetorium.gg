@@ -83,7 +83,14 @@ import {
 } from './battleSecondaries'
 import { playedMoment, momentOrder, missedMomentRefusal, missedScoreRefusal } from './battleMoments'
 import { flooredPicks } from './printedDefaults'
-import { cpGainAt, type CpBoundary, type CpGainCondition, type FrozenCpGain, type FrozenEventCpGain } from './abilityCp'
+import {
+  cpGainAt,
+  type CpBoundary,
+  type CpGainCondition,
+  type FrozenClaimCpGain,
+  type FrozenCpGain,
+  type FrozenEventCpGain,
+} from './abilityCp'
 import { nicknamedUnit } from './unitNotes'
 import type { ReminderMoment } from './reminders'
 
@@ -264,6 +271,8 @@ export type BuiltRoster = {
   printedDefaults?: true
   /** The 1 CP its Detachments' rules gain each time an event happens, by VS Data's `cpGain`; absent from older logs. */
   eventCpGains?: FrozenEventCpGain[]
+  /** The 1 CP the rules its units and Detachments hold gain on a roll, an event or a choice, by name; absent from older logs. */
+  claimCpGains?: FrozenClaimCpGain[]
   /**
    * The Detachment a valid King of the Colosseum borrow takes its Force Disposition from, as a readable list names it.
    * Frozen with a sealed list only; absent where it borrows none, elsewhere, and from lists sealed before.
@@ -711,7 +720,7 @@ export type Command =
    * `ability` names what a gain came from, such as a typed CP gain claimed from its prompt (`dueAbilityCpGains`). `exempt`
    * marks a gain of 1 to `MAX_EXEMPT_CP` the rules exempt from the 1 CP a battle round beyond Core CP.
    */
-  | ({ kind: 'adjust-cp'; delta: number; ability?: string; exempt?: true } & OnBehalfOf & Missed)
+  | ({ kind: 'adjust-cp'; delta: number; ability?: string; claim?: string; exempt?: true } & OnBehalfOf & Missed)
   | ({ kind: 'resolve-tactical-hand'; keys?: string[]; gainCp?: boolean } & OnBehalfOf)
   | ({ kind: 'score'; category: 'primary' | 'secondary'; delta: number } & OnBehalfOf)
   | { kind: 'correct-player'; playerId: PlayerId; resource: 'cp' | 'primary' | 'secondary'; delta: number }
@@ -1528,25 +1537,31 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
       if (!Number.isInteger(command.delta) || command.delta === 0) return refuse('invalid-amount', 'command points move in whole steps')
       // Ability, exempt and late gains all measure against the guided battle round's allowance, which a manually tracked
       // battle doesn't keep.
-      if ((command.ability !== undefined || command.exempt || command.missed) && state.settings.manual)
+      const named = command.ability ?? command.claim
+      if ((named !== undefined || command.exempt || command.missed) && state.settings.manual)
         return refuse('manual-tracking', 'a manually tracked battle records command points as they change')
       // A gain the rules exempt from the 1 CP a battle round beyond Core CP, as some abilities and missions grant, leaves that
       // allowance (`bonusCpRefusal`) for the round's other gains.
       if (command.exempt) {
-        if (command.ability !== undefined)
-          return refuse('invalid-amount', 'an ability’s command point counts towards the battle round’s limit')
+        if (named !== undefined) return refuse('invalid-amount', 'an ability’s command point counts towards the battle round’s limit')
         if (command.delta < 1 || command.delta > MAX_EXEMPT_CP)
           return refuse('invalid-amount', `exempt command point gains are 1 to ${MAX_EXEMPT_CP} CP`)
       }
-      // A claim naming an ability is the 1 CP its prompt offers, in its own battle round, while that ability is still due.
-      if (command.ability !== undefined) {
+      // A claim naming an ability is the 1 CP its prompt offers, in its own battle round, while that ability is still due; one
+      // naming a rule a roll, an event or a choice decides (`claim`) is the same 1 CP while the side's lists hold the rule.
+      if (named !== undefined) {
+        if (command.ability !== undefined && command.claim !== undefined)
+          return refuse('invalid-amount', 'a command point is claimed from one ability')
         if (command.missed) return refuse('missed-unsupported', 'an ability’s command point is claimed in the battle round it comes')
         if (command.delta !== 1) return refuse('invalid-amount', 'an ability gains 1 command point')
         const capped = bonusCpRefusal(player, state.round, 1)
         if (capped) return capped
-        const named = (gain: { ability: string }) => gain.ability === command.ability
-        if (!dueAbilityCpGains(state, player.side).some(named) && !eventAbilityCpGains(state, player.side).some(named))
-          return refuse('ability-not-due', 'that ability gains no command point now')
+        const held = (gain: { ability: string }) => gain.ability === named
+        const due =
+          command.claim !== undefined
+            ? claimAbilityCpGains(state, player.side).some(held)
+            : dueAbilityCpGains(state, player.side).some(held) || eventAbilityCpGains(state, player.side).some(held)
+        if (!due) return refuse('ability-not-due', 'that ability gains no command point now')
       }
       if (command.missed) {
         const refusal = missedMomentRefusal(state, command.missed)
@@ -2627,6 +2642,28 @@ export function eventAbilityCpGains(state: BattleState, side: number): EventCpGa
       const ability = gain.ability.trim()
       if (gains.some((held) => held.ability === ability)) continue
       gains.push(gain.conditional ? { ability, conditional: true } : { ability })
+    }
+  }
+  return gains
+}
+
+/** A rule's CP gain that a roll, an event or a choice decides, which its side may claim by name (`claimAbilityCpGains`). */
+export type ClaimCpGain = { ability: string }
+
+/**
+ * The gains a roll, an event or a choice decides that the lists of `side` hold (`claimCpGains`), one per rule, which the
+ * side claims as an `adjust-cp` naming it when the rule gives the CP. The battle can't tell when that is, so each stays
+ * claimable through a guided battle, under the round's 1 CP beyond Core CP (`bonusCpRefusal`) like every other gain, and
+ * the player checks the rule. A manually tracked battle has none.
+ */
+export function claimAbilityCpGains(state: BattleState, side: number): ClaimCpGain[] {
+  if (state.settings.manual) return []
+  const gains: ClaimCpGain[] = []
+  for (const player of sidePlayers(state, side)) {
+    for (const gain of player.roster?.built?.claimCpGains ?? []) {
+      // Trimmed as a claim's ability is (`commandSchema`).
+      const ability = gain.ability.trim()
+      if (ability && !gains.some((held) => held.ability === ability)) gains.push({ ability })
     }
   }
   return gains

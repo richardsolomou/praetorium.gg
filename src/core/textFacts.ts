@@ -144,6 +144,11 @@ export type TextFacts = {
   cpGain?: Omit<FrozenCpGain, 'ability'>
   /** The 1 CP the rule gains each time an event happens, by VS Data's `cpGain`, which a list whose Detachment has it freezes. */
   cpGainEvent?: Omit<FrozenEventCpGain, 'ability'>
+  /**
+   * Set where VS Data leaves the rule's `cpGain` unresolved, as a roll, an event or a choice decides it: a list holding the
+   * rule freezes it for its side to claim by name.
+   */
+  cpGainClaim?: true
   /** The units the text adds to its army, and the movement it allows. */
   unitGeneration?: UnitGeneration[]
   movementTools?: string[]
