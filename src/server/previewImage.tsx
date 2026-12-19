@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { initWasm, Resvg } from '@resvg/resvg-wasm'
 import satori, { init as initLayout, type Font } from 'satori/standalone'
 import display500 from '@fontsource/sofia-sans-semi-condensed/files/sofia-sans-semi-condensed-latin-500-normal.woff?inline'
@@ -123,21 +123,6 @@ export async function previewResponse(load: () => Promise<{ card: PreviewCard; m
 
 const svgUrl = (svg: string) => `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`
 
-/** One inch of table at the card's scale: the battle mat's square. */
-const INCH = 45
-
-/** A battle mat's grid, strongest at the right edge and gone before the middle, so it never sits under the text. */
-const GRID = svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="${PREVIEW_SIZE.width}" height="${PREVIEW_SIZE.height}">
-  <defs>
-    <pattern id="square" width="${INCH}" height="${INCH}" patternUnits="userSpaceOnUse" x="15">
-      <path d="M${INCH} 0H0V${INCH}" fill="none" stroke="${COLOR.bone}"/>
-    </pattern>
-    <linearGradient id="fade"><stop offset="0.35" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient>
-    <mask id="edge"><rect width="100%" height="100%" fill="url(#fade)"/></mask>
-  </defs>
-  <rect width="100%" height="100%" fill="url(#square)" opacity="0.07" mask="url(#edge)"/>
-</svg>`)
-
 /** The logo's arena ring in outline, drawn large behind a card as a watermark. */
 const RING = svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="${COLOR.bone}">
   <path stroke-width="2.2" stroke-linecap="round" d="M19.76 11.94a23.5 23.5 0 0 1 24.48 0m7.82 7.82a23.5 23.5 0 0 1 0 24.48m-7.82 7.82a23.5 23.5 0 0 1-24.48 0m-7.82-7.82a23.5 23.5 0 0 1 0-24.48"/>
@@ -205,7 +190,7 @@ function Frame({ card }: { card: FramedCard }) {
         boxSizing: 'border-box',
         display: 'flex',
         flexDirection: 'column',
-        padding: '56px 72px 52px',
+        padding: '64px 72px 56px',
         backgroundColor: COLOR.void,
         backgroundImage: backdrop(card, colours),
         position: 'relative',
@@ -213,7 +198,6 @@ function Frame({ card }: { card: FramedCard }) {
         fontFamily: `${FAMILY}, ${EXTENDED}`,
       }}
     >
-      <img src={GRID} {...PREVIEW_SIZE} alt="" style={{ position: 'absolute', left: 0, top: 0 }} />
       {/* Each side's first army with an icon stands behind its own edge in its player's colour, clear of the score. */}
       {card.kind === 'battle'
         ? ([0, 1] as const).map((index) => (
@@ -240,35 +224,31 @@ function Frame({ card }: { card: FramedCard }) {
         <div style={{ display: 'flex', flexGrow: 1, backgroundColor: colours[0] }} />
         <div style={{ display: 'flex', flexGrow: 1, backgroundColor: colours[1] }} />
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14, height: 44 }}>
-        {/* A list names its faction beside the icon in its body instead. */}
-        {card.kind === 'roster' ? null : <FactionIcon mark={faction} size={40} />}
-        {tag ? (
-          <span
-            style={{
-              ...clip,
-              maxWidth: 1056,
-              fontSize: 28,
-              fontWeight: 700,
-              letterSpacing: 4,
-              textTransform: 'uppercase',
-              color: COLOR.dim,
-            }}
-          >
-            {tag}
-          </span>
-        ) : null}
-      </div>
-      <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, justifyContent: 'center' }}>
+      <Wordmark />
+      <div style={{ ...column, flexGrow: 1, justifyContent: 'center', gap: 20 }}>
+        <div style={{ ...row, gap: 14, height: 40 }}>
+          {/* A list names its faction beside the icon in its body instead. */}
+          {card.kind === 'roster' ? null : <FactionIcon mark={faction} size={36} />}
+          {tag ? <span style={{ ...clip, maxWidth: 1056, ...sectionLabel }}>{tag}</span> : null}
+        </div>
         <Body card={card} />
-      </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-        <img src={LOGO} width={48} height={48} alt="" />
-        <span style={{ ...heading, fontSize: 28, letterSpacing: 6, textTransform: 'uppercase' }}>{SITE.name}</span>
       </div>
     </div>
   )
 }
+
+/** The logo and name every card opens with, where the app's own masthead puts them. */
+function Wordmark() {
+  return (
+    <div style={{ ...row, gap: 16 }}>
+      <img src={LOGO} width={44} height={44} alt="" />
+      <span style={{ ...heading, fontSize: 26, letterSpacing: 6, textTransform: 'uppercase' }}>{SITE.name}</span>
+    </div>
+  )
+}
+
+/** What a card is, above its name, in the green the app marks its current section with. */
+const sectionLabel: CSSProperties = { fontSize: 26, fontWeight: 700, letterSpacing: 4, textTransform: 'uppercase', color: COLOR.fieldGreen }
 
 function Body({ card }: { card: FramedCard }) {
   if (card.kind === 'battle') return <Battle card={card} />
@@ -279,12 +259,12 @@ function Body({ card }: { card: FramedCard }) {
         lead={card.faction}
         leadMark={card.mark}
         detail={card.detachments}
-        figure={card.points}
-        spent={card.spent}
+        footer={card.spent && card.spent.limit > 0 ? <Points {...card.spent} /> : card.points ? <Chip>{card.points}</Chip> : null}
       />
     )
-  if (card.kind === 'player') return <Headline title={card.name} colour={card.colour} lead={card.record} detail={card.rank} />
-  if (card.kind === 'reference') return <Headline title={card.name} figure={card.points} />
+  if (card.kind === 'player')
+    return <Headline title={card.name} colour={card.colour} footer={card.record || card.rank ? <PlayerStats {...card} /> : null} />
+  if (card.kind === 'reference') return <Headline title={card.name} footer={card.points ? <Chip>{card.points}</Chip> : null} />
   return <Headline title={card.title} detail={card.description} wrap />
 }
 
@@ -324,16 +304,9 @@ function PhoneFrame({
         fontFamily: `${FAMILY}, ${EXTENDED}`,
       }}
     >
-      <div style={{ ...row, gap: 16 }}>
-        <img src={LOGO} width={44} height={44} alt="" />
-        <span style={{ ...heading, fontSize: 26, letterSpacing: 6, textTransform: 'uppercase' }}>{SITE.name}</span>
-      </div>
+      <Wordmark />
       <div style={{ ...column, flexGrow: 1, justifyContent: 'center', gap: 18, width: TEXT_WIDTH }}>
-        {section ? (
-          <span style={{ ...clip, fontSize: 26, fontWeight: 700, letterSpacing: 4, textTransform: 'uppercase', color: COLOR.fieldGreen }}>
-            {section}
-          </span>
-        ) : null}
+        {section ? <span style={{ ...clip, ...sectionLabel }}>{section}</span> : null}
         <span style={{ ...heading, display: 'block', lineClamp: 2, fontSize: 72, lineHeight: 1.02, letterSpacing: -1 }}>{title}</span>
         <span style={{ display: 'block', lineClamp: 2, fontSize: 32, fontWeight: 500, lineHeight: 1.2, color: COLOR.dim }}>
           {description}
@@ -344,16 +317,13 @@ function PhoneFrame({
   )
 }
 
-const METER_WIDTH = 360
-
 function Headline({
   title,
   colour = COLOR.bone,
   lead = null,
   leadMark = null,
   detail = null,
-  figure = null,
-  spent = null,
+  footer = null,
   wrap = false,
 }: {
   title: string
@@ -363,17 +333,17 @@ function Headline({
   leadMark?: PreviewFaction | null
   /** Wrapped to two lines when `wrap`, else cut to one. */
   detail?: string | null
-  figure?: string | null
-  spent?: { points: number; limit: number } | null
+  /** The figures under the words, drawn as the app draws them. */
+  footer?: ReactNode
   wrap?: boolean
 }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: 1000 }}>
+    <div style={{ ...column, gap: 12, width: 1000 }}>
       <span style={{ ...heading, display: 'block', lineClamp: 2, fontSize: 84, lineHeight: 1, letterSpacing: -1, color: colour }}>
         {title}
       </span>
       {lead ? (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginTop: 6 }}>
+        <div style={{ ...row, gap: 14, marginTop: 6 }}>
           <FactionIcon mark={leadMark} size={44} />
           <span style={{ ...clip, fontSize: 38, fontWeight: 500 }}>{lead}</span>
         </div>
@@ -383,23 +353,83 @@ function Headline({
           {detail}
         </span>
       ) : null}
-      {figure ? (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 24, marginTop: 10 }}>
-          <span style={{ ...heading, fontSize: 48 }}>{figure}</span>
-          {spent && spent.limit > 0 ? (
-            <div style={{ display: 'flex', width: METER_WIDTH, height: 10, borderRadius: 5, backgroundColor: COLOR.edge }}>
-              <div
-                style={{
-                  display: 'flex',
-                  width: Math.round((METER_WIDTH * Math.min(spent.points, spent.limit)) / spent.limit),
-                  borderRadius: 5,
-                  backgroundColor: COLOR.bone,
-                }}
-              />
-            </div>
-          ) : null}
+      {footer ? <div style={{ ...row, marginTop: 14 }}>{footer}</div> : null}
+    </div>
+  )
+}
+
+/** A figure in a raised box, as the app sets a datasheet's points. */
+function Chip({ children }: { children: string }) {
+  return (
+    <span
+      style={{
+        ...heading,
+        fontSize: 40,
+        padding: '6px 18px',
+        borderRadius: 10,
+        border: `2px solid ${COLOR.edge}`,
+        backgroundColor: COLOR.raised,
+      }}
+    >
+      {children}
+    </span>
+  )
+}
+
+const METER_WIDTH = 420
+
+/** A list's points as the army builder's footer shows them: spent over the limit, a meter, and what is left or over. */
+function Points({ points, limit }: { points: number; limit: number }) {
+  const over = points > limit
+  const meter = over ? COLOR.rust : COLOR.fieldGreen
+  return (
+    <div style={{ ...column, gap: 10 }}>
+      <div style={{ ...row, alignItems: 'flex-end' }}>
+        <span style={{ ...heading, fontSize: 64, lineHeight: 1 }}>{points.toLocaleString('en')}</span>
+        <span style={{ ...heading, fontSize: 36, lineHeight: 1.1, color: COLOR.dim }}>/{limit.toLocaleString('en')}</span>
+      </div>
+      <div style={{ ...row, width: METER_WIDTH, height: 10, borderRadius: 5, backgroundColor: COLOR.edge }}>
+        <div
+          style={{
+            width: Math.round((METER_WIDTH * Math.min(points, limit)) / limit),
+            height: 10,
+            borderRadius: 5,
+            backgroundColor: meter,
+          }}
+        />
+      </div>
+      <span style={{ fontSize: 26, fontWeight: 500, color: over ? COLOR.rust : COLOR.mapGreen }}>
+        {over ? `${(points - limit).toLocaleString('en')} over` : `${(limit - points).toLocaleString('en')} left`}
+      </span>
+    </div>
+  )
+}
+
+/** A player's record and leaderboard place as stat boxes, the way a datasheet's characteristics sit in the app. */
+function PlayerStats({ record, rank }: Pick<Extract<PreviewCard, { kind: 'player' }>, 'record' | 'rank'>) {
+  const stats = [
+    ...(record ? ([['Won', record.won], ['Lost', record.lost], ...(record.drawn ? [['Drawn', record.drawn] as const] : [])] as const) : []),
+    ...(rank ? [[`Rank of ${rank.of.toLocaleString('en')}`, `#${rank.place}`] as const] : []),
+  ]
+  return (
+    <div style={{ ...row, gap: 14 }}>
+      {stats.map(([name, value]) => (
+        <div
+          key={name}
+          style={{
+            ...column,
+            alignItems: 'center',
+            minWidth: 130,
+            padding: '10px 20px',
+            borderRadius: 12,
+            border: `2px solid ${COLOR.edge}`,
+            backgroundColor: COLOR.panel,
+          }}
+        >
+          <span style={{ fontSize: 22, fontWeight: 500, color: COLOR.dim }}>{name}</span>
+          <span style={{ ...heading, fontSize: 52, lineHeight: 1.05 }}>{value}</span>
         </div>
-      ) : null}
+      ))}
     </div>
   )
 }

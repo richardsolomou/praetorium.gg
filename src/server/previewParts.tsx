@@ -15,6 +15,7 @@ export const COLOR = {
   fieldGreen: '#9bd0a9',
   fieldGreenInk: '#0c2014',
   mapGreen: '#4fbf6a',
+  rust: '#d0625a',
   sides: ['#f57a7a', '#5fc8ea'],
 } as const
 

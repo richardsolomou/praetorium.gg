@@ -33,7 +33,16 @@ export type PreviewCard =
       mark: PreviewFaction | null
     }
   /** A player; `label` names what the card is for where it is not their profile, such as a friend invite. */
-  | { kind: 'player'; name: string; record: string | null; rank: string | null; colour: string; label?: string }
+  | {
+      kind: 'player'
+      name: string
+      /** Their finished battles' results, where the reader may see them. */
+      record: { won: number; lost: number; drawn: number } | null
+      /** Their overall place on the leaderboard, out of how many players. */
+      rank: { place: number; of: number } | null
+      colour: string
+      label?: string
+    }
   | {
       kind: 'reference'
       label: 'Datasheet' | 'Detachment'
@@ -59,7 +68,7 @@ export const PREVIEW_SIZE = { width: 1200, height: 630 } as const
  * Part of every preview image's address. Chat apps and the CDN keep an image by its address, so bump this whenever a
  * card's look changes, or players keep seeing the old picture for weeks.
  */
-export const PREVIEW_VERSION = 2
+export const PREVIEW_VERSION = 3
 
 /** How the instance introduces itself wherever a page has nothing more particular to say. */
 export const SITE = {
