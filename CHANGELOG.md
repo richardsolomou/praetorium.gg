@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.345.6 (2026-12-19)
+
+### Patch Changes
+
+- 77ac888: [reference] A transport's Firing Deck now shows the same number in its abilities and its Transport section, and a printed Transport ability no longer repeats the capacity below it.
+
 ## 0.345.5 (2026-12-19)
 
 ### Patch Changes
