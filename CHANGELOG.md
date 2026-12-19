@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.345.5 (2026-12-19)
+
+### Patch Changes
+
+- 5847923: [rosters] Black Templars Gladiator Valiants charge for their two standard multi-meltas again, as the current rules price them: 165 points, not 145.
+
 ## 0.345.4 (2026-12-19)
 
 ### Patch Changes
