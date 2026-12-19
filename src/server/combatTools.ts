@@ -11,6 +11,7 @@ import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { saveRosterSchema } from '../contracts/schemas'
 import type { CanonicalDatasheet } from '../contracts/catalogue'
+import type { ServedRuleSummary } from '../contracts/reference'
 import type { CombatCarrier } from '../core/combatLoadout'
 import { remember, uniqueBy } from '../core/collections'
 import { VS_ENHANCEMENT, VS_UPGRADE } from '../core/unitChoices'
@@ -71,6 +72,7 @@ import { combatLoadoutCandidates } from '../shared/combatLoadouts'
 import { rosterCombatant } from '../shared/rosterCombatRules'
 import { boughtDetachmentIds, exclusiveDetachments } from '../shared/rosterDetachments'
 import { activeReferenceCorpus, currentFactionIds } from './referenceApi'
+import { withRecordSummary } from './referenceSummaries'
 import { publishedRevisions, type ReferenceCorpus } from './referenceCorpus'
 import { datasheetCitation, factionDatasheets, factionUnits, referenceFaction } from './referenceService'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
@@ -1683,6 +1685,7 @@ type EnhancementRow = {
   option: string
   detachment?: string
   upgrade?: true
+  ruleSummary?: ServedRuleSummary | null
 } & ({ outcome: PhaseOutcome; notCalculated?: true } | { refused: string })
 type SimulatedMatchup = Awaited<ReturnType<typeof builtSimulation>>
 /** One phase of a simulate_combat answer, its odds or why it has none, without its weapons. */
@@ -1741,7 +1744,7 @@ export async function compareEnhancements(input: CompareEnhancementsInput, reade
           const record = 'vsDataId' in option && typeof option.vsDataId === 'string' ? option.vsDataId : undefined
           const recordType = record && definitions?.get('enhancement', record)?.data.type
           const upgrade = recordType ? recordType === 'upgrade' : vs ? choice.key === VS_UPGRADE : choice.kind === 'upgrade'
-          return {
+          const row = {
             member,
             wanted: { key: choice.key, id: option.id, name: option.name },
             bearer: unit!.name,
@@ -1752,6 +1755,8 @@ export async function compareEnhancements(input: CompareEnhancementsInput, reade
             ...(detachment ? { detachment } : {}),
             ...(upgrade ? { upgrade: true as const } : {}),
           }
+          // What it does, as its Detachment's page says it; a VS pick's option is its VS Data record.
+          return withRecordSummary(corpora[0].summaries, catalogueId, row, record ?? (vs ? option.id : undefined))
         })
     })
   } catch (error) {
@@ -1857,7 +1862,7 @@ export function registerCombatTools(tools: AgentTools, reader: PrivateRosterRead
     {
       title: 'Compare enhancements against a unit',
       description:
-        "Simulates the attacking unit once with each enhancement or Detachment upgrade its units, including attached leaders, can take in the attacker's detachment, and once with none, against the defender, as simulate_combat does. Takes the same sides as simulate_combat; name the attacker's detachment, since enhancements come from it, or give a saved roster's unit by roster and entry, which takes the roster's Detachments. A unit, attached units included, holds one enhancement or upgrade, so any the attacking unit holds is replaced by the one being compared. points keeps only those costing that much or less, such as the points a list has spare. mode ranks shooting followed by melee (combined), or one phase. Returns without, the result with neither, and enhancements, best first, each with its bearer, points, outcome, the Detachment offering it, upgrade when it is a Detachment upgrade, and the choice and option a roster pick takes it as (a pick saved by VS Data IDs takes the option as vs.enhancement). An enhancement with notCalculated has rules the simulator cannot estimate, so its outcome leaves them out; say so rather than ranking it. It compares damage against this one defender only, never what an enhancement does for movement, durability elsewhere or scoring.",
+        "Simulates the attacking unit once with each enhancement or Detachment upgrade its units, including attached leaders, can take in the attacker's detachment, and once with none, against the defender, as simulate_combat does. Takes the same sides as simulate_combat; name the attacker's detachment, since enhancements come from it, or give a saved roster's unit by roster and entry, which takes the roster's Detachments. A unit, attached units included, holds one enhancement or upgrade, so any the attacking unit holds is replaced by the one being compared. points keeps only those costing that much or less, such as the points a list has spare. mode ranks shooting followed by melee (combined), or one phase. Returns without, the result with neither, and enhancements, best first, each with its bearer, points, outcome, ruleSummary (VS Data's original summary of what it does, where it has one), the Detachment offering it, upgrade when it is a Detachment upgrade, and the choice and option a roster pick takes it as (a pick saved by VS Data IDs takes the option as vs.enhancement). An enhancement with notCalculated has rules the simulator cannot estimate, so its outcome leaves them out; say so rather than ranking it. It compares damage against this one defender only, never what an enhancement does for movement, durability elsewhere or scoring.",
       inputSchema: compareEnhancementsInputSchema,
       annotations: READ_ONLY_TOOL,
     },

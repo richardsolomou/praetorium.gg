@@ -23,11 +23,15 @@ const VERSION_1 =
 const namesServedFields = (version: string) =>
   `Version ${version} names the fields answers already carried: an Enhancement’s bearer, the vsDataId of a Detachment’s rules, Enhancements and Upgrades, a rule’s bsdataId, a datasheet’s modelKeywords and leadsBeside, and a granted ability’s models and condition. It states that a rule’s ruleSummary is null where VS Data has no summary, and a Stratagem’s cp null where VS Data does not publish it yet, and deprecates a datasheet’s wargearGroups, which no answer carries.`
 
+/** What 1.10.0 and 2.2.0 each add. */
+const enhancementSummaries = (version: string) =>
+  `Version ${version} adds the optional ruleSummary of each Enhancement a unit index lists for a detachment it compares, as the detachment's own record gives it.`
+
 const DESCRIPTIONS: Record<ReferenceApiVersion, string> = {
-  1: `${VERSION_1} Version 1.8.0 follows the reference’s compile from VS Data: a datasheet’s provenance.datacards is null, as no datacard is joined by name any more, and revisions name VS Data where a record reads it, never the upstream catalogue or datacards. A detachment’s provenance lists only the definitions and datacards it publishes. /api/reference/v2 drops provenance.definitions and provenance.datacards. ${namesServedFields('1.9.0')}`,
+  1: `${VERSION_1} Version 1.8.0 follows the reference’s compile from VS Data: a datasheet’s provenance.datacards is null, as no datacard is joined by name any more, and revisions name VS Data where a record reads it, never the upstream catalogue or datacards. A detachment’s provenance lists only the definitions and datacards it publishes. /api/reference/v2 drops provenance.definitions and provenance.datacards. ${namesServedFields('1.9.0')} ${enhancementSummaries('1.10.0')}`,
   2:
     'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 2.0.0 answers as version 1.8.0 under /api/reference/v1 does, without a datasheet’s and a detachment’s provenance.definitions and provenance.datacards, the upstream catalogue and datacard revisions the reference no longer compiles from. A minor version only adds optional fields, so ignore properties you don’t know.' +
-    ` ${namesServedFields('2.1.0')}`,
+    ` ${namesServedFields('2.1.0')} ${enhancementSummaries('2.2.0')}`,
 }
 
 export function referenceOpenApi(request: Request, version: ReferenceApiVersion) {
@@ -35,7 +39,7 @@ export function referenceOpenApi(request: Request, version: ReferenceApiVersion)
   const base = `/api/reference/v${version}`
   return {
     openapi: '3.1.0',
-    info: { title: 'Praetorium game reference API', version: version === 1 ? '1.9.0' : '2.1.0', description: DESCRIPTIONS[version] },
+    info: { title: 'Praetorium game reference API', version: version === 1 ? '1.10.0' : '2.2.0', description: DESCRIPTIONS[version] },
     servers: [{ url: origin }],
     paths: withFormat(base, {
       '/about': {

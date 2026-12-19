@@ -26,7 +26,8 @@ import { GRANTED_TAG_CLASS, Keyword, KEYWORD_TAG_CLASS, type KeywordRule, UnitKe
 import { characteristicProfileGroups, ProfileTable, ReferenceAnchors } from '../../../components/DatasheetProfiles'
 import { ProfileRules } from '../../rosters/ProfileRules'
 import { RuleText, SummaryById } from '../../../components/RuleText'
-import { Blocks, blocksText, RuleSummarySkeleton, Runs, textOf } from '../../../components/RuleSummaryText'
+import { Blocks, blocksText, RuleSummarySkeleton, RuleSummaryText, Runs, textOf } from '../../../components/RuleSummaryText'
+import type { RuleSummary } from '../../../../contracts/rules'
 import { useTransportCapacity } from '../../../components/TransportCapacity'
 import { DatasheetUnit, datasheetUnit, unitOptions, useVsDataUnit } from '../../../components/UnitFromVsData'
 import { unitComposition, unitLoadout } from '../../../../shared/vsDataUnitLines'
@@ -127,7 +128,7 @@ export function FactionDatasheet() {
           {melee.length ? <ProfileTable title="Melee weapons" profiles={melee} keywordRules={sheet.keywordRules} /> : null}
           {staging ? null : (
             <>
-              <Abilities abilities={abilities} rules={sheet.keywordRules} catalogueId={faction.id} />
+              <Abilities abilities={abilities} rules={sheet.keywordRules} catalogueId={faction.id} summaries={sheet.abilitySummaries} />
               <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} />
               <UnitConfiguration sheet={sheet} catalogueId={faction.id} />
               <TransportReference
@@ -159,68 +160,93 @@ export function Abilities({
   abilities,
   rules,
   catalogueId,
+  summaries,
 }: {
   abilities: DisplayAbility[]
   rules: KeywordRule[]
   /** The catalogue whose rules version an ability the catalogue prints no text for is read in, by its VS Data id. */
   catalogueId?: string
+  /** Each ability's summary by its id, as the server found it with the sheet, so the page's HTML carries it. */
+  summaries?: Readonly<Record<string, RuleSummary | null>>
 }) {
+  const cards = (found: DisplayAbility[]) => (
+    <div className="phone-bleed grid border-t border-edge md:grid-cols-2 md:gap-x-6">
+      {found.map((ability) => (
+        <article id={`ability-${ability.id}`} key={ability.id} className="border-b border-edge bleed-px-0 py-3">
+          <h3 className="text-sm">{ability.source ?? ability.name}</h3>
+          {ability.source ? <p className="eyebrow mt-1">{ability.name}</p> : null}
+          <AbilityRule ability={ability} rules={rules} catalogueId={catalogueId} summary={summaries?.[ability.id]} />
+        </article>
+      ))}
+    </div>
+  )
+  const chips = (found: DisplayAbility[]) => (
+    <div className="flex flex-wrap gap-1">
+      {found.map((ability) => (
+        <span id={`ability-${ability.id}`} key={ability.id} className="scroll-mt-header">
+          <Keyword
+            name={ability.name}
+            rules={ability.description ? [{ name: ability.name, description: ability.description }] : []}
+            className={ability.source ? GRANTED_TAG_CLASS : KEYWORD_TAG_CLASS}
+            note={ability.source ? `Added by ${ability.source}` : undefined}
+            condition={ability.condition}
+            grantSource={ability.source}
+            highlightNote={false}
+            summaryKey={abilityRecordKey(ability)}
+            record={ability.vsDataId && catalogueId ? { catalogueId, id: ability.vsDataId } : undefined}
+          />
+        </span>
+      ))}
+    </div>
+  )
   return Object.entries(abilitySections).map(([kind, title]) => {
     const found = abilities.filter((ability) => ability.kind === kind)
     if (!found.length) return null
-    const cards = (
-      <div className="phone-bleed grid border-t border-edge md:grid-cols-2 md:gap-x-6">
-        {found.map((ability) => (
-          <article id={`ability-${ability.id}`} key={ability.id} className="border-b border-edge bleed-px-0 py-3">
-            <h3 className="text-sm">{ability.source ?? ability.name}</h3>
-            {ability.source ? <p className="eyebrow mt-1">{ability.name}</p> : null}
-            {ability.description ? (
-              <RuleText
-                text={ability.description}
-                rules={rules}
-                name={ability.name}
-                abilityId={ability.id}
-                vsDataId={ability.vsDataId}
-                catalogueId={catalogueId}
-              />
-            ) : ability.vsDataId && catalogueId ? (
-              <SummaryById catalogueId={catalogueId} id={ability.vsDataId} />
-            ) : null}
-          </article>
-        ))}
-      </div>
-    )
-    if (kind === 'core' || kind === 'faction') {
-      return (
-        <section key={kind}>
-          <SectionHeading title={title} count={found.length} />
-          <div className="flex flex-wrap gap-1">
-            {found.map((ability) => (
-              <span id={`ability-${ability.id}`} key={ability.id} className="scroll-mt-header">
-                <Keyword
-                  name={ability.name}
-                  rules={ability.description ? [{ name: ability.name, description: ability.description }] : []}
-                  className={ability.source ? GRANTED_TAG_CLASS : KEYWORD_TAG_CLASS}
-                  note={ability.source ? `Added by ${ability.source}` : undefined}
-                  condition={ability.condition}
-                  grantSource={ability.source}
-                  highlightNote={false}
-                  summaryKey={abilityRecordKey(ability)}
-                  record={ability.vsDataId && catalogueId ? { catalogueId, id: ability.vsDataId } : undefined}
-                />
-              </span>
-            ))}
-          </div>
-        </section>
-      )
-    }
+    // The sheet's own faction abilities are its army's rules, as Synapse is, so each shows what it does rather than a
+    // chip read as a keyword; one a rule grants, or that holds only sometimes, stays a chip that says so.
+    const printed = kind === 'faction' ? found.filter((ability) => !ability.source && !ability.condition) : []
+    const granted = kind === 'core' || kind === 'faction' ? found.filter((ability) => !printed.includes(ability)) : []
     return (
       <section key={kind}>
         <SectionHeading title={title} count={found.length} />
-        {cards}
+        {kind === 'core' || kind === 'faction' ? (
+          <>
+            {printed.length ? cards(printed) : null}
+            {granted.length ? <div className={printed.length ? 'mt-3' : undefined}>{chips(granted)}</div> : null}
+          </>
+        ) : (
+          cards(found)
+        )}
       </section>
     )
   })
+}
+
+/** An ability's rule: the summary the server found with the sheet, else as the page reads it once its rules version loads. */
+function AbilityRule({
+  ability,
+  rules,
+  catalogueId,
+  summary,
+}: {
+  ability: DisplayAbility
+  rules: KeywordRule[]
+  catalogueId?: string
+  summary: RuleSummary | null | undefined
+}) {
+  if (summary) return <RuleSummaryText summary={summary} />
+  if (ability.description)
+    return (
+      <RuleText
+        text={ability.description}
+        rules={rules}
+        name={ability.name}
+        abilityId={ability.id}
+        vsDataId={ability.vsDataId}
+        catalogueId={catalogueId}
+      />
+    )
+  return ability.vsDataId && catalogueId ? <SummaryById catalogueId={catalogueId} id={ability.vsDataId} /> : null
 }
 
 /** The end of a datasheet: this unit in a new or existing list, or the simulator and the tournament lists that take it. */
