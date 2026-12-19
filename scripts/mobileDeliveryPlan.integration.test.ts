@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { parse } from 'yaml'
-import { planMobileDelivery } from './mobileDeliveryPlan'
+import { iosProduct, planMobileDelivery, verifyAndroidBundle } from './mobileDeliveryPlan'
 
 const repository = path.resolve(import.meta.dirname, '..')
 let root: string
@@ -158,6 +158,97 @@ test('records an accepted OTA update before the store metadata sync that can sti
   const synced = step(({ run }) => /\bmetadata:push\b/.test(run ?? ''))
   expect(published).toBeGreaterThanOrEqual(0)
   expect([published < recorded, recorded < synced]).toEqual([true, true])
+})
+
+const androidNamespace = 'http://schemas.android.com/apk/res/android'
+
+/** One length-delimited protobuf field, the only wire type aapt2's XML messages need for names and values. */
+function protoField(number: number, value: string | Buffer) {
+  const bytes = typeof value === 'string' ? Buffer.from(value) : value
+  const varint = (input: number) => {
+    const out: number[] = []
+    let rest = input
+    while (rest > 127) {
+      out.push((rest & 127) | 128)
+      rest >>>= 7
+    }
+    return [...out, rest]
+  }
+  return Buffer.from([...varint(number * 8 + 2), ...varint(bytes.length), ...bytes])
+}
+
+/** An aapt2 `XmlElement`: name in field 3, attributes in field 4, child `XmlNode`s in field 5. */
+function protoElement(name: string, attributes: Record<string, string>, children: Buffer[] = []) {
+  return Buffer.concat([
+    protoField(3, name),
+    ...Object.entries(attributes).map(([key, value]) =>
+      protoField(
+        4,
+        Buffer.concat([...(key === 'package' ? [] : [protoField(1, androidNamespace)]), protoField(2, key), protoField(3, value)]),
+      ),
+    ),
+    ...children.map((child) => protoField(5, protoField(1, child))),
+  ])
+}
+
+function archive(name: string, files: Record<string, string | Buffer>) {
+  const directory = mkdtempSync(path.join(root, 'archive-'))
+  for (const [file, content] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(directory, file)), { recursive: true })
+    writeFileSync(path.join(directory, file), content)
+  }
+  execFileSync('zip', ['-q', '-r', path.join(root, name), '.'], { cwd: directory })
+  return path.join(root, name)
+}
+
+const bundlePlan = { runtimeVersion: 'runtime-a', appVersion: '1.0.0', applicationId: 'gg.example', channel: 'canary', targetSdk: 36 }
+
+function androidBundle(built: Partial<typeof bundlePlan> = {}) {
+  const value = { ...bundlePlan, ...built }
+  const manifest = protoElement('manifest', { package: value.applicationId, versionName: value.appVersion }, [
+    protoElement('uses-sdk', { minSdkVersion: '24', targetSdkVersion: String(value.targetSdk) }),
+    protoElement('application', { name: '.MainApplication' }, [
+      protoElement('meta-data', { name: 'expo.modules.updates.ENABLED', value: 'true' }),
+      protoElement('meta-data', {
+        name: 'expo.modules.updates.UPDATES_CONFIGURATION_REQUEST_HEADERS_KEY',
+        value: JSON.stringify({ 'expo-channel-name': value.channel }),
+      }),
+    ]),
+  ])
+  return archive('app.aab', {
+    'base/assets/fingerprint': value.runtimeVersion,
+    'base/manifest/AndroidManifest.xml': protoField(1, manifest),
+  })
+}
+
+test('accepts an Android bundle built for the plan', () => {
+  expect(() => verifyAndroidBundle(androidBundle(), bundlePlan)).not.toThrow()
+})
+
+test.each([
+  ['runtime', { runtimeVersion: 'runtime-b' }],
+  ['app version', { appVersion: '1.1.0' }],
+  ['package', { applicationId: 'gg.other' }],
+  ['update channel', { channel: 'stable' }],
+  ['target API', { targetSdk: 35 }],
+])('rejects an Android bundle built with another %s', (label, built) => {
+  expect(() => verifyAndroidBundle(androidBundle(built), bundlePlan)).toThrow(`Built Android ${label}`)
+})
+
+test('finds the iOS app in an archive whose product was renamed, beside its nested Watch app', () => {
+  const ipa = archive('app.ipa', {
+    'Payload/Renamed.app/Info.plist': 'app',
+    'Payload/Renamed.app/Watch/PraetoriumWatch.app/Info.plist': 'watch',
+  })
+  expect(iosProduct(ipa)).toBe('Payload/Renamed.app/')
+})
+
+test.each([[[]], [['One.app', 'Two.app']]])('rejects an iOS archive holding %j apps', (apps) => {
+  const ipa = archive('app.ipa', {
+    'Symbols/app.symbols': 'symbols',
+    ...Object.fromEntries(apps.map((app) => [`Payload/${app}/Info.plist`, 'app'])),
+  })
+  expect(() => iosProduct(ipa)).toThrow('exactly one app')
 })
 
 function delivery(channel: string, kind: string, main = true, failApi = false, platform = 'ios') {
