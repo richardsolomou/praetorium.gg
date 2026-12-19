@@ -28,6 +28,8 @@ const blocks: Record<string, { name: string; cpGain: unknown }> = {
   transhuman: { name: 'Transhuman Strategist', cpGain: { timing: { at: 'round-start' }, condition: 'warlord' } },
   opening: { name: 'Opening Gambit', cpGain: { timing: { at: 'round-end', firstRoundOnly: true } } },
   rolled: { name: 'Rolled Fortune', cpGain: { unresolved: 'the CP needs a roll' } },
+  // Exempt from the round's 1 CP, as Code Chivalric's, so its side records it as exempt rather than claim it.
+  honour: { name: 'Code of Honour', cpGain: { unresolved: 'The CP is an exception to the limit of 1CP per battle round.' } },
   // Held by no typed link: the datasheet prints it, but no alias makes it a record.
   unproven: { name: 'Unproven Gain', cpGain: { timing: { at: 'round-start' } } },
   // A Detachment rule's gain on an event, which a pick holding its record still freezes no moment for.
