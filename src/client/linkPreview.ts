@@ -265,7 +265,13 @@ export function playerPreview(
   return {
     title,
     description: [summary, rank ? `${rank}.` : null].filter(Boolean).join(' ') || 'A Warhammer 40,000 player on Praetorium.',
-    card: { kind: 'player', name: title, record: summary, rank, colour: sideColour(playerColour(player)).text },
+    card: {
+      kind: 'player',
+      name: title,
+      record: record?.battles ? { won: record.won, lost: record.lost, drawn: record.drawn } : null,
+      rank: rankings?.overall ? { place: rankings.overall.place, of: rankings.overall.of } : null,
+      colour: sideColour(playerColour(player)).text,
+    },
   }
 }
 
