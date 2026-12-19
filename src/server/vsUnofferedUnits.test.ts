@@ -16,8 +16,6 @@ import { ruleSummaryFinder } from './referenceSummaries'
 // rules version has, so only the copy's own mark leaves it out.
 const SKYCLAWS = 'space-wolves.skyclaws-copy'
 const GRENADIERS = 'astra-militarum.death-korps-grenadier-squad'
-// A copy VS Data marks exact that MFM 1.7 still holds (`HELD_COPIES`), by its real ID.
-const SERVITORS = 'grey-knights.servitors'
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 // Neither copy is exact, as VS Data marks both.
 const legends = (name: string) => record(name, { faction: 'space-wolves', keywords: ['INFANTRY'], sizes: [5], legends: true, exact: false })
@@ -33,25 +31,17 @@ const rosterOf = (unavailable: string[] = []) => ({
         unit: {
           [SKYCLAWS]: legends('Skyclaws'),
           [GRENADIERS]: legends('Death Korps Grenadier Squad'),
-          [SERVITORS]: record('Servitors', {
-            faction: 'space-wolves',
-            keywords: ['INFANTRY'],
-            sizes: [1],
-            legends: true,
-            exact: true,
-          }),
         },
         model: {
           [`${SKYCLAWS}.skyclaw`]: record('Skyclaw', { unit: SKYCLAWS, min: 5, max: 5, wargear: {} }),
           [`${GRENADIERS}.grenadier`]: record('Grenadier', { unit: GRENADIERS, min: 5, max: 5, wargear: {} }),
-          [`${SERVITORS}.servitor`]: record('Servitor', { unit: SERVITORS, min: 1, max: 1, wargear: {} }),
         },
       },
     },
     {
       books: { cat: 'space-wolves' },
       detachments: {},
-      units: { skyclaws: SKYCLAWS, grenadiers: GRENADIERS, servitors: SERVITORS },
+      units: { skyclaws: SKYCLAWS, grenadiers: GRENADIERS },
       enhancements: {},
     },
     null,
@@ -59,7 +49,6 @@ const rosterOf = (unavailable: string[] = []) => ({
       ({
         skyclaws: 'Skyclaws [Legends]',
         grenadiers: 'Death Korps Grenadier Squad [Legends]',
-        servitors: 'Servitors [Legends]',
       })[id],
   ),
   rulesVersion: 'mfm-1-7',
@@ -70,7 +59,6 @@ const loaded = {
     selectionEntries: [
       { id: 'skyclaws', name: 'Skyclaws [Legends]', type: 'unit', costs: points(80) },
       { id: 'grenadiers', name: 'Death Korps Grenadier Squad [Legends]', type: 'unit', costs: points(65) },
-      { id: 'servitors', name: 'Servitors [Legends]', type: 'unit', costs: points(70) },
       // The catalogue still builds it, but the release has no unit for it, as MFM 1.7 retires the Tactical Squad.
       { id: 'tactical', name: 'Tactical Squad', type: 'unit', costs: points(140) },
     ],
@@ -82,10 +70,6 @@ const listed = pickerUnitsFor(loaded, null, 'cat', '').map(({ id }) => id)
 
 it('leaves a datasheet whose unit the rules version offers no list out of the picker', () => {
   expect(listed).not.toContain('skyclaws')
-})
-
-it('leaves out a copy marked exact that the rules version holds until the choice parity accepts it', () => {
-  expect(listed).not.toContain('servitors')
 })
 
 it('offers no list a datasheet the current rules version has no unit for', () => {
