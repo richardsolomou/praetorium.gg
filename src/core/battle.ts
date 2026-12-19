@@ -2632,6 +2632,11 @@ export function eventAbilityCpGains(state: BattleState, side: number): EventCpGa
   return gains
 }
 
+/** Red-first stub: the claims a roll, an event or a choice decides, which no list freezes yet. */
+export function claimAbilityCpGains(_state: BattleState, _side: number): { ability: string }[] {
+  return []
+}
+
 /** Carries a CP change through every moment since the one it belongs to. */
 function recordCpChange(state: BattleState, player: PlayerState, delta: number, missed?: BattleMoment) {
   if (missed) {
