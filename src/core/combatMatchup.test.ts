@@ -233,11 +233,7 @@ describe("a datasheet's order of weapons", () => {
       gun('c', { A: '2', BS: '4+', S: '6', AP: '-3', D: '1' }),
       gun('d', { A: '3', BS: '3+', S: '4', AP: '-2', D: '1' }),
     ]
-    const five: CombatantSnapshot = {
-      ...target,
-      sheet: { ...target.sheet, profiles: [{ id: 'target', name: 'Target', type: 'Unit', values: values({ T: '4', Sv: '7+', W: '3' }) }] },
-      models: 5,
-    }
+    const five: CombatantSnapshot = { ...target, models: 5 }
     const read = async (listed: Datasheet['profiles']) => {
       const attacker = guns(listed)
       const preferences = await strongestWeaponPreferences(attacker, five, choices, {}, async (requests) =>

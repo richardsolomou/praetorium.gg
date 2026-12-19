@@ -54,11 +54,13 @@ it('includes squad, leader and support attacks without sharing personal buffs', 
   leader.rules = [{ name: 'Personal accuracy', effects: [{ role: 'attacker', phases: ['ranged'], options: { hitModifier: 1 } }] }]
   squad.companions = [leader, member('Support')]
   const attacks = combatAttacks(squad, { keywords: [], rules: [] }, {}, { ranged: [], melee: [] })
-  expect(byCount(attacks.ranged.base?.weapons, (weapon) => weapon.hitModifier ?? 0)).toEqual([
-    [1, 0],
-    [1, 1],
-    [5, 0],
-  ])
+  const base = attacks.ranged.base
+  // By profile, so the leader's buff stays pinned to the leader whatever order the weapons attack in.
+  expect(Object.fromEntries(base?.profileIds.map((id, at) => [id, base.weapons[at]!.hitModifier ?? 0]) ?? [])).toEqual({
+    'Squad:weapon': 0,
+    'Leader:weapon': 1,
+    'Support:weapon': 0,
+  })
 })
 
 describe('shooting type', () => {
