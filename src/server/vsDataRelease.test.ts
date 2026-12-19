@@ -818,6 +818,38 @@ it('reads a Battle-shock entry with no trigger only on a Stratagem whose When is
   ])
 })
 
+// VS Data types the wargear a choice needs its model to carry (vs-data#331), as Thundercharge needs the Knight Destrier's
+// chainsword and spear; compaction names each piece, for the choice's label where no loadout settles it.
+it('reads a choice that holds while the model carries some wargear, and names that wargear', () => {
+  fs.rmSync(directory, { recursive: true })
+  const wargear = ['imperial-knights.test.chainsword', 'imperial-knights.test.spear']
+  const attacks = { role: 'attacker', attacks: ['melee'], characteristic: { name: 'attacks', add: 2 } }
+  const combat = {
+    readings: [{ choices: [{ conditions: [{ kind: 'carries', wargear }], effects: [attacks] }], default: 0, roles: ['attacker'] }],
+    trees: [[{ reading: 0 }]],
+    contexts: { 'own.one.known': 0 },
+  }
+  const thundercharge = {
+    ...record,
+    id: 'imperial-knights.test.thundercharge',
+    data: { facts: { format: 'vs-data-facts', version: '1', fields: { combat } } },
+  }
+  writeFiles(
+    directory,
+    vsDataReleaseFiles([thundercharge], undefined, [
+      { kind: 'wargear', id: wargear[0]!, name: 'Bellatus reaper chainsword' },
+      { kind: 'wargear', id: wargear[1]!, name: 'Thundershock spear' },
+    ]),
+  )
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8'))
+  const choices = textFactsOfVsData(effects['ability:imperial-knights.test.thundercharge']).combat?.leaves[0]?.compiled?.choices
+  expect(choices?.map(({ label, carries }) => ({ label, carries }))).toEqual([
+    { label: 'Carries Bellatus reaper chainsword and Thundershock spear', carries: wargear },
+  ])
+})
+
 // VS Data types moving over every model and terrain (vs-data#372), as the Translocation Shroud does beside its fixed Advance,
 // and a Stratagem's Battle-shock test for the unit its When names (vs-data#383), as Grav-inhibitor Field's charging unit.
 it('reads moving over every model and terrain, and a Battle-shock test for the unit a typed When names', () => {
