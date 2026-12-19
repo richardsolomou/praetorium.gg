@@ -2,6 +2,7 @@ import { posthog } from 'posthog-js'
 import { jsonByteLength } from '../../core/json'
 import { MAX_LOCAL_OPERATIONS, MAX_LOCAL_STATE_BYTES, type LocalOperation, type LocalState } from '../../contracts/localState'
 import { OfflineRefusal } from './offlineRefusal'
+import { changedBeside } from './changedBeside'
 
 export const TOO_MANY_CHANGES_MESSAGE = 'Too many unsynced changes. Connect before making more edits.'
 export const NO_ROOM_MESSAGE = 'This device has no room for more saved changes.'
@@ -22,15 +23,15 @@ export function discardLocalResource(state: LocalState, resource: string): Local
   const documents = { ...state.documents }
   delete documents[resource]
   // A later edit to a document a discarded action changed beside its own was made on top of that action.
-  const changedBeside = new Set<string>()
+  const heldBeside = new Set<string>()
   const operations: LocalOperation[] = []
   for (const operation of state.operations) {
     if (operation.resource === resource) {
-      for (const related of operation.related ?? []) changedBeside.add(related)
+      for (const related of changedBeside(operation)) heldBeside.add(related)
       continue
     }
     operations.push(
-      operation.dependencies?.includes(resource) || (operation.status === 'pending' && changedBeside.has(operation.resource))
+      operation.dependencies?.includes(resource) || (operation.status === 'pending' && heldBeside.has(operation.resource))
         ? {
             ...operation,
             status: 'refused' as const,
@@ -44,7 +45,7 @@ export function discardLocalResource(state: LocalState, resource: string): Local
 
 /** Whether an operation changed this document on the device: its own resource, or one it updated beside it. */
 export const changes = (operation: LocalOperation, resource: string) =>
-  operation.resource === resource || !!operation.related?.includes(resource)
+  operation.resource === resource || changedBeside(operation).includes(resource)
 
 /** Saved work for a resource that can still sync; a conflict awaiting review holds back everything queued after it. */
 export function hasSyncableWork(state: LocalState, resource: string) {
@@ -146,13 +147,13 @@ export class SyncEngine {
       const state = await this.storage.read()
       const first = new Map<string, LocalOperation>()
       for (const operation of state.operations)
-        for (const resource of [operation.resource, ...(operation.related ?? [])]) if (!first.has(resource)) first.set(resource, operation)
+        for (const resource of [operation.resource, ...changedBeside(operation)]) if (!first.has(resource)) first.set(resource, operation)
       // An action waits behind earlier work on every document it changed, so a refused one holds back later edits to each.
       const operation = state.operations.find(
         (candidate) =>
           candidate.status === 'pending' &&
           !attempted.has(candidate.id) &&
-          [candidate.resource, ...(candidate.related ?? [])].every((resource) => first.get(resource) === candidate) &&
+          [candidate.resource, ...changedBeside(candidate)].every((resource) => first.get(resource) === candidate) &&
           !candidate.dependencies?.some((resource) => state.operations.some((pending) => pending.resource === resource)),
       )
       if (!operation) return
