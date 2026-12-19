@@ -48,8 +48,9 @@ const corpus: ReferenceCorpus = {
 }
 
 function tokenGrant(claims: JWTPayload): McpGrant | null {
-  if (typeof claims.consent_id !== 'string') return null
-  return { consentId: claims.consent_id, userId: String(claims.sub), clientId: String(claims.client_id) }
+  // The player holds one consent for the app; like the real check, a token naming any other, or none, gets no grant.
+  if (claims.consent_id !== 'consent') return null
+  return { consentId: 'consent', userId: String(claims.sub), clientId: String(claims.client_id) }
 }
 
 const { importCollection, mcpTokenGrant, ownRoster, rateLimit, recordMcpUse, reportFixtureResult } = vi.hoisted(() => ({
@@ -60,7 +61,6 @@ const { importCollection, mcpTokenGrant, ownRoster, rateLimit, recordMcpUse, rep
     userId === 'collector' && id === 'collectors-roster'
       ? { name: 'Army', catalogueId: 'cat', detachmentIds: [], disposition: null, limit: 2000, prep: null, picks: [{ entryId: 'unit' }] }
       : null,
-  // Like the real check, a token that names no consent gets no grant.
   mcpTokenGrant: vi.fn(async (claims: JWTPayload, _scope?: string): Promise<McpGrant | null> => tokenGrant(claims)),
   recordMcpUse: vi.fn(async () => {}),
   rateLimit: vi.fn(() => null as Response | null),

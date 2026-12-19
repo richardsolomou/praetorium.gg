@@ -213,3 +213,19 @@ it('names the consent that covers a refreshed token, though a newer consent for 
 
   expect({ consent: decodeJwt(refreshed).consent_id, status: await mcpStatus(refreshed) }).toEqual({ consent: consent!.id, status: 200 })
 })
+
+it('refuses an MCP access token that names no consent, such as one issued before tokens named theirs', async () => {
+  const auth = servedAuth()
+  const clientId = await registerClient(auth)
+  const player = await signUp(auth)
+  const { consent_id: consentId, ...claimless } = decodeJwt((await connect(auth, player.cookie, clientId)).access_token)
+  const sign = async (payload: Record<string, unknown>) => (await auth.api.signJWT({ body: { payload } })).token
+
+  expect({
+    named: await mcpStatus(await sign({ ...claimless, consent_id: consentId })),
+    claimless: await mcpStatus(await sign(claimless)),
+  }).toEqual({
+    named: 200,
+    claimless: 401,
+  })
+})
