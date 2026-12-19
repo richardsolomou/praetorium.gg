@@ -16,6 +16,7 @@ export const SYNC_PRODUCT_ACTION_NAMES = [
   'set_collection_progress',
   'set_collection_counts_as',
   'set_collection_wanted',
+  'move_collection_wishes',
   'add_favourite_faction',
   'remove_favourite_faction',
   'add_favourite_detachment',
