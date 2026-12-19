@@ -932,7 +932,7 @@ describe('the abilities a rules version’s VS Data release replaces or adds', (
   // An army rule that holds only in another faction's army, and one whose alert a rule the Lord prints already gives.
   const foreign = 'other.blessings'
   const cry = 'host.war-cry'
-  const command = { at: 'phase-start' as const, phase: 'command' as const, turn: 'any' as const }
+  const command = { moment: 'phase-start' as const, phase: 'command' as const, turn: 'either' as const }
   const book = {
     ...bookOf({
       rules: [{ id: 'oath-rule', name: 'Blood Oath', description: 'Printed by BSData.' }],
@@ -956,6 +956,8 @@ describe('the abilities a rules version’s VS Data release replaces or adds', (
           points: [],
           definitions: {
             faction: { host: record('Host', {}) },
+            // A Detachment of its own lets VS Data place the book, so it knows the Army Factions its lists can take.
+            detachment: { 'host.warband': record('Warband', { faction: 'host' }) },
             unit: {
               // VS Data gives the Lord an army rule BSData doesn't print, and the Overlord one BSData prints.
               'host.lord': record('Lord', {
