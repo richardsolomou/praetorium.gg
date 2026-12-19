@@ -79,7 +79,7 @@ import type { AbilityKind, Datasheet } from '../contracts/catalogue'
 import { baseSizeOf } from './vsDataBaseSizes'
 import { readsVsUnit, type VsStatValues, vsStatLineModelsOf, vsStatLinesOf } from './vsDataProfiles'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
-import { vsCoreAbilitiesOf, withVsCoreValues } from './vsDataCoreAbilities'
+import { vsCoreAbilitiesOf, vsFiringDeckOf, withVsCoreValues, withVsFiringDeck } from './vsDataCoreAbilities'
 import { vsShellIn } from './vsDataShell'
 import { vsDataBook, vsPickFacts, vsRecordFactsOf } from './vsDataLegality'
 import { joinsArmyByRule, vsArmyRules } from './detachmentRecords'
@@ -1383,22 +1383,25 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
       loaded,
       catalogueId,
       entryId,
-      withVsCoreValues(
-        uniqueAbilities(
-          withGrantsOverLinks(ownAbilities, [
-            ...grantedAbilities,
-            ...unheldGrants(
-              detachmentGrants.filter((ability) => !removedAbilities.has(abilityKey(ability.name))),
-              [...ownAbilities, ...grantedAbilities],
-            ),
-          ]),
-          (profileId) => vsAbilityRecordOf(loaded, catalogueId, entryId, profileId),
-          // A roster pick's sheet lists the wargear its models hold, which combat finds each piece's bearers by (`heldBy`);
-          // the view of every option, which the reference page reads, holds none.
-          !context || Boolean(context.everyWargearAbility),
+      withVsFiringDeck(
+        withVsCoreValues(
+          uniqueAbilities(
+            withGrantsOverLinks(ownAbilities, [
+              ...grantedAbilities,
+              ...unheldGrants(
+                detachmentGrants.filter((ability) => !removedAbilities.has(abilityKey(ability.name))),
+                [...ownAbilities, ...grantedAbilities],
+              ),
+            ]),
+            (profileId) => vsAbilityRecordOf(loaded, catalogueId, entryId, profileId),
+            // A roster pick's sheet lists the wargear its models hold, which combat finds each piece's bearers by (`heldBy`);
+            // the view of every option, which the reference page reads, holds none.
+            !context || Boolean(context.everyWargearAbility),
+          ),
+          loaded.edition?.status === 'retired' ? undefined : vsCoreAbilitiesOf(loaded, catalogueId, entryId),
+          (ability) => removedAbilities.has(abilityKey(ability)),
         ),
-        loaded.edition?.status === 'retired' ? undefined : vsCoreAbilitiesOf(loaded, catalogueId, entryId),
-        (ability) => removedAbilities.has(abilityKey(ability)),
+        loaded.edition?.status === 'retired' ? undefined : vsFiringDeckOf(loaded, catalogueId, entryId),
       ),
       (ability) => removedAbilities.has(abilityKey(ability)),
     ),

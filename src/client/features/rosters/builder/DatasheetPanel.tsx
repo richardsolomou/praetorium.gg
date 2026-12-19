@@ -502,7 +502,7 @@ export function TransportRule({
   entryId: string
   /** The sheet's own VS Data unit, read where its entry names none. */
   vsUnitId?: string
-  abilities: readonly { name: string; description?: string | null; vsDataId?: string }[]
+  abilities: readonly { id?: string; name: string; description?: string | null; vsDataId?: string }[]
 }) {
   const capacity = useTransportCapacity(catalogueId, entryId, rule, abilities, vsUnitId)
   if (!capacity) return null
