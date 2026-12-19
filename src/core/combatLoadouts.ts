@@ -184,6 +184,23 @@ export function compareOutcomes(left: RankedOutcome, right: RankedOutcome) {
   return field ? left[field] - right[field] : 0
 }
 
+/**
+ * Positive when `left` is the better order of the same attacks: the better attack, then the one doing more past the
+ * defender's last model. Every order destroys a unit of one model alike, so without the uncapped means its order, and
+ * the uncapped figures the simulator shows against it, would follow whichever order was tried first.
+ */
+export function compareOrders(left: CombatResult, right: CombatResult) {
+  const ranked = compareOutcomes(left, right)
+  if (ranked) return ranked
+  for (const field of ['uncappedKills', 'uncappedDamage'] as const) {
+    const [mine, theirs] = [left[field], right[field]]
+    // Means left out of either side, as when wiping the larger target hides them, rank neither order.
+    if (mine === undefined || theirs === undefined) return 0
+    if (Math.abs(mine - theirs) > SAME) return mine - theirs
+  }
+  return 0
+}
+
 /** Orders of every length up to this are all tried; a longer one is built a weapon at a time. */
 export const EXHAUSTIVE_SEQUENCE = 3
 
@@ -200,7 +217,7 @@ export const insertions = (placed: readonly string[], next: string) =>
 /**
  * The order of `keys` that does most by `score`, found as `strongestWeaponPreferences` finds a phase's order: every
  * order of up to `EXHAUSTIVE_SEQUENCE`, else one key at a time where it does most, starting from the order given, which
- * `combatAttacks` sets by the weapons' characteristics. Ties keep the earlier order.
+ * `combatAttacks` sets by the weapons' characteristics. Orders compare by `compareOrders`; ties keep the earlier order.
  * Undefined when the first order `score` tries cannot be calculated.
  */
 export function bestAttackOrder(keys: readonly string[], score: (order: readonly string[]) => CombatResult | undefined) {
@@ -210,7 +227,7 @@ export function bestAttackOrder(keys: readonly string[], score: (order: readonly
       const result = score(order)
       // Every order attacks with the same weapons, so one too large to calculate is too large in all of them.
       if (!result && !best) return undefined
-      if (result && (!best || compareOutcomes(result, best.result) > 0)) best = { order, result }
+      if (result && (!best || compareOrders(result, best.result) > 0)) best = { order, result }
     }
     return best?.order
   }
@@ -590,7 +607,8 @@ export function optimizeLoadout(
           const order = bestAttackOrder(keys, (tried) => {
             try {
               const input = scenario({ ...preferences, [sequenceKey(phase)]: sequencePreference(tried) })[0][at]!
-              return calculateCombatSequence([input], maxWork, [], { uncapped: false })
+              // With the uncapped means, which break ties between orders as the matchup's search breaks them.
+              return calculateCombatSequence([input], maxWork)
             } catch {
               return undefined
             }

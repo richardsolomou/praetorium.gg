@@ -17,7 +17,7 @@ import {
 import { uniqueBy } from './collections'
 import { recoverBetweenTurns, type CombatRecovery } from './combatRecovery'
 import { adjustCombatTarget, combineAttackAdjustments, combineWeaponAdjustments, type CombatAdjustments } from './combatAdjustments'
-import { compareOutcomes, EXHAUSTIVE_SEQUENCE, insertions, permutations, type LoadoutSides } from './combatLoadouts'
+import { compareOrders, compareOutcomes, EXHAUSTIVE_SEQUENCE, insertions, permutations, type LoadoutSides } from './combatLoadouts'
 import { SHOOTING_TYPE_KEY, type CombatWeaponChoice } from './combatProfiles'
 import { combatRuleOptions, ruleInSequence, withMemberAttacks } from './combatRules'
 import { combatAttackInput, combatAttacks, sequenceKey, sequencePreference, withoutAttackOrder } from './combatScenario'
@@ -237,8 +237,10 @@ export async function strongestWeaponPreferences(
   /**
    * Keeps the trial that does most in the phase, the first of those tied for it. A group's other trials run only once
    * its first resolves: they attack with the same weapons, so one too large to calculate is too large in every order.
+   * Trials that differ only in their order compare by `compareOrders`; those choosing between options by
+   * `compareOutcomes` alone, so a tie still keeps the option listed first.
    */
-  const strongest = async (phase: CombatPhase, groups: readonly Group[]) => {
+  const strongest = async (phase: CombatPhase, groups: readonly Group[], compare = compareOutcomes) => {
     const firsts = await results(
       phase,
       groups.map(({ first }) => first),
@@ -249,7 +251,7 @@ export async function strongestWeaponPreferences(
     groups.forEach((group, at) => {
       for (const entry of [group.first, ...others[at]!]) {
         const result = firsts.get(entry) ?? rests.get(entry)
-        if (result && (!best || compareOutcomes(result, best.result) > 0)) best = { entry, result }
+        if (result && (!best || compare(result, best.result) > 0)) best = { entry, result }
       }
     })
     if (!best) return undefined
@@ -345,14 +347,14 @@ export async function strongestWeaponPreferences(
     const keys = matchup.attacks?.[phase].sequence ?? []
     if (keys.length < 2) continue
     if (keys.length <= EXHAUSTIVE_SEQUENCE) {
-      await strongest(phase, [inEveryOrder(phase, {})])
+      await strongest(phase, [inEveryOrder(phase, {})], compareOrders)
       continue
     }
     let placed = [keys[0]!]
     for (const next of keys.slice(1)) {
       // From the last place to the first, so a tie keeps the order of characteristics; those not yet placed follow in it.
       const [first, ...rest] = insertions(placed, next).map((order) => ({ [key]: sequencePreference(order) }))
-      const chosen = await strongest(phase, [{ first: trial(first!), rest: () => rest.map(trial) }])
+      const chosen = await strongest(phase, [{ first: trial(first!), rest: () => rest.map(trial) }], compareOrders)
       if (!chosen) break
       placed = JSON.parse(chosen[key]!) as string[]
     }

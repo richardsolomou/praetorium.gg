@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { calculateCombat, calculateCombatSequence, calculateCombatSteps, hitRollNeeded, type CombatInput } from './combat'
 import { combatMatchup, noExclusions, resolveCombatRequest, strongestWeaponPreferences, type CombatantSnapshot } from './combatMatchup'
 import type { CombatRecovery } from './combatRecovery'
-import { combatAttacks } from './combatScenario'
+import { combatAttacks, sequenceKey, sequencePreference } from './combatScenario'
 import type { Datasheet } from './datasheet'
 import { datasheetFixture } from './datasheet.fixtures'
 
@@ -221,6 +221,30 @@ describe("a datasheet's order of weapons", () => {
     const unsearched = resolveCombatRequest(combatMatchup(guns([light, heavy]), target, choices).request({})).ranged?.result
     expect(reversed).toEqual(listed)
     expect(listed!.meanDamage).toBeGreaterThan(unsearched!.meanDamage)
+  })
+
+  it('attacks one model in the order that does most past it, whichever the unit lists first', async () => {
+    // Every order destroys one three-wound model alike, so only the uncapped figures, read as if more models stood behind
+    // it, tell them apart: the 3-damage shot first wastes nothing, while after the 1-damage shot it loses a wound.
+    const one: CombatantSnapshot = { ...target, models: 1 }
+    const uncapped = (attacker: CombatantSnapshot, preferences: Record<string, string>) =>
+      resolveCombatRequest(combatMatchup(attacker, one, { ...choices, preferences }).request({})).ranged?.result?.uncappedDamage
+    const searched = async (attacker: CombatantSnapshot) =>
+      uncapped(
+        attacker,
+        await strongestWeaponPreferences(attacker, one, choices, {}, async (requests) =>
+          requests.map((request) => resolveCombatRequest(request)),
+        ),
+      )
+    const attacker = guns([light, heavy])
+    const ranged = sequenceKey('ranged')
+    const [lightFirst, heavyFirst] = [
+      ['a', 'b'],
+      ['b', 'a'],
+    ].map((order) => uncapped(attacker, { [ranged]: sequencePreference(order) })!)
+    expect(heavyFirst).toBeGreaterThan(lightFirst)
+    expect(await searched(attacker)).toBeCloseTo(heavyFirst, 9)
+    expect(await searched(guns([heavy, light]))).toBeCloseTo(heavyFirst, 9)
   })
 
   it('never changes a fight of four or more weapons, whose order is placed a weapon at a time', async () => {
