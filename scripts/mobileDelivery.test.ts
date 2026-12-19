@@ -42,9 +42,9 @@ test('PR validation starts for every delivery tooling change', () => {
   const workflow = parse(readFileSync(new URL('../.github/workflows/mobile-validation.yml', import.meta.url), 'utf8')) as {
     on: { pull_request: { paths: string[] } }
   }
-  const missing = deliveryToolingPaths.filter(
-    (input) => !workflow.on.pull_request.paths.includes(input.endsWith('/') ? `${input}**` : input),
-  )
+  const covered = (input: string) =>
+    workflow.on.pull_request.paths.some((filter) => (filter.endsWith('/**') ? input.startsWith(filter.slice(0, -2)) : filter === input))
+  const missing = deliveryToolingPaths.filter((input) => !covered(input))
   expect(missing).toEqual([])
 })
 
