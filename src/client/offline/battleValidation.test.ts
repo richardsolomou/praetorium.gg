@@ -423,6 +423,7 @@ it('saves a connected write the service never answered under the operation ID it
 it('saves a connected press on the device before the service answers it', async () => {
   const input = settlement()
   mocks.send.mockResolvedValue(true)
+  mocks.settle.mockResolvedValue(undefined)
   vi.stubGlobal('navigator', { onLine: true })
   let answer!: (value: unknown) => void
   mocks.submit.mockReturnValue(new Promise((resolve) => (answer = resolve)))
