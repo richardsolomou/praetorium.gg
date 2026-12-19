@@ -63,6 +63,35 @@ describe('attachedUnitList', () => {
   })
 })
 
+describe('a Dedicated Transport carrying Scouts', () => {
+  const ride = { key: 'ride', keywords: ['Vehicle', 'Transport', 'Dedicated Transport'], formationOptions: [], prebattleRules: [] }
+  const scouts = (key: string, more: { embarkedIn?: string; attachedTo?: string; prebattleRules?: string[] } = {}) => ({
+    key,
+    embarkedIn: 'ride',
+    formationOptions: [],
+    prebattleRules: ['scouts'],
+    ...more,
+  })
+  const rideRules = (units: readonly (typeof ride | ReturnType<typeof scouts>)[]) =>
+    attachedUnitList(units).find((unit) => unit.host.key === 'ride')?.prebattleRules
+
+  it('makes the Scouts move where every unit embarked within it has Scouts', () => {
+    expect(rideRules([ride, scouts('dominion'), scouts('celestians')])).toEqual(['scouts'])
+  })
+
+  it('makes none once a unit without Scouts embarks, or a Leader without it leads one', () => {
+    expect(rideRules([ride, scouts('dominion'), scouts('sisters', { prebattleRules: [] })])).toEqual([])
+    expect(
+      rideRules([ride, scouts('dominion'), scouts('canoness', { embarkedIn: undefined, attachedTo: 'dominion', prebattleRules: [] })]),
+    ).toEqual([])
+  })
+
+  it('makes none empty, or as a transport that is no Dedicated Transport', () => {
+    expect(rideRules([ride])).toEqual([])
+    expect(rideRules([{ ...ride, keywords: ['Vehicle', 'Transport'] }, scouts('dominion')])).toEqual([])
+  })
+})
+
 describe('attachedUnitCount', () => {
   it('counts saved roster positions by the units they form', () => {
     expect(attachedUnitCount([{ key: 0 }, { key: 1, attachedTo: 0 }, { key: 2, attachedTo: 0 }, { key: 3 }])).toBe(2)

@@ -476,6 +476,10 @@ export class RosterService {
     await this.repository.setCollectionWanted({ userId, entryId, wanted, now: this.clock() })
   }
 
+  async moveCollectionWishes(userId: string, entryId: string, models: number) {
+    await this.repository.moveCollectionWishes({ userId, entryId, models, now: this.clock() })
+  }
+
   importCollection(userId: string, rows: CollectionImportRow[], replace: boolean) {
     return this.repository.importCollection({ userId, rows, replace, now: this.clock() })
   }

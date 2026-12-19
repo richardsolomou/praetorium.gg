@@ -12,6 +12,8 @@ const localOperationSchema = z.object({
   input: z.unknown(),
   attempted: z.boolean().optional(),
   dependencies: z.array(z.string().min(1).max(256)).max(8).optional(),
+  /** Documents the action also changed on this device, held like its own until it syncs. */
+  related: z.array(z.string().min(1).max(256)).max(8).optional(),
   createdAt: z.number().int().nonnegative(),
   status: z.enum(['pending', 'conflict', 'refused']),
   message: z.string().max(2_000).optional(),

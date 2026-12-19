@@ -28,6 +28,7 @@ import { ReminderButton, type ReminderControls } from '../ReminderButton'
 import { Problem } from '../../../components/Problem'
 import { isVsOnlyEntry } from '../../../../shared/vsDataPoints'
 import { abilityRecordKey } from '../../../../core/datasheet'
+import { formatList } from '../../../../core/text'
 import type { DetachmentRule } from './useDetachmentRules'
 
 const ROW_LABEL = 'eyebrow mr-1'
@@ -64,7 +65,13 @@ type Props = {
   fielded?: Fielded
   /** List every weapon the unit can take as options, not only those its pick carries. */
   everyWeapon?: boolean
+  /** The units this transport makes the Scouts move for (`scoutingPassengers`), shown as the Scouts they give it. */
+  scoutsFor?: readonly string[]
 }
+
+/** The Scouts a Dedicated Transport takes from what it carries, as a chip added by its passengers. */
+const carriedScouts = (passengers: readonly string[] | undefined): Datasheet['abilities'] =>
+  passengers?.length ? [{ id: 'core-ability:scouts', name: 'Scouts', description: null, kind: 'core', source: formatList(passengers) }] : []
 
 export function DatasheetPanel({
   catalogueId,
@@ -83,6 +90,7 @@ export function DatasheetPanel({
   detachmentRuleOwners,
   fielded = false,
   everyWeapon = false,
+  scoutsFor,
 }: Props) {
   // Only once the player stops changing the list, so a held stepper asks once.
   const detachments = useSettled(detachmentIds)
@@ -168,9 +176,12 @@ export function DatasheetPanel({
       ) : null}
       <AbilitySummary
         // The save shown with the profile, here or in the loadout around it, stands for the ability writing it out.
-        abilities={referenceAbilities(sheet.abilities, sheet.attachments).filter(
-          (ability) => !saves.length || !isWrittenInvulnerableSave(ability.name),
-        )}
+        abilities={[
+          ...referenceAbilities(sheet.abilities, sheet.attachments).filter(
+            (ability) => !saves.length || !isWrittenInvulnerableSave(ability.name),
+          ),
+          ...carriedScouts(scoutsFor),
+        ]}
         rules={sheet.keywordRules}
         catalogueId={catalogueId}
         reminders={abilityReminders}

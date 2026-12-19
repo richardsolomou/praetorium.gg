@@ -27,15 +27,16 @@ import {
   type ActiveCombatRule,
 } from './combatRules'
 import type { StructuredDatasheetProfile } from './datasheet'
+import { canonicalJson, compareText } from './text'
 
 /** Keeps the profile ids of the unit at this position in an attached group apart from the others'. */
 export const attachedProfilePrefix = (index: number) => `attached:${index}:`
 
 /**
  * The preference holding the order a phase's weapons attack in, as `sequencePreference` writes it. It is no choice the
- * player sees: `strongestWeaponPreferences` sets it to the order that does most, and without it they attack in the
- * unit's own order: its carriers' and their profiles'. Never by key: a unit's profile IDs differ between its catalogue
- * and VS Data builds, so an order by them would give the two builds different numbers.
+ * player sees: `strongestWeaponPreferences` sets it to the order that does most, and without it they attack in the order
+ * of their characteristics (`inAttackOrder`). Never by key or name, which differ between a unit's catalogue and VS Data
+ * builds, nor by the order the unit lists them in, which differs too: each would give the two builds different numbers.
  */
 export const sequenceKey = (phase: CombatPhase) => `${phase}:sequence`
 export const sequencePreference = (keys: readonly string[]) => JSON.stringify(keys)
@@ -56,9 +57,10 @@ function sequenceOf(value: string | undefined): string[] {
 type BaseAttack = { weapons: CombatWeapon[]; mortalWounds: MortalAbility[]; profileIds: string[] }
 
 /**
- * The attack with its weapons in the order the preference names their keys, any it leaves out after them in the unit's
- * own order (a stable sort). Each weapon's key is its profile ID, under its member's `attachedProfilePrefix` in an
- * attached unit.
+ * The attack with its weapons in the order the preference names their keys, any it leaves out after them in the order of
+ * their characteristics, so a search starts from, ranks by and scores the weapons it has yet to place in the same order
+ * however the unit lists them. Weapons alike in every characteristic keep the unit's order, which changes nothing they
+ * do. Each weapon's key is its profile ID, under its member's `attachedProfilePrefix` in an attached unit.
  */
 function inAttackOrder(base: BaseAttack | null, keys: readonly string[], preference: string | undefined) {
   if (!base) return { base, sequence: [] }
@@ -67,7 +69,11 @@ function inAttackOrder(base: BaseAttack | null, keys: readonly string[], prefere
     const at = wanted.indexOf(key)
     return at < 0 ? wanted.length : at
   }
-  const order = keys.map((_, index) => index).toSorted((a, b) => rank(keys[a]!) - rank(keys[b]!))
+  // Keys the preference names never tie, so only those it leaves out compare by characteristics.
+  const characteristics = keys.length > 1 ? base.weapons.map((weapon) => canonicalJson(weapon)) : []
+  const order = keys
+    .map((_, index) => index)
+    .toSorted((a, b) => rank(keys[a]!) - rank(keys[b]!) || compareText(characteristics[a]!, characteristics[b]!))
   return {
     base: { ...base, weapons: order.map((index) => base.weapons[index]!), profileIds: order.map((index) => base.profileIds[index]!) },
     sequence: order.map((index) => keys[index]!),

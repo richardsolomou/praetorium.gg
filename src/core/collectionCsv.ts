@@ -1,4 +1,5 @@
 import { byId } from './collections'
+import { idSchema } from './commands'
 import { csv, parseCsv } from './csv'
 import { countsAsList, MAX_COLLECTION_DATASHEETS, MAX_COLLECTION_MODELS, MAX_COUNTS_AS, type CollectionEntry } from './collection'
 
@@ -111,16 +112,19 @@ export function readCollectionCsv(text: string, sheets: readonly Sheet[]): Colle
       : faction && named.some((sheet) => normalise(sheet.faction) === faction)
         ? named.filter((sheet) => normalise(sheet.faction) === faction)
         : named
-    if (!candidates.length) return { line, name, status: 'unmatched', reason: 'No current datasheet has this name.' }
+    // The export names a datasheet the current rules no longer list by its id, the one key such a row still has.
+    const retired = !candidates.length && value(record, 'datasheet')?.trim().replace(/^'/, '') === id && idSchema.safeParse(id).success
+    if (!candidates.length && !retired) return { line, name, status: 'unmatched', reason: 'No current datasheet has this name.' }
     const linked = links.length ? { countsAs: links } : {}
     if (candidates.length > 1) return { line, name, status: 'ambiguous', candidates, ...valid, ...linked }
-    const entryId = candidates[0]!.id
+    const sheet = candidates[0]
+    const entryId = sheet?.id ?? id
     if (seen.has(entryId)) return { line, name, status: 'duplicate', reason: 'An earlier row already lists this datasheet.' }
     seen.add(entryId)
     const countsAs = countsAsList(entryId, links)
     return {
       line,
-      name: candidates[0]!.appName ?? candidates[0]!.name,
+      name: sheet ? (sheet.appName ?? sheet.name) : 'A datasheet from earlier rules',
       status: 'recognised',
       entryId,
       ...valid,

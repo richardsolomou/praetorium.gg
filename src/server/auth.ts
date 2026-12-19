@@ -8,7 +8,7 @@ import { admin, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins'
 import { mcp } from '@better-auth/mcp'
 import { cimd } from '@better-auth/cimd'
 import { fetchClientMetadataResource } from '@better-auth/cimd/node'
-import { and, desc, eq, gt, gte, lt, ne, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, isNotNull, lt, ne, or, sql } from 'drizzle-orm'
 import type { AppDatabase } from '../db/database'
 import { z } from 'zod'
 import { authEmails, type EmailDelivery } from '../adapters/email'
@@ -378,7 +378,7 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
                 const query = new URLSearchParams(body.data.oauth_query)
                 const clientId = query.get('client_id')
                 // An accepted consent can still redirect to sign in again without storing a grant.
-                if (clientId && (await hasMcpConsent(userId, clientId)))
+                if (clientId && (await mcpGrant(userId, clientId)))
                   await captureMcpConnection(userId, 'mcp_connected', clientId, scopeList(body.data.scope ?? query.get('scope')))
               }),
             },
@@ -508,14 +508,14 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
       })
       .from(oauthConsent)
       .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
-      // Only a use since this grant counts: a call still in flight while the app was revoked, or a grant an account
-      // recovery removed, can leave a row from an earlier connection behind.
+      // A use row lives only as long as the consent that made the call, so it shows for the app under every consent the
+      // player still holds for it, as two approvals at once can leave two. A row an older server wrote names no consent.
       .leftJoin(
         mcpClientUse,
         and(
           eq(mcpClientUse.userId, oauthConsent.userId),
           eq(mcpClientUse.clientId, oauthConsent.clientId),
-          gte(mcpClientUse.lastUsedAt, oauthConsent.createdAt),
+          isNotNull(mcpClientUse.consentId),
         ),
       )
       .where(eq(oauthConsent.userId, userId))
@@ -546,32 +546,38 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
     await context.internalAdapter.deleteUserSessions(linked.userId)
   }
 
-  // A signed access token can outlive a revoked grant, so MCP checks the current consent on every call.
-  const hasMcpConsent = async (userId: string, clientId: string, scope?: string) => {
+  /**
+   * The player's consent that lets the app call MCP, with `scope` when given, or null. A signed access token can outlive
+   * a revoked grant, so MCP checks the current consent on every call.
+   */
+  const mcpGrant = async (userId: string, clientId: string, scope?: string): Promise<McpGrant | null> => {
     const rows = await database
-      .select({ resources: oauthConsent.resources, scopes: oauthConsent.scopes })
+      .select({ id: oauthConsent.id, resources: oauthConsent.resources, scopes: oauthConsent.scopes })
       .from(oauthConsent)
       .where(and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId)))
-    return rows.some(({ resources, scopes }) => {
-      if (!grantedMcpResource(resources)) return false
-      return !scope || scopes.includes(scope)
-    })
+    const granted = rows.find(({ resources, scopes }) => grantedMcpResource(resources) && (!scope || scopes.includes(scope)))
+    return granted ? { consentId: granted.id, userId, clientId } : null
   }
 
   /**
-   * Records that a connected app just called the MCP server under the player's consent. A busy assistant calls many
-   * times a minute, so the row moves only once its stored time is `MCP_USE_PRECISION_MS` old. Never throws: a lost
-   * record must not fail the call.
+   * Records that a connected app just called the MCP server under the given grant. A busy assistant calls many times a
+   * minute, so the row moves only once its stored time is `MCP_USE_PRECISION_MS` old. Never throws: a lost record must
+   * not fail the call.
    */
-  const recordMcpUse = async (userId: string, clientId: string, at = new Date()) => {
+  const recordMcpUse = async ({ consentId, userId, clientId }: McpGrant, at = new Date()) => {
     try {
+      // A row of another consent (an older server's write, before rows named theirs) moves at once. Writing a consent
+      // that is gone, from a call that passed its check before a revoke or recovery, fails on its foreign key.
       await database
         .insert(mcpClientUse)
-        .values({ userId, clientId, lastUsedAt: at })
+        .values({ userId, clientId, consentId, lastUsedAt: at })
         .onConflictDoUpdate({
           target: [mcpClientUse.userId, mcpClientUse.clientId],
-          set: { lastUsedAt: at },
-          setWhere: lt(mcpClientUse.lastUsedAt, new Date(at.getTime() - MCP_USE_PRECISION_MS)),
+          set: { consentId, lastUsedAt: at },
+          setWhere: or(
+            lt(mcpClientUse.lastUsedAt, new Date(at.getTime() - MCP_USE_PRECISION_MS)),
+            sql`${mcpClientUse.consentId} is distinct from ${consentId}`,
+          ),
         })
     } catch (error) {
       ;(await auth.$context).logger.error('MCP use record failed', error)
@@ -615,11 +621,14 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
     mcpConnectionsFor,
     deleteAppleAccount,
     revokeAppleTokens,
-    hasMcpConsent,
+    mcpGrant,
     recordMcpUse,
     revokeMcpConsent,
   })
 }
+
+/** The consent that authorized an MCP call, which its use is recorded against. */
+export type McpGrant = { consentId: string; userId: string; clientId: string }
 
 const MCP_CLIENT_NAME_MAX = 64
 const MCP_USE_PRECISION_MS = 5 * 60_000

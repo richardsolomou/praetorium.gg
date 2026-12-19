@@ -58,6 +58,10 @@ export function withCollection<B extends ProductBase>(Base: B) {
       await this.call('set_collection_wanted', [input.userId, input.entryId, input.wanted, input.now])
     }
 
+    async moveCollectionWishes(input: { userId: string; entryId: string; models: number; now: number }) {
+      await this.call('move_collection_wishes', [input.userId, input.entryId, input.models, input.now])
+    }
+
     async importCollection(input: { userId: string; rows: CollectionImportRow[]; replace: boolean; now: number }) {
       return this.read(
         'import_collection',

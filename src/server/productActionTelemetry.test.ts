@@ -57,6 +57,11 @@ const cases: Case[] = [
   },
   { kind: 'setCollectionWanted', input: { entryId: 'private-unit', wanted: 2 }, events: [['player_collection_wished', { wanted: 2 }]] },
   {
+    kind: 'moveCollectionWishes',
+    input: { entryId: 'private-unit', models: 2 },
+    events: [['player_collection_wish_moved', { models: 2 }]],
+  },
+  {
     kind: 'setFavouriteFaction',
     input: { catalogueId: 'private-faction', favourite: true },
     events: [['favourite_faction_updated', { favourite: true }]],

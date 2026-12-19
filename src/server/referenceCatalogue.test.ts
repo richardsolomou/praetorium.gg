@@ -42,6 +42,32 @@ describe('canonical reference boundaries', () => {
     expect(referenceDatasheetBySlug(sources as never, { catalogueId: 'canonical-catalogue', slug: 'canonical-sheet' })).toBe(sheet)
   })
 
+  it('says whether a datasheet holds the keyword an army rule it repeats is named for, but not its faction', () => {
+    const synapse = { id: 'synapse', name: 'Synapse', description: 'Army rule text.', kind: 'faction' }
+    const faction = { id: 'tyranids', name: 'Tyranids', description: 'Army rule text.', kind: 'faction' }
+    const sheetOf = (slug: string, keywords: string[]) => ({
+      catalogueId: 'tyranids',
+      id: slug,
+      slug,
+      name: slug,
+      keywords: ['Faction: Tyranids', ...keywords],
+      abilities: [synapse, faction],
+    })
+    // One datasheet also prints its faction as a plain keyword, as Aleya does Anathema Psykana.
+    const sources = {
+      canonicalCatalogue: () => ({
+        datasheets: [sheetOf('swarmlord', ['Monster', 'Synapse', 'Tyranids']), sheetOf('trygon', ['Monster'])],
+      }),
+    }
+    const rulesOn = (slug: string) =>
+      referenceDatasheetBySlug(sources as never, { catalogueId: 'tyranids', slug })?.abilities.map((rule) => rule.holdsKeyword)
+
+    expect([rulesOn('trygon'), rulesOn('swarmlord')]).toEqual([
+      [false, undefined],
+      [true, undefined],
+    ])
+  })
+
   it('does not fall back when a canonical catalogue lacks a datasheet', () => {
     const { sources } = referenceSources()
 

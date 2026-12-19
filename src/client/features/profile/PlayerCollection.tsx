@@ -48,7 +48,11 @@ export function PlayerCollection({
           </Link>
         ) : null}
       </div>
-      {!groups.length ? <p className="text-sm text-dim">Your shelf is empty. Add the models you own to your collection.</p> : null}
+      {groups.length ? null : (
+        <p className="text-sm text-dim">
+          {yourself ? 'Your shelf is empty. Add the models you own to your collection.' : 'Nothing is on this shelf yet.'}
+        </p>
+      )}
       <CollectionArmies groups={groups} wishlist={wishlist} onPhoto={viewing.open} />
       <PhotoViewer
         entryId={viewing.current?.entryId ?? ''}

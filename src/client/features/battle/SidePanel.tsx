@@ -168,8 +168,9 @@ export const SidePanel = memo(function SidePanel({
 
 /**
  * The one additional command point a side can gain each round, and beside it the gains a rule exempts from that limit,
- * which stay open once the round's CP is gained. A Detachment rule that gains 1 CP on an event the battle doesn't track
- * is claimed there by its name, so the report credits it, while the round's CP is unspent. `className` styles the +1 CP button.
+ * which stay open once the round's CP is gained. A Detachment rule that gains 1 CP on an event the battle doesn't track,
+ * and a rule whose CP a roll, an event or a choice decides, is claimed there by its name, so the report credits it, while
+ * the round's CP is unspent. `className` styles the +1 CP button.
  */
 export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 'pending' | 'send'> & { className?: string }) {
   const exempt = EXEMPT_CP_STEPS.map((delta) => (
@@ -182,6 +183,20 @@ export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 
     </DropdownMenuItem>
   ))
   const events = side.eventCpGains
+  const claims = side.claimCpGains
+  const named = events.length > 0 || claims.length > 0
+  const claim = (name: string, field: 'ability' | 'claim', hint?: string) => (
+    <DropdownMenuItem
+      key={name}
+      disabled={pending || !side.canGainCp}
+      title={!side.canGainCp ? 'This side already gained its additional CP this round' : hint}
+      onClick={() =>
+        send({ kind: 'adjust-cp', delta: 1, playerId: side.captain.id, ...(field === 'claim' ? { claim: name } : { ability: name }) })
+      }
+    >
+      Gain 1 CP from {name}
+    </DropdownMenuItem>
+  )
   return (
     <div className="flex shrink-0 items-center gap-1">
       <DropdownMenu>
@@ -192,33 +207,27 @@ export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 
               size="icon-xs"
               className="text-dim pointer-coarse:size-11"
               disabled={pending}
-              aria-label={events.length ? 'Command point options' : 'Exempt command point options'}
+              aria-label={named ? 'Command point options' : 'Exempt command point options'}
             />
           }
         >
           <EllipsisVertical />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className={events.length ? 'w-60' : 'w-40'}>
-          {events.length ? (
+        <DropdownMenuContent align="end" className={named ? 'w-60' : 'w-40'}>
+          {named ? (
             <>
-              <MenuSection label="Detachment rules">
-                {events.map((gain) => (
-                  <DropdownMenuItem
-                    key={gain.ability}
-                    disabled={pending || !side.canGainCp}
-                    title={
-                      !side.canGainCp
-                        ? 'This side already gained its additional CP this round'
-                        : gain.conditional
-                          ? 'Only some of these events gain the CP: check the rule'
-                          : undefined
-                    }
-                    onClick={() => send({ kind: 'adjust-cp', delta: 1, playerId: side.captain.id, ability: gain.ability })}
-                  >
-                    Gain 1 CP from {gain.ability}
-                  </DropdownMenuItem>
-                ))}
-              </MenuSection>
+              {events.length ? (
+                <MenuSection label="Detachment rules">
+                  {events.map((gain) =>
+                    claim(gain.ability, 'ability', gain.conditional ? 'Only some of these events gain the CP: check the rule' : undefined),
+                  )}
+                </MenuSection>
+              ) : null}
+              {claims.length ? (
+                <MenuSection label="Roll, event or choice">
+                  {claims.map((gain) => claim(gain.ability, 'claim', 'Check the rule: a roll, an event or a choice decides this CP'))}
+                </MenuSection>
+              ) : null}
               <MenuSection label="Exempt from the limit">{exempt}</MenuSection>
             </>
           ) : (

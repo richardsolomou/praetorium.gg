@@ -32,6 +32,16 @@ export const EVENT_CP_GAINS_MAX = 10
  */
 export type FrozenEventCpGain = { ability: string; event: CpGainEvent; conditional?: true }
 
+/** The most claims one fielded list freezes of the CP gains a roll, an event or a choice decides. */
+export const CLAIM_CP_GAINS_MAX = 20
+
+/**
+ * A rule's 1 CP that a roll, an event or a choice decides, which VS Data's `cpGain` leaves unresolved, frozen with the list
+ * holding it when it is fielded: the rule's name, which its claim names the gain by. The battle can't tell when it comes,
+ * so the side claims it whenever the rule gives it, under the round's 1 CP limit.
+ */
+export type FrozenClaimCpGain = { ability: string }
+
 /** A moment the battle reaches: which kind, in which battle round, the phase for a phase moment, and whose turn it is. */
 export type CpBoundary = { moment: ReminderMoment; round: number; phase: Phase | null; side: number | null }
 

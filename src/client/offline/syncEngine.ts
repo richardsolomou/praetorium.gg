@@ -28,10 +28,16 @@ export function discardLocalResource(state: LocalState, resource: string): Local
   if (resource === '*') return { ...state, documents: {}, operations: [] }
   const documents = { ...state.documents }
   delete documents[resource]
-  const operations = state.operations
-    .filter((operation) => operation.resource !== resource)
-    .map((operation) =>
-      operation.dependencies?.includes(resource)
+  // A later edit to a document a discarded action changed beside its own was made on top of that action.
+  const changedBeside = new Set<string>()
+  const operations: LocalOperation[] = []
+  for (const operation of state.operations) {
+    if (operation.resource === resource) {
+      for (const related of operation.related ?? []) changedBeside.add(related)
+      continue
+    }
+    operations.push(
+      operation.dependencies?.includes(resource) || (operation.status === 'pending' && changedBeside.has(operation.resource))
         ? {
             ...operation,
             status: 'refused' as const,
@@ -39,12 +45,17 @@ export function discardLocalResource(state: LocalState, resource: string): Local
           }
         : operation,
     )
+  }
   return { ...state, documents, operations }
 }
 
+/** Whether an operation changed this document on the device: its own resource, or one it updated beside it. */
+export const changes = (operation: LocalOperation, resource: string) =>
+  operation.resource === resource || !!operation.related?.includes(resource)
+
 /** Saved work for a resource that can still sync; a conflict awaiting review holds back everything queued after it. */
 export function hasSyncableWork(state: LocalState, resource: string) {
-  return state.operations.find((operation) => operation.resource === resource)?.status === 'pending'
+  return state.operations.find((operation) => changes(operation, resource))?.status === 'pending'
 }
 
 const holderLock = (holder: string) => `praetorium-sync:${holder}`
@@ -94,7 +105,7 @@ function adoptSends(state: LocalState, abandoned: ReadonlySet<LocalSend>): Local
       kept.push(send)
       continue
     }
-    if (!operations.some((candidate) => candidate.resource === operation.resource))
+    if (!operations.some((candidate) => changes(candidate, operation.resource)))
       documents[operation.resource] = { data, serverVersion: documents[operation.resource]?.serverVersion ?? null }
     operations.push({ ...operation, attempted: true })
   }
@@ -152,9 +163,11 @@ export class SyncEngine {
         const updated = apply(documents[resource]?.data)
         if (updated !== undefined) documents[resource] = { data: updated, serverVersion: documents[resource]?.serverVersion ?? null }
       }
+      const related = Object.keys(relatedUpdates)
+      const saved = related.length ? { ...operation, related } : operation
       // A send whose answer never came is saved in its place.
       const sending = (current.sending ?? []).filter((send) => send.operation.id !== operation.id)
-      const next = withSends({ ...current, operations: [...operations, operation], documents }, sending)
+      const next = withSends({ ...current, operations: [...operations, saved], documents }, sending)
       if (jsonByteLength(next) > MAX_LOCAL_STATE_BYTES) throw new OfflineRefusal(NO_ROOM_MESSAGE)
       return next
     })
@@ -178,7 +191,7 @@ export class SyncEngine {
         this.stopped ||
         sending.length >= MAX_LOCAL_SENDS ||
         sending.some((send) => send.operation.id === operation.id) ||
-        current.operations.some((candidate) => candidate.id === operation.id || candidate.resource === operation.resource) ||
+        current.operations.some((candidate) => candidate.id === operation.id || changes(candidate, operation.resource)) ||
         advancedElsewhere(current, operation)
       )
         return current
@@ -236,11 +249,14 @@ export class SyncEngine {
     while (!this.stopped) {
       const state = await this.storage.read()
       const first = new Map<string, LocalOperation>()
-      for (const operation of state.operations) if (!first.has(operation.resource)) first.set(operation.resource, operation)
-      const operation = [...first.values()].find(
+      for (const operation of state.operations)
+        for (const resource of [operation.resource, ...(operation.related ?? [])]) if (!first.has(resource)) first.set(resource, operation)
+      // An action waits behind earlier work on every document it changed, so a refused one holds back later edits to each.
+      const operation = state.operations.find(
         (candidate) =>
           candidate.status === 'pending' &&
           !attempted.has(candidate.id) &&
+          [candidate.resource, ...(candidate.related ?? [])].every((resource) => first.get(resource) === candidate) &&
           !candidate.dependencies?.some((resource) => state.operations.some((pending) => pending.resource === resource)),
       )
       if (!operation) return

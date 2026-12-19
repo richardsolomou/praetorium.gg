@@ -46,6 +46,7 @@ import {
   setCollectionModelsIn,
   setCollectionProgressIn,
   setCollectionWantedIn,
+  moveCollectionWishesIn,
   touchAdmin,
   touchBorrowers,
   touchProduct,
@@ -776,6 +777,13 @@ export const setCollectionWanted = procedure(
   { userId: t.string(), entryId: t.string(), wanted: t.u32(), at: t.u64() },
   async (ctx, input) => {
     await setCollectionWantedIn(ctx, [input.userId, input.entryId, input.wanted, input.at])
+  },
+)
+
+export const moveCollectionWishes = procedure(
+  { userId: t.string(), entryId: t.string(), models: t.u32(), at: t.u64() },
+  async (ctx, input) => {
+    await moveCollectionWishesIn(ctx, [input.userId, input.entryId, input.models, input.at])
   },
 )
 

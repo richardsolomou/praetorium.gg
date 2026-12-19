@@ -32,6 +32,11 @@ export type VsRosterData = {
   detachments: Record<string, string>
   units: Record<string, string | null>
   enhancements: Record<string, string>
+  /**
+   * The `<detachment>/<option>` keys of the catalogue Enhancements whose VS Data record this rules version retires, which
+   * no unit is offered; the base version's alone, as `enhancements` files each for an earlier version that holds it.
+   */
+  retiredEnhancements?: string[]
   /** Who each datasheet may join in this rules version, from VS Data's attachment records, so every rules version's lists are judged by their own. */
   attachments: Record<string, VsAttachment>
   /** The datasheets VS Data defines a unit for there, whose bodyguard limits it decides. */
@@ -173,6 +178,7 @@ export function vsRosterData(
     detachments: Object.fromEntries(idsIn(ids.detachments, edition)),
     units,
     enhancements: Object.fromEntries(idsIn(ids.enhancements, edition)),
+    ...(edition === null && ids.retiredEnhancements ? { retiredEnhancements: Object.keys(ids.retiredEnhancements) } : {}),
     attachments: vsAttachmentsIndex(definitions, ids, edition, nameOf),
     attachmentHosts: vsAttachmentHosts(definitions, ids.units, edition, nameOf),
   }
@@ -351,6 +357,7 @@ export function vsDataEnhancementsRefused(
   const { definitions, faction, detachments } = placed
   const { read } = fieldedByCatalogue(definitions, id, unit)
   const keywords = keywordsOf(definitions, { faction, detachments: detachments.flatMap((d) => d ?? []), units: [read] }, read)
+  const retired = new Set(data.retiredEnhancements)
   return new Set(
     unit.choices.flatMap((choice) =>
       choice.options.flatMap((option) => {
@@ -359,7 +366,8 @@ export function vsDataEnhancementsRefused(
           const enhancement = definitions.get('enhancement', candidate)
           return enhancement && enhancementAdmits(definitions, enhancement, read, keywords)
         })
-        return offered.length && !admitted ? [option.id] : []
+        const gone = !offered.length && detachments.some((detachment) => retired.has(`${detachment}/${option.id}`))
+        return (offered.length && !admitted) || gone ? [option.id] : []
       }),
     ),
   )

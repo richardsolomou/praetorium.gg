@@ -99,6 +99,13 @@
       "when": 1797539590652,
       "tag": "0013_mcp_client_use",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797645150709,
+      "tag": "0014_mcp_client_use_consent",
+      "breakpoints": true
     }
   ]
 }

@@ -314,6 +314,26 @@ test('profiles show a new collection', async ({ page, browser }) => {
   await guestContext.close()
 })
 
+test('a profile with only a wishlist offers visitors its Collection tab', async ({ page, browser }) => {
+  await signUp(page, uniqueName('Profile wishlist'))
+  await page.goto('/collection')
+  await pickDatasheet(page, 'wishlist', 'Immortals', 'Necrons')
+  await expectWorkSynced(page)
+  const owner = (await savedWork(page))!.owner
+  const operator = await productOperator()
+  await expect.poll(async () => (await operator.collectionProfile(owner, null))?.wishes.length).toBe(1)
+  const guestContext = await browser.newContext()
+  const guest = await guestContext.newPage()
+  await guest.goto(new URL(`/users/${owner}`, page.url()).href)
+  await guest.getByRole('tab', { name: 'Collection', exact: true }).click()
+  const shown = guest.locator('[data-player-collection]')
+  await expect(shown.getByRole('region', { name: 'Necrons', exact: true })).toContainText('1 datasheet wanted')
+  // A visitor reads that the shelf is empty, not the owner's prompt to fill it.
+  await expect(shown).toContainText('Nothing is on this shelf yet.')
+  await expect(shown).not.toContainText('Add the models you own')
+  await guestContext.close()
+})
+
 test('collection photos are added together and removed only after confirmation', async ({ page, browser }) => {
   await signUp(page, uniqueName('Collection photo'))
   await page.goto('/collection')
@@ -746,6 +766,31 @@ test('wishlist models move onto the shelf', async ({ page }) => {
   await expect(await wanted(page, 'Necrons', 'Immortals')).toHaveValue('5')
   await expect(reanimator).toHaveCount(0)
   await expect(page.locator('[data-unit]')).toHaveCount(2)
+})
+
+test('wishlist models move only as far as the shelf has room, and a full shelf says so, losing none', async ({ page }) => {
+  await signUp(page, uniqueName('Wishlist cap'))
+  await page.goto('/collection')
+  await addDatasheet(page, 'Immortals', 'Necrons')
+  await setOwned(page, 'Immortals', '9998')
+  await pickDatasheet(page, 'wishlist', 'Immortals', 'Necrons')
+  await setCount(await wanted(page, 'Necrons', 'Immortals'), '5')
+  await page.getByRole('button', { name: '5 more Immortals wanted', exact: true }).click()
+  const popover = page.locator('[data-slot="popover-content"]')
+  await popover.getByRole('button', { name: 'Move Immortals to shelf', exact: true }).click()
+  const dialog = page.getByRole('alertdialog')
+  // The shelf counts up to 10,000 of a datasheet, so the move offers only the two that fit.
+  await expect(dialog.getByRole('spinbutton', { name: 'Immortals models to move', exact: true })).toHaveValue('2')
+  await dialog.getByRole('button', { name: 'Move 2 models', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('button', { name: '3 more Immortals wanted', exact: true })).toBeVisible()
+  await popover.getByRole('button', { name: 'Move Immortals to shelf', exact: true }).click()
+  await expect(popover.getByRole('alert')).toHaveText('Your shelf already counts 10,000 of these models, the most it holds.')
+  await page.keyboard.press('Escape')
+  await expectWorkSynced(page)
+  await page.reload()
+  await expect(owned(page, 'Immortals')).toHaveValue('10000')
+  await expect(await wanted(page, 'Necrons', 'Immortals')).toHaveValue('3')
 })
 
 test('models that can also be another datasheet fill it in a roster and show as owned in the picker', async ({ page }) => {
