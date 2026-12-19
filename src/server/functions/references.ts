@@ -16,6 +16,7 @@ import { rosterDatasheetContext } from '../../shared/rosterDatasheetContext'
 import { datasheetCombatant, weaponAbilityRulesIn } from '../../shared/rosterCombatRules'
 import { frozenBattleCombatants } from '../battleCombatants'
 import { servedVsDataSummaries, servedVsDataUnits } from '../servedVsData'
+import { abilitySummariesById, ruleSummaryFinder } from '../referenceSummaries'
 import { withVsDataSaves } from '../../shared/vsDataSaves'
 import { combatLoadoutSpace } from '../../shared/combatLoadouts'
 import { currentUserId, forSignedIn } from '../playerSession'
@@ -262,9 +263,14 @@ export const datasheetBySlug = createServerFn({ method: 'GET' })
           catalogue: canonical ? null : await instance.catalogueFor(data.catalogueId),
           rules: canonical ? null : await instance.rulesFor(data.catalogueId),
         }))
-        return withServerSpan('datasheet_by_slug.lookup', async () =>
+        const sheet = await withServerSpan('datasheet_by_slug.lookup', async () =>
           referenceDatasheetBySlug({ catalogue: () => catalogue, rules: () => rules, canonicalCatalogue: () => canonical }, data),
         )
+        if (!sheet) return null
+        // Each ability's summary comes with the sheet, so the page renders it on the server rather than after loading every
+        // unit of its rules version; an answer saved without it, as an offline download, reads them as before.
+        const finder = ruleSummaryFinder(await servedVsDataSummaries())
+        return { ...sheet, abilitySummaries: abilitySummariesById(finder, { catalogueId: data.catalogueId, ...sheet }) }
       })
     }),
   )

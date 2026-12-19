@@ -74,6 +74,39 @@ const corpus: ReferenceCorpus = {
   summaries: ruleSummaryFinder(null),
 }
 
+// A rule's section says its numbers alone, or nothing where its words are withheld, so its excerpt is VS Data's summary.
+it("excerpts a rule's VS Data summary where its section says only its points or nothing", () => {
+  const rule = (detachment: string, title: string, text: string, said: string): ReferenceDocument => {
+    const url = `/factions/tyranids/detachments/${detachment}`
+    return {
+      id: `detachment:tyranids:${detachment}`,
+      kind: 'detachment',
+      title: detachment,
+      faction: 'Tyranids',
+      url,
+      sections: [
+        {
+          id: 'enhancement',
+          title,
+          text,
+          url: `${url}#enhancement`,
+          ruleSummary: servedRuleSummary({ blocks: [{ paragraph: [{ text: said }] }], questions: [] }),
+        },
+      ],
+      revisions: { rules: 'rules-revision' },
+      attribution: ['Rules source'],
+    }
+  }
+  const pages = [
+    rule('crusher-stampede', 'Ominous Presence', '15 points', 'Once per battle, the bearer may re-roll a Fear test.'),
+    rule('unending-swarm', 'Synaptic Tyrant', '', 'Friendly units within 9 inches are in Synapse Range.'),
+  ]
+  const summarized: ReferenceCorpus = { ...corpus, documents: pages, byId: new Map(pages.map((page) => [page.id, page])) }
+  const excerptOf = (query: string) => searchReference(summarized, { query }).results[0]?.excerpt
+  expect(excerptOf('Ominous Presence')).toBe('Once per battle, the bearer may re-roll a Fear test.')
+  expect(excerptOf('Synaptic Tyrant')).toBe('Friendly units within 9 inches are in Synapse Range.')
+})
+
 it('finds prose and returns its addressable source excerpt', () => {
   expect(searchReference(corpus, { query: 'set up anywhere battlefield' }).results[0]).toMatchObject({
     id: 'datasheet:marines:scouts',
@@ -389,7 +422,6 @@ describe("a record found by its ability's VS Data summary", () => {
       { id: angels.id, faction: 'Dark Angels', url: angels.url, section: `${angels.url}#ability-battle-oath` },
     ])
     expect(results[0]?.section.ruleSummary?.text).toBe('Re-roll wound rolls against the chosen target.')
-    expect(results[0]?.excerpt).not.toContain('wound')
   })
   it('keeps to the faction and kinds asked for', () => {
     expect(searchReference(summarized, { query: 're-roll wound rolls', faction: 'Space Marines' }, index).results).toEqual([])

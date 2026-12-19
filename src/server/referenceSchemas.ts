@@ -133,7 +133,7 @@ export const unitIndexDetachmentSchema = z.looseObject({
   points: z.number().nullable(),
   dispositions: z.array(z.string()),
   rules: z.array(z.string()),
-  enhancements: z.array(z.looseObject({ name: z.string(), points: z.number().nullable() })),
+  enhancements: z.array(z.looseObject({ name: z.string(), points: z.number().nullable(), ruleSummary: ruleSummarySchema.optional() })),
   referenceId: z.string(),
 })
 
