@@ -3,7 +3,7 @@ import type { ModelKind } from './modelKinds'
 import { vsModelKinds } from './unitChoices'
 import type { VsPick } from './roster'
 import type { Counts, VsDataDefinitions } from './vsDataConstruction'
-import { carried, evenCopies, modelCounts, type VsRosterUnit } from './vsDataRoster'
+import { carried, modelCounts, vsAbilityBearers, type VsRosterUnit } from './vsDataRoster'
 
 /**
  * A unit fielded by VS Data's definitions: its saved selections, its size, and what its models carry, by VS Data's
@@ -156,19 +156,26 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
       ? [{ name: unit?.name ?? unitId, models: 0, weapons: armed(unitWide), ...abilitiesOf(unitWide, () => 1), unitWide: true }]
       : []),
   ]
-  // Copies count only where every bearer of the piece carries as many (`evenCopies`), as the builder's sheet reads them.
-  const uneven = new Set(
-    fielded
-      .flatMap((carrier) => Object.keys(carrier.copies ?? {}))
-      .filter(
-        (ability) => !evenCopies(fielded.filter((carrier) => carrier.abilities?.[ability]).map((carrier) => carrier.copies?.[ability])),
-      ),
-  )
+  // A carrier keeps the copies the builder's sheet counts for its model (`vsAbilityBearers`), read from the pick: the lines
+  // above can stack two models' pieces on one, as two Shas'ui with a Shield Drone each once one of them swaps a weapon.
+  const sheetCopies = new Map<string, ReadonlyMap<string, number | undefined>>()
+  const copiesOn = (ability: string, model: string) => {
+    let byModel = sheetCopies.get(ability)
+    if (!byModel) {
+      const bearers = vsAbilityBearers(definitions, picked, ability.slice(vsAbilityId('').length))
+      byModel = new Map(bearers.map((group) => [group.model.id, group.copies]))
+      sheetCopies.set(ability, byModel)
+    }
+    return byModel.get(model)
+  }
   const carriers = fielded.map((carrier) => {
-    if (!carrier.copies || !Object.keys(carrier.copies).some((ability) => uneven.has(ability))) return carrier
-    const copies = Object.fromEntries(Object.entries(carrier.copies).filter(([ability]) => !uneven.has(ability)))
-    const { copies: _uneven, ...rest } = carrier
-    return Object.keys(copies).length ? { ...rest, copies } : rest
+    if (!carrier.copies) return carrier
+    const kept = Object.entries(carrier.copies).filter(
+      ([ability, n]) => carrier.model !== undefined && copiesOn(ability, carrier.model) === n,
+    )
+    if (kept.length === Object.keys(carrier.copies).length) return carrier
+    const { copies: _uncounted, ...rest } = carrier
+    return kept.length ? { ...rest, copies: Object.fromEntries(kept) } : rest
   })
   const held = new Map([...carried(definitions, picked)].filter(([id]) => !bundled(definitions, id)))
   const sizes = [...(unit?.data.sizes ?? [])].toSorted((left, right) => left - right)

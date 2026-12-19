@@ -427,6 +427,44 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
         { copies: [2, 2], wounds: [8, 8] },
       ])
     })
+
+    it('adds it once where a weapon swap splits two Shas’ui with one each onto two lines and the simulator stacks both on one', () => {
+      const record = (name: string, data: Record<string, unknown>) => ({ name, data })
+      const definitions = vsDataDefinitions({
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          unit: { pair: record('Pair', { faction: 'f', keywords: ['VEHICLE'], sizes: [2] }) },
+          model: { 'pair.ui': record('Shas’ui', { unit: 'pair', min: 2, max: 2, wargear: { fist: 1 } }) },
+          'roster-option': {
+            'pair.swap': record('Swap', { unit: 'pair', carrier: 'pair.ui', choices: ['gun'], replaces: { fist: 1 }, per: 'carrier' }),
+            'pair.drones': record('Drones', {
+              unit: 'pair',
+              carrier: 'pair.ui',
+              choose: { min: 0, max: 1 },
+              choices: ['drone'],
+              per: 'carrier',
+            }),
+          },
+          wargear: { drone: record('Shield Drone', { rules: ['drone'] }), fist: record('Fist', {}), gun: record('Gun', {}) },
+        },
+      })
+      const picked = { unit: 'pair', models: {}, options: { 'pair.swap': { gun: 1 }, 'pair.drones': { drone: 2 } } }
+      const { carriers } = vsBuiltUnit(definitions, 'pair', picked)
+      const fielded = vsDefenderLines(withLines([line('ui', ['pair.ui'], '6')]), 'book', 'entry', carriers, grants)!
+      const sheet = {
+        ...datasheetFixture({ id: 'entry', name: 'Unit', slug: 'unit', profiles: catalogueLines }),
+        defence: fielded.profiles,
+      }
+      const splitGroups = combatUnitTarget({ sheet, models: 2, carriers: fielded.carriers, rules: [] }, 'ranged').target?.groups ?? []
+      // As on main: the line holding both pieces gains one Wound, not two, as the sheet counts one each.
+      expect({
+        copies: vsAbilityBearers(definitions, picked, 'drone').map((group) => group.copies ?? 1),
+        wounds: splitGroups.flatMap((group) => Array.from({ length: group.models }, () => group.wounds)).toSorted((a, b) => a - b),
+      }).toEqual({ copies: [1], wounds: [6, 7] })
+    })
   })
 
   describe('a VS pick’s own sheet beside the lines it defends on', () => {
