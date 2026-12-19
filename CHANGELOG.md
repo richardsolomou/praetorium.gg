@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.344.2 (2026-12-19)
+
+### Patch Changes
+
+- 88e6e13: [reference] Datasheets now say whether the unit has the keyword an army rule is named for, so a Trygon listing Synapse no longer reads as a SYNAPSE unit.
+- 2b90f7f: [battles] A Dedicated Transport carrying only units with Scouts now shows Scouts in your list and can make the Scouts move before the first turn.
+
 ## 0.344.1 (2026-12-19)
 
 ### Patch Changes
