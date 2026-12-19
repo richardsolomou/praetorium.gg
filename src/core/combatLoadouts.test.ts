@@ -86,7 +86,7 @@ describe('optimization phase', () => {
     expect(best?.result.uncappedKills).toBeCloseTo(4 * (5 / 6) ** 3, 10)
   })
   it('picks the same loadout whether its rivals are scored together or apart', () => {
-    const shooter = (entryId: string, guns: [id: string, damage: string, skill: string][]) => ({
+    const shooter = (entryId: string, guns: [id: string, damage: string, skill: string, ap?: string][]) => ({
       members: [
         {
           pickIndex: 0,
@@ -96,26 +96,27 @@ describe('optimization phase', () => {
           carriers: squad(Object.fromEntries(guns.map(([id]) => [id, 1])), 1),
           sheet: datasheetFixture({
             name: 'Walker',
-            profiles: guns.map(([id, damage, skill]) => ({
+            profiles: guns.map(([id, damage, skill, ap = '0']) => ({
               id,
               name: id,
               type: 'Ranged Weapons',
               count: 1,
-              values: Object.entries({ A: '1', BS: skill, S: '8', AP: '0', D: damage }).map(([name, value]) => ({ name, value })),
+              values: Object.entries({ A: '1', BS: skill, S: '8', AP: ap, D: damage }).map(([name, value]) => ({ name, value })),
             })),
           }),
         },
       ],
     })
     // Against two three-wound models, the ordered loadout's 3-damage shot wastes a wound when it follows the 1-damage
-    // shot, as it does in the unit's own order the search ranks by, but not before it, as reported; the steady one's
-    // best order is its own. So it reports more damage than the steady one, yet ranks below it.
+    // shot, as it does in the order of their characteristics the search ranks by, but not before it, as reported; the
+    // steady one's 3-damage shot comes first in that order too, by its AP, which the saveless target ignores, so that is
+    // its best order. So it reports more damage than the steady one, yet ranks below it.
     const ordered = shooter('ordered', [
       ['a-light', '1', '2+'],
       ['b-heavy', '3', '2+'],
     ])
     const steady = shooter('steady', [
-      ['a-heavy', '3', '2+'],
+      ['a-heavy', '3', '2+', '-1'],
       ['b-light', '1', '4+'],
     ])
     const two = { ...setup, target: { ...setup.target, groups: [{ ...setup.target.groups[0]!, models: 2, save: 7, wounds: 3 }] } }
