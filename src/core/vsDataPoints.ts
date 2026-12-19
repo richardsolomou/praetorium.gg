@@ -44,13 +44,16 @@ export function lookupPoints(snapshot: PointsSnapshot, ref: PointsRef): PointsLo
 }
 
 // VS Data prices an item for every one a unit carries, but the app prices these per option row: free as the
-// datasheet's own, charged only where another option adds one. vs-data-tools#308 removes this table.
-const FREE_WARGEAR: Readonly<Record<string, Readonly<Record<string, number>>>> = {
-  'black-templars.gladiator-valiant': { 'black-templars.gladiator-valiant.multi-melta': 2 },
+// datasheet's own, charged only where another option adds one. By points snapshot, as only some app builds price the
+// rows apart: build 995 (MFM 1.6) leaves the Valiant's two multi-meltas free, build 1008 (MFM 1.7) charges them.
+// vs-data-tools#308 removes this table.
+const FREE_WARGEAR: Readonly<Record<string, Readonly<Record<string, Readonly<Record<string, number>>>>>> = {
+  'mfm-1-6': { 'black-templars.gladiator-valiant': { 'black-templars.gladiator-valiant.multi-melta': 2 } },
 }
 
-/** How many of the item `unit` carries free, which its VS Data wargear price leaves out. */
-export const freeDefaultWargear = (unit: string, item: string) => FREE_WARGEAR[unit]?.[item] ?? 0
+/** How many of the item `unit` carries free under these snapshots, which its VS Data wargear price leaves out. */
+export const freeDefaultWargear = (snapshots: readonly PointsSnapshot[], unit: string, item: string) =>
+  snapshots.reduce((free, snapshot) => free || (FREE_WARGEAR[snapshot.id]?.[unit]?.[item] ?? 0), 0)
 
 /** The first snapshot that prices the reference: the update's own, then its Legends companion. */
 export function pointsAt(snapshots: readonly PointsSnapshot[], ref: PointsRef): PointsLookup {

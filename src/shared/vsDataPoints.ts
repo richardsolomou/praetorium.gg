@@ -180,7 +180,7 @@ export function vsUnitPrice(definitions: VsDataDefinitions, id: string): VsPoint
   }))
   const wargear = (row.wargear ?? []).flatMap((item) => {
     const points = priced(item.points)
-    const free = freeDefaultWargear(id, item.item)
+    const free = freeDefaultWargear(definitions.points, id, item.item)
     return points === null ? [] : [{ item: definitions.get('wargear', item.item)?.name ?? item.item, points, ...(free ? { free } : {}) }]
   })
   // A size priced by a mix of models no `mix` names, which the field manual's shape cannot say, leaves the datasheet to

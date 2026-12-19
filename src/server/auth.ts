@@ -6,6 +6,7 @@ import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { decryptOAuthToken } from 'better-auth/oauth2'
 import { admin, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins'
 import { mcp } from '@better-auth/mcp'
+import { getOAuthProviderApi, type OAuthClaimExtensionInput } from '@better-auth/oauth-provider'
 import type { JWTPayload } from 'jose'
 import { cimd } from '@better-auth/cimd'
 import { fetchClientMetadataResource } from '@better-auth/cimd/node'
@@ -15,7 +16,15 @@ import { z } from 'zod'
 import { authEmails, type EmailDelivery } from '../adapters/email'
 import { PASSWORD_MIN_LENGTH, SOCIAL_PROVIDERS, type SocialAuthProvider } from '../authConfig'
 import { account, deletedUser, schema, session as sessionTable, twoFactor as twoFactorTable, user } from '../db/authSchema'
-import { mcpClientUse, oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken, oauthSchema } from '../db/oauthSchema'
+import {
+  mcpAuthorizationConsent,
+  mcpClientUse,
+  oauthAccessToken,
+  oauthClient,
+  oauthConsent,
+  oauthRefreshToken,
+  oauthSchema,
+} from '../db/oauthSchema'
 import type { AdminConnection, AdminSession } from '../admin'
 import { APPLE_AUTH_ORIGIN, appleCredentials, revokeAppleToken } from './appleAuth'
 import { configuredAuthProviderOptions } from './authProviders'
@@ -361,10 +370,10 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
         extensions: [
           {
             claims: {
-              accessToken: async ({ user: holder, client, scopes }) => {
-                // Two approvals at once can leave two consents with different scopes, so name one that covers this token.
+              accessToken: async (issuance) => {
+                const { user: holder, client, scopes } = issuance
                 const mcpScopes = scopes.filter((scope) => MCP_ACCOUNT_SCOPES.some((granted) => granted === scope))
-                const grant = holder ? await findMcpGrant(holder.id, client.clientId, mcpScopes) : null
+                const grant = holder ? await issuedMcpGrant(issuance, holder.id, client.clientId, mcpScopes) : null
                 return grant ? { [MCP_CONSENT_CLAIM]: grant.consentId } : {}
               },
             },
@@ -583,6 +592,57 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
       .orderBy(desc(oauthConsent.createdAt))
     const granted = rows.find((row) => grantedMcpResource(row.resources) && scopes.every((scope) => row.scopes.includes(scope)))
     return granted ? { consentId: granted.id, userId, clientId } : null
+  }
+
+  /**
+   * The consent an access token being issued names, or null. Redeeming a code takes the newest of the player's consents
+   * for the app that covers the token's scopes, as two approvals at once can leave two, and records it against the code.
+   * Each refresh of that authorization's tokens names the same consent while it stands, still covers them and still lets
+   * the app refresh, or fails, whatever other consent the app holds by then.
+   */
+  const issuedMcpGrant = async (
+    { ctx, opts, grantType }: OAuthClaimExtensionInput,
+    userId: string,
+    clientId: string,
+    scopes: readonly string[],
+  ): Promise<McpGrant | null> => {
+    const presented = (field: string) => {
+      const value = (ctx.body as Record<string, unknown> | null | undefined)?.[field]
+      return typeof value === 'string' ? value : undefined
+    }
+    // Better Auth stores codes and refresh tokens hashed, so a presented one is found by the key it was stored under.
+    const storedKey = async (value: string, type: 'authorization_code' | 'refresh_token') =>
+      getOAuthProviderApi(ctx, opts).hashToken(value, type)
+    if (grantType === 'authorization_code') {
+      const code = presented('code')
+      const grant = code ? await findMcpGrant(userId, clientId, scopes) : null
+      // The consent's foreign key refuses the row once the consent is gone, which fails the redemption.
+      if (code && grant)
+        await database
+          .insert(mcpAuthorizationConsent)
+          .values({ authorizationCodeId: await storedKey(code, 'authorization_code'), consentId: grant.consentId })
+      return grant
+    }
+    if (grantType !== 'refresh_token') return null
+    const token = presented('refresh_token')
+    const [authorization] = token
+      ? await database
+          .select({ consentId: mcpAuthorizationConsent.consentId })
+          .from(oauthRefreshToken)
+          .innerJoin(mcpAuthorizationConsent, eq(mcpAuthorizationConsent.authorizationCodeId, oauthRefreshToken.authorizationCodeId))
+          .where(
+            and(
+              eq(oauthRefreshToken.token, await storedKey(token, 'refresh_token')),
+              eq(oauthRefreshToken.userId, userId),
+              eq(oauthRefreshToken.clientId, clientId),
+            ),
+          )
+          .limit(1)
+      : []
+    // Approving the app again without offline access updates its consent in place, which ends the refreshes it allowed.
+    const grant = authorization ? await findMcpGrant(userId, clientId, [...scopes, 'offline_access'], authorization.consentId) : null
+    if (!grant) throw new APIError('BAD_REQUEST', { error: 'invalid_grant', error_description: 'invalid refresh token' })
+    return grant
   }
 
   /** The player's consent that lets the app call MCP, with `scope` when given, or null. */

@@ -927,11 +927,24 @@ describe('the abilities a rules version’s VS Data release replaces or adds', (
   const commander = 'shared.strategic-commander'
   const own = 'host.overlord.tactical-leader'
   const kept = 'host.overlord.my-will-be-done'
+  const pact = 'host.pact-of-blood'
+  const oath = 'host.blood-oath'
+  // An army rule that holds only in another faction's army, and one whose alert a rule the Lord prints already gives.
+  const foreign = 'other.blessings'
+  const cry = 'host.war-cry'
+  const command = { moment: 'phase-start' as const, phase: 'command' as const, turn: 'either' as const }
   const book = {
     ...bookOf({
+      rules: [{ id: 'oath-rule', name: 'Blood Oath', description: 'Printed by BSData.' }],
       selectionEntries: [
         { id: 'lord', name: 'Lord', type: 'unit', profiles: [ability('grand', 'Grand Strategist')] },
-        { id: 'overlord', name: 'Overlord', type: 'unit', profiles: [ability('will', 'My Will Be Done')] },
+        {
+          id: 'overlord',
+          name: 'Overlord',
+          type: 'unit',
+          profiles: [ability('will', 'My Will Be Done')],
+          infoLinks: [{ id: 'oath-link', name: 'Blood Oath', type: 'rule', targetId: 'oath-rule' }],
+        },
       ],
     }),
     vsRoster: {
@@ -943,9 +956,24 @@ describe('the abilities a rules version’s VS Data release replaces or adds', (
           points: [],
           definitions: {
             faction: { host: record('Host', {}) },
+            // A Detachment of its own lets VS Data place the book, so it knows the Army Factions its lists can take.
+            detachment: { 'host.warband': record('Warband', { faction: 'host' }) },
             unit: {
-              'host.lord': record('Lord', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
-              'host.overlord': record('Overlord', { faction: 'host', keywords: ['CHARACTER'], sizes: [1], abilities: [own] }),
+              // VS Data gives the Lord an army rule BSData doesn't print, and the Overlord one BSData prints.
+              'host.lord': record('Lord', {
+                faction: 'host',
+                factionKeywords: ['HOST'],
+                keywords: ['CHARACTER'],
+                sizes: [1],
+                armyRules: [pact, commander, foreign, cry],
+              }),
+              'host.overlord': record('Overlord', {
+                faction: 'host',
+                keywords: ['CHARACTER'],
+                sizes: [1],
+                abilities: [own],
+                armyRules: [oath],
+              }),
             },
           },
         },
@@ -957,9 +985,23 @@ describe('the abilities a rules version’s VS Data release replaces or adds', (
       // Tactical Leader stands beside My Will Be Done, which the release keeps for an upgrade.
       abilities: {
         records: { byId: { grand: `ability:${successor}`, will: `ability:${kept}` }, bySheet: {} },
-        names: { [successor]: 'Tactical Leader', [commander]: 'Strategic Commander', [own]: 'Tactical Leader', [kept]: 'My Will Be Done' },
+        names: {
+          [successor]: 'Tactical Leader',
+          [commander]: 'Strategic Commander',
+          [own]: 'Tactical Leader',
+          [kept]: 'My Will Be Done',
+          [pact]: 'Pact of Blood',
+          [oath]: 'Blood Oath',
+          [foreign]: 'Blessings',
+          [cry]: 'War Cry',
+        },
         successors: [successor],
         unitRules: { 'host.lord': [commander] },
+      },
+      facts: {
+        [`ability:${successor}`]: { reminder: { timings: [command] } },
+        [`ability:${foreign}`]: { armyFaction: 'OTHER' },
+        [`ability:${cry}`]: { reminder: { timings: [command] }, references: ['Tactical Leader'] },
       },
     },
   }
@@ -973,10 +1015,22 @@ describe('the abilities a rules version’s VS Data release replaces or adds', (
   it('adds a shared rule the release gives the unit as a faction ability', () =>
     expect(rows()).toContainEqual({ id: `vs:${commander}`, name: 'Strategic Commander', kind: 'faction', vsDataId: commander }))
 
+  // Not Blessings, which holds only in another army, nor War Cry, whose alert Tactical Leader already gives.
+  it('adds an army rule the unit carries that the datasheet doesn’t print as a faction ability, once', () =>
+    expect(rows()?.filter(({ kind }) => kind === 'faction')).toEqual([
+      { id: `vs:${commander}`, name: 'Strategic Commander', kind: 'faction', vsDataId: commander },
+      { id: `vs:${pact}`, name: 'Pact of Blood', kind: 'faction', vsDataId: pact },
+    ]))
+
   it('adds the unit’s own record of a successor rule beside the ability the release keeps', () =>
-    expect(rows('overlord')).toEqual([
+    expect(rows('overlord')?.filter(({ kind }) => kind === 'datasheet')).toEqual([
       { id: 'will', name: 'My Will Be Done', kind: 'datasheet', vsDataId: undefined },
       { id: `vs:${own}`, name: 'Tactical Leader', kind: 'datasheet', vsDataId: own },
+    ]))
+
+  it('adds no copy of an army rule the datasheet prints', () =>
+    expect(rows('overlord')?.filter(({ kind }) => kind === 'faction')).toEqual([
+      { id: 'oath-link', name: 'Blood Oath', kind: 'faction', vsDataId: undefined },
     ]))
 })
 

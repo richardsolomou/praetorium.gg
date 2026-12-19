@@ -584,6 +584,89 @@ const healsSchema = z.strictObject({
     .min(1),
 })
 
+const restoreCountSchema = z.union([z.int().min(1), diceSchema])
+const restoreConditionsSchema = z.array(z.union([conditionSchema, z.strictObject({ kind: z.literal('below-starting-strength') })])).min(1)
+/**
+ * The destroyed models a rule brings back outside attacks (vs-data#268): to a unit (`return`), its own model set back up
+ * (`revive`), or a new unit like the destroyed one (`new-unit`). No fight the simulator runs reads them, as each happens
+ * after the phase's attacks or in another phase, so the rule's facts say only that it has them (`modelReturns`).
+ */
+const restoresSchema = z.strictObject({
+  entries: z
+    .array(
+      z.strictObject({
+        kind: z.enum(['return', 'revive', 'new-unit']),
+        when: z
+          .strictObject({
+            phase: z.enum(['command', 'movement', 'shooting', 'charge', 'fight', 'any']),
+            turn: z.enum(['own', 'opponent', 'any']),
+            start: z.literal(true).optional(),
+          })
+          .optional(),
+        after: z.literal('kill').optional(),
+        destroyed: z.literal(true).optional(),
+        to: z.enum(['unit', 'led-unit', 'friendly', 'target', 'self']),
+        withinInches: inches.optional(),
+        recipientKeywords: selectors.optional(),
+        excludedKeywords: selectors.optional(),
+        select: z.literal('one').optional(),
+        models: restoreCountSchema.optional(),
+        upTo: z.literal(true).optional(),
+        all: z.literal(true).optional(),
+        modelKeywords: selectors.optional(),
+        excludedModelKeywords: selectors.optional(),
+        modelNames: z.array(z.string().min(1)).min(1).optional(),
+        bodyguard: z.literal(true).optional(),
+        wounds: z.union([z.literal('full'), z.int().min(1)]).optional(),
+        conditions: restoreConditionsSchema.optional(),
+        roll: z.strictObject({ min: z.int().min(2).max(6) }).optional(),
+        limit: z.enum(['once-per-phase', 'once-per-turn', 'once-per-round', 'once-per-battle']).optional(),
+        instead: z
+          .array(
+            z.strictObject({
+              conditions: restoreConditionsSchema,
+              models: restoreCountSchema.optional(),
+              upTo: z.literal(true).optional(),
+              all: z.literal(true).optional(),
+            }),
+          )
+          .min(1)
+          .optional(),
+      }),
+    )
+    .min(1),
+})
+
+const coreStratagemLimit = z.enum(['phase', 'turn', 'battle-round', 'battle'])
+/**
+ * What a rule changes about using the Fire Overwatch or Heroic Intervention Stratagem (vs-data#267): its CP, its other
+ * uses, the Hit roll Fire Overwatch hits on, or an enemy unit it cannot target. The core Stratagems themselves are VS Data's
+ * own records. No fight the simulator runs is either Stratagem's, so the rule's facts say only that it changes them
+ * (`coreStratagemChanges`).
+ */
+const coreStratagemsSchema = z
+  .array(
+    z.strictObject({
+      stratagem: z.enum(['fire-overwatch', 'heroic-intervention']),
+      target: z.enum(['unit', 'selected-enemy']),
+      denied: z.literal(true).optional(),
+      withinInches: inches.optional(),
+      recipientKeywords: selectors.optional(),
+      excludedKeywords: selectors.optional(),
+      cp: z.union([z.strictObject({ set: z.int().min(0) }), z.strictObject({ add: z.int() })]).optional(),
+      otherUses: z.enum(['ignored', 'uncounted']).optional(),
+      hitsOn: z.int().min(2).max(5).optional(),
+      hitsOnInstead: z.strictObject({ hitsOn: z.int().min(2).max(5), conditions: z.array(conditionSchema).min(1) }).optional(),
+      limit: coreStratagemLimit.optional(),
+      armyLimit: z.literal(true).optional(),
+      perTarget: coreStratagemLimit.optional(),
+      conditions: z.array(conditionSchema).min(1).optional(),
+      optional: z.literal(true).optional(),
+      more: z.literal(true).optional(),
+    }),
+  )
+  .min(1)
+
 /**
  * One record's effect blocks as a compacted release keeps them: `references` as the names of the rules it names, which
  * Praetorium finds its rules by.
@@ -604,6 +687,8 @@ export const vsDataEffectBlocksSchema = z.object({
   upgradesWeapon: orUnresolved(z.literal(true)).optional(),
   givenWeapon: orUnresolved(givenWeaponSchema).optional(),
   heals: orUnresolved(healsSchema).optional(),
+  restores: orUnresolved(restoresSchema).optional(),
+  coreStratagems: orUnresolved(coreStratagemsSchema).optional(),
   reminder: orUnresolved(reminderSchema).optional(),
   cpGain: orUnresolved(cpGainSchema).optional(),
   movement: orUnresolved(movementSchema).optional(),
@@ -656,6 +741,8 @@ export const EFFECT_BLOCKS = [
   'upgradesWeapon',
   'givenWeapon',
   'heals',
+  'restores',
+  'coreStratagems',
   'reminder',
   'cpGain',
   'movement',
@@ -1386,6 +1473,8 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const battleShock = blockOf(blocks, 'battleShock')
   const givenWeapon = blockOf(blocks, 'givenWeapon')
   const heals = blockOf(blocks, 'heals')
+  const restores = blockOf(blocks, 'restores')
+  const coreStratagems = blockOf(blocks, 'coreStratagems')
   // A rule's own reminder says when a player acts on it; the moves and Battle-shock tests it states say so where it has none.
   const implied = uniqueBy(
     [
@@ -1522,6 +1611,8 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(blockOf(blocks, 'upgradesWeapon') ? { linkedWeapon: true } : {}),
     ...(givenWeapon ? { givenWeapon: { weapon: givenWeapon.weapon, profile: givenWeapon.profiles[0] } } : {}),
     ...(heals ? { recovery: recoveryOfHeals(heals) } : {}),
+    ...(restores ? { modelReturns: true } : {}),
+    ...(coreStratagems ? { coreStratagemChanges: true } : {}),
     ...(reminder
       ? {
           reminder: {
@@ -1576,10 +1667,13 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
 
 /**
  * The fact kinds whose effect is wholly outside a fight: arriving from reserves, building or joining the army, moving
- * outside a fight, and gaining CP at a moment of the battle. `references` and `reminder` state no effect, so they place a
- * rule neither in nor out of one.
+ * outside a fight, gaining CP at a moment of the battle, bringing destroyed models back, and changing how the Fire
+ * Overwatch and Heroic Intervention Stratagems are used, which no fight the simulator runs is. `references` and
+ * `reminder` state no effect, so they place a rule neither in nor out of one.
  */
 const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
+  'modelReturns',
+  'coreStratagemChanges',
   'cpGain',
   'cpGainEvent',
   'cpGainClaim',
