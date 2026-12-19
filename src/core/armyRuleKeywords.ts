@@ -4,9 +4,18 @@ type Sheet = Pick<Datasheet, 'keywords' | 'abilities'>
 
 const keyOf = (name: string) => name.trim().toLowerCase()
 
-/** Every keyword an army's datasheets hold, which `withArmyRuleKeywords` reads an army rule's name against. */
-export const armyKeywords = (sheets: readonly Partial<Pick<Datasheet, 'keywords'>>[]): ReadonlySet<string> =>
-  new Set(sheets.flatMap((sheet) => sheet.keywords?.map(keyOf) ?? []))
+const FACTION = 'faction:'
+
+/**
+ * Every keyword an army's datasheets hold, which `withArmyRuleKeywords` reads an army rule's name against, apart from the
+ * army's own faction. A rule named for the faction, as Anathema Psykana, belongs to every unit of it: its units carry the
+ * name as `Faction: Anathema Psykana`, so reading it as a keyword would say they lack it.
+ */
+export function armyKeywords(sheets: readonly Partial<Pick<Datasheet, 'keywords'>>[]): ReadonlySet<string> {
+  const keywords = new Set(sheets.flatMap((sheet) => sheet.keywords?.map(keyOf) ?? []))
+  for (const keyword of keywords) if (keyword.startsWith(FACTION)) keywords.delete(keyword.slice(FACTION.length).trim())
+  return keywords
+}
 
 /**
  * A datasheet with each army rule it repeats that is named for one of its army's keywords (`armyKeywords`), as Tyranids'
