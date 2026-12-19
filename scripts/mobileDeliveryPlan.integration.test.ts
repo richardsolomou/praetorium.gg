@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { parse } from 'yaml'
-import { iosProduct, planMobileDelivery, verifyAndroidBundle } from './mobileDeliveryPlan'
+import { planMobileDelivery, verifyAndroidBundle, verifyIosArchive } from './mobileDeliveryPlan'
 
 const repository = path.resolve(import.meta.dirname, '..')
 let root: string
@@ -235,20 +235,66 @@ test.each([
   expect(() => verifyAndroidBundle(androidBundle(built), bundlePlan)).toThrow(`Built Android ${label}`)
 })
 
-test('finds the iOS app in an archive whose product was renamed, beside its nested Watch app', () => {
-  const ipa = archive('app.ipa', {
-    'Payload/Renamed.app/Info.plist': 'app',
-    'Payload/Renamed.app/Watch/PraetoriumWatch.app/Info.plist': 'watch',
+/** An XML property list of strings and nested dictionaries, as `plutil` reads it. */
+function plist(values: Record<string, unknown>) {
+  const value = (item: unknown): string =>
+    typeof item === 'string'
+      ? `<string>${item}</string>`
+      : `<dict>${Object.entries(item as Record<string, unknown>)
+          .map(([key, entry]) => `<key>${key}</key>${value(entry)}`)
+          .join('')}</dict>`
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">${value(values)}</plist>\n`
+}
+
+const iosPlan = { runtimeVersion: 'runtime-a', appVersion: '1.0.0', applicationId: 'gg.example', channel: 'canary' }
+
+/** A renamed product with a nested Watch app whose own metadata never matches the plan. */
+function iosArchive(built: Partial<typeof iosPlan> & { configuredRuntime?: string; fingerprint?: string } = {}) {
+  const value = { ...iosPlan, ...built }
+  return archive('app.ipa', {
+    'Payload/Renamed.app/Info.plist': plist({ CFBundleShortVersionString: value.appVersion, CFBundleIdentifier: value.applicationId }),
+    'Payload/Renamed.app/Expo.plist': plist({
+      EXUpdatesRuntimeVersion: value.configuredRuntime ?? value.runtimeVersion,
+      EXUpdatesRequestHeaders: { 'expo-channel-name': value.channel },
+    }),
+    ...(value.fingerprint ? { 'Payload/Renamed.app/EXUpdates.bundle/fingerprint': value.fingerprint } : {}),
+    'Payload/Renamed.app/Watch/PraetoriumWatch.app/Info.plist': plist({
+      CFBundleShortVersionString: '9.9.9',
+      CFBundleIdentifier: 'gg.example.watch',
+    }),
   })
-  expect(iosProduct(ipa)).toBe('Payload/Renamed.app/')
+}
+
+// The iOS archive check reads property lists with plutil, which only macOS has; PR validation also runs it on a real build.
+test.runIf(process.platform === 'darwin')('accepts an iOS archive built for the plan whatever its product is named', () => {
+  expect(() => verifyIosArchive(iosArchive(), iosPlan)).not.toThrow()
+})
+
+test.runIf(process.platform === 'darwin').each([
+  [{ fingerprint: 'runtime-a' }, null],
+  [{ fingerprint: 'runtime-b' }, 'Built iOS runtime'],
+  [{}, 'fingerprint'],
+])('reads the runtime from the fingerprint file an archive configures (%j)', (built, error) => {
+  const verify = () => verifyIosArchive(iosArchive({ configuredRuntime: 'file:fingerprint', ...built }), iosPlan)
+  if (error) expect(verify).toThrow(error)
+  else expect(verify).not.toThrow()
+})
+
+test.runIf(process.platform === 'darwin').each([
+  ['runtime', { runtimeVersion: 'runtime-b' }],
+  ['app version', { appVersion: '1.1.0' }],
+  ['bundle identifier', { applicationId: 'gg.other' }],
+  ['update channel', { channel: 'stable' }],
+])('rejects an iOS archive built with another %s', (label, built) => {
+  expect(() => verifyIosArchive(iosArchive(built), iosPlan)).toThrow(`Built iOS ${label}`)
 })
 
 test.each([[[]], [['One.app', 'Two.app']]])('rejects an iOS archive holding %j apps', (apps) => {
   const ipa = archive('app.ipa', {
     'Symbols/app.symbols': 'symbols',
-    ...Object.fromEntries(apps.map((app) => [`Payload/${app}/Info.plist`, 'app'])),
+    ...Object.fromEntries(apps.map((app) => [`Payload/${app}/Info.plist`, plist({})])),
   })
-  expect(() => iosProduct(ipa)).toThrow('exactly one app')
+  expect(() => verifyIosArchive(ipa, iosPlan)).toThrow('exactly one app')
 })
 
 function delivery(channel: string, kind: string, main = true, failApi = false, platform = 'ios') {

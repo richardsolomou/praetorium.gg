@@ -38,6 +38,8 @@ jobs:
         with:
           fetch-depth: 0
       - uses: richardsolomou/ras-stack/actions/setup-js@v1
+      - name: Check Expo package alignment
+        run: pnpm --dir mobile exec expo install --check
       - name: Prepare the base mobile dependencies
         env:
           BASE_REVISION: ${{ github.event.pull_request.base.sha }}
@@ -72,13 +74,28 @@ jobs:
           bundler-cache: true
       - name: Validate Fastlane
         run: bundle exec fastlane lanes
+      - name: Check the precompiled Expo modules link
+        run: bash scripts/checkExpoPrecompiledLinks.sh
       - name: Generate the iOS project
         run: pnpm --dir mobile exec expo prebuild --clean --platform ios --no-install
       - name: Install iOS dependencies
         working-directory: mobile/ios
         run: bundle exec pod install
       - name: Build the Release application
-        run: xcodebuild -workspace mobile/ios/Praetorium.xcworkspace -scheme Praetorium -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+        run: xcodebuild -workspace mobile/ios/Praetorium.xcworkspace -scheme Praetorium -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/derived-data" CODE_SIGNING_ALLOWED=NO build
+      - name: Plan the canary build
+        id: plan
+        run: pnpm exec tsx scripts/mobileDeliveryPlan.ts plan ios canary
+      # Packaged like an IPA, so delivery's own archive check reads the real build.
+      - name: Verify the built application
+        env:
+          MOBILE_RUNTIME_VERSION: ${{ steps.plan.outputs.runtimeVersion }}
+          MOBILE_APP_VERSION: ${{ steps.plan.outputs.appVersion }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/archive/Payload"
+          cp -R "$RUNNER_TEMP"/derived-data/Build/Products/Release-iphonesimulator/*.app "$RUNNER_TEMP/archive/Payload/"
+          (cd "$RUNNER_TEMP/archive" && zip -qry app.ipa Payload)
+          pnpm exec tsx scripts/mobileDeliveryPlan.ts verify ios "$RUNNER_TEMP/archive/app.ipa"
   android-build:
     name: Android build
     needs: [changes]
@@ -100,3 +117,11 @@ jobs:
       - name: Build the release bundle
         working-directory: mobile/android
         run: ./gradlew :app:bundleRelease --no-daemon
+      - name: Plan the canary build
+        id: plan
+        run: pnpm exec tsx scripts/mobileDeliveryPlan.ts plan android canary
+      - name: Verify the built bundle
+        env:
+          MOBILE_RUNTIME_VERSION: ${{ steps.plan.outputs.runtimeVersion }}
+          MOBILE_APP_VERSION: ${{ steps.plan.outputs.appVersion }}
+        run: pnpm exec tsx scripts/mobileDeliveryPlan.ts verify android mobile/android/app/build/outputs/bundle/release/app-release.aab
