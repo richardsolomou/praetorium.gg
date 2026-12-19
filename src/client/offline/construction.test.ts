@@ -242,6 +242,7 @@ it.each([PREVIOUS_TERRAIN_GEOMETRY_VERSION, TERRAIN_GEOMETRY_VERSION])(
         { id: 'two', side: 1, roster: { built: { disposition: 'take' } } },
       ],
       sideDispositions: {},
+      settings: { missionPackId: null },
       status: 'playing',
     } as unknown as BattleState
     const loaded = await battleRules(state)

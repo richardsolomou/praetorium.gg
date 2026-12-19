@@ -209,7 +209,7 @@ function missionCardsError(
   rules: LoadedRules,
   sides: number[],
   missions: (Mission | null)[],
-  [one, two]: (string | null)[],
+  [one, two]: (string | null | undefined)[],
 ): Refusal | null {
   if (one && two && state.settings.missionPackId && missions.some((mission) => !mission)) {
     return refuse('matchup-not-in-pack', 'the selected mission pack does not contain this matchup')

@@ -17,7 +17,8 @@ import type { Side } from '../../../sides'
 export function usePatrolPack(settings: Pick<BattleView['settings'], 'manual' | 'missionPackId'>) {
   const { data: references } = useQuery(gameReferencesQuery())
   if (settings.manual || !settings.missionPackId) return undefined
-  return references?.detachmentPacks.find((pack) => pack.id === settings.missionPackId)
+  // A reference download published before Detachment packs carries none.
+  return references?.detachmentPacks?.find((pack) => pack.id === settings.missionPackId)
 }
 
 /** Whether a battle can play such a pack: one army against one, outside King of the Colosseum, as the server refuses otherwise. */
