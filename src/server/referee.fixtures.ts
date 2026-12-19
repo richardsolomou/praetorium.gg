@@ -5,7 +5,9 @@
 import { type Command, type LoggedCommand, reduceBattle, validate } from '../core/battle'
 import { builtRoster } from '../core/battle.fixtures'
 import { battleFoldArgs } from '../core/offlineBattle'
+import { canonicalJson } from '../core/text'
 import { battleSyncSchema } from './product/procedures'
+import { connectedOperationFingerprint } from './connectedOperation'
 import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 
@@ -100,9 +102,12 @@ export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, 
       const state = reduceBattle(...battleFoldArgs(history.players as never, history.log))
       const held = operationId ? history.log.find((entry) => entry.operationId === operationId) : undefined
       if (held) {
-        if (held.by !== input.userId || fingerprints.get(held.operationId!) !== fingerprint)
+        const stored = fingerprints.get(held.operationId!)
+        const connected = stored === connectedOperationFingerprint(input.expectedSeq, input.command.kind)
+        if (held.by !== input.userId || !(stored === fingerprint || connected))
           throw new Error('Operation ID reused for a different action')
-        return { result: { outcome: 'appended', seq: held.seq }, log: structuredClone(history.log), applied: false }
+        if (stored === fingerprint || canonicalJson(held.command) === canonicalJson(input.command))
+          return { result: { outcome: 'appended', seq: held.seq }, log: structuredClone(history.log), applied: false }
       }
       if (input.expectedSeq !== state.seq)
         return { result: { outcome: 'stale', seq: state.seq }, log: history.log, ...(operationId ? { applied: false } : {}) }

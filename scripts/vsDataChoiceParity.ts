@@ -1323,13 +1323,6 @@ const RULED: {
     }),
     why: 'BSData’s default Ancient on Bike carries a power fist beside its chainsword, which the weapon search fights with; VS Data starts it on the chainsword alone',
   },
-  {
-    check: 'simulator',
-    ...reviewed({
-      'imperial-knights.knight-crusader': ['BSData ranged 9.90, melee 1.33, VS Data ranged 9.89, melee 1.33 against Intercessors'],
-    }),
-    why: 'the weapon search orders more than three weapons from the order each build lists them in, and BSData and VS Data list the Knight Crusader’s four guns differently, so the same profiles settle orders 0.01 apart',
-  },
   // The app's build 1008 (2.9.0, 9 December 2026), which VS Data reads from rules-mfm-1-7-v0.1.1 and BSData doesn't yet.
   {
     check: 'wargear',
@@ -1341,18 +1334,6 @@ const RULED: {
       'necrons.triarchal-overseer': ['only BSData offers my-will-be-done'],
     }),
     why: 'the v1.7 Grey Knights and Necrons errata replace Warrior Strategist and My Will Be Done with Tactical Leader, so VS Data offers neither as a Crucible ability (vs-data 44732d198f)',
-  },
-  {
-    check: 'enhancements',
-    ...reviewed(
-      Object.fromEntries(
-        ['tyranids.hive-tyrant', 'tyranids.neurotyrant', 'tyranids.tervigon', 'tyranids.winged-hive-tyrant'].map((unit) => [
-          unit,
-          ['Crusher Stampede: only BSData nullnodules'],
-        ]),
-      ),
-    ),
-    why: 'the v1.7 Tyranids errata replace Null Nodes with Enhanced Senses, which VS Data and the app (build 1008) no longer offer; BSData still does',
   },
   {
     check: 'keywords',

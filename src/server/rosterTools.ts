@@ -1,11 +1,14 @@
 import { z } from 'zod'
 import type { RosterPick, VsPick } from '../core/roster'
 import { isUnitCompositionChoice, VS_ALLEGIANCE, VS_ENHANCEMENT, VS_MODELS, VS_UPGRADE } from '../core/unitChoices'
-import { vsResized } from '../core/vsDataUnit'
 import { vsPickStrays } from '../core/vsPickUpgrade'
 import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
-import { isOfferedToLists, vsArmyOf, vsFirstPickOf } from '../shared/vsDataPicks'
+import { isOfferedToLists, vsOfferedPickOf } from '../shared/vsDataPicks'
 import { rosterProblems } from '../core/rosterLegality'
+import { fieldedUnits, startingEmbarks } from '../core/battle'
+import { frozenUnits } from '../core/rosterSnapshot'
+import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
+import { vsDatasheetTransportLinesOf } from '../shared/vsDatasheetReference'
 import { freeWargear } from '../shared/combatLoadouts'
 import type { VsDataRecordRef } from '../contracts/reference'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
@@ -16,6 +19,7 @@ import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { remember, uniqueBy } from '../core/collections'
 import { patchedPicks } from '../core/rosterPatch'
 import { currentRosterIds } from '../core/retiredCatalogueIds'
+import { withHeldVs, withoutTranslation } from '../core/savedPicks'
 import { calculateRosterPrice, SAVED_DATASHEET_UNAVAILABLE, savedRosterPriceInput, unavailablePriceSelections } from '../shared/pricing'
 import { pricedDispositionNames, readableRoster } from '../shared/rosterFiles'
 import { datasheetName, vsDatasheetName, vsUnitName } from '../shared/vsDataNames'
@@ -87,7 +91,28 @@ function listProblems(roster: SummarisedRoster, priced: Priced, loaded: LoadedCa
     // Pricing's error and the checker's can both name one pick, so a stray ID is said once.
     ...uniqueBy(rosterProblems({ ...priced, errors }, roster), (problem) => problem.message).map((problem) => problem.message),
     ...(missing > 0 ? [`${missing} ${missing === 1 ? 'unit is' : 'units are'} missing from the current army data`] : []),
+    ...embarkProblems(roster, priced, loaded),
   ]
+}
+
+/**
+ * Each unit the list starts embarked in a transport that can't take it, as battle setup judges it and then leaves the
+ * unit out of the transport: over its capacity, or of a kind it doesn't carry. The builder never saves one, so only a
+ * list written another way, as over MCP, holds one.
+ */
+function embarkProblems(roster: SummarisedRoster, priced: Priced, loaded: LoadedCatalogue) {
+  if (!roster.picks.some((pick) => pick.embarkedIn !== undefined)) return []
+  const details = unitBattleDetailsIn(
+    loaded,
+    roster.catalogueId,
+    roster.picks.map((pick) => pick.entryId),
+  )
+  // Setup's units follow the priced units, whose keys are the picks' positions.
+  return startingEmbarks(fieldedUnits(frozenUnits(roster.picks, priced.units, details))).flatMap((unit, at) =>
+    unit.startingEmbarkRefused
+      ? [`${unit.name} (entry ${priced.units[at]!.key + 1}) can't start embarked as saved: ${unit.startingEmbarkRefused}`]
+      : [],
+  )
 }
 
 /**
@@ -126,6 +151,25 @@ export async function rosterSaveCheck(roster: SummarisedRoster) {
       const strays = strayIds(loaded, roster.catalogueId, roster.picks[at]!)
       return `${unitName(at)} (entry ${at + 1}${strays.length ? `: ${strays.join('; ')}` : ''})`
     })
+}
+
+/**
+ * The picks an agent saves. One sent back with the translation get_my_roster served beside it, and no `vs` of its own,
+ * keeps that translation as its `vs` where VS Data builds its unit, as the builder's edits keep it (`editedPick`): the
+ * save keeps a served translation only beside a pick left exactly as stored (`withKeptTranslations`), so any edit, a
+ * nickname included, would lose it. Any other served translation is dropped, as the builder drops it.
+ */
+export async function withSentTranslations<T extends RosterPick>(roster: SummarisedRoster & { picks: readonly T[] }) {
+  const picks: readonly T[] = roster.picks
+  const sent = picks.map(withoutTranslation)
+  if (!picks.some((pick) => pick.translatedVs && !pick.vs)) return sent
+  const instance = app()
+  const [loaded, rules] = await Promise.all([instance.catalogueFor(roster.catalogueId), instance.rulesFor(roster.catalogueId)])
+  // Priced as the builder prices a list it edits, each served translation standing in for the `vs` its pick lacks.
+  const read: readonly RosterPick[] = picks
+  const priced = loaded && calculateRosterPrice(savedRosterPriceInput({ ...roster, picks: read.map(withHeldVs) }), loaded, rules)
+  const builtByVs = new Set(priced ? priced.units.flatMap((unit) => (unit.vs ? [unit.key] : [])) : [])
+  return picks.map((pick, at) => (pick.translatedVs && !pick.vs && builtByVs.has(at) ? withHeldVs(pick) : sent[at]!))
 }
 
 /**
@@ -379,15 +423,10 @@ export async function unitOptionsFor({ faction, units, battleSize, detachment }:
       )
     const detachmentIds = detachment ? [detachmentId(loaded, found.id, detachment)] : []
     const list = { catalogueId: found.id, detachmentIds }
-    const definitions = vsDefinitionsOf(loaded)
     const picks = named.map((entry, index): RosterPick => {
       const models = units[index]!.models
-      const first = vsFirstPickOf(loaded, list, entry.unit.id)
-      const unit = vsUnitIdOf(loaded, found.id, entry.unit.id)
-      if (!first || !definitions || !unit) return { entryId: entry.unit.id, ...(models ? { models } : {}) }
-      if (!models) return { entryId: entry.unit.id, vs: first }
-      const sized = vsResized(definitions, { unit, models: first.models, options: first.options }, models, vsArmyOf(loaded, found.id))
-      return { entryId: entry.unit.id, vs: { ...first, models: sized.models ?? first.models, options: sized.options ?? {} } }
+      const vs = vsOfferedPickOf(loaded, list, entry.unit.id, models)
+      return vs ? { entryId: entry.unit.id, vs } : { entryId: entry.unit.id, ...(models ? { models } : {}) }
     })
     const priced = calculateRosterPrice(
       savedRosterPriceInput({ catalogueId: found.id, detachmentIds, disposition: null, limit: battleSize, picks }),
@@ -404,7 +443,10 @@ export async function unitOptionsFor({ faction, units, battleSize, detachment }:
       },
       units: picks.map((pick, index) => {
         const unit = priced.units.find((candidate) => candidate.key === index)
-        return unit ? unitOptions(unit, pick.vs) : { name: named[index]!.unit.name, entryId: pick.entryId, unavailable: true }
+        if (!unit) return { name: named[index]!.unit.name, entryId: pick.entryId, unavailable: true }
+        // What a transport carries, as get_datasheet states it, so a list's embarks need no guess at its capacity.
+        const transport = vsDatasheetTransportLinesOf(loaded, found.id, pick.entryId)?.join(' ')
+        return { ...unitOptions(unit, pick.vs), ...(transport ? { transport } : {}) }
       }),
     })
   } catch (error) {
@@ -435,7 +477,7 @@ export function registerRosterTools(server: AgentTools, reader: PrivateRosterRea
     {
       title: 'Read unit options for a roster',
       description:
-        "Lists what each named unit lets a roster pick set, with names first and the ids a pick takes beside them: its sizes, its toggles (key of the Warlord toggle: set toggles {key: 1} on exactly one CHARACTER), and every choice group (wargear, enhancement, detachment upgrade, unit composition) with its options' ids, points, how many the default loadout takes (taken), and per-option min and max. A choice whose set is choices takes {key: optionId}; omit an optional one to decline it. One whose set is spreads takes {key: {optionId: count}}, counts within each option's min and max, totalling no more than room and at least least; for 'every model one option' give the whole room to one option. A group whose key extends another's key and option id applies only while that option is taken. Enhancements and detachment upgrades appear only with a detachment, at their cost; a list takes each enhancement once, on a unit its bearer in list_units admits, mostly a CHARACTER that is not an Epic Hero, and a unit holds at most one, counting the leaders and support units attached to it, which these options can't see; check_roster flags a second. roster gives the catalogueId, detachmentIds and dispositions a save_roster or check_roster roster takes. Leave out a choice to keep the default; check the finished list with check_roster. A unit returned with vs is fielded by VS Data IDs: save its pick as {entryId, vs} with vs as returned and no models, choices, spreads or toggles, and change vs instead. Each choice's set names where: vs.options takes {choice key: {option id: count}}, counts within each option's max and totalling no more than room; uniform gives the whole room to one option; vs.models takes {option id: count} totalling room; vs.enhancement takes one option id from the enhancement or upgrade choice, since a unit holds one; vs.allegiance takes one option id; vs.warlord takes the Warlord toggle's key on exactly one unit.",
+        "Lists what each named unit lets a roster pick set, with names first and the ids a pick takes beside them: its sizes, its toggles (key of the Warlord toggle: set toggles {key: 1} on exactly one CHARACTER), and every choice group (wargear, enhancement, detachment upgrade, unit composition) with its options' ids, points, how many the default loadout takes (taken), and per-option min and max. A choice whose set is choices takes {key: optionId}; omit an optional one to decline it. One whose set is spreads takes {key: {optionId: count}}, counts within each option's min and max, totalling no more than room and at least least; for 'every model one option' give the whole room to one option. A group whose key extends another's key and option id applies only while that option is taken. Enhancements and detachment upgrades appear only with a detachment, at their cost; a list takes each enhancement once, on a unit its bearer in list_units admits, mostly a CHARACTER that is not an Epic Hero, and a unit holds at most one, counting the leaders and support units attached to it, which these options can't see; check_roster flags a second. roster gives the catalogueId, detachmentIds and dispositions a save_roster or check_roster roster takes. Leave out a choice to keep the default; check the finished list with check_roster. A unit returned with vs is fielded by VS Data IDs: save its pick as {entryId, vs} with vs as returned and no models, choices, spreads or toggles, and change vs instead. Each choice's set names where: vs.options takes {choice key: {option id: count}}, counts within each option's max and totalling no more than room; uniform gives the whole room to one option; vs.models takes {option id: count} totalling room; vs.enhancement takes one option id from the enhancement or upgrade choice, since a unit holds one; vs.allegiance takes one option id; vs.warlord takes the Warlord toggle's key on exactly one unit. A transport gives transport, what it carries, which a pick's embarkedIn must keep within; check_roster flags a unit that can't start in its transport.",
       inputSchema: unitOptionsInput,
       annotations: READ_ONLY_TOOL,
     },

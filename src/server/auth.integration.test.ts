@@ -385,8 +385,8 @@ it.each([false, true])('authorizes an MCP client with consent and resource-bound
     audience: 'https://praetorium.gg/mcp',
   })
   expect(payload).toMatchObject({ sub: signup.response.user.id, client_id: clientId, scope })
-  expect(await auth.hasMcpConsent(signup.response.user.id, clientId)).toBe(true)
-  expect(await auth.hasMcpConsent(signup.response.user.id, clientId, 'mcp:manage')).toBe(management)
+  expect(Boolean(await auth.mcpGrant(signup.response.user.id, clientId))).toBe(true)
+  expect(Boolean(await auth.mcpGrant(signup.response.user.id, clientId, 'mcp:manage'))).toBe(management)
   const consents = await auth.api.getOAuthConsents({ headers: new Headers({ cookie }) })
   await local.database.insert(oauthConsent).values({
     id: randomUUID(),
@@ -398,7 +398,7 @@ it.each([false, true])('authorizes an MCP client with consent and resource-bound
     updatedAt: new Date(),
   })
   await auth.revokeMcpConsent(signup.response.user.id, consents[0]!.id)
-  expect(await auth.hasMcpConsent(signup.response.user.id, clientId)).toBe(false)
+  expect(await auth.mcpGrant(signup.response.user.id, clientId)).toBeNull()
   expect(events.filter(({ event }) => event.startsWith('mcp_'))).toEqual(
     ['mcp_connected', 'mcp_disconnected'].map((event) => ({
       userId: signup.response.user.id,
@@ -800,14 +800,15 @@ it('lists a player’s MCP connections and revokes one with every token it issue
     .from(oauthConsent)
     .where(eq(oauthConsent.id, consents[0]!))
   const minutes = (count: number) => new Date(now.getTime() + count * 60_000)
-  // A use left from an earlier grant, such as a call still in flight while it was revoked, isn't this grant's.
-  await local.database.insert(mcpClientUse).values({ userId: player.user.id, clientId: granted!.clientId, lastUsedAt: minutes(-60) })
+  // A use an older server wrote names no grant, so it isn't this one's, and the next call replaces it at once.
+  await local.database.insert(mcpClientUse).values({ userId: player.user.id, clientId: granted!.clientId, lastUsedAt: minutes(-1) })
   const unused = await lastUsed()
   // A use within five minutes of the recorded one leaves it; a later one moves it.
-  await auth.recordMcpUse(player.user.id, granted!.clientId, minutes(0))
-  await auth.recordMcpUse(player.user.id, granted!.clientId, minutes(4))
+  const grant = (await auth.mcpGrant(player.user.id, granted!.clientId))!
+  await auth.recordMcpUse(grant, minutes(0))
+  await auth.recordMcpUse(grant, minutes(4))
   const recorded = await lastUsed()
-  await auth.recordMcpUse(player.user.id, granted!.clientId, minutes(6))
+  await auth.recordMcpUse(grant, minutes(6))
   const moved = await lastUsed()
   const listed = (await auth.mcpConnectionsFor(player.user.id)).map((connection) => connection.name)
   await auth.revokeMcpConsent(player.user.id, consents[0]!)
@@ -828,6 +829,73 @@ it('lists a player’s MCP connections and revokes one with every token it issue
     uses: 0,
     tokens: 1,
   })
+})
+
+it('records an MCP use only against the grant that made the call', async () => {
+  const auth = authFor(testEnvironment)
+  const { user: player } = await signUpAs(auth, 'Reconnecting player', 'user')
+  const now = new Date()
+  const minutes = (count: number) => new Date(now.getTime() + count * 60_000)
+  const clientId = `https://client.example/${randomUUID()}`
+  await local.database
+    .insert(oauthClient)
+    .values({ id: randomUUID(), clientId, name: 'Reconnected client', redirectUris: [], createdAt: now })
+  const connect = async (at: Date) => {
+    await local.database.insert(oauthConsent).values({
+      id: randomUUID(),
+      clientId,
+      userId: player.id,
+      resources: ['https://praetorium.gg/mcp'],
+      scopes: ['mcp:read'],
+      createdAt: at,
+      updatedAt: at,
+    })
+    return (await auth.mcpGrant(player.id, clientId))!
+  }
+  const lastUsed = async () => (await auth.mcpConnectionsFor(player.id)).map((connection) => connection.lastUsedAt)
+  await auth.recordMcpUse(await connect(minutes(0)), minutes(1))
+  // Recovering the unverified account removes the app; its new owner reconnects it and calls at once.
+  const token = randomUUID()
+  await (
+    await auth.$context
+  ).internalAdapter.createVerificationValue({
+    identifier: `reset-password:${token}`,
+    value: player.id,
+    expiresAt: new Date(Date.now() + 60_000),
+  })
+  await auth.api.resetPassword({ body: { newPassword: 'another-password', token } })
+  const recovered = await connect(minutes(2))
+  await auth.recordMcpUse(recovered, minutes(3))
+  const afterRecovery = await lastUsed()
+  // A call already past the consent check when the app was revoked writes after the app reconnects.
+  await auth.revokeMcpConsent(player.id, recovered.consentId)
+  await auth.recordMcpUse(await connect(minutes(10)), minutes(11))
+  await auth.recordMcpUse(recovered, minutes(20))
+  expect({ afterRecovery, afterLateWrite: await lastUsed() }).toEqual({ afterRecovery: [minutes(3)], afterLateWrite: [minutes(11)] })
+})
+
+it('shows an MCP use under every consent the player holds for the app', async () => {
+  const auth = authFor(testEnvironment)
+  const { user: player } = await signUpAs(auth, 'Twice approving player', 'user')
+  const now = new Date()
+  const clientId = `https://client.example/${randomUUID()}`
+  await local.database
+    .insert(oauthClient)
+    .values({ id: randomUUID(), clientId, name: 'Twice approved client', redirectUris: [], createdAt: now })
+  // Two approvals at once can each store a consent.
+  const consents = [randomUUID(), randomUUID()]
+  for (const id of consents)
+    await local.database.insert(oauthConsent).values({
+      id,
+      clientId,
+      userId: player.id,
+      resources: ['https://praetorium.gg/mcp'],
+      scopes: ['mcp:read'],
+      createdAt: now,
+      updatedAt: now,
+    })
+  await auth.recordMcpUse({ consentId: consents[1]!, userId: player.id, clientId }, now)
+  expect((await auth.mcpConnectionsFor(player.id)).map((connection) => connection.lastUsedAt)).toEqual([now, now])
 })
 
 const githubEnvironment = {

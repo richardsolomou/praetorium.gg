@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { missionPack, vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
 import { checkVsDataRelease, compactVsDataRelease, vsDataReleaseErrors, writeVsDataConstruction } from './vsDataRelease'
 import { vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
+import { vsDataUnitSchema } from '../shared/vsData'
 import { actsOutsideCombat, textFactsOfVsData, vsDataEffectsPath } from '../shared/vsDataEffects'
+import { unitOption } from '../shared/vsDataUnitLines'
 
 const record = { kind: 'ability', id: 'necrons.test.phase-shift', aliases: [], summary: 'Move one unit.' }
 let directory: string
@@ -351,6 +353,49 @@ it('keeps what a datasheet shows of a unit, its models and wargear named, under 
   ])
 })
 
+// A datasheet prints the capacity as "or 6 with an Explorator Augury Web", so the served unit names what changes it.
+it('names the wargear and model a transport carries less with, as a Land Raider Proteus with an Explorator Augury Web', () => {
+  const unit = 'adeptus-astartes.land-raider-proteus'
+  const roster = (kind: string, id: string, data: unknown, name = id) => ({ kind, id, name, aliases: [], category: 'rosters', data })
+  const pool = (limit: number) => ({ count: 'models', limit, selectors: ['ADEPTUS ASTARTES INFANTRY'] })
+  const files = vsDataReleaseFiles([
+    record,
+    roster('unit', unit, { sizes: [1] }),
+    roster('model', `${unit}.land-raider-proteus`, { unit, min: 1, max: 1 }, 'Land Raider Proteus'),
+    roster('model', `${unit}.command-crew`, { unit, min: 0, max: 1 }, 'Command crew'),
+    roster('wargear', `${unit}.explorator-augury-web`, {}, 'Explorator Augury Web'),
+    {
+      kind: 'transport-profile',
+      id: unit,
+      aliases: [],
+      category: 'profiles',
+      data: {
+        unit,
+        capacity: {
+          loads: [[pool(12)]],
+          whenEquipped: [
+            { wargear: `${unit}.explorator-augury-web`, pool: pool(6) },
+            { model: `${unit}.command-crew`, pool: pool(10) },
+          ],
+        },
+      },
+    },
+  ])
+  fs.rmSync(directory, { recursive: true })
+  writeFiles(directory, files)
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
+  fs.rmSync(file)
+  expect(compact.units[unit].transport).toEqual({
+    loads: [[pool(12)]],
+    whenEquipped: [
+      { wargear: 'Explorator Augury Web', pool: pool(6) },
+      { model: 'Command crew', pool: pool(10) },
+    ],
+  })
+})
+
 it('keeps every spelling the localisation gives a unit, its pieces, a Detachment and a force disposition, English first', () => {
   fs.rmSync(directory, { recursive: true })
   const entries = [
@@ -500,6 +545,86 @@ it('keeps a limit a unit puts on several options together as a shared cap on eac
     [{ choices: ['Blaster'], max: 1, perModels: 5, shared: true }],
     [{ choices: ['Blaster', 'Shredder'], max: 1, perModels: 5, shared: true }],
   ])
+})
+
+describe('the words a served option gives the reference page and the builder', () => {
+  const roster = (kind: string, id: string, data: unknown, name = id) => ({ kind, id, name, aliases: [], category: 'rosters', data })
+  const unit = 'host.squad'
+  const option = (id: string, data: Record<string, unknown>) =>
+    roster('roster-option', `${unit}.${id}`, { unit, carrier: `${unit}.trooper`, per: 'carrier', choose: { min: 0, max: 1 }, ...data })
+  const wargear = (...names: string[]) => names.map((name) => roster('wargear', `${unit}.${name.toLowerCase()}`, {}, name))
+  /** Each of the unit's options as `unitOption` words it from the compacted release, one plain string each. */
+  function optionWords(unitData: Record<string, unknown>, options: ReturnType<typeof option>[], models = { min: 5, max: 10 }) {
+    fs.rmSync(directory, { recursive: true })
+    writeFiles(
+      directory,
+      vsDataReleaseFiles([
+        record,
+        roster('unit', unit, { faction: 'host', keywords: [], ...unitData }),
+        roster('model', `${unit}.trooper`, { unit, ...models, wargear: { [`${unit}.bolter`]: 1 } }, 'Trooper'),
+        ...options,
+        ...wargear('Bolter', 'Flamer', 'Melta', 'Banner'),
+      ]),
+    )
+    const file = `${directory}.json`
+    compactVsDataRelease(directory, file)
+    // Read through the schema the server parses the snapshot with, so a field it drops loses its words here too.
+    const served = vsDataUnitSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')).units[unit])
+    fs.rmSync(file)
+    return served.options.map((offered) =>
+      unitOption(offered)
+        .flatMap((block) => ('paragraph' in block ? [block.paragraph] : block.items))
+        .map((runs) => runs.map((run) => run.text).join(''))
+        .join(' '),
+    )
+  }
+  const flamer = { choices: [`${unit}.flamer`], replaces: { [`${unit}.bolter`]: 1 } }
+
+  it.each([
+    {
+      limit: 'a maximum the unit’s size sets',
+      unitData: { sizes: [5, 6, 7, 8, 9, 10] },
+      options: [
+        option('flamer', {
+          ...flamer,
+          caps: [{ choices: [`${unit}.flamer`], max: 2, bySize: [5, 6, 7].map((size) => ({ size, max: 1 })) }],
+        }),
+      ],
+      words: ['Each Trooper can take Flamer in place of Bolter. At most 2 Flamer (1 in a unit of 5–7 models).'],
+    },
+    {
+      limit: 'a choice every model takes alike',
+      unitData: { sizes: [5, 10] },
+      options: [option('special', { choices: [`${unit}.flamer`, `${unit}.melta`], replaces: { [`${unit}.bolter`]: 1 }, uniform: true })],
+      words: ['Each Trooper can take Flamer or Melta in place of Bolter. Every Trooper takes the same one, or none does.'],
+    },
+    {
+      limit: 'a choice the unit must take first',
+      unitData: { sizes: [5, 10] },
+      options: [
+        option('flamer', flamer),
+        option('banner', { choices: [`${unit}.banner`], requires: { option: `${unit}.flamer`, choices: [`${unit}.flamer`] } }),
+      ],
+      words: ['Each Trooper can take Banner. Only for a unit that takes Flamer.', 'Each Trooper can take Flamer in place of Bolter.'],
+    },
+    {
+      limit: 'one choice across several options',
+      unitData: { sizes: [5, 10], optionGroups: [{ max: 1, options: [{ option: `${unit}.flamer` }, { option: `${unit}.banner` }] }] },
+      options: [option('flamer', flamer), option('banner', { choices: [`${unit}.banner`] })],
+      words: [
+        'Each Trooper can take Banner. At most 1 Flamer or Banner, across the unit’s options.',
+        'Each Trooper can take Flamer in place of Bolter. At most 1 Flamer or Banner, across the unit’s options.',
+      ],
+    },
+    {
+      limit: 'an option one of several models takes once',
+      unitData: { sizes: [5, 10] },
+      options: [option('banner', { choices: [`${unit}.banner`], per: undefined })],
+      words: ['One Trooper can take Banner.'],
+    },
+  ])('says $limit', ({ unitData, options, words }) => {
+    expect(optionWords(unitData, options)).toEqual(words)
+  })
 })
 
 it('names the swap an option also takes the place of, where a fuller option offers the same choices', () => {
@@ -770,6 +895,43 @@ it('reads a Battle-shock entry with no trigger only on a Stratagem whose When is
     battleShock,
     battleShock,
     unresolved,
+    unresolved,
+    unresolved,
+  ])
+})
+
+// VS Data types moving over every model and terrain (vs-data#372), as the Translocation Shroud does beside its fixed Advance,
+// and a Stratagem's Battle-shock test for the unit its When names (vs-data#383), as Grav-inhibitor Field's charging unit.
+it('reads moving over every model and terrain, and a Battle-shock test for the unit a typed When names', () => {
+  fs.rmSync(directory, { recursive: true })
+  const movement = [
+    { kind: 'roll', to: 'unit', roll: 'advance', fixed: 6 },
+    { kind: 'move-over', to: 'unit', anyModel: true, anyTerrain: true },
+  ]
+  const battleShock = { tests: [{ to: 'triggering' }] }
+  const withFields = (id: string, fields: Record<string, unknown>) => ({
+    ...record,
+    id: `necrons.test.${id}`,
+    data: { facts: { format: 'vs-data-facts', version: '1', fields } },
+  })
+  const stratagem = (when: unknown) => ({ stratagem: { limit: 'phase', when, target: { unresolved: 'Not typed.' } }, battleShock })
+  writeFiles(
+    directory,
+    vsDataReleaseFiles([
+      withFields('shroud', { movement }),
+      withFields('charge', stratagem({ at: 'phase', after: 'enemy-declared-charge' })),
+      withFields('no-after', stratagem({ at: 'phase-start' })),
+      withFields('ability', { battleShock }),
+    ]),
+  )
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8'))
+  const unresolved = { unresolved: 'Praetorium cannot read this battleShock block' }
+  expect(effects['ability:necrons.test.shroud'].movement).toEqual(movement)
+  expect(textFactsOfVsData(effects['ability:necrons.test.shroud']).unreadEffects).toBeUndefined()
+  expect(['charge', 'no-after', 'ability'].map((id) => effects[`ability:necrons.test.${id}`].battleShock)).toEqual([
+    battleShock,
     unresolved,
     unresolved,
   ])

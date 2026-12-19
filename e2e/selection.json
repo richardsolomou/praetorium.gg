@@ -58,6 +58,7 @@
     "battle": [
       "army-loadout.spec.ts",
       "army-roster.spec.ts",
+      "army-switches.spec.ts",
       "battle-command-failure.spec.ts",
       "battle-map.spec.ts",
       "battle-quick-start.spec.ts",
@@ -133,6 +134,7 @@
     "rosters": [
       "army-loadout.spec.ts",
       "army-roster.spec.ts",
+      "army-switches.spec.ts",
       "battle-roster-chooser.spec.ts",
       "battle-roster-snapshot.spec.ts",
       "builder-guidance.spec.ts",

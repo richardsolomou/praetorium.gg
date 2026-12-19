@@ -1238,5 +1238,10 @@
     "world-eaters.possessed-slaughterband/e987-b024-d619-1bb9": "world-eaters.possessed-slaughterband.killing-clarity",
     "world-eaters.vessels-of-wrath/0986-e2aa-a2d9-f0db": "world-eaters.vessels-of-wrath.gateways-to-glory",
     "world-eaters.vessels-of-wrath/5b76-3e1c-8801-1e4b": "world-eaters.vessels-of-wrath.archslaughterer"
+  },
+  "retired": {
+    "drukhari.exhibition-of-slaughter/c8af-ef33-9ff2-d116": "drukhari.exhibition-of-slaughter.periapt-of-torments",
+    "drukhari.exhibition-of-slaughter/d0fe-007a-1800-d7c2": "drukhari.exhibition-of-slaughter.periapt-of-torments",
+    "tyranids.crusher-stampede/a871-eedb-51f1-d830": "tyranids.crusher-stampede.null-nodules"
   }
 }
