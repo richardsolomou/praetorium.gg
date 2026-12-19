@@ -88,7 +88,7 @@ export function afterFailedCommand<T extends Pick<QueuedCommand, 'basedOn' | 'ba
 /** Ends a queued command the page won't send, taking back the copy saved on the device while it waited. */
 function drop(item: QueuedCommand) {
   item.complete?.(false)
-  void item.saved?.then((id) => id && forgetWaitingPress(id)).catch(() => {})
+  void item.saved?.then((id) => (id ? forgetWaitingPress(id) : undefined)).catch(() => {})
 }
 
 /**
