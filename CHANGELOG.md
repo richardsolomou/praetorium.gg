@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.344.3 (2026-12-19)
+
+### Patch Changes
+
+- 733e902: [battles] **Skip setup with sample armies** on a new draft starts a practice battle at round 1 with the sample armies, kept out of your record.
+
 ## 0.344.2 (2026-12-19)
 
 ### Patch Changes
