@@ -19,6 +19,7 @@ import {
 import type { RuleEntry } from '../contracts/rules'
 import { VS_DATA_ATTRIBUTION } from '../shared/vsData'
 import { routeSlug } from '../core/slug'
+import { factionByVsName } from '../shared/factionNames'
 import { byId, remember } from '../core/collections'
 import type { MissionSelectionKind } from '../core/missionSelections'
 import { compileCanonicalDetachments, completeStepsCooperatively } from './canonicalCatalogue'
@@ -235,7 +236,12 @@ function* referenceCorpusSteps(sources: ReferenceSources): Steps<ReferenceCorpus
   yield
   if (rules) {
     const references = gameReferencesFor(rules)
-    unsorted.push(...gameReferenceDocuments(files, references, rules, catalogue.revisions))
+    // A VS Data faction under the name its catalogue gives it, which search's faction filter compares documents by.
+    const factionCalled = (vsName: string) => {
+      const playing = factionByVsName(vsName, sources.factions ?? [])
+      return (playing && catalogue.datasheets.find((sheet) => sheet.catalogueId === playing.id)?.faction) ?? null
+    }
+    unsorted.push(...gameReferenceDocuments(files, references, rules, catalogue.revisions, factionCalled))
     for (const disposition of references.dispositions) {
       unsorted.push(dispositionDocument(references, disposition, sources.factions ?? [], catalogue.revisions))
       yield
@@ -288,9 +294,11 @@ function gameReferenceDocuments(
   references: GameReferences,
   rules: LoadedRules,
   revisions: CanonicalCatalogue['revisions'],
+  factionCalled: (vsName: string) => string | null,
 ): ReferenceDocument[] {
   return [
     ...references.packs.flatMap((pack) => missionDocuments(files, pack, references, revisions)),
+    ...references.detachmentPacks.flatMap((pack) => detachmentPackDocuments(files, pack, revisions, factionCalled)),
     ...secondaryDocuments(files, references, revisions),
     ...deploymentDocuments(references, rules, revisions),
     ...terrainDocuments(references, rules, revisions),
@@ -369,6 +377,55 @@ function missionDocuments(
         ]),
       }
     }),
+  ]
+}
+
+/** A pack whose primaries go by Detachment, as Combat Patrol: one document for the pack, and one for each primary. */
+function detachmentPackDocuments(
+  files: CorpusFiles,
+  pack: GameReferences['detachmentPacks'][number],
+  revisions: CanonicalCatalogue['revisions'],
+  factionCalled: (vsName: string) => string | null,
+): ReferenceDocument[] {
+  const url = `/missions/${pack.id}`
+  const metadata = { kind: 'mission' as const, faction: null, revisions: missionRevisions(revisions), attribution: [VS_DATA_ATTRIBUTION] }
+  const primaries = pack.primaries.map((primary) =>
+    section(
+      url,
+      `primary-${primary.key}`,
+      primary.name,
+      [
+        primary.faction ? `Faction: ${primary.faction.name}` : null,
+        primary.detachment.name ? `Detachment: ${primary.detachment.name}` : null,
+        ...missionCardLines(primary),
+      ],
+      missionCardSummary(files.summaries, primary),
+    ),
+  )
+  return [
+    {
+      ...metadata,
+      id: `mission-pack:${pack.id}`,
+      title: pack.name,
+      url,
+      sections: present([
+        section(
+          url,
+          'primaries',
+          'Primary missions by Detachment',
+          pack.primaries.map((primary) => `${primary.detachment.name ?? primary.faction?.name ?? primary.detachment.id}: ${primary.name}`),
+        ),
+      ]),
+    },
+    ...pack.primaries.map((primary, index) => ({
+      ...metadata,
+      id: `mission:${pack.id}:${primary.key}`,
+      title: primary.name,
+      // Each primary belongs to its Detachment's faction, so a search narrowed to that faction finds it; the pack spans all.
+      faction: primary.faction && factionCalled(primary.faction.name),
+      url: `${url}#primary-${primary.key}`,
+      sections: present([primaries[index] ?? null]),
+    })),
   ]
 }
 

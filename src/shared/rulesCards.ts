@@ -23,6 +23,17 @@ export type MissionCard = {
   whenDrawn: WhenDrawn | null
   selection?: MissionSelectionKind
 }
+/**
+ * A primary a pack gives the army of one Detachment, as Combat Patrol's are. VS Data names the Detachment by an ID whose
+ * first part is its faction's, and publishes no record for a Combat Patrol Detachment, so its name and page are known only
+ * where a record exists; the faction is shown by its record's name, with its reference page where the reference lists it.
+ */
+export type DetachmentPrimary = MissionCard & {
+  detachment: { id: string; name: string | null; page: { factionId: string; detachmentId: string } | null }
+  faction: { name: string; page: { factionId: string } | null } | null
+}
+/** A pack whose primary each army takes by its Detachment rather than by a pairing of force dispositions, as Combat Patrol. */
+export type DetachmentPack = { id: string; name: string; primaries: DetachmentPrimary[] }
 export function missionForIn(
   missions: ReadonlyMap<string, Mission>,
   one: string | null,
