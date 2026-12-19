@@ -55,7 +55,6 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   'astra-militarum.commissar-graves': ['Commissar Graves BASE: BSData 32mm, VS Data hull'],
   // The codex errata deletes Hero of the Hades Hive (commissar-yarrick-delete-hero-of-the-hades-hive).
   'astra-militarum.commissar-yarrick': ['only BSData has ability Hero of Hades Hive'],
-  'astra-militarum.doomhammer': ['ability: BSData Firing Deck 6, VS Data Firing Deck 12'],
   'astra-militarum.front-line-commander': ['no VS build reaches Orders:⟦216196d8:plain:e7eaee5a5a484c2a⟧', 'only BSData has line Orders'],
   'astra-militarum.hells-last': [
     'Lesk’s Veterans LD: BSData 7+, VS Data 6+',
@@ -264,7 +263,6 @@ export const VS_DATA_STANDS: Readonly<Record<string, readonly string[]>> = {
   'thousand-sons.sorcerer': ['Sorcerer BASE: BSData 40mm, VS Data 32mm'],
   'tyranids.neurogaunts': ['Neurogaunts BASE: BSData 25mm, VS Data 28.5mm'],
   'tyranids.norn-emissary': ['only BSData has ability Unnatural Resistance'],
-  'unaligned-forces.fortress-of-redemption': ['ability: BSData Firing Deck 15, VS Data Firing Deck 20', 'no VS build reaches firingdeck15'],
   'world-eaters.angron': ['only BSData has line Overwhelming Wrath (Aura)'],
   'world-eaters.kharn-the-betrayer': ['only BSData has ability Berserker Frenzy'],
 }
