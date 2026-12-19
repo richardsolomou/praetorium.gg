@@ -25,7 +25,7 @@ export function BattleCombatDialog({
     player,
     roster: battleCombatRoster(player, view.status === 'finished', stored),
     // A battle stored nowhere, such as the sample, holds its armies only in this simulator, so a matchup from it is
-    // never linked or kept in the player's recent matchups.
+    // never linked; `ephemeral` below keeps it out of the player's recent matchups too.
     key: stored ? rosterSourceKey({ battle: { token: view.token, playerId: player.id } }) : localRosterKey(`${view.token}:${player.id}`),
   }))
   const armies = fielded.flatMap(({ roster, ...army }) => (roster ? [{ ...army, roster }] : []))
@@ -66,6 +66,7 @@ export function BattleCombatDialog({
         sessionKey={`battle:${view.token}:${view.viewerId}:${selection.playerId}`}
         liveKey={JSON.stringify(armies.map(({ player, roster }) => [player.id, player.side, roster]))}
         onComparingChange={setComparing}
+        ephemeral={!stored}
         inDialog
       />
     </CombatDialog>
