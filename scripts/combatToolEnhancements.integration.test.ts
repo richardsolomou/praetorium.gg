@@ -73,6 +73,23 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the enhanc
         expect(answer.refused).toBeUndefined()
         expect(answer.attacker!.units[0]!.enhancement).toMatch(/^Dread Majesty/)
       }
+    // The catalogue spells it Autoclavic Denounciation and VS Data Autoclavic Denunciation; a VS pick takes the catalogue's.
+    const mechanicus = bookOf('Imperium - Adeptus Mechanicus')
+    const radZone = 'Rad-zone Corps'
+    const dominus = vsFirstPickOf(
+      catalogue,
+      { catalogueId: mechanicus, detachmentIds: [detachmentOf(mechanicus, radZone)] },
+      entryOf(mechanicus, 'Tech-Priest Dominus'),
+    )!
+    const answer = await fielded({
+      faction: 'Adeptus Mechanicus',
+      unit: 'Tech-Priest Dominus',
+      detachment: radZone,
+      enhancement: 'Autoclavic Denounciation',
+      vs: dominus,
+    })
+    expect(answer.refused).toBeUndefined()
+    expect(answer.attacker!.units[0]!.enhancement).toBe('Autoclavic Denunciation')
   })
 
   it('never offers an enhancement the rules version retires, as get_unit_options leaves it out', { timeout: 120_000 }, async () => {

@@ -47,6 +47,7 @@ import { combatAtHealth, lineSurvivors } from '../core/combatSurvivors'
 import { combatTarget, keywordEffectsNotModelled } from '../core/combatProfiles'
 import { combatRuleChoicesSchema, encodeSimulatorState } from '../contracts/simulatorState'
 import { joinKey } from '../core/text'
+import { legacyImportIds } from './legacyNames'
 import { fuzzyNameScore } from '../core/datasheetSearch'
 import { TOOL_ERROR_TYPE_META, type ToolErrorType } from '../contracts/agentTools'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
@@ -410,15 +411,25 @@ const enhancementOffers = (price: Priced | null | undefined, index: number, vs: 
 const unqualifiedKey = (label: string) => joinKey(label.replace(/\s*\((?:aura|psychic|upgrade)\)\s*$/i, ''))
 
 /**
- * The offer an agent names: by the option's name or its VS Data record's, exactly or without a qualifier such as (Aura),
- * so a name any tool prints for it, the catalogue's or VS Data's, finds it.
+ * The names the catalogue prints for a VS Data Enhancement: those of the BSData options the frozen map joins to it, as
+ * Autoclavic Denounciation for VS Data's Autoclavic Denunciation.
+ */
+function catalogueNamesOf(loaded: LoadedCatalogue, record: string) {
+  return Object.entries(loaded.vsRoster?.enhancements ?? {}).flatMap(([key, id]) =>
+    id === record ? (legacyImportIds.entryNames.get(key.slice(key.lastIndexOf('/') + 1)) ?? []) : [],
+  )
+}
+
+/**
+ * The offer an agent names: by the option's name, its VS Data record's, or the catalogue's for that record, exactly or
+ * without a qualifier such as (Aura), so a name any tool prints for it finds it on a catalogue or a VS pick.
  */
 function namedOffer(loaded: LoadedCatalogue, offers: readonly EnhancementOffer[], wanted: string) {
   const definitions = vsDefinitionsOf(loaded)
   const names = ({ option }: EnhancementOffer) => {
     const record = 'vsDataId' in option && typeof option.vsDataId === 'string' ? option.vsDataId : option.id
     const recordName = definitions?.get('enhancement', record)?.name
-    return recordName ? [option.name, recordName] : [option.name]
+    return [option.name, ...(recordName ? [recordName] : []), ...catalogueNamesOf(loaded, record)]
   }
   const matching = (key: (name: string) => string) => offers.find((offer) => names(offer).some((label) => key(label) === key(wanted)))
   return matching(joinKey) ?? matching(unqualifiedKey)
