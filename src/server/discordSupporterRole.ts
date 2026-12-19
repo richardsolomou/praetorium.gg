@@ -36,6 +36,10 @@ export function discordRoleConfig(environment: Record<string, string | undefined
   return token && guildId && roleId ? { token, guildId, roleId } : null
 }
 
+export function partialDiscordRoleConfig(_environment: Record<string, string | undefined> = process.env): string[] {
+  return []
+}
+
 /** A member the sync gave the role to, and when it last did. */
 export type DiscordRoleGrant = { discordId: string; grantedAt: number }
 
