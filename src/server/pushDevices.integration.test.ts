@@ -20,7 +20,8 @@ vi.mock('./app', () => ({ app: () => instance.current }))
 
 const { deviceAccess } = await vi.importActual<typeof import('./app')>('./app')
 
-const { registerPushDeviceRequest, unregisterPushDeviceRequest } = await import('./pushDevices')
+const { registerPushDeviceRequest, registerWebPushRequest, unregisterPushDeviceRequest } = await import('./pushDevices')
+const { currentUser } = await import('./playerSession')
 
 const ORIGIN = 'http://localhost'
 const SERVER_FUNCTION = `${ORIGIN}/_serverFn/registerPushDevice`
@@ -107,6 +108,21 @@ describe.skipIf(!process.env.DATABASE_URL)('push device registration from the We
       registerPushDeviceRequest(new Request(SERVER_FUNCTION, { method: 'POST', headers: webViewHeaders(ORIGIN, stale) }), DEVICE),
     ).rejects.toThrow(SIGN_IN_REQUIRED)
     expect(await targets()).toEqual([])
+  })
+
+  it('reads the signed-in player from the session cookie, and no one once that session has ended', async () => {
+    const request = () => new Request(SERVER_FUNCTION, { headers: webViewHeaders(ORIGIN) })
+    expect((await currentUser(request()))?.id).toBe(playerId)
+    await auth.api.signOut({ headers: new Headers({ cookie }) })
+    expect(await currentUser(request())).toBeNull()
+  })
+
+  it('refuses to bind a browser for a session that has ended', async () => {
+    await auth.api.signOut({ headers: new Headers({ cookie }) })
+    const subscription = { endpoint: `https://fcm.googleapis.com/fcm/send/${playerId}`, p256dh: `B${'a'.repeat(86)}`, auth: 'b'.repeat(22) }
+    await expect(
+      registerWebPushRequest(new Request(SERVER_FUNCTION, { method: 'POST', headers: webViewHeaders(ORIGIN) }), subscription),
+    ).rejects.toThrow(SIGN_IN_REQUIRED)
   })
 
   it.each([null, 'null', 'https://example.com'])('refuses an invalid Origin %s', async (origin) => {
@@ -212,7 +228,7 @@ describe.skipIf(!process.env.DATABASE_URL)('push device registration from the We
     expect(await rechecks(playerId)).toBeGreaterThan(before)
   })
 
-  it('signs out and disconnects the player’s live updates even when forgetting the session’s device fails', async () => {
+  it('revokes the sessions and disconnects the player’s live updates even when forgetting a session’s device fails', async () => {
     const disconnectUser = vi.fn()
     const failing = authWith({
       disconnectUser,
@@ -220,7 +236,7 @@ describe.skipIf(!process.env.DATABASE_URL)('push device registration from the We
         throw new Error('the product database is down')
       },
     })
-    expect(await failing.api.signOut({ headers: new Headers({ cookie }) })).toEqual({ success: true })
+    expect(await failing.api.revokeSessions({ headers: new Headers({ cookie }) })).toEqual({ status: true })
     expect(disconnectUser).toHaveBeenCalledWith(playerId)
   })
 
