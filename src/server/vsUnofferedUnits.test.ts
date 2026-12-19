@@ -16,6 +16,8 @@ import { ruleSummaryFinder } from './referenceSummaries'
 // rules version has, so only the copy's own mark leaves it out.
 const SKYCLAWS = 'space-wolves.skyclaws-copy'
 const GRENADIERS = 'astra-militarum.death-korps-grenadier-squad'
+// A copy VS Data marks exact, by an ID no rules version fields natively, so the catalogue still builds it.
+const WULFEN = 'space-wolves.wulfen-copy'
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 // Neither copy is exact, as VS Data marks both.
 const legends = (name: string) => record(name, { faction: 'space-wolves', keywords: ['INFANTRY'], sizes: [5], legends: true, exact: false })
@@ -31,17 +33,19 @@ const rosterOf = (unavailable: string[] = []) => ({
         unit: {
           [SKYCLAWS]: legends('Skyclaws'),
           [GRENADIERS]: legends('Death Korps Grenadier Squad'),
+          [WULFEN]: record('Wulfen', { faction: 'space-wolves', keywords: ['INFANTRY'], sizes: [5], legends: true, exact: true }),
         },
         model: {
           [`${SKYCLAWS}.skyclaw`]: record('Skyclaw', { unit: SKYCLAWS, min: 5, max: 5, wargear: {} }),
           [`${GRENADIERS}.grenadier`]: record('Grenadier', { unit: GRENADIERS, min: 5, max: 5, wargear: {} }),
+          [`${WULFEN}.wulfen`]: record('Wulfen', { unit: WULFEN, min: 5, max: 5, wargear: {} }),
         },
       },
     },
     {
       books: { cat: 'space-wolves' },
       detachments: {},
-      units: { skyclaws: SKYCLAWS, grenadiers: GRENADIERS },
+      units: { skyclaws: SKYCLAWS, grenadiers: GRENADIERS, wulfen: WULFEN },
       enhancements: {},
     },
     null,
@@ -49,6 +53,7 @@ const rosterOf = (unavailable: string[] = []) => ({
       ({
         skyclaws: 'Skyclaws [Legends]',
         grenadiers: 'Death Korps Grenadier Squad [Legends]',
+        wulfen: 'Wulfen [Legends]',
       })[id],
   ),
   rulesVersion: 'mfm-1-7',
@@ -59,6 +64,7 @@ const loaded = {
     selectionEntries: [
       { id: 'skyclaws', name: 'Skyclaws [Legends]', type: 'unit', costs: points(80) },
       { id: 'grenadiers', name: 'Death Korps Grenadier Squad [Legends]', type: 'unit', costs: points(65) },
+      { id: 'wulfen', name: 'Wulfen [Legends]', type: 'unit', costs: points(90) },
       // The catalogue still builds it, but the release has no unit for it, as MFM 1.7 retires the Tactical Squad.
       { id: 'tactical', name: 'Tactical Squad', type: 'unit', costs: points(140) },
     ],
@@ -78,6 +84,10 @@ it('offers no list a datasheet the current rules version has no unit for', () =>
 
 it('still offers a copy that is not exact where the builder fields it natively', () => {
   expect(listed).toContain('grenadiers')
+})
+
+it('offers a copy marked exact that the builder does not field natively', () => {
+  expect(listed).toContain('wulfen')
 })
 
 it('gates as before where the rules version is read without its read model, from the roster data', () => {
