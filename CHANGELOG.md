@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.347.1 (2026-12-19)
+
+### Patch Changes
+
+- 60806c0: [app] The privacy policy now explains that emails about a reply to your feedback can carry the reply, and who handles them.
+
 ## 0.347.0 (2026-12-19)
 
 ### Minor Changes
