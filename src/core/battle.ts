@@ -720,7 +720,7 @@ export type Command =
    * `ability` names what a gain came from, such as a typed CP gain claimed from its prompt (`dueAbilityCpGains`). `exempt`
    * marks a gain of 1 to `MAX_EXEMPT_CP` the rules exempt from the 1 CP a battle round beyond Core CP.
    */
-  | ({ kind: 'adjust-cp'; delta: number; ability?: string; exempt?: true } & OnBehalfOf & Missed)
+  | ({ kind: 'adjust-cp'; delta: number; ability?: string; claim?: string; exempt?: true } & OnBehalfOf & Missed)
   | ({ kind: 'resolve-tactical-hand'; keys?: string[]; gainCp?: boolean } & OnBehalfOf)
   | ({ kind: 'score'; category: 'primary' | 'secondary'; delta: number } & OnBehalfOf)
   | { kind: 'correct-player'; playerId: PlayerId; resource: 'cp' | 'primary' | 'secondary'; delta: number }
@@ -1537,29 +1537,31 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
       if (!Number.isInteger(command.delta) || command.delta === 0) return refuse('invalid-amount', 'command points move in whole steps')
       // Ability, exempt and late gains all measure against the guided battle round's allowance, which a manually tracked
       // battle doesn't keep.
-      if ((command.ability !== undefined || command.exempt || command.missed) && state.settings.manual)
+      const named = command.ability ?? command.claim
+      if ((named !== undefined || command.exempt || command.missed) && state.settings.manual)
         return refuse('manual-tracking', 'a manually tracked battle records command points as they change')
       // A gain the rules exempt from the 1 CP a battle round beyond Core CP, as some abilities and missions grant, leaves that
       // allowance (`bonusCpRefusal`) for the round's other gains.
       if (command.exempt) {
-        if (command.ability !== undefined)
-          return refuse('invalid-amount', 'an ability’s command point counts towards the battle round’s limit')
+        if (named !== undefined) return refuse('invalid-amount', 'an ability’s command point counts towards the battle round’s limit')
         if (command.delta < 1 || command.delta > MAX_EXEMPT_CP)
           return refuse('invalid-amount', `exempt command point gains are 1 to ${MAX_EXEMPT_CP} CP`)
       }
-      // A claim naming an ability is the 1 CP its prompt offers, in its own battle round, while that ability is still due.
-      if (command.ability !== undefined) {
+      // A claim naming an ability is the 1 CP its prompt offers, in its own battle round, while that ability is still due; one
+      // naming a rule a roll, an event or a choice decides (`claim`) is the same 1 CP while the side's lists hold the rule.
+      if (named !== undefined) {
+        if (command.ability !== undefined && command.claim !== undefined)
+          return refuse('invalid-amount', 'a command point is claimed from one ability')
         if (command.missed) return refuse('missed-unsupported', 'an ability’s command point is claimed in the battle round it comes')
         if (command.delta !== 1) return refuse('invalid-amount', 'an ability gains 1 command point')
         const capped = bonusCpRefusal(player, state.round, 1)
         if (capped) return capped
-        const named = (gain: { ability: string }) => gain.ability === command.ability
-        if (
-          !dueAbilityCpGains(state, player.side).some(named) &&
-          !eventAbilityCpGains(state, player.side).some(named) &&
-          !claimAbilityCpGains(state, player.side).some(named)
-        )
-          return refuse('ability-not-due', 'that ability gains no command point now')
+        const held = (gain: { ability: string }) => gain.ability === named
+        const due =
+          command.claim !== undefined
+            ? claimAbilityCpGains(state, player.side).some(held)
+            : dueAbilityCpGains(state, player.side).some(held) || eventAbilityCpGains(state, player.side).some(held)
+        if (!due) return refuse('ability-not-due', 'that ability gains no command point now')
       }
       if (command.missed) {
         const refusal = missedMomentRefusal(state, command.missed)

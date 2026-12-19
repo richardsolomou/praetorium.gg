@@ -230,8 +230,8 @@ const companionsBattle = (attach: Command, ...after: [string, Command][]) =>
 
 it('freezes the CP gains a roll, an event or a choice decides, which its side claims by name within the round’s 1 CP', () => {
   const attach = companionsAttach(true)
-  const rolled: Command = { kind: 'adjust-cp', delta: 1, ability: 'Rolled Fortune' }
-  const chosen: Command = { kind: 'adjust-cp', delta: 1, ability: 'Labyrinthine Cunning' }
+  const rolled: Command = { kind: 'adjust-cp', delta: 1, claim: 'Rolled Fortune' }
+  const chosen: Command = { kind: 'adjust-cp', delta: 1, claim: 'Labyrinthine Cunning' }
   const before = reduceBattle(PLAYERS, companionsBattle(attach))
   const claimed = reduceBattle(PLAYERS, companionsBattle(attach, [ALICE, rolled]))
 
@@ -241,11 +241,13 @@ it('freezes the CP gains a roll, an event or a choice decides, which its side cl
     [],
   ])
   expect(eventAbilityCpGains(before, 0)).toEqual([{ ability: 'Heroes of Legend', conditional: true }])
-  expect([validate(before, ALICE, rolled), validate(before, ALICE, chosen), validate(before, BOB, rolled)]).toEqual([
-    null,
-    null,
-    'that ability gains no command point now',
-  ])
+  // Claimed by its own field, which an older server's schema strips to the plain 1 CP, never as a due ability.
+  expect([
+    validate(before, ALICE, rolled),
+    validate(before, ALICE, chosen),
+    validate(before, BOB, rolled),
+    validate(before, ALICE, { kind: 'adjust-cp', delta: 1, ability: 'Rolled Fortune' }),
+  ]).toEqual([null, null, 'that ability gains no command point now', 'that ability gains no command point now'])
   expect(validate(before, ALICE, { ...rolled, delta: 2 })).toBe('an ability gains 1 command point')
   expect([claimed.players[0]!.cp - before.players[0]!.cp, validate(claimed, ALICE, chosen)]).toEqual([
     1,
@@ -257,7 +259,7 @@ it('freezes the CP gains a roll, an event or a choice decides, which its side cl
 // As an older server stores the list, and an older client reads a newer log, with no claims frozen.
 it('folds a log without frozen claims as before, a claim logged against one still crediting its 1 CP', () => {
   const attach = companionsAttach(false)
-  const rolled: Command = { kind: 'adjust-cp', delta: 1, ability: 'Rolled Fortune' }
+  const rolled: Command = { kind: 'adjust-cp', delta: 1, claim: 'Rolled Fortune' }
   const before = reduceBattle(PLAYERS, companionsBattle(attach))
   const claimed = reduceBattle(PLAYERS, companionsBattle(attach, [ALICE, rolled]))
   const plain = reduceBattle(PLAYERS, companionsBattle(attach, [ALICE, { kind: 'adjust-cp', delta: 1 }]))

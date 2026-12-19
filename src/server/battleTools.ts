@@ -193,8 +193,10 @@ export const agentCommandSchema = z.discriminatedUnion('kind', [
     {
       delta: 'Whole CP to add (positive) or remove (negative).',
       ability:
-        'With a gain of 1, one of players[].dueCpGains[].ability, of players[].eventCpGains[].ability once its event happened, or of players[].claimCpGains[].ability once its roll, event or choice gave the CP, which the report credits it to.',
-      exempt: `true for a gain of 1 to ${MAX_EXEMPT_CP} the rules exempt from the 1 extra CP a battle round, which leaves that allowance (players[].canGainCp) unspent; guided battles only, never with ability.`,
+        'With a gain of 1, one of players[].dueCpGains[].ability, or of players[].eventCpGains[].ability once its event happened, which the report credits it to.',
+      claim:
+        'With a gain of 1 and no ability, one of players[].claimCpGains[].ability once its roll, event or choice gave the CP, which the report credits it to.',
+      exempt: `true for a gain of 1 to ${MAX_EXEMPT_CP} the rules exempt from the 1 extra CP a battle round, which leaves that allowance (players[].canGainCp) unspent; guided battles only, never with ability or claim.`,
       ...PLAYER_FIELD,
     },
     // Strict, so a misspelled `exempt` or `playerId` is refused rather than dropped, which would turn an exempt gain into one

@@ -547,6 +547,9 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
     kind: z.literal('adjust-cp'),
     delta: z.number().int(),
     ability: z.string().trim().min(1).max(ROSTER_NAME_MAX_LENGTH).optional(),
+    // A rule whose CP a roll, an event or a choice decides (`claimAbilityCpGains`). Its own field, not `ability`, so an older
+    // server, whose schema strips it, records the plain 1 CP it is rather than refusing a rule it doesn't know.
+    claim: z.string().trim().min(1).max(ROSTER_NAME_MAX_LENGTH).optional(),
     exempt: z.literal(true).optional(),
     playerId: id.optional(),
     missed,

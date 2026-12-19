@@ -185,14 +185,16 @@ export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 
   const events = side.eventCpGains
   const claims = side.claimCpGains
   const named = events.length > 0 || claims.length > 0
-  const claim = (ability: string, hint?: string) => (
+  const claim = (name: string, field: 'ability' | 'claim', hint?: string) => (
     <DropdownMenuItem
-      key={ability}
+      key={name}
       disabled={pending || !side.canGainCp}
       title={!side.canGainCp ? 'This side already gained its additional CP this round' : hint}
-      onClick={() => send({ kind: 'adjust-cp', delta: 1, playerId: side.captain.id, ability })}
+      onClick={() =>
+        send({ kind: 'adjust-cp', delta: 1, playerId: side.captain.id, ...(field === 'claim' ? { claim: name } : { ability: name }) })
+      }
     >
-      Gain 1 CP from {ability}
+      Gain 1 CP from {name}
     </DropdownMenuItem>
   )
   return (
@@ -217,13 +219,13 @@ export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 
               {events.length ? (
                 <MenuSection label="Detachment rules">
                   {events.map((gain) =>
-                    claim(gain.ability, gain.conditional ? 'Only some of these events gain the CP: check the rule' : undefined),
+                    claim(gain.ability, 'ability', gain.conditional ? 'Only some of these events gain the CP: check the rule' : undefined),
                   )}
                 </MenuSection>
               ) : null}
               {claims.length ? (
                 <MenuSection label="Roll, event or choice">
-                  {claims.map((gain) => claim(gain.ability, 'Check the rule: a roll, an event or a choice decides this CP'))}
+                  {claims.map((gain) => claim(gain.ability, 'claim', 'Check the rule: a roll, an event or a choice decides this CP'))}
                 </MenuSection>
               ) : null}
               <MenuSection label="Exempt from the limit">{exempt}</MenuSection>
