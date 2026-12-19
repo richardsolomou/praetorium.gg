@@ -39,6 +39,9 @@ jobs:
       contents: write
       pull-requests: write
     uses: richardsolomou/ras-stack/.github/workflows/release-changesets.yml@v1
+    with:
+      # A release of only the mobile app leaves the app's version, so it takes a mobile tag instead.
+      tag-command: pnpm exec tsx scripts/releaseTag.ts
     secrets: inherit
 
   dokploy-production:
@@ -64,9 +67,10 @@ jobs:
           echo "::error::The live catalogue refresh was refused because the frozen names are stale. The dokploy-production catalogue job's summary lists each entry to re-freeze."
           exit 1
 
+  # A mobile-only release has no new app notes to announce.
   announce-discord:
     needs: [release, dokploy-production]
-    if: needs.release.outputs.created == 'true'
+    if: needs.release.outputs.created == 'true' && startsWith(needs.release.outputs.tag, 'v')
     environment: main-only
     runs-on: ubuntu-latest
     timeout-minutes: 5

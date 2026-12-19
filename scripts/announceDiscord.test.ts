@@ -130,11 +130,11 @@ it('allows only one concurrent sender to claim a version', async () => {
   expect(messages).toHaveLength(1)
 })
 
-it('runs announcements only for a release after production deployment succeeds', () => {
+it('runs announcements only for an app release after production deployment succeeds', () => {
   const workflow = parse(readFileSync('.github/workflows/release.yml', 'utf8'))
   const job = workflow.jobs['announce-discord']
   expect({ needs: job.needs, condition: job.if }).toEqual({
     needs: ['release', 'dokploy-production'],
-    condition: "needs.release.outputs.created == 'true'",
+    condition: "needs.release.outputs.created == 'true' && startsWith(needs.release.outputs.tag, 'v')",
   })
 })
