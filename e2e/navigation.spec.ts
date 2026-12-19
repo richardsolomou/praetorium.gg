@@ -892,7 +892,8 @@ test('a player can enter through the roster library and browse the product', asy
   await page.getByRole('button', { name: /^Sort:/ }).click()
   await page.getByRole('menuitemradio', { name: 'Recently updated', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Sort: Recently updated' })).toBeVisible()
-  expect((await page.context().cookies()).some((cookie) => cookie.name === 'praetorium_roster_sort')).toBe(false)
+  // The default is written, not expired: the iOS shell would bring an expired cookie back on its next launch.
+  expect((await page.context().cookies()).find((cookie) => cookie.name === 'praetorium_roster_sort')?.value).toBe('updated-desc')
   await screenshot(page, 'roster-library.png', { fullPage: true })
   await page.getByRole('button', { name: 'New roster', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Create roster' })

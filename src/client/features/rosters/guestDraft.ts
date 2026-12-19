@@ -139,7 +139,7 @@ export function peekGuestDraft(): GuestDraft | null {
 
 /** Tells the server whether this browser holds a list, so a refresh draws the page it will become. */
 export function markGuestDraft(held: boolean) {
-  setRosterCookie(GUEST_DRAFT_COOKIE, held ? '1' : null)
+  setRosterCookie(GUEST_DRAFT_COOKIE, held ? '1' : '0')
 }
 
 /** Whether the draft was kept; a full or disabled storage keeps nothing and says so. */

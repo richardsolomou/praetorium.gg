@@ -5,6 +5,8 @@ import type { Army } from '../../sides'
 import { setupPriceQuery } from '../../queries'
 import { Loadout } from '../rosters/builder/Loadout'
 import type { ChoiceBattle } from '../rosters/builder/BattleChoices'
+import { sampleChoiceScope } from '../rosters/builder/battleChoicePicks'
+import { isSampleSeat } from '../../../contracts/battles'
 import { normalisePicks } from '../rosters/rosterPicks'
 import { DatasheetPanel } from '../rosters/builder/DatasheetPanel'
 import { UnitPhoto } from '../rosters/builder/UnitPhoto'
@@ -84,7 +86,13 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
             fielded={fielded}
             {...(frozen ? { detachmentRuleOwners: ruleOwners } : {})}
             // The list's key, so a pick reads the same here, on its roster page and in the builder.
-            battleChoices={army.rosterId ? `roster:${army.rosterId}` : `battle:${army.playerId}:${army.roster!.fieldedAt}`}
+            battleChoices={
+              isSampleSeat(army.playerId)
+                ? sampleChoiceScope(army.playerId)
+                : army.rosterId
+                  ? `roster:${army.rosterId}`
+                  : `battle:${army.playerId}:${army.roster!.fieldedAt}`
+            }
             standing={standingWargear(unit, seek?.line)}
             slotLabels={false}
             unavailable={<FieldedUnit unit={unit} reason={vsOnly ? 'vs-only' : 'retired'} />}

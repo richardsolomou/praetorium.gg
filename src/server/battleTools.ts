@@ -292,7 +292,7 @@ type Assembled = z.output<
 type Submitted = z.infer<typeof submitSchema>['command']
 
 /** Every army on the seat's side, with the stratagems its detachments bring, and the core cards the snapshot holds. */
-async function sidePool(view: BattleView, side: number) {
+export async function sidePool(view: BattleView, side: number) {
   const armies = await Promise.all(
     view.players
       .filter((player) => player.side === side && player.roster?.built)
