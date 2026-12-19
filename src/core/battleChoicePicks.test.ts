@@ -77,3 +77,24 @@ it('gives the whole unit a pick made on a Leader while its Bodyguard’s loss wa
     ['Move! Move! Move!'],
   ])
 })
+
+it('reads a whole-unit pick an older client saved over a part’s newer kind of pick', () => {
+  const ordered = withUnitPicks({}, fielded, 0, 'Order', ['Take Aim!'])
+  const advanced = withUnitPicks(ordered, cut, 2, 'Order', ['Move! Move! Move!'], squadDown)
+  // The Command Squad stands again at seq 7, and a client from before part picks followed the log picks for the whole
+  // unit: it drops only the older kinds of part key and puts the whole unit's key last.
+  const { '0:Order': _replaced, ...older } = advanced
+  const resaved = { ...older, '0:Order': ['First Rank, Fire!'] }
+  const back = inBattle([undefined, [5, 7]])
+  expect([0, 1, 2, 3].map((place) => unitPicksOf(resaved, fielded, place, 'Order', back))).toEqual(
+    [0, 1, 2, 3].map(() => ['First Rank, Fire!']),
+  )
+})
+
+it('keeps the same list’s part picks in another battle, and an older client’s, when a part picks', () => {
+  const ordered = withUnitPicks({}, fielded, 0, 'Order', ['Take Aim!'])
+  const elsewhere = withUnitPicks(ordered, cut, 2, 'Order', ['Move! Move! Move!'], inBattle([undefined, [5]], 2))
+  const advanced = withUnitPicks({ ...elsewhere, '[2]:Order': ['Fix Bayonets!'] }, cut, 2, 'Order', ['Get Back in the Fight!'], squadDown)
+  expect(unitPicksOf(advanced, cut, 2, 'Order', inBattle([undefined, [5]], 2))).toEqual(['Move! Move! Move!'])
+  expect(advanced['[2]:Order']).toEqual(['Fix Bayonets!'])
+})
