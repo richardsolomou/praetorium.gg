@@ -490,6 +490,12 @@ const RULED: {
     why: 'Deathwatch Support is a Space Marines chapter Detachment in the app (build 995), which BSData has no copy of',
   },
   {
+    check: 'enhancements',
+    units: new Set(['chaos-space-marines.heretic-astartes-daemon-prince', 'chaos-space-marines.heretic-astartes-daemon-prince-with-wings']),
+    detail: /^Zarkan’s Daemonkin has no BSData Detachment$/,
+    why: 'Zarkan’s Daemonkin is the Chaos Space Marines Combat Patrol Detachment in the app (build 1008), which BSData has no copy of',
+  },
+  {
     check: 'sizes',
     units: new Set([
       'thousand-sons.chaos-spawn',
@@ -813,6 +819,44 @@ const RULED: {
       ],
     },
   ),
+  // The four last copies the picker held out, against their faction packs (lane E of richardsolomou-hedge#189): VS Data
+  // types each sheet as printed.
+  {
+    check: 'wargear',
+    ...reviewed({
+      'chaos-space-marines.chaos-lord-on-steed-of-slaanesh': ['only VS Data offers combi-bolter', 'only VS Data offers combi-weapon'],
+      'aeldari-2.corsair-cloud-dancer-band': ['only VS Data offers scatter-laser'],
+    }),
+    why: 'the Chaos Space Marines Faction Pack v1.3 (pages 68 and 69) lets the Chaos Lord on Steed of Slaanesh swap its bolt pistol for a combi-bolter or a combi-weapon, and the Aeldari Faction Pack v1.4 (pages 45 and 46) lets any Corsair Cloud Dancer swap its twin shuriken catapult for a scatter laser, as VS Data types them',
+  },
+  {
+    check: 'keywords',
+    ...reviewed({
+      'grey-knights.servitors': [
+        'BSData adeptusmechanicus,cultmechanicus,imperium,infantry,servitors, VS Data greyknights,imperium,infantry,servitors',
+      ],
+      'aeldari-2.corsair-cloud-dancer-band': [
+        'BSData aeldari,anhrathe,corsairclouddancerband,grenades,mounted, VS Data aeldari,anhrathe,asuryani,corsairclouddancerband,grenades,mounted',
+      ],
+      'aeldari-2.corsair-reaver-band': [
+        'BSData aeldari,anhrathe,corsairreaverband,grenades,infantry, VS Data aeldari,anhrathe,asuryani,corsairreaverband,grenades,infantry',
+      ],
+    }),
+    why: 'the Grey Knights Faction Pack v1.2 (pages 19 and 20) prints the Servitors with the Grey Knights faction keyword and no Adeptus Mechanicus one, and the Aeldari Faction Pack v1.4 (pages 45 and 46, 57 and 58) prints both Corsair bands with the Asuryani faction keyword, as VS Data types them',
+  },
+  {
+    check: 'sizes',
+    ...reviewed({
+      'aeldari-2.corsair-cloud-dancer-band': ['BSData 3/4/5/6, VS Data 3/4/5/6/7'],
+      'aeldari-2.corsair-reaver-band': ['BSData 5/6/7/8/9/10, VS Data 5/6/7/8/9/10/11'],
+    }),
+    why: 'the Aeldari Faction Pack v1.4 fields up to 1 Felarch beside 3 to 6 Corsair Cloud Dancers (pages 45 and 46) and beside 5 to 10 Corsair Reavers (pages 57 and 58), as VS Data types them',
+  },
+  {
+    check: 'wargear counts',
+    ...reviewed({ 'aeldari-2.corsair-reaver-band': ['spar-glaive: BSData up to 1, VS Data up to 11 at 11'] }),
+    why: 'the Aeldari Faction Pack v1.4 (pages 57 and 58) lets any number of Corsair Reaver Band models swap their Corsair firearm for a spar-glaive, as VS Data types it',
+  },
   {
     check: 'simulator',
     ...reviewed({
@@ -1845,15 +1889,14 @@ const bookOf = (catalogueId: string) => ids.books[catalogueId.slice(catalogueId.
 const matchedPlay = new Set(loaded.factions.flatMap((faction) => unitIdsIn(loaded, faction.id).flatMap((id) => mapped.get(id) ?? [])))
 // The Legends and Crucible units the picker offers a list by a catalogue datasheet in the current rules version: listed for
 // a book and let into its lists (`isOfferedToLists`). An unoffered one, a copy VS Data marks not exact (`isVsUnoffered`), never becomes a
-// VS pick; a Legends datasheet the catalogue hides becomes one only for the lists already saved with it (`savedOnly`). A copy
-// the picker holds (`HELD_COPIES`) is read as its release marks it, so the parity can still enrol it.
+// VS pick; a Legends datasheet the catalogue hides becomes one only for the lists already saved with it (`savedOnly`).
 const offeredOutsideMatchedPlay = new Set(
   version.base
     ? loaded.factions.flatMap((faction) =>
         unitIdsIn(loaded, faction.id, { nonMatchedPlay: true }).flatMap((entryId) => {
           const unit = inBook(mapped, faction.id, entryId)
           const data = unit ? definitions.get('unit', unit)?.data : undefined
-          return unit && (data?.legends || data?.crucible) && isOfferedToLists(loaded, faction.id, entryId, { held: false }) ? [unit] : []
+          return unit && (data?.legends || data?.crucible) && isOfferedToLists(loaded, faction.id, entryId) ? [unit] : []
         }),
       )
     : [],
@@ -1895,7 +1938,7 @@ for (const chapter of [false, true])
       if (unit && !listedEntries.has(entryId) && data?.legends && data.faction === owner) {
         listing.set(`${entryId}|${unit}`, { catalogueId: faction.id, entryId, unitId: unit })
         listedEntries.add(entryId)
-        if (version.base && isOfferedToLists(loaded, faction.id, entryId, { held: false })) savedOnly.add(unit)
+        if (version.base && isOfferedToLists(loaded, faction.id, entryId)) savedOnly.add(unit)
       }
     }
   }
@@ -1916,7 +1959,7 @@ for (const faction of loaded.factions) {
   for (const entryId of unitIdsIn(loaded, faction.id, { nonMatchedPlay: true })) {
     const unitId = inBook(mapped, faction.id, entryId)
     const readings = unitId ? gateReadings.get(unitId) : undefined
-    if (!unitId || !readings || !isOfferedToLists(loaded, faction.id, entryId, { held: false })) continue
+    if (!unitId || !readings || !isOfferedToLists(loaded, faction.id, entryId)) continue
     const reading = gateReading(unitId, book)
     if (readings.has(reading)) continue
     readings.add(reading)

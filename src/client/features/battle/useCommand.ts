@@ -15,7 +15,7 @@ import { captureAppSnapshot } from '../../offline/appSnapshot'
 import { writeAppSnapshot } from '../../offline/appStorage'
 import { isFetchNetworkFailure } from '../../networkErrors'
 import { battleCommandsPending, sendingBattleCommands } from '../../pendingWrites'
-import { predictedBattle, savedBattleAt } from '../../offline/battleFunctions'
+import { forgetWaitingPress, predictedBattle, savedBattleAt, saveWaitingPress } from '../../offline/battleFunctions'
 import { asSentence } from '../../text'
 
 /** An army the server builds before it is attached: a saved list it prices and freezes, or one from a faction alone. */
@@ -41,6 +41,8 @@ type QueuedCommand = {
   background?: boolean
   onlyAt?: number
   complete?: (appended: boolean) => void
+  /** The operation ID a press made while another waited on its answer was saved on the device under (`saveWaitingPress`). */
+  saved?: Promise<string | null>
 }
 type Prediction = NonNullable<ReturnType<typeof predictedBattle>>
 /** The newest screen worked out on this device as the cache holds it, and the service's screen to return to if a command throws. */
@@ -83,10 +85,18 @@ export function afterFailedCommand<T extends Pick<QueuedCommand, 'basedOn' | 'ba
   return { kept, dropped: queued.filter((candidate) => !kept.includes(candidate)) }
 }
 
+/** Ends a queued command the page won't send, taking back the copy saved on the device while it waited. */
+function drop(item: QueuedCommand) {
+  item.complete?.(false)
+  void item.saved?.then((id) => (id ? forgetWaitingPress(id) : undefined)).catch(() => {})
+}
+
 /**
- * Sends queued commands one at a time, each against the newest history this device has seen. Queued commands live only
- * in this page, so automatic reloads wait until the queue is empty, including between sends, and the browser asks before
- * the player closes or reloads it. Leaving the battle inside the app keeps sending them.
+ * Sends queued commands one at a time, each against the newest history this device has seen. A command queued behind
+ * another is also saved on the device where it can be (`saveWaitingPress`), so a page closed before the answers syncs
+ * it on the next launch; the rest live only in this page, so automatic reloads wait until the queue is empty, including
+ * between sends, and the browser asks before the player closes or reloads it. Leaving the battle inside the app keeps
+ * sending them.
  */
 export function drainCommands(args: Parameters<typeof sendQueued>[0]) {
   if (args.draining.current) return Promise.resolve()
@@ -121,7 +131,11 @@ async function sendQueued({
       if (!item) break
       seen.current = Math.max(seen.current, item.basedOn)
       try {
-        const { result, screen } = await submit({ data: { token, expectedSeq: item.onlyAt ?? seen.current, command: item.command } })
+        // Only a press saved while it waited yields first: any other is sent in this tick, so a command queued right after
+        // it, as an effect queues one, finds it ahead (`saveWaitingPress`).
+        const operationId = item.saved ? ((await item.saved.catch(() => null)) ?? undefined) : undefined
+        const expectedSeq = item.onlyAt ?? seen.current
+        const { result, screen } = await submit({ data: { token, expectedSeq, command: item.command, operationId } })
         const setup = screen?.kind === 'battle' && screen.view.status === 'setup'
         const problem = explain(result, setup, item.command)
         if (!item.background || result.outcome === 'refused') setProblem(problem)
@@ -155,7 +169,7 @@ async function sendQueued({
         if (result.outcome !== 'appended') {
           const authoritativeSeq = screen?.kind === 'battle' ? screen.view.seq : item.basedOn
           const { kept, dropped } = afterFailedCommand(queued.current, item, authoritativeSeq)
-          for (const candidate of dropped) candidate.complete?.(false)
+          for (const candidate of dropped) drop(candidate)
           // A stale press drops nothing when nothing was queued behind it, but its player still has to press again.
           if (dropped.length || (result.outcome === 'stale' && !item.background))
             posthog.capture('battle_command_failed', {
@@ -171,8 +185,8 @@ async function sendQueued({
         const confirmed = projection?.current?.confirmed
         if (confirmed)
           queryClient.setQueryData(battleQuery(token).queryKey, (held) => (held && predictions.has(held) ? confirmed : held) as never)
-        item.complete?.(false)
-        for (const candidate of queued.current) candidate.complete?.(false)
+        drop(item)
+        for (const candidate of queued.current) drop(candidate)
         const signedOut = isSignedOut(error)
         const network = !signedOut && isFetchNetworkFailure(error)
         posthog.capture('battle_command_failed', {
@@ -308,6 +322,9 @@ export function useCommand(token: string, seq: number) {
         onlyAt: options?.onlyAt,
         complete: options?.complete,
       }
+      // A command queued behind one still waiting on its answer is saved on the device now, against the history that one
+      // leaves, rather than only when its turn to send comes.
+      if (draining.current) item.saved = saveWaitingPress(token, command, options?.onlyAt)
       queued.current.push(item)
       // Disabling the controls re-renders the screen before the command goes out, so they disable only when its result
       // cannot show ahead of the service.
@@ -336,12 +353,15 @@ export function useCommand(token: string, seq: number) {
   const attachRoster = useCallback(
     (command: RosterAttachment) =>
       new Promise<boolean>((complete) => {
-        queued.current.push({ command, basedOn: seq, complete })
+        const item: QueuedCommand = { command, basedOn: seq, complete }
+        // Saved behind a press still waiting on its answer, as `send` saves one, so the presses after it follow it.
+        if (draining.current) item.saved = saveWaitingPress(token, command)
+        queued.current.push(item)
         setProblem(null)
         setPending(true)
         void drain()
       }),
-    [drain, seq],
+    [drain, seq, token],
   )
 
   return { send, attachRoster, problem, pending: pending || settling }

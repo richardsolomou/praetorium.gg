@@ -11,6 +11,8 @@ const localOperationSchema = z.object({
   kind: z.string().min(1).max(80),
   input: z.unknown(),
   attempted: z.boolean().optional(),
+  /** Queued from the sends of a window that closed before its answer (`adoptSends`), so the service may hold it already. */
+  adopted: z.boolean().optional(),
   dependencies: z.array(z.string().min(1).max(256)).max(8).optional(),
   /** Documents the action also changed on this device, held like its own until it syncs. */
   related: z.array(z.string().min(1).max(256)).max(8).optional(),

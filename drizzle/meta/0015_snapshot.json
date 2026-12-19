@@ -1,5 +1,5 @@
 {
-  "id": "bfb65b64-5539-40c7-98eb-6c9fc2e944dd",
+  "id": "f439bea9-4dba-43a8-b49c-a32bd692cbc9",
   "prevId": "c7d05620-6273-4476-bc4e-0c121c3f2e59",
   "version": "7",
   "dialect": "postgresql",
@@ -2874,12 +2874,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "session_id": {
-          "name": "session_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "bigint",
@@ -2899,21 +2893,6 @@
           "columns": [
             {
               "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "push_tokens_session_id_idx": {
-          "name": "push_tokens_session_id_idx",
-          "columns": [
-            {
-              "expression": "session_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -6061,6 +6040,61 @@
         }
       },
       "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.mcpAuthorizationConsent": {
+      "name": "mcpAuthorizationConsent",
+      "schema": "",
+      "columns": {
+        "authorizationCodeId": {
+          "name": "authorizationCodeId",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "consentId": {
+          "name": "consentId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "mcpAuthorizationConsent_consentId_idx": {
+          "name": "mcpAuthorizationConsent_consentId_idx",
+          "columns": [
+            {
+              "expression": "consentId",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "mcpAuthorizationConsent_consentId_oauthConsent_id_fk": {
+          "name": "mcpAuthorizationConsent_consentId_oauthConsent_id_fk",
+          "tableFrom": "mcpAuthorizationConsent",
+          "tableTo": "oauthConsent",
+          "columnsFrom": [
+            "consentId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

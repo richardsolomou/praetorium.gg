@@ -38,7 +38,7 @@ import {
   attemptLocalSync,
   type LocalRoster,
 } from './localRuntime'
-import { battleRules, hasLocalConstruction, loadLocalRules, localConstruction, localRules } from './construction'
+import { battleRules, builtConstruction, hasLocalConstruction, loadLocalRules, localConstruction, localRules } from './construction'
 import { cachedRead, cachedPage, filteredPage } from './reads'
 import { isFetchNetworkFailure } from '../networkErrors'
 import { battleKey, battlesKey, meKey, opponentsKey, reportKey } from '../queries/queryKeys'
@@ -91,10 +91,89 @@ export async function openBattle(args: Parameters<typeof server.openBattle>[0]):
   }
 }
 
+/**
+ * Per battle, the history the latest press on this page leaves once saved before its send, or null when it wasn't
+ * saved. A press made while that one waits on its answer is saved against it (`saveWaitingPress`), so the saves follow
+ * the order of the presses. Set before anything yields, so a press made next always finds the one ahead of it.
+ */
+const ahead = new Map<string, Promise<BattleWorkspace | null>>()
+
+/** Per battle, how often the presses saved behind one were taken back, so a save still waiting on that chain is not made. */
+const breaks = new Map<string, number>()
+
+/**
+ * Takes back a send once it is answered or abandoned. One that didn't land takes back the presses saved behind it in
+ * the same write, so a window closed before the page drops them never syncs one against a history that never happened,
+ * and presses made next are not saved against that history either. One that landed, given the history the service
+ * answered with, saves the presses behind it again against that history (`rebaseBehind`).
+ */
+async function settleSend(engine: SyncEngine, resource: string, operationId: string, landed: boolean, answered?: BattleWorkspace) {
+  if (landed) return answered ? rebaseBehind(engine, resource, operationId, answered) : engine.settle(operationId)
+  breaks.set(resource, (breaks.get(resource) ?? 0) + 1)
+  ahead.set(resource, Promise.resolve(null))
+  return engine.settleFrom(operationId)
+}
+
+/**
+ * Takes back a press the service took and saves the presses saved behind it again, in order, against the history it
+ * answered with, under the same operation IDs, so none keeps a card draw or a fielded list only this device worked
+ * out. A press that no longer applies there, or would sit at another sequence, is taken back with the ones behind it, to
+ * be saved at its own turn. In the chain of saves, so a press saved meanwhile is saved first and is saved again with
+ * them, and one made next follows them.
+ */
+function rebaseBehind(engine: SyncEngine, resource: string, operationId: string, answered: BattleWorkspace) {
+  const rebased = (ahead.get(resource) ?? Promise.resolve(null)).then(async (last) => {
+    const owner = localOwner()
+    const rules = localRules()?.rules
+    const reappend = (history: unknown, operation: LocalOperation) => {
+      const base = history as BattleWorkspace
+      const input = operation.input as ReturnType<typeof battleInput>
+      if (!owner || !rules || base.log.length >= 10_000) return null
+      try {
+        const appended = appendOnDevice(base, owner.id, input.command, rules, input.recordedAt, deviceDraw)
+        if (appended.refused) return null
+        appended.log[appended.log.length - 1]!.operationId = operation.id
+        const expectedSeq = localBattleState(base.players, base.log).seq
+        // One the answer moved to another sequence waits for its own turn, as a press sent only at its sequence must.
+        if (expectedSeq !== input.expectedSeq) return null
+        return {
+          operation: { ...operation, input: { ...input, expectedSeq, command: appended.command } },
+          data: { ...base, log: appended.log },
+        }
+      } catch {
+        return null
+      }
+    }
+    const end = await engine.rebase(operationId, answered, reappend).catch(() => null)
+    // A chain already broken stays broken: a press in it was never saved, so one made next can't follow it.
+    return last && (end as BattleWorkspace | null)
+  })
+  ahead.set(resource, rebased)
+  return rebased.then(() => {})
+}
+
 export async function submit(args: Parameters<typeof server.submit>[0]): ReturnType<typeof server.submit> {
+  const resource = `battle:${args.data.token}`
+  // A press saved while it waited on the one ahead of it carries that save's operation ID; every other press starts the
+  // chain the presses behind it are saved against.
+  const waiting = args.data.operationId
+  let saved: ((workspace: BattleWorkspace | null) => void) | undefined
+  if (!waiting) ahead.set(resource, new Promise((resolve) => (saved = resolve)))
+  try {
+    return await submitPress(args, resource, waiting, (workspace) => saved?.(workspace))
+  } finally {
+    saved?.(null)
+  }
+}
+
+async function submitPress(
+  args: Parameters<typeof server.submit>[0],
+  resource: string,
+  waiting: string | undefined,
+  saved: (workspace: BattleWorkspace | null) => void,
+): ReturnType<typeof server.submit> {
   const engine = localEngine()
   const owner = localOwner()
-  const resource = `battle:${args.data.token}`
   // A command that does not parse fields no list here, and the service refuses it.
   const sent = submitSchema.safeParse(args.data).data?.command
   const fieldedId =
@@ -119,55 +198,121 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
   // A service that never answers is treated like no connection, so the command is saved and synced later under the
   // operation ID it was sent with. If it had landed after all, the service knows that ID and acknowledges the replay
   // as the command it holds, never a second copy or a conflict.
-  const operationId = crypto.randomUUID()
+  const operationId = waiting ?? crypto.randomUUID()
   const connected = !playable || (navigator.onLine && !edited && !(await hasSyncableChanges(resource)))
-  const sending = connected && playable && sent ? await saveBeforeSending(engine, owner.id, args.data, sent, operationId) : false
+  let sending = false
+  let landed = false
   try {
-    return await submitSaved(args, engine, owner.id, { connected, playable, operationId, sending })
+    if (connected && playable && sent) {
+      // A press saved behind the one ahead of it is sent as saved when that one landed; otherwise it is saved again here.
+      sending = !!waiting && (await engine.holds(waiting, args.data.expectedSeq))
+      if (!sending) {
+        if (waiting) await settleSend(engine, resource, waiting, false)
+        const workspace = await localDocument<BattleWorkspace>(resource)
+        const next = workspace && (await saveBeforeSending(engine, owner.id, workspace, args.data, sent, operationId))
+        saved(next || null)
+        sending = !!next
+      }
+    }
+    saved(null)
+    const answer = await submitSaved(args, engine, owner.id, { connected, playable, operationId, sending })
+    landed = answer.result.outcome === 'appended'
+    return answer
   } finally {
     // Whatever answered it, the press is no longer waiting on the service; a lost connection queued it in its place.
-    if (sending) await engine.settle(operationId).catch(() => {})
+    if (sending || waiting) await settleSend(engine, resource, operationId, landed).catch(() => {})
   }
 }
 
 /**
+ * Saves a press made while the one ahead of it waits on its answer, against the history that one leaves, before it
+ * waits in the page's queue (`useCommand`). Its expected sequence is the one after the press ahead, so a page closed
+ * before either answer syncs both in order on the next launch (`SyncEngine.adopt`), and the second goes to review if
+ * the first does not land. The operation ID it was saved under, which its send reuses, or null when it isn't saved: a
+ * press ahead that wasn't, a press the device can't show ahead of the service, or a write that holds only elsewhere.
+ */
+export function saveWaitingPress(token: string, command: unknown, onlyAt?: number): Promise<string | null> {
+  const resource = `battle:${token}`
+  const chain = breaks.get(resource)
+  const saving = (ahead.get(resource) ?? Promise.resolve(null))
+    .then(async (base) => {
+      const engine = localEngine()
+      const owner = localOwner()
+      if (!base || !engine || !owner || !navigator.onLine || (await hasSyncableChanges(resource))) return null
+      if (breaks.get(resource) !== chain) return null
+      const expectedSeq = localBattleState(base.players, base.log).seq
+      const data = { token, expectedSeq, command }
+      const sent = submitSchema.safeParse(data).data?.command
+      if (!sent || (onlyAt !== undefined && onlyAt !== expectedSeq)) return null
+      const operationId = crypto.randomUUID()
+      const workspace = await saveBeforeSending(engine, owner.id, base, data, sent, operationId)
+      return workspace ? { operationId, workspace } : null
+    })
+    .catch(() => null)
+  ahead.set(
+    resource,
+    saving.then((press) => press?.workspace ?? null),
+  )
+  return saving.then((press) => press?.operationId ?? null)
+}
+
+/** Takes back a press `saveWaitingPress` saved that the page dropped unsent, as one behind a refused press is. */
+export async function forgetWaitingPress(operationId: string) {
+  await localEngine()?.settle(operationId)
+}
+
+/**
  * Saves a connected press on the device before it is sent, as the command it would queue had the connection failed, so
- * an app closed before the answer syncs it on its next launch under the same operation ID (`SyncEngine.adopt`). Only a
- * press the screen shows ahead of the answer (`predictedBattle`) is saved: the service alone draws cards and prices
- * lists, so those wait for its answer on screen too, and a copy drawn here would only conflict with the service's.
+ * an app closed before the answer syncs it on its next launch under the same operation ID (`SyncEngine.adopt`). A press
+ * that draws cards or fields a list is saved with the cards drawn and the list fielded here, as offline, though the
+ * screen still waits for the service's: if the service took it first, its copy stands when the next launch syncs, and
+ * once it answers here, the presses saved behind it are saved again against its history (`settleSend`). A list is
+ * fielded only from army rules already built here, and an army built from its faction alone is never saved, since only
+ * the service builds one.
  */
 async function saveBeforeSending(
   engine: SyncEngine,
   viewerId: string,
-  data: Parameters<typeof server.submit>[0]['data'],
+  workspace: BattleWorkspace,
+  data: { token: string; expectedSeq: number },
   sent: z.infer<typeof submitSchema>['command'],
   operationId: string,
-) {
+): Promise<BattleWorkspace | null> {
   const local = localRules()
-  if (!local || sent.kind === 'attach-roster' || sent.kind === 'attach-saved-roster' || sent.kind === 'attach-army-only') return false
+  if (!local) return null
   const resource = `battle:${data.token}`
-  const workspace = await localDocument<BattleWorkspace>(resource)
-  if (!workspace || workspace.log.length >= 10_000) return false
+  if (workspace.log.length >= 10_000) return null
   const state = localBattleState(workspace.players, workspace.log)
-  if (state.seq !== data.expectedSeq) return false
+  if (state.seq !== data.expectedSeq) return null
   const recordedAt = Date.now()
+  let fielded: Awaited<ReturnType<typeof fieldOnDevice>>
   let appended: ReturnType<typeof appendOnDevice>
   try {
-    appended = appendOnDevice(workspace, viewerId, sent, local.rules, recordedAt, () => {
-      throw new Error('Only the service draws cards.')
-    })
+    // Fielded only from army rules already built here: building them would hold the send on this thread.
+    fielded = await fieldOnDevice(sent, state, viewerId, async (id) => builtConstruction(id))
+    appended = appendOnDevice(workspace, viewerId, fielded.command, local.rules, recordedAt, deviceDraw)
   } catch {
-    return false
+    return null
   }
-  if (appended.refused) return false
+  if (appended.refused) return null
   appended.log[appended.log.length - 1]!.operationId = operationId
-  const input = { token: data.token, expectedSeq: state.seq, command: appended.command, recordedAt, catalogueRevision: local.revision }
-  const operation: LocalOperation = { id: operationId, kind: 'battleCommand', input, resource, createdAt: recordedAt, status: 'pending' }
+  const { capturedRoster } = fielded
+  const input = battleInput(data.token, state.seq, appended.command, recordedAt, local.revision, capturedRoster)
+  const operation: LocalOperation = {
+    id: operationId,
+    kind: 'battleCommand',
+    input,
+    resource,
+    createdAt: recordedAt,
+    status: 'pending',
+    ...(capturedRoster ? { dependencies: [`roster:${capturedRoster.id}`] } : {}),
+  }
+  const next = { ...workspace, log: appended.log }
   try {
-    return await engine.send(operation, { ...workspace, log: appended.log })
+    return (await engine.send(operation, next)) ? next : null
   } catch {
     // A press the device can't save is still sent, as before.
-    return false
+    return null
   }
 }
 
@@ -187,9 +332,13 @@ async function submitSaved(
       })
     : null
   if (answer) {
-    if (sending) await engine.settle(operationId)
-    if (answer.screen?.kind !== 'battle' || answer.screen.view.viewerId !== ownerId) return answer
+    const landed = answer.result.outcome === 'appended'
+    if (answer.screen?.kind !== 'battle' || answer.screen.view.viewerId !== ownerId) {
+      if (sending) await settleSend(engine, resource, operationId, landed)
+      return answer
+    }
     const fresh = answer.workspace ?? (await battleWorkspace({ data: { token: args.data.token } })).workspace
+    if (sending) await settleSend(engine, resource, operationId, landed, fresh)
     await rememberBattle(fresh, ownerId)
     // A newer acknowledged copy saved meanwhile came with its own screen, which the command queue keeps over this one.
     const current = (await hasSyncableChanges(resource)) && (await localDocument<BattleWorkspace>(resource))
@@ -214,17 +363,46 @@ async function submitSaved(
   const local = await battleRules(state)
   if (!local) throw new OfflineRefusal('Connect to download the rules before playing offline.')
   const { rules, revision } = local
-  let command = submitSchema.parse(args.data).command
+  const { command: fielded, capturedRoster } = await fieldOnDevice(submitSchema.parse(args.data).command, state, ownerId)
+  const recordedAt = Date.now()
+  const appended = appendOnDevice(workspace, ownerId, fielded, rules, recordedAt, deviceDraw)
+  if (appended.refused)
+    return {
+      result: { outcome: 'refused', reason: appended.refused.message, code: appended.refused.code },
+      screen: workspaceScreen(workspace, ownerId),
+    }
+  const { log } = appended
+  const input = battleInput(args.data.token, state.seq, appended.command, recordedAt, revision, capturedRoster)
+  log[log.length - 1]!.operationId = operationId
+  const next = { ...workspace, log }
+  await queueLocal('battleCommand', input, resource, {
+    data: next,
+    dependencies: capturedRoster ? [`roster:${capturedRoster.id}`] : undefined,
+    id: operationId,
+    owner: ownerId,
+  })
+  return { result: { outcome: 'appended', seq: state.seq + 1 }, screen: workspaceScreen(next, ownerId) }
+}
+
+/**
+ * The command as the device records it: a list it fields is priced, frozen and captured from the copy saved here, as the
+ * service checks it again as it syncs. Throws when the device can't field it, as an army built from its faction alone.
+ */
+async function fieldOnDevice(
+  command: z.infer<typeof submitSchema>['command'],
+  state: ReturnType<typeof localBattleState>,
+  ownerId: string,
+  construction: typeof localConstruction = localConstruction,
+): Promise<{ command: Command; capturedRoster?: LocalRoster }> {
   // Only the server builds an army from its faction alone, checking who sends it first.
   if (command.kind === 'attach-army-only') throw new OfflineRefusal('Connect to field an army from its faction and detachment.')
-  let capturedRoster: LocalRoster | undefined
   if (command.kind === 'attach-saved-roster' || (command.kind === 'attach-roster' && command.roster.built)) {
     const id = command.kind === 'attach-saved-roster' ? command.rosterId : command.roster.id
     const kept = id ? await localDocument<LocalRoster>(`roster:${id}`) : undefined
     // A battle fields the list as it is stored, as one fielded online does, never a translation it was served.
-    capturedRoster = kept && { ...kept, picks: kept.picks.map(withoutTranslation) }
+    const capturedRoster = kept && { ...kept, picks: kept.picks.map(withoutTranslation) }
     if (!capturedRoster) throw new OfflineRefusal('Save this roster on the device before attaching it offline.')
-    const selected = await localConstruction(capturedRoster.catalogueId)
+    const selected = await construction(capturedRoster.catalogueId)
     if (!selected) throw new OfflineRefusal('Download this army’s rules before attaching it offline.')
     const { catalogue } = selected
     const priced = calculateRosterPrice(savedRosterPriceInput(capturedRoster), catalogue, selected.rules)
@@ -251,40 +429,38 @@ async function submitSaved(
     // The service freezes them again as it syncs; frozen here too, the device's own fold offers them while offline.
     const withGains = withFrozenCpGains(fielded, catalogue)
     const roster = forPlayer ? rosterWithoutUnitNotes(withGains) : withGains
-    command =
-      command.kind === 'attach-saved-roster'
-        ? { kind: 'attach-roster', roster, prep: null, painted: true, ...(command.playerId ? { playerId: command.playerId } : {}) }
-        : { ...command, roster }
-  }
-  const recordedAt = Date.now()
-  const appended = appendOnDevice(workspace, ownerId, command, rules, recordedAt, (limit) =>
-    Math.floor((crypto.getRandomValues(new Uint32Array(1))[0]! / 0x1_0000_0000) * limit),
-  )
-  if (appended.refused)
     return {
-      result: { outcome: 'refused', reason: appended.refused.message, code: appended.refused.code },
-      screen: workspaceScreen(workspace, ownerId),
+      capturedRoster,
+      command:
+        command.kind === 'attach-saved-roster'
+          ? { kind: 'attach-roster', roster, prep: null, painted: true, ...(command.playerId ? { playerId: command.playerId } : {}) }
+          : { ...command, roster },
     }
-  command = appended.command
-  const { log } = appended
-  const input = {
-    token: args.data.token,
-    expectedSeq: state.seq,
+  }
+  return { command }
+}
+
+/** What a battle command saved on the device syncs as (`syncBattleCommand`), with the list it fields captured. */
+function battleInput(
+  token: string,
+  expectedSeq: number,
+  command: Command,
+  recordedAt: number,
+  catalogueRevision: string,
+  capturedRoster?: LocalRoster,
+) {
+  return {
+    token,
+    expectedSeq,
     command,
     recordedAt,
-    catalogueRevision: revision,
+    catalogueRevision,
     ...(capturedRoster ? { capturedRoster: { ...rosterContentSchema.parse(capturedRoster), id: capturedRoster.id } } : {}),
   }
-  log[log.length - 1]!.operationId = operationId
-  const next = { ...workspace, log }
-  await queueLocal('battleCommand', input, resource, {
-    data: next,
-    dependencies: capturedRoster ? [`roster:${capturedRoster.id}`] : undefined,
-    id: operationId,
-    owner: ownerId,
-  })
-  return { result: { outcome: 'appended', seq: state.seq + 1 }, screen: workspaceScreen(next, ownerId) }
 }
+
+/** A card drawn on the device, which a command saved here keeps through every retry. */
+const deviceDraw = (limit: number) => Math.floor((crypto.getRandomValues(new Uint32Array(1))[0]! / 0x1_0000_0000) * limit)
 
 function appendOnDevice(
   workspace: BattleWorkspace,

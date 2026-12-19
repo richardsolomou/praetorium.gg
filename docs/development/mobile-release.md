@@ -2,6 +2,8 @@
 
 Before every submission, check Apple's SDK minimums, Google Play's target API level, and Apple's screenshot specifications against the pinned Expo SDK.
 
+`mobile/toolchain.json` is the version policy: the iOS and Android runner images, Expo SDK, Android target API, EAS CLI and Fastlane. A test fails when a workflow, the Gemfile, `mobile/package.json` or this guide pins another version, and both PR validation and delivery refuse an Android bundle built for another target API. PR validation also runs `expo install --check` and delivery's archive checks on its own builds.
+
 ## One-time store setup
 
 1. Enrol in the Apple Developer Program and Google Play Console; complete Apple's agreements, tax, banking, trader-status, and contact records and Google's developer verification.
@@ -22,7 +24,8 @@ Before every submission, check Apple's SDK minimums, Google Play's target API le
 ## Delivery
 
 - iOS builds run on GitHub's `xcode-27` runner, a public preview, because App Store uploads need the iOS 27 SDK from April 2027. If the image breaks a build, point `mobile.yml` and `mobile-validation.yml` back at `macos-26` until it's fixed.
-- `mobile.yml` runs one job per platform and channel: canary from any branch, stable only from `main`. Each release dispatches it when mobile inputs changed since either platform's last stable delivery. Never start it while a run is in progress; inspect the last run before restarting. It never submits for public review.
+- `mobile.yml` runs one job per platform and channel: canary from any branch, stable only from `main`. Each release dispatches it when any platform or channel, or the App Store listing, lacks the release's mobile inputs; GitHub runs one delivery at a time. It never submits for public review.
+- Every binary, update and listing sync on `main` leaves its own GitHub deployment receipt, and the plan skips what a receipt covers. To retry a failed run, dispatch it with `-f force_build=false`: it redoes only what no receipt covers.
 - A new runtime or app version builds a binary; otherwise compatible JavaScript ships as an OTA update on the channel. Fastlane uploads iOS binaries to TestFlight, Android canaries to Play's internal track and Android stable builds to closed testing, from which Play Console promotes them to production.
 - `-f force_build=false` publishes an OTA update after changing public JavaScript variables in EAS.
 - When local credentials fail, use the workflow's signing secrets before asking for an Apple login or new key.

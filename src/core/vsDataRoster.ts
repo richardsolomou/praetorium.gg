@@ -468,7 +468,8 @@ export function priceVsUnit(
   }, 0)
   // A priced item costs for every one the unit carries, but for those `freeDefaultWargear` leaves free.
   const carriedPoints = [...priced.carried].reduce(
-    (sum, [item, n]) => (n > 0 ? sum + Math.max(0, n - freeDefaultWargear(unit.id, item)) * itemPoints(definitions, unit, item) : sum),
+    (sum, [item, n]) =>
+      n > 0 ? sum + Math.max(0, n - freeDefaultWargear(definitions.points, unit.id, item)) * itemPoints(definitions, unit, item) : sum,
     0,
   )
   return { points: unitPoints + enhancementPoints + carriedPoints, unpriced: missing }

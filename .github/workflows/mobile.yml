@@ -116,7 +116,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: ./.github/actions/app-store-connect-key
-        if: matrix.platform == 'ios' && (steps.plan.outputs.build == 'true' || (matrix.channel == 'stable' && steps.plan.outputs.update == 'true'))
+        if: matrix.platform == 'ios' && (steps.plan.outputs.build == 'true' || steps.plan.outputs.metadata == 'true')
         with:
           key-id: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           issuer-id: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -137,7 +137,7 @@ jobs:
         run: |
           mkdir -p "$(dirname "$MOBILE_ARCHIVE")"
           pnpm dlx "$EAS_CLI" build --platform "$PLATFORM" --profile "$EAS_PROFILE" --local --output "$MOBILE_ARCHIVE" --freeze-credentials --non-interactive
-      - name: Verify the built runtime
+      - name: Verify the built archive
         if: steps.plan.outputs.build == 'true'
         env:
           MOBILE_RUNTIME_VERSION: ${{ steps.plan.outputs.runtimeVersion }}
@@ -160,16 +160,7 @@ jobs:
         if: steps.plan.outputs.update == 'true'
         working-directory: mobile
         run: pnpm dlx "$EAS_CLI" update --platform "$PLATFORM" --channel "$MOBILE_UPDATE_CHANNEL" --environment "$EAS_ENVIRONMENT" --message "$MOBILE_REVISION" --non-interactive
-      # Metadata credentials change the fingerprinted eas.json, so sync after publishing the update.
-      - name: Sync App Store metadata
-        if: matrix.platform == 'ios' && matrix.channel == 'stable' && steps.plan.outputs.update == 'true'
-        working-directory: mobile
-        run: |
-          jq --arg path "$APP_STORE_CONNECT_KEY_PATH" --arg id "$APP_STORE_CONNECT_KEY_ID" --arg issuer "$APP_STORE_CONNECT_ISSUER_ID" \
-            '.submit.production.ios += {ascApiKeyPath: $path, ascApiKeyId: $id, ascApiKeyIssuerId: $issuer}' \
-            eas.json > eas.json.tmp
-          mv eas.json.tmp eas.json
-          pnpm dlx "$EAS_CLI" metadata:push --profile production --non-interactive
+      # Record the update as soon as EAS accepts it: the metadata sync below can still fail, and its own receipt retries it.
       - name: Record the delivered update
         if: steps.plan.outputs.update == 'true'
         uses: ./.github/actions/record-mobile-delivery
@@ -177,6 +168,24 @@ jobs:
           platform: ${{ matrix.platform }}
           channel: ${{ matrix.channel }}
           kind: update
+          plan: ${{ toJSON(steps.plan.outputs) }}
+      # Metadata credentials change the fingerprinted eas.json, so sync after publishing the update.
+      - name: Sync App Store metadata
+        if: steps.plan.outputs.metadata == 'true'
+        working-directory: mobile
+        run: |
+          jq --arg path "$APP_STORE_CONNECT_KEY_PATH" --arg id "$APP_STORE_CONNECT_KEY_ID" --arg issuer "$APP_STORE_CONNECT_ISSUER_ID" \
+            '.submit.production.ios += {ascApiKeyPath: $path, ascApiKeyId: $id, ascApiKeyIssuerId: $issuer}' \
+            eas.json > eas.json.tmp
+          mv eas.json.tmp eas.json
+          pnpm dlx "$EAS_CLI" metadata:push --profile production --non-interactive
+      - name: Record the synced metadata
+        if: steps.plan.outputs.metadata == 'true'
+        uses: ./.github/actions/record-mobile-delivery
+        with:
+          platform: ${{ matrix.platform }}
+          channel: ${{ matrix.channel }}
+          kind: metadata
           plan: ${{ toJSON(steps.plan.outputs) }}
       - name: Store build diagnostics
         if: failure()

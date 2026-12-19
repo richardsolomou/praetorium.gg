@@ -13,6 +13,23 @@ export function vsCoreAbilitiesOf(loaded: VsLoaded, catalogueId: string, entryId
   return unit ? vsDefinitionsOf(loaded)?.get('unit', unit)?.data.coreAbilities : undefined
 }
 
+/** A transport's Firing Deck as VS Data types it on its transport profile, for a datasheet of a list of `catalogueId`. */
+export function vsFiringDeckOf(loaded: VsLoaded, catalogueId: string, entryId: string): number | undefined {
+  const unit = inBook(loaded.vsRoster?.units, catalogueId, entryId)
+  return unit ? vsDefinitionsOf(loaded)?.get('transport-profile', unit)?.data.firingDeck : undefined
+}
+
+/**
+ * A datasheet's abilities with the core Firing Deck it prints numbered as VS Data numbers the transport's (`vsFiringDeckOf`),
+ * as the Doomhammer's 6 is VS Data's 12, so its chip and its transport section state one number.
+ */
+export function withVsFiringDeck(abilities: Datasheet['abilities'], deck: number | undefined): Datasheet['abilities'] {
+  const printed = (ability: Datasheet['abilities'][number]) => ownCore(ability) && /^firing deck \d+$/i.test(spaced(ability.name))
+  if (deck === undefined || !abilities.some((ability) => printed(ability) && spaced(ability.name) !== `Firing Deck ${deck}`))
+    return abilities
+  return abilities.map((ability) => (printed(ability) ? { ...ability, name: `Firing Deck ${deck}` } : ability))
+}
+
 /** Whether the abilities give every model of the unit one, as Deep Strike, Infiltrators and Scouts ask. */
 export const everyModelHas = (abilities: readonly CoreAbility[], ability: CoreAbility['ability']) =>
   abilities.some((held) => held.ability === ability && !held.models)

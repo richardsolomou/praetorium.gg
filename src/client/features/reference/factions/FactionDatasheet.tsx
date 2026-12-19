@@ -578,7 +578,7 @@ export function TransportReference({
   /** Whether the card prints a transport rule (`printsTransportRule`). */
   rule: boolean
   profiles: readonly Pick<DisplayProfile, 'id'>[]
-  abilities: readonly { name: string; description?: string | null; vsDataId?: string }[]
+  abilities: readonly { id?: string; name: string; description?: string | null; vsDataId?: string }[]
   catalogueId?: string
   entryId?: string
   /** The sheet's own VS Data unit, read where its entry names none. */

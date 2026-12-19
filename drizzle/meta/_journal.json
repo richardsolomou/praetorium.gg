@@ -110,8 +110,15 @@
     {
       "idx": 15,
       "version": "7",
-      "when": 1797672215198,
-      "tag": "0015_push_token_sessions",
+      "when": 1797668947457,
+      "tag": "0015_mcp_authorization_consent",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797688834441,
+      "tag": "0016_push_token_sessions",
       "breakpoints": true
     }
   ]

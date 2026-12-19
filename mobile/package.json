@@ -37,5 +37,13 @@
     "@types/react": "~19.3.3",
     "react-dom": "19.3.1",
     "typescript": "~6.0.3"
+  },
+  "expo": {
+    "install": {
+      "exclude": [
+        "react",
+        "react-dom"
+      ]
+    }
   }
 }

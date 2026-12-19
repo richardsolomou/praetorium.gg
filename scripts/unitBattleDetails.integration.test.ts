@@ -3,12 +3,13 @@ import path from 'node:path'
 import { expect, it } from 'vitest'
 import { loadWargear } from '../src/core/transport'
 import type { TransportCapacity } from '../src/core/vsDataConstruction'
-import { unitBattleDetailsIn as catalogueBattleDetailsIn } from '../src/shared/catalogue'
+import { datasheetIn, unitBattleDetailsIn as catalogueBattleDetailsIn } from '../src/shared/catalogue'
 import { unitIdsIn } from '../src/shared/cataloguePicker'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { unitBattleDetailsIn } from '../src/shared/unitBattleDetails'
 import { vsDefinitionsOf } from '../src/shared/vsDataBuild'
 import { vsRosterDefinitions, type VsRosterData } from '../src/shared/vsDataLegality'
+import { inBook } from '../src/shared/vsDataPoints'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -185,6 +186,25 @@ it.skipIf(!read)(
     const added = loadWargear({ wargear: wargearName })
     expect(catalogueBattleDetailsIn(changed, catalogueId, [entryId])[0]?.transportCapacity?.conditions.map(loadWargear)).toContain(added)
     expect(unitBattleDetailsIn(changed, catalogueId, [entryId])[0]?.transportCapacity).toEqual(own)
+  },
+  120_000,
+)
+
+it.skipIf(!read)(
+  'names every Firing Deck a datasheet prints with the number its VS Data transport profile gives it',
+  () => {
+    const definitions = vsDefinitionsOf(read!)
+    const differing = pairs().flatMap(({ catalogueId, details: { entryId } }) => {
+      const unit = inBook(read!.vsRoster?.units, catalogueId, entryId)
+      const deck = unit && definitions?.get('transport-profile', unit)?.data.firingDeck
+      if (deck === undefined) return []
+      const sheet = datasheetIn(read!, catalogueId, entryId)
+      return (sheet?.abilities ?? [])
+        .filter(({ name }) => /^firing deck \d+$/i.test(name.trim()) && name.trim() !== `Firing Deck ${deck}`)
+        .map(({ name }) => `${sheet!.name}: ${name.trim()}, not ${deck}`)
+    })
+    // The Doomhammer prints Firing Deck 6 and the Fortress of Redemption 15, where VS Data numbers them 12 and 20 (#2867).
+    expect([...new Set(differing)]).toEqual([])
   },
   120_000,
 )

@@ -258,6 +258,41 @@ it('keeps the passenger limit beside a Transport ability card VS Data has no sum
   expect(shown).toContain('Carries 6 HOST INFANTRY models.')
 })
 
+it('states the capacity once where a printed Transport ability’s card shows the summary', () => {
+  // As the Sororitas Rhino: the abilities print Transport, whose card reads VS Data's summary through its profile's alias.
+  const client = new QueryClient()
+  client.setQueryData(ruleUnitsQuery(null).queryKey, {
+    units: {
+      rhino: {
+        id: 'host.rhino',
+        sizes: [1],
+        models: [],
+        options: [],
+        transport: { loads: [[{ limit: 10, count: 'models', selectors: ['HOST INFANTRY'] }]] },
+      },
+    },
+    abilities: {
+      'host.rhino.transport': { blocks: [{ paragraph: [{ text: 'This model can carry 10 HOST INFANTRY models.' }] }], questions: [] },
+    },
+    aliases: { transport: 'host.rhino.transport' },
+  } satisfies VsDataUnits)
+  const abilities = [{ id: 'transport', kind: 'datasheet' as const, name: 'Transport', description: '⟦2df30069:plain:47ec78527ac7a330⟧' }]
+  const shown = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(
+        DatasheetUnit.Provider,
+        { value: datasheetUnit('cat', 'rhino') },
+        createElement(Abilities, { abilities, rules: [] }),
+        createElement(TransportReference, { rule: true, profiles: [], abilities, catalogueId: 'cat', entryId: 'rhino' }),
+      ),
+    ),
+  ).replaceAll(/<[^>]+>/g, '')
+  expect(shown.match(/This model can carry 10 HOST INFANTRY models\./g)).toHaveLength(1)
+  expect(shown).not.toContain('Carries 10 HOST INFANTRY models.')
+})
+
 it('reads a datasheet’s VS Data unit by its own id where the answer keys it under another entry', () => {
   const client = new QueryClient()
   client.setQueryData(ruleUnitsQuery(null).queryKey, {

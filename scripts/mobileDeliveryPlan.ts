@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { z } from 'zod'
-import { mobileDeliveryFingerprint } from './mobileDelivery.ts'
+import { mobileDeliveryFingerprint, validationToolingChanged } from './mobileDelivery.ts'
 import { isEntryPoint } from './lib/entryPoint.ts'
 import { git, isAncestor } from './lib/git.ts'
 import { stepOutput } from './lib/stepOutput.ts'
@@ -15,19 +16,28 @@ type Deployment = z.infer<typeof deploymentSchema>
 const platformSchema = z.enum(['ios', 'android'])
 type Platform = z.infer<typeof platformSchema>
 const fingerprintPolicy = z.object({ policy: z.literal('fingerprint') })
+const receiptKinds = ['binary', 'update', 'metadata'] as const
+type ReceiptKind = (typeof receiptKinds)[number]
+/** The latest delivery of each kind on one platform and channel; a channel without store metadata leaves it out. */
+type Receipts = { binary: Deployment | null; update: Deployment | null; metadata?: Deployment | null }
 
-export function nativeRuntime(root: string, platform: Platform) {
+function expoConfig(root: string) {
   const mobile = path.join(root, 'mobile')
   const require = createRequire(path.join(mobile, 'package.json'))
   const { getConfig } = require('expo/config') as { getConfig: (projectRoot: string) => { exp: unknown } }
-  const config = z
+  return z
     .object({
       version: z.string().min(1),
       runtimeVersion: fingerprintPolicy,
-      ios: z.object({ version: z.string().optional(), runtimeVersion: fingerprintPolicy.optional() }).optional(),
-      android: z.object({ version: z.string().optional(), runtimeVersion: fingerprintPolicy.optional() }).optional(),
+      ios: z.object({ bundleIdentifier: z.string().min(1), version: z.string().optional(), runtimeVersion: fingerprintPolicy.optional() }),
+      android: z.object({ package: z.string().min(1), version: z.string().optional(), runtimeVersion: fingerprintPolicy.optional() }),
     })
     .parse(getConfig(mobile).exp)
+}
+
+export function nativeRuntime(root: string, platform: Platform) {
+  const mobile = path.join(root, 'mobile')
+  const config = expoConfig(root)
   const resolved = JSON.parse(
     execFileSync(
       process.execPath,
@@ -46,40 +56,34 @@ export function nativeRuntime(root: string, platform: Platform) {
       },
     ),
   ) as { runtimeVersion: unknown }
-  return runtimeSchema.parse({ runtimeVersion: resolved.runtimeVersion, appVersion: config[platform]?.version ?? config.version })
+  return runtimeSchema.parse({ runtimeVersion: resolved.runtimeVersion, appVersion: config[platform].version ?? config.version })
 }
 
-export function planMobileDelivery(
-  root: string,
-  revision: string,
-  current: Payload,
-  binary: Deployment | null,
-  update: Deployment | null,
-  forceBuild: boolean,
-) {
-  for (const previous of [binary, update]) {
+export function planMobileDelivery(root: string, revision: string, current: Payload, receipts: Receipts, forceBuild: boolean) {
+  for (const previous of Object.values(receipts)) {
     if (!previous || previous.sha === revision) continue
-    if (isAncestor(root, revision, previous.sha)) return { build: false, update: false }
+    if (isAncestor(root, revision, previous.sha)) return { build: false, update: false, metadata: false }
     if (!isAncestor(root, previous.sha, revision))
       throw new Error(`Mobile revision ${revision} does not contain delivered revision ${previous.sha}`)
   }
+  const { binary, update: published, metadata: synced } = receipts
   const build = forceBuild || binary?.payload.runtimeVersion !== current.runtimeVersion || binary.payload.appVersion !== current.appVersion
-  return {
-    build,
-    update:
-      build || update?.payload.runtimeVersion !== current.runtimeVersion || update.payload.inputFingerprint !== current.inputFingerprint,
-  }
+  const update =
+    build || published?.payload.runtimeVersion !== current.runtimeVersion || published.payload.inputFingerprint !== current.inputFingerprint
+  // Metadata keeps its own receipt, so a sync that fails after its update was recorded runs again on retry.
+  const metadata = synced !== undefined && (update || synced?.payload.inputFingerprint !== current.inputFingerprint)
+  return { build, update, metadata }
 }
 
 function github(...args: string[]) {
   return execFileSync('gh', ['api', ...args], { encoding: 'utf8' }).trim()
 }
 
-function environment(platform: Platform, channel: string, kind: 'binary' | 'update') {
-  return `mobile-${platform}-${channel}${kind === 'binary' ? '-binary' : ''}`
+function environment(platform: Platform, channel: string, kind: ReceiptKind) {
+  return `mobile-${platform}-${channel}${kind === 'update' ? '' : `-${kind}`}`
 }
 
-function delivered(platform: Platform, channel: string, kind: 'binary' | 'update') {
+function delivered(platform: Platform, channel: string, kind: ReceiptKind) {
   const records = z
     .array(z.unknown())
     .parse(
@@ -93,50 +97,156 @@ function delivered(platform: Platform, channel: string, kind: 'binary' | 'update
   return deploymentSchema.parse(records[0])
 }
 
-export function verifyIosArchive(archive: string, expected: z.infer<typeof runtimeSchema>) {
-  const entry = (file: string) => execFileSync('unzip', ['-p', archive, `Payload/Praetorium.app/${file}`])
+/** What a built archive must carry for the plan that built it. */
+type ArchivePlan = z.infer<typeof runtimeSchema> & { applicationId: string; channel: string }
+
+function checkArchive(platform: string, built: Record<string, string | undefined>, planned: Record<string, string>) {
+  for (const [label, value] of Object.entries(planned))
+    if (built[label] !== value)
+      throw new Error(`Built ${platform} ${label} is ${built[label] ?? 'missing'}; the delivery plan expects ${value}`)
+}
+
+/** The one app at the top of an iOS archive's Payload, whatever its product name. */
+function iosProduct(archive: string) {
+  const apps = execFileSync('unzip', ['-Z1', archive], { encoding: 'utf8', maxBuffer: 64_000_000 })
+    .split('\n')
+    .flatMap((entry) => /^(Payload\/[^/]+\.app\/)Info\.plist$/.exec(entry)?.[1] ?? [])
+  if (apps.length !== 1) throw new Error(`Expected exactly one app in the iOS archive, found ${apps.length}`)
+  return apps[0]!
+}
+
+export function verifyIosArchive(archive: string, expected: ArchivePlan) {
+  const product = iosProduct(archive)
+  const entry = (file: string) => execFileSync('unzip', ['-p', archive, `${product}${file}`])
   const read = (file: string, key: string) =>
     execFileSync('plutil', ['-extract', key, 'raw', '-o', '-', '-'], {
       input: entry(file),
       encoding: 'utf8',
     }).trim()
   const configuredRuntime = read('Expo.plist', 'EXUpdatesRuntimeVersion')
-  const runtimeVersion =
-    configuredRuntime === 'file:fingerprint' ? entry('EXUpdates.bundle/fingerprint').toString().trim() : configuredRuntime
-  if (runtimeVersion !== expected.runtimeVersion) throw new Error('Built iOS runtime does not match the delivery plan')
-  if (read('Info.plist', 'CFBundleShortVersionString') !== expected.appVersion)
-    throw new Error('Built iOS app version does not match the delivery plan')
+  checkArchive(
+    'iOS',
+    {
+      runtime: configuredRuntime === 'file:fingerprint' ? entry('EXUpdates.bundle/fingerprint').toString().trim() : configuredRuntime,
+      'app version': read('Info.plist', 'CFBundleShortVersionString'),
+      'bundle identifier': read('Info.plist', 'CFBundleIdentifier'),
+      'update channel': read('Expo.plist', 'EXUpdatesRequestHeaders.expo-channel-name'),
+    },
+    {
+      runtime: expected.runtimeVersion,
+      'app version': expected.appVersion,
+      'bundle identifier': expected.applicationId,
+      'update channel': expected.channel,
+    },
+  )
 }
 
-export function verifyAndroidBundle(bundle: string, expected: z.infer<typeof runtimeSchema>) {
-  const asset = (file: string) => execFileSync('unzip', ['-p', bundle, `base/assets/${file}`], { encoding: 'utf8' })
-  if (asset('fingerprint').trim() !== expected.runtimeVersion) throw new Error('Built Android runtime does not match the delivery plan')
-  const config = z
-    .object({ version: z.string(), android: z.object({ version: z.string().optional() }).optional() })
-    .parse(JSON.parse(asset('app.config')))
-  if ((config.android?.version ?? config.version) !== expected.appVersion)
-    throw new Error('Built Android app version does not match the delivery plan')
+type XmlElement = { name: string; attributes: Map<string, string>; children: XmlElement[] }
+
+/** Reads the protobuf XML (aapt2's `Resources.proto` `XmlNode`) that app bundles store their manifests in. */
+function readProtoXml(bytes: Uint8Array) {
+  const fields = (buffer: Uint8Array) => {
+    const result: [number, Uint8Array][] = []
+    let offset = 0
+    const varint = () => {
+      let value = 0
+      for (let shift = 0; ; shift += 7) {
+        const byte = buffer[offset++]
+        if (byte === undefined) throw new Error('Truncated bundle manifest')
+        value += (byte & 0x7f) * 2 ** shift
+        if (byte < 0x80) return value
+      }
+    }
+    while (offset < buffer.length) {
+      const key = varint()
+      const wireType = key % 8
+      if (wireType === 0) varint()
+      else if (wireType === 1) offset += 8
+      else if (wireType === 5) offset += 4
+      else if (wireType === 2) {
+        const length = varint()
+        result.push([Math.floor(key / 8), buffer.subarray(offset, offset + length)])
+        offset += length
+      } else throw new Error(`Unsupported protobuf wire type ${wireType} in the bundle manifest`)
+    }
+    return result
+  }
+  const text = (value: Uint8Array) => Buffer.from(value).toString('utf8')
+  const element = (buffer: Uint8Array): XmlElement => {
+    const node: XmlElement = { name: '', attributes: new Map(), children: [] }
+    for (const [field, value] of fields(buffer)) {
+      if (field === 3) node.name = text(value)
+      else if (field === 4) {
+        const attribute = new Map(fields(value))
+        node.attributes.set(text(attribute.get(2) ?? new Uint8Array()), text(attribute.get(3) ?? new Uint8Array()))
+      } else if (field === 5) {
+        const child = new Map(fields(value)).get(1)
+        if (child) node.children.push(element(child))
+      }
+    }
+    return node
+  }
+  const root = new Map(fields(bytes)).get(1)
+  if (!root) throw new Error('The bundle manifest has no root element')
+  return element(root)
+}
+
+export function verifyAndroidBundle(bundle: string, expected: ArchivePlan & { targetSdk: number }) {
+  const entry = (file: string) => execFileSync('unzip', ['-p', bundle, `base/${file}`], { maxBuffer: 64_000_000 })
+  const manifest = readProtoXml(entry('manifest/AndroidManifest.xml'))
+  const child = (parent: XmlElement | undefined, name: string) => parent?.children.filter((candidate) => candidate.name === name) ?? []
+  const requestHeaders = child(child(manifest, 'application')[0], 'meta-data')
+    .find((data) => data.attributes.get('name') === 'expo.modules.updates.UPDATES_CONFIGURATION_REQUEST_HEADERS_KEY')
+    ?.attributes.get('value')
+  checkArchive(
+    'Android',
+    {
+      runtime: entry('assets/fingerprint').toString().trim(),
+      'app version': manifest.attributes.get('versionName'),
+      package: manifest.attributes.get('package'),
+      'update channel':
+        requestHeaders && z.object({ 'expo-channel-name': z.string() }).parse(JSON.parse(requestHeaders))['expo-channel-name'],
+      'target API': child(manifest, 'uses-sdk')[0]?.attributes.get('targetSdkVersion'),
+    },
+    {
+      runtime: expected.runtimeVersion,
+      'app version': expected.appVersion,
+      package: expected.applicationId,
+      'update channel': expected.channel,
+      'target API': String(expected.targetSdk),
+    },
+  )
 }
 
 if (isEntryPoint(import.meta.url)) {
   const [command, ...args] = process.argv.slice(2)
   const root = process.cwd()
-  if (command === 'native-changed' && args[0]) {
+  if (command === 'validation-builds' && args[0]) {
     const base = path.resolve(args[0])
+    const tooling = validationToolingChanged(root, git(base, 'rev-parse', 'HEAD').trim(), 'HEAD')
     stepOutput(
       Object.fromEntries(
         platformSchema.options.map((platform) => [
           platform,
-          JSON.stringify(nativeRuntime(root, platform)) !== JSON.stringify(nativeRuntime(base, platform)),
+          tooling || JSON.stringify(nativeRuntime(root, platform)) !== JSON.stringify(nativeRuntime(base, platform)),
         ]),
       ),
     )
   } else if (command === 'verify') {
     const platform = platformSchema.parse(args[0])
-    const expected = runtimeSchema.parse({ runtimeVersion: process.env.MOBILE_RUNTIME_VERSION, appVersion: process.env.MOBILE_APP_VERSION })
     if (!args[1]) throw new Error('Expected a built archive')
-    if (platform === 'ios') verifyIosArchive(args[1], expected)
-    else verifyAndroidBundle(args[1], expected)
+    const config = expoConfig(root)
+    const expected = {
+      ...runtimeSchema.parse({ runtimeVersion: process.env.MOBILE_RUNTIME_VERSION, appVersion: process.env.MOBILE_APP_VERSION }),
+      channel: z.string().min(1).parse(process.env.MOBILE_UPDATE_CHANNEL),
+    }
+    if (platform === 'ios') verifyIosArchive(args[1], { ...expected, applicationId: config.ios.bundleIdentifier })
+    else {
+      const { androidTargetSdk } = z
+        .object({ androidTargetSdk: z.number().int() })
+        .parse(JSON.parse(readFileSync(path.join(root, 'mobile/toolchain.json'), 'utf8')))
+      verifyAndroidBundle(args[1], { ...expected, applicationId: config.android.package, targetSdk: androidTargetSdk })
+    }
   } else {
     const platform = platformSchema.parse(args[0])
     const channel = args[1]
@@ -153,15 +263,18 @@ if (isEntryPoint(import.meta.url)) {
             root,
             revision,
             payload,
-            delivered(platform, channel, 'binary'),
-            delivered(platform, channel, 'update'),
+            {
+              binary: delivered(platform, channel, 'binary'),
+              update: delivered(platform, channel, 'update'),
+              // Only the App Store listing syncs from this repository.
+              ...(platform === 'ios' && channel === 'stable' ? { metadata: delivered(platform, channel, 'metadata') } : {}),
+            },
             process.env.FORCE_MOBILE_BUILD === 'true',
           )
-        : { build: true, update: false }
+        : { build: true, update: false, metadata: false }
       stepOutput({ ...payload, ...plan })
     } else if (command === 'record') {
-      const kind = args[2]
-      if (kind !== 'binary' && kind !== 'update') throw new Error('Expected a binary or update receipt')
+      const kind = z.enum(receiptKinds, { error: 'Expected a binary, update or metadata receipt' }).parse(args[2])
       if (!main) throw new Error('Only main deliveries can be recorded')
       const payload = payloadSchema.parse({
         runtimeVersion: process.env.MOBILE_RUNTIME_VERSION,
@@ -196,7 +309,7 @@ if (isEntryPoint(import.meta.url)) {
       )
     } else {
       throw new Error(
-        'Usage: mobileDeliveryPlan.ts plan|record <ios|android> <canary|stable> [binary|update], verify <ios|android> <archive>, or native-changed <base-root>',
+        'Usage: mobileDeliveryPlan.ts plan|record <ios|android> <canary|stable> [binary|update|metadata], verify <ios|android> <archive>, or validation-builds <base-root>',
       )
     }
   }

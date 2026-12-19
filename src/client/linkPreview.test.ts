@@ -3,6 +3,7 @@ import { type Command, reduceBattle } from '../core/battle'
 import { ALICE, BOB, CAROL, builtRoster, log, roster } from '../core/battle.fixtures'
 import { battleView } from '../core/battleView'
 import type { ServiceRecord } from '../core/serviceRecord'
+import { PREVIEW_VERSION } from '../contracts/linkPreview'
 import {
   datasheetPreview,
   pageHead,
@@ -82,7 +83,10 @@ describe('page metadata', () => {
       path: '/battles/tok',
       image: { path: '/api/previews/battles/tok', alt: 'a' },
     })
-    expect([content(meta, 'og:url'), content(meta, 'og:image')]).toEqual([`${ORIGIN}/battles/tok`, `${ORIGIN}/api/previews/battles/tok`])
+    expect([content(meta, 'og:url'), content(meta, 'og:image')]).toEqual([
+      `${ORIGIN}/battles/tok`,
+      `${ORIGIN}/api/previews/battles/tok?v=${PREVIEW_VERSION}`,
+    ])
   })
 
   it('states the image size unfurling clients lay out before loading it', () => {
@@ -104,7 +108,10 @@ describe('page metadata', () => {
 
   it('gives every page a large card by default', () => {
     const meta = siteMeta(ORIGIN)
-    expect([content(meta, 'twitter:card'), content(meta, 'og:image')]).toEqual(['summary_large_image', `${ORIGIN}/api/previews/site`])
+    expect([content(meta, 'twitter:card'), content(meta, 'og:image')]).toEqual([
+      'summary_large_image',
+      `${ORIGIN}/api/previews/site?v=${PREVIEW_VERSION}`,
+    ])
   })
 })
 

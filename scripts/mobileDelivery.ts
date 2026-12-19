@@ -24,13 +24,38 @@ type Lockfile = {
   snapshots: Record<string, { dependencies?: Dependencies; optionalDependencies?: Dependencies }>
 }
 
+/**
+ * Files that change how CI builds, checks, uploads or records the app without shipping in it. A path ending in `/`
+ * covers its directory. PR validation must start for each one, so `mobile-validation.yml` lists them all.
+ */
+export const deliveryToolingPaths = [
+  '.github/actions/app-store-connect-key/',
+  '.github/actions/record-mobile-delivery/',
+  '.github/workflows/mobile.yml',
+  'fastlane/',
+  'mobile/toolchain.json',
+  'Gemfile',
+  'Gemfile.lock',
+  'scripts/checkExpoPrecompiledLinks.sh',
+  'scripts/mobileDelivery.ts',
+  'scripts/mobileDeliveryPlan.ts',
+  'scripts/provisionExtensionsIos.js',
+]
+
+function deliveryTooling(file: string) {
+  return deliveryToolingPaths.some((input) => (input.endsWith('/') ? file.startsWith(input) : file === input))
+}
+
 export function mobileInput(file: string) {
   if (/\.(?:md|(?:test|spec)\.[^.]+)$/.test(file) || file.includes('/Tests/')) return false
-  return (
-    file.startsWith('mobile/') ||
-    file.startsWith('fastlane/') ||
-    ['Gemfile', 'Gemfile.lock', '.github/workflows/mobile.yml', 'scripts/provisionExtensionsIos.js', 'pnpm-workspace.yaml'].includes(file)
-  )
+  return file.startsWith('mobile/') || file === 'pnpm-workspace.yaml' || deliveryTooling(file)
+}
+
+/** Whether PR validation must build both apps although their native runtimes match: the tooling builds them differently. */
+export function validationToolingChanged(root: string, base: string, revision: string) {
+  return git(root, 'diff', '--name-only', '--no-renames', '-z', base, revision, '--')
+    .split('\0')
+    .some((file) => file === '.github/workflows/mobile-validation.yml' || deliveryTooling(file))
 }
 
 export function mobileDeliveryFingerprint(root: string, revision: string, env: NodeJS.ProcessEnv = process.env) {
@@ -48,7 +73,8 @@ export function mobileDeliveryFingerprint(root: string, revision: string, env: N
   const inputs = new Set([...files.keys()].filter(mobileInput))
   const importedPackages = new Map<string, Set<string>>()
   for (const file of inputs) {
-    if (!/\.[cm]?[jt]sx?$/.test(file)) continue
+    // Tooling never ships in the app, so only its own bytes count.
+    if (!/\.[cm]?[jt]sx?$/.test(file) || deliveryTooling(file)) continue
     const emitted = typescript.transpileModule(read(file), {
       fileName: file,
       compilerOptions: {
@@ -127,17 +153,13 @@ export function mobileDeliveryFingerprint(root: string, revision: string, env: N
   return hash.digest('hex')
 }
 
-export function mobileDeliveryChanged(root: string, base: string, revision: string, pending: string[] = []) {
-  const current = mobileDeliveryFingerprint(root, revision)
-  return ![base, ...pending].some((previous) => {
-    if (/^0+$/.test(previous)) return false
-    return isAncestor(root, revision, previous) || mobileDeliveryFingerprint(root, previous) === current
-  })
+export function mobileDeliveryChanged(root: string, base: string, revision: string) {
+  if (/^0+$/.test(base)) return true
+  return !isAncestor(root, revision, base) && mobileDeliveryFingerprint(root, base) !== mobileDeliveryFingerprint(root, revision)
 }
 
 if (isEntryPoint(import.meta.url)) {
   const [revision, ...bases] = process.argv.slice(2)
   if (!revision || !bases.length) throw new Error('Usage: mobileDelivery.ts <revision> <delivered-revision>...')
-  const pending = JSON.parse(process.env.PENDING_MOBILE_REVISIONS ?? '[]') as string[]
-  stepOutput({ changed: bases.some((base) => mobileDeliveryChanged(process.cwd(), base, revision, pending)) })
+  stepOutput({ changed: bases.some((base) => mobileDeliveryChanged(process.cwd(), base, revision)) })
 }
