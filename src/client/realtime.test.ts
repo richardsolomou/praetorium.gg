@@ -1,32 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NATIVE_EVENTS } from '../contracts/nativeBridge'
 
-const calls: string[] = []
+const captured: string[] = []
+vi.mock('posthog-js', () => ({ posthog: { capture: (event: string) => captured.push(event) } }))
 
-vi.mock('posthog-js', () => ({ posthog: { capture: (event: string) => calls.push(`capture ${event}`) } }))
-vi.mock('centrifuge', () => {
-  const State = { Disconnected: 'disconnected', Connecting: 'connecting', Connected: 'connected' }
-  class Centrifuge {
-    state = State.Disconnected
-    on() {
-      return this
-    }
-    setToken() {}
-    connect() {
-      calls.push('connect')
-      this.state = State.Connected
-    }
-    disconnect() {
-      calls.push('disconnect')
-      this.state = State.Disconnected
-    }
+// Sockets the real Centrifuge client opens; none ever answers, so each connection stays in its connecting state.
+const sockets: string[] = []
+class SilentSocket {
+  binaryType = ''
+  onopen: unknown = null
+  onclose: unknown = null
+  onerror: unknown = null
+  onmessage: unknown = null
+  constructor(url: string) {
+    sockets.push(url)
   }
-  return { Centrifuge, State, UnauthorizedError: class extends Error {} }
-})
+  send() {}
+  close() {}
+}
 
 beforeEach(() => {
   vi.stubGlobal('window', Object.assign(new EventTarget(), { location: { host: 'praetorium.gg', protocol: 'https:' } }))
-  calls.length = 0
+  vi.stubGlobal('WebSocket', SilentSocket)
+  vi.stubGlobal('fetch', async () => Response.json({ token: 'token' }))
+  sockets.length = 0
+  captured.length = 0
 })
 
 afterEach(() => {
@@ -35,17 +33,18 @@ afterEach(() => {
 })
 
 describe('realtime connection', () => {
-  it('starts a fresh connection when the app returns to the foreground, and none once nothing holds it', async () => {
+  it('opens a fresh socket when the app returns to the foreground, without reporting an outage', async () => {
     const { holdRealtimeClient } = await import('./realtime')
     const held = holdRealtimeClient()
-    calls.length = 0
+    await vi.waitFor(() => expect(sockets).toHaveLength(1))
 
     window.dispatchEvent(new Event(NATIVE_EVENTS.appResume))
-    expect(calls).toEqual(['disconnect', 'connect'])
+    await vi.waitFor(() => expect(sockets).toHaveLength(2))
+    expect(captured).toEqual([])
 
     held.release()
-    calls.length = 0
     window.dispatchEvent(new Event(NATIVE_EVENTS.appResume))
-    expect(calls).toEqual([])
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(sockets).toHaveLength(2)
   })
 })

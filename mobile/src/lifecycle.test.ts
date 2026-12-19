@@ -29,12 +29,12 @@ describe('app lifecycle', () => {
     const events: string[] = []
     const target = (name: string) => ({
       dispatchEvent: (event: Event) => {
-        events.push(`${name}:${event.type}`)
+        events.push(`${name}:${event.type}${event.bubbles ? ' (bubbles)' : ''}`)
         return true
       },
     })
     runInNewContext(WEB_RESUME_SCRIPT, { Event, window: target('window'), document: target('document') })
 
-    expect(events).toEqual([`window:${NATIVE_EVENTS.appResume}`, 'document:visibilitychange'])
+    expect(events).toEqual([`window:${NATIVE_EVENTS.appResume}`, 'document:visibilitychange (bubbles)'])
   })
 })

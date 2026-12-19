@@ -5,10 +5,11 @@ type AppLifecycle = { backgrounded: boolean }
 
 /**
  * Tells the page the app is back in the foreground, after the system may have dropped its connections without closing
- * them. The realtime client reconnects on the event; the `visibilitychange` refetches what the page reads on focus.
+ * them. The realtime client reconnects on the event. The `visibilitychange` bubbles like the browser's own, so focus
+ * listeners on `window` hear it too, such as TanStack Query's, which refetches the screen in view.
  */
 export const WEB_RESUME_SCRIPT = `window.dispatchEvent(new Event('${NATIVE_EVENTS.appResume}'));
-document.dispatchEvent(new Event('visibilitychange'));
+document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
 true;`
 
 export function initialAppLifecycle(status: string | null | undefined): AppLifecycle {
