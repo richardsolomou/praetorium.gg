@@ -262,12 +262,13 @@ it('keeps a redirect from a retired record’s key, id and aliases to the one re
 
 // VS Data retires Kairos Fateweaver's One Head Looks Forward into two records, each referencing its own Kairos: the Index
 // datasheet's Tactical Leader and the Thousand Sons datasheet's own One Head Looks Forward. Both datasheets' BSData profiles
-// are aliased on the retired record, so each joins the successor its datasheet's unit has, and a lookup naming no
-// datasheet joins neither, never a guess.
+// are aliased on the retired record, so each joins the successor its datasheet's unit has, and a lookup naming another
+// datasheet, or none, joins neither, never a guess.
 it('joins a profile of a record retired into several successors as the one its datasheet’s unit has', () => {
   fs.rmSync(directory, { recursive: true, force: true })
   const daemons = { kind: 'unit', id: 'chaos-daemons.kairos-fateweaver', name: 'Kairos Fateweaver', aliases: ['bsdata.26bd.56be'] }
   const sons = { kind: 'unit', id: 'thousand-sons.kairos-fateweaver', name: 'Kairos Fateweaver', aliases: ['bsdata.bd22.9def'] }
+  const changeling = { kind: 'unit', id: 'chaos-daemons.the-changeling', name: 'The Changeling', aliases: ['bsdata.c4a1.0b7e'] }
   const leader = {
     kind: 'ability',
     id: 'chaos-daemons.kairos-fateweaver.tactical-leader',
@@ -289,7 +290,7 @@ it('joins a profile of a record retired into several successors as the one its d
     aliases: ['bsdata.7b59.bde5', 'bsdata.f742.c180'],
     retired: { replacedBy: [leader.id, forward.id] },
   }
-  writeFiles(directory, vsDataReleaseFiles([leader, forward], 'MFM 1.7', [daemons, sons, retired]))
+  writeFiles(directory, vsDataReleaseFiles([leader, forward], 'MFM 1.7', [daemons, sons, changeling, retired]))
   const file = `${directory}.json`
   compactVsDataRelease(directory, file)
   const records = bsdataRecordsIn(vsDataSummariesSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))), null)
@@ -297,8 +298,9 @@ it('joins a profile of a record retired into several successors as the one its d
   expect({
     index: vsDataRecordOfBsdata(records, '7b59-bde5', '26bd-56be'),
     sons: vsDataRecordOfBsdata(records, 'f742-c180', 'bd22-9def'),
+    otherSheet: vsDataRecordOfBsdata(records, 'f742-c180', 'c4a1-0b7e'),
     noSheet: vsDataRecordOfBsdata(records, 'f742-c180'),
-  }).toEqual({ index: `ability:${leader.id}`, sons: `ability:${forward.id}`, noSheet: undefined })
+  }).toEqual({ index: `ability:${leader.id}`, sons: `ability:${forward.id}`, otherSheet: undefined, noSheet: undefined })
 })
 
 it('keeps a Detachment the identity marks absent from the build as absent', () => {
