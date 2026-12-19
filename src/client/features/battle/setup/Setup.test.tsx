@@ -64,20 +64,24 @@ const names = NAMES.map((player) => ({ ...player, automated: player.id === BOB }
 const setupOf = (entries: [string, Command][]) =>
   battleView({ token: 'test' }, names, reduceBattle([ALICE, BOB], log(...entries), undefined, [BOB]), ALICE)
 
-it('holds Start battle in a battle without lists on a layout a revision moved, until the table uses the updated layout', async () => {
+/**
+ * Renders Setup for `start` as Alice, with the references the page reads already loaded. `show` swaps in the battle
+ * as the service would send it back once a command is appended.
+ */
+async function renderSetup(start: [string, Command][], packs: unknown[] = []) {
   const sent: Command[] = []
   const send = vi.fn((command: Command) => void sent.push(command))
-  const view = setupOf(commands)
+  const view = setupOf(start)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(deploymentsQuery().queryKey, [before, after])
   client.setQueryData(terrainReferencesQuery(battleMatchupIds(view)).queryKey, { layouts: [layout], templates: [] })
   const dispositions = [{ id: 'reconnaissance', name: 'Reconnaissance', text: null }]
-  client.setQueryData(gameReferencesQuery().queryKey, { dispositions, packs: [], secondaries: [], deployments: [] } as never)
+  client.setQueryData(gameReferencesQuery().queryKey, { dispositions, packs, secondaries: [], deployments: [] } as never)
   const mission = { id: 'mission', name: 'Mission', deploymentIds: [after.id] }
-  let show: (shown: typeof view) => void = () => {}
+  let setShown: (shown: typeof view) => void = () => {}
   function Page() {
-    const [shown, setShown] = useState(view)
-    show = setShown
+    const [shown, set] = useState(view)
+    setShown = set
     return (
       <TooltipProvider>
         <Setup view={shown} mission={mission} missions={[]} send={send} attachRoster={async () => true} />
@@ -89,16 +93,30 @@ it('holds Start battle in a battle without lists on a layout a revision moved, u
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
-  const button = (name: string) => [...container.querySelectorAll('button')].find((candidate) => candidate.textContent?.trim() === name)
-  const bar = () => container.querySelector('[data-setup-bar]')?.textContent ?? ''
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    ),
+  )
+  return {
+    container,
+    sent,
+    show: (entries: [string, Command][]) => act(async () => setShown(setupOf(entries))),
+    button: (name: string) => [...container.querySelectorAll('button')].find((candidate) => candidate.textContent?.trim() === name),
+    bar: () => container.querySelector('[data-setup-bar]')?.textContent ?? '',
+    unmount: async () => {
+      await act(async () => root.unmount())
+      client.clear()
+      container.remove()
+    },
+  }
+}
+
+it('holds Start battle in a battle without lists on a layout a revision moved, until the table uses the updated layout', async () => {
+  const { container, sent, show, button, bar, unmount } = await renderSetup(commands)
   try {
-    await act(async () =>
-      root.render(
-        <QueryClientProvider client={client}>
-          <RouterProvider router={router} />
-        </QueryClientProvider>,
-      ),
-    )
     expect(button('Start battle')?.disabled).toBe(true)
     expect(bar()).toContain('1 left')
     expect(bar()).toContain('Battlefield')
@@ -107,12 +125,60 @@ it('holds Start battle in a battle without lists on a layout a revision moved, u
     await act(async () => button('Use the updated layout')!.click())
     expect(sent).toEqual([{ kind: 'set-battlefield', patternId: after.id, terrainLayoutId: layout.id }])
     // What the button sent, folded into the battle as the service appends it.
-    await act(async () => show(setupOf([...commands, [ALICE, sent[0]!]])))
+    await show([...commands, [ALICE, sent[0]!]])
     expect(bar()).toContain('Ready')
     expect(button('Start battle')?.disabled).toBe(false)
   } finally {
-    await act(async () => root.unmount())
-    client.clear()
-    container.remove()
+    await unmount()
+  }
+})
+
+it('holds Start battle under a twist that shares one primary, until the table chooses it', async () => {
+  // A twist like Mirrored World: both sides play one primary, which the table agrees on or rolls for.
+  const twist = {
+    id: 'mirrored-world',
+    name: 'Mirrored World',
+    replacesPrimary: {
+      with: 'shared',
+      candidates: ['shared'],
+      agreement: true,
+      roll: { die: 'D3', results: [{ roll: 1, primary: 'shared' }], reroll: [2, 3] },
+    },
+  }
+  const pack = { id: 'pack', name: 'Pack', twists: [twist], fixedSecondaryCap: null, missions: [] }
+  // Everything else set, on the layout as it is now, so the shared primary is all the battle still needs.
+  const twisted: [string, Command][] = [
+    [
+      ALICE,
+      {
+        kind: 'configure-battle',
+        limit: 2000,
+        missionPackId: pack.id,
+        terrainLayoutId: null,
+        twistId: twist.id,
+        twistPrimaries: true,
+        teamBattle: false,
+        playerCount: 2,
+        clockLimitMinutes: null,
+      },
+    ],
+    ...commands.slice(1, 3),
+    [ALICE, { kind: 'set-battlefield', patternId: after.id, terrainLayoutId: layout.id }],
+    [ALICE, { kind: 'set-first-turn', firstPlayerId: ALICE }],
+  ]
+  const { container, sent, show, button, bar, unmount } = await renderSetup(twisted, [pack])
+  // The primary's button also reads out the die face that rolls it.
+  const primary = () => [...container.querySelectorAll('button')].find((candidate) => candidate.textContent?.startsWith('shared'))
+  try {
+    expect(bar()).toContain('1 left')
+    expect(bar()).toContain('Primary')
+    expect(button('Start battle')?.disabled).toBe(true)
+
+    await act(async () => primary()!.click())
+    await show([...twisted, [ALICE, sent.at(-1)!]])
+    expect(bar()).toContain('Ready')
+    expect(button('Start battle')?.disabled).toBe(false)
+  } finally {
+    await unmount()
   }
 })

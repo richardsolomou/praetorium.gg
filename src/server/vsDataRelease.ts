@@ -1,3 +1,5 @@
+import { PAINTED_ARMY_POINTS } from '../core/battle'
+import { BATTLE_ROUNDS } from '../core/battlePhases'
 import { KEYWORD_RECORD_KINDS } from '../core/datasheet'
 import { summaryBlocks } from '../core/summaryMarkdown'
 import { type VsDataConstruction, type VsDataDefinitions, vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
@@ -21,6 +23,7 @@ import {
   vsDataCitationSchema,
   vsDataSourceSchema,
   vsDataMissionPackSchema,
+  type VsDataMissionPack,
   vsDataObjectiveSetupSchema,
   vsDataTerrainSchema,
   type VsDataCoreRule,
@@ -703,6 +706,17 @@ function refuseUncreditedSources(record: z.infer<typeof recordSchema>) {
   if (named) throw new Error(`VS Data record ${vsDataKey(record)} credits ${named}, a source Praetorium never credits`)
 }
 
+/**
+ * Refuses a pack whose battle rounds or battle ready bonus differ from the ones every battle plays: a battle's length and
+ * bonus are not read per pack, so a pack printing others would be played by Praetorium's numbers without a sign of it.
+ */
+function refuseUnplayedBattleLength(pack: VsDataMissionPack) {
+  if (pack.battleRounds && pack.battleRounds.count !== BATTLE_ROUNDS)
+    throw new Error(`VS Data mission pack ${pack.id} lasts ${pack.battleRounds.count} battle rounds; battles play ${BATTLE_ROUNDS}`)
+  if (pack.battleReady && pack.battleReady.vp !== PAINTED_ARMY_POINTS)
+    throw new Error(`VS Data mission pack ${pack.id} pays ${pack.battleReady.vp} VP battle ready; battles pay ${PAINTED_ARMY_POINTS}`)
+}
+
 export function compactVsDataRelease(directory: string, file: string) {
   const manifest = readVsDataManifest(directory)!
   const read = (name: string): unknown => JSON.parse(fs.readFileSync(path.join(directory, name), 'utf8'))
@@ -769,6 +783,7 @@ export function compactVsDataRelease(directory: string, file: string) {
     .map((entry) => packRecordSchema.parse(read(entry.path)))
     .filter((record) => record.rulesVersion.update === manifest.rulesVersion.update)
     .map(({ data: pack }) => {
+      refuseUnplayedBattleLength(pack)
       const setup = setups.get(pack.id)
       if (setup === undefined) return pack
       if (setup === null) return { ...pack, hasObjectiveSetups: true as const }
@@ -796,12 +811,24 @@ export function compactVsDataRelease(directory: string, file: string) {
   const keptKeys = new Set(entries.map((entry) => vsDataKey(entry)))
   const active = new Set(entries.flatMap((entry) => [vsDataKey(entry), ...(entry.aliases ?? [])]))
   const redirects: Record<string, string> = {}
+  // One retired into several successors reads, on a unit's datasheet, as the successor referencing that unit
+  // (`unitRedirects`); a unit two of them reference reads as neither.
+  const unitRedirects: Record<string, Record<string, string>> = {}
+  const currentByKey = new Map(current.map((entry) => [vsDataKey(entry), entry]))
   for (const entry of identity) {
     const replacedBy = entry.retired === undefined ? undefined : retiredSchema.safeParse(entry.retired).data?.replacedBy
+    // A name redirects once, to the first record retired under it.
+    const redirected = [vsDataKey(entry), entry.id, ...(entry.aliases ?? [])].filter(
+      (name) => !active.has(name) && !(name in redirects) && !(name in unitRedirects),
+    )
     const successor = replacedBy?.length === 1 ? vsDataKey({ kind: entry.kind, id: replacedBy[0]! }) : undefined
-    if (!successor || !keptKeys.has(successor)) continue
-    for (const name of [vsDataKey(entry), entry.id, ...(entry.aliases ?? [])])
-      if (!active.has(name) && !(name in redirects)) redirects[name] = successor
+    if (successor && keptKeys.has(successor)) {
+      for (const name of redirected) redirects[name] = successor
+      continue
+    }
+    const byUnit = replacedBy && replacedBy.length > 1 ? successorsByUnit(entry.kind, replacedBy, currentByKey, keptKeys) : {}
+    if (!Object.keys(byUnit).length) continue
+    for (const name of redirected) unitRedirects[name] = byUnit
   }
   // A BSData profile only a record retired with no successor names is a rule the rules version no longer prints: the
   // loader withholds it wherever BSData gives it, as no record stands for it (`withoutAbsentAbilities`).
@@ -828,6 +855,7 @@ export function compactVsDataRelease(directory: string, file: string) {
     ...(builds.length ? { dataBuild: Math.max(...builds) } : {}),
     entries: Object.fromEntries(entries.map((entry) => [vsDataKey(entry), entry.aliases ?? []])),
     ...(Object.keys(redirects).length ? { redirects } : {}),
+    ...(Object.keys(unitRedirects).length ? { unitRedirects } : {}),
     stratagems: records.flatMap((record) => stratagemOf(record, current)),
     missionPacks,
     missionActions: current.flatMap((entry) => (entry.kind === 'mission-action' && entry.name ? [{ id: entry.id, name: entry.name }] : [])),
@@ -1008,6 +1036,30 @@ function vsDataConstructionOf(directory: string): VsDataConstruction {
 }
 
 const retiredSchema = z.object({ replacedBy: z.array(z.string()) })
+
+/**
+ * Each unit exactly one successor of a retired record references, by unit id, where the release keeps that successor,
+ * as `unitRedirects` keeps them. A successor left out still makes its units shared, so they never join the other one.
+ */
+function successorsByUnit(
+  kind: string,
+  replacedBy: readonly string[],
+  current: ReadonlyMap<string, IdentityEntry>,
+  kept: ReadonlySet<string>,
+) {
+  const byUnit: Record<string, string> = {}
+  const shared = new Set<string>()
+  for (const id of replacedBy) {
+    const successor = vsDataKey({ kind, id })
+    for (const reference of current.get(successor)?.references ?? []) {
+      if (reference.kind !== 'unit') continue
+      if (byUnit[reference.id] && byUnit[reference.id] !== successor) shared.add(reference.id)
+      byUnit[reference.id] = successor
+    }
+  }
+  for (const [unit, successor] of Object.entries(byUnit)) if (shared.has(unit) || !kept.has(successor)) delete byUnit[unit]
+  return byUnit
+}
 const constructionRecordSchema = refSchema.extend({
   rulesVersion: z.object({ update: z.string() }),
   data: z.record(z.string(), z.unknown()),

@@ -1,5 +1,12 @@
 import type { CanonicalDatasheet, CanonicalDetachment, UnitSummary } from '../contracts/catalogue'
-import { datasheetWithSummaries, detachmentWithSummaries, missionCardWithSummaries, withSummary } from './referenceSummaries'
+import {
+  datasheetWithSummaries,
+  detachmentSummaries,
+  detachmentWithSummaries,
+  missionCardWithSummaries,
+  type RuleSummaryFinder,
+  withSummary,
+} from './referenceSummaries'
 import type { ReferenceDocument } from '../contracts/reference'
 import type { TerrainLayout } from '../contracts/terrain'
 import type { DatasheetRelationship } from '../core/datasheet'
@@ -114,7 +121,9 @@ export function referenceUnits(
     detachment: selectedDetachment ? detachmentWithSummaries(corpus.summaries, selectedDetachment, corpus.bearers) : null,
     detachments: selectedDetachment
       ? null
-      : factionDetachments(corpus, loaded, foundFaction.id, currentCatalogueIds).map(detachmentOverview),
+      : factionDetachments(corpus, loaded, foundFaction.id, currentCatalogueIds).map((found) =>
+          detachmentOverview(corpus.summaries, found),
+        ),
     // Each unit's limit is read against an empty list, so the cap the Crucible datasheets share is stated once beside them,
     // and only when this answer lists one of them.
     crucibleUnitLimit: units.some((unit) => unit.nonMatchedPlay === 'crucible') ? CRUCIBLE_UNITS_PER_ROSTER : null,
@@ -252,15 +261,21 @@ function factionDetachments(corpus: ReferenceCorpus, loaded: LoadedCatalogue, fa
   })
 }
 
-/** What an agent compares detachments by before choosing one; list_units with that detachment gives the rest. */
-const detachmentOverview = (detachment: CanonicalDetachment) => ({
-  name: detachment.name,
-  points: detachment.points,
-  dispositions: detachment.dispositions,
-  rules: detachment.rules.map((rule) => rule.name),
-  enhancements: detachment.enhancements.map(({ name, points }) => ({ name, points })),
-  referenceId: `detachment:${detachment.factionSlug}:${detachment.slug}`,
-})
+/**
+ * What an agent compares detachments by before choosing one, each Enhancement with what it does as its page says;
+ * list_units with that detachment gives the rest.
+ */
+function detachmentOverview(finder: RuleSummaryFinder, detachment: CanonicalDetachment) {
+  const summaries = detachmentSummaries(finder, detachment).enhancements
+  return {
+    name: detachment.name,
+    points: detachment.points,
+    dispositions: detachment.dispositions,
+    rules: detachment.rules.map((rule) => rule.name),
+    enhancements: detachment.enhancements.map(({ name, points }, at) => withSummary({ name, points }, summaries[at] ?? null)),
+    referenceId: `detachment:${detachment.factionSlug}:${detachment.slug}`,
+  }
+}
 
 /** Where a datasheet is read: its canonical page and the id get_reference_record accepts. */
 export function datasheetCitation(corpus: ReferenceCorpus, sheet: CanonicalDatasheet | undefined) {
@@ -423,6 +438,7 @@ export function referenceRecord(
   } else if (id.startsWith('mission-pack:') && references) {
     const packId = id.slice('mission-pack:'.length)
     const pack = references.packs.find((candidate) => candidate.id === packId)
+    const byDetachment = references.detachmentPacks.find((candidate) => candidate.id === packId)
     data = pack
       ? {
           ...pack,
@@ -431,12 +447,19 @@ export function referenceRecord(
           dispositions: references.dispositions,
           secondaries: references.secondaries.map(cardSummary),
         }
-      : null
+      : byDetachment && {
+          ...byDetachment,
+          primaries: byDetachment.primaries.map((primary) => missionCardWithSummaries(finder, primary)),
+        }
   } else if (id.startsWith('mission:secondary:') && references) {
     const card = references.secondaries.find((candidate) => candidate.key === id.slice('mission:secondary:'.length))
     data = card && missionCardWithSummaries(finder, card)
   } else if (id.startsWith('mission:') && references) {
     const [, packId, missionId] = id.split(':')
+    const primary = references.detachmentPacks
+      .find((candidate) => candidate.id === packId)
+      ?.primaries.find((candidate) => candidate.key === missionId)
+    if (primary) return { document, data: missionCardWithSummaries(finder, primary) }
     const mission = references.packs.find((candidate) => candidate.id === packId)?.missions.find((candidate) => candidate.id === missionId)
     if (!mission) return null
     const setups = missionSetups(corpus, rules, mission.matchups)

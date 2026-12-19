@@ -143,7 +143,8 @@ function Run({ run }: { run: RuleSummaryInline }) {
       to="/rules/$documentId/$sectionId"
       params={{ documentId: run.link.document, sectionId: run.link.section }}
       hash={run.link.anchor}
-      className="text-info hover:text-parchment"
+      // Underlined, as DESIGN.md has every link, so it reads as one inside a paragraph without its colour.
+      className="text-info underline hover:text-parchment"
     >
       {shown}
     </Link>

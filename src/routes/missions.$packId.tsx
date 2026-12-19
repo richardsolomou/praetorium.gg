@@ -6,7 +6,7 @@ import { missionPackPreview, referencePageHead } from '../client/linkPreview'
 export const Route = createFileRoute('/missions/$packId')({
   loader: async ({ context, params }) => {
     const data = await context.queryClient.query({ ...gameReferencesQuery(), staleTime: 'static' })
-    const pack = data?.packs.find((candidate) => candidate.id === params.packId)
+    const pack = [...(data?.packs ?? []), ...(data?.detachmentPacks ?? [])].find((candidate) => candidate.id === params.packId)
     if (!pack) throw notFound()
     return { name: pack.name }
   },

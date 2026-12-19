@@ -295,6 +295,25 @@ function indexedMissions(rules: LoadedRules | null): IndexedResult[] {
     }
   }
 
+  for (const pack of references.detachmentPacks) {
+    results.push({
+      search: pack.name.toLowerCase(),
+      result: { id: `pack:${pack.id}`, group: 'Missions', label: pack.name, detail: 'Mission pack', href: `/missions/${pack.id}` },
+    })
+    for (const primary of pack.primaries) {
+      results.push({
+        search: primary.name.toLowerCase(),
+        result: {
+          id: `mission:${pack.id}:${primary.key}`,
+          group: 'Missions',
+          label: primary.name,
+          detail: [pack.name, primary.detachment.name ?? primary.faction?.name].filter(Boolean).join(' · '),
+          href: `/missions/${pack.id}#primary-${primary.key}`,
+        },
+      })
+    }
+  }
+
   // Secondaries are shared across packs, so they are linked through the first one.
   const firstPack = references.packs[0]
   if (!firstPack) return results

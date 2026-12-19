@@ -2,10 +2,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { bsdataRecordsIn } from './bsdataRecords'
 import { missionPack, vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
 import { checkVsDataRelease, compactVsDataRelease, vsDataReleaseErrors, writeVsDataConstruction } from './vsDataRelease'
 import { vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
-import { vsDataUnitSchema } from '../shared/vsData'
+import { vsDataRecordOfBsdata, vsDataSummariesSchema, vsDataUnitSchema } from '../shared/vsData'
 import { actsOutsideCombat, textFactsOfVsData, vsDataEffectsPath } from '../shared/vsDataEffects'
 import { unitOption } from '../shared/vsDataUnitLines'
 
@@ -256,6 +257,71 @@ it('keeps a redirect from a retired record’s key, id and aliases to the one re
       [khorne.id]: `ability:${marks.id}`,
       'gdc.detachment-rule.b7c5bcb7.khorne': `ability:${marks.id}`,
     },
+  })
+})
+
+// VS Data retires Kairos Fateweaver's One Head Looks Forward into two records, each referencing its own Kairos: the Index
+// datasheet's Tactical Leader and the Thousand Sons datasheet's own One Head Looks Forward. Both datasheets' BSData profiles
+// are aliased on the retired record, so each joins the successor its datasheet's unit has, and a lookup naming another
+// datasheet, or none, joins neither, never a guess.
+it('joins a profile of a record retired into several successors as the one its datasheet’s unit has', () => {
+  fs.rmSync(directory, { recursive: true, force: true })
+  const daemons = { kind: 'unit', id: 'chaos-daemons.kairos-fateweaver', name: 'Kairos Fateweaver', aliases: ['bsdata.26bd.56be'] }
+  const sons = { kind: 'unit', id: 'thousand-sons.kairos-fateweaver', name: 'Kairos Fateweaver', aliases: ['bsdata.bd22.9def'] }
+  const changeling = { kind: 'unit', id: 'chaos-daemons.the-changeling', name: 'The Changeling', aliases: ['bsdata.c4a1.0b7e'] }
+  const lord = { kind: 'unit', id: 'chaos-daemons.lord-of-change', name: 'Lord of Change', aliases: ['bsdata.9e1d.33a0'] }
+  const leader = {
+    kind: 'ability',
+    id: 'chaos-daemons.kairos-fateweaver.tactical-leader',
+    aliases: [],
+    summary: 'Gain a Command point.',
+    references: [{ kind: 'unit', id: daemons.id }],
+  }
+  const forward = {
+    kind: 'ability',
+    id: 'thousand-sons.kairos-fateweaver.one-head-looks-forward',
+    aliases: [],
+    summary: 'Look ahead.',
+    references: [{ kind: 'unit', id: sons.id }],
+  }
+  // The Lord of Change has two successors: one the release keeps, and one it leaves out for want of a summary.
+  const lordKept = {
+    kind: 'ability',
+    id: 'chaos-daemons.lord-of-change.kept',
+    aliases: [],
+    summary: 'Kept.',
+    references: [{ kind: 'unit', id: lord.id }],
+  }
+  const lordDropped = {
+    kind: 'ability',
+    id: 'chaos-daemons.lord-of-change.dropped',
+    name: 'Dropped',
+    references: [{ kind: 'unit', id: lord.id }],
+  }
+  const retired = {
+    kind: 'ability',
+    id: 'chaos-daemons.kairos-fateweaver.one-head-looks-forward',
+    name: 'One Head Looks Forward',
+    aliases: ['bsdata.7b59.bde5', 'bsdata.f742.c180'],
+    retired: { replacedBy: [leader.id, forward.id, lordKept.id, lordDropped.id] },
+  }
+  writeFiles(directory, vsDataReleaseFiles([leader, forward, lordKept], 'MFM 1.7', [daemons, sons, changeling, lord, lordDropped, retired]))
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const records = bsdataRecordsIn(vsDataSummariesSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))), null)
+  fs.rmSync(file)
+  expect({
+    index: vsDataRecordOfBsdata(records, '7b59-bde5', '26bd-56be'),
+    sons: vsDataRecordOfBsdata(records, 'f742-c180', 'bd22-9def'),
+    otherSheet: vsDataRecordOfBsdata(records, 'f742-c180', 'c4a1-0b7e'),
+    sharedWithDropped: vsDataRecordOfBsdata(records, 'f742-c180', '9e1d-33a0'),
+    noSheet: vsDataRecordOfBsdata(records, 'f742-c180'),
+  }).toEqual({
+    index: `ability:${leader.id}`,
+    sons: `ability:${forward.id}`,
+    otherSheet: undefined,
+    sharedWithDropped: undefined,
+    noSheet: undefined,
   })
 })
 
@@ -1397,6 +1463,29 @@ it('keeps the actions a mission pack says when each can start, leaving out one i
   const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
   fs.rmSync(file)
   expect(compact.missionPacks[0].actions).toEqual([{ ...action, aliases: [] }])
+})
+
+// Combat Patrol picks each primary by Detachment, and every pack states its battles' length and bonus (#2351).
+it('keeps a pack’s battle rounds, battle ready bonus and each primary’s Detachment, refusing numbers battles do not play', () => {
+  const compacted = (parts: Record<string, unknown>) => {
+    fs.rmSync(directory, { recursive: true, force: true })
+    const pack = { kind: 'mission-pack', id: 'test-pack', aliases: [], category: 'mission-packs', data: { ...missionPack(), ...parts } }
+    writeFiles(directory, vsDataReleaseFiles([record, pack]))
+    const file = `${directory}.json`
+    compactVsDataRelease(directory, file)
+    const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
+    fs.rmSync(file)
+    return compact.missionPacks[0]
+  }
+  const primary = { id: 'test-pack.strike', name: 'Strike', aliases: [], detachment: 'necrons.awakened-dynasty', pairings: [], awards: [] }
+  const kept = compacted({ battleRounds: { count: 5 }, battleReady: { vp: 10 }, primaries: [primary] })
+  expect([kept.battleRounds, kept.battleReady, kept.primaries[0].detachment]).toEqual([
+    { count: 5 },
+    { vp: 10 },
+    'necrons.awakened-dynasty',
+  ])
+  expect(() => compacted({ battleRounds: { count: 4 } })).toThrow('lasts 4 battle rounds')
+  expect(() => compacted({ battleReady: { vp: 5 } })).toThrow('pays 5 VP battle ready')
 })
 
 it('joins the separate objective setup to its pack and layout when compacting a release', () => {

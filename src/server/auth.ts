@@ -6,6 +6,7 @@ import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { decryptOAuthToken } from 'better-auth/oauth2'
 import { admin, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins'
 import { mcp } from '@better-auth/mcp'
+import type { JWTPayload } from 'jose'
 import { cimd } from '@better-auth/cimd'
 import { fetchClientMetadataResource } from '@better-auth/cimd/node'
 import { and, desc, eq, gt, isNotNull, lt, ne, or, sql } from 'drizzle-orm'
@@ -259,6 +260,9 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
       '/admin/remove-user',
       '/admin/ban-user',
       '/admin/unban-user',
+      // These end or change a consent without the app's tokens; Connected apps revokes through `revokeMcpConsent` instead.
+      '/oauth2/delete-consent',
+      '/oauth2/update-consent',
     ],
     databaseHooks: {
       user: {
@@ -353,6 +357,19 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
         scopes: ['openid', 'profile', 'offline_access', ...MCP_ACCOUNT_SCOPES],
         allowDynamicClientRegistration: true,
         allowUnauthenticatedClientRegistration: true,
+        // Each access token names the consent it was issued under, which `mcpTokenGrant` then requires on every call.
+        extensions: [
+          {
+            claims: {
+              accessToken: async ({ user: holder, client, scopes }) => {
+                // Two approvals at once can leave two consents with different scopes, so name one that covers this token.
+                const mcpScopes = scopes.filter((scope) => MCP_ACCOUNT_SCOPES.some((granted) => granted === scope))
+                const grant = holder ? await findMcpGrant(holder.id, client.clientId, mcpScopes) : null
+                return grant ? { [MCP_CONSENT_CLAIM]: grant.consentId } : {}
+              },
+            },
+          },
+        ],
       }),
       cimd({ fetchClientMetadataResource, metadataProfile: 'mcp-2026-07-28' }),
       {
@@ -546,17 +563,41 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
     await context.internalAdapter.deleteUserSessions(linked.userId)
   }
 
-  /**
-   * The player's consent that lets the app call MCP, with `scope` when given, or null. A signed access token can outlive
-   * a revoked grant, so MCP checks the current consent on every call.
-   */
-  const mcpGrant = async (userId: string, clientId: string, scope?: string): Promise<McpGrant | null> => {
+  /** The newest of the player's consents for the app that lets it call MCP with every one of `scopes`, or null. */
+  const findMcpGrant = async (
+    userId: string,
+    clientId: string,
+    scopes: readonly string[],
+    consentId?: string,
+  ): Promise<McpGrant | null> => {
     const rows = await database
       .select({ id: oauthConsent.id, resources: oauthConsent.resources, scopes: oauthConsent.scopes })
       .from(oauthConsent)
-      .where(and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId)))
-    const granted = rows.find(({ resources, scopes }) => grantedMcpResource(resources) && (!scope || scopes.includes(scope)))
+      .where(
+        and(
+          eq(oauthConsent.userId, userId),
+          eq(oauthConsent.clientId, clientId),
+          consentId === undefined ? undefined : eq(oauthConsent.id, consentId),
+        ),
+      )
+      .orderBy(desc(oauthConsent.createdAt))
+    const granted = rows.find((row) => grantedMcpResource(row.resources) && scopes.every((scope) => row.scopes.includes(scope)))
     return granted ? { consentId: granted.id, userId, clientId } : null
+  }
+
+  /** The player's consent that lets the app call MCP, with `scope` when given, or null. */
+  const mcpGrant = (userId: string, clientId: string, scope?: string) => findMcpGrant(userId, clientId, scope ? [scope] : [])
+
+  /**
+   * The consent an MCP access token was issued under, while it still lets the app call MCP with `scope`, or null. A
+   * signed token outlives its consent, so every call checks that one consent: once it is revoked or an account recovery
+   * removes it, the token fails even though the app may be approved again. A token that names no consent fails too, and
+   * its app refreshes it or signs in again.
+   */
+  const mcpTokenGrant = (claims: JWTPayload, scope?: string) => {
+    const { sub, client_id: clientId, [MCP_CONSENT_CLAIM]: consentId } = claims
+    if (typeof sub !== 'string' || typeof clientId !== 'string' || typeof consentId !== 'string') return Promise.resolve(null)
+    return findMcpGrant(sub, clientId, scope ? [scope] : [], consentId)
   }
 
   /**
@@ -584,7 +625,7 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
     }
   }
 
-  // Better Auth's consent deletion does not remove previously issued tokens.
+  // Ends every consent the player holds for the app with all its tokens; Better Auth's own consent endpoints are disabled.
   const revokeMcpConsent = async (userId: string, id: string) => {
     const revoked = await database.transaction(async (transaction) => {
       const [consent] = await transaction
@@ -622,6 +663,7 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
     deleteAppleAccount,
     revokeAppleTokens,
     mcpGrant,
+    mcpTokenGrant,
     recordMcpUse,
     revokeMcpConsent,
   })
@@ -629,6 +671,9 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
 
 /** The consent that authorized an MCP call, which its use is recorded against. */
 export type McpGrant = { consentId: string; userId: string; clientId: string }
+
+/** The access-token claim naming the consent the token was issued under. */
+const MCP_CONSENT_CLAIM = 'consent_id'
 
 const MCP_CLIENT_NAME_MAX = 64
 const MCP_USE_PRECISION_MS = 5 * 60_000

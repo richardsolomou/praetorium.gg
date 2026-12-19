@@ -5,6 +5,7 @@ import { PostHog } from 'posthog-node'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import type { CanonicalCatalogue } from '../contracts/catalogue'
 import type { ReferenceCorpus } from './referenceCorpus'
+import type { JWTPayload } from 'jose'
 import type { McpGrant } from './auth'
 
 const document = {
@@ -46,7 +47,13 @@ const corpus: ReferenceCorpus = {
   summaries: ruleSummaryFinder(null),
 }
 
-const { importCollection, mcpGrant, ownRoster, rateLimit, recordMcpUse, reportFixtureResult } = vi.hoisted(() => ({
+function tokenGrant(claims: JWTPayload): McpGrant | null {
+  // The player holds one consent for the app; like the real check, a token naming any other, or none, gets no grant.
+  if (claims.consent_id !== 'consent') return null
+  return { consentId: 'consent', userId: String(claims.sub), clientId: String(claims.client_id) }
+}
+
+const { importCollection, mcpTokenGrant, ownRoster, rateLimit, recordMcpUse, reportFixtureResult } = vi.hoisted(() => ({
   importCollection: vi.fn(),
   reportFixtureResult: vi.fn(async () => {}),
   // The signed-in collector's one saved roster, which is private.
@@ -54,11 +61,7 @@ const { importCollection, mcpGrant, ownRoster, rateLimit, recordMcpUse, reportFi
     userId === 'collector' && id === 'collectors-roster'
       ? { name: 'Army', catalogueId: 'cat', detachmentIds: [], disposition: null, limit: 2000, prep: null, picks: [{ entryId: 'unit' }] }
       : null,
-  mcpGrant: vi.fn(async (userId: string, clientId: string, _scope?: string): Promise<McpGrant | null> => ({
-    consentId: 'consent',
-    userId,
-    clientId,
-  })),
+  mcpTokenGrant: vi.fn(async (claims: JWTPayload, _scope?: string): Promise<McpGrant | null> => tokenGrant(claims)),
   recordMcpUse: vi.fn(async () => {}),
   rateLimit: vi.fn(() => null as Response | null),
 }))
@@ -88,7 +91,7 @@ vi.mock('./app', () => ({
       $context: Promise.resolve({ baseURL: 'https://praetorium.gg/api/auth', internalAdapter: {}, getPlugin: () => undefined }),
       mcpResource: 'https://praetorium.gg/mcp',
       issuer: 'https://praetorium.gg/api/auth',
-      mcpGrant,
+      mcpTokenGrant,
       recordMcpUse,
     },
   }),
@@ -99,7 +102,7 @@ import { PRAETORIUM_GUIDE } from './referenceGuide'
 
 beforeEach(() => {
   rateLimit.mockReturnValue(null)
-  mcpGrant.mockImplementation(async (userId, clientId) => ({ consentId: 'consent', userId, clientId }))
+  mcpTokenGrant.mockImplementation(async (claims) => tokenGrant(claims))
   importCollection.mockReset()
   recordMcpUse.mockClear()
 })
@@ -496,7 +499,7 @@ async function signedRequest(request: Request, scope: string) {
     'fetch',
     vi.fn(async () => Response.json({ keys: [{ ...key, kid: 'collection-import' }] })),
   )
-  const token = await new SignJWT({ scope, azp: 'review-client', client_id: 'review-client' })
+  const token = await new SignJWT({ scope, azp: 'review-client', client_id: 'review-client', consent_id: 'consent' })
     .setProtectedHeader({ alg: 'ES256', kid: 'collection-import' })
     .setIssuer('https://praetorium.gg/api/auth')
     .setAudience('https://praetorium.gg/mcp')
@@ -533,9 +536,7 @@ it.each([
   { scope: 'mcp:write', consent: true, read: false },
   { scope: 'mcp:read', consent: false, read: false },
 ])("reads the caller's own private roster by id only under a read grant: $scope, consent $consent", async ({ scope, consent, read }) => {
-  mcpGrant.mockImplementation(async (userId, clientId, asked) =>
-    consent || asked !== 'mcp:read' ? { consentId: 'consent', userId, clientId } : null,
-  )
+  mcpTokenGrant.mockImplementation(async (claims, asked) => (consent || asked !== 'mcp:read' ? tokenGrant(claims) : null))
   try {
     const response = await handleReferenceMcp(await signedRequest(toolRequest('check_roster', { roster: 'collectors-roster' }), scope))
     const text = ((await response.json()) as { result: { content: { text: string }[] } }).result.content[0]!.text
@@ -562,7 +563,7 @@ it('challenges an existing read and write grant for management access', async ()
 })
 
 it('refuses a management token when the required grant is gone', async () => {
-  mcpGrant.mockResolvedValue(null)
+  mcpTokenGrant.mockResolvedValue(null)
   try {
     const rows = [{ entryId: 'marines', models: 1, built: 0, painted: 0, wanted: 0 }]
     const response = await handleReferenceMcp(await signedRequest(toolRequest('import_collection', { rows, replace: false }), 'mcp:manage'))
