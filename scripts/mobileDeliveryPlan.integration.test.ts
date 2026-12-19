@@ -149,7 +149,7 @@ test('rejects history that does not contain the delivered revision', () => {
 
 test('records an accepted OTA update before the store metadata sync that can still fail', () => {
   const workflow = parse(readFileSync(path.join(repository, '.github/workflows/mobile.yml'), 'utf8')) as {
-    jobs: { deliver: { steps: { run?: string; with?: { kind?: string } }[] } }
+    jobs: { deliver: { steps: { if?: string; run?: string; with?: { kind?: string } }[] } }
   }
   const steps = workflow.jobs.deliver.steps
   const step = (matches: (step: (typeof steps)[number]) => boolean) => steps.findIndex(matches)
@@ -158,6 +158,8 @@ test('records an accepted OTA update before the store metadata sync that can sti
   const synced = step(({ run }) => /\bmetadata:push\b/.test(run ?? ''))
   expect(published).toBeGreaterThanOrEqual(0)
   expect([published < recorded, recorded < synced]).toEqual([true, true])
+  // Recorded whenever the update was published, whatever the listing sync does.
+  expect(steps[recorded]?.if).toBe(steps[published]?.if)
 })
 
 const androidNamespace = 'http://schemas.android.com/apk/res/android'
