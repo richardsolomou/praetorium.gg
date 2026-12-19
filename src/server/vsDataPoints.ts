@@ -25,11 +25,13 @@ import { shareRecords } from './sharedJson'
 /** The frozen map from each BSData datasheet, or `<book>/<datasheet>`, to its VS Data unit (`catalogue/legacy-ids/units.json`). */
 export const legacyUnitIds = legacyIdsSchema.parse(rawUnits).ids
 
+const frozenEnhancements = legacyIdsSchema.parse(rawEnhancements)
 const ids: VsDataIds = {
   books: legacyIdsSchema.parse(rawBooks).ids,
   detachments: legacyIdsSchema.parse(rawDetachments).ids,
   units: legacyUnitIds,
-  enhancements: legacyIdsSchema.parse(rawEnhancements).ids,
+  enhancements: frozenEnhancements.ids,
+  retiredEnhancements: frozenEnhancements.retired ?? {},
 }
 
 /**

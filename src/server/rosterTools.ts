@@ -1,10 +1,9 @@
 import { z } from 'zod'
 import type { RosterPick, VsPick } from '../core/roster'
 import { isUnitCompositionChoice, VS_ALLEGIANCE, VS_ENHANCEMENT, VS_MODELS, VS_UPGRADE } from '../core/unitChoices'
-import { vsResized } from '../core/vsDataUnit'
 import { vsPickStrays } from '../core/vsPickUpgrade'
 import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
-import { isOfferedToLists, vsArmyOf, vsFirstPickOf } from '../shared/vsDataPicks'
+import { isOfferedToLists, vsOfferedPickOf } from '../shared/vsDataPicks'
 import { rosterProblems } from '../core/rosterLegality'
 import { freeWargear } from '../shared/combatLoadouts'
 import type { VsDataRecordRef } from '../contracts/reference'
@@ -379,15 +378,10 @@ export async function unitOptionsFor({ faction, units, battleSize, detachment }:
       )
     const detachmentIds = detachment ? [detachmentId(loaded, found.id, detachment)] : []
     const list = { catalogueId: found.id, detachmentIds }
-    const definitions = vsDefinitionsOf(loaded)
     const picks = named.map((entry, index): RosterPick => {
       const models = units[index]!.models
-      const first = vsFirstPickOf(loaded, list, entry.unit.id)
-      const unit = vsUnitIdOf(loaded, found.id, entry.unit.id)
-      if (!first || !definitions || !unit) return { entryId: entry.unit.id, ...(models ? { models } : {}) }
-      if (!models) return { entryId: entry.unit.id, vs: first }
-      const sized = vsResized(definitions, { unit, models: first.models, options: first.options }, models, vsArmyOf(loaded, found.id))
-      return { entryId: entry.unit.id, vs: { ...first, models: sized.models ?? first.models, options: sized.options ?? {} } }
+      const vs = vsOfferedPickOf(loaded, list, entry.unit.id, models)
+      return vs ? { entryId: entry.unit.id, vs } : { entryId: entry.unit.id, ...(models ? { models } : {}) }
     })
     const priced = calculateRosterPrice(
       savedRosterPriceInput({ catalogueId: found.id, detachmentIds, disposition: null, limit: battleSize, picks }),
