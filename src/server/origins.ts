@@ -34,8 +34,13 @@ export function trustedOrigins(request?: Request) {
   return request ? acceptedOrigins(request).filter((origin) => origin !== new URL(request.url).origin) : []
 }
 
-export function isSameOriginRequest(request: Request) {
-  const origin = request.headers.get('origin')
+/**
+ * Whether a browser on one of this application's origins sent the request, by its `Origin`, or with `allowReferer` by
+ * the `Referer` that `Referrer-Policy: same-origin` sends only on this application's own requests.
+ */
+export function isSameOriginRequest(request: Request, { allowReferer = false } = {}) {
+  const named = request.headers.get('origin')
+  const origin = named && named !== 'null' ? named : allowReferer ? parseOrigin(request.headers.get('referer') ?? undefined) : undefined
   const site = request.headers.get('sec-fetch-site')
   return Boolean(origin && (!site || site === 'same-origin') && acceptedOrigins(request).includes(origin))
 }

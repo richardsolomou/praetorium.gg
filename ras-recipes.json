@@ -240,7 +240,7 @@
         "The router keeps the application's own context (`origin` for absolute metadata), stale-build reload, route error recovery, view transitions, and error and not-found components.",
         "src/client/queryClient.ts keeps the application's caches, offline snapshot restore, and failure reporting around `new QueryClient`, and its own tests in place of the recipe's.",
         "src/start.ts runs request timing first, then the recipe's middleware, then the crawler log, shared page cache, and public page load limits, and last the chunk import map, which src/server/chunkImportMap.ts writes straight after `<head>` because React hoists modulepreload links above anything the shell renders; function middleware adds the pending-write marker, and `serverFns.fetch` keeps the network error handling.",
-        "`referrer-policy` stays `no-referrer`, the application's privacy choice, instead of `strict-origin-when-cross-origin`.",
+        "`referrer-policy` is `same-origin` instead of `strict-origin-when-cross-origin`: no other site learns which page sent a visitor, and the application's own requests carry the Referer that native sign-in posts without an origin must show.",
         "vite.config.ts turns on `build.chunkImportMap` for the client environment so a release renames only the chunks whose code changed; scripts/lib/chunkImportMapPlugin.ts hands the map to the server bundle, and the offline app rebundle resolves chunks through it.",
         "src/server/contentSecurityPolicy.ts adds the faction icon CDN and PostHog media hosts to img-src, the rules text host to connect-src, and `worker-src 'self' blob:` for combat workers; src/server/cspPlugin.ts (a Nitro response hook) still widens img-src with the deployment's public asset origin since that is a runtime setting.",
         "Static files Nitro serves no longer carry the security headers the Nitro `/**` route rule added; they still get their Cache-Control rules there.",
@@ -249,7 +249,7 @@
         "src/server/requestOrigin.ts keeps `siteOrigin`, the isomorphic origin for page metadata, on top of `publicOrigin`.",
         "Forwarded headers count only with `TRUST_PROXY=true`, where the application trusted them always; every deployment, preview, and local stack sets `APP_URL`, which `acceptedOrigins` and `publicOrigin` use instead.",
         "`react` and `react-dom` stay at the exact version `mobile/package.json` pins, so the workspace installs one React for the web and the native shell, even when the recipe is tested with a newer patch.",
-        "The server function CSRF check skips GET reads: with `referrer-policy: no-referrer`, a same-origin read from a client without `Sec-Fetch-Site` (the Android WebView on http, Safari before 16.4) carries no origin information, and a cross-site read cannot be read back.",
+        "The server function CSRF check skips GET reads: a same-origin read from a client without `Sec-Fetch-Site` (the Android WebView on http, Safari before 16.4) carries no `Origin`, and a cross-site read cannot be read back.",
         "src/server/origins.ts also exports `loopback`, which middleware.ts and consentDestination.ts import, and parses origins with `URL.parse`.",
         "src/server/rpc.ts shares one `reportedFailure` between `run` and `inTurn`.",
         "src/start.ts imports `publicRead` from src/server/crawlerRequests.ts."

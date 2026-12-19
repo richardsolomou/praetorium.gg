@@ -5,6 +5,7 @@ import { createAuthEndpoint, createAuthMiddleware, getSessionFromCtx, isAPIError
 import { setSessionCookie } from 'better-auth/cookies'
 import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto'
 import { generateIdTokenNonce, getOAuthCallbackPath, handleOAuthUserInfo, linkOAuthAccount } from 'better-auth/oauth2'
+import { nativePlatform, type NativePlatform } from './nativeSocialSignIn'
 import { isSameOriginRequest } from './origins'
 import { randomToken } from './random'
 import { z } from 'zod'
@@ -101,6 +102,8 @@ type Options = {
    * the shell's answer was kept for, and otherwise it goes on to fail the site's own state check.
    */
   stateMissing?: (answered: boolean) => void | Promise<void>
+  /** The apps whose provider sign-in is switched off: refused when it starts and when the WebView collects it. */
+  off?: ReadonlySet<NativePlatform>
 }
 
 /**
@@ -360,8 +363,14 @@ export function nativeAuthProofRequest(request: Request, baseURL: string) {
   const origin = request.headers.get('origin')
   const site = request.headers.get('sec-fetch-site')
   const named = origin && origin !== 'null'
-  if (named ? !isSameOriginRequest(request) : site && site !== 'same-origin')
-    return new Response('cross-site request rejected', { status: 403 })
+  // WKWebView can post with no origin and no Fetch Metadata, which an older browser also does for another site's form.
+  // Only this application's own pages send a Referer (`Referrer-Policy: same-origin`), so the shell's post must carry one.
+  const foreign = named
+    ? !isSameOriginRequest(request)
+    : site
+      ? site !== 'same-origin'
+      : !isSameOriginRequest(request, { allowReferer: true })
+  if (foreign) return new Response('cross-site request rejected', { status: 403 })
   if (named || !NULL_ORIGIN_ENDPOINTS.has(endpoint)) return request
   const headers = new Headers(request.headers)
   headers.set('origin', base.origin)
@@ -370,6 +379,8 @@ export function nativeAuthProofRequest(request: Request, baseURL: string) {
 }
 
 export function nativeAuthToken(options: Options = {}) {
+  const switchedOff = (context: GenericEndpointContext) =>
+    options.off?.has(nativePlatform(context.headers?.get('user-agent') ?? null)) ?? false
   return {
     id: 'praetorium-native-auth-token',
     onRequest: async (request: Request, context: AuthContext) => {
@@ -392,6 +403,7 @@ export function nativeAuthToken(options: Options = {}) {
     },
     endpoints: {
       startNativeAuth: createAuthEndpoint('/native-auth-token/start', { method: 'POST', body: startBody }, async (context) => {
+        if (switchedOff(context)) throw context.error('FORBIDDEN', { message: 'Native sign-in is switched off' })
         const provider = context.context.socialProviders.find((candidate) => candidate.id === context.body.provider)
         if (!provider) throw context.error('BAD_REQUEST', { message: 'Provider is not available' })
         const state = randomToken(32)
@@ -425,6 +437,7 @@ export function nativeAuthToken(options: Options = {}) {
             context.setHeader('cache-control', 'no-store')
             return context.redirect(destination.toString())
           }
+          if (switchedOff(context)) throw terminal('Native sign-in is switched off')
           const exchange = await context.context.internalAdapter.findVerificationValue(
             exchangeIdentifier(context.body.id, context.body.token),
           )

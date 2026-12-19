@@ -47,6 +47,8 @@ export function nodeEnvironment(environment: NodeJS.ProcessEnv, target: 'staging
     'POSTHOG_PROJECT_ID',
     'VITE_POSTHOG_HOST',
     'VITE_POSTHOG_PROJECT_TOKEN',
+    // Switches native provider sign-in off per app, for as long as the repository variable says so.
+    'NATIVE_SOCIAL_SIGN_IN_OFF',
   ]) {
     if (environment[name]) entries[name] = requiredEnv(name, environment)
   }

@@ -28,6 +28,7 @@ import {
 import type { AdminConnection, AdminSession } from '../admin'
 import { APPLE_AUTH_ORIGIN, appleCredentials, revokeAppleToken } from './appleAuth'
 import { configuredAuthProviderOptions } from './authProviders'
+import { nativeSocialSignInOff } from './nativeSocialSignIn'
 import { nativeAuthToken } from './nativeAuthToken'
 import { trustedOrigins } from './origins'
 import { MCP_ACCOUNT_SCOPES } from '../shared/mcpConsent'
@@ -365,6 +366,7 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
           if (!createdAccounts.has(context.context)) await captureAuthentication(userId, 'account_signed_in', context)
         },
         stateMissing: options.captureOAuthStateMissing,
+        off: nativeSocialSignInOff(environment.NATIVE_SOCIAL_SIGN_IN_OFF),
       }),
       twoFactor({ issuer: 'Praetorium' }),
       // The OAuth provider signs its tokens with these keys and reads only the issuer from here.
