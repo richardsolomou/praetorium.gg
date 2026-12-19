@@ -164,7 +164,9 @@ it('joins units the download sliced across parts, in their order, and asks the s
       },
     })
   const read = () =>
-    referenceRead(['rule-units', null], () => Promise.reject(new Error('Network unavailable'))).catch((error: Error) => error.message)
+    referenceRead<typeof units | string>(['rule-units', null], () => Promise.reject(new Error('Network unavailable'))).catch(
+      (error: Error) => error.message,
+    )
   stub({ 'rule-units:current/0': asset('sliced-0'), 'rule-units:current/1': asset('sliced-1') })
   const joined = (await read()) as typeof units
   expect(joined).toEqual(units)
