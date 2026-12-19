@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.343.29 (2026-12-19)
+
+### Patch Changes
+
+- 31a48e6: [assistant] When an assistant edits a unit you saved before its current army data, such as renaming it, the unit now keeps its wargear instead of saving without it.
+- 993788c: [battles] A pick you make for a whole unit on a device still running an older version of the app now shows everywhere, and a pick you make for part of a unit no longer clears that list's picks in your other battles.
+
 ## 0.343.28 (2026-12-19)
 
 ### Patch Changes
