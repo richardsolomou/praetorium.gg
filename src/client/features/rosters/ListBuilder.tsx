@@ -601,6 +601,9 @@ export function ListBuilder({
   // leaves cards that say what was fielded and nothing to open behind them.
   const loadoutAvailable = !frozen || picks.length > 0
   const selectedPick = selected === null ? null : (picks[selected] ?? null)
+  // The units the selected transport starts with whose Scouts move it makes, by the embarks its card shows.
+  const selectedScoutsFor =
+    selected === null ? undefined : (frozen ? frozenEmbarks?.get(selected) : embarks?.get(selectedPick?.key ?? -1))?.scoutsFor
   // A frozen unit its rules version can no longer build reads as the battle recorded it.
   const fieldedFallback = frozenSelected && (priceFailed || (!priceLoading && !pricePending && !selectedUnit)) ? frozenSelected : null
   const selectedUnitLoading = selected !== null && !selectedUnit && !fieldedFallback
@@ -726,6 +729,7 @@ export function ListBuilder({
           detachmentRules={detachmentRules}
           detachmentRuleOwners={ruleOwners}
           fielded={fielding}
+          scoutsFor={selectedScoutsFor}
         />
       }
     />
@@ -747,6 +751,7 @@ export function ListBuilder({
       detachmentRules={detachmentRules}
       detachmentRuleOwners={ruleOwners}
       fielded={fielding}
+      scoutsFor={preview ? undefined : selectedScoutsFor}
     />
   )
 

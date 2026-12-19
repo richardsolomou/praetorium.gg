@@ -550,6 +550,30 @@ it('offers a choice for MOUNTED units only to a unit that is MOUNTED, as Spear T
   expect([options(['Infantry']), options(['Mounted'])]).toEqual([['LANCE'], ['LANCE', 'LETHAL HITS and LANCE']])
 })
 
+it('offers a choice for a model carrying some wargear only where one model carries all of it, as Thundercharge needs both weapons', () => {
+  const [chainsword, spear] = ['knights.destrier.chainsword', 'knights.destrier.spear']
+  const carries = { kind: 'carries', wargear: [chainsword, spear], names: ['Bellatus reaper chainsword', 'Thundershock spear'] }
+  const facts = textFactsOfVsData(combat({ choices: [{ conditions: [carries], effects: [reroll] }], default: 0 })).combat!
+  const labels = (carried?: string[][]) =>
+    combatReadingFor(facts, {
+      id: 'rule',
+      name: 'Thundercharge',
+      source: 'Knight Destrier',
+      description: '',
+      scope: 'unit',
+      keywords: ['Vehicle'],
+      ...(carried ? { carried } : {}),
+    })?.compiled?.choices.map((choice) => choice.label)
+  const label = 'Carries Bellatus reaper chainsword and Thundershock spear'
+  // Each model line's wargear where a VS pick fields it; none where Praetorium doesn't know the loadout.
+  expect([labels([[chainsword]]), labels([[chainsword], [spear]]), labels([[spear, chainsword]]), labels()]).toEqual([
+    [],
+    [],
+    [label],
+    [label],
+  ])
+})
+
 it('reads a weapon ability the attacks lose', () => {
   const lost = { role: 'attacker', attacks: ['ranged'], lostWeaponAbility: 'LETHAL HITS' }
   const facts = textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [lost] }], default: 1, roles: ['attacker'] })).combat!

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { calculateRosterAssessment, calculateRosterPrice, calculateRosterTotals } from '../shared/pricing'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
-import { bookOf, points, PTS, shelfOf } from './catalogue.fixtures'
+import { vsRosterData } from '../shared/vsDataLegality'
+import { bookOf, onRoster, points, PTS, shelfOf } from './catalogue.fixtures'
 import { gladiusList, intercessorSquad, vsOnlyCatalogue } from './vsOnly.fixtures'
 import type { LoadedRules } from '../shared/rules'
 import type { PriceInput } from '../contracts/schemas'
@@ -259,6 +260,56 @@ describe('saved counts a priced list says no longer fit', () => {
     const input = list([{ entryId: 'squad', models: 5, spreads: { troopers: { trooper: 12, veteran: 7 } } }], [])
     expect(calculateRosterPrice(input, book(), null)?.errors.map((error) => error.message)).toEqual([
       'the saved 12× Trooper is no longer available; it now has 0',
+    ])
+  })
+})
+
+describe('a saved VS pick pricing builds by the catalogue instead', () => {
+  // The Mob's VS Data takes an Axe in its Arms, which the catalogue's tree offers too.
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        unit: { 'host.mob': record('Mob', { faction: 'host', keywords: ['INFANTRY'], sizes: [1] }) },
+        model: { 'host.mob.mob': record('Mob', { unit: 'host.mob', min: 1, max: 1, wargear: {} }) },
+        'roster-option': {
+          'host.mob.arms': record('Arms', { unit: 'host.mob', choose: { min: 0, max: 1 }, choices: ['host.mob.axe'] }),
+        },
+        wargear: { 'host.mob.axe': record('Axe', {}) },
+      },
+    },
+    { books: { cat: 'host' }, detachments: {}, units: { mob: 'host.mob' }, enhancements: {} },
+    null,
+    () => 'Mob',
+  )
+  const arms = {
+    id: 'arms',
+    name: 'Arms',
+    constraints: [{ id: 'arms-max', type: 'max' as const, value: 1, field: 'selections', scope: 'parent' }],
+    selectionEntries: [{ id: 'axe', name: 'Axe', type: 'upgrade' as const }],
+  }
+  const loaded = onRoster(
+    shelfOf({
+      selectionEntries: [{ id: 'mob', name: 'Mob', type: 'model', costs: points(50), selectionEntryGroups: [arms] }],
+    }),
+    vsRoster,
+  )
+  const listOf = (pick: PriceInput['units'][number]) => ({ ...list([pick], []), waivedRules: ['warlord' as const] })
+  const reported = (pick: PriceInput['units'][number]) => {
+    const price = calculateRosterPrice(listOf(pick), loaded, null)
+    return [price?.builtAsSaved, price?.errors.flatMap((error) => ('unavailable' in error ? (error.unavailable ?? []) : []))]
+  }
+
+  it('reports one whose VS Data option is retired though its older catalogue choices still read, and resets it to its first VS pick', () => {
+    const vs = { models: { 'host.mob.mob': 1 }, options: { 'host.mob.retired': { 'host.mob.axe': 1 } } }
+    expect(reported({ entryId: 'mob', choices: { arms: 'axe' }, vs })).toEqual([
+      false,
+      [{ pickIndex: 0, entryId: 'mob', kind: 'vs', vs: vsFirstPickOf(loaded, listOf({ entryId: 'mob' }), 'mob') }],
     ])
   })
 })

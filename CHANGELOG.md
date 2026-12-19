@@ -1,5 +1,40 @@
 # praetorium
 
+## 0.344.5 (2026-12-19)
+
+### Patch Changes
+
+- 9745056: [app] In the mobile app, a shelf count you change after moving wanted models now waits for that move to sync, and waits for your review if the move is refused and you discard it.
+- 8968e79: [rosters] A unit carrying two of a piece of wargear that adds to its bearer's characteristics now counts both, so a Commander in Coldstar Battlesuit with two Shield Drones has 8 Wounds on its datasheet and in the combat simulator.
+
+## 0.344.4 (2026-12-19)
+
+### Patch Changes
+
+- 0327257: [rosters] A unit whose saved loadout can no longer be read now asks you to reset its options, even where it kept older choices, instead of quietly showing a different loadout.
+- 9195117: [rosters] A unit's datasheet in your list now shows the keywords its wargear and detachment change, such as Tzeentch and Fly on a Daemonic Charioteer with Daemon of Change in place of Slaanesh.
+
+## 0.344.3 (2026-12-19)
+
+### Patch Changes
+
+- 733e902: [battles] **Skip setup with sample armies** on a new draft starts a practice battle at round 1 with the sample armies, kept out of your record.
+
+## 0.344.2 (2026-12-19)
+
+### Patch Changes
+
+- 88e6e13: [reference] Datasheets now say whether the unit has the keyword an army rule is named for, so a Trygon listing Synapse no longer reads as a SYNAPSE unit.
+- 2b90f7f: [battles] A Dedicated Transport carrying only units with Scouts now shows Scouts in your list and can make the Scouts move before the first turn.
+
+## 0.344.1 (2026-12-19)
+
+### Patch Changes
+
+- ac3d2fe: [app] A collection file exported from Praetorium now imports back with the datasheets that are no longer in the rules.
+- f6794be: [app] Moving wanted models onto your shelf now stops at the shelf's 10,000-model limit instead of losing the rest, and says so beside the button when the move fails.
+- bc66a31: [app] A player with only a wishlist now shows a Collection tab to visitors, who read that the shelf is empty rather than a prompt to fill it.
+
 ## 0.344.0 (2026-12-19)
 
 ### Minor Changes

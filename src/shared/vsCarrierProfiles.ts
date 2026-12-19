@@ -4,6 +4,7 @@ import type { CharacteristicChange, TextFacts } from '../core/textFacts'
 import { datasheetCharacteristicKind } from '../core/datasheetStructure'
 import { normalizeCombatKeyword } from '../core/combatKeywords'
 import { vsBearerLineId } from '../core/vsDataBuild'
+import { changesByCopies } from '../core/vsDataRoster'
 import { normalizedName, normalizedNameVariants } from '../core/name'
 import { groupBy } from '../core/collections'
 import { plainQuotes } from '../core/text'
@@ -407,8 +408,9 @@ export function vsDefenderLines(
     })
   const held = [...new Map(carriers.flatMap(heldBy).map((grant) => [grant.ability, grant])).values()]
   const lineId = (line: (typeof lines)[number]) => `vs:${line.id}`
-  // The line's values with every held change made for the unit, and those only its bearers gain where `bearing` holds them.
-  const granted = (line: (typeof lines)[number], bearing: readonly string[] = []) => {
+  // The line's values with every held change made for the unit, and those only its bearers gain where `bearing` holds them,
+  // as many times as it gives the copies they carry.
+  const granted = (line: (typeof lines)[number], bearing: ReadonlyMap<string, number> = new Map()) => {
     const save = Math.min(...line.saves.map((candidate) => candidate.roll))
     const values = [
       ...Object.entries(UNIT_NAMES).flatMap(([kind, name]) => {
@@ -419,8 +421,8 @@ export function vsDefenderLines(
     ]
     const granting: GrantedCharacteristics[] = held.map((grant) => ({
       source: grant.source,
-      changes: grant.changes,
-      bearers: bearing.includes(grant.ability) ? [line.name] : [],
+      changes: changesByCopies(grant.changes, bearing.get(grant.ability)),
+      bearers: bearing.has(grant.ability) ? [line.name] : [],
       someBearers: [],
       ability: grant.ability,
       piece: grant.source,
@@ -433,16 +435,18 @@ export function vsDefenderLines(
     if (!line) return carrier
     const borne = heldBy(carrier).filter((grant) => grant.changes.some((change) => change.bearerOnly))
     if (!borne.length) return { ...carrier, defenceProfileIds: [lineId(line)] }
-    const id = borne.reduce((at, grant) => vsBearerLineId(at, grant.ability), lineId(line))
+    // Bearers of more copies of a piece stand on a line of their own, as a Shas'ui with two Shield Drones.
+    const copies = (grant: (typeof borne)[number]) => carrier.copies?.[grant.ability] ?? 1
+    const id = borne.reduce(
+      (at, grant) => vsBearerLineId(at, copies(grant) > 1 ? `${grant.ability}×${copies(grant)}` : grant.ability),
+      lineId(line),
+    )
     if (!profiles.has(id))
       profiles.set(id, {
         id,
-        name: `${line.name} (${borne.map((grant) => grant.source).join(', ')})`,
+        name: `${line.name} (${borne.map((grant) => (copies(grant) > 1 ? `${copies(grant)}× ${grant.source}` : grant.source)).join(', ')})`,
         type: 'Unit',
-        values: granted(
-          line,
-          borne.map((grant) => grant.ability),
-        ),
+        values: granted(line, new Map(borne.map((grant) => [grant.ability, copies(grant)]))),
       })
     return { ...carrier, defenceProfileIds: [id] }
   })
