@@ -257,6 +257,27 @@ it('holds later edits to every document a refused action changed, sending unrela
   })
 })
 
+it('retains for review later edits to a document a discarded action changed beside its own', async () => {
+  const initial = emptyLocalState('player')
+  // A refused move to the shelf, queued on the wishlist, also raised the counts; the next count edit was typed on top of it.
+  initial.operations = [
+    operation('counts'),
+    { ...operation('wishes'), related: ['counts'], status: 'refused' },
+    operation('counts'),
+    operation('favourites'),
+  ]
+  const storage = memory(discardLocalResource(initial, 'wishes'))
+  const executed: string[] = []
+  await engineFor(storage, async (edit) => {
+    executed.push(edit.resource)
+    return { outcome: 'applied', data: null }
+  }).sync()
+  expect({ executed, retained: (await storage.read()).operations.map((edit) => [edit.resource, edit.status]) }).toEqual({
+    executed: ['counts', 'favourites'],
+    retained: [['counts', 'refused']],
+  })
+})
+
 it.each([
   ['pending', true],
   ['conflict', false],
