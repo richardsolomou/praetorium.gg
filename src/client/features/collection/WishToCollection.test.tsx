@@ -10,14 +10,19 @@ import { WishToCollection } from './WishToCollection'
 
 /** The player's saved shelf and wishlist, and whether every write fails as it does while the server is down. */
 type Saved = { shelf: Record<string, number>; wishes: Record<string, number>; down: boolean }
-const { server } = vi.hoisted((): { server: Saved } => ({ server: { shelf: {}, wishes: {}, down: false } }))
-/** One collection write, refused while the server is down, as a server function answers. */
-const write =
-  <T,>(apply: (data: T) => void) =>
-  async ({ data }: { data: T }) => {
-    if (server.down) throw new Error('The server is unavailable. Try again.')
-    apply(data)
+const { server, write } = vi.hoisted(() => {
+  const saved: Saved = { shelf: {}, wishes: {}, down: false }
+  return {
+    server: saved,
+    /** One collection write, refused while the server is down, as a server function answers. */
+    write:
+      <T,>(apply: (data: T) => void) =>
+      async ({ data }: { data: T }) => {
+        if (saved.down) throw new Error('The server is unavailable. Try again.')
+        apply(data)
+      },
   }
+})
 vi.mock('../../functions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../functions')>()),
   setOwned: write(({ entryId, owned }: { entryId: string; owned: boolean }) => {
