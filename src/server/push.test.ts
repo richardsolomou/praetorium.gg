@@ -118,6 +118,24 @@ describe('Expo push sender', () => {
     await vi.waitFor(() => expect(unregistered).toEqual([[message(1).to]]))
   })
 
+  // Receipts only prune dead devices, so their checks stay in memory: a restart that drops one costs that device one
+  // more send, whose own receipt prunes it, and never a notice to a live device.
+  it('forgets a dead device at the next send when a restart dropped its receipt check', async () => {
+    const receipts = (url: string, body: unknown) =>
+      url.endsWith('/getReceipts')
+        ? json({ data: { 'ticket-0': { status: 'error', details: { error: 'DeviceNotRegistered' } } } })
+        : okTickets(body)
+    const beforeRestart = sender(receipts)
+    await beforeRestart.push.send([message(0)])
+    expect(beforeRestart.deferred).toHaveLength(1)
+    const afterRestart = sender(receipts)
+    await afterRestart.push.send([message(0)])
+
+    afterRestart.deferred.forEach((work) => work())
+    await vi.waitFor(() => expect(afterRestart.unregistered).toEqual([[message(0).to]]))
+    expect(beforeRestart.unregistered).toEqual([])
+  })
+
   it('logs a failed receipt after Expo accepts the ticket', async () => {
     const deferred: (() => void)[] = []
     const log = vi.fn()

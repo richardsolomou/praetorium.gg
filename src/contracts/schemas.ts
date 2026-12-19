@@ -419,7 +419,8 @@ export const battleChoiceScopeInputSchema = z.object({ scope: battleChoiceScopeS
 export const battleChoicesInputSchema = battleChoiceScopeInputSchema.extend({ picks: battleChoicePicksSchema })
 export const pushPreferenceSchema = z.object({ enabled: z.boolean() })
 export const pushDeviceSchema = z.object({ token: pushTokenSchema, platform: z.enum(PUSH_PLATFORMS) })
-export const pushTokenOnlySchema = z.object({ token: pushTokenSchema })
+/** Without a token, the device the session registered: a shell whose notifications are off can no longer read its token. */
+export const pushDeviceForgetSchema = z.object({ token: pushTokenSchema.optional() })
 export const webPushEndpointSchema = webPushSubscriptionSchema.pick({ endpoint: true })
 export const userSchema = z.object({ userId: id })
 export const playerSearchSchema = z.object({ query: z.string().trim().max(PLAYER_SEARCH_MAX_LENGTH) })

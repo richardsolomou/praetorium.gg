@@ -69,7 +69,7 @@ export class PreferencesService {
       throw new Response(ABILITY_REMINDERS_FULL, { status: 409 })
   }
 
-  registerPushDevice(userId: string, device: { token: string; platform: PushPlatform }) {
-    return this.repository.registerPushToken({ userId, ...device, now: this.clock() })
+  registerPushDevice(userId: string, device: { token: string; platform: PushPlatform }, sessionId: string) {
+    return this.repository.registerPushToken({ userId, ...device, sessionId, now: this.clock() })
   }
 }

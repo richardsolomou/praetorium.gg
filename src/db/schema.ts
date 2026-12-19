@@ -173,10 +173,15 @@ export const pushTokens = pgTable(
     token: text('token').primaryKey(),
     userId: text('user_id').notNull(),
     platform: text('platform').notNull(),
+    /**
+     * The sign-in session that registered the device: once it ends or expires, the device gets nothing more for the
+     * account. Rows from before sessions were recorded have none and keep sending until the device registers again.
+     */
+    sessionId: text('session_id'),
     createdAt: bigint('created_at', { mode: 'bigint' }).notNull(),
     lastSeenAt: bigint('last_seen_at', { mode: 'bigint' }).notNull(),
   },
-  (table) => [index('push_tokens_user_id_idx').on(table.userId)],
+  (table) => [index('push_tokens_user_id_idx').on(table.userId), index('push_tokens_session_id_idx').on(table.sessionId)],
 )
 
 export const webPushSubscriptions = pgTable(

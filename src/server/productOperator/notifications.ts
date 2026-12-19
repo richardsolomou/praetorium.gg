@@ -25,12 +25,18 @@ export function withNotifications<B extends ProductBase>(Base: B) {
       return this.read('set_push_enabled', [userId, enabled, now], z.boolean())
     }
 
-    async registerPushToken(input: { userId: string; token: string; platform: PushPlatform; now: number }) {
-      await this.call('register_push_token', [input.userId, input.token, input.platform, input.now])
+    async registerPushToken(input: { userId: string; token: string; platform: PushPlatform; sessionId?: string; now: number }) {
+      await this.call('register_push_token', [input.userId, input.token, input.platform, input.sessionId ?? null, input.now])
     }
 
-    async unregisterPushToken(userId: string, token: string) {
-      await this.call('unregister_push_token', [userId, token])
+    /** Forgets the account's device with `token` and the one the session registered. */
+    async unregisterPushToken(userId: string, token?: string, sessionId?: string) {
+      await this.call('unregister_push_token', [userId, token ?? null, sessionId ?? null])
+    }
+
+    /** Forgets every device of the account, including those whose session has ended. */
+    async forgetPushDevices(userId: string) {
+      await this.call('forget_push_devices', [userId])
     }
 
     async deletePushTokens(tokens: readonly string[]) {

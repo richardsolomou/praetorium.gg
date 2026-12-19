@@ -18,9 +18,9 @@ type Player = {
  * Who is asking, resolved once per request: every owned read on a page asks, and the answer cannot
  * change inside one request. Keyed weakly by the request, so no answer outlives or leaks across requests.
  */
-const resolved = new WeakMap<Request, Promise<Player | null>>()
+const resolved = new WeakMap<Request, Promise<{ player: Player; sessionId: string } | null>>()
 
-export function currentUser(request = getRequest()): Promise<Player | null> {
+function signedIn(request: Request) {
   const held = resolved.get(request)
   if (held) return held
   const asking = app()
@@ -28,15 +28,18 @@ export function currentUser(request = getRequest()): Promise<Player | null> {
     .then((session) =>
       session
         ? {
-            id: session.user.id,
-            name: session.user.name,
-            image: session.user.image ?? null,
-            colour: session.user.colour ?? null,
-            email: session.user.email,
-            emailVerified: session.user.emailVerified,
-            role: session.user.role === 'admin' ? ('admin' as const) : ('user' as const),
-            twoFactorEnabled: session.user.twoFactorEnabled ?? false,
-            impersonatedBy: session.session.impersonatedBy ?? null,
+            player: {
+              id: session.user.id,
+              name: session.user.name,
+              image: session.user.image ?? null,
+              colour: session.user.colour ?? null,
+              email: session.user.email,
+              emailVerified: session.user.emailVerified,
+              role: session.user.role === 'admin' ? ('admin' as const) : ('user' as const),
+              twoFactorEnabled: session.user.twoFactorEnabled ?? false,
+              impersonatedBy: session.session.impersonatedBy ?? null,
+            },
+            sessionId: session.session.id,
           }
         : null,
     )
@@ -47,6 +50,17 @@ export function currentUser(request = getRequest()): Promise<Player | null> {
     })
   resolved.set(request, asking)
   return asking
+}
+
+export async function currentUser(request = getRequest()): Promise<Player | null> {
+  return (await signedIn(request))?.player ?? null
+}
+
+/** The signed-in player and the id of the session the request signed in with, for what must end with that session. */
+export async function requireSession(request = getRequest()) {
+  const session = await signedIn(request)
+  if (!session) throw new Response(SIGN_IN_REQUIRED, { status: 401 })
+  return session
 }
 
 export async function currentUserId(request = getRequest()) {
@@ -64,9 +78,7 @@ export async function forSignedIn<T>(signedOut: NoInfer<T>, work: (userId: strin
 }
 
 export async function requireUser(request = getRequest()) {
-  const user = await currentUser(request)
-  if (!user) throw new Response(SIGN_IN_REQUIRED, { status: 401 })
-  return user
+  return (await requireSession(request)).player
 }
 
 export async function requireAdmin(request = getRequest()) {
