@@ -25,9 +25,11 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async () => Response.json({ token: 'token' }))
   sockets.length = 0
   captured.length = 0
+  vi.useFakeTimers()
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.resetModules()
 })
@@ -44,7 +46,8 @@ describe('realtime connection', () => {
 
     held.release()
     window.dispatchEvent(new Event(NATIVE_EVENTS.appResume))
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    // Long past Centrifuge's connect timeout and reconnect backoff, so any reconnect it scheduled would have opened.
+    await vi.advanceTimersByTimeAsync(60_000)
     expect(sockets).toHaveLength(2)
   })
 })
