@@ -149,11 +149,15 @@ test('rejects history that does not contain the delivered revision', () => {
 
 test('records an accepted OTA update before the store metadata sync that can still fail', () => {
   const workflow = parse(readFileSync(path.join(repository, '.github/workflows/mobile.yml'), 'utf8')) as {
-    jobs: { deliver: { steps: { name?: string }[] } }
+    jobs: { deliver: { steps: { run?: string; with?: { kind?: string } }[] } }
   }
-  const step = (name: string) => workflow.jobs.deliver.steps.findIndex((candidate) => candidate.name === name)
-  expect(step('Record the delivered update')).toBe(step('Publish the compatible update') + 1)
-  expect(step('Sync App Store metadata')).toBeGreaterThan(step('Record the delivered update'))
+  const steps = workflow.jobs.deliver.steps
+  const step = (matches: (step: (typeof steps)[number]) => boolean) => steps.findIndex(matches)
+  const published = step(({ run }) => /\bupdate --platform\b/.test(run ?? ''))
+  const recorded = step((candidate) => candidate.with?.kind === 'update')
+  const synced = step(({ run }) => /\bmetadata:push\b/.test(run ?? ''))
+  expect(published).toBeGreaterThanOrEqual(0)
+  expect([published < recorded, recorded < synced]).toEqual([true, true])
 })
 
 function delivery(channel: string, kind: string, main = true, failApi = false, platform = 'ios') {

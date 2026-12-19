@@ -123,7 +123,11 @@ test.each(['EXPO_PUBLIC_POSTHOG_API_KEY', 'EXPO_PUBLIC_POSTHOG_HOST', 'EXPO_PUBL
     }
     const current = { ...previous, inputFingerprint: mobileDeliveryFingerprint(root, base, { [name]: 'replacement-value' }) }
     const receipt = { sha: base, payload: previous }
-    expect(planMobileDelivery(root, base, current, receipt, receipt, false)).toEqual({ build: false, update: true })
+    expect(planMobileDelivery(root, base, current, { binary: receipt, update: receipt }, false)).toEqual({
+      build: false,
+      update: true,
+      metadata: false,
+    })
   },
 )
 
