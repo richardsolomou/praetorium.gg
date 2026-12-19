@@ -201,7 +201,9 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
   const owed = table.flatMap((side) => side.armies).filter((army) => army.played && !army.roster)
   const awaited = table.flatMap((side) => side.armies).filter((army) => !army.played && !army.roster)
   // Such a pack's primaries go by Detachment, not by a pairing of Force Dispositions, so the dispositions settle nothing there.
-  const undecided = patrol ? [] : table.filter((side) => side.dispositionChoices.length > 1 && !side.disposition)
+  // A Detachment pack's primary needs no disposition, but begin-battle still asks each side of a list that offers two for its
+  // one, so the question stays.
+  const undecided = table.filter((side) => side.dispositionChoices.length > 1 && !side.disposition)
   const unpicked = patrol ? table.filter((side) => !side.mission) : []
   const patrolProblem = patrol && !patrolPlayable(view.settings)
   const dispositionWait = dispositionWaits(table)
@@ -660,7 +662,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                   : !ready
                     ? 'The missions show once every army is in.'
                     : patrol
-                      ? `Each side plays the ${patrol.name} primary of its own Detachment${unpicked.length ? ', and picks it here' : ''}. ${patrol.name} deals no secondaries.`
+                      ? `Each side plays the ${patrol.name} primary of its own Detachment${unpicked.length ? ', and picks it here' : ''}. ${patrol.name} deals no secondaries.${undecided.length ? ` Choose a Force Disposition for ${undecided.length === 1 ? sideName(undecided[0]!) : 'each side'}.` : ''}`
                       : undecided.length
                         ? `Choose a Force Disposition for ${undecided.length === 1 ? sideName(undecided[0]!) : 'each side'} to set the primary missions.`
                         : twist && replacement
@@ -700,7 +702,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
               needed={ready && battlefieldOwed(view, battlefieldUpdated, optional('battlefield'))}
               hint={
                 // Outside the Colosseum the layouts follow the missions, so Battlefield waits on the Force Dispositions.
-                !kotc && ready && undecided.length
+                !kotc && !patrol && ready && undecided.length
                   ? 'Choose each side’s Force Disposition in Mission to see the layouts.'
                   : optional('battlefield') && !view.deploymentId
                     ? 'Optional without lists. Choose a layout if you want the map and objective names.'

@@ -37,7 +37,7 @@ The **Deploy** checklist shows the units embarked in each transport. Tick the tr
 
 Choose **Combat Patrol** as the mission pack in **Tracking**. It is offered in a battle of one army against one, but not at King of the Colosseum.
 
-No Force Disposition sets the primary. Each side picks its own in **Mission**, from the primary missions of its faction's Combat Patrols. A side with no list, or whose faction has no Combat Patrol, picks from every faction's. **Read card** opens the one you picked, and you can pick again until the battle starts. A list can't take a Combat Patrol Detachment yet, so pick the one that matches your patrol.
+No Force Disposition sets the primary, though a side whose lists offer more than one still picks the one it plays. Each side picks its own primary in **Mission**, from the primary missions of its faction's Combat Patrols. A side with no list, or whose faction has no Combat Patrol, picks from every faction's. **Read card** opens the one you picked, and you can pick again until the battle starts. A list can't take a Combat Patrol Detachment yet, so pick the one that matches your patrol.
 
 The battlefield is one of the Combat Patrol layouts. Combat Patrol has no secondary missions, so the secondaries step is skipped. During the battle, each side scores its own primary, up to the limits the pack prints.
 

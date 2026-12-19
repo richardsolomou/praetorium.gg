@@ -48,7 +48,8 @@ export function PrimaryMission({ view, side, pending, send, referenceFor, guides
     <section className="space-y-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className={HEADING}>Primary mission</p>
-        <DispositionChip disposition={nameDisposition(side.disposition)} />
+        {/* A primary picked by Detachment, as Combat Patrol's, owes nothing to a Force Disposition. */}
+        <DispositionChip disposition={side.mission?.byDetachment ? null : nameDisposition(side.disposition)} />
       </div>
       {/* Inside a `phone-bleed` side its rules run to the screen's edges, its contents kept on the gutter. */}
       <div className="phone-bleed space-y-2.5 border-y border-edge bleed-px-0 py-3">

@@ -15,7 +15,7 @@ import type { SendCommand } from '../useCommand'
 import { MissionName, type ReferenceCard } from '../MissionCards'
 import { CHOOSABLE, CHOSEN } from './chrome'
 import type { Side } from '../../../sides'
-import { usePatrolChoices, usePatrolPack } from './patrol'
+import { patrolPlayable, usePatrolChoices, usePatrolPack } from './patrol'
 import { PatrolChoice } from './PatrolChoice'
 
 type Props = {
@@ -88,14 +88,20 @@ export function Prep({ view, side, send, pending, picking = false }: Props) {
   const chosen = captain.secondaries.map(asSecondary)
   const deckReady = captain.secondaryDeckReady
   // A pack with no secondaries is recorded as a fixed hand of none, since a tactical one needs a deck. A side that left one
-  // for a pack that deals them holds no deck and no card, so it starts tactical again, as every side does.
-  const mode: SecondaryMode =
-    tacticalOnly || (!patrol && storedMode === 'fixed' && !deckReady && !chosen.length) ? 'tactical' : patrol ? 'fixed' : storedMode
+  // for a pack that deals them still holds that empty hand and the primary it picked there, so it starts tactical again, as
+  // every side does. Any other empty fixed hand is a choice the deck has not caught up with yet, and is kept.
+  const leftPatrol =
+    !patrol &&
+    storedMode === 'fixed' &&
+    !chosen.length &&
+    Boolean(references?.detachmentPacks?.some((pack) => pack.primaries.some((card) => sameMissionId(card.key, captain.primaryCard?.key))))
+  const mode: SecondaryMode = tacticalOnly || leftPatrol ? 'tactical' : patrol ? 'fixed' : storedMode
   // A side whose armies bring no list asks for no rules, so on a pack its side picks from it records its pick without them.
-  const rulesAsked = requests.some((request) => request.catalogueId)
+  const playable = patrolPlayable(view.settings)
+  const rulesOwed = !rules && (!patrol || requests.some((request) => request.catalogueId))
 
   const save = (next: { mode?: SecondaryMode; secondaries?: Secondary[]; primary?: Secondary }, options?: Parameters<SendCommand>[1]) => {
-    if (!rules && (!patrol || rulesAsked)) return
+    if (rulesOwed) return
     const nextMode = next.mode ?? mode
     send(
       {
@@ -134,7 +140,10 @@ export function Prep({ view, side, send, pending, picking = false }: Props) {
     // than from this side's rules, so an unanswered references request is as much a
     // reason to wait as an unanswered one for the stratagems: writing here without it
     // sends an empty tactical deck, which is refused, which leaves this asking again.
-    if (!writes || (!rules && (!patrol || rulesAsked)) || !references || pending) return
+    if (!writes || rulesOwed || !references || pending) return
+    // A pack the battle can't play, as Combat Patrol at King of the Colosseum, takes no write: its fixed hand of none is
+    // refused there, and the table is asked to choose another pack instead.
+    if (patrol && !playable) return
     // Written once every army is in, so a player still choosing a list is not racing these writes.
     if (!armiesIn) return
     // Compared against what would be sent, so a pool already written is left alone
@@ -178,6 +187,7 @@ export function Prep({ view, side, send, pending, picking = false }: Props) {
     tacticalOnly,
     writes,
     pending,
+    playable,
     view.seq,
   ])
 
@@ -189,7 +199,7 @@ export function Prep({ view, side, send, pending, picking = false }: Props) {
         pack={patrol}
         choices={patrolChoices}
         picked={captain.primaryCard?.key}
-        disabled={pending || (!rules && rulesAsked)}
+        disabled={pending || rulesOwed || !playable}
         onPick={(card) => save({ primary: asSecondary(card) })}
       />
     )

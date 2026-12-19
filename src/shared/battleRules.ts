@@ -257,6 +257,24 @@ function patrolCardsError(
   return null
 }
 
+/**
+ * Why a side can't record a secondary hand while the table sets up a pack that deals none, as Combat Patrol. The battle page
+ * writes such a side's pick with no deck, from the pack's primaries; one that still sends a deck, or another pack's primary,
+ * runs an older build, and its write would erase the pick.
+ */
+export function setupPrepError(
+  state: ReturnType<typeof reduceBattle>,
+  command: Extract<Command, { kind: 'set-prep' }>,
+  rules: Partial<Pick<BattleMissionRules, 'detachmentPacks'>>,
+): Refusal | null {
+  const pack = detachmentPackOf(state.settings, rules)
+  if (!pack) return null
+  if (command.secondaryDeck?.length || command.secondaries.length) return refuse('pack-format', `${pack.name} deals no secondaries`)
+  if (command.primary && !pack.primaries.some((card) => sameMissionId(card.key, command.primary?.key)))
+    return refuse('pack-format', `${command.primary.name} is not a ${pack.name} primary`)
+  return null
+}
+
 function completeDeck(cards: { key: string }[] | null | undefined, expected: Set<string>): boolean {
   return cards?.length === expected.size && cards.every((card) => expected.has(currentMissionId(card.key)))
 }

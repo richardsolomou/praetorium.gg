@@ -56,6 +56,7 @@ export function MissionAnswer({
 }) {
   const disposition = picking ? undefined : nameDisposition(side.disposition)?.name
   if (!side.mission && picking) return <Answer value="Pick a primary" tone="needed" />
+  if (picking && dispositionWait === 'choose') return <Answer value="Choose a disposition" tone="needed" />
   if (!side.mission) {
     if (dispositionWait === 'choose') return <Answer value="Choose a disposition" tone="needed" />
     // The side has its disposition; its primary is listed against the opponent's, still to come.

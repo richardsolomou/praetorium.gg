@@ -8,6 +8,7 @@ import { appendLocalCommand, localBattleState, resolveLocalDraw } from '../core/
 import {
   hydrateAuthoritativeAwards,
   repairPrepReferenceError,
+  setupPrepError,
   resolvedMissionForSide,
   scoringCapError,
   setupReferenceError,
@@ -91,9 +92,11 @@ export function appendWithRules(
       ? setupReferenceError(state, rules)
       : command.kind === 'set-prep' && state.status === 'playing'
         ? repairPrepReferenceError(state, viewerId, command, rules)
-        : command.kind === 'score' || command.kind === 'score-secondary' || command.kind === 'score-settlement'
-          ? scoringCapError(state, viewerId, command, rules)
-          : null
+        : command.kind === 'set-prep'
+          ? setupPrepError(state, command, rules)
+          : command.kind === 'score' || command.kind === 'score-secondary' || command.kind === 'score-settlement'
+            ? scoringCapError(state, viewerId, command, rules)
+            : null
   if (refused) return { refused }
   return { command, log: appendLocalCommand(workspace.players, workspace.log, viewerId, command, recordedAt) }
 }

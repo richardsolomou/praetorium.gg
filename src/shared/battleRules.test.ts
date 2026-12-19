@@ -7,6 +7,7 @@ import {
   hydrateAuthoritativeAwards,
   resolvedMissionForSide,
   scoringCapError,
+  setupPrepError,
   setupReferenceError,
   withAuthoritativeAwards,
 } from './battleRules'
@@ -414,6 +415,10 @@ it('gives each side of a Combat Patrol battle the primary it picked, and holds t
       return mission && [mission.id, mission.roundCap, mission.gameCap, mission.deploymentIds]
     }),
     setupReferenceError(picked, loaded)?.code,
+    // A build from before the pack deals no secondaries sends its deck, or another pack's primary, which would erase the pick.
+    [pick('strike'), { ...pick('strike'), secondaryDeck: [{ key: 'card', name: 'Card', awards: [] }] }, pick('scout')].map(
+      (command) => setupPrepError(picked, command as Extract<Command, { kind: 'set-prep' }>, loaded)?.code ?? null,
+    ),
   ]).toEqual([
     'mission-cards-unprepared',
     [
@@ -421,5 +426,6 @@ it('gives each side of a Combat Patrol battle the primary it picked, and holds t
       ['hold', 15, 45, ['combat-patrol.a']],
     ],
     'missing-deployment',
+    [null, 'pack-format', 'pack-format'],
   ])
 })

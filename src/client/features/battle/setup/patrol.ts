@@ -2,8 +2,11 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { isKotcLimit } from '../../../../core/battle'
 import { battleCapacity } from '../../../../core/battleSeats'
 import type { BattleView } from '../../../../core/battleView'
+import { groupBy } from '../../../../core/collections'
 import { routeSlug } from '../../../../core/slug'
 import { compareText } from '../../../../core/text'
+import { detachmentPackOf } from '../../../../shared/battleRules'
+import { catalogueFactionName } from '../../../../shared/factionNames'
 import { frozenFaction } from '../../../../shared/frozenArmyRules'
 import type { DetachmentPrimary } from '../../../../shared/rulesCards'
 import { factionQuery, gameReferencesQuery } from '../../../queries'
@@ -11,14 +14,12 @@ import type { Side } from '../../../sides'
 
 /**
  * The pack a guided battle plays whose primaries go by Detachment, as Combat Patrol's: each side picks its own primary
- * from it rather than taking one from a pairing of Force Dispositions. The server reads it the same way
- * (`detachmentPackOf`).
+ * from it rather than taking one from a pairing of Force Dispositions.
  */
 export function usePatrolPack(settings: Pick<BattleView['settings'], 'manual' | 'missionPackId'>) {
   const { data: references } = useQuery(gameReferencesQuery())
-  if (settings.manual || !settings.missionPackId) return undefined
-  // A reference download published before Detachment packs carries none.
-  return references?.detachmentPacks?.find((pack) => pack.id === settings.missionPackId)
+  // A reference download published before Detachment packs carries none, which reads as no such pack.
+  return detachmentPackOf(settings, references ?? {})
 }
 
 /** Whether a battle can play such a pack: one army against one, outside King of the Colosseum, as the server refuses otherwise. */
@@ -49,21 +50,23 @@ function useSideFactions(side: Side) {
 export function usePatrolChoices(pack: { primaries: readonly DetachmentPrimary[] } | undefined, side: Side) {
   const factions = useSideFactions(side)
   const primaries = pack?.primaries ?? []
-  const factionOf = (primary: DetachmentPrimary) => routeSlug(primary.faction?.name ?? primary.detachment.id.split('.')[0]!)
-  const own = primaries.filter((primary) => factions.includes(factionOf(primary)))
+  // VS Data names some factions as their books do, as Adeptus Astartes for Space Marines, so each is read under the
+  // name the catalogue gives it too.
+  const own = primaries.filter((primary) =>
+    [vsFactionName(primary), catalogueFactionName(vsFactionName(primary))].some((name) => factions.includes(routeSlug(name))),
+  )
   const offered = own.length ? own : primaries
-  const groups = new Map<string, DetachmentPrimary[]>()
-  for (const primary of offered) {
-    const name = primary.faction?.name ?? primary.detachment.id.split('.')[0]!
-    groups.set(name, [...(groups.get(name) ?? []), primary])
-  }
   return {
     /** Only the side's own faction's, so the choice is among them alone. */
     own: own.length > 0,
     choices: offered,
-    groups: [...groups].toSorted(([left], [right]) => compareText(left, right)),
+    groups: [...groupBy(offered, (primary) => catalogueFactionName(vsFactionName(primary)))].toSorted(([left], [right]) =>
+      compareText(left, right),
+    ),
   }
 }
+
+const vsFactionName = (primary: DetachmentPrimary) => primary.faction?.name ?? primary.detachment.id.split('.')[0]!
 
 /** What a picked primary is called by, since two Detachments can share one: its Detachment's name, where VS Data gives it. */
 export const patrolLabel = (primary: DetachmentPrimary) =>

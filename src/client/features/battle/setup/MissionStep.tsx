@@ -63,6 +63,10 @@ export function MissionStep({
                   <p className="py-1 text-sm font-medium text-bone">Pick this side’s primary.</p>
                 )}
                 <Prep view={patrol.view} side={side} send={send} pending={patrol.pending} picking />
+                {/* The primary does not hang on it, so only a list that offers two is asked, as begin-battle asks it. */}
+                {side.dispositionChoices.length > 1 ? (
+                  <SideDispositionChoice side={side} nameDisposition={nameDisposition} send={send} />
+                ) : null}
               </SetupSidePanel>
             )
           return (
