@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.345.2 (2026-12-19)
+
+### Patch Changes
+
+- ff50c70: [reference] Datasheets now show the army rules a unit carries that the imported datasheet leaves out, such as Pact of Blood on World Eaters daemons. A Watch Master or Watch Captain Artemis as Warlord now gains 1CP each battle round from Transhuman Strategist, and Valerian from Aquila Commander.
+
 ## 0.345.1 (2026-12-19)
 
 ### Patch Changes
