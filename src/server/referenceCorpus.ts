@@ -409,7 +409,7 @@ function detachmentPackDocuments(
       id: `mission:${pack.id}:${primary.key}`,
       title: primary.name,
       url: `${url}#primary-${primary.key}`,
-      sections: present([primaries[index]]),
+      sections: present([primaries[index] ?? null]),
     })),
   ]
 }
