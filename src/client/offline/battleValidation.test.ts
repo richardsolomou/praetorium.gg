@@ -6,12 +6,14 @@ import { abilityRemindersKey } from '../queries/queryKeys'
 import { saveRosterSchema } from '../../contracts/schemas'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
 import { openBattle, saveWaitingPress, submit } from './battleFunctions'
-import { ALICE, log, started, turns } from '../../core/battle.fixtures'
+import { ALICE, BOB, log, started, turns } from '../../core/battle.fixtures'
 import type { Command } from '../../core/battle'
 import { SyncEngine } from './syncEngine'
 
 const mocks = vi.hoisted(() => ({
   construction: vi.fn(),
+  built: vi.fn(),
+  building: vi.fn(),
   hasConstruction: vi.fn(),
   document: vi.fn(),
   queue: vi.fn(),
@@ -32,7 +34,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../server/functions', () => ({ submit: mocks.submit, openBattle: mocks.open }))
 vi.mock('../../server/functions/offline', () => ({ battleWorkspace: mocks.workspace }))
 vi.mock('./construction', () => ({
-  localConstruction: async () => mocks.construction(),
+  localConstruction: async () => (mocks.building(), mocks.construction()),
+  builtConstruction: () => mocks.built(),
   battleRules: async () => mocks.construction(),
   loadLocalRules: async () => mocks.construction(),
   localRules: () => mocks.loaded(),
@@ -112,6 +115,7 @@ function prepare(cost: number, copies = 1, alerts?: AbilityReminder[]) {
   }
   // Building the rules and reading the ones already built are told apart, so a connected press can avoid the first.
   mocks.construction.mockReturnValue(local)
+  mocks.built.mockReturnValue(local)
   mocks.loaded.mockReturnValue(local)
   const documents: Record<string, unknown> = {
     'battle:battle': workspace,
@@ -594,6 +598,35 @@ it('saves a press made behind a card draw, and again on the service’s cards on
       saved.map((entry) => entry.command.kind === 'draw-secondaries' && entry.command.secondaries),
     ]),
   ).toEqual([[behind, data.expectedSeq + 1, [...copy.log.map(() => false), CARDS.slice(2, 4), false]]])
+})
+
+it('takes back a press saved behind a card draw the service logged at a later sequence', async () => {
+  const { copy, data } = tacticalDeck()
+  const { answers, sending } = deviceEngine(copy)
+  const first = submit({ data: { ...data, command: { kind: 'draw-secondaries', secondaries: CARDS.slice(0, 2) } } })
+  await saveWaitingPress('battle', { kind: 'acknowledge-draw' })
+  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  const operationId = mocks.submit.mock.calls[0]?.[0].data.operationId
+  // Another command reached the service first, so the draw and the press behind it no longer sit where they were saved.
+  const ahead = { seq: data.expectedSeq + 1, by: BOB, at: 0, command: { kind: 'adjust-cp' as const, delta: 1 } }
+  const drawn = { kind: 'draw-secondaries' as const, secondaries: CARDS.slice(2, 4) }
+  const answered = { ...copy, log: [...copy.log, ahead, { seq: data.expectedSeq + 2, by: ALICE, at: 0, command: drawn, operationId }] }
+  answers[0]!({
+    result: { outcome: 'appended', seq: data.expectedSeq + 2 },
+    screen: { kind: 'battle', view: { viewerId: 'alice' } },
+    workspace: answered,
+  })
+  await first
+  expect(sending()).toEqual([])
+})
+
+it('sends a connected roster attach at once, unsaved, when its army rules are not built on this device yet', async () => {
+  prepare(80)
+  mocks.built.mockReturnValue(null)
+  const { answers, sending } = deviceEngine(workspace)
+  void attach()
+  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  expect({ saved: sending(), built: mocks.building.mock.calls.length }).toEqual({ saved: [], built: 0 })
 })
 
 it('saves a connected roster attach on the device, with the list it fields, before the service answers it', async () => {

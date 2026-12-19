@@ -3,7 +3,7 @@ import type { LocalOperation, LocalState } from '../../contracts/localState'
 import type { OfflineActionKind } from '../../contracts/offlineActions'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
 import type * as server from '../../server/functions'
-import { syncRoster, syncAction, syncBattleCommand } from '../../server/functions/offline'
+import { battleWorkspace, syncRoster, syncAction, syncBattleCommand } from '../../server/functions/offline'
 import { SyncEngine, changes, hasSyncableWork, type SyncAnswer, type LocalDocumentUpdate } from './syncEngine'
 import { nativeBridgeVersion, supportsNativeLocalState } from '../nativeBridge'
 import { localStateStorage } from './localStorage'
@@ -67,6 +67,12 @@ export function stopLocalRuntime() {
   projected = undefined
 }
 
+/** Whether a change made on this device, not adopted from a closed window, waits behind `operation` on its battle. */
+function continuedHere(state: LocalState, operation: LocalOperation) {
+  const behind = state.operations.slice(state.operations.findIndex((candidate) => candidate.id === operation.id) + 1)
+  return behind.some((candidate) => candidate.resource === operation.resource && !candidate.adopted)
+}
+
 async function execute(operation: LocalOperation, state: LocalState): Promise<SyncAnswer> {
   if (!navigator.onLine) throw new Error('Disconnected')
   // Only syncing reads these schemas, so the bundle every page loads first leaves them out.
@@ -109,7 +115,18 @@ async function execute(operation: LocalOperation, state: LocalState): Promise<Sy
         operationId: operation.id,
       },
     })
-    return answer.outcome === 'applied' ? { outcome: 'applied', data: answer.workspace, serverVersion: answer.version } : answer
+    if (answer.outcome === 'applied') return { outcome: 'applied', data: answer.workspace, serverVersion: answer.version }
+    // A press the service took before its window closed replays with the cards or list this device worked out itself,
+    // which the service answers stale. Its own copy stands, unless the player went on here from the device's copy.
+    if (answer.outcome === 'conflict' && operation.adopted && !continuedHere(state, operation)) {
+      const { workspace } = await battleWorkspace({
+        signal: AbortSignal.timeout(15_000),
+        data: { token: (operation.input as { token: string }).token },
+      })
+      if (workspace.log.some((entry) => entry.operationId === operation.id))
+        return { outcome: 'applied', data: workspace, serverVersion: workspace.serverSeq }
+    }
+    return answer
   }
   if (!offlineActionKind.safeParse(operation.kind).success)
     return { outcome: 'refused', message: 'This saved action needs a compatible application version. Export it before discarding it.' }

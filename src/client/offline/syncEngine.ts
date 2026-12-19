@@ -131,7 +131,7 @@ function adoptSends(state: LocalState, abandoned: ReadonlySet<LocalSend>): Local
     if (logged(documents, operation)) continue
     if (!state.operations.some((candidate) => changes(candidate, operation.resource)) && !advancedElsewhere(documents, operation))
       documents[operation.resource] = { data, serverVersion: documents[operation.resource]?.serverVersion ?? null }
-    operations.push({ ...operation, attempted: true })
+    operations.push({ ...operation, attempted: true, adopted: true })
   }
   return withSends({ ...state, operations, documents }, kept)
 }
