@@ -5,6 +5,7 @@ import { SimulatorBody } from './CombatSimulator'
 import { CombatDialog } from './RosterCombatDialog'
 import { battleCombatRoster } from './battleCombatRoster'
 import { rosterUnitSide, type SessionState, type SimulatorContext } from './simulatorSession'
+import { storedBattleToken } from '../../../contracts/battles'
 
 export type BattleCombatSelection = { playerId: string; unitKey?: string }
 
@@ -21,7 +22,7 @@ export function BattleCombatDialog({
   const [comparing, setComparing] = useState(false)
   const fielded = view.players.map((player) => ({
     player,
-    roster: battleCombatRoster(player, view.status === 'finished', view.token),
+    roster: battleCombatRoster(player, view.status === 'finished', storedBattleToken(view.token)),
     key: rosterSourceKey({ battle: { token: view.token, playerId: player.id } }),
   }))
   const armies = fielded.flatMap(({ roster, ...army }) => (roster ? [{ ...army, roster }] : []))

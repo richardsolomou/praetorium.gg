@@ -22,8 +22,8 @@ type Props = {
   onActionRemindersChange?: (enabled: boolean) => void
   /** Absent when no earlier phase can take a missed action. */
   onRecordMissed?: () => void
-  /** The battle whose stream overlay link the menu copies. */
-  token: string
+  /** The battle whose stream overlay link the menu copies, or null for one the service does not hold. */
+  token: string | null
   /** Shared by the table, unlike the reminders, so it is a command rather than a preference. */
   onTimerPausedChange: (paused: boolean) => void
   onConcede: (playerId: string) => void
@@ -110,11 +110,13 @@ export function BattleMenu({
               </DropdownMenuCheckboxItem>
             </MenuSection>
           ) : null}
-          <MenuSection label="Share">
-            <DropdownMenuItem onClick={() => void copyOverlayLink(token)}>
-              <Link /> Copy stream overlay link
-            </DropdownMenuItem>
-          </MenuSection>
+          {token ? (
+            <MenuSection label="Share">
+              <DropdownMenuItem onClick={() => void copyOverlayLink(token)}>
+                <Link /> Copy stream overlay link
+              </DropdownMenuItem>
+            </MenuSection>
+          ) : null}
           {isPractice || eligiblePlayers.length || canDelete ? (
             <MenuSection label="End battle">
               {isPractice ? (

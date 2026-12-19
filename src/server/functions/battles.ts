@@ -6,6 +6,8 @@ import { currentUserId, forSignedIn, requireUserId } from '../playerSession'
 import { BATTLES_PAGE } from '../services/battleFeedService'
 import { submitBattleCommand } from '../battleSubmission'
 import { mutationRpc, rpc } from '../rpc'
+import { commandSchema } from '../../core/commands'
+import { SAMPLE_COMMAND_LIMIT } from '../../contracts/battles'
 import {
   inviteFriendToBattle,
   joinInvitedBattle,
@@ -301,3 +303,8 @@ export const myDrafts = createServerFn({ method: 'GET' }).handler(() =>
     }),
   ),
 )
+
+/** The sample battle after the visitor's commands. Nothing is stored and no account is needed. */
+export const sampleBattle = createServerFn({ method: 'POST' })
+  .validator(z.object({ commands: z.array(commandSchema).max(SAMPLE_COMMAND_LIMIT) }))
+  .handler(({ data }) => rpc(async () => (await import('../sampleBattle')).sampleBattle(data.commands)))

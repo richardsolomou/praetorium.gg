@@ -15,6 +15,7 @@ import { useStableValue } from '../../useStableValue'
 import type { RosterReminder } from '../../../core/reminders'
 import { reminderSummarySource, useReminderSummaries } from './reminderSummaries'
 import { followedBattle, followBattle } from './watchFollowing'
+import { storedBattleToken } from '../../../contracts/battles'
 
 export function useWatchBattle(
   view: BattleView,
@@ -25,7 +26,9 @@ export function useWatchBattle(
 ) {
   const queryClient = useQueryClient()
   const following = useNativeBattleFollowing()
-  const available = following !== null
+  // The sample battle is stored nowhere, so there is nothing to poll or follow on a watch.
+  const stored = Boolean(storedBattleToken(view.token))
+  const available = stored && following !== null
   const polling = available && view.status === 'playing'
   const reminders = useMemo(
     () => (available ? watchBattleReminders(view, missions, referenceFor, prompts) : []),
@@ -53,6 +56,7 @@ export function useWatchBattle(
   // Query timers skip hidden pages, and 'always' refreshes on becoming visible however fresh the battle is.
   const { dataUpdatedAt } = useQuery({
     ...battleQuery(view.token),
+    enabled: stored,
     refetchInterval: polling ? 15_000 : false,
     refetchOnWindowFocus: polling ? 'always' : false,
     refetchOnMount: false,
