@@ -1,3 +1,4 @@
+import type { RuleSummaryBlock } from '../contracts/rules'
 import type { OptionGroup, Per, VsDataDefinitions } from '../core/vsDataConstruction'
 import { optionRequirements, requirements } from '../core/vsDataRoster'
 import { servedOptions } from './vsDataServedOptions'
@@ -30,17 +31,49 @@ function bySizeSaid(rows: readonly SizeMaximum[] | undefined) {
 const perSaid = (per: Per | undefined, carrier: string | undefined) =>
   !per ? '' : per === 'carrier' ? ` for each ${carrier ?? 'model'}` : ` for every ${per.models} models`
 
+/** Who takes an option where its served words would name someone else (`optionTakenBy`), and every limit on it. */
+export type OptionStatement = { taker?: string; limits: string[] }
+
+const namesIn = (definitions: VsDataDefinitions) => ({
+  model: (id: string) => definitions.get('model', id)?.name ?? id,
+  wargear: (id: string) => definitions.get('wargear', id)?.name ?? id,
+})
+
 /**
  * Each of a unit's options as one plain line, which is how agents and the canonical catalogue print them: what it allows,
- * in the reference page's words (`unitOption`), then every limit `checkVsUnit` holds it to: its caps, at the sizes that
- * set their own, the unit's option groups, a choice its models take all alike, the choice it needs the unit to take
- * first, and the armies it is or isn't offered in. An option with a limit these words can't say faithfully is left out, never stated without it.
+ * then its limits (`vsOptionStatements`), as the reference page and the builder word the served option that carries them.
+ * An option with a limit these words can't say faithfully is left out, never stated without it.
  */
 export function vsOptionLines(definitions: VsDataDefinitions, unitId: string): string[] {
+  const records = definitions.optionsOf(unitId)
+  const statements = vsOptionStatements(definitions, unitId)
+  const served = servedOptions(records, undefined, namesIn(definitions))
+  return records.flatMap(({ id }, at) => {
+    const statement = statements.get(id)
+    return statement ? [plainText(optionTakenBy({ ...served[at]!, caps: undefined, ...statedOption(statement) }))] : []
+  })
+}
+
+/** What a served option carries of its statement: its taker where it has one, and its limits where it has any. */
+export const statedOption = ({ taker, limits }: OptionStatement) => ({ ...(taker ? { taker } : {}), ...(limits.length ? { limits } : {}) })
+
+const plainText = (blocks: readonly RuleSummaryBlock[]) =>
+  blocks
+    .flatMap((block) => ('paragraph' in block ? [block.paragraph] : block.items))
+    .map((runs) => runs.map((run) => run.text).join(''))
+    .join(' ')
+
+/**
+ * Each of a unit's options by its id, with every limit `checkVsUnit` holds it to: its caps, at the sizes that set their
+ * own, the unit's option groups, a choice its models take all alike, the choice it needs the unit to take first, and the
+ * armies it is or isn't offered in; and who takes it where that is one of several models, or each model of a unit no
+ * model carries the option for. Null for an option with a limit these words can't say faithfully, which is never stated
+ * without it.
+ */
+export function vsOptionStatements(definitions: VsDataDefinitions, unitId: string): Map<string, OptionStatement | null> {
   const unit = definitions.get('unit', unitId)?.data
   const records = definitions.optionsOf(unitId)
-  const modelName = (id: string) => definitions.get('model', id)?.name ?? id
-  const wargearName = (id: string) => definitions.get('wargear', id)?.name ?? id
+  const { model: modelName, wargear: wargearName } = namesIn(definitions)
   const wargearSaid = (ids: readonly string[], last = 'or') => {
     const names = ids.map(wargearName)
     return listed(names, last, names.some((name) => name.includes(' and ')) ? ';' : ',').join('')
@@ -50,7 +83,6 @@ export function vsOptionLines(definitions: VsDataDefinitions, unitId: string): s
     const model = definitions.get('model', modelId)?.data
     return model ? Math.max(model.max, ...(model.bySize ?? []).map((row) => row.max)) : 0
   }
-  const served = servedOptions(records, undefined, { model: modelName, wargear: wargearName })
   // Another option of the unit, named by what it offers, and by its models where the unit's options reach more than one
   // kind; null where two options would read alike.
   const severalCarriers = new Set(records.map(({ data }) => data.carrier)).size > 1
@@ -133,16 +165,16 @@ export function vsOptionLines(definitions: VsDataDefinitions, unitId: string): s
     for (const id of new Set(group.options.map(({ option }) => option)))
       groupsOf.set(id, [...(groupsOf.get(id) ?? []), groupSaid(group, id)])
 
-  return records.flatMap((record, at) => {
+  const statementOf = (record: (typeof records)[number]): OptionStatement | null => {
     const { data } = record
     const carrier = data.carrier ? modelName(data.carrier) : undefined
     // Bounds the unit's size sets have no words here.
-    if (data.bySize?.length) return []
+    if (data.bySize?.length) return null
     // An option without `per` is taken once by the unit: said of one of its models where it fields more than one.
     const once = Boolean(data.carrier && !data.per && mostOf(data.carrier) > 1)
-    if (once && data.choose.max !== 1) return []
+    if (once && data.choose.max !== 1) return null
     const groups = groupsOf.get(record.id) ?? []
-    if (groups.includes(null)) return []
+    if (groups.includes(null)) return null
 
     // A uniform option, alone or with the options of other models `uniformOptions` ties it to, takes one choice on every
     // carrier that takes none of its substitutes, or none at all.
@@ -159,7 +191,7 @@ export function vsOptionLines(definitions: VsDataDefinitions, unitId: string): s
         ({ data: member }) =>
           member.uniform && member.carrier && member.per === 'carrier' && member.choose.max === 1 && !member.bySize?.length,
       )
-      if (!sayable) return []
+      if (!sayable) return null
       const substitutes = [...new Set(alike.flatMap(({ data: member }) => member.substitutes ?? []))]
       const kinds = new Set(alike.flatMap(({ data: member }) => member.choices.filter((id) => !member.substitutes?.includes(id))))
       const carriers = listed([...new Set(alike.map(({ data: member }) => modelName(member.carrier!)))], 'and').join('')
@@ -175,7 +207,7 @@ export function vsOptionLines(definitions: VsDataDefinitions, unitId: string): s
     const needs: string[] = []
     for (const { option, choices } of optionRequirements(data)) {
       const from = choices.some((choice) => elsewhere(choice, option)) ? referenceOf(option) : ''
-      if (from === null) return []
+      if (from === null) return null
       needs.push(`Only for a unit that takes ${wargearSaid(choices)}${from && ` from ${from}`}.`)
     }
     // The army the unit is taken in, by its factions' names: "Only in Black Templars armies.", which no faction's
@@ -188,17 +220,15 @@ export function vsOptionLines(definitions: VsDataDefinitions, unitId: string): s
     const caps = (data.caps ?? []).map(
       (cap) => `At most ${cap.max} ${wargearSaid(cap.choices)}${perSaid(cap.per, carrier)}${bySizeSaid(cap.bySize)}.`,
     )
-    const option = { ...served[at]!, caps: undefined }
     // An option of the whole unit scaled by its models is said of the unit.
-    const who = once
+    const taker = once
       ? `One ${carrier}`
       : data.carrier || !data.per
         ? undefined
         : data.per === 'carrier'
           ? 'Each model'
           : `For every ${data.per.models} models, the unit`
-    const [said] = optionTakenBy(option, who)
-    const opening = said && 'paragraph' in said ? said.paragraph.map((run) => run.text).join('') : ''
-    return [[opening, ...caps, ...(groups as string[]), together, ...needs].filter(Boolean).join(' ')]
-  })
+    return { ...(taker ? { taker } : {}), limits: [...caps, ...(groups as string[]), together, ...needs].filter(Boolean) }
+  }
+  return new Map(records.map((record) => [record.id, statementOf(record)]))
 }
