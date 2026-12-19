@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.345.1 (2026-12-19)
+
+### Patch Changes
+
+- 6f22fe8: [app] A shared link to Praetorium or one of its pages now shows the app on a phone, and chat apps load the new picture instead of an old saved one.
+- 5a7a0b0: [app] Shared army lists, players and datasheets now show their points and record the way the app does, with the Praetorium name on top.
+
 ## 0.345.0 (2026-12-19)
 
 ### Minor Changes
