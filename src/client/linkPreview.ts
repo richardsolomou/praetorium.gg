@@ -1,5 +1,5 @@
 import type { JSX } from 'react'
-import { PREVIEW_SIZE, type PreviewCard, type PreviewFaction, SITE } from '../contracts/linkPreview'
+import { PREVIEW_SIZE, PREVIEW_VERSION, type PreviewCard, type PreviewFaction, type PreviewScreen, SITE } from '../contracts/linkPreview'
 import type { Datasheet } from '../contracts/catalogue'
 import type { RosterVisibility } from '../core/savedRoster'
 import type { ServiceRecord } from '../core/serviceRecord'
@@ -147,7 +147,7 @@ const structuredData = (data: Record<string, unknown>) => ({ 'script:ld+json': d
 
 function imageMeta(origin: string, image: { path: string; alt: string }) {
   return [
-    { property: 'og:image', content: `${origin}${image.path}` },
+    { property: 'og:image', content: `${origin}${image.path}?v=${PREVIEW_VERSION}` },
     { property: 'og:image:type', content: 'image/png' },
     { property: 'og:image:width', content: String(PREVIEW_SIZE.width) },
     { property: 'og:image:height', content: String(PREVIEW_SIZE.height) },
@@ -155,7 +155,7 @@ function imageMeta(origin: string, image: { path: string; alt: string }) {
   ]
 }
 
-export const siteCard: PreviewCard = { kind: 'site', title: SITE.title, description: SITE.description }
+export const siteCard: PreviewCard = { kind: 'site', ...SITE.card }
 
 /** What a battle link says when its reader may not watch it: that it is a battle, and nothing about whose. */
 export const hiddenBattle = { title: 'Battle', description: 'A Warhammer 40,000 battle on Praetorium.' }
@@ -275,24 +275,37 @@ const referencePage = (
   name: string,
   title: string,
   description: string,
+  screen: PreviewScreen | null,
   mark: PreviewFaction | null = null,
 ): LinkPreview => ({
   title,
   description,
-  card: { kind: 'page', section: clip(section), title: clip(name), description, mark },
+  card: { kind: 'page', section: clip(section), title: clip(name), description, mark, screen },
 })
 
 export const ruleDocumentPreview = (document: string) =>
-  referencePage('Rules', document, document, `Contents and numbered rules from ${document}.`)
+  referencePage('Rules', document, document, `Contents and numbered rules from ${document}.`, 'reference')
 
 export const ruleSectionPreview = (document: string, section: string) =>
-  referencePage(document, section, `${section} — ${document}`, `${section} from ${document}, with printed rule numbers and clarifications.`)
+  referencePage(
+    document,
+    section,
+    `${section} — ${document}`,
+    `${section} from ${document}, with printed rule numbers and clarifications.`,
+    'reference',
+  )
 
 export const missionPackPreview = (pack: string) =>
-  referencePage('Missions', pack, `${pack} missions`, `${pack} Force Disposition matchups, primary missions, and scoring.`)
+  referencePage('Missions', pack, `${pack} missions`, `${pack} Force Disposition matchups, primary missions, and scoring.`, 'reference')
 
 export const secondaryMissionPreview = (pack: string, card: string) =>
-  referencePage(`${pack} · Secondary mission`, card, `${card} — ${pack}`, `${card} secondary mission scoring, timing, and actions.`)
+  referencePage(
+    `${pack} · Secondary mission`,
+    card,
+    `${card} — ${pack}`,
+    `${card} secondary mission scoring, timing, and actions.`,
+    'reference',
+  )
 
 export const matchupPreview = (matchup: { pack: string; you: string; opponent: string; yours: string; theirs: string }) =>
   referencePage(
@@ -300,6 +313,7 @@ export const matchupPreview = (matchup: { pack: string; you: string; opponent: s
     `${matchup.you} vs ${matchup.opponent}`,
     `${matchup.you} vs ${matchup.opponent} — ${matchup.pack}`,
     `${matchup.you} plays ${matchup.yours}; ${matchup.opponent} plays ${matchup.theirs}, with source scoring and actions.`,
+    'reference',
   )
 
 export const dispositionPreview = (name: string) =>
@@ -308,12 +322,14 @@ export const dispositionPreview = (name: string) =>
     name,
     `${name} force disposition`,
     `${name} primary missions by opposing force disposition, and the detachments that offer it.`,
+    'reference',
   )
 
-export const docPreview = (doc: { title: string; description: string }) => referencePage('Docs', doc.title, doc.title, doc.description)
+export const docPreview = (doc: { title: string; description: string }) =>
+  referencePage('Docs', doc.title, doc.title, doc.description, 'battle')
 
 export const factionPreview = (faction: string, mark: PreviewFaction | null = null) =>
-  referencePage('Faction', faction, faction, `${faction} army rules, detachments, datasheets, loadouts and points.`, mark)
+  referencePage('Faction', faction, faction, `${faction} army rules, detachments, datasheets, loadouts and points.`, 'faction', mark)
 
 export const dataUpdatesPreview = (faction: string, mark: PreviewFaction | null = null) =>
   referencePage(
@@ -321,6 +337,7 @@ export const dataUpdatesPreview = (faction: string, mark: PreviewFaction | null 
     faction,
     `${faction} points and datasheet changes`,
     `Every ${faction} points, datasheet and detachment change in the Warhammer 40,000 army data, newest first.`,
+    'faction',
     mark,
   )
 
@@ -359,7 +376,7 @@ const rosterBuilderPage = {
 export function rosterLibraryPreview(view: string | undefined): LinkPreview & { view: keyof typeof ROSTER_LIBRARY_PAGES | null } {
   const known = view && Object.hasOwn(ROSTER_LIBRARY_PAGES, view) ? (view as keyof typeof ROSTER_LIBRARY_PAGES) : null
   const page = known ? ROSTER_LIBRARY_PAGES[known] : rosterBuilderPage
-  return { ...referencePage('Army lists', page.name, page.title, page.description), view: known }
+  return { ...referencePage('Army lists', page.name, page.title, page.description, 'roster'), view: known }
 }
 
 /** A page on the site that is the same for every reader: its card names the part of the site it sits in, then the page. */
@@ -505,9 +522,12 @@ export type SitePath = keyof typeof SITE_PAGES
 
 export const isSitePath = (path: string): path is SitePath => Object.hasOwn(SITE_PAGES, path)
 
+/** The app screen a site page's phone shows: the one its section is about, else a battle, the app at its busiest. */
+const SECTION_SCREENS: Record<string, PreviewScreen> = { Reference: 'reference', Tools: 'reference', Search: 'reference' }
+
 export function sitePagePreview(path: SitePath) {
   const page: SitePage = SITE_PAGES[path]
-  return referencePage(page.section, page.name, page.title, page.description)
+  return referencePage(page.section, page.name, page.title, page.description, SECTION_SCREENS[page.section] ?? 'battle')
 }
 
 /** A site page's head with its card. `page.path` may drop the canonical address, as an older page of a list does, while the card keeps it. */
@@ -517,7 +537,14 @@ export const sitePageHead = (origin: string, path: SitePath, page: Omit<Page, 't
 }
 
 export const factionDatasheetsPreview = (faction: string, mark: PreviewFaction | null = null) =>
-  referencePage('Datasheets', faction, `${faction} datasheets`, `${faction} datasheets, unit profiles, weapons, wargear and points.`, mark)
+  referencePage(
+    'Datasheets',
+    faction,
+    `${faction} datasheets`,
+    `${faction} datasheets, unit profiles, weapons, wargear and points.`,
+    'faction',
+    mark,
+  )
 
 /** A description its owner typed, cut where the card's two lines would end rather than at a name's length. */
 const typedDescription = (text: string, fallback: string) => clipped(text.trim(), 2 * TEXT_LIMIT) || fallback
@@ -529,7 +556,7 @@ const typedDescription = (text: string, fallback: string) => clipped(text.trim()
 export function groupPreview(group: { name: string; description: string; members: readonly { status: string }[] }): LinkPreview {
   const members = group.members.filter((member) => member.status === 'accepted').length
   const description = typedDescription(group.description, 'A Warhammer 40,000 group on Praetorium.')
-  return referencePage(`Group · ${countLabel(members, 'member')}`, group.name, clip(group.name), description)
+  return referencePage(`Group · ${countLabel(members, 'member')}`, group.name, clip(group.name), description, null)
 }
 
 /** A tournament as its name, accepted players and own description, as its page shows a signed-out reader. */
@@ -540,7 +567,7 @@ export function tournamentPreview(
   const players = entries.filter((entry) => entry.status === 'accepted').length
   const filled = tournament.playerLimit ? `${players} of ${countLabel(tournament.playerLimit, 'player')}` : countLabel(players, 'player')
   const description = typedDescription(tournament.description, 'A Warhammer 40,000 tournament on Praetorium.')
-  return referencePage(`Tournament · ${filled}`, tournament.name, clip(tournament.name), description)
+  return referencePage(`Tournament · ${filled}`, tournament.name, clip(tournament.name), description, null)
 }
 
 /**
@@ -559,7 +586,13 @@ export function battleInvitePreview(invitation: {
   const host = clip(invitation.hostName ?? 'A player')
   // A full or begun battle's join page names only its host, so its card does too.
   if (invitation.started || invitation.open.every((places) => places === 0))
-    return referencePage('Battle invitation', 'Everyone has joined', `Join ${host}’s battle`, `${host}’s battle has no open places left.`)
+    return referencePage(
+      'Battle invitation',
+      'Everyone has joined',
+      `Join ${host}’s battle`,
+      `${host}’s battle has no open places left.`,
+      null,
+    )
   const size = invitation.limit === null ? null : battleSizeTitle(invitation.limit)
   const footer =
     [size && size !== 'Battle' ? size : null, invitation.armyPoints ? `${invitation.armyPoints.toLocaleString('en')} points an army` : null]
