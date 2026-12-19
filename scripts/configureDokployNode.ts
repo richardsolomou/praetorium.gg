@@ -81,8 +81,15 @@ export function nodeEnvironment(environment: NodeJS.ProcessEnv, target: 'staging
     if (environment.INDEXNOW_KEY) entries.INDEXNOW_KEY = requiredEnv('INDEXNOW_KEY', environment)
     // Only real uploads are worth screening.
     if (environment.TYPESAFE_API_KEY) entries.TYPESAFE_API_KEY = requiredEnv('TYPESAFE_API_KEY', environment)
-    // Previews' seeded accounts must not prove themselves to the production Support inbox, nor email its players.
-    for (const name of ['POSTHOG_SUPPORT_IDENTITY_SECRET', 'POSTHOG_SUPPORT_API_KEY', 'SUPPORT_REPLY_WEBHOOK_SECRET']) {
+    // Previews' seeded accounts must not prove themselves to the production Support inbox, email its players, or post
+    // as them.
+    for (const name of [
+      'POSTHOG_SUPPORT_IDENTITY_SECRET',
+      'POSTHOG_SUPPORT_API_KEY',
+      'SUPPORT_REPLY_WEBHOOK_SECRET',
+      'SUPPORT_EMAIL_REPLY_SECRET',
+      'SUPPORT_EMAIL_WORKER_SECRET',
+    ]) {
       if (environment[name]) entries[name] = requiredEnv(name, environment)
     }
   }

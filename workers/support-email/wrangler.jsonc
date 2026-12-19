@@ -1,0 +1,14 @@
+// Deployed by hand from a maintainer's machine; see "Answering support replies by email" in docs/deployment.md.
+{
+  "name": "praetorium-support-email",
+  "main": "index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  // Keeps each failed delivery in the Worker's logs, so a secret that differs between the Worker and the server shows
+  // before players notice their answers waiting.
+  "observability": { "enabled": true },
+  "vars": {
+    "SUPPORT_EMAIL_ROUTE": "https://praetorium.gg/api/support-email-replies",
+  },
+  // SUPPORT_EMAIL_WORKER_SECRET is a secret: `wrangler secret put SUPPORT_EMAIL_WORKER_SECRET`.
+}

@@ -12,15 +12,31 @@ export const EMAIL_TEMPLATES = {
 
 export type EmailTemplate = keyof typeof EMAIL_TEMPLATES
 
-export type EmailMessage = {
-  template: EmailTemplate
+type Envelope = {
   to: string
   /** The recipient's account id, so the send lands on the same person as their events. */
   distinctId?: string
-  data: Record<string, string>
   /** Makes a repeat of the same send within 24 hours a no-op; a repeat with different data is refused. */
   idempotencyKey?: string
 }
+
+/** An email whose content a PostHog template holds. */
+export type TemplateEmailMessage = Envelope & { template: EmailTemplate; data: Record<string, string> }
+
+/**
+ * An email whose content this build writes, for what a template send can't carry, such as a Reply-To address. It is
+ * always sent as sensitive, so PostHog keeps its content out of its logs and leaves its links untracked.
+ */
+export type ContentEmailMessage = Envelope & {
+  /** Groups the email's metrics and logs in PostHog; must not name a template saved there. */
+  key: string
+  subject: string
+  /** PostHog derives the plain-text part from it. */
+  html: string
+  replyTo: string
+}
+
+export type EmailMessage = TemplateEmailMessage | ContentEmailMessage
 
 export type EmailDelivery = { send(message: EmailMessage): Promise<void> }
 
@@ -33,14 +49,22 @@ export function emailDelivery(environment: NodeJS.ProcessEnv = process.env): Ema
   const posthog = new PostHog(projectToken, { host: environment.VITE_POSTHOG_HOST, secretKey, enableLocalEvaluation: false })
 
   return {
-    async send({ template, to, distinctId, data, idempotencyKey }) {
-      const { error } = await posthog.emails.send({
-        templateId: EMAIL_TEMPLATES[template],
-        to,
-        distinctId,
-        templateData: data,
-        idempotencyKey,
-      })
+    async send(message) {
+      const { to, distinctId, idempotencyKey } = message
+      const { error } = await posthog.emails.send(
+        'template' in message
+          ? { templateId: EMAIL_TEMPLATES[message.template], to, distinctId, templateData: message.data, idempotencyKey }
+          : {
+              templateKey: message.key,
+              subject: message.subject,
+              html: message.html,
+              replyTo: message.replyTo,
+              sensitive: true,
+              to,
+              distinctId,
+              idempotencyKey,
+            },
+      )
       if (error) throw error
     },
   }
