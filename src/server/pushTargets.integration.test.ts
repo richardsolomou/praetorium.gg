@@ -24,7 +24,7 @@ describe.skipIf(!process.env.DATABASE_URL)('push targets', () => {
     const kept = await store.pushTargets([userId])
     expect(kept).toHaveLength(PUSH_TOKENS_PER_USER)
     expect(kept.some((target) => target.token === devices[0])).toBe(false)
-    await store.unregisterPushToken(otherId, devices[1]!)
+    await store.unregisterPushToken(otherId, devices[1])
     expect((await store.pushTargets([userId])).some((target) => target.token === devices[1])).toBe(true)
     await store.setPushEnabled(userId, false, 100)
     expect(await store.pushTargets([userId])).toHaveLength(PUSH_TOKENS_PER_USER)
