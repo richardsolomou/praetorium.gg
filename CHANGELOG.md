@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.344.4 (2026-12-19)
+
+### Patch Changes
+
+- 0327257: [rosters] A unit whose saved loadout can no longer be read now asks you to reset its options, even where it kept older choices, instead of quietly showing a different loadout.
+- 9195117: [rosters] A unit's datasheet in your list now shows the keywords its wargear and detachment change, such as Tzeentch and Fly on a Daemonic Charioteer with Daemon of Change in place of Slaanesh.
+
 ## 0.344.3 (2026-12-19)
 
 ### Patch Changes
