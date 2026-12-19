@@ -1,5 +1,15 @@
 # praetorium
 
+## 0.343.30 (2026-12-19)
+
+### Patch Changes
+
+- 858e038: [simulator] Switching off a leader's rule that gives its unit a weapon ability, such as a Deathwing Strikemaster's Tactical Precision, now takes that ability away from the whole unit in combat estimates.
+- a46926e: [simulator] A weapon's Hunter mode now reads the same way for every weapon, such as "Multi-melta HUNTER:Monster/Vehicle", in the simulator's mode choices and on datasheets.
+- b428f49: [battles] Leaving a battle just after the last army joins no longer marks it Needs review once you are back online.
+- 79240e9: [assistant] The reference API's description now lists every field its answers include, such as who may take each Enhancement.
+- e0700fe: [reference] Wargear options on datasheets now say every limit on a choice, such as a smaller maximum in a smaller unit, a choice every model must take alike, a choice that needs another one first, and only one of several choices.
+
 ## 0.343.29 (2026-12-19)
 
 ### Patch Changes
