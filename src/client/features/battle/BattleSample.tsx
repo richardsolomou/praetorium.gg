@@ -111,7 +111,8 @@ export function BattleSample() {
   }, [finished])
 
   const answer = played ?? opening.data
-  if (opening.isError)
+  // Only when there is no game to show: a failed read after Start over leaves the opening already on screen playable.
+  if (!answer && opening.isError)
     return (
       <FullPageState
         title="The sample battle isn’t available"
