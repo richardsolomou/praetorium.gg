@@ -1075,13 +1075,13 @@ it('reads moving over every model and terrain, and a Battle-shock test for the u
 // blocks it reads, and the simulator never takes such a rule as acting only outside a fight.
 it('keeps a field it cannot read as a marker beside the blocks it reads', () => {
   fs.rmSync(directory, { recursive: true })
-  const fields = { roster: { movement: ['advance-and-charge'] }, restores: { entries: [{ kind: 'return' }] }, detail: 'Words.' }
+  const fields = { roster: { movement: ['advance-and-charge'] }, teleports: { units: ['NECRONS'] }, detail: 'Words.' }
   writeFiles(directory, vsDataReleaseFiles([{ ...record, data: { facts: { format: 'vs-data-facts', version: '1', fields } } }]))
   const file = `${directory}.json`
   compactVsDataRelease(directory, file)
   expect(JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects['ability:necrons.test.phase-shift']).toEqual({
     roster: { movement: ['advance-and-charge'] },
-    unread: ['restores'],
+    unread: ['teleports'],
   })
 })
 
@@ -1091,6 +1091,72 @@ it('reads a CP gain as a block that acts outside a fight', () => {
   const release = path.join(directory, 'release')
   const cpGain = { timing: { at: 'phase-start', phase: 'command', turn: 'own' }, condition: 'on-battlefield' }
   const fields = { roster: { movement: ['advance-and-charge'] }, cpGain }
+  writeFiles(release, vsDataReleaseFiles([{ ...record, data: { facts: { format: 'vs-data-facts', version: '1', fields } } }]))
+  const file = path.join(directory, 'summary.json')
+  compactVsDataRelease(release, file)
+  const blocks = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects['ability:necrons.test.phase-shift']
+  expect([blocks, actsOutsideCombat(textFactsOfVsData(blocks))]).toEqual([fields, true])
+})
+
+// What a rule changes about Fire Overwatch and Heroic Intervention (vs-data#267) is kept as a block, and no fight the
+// simulator runs is either Stratagem's, so it leaves out a rule that only changes them rather than list it as not calculated.
+it('reads a coreStratagems block as one that acts outside a fight', () => {
+  const release = path.join(directory, 'release')
+  const coreStratagems = [
+    { stratagem: 'fire-overwatch', target: 'unit', cp: { set: 0 }, otherUses: 'ignored', limit: 'turn', armyLimit: true },
+    {
+      stratagem: 'fire-overwatch',
+      target: 'unit',
+      hitsOn: 5,
+      hitsOnInstead: { hitsOn: 4, conditions: [{ kind: 'stated', label: 'On an objective marker you control' }] },
+    },
+    { stratagem: 'heroic-intervention', target: 'unit', cp: { add: -1 }, otherUses: 'uncounted', perTarget: 'phase', optional: true },
+    {
+      stratagem: 'heroic-intervention',
+      target: 'selected-enemy',
+      denied: true,
+      withinInches: 6,
+      excludedKeywords: ['VEHICLE'],
+      more: true,
+    },
+  ]
+  const fields = { coreStratagems }
+  writeFiles(release, vsDataReleaseFiles([{ ...record, data: { facts: { format: 'vs-data-facts', version: '1', fields } } }]))
+  const file = path.join(directory, 'summary.json')
+  compactVsDataRelease(release, file)
+  const blocks = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects['ability:necrons.test.phase-shift']
+  expect([blocks, actsOutsideCombat(textFactsOfVsData(blocks))]).toEqual([fields, true])
+})
+
+// Destroyed models a rule brings back (vs-data#268) return after the phase's attacks or in another phase, so compaction
+// keeps them as a block and the simulator leaves out a rule that only brings them back rather than list it as not calculated.
+it('reads a restores block as one that acts outside a fight', () => {
+  const release = path.join(directory, 'release')
+  const restores = {
+    entries: [
+      {
+        kind: 'return',
+        when: { phase: 'command', turn: 'own', start: true },
+        to: 'unit',
+        models: { dice: 1, sides: 3, bonus: 0 },
+        upTo: true,
+        excludedModelKeywords: ['CHARACTER'],
+        conditions: [{ kind: 'below-starting-strength' }],
+      },
+      {
+        kind: 'return',
+        when: { phase: 'command', turn: 'own' },
+        to: 'led-unit',
+        models: 1,
+        bodyguard: true,
+        roll: { min: 2 },
+        instead: [{ conditions: [{ kind: 'stated', label: 'Rolled a 6' }], models: 2, upTo: true }],
+      },
+      { kind: 'return', after: 'kill', to: 'friendly', select: 'one', withinInches: 12, recipientKeywords: ['TROOPS'], all: true },
+      { kind: 'revive', destroyed: true, to: 'self', roll: { min: 2 }, wounds: 'full', limit: 'once-per-battle' },
+    ],
+  }
+  const fields = { restores }
   writeFiles(release, vsDataReleaseFiles([{ ...record, data: { facts: { format: 'vs-data-facts', version: '1', fields } } }]))
   const file = path.join(directory, 'summary.json')
   compactVsDataRelease(release, file)
