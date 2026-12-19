@@ -236,6 +236,27 @@ it('retains dependent work for review instead of sending it after its prerequisi
   })
 })
 
+it('holds later edits to every document a refused action changed, sending unrelated work', async () => {
+  const storage = memory()
+  const executed: string[] = []
+  const engine = engineFor(storage, async (edit) => {
+    executed.push(edit.resource)
+    return edit.resource === 'counts' ? { outcome: 'refused', message: 'The shelf is full.' } : { outcome: 'applied', data: null }
+  })
+  // A move to the shelf saves the counts and lowers the wishlist beside them; the next edit builds on that lowered wishlist.
+  await engine.enqueue(operation('counts'), { immortals: 10 }, undefined, { wishes: () => ({ immortals: 0 }) })
+  await engine.enqueue(operation('wishes'), { immortals: 1 })
+  await engine.enqueue(operation('favourites'), ['necrons'])
+  await engine.sync()
+  expect({ executed, retained: (await storage.read()).operations.map((edit) => [edit.resource, edit.status]) }).toEqual({
+    executed: ['counts', 'favourites'],
+    retained: [
+      ['counts', 'refused'],
+      ['wishes', 'pending'],
+    ],
+  })
+})
+
 it.each([
   ['pending', true],
   ['conflict', false],
