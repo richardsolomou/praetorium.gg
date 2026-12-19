@@ -416,6 +416,38 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     ])
   })
 
+  it('lists the keywords a pick kept in the release it was saved in holds by that release, not the current one’s', () => {
+    // The earlier release fielded the Herald as a model the current one has retired, so only that release holds the pick,
+    // and printed Daemon of Change with no keyword it gives or takes away.
+    const plain = sole(herald, 'Test Herald', [], ['SLAANESH', 'LEGIONS OF EXCESS'], { factionKeywords: ['LEGIONS OF EXCESS'] })
+    const retired = `${herald}.retired`
+    const earlier = vsOnlyLoaded({
+      definitions: {
+        unit: plain.unit,
+        model: { [retired]: record('Test Herald', { unit: herald, min: 1, max: 1, wargear: {} }) },
+        'roster-option': {
+          [`${herald}.patron`]: record('Patron', { unit: herald, choose: { min: 0, max: 1 }, choices: [`${herald}.change`] }),
+        },
+        wargear: { [`${herald}.change`]: record('Daemon of Change') },
+      },
+      factions: [
+        {
+          id: spaceMarines.faction,
+          detachments: [],
+          units: [{ id: herald, name: 'Test Herald', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 50 }] }] }],
+        },
+      ],
+    })
+    const kept = { ...read, vsRosterIn: (version: string) => (version === 'earlier' ? (earlier.vsRoster ?? null) : null) }
+    const pick: RosterPick = {
+      entryId: `vs:${herald}`,
+      rulesVersion: 'earlier',
+      vs: { models: { [retired]: 1 }, options: { [`${herald}.patron`]: { [`${herald}.change`]: 1 } } },
+    }
+    const shown = (loadout([pick], 0, kept).selected?.keywords ?? []).map((keyword) => keyword.replace(/^Faction: /, '').toUpperCase())
+    expect(shown.toSorted()).toEqual(['INFANTRY', 'LEGIONS OF EXCESS', 'SLAANESH'])
+  })
+
   it('reads a `vs:` entry, and keeps its weapons where two modes of one are named alike', () => {
     const sheets = loadout([picked(`vs:${veteran}`)], 0)
     expect([sheets.selected?.name, weapons(sheets.selected), weapons(sheets.available), Boolean(sheets.vsCarriers)]).toEqual([
