@@ -1190,6 +1190,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
   const wrath = 'host.chief.wrath'
   const oath = 'host.chief.oath'
   const focus = 'host.captain.focus'
+  const swift = 'host.captain.swift'
   const banner = 'host.riders.banner'
   const weaponOf = (id: string, name: string, typeName: string, keywords: string, attacks = '3') => ({
     id,
@@ -1331,7 +1332,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
         name: 'Captain',
         type: 'unit',
         // The catalogue prints the rule, as a Deathwing Strikemaster's Tactical Precision, which VS Data's record reads.
-        profiles: [ability('captain-focus', 'Battle Focus')],
+        profiles: [ability('captain-focus', 'Battle Focus'), ability('captain-swift', 'Swift Assault')],
         selectionEntries: [modelOf('captain-model', 'Captain', [held(weaponOf('captain-sword', 'Captain sword', 'Melee Weapons', ''))])],
       },
       {
@@ -1444,7 +1445,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
               'host.riders': record('Riders', { faction: 'host', keywords: [], sizes: [3], abilities: [banner] }),
               'host.herald': record('Herald', { faction: 'host', keywords: ['CHARACTER'], sizes: [1], abilities: [blessed] }),
               'host.chief': record('Chief', { faction: 'host', keywords: ['CHARACTER'], sizes: [1], abilities: [helm, precision, oath] }),
-              'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER'], sizes: [1], abilities: [focus] }),
+              'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER'], sizes: [1], abilities: [focus, swift] }),
               'host.tombs': record('Blades', { faction: 'host', keywords: [], sizes: [3] }),
               'host.lord': record('Lord', { faction: 'host', keywords: [], sizes: [1] }),
               'host.blade': record('Blade', { faction: 'host', keywords: [], sizes: [1] }),
@@ -1579,7 +1580,6 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
             contexts: { 'own.many.known': 0, 'leading.many.known': 0 },
           },
         }),
-        // A rule that asks whether every model of the unit is a CHARACTER, as a leader's own may.
         // As VS Data states a Deathwing Strikemaster's Tactical Precision: a weapon ability its unit gains while it leads.
         [`ability:${focus}`]: textFactsOfVsData({
           weaponAbilities: [{ ability: 'LETHAL HITS', attacks: ['ranged', 'melee'], to: 'led-unit' }],
@@ -1606,6 +1606,42 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
             contexts: { 'own.one.known': 0, 'own.many.known': 0, 'leading.one.known': 1, 'leading.many.known': 1 },
           },
         }),
+        // As VS Data states a Chaos Lord on Bike's Swift Assault: Assault changes no roll, so only the reading a datasheet
+        // shows carries it, and the readings combat applies give nothing.
+        [`ability:${swift}`]: textFactsOfVsData({
+          weaponAbilities: [{ ability: 'ASSAULT', attacks: ['ranged'], to: 'led-unit' }],
+          combat: {
+            applies: { leading: true, reachesAttached: true },
+            readings: [
+              {
+                choices: [],
+                default: 0,
+                roles: ['attacker'],
+                shown: {
+                  choices: [
+                    {
+                      conditions: [{ kind: 'leading' }],
+                      effects: [{ role: 'attacker', attacks: ['ranged'], weaponAbility: 'ASSAULT' }],
+                    },
+                  ],
+                  default: 0,
+                },
+              },
+              {
+                choices: [],
+                default: 0,
+                roles: ['attacker'],
+                shown: {
+                  choices: [{ conditions: [], effects: [{ role: 'attacker', attacks: ['ranged'], weaponAbility: 'ASSAULT' }] }],
+                  default: 1,
+                },
+              },
+            ],
+            trees: [[{ reading: 0 }], [{ reading: 1 }]],
+            contexts: { 'own.one.known': 0, 'own.many.known': 0, 'leading.one.known': 1, 'leading.many.known': 1 },
+          },
+        }),
+        // A rule that asks whether every model of the unit is a CHARACTER, as a leader's own may.
         [`ability:${oath}`]: textFactsOfVsData({
           combat: {
             applies: { reachesAttached: true },
@@ -1811,7 +1847,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
         },
       },
       abilities: {
-        records: { byId: { 'captain-focus': `ability:${focus}` }, bySheet: {} },
+        records: { byId: { 'captain-focus': `ability:${focus}`, 'captain-swift': `ability:${swift}` }, bySheet: {} },
         names: {
           [icon]: 'Icon of Flame',
           [allegiance]: 'Daemonic Allegiance',
@@ -1827,6 +1863,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
           [helm]: 'Lion Helm',
           [precision]: 'Tactical Precision',
           [focus]: 'Battle Focus',
+          [swift]: 'Swift Assault',
           [blessed]: 'Blessed by the Plague God',
           [wrath]: 'Crusade of Wrath',
           [oath]: 'Oath',
@@ -2008,6 +2045,24 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
       on: [true, true],
       off: [false, false],
     })
+  })
+
+  // A weapon ability that changes no roll, as Swift Assault's Assault, rides only in the reading a datasheet shows, which
+  // combat leaves out, so the sheet the simulator fields keeps it while the rule is on.
+  it('keeps a weapon ability that changes no roll on the unit a leader leads', () => {
+    const commanded: List = {
+      catalogueId: 'cat',
+      detachmentIds: [],
+      picks: [led.picks[0]!, { entryId: 'captain', vs: { models: { 'host.captain.captain': 1 }, options: {} }, attachedTo: 0 }],
+    }
+    const projection = rosterCombatant(loaded, null, { ...commanded, pickIndex: 0 })!
+    const rules = [...projection.rules, ...projection.companions.flatMap((member) => member.rules)]
+    const snapshot = combatantSnapshot(projection, combatRuleSelections(rules, {}))
+    // The guard rifle is the unit's one weapon.
+    const assault = combatRuleProfiles(snapshot.sheet, snapshot.rules ?? [], 'attacker').profiles.some((profile) =>
+      profile.values.some((value) => value.name === 'Keywords' && /\bassault\b/i.test(value.value)),
+    )
+    expect(assault).toBe(true)
   })
 
   it('answers whether every model holds a keyword by every model the characters standing together field', () => {
