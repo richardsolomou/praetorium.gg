@@ -238,10 +238,9 @@ describe("a datasheet's order of weapons", () => {
       )
     const attacker = guns([light, heavy])
     const ranged = sequenceKey('ranged')
-    const [lightFirst, heavyFirst] = [
-      ['a', 'b'],
-      ['b', 'a'],
-    ].map((order) => uncapped(attacker, { [ranged]: sequencePreference(order) })!)
+    const inOrder = (order: string[]) => uncapped(attacker, { [ranged]: sequencePreference(order) })!
+    const lightFirst = inOrder(['a', 'b'])
+    const heavyFirst = inOrder(['b', 'a'])
     expect(heavyFirst).toBeGreaterThan(lightFirst)
     expect(await searched(attacker)).toBeCloseTo(heavyFirst, 9)
     expect(await searched(guns([heavy, light]))).toBeCloseTo(heavyFirst, 9)

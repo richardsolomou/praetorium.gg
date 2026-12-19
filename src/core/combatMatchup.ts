@@ -240,7 +240,11 @@ export async function strongestWeaponPreferences(
    * Trials that differ only in their order compare by `compareOrders`; those choosing between options by
    * `compareOutcomes` alone, so a tie still keeps the option listed first.
    */
-  const strongest = async (phase: CombatPhase, groups: readonly Group[], compare = compareOutcomes) => {
+  const strongest = async (
+    phase: CombatPhase,
+    groups: readonly Group[],
+    compare: (left: CombatResult, right: CombatResult) => number = compareOutcomes,
+  ) => {
     const firsts = await results(
       phase,
       groups.map(({ first }) => first),
