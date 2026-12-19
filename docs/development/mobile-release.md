@@ -22,7 +22,8 @@ Before every submission, check Apple's SDK minimums, Google Play's target API le
 ## Delivery
 
 - iOS builds run on GitHub's `xcode-27` runner, a public preview, because App Store uploads need the iOS 27 SDK from April 2027. If the image breaks a build, point `mobile.yml` and `mobile-validation.yml` back at `macos-26` until it's fixed.
-- `mobile.yml` runs one job per platform and channel: canary from any branch, stable only from `main`. Each release dispatches it when mobile inputs changed since either platform's last stable delivery. Never start it while a run is in progress; inspect the last run before restarting. It never submits for public review.
+- `mobile.yml` runs one job per platform and channel: canary from any branch, stable only from `main`. Each release dispatches it when any platform or channel, or the App Store listing, lacks the release's mobile inputs; GitHub runs one delivery at a time. It never submits for public review.
+- Every binary, update and listing sync on `main` leaves its own GitHub deployment receipt, and the plan skips what a receipt covers. To retry a failed run, dispatch it with `-f force_build=false`: it redoes only what no receipt covers.
 - A new runtime or app version builds a binary; otherwise compatible JavaScript ships as an OTA update on the channel. Fastlane uploads iOS binaries to TestFlight, Android canaries to Play's internal track and Android stable builds to closed testing, from which Play Console promotes them to production.
 - `-f force_build=false` publishes an OTA update after changing public JavaScript variables in EAS.
 - When local credentials fail, use the workflow's signing secrets before asking for an Apple login or new key.

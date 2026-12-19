@@ -102,12 +102,15 @@ jobs:
         id: mobile
         env:
           GH_TOKEN: ${{ github.token }}
+        # Delivery runs one at a time, and each platform, channel and the store listing keep their own receipt: dispatch
+        # whenever one lacks these inputs, and the run's plan skips what the others already cover.
         run: |
-          PENDING_MOBILE_REVISIONS="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/mobile.yml/runs?branch=main&event=workflow_dispatch&per_page=100" --jq '[.workflow_runs[] | select(.status != "completed") | .display_title | try capture("^Mobile delivery (?<sha>[0-9a-f]{40})$").sha]')"
-          ios_revision="$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=mobile-ios-stable&per_page=1" --jq '.[0].sha // ""')"
-          android_revision="$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=mobile-android-stable&per_page=1" --jq '.[0].sha // ""')"
-          export PENDING_MOBILE_REVISIONS
-          pnpm exec tsx scripts/mobileDelivery.ts HEAD "${ios_revision:-0000000000000000000000000000000000000000}" "${android_revision:-0000000000000000000000000000000000000000}"
+          revisions=()
+          for environment in mobile-ios-stable mobile-android-stable mobile-ios-canary mobile-android-canary mobile-ios-stable-metadata; do
+            revision="$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=$environment&per_page=1" --jq '.[0].sha // ""')"
+            revisions+=("${revision:-0000000000000000000000000000000000000000}")
+          done
+          pnpm exec tsx scripts/mobileDelivery.ts HEAD "${revisions[@]}"
       - name: Deliver the changed mobile applications
         if: steps.mobile.outputs.changed == 'true'
         env:
