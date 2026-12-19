@@ -2,7 +2,7 @@ import { groupBy, RecentlyUsed, remember, uniqueBy } from './collections'
 import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
 import { datasheetCharacteristicKind, datasheetProfileKind, datasheetProfilesByKind, defendingSheet } from './datasheetStructure'
 import { carrierModelProfiles, combatEquipmentMatches, defendingCarrier, type CombatCarrier } from './combatLoadout'
-import { hunterTargets, wargearBaseName, wargearKey } from './wargearNames'
+import { hunterTargets, printedWeaponName, wargearBaseName, wargearKey } from './wargearNames'
 import { combatSchema, diceExpression, printedArmourPenetration, type CombatInput, type CombatWeapon, type CombatPhase } from './combat'
 import { combatKeyword, combatKeywordApplies, KEYWORD_EFFECTS_NOT_MODELLED, normalizeCombatKeyword as normalized } from './combatKeywords'
 import { splitWeaponKeywords } from './ruleReference'
@@ -369,7 +369,9 @@ export function combatPlan(
   const counts = new Map<string, number>()
   const choices: CombatWeaponChoice[] = []
   const errors: string[] = []
-  const asOption = (entry: { profile: Profile } | undefined) => entry && { value: entry.profile.id, label: entry.profile.name }
+  // A profile as a choice offers it, its Hunter targets written one way whichever source printed it.
+  const optionOf = (profile: Profile) => ({ value: profile.id, label: printedWeaponName(profile.name) })
+  const asOption = (entry: { profile: Profile } | undefined) => entry && optionOf(entry.profile)
   const choose = (key: string, label: string, options: CombatWeaponChoice['options'], fallback = options[0]) => {
     const selected = options.find((option) => option.value === preferences[key]) ?? fallback
     if (selected && options.length > 1) choices.push({ key, label, options, value: selected.value })
@@ -431,7 +433,7 @@ export function combatPlan(
       const selected = choose(
         modeKey,
         `${carrier.name} · ${piece.name}`,
-        modes.map(({ profile }) => ({ value: profile.id, label: profile.name })),
+        modes.map(({ profile }) => optionOf(profile)),
         // A Hunter mode left here names this target, so it is the mode made for it.
         asOption(modes.find(({ profile }) => hunterTargets(profile.name)) ?? modes[0]),
       )
@@ -480,7 +482,7 @@ export function combatPlan(
       const selected = choose(
         `melee:${at}:weapon`,
         `${carrier.name} melee`,
-        [...partial, ...everyModel].map(({ profile }) => ({ value: profile.id, label: profile.name })),
+        [...partial, ...everyModel].map(({ profile }) => optionOf(profile)),
       )
       const main = normal.find(({ profile }) => profile.id === selected)
       if (main) {
