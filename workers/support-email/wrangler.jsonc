@@ -4,10 +4,10 @@
   "main": "index.ts",
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
-  // Keeps each failed delivery in the Worker's logs, so a secret that differs between the Worker and the server shows
+  // Keeps the console line each failed delivery writes, so a secret that differs between the Worker and the server shows
   // before players notice their answers waiting. Invocation logs stay off: they record each sender's address, and the
   // privacy contract in docs/product-design.md names only Email Routing's delivery record.
-  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "vars": {
     "SUPPORT_EMAIL_ROUTE": "https://praetorium.gg/api/support-email-replies",
   },

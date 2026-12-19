@@ -40,6 +40,9 @@ export default {
     // A refused message bounces at once (a permanent 5xx); a throw, such as while the server restarts, makes Email
     // Routing answer with a temporary 4xx, so the sender's mail server tries again later.
     if (response.status === 403 || response.status === 404) return message.setReject(REFUSAL)
+    // Invocation logs are off (see wrangler.jsonc), so this console line, which names no address, is what Workers Logs
+    // keep of the failure.
+    console.error(`Praetorium answered ${response.status}`)
     throw new Error(`Praetorium answered ${response.status}`)
   },
 }

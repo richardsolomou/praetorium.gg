@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[app] The privacy policy now says that feedback reply emails can carry the reply, and names PostHog and Cloudflare as handling that email.
+[app] The privacy policy now explains that emails about a reply to your feedback can carry the reply, and who handles them.

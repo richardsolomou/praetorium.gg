@@ -141,7 +141,10 @@ export function PrivacyPolicy() {
           <li>Our hosting provider, to run the service.</li>
           <li>PostHog, for the usage measurement described above.</li>
           <li>PostHog, which also holds feedback conversations and sends our email.</li>
-          <li>Cloudflare, which receives email you send to a conversation's reply address and passes it to us.</li>
+          <li>
+            Cloudflare, which receives email sent to praetorium.gg addresses and passes your answers to a conversation's reply address to
+            us.
+          </li>
           <li>Apple, Google, Discord or GitHub, when you use one of them to sign in.</li>
           <li>BattleBase, which receives the BattleBase username you enter when you import your games from it.</li>
           <li>
