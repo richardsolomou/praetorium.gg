@@ -1,5 +1,11 @@
 # @praetorium/mobile
 
+## 1.5.1
+
+### Patch Changes
+
+- d54f37b: Update the app's built-in libraries to their latest releases.
+
 ## 1.5.0
 
 ### Minor Changes

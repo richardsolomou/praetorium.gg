@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.346.1 (2026-12-19)
+
+### Patch Changes
+
+- 0bea5c4: [app] Signing out of the app now stops notifications on that phone even when the app could not unregister it first, and turning them off in the phone's settings unregisters it at the next launch.
+
 ## 0.346.0 (2026-12-19)
 
 ### Minor Changes
