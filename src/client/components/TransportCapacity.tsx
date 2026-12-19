@@ -1,14 +1,6 @@
 import { bold, line } from '../../shared/vsDataUnitLines'
 import { RuleSummaryText, Runs, textOf } from './RuleSummaryText'
-import { useContext } from 'react'
-import {
-  DatasheetUnit,
-  unitTransport,
-  useSourcedRuleSummaries,
-  useUnitAbilitySummary,
-  useVsDataSummaries,
-  useVsDataUnit,
-} from './UnitFromVsData'
+import { unitTransport, useDatasheetAbilitySummary, useUnitAbilitySummary, useVsDataSummaries, useVsDataUnit } from './UnitFromVsData'
 
 /**
  * What a transport carries, stated once: its Transport ability's summary, which states the capacity itself, or VS Data's
@@ -54,14 +46,14 @@ export function useTransportCapacity(
 type TransportAbility = { id?: string; name: string; description?: string | null; vsDataId?: string }
 
 /**
- * The summary a Transport ability's card shows, as the ability cards read one: its VS Data record's (`vsDataId`), else,
- * for a card with printed words, the record its name and profile id reach (`RuleText`), as the Sororitas Rhino's Transport
- * reaches its summary through its profile's alias. Undefined while asked for, null where the card shows none.
+ * The summary of this unit's own Transport that a Transport ability's card shows: its VS Data record's (`vsDataId`), else,
+ * for a card with printed words, the record its datasheet ties its name and profile id to, as the Sororitas Rhino's
+ * Transport reaches its summary through its profile's alias. Never the core Transport rule the card falls back to by name,
+ * which states no capacity. Undefined while asked for, null where the card shows none of the unit's own.
  */
 function useCardSummary(catalogueId: string, card: TransportAbility | undefined) {
   const recorded = useVsDataSummaries(catalogueId, [card?.vsDataId])(card?.vsDataId ?? '')
-  const owner = useContext(DatasheetUnit)
-  const [worded] = useSourcedRuleSummaries(card?.description ? [{ text: '', owner, name: card.name, abilityId: card.id }] : [])
+  const worded = useDatasheetAbilitySummary(card?.description ? card.name : undefined, card?.id)
   if (!card) return null
   if (card.vsDataId && recorded !== null) return recorded
   return card.description ? worded : null
