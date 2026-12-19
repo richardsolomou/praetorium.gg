@@ -71,6 +71,32 @@ it('names the Wounds above which a model takes more space', () => {
   expect(unitTransport(unit)).toEqual([[{ text: 'Each model with more than 1 Wound takes the space of 3 models.' }]])
 })
 
+it('names the cap within an allowance, as a Sokar-pattern Stormbird’s one Rhino', () => {
+  const unit = vsDataUnitSchema.parse({
+    sizes: [],
+    models: [],
+    options: [],
+    transport: {
+      loads: [
+        [{ count: 'models', limit: 55, selectors: ['ADEPTUS ASTARTES INFANTRY', 'RHINO'], upTo: [{ limit: 1, selectors: ['RHINO'] }] }],
+      ],
+      space: [{ selectors: ['RHINO'], size: 25 }],
+    },
+  })
+  expect(unitTransport(unit)).toEqual([
+    [
+      { text: 'Carries 55 ' },
+      { text: 'ADEPTUS ASTARTES INFANTRY', bold: true },
+      { text: ' or ' },
+      { text: 'RHINO', bold: true },
+      { text: ' models (up to 1 ' },
+      { text: 'RHINO', bold: true },
+      { text: ' model).' },
+    ],
+    [{ text: 'RHINO', bold: true }, { text: ' models take the space of 25 models.' }],
+  ])
+})
+
 it('leaves a transport’s Firing Deck to its core ability', () => {
   expect(
     unitTransport({
