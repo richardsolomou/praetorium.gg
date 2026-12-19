@@ -2,6 +2,7 @@ import { asSecondary, secondaryDrawTarget, undrawnSecondaries, type Command, typ
 import { activeTacticalSecondaries } from '../core/battleSecondaries'
 import type { BattleView } from '../core/battleView'
 import { localBattleState } from '../core/offlineBattle'
+import { rosterUseError } from '../core/rosterLegality'
 import { rosterSnapshot } from '../core/rosterSnapshot'
 import { SAMPLE_BATTLE_TOKEN } from '../contracts/battles'
 import { terrainMatchupIds } from '../contracts/terrainReference'
@@ -101,6 +102,10 @@ async function fieldedArmy(army: (typeof SAMPLE_ARMIES)[number]) {
     rules,
   )
   if (!priced) throw new Error(`${army.name} could not be priced`)
+  // A catalogue update can drop a pick or raise its cost: the sample then fails to build instead of fielding a list no
+  // battle would accept.
+  const problem = rosterUseError(priced, saved)
+  if (problem) throw new Error(`${army.name} can't be fielded: ${problem}`)
   return rosterSnapshot(
     saved as never,
     priced,
@@ -239,7 +244,19 @@ async function sampleOpening(): Promise<Log> {
   throw new Error(`The sample battle's opening stopped in round ${state.round}, ${state.phase} phase`)
 }
 
-let opening: Promise<Log> | null = null
+/** The opening built from the catalogue the server loads now, built again when a refresh replaces it. */
+let opening: { generation: object; log: Promise<Log> } | null = null
+
+function currentOpening() {
+  const generation = app().catalogueGeneration
+  if (opening?.generation === generation) return opening.log
+  const log = sampleOpening().catch((error: unknown) => {
+    if (opening?.log === log) opening = null
+    throw error
+  })
+  opening = { generation, log }
+  return log
+}
 
 /**
  * The sample battle after the visitor's commands, which the browser keeps and sends back whole: the server stores
@@ -247,15 +264,10 @@ let opening: Promise<Log> | null = null
  * way. A command the rules refuse ends the replay there and says why.
  */
 export async function sampleBattle(commands: readonly Command[]) {
-  opening ??= sampleOpening().catch((error: unknown) => {
-    opening = null
-    throw error
-  })
-  const [rules, start] = await Promise.all([app().rulesFor(), opening])
+  const [rules, start] = await Promise.all([app().rulesFor(), currentOpening()])
   if (!rules) throw new Error('No rules are loaded')
   let log = start
   let refusal: string | null = null
-  let accepted = 0
   for (const command of commands) {
     const next = appended(log, command, rules, (log.at(-1)?.at ?? SAMPLE.battle.createdAt) + COMMAND_GAP_MS)
     if ('refusal' in next) {
@@ -263,7 +275,6 @@ export async function sampleBattle(commands: readonly Command[]) {
       break
     }
     log = next.log
-    accepted += 1
   }
   const screen = workspaceScreen({ ...SAMPLE, log }, VISITOR, rules)
   // The log's times are made up, so a running clock counts from now rather than from the last of them.
@@ -271,7 +282,6 @@ export async function sampleBattle(commands: readonly Command[]) {
   return {
     screen: { ...screen, clock: { ...screen.clock, running } },
     report: workspaceReport({ ...SAMPLE, log }, rules),
-    accepted,
     refusal,
   }
 }

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { RotateCcw, Swords } from 'lucide-react'
+import { RotateCcw, Swords, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { buttonClass } from '../../components/buttonClass'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
@@ -9,7 +9,9 @@ import { sampleBattle } from '../../functions'
 import { keepInPage } from '../../storedValue'
 import type { Command } from '../../../core/battle'
 import { SAMPLE_BATTLE_TOKEN, SAMPLE_COMMAND_LIMIT } from '../../../contracts/battles'
+import { sides } from '../../sides'
 import { PaintedBattle } from './battleColours'
+import { Scoreboard } from './Scoreboard'
 import { Tracker } from './Tracker'
 import type { SendCommand } from './useCommand'
 
@@ -44,12 +46,13 @@ export function BattleSample() {
   // Moves on when a command fails or the game starts over: commands queued before then were meant for a battle that
   // didn't happen, as the tracker's own queue drops them.
   const basis = useRef(0)
-  const send: SendCommand = useCallback((command, options) => {
+  /** Queues the commands to play next, worked out from those the sample has taken by the time their turn comes. */
+  const play = useCallback((commandsAfter: (taken: Command[]) => Command[], complete?: (appended: boolean) => void) => {
     const queuedOn = basis.current
     setSending((count) => count + 1)
     queue.current = queue.current.then(async () => {
       let appended = false
-      const next = [...accepted.current, command]
+      const next = commandsAfter(accepted.current)
       if (queuedOn !== basis.current) {
         // Dropped with the command that failed ahead of it.
       } else if (next.length > SAMPLE_COMMAND_LIMIT) {
@@ -75,9 +78,12 @@ export function BattleSample() {
         }
       }
       setSending((count) => count - 1)
-      options?.complete?.(appended)
+      complete?.(appended)
     })
   }, [])
+  const send: SendCommand = useCallback((command, options) => play((taken) => [...taken, command], options?.complete), [play])
+  // A finished battle leaves the tracker, and its undo with it, so the end page takes back the last command itself.
+  const undoLast = () => play((taken) => taken.slice(0, -1))
   const startOver = () => {
     forgetSample()
     accepted.current = []
@@ -117,16 +123,31 @@ export function BattleSample() {
         </Link>
       </div>
       {screen.view.status === 'finished' ? (
-        <FullPageState
-          icon={Swords}
-          title="That’s the end of the battle"
-          explanation="Start over to play it again, or head to Battles to track one of your own."
-          action={
-            <button type="button" className={buttonClass()} onClick={startOver}>
-              <RotateCcw /> Start over
-            </button>
-          }
-        />
+        <>
+          <div className="w-full px-3 pt-3 sm:px-6">
+            <Scoreboard
+              view={screen.view}
+              clock={screen.clock}
+              sides={sides(screen.view, screen.missions)}
+              onboarding="battle-live-score"
+            />
+          </div>
+          <FullPageState
+            icon={Swords}
+            title="That’s the end of the battle"
+            explanation="Undo the last step to go back into it, start over to play it again, or head to Battles to track one of your own."
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <button type="button" className={buttonClass({ variant: 'outline' })} onClick={undoLast} disabled={sending > 0}>
+                  <Undo2 /> Undo the last step
+                </button>
+                <button type="button" className={buttonClass()} onClick={startOver}>
+                  <RotateCcw /> Start over
+                </button>
+              </div>
+            }
+          />
+        </>
       ) : (
         <Tracker
           key={game}

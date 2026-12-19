@@ -30,6 +30,15 @@ test('the sample battle opens mid-game, plays, undoes and starts over without st
   await page.locator('[data-turn-control]').getByRole('button', { name: 'Undo latest action' }).click()
   await expect(heading).toContainText('command phase')
 
+  // Ending the game leaves the tracker, so the end page keeps the score and takes the last step back itself.
+  await page.getByRole('button', { name: 'Battle options' }).click()
+  await page.getByRole('menuitem', { name: 'End practice battle' }).click()
+  await page.getByRole('alertdialog', { name: 'End practice battle?' }).getByRole('button', { name: 'End practice battle' }).click()
+  await expect(page.getByText('That’s the end of the battle')).toBeVisible()
+  await expect(page.locator('[data-scoreboard]')).toBeVisible()
+  await page.getByRole('button', { name: 'Undo the last step' }).click()
+  await expect(heading).toContainText('command phase')
+
   await page.getByRole('button', { name: 'Start over' }).click()
   await expect(heading).toContainText('command phase')
   await expect(page.getByRole('button', { name: 'Start over' })).toHaveCount(0)
