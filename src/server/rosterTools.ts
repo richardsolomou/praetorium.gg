@@ -16,6 +16,7 @@ import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { remember, uniqueBy } from '../core/collections'
 import { patchedPicks } from '../core/rosterPatch'
 import { currentRosterIds } from '../core/retiredCatalogueIds'
+import { withHeldVs, withoutTranslation } from '../core/savedPicks'
 import { calculateRosterPrice, SAVED_DATASHEET_UNAVAILABLE, savedRosterPriceInput, unavailablePriceSelections } from '../shared/pricing'
 import { pricedDispositionNames, readableRoster } from '../shared/rosterFiles'
 import { datasheetName, vsDatasheetName, vsUnitName } from '../shared/vsDataNames'
@@ -126,6 +127,25 @@ export async function rosterSaveCheck(roster: SummarisedRoster) {
       const strays = strayIds(loaded, roster.catalogueId, roster.picks[at]!)
       return `${unitName(at)} (entry ${at + 1}${strays.length ? `: ${strays.join('; ')}` : ''})`
     })
+}
+
+/**
+ * The picks an agent saves. One sent back with the translation get_my_roster served beside it, and no `vs` of its own,
+ * keeps that translation as its `vs` where VS Data builds its unit, as the builder's edits keep it (`editedPick`): the
+ * save keeps a served translation only beside a pick left exactly as stored (`withKeptTranslations`), so any edit, a
+ * nickname included, would lose it. Any other served translation is dropped, as the builder drops it.
+ */
+export async function withSentTranslations<T extends RosterPick>(roster: SummarisedRoster & { picks: readonly T[] }) {
+  const picks: readonly T[] = roster.picks
+  const sent = picks.map(withoutTranslation)
+  if (!picks.some((pick) => pick.translatedVs && !pick.vs)) return sent
+  const instance = app()
+  const [loaded, rules] = await Promise.all([instance.catalogueFor(roster.catalogueId), instance.rulesFor(roster.catalogueId)])
+  // Priced as the builder prices a list it edits, each served translation standing in for the `vs` its pick lacks.
+  const read: readonly RosterPick[] = picks
+  const priced = loaded && calculateRosterPrice(savedRosterPriceInput({ ...roster, picks: read.map(withHeldVs) }), loaded, rules)
+  const builtByVs = new Set(priced ? priced.units.flatMap((unit) => (unit.vs ? [unit.key] : [])) : [])
+  return picks.map((pick, at) => (pick.translatedVs && !pick.vs && builtByVs.has(at) ? withHeldVs(pick) : sent[at]!))
 }
 
 /**

@@ -151,6 +151,14 @@ describe('a roster an agent saves by VS Data IDs', () => {
     expect(response.result.structuredContent.problems).not.toContainEqual(expect.stringContaining('missing from the current army data'))
   })
 
+  it('keeps the translation get_my_roster served beside an edited pick as its own vs, as the builder edits it', async () => {
+    saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', updatedAt: 1 })
+    const edited = { entryId: intercessorSquad.entryId, nickname: 'Squad Ultor' }
+    const response = await call('player-1', 'save_roster', { ...list, picks: [{ ...edited, translatedVs: first }] })
+    expect(response.result.isError).toBeFalsy()
+    expect(saveOwnedRoster).toHaveBeenLastCalledWith('player-1', expect.objectContaining({ picks: [{ ...edited, vs: first }] }))
+  })
+
   it('saves a datasheet the data no longer holds, as the builder keeps it', async () => {
     saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', updatedAt: 1 })
     const response = await call('player-1', 'save_roster', { ...list, picks: [{ entryId: 'retired-datasheet' }] })
