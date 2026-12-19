@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
-import PostalMime from 'postal-mime'
+import PostalMime, { type Email } from 'postal-mime'
 import type { SupportTicket } from '../adapters/posthogSupport'
 import { FEEDBACK_MESSAGE_MAX_LENGTH } from '../contracts/feedback'
 
@@ -66,14 +66,14 @@ export function withoutQuotedHistory(text: string) {
     .trim()
 }
 
-const header = (email: PostalMime.Email, name: string) =>
+const header = (email: Email, name: string) =>
   email.headers
     .find((line) => line.key === name)
     ?.value.trim()
     .toLowerCase()
 
 /** Out-of-office answers and other automatic mail would otherwise post into the conversation as the player. */
-function sentAutomatically(email: PostalMime.Email) {
+function sentAutomatically(email: Email) {
   const auto = header(email, 'auto-submitted')
   const precedence = header(email, 'precedence')
   return (
@@ -84,7 +84,7 @@ function sentAutomatically(email: PostalMime.Email) {
 }
 
 /** The one address a message says it is from, or null for none or several. */
-function fromAddress(email: PostalMime.Email) {
+function fromAddress(email: Email) {
   const from = email.headers.filter((line) => line.key === 'from')
   return from.length === 1 && email.from?.address ? email.from.address.toLowerCase() : null
 }
