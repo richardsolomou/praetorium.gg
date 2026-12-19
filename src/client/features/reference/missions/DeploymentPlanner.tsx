@@ -727,17 +727,25 @@ function PlannerLayer({
   )
 }
 
-type SightAsk = { selection: string; board: SightInput['board']; viewers: SightInput['viewer'][] }
 /**
- * Sight workers for one layout: the viewers they are working sight out for, the answers in so far, and the latest
- * viewers to ask about next.
+ * Sight workers for one layout and what they have answered so far: each model of the selection has a slot holding its
+ * latest sight and the ask it answers.
  */
 type SightChannel = {
   workers: Worker[]
   geometry: TerrainGeometry
-  out: SightAsk | null
-  answers: (SightAnswer | undefined)[]
-  next: SightAsk | null
+  /** The selection, board and number of models the slots are for. A change empties them. */
+  key: string
+  selection: string
+  /** The latest ask. */
+  ask: number
+  /** The first ask for the current key: answers to older asks are for something else. */
+  since: number
+  slots: ({ ask: number; polygons: Point[][] | null } | undefined)[]
+  /** The ask each model was last taken up for. A worker finishes the model it has taken up, so its sight is on the way. */
+  begun: number[]
+  /** The animation frame that shows the answers in so far, while one is due. */
+  frame: number | null
 }
 
 /**
@@ -746,23 +754,43 @@ type SightChannel = {
  */
 const SIGHT_WORKERS = Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 2) - 1))
 
-function askNext(channel: SightChannel) {
-  if (channel.out || !channel.next) return
-  const ask = channel.next
-  channel.out = ask
-  channel.next = null
-  const shares = channel.workers.map((_, index) => ask.viewers.filter((__, at) => at % channel.workers.length === index))
-  channel.answers = shares.map((share) => (share.length ? undefined : []))
-  shares.forEach((share, index) => {
-    if (share.length) channel.workers[index]!.postMessage({ viewers: share, board: ask.board } satisfies SightRequest)
-  })
+function askSight(channel: SightChannel, selection: string, board: SightInput['board'], viewers: SightInput['viewer'][]) {
+  const key = JSON.stringify([selection, board, viewers.length])
+  channel.ask += 1
+  if (key !== channel.key) {
+    channel.key = key
+    channel.selection = selection
+    channel.since = channel.ask
+    channel.slots = viewers.map(() => undefined)
+    channel.begun = []
+  }
+  // The models whose sight is oldest go first, so a run of moves that cuts each batch short still reaches every model. A
+  // model already in a worker's hands counts as fresh, or each move made meanwhile would put it first again.
+  const age = (slot: number) => Math.max(channel.slots[slot]?.ask ?? -1, channel.begun[slot] ?? -1)
+  const order = viewers.map((viewer, slot) => ({ slot, viewer })).sort((a, b) => age(a.slot) - age(b.slot))
+  // Every worker hears of the ask, even one with no models in it, so it drops what is left of its last one.
+  channel.workers.forEach((worker, index) =>
+    worker.postMessage({
+      ask: channel.ask,
+      board,
+      viewers: order.filter((_, at) => at % channel.workers.length === index),
+    } satisfies SightRequest),
+  )
+}
+
+function closeSight(channel: SightChannel | null) {
+  if (!channel) return
+  for (const worker of channel.workers) worker.terminate()
+  if (channel.frame !== null) cancelAnimationFrame(channel.frame)
+  channel.frame = null
 }
 
 /**
  * The shade of what none of `viewers`, the models `selection` names, can see. One sight run takes far longer than a
  * frame on a phone, so it runs in workers, split between them by model, and a dragged model moves with the pointer
- * while it does. One run is out at a time: the viewers' moves meanwhile leave only the latest to run next, and the
- * positions they passed in between are never worked out. The last shade stays up until the next one is in.
+ * while it does. Each model's sight comes back as it is done, so the shade fills in model by model, and a move drops
+ * what the workers have left of the last positions once the model in hand is done. Until a model's new sight is in,
+ * the shade keeps its last one.
  */
 function LiveSight({
   geometry,
@@ -781,40 +809,54 @@ function LiveSight({
   const placement = JSON.stringify(viewers)
   useEffect(() => {
     if (channel.current?.geometry !== geometry) {
-      for (const worker of channel.current?.workers ?? []) worker.terminate()
+      closeSight(channel.current)
       const current: SightChannel = {
         workers: Array.from({ length: SIGHT_WORKERS }, () => new SightWorker()),
         geometry,
-        out: null,
-        answers: [],
-        next: null,
+        key: '',
+        selection: '',
+        ask: 0,
+        since: 0,
+        slots: [],
+        begun: [],
+        frame: null,
       }
-      current.workers.forEach((worker, index) => {
-        worker.onmessage = (event: MessageEvent<SightAnswer>) => {
-          current.answers[index] = event.data
-          if (current.answers.some((answer) => answer === undefined)) return
-          const done = current.out!
-          const parts = current.answers as SightAnswer[]
-          setSight(parts.every(Boolean) ? { selection: done.selection, polygons: parts.flatMap((part) => part!) } : null)
-          current.out = null
-          askNext(current)
+      // Answers come in a model at a time; the shade redraws at most once a frame with all of them so far.
+      const show = () => {
+        current.frame = null
+        setSight(
+          current.slots.some((slot) => slot?.polygons === null)
+            ? null
+            : { selection: current.selection, polygons: current.slots.flatMap((slot) => slot?.polygons ?? []) },
+        )
+      }
+      for (const worker of current.workers) {
+        worker.onmessage = ({ data }: MessageEvent<SightAnswer>) => {
+          if (data.ask < current.since) return
+          if (!('polygons' in data)) {
+            current.begun[data.slot] = Math.max(current.begun[data.slot] ?? -1, data.ask)
+            return
+          }
+          // A worker can finish a model for an older ask after a newer one is in for the same model.
+          if ((current.slots[data.slot]?.ask ?? -1) > data.ask) return
+          current.slots[data.slot] = { ask: data.ask, polygons: data.polygons }
+          current.frame ??= requestAnimationFrame(show)
         }
         // A worker that can't start, or can't take the layout, never answers. Drop them all, so the next move starts
         // new ones and asks again; the shade stays off meanwhile.
         worker.onerror = () => {
-          for (const each of current.workers) each.terminate()
+          closeSight(current)
           if (channel.current === current) channel.current = null
         }
         worker.postMessage({ geometry } satisfies SightRequest)
-      })
+      }
       channel.current = current
     }
-    channel.current.next = { selection, board, viewers: JSON.parse(placement) as SightInput['viewer'][] }
-    askNext(channel.current)
+    askSight(channel.current, selection, board, JSON.parse(placement) as SightInput['viewer'][])
   }, [geometry, board, selection, placement])
   useEffect(
     () => () => {
-      for (const worker of channel.current?.workers ?? []) worker.terminate()
+      closeSight(channel.current)
       channel.current = null
     },
     [],
@@ -832,7 +874,7 @@ const SightShade = memo(function SightShade({ sight, board }: { sight: Point[][]
       <mask id={id} maskUnits="userSpaceOnUse" x="0" y="0" width={board.width} height={board.height}>
         <rect width={board.width} height={board.height} fill="white" />
         {sight.map((polygon, index) => (
-          // oxlint-disable-next-line react/no-array-index-key -- Each polygon is one fixed point of the base, in order.
+          // oxlint-disable-next-line react/no-array-index-key -- Polygons have no identity of their own; one redraws in place.
           <polygon key={index} points={svgPoints(polygon)} fill="black" />
         ))}
       </mask>

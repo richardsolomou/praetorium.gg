@@ -21,6 +21,7 @@ import { tint } from './battleTints'
 import { ArmyLoadout, standingWargearCounts } from './ArmyLoadout'
 import { ArmyThreats } from './ArmyThreats'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
+import { storedBattleToken } from '../../../contracts/battles'
 
 type Props = {
   army: Army
@@ -84,6 +85,7 @@ export function ArmyRoster({ army, side, finished, actionable, pending, blocked 
   const [destroyedOpen, setDestroyedOpen] = useState(false)
   const { units, press } = usePendingCasualties(army.units, send)
   const roster = army.roster
+  const stored = storedBattleToken(token)
   if (!roster) return null
 
   const models = {
@@ -174,17 +176,19 @@ export function ArmyRoster({ army, side, finished, actionable, pending, blocked 
         <Button variant="secondary" size="xs" onClick={() => setOpen(true)} aria-label={`Units: ${roster.name}`}>
           <Shield aria-hidden /> Units
         </Button>
-        <Link
-          to="/rosters/$id"
-          params={{ id: army.playerId }}
-          search={{ battle: token }}
-          className={buttonVariants({ variant: 'secondary', size: 'xs' })}
-          aria-label={`Roster: ${roster.name}`}
-        >
-          <Scroll aria-hidden /> Roster
-        </Link>
+        {stored ? (
+          <Link
+            to="/rosters/$id"
+            params={{ id: army.playerId }}
+            search={{ battle: stored }}
+            className={buttonVariants({ variant: 'secondary', size: 'xs' })}
+            aria-label={`Roster: ${roster.name}`}
+          >
+            <Scroll aria-hidden /> Roster
+          </Link>
+        ) : null}
         {/* Read across the table mid-game, so only an opposing army in a running battle offers it. */}
-        {actionable && !finished && !side.isViewer ? <ArmyThreats army={army} side={side} token={token} /> : null}
+        {actionable && !finished && !side.isViewer ? <ArmyThreats army={army} side={side} token={stored} /> : null}
         {units.some(canSimulate) ? (
           <Button variant="secondary" size="xs" onClick={() => simulate()} aria-label={`Simulate ${army.playerName}'s combat`}>
             <Calculator aria-hidden /> Simulate

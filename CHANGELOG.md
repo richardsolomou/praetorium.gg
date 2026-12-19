@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.343.28 (2026-12-19)
+
+### Patch Changes
+
+- ecb0eed: [battles] **See a sample** on Battles opens a game already under way, so you can try the battle tracker without setting one up or signing in.
+- 8fcae49: [reference] In Plan deployment, a large unit's sight shade now fills in a few models at a time on slower phones, and follows a move or a switch to one model without waiting for the whole unit first.
+- d643908: [rosters] In the iOS app, a library sort or grouping you set back to its default now stays that way after the app restarts or updates.
+
 ## 0.343.27 (2026-12-18)
 
 ### Patch Changes
@@ -2184,67 +2192,3 @@
 ### Minor Changes
 
 - cb2dc29: [simulator] Blessings of Khorne and other rules whose options you pick several of now have a switch for each option, so you can turn on all three blessings at once.
-
-## 0.298.1 (2026-12-05)
-
-### Patch Changes
-
-- 8d920fc: [battles] Destroying an attached unit's bodyguard now crosses it off in place, so the leaders and support characters who joined it stay where they were in **Units** instead of looking destroyed, and the unit count beside the army counts them as the one unit they joined.
-
-## 0.298.0 (2026-12-05)
-
-### Minor Changes
-
-- fd03460: [rosters] Roster grades now measure durability over two turns of shooting and a charging melee unit, with each unit's healing and returned models between the turns, and credit a Reanimator's beam to the unit it helps most.
-
-## 0.297.5 (2026-12-05)
-
-### Patch Changes
-
-- bd6a348: [rosters] An official-app list pasted with "*" bullets now imports every unit's models and wargear at their printed points.
-- ae50f63: [rosters] Changing a list's battle size or Detachment from the roster library no longer fails with "This roster changed after your review" on a list saved before its units moved onto VS Data.
-- 750aeae: [rosters] The battle reference pack now prints the weapons it left out for some units, such as a Relic Razorback's twin assault cannon or a Dire Avenger Exarch's diresword and shuriken pistol.
-
-## 0.297.4 (2026-12-05)
-
-### Patch Changes
-
-- 43ef802: [rosters] Pasting a Listhammer link into import now tells you to copy the list text from Listhammer instead.
-
-## 0.297.3 (2026-12-05)
-
-### Patch Changes
-
-- 39417b7: [rosters] After a reload, a tournament list opened from Discover keeps your search and filters on its way back.
-
-## 0.297.2 (2026-12-05)
-
-### Patch Changes
-
-- 56a2e44: [battles] Very large armies now keep the stats, weapons and rules they were fielded with in a battle's simulator, like every other army.
-
-## 0.297.1 (2026-12-05)
-
-### Patch Changes
-
-- 26d90ca: [battles] Record mission markers, sweeps, and consecrations directly with clearer objective choices.
-  [battles] Use the battlefield’s centre markers and player-relative objective names in mission prompts.
-  [battles] Keep previously downloaded battlefields available offline while their reference data refreshes.
-- 549c9d5: [rosters] Use the same unit actions in the list and card menus, including actions for each member of an attached unit.
-- 6b0454b: [rosters] Unit previews show copy and points warnings together.
-- af9ba42: [app] Tooltips appear as soon as you hover over an icon in the collapsed navigation.
-- cf8e2af: [battles] Hide for and Dismiss are the same height in battle reminders on phones.
-- cf8e2af: [battles] Model and wound controls stay inside attached unit cards on narrow screens.
-- 6b0454b: [app] Legends and Crucible choices carry between Datasheets and unit pickers, including the simulator, while global search still shows both.
-
-## 0.297.0 (2026-12-05)
-
-### Minor Changes
-
-- cdd6d1c: [battles] Turn times now sit beside the battle log while you play, and Battle options are beside Battle details.
-
-## 0.296.2 (2026-12-05)
-
-### Patch Changes
-
-- 05ef8d3: [rosters] An allied unit's in-battle choices in the builder now come from its list's Detachment and rules.

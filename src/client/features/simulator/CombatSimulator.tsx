@@ -140,6 +140,7 @@ export function SimulatorBody({
   eventPairing,
   inDialog = false,
   reference,
+  ephemeral = false,
   onChange,
   onComparingChange,
   footer,
@@ -159,6 +160,8 @@ export function SimulatorBody({
   eventPairing?: boolean
   inDialog?: boolean
   reference?: 'datasheet'
+  /** Keeps nothing past the page, as for the sample battle: no recent matchups, and benchmark targets in page memory. */
+  ephemeral?: boolean
   /** Every change to the unit matchup, or null once both sides are empty. */
   onChange?: (state: SessionState | null) => void
   onComparingChange?: (comparing: boolean) => void
@@ -383,6 +386,7 @@ export function SimulatorBody({
       sessionKey={sessionKey}
       liveKey={liveKey}
       eventPairing={eventPairing}
+      ephemeral={ephemeral}
       units={{
         active: !comparingRosters,
         onActiveChange: (active) => compareRosters(!active),
@@ -413,6 +417,7 @@ export function SimulatorBody({
                 onChange={share}
                 inDialog={inDialog}
                 reference={reference}
+                ephemeral={ephemeral}
               />
             )}
             {footer}
@@ -442,6 +447,7 @@ export function CombatSimulatorMatchup({
   initial,
   onChange,
   reference,
+  ephemeral = false,
 }: {
   source?: 'standalone' | 'roster' | 'battle'
   roster?: CombatRoster
@@ -453,9 +459,11 @@ export function CombatSimulatorMatchup({
   initial?: SessionState | null
   onChange?: (state: SessionState) => void
   reference?: 'datasheet'
+  ephemeral?: boolean
 }) {
   const opened = useRef(false)
-  const { remember } = useMatchupHistory()
+  const history = useMatchupHistory()
+  const remember = ephemeral ? undefined : history.remember
   useEffect(() => {
     if (opened.current) return
     opened.current = true

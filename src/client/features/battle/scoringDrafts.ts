@@ -8,6 +8,7 @@ import type { BattleView } from '../../../core/battleView'
 import { scoringDraftSchema, scoringMoment } from '../../../core/scoringDraft'
 import type { ScoringAnswers } from './ScoringDialog'
 import { takesPart } from '../../sides'
+import { storedBattleToken } from '../../../contracts/battles'
 
 /** How long after the last press the answers are sent, so a run of presses is one write. */
 const SAVE_DELAY_MS = 600
@@ -43,9 +44,11 @@ export function useScoringDrafts(view: BattleView) {
   const viewerId = takesPart(view) ? view.viewerId : null
   const moment = viewScoringMoment(view)
   const key = viewerId ? storageKey(viewerId, view.token) : null
-  // Only while a scoring prompt can be open, so the commands of the rest of the game fetch nothing.
+  // Only while a scoring prompt can be open, so the commands of the rest of the game fetch nothing. The sample battle
+  // has no other phone to share presses with, and the service holds nothing for it.
+  const held = Boolean(storedBattleToken(view.token))
   const prompting = moment !== null && (view.advanceRequested || view.settlementPlayerId !== null)
-  const synced = useQuery(scoringDraftsQuery(view.token, Boolean(viewerId) && prompting))
+  const synced = useQuery(scoringDraftsQuery(view.token, held && Boolean(viewerId) && prompting))
   const [local, setLocal] = useState<StoredDraft | null>(() => (key ? parseStored(storedDraftSchema, readStoredValue(key)) : null))
   // A moment left takes this device's presses with it, even when an undo comes back to an identical one.
   const [localMoment, setLocalMoment] = useState(moment)
@@ -59,7 +62,7 @@ export function useScoringDrafts(view: BattleView) {
   const flush = useCallback(
     async function flush() {
       window.clearTimeout(timer.current)
-      if (!key || sending.current) return
+      if (!key || !held || sending.current) return
       const stored = readStoredValue(key)
       const draft = parseStored(storedDraftSchema, stored)
       if (!draft || draft.savedAt !== undefined) return
@@ -81,7 +84,7 @@ export function useScoringDrafts(view: BattleView) {
         sending.current = false
       }
     },
-    [key, view.token],
+    [held, key, view.token],
   )
 
   // Presses kept for a moment the battle has since left are dropped rather than sent late; the rest go now.

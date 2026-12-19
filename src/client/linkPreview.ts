@@ -380,6 +380,12 @@ const SITE_PAGES = {
     description:
       'Track Warhammer 40,000 phases, scores and command points with friends, play practice games, and watch or replay public battles.',
   },
+  '/battles/sample': {
+    section: 'Battles',
+    name: 'Sample battle',
+    title: 'Sample battle',
+    description: 'Try the Warhammer 40,000 battle tracker on a game already under way, with no account and nothing saved.',
+  },
   '/leaderboard': {
     section: 'Battles',
     name: 'Leaderboard',
