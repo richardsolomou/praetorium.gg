@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { keptRosterGrouping, keptRosterSort } from '../client/features/rosters/rosterSort'
 import {
   GUEST_DRAFT_COOKIE,
+  keptGuestDraft,
   ROSTER_GROUPING_COOKIE,
   ROSTER_NOTICES_COOKIE,
   keptRosterNotices,
@@ -119,7 +120,7 @@ export const Route = createFileRoute('/rosters/')({
         })
     }
     return {
-      guestDraft: requestCookie(GUEST_DRAFT_COOKIE) === '1',
+      guestDraft: keptGuestDraft(requestCookie(GUEST_DRAFT_COOKIE)),
       sort: keptRosterSort(requestCookie(ROSTER_SORT_COOKIE)),
       grouping: keptRosterGrouping(requestCookie(ROSTER_GROUPING_COOKIE)),
       notices: keptRosterNotices(requestCookie(ROSTER_NOTICES_COOKIE)),

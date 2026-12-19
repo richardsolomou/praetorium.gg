@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ROSTER_NOTICES_COOKIE, ROSTER_ROWS_COOKIE, rosterNoticesCookie, type RosterNotices } from '../../../contracts/rosterCookies'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../../../core/rosterLibrary'
 import { useClientValue } from '../../useClientValue'
 
@@ -20,6 +21,12 @@ export function setRosterCookie(name: string, value: string | null) {
   const secure = location.protocol === 'https:' ? '; Secure' : ''
   document.cookie = `${name}=${value ?? ''}; Path=/rosters; SameSite=Lax${age}${secure}`
 }
+
+/** Remembers which notices the library showed, so the next visit's first frame holds their space. */
+export const keepRosterNotices = (notices: RosterNotices) => setRosterCookie(ROSTER_NOTICES_COOKIE, rosterNoticesCookie(notices))
+
+/** Remembers how many rows the plain library showed, so the next visit's skeleton draws that many. */
+export const keepRosterRows = (rows: number) => setRosterCookie(ROSTER_ROWS_COOKIE, rows === DEFAULT_ROSTER_ROWS ? null : String(rows))
 
 /**
  * A choice kept in a `/rosters` cookie: the loader's on the server and during hydration, then the

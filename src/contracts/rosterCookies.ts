@@ -6,6 +6,9 @@
  */
 export const GUEST_DRAFT_COOKIE = 'praetorium_guest_draft'
 
+/** Whether the guest-draft cookie says this browser holds a list. */
+export const keptGuestDraft = (value: string | undefined) => value === '1'
+
 /** The order a player keeps their library in, read by the server so the first frame is already sorted. */
 export const ROSTER_SORT_COOKIE = 'praetorium_roster_sort'
 
