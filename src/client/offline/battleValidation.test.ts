@@ -6,11 +6,14 @@ import { abilityRemindersKey } from '../queries/queryKeys'
 import { saveRosterSchema } from '../../contracts/schemas'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
 import { openBattle, saveWaitingPress, submit } from './battleFunctions'
-import { ALICE, log, started, turns } from '../../core/battle.fixtures'
+import { ALICE, BOB, log, started, turns } from '../../core/battle.fixtures'
+import type { Command } from '../../core/battle'
 import { SyncEngine } from './syncEngine'
 
 const mocks = vi.hoisted(() => ({
   construction: vi.fn(),
+  built: vi.fn(),
+  building: vi.fn(),
   hasConstruction: vi.fn(),
   document: vi.fn(),
   queue: vi.fn(),
@@ -31,7 +34,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../server/functions', () => ({ submit: mocks.submit, openBattle: mocks.open }))
 vi.mock('../../server/functions/offline', () => ({ battleWorkspace: mocks.workspace }))
 vi.mock('./construction', () => ({
-  localConstruction: async () => mocks.construction(),
+  localConstruction: async () => (mocks.building(), mocks.construction()),
+  builtConstruction: () => mocks.built(),
   battleRules: async () => mocks.construction(),
   loadLocalRules: async () => mocks.construction(),
   localRules: () => mocks.loaded(),
@@ -45,6 +49,8 @@ vi.mock('./localRuntime', () => ({
       settle: mocks.settle,
       // Taking back a send that didn't land with the presses behind it is still taking that send back.
       settleFrom: mocks.settle,
+      // So is taking back one that landed, with nothing saved behind it to save again.
+      rebase: async (id: string, data: unknown) => (await mocks.settle(id), data),
       holds: mocks.holds,
     },
   localOwner: () => ({ id: 'alice' }),
@@ -109,6 +115,7 @@ function prepare(cost: number, copies = 1, alerts?: AbilityReminder[]) {
   }
   // Building the rules and reading the ones already built are told apart, so a connected press can avoid the first.
   mocks.construction.mockReturnValue(local)
+  mocks.built.mockReturnValue(local)
   mocks.loaded.mockReturnValue(local)
   const documents: Record<string, unknown> = {
     'battle:battle': workspace,
@@ -503,6 +510,133 @@ it('takes back a press saved behind one that does not land in the same write', a
   answers[0]!({ result: { outcome: 'stale', seq: data.expectedSeq + 1 }, screen: null })
   await first
   expect(saved()).toEqual([])
+})
+
+/** A device engine over an in-memory state holding `copy`, whose submits wait until the test answers them. */
+function deviceEngine(copy: BattleWorkspace) {
+  let state: LocalState = { ...emptyLocalState('alice'), documents: { 'battle:battle': { data: copy, serverVersion: copy.serverSeq } } }
+  const storage = {
+    read: async () => structuredClone(state),
+    change: async (update: (current: LocalState) => LocalState) => (state = update(state)),
+  }
+  mocks.engine = new SyncEngine(
+    storage,
+    async () => ({ outcome: 'refused' }) as never,
+    () => {},
+  )
+  vi.stubGlobal('navigator', { onLine: true })
+  const answers: ((value: unknown) => void)[] = []
+  mocks.submit.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+  type Saved = {
+    expectedSeq: number
+    command: Command & { secondaries?: unknown[] }
+    capturedRoster?: { id: string }
+  }
+  // What each saved send holds: its ID, the input it would sync, what it depends on, and the history it leaves.
+  const sending = () =>
+    (state.sending ?? []).map(({ operation, data }) => ({
+      id: operation.id,
+      input: operation.input as Saved,
+      dependencies: operation.dependencies,
+      log: (data as BattleWorkspace).log,
+    }))
+  return { answers, sending }
+}
+
+const CARDS = [
+  { key: 'a', name: 'Behind Enemy Lines' },
+  { key: 'b', name: 'Bring It Down' },
+  { key: 'c', name: 'Area Denial' },
+  { key: 'd', name: 'Storm Hostile Objective' },
+]
+
+/** A started battle whose first player draws tactical missions from a deck this device holds. */
+function tacticalDeck() {
+  prepare(80)
+  const history = log(...started(), [
+    ALICE,
+    { kind: 'set-prep', stratagems: [], primary: null, secondaryMode: 'tactical', secondaries: [], secondaryDeck: CARDS },
+  ])
+  const copy = { ...workspace, log: history, serverSeq: history.length }
+  mocks.document.mockResolvedValue(copy)
+  return { copy, data: { token: 'battle', expectedSeq: history.length } }
+}
+
+it('saves a connected card draw on the device before the service answers it', async () => {
+  const { copy, data } = tacticalDeck()
+  const { answers, sending } = deviceEngine(copy)
+  void submit({ data: { ...data, command: { kind: 'draw-secondaries', secondaries: CARDS.slice(0, 2) } } })
+  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  // The device draws its own cards, as it would had the connection failed; the service acknowledges the ID if it drew first.
+  expect(sending().map(({ id, input }) => [id, input.expectedSeq, input.command.secondaries?.length])).toEqual([
+    [mocks.submit.mock.calls[0]?.[0].data.operationId, data.expectedSeq, 2],
+  ])
+})
+
+it('saves a press made behind a card draw, and again on the service’s cards once the draw lands', async () => {
+  const { copy, data } = tacticalDeck()
+  const { answers, sending } = deviceEngine(copy)
+  const first = submit({ data: { ...data, command: { kind: 'draw-secondaries', secondaries: CARDS.slice(0, 2) } } })
+  const behind = await saveWaitingPress('battle', { kind: 'acknowledge-draw' })
+  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  expect(behind).toEqual(expect.any(String))
+  const operationId = mocks.submit.mock.calls[0]?.[0].data.operationId
+  // The service drew the other two cards.
+  const drawn = { kind: 'draw-secondaries' as const, secondaries: CARDS.slice(2, 4) }
+  const answered = { ...copy, log: [...copy.log, { seq: data.expectedSeq + 1, by: ALICE, at: 0, command: drawn, operationId }] }
+  answers[0]!({
+    result: { outcome: 'appended', seq: data.expectedSeq + 1 },
+    screen: { kind: 'battle', view: { viewerId: 'alice' } },
+    workspace: answered,
+  })
+  await first
+  // Only the press behind is left, saved after the service's draw, never the one this device worked out.
+  expect(
+    sending().map(({ id, input, log: saved }) => [
+      id,
+      input.expectedSeq,
+      saved.map((entry) => entry.command.kind === 'draw-secondaries' && entry.command.secondaries),
+    ]),
+  ).toEqual([[behind, data.expectedSeq + 1, [...copy.log.map(() => false), CARDS.slice(2, 4), false]]])
+})
+
+it('takes back a press saved behind a card draw the service logged at a later sequence', async () => {
+  const { copy, data } = tacticalDeck()
+  const { answers, sending } = deviceEngine(copy)
+  const first = submit({ data: { ...data, command: { kind: 'draw-secondaries', secondaries: CARDS.slice(0, 2) } } })
+  await saveWaitingPress('battle', { kind: 'acknowledge-draw' })
+  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  const operationId = mocks.submit.mock.calls[0]?.[0].data.operationId
+  // Another command reached the service first, so the draw and the press behind it no longer sit where they were saved.
+  const ahead = { seq: data.expectedSeq + 1, by: BOB, at: 0, command: { kind: 'adjust-cp' as const, delta: 1 } }
+  const drawn = { kind: 'draw-secondaries' as const, secondaries: CARDS.slice(2, 4) }
+  const answered = { ...copy, log: [...copy.log, ahead, { seq: data.expectedSeq + 2, by: ALICE, at: 0, command: drawn, operationId }] }
+  answers[0]!({
+    result: { outcome: 'appended', seq: data.expectedSeq + 2 },
+    screen: { kind: 'battle', view: { viewerId: 'alice' } },
+    workspace: answered,
+  })
+  await first
+  expect(sending()).toEqual([])
+})
+
+it('sends a connected roster attach at once, unsaved, when its army rules are not built on this device yet', async () => {
+  prepare(80)
+  mocks.built.mockReturnValue(null)
+  const { answers, sending } = deviceEngine(workspace)
+  void attach()
+  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  expect({ saved: sending(), built: mocks.building.mock.calls.length }).toEqual({ saved: [], built: 0 })
+})
+
+it('saves a connected roster attach on the device, with the list it fields, before the service answers it', async () => {
+  prepare(80)
+  const { answers, sending } = deviceEngine(workspace)
+  void attach()
+  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  expect(sending().map(({ input, dependencies }) => [input.command.kind, input.capturedRoster?.id, dependencies])).toEqual([
+    ['attach-roster', 'roster', ['roster:roster']],
+  ])
 })
 
 it('blames the lost connection rather than an earlier conflict the connected battle never waited on', async () => {
