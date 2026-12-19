@@ -5,7 +5,7 @@ import { queryResource } from '../../contracts/localState'
 import { abilityRemindersKey } from '../queries/queryKeys'
 import { saveRosterSchema } from '../../contracts/schemas'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
-import { openBattle, submit } from './battleFunctions'
+import { openBattle, saveWaitingPress, submit } from './battleFunctions'
 import { ALICE, log, started, turns } from '../../core/battle.fixtures'
 
 const mocks = vi.hoisted(() => ({
@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   loaded: vi.fn(),
   send: vi.fn(),
   settle: vi.fn(),
+  holds: vi.fn(),
 }))
 vi.mock('../../server/functions', () => ({ submit: mocks.submit, openBattle: mocks.open }))
 vi.mock('../../server/functions/offline', () => ({ battleWorkspace: mocks.workspace }))
@@ -39,6 +40,7 @@ vi.mock('./localRuntime', () => ({
     storage: { read: async () => ({ operations: mocks.operations() ?? [] }) },
     send: mocks.send,
     settle: mocks.settle,
+    holds: mocks.holds,
   }),
   localOwner: () => ({ id: 'alice' }),
   localDocument: mocks.document,
@@ -440,6 +442,39 @@ it('saves a connected press on the device before the service answers it', async 
   answer({ result: { outcome: 'stale', seq: input.data.expectedSeq + 1 }, screen: null })
   await pressing
   expect(mocks.settle).toHaveBeenCalledWith(sent)
+})
+
+it('saves a press made while the one ahead waits on its answer, and sends it as saved once that one lands', async () => {
+  const { data } = settlement()
+  const score = { kind: 'score' as const, category: 'primary' as const, delta: 1 }
+  mocks.send.mockResolvedValue(true)
+  mocks.settle.mockResolvedValue(undefined)
+  mocks.holds.mockResolvedValue(true)
+  vi.stubGlobal('navigator', { onLine: true })
+  let answer!: (value: unknown) => void
+  mocks.submit.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+  const pressing = submit({ data: { ...data, command: score } })
+  const operationId = await saveWaitingPress('battle', score)
+  // Both are on the device before the service answers, the second expecting the sequence after the first.
+  const saved = mocks.send.mock.calls.map(([operation, copy]) => ({
+    id: operation.id,
+    expectedSeq: operation.input.expectedSeq,
+    log: copy.log.slice(data.expectedSeq).map((entry: { operationId?: string }) => entry.operationId),
+  }))
+  const first = mocks.submit.mock.calls[0]?.[0].data.operationId
+  expect(saved).toEqual([
+    { id: first, expectedSeq: data.expectedSeq, log: [first] },
+    { id: operationId, expectedSeq: data.expectedSeq + 1, log: [first, operationId] },
+  ])
+  answer({ result: { outcome: 'appended', seq: data.expectedSeq + 1 }, screen: null })
+  await pressing
+  mocks.submit.mockResolvedValueOnce({ result: { outcome: 'appended', seq: data.expectedSeq + 2 }, screen: null })
+  await submit({ data: { ...data, expectedSeq: data.expectedSeq + 1, command: score, operationId: operationId! } })
+  expect({ saves: mocks.send.mock.calls.length, sentAs: mocks.submit.mock.calls[1]?.[0].data.operationId }).toEqual({
+    saves: 2,
+    sentAs: operationId,
+  })
+  expect(mocks.settle).toHaveBeenCalledWith(operationId)
 })
 
 it('blames the lost connection rather than an earlier conflict the connected battle never waited on', async () => {

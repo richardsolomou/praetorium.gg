@@ -11,7 +11,12 @@ vi.mock('../../offline/appStorage', () => ({ writeAppSnapshot }))
 vi.mock('../../offline/appSnapshot', () => ({ captureAppSnapshot: () => null }))
 vi.mock('../../nativeBridge', () => ({ requestNativeHaptic: () => {} }))
 vi.mock('posthog-js', () => ({ posthog: { captureException, capture } }))
-const device = vi.hoisted(() => ({ savedBattleAt: vi.fn(), predictedBattle: vi.fn() }))
+const device = vi.hoisted(() => ({
+  savedBattleAt: vi.fn(),
+  predictedBattle: vi.fn(),
+  saveWaitingPress: vi.fn(),
+  forgetWaitingPress: vi.fn(),
+}))
 vi.mock('../../offline/battleFunctions', () => device)
 
 import { OfflineRefusal } from '../../offline/offlineRefusal'
@@ -127,6 +132,19 @@ describe('a write that holds only for the screen it was worked out from', () => 
     submit.mockClear().mockResolvedValue({ result: { outcome: 'appended' }, screen: { kind: 'battle', view: { seq: 6 } } })
     await drain({ seen: { current: 4 }, queued: { current: [settle, settle] } })
     expect(submit.mock.calls.map(([{ data }]) => data.expectedSeq)).toEqual([5, 5])
+  })
+})
+
+describe('a press saved on the device while it waited behind another', () => {
+  it('is taken back when the page drops it behind a refused press', async () => {
+    submit.mockClear().mockResolvedValueOnce({ result: { outcome: 'refused', reason: 'no' }, screen: { kind: 'battle', view: { seq: 4 } } })
+    writeAppSnapshot.mockResolvedValue(undefined)
+    device.forgetWaitingPress.mockResolvedValue(undefined)
+    const ahead = { command: { kind: 'advance' } as never, basedOn: 4 }
+    const behind = { ...ahead, saved: Promise.resolve('behind') }
+    await drain({ seen: { current: 4 }, queued: { current: [ahead, behind] } })
+    await vi.waitFor(() => expect(device.forgetWaitingPress).toHaveBeenCalledWith('behind'))
+    expect(submit).toHaveBeenCalledOnce()
   })
 })
 
