@@ -398,7 +398,8 @@ const servedDetachment = {
   points: null,
   dispositions: [],
   rules: [{ name: 'Oath', description: null, vsDataId: 'vs-oath', bsdataId: 'bs-oath' }],
-  enhancements: [{ name: 'Banner', points: 15, description: null, vsDataId: 'vs-banner' }],
+  // Served only: added as the reference is read, by withEnhancementBearers, which detachmentReference.test.ts covers.
+  enhancements: [{ name: 'Banner', points: 15, description: null, vsDataId: 'vs-banner', bearer: 'a CHARACTER that is not an EPIC HERO' }],
   upgrades: [{ name: 'Relic', points: 10, description: null, vsDataId: 'vs-relic' }],
   // A Stratagem the rules print that VS Data does not publish yet has no cost.
   stratagems: [{ id: 'host.unpublished', name: 'Unpublished', cp: null, type: null, phases: [], turn: null }],
@@ -431,11 +432,6 @@ it.each([1, 2] as const)(
     Object.assign(corpus, {
       catalogue: { ...original, datasheets: [servedSheet], detachments: [servedDetachment], ruleDocuments: [ruleDocument] },
       summaries: ruleSummaryFinder(null),
-      // Who may take an Enhancement is added as the reference is read, never stored.
-      bearers: (detachment: CanonicalDetachment) => ({
-        ...detachment,
-        enhancements: detachment.enhancements.map((enhancement) => ({ ...enhancement, bearer: 'a CHARACTER that is not an EPIC HERO' })),
-      }),
     })
     try {
       const at = (path: string) =>
