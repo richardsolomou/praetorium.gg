@@ -5,7 +5,8 @@ import { hunterTargets } from '../core/wargearNames'
 import { combatUnitTarget, type CombatMember } from '../core/combatUnit'
 import { combatSurvivors } from '../core/combatSurvivors'
 import { datasheetFixture } from '../core/datasheet.fixtures'
-import { vsBearerLineId } from '../core/vsDataBuild'
+import { vsBearerLineId, vsBuiltUnit } from '../core/vsDataBuild'
+import { vsDataDefinitions } from '../core/vsDataConstruction'
 import {
   onVsLines,
   vsCarriersFiring,
@@ -353,6 +354,34 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
     it('stands the bearer on a line of its own with the change', () => expect(target([])).toEqual(split))
 
     it('counts the change once beside the wargear’s own rule', () => expect(target([drone])).toEqual(split))
+
+    it('adds the change once for each copy its bearer carries, as a Coldstar’s two Shield Drones give it two Wounds', () => {
+      const record = (name: string, data: Record<string, unknown>) => ({ name, data })
+      const definitions = vsDataDefinitions({
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          unit: { suit: record('Suit', { faction: 'f', keywords: ['VEHICLE'], sizes: [1] }) },
+          model: { 'suit.suit': record('Suit', { unit: 'suit', min: 1, max: 1, wargear: {} }) },
+          'roster-option': {
+            'suit.drones': record('Drones', { unit: 'suit', carrier: 'suit.suit', choose: { min: 0, max: 2 }, choices: ['drone'] }),
+          },
+          wargear: { drone: record('Shield Drone', { rules: ['drone'] }) },
+        },
+      })
+      const wounds = (drones: number) => {
+        const { carriers } = vsBuiltUnit(definitions, 'suit', { models: {}, options: { 'suit.drones': { drone: drones } } })
+        const fielded = vsDefenderLines(withLines([line('suit', ['suit.suit'], '6')]), 'book', 'entry', carriers, grants)!
+        const sheet = {
+          ...datasheetFixture({ id: 'entry', name: 'Unit', slug: 'unit', profiles: catalogueLines }),
+          defence: fielded.profiles,
+        }
+        return combatUnitTarget({ sheet, models: 1, carriers: fielded.carriers, rules: [] }, 'ranged').target?.groups[0]?.wounds
+      }
+      expect([wounds(1), wounds(2)]).toEqual([7, 8])
+    })
   })
 
   describe('a VS pick’s own sheet beside the lines it defends on', () => {
