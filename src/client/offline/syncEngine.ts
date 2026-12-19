@@ -82,17 +82,26 @@ const withSends = (state: LocalState, sending: LocalSend[]): LocalState => {
 }
 
 /** A battle command saved against a history this copy no longer ends at, as another window's command made it. */
-function advancedElsewhere(state: LocalState, operation: LocalOperation) {
+function advancedElsewhere(documents: LocalState['documents'], operation: LocalOperation) {
   if (operation.kind !== 'battleCommand') return false
   const expected = (operation.input as { expectedSeq?: number }).expectedSeq
-  const log = (state.documents[operation.resource]?.data as { log?: { seq: number }[] } | undefined)?.log
+  const log = (documents[operation.resource]?.data as { log?: { seq: number }[] } | undefined)?.log
   return expected !== undefined && expected !== (log?.at(-1)?.seq ?? 0)
 }
 
+/** Whether a battle history this device downloaded already holds the command, so the service took it. */
+const logged = (documents: LocalState['documents'], operation: LocalOperation) =>
+  operation.kind === 'battleCommand' &&
+  !!(documents[operation.resource]?.data as { log?: { operationId?: string }[] } | undefined)?.log?.some(
+    (entry) => entry.operationId === operation.id,
+  )
+
 /**
  * Queues each send whose window closed before its answer as the work it would have saved had the connection failed,
- * so the service takes it under the ID it may already hold it by. A resource with other saved work keeps its own copy,
- * and the send goes after that work.
+ * so the service takes it under the ID it may already hold it by. A send a downloaded history already holds landed and
+ * is dropped. Its document replaces the saved copy only when that copy is still the one it was made from: a resource
+ * with other saved work, or a battle another window has moved on since, keeps its copy, and the send goes after that
+ * work or to review.
  */
 function adoptSends(state: LocalState, abandoned: ReadonlySet<LocalSend>): LocalState {
   const operations = [...state.operations]
@@ -105,7 +114,8 @@ function adoptSends(state: LocalState, abandoned: ReadonlySet<LocalSend>): Local
       kept.push(send)
       continue
     }
-    if (!operations.some((candidate) => changes(candidate, operation.resource)))
+    if (logged(documents, operation)) continue
+    if (!state.operations.some((candidate) => changes(candidate, operation.resource)) && !advancedElsewhere(documents, operation))
       documents[operation.resource] = { data, serverVersion: documents[operation.resource]?.serverVersion ?? null }
     operations.push({ ...operation, attempted: true })
   }
@@ -145,7 +155,7 @@ export class SyncEngine {
   ) {
     const state = await this.storage.change((current) => {
       if (current.operations.some((candidate) => candidate.id === operation.id)) throw new Error('This change is already saved.')
-      if (advancedElsewhere(current, operation)) throw new Error('Another window advanced this battle. Reload before continuing.')
+      if (advancedElsewhere(current.documents, operation)) throw new Error('Another window advanced this battle. Reload before continuing.')
       const last = current.operations.at(-1)
       const coalesce =
         last?.resource === operation.resource &&
@@ -184,23 +194,21 @@ export class SyncEngine {
   async send(operation: LocalOperation, data: unknown) {
     // Another window takes a send for abandoned while this window's lock is not yet granted.
     await this.holding
-    let saved = false
-    await this.storage.change((current) => {
+    const state = await this.storage.change((current) => {
       const sending = current.sending ?? []
       if (
         this.stopped ||
         sending.length >= MAX_LOCAL_SENDS ||
         sending.some((send) => send.operation.id === operation.id) ||
         current.operations.some((candidate) => candidate.id === operation.id || changes(candidate, operation.resource)) ||
-        advancedElsewhere(current, operation)
+        advancedElsewhere(current.documents, operation)
       )
         return current
       const next = withSends(current, [...sending, { holder: this.holder, operation, data }])
-      if (jsonByteLength(next) > MAX_LOCAL_STATE_BYTES) return current
-      saved = true
-      return next
+      return jsonByteLength(next) > MAX_LOCAL_STATE_BYTES ? current : next
     })
-    return saved
+    // Read from what storage kept, as a phone shell built before sends existed stores the state without them.
+    return !!state.sending?.some((send) => send.holder === this.holder && send.operation.id === operation.id)
   }
 
   /** Takes back a send the service answered, or that the queue saved in its place. */
