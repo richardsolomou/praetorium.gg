@@ -38,7 +38,11 @@ jobs:
         with:
           fetch-depth: 0
       - uses: richardsolomou/ras-stack/actions/setup-js@v1
+      # Checked against the installed SDK's own manifest, so a new Expo patch release cannot fail an unrelated PR.
+      # React follows the web app's version, so mobile/package.json excludes it.
       - name: Check Expo package alignment
+        env:
+          EXPO_OFFLINE: '1'
         run: pnpm --dir mobile exec expo install --check
       - name: Prepare the base mobile dependencies
         env:
