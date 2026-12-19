@@ -785,12 +785,24 @@ export function compactVsDataRelease(directory: string, file: string) {
   const keptKeys = new Set(entries.map((entry) => vsDataKey(entry)))
   const active = new Set(entries.flatMap((entry) => [vsDataKey(entry), ...(entry.aliases ?? [])]))
   const redirects: Record<string, string> = {}
+  // One retired into several successors reads, on a unit's datasheet, as the successor referencing that unit
+  // (`unitRedirects`); a unit two of them reference reads as neither.
+  const unitRedirects: Record<string, Record<string, string>> = {}
+  const currentByKey = new Map(current.map((entry) => [vsDataKey(entry), entry]))
   for (const entry of identity) {
     const replacedBy = entry.retired === undefined ? undefined : retiredSchema.safeParse(entry.retired).data?.replacedBy
+    // A name redirects once, to the first record retired under it.
+    const redirected = [vsDataKey(entry), entry.id, ...(entry.aliases ?? [])].filter(
+      (name) => !active.has(name) && !(name in redirects) && !(name in unitRedirects),
+    )
     const successor = replacedBy?.length === 1 ? vsDataKey({ kind: entry.kind, id: replacedBy[0]! }) : undefined
-    if (!successor || !keptKeys.has(successor)) continue
-    for (const name of [vsDataKey(entry), entry.id, ...(entry.aliases ?? [])])
-      if (!active.has(name) && !(name in redirects)) redirects[name] = successor
+    if (successor && keptKeys.has(successor)) {
+      for (const name of redirected) redirects[name] = successor
+      continue
+    }
+    const byUnit = replacedBy && replacedBy.length > 1 ? successorsByUnit(entry.kind, replacedBy, currentByKey, keptKeys) : {}
+    if (!Object.keys(byUnit).length) continue
+    for (const name of redirected) unitRedirects[name] = byUnit
   }
   // A BSData profile only a record retired with no successor names is a rule the rules version no longer prints: the
   // loader withholds it wherever BSData gives it, as no record stands for it (`withoutAbsentAbilities`).
@@ -817,6 +829,7 @@ export function compactVsDataRelease(directory: string, file: string) {
     ...(builds.length ? { dataBuild: Math.max(...builds) } : {}),
     entries: Object.fromEntries(entries.map((entry) => [vsDataKey(entry), entry.aliases ?? []])),
     ...(Object.keys(redirects).length ? { redirects } : {}),
+    ...(Object.keys(unitRedirects).length ? { unitRedirects } : {}),
     stratagems: records.flatMap((record) => stratagemOf(record, current)),
     missionPacks,
     missionActions: current.flatMap((entry) => (entry.kind === 'mission-action' && entry.name ? [{ id: entry.id, name: entry.name }] : [])),
@@ -997,6 +1010,28 @@ function vsDataConstructionOf(directory: string): VsDataConstruction {
 }
 
 const retiredSchema = z.object({ replacedBy: z.array(z.string()) })
+
+/** Each unit one kept successor of a retired record references, by unit id, as `unitRedirects` keeps them. */
+function successorsByUnit(
+  kind: string,
+  replacedBy: readonly string[],
+  current: ReadonlyMap<string, IdentityEntry>,
+  kept: ReadonlySet<string>,
+) {
+  const byUnit: Record<string, string> = {}
+  const shared = new Set<string>()
+  for (const id of replacedBy) {
+    const successor = vsDataKey({ kind, id })
+    if (!kept.has(successor)) continue
+    for (const reference of current.get(successor)?.references ?? []) {
+      if (reference.kind !== 'unit') continue
+      if (byUnit[reference.id] && byUnit[reference.id] !== successor) shared.add(reference.id)
+      byUnit[reference.id] = successor
+    }
+  }
+  for (const unit of shared) delete byUnit[unit]
+  return byUnit
+}
 const constructionRecordSchema = refSchema.extend({
   rulesVersion: z.object({ update: z.string() }),
   data: z.record(z.string(), z.unknown()),
