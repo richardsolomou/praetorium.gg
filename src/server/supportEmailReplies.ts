@@ -107,44 +107,22 @@ function sentAutomatically(email: Email) {
   )
 }
 
-/** An RFC 8601 field without its quoted strings and comments, which may echo what the sender chose; null if unbalanced. */
-function withoutQuotesAndComments(field: string) {
-  let out = ''
-  let depth = 0
-  let inQuote = false
-  for (let at = 0; at < field.length; at++) {
-    const character = field[at]!
-    if (character === '\\' && (inQuote || depth > 0)) at++
-    else if (inQuote) inQuote = character !== '"'
-    else if (character === '(') depth++
-    else if (character === ')') {
-      if (--depth < 0) return null
-    } else if (depth > 0) continue
-    else if (character === '"') inQuote = true
-    else out += character
-  }
-  return depth === 0 && !inQuote ? out : null
-}
-
 /**
  * Whether Cloudflare found that the message passes DMARC for its From domain, which ties that domain to the server that
  * sent it. Email Routing prepends its result, so only the first Authentication-Results field counts: a sender can write
- * their own below it. The field must hold exactly one DMARC result, a pass for the From address's domain.
+ * their own below it. Cloudflare writes DMARC's result after DKIM's and before SPF's, whose comments echo the envelope
+ * sender. Only that first result counts, and only when no quote or parenthesis comes before or in it, so nothing a
+ * sender shaped can open a comment or string that moves where it starts.
  */
 function passesDmarc(email: Email, from: string) {
-  const field = email.headers.find((line) => line.key === 'authentication-results')?.value
-  // Cloudflare writes one DMARC result. A second "dmarc=" anywhere, such as in an echoed sender, means someone wrote it.
-  if (!field || field.match(/dmarc\s*=/gi)?.length !== 1) return false
-  const results = withoutQuotesAndComments(field)
-  if (!results) return false
-  const [authservId, ...methods] = results.split(';').map((part) => part.trim())
-  const dmarc = methods.filter((method) => /^dmarc\s*=/i.test(method))
-  const domain = from.slice(from.lastIndexOf('@') + 1)
+  const segments = email.headers.find((line) => line.key === 'authentication-results')?.value.split(';') ?? []
+  const at = segments.findIndex((segment, index) => index > 0 && /^\s*dmarc\s*=/i.test(segment))
+  if (at < 1 || /["()\\]/.test(segments.slice(0, at + 1).join(';'))) return false
+  const dmarc = segments[at]!.trim().toLowerCase()
   return (
-    authservId?.split(/\s+/)[0]?.toLowerCase() === 'mx.cloudflare.net' &&
-    dmarc.length === 1 &&
-    /^dmarc\s*=\s*pass\b/i.test(dmarc[0]!) &&
-    dmarc[0]!.toLowerCase().split(/\s+/).includes(`header.from=${domain}`)
+    segments[0]!.trim().split(/\s+/)[0]?.toLowerCase() === 'mx.cloudflare.net' &&
+    /^dmarc\s*=\s*pass\b/.test(dmarc) &&
+    dmarc.split(/\s+/).includes(`header.from=${from.slice(from.lastIndexOf('@') + 1)}`)
   )
 }
 

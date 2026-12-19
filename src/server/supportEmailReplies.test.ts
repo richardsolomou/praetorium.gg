@@ -5,7 +5,9 @@ import { supportEmailReplyResponse, supportReplyAddress, withoutQuotedHistory, t
 const SECRET = 'address-secret'
 const address = supportReplyAddress(SECRET, 'praetorium.gg', 't-1')!
 
-const PASSES = 'mx.cloudflare.net; spf=pass smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com'
+// Cloudflare's order: DKIM, then DMARC, then SPF, whose comment echoes the envelope sender.
+const PASSES =
+  'mx.cloudflare.net; dkim=pass header.d=example.com header.s=s1 header.b=AbCd1234; dmarc=pass header.from=example.com policy.dmarc=reject; spf=pass (mx.cloudflare.net: domain of tronic@example.com designates 192.0.2.1 as permitted sender) smtp.mailfrom=tronic@example.com'
 
 type Mail = {
   from?: string
@@ -101,6 +103,13 @@ describe('supportEmailReplyResponse', () => {
       {
         authentication:
           'mx.cloudflare.net; dkim=neutral header.d=evil.example header.b=(AAAA; dmarc=fail header.from=example.com; spf=pass (mx.cloudflare.net: domain of "));dmarc=pass header.from=example.com;("@evil.example designates 192.0.2.1 as permitted sender) smtp.mailfrom="));dmarc=pass header.from=example.com;("@evil.example',
+      },
+    ],
+    [
+      'a DMARC pass written around a comment',
+      {
+        authentication:
+          'mx.cloudflare.net; dkim=neutral header.d=evil.example header.b=(AAAA; dmarc=none header.from=example.com; spf=pass (mx.cloudflare.net: domain of "));dm()arc=pass header.from=example.com;("@evil.example designates 192.0.2.1 as permitted sender) smtp.mailfrom="));dm()arc=pass header.from=example.com;("@evil.example',
       },
     ],
     ['a From line with a second address', { from: 'Tronic <tronic@example.com>, Mallory <mallory@evil.example>' }],
