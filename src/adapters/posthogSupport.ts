@@ -117,19 +117,24 @@ export function posthogSupportInbox(environment: NodeJS.ProcessEnv = process.env
     return response.json() as Promise<unknown>
   }
 
+  const send = async (userId: string, message: string, ticketId: string | null, context?: { current_url: string }) => {
+    const body = {
+      message,
+      traits: { name: null, email: null },
+      ticket_id: ticketId,
+      ...identity(userId),
+      distinct_id: userId,
+      ...(context ? { session_context: context } : {}),
+    }
+    return sentSchema.parse(await call('message', { method: 'POST', body })).ticket_id
+  }
+
   return {
     /** Opens a new conversation as the player, with the page it is about when there is one. */
-    async start(userId: string, message: string, pageUrl?: string) {
-      const body = {
-        message,
-        traits: { name: null, email: null },
-        ticket_id: null,
-        ...identity(userId),
-        distinct_id: userId,
-        ...(pageUrl ? { session_context: { current_url: pageUrl } } : {}),
-      }
-      return sentSchema.parse(await call('message', { method: 'POST', body })).ticket_id
-    },
+    start: (userId: string, message: string, pageUrl?: string) =>
+      send(userId, message, null, pageUrl ? { current_url: pageUrl } : undefined),
+    /** Adds the player's message to one of their conversations, as the app's reply box does. */
+    reply: (userId: string, ticketId: string, message: string) => send(userId, message, ticketId),
     /** The player's conversations, newest activity first, with each one's opening message. */
     async conversations(userId: string, page: { limit: number; offset: number }) {
       const query = { ...identity(userId), limit: String(page.limit), offset: String(page.offset) }

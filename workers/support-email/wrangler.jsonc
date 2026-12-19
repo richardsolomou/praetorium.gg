@@ -1,0 +1,11 @@
+// Deployed by hand from a maintainer's machine; see "Answering support replies by email" in docs/deployment.md.
+{
+  "name": "praetorium-support-email",
+  "main": "index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "vars": {
+    "SUPPORT_EMAIL_ROUTE": "https://praetorium.gg/api/support-email-replies",
+  },
+  // SUPPORT_EMAIL_WORKER_SECRET is a secret: `wrangler secret put SUPPORT_EMAIL_WORKER_SECRET`.
+}
