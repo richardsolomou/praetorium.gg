@@ -9,12 +9,15 @@ import type { Selection } from './evaluate'
  * allegiance choice of its own: the one its name spells, as Khorne Soul Grinder is the Soul Grinder taking Khorne, else
  * the one it is built on before any choice is made, as Daemon Prince of Chaos starts on Khorne. An ID only ever gains one.
  * A Library datasheet that is another unit in some books, as a chaos book's Warhound Titan is the Chaos Warhound Titan,
- * is also keyed `<book>/<ID>`, which a list of that book reads first.
+ * is also keyed `<book>/<ID>`, which a list of that book reads first. `enhancements.json` also files, under `retired`,
+ * each BSData Enhancement whose VS Data record the base rules version retires (`<detachment>/<ID>` to that record), which
+ * no unit of a base list is offered, though one a list already holds stays.
  */
 export const legacyIdsSchema = z.object({
   format: z.literal('praetorium.legacy-ids.v1'),
   ids: z.record(z.string(), z.string()),
   allegiances: z.record(z.string(), z.string()).optional(),
+  retired: z.record(z.string(), z.string()).optional(),
 })
 
 /**

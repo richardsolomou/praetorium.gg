@@ -12,7 +12,7 @@ import { catalogueEditionId } from '../core/catalogueEdition'
 import { saveRosterSchema } from '../contracts/schemas'
 import type { CanonicalDatasheet } from '../contracts/catalogue'
 import type { CombatCarrier } from '../core/combatLoadout'
-import { remember } from '../core/collections'
+import { remember, uniqueBy } from '../core/collections'
 import { VS_ENHANCEMENT, VS_UPGRADE } from '../core/unitChoices'
 import {
   combatMatchup,
@@ -40,12 +40,14 @@ import { MODEL_LINES_MAX, rosterPickSchema, vsPickSchema } from '../core/command
 import { DETACHMENTS_MAX, detachmentPointBudget, detachmentPointsError, largestDetachmentPointBudget } from '../core/battleFormat'
 import { vsUnitProblems } from '../core/vsDataUnit'
 import { battleSizesOf, vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
+import { vsOfferedPickOf } from '../shared/vsDataPicks'
 import { vsMfmDetachment } from '../shared/vsDataPoints'
 import type { UnavailableSelection } from '../core/rosterSelections'
 import { combatAtHealth, lineSurvivors } from '../core/combatSurvivors'
 import { combatTarget, keywordEffectsNotModelled } from '../core/combatProfiles'
 import { combatRuleChoicesSchema, encodeSimulatorState } from '../contracts/simulatorState'
 import { joinKey } from '../core/text'
+import { legacyImportIds } from './legacyNames'
 import { fuzzyNameScore } from '../core/datasheetSearch'
 import { TOOL_ERROR_TYPE_META, type ToolErrorType } from '../contracts/agentTools'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
@@ -396,7 +398,48 @@ function refuseIllegalLoadouts(
 type WantedEnhancement = string | { key: string; id: string; name: string }
 const enhancementName = (wanted: WantedEnhancement) => (typeof wanted === 'string' ? wanted : wanted.name)
 
-/** Each pick with the enhancement named for it chosen, refusing one its unit cannot take in these detachments. */
+type Priced = NonNullable<ReturnType<typeof sidePrice>>
+/** An Enhancement or Detachment upgrade a priced unit can take, by the choice and option a pick takes it as. */
+type EnhancementOffer = { key: string; option: Priced['units'][number]['choices'][number]['options'][number] }
+
+const enhancementOffers = (price: Priced | null | undefined, index: number, vs: boolean): EnhancementOffer[] =>
+  (price?.units.find((candidate) => candidate.key === index)?.choices ?? [])
+    .filter((choice) => enhancementChoice(choice, vs))
+    .flatMap((choice) => choice.options.map((option) => ({ key: choice.key, option })))
+
+/** A name with any trailing qualifier VS Data names carry, such as (Aura), left out, as the catalogue may print it without. */
+const unqualifiedKey = (label: string) => joinKey(label.replace(/\s*\((?:aura|psychic|upgrade)\)\s*$/i, ''))
+
+/**
+ * The names the catalogue prints for a VS Data Enhancement: those of the BSData options the frozen map joins to it, as
+ * Autoclavic Denounciation for VS Data's Autoclavic Denunciation.
+ */
+function catalogueNamesOf(loaded: LoadedCatalogue, record: string) {
+  return Object.entries(loaded.vsRoster?.enhancements ?? {}).flatMap(([key, id]) =>
+    id === record ? (legacyImportIds.entryNames.get(key.slice(key.lastIndexOf('/') + 1)) ?? []) : [],
+  )
+}
+
+/**
+ * The offer an agent names: by the option's name, its VS Data record's, or the catalogue's for that record, exactly or
+ * without a qualifier such as (Aura), so a name any tool prints for it finds it on a catalogue or a VS pick.
+ */
+function namedOffer(loaded: LoadedCatalogue, offers: readonly EnhancementOffer[], wanted: string) {
+  const definitions = vsDefinitionsOf(loaded)
+  const names = ({ option }: EnhancementOffer) => {
+    const record = 'vsDataId' in option && typeof option.vsDataId === 'string' ? option.vsDataId : option.id
+    const recordName = definitions?.get('enhancement', record)?.name
+    return [option.name, ...(recordName ? [recordName] : []), ...catalogueNamesOf(loaded, record)]
+  }
+  const matching = (key: (name: string) => string) => offers.find((offer) => names(offer).some((label) => key(label) === key(wanted)))
+  return matching(joinKey) ?? matching(unqualifiedKey)
+}
+
+/**
+ * Each pick with the enhancement named for it chosen, refusing one its unit cannot take in these detachments. A unit
+ * fielded at its default loadout takes, by name, an Enhancement only its pick by VS Data IDs is offered, as
+ * get_unit_options offers it, and is then fielded as that pick.
+ */
 function withEnhancements(
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
@@ -407,31 +450,44 @@ function withEnhancements(
 ) {
   if (!wanted.some(Boolean)) return picks
   const price = sidePrice(loaded, rules, catalogueId, detachmentIds, picks)
-  return picks.map((pick, index) => {
+  return picks.map((pick, index): RosterPick => {
     const enhancement = wanted[index]
     if (!enhancement) return pick
     const unit = price?.units.find((candidate) => candidate.key === index)
-    const options = (unit?.choices ?? [])
-      .filter((choice) => enhancementChoice(choice, Boolean(pick.vs)))
-      .flatMap((choice) => choice.options.map((option) => ({ key: choice.key, option })))
-    const found = options.find(({ key, option }) =>
+    const offers = enhancementOffers(price, index, Boolean(pick.vs))
+    const found =
       typeof enhancement === 'string'
-        ? joinKey(option.name) === joinKey(enhancement)
-        : key === enhancement.key && option.id === enhancement.id,
-    )
-    if (!found)
-      throw new CombatRefusal([
-        `${unit?.name ?? pick.entryId} cannot take an enhancement named ${enhancementName(enhancement)}. ${
-          options.length
-            ? `Its enhancements are: ${options.map(({ option }) => option.name).join(', ')}.`
-            : `It has no enhancements${detachmentIds.length ? ' in this detachment' : ' without a detachment'}.`
-        }`,
-      ])
+        ? namedOffer(loaded, offers, enhancement)
+        : offers.find(({ key, option }) => key === enhancement.key && option.id === enhancement.id)
     // A VS pick reads its Enhancement or Detachment upgrade from vs alone.
-    return pick.vs
-      ? { ...pick, vs: { ...pick.vs, enhancement: found.option.id } }
-      : { ...pick, choices: { ...pick.choices, [found.key]: found.option.id } }
+    if (found)
+      return pick.vs
+        ? { ...pick, vs: { ...pick.vs, enhancement: found.option.id } }
+        : { ...pick, choices: { ...pick.choices, [found.key]: found.option.id } }
+    const offered = typeof enhancement === 'string' && !pick.vs ? offeredVsPick(loaded, catalogueId, detachmentIds, pick) : undefined
+    const vsPrice = offered && sidePrice(loaded, rules, catalogueId, detachmentIds, picks.with(index, offered))
+    const vsOffers = offered ? enhancementOffers(vsPrice, index, true) : []
+    const vsFound = typeof enhancement === 'string' ? namedOffer(loaded, vsOffers, enhancement) : undefined
+    if (offered && vsFound && fieldedByDefault(pick)) return { ...offered, vs: { ...offered.vs!, enhancement: vsFound.option.id } }
+    const listed = uniqueBy([...offers, ...(fieldedByDefault(pick) ? vsOffers : [])], ({ option }) => unqualifiedKey(option.name))
+    throw new CombatRefusal([
+      `${unit?.name ?? pick.entryId} cannot take an enhancement named ${enhancementName(enhancement)}. ${
+        listed.length
+          ? `Its enhancements are: ${listed.map(({ option }) => option.name).join(', ')}.`
+          : `It has no enhancements${detachmentIds.length ? ' in this detachment' : ' without a detachment'}.`
+      }${vsFound ? ` Its pick by VS Data IDs takes ${vsFound.option.name}: field it with the vs get_unit_options gives and name the enhancement.` : ''}`,
+    ])
   })
+}
+
+/** Whether a pick fields its datasheet's default loadout, which its pick by VS Data IDs can stand in for. */
+const fieldedByDefault = (pick: RosterPick) => !pick.choices && !pick.spreads && !pick.vs
+
+/** The pick by VS Data IDs get_unit_options offers in place of a catalogue pick, keeping where it is attached. */
+function offeredVsPick(loaded: LoadedCatalogue, catalogueId: string, detachmentIds: string[], pick: RosterPick): RosterPick | undefined {
+  const vs = vsOfferedPickOf(loaded, { catalogueId: pick.catalogueId ?? catalogueId, detachmentIds }, pick.entryId, pick.models)
+  const { models: _models, choices: _choices, spreads: _spreads, ...kept } = pick
+  return vs && { ...kept, vs }
 }
 
 /**
@@ -953,10 +1009,11 @@ async function combatant(
     if (!member) return []
     const { models, startingModels, damage } = health[at]!
     const priced = pricedUnit(index)
-    // A pick can hold its Enhancement in its own choices or VS Data selections rather than the side's `enhancement`.
+    // A pick can hold its Enhancement in its own choices or VS Data selections rather than the side's `enhancement`; the
+    // name is the list's, however the agent spelled it, and an upgrade it named is reported as the upgrade alone.
     const wanted = resolved.enhancements.get(index)
-    const enhancement = wanted ? enhancementName(wanted) : priced?.enhancements[0]
     const upgrade = priced?.upgrades[0]
+    const enhancement = priced?.enhancements[0] ?? (wanted && !upgrade ? enhancementName(wanted) : undefined)
     return [
       {
         name: member.selected.name,

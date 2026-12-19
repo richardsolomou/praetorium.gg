@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { missionPack, vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
 import { checkVsDataRelease, compactVsDataRelease, vsDataReleaseErrors, writeVsDataConstruction } from './vsDataRelease'
 import { vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
+import { vsDataUnitSchema } from '../shared/vsData'
 import { actsOutsideCombat, textFactsOfVsData, vsDataEffectsPath } from '../shared/vsDataEffects'
+import { unitOption } from '../shared/vsDataUnitLines'
 
 const record = { kind: 'ability', id: 'necrons.test.phase-shift', aliases: [], summary: 'Move one unit.' }
 let directory: string
@@ -543,6 +545,86 @@ it('keeps a limit a unit puts on several options together as a shared cap on eac
     [{ choices: ['Blaster'], max: 1, perModels: 5, shared: true }],
     [{ choices: ['Blaster', 'Shredder'], max: 1, perModels: 5, shared: true }],
   ])
+})
+
+describe('the words a served option gives the reference page and the builder', () => {
+  const roster = (kind: string, id: string, data: unknown, name = id) => ({ kind, id, name, aliases: [], category: 'rosters', data })
+  const unit = 'host.squad'
+  const option = (id: string, data: Record<string, unknown>) =>
+    roster('roster-option', `${unit}.${id}`, { unit, carrier: `${unit}.trooper`, per: 'carrier', choose: { min: 0, max: 1 }, ...data })
+  const wargear = (...names: string[]) => names.map((name) => roster('wargear', `${unit}.${name.toLowerCase()}`, {}, name))
+  /** Each of the unit's options as `unitOption` words it from the compacted release, one plain string each. */
+  function optionWords(unitData: Record<string, unknown>, options: ReturnType<typeof option>[], models = { min: 5, max: 10 }) {
+    fs.rmSync(directory, { recursive: true })
+    writeFiles(
+      directory,
+      vsDataReleaseFiles([
+        record,
+        roster('unit', unit, { faction: 'host', keywords: [], ...unitData }),
+        roster('model', `${unit}.trooper`, { unit, ...models, wargear: { [`${unit}.bolter`]: 1 } }, 'Trooper'),
+        ...options,
+        ...wargear('Bolter', 'Flamer', 'Melta', 'Banner'),
+      ]),
+    )
+    const file = `${directory}.json`
+    compactVsDataRelease(directory, file)
+    // Read through the schema the server parses the snapshot with, so a field it drops loses its words here too.
+    const served = vsDataUnitSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')).units[unit])
+    fs.rmSync(file)
+    return served.options.map((offered) =>
+      unitOption(offered)
+        .flatMap((block) => ('paragraph' in block ? [block.paragraph] : block.items))
+        .map((runs) => runs.map((run) => run.text).join(''))
+        .join(' '),
+    )
+  }
+  const flamer = { choices: [`${unit}.flamer`], replaces: { [`${unit}.bolter`]: 1 } }
+
+  it.each([
+    {
+      limit: 'a maximum the unit’s size sets',
+      unitData: { sizes: [5, 6, 7, 8, 9, 10] },
+      options: [
+        option('flamer', {
+          ...flamer,
+          caps: [{ choices: [`${unit}.flamer`], max: 2, bySize: [5, 6, 7].map((size) => ({ size, max: 1 })) }],
+        }),
+      ],
+      words: ['Each Trooper can take Flamer in place of Bolter. At most 2 Flamer (1 in a unit of 5–7 models).'],
+    },
+    {
+      limit: 'a choice every model takes alike',
+      unitData: { sizes: [5, 10] },
+      options: [option('special', { choices: [`${unit}.flamer`, `${unit}.melta`], replaces: { [`${unit}.bolter`]: 1 }, uniform: true })],
+      words: ['Each Trooper can take Flamer or Melta in place of Bolter. Every Trooper takes the same one, or none does.'],
+    },
+    {
+      limit: 'a choice the unit must take first',
+      unitData: { sizes: [5, 10] },
+      options: [
+        option('flamer', flamer),
+        option('banner', { choices: [`${unit}.banner`], requires: { option: `${unit}.flamer`, choices: [`${unit}.flamer`] } }),
+      ],
+      words: ['Each Trooper can take Banner. Only for a unit that takes Flamer.', 'Each Trooper can take Flamer in place of Bolter.'],
+    },
+    {
+      limit: 'one choice across several options',
+      unitData: { sizes: [5, 10], optionGroups: [{ max: 1, options: [{ option: `${unit}.flamer` }, { option: `${unit}.banner` }] }] },
+      options: [option('flamer', flamer), option('banner', { choices: [`${unit}.banner`] })],
+      words: [
+        'Each Trooper can take Banner. At most 1 Flamer or Banner, across the unit’s options.',
+        'Each Trooper can take Flamer in place of Bolter. At most 1 Flamer or Banner, across the unit’s options.',
+      ],
+    },
+    {
+      limit: 'an option one of several models takes once',
+      unitData: { sizes: [5, 10] },
+      options: [option('banner', { choices: [`${unit}.banner`], per: undefined })],
+      words: ['One Trooper can take Banner.'],
+    },
+  ])('says $limit', ({ unitData, options, words }) => {
+    expect(optionWords(unitData, options)).toEqual(words)
+  })
 })
 
 it('names the swap an option also takes the place of, where a fuller option offers the same choices', () => {

@@ -2,14 +2,12 @@ import path from 'node:path'
 import { remember } from '../../src/core/collections'
 import { loadCatalogue } from '../../src/server/catalogueIndex'
 import { loadRules } from '../../src/server/rules'
-import { completeSteps } from '../../src/shared/steps'
-import { vsShellDecisions } from '../../src/shared/vsDataShell'
 
 export function loadSnapshot(directory: string) {
   const catalogue = loadCatalogue(directory)
   if (!catalogue) throw new Error(`Catalogue unavailable: ${directory}`)
-  // A script reads the catalogue as a warm server does, every partly matched VS Data datasheet decided.
-  completeSteps(vsShellDecisions(catalogue))
+  // Each partly matched VS Data datasheet is decided on its first read (`vsShellIn`), as it would be ahead on a warm server:
+  // the answer doesn't depend on when, and deciding every one up front would cost each loading process seconds.
   return { catalogue, rules: loadRules(directory, { catalogue }) }
 }
 

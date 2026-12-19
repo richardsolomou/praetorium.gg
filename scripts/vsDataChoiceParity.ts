@@ -1343,18 +1343,6 @@ const RULED: {
     why: 'the v1.7 Grey Knights and Necrons errata replace Warrior Strategist and My Will Be Done with Tactical Leader, so VS Data offers neither as a Crucible ability (vs-data 44732d198f)',
   },
   {
-    check: 'enhancements',
-    ...reviewed(
-      Object.fromEntries(
-        ['tyranids.hive-tyrant', 'tyranids.neurotyrant', 'tyranids.tervigon', 'tyranids.winged-hive-tyrant'].map((unit) => [
-          unit,
-          ['Crusher Stampede: only BSData nullnodules'],
-        ]),
-      ),
-    ),
-    why: 'the v1.7 Tyranids errata replace Null Nodes with Enhanced Senses, which VS Data and the app (build 1008) no longer offer; BSData still does',
-  },
-  {
     check: 'keywords',
     units: new Set(['imperial-agents.watch-master']),
     detail: (detail) => onlyKeywordsAdded(detail, ['captain']),
