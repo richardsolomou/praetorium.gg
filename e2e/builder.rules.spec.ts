@@ -72,8 +72,10 @@ test("Pantheon of Woe adds a C'tan shard's required enhancement", async ({ page 
   await page.goto('/factions/necrons/datasheets/imotekh-the-stormlord')
   const referenceHeader = page.locator('main > header')
   await expect(referenceHeader.locator('[data-faction-mark="necrons"]')).toBeVisible()
-  await expect(referenceHeader.getByText('Noble', { exact: true })).toHaveCSS('color', 'rgb(155, 208, 169)')
-  await shot(referenceHeader, 'imotekh-reference-tags.png')
+  // The keywords close the Abilities block, as in the roster editor.
+  const referenceKeywords = page.locator('#keyword-rules')
+  await expect(referenceKeywords.getByText('Noble', { exact: true })).toHaveCSS('color', 'rgb(155, 208, 169)')
+  await shot(referenceKeywords, 'imotekh-reference-tags.png')
   await page.goto('/factions/necrons/datasheets/lokhust-lord')
   const lokhustProfile = page.locator('main section').first()
   await expect(page.getByText('Models', { exact: true })).toHaveCount(0)

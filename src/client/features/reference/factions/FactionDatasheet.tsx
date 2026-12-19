@@ -1,14 +1,16 @@
+import type { ReactNode } from 'react'
 import { useReferenceFaction } from './useReferenceFaction'
 import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
 import { useQuery } from '@tanstack/react-query'
 import { MessageSquareWarning } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Link, useParams } from '@tanstack/react-router'
 import { FactionBreadcrumb } from './FactionBreadcrumb'
 import { datasheetProfilesByKind, isWrittenInvulnerableSave, NON_STATLINE_KINDS, statlineValues } from '../../../../core/datasheetStructure'
 import { abilityRecordKey, costConditions } from '../../../../core/datasheet'
 import type { Datasheet, StructuredDatasheetProfile } from '../../../../contracts/catalogue'
-import { abilitySections, attachmentGroups, printsTransportRule, referenceAbilities } from '../../../datasheet'
+import { abilitySectionOf, abilitySections, attachmentGroups, printsTransportRule, referenceAbilities } from '../../../datasheet'
 import { useHiddenDatasheetSources } from '../../../datasheetSources'
 import { datasheetSlugQuery, referenceChangesQuery, topFourUnitListsQuery } from '../../../queries'
 import { baseFootprints } from './hobbyKitBases'
@@ -82,22 +84,32 @@ export function FactionDatasheet() {
               <DatasheetAddMenu entryId={sheet.id} name={sheet.name} />
               <SimulateDatasheet catalogueId={faction.id} entryId={sheet.id} />
               <ModelPhotosLink name={sheet.name} />
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() =>
-                  reportDataProblem({
-                    from: 'datasheet',
-                    name: sheet.name,
-                    faction: faction.displayName,
-                    rulesVersion: rulesVersionLabel(faction),
-                    catalogueId: faction.id,
-                    entryId: sheet.id,
-                  })
-                }
-              >
-                <MessageSquareWarning /> Something wrong?
-              </Button>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Something wrong?"
+                      onClick={() =>
+                        reportDataProblem({
+                          from: 'datasheet',
+                          name: sheet.name,
+                          faction: faction.displayName,
+                          rulesVersion: rulesVersionLabel(faction),
+                          catalogueId: faction.id,
+                          entryId: sheet.id,
+                        })
+                      }
+                    />
+                  }
+                >
+                  <MessageSquareWarning aria-hidden />
+                </TooltipTrigger>
+                <TooltipContent role="tooltip" side="bottom">
+                  Something wrong?
+                </TooltipContent>
+              </Tooltip>
             </div>
           }
         >
@@ -107,7 +119,6 @@ export function FactionDatasheet() {
               {sheet.points === null ? null : <span className="chip text-bone">{sheet.points} pts</span>}
             </div>
           ) : null}
-          <UnitKeywords id="keyword-rules" className="mt-2" sheet={sheet} />
         </PageHeader>
         <PageContent className="space-y-6">
           <FactionBreadcrumb faction={faction} datasheets />
@@ -128,7 +139,15 @@ export function FactionDatasheet() {
           {melee.length ? <ProfileTable title="Melee weapons" profiles={melee} keywordRules={sheet.keywordRules} /> : null}
           {staging ? null : (
             <>
-              <Abilities abilities={abilities} rules={sheet.keywordRules} catalogueId={faction.id} summaries={sheet.abilitySummaries} />
+              <Abilities
+                abilities={abilities}
+                rules={sheet.keywordRules}
+                catalogueId={faction.id}
+                summaries={sheet.abilitySummaries}
+                keywords={
+                  <UnitKeywords id="keyword-rules" className="min-w-0" sheet={sheet} heading={<h3 className={ROW_LABEL}>Keywords:</h3>} />
+                }
+              />
               <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} />
               <UnitConfiguration sheet={sheet} catalogueId={faction.id} />
               <TransportReference
@@ -154,13 +173,30 @@ export function FactionDatasheet() {
 }
 
 type DisplayAbility = Datasheet['abilities'][number]
+type AbilityKind = DisplayAbility['kind']
 const noAnchorIds: readonly string[] = []
+
+const ROW_LABEL = 'eyebrow mr-1'
+
+/** A row of chips led by its label, as a printed datasheet lists CORE: and FACTION: abilities and its keywords. */
+function ChipRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      <h3 className={ROW_LABEL}>{label}</h3>
+      {children}
+    </div>
+  )
+}
+
+/** The kinds that keep a section of their own after the Abilities block, as in the roster editor's datasheet. */
+const SEPARATE_ABILITY_KINDS = ['rule', 'upgrade', 'wargear'] as const
 
 export function Abilities({
   abilities,
   rules,
   catalogueId,
   summaries,
+  keywords,
 }: {
   abilities: DisplayAbility[]
   rules: KeywordRule[]
@@ -168,6 +204,8 @@ export function Abilities({
   catalogueId?: string
   /** Each ability's summary by its id, as the server found it with the sheet, so the page's HTML carries it. */
   summaries?: Readonly<Record<string, RuleSummary | null>>
+  /** The unit's keywords, listed after its abilities as on a printed datasheet. */
+  keywords?: ReactNode
 }) {
   const cards = (found: DisplayAbility[]) => (
     <div className="phone-bleed grid border-t border-edge md:grid-cols-2 md:gap-x-6">
@@ -176,56 +214,63 @@ export function Abilities({
           <h3 className="text-sm">{ability.source ?? ability.name}</h3>
           {ability.source ? <p className="eyebrow mt-1">{ability.name}</p> : null}
           <AbilityRule ability={ability} rules={rules} catalogueId={catalogueId} summary={summaries?.[ability.id]} />
-          {ability.holdsKeyword === undefined ? null : <ArmyRuleKeyword name={ability.name} held={ability.holdsKeyword} />}
         </article>
       ))}
     </div>
   )
-  const chips = (found: DisplayAbility[]) => (
-    <div className="flex flex-wrap gap-1">
-      {found.map((ability) => (
-        <span id={`ability-${ability.id}`} key={ability.id} className="scroll-mt-header">
-          <Keyword
-            name={ability.name}
-            rules={ability.description ? [{ name: ability.name, description: ability.description }] : []}
-            className={ability.source ? GRANTED_TAG_CLASS : KEYWORD_TAG_CLASS}
-            note={ability.source ? `Added by ${ability.source}` : undefined}
-            condition={ability.condition}
-            grantSource={ability.source}
-            highlightNote={false}
-            summaryKey={abilityRecordKey(ability)}
-            record={ability.vsDataId && catalogueId ? { catalogueId, id: ability.vsDataId } : undefined}
-          />
-        </span>
-      ))}
-    </div>
-  )
-  return Object.entries(abilitySections).map(([kind, title]) => {
-    const found = abilities.filter((ability) => ability.kind === kind)
-    if (!found.length) return null
-    // The sheet's own faction abilities are its army's rules, as Synapse is, so each shows what it does rather than a
-    // chip read as a keyword; one a rule grants, or that holds only sometimes, stays a chip that says so.
-    const printed = kind === 'faction' ? found.filter((ability) => !ability.source && !ability.condition) : []
-    const granted = kind === 'core' || kind === 'faction' ? found.filter((ability) => !printed.includes(ability)) : []
-    return (
-      <section key={kind}>
-        <SectionHeading title={title} count={found.length} />
-        {kind === 'core' || kind === 'faction' ? (
-          <>
-            {printed.length ? cards(printed) : null}
-            {granted.length ? <div className={printed.length ? 'mt-3' : undefined}>{chips(granted)}</div> : null}
-            {granted.flatMap((ability) =>
+  const chips = (found: DisplayAbility[]) =>
+    found.map((ability) => (
+      <span id={`ability-${ability.id}`} key={ability.id} className="inline-flex scroll-mt-header">
+        <Keyword
+          name={ability.name}
+          rules={ability.description ? [{ name: ability.name, description: ability.description }] : []}
+          className={ability.source ? GRANTED_TAG_CLASS : KEYWORD_TAG_CLASS}
+          note={ability.source ? `Added by ${ability.source}` : undefined}
+          condition={ability.condition}
+          grantSource={ability.source}
+          highlightNote={false}
+          summaryKey={abilityRecordKey(ability)}
+          record={ability.vsDataId && catalogueId ? { catalogueId, id: ability.vsDataId } : undefined}
+        />
+      </span>
+    ))
+  const of = (kind: AbilityKind) => abilities.filter((ability) => abilitySectionOf(ability) === kind)
+  const core = of('core')
+  const faction = of('faction')
+  const datasheet = of('datasheet')
+  // As on a printed datasheet and in the roster editor: one Abilities block, its CORE: and FACTION: chips over the
+  // datasheet's own abilities, then the keywords.
+  const block =
+    core.length || faction.length || datasheet.length || keywords ? (
+      <section key="abilities" id="abilities">
+        <SectionHeading title="Abilities" />
+        {core.length || faction.length ? (
+          <div className="space-y-1.5">
+            {core.length ? <ChipRow label="Core:">{chips(core)}</ChipRow> : null}
+            {faction.length ? <ChipRow label="Faction:">{chips(faction)}</ChipRow> : null}
+            {faction.flatMap((ability) =>
               ability.holdsKeyword === undefined
                 ? []
                 : [<ArmyRuleKeyword key={ability.id} name={ability.name} held={ability.holdsKeyword} />],
             )}
-          </>
-        ) : (
-          cards(found)
-        )}
+          </div>
+        ) : null}
+        {datasheet.length ? <div className={core.length || faction.length ? 'mt-3' : undefined}>{cards(datasheet)}</div> : null}
+        {keywords ? <div className={core.length || faction.length || datasheet.length ? 'mt-3' : undefined}>{keywords}</div> : null}
       </section>
-    )
-  })
+    ) : null
+  return [
+    block,
+    ...SEPARATE_ABILITY_KINDS.map((kind) => {
+      const found = of(kind)
+      return found.length ? (
+        <section key={kind}>
+          <SectionHeading title={abilitySections[kind]} count={found.length} />
+          {cards(found)}
+        </section>
+      ) : null
+    }),
+  ]
 }
 
 /** An ability's rule: the summary the server found with the sheet, else as the page reads it once its rules version loads. */
@@ -262,7 +307,7 @@ function AbilityRule({
 function ArmyRuleKeyword({ name, held }: { name: string; held: boolean }) {
   const keyword = name.toUpperCase()
   return (
-    <p className="mt-2 text-xs text-dim">
+    <p className="text-xs text-dim">
       {held
         ? `This unit has the ${keyword} keyword.`
         : `This unit doesn't have the ${keyword} keyword. Every datasheet of the army lists the ${name} army rule.`}
