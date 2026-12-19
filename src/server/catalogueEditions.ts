@@ -24,11 +24,11 @@ import { routeSlug } from '../core/slug'
 import { remember } from '../core/collections'
 import { compiledGlobalSearchIndex } from './globalSearch'
 import { combatUnitsFor } from '../shared/combatUnits'
-import type { CatalogueRuntime, RuntimeStartup } from './catalogueRuntime'
+import type { CatalogueRuntime, RuntimeShells, RuntimeStartup } from './catalogueRuntime'
 import { type ConstructionSummaries, constructionSummaries, pickerConstruction, seedConstructionSummaries } from '../shared/pickerUnits'
 import { unitSummaries } from '../shared/cataloguePicker'
 import { completeSteps, type Steps, type Stepwise, stepThrough, stepwise } from '../shared/steps'
-import { vsShellDecisions } from '../shared/vsDataShell'
+import { seedVsShellDecisions, vsShellDecisions } from '../shared/vsDataShell'
 import { vsDataSummariesSteps } from './vsDataSummaries'
 
 /**
@@ -74,6 +74,8 @@ export function catalogueEditionLoaders(
   const startup = () => (prepared ??= runtime!.read('startup'))
   let summaries: Map<string, ConstructionSummaries> | undefined
   const preparedSummaries = () => (summaries ??= runtime!.read('construction'))
+  let shells: RuntimeShells | undefined
+  const preparedShells = () => (shells ??= runtime!.read('shells'))
   // Read per key and never held whole, so reading one version's package keeps no other version's reference alive.
   const packagedCanonical = (key: string) => loadEditionCanonicalCatalogue(directory, key)
   let factions: ReturnType<typeof factionsFor> | null | undefined
@@ -86,7 +88,9 @@ export function catalogueEditionLoaders(
     const target = editionDirectory(directory, configuration)
     const catalogue = yield* loadCatalogueSteps(target, configuration.edition, { snapshotDirectory: directory })
     if (!catalogue) throw new Error(`edition ${editionId} has no catalogue data`)
-    // The base edition's own catalogue carries the shell too, so its partly matched datasheets are read ahead here.
+    // The base edition's own catalogue carries the shell too, so its partly matched datasheets are read ahead here, from
+    // the runtime's decisions where it carries them.
+    if (runtime) seedVsShellDecisions(catalogue, preparedShells().editions[editionId] ?? {})
     yield* vsShellDecisions(catalogue)
     const rules = yield* loadRulesSteps(target, {
       battlemasterDirectory: path.join(directory, 'battlemaster'),
