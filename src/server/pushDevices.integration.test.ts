@@ -167,6 +167,18 @@ describe.skipIf(!process.env.DATABASE_URL)('push device registration from the We
     expect(await local.database.select().from(pushTokens).where(eq(pushTokens.userId, playerId))).toEqual([])
   })
 
+  it('keeps pushing to a device that registers again with the session a password change replaced its own with', async () => {
+    await register()
+    const changed = await auth.api.changePassword({
+      body: { currentPassword: 'password1234', newPassword: 'password5678', revokeOtherSessions: true },
+      headers: new Headers({ cookie }),
+      returnHeaders: true,
+    })
+    expect(await targets()).toEqual([])
+    await register(cookieOf(changed.headers))
+    expect(await targets()).toEqual([DEVICE.token])
+  })
+
   it('keeps pushing to the account’s other devices when one of its sessions signs out', async () => {
     const other = { token: 'ExponentPushToken[other-device]', platform: 'android' as const }
     const signedIn = await auth.api.signInEmail({ body: { email, password: 'password1234' }, returnHeaders: true })
