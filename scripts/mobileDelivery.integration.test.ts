@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { parse, stringify } from 'yaml'
-import { mobileDeliveryChanged, mobileDeliveryFingerprint } from './mobileDelivery'
+import { mobileDeliveryChanged, mobileDeliveryFingerprint, validationToolingChanged } from './mobileDelivery'
 import { planMobileDelivery } from './mobileDeliveryPlan'
 
 let root: string
@@ -35,15 +35,25 @@ const releaseWorkflow = parse(readFileSync(new URL('../.github/workflows/release
 }
 const checkCommand = releaseWorkflow.jobs['after-release'].steps.find((step) => step.id === 'mobile')!.run!
 
-function releaseCheck(
-  delivered: string | null,
-  runs: { status: string; display_title: string }[] = [],
-  failApi = false,
-  androidDelivered = delivered,
-) {
+const receiptEnvironments = [
+  'mobile-ios-stable',
+  'mobile-android-stable',
+  'mobile-ios-canary',
+  'mobile-android-canary',
+  'mobile-ios-stable-metadata',
+]
+
+/** Runs the release workflow's check against the latest receipt of each environment, `delivered` unless overridden. */
+function releaseCheck(delivered: string | null, overrides: Record<string, string | null> = {}, failApi = false) {
+  const receipts = Object.fromEntries(
+    receiptEnvironments.map((environment) => {
+      const sha = environment in overrides ? overrides[environment] : delivered
+      return [environment, sha ? [{ sha }] : []]
+    }),
+  )
   file(
     'test-bin/gh',
-    `#!/bin/sh\nif [ "$TEST_API_FAIL" = true ]; then exit 23; fi\ncase "$2" in\n  *environment=mobile-android-stable*) printf '%s' "$TEST_ANDROID_DEPLOYMENTS" | jq -r "$4" ;;\n  */deployments\\?*) printf '%s' "$TEST_DEPLOYMENTS" | jq -r "$4" ;;\n  */runs\\?*) printf '%s' "$TEST_RUNS" | jq -r "$4" ;;\n  *) exit 24 ;;\nesac\n`,
+    `#!/bin/sh\nif [ "$TEST_API_FAIL" = true ]; then exit 23; fi\ncase "$2" in\n  */deployments\\?environment=*\\&per_page=1) environment=\${2#*environment=}; printf '%s' "$TEST_RECEIPTS" | jq -c --arg environment "\${environment%%&*}" '.[$environment] // error("unknown environment")' | jq -r "$4" ;;\n  *) exit 24 ;;\nesac\n`,
   )
   const tool = new URL('../node_modules/tsx/dist/cli.mjs', import.meta.url).pathname
   const script = new URL('./mobileDelivery.ts', import.meta.url).pathname
@@ -59,9 +69,7 @@ function releaseCheck(
       PATH: `${root}/test-bin:${process.env.PATH}`,
       GITHUB_REPOSITORY: 'test/app',
       GITHUB_OUTPUT: output,
-      TEST_DEPLOYMENTS: JSON.stringify(delivered ? [{ sha: delivered }] : []),
-      TEST_ANDROID_DEPLOYMENTS: JSON.stringify(androidDelivered ? [{ sha: androidDelivered }] : []),
-      TEST_RUNS: JSON.stringify({ workflow_runs: runs }),
+      TEST_RECEIPTS: JSON.stringify(receipts),
       TEST_API_FAIL: String(failApi),
     },
   })
@@ -243,18 +251,34 @@ test('delivers when there is no recorded mobile delivery', () => {
   expect(mobileDeliveryChanged(root, '0'.repeat(40), base)).toBe(true)
 })
 
-test('skips another delivery when a pending build already includes the native change', () => {
-  file('mobile/src/localStateStorage.ts', 'new native storage')
-  const pending = commit()
-  file('src/routes/index.tsx', 'later web update')
-  expect(mobileDeliveryChanged(root, base, commit(), [pending])).toBe(false)
+const deliveryTooling = [
+  '.github/workflows/mobile.yml',
+  '.github/actions/record-mobile-delivery/action.yml',
+  '.github/actions/app-store-connect-key/action.yml',
+  'scripts/mobileDelivery.ts',
+  'scripts/mobileDeliveryPlan.ts',
+  'scripts/checkExpoPrecompiledLinks.sh',
+  'scripts/provisionExtensionsIos.js',
+  'fastlane/Fastfile',
+  'Gemfile',
+  'Gemfile.lock',
+]
+
+test.each(deliveryTooling)('delivers when only %s changes', (name) => {
+  file(name, 'tooling')
+  base = commit()
+  file(name, 'changed tooling')
+  expect(mobileDeliveryChanged(root, base, commit())).toBe(true)
 })
 
-test('delivers when a pending build does not include a later native change', () => {
-  file('mobile/src/localStateStorage.ts', 'new native storage')
-  const pending = commit()
-  file('mobile/src/localStateStorage.ts', 'additional native storage change')
-  expect(mobileDeliveryChanged(root, base, commit(), [pending])).toBe(true)
+test.each([...deliveryTooling, '.github/workflows/mobile-validation.yml'])('validates both builds when only %s changes', (name) => {
+  file(name, 'changed tooling')
+  expect(validationToolingChanged(root, base, commit())).toBe(true)
+})
+
+test.each(['mobile/src/localStateStorage.ts', 'src/routes/index.tsx'])('leaves %s to the native runtime check in PR validation', (name) => {
+  file(name, 'changed source')
+  expect(validationToolingChanged(root, base, commit())).toBe(false)
 })
 
 test('keeps native changes eligible after a failed build and subsequent web-only pushes', () => {
@@ -268,12 +292,6 @@ test('does not roll back a newer delivered native revision from an older release
   file('mobile/src/localStateStorage.ts', 'new native storage')
   const delivered = commit()
   expect(mobileDeliveryChanged(root, delivered, base)).toBe(false)
-})
-
-test('does not queue an older native revision after a newer pending build', () => {
-  file('mobile/src/localStateStorage.ts', 'new native storage')
-  const pending = commit()
-  expect(mobileDeliveryChanged(root, '0'.repeat(40), base, [pending])).toBe(false)
 })
 
 test('fails instead of silently skipping an unavailable base revision', () => {
@@ -299,39 +317,33 @@ test('the release workflow delivers changed native storage', () => {
   expect(releaseCheck(base)).toMatchObject({ status: 0, output: 'changed=true\n' })
 })
 
-test('the release workflow delivers native changes one platform has not received', () => {
+test.each(receiptEnvironments)('the release workflow retries a delivery that %s has not received', (environment) => {
   file('mobile/src/localStateStorage.ts', 'new native storage')
-  expect(releaseCheck(commit(), [], false, base)).toMatchObject({ status: 0, output: 'changed=true\n' })
+  expect(releaseCheck(commit(), { [environment]: base })).toMatchObject({ status: 0, output: 'changed=true\n' })
+})
+
+test('the release workflow skips inputs every platform and channel has received', () => {
+  file('mobile/src/localStateStorage.ts', 'new native storage')
+  const delivered = commit()
+  file('src/routes/index.tsx', 'later web update')
+  commit()
+  expect(releaseCheck(delivered)).toMatchObject({ status: 0, output: 'changed=false\n' })
 })
 
 test('the release workflow establishes its first delivery baseline', () => {
   expect(releaseCheck(null)).toMatchObject({ status: 0, output: 'changed=true\n' })
 })
 
-test.each(['queued', 'in_progress'])('the release workflow skips inputs already in a %s native build', (status) => {
+test('the release workflow retries native changes after a failed delivery and later web-only releases', () => {
   file('mobile/src/localStateStorage.ts', 'new native storage')
-  const pending = commit()
+  commit()
   file('src/routes/index.tsx', 'later web update')
   commit()
-  expect(releaseCheck(base, [{ status, display_title: `Mobile delivery ${pending}` }])).toMatchObject({
-    status: 0,
-    output: 'changed=false\n',
-  })
-})
-
-test('the release workflow retries native changes after a completed failed delivery', () => {
-  file('mobile/src/localStateStorage.ts', 'new native storage')
-  const failed = commit()
-  file('src/routes/index.tsx', 'later web update')
-  commit()
-  expect(releaseCheck(base, [{ status: 'completed', display_title: `Mobile delivery ${failed}` }])).toMatchObject({
-    status: 0,
-    output: 'changed=true\n',
-  })
+  expect(releaseCheck(base)).toMatchObject({ status: 0, output: 'changed=true\n' })
 })
 
 test('the release workflow stops if GitHub delivery history cannot be read', () => {
-  expect(releaseCheck(base, [], true)).toMatchObject({ status: 23, output: '' })
+  expect(releaseCheck(base, {}, true)).toMatchObject({ status: 23, output: '' })
 })
 
 test('automatic releases dispatch delivery without forcing a native build', () => {
