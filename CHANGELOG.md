@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.345.0 (2026-12-19)
+
+### Minor Changes
+
+- a8bcbf7: [rosters] Lists can now take the Chaos Lord on Steed of Slaanesh, the Grey Knights Servitors, and the Corsair Cloud Dancer and Corsair Reaver Bands, each built with the options and unit sizes its faction pack prints.
+
 ## 0.344.9 (2026-12-19)
 
 ### Patch Changes
