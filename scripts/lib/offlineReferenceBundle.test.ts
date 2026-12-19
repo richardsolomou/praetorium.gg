@@ -1,9 +1,15 @@
 import { gunzipSync } from 'node:zlib'
 import { expect, it } from 'vitest'
-import { constructionFilesForEdition, encodeOfflinePart, sharedEdition, unofferedFactionQueries } from './offlineReferenceBundle'
+import {
+  constructionFilesForEdition,
+  encodeOfflinePart,
+  referenceParts,
+  sharedEdition,
+  unofferedFactionQueries,
+} from './offlineReferenceBundle'
 import type { CatalogueFile } from '../../src/core/catalogue'
 import { catalogueEditionSchema } from '../../src/core/catalogueEdition'
-import { decodeReferencePart, isConstructionData } from '../../src/contracts/offlineReference'
+import { decodeReferencePart, isConstructionData, joinSlices } from '../../src/contracts/offlineReference'
 import { constructionSource, loadConstructionData } from '../../src/client/offline/constructionSource'
 import { packRuntimeData } from '../../src/contracts/runtimeData'
 import { bookOf } from '../../src/server/catalogue.fixtures'
@@ -117,6 +123,25 @@ it('names a part by its content', () => {
 
 /** A part as a device decodes it after download. */
 const published = (value: unknown) => decodeReferencePart(gunzipSync(encodeOfflinePart(value, Infinity).compressed).toString())
+
+it('publishes a rules version’s units too big for one part as numbered parts a device joins in order', () => {
+  const unit = (at: number) => [`entry-${at}`, { id: `unit-${at}`, note: `${at} `.repeat(400) }] as const
+  const answer = { units: Object.fromEntries(Array.from({ length: 4_000 }, (_, at) => unit(at))), abilities: {}, aliases: {} }
+  const parts = referenceParts('rule-units:current', [{ key: ['rule-units', null], data: answer }])
+  const read = parts.map(([, queries]) => {
+    // Encoding at a part's own limit refuses any slice above it.
+    encodeOfflinePart(queries)
+    return (published(queries) as typeof queries)[0]!.data
+  })
+  expect(parts.map(([name]) => name)).toEqual([
+    'rule-units:current/0',
+    'rule-units:current/1',
+    'rule-units:current/2',
+    'rule-units:current/3',
+  ])
+  expect(JSON.stringify(joinSlices(read))).toBe(JSON.stringify(answer))
+  expect(referenceParts('faction', [{ key: ['faction', 'necrons'], data: {} }]).map(([name]) => name)).toEqual(['faction'])
+})
 
 it('restores another rules version’s construction data from its own part and the current rules’ parts', async () => {
   const description = 'Each model in this unit is equipped with a boltgun and close combat weapon. '.repeat(10)
