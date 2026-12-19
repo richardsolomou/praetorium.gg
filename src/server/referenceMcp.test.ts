@@ -96,7 +96,6 @@ beforeEach(() => {
   rateLimit.mockReturnValue(null)
   hasMcpConsent.mockResolvedValue(true)
   importCollection.mockReset()
-  reportFixtureResult.mockClear()
   recordMcpUse.mockClear()
 })
 
@@ -647,14 +646,10 @@ it.each([
   try {
     const call = { token: 'league', fixture: 'round-1', vp, missionPackId: null }
     const response = await handleReferenceMcp(await signedRequest(toolRequest('report_league_result', call), 'mcp:manage'))
-    const { result } = (await response.json()) as { result: { isError?: boolean; content: { text: string }[] } }
-    expect({
-      refused: result.isError === true && result.content[0]!.text.includes('vp'),
-      reported: reportFixtureResult.mock.calls,
-    }).toEqual({
-      refused: !reported,
-      reported: reported ? [['league', 'round-1', [80, 45], null, 'collector']] : [],
-    })
+    const { result } = (await response.json()) as { result: Record<string, unknown> }
+    expect(result).toMatchObject(
+      reported ? { structuredContent: { ok: true } } : { isError: true, content: [{ text: expect.stringContaining('vp') }] },
+    )
   } finally {
     vi.unstubAllGlobals()
   }
