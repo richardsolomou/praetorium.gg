@@ -396,6 +396,31 @@ it('names the wargear and model a transport carries less with, as a Land Raider 
   })
 })
 
+// The Sokar-pattern Stormbird's Rhino rides in its 55 places, at most one of them.
+it('keeps a capped allowance, as a Sokar-pattern Stormbird carries one Rhino', () => {
+  const unit = 'space-marines.sokar-pattern-stormbird'
+  const roster = (kind: string, id: string, data: unknown, name = id) => ({ kind, id, name, aliases: [], category: 'rosters', data })
+  const capacity = {
+    loads: [
+      [{ count: 'models', limit: 55, selectors: ['ADEPTUS ASTARTES INFANTRY', 'RHINO'], upTo: [{ limit: 1, selectors: ['RHINO'] }] }],
+    ],
+    space: [{ selectors: ['RHINO'], size: 25 }],
+  }
+  const files = vsDataReleaseFiles([
+    record,
+    roster('unit', unit, { sizes: [1] }),
+    roster('model', `${unit}.sokar-pattern-stormbird`, { unit, min: 1, max: 1 }, 'Sokar-pattern Stormbird'),
+    { kind: 'transport-profile', id: unit, aliases: [], category: 'profiles', data: { unit, capacity } },
+  ])
+  fs.rmSync(directory, { recursive: true })
+  writeFiles(directory, files)
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
+  fs.rmSync(file)
+  expect(compact.units[unit].transport).toEqual(capacity)
+})
+
 it('keeps every spelling the localisation gives a unit, its pieces, a Detachment and a force disposition, English first', () => {
   fs.rmSync(directory, { recursive: true })
   const entries = [
@@ -866,6 +891,17 @@ it('holds back an effect block Praetorium cannot read as unresolved', () => {
   })
 })
 
+// A transport's `splitsUnit` sits in the same `roster` block as `movement` and `addsUnits` (vs-data#269).
+it('keeps a roster block that splits a transported unit, with the movement beside it', () => {
+  fs.rmSync(directory, { recursive: true })
+  const roster = { movement: ['advance-and-charge'], splitsUnit: { selectors: ['KABALITE WARRIORS'], unsplitOnly: true } }
+  const fields = { roster }
+  writeFiles(directory, vsDataReleaseFiles([{ ...record, data: { facts: { format: 'vs-data-facts', version: '1', fields } } }]))
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  expect(JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects['ability:necrons.test.phase-shift'].roster).toEqual(roster)
+})
+
 // A Stratagem's Battle-shock entry may leave out its trigger only where VS Data types the When it then takes (vs-data#337).
 it('reads a Battle-shock entry with no trigger only on a Stratagem whose When is typed, its after too', () => {
   fs.rmSync(directory, { recursive: true })
@@ -897,6 +933,38 @@ it('reads a Battle-shock entry with no trigger only on a Stratagem whose When is
     unresolved,
     unresolved,
     unresolved,
+  ])
+})
+
+// VS Data types the wargear a choice needs its model to carry (vs-data#331), as Thundercharge needs the Knight Destrier's
+// chainsword and spear; compaction names each piece, for the choice's label where no loadout settles it.
+it('reads a choice that holds while the model carries some wargear, and names that wargear', () => {
+  fs.rmSync(directory, { recursive: true })
+  const wargear = ['imperial-knights.test.chainsword', 'imperial-knights.test.spear']
+  const attacks = { role: 'attacker', attacks: ['melee'], characteristic: { name: 'attacks', add: 2 } }
+  const combat = {
+    readings: [{ choices: [{ conditions: [{ kind: 'carries', wargear }], effects: [attacks] }], default: 0, roles: ['attacker'] }],
+    trees: [[{ reading: 0 }]],
+    contexts: { 'own.one.known': 0 },
+  }
+  const thundercharge = {
+    ...record,
+    id: 'imperial-knights.test.thundercharge',
+    data: { facts: { format: 'vs-data-facts', version: '1', fields: { combat } } },
+  }
+  writeFiles(
+    directory,
+    vsDataReleaseFiles([thundercharge], undefined, [
+      { kind: 'wargear', id: wargear[0]!, name: 'Bellatus reaper chainsword' },
+      { kind: 'wargear', id: wargear[1]!, name: 'Thundershock spear' },
+    ]),
+  )
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8'))
+  const choices = textFactsOfVsData(effects['ability:imperial-knights.test.thundercharge']).combat?.leaves[0]?.compiled?.choices
+  expect(choices?.map(({ label, carries }) => ({ label, carries }))).toEqual([
+    { label: 'Carries Bellatus reaper chainsword and Thundershock spear', carries: wargear },
   ])
 })
 

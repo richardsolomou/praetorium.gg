@@ -3,7 +3,13 @@ import { formatList } from './text.ts'
 type UnitKey = string | number
 type Attached<Key extends UnitKey> = { key: Key; attachedTo?: Key }
 
-type Deployable<Key extends UnitKey> = Attached<Key> & { formationOptions?: readonly string[]; prebattleRules?: readonly string[] }
+type Deployable<Key extends UnitKey> = Attached<Key> & {
+  formationOptions?: readonly string[]
+  prebattleRules?: readonly string[]
+  /** The transport it is embarked within, by key, as a battle's unit holds it. */
+  embarkedIn?: Key
+  keywords?: readonly string[]
+}
 
 /**
  * One attached unit, as the game counts units rather than as a list stores them.
@@ -53,9 +59,12 @@ export function attachedHost<T extends Attached<UnitKey>>(units: readonly T[], u
   }
 }
 
-/** An army folded into the units it is actually played as, in list order. */
+/**
+ * An army folded into the units it is actually played as, in list order. A Dedicated Transport makes the Scouts move
+ * where it carries only units that have Scouts (`scoutingPassengers`).
+ */
 export function attachedUnitList<T extends Deployable<UnitKey>>(units: readonly T[]): AttachedUnit<T>[] {
-  return units.flatMap((unit) => {
+  const folded = units.flatMap((unit) => {
     const [host, ...joined] = attachedUnits(units, unit.key)
     if (!host || host.key !== unit.key) return []
     return [
@@ -67,6 +76,27 @@ export function attachedUnitList<T extends Deployable<UnitKey>>(units: readonly 
       },
     ]
   })
+  return folded.map((unit) =>
+    !unit.prebattleRules.includes('scouts') && scoutingPassengers(folded, unit.host).length
+      ? { ...unit, prebattleRules: [...unit.prebattleRules, 'scouts'] }
+      : unit,
+  )
+}
+
+const isDedicatedTransport = (unit: Deployable<UnitKey>) =>
+  Boolean(unit.keywords?.some((keyword) => keyword.toLowerCase() === 'dedicated transport'))
+
+/**
+ * The units a Dedicated Transport makes the Scouts move for: those embarked within it, where every one has Scouts, as the
+ * Scouts core rule lets it. Empty where it is no Dedicated Transport, carries nothing, or carries a unit without Scouts.
+ */
+export function scoutingPassengers<T extends Deployable<UnitKey>>(
+  units: readonly Pick<AttachedUnit<T>, 'host' | 'joined' | 'prebattleRules'>[],
+  transport: T,
+) {
+  if (!isDedicatedTransport(transport)) return []
+  const aboard = units.filter(({ host }) => host.embarkedIn !== undefined && host.embarkedIn === transport.key)
+  return aboard.every((unit) => unit.prebattleRules.includes('scouts')) ? aboard : []
 }
 
 /** The leaders and support standing with a unit, as a player reads them after its name. */

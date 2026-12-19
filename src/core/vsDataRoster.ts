@@ -13,6 +13,7 @@ import type {
   VsDataDefinitions,
   When,
 } from './vsDataConstruction'
+import type { CharacteristicChange } from './textFacts'
 import { costRowFor, freeDefaultWargear, pointsAt, type PointsRef, unitCostRows } from './vsDataPoints'
 
 /**
@@ -177,18 +178,26 @@ export function keywordsOf(definitions: VsDataDefinitions, roster: VsRoster, pic
 }
 
 /**
- * Every keyword a picked unit's Detachments' rules give it in this roster, those its own keywords hold too included, and
- * each the rules it holds give it (`withKeywordChanges`), as a Marker Drone gives its unit MARKERLIGHT and a Tiger
- * Shark's Transport Bay TRANSPORT, so a sheet lacking one takes it as `keywordsOf` holds it.
+ * How a sheet printing a picked unit's own keywords changes to list those it holds in this roster (`keywordsOf`): `given`
+ * holds each beyond them, as its Detachments' rules, a conditional keyword its list or wargear meets and the rules it
+ * holds give it, as a Marker Drone gives its unit MARKERLIGHT and Daemon of Change a Daemonic Charioteer TZEENTCH and FLY;
+ * `removed` each of its own or conditional keywords it doesn't hold, as one a met conditional keyword replaces or a rule
+ * it holds takes away, unless a model it fields holds it (`countedKeywordsOf`).
  */
-export function givenKeywordsOf(definitions: VsDataDefinitions, roster: VsRoster, picked: VsRosterUnit): string[] {
-  const own = ownKeywordsOf(definitions, roster, picked)
-  if (!own) return []
-  const detachments = detachmentKeywordsOf(definitions, fieldingDetachments(roster), own)
-  if (picked.size !== undefined && !picked.models) return detachments
-  const held = new Set(upper(own))
-  const wargear = upper(withKeywordChanges(definitions, picked, own)).filter((keyword) => !held.has(keyword))
-  return [...new Set([...detachments, ...wargear])]
+export function sheetKeywordChangesOf(
+  definitions: VsDataDefinitions,
+  roster: VsRoster,
+  picked: VsRosterUnit,
+): { given: string[]; removed: string[] } {
+  const unit = definitions.get('unit', picked.unit)
+  if (!unit) return { given: [], removed: [] }
+  const printed = new Set(upper(unit.data.keywords))
+  const fielded = new Set(upper(countedKeywordsOf(definitions, roster, picked)))
+  const named = [...unit.data.keywords, ...(unit.data.conditionalKeywords ?? []).flatMap((conditional) => conditional.keywords)]
+  return {
+    given: keywordsOf(definitions, roster, picked).filter((keyword) => !printed.has(keyword.toUpperCase())),
+    removed: [...new Set(named.filter((keyword) => !fielded.has(keyword.toUpperCase())))],
+  }
 }
 
 /** A picked unit's keywords in this roster before its Detachments' rules give it any; null for a unit VS Data lacks. */
@@ -789,13 +798,16 @@ export const vsOfferedAbilities = (definitions: VsDataDefinitions, unit: string)
 /**
  * The models of a picked unit that bear wargear bringing `ability`, each with how many of its models bear it: those
  * fielded with it that the options they carry leave it to, and the carriers of the options it takes. An option that
- * names no carrier gives none, as VS Data does not say which model takes it.
+ * names no carrier gives none, as VS Data does not say which model takes it. `copies` is how many of the pieces each
+ * bearer carries, where more than one, the pieces shared evenly, as a Coldstar Commander's two Shield Drones. Every
+ * bearer must carry as many (`evenCopies`): a Broadside's Shas'ui with one Shield Drone beside its Shas'vre with two
+ * takes the change once each, as one line the catalogue prints for both can show no other.
  */
 export function vsAbilityBearers(
   definitions: VsDataDefinitions,
   picked: VsRosterUnit,
   ability: string,
-): { model: Definition<'model'>; bearers: number; models: number }[] {
+): { model: Definition<'model'>; bearers: number; models: number; copies?: number }[] {
   const seen = new Map<string, boolean>()
   const brings = (id: string): boolean => {
     const known = seen.get(id)
@@ -813,19 +825,45 @@ export function vsAbilityBearers(
   const replacedOn = (model: string, id: string) =>
     taken.reduce((sum, { option, n }) => sum + (option.data.carrier === model ? n * (option.data.replaces?.[id] ?? 0) : 0), 0)
   const bearers = new Map<string, number>()
-  const bear = (model: string, n: number) => bearers.set(model, (bearers.get(model) ?? 0) + n)
+  const pieces = new Map<string, number>()
+  const bear = (model: string, n: number, carrying: number) => {
+    bearers.set(model, (bearers.get(model) ?? 0) + n)
+    pieces.set(model, (pieces.get(model) ?? 0) + carrying)
+  }
   for (const model of definitions.modelsOf(picked.unit)) {
     const count = counts.get(model.id) ?? 0
-    for (const [id, n] of Object.entries(model.data.wargear))
-      if (n > 0 && brings(id)) bear(model.id, Math.ceil(Math.max(0, n * count - replacedOn(model.id, id)) / n))
+    for (const [id, n] of Object.entries(model.data.wargear)) {
+      const kept = Math.max(0, n * count - replacedOn(model.id, id))
+      if (n > 0 && brings(id)) bear(model.id, Math.ceil(kept / n), kept)
+    }
   }
-  for (const { option, id, n } of taken) if (option.data.carrier && brings(id)) bear(option.data.carrier, n)
-  return [...bearers].flatMap(([id, n]) => {
+  for (const { option, id, n } of taken) if (option.data.carrier && brings(id)) bear(option.data.carrier, n, n)
+  const groups = [...bearers].flatMap(([id, n]) => {
     const model = definitions.get('model', id)
     const models = counts.get(id) ?? 0
-    return model && n > 0 ? [{ model, bearers: Math.min(n, models), models }] : []
+    const bearing = Math.min(n, models)
+    const copies = bearing > 0 ? Math.floor((pieces.get(id) ?? 0) / bearing) : 0
+    return model && n > 0 ? [{ model, bearers: bearing, models, ...(copies > 1 ? { copies } : {}) }] : []
   })
+  return evenCopies(groups.map((group) => group.copies)) ? groups : groups.map(({ copies: _uneven, ...group }) => group)
 }
+
+/**
+ * Whether every bearer of a piece carries as many copies of it, each by `copies` (one where unset), so a change it adds
+ * once per copy (`changesByCopies`) reads the same on every model sharing a line; uneven copies take it once.
+ */
+export const evenCopies = (copies: readonly (number | undefined)[]) => new Set(copies.map((count) => count ?? 1)).size <= 1
+
+/**
+ * A piece's changes to its bearer's characteristics as `copies` of it make them: what it adds to its bearer once for
+ * each copy, as two Shield Drones give their bearer +2 Wounds; a value it sets, or one the whole unit gains, once.
+ */
+export const changesByCopies = <Change extends CharacteristicChange>(changes: readonly Change[], copies = 1): readonly Change[] =>
+  copies > 1
+    ? changes.map((change) =>
+        change.bearerOnly && change.add !== undefined && change.set === undefined ? { ...change, add: change.add * copies } : change,
+      )
+    : changes
 
 /** How many of the models a unit fields bear the wargear that brings an ability. */
 export type BearerShare = { bearers: number; models: number }

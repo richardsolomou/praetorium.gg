@@ -206,6 +206,16 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     ],
     abilities: [`${priest.unit}.damaged`],
   })
+  // A Herald that may take Daemon of Change, which makes it TZEENTCH in place of SLAANESH and gives it FLY by VS Data's
+  // conditional keywords, while its rule takes away SLAANESH and LEGIONS OF EXCESS and gives it FLY too (#3583).
+  const herald = 'space-marines.vs-only-herald'
+  const heraldRecords = sole(herald, 'Test Herald', [], ['SLAANESH', 'LEGIONS OF EXCESS'], {
+    factionKeywords: ['LEGIONS OF EXCESS'],
+    conditionalKeywords: [
+      { keywords: ['TZEENTCH'], replaces: ['SLAANESH'], when: { wargear: `${herald}.change` } },
+      { keywords: ['FLY'], when: { wargear: `${herald}.change` } },
+    ],
+  })
   // The squad's stat line and weapons, with the Bolt Rifle as strong as `strength`.
   const squadLines = (strength: number) => ({
     'unit-profile': { [`${squad}.line`]: record('Intercessor Squad', { unit: squad, ...stats }) },
@@ -227,9 +237,13 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
       detachment: {
         [gladiusTaskForce.id]: record('Gladius Task Force', { faction: spaceMarines.faction, rules: [doctrine, zeal, vanguard] }),
       },
-      unit: { ...veteranRecords.unit, ...priestRecords.unit },
-      model: { ...veteranRecords.model, ...priestRecords.model },
+      unit: { ...veteranRecords.unit, ...priestRecords.unit, ...heraldRecords.unit },
+      model: { ...veteranRecords.model, ...priestRecords.model, ...heraldRecords.model },
+      'roster-option': {
+        [`${herald}.patron`]: record('Patron', { unit: herald, choose: { min: 0, max: 1 }, choices: [`${herald}.change`] }),
+      },
       wargear: {
+        [`${herald}.change`]: record('Daemon of Change', { rules: [`${herald}.daemon-of-change`] }),
         [`${veteran}.gun`]: record('Test Gun'),
         [`${veteran}.fist`]: record('Test Fist'),
         [`${priest.unit}.pistol`]: record('Test Pistol'),
@@ -254,7 +268,10 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
       {
         id: spaceMarines.faction,
         detachments: [],
-        units: [{ id: veteran, name: 'Test Veteran', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 50 }] }] }],
+        units: [
+          { id: veteran, name: 'Test Veteran', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 50 }] }] },
+          { id: herald, name: 'Test Herald', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 50 }] }] },
+        ],
       },
       {
         id: sororitas.faction,
@@ -276,6 +293,15 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
         [`ability:${doctrine}`]: textFactsOfVsData({ grants: { abilities: [{ ability: 'Stealth', to: 'unit', named: true }] } }),
         [`ability:${zeal}`]: textFactsOfVsData({
           grants: { abilities: [{ ability: 'Fights First', to: 'unit', named: true, recipientKeywords: ['MINISTORUM'] }] },
+        }),
+        [`ability:${herald}.daemon-of-change`]: textFactsOfVsData({
+          removes: {
+            keywords: [
+              { keyword: 'SLAANESH', to: 'unit' },
+              { keyword: 'LEGIONS OF EXCESS', to: 'unit' },
+            ],
+          },
+          grants: { keywords: [{ keyword: 'FLY', to: 'unit' }] },
         }),
         [`ability:${vanguard}`]: textFactsOfVsData({
           grants: { abilities: [{ ability: 'Infiltrators', to: 'unit', named: true, recipientKeywords: ['VANGUARD'] }] },
@@ -376,6 +402,50 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     const infiltrates = (sheet: { abilities: { name: string }[] } | null | undefined) =>
       Boolean(sheet?.abilities.some((ability) => ability.name === 'Infiltrators'))
     expect([infiltrates(sheets.selected), infiltrates(sheets.available)]).toEqual([true, true])
+  })
+
+  it('lists the keywords it holds: those its wargear and Detachment meet, less those they replace and its rules take away', () => {
+    const shown = (held: RosterPick) =>
+      (loadout([held], 0).selected?.keywords ?? []).map((keyword) => keyword.replace(/^Faction: /, '').toUpperCase()).toSorted()
+    const bare = picked(`vs:${herald}`)
+    const changed = { ...bare, vs: { ...bare.vs!, options: { [`${herald}.patron`]: { [`${herald}.change`]: 1 } } } }
+    expect([shown(bare), shown(changed), shown(picked(`vs:${veteran}`))]).toEqual([
+      ['INFANTRY', 'LEGIONS OF EXCESS', 'SLAANESH'],
+      ['FLY', 'INFANTRY', 'TZEENTCH'],
+      ['ADEPTUS ASTARTES', 'INFANTRY', 'VANGUARD'],
+    ])
+  })
+
+  it('lists the keywords a pick kept in the release it was saved in holds by that release, not the current one’s', () => {
+    // The earlier release fielded the Herald as a model the current one has retired, so only that release holds the pick,
+    // and printed Daemon of Change with no keyword it gives or takes away.
+    const plain = sole(herald, 'Test Herald', [], ['SLAANESH', 'LEGIONS OF EXCESS'], { factionKeywords: ['LEGIONS OF EXCESS'] })
+    const retired = `${herald}.retired`
+    const earlier = vsOnlyLoaded({
+      definitions: {
+        unit: plain.unit,
+        model: { [retired]: record('Test Herald', { unit: herald, min: 1, max: 1, wargear: {} }) },
+        'roster-option': {
+          [`${herald}.patron`]: record('Patron', { unit: herald, choose: { min: 0, max: 1 }, choices: [`${herald}.change`] }),
+        },
+        wargear: { [`${herald}.change`]: record('Daemon of Change') },
+      },
+      factions: [
+        {
+          id: spaceMarines.faction,
+          detachments: [],
+          units: [{ id: herald, name: 'Test Herald', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 50 }] }] }],
+        },
+      ],
+    })
+    const kept = { ...read, vsRosterIn: (version: string) => (version === 'earlier' ? (earlier.vsRoster ?? null) : null) }
+    const pick: RosterPick = {
+      entryId: `vs:${herald}`,
+      rulesVersion: 'earlier',
+      vs: { models: { [retired]: 1 }, options: { [`${herald}.patron`]: { [`${herald}.change`]: 1 } } },
+    }
+    const shown = (loadout([pick], 0, kept).selected?.keywords ?? []).map((keyword) => keyword.replace(/^Faction: /, '').toUpperCase())
+    expect(shown.toSorted()).toEqual(['INFANTRY', 'LEGIONS OF EXCESS', 'SLAANESH'])
   })
 
   it('reads a `vs:` entry, and keeps its weapons where two modes of one are named alike', () => {

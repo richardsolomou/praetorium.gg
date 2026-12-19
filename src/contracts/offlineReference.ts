@@ -106,7 +106,8 @@ export type OfflineConstructionImportNames = Pick<OfflineConstructionSource, 'im
 
 /**
  * The published download as separate gzip JSON parts, so a device stores them compressed and decodes only the parts a
- * page reads. Reference queries outside the core are in `parts` by `referencePart`; construction data has the current
+ * page reads. Reference queries outside the core are in `parts` by `referencePart`, a sliced one (`isSlicedQuery`) in
+ * numbered parts under that name, as `partAssets` finds them; construction data has the current
  * rules' catalogue, rules, VS Data and import names apart, and each other rules version on its own, sharing the current
  * rules' data. A download published before VS Data had its own part keeps it in the catalogue's, and one published before
  * the import names had theirs has none.
@@ -148,6 +149,54 @@ export function referencePart(key: readonly unknown[]): string | null {
   if (key[0] === 'rule-summary-records') return typeof key[1] === 'string' ? `rule-summaries:${key[1]}` : null
   if (key[0] === 'rule-units') return `rule-units:${typeof key[1] === 'string' ? key[1] : 'current'}`
   return OWN_PARTS.has(String(key[0])) ? String(key[0]) : null
+}
+
+/**
+ * The most JSON a download aims to put in one slice of a query it splits across parts, half a part's limit, so the answer
+ * can grow by more slices rather than fail the build at the limit.
+ */
+export const QUERY_SLICE_BYTES = 2_500_000
+
+/**
+ * Whether a download splits a query's answer across numbered parts (`<part>/0`, `<part>/1`, ...), each with a run of every
+ * record it holds (`sliceAnswer`): a rules version's VS Data units, which outgrew one part's limit. A device decodes every
+ * slice to read it, and a release from before the split finds no part of the name it reads and asks the service.
+ */
+export const isSlicedQuery = (key: readonly unknown[]) => key[0] === 'rule-units'
+
+/** An answer whose every field is a record, as a rules version's VS Data units are. */
+type RecordsAnswer = Record<string, Record<string, unknown>>
+
+const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+
+/** An answer cut into `count` slices, each holding an in-order run of every field's entries, which `joinSlices` restores. */
+export function sliceAnswer(value: RecordsAnswer, count: number): RecordsAnswer[] {
+  return Array.from({ length: count }, (_, at) =>
+    Object.fromEntries(
+      Object.entries(value).map(([field, held]) => {
+        const entries = Object.entries(held)
+        const size = Math.ceil(entries.length / count)
+        return [field, Object.fromEntries(entries.slice(at * size, (at + 1) * size))]
+      }),
+    ),
+  )
+}
+
+/** The answer `sliceAnswer` cut, from its slices in order, keys in order; undefined when any slice is missing. */
+export function joinSlices(slices: readonly unknown[]): RecordsAnswer | undefined {
+  if (!slices.length || !slices.every(isRecord)) return undefined
+  const [first, ...rest] = slices as RecordsAnswer[]
+  return Object.fromEntries(
+    Object.keys(first!).map((field) => [field, Object.assign({}, ...[first!, ...rest].map((slice) => slice[field]))]),
+  )
+}
+
+/** The assets holding a part, or each of its numbered slices in order; null when the download holds neither. */
+export function partAssets(parts: Readonly<Record<string, string>>, part: string): string[] | null {
+  if (Object.hasOwn(parts, part)) return [parts[part]!]
+  const slices: string[] = []
+  while (Object.hasOwn(parts, `${part}/${slices.length}`)) slices.push(parts[`${part}/${slices.length}`]!)
+  return slices.length ? slices : null
 }
 
 /** Encodes a part's JSON with repeated prose stored once. */

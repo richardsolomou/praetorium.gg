@@ -63,13 +63,19 @@ export function combatReadingFor(facts: CombatFacts | null, rule: CombatRule): C
   let node = nodes[0]!
   while (typeof node !== 'number') node = nodes[answer(node[0]) ? node[1] : node[2]]!
   const reading = withSource(facts.leaves[node]!, rule.source)
-  return rule.keywords ? forUnit(reading, rule.keywords.map(combatTextKey)) : reading
+  return rule.keywords || rule.carried ? forUnit(reading, rule) : reading
 }
 
-/** A reading without the choices for units other than one with these keywords, as Spear Thrust's both is only for MOUNTED. */
-function forUnit(reading: CombatReading, keywords: readonly string[]): CombatReading {
-  const matches = (selector: string) => combatKeywordPhraseMatches(combatTextKey(selector), keywords)
-  const holds = ({ units }: CombatRuleChoice) => !units || (units.keywords.some(matches) && !(units.excludedKeywords ?? []).some(matches))
+/**
+ * A reading without the choices that can't hold for the unit: those for units other than one with its keywords, as Spear
+ * Thrust's both is only for MOUNTED, and those needing wargear none of its models carries all of, as Thundercharge's.
+ */
+function forUnit(reading: CombatReading, { keywords, carried }: Pick<CombatRule, 'keywords' | 'carried'>): CombatReading {
+  const own = keywords?.map(combatTextKey)
+  const matches = (selector: string) => combatKeywordPhraseMatches(combatTextKey(selector), own ?? [])
+  const holds = ({ units, carries }: CombatRuleChoice) =>
+    (!units || !own || (units.keywords.some(matches) && !(units.excludedKeywords ?? []).some(matches))) &&
+    (!carries || !carried || carried.some((line) => carries.every((id) => line.includes(id))))
   const kept = (compiled: NonNullable<CombatReading['compiled']>) => {
     const choices = compiled.choices.filter(holds)
     if (choices.length === compiled.choices.length) return compiled

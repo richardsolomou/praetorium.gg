@@ -44,13 +44,16 @@ export function relationshipFor(
 }
 
 export function relationshipsFor(loaded: LoadedCatalogue, catalogueId: string, entryId: string, name: string) {
-  const indexed = cachedIn(relationshipCache, loaded, catalogueId, () => relationshipsByHost(loaded, catalogueId))
-  const found = indexed.get(unitNameKey(name))
+  const found = relationshipIndex(loaded, catalogueId).get(unitNameKey(name))
   return {
     leaders: found?.leaders.filter((leader) => leader.entryId !== entryId) ?? [],
     supporters: found?.supporters.filter((supporter) => supporter.entryId !== entryId) ?? [],
   }
 }
+
+/** Each of a book's hosts' leaders and supporters, by unit name key, built once per book. */
+export const relationshipIndex = (loaded: LoadedCatalogue, catalogueId: string) =>
+  cachedIn(relationshipCache, loaded, catalogueId, () => relationshipsByHost(loaded, catalogueId))
 
 function relationshipsByHost(loaded: LoadedCatalogue, catalogueId: string) {
   const byHost = new Map<string, Relationships>()

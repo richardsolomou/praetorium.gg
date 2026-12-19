@@ -9,8 +9,10 @@ import type { TransportCapacity, TransportCondition, TransportPool } from './vsD
 /**
  * One allowance a transport prints: how many models it holds, of which keywords, and up to what Wounds. `units`
  * marks an allowance printed in units, such as a Night Scythe's, which counts each passenger unit once whatever its size.
+ * `upTo` caps how many models of some keywords ride in it, each still taking its places, as a Sokar-pattern Stormbird's
+ * 55 places hold at most one Rhino.
  */
-type Pool = { capacity: number; carries: string; maxWounds?: number; units?: true }
+type Pool = { capacity: number; carries: string; maxWounds?: number; units?: true; upTo?: { capacity: number; carries: string }[] }
 
 /**
  * A printed transport rule read into what the embark checks need.
@@ -93,6 +95,10 @@ const poolSchema = z.object({
   carries: printedText,
   maxWounds: z.number().int().positive().max(1_000).optional(),
   units: z.literal(true).optional(),
+  upTo: z
+    .array(z.object({ capacity: z.number().int().positive().max(1_000), carries: printedText }))
+    .max(20)
+    .optional(),
 })
 /** What a battle log may carry of a transport rule, bounded like any other command input. */
 export const printedTransportSchema = z.object({
@@ -189,11 +195,12 @@ export function vsTransport(
   const [instead, ...insteadWith] = second ?? []
   const conditions = (capacity.whenEquipped ?? []).map((condition) => ({ condition, wargear: nameOf(condition) }))
   if (!main || more.length || (second && !instead) || conditions.some(({ wargear }) => !wargear)) return null
-  const pool = ({ limit, count, selectors, maxWounds }: TransportPool): Pool => ({
+  const pool = ({ limit, count, selectors, maxWounds, upTo }: TransportPool): Pool => ({
     capacity: limit,
     carries: selectors.join(', '),
     ...(maxWounds === undefined ? {} : { maxWounds }),
     ...(count === 'units' ? { units: true as const } : {}),
+    ...(upTo?.length ? { upTo: upTo.map((cap) => ({ capacity: cap.limit, carries: cap.selectors.join(', ') })) } : {}),
   })
   return {
     main: pool(main),
@@ -253,9 +260,14 @@ function spelled(keywords: readonly string[]) {
 }
 
 export const countedIn = (pool: Pool) => (pool.units ? 'units' : 'models')
-const capacityOf = (pool: Pool) => (pool.units ? countLabel(pool.capacity, 'unit') : `${pool.capacity} models`)
+// A refusal names an allowance's caps, as a second Rhino fills a Sokar-pattern Stormbird whatever places are left.
+const capsNamed = (pool: Pool) =>
+  pool.upTo?.length ? ` (up to ${pool.upTo.map((cap) => `${cap.capacity} ${cap.carries}`).join(', ')})` : ''
+const capacityOf = (pool: Pool) => (pool.units ? countLabel(pool.capacity, 'unit') : `${pool.capacity} models${capsNamed(pool)}`)
 const described = (load: readonly Pool[]) =>
-  load.map((pool) => `${pool.capacity} ${pool.carries}${pool.maxWounds ? ` (up to ${pool.maxWounds} Wounds)` : ''}`).join(' and ')
+  load
+    .map((pool) => `${pool.capacity} ${pool.carries}${pool.maxWounds ? ` (up to ${pool.maxWounds} Wounds)` : ''}${capsNamed(pool)}`)
+    .join(' and ')
 
 /**
  * Where each passenger rides, or why they cannot all ride together.
@@ -264,13 +276,17 @@ const described = (load: readonly Pool[]) =>
  * recorded, is counted one space per model in the first allowance.
  */
 export function transportLoad(rule: TransportRule, passengers: readonly Passenger[]): TransportLoad | Refusal {
-  const needs: { models: number; units: number; pools: number[] }[][] = rule.loads.map(() => [])
+  // `capped[pool]` marks the caps of that allowance the passenger's models count against.
+  const needs: { models: number; units: number; alive: number; pools: number[]; capped: boolean[][] }[][] = rule.loads.map(() => [])
+  const uncapped = (load: readonly Pool[]) => load.map(() => [])
   for (const passenger of passengers) {
     if (passenger.alive <= 0) continue
     const units = passengers.some((other) => other.key !== undefined && other.key === passenger.attachedTo) ? 0 : 1
     const keywords = passenger.keywords && spelled(passenger.keywords)
     if (!keywords) {
-      needs.forEach((load) => load.push({ models: passenger.alive, units, pools: [0] }))
+      rule.loads.forEach((load, at) =>
+        needs[at]!.push({ models: passenger.alive, units, alive: passenger.alive, pools: [0], capped: uncapped(load) }),
+      )
       continue
     }
     const matches = (selector: string) => matchesKeywordSelector(selector, keywords)
@@ -294,20 +310,38 @@ export function transportLoad(rule: TransportRule, passengers: readonly Passenge
       ),
     )
     if (eligible.every((pools) => !pools.length)) return refuse('transport-ineligible', `this transport cannot carry ${passenger.name}`)
-    eligible.forEach((pools, at) => needs[at]!.push({ models: passenger.alive * size, units, pools }))
+    eligible.forEach((pools, at) =>
+      needs[at]!.push({
+        models: passenger.alive * size,
+        units,
+        alive: passenger.alive,
+        pools,
+        capped: rule.loads[at]!.map((pool) => (pool.upTo ?? []).map((cap) => admits(cap.carries))),
+      }),
+    )
   }
   for (const [at, load] of rule.loads.entries()) {
     const used = load.map(() => 0)
+    const capsUsed = load.map((pool) => (pool.upTo ?? []).map(() => 0))
     const loadNeeds = needs[at]!
     // Few units fit in one transport, so trying every allowance for each is cheap.
     const fits = (next: number): boolean =>
       next === loadNeeds.length ||
       loadNeeds[next]!.pools.some((pool) => {
-        const need = load[pool]!.units ? loadNeeds[next]!.units : loadNeeds[next]!.models
+        const { units, models, alive, capped } = loadNeeds[next]!
+        const need = load[pool]!.units ? units : models
+        const caps = capped[pool] ?? []
         if (used[pool]! + need > load[pool]!.capacity) return false
-        used[pool]! += need
+        if (caps.some((hit, cap) => hit && capsUsed[pool]![cap]! + alive > load[pool]!.upTo![cap]!.capacity)) return false
+        const take = (sign: 1 | -1) => {
+          used[pool]! += sign * need
+          caps.forEach((hit, cap) => {
+            if (hit) capsUsed[pool]![cap]! += sign * alive
+          })
+        }
+        take(1)
         if (fits(next + 1)) return true
-        used[pool]! -= need
+        take(-1)
         return false
       })
     if (fits(0)) return load.map((pool, index) => ({ ...pool, used: used[index]! }))

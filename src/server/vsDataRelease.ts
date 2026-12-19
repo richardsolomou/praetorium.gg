@@ -619,6 +619,16 @@ function detailConditionsOf(detail: unknown) {
       : {}),
   }
 }
+const carriesSchema = z.object({ kind: z.literal('carries'), wargear: z.array(z.string()) })
+/** A combat block with each `carries` condition naming its wargear beside their IDs, for a choice no loadout settles. */
+function withWargearNames(value: unknown, nameOf: (id: string) => string | undefined): unknown {
+  if (Array.isArray(value)) return value.map((item) => withWargearNames(item, nameOf))
+  if (!value || typeof value !== 'object') return value
+  const carries = carriesSchema.safeParse(value)
+  if (carries.success) return { ...value, names: carries.data.wargear.map((id) => nameOf(id) ?? id) }
+  return Object.fromEntries(Object.entries(value).map(([key, held]) => [key, withWargearNames(held, nameOf)]))
+}
+
 /** A Stratagem's facts whose When VS Data types, its `after` too where it has one, as one an untriggered Battle-shock entry may take. */
 const typedWhenSchema = z.object({ when: z.object({ at: z.string().min(1), after: z.string().min(1).optional() }) })
 function effectsOf(released: readonly unknown[], update: string, identity: readonly z.infer<typeof identitySchema>['entries'][number][]) {
@@ -644,6 +654,7 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     if (!Object.keys(blocks).length) continue
     const references = z.array(refSchema).optional().parse(blocks.references)
     if (references) blocks.references = [...new Set(references.flatMap((reference) => names.get(vsDataKey(reference)) ?? []))]
+    if (blocks.combat) blocks.combat = withWargearNames(blocks.combat, (id) => names.get(vsDataKey({ kind: 'wargear', id })))
     // A Battle-shock entry may leave out its trigger only on a Stratagem whose When VS Data types, as it takes that When.
     // A test for the unit the When names needs the event, its `after`, that names it.
     const when = typedWhenSchema.safeParse(facts.data.fields.stratagem)

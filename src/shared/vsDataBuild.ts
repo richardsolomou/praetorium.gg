@@ -7,9 +7,9 @@ import { steppedSizes, type VsBuiltUnit } from '../core/vsDataBuild'
 import {
   carried,
   countedKeywordsOf,
-  givenKeywordsOf,
   keywordsOf,
   priceVsRoster,
+  sheetKeywordChangesOf,
   type VsRoster,
   vsHeldAbilities,
   withKeywordChanges,
@@ -288,16 +288,21 @@ export function vsPickKeywords(
 }
 
 /**
- * Every keyword a VS pick's Detachments' rules and the rules it holds give it in its list (`givenKeywordsOf`), as `vsPickKeywords` reads them:
- * what a sheet drawn from its catalogue tree adds, each it lacks, to show the pick as VS Data fields it.
+ * How a VS pick's sheet changes to list the keywords it holds in its list (`sheetKeywordChangesOf`): those to add, which
+ * a sheet drawn from its catalogue tree may lack too, and those to take off. It is read in the release that built the
+ * pick, as its sheet is, so a pick kept in the rules version it was saved in never takes another release's changes.
  */
-export function vsPickGivenKeywords(
+export function vsPickSheetKeywords(
   loaded: LoadedCatalogue,
   list: { catalogueId: string; detachmentIds: readonly string[] },
   units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
   position: number,
-): string[] | null {
-  return vsPickReadFor(loaded, list, units, givenKeywordsOf)(position)
+): { given: string[]; removed: string[] } | null {
+  // A roster-level condition, as which model is the Warlord, reads every pick in the list; keywords never hang on points.
+  const read = vsPickReleaseReadFor(loaded, { ...list, limit: 0 }, units, { whole: true })(position)
+  if (!read) return null
+  const { given, removed } = sheetKeywordChangesOf(read.definitions, read.roster, read.picked)
+  return { given: given.map(keywordName), removed: removed.map(keywordName) }
 }
 
 /**

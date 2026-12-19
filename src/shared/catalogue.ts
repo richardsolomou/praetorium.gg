@@ -91,6 +91,7 @@ import type { CoreAbility, VsDataDefinitions } from '../core/vsDataConstruction'
 import {
   type BearerShare,
   borneByEveryModel,
+  changesByCopies,
   keywordsOf as vsKeywordsOf,
   modelCounts as vsModelCounts,
   type VsRoster,
@@ -1615,7 +1616,7 @@ type GrantedInvulnerableSave = {
   profileIds?: readonly string[]
   bearers?: readonly BearerGroup[]
 }
-type BearerGroup = { model: string; modelId?: string; bearers: number; models: number }
+type BearerGroup = { model: string; modelId?: string; bearers: number; models: number; copies?: number }
 
 /** Shown keywords by category id, as a Detachment rule's selectors match them. */
 const selectorNamesOf = (ids: readonly string[], loaded: LoadedCatalogue) =>
@@ -2668,11 +2669,12 @@ function vsHoldingAt(loaded: LoadedCatalogue, context: Pick<DatasheetContext, 's
     share: (ability: string) => vsAbilityShare(definitions, picked, ability),
     /** The models bearing the wargear that brings an ability, by name, with how many of each bear it. */
     bearers: (ability: string) =>
-      vsAbilityBearers(definitions, picked, ability).map(({ model, bearers, models }) => ({
+      vsAbilityBearers(definitions, picked, ability).map(({ model, bearers, models, copies }) => ({
         model: model.name,
         modelId: model.id,
         bearers,
         models,
+        ...(copies ? { copies } : {}),
       })),
     /** Every model the unit fields, by VS Data ID. */
     models: () => definitions.modelsOf(picked.unit).map((model) => model.id),
@@ -3017,32 +3019,25 @@ function characteristicsInSelectedUnit(
   const holding = vsHoldingAt(loaded, context, context.unitSelectionIndex)
   if (!holding) return []
   standingOnSheet(holding, abilities)
-  return holding.held().flatMap(({ ability, name, facts }) =>
-    holding.carried.has(ability) && facts?.characteristics
-      ? [
-          {
-            source: name,
-            changes: facts.characteristics,
-            bearers: holding
-              .bearers(ability)
-              .filter((group) => group.bearers === group.models)
-              .map((group) => group.model),
-            someBearers: holding
-              .bearers(ability)
-              .filter((group) => group.bearers < group.models)
-              .map((group) => group.model),
-            bearerIds: holding
-              .bearers(ability)
-              .filter((group) => group.bearers === group.models)
-              .map((group) => group.modelId),
-            groups: holding.bearers(ability),
-            ability,
-            piece: holding.pieces(ability)[0] ?? name,
-            displacedBy: holding.displacing(ability),
-          },
-        ]
-      : [],
-  )
+  return holding.held().flatMap(({ ability, name, facts }) => {
+    if (!holding.carried.has(ability) || !facts?.characteristics) return []
+    // Bearers carrying more than one of the piece take its change as many times (`changesByCopies`), which every bearer
+    // carries alike (`evenCopies`).
+    const groups = holding.bearers(ability)
+    return [
+      {
+        source: name,
+        changes: changesByCopies(facts.characteristics, groups[0]?.copies),
+        bearers: groups.filter((group) => group.bearers === group.models).map((group) => group.model),
+        someBearers: groups.filter((group) => group.bearers < group.models).map((group) => group.model),
+        bearerIds: groups.filter((group) => group.bearers === group.models).map((group) => group.modelId),
+        groups,
+        ability,
+        piece: holding.pieces(ability)[0] ?? name,
+        displacedBy: holding.displacing(ability),
+      },
+    ]
+  })
 }
 
 /**

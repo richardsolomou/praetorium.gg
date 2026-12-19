@@ -301,7 +301,7 @@ export function CollectionPage() {
                       <span className="min-w-0 flex-1">A datasheet from earlier rules</span>
                       {/* A retired wish keeps its counter and its move to the shelf, as models bought for it still arrive. */}
                       {wanted[entryId] ? (
-                        <span className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="text-xs text-info">Wanted</span>
                           <ModelCounter
                             count={wanted[entryId]}
@@ -318,7 +318,7 @@ export function CollectionPage() {
                             wanted={wanted[entryId]}
                             onShelf={owned.has(entryId) ? (counts.isPending ? null : countOf(entryId)) : 0}
                           />
-                        </span>
+                        </div>
                       ) : null}
                       <Button
                         variant="ghost"
