@@ -396,6 +396,31 @@ it('names the wargear and model a transport carries less with, as a Land Raider 
   })
 })
 
+// The Sokar-pattern Stormbird's Rhino rides in its 55 places, at most one of them.
+it('keeps a capped allowance, as a Sokar-pattern Stormbird carries one Rhino', () => {
+  const unit = 'space-marines.sokar-pattern-stormbird'
+  const roster = (kind: string, id: string, data: unknown, name = id) => ({ kind, id, name, aliases: [], category: 'rosters', data })
+  const capacity = {
+    loads: [
+      [{ count: 'models', limit: 55, selectors: ['ADEPTUS ASTARTES INFANTRY', 'RHINO'], upTo: [{ limit: 1, selectors: ['RHINO'] }] }],
+    ],
+    space: [{ selectors: ['RHINO'], size: 25 }],
+  }
+  const files = vsDataReleaseFiles([
+    record,
+    roster('unit', unit, { sizes: [1] }),
+    roster('model', `${unit}.sokar-pattern-stormbird`, { unit, min: 1, max: 1 }, 'Sokar-pattern Stormbird'),
+    { kind: 'transport-profile', id: unit, aliases: [], category: 'profiles', data: { unit, capacity } },
+  ])
+  fs.rmSync(directory, { recursive: true })
+  writeFiles(directory, files)
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
+  fs.rmSync(file)
+  expect(compact.units[unit].transport).toEqual(capacity)
+})
+
 it('keeps every spelling the localisation gives a unit, its pieces, a Detachment and a force disposition, English first', () => {
   fs.rmSync(directory, { recursive: true })
   const entries = [

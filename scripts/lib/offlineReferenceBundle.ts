@@ -32,9 +32,12 @@ import { recentReferenceChanges } from '../../src/server/catalogueChangeLog'
 import { loadSnapshotWithRules } from './catalogueSnapshotLoad'
 import {
   encodeReferencePart,
+  isSlicedQuery,
   MAX_CONSTRUCTION_PART_BYTES,
   MAX_REFERENCE_PART_BYTES,
+  QUERY_SLICE_BYTES,
   referencePart,
+  sliceAnswer,
   type OfflineConstructionBase,
   type OfflineConstructionImportNames,
   type OfflineConstructionSource,
@@ -64,13 +67,25 @@ export function constructionFilesForEdition(files: CatalogueFile[], edition?: Ca
 }
 
 /** Gzips one part of the offline download, named by its content, refusing one a device should not decode at once. */
-export function encodeOfflinePart(value: unknown, limit = MAX_REFERENCE_PART_BYTES) {
+export function encodeOfflinePart(value: unknown, limit = MAX_REFERENCE_PART_BYTES, name = 'An offline part') {
   const json = Buffer.from(encodeReferencePart(value))
-  if (json.length > limit) throw new Error(`An offline part exceeds its size limit (${json.length} of ${limit} bytes)`)
+  if (json.length > limit) throw new Error(`${name} exceeds its size limit (${json.length} of ${limit} bytes)`)
   const compressed = gzipSync(json, { level: 9 })
   // Gzip's OS byte varies by build platform; deployed assets use the Unix marker.
   compressed[9] = 3
   return { revision: hash('sha256', json), compressed }
+}
+
+/**
+ * A reference part's queries under the names a download publishes them by: as one part, or a sliced query's answer
+ * (`isSlicedQuery`) as numbered parts each near `QUERY_SLICE_BYTES`, sliced however small, so a device reads one form of it.
+ */
+export function referenceParts(name: string, entries: ReferenceQuery[]): [string, ReferenceQuery[]][] {
+  const [{ key, data }] = entries as [ReferenceQuery]
+  if (entries.length > 1 || !isSlicedQuery(key)) return [[name, entries]]
+  const answer = data as Parameters<typeof sliceAnswer>[0]
+  const count = Math.max(1, Math.ceil(encodeReferencePart(answer).length / QUERY_SLICE_BYTES))
+  return sliceAnswer(answer, count).map((slice, at) => [`${name}/${at}`, [{ key, data: slice }]])
 }
 
 /** An edition's construction data with what it shares with the current rules replaced by references to it. */
@@ -307,15 +322,16 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
       terrainTemplates: [],
     }),
   })
-  const write = async (kind: 'reference' | 'construction', value: unknown, limit?: number) => {
-    const part = encodeOfflinePart(value, limit)
+  const write = async (kind: 'reference' | 'construction', value: unknown, limit?: number, name?: string) => {
+    const part = encodeOfflinePart(value, limit, name && `The offline ${kind} part ${name}`)
     const asset = `/assets/${kind}-${part.revision}.bin`
     await writeFile(path.join(outDir, 'assets', path.basename(asset)), part.compressed)
     return asset
   }
   const grouped = groupBy(queries, (query) => referencePart(query.key))
   const parts: Record<string, string> = {}
-  for (const [name, entries] of grouped) if (name) parts[name] = await write('reference', entries)
+  for (const [name, entries] of grouped)
+    if (name) for (const [part, held] of referenceParts(name, entries)) parts[part] = await write('reference', held, undefined, part)
   const reference = {
     core: await write('reference', grouped.get(null) ?? []),
     search: await write('reference', publishedSearchIndex(versions.searchIndex()!)),

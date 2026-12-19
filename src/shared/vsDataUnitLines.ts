@@ -107,7 +107,13 @@ export function unitLoadout(unit: {
   ]
 }
 
-type CarriedPool = { count: string; limit: number; selectors: readonly string[]; maxWounds?: number }
+type CarriedPool = {
+  count: string
+  limit: number
+  selectors: readonly string[]
+  maxWounds?: number
+  upTo?: readonly { limit: number; selectors: readonly string[] }[]
+}
 
 /**
  * What a transport can carry, as lines, its keywords in bold: VS Data's typed capacity, whether the served unit's
@@ -133,6 +139,13 @@ export function transportLines(
       selectors(pool.selectors),
       ` ${pool.limit === 1 ? each : `${each}s`}`,
       pool.maxWounds === undefined ? '' : ` with no more than ${pool.maxWounds} Wound${pool.maxWounds === 1 ? '' : 's'}`,
+      ...(pool.upTo ?? []).flatMap((cap, at) => [
+        at === 0 ? ' (up to ' : ', up to ',
+        `${cap.limit} `,
+        selectors(cap.selectors),
+        ` model${cap.limit === 1 ? '' : 's'}`,
+      ]),
+      pool.upTo?.length ? ')' : '',
     )
   }
   const loads = (transport.loads ?? []).map((load) => line(...listed(load.map(carried), 'and')))

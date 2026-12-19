@@ -255,6 +255,15 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                 : 'Choose matching roster formats for each side.'
           : 'Choose a battle size to continue.'
 
+  // A twist belongs to the pack that prints it, so changing the pack drops it.
+  const chosenPack = references?.packs.find((pack) => pack.id === view.settings.missionPackId)
+  const twists = chosenPack?.twists ?? []
+  const twist = twists.find((entry) => sameMissionId(entry.id, view.settings.twistId))
+  // A battle set up before Praetorium applied twists keeps the primaries it was played with until setup is changed.
+  const replacement = view.settings.twistPrimaries ? twist?.replacesPrimary : undefined
+  const sharedPrimaryOwed =
+    replacement?.with === 'shared' && !replacement.candidates.some((candidate) => sameMissionId(candidate, view.settings.twistPrimaryId))
+
   /**
    * Everything the battle still needs before it can begin, in rules order. The summary
    * beside Start battle and the button itself both read this one list.
@@ -271,6 +280,8 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
       ? []
       : [
           ...(undecided.length ? ['Force Disposition'] : []),
+          // Beginning refuses a twist's shared primary the table has not agreed on or rolled for yet.
+          ...(sharedPrimaryOwed ? ['Primary'] : []),
           ...(battlefieldOwed(view, battlefieldUpdated, optional('battlefield')) ? ['Battlefield'] : []),
           ...(view.attackerId || optional('defender') ? [] : ['Defender']),
           ...(ready
@@ -293,14 +304,6 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
     if (view.firstPlayerId && !watching) advanceOnboarding('battle', 'battle-setup-first', 'battle-setup-begin')
   }, [view.firstPlayerId, watching])
 
-  // A twist belongs to the pack that prints it, so changing the pack drops it above.
-  const chosenPack = references?.packs.find((pack) => pack.id === view.settings.missionPackId)
-  const twists = chosenPack?.twists ?? []
-  const twist = twists.find((entry) => sameMissionId(entry.id, view.settings.twistId))
-  // A battle set up before Praetorium applied twists keeps the primaries it was played with until setup is changed.
-  const replacement = view.settings.twistPrimaries ? twist?.replacesPrimary : undefined
-  const sharedPrimaryOwed =
-    replacement?.with === 'shared' && !replacement.candidates.some((candidate) => sameMissionId(candidate, view.settings.twistPrimaryId))
   /**
    * What a primary actually asks for, so the matchup can be read rather than only
    * named. Taken from the pack in play, or from wherever else it is printed for a

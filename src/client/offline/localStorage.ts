@@ -115,7 +115,10 @@ export function localStateStorage(owner: string): LocalStateStorage {
           })
           if (answer.saved) {
             notify(owner, answer)
-            return next
+            if (!next.sending || answer.state?.sending) return next
+            // A shell built before sends existed stores the state without them, so say so to the window that saved one.
+            const { sending: _dropped, ...stored } = next
+            return stored
           }
           verify(answer)
         }

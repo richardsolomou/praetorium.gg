@@ -1,6 +1,13 @@
 import { posthog } from 'posthog-js'
 import { jsonByteLength } from '../../core/json'
-import { MAX_LOCAL_OPERATIONS, MAX_LOCAL_STATE_BYTES, type LocalOperation, type LocalState } from '../../contracts/localState'
+import {
+  MAX_LOCAL_OPERATIONS,
+  MAX_LOCAL_SENDS,
+  MAX_LOCAL_STATE_BYTES,
+  type LocalOperation,
+  type LocalSend,
+  type LocalState,
+} from '../../contracts/localState'
 import { OfflineRefusal } from './offlineRefusal'
 import { changedBeside } from './changedBeside'
 
@@ -61,6 +68,61 @@ async function leaseAbandoned(holder: string) {
   return !held.some((lock) => lock.name === holderLock(holder))
 }
 
+/** A send left this long by a browser without locks, which can't tell a closed window from a slow answer, was lost. */
+const UNLOCKED_SEND_MS = 60_000
+
+/** Whether the window that saved `send` has closed or stopped before the service answered it. */
+async function sendAbandoned(send: LocalSend) {
+  if (!globalThis.navigator?.locks) return send.operation.createdAt < Date.now() - UNLOCKED_SEND_MS
+  return leaseAbandoned(send.holder)
+}
+
+const withSends = (state: LocalState, sending: LocalSend[]): LocalState => {
+  const { sending: _previous, ...rest } = state
+  return sending.length ? { ...rest, sending } : rest
+}
+
+/** A battle command saved against a history this copy no longer ends at, as another window's command made it. */
+function advancedElsewhere(documents: LocalState['documents'], operation: LocalOperation) {
+  if (operation.kind !== 'battleCommand') return false
+  const expected = (operation.input as { expectedSeq?: number }).expectedSeq
+  const log = (documents[operation.resource]?.data as { log?: { seq: number }[] } | undefined)?.log
+  return expected !== undefined && expected !== (log?.at(-1)?.seq ?? 0)
+}
+
+/** Whether a battle history this device downloaded already holds the command, so the service took it. */
+const logged = (documents: LocalState['documents'], operation: LocalOperation) =>
+  operation.kind === 'battleCommand' &&
+  !!(documents[operation.resource]?.data as { log?: { operationId?: string }[] } | undefined)?.log?.some(
+    (entry) => entry.operationId === operation.id,
+  )
+
+/**
+ * Queues each send whose window closed before its answer as the work it would have saved had the connection failed,
+ * so the service takes it under the ID it may already hold it by. A send a downloaded history already holds landed and
+ * is dropped. Its document replaces the saved copy only when that copy is still the one it was made from: a resource
+ * with other saved work, or a battle another window has moved on since, keeps its copy, and the send goes after that
+ * work or to review.
+ */
+function adoptSends(state: LocalState, abandoned: ReadonlySet<LocalSend>): LocalState {
+  const operations = [...state.operations]
+  const documents = { ...state.documents }
+  const kept: LocalSend[] = []
+  for (const send of state.sending ?? []) {
+    const { operation, data } = send
+    if (operations.some((candidate) => candidate.id === operation.id)) continue
+    if (!abandoned.has(send) || operations.length >= MAX_LOCAL_OPERATIONS) {
+      kept.push(send)
+      continue
+    }
+    if (logged(documents, operation)) continue
+    if (!state.operations.some((candidate) => changes(candidate, operation.resource)) && !advancedElsewhere(documents, operation))
+      documents[operation.resource] = { data, serverVersion: documents[operation.resource]?.serverVersion ?? null }
+    operations.push({ ...operation, attempted: true })
+  }
+  return withSends({ ...state, operations, documents }, kept)
+}
+
 export class SyncEngine {
   private running: Promise<void> | undefined
   private stopped = false
@@ -94,12 +156,7 @@ export class SyncEngine {
   ) {
     const state = await this.storage.change((current) => {
       if (current.operations.some((candidate) => candidate.id === operation.id)) throw new Error('This change is already saved.')
-      if (operation.kind === 'battleCommand') {
-        const expected = (operation.input as { expectedSeq?: number }).expectedSeq
-        const log = (current.documents[operation.resource]?.data as { log?: { seq: number }[] } | undefined)?.log
-        if (expected !== undefined && expected !== (log?.at(-1)?.seq ?? 0))
-          throw new Error('Another window advanced this battle. Reload before continuing.')
-      }
+      if (advancedElsewhere(current.documents, operation)) throw new Error('Another window advanced this battle. Reload before continuing.')
       const last = current.operations.at(-1)
       const coalesce =
         last?.resource === operation.resource &&
@@ -119,12 +176,66 @@ export class SyncEngine {
       }
       const related = Object.keys(relatedUpdates)
       const saved = related.length ? { ...operation, related } : operation
-      const next = { ...current, operations: [...operations, saved], documents }
+      // A send whose answer never came is saved in its place.
+      const sending = (current.sending ?? []).filter((send) => send.operation.id !== operation.id)
+      const next = withSends({ ...current, operations: [...operations, saved], documents }, sending)
       if (jsonByteLength(next) > MAX_LOCAL_STATE_BYTES) throw new OfflineRefusal(NO_ROOM_MESSAGE)
       return next
     })
     this.changed(state)
     return state
+  }
+
+  /**
+   * Saves an operation this window is about to send straight to the service, with the document it leaves, so closing
+   * the window before the answer leaves it to `adopt`. Nothing syncs or shows it meanwhile; `settle` takes it back once
+   * the service answers. False when it isn't saved: the resource already holds saved work, another window moved its
+   * battle on, or there's no room.
+   */
+  async send(operation: LocalOperation, data: unknown) {
+    // Another window takes a send for abandoned while this window's lock is not yet granted.
+    await this.holding
+    const state = await this.storage.change((current) => {
+      const sending = current.sending ?? []
+      if (
+        this.stopped ||
+        sending.length >= MAX_LOCAL_SENDS ||
+        sending.some((send) => send.operation.id === operation.id) ||
+        current.operations.some((candidate) => candidate.id === operation.id || changes(candidate, operation.resource)) ||
+        advancedElsewhere(current.documents, operation)
+      )
+        return current
+      const next = withSends(current, [...sending, { holder: this.holder, operation, data }])
+      return jsonByteLength(next) > MAX_LOCAL_STATE_BYTES ? current : next
+    })
+    // Read from what storage kept, as a phone shell built before sends existed stores the state without them.
+    return !!state.sending?.some((send) => send.holder === this.holder && send.operation.id === operation.id)
+  }
+
+  /** Takes back a send the service answered, or that the queue saved in its place. */
+  async settle(id: string) {
+    await this.storage.change((current) =>
+      current.sending?.some((send) => send.operation.id === id)
+        ? withSends(
+            current,
+            current.sending.filter((send) => send.operation.id !== id),
+          )
+        : current,
+    )
+  }
+
+  /** Queues the sends of windows that closed before their answers (`adoptSends`). */
+  async adopt() {
+    const { sending = [] } = await this.storage.read()
+    const abandoned = new Set<LocalSend>()
+    for (const send of sending) if (send.holder !== this.holder && (await sendAbandoned(send))) abandoned.add(send)
+    if (!abandoned.size) return
+    const ids = new Set([...abandoned].map((send) => send.operation.id))
+    const state = await this.storage.change((current) => {
+      const adopted = new Set(current.sending?.filter((send) => ids.has(send.operation.id)))
+      return adopted.size ? adoptSends(current, adopted) : current
+    })
+    this.changed(state)
   }
 
   sync() {
@@ -142,6 +253,7 @@ export class SyncEngine {
 
   private async drain() {
     this.lastError = null
+    await this.adopt()
     const attempted = new Set<string>()
     while (!this.stopped) {
       const state = await this.storage.read()
