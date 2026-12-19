@@ -422,10 +422,13 @@ describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
         command,
         now: Date.now(),
       })
-    const prep = (playerId: string): Command => ({
+    const prep = (
+      playerId: string,
+      primary: Extract<Command, { kind: 'set-prep' }>['primary'] = { key: 'punishment', name: 'Punishment', selection: 'punishment' },
+    ): Command => ({
       kind: 'set-prep',
       playerId,
-      primary: { key: 'punishment', name: 'Punishment', selection: 'punishment' },
+      primary,
       secondaries: [],
       stratagems: [],
       secondaryMode: 'fixed',
@@ -442,10 +445,7 @@ describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
       })
     const replayed = await replay(2, operationId)
     // A copy the device resolved to other cards is not the command the log holds, so the player reviews it.
-    const diverged = await replay(2, operationId, {
-      ...prep(owner),
-      primary: { key: 'scorched-earth', name: 'Scorched Earth' },
-    })
+    const diverged = await replay(2, operationId, prep(owner, { key: 'scorched-earth', name: 'Scorched Earth' }))
     // Another device's command lands first, so a queued command it never saw is a conflict to review.
     await operator.submit({ battleId: battle.id, userId: opponent, expectedSeq: 3, command: prep(opponent), now: Date.now() })
     const competing = await replay(3, randomUUID())
