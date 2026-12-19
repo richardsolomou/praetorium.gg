@@ -678,11 +678,11 @@ export function app(): App {
       refreshSponsors()
       setInterval(refreshSponsors, 60 * 60 * 1000).unref()
     }
-    // Hourly too, because Ko-fi support ends by expiring, which nothing announces.
     const missingDiscordSettings = partialDiscordRoleConfig()
     if (missingDiscordSettings.length) {
       reportServerFailure({ event: 'discord_supporter_role_unconfigured', missing: missingDiscordSettings }, 'warn')
     }
+    // Hourly too, because Ko-fi support ends by expiring, which nothing announces.
     if (discordRole.configured) {
       syncDiscordRole()
       setInterval(syncDiscordRole, 60 * 60 * 1000).unref()
