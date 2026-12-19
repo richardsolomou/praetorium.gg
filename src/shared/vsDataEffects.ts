@@ -162,6 +162,15 @@ const conditionSchema = z.union([
   z.strictObject({ kind: z.enum(['for-models', 'for-units']), keywords: selectors, excludedKeywords: selectors.optional() }),
   z.strictObject({ kind: z.literal('stated'), label: z.string().min(1).optional() }),
   z.strictObject({ kind: z.enum(['enemy-status', 'own-status']), status: keyword }),
+  /**
+   * The model with the rule carries every piece of `wargear`, by VS Data ID (vs-data#331), as Thundercharge needs the
+   * Knight Destrier's chainsword and spear; `names` are theirs, which compaction adds for a label (`withWargearNames`).
+   */
+  z.strictObject({
+    kind: z.literal('carries'),
+    wargear: z.array(z.string().min(1)).min(1),
+    names: z.array(z.string().min(1)).optional(),
+  }),
 ])
 type VsDataCondition = z.infer<typeof conditionSchema>
 
@@ -848,6 +857,10 @@ function conditionLabel(condition: VsDataCondition): string {
       return `Opponent ${condition.status.toLowerCase()}`
     case 'own-status':
       return `This unit is ${condition.status.toLowerCase()}`
+    case 'carries': {
+      const names = condition.names ?? condition.wargear
+      return `Carries ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}`
+    }
     case 'option':
       return ''
   }
@@ -916,6 +929,7 @@ function choiceOf(choice: z.infer<typeof choiceSchema>): CombatRuleChoice {
   const units = choice.conditions.find(
     (condition): condition is Extract<typeof condition, { kind: 'for-models' | 'for-units' }> => condition.kind === 'for-units',
   )
+  const carries = choice.conditions.flatMap((condition) => (condition.kind === 'carries' ? condition.wargear : []))
   return {
     label: label || 'Active',
     effects: choice.effects.flatMap((effect) => effectOf(effect) ?? []),
@@ -926,6 +940,7 @@ function choiceOf(choice: z.infer<typeof choiceSchema>): CombatRuleChoice {
     ...(units
       ? { units: { keywords: units.keywords, ...(units.excludedKeywords ? { excludedKeywords: units.excludedKeywords } : {}) } }
       : {}),
+    ...(carries.length ? { carries: [...new Set(carries)] } : {}),
   }
 }
 
