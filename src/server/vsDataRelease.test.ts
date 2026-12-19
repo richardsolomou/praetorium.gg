@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { missionPack, vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
 import { checkVsDataRelease, compactVsDataRelease, vsDataReleaseErrors, writeVsDataConstruction } from './vsDataRelease'
 import { vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
-import type { VsDataUnit } from '../shared/vsData'
+import { vsDataUnitSchema } from '../shared/vsData'
 import { actsOutsideCombat, textFactsOfVsData, vsDataEffectsPath } from '../shared/vsDataEffects'
 import { unitOption } from '../shared/vsDataUnitLines'
 
@@ -525,10 +525,11 @@ describe('the words a served option gives the reference page and the builder', (
     )
     const file = `${directory}.json`
     compactVsDataRelease(directory, file)
-    const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
+    // Read through the schema the server parses the snapshot with, so a field it drops loses its words here too.
+    const served = vsDataUnitSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')).units[unit])
     fs.rmSync(file)
-    return compact.units[unit].options.map((served: VsDataUnit['options'][number]) =>
-      unitOption(served)
+    return served.options.map((offered) =>
+      unitOption(offered)
         .flatMap((block) => ('paragraph' in block ? [block.paragraph] : block.items))
         .map((runs) => runs.map((run) => run.text).join(''))
         .join(' '),
