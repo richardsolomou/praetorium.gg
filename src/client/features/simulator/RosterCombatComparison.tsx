@@ -587,6 +587,7 @@ export function RosterCombatComparison({
             initialRosters={{ attacker: [selected.context.rosters[0]!.key], defender: [selected.context.rosters[1]!.key] }}
             sessionKey={`${sessionKey}:pairing`}
             liveKey={liveKey}
+            ephemeral={ephemeral}
             inDialog
           />
         </CombatDialog>
