@@ -2,7 +2,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { resolveCombatRequest, type CombatRequest } from '../src/core/combatMatchup'
-import { compareRosters } from '../src/server/rosterComparison'
+import { AgentTools } from '../src/server/agentTools'
+import { registerRosterComparisonTools, type compareRosters } from '../src/server/rosterComparison'
 import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { snapshotCombatSource } from './lib/snapshotCombatSource'
@@ -37,8 +38,11 @@ type Answer = {
 describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the keyword-dependent rules compare_rosters chooses', () => {
   let input: (rules: Input['attackerRules']) => Input
   let rule: string
-  const compared = async (choice: NonNullable<Input['attackerRules']>[string]) =>
-    (await compareRosters(input({ [rule]: choice }), new AbortController().signal)) as Answer
+  // Through the tool itself, so its published input schema takes each choice too.
+  const tools = new AgentTools()
+  registerRosterComparisonTools(tools)
+  const comparedWith = async (rules: Input['attackerRules']) => (await tools.execute('compare_rosters', input(rules))) as Answer
+  const compared = (choice: NonNullable<Input['attackerRules']>[string]) => comparedWith({ [rule]: choice })
 
   beforeAll(() => {
     const { catalogue, rules } = sharedSnapshot(directory)
@@ -82,7 +86,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the keywor
     expect(both).toMatchObject({ option: 'Condition the rule states, Active' })
     expect(both.units.toSorted((left, right) => left - right)).toEqual([0, 1])
     // The Warriors' condition, switched on, adds to what they do; with the rule off they do less.
-    const off = ((await compareRosters(input(undefined), new AbortController().signal)) as Answer).structuredContent!
+    const off = (await comparedWith(undefined)).structuredContent!
     expect(chosen.shootingThenMelee.cells[0]![0]![1]).toBeGreaterThan(off.shootingThenMelee.cells[0]![0]![1]!)
     const destroyers = (await compared('Active')).structuredContent!.chosenRules!.attacker[0]!
     expect(destroyers).toMatchObject({ option: 'Active', units: [1], noEffect: [0] })
