@@ -55,7 +55,7 @@ import { removedNamesOf, type RemovedNames } from '../shared/importMismatch'
 import { battleSizesByEdition, factionIndexFor, factionsFor } from '../shared/factionReferences'
 import { battleDetachmentData, type BattleDetachmentData } from '../shared/battleDetachmentData'
 import { githubSponsorRefresh, type GithubSponsorRefresh } from './githubSponsors'
-import { discordRoleConfig, discordSupporterRoleSync } from './discordSupporterRole'
+import { discordRoleConfig, discordSupporterRoleSync, partialDiscordRoleConfig } from './discordSupporterRole'
 import type { KofiSupporter } from './kofiSupporters'
 import { winningListsStore, type WinningListsStore } from './winningLists'
 import { winningListsObjects } from './winningListsR2'
@@ -679,6 +679,10 @@ export function app(): App {
       setInterval(refreshSponsors, 60 * 60 * 1000).unref()
     }
     // Hourly too, because Ko-fi support ends by expiring, which nothing announces.
+    const missingDiscordSettings = partialDiscordRoleConfig()
+    if (missingDiscordSettings.length) {
+      reportServerFailure({ event: 'discord_supporter_role_unconfigured', missing: missingDiscordSettings }, 'warn')
+    }
     if (discordRole.configured) {
       syncDiscordRole()
       setInterval(syncDiscordRole, 60 * 60 * 1000).unref()

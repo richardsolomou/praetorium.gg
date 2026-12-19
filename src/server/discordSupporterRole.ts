@@ -3,17 +3,31 @@ import { fetchWithRetry } from './fetch'
 
 const DISCORD_API = 'https://discord.com/api/v10'
 
-/** Discord's error code for a user who is not in the server; a wrong server or role answers 404 with another. */
+/**
+ * Discord's 404 codes on a member's role. Unknown User and Unknown Member are about one person, such as a Ko-fi payment
+ * naming an ID no account has, or someone not in the server, so the sync skips them. Any other 404, such as Unknown Role
+ * (10011) or Unknown Guild (10004), means the configured role or server is wrong, so the sync stops and names the code.
+ */
 const UNKNOWN_MEMBER = 10007
+const UNKNOWN_USER = 10013
 
 /** How often one request may wait out a rate limit, and the longest single wait, before the sync gives up until next time. */
 const RATE_LIMIT_ATTEMPTS = 5
 const LONGEST_WAIT_MS = 60_000
 
-async function notAMember(response: Response) {
-  if (response.status !== 404) return false
+/** Discord's JSON error code, or null when the body has none. Only the number is kept: never an ID or a token. */
+async function errorCode(response: Response) {
   const body: unknown = await response.json().catch(() => null)
-  return typeof body === 'object' && body !== null && 'code' in body && body.code === UNKNOWN_MEMBER
+  return typeof body === 'object' && body !== null && 'code' in body && typeof body.code === 'number' ? body.code : null
+}
+
+const aboutOneMember = (status: number, code: number | null) => status === 404 && (code === UNKNOWN_MEMBER || code === UNKNOWN_USER)
+
+class DiscordRoleError extends Error {
+  constructor(status: number, code: number | null, doing: string) {
+    super(`Discord answered ${status} with code ${code ?? 'none'} ${doing} the Supporter role`)
+    this.name = 'DiscordRoleError'
+  }
 }
 
 /** How long Discord asks a rate-limited request to wait, from its JSON body or else its Retry-After header. */
@@ -36,8 +50,15 @@ export function discordRoleConfig(environment: Record<string, string | undefined
   return token && guildId && roleId ? { token, guildId, roleId } : null
 }
 
-export function partialDiscordRoleConfig(_environment: Record<string, string | undefined> = process.env): string[] {
-  return []
+const DISCORD_SETTINGS = ['DISCORD_BOT_TOKEN', 'DISCORD_GUILD_ID', 'DISCORD_SUPPORTER_ROLE_ID'] as const
+
+/**
+ * The names of the Discord settings that are missing when some but not all are set, so a deploy that drops one is
+ * reported instead of leaving the sync off without a word. None set is a server that does not sync, and names nothing.
+ */
+export function partialDiscordRoleConfig(environment: Record<string, string | undefined> = process.env): string[] {
+  const missing = DISCORD_SETTINGS.filter((name) => !environment[name]?.trim())
+  return missing.length < DISCORD_SETTINGS.length ? missing : []
 }
 
 /** A member the sync gave the role to, and when it last did. */
@@ -101,15 +122,21 @@ export function discordSupporterRoleSync(
     for (const grant of granted) {
       if (wanted.has(grant.discordId)) continue
       const response = await member(grant.discordId, 'DELETE')
-      // A member who left the server has no role to take back.
-      if (!response.ok && !(await notAMember(response))) throw new Error(`Discord answered ${response.status} removing the Supporter role`)
+      if (!response.ok) {
+        const code = await errorCode(response)
+        // A member who left the server has no role to take back.
+        if (!aboutOneMember(response.status, code)) throw new DiscordRoleError(response.status, code, 'removing')
+      }
       await store.forgetGrant(grant)
     }
     for (const discordId of wanted) {
       const response = await member(discordId, 'PUT')
-      // Not in the server, so there is no member to give the role to yet.
-      if (await notAMember(response)) continue
-      if (!response.ok) throw new Error(`Discord answered ${response.status} granting the Supporter role`)
+      if (!response.ok) {
+        const code = await errorCode(response)
+        // No such account, or not in the server, so there is no member to give the role to yet.
+        if (aboutOneMember(response.status, code)) continue
+        throw new DiscordRoleError(response.status, code, 'granting')
+      }
       await store.recordGrant({ discordId, grantedAt: now() })
     }
   }
