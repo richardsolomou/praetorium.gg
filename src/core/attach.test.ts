@@ -239,7 +239,7 @@ describe('a character that can join a unit', () => {
           type: 'model',
           profiles: [ability('Leader', 'This model can be attached to the following units: IMPERIUM BATTLELINE INFANTRY')],
         },
-        { id: 'scions', name: 'Tempestus Scions', type: 'unit' },
+        unit('scions', 'Tempestus Scions'),
       ],
     })
 
@@ -356,8 +356,8 @@ describe('a character that can join a unit', () => {
             },
           ],
         },
-        { id: 'immortals', name: 'Immortals', type: 'unit' },
-        { id: 'heavy-destroyers', name: 'Lokhust Heavy Destroyers', type: 'unit' },
+        unit('immortals', 'Immortals'),
+        unit('heavy-destroyers', 'Lokhust Heavy Destroyers'),
       ],
       entryLinks: [
         { id: 'immortals-link', name: 'Immortals', type: 'selectionEntry', targetId: 'immortals' },
@@ -406,7 +406,7 @@ describe('a character that can join a unit', () => {
             },
           ],
         },
-        { id: 'heavy-destroyers', name: 'Lokhust Heavy Destroyers', type: 'unit' },
+        unit('heavy-destroyers', 'Lokhust Heavy Destroyers'),
       ],
       entryLinks: [{ id: 'heavy-link', name: 'Lokhust Heavy Destroyers', type: 'selectionEntry', targetId: 'heavy-destroyers' }],
     })
@@ -431,7 +431,7 @@ describe('a character that can join a unit', () => {
               },
             ],
           },
-          { id: 'tacticals', name: 'Tactical Squad', type: 'unit' },
+          unit('tacticals', 'Tactical Squad'),
         ],
         entryLinks: [{ id: 'tactical-link', name: 'Tactical Squad', type: 'selectionEntry', targetId: 'tacticals' }],
       }),
@@ -451,8 +451,8 @@ describe('a character that can join a unit', () => {
             type: 'model',
             profiles: [ability('Leader', 'This model can be attached to the following units:\n■ CHOSEN\n■ RAIDERS')],
           },
-          { id: 'chosen', name: 'Chosen', type: 'unit' },
-          { id: 'raider', name: 'Raider', type: 'unit' },
+          unit('chosen', 'Chosen'),
+          unit('raider', 'Raider'),
         ],
         entryLinks: [
           { id: 'chosen-link', name: 'Chosen', type: 'selectionEntry', targetId: 'chosen' },
@@ -476,7 +476,7 @@ describe('a character that can join a unit', () => {
           type: 'model',
           profiles: [ability('Support', 'This model can be attached to the following unit:\n■ CRUSADER SQUAD')],
         },
-        { id: 'crusaders', name: 'Crusader Squad', type: 'unit' },
+        unit('crusaders', 'Crusader Squad'),
       ],
       entryLinks: [{ id: 'crusader-link', name: 'Crusader Squad', type: 'selectionEntry', targetId: 'crusaders' }],
     })
@@ -508,8 +508,8 @@ describe('a character that can join a unit', () => {
           type: 'model',
           profiles: [ability('Leader', 'This model can be attached to the following unit:\n■ ACOLYTE HYBRIDS')],
         },
-        { id: 'pistols', name: 'Acolyte Hybrids with Autopistols', type: 'unit' },
-        { id: 'flamers', name: 'Acolyte Hybrids with Hand Flamers', type: 'unit' },
+        unit('pistols', 'Acolyte Hybrids with Autopistols'),
+        unit('flamers', 'Acolyte Hybrids with Hand Flamers'),
       ],
       entryLinks: [
         { id: 'pistols-link', name: 'Acolyte Hybrids with Autopistols', type: 'selectionEntry', targetId: 'pistols' },
@@ -840,7 +840,7 @@ describe('attachment legality', () => {
             { id: 'g', name: 'Leader', profiles: [ability('Leader', 'This model can be attached to the following units:\n■ SQUAD')] },
           ],
         },
-        { id: 'squad', name: 'SQUAD', type: 'unit' },
+        unit('squad', 'SQUAD'),
       ],
     })
     expect({
@@ -863,7 +863,7 @@ describe('attachment legality', () => {
             constraints: [{ id: 'joined', type: 'min', value: 1, field: 'associations', scope: 'self', ...constraint }],
             profiles: [ability('Leader', 'This model can be attached to the following units:\n■ SQUAD')],
           },
-          { id: 'squad', name: 'SQUAD', type: 'unit' },
+          unit('squad', 'SQUAD'),
         ],
       })
       return attachmentErrors([{ entryId: 'judiciar' }, { entryId: 'squad' }], index).map((error) => error.message)
@@ -1417,9 +1417,9 @@ describe('a datasheet VS Data records the hosts of', () => {
     ...indexOf({
       sharedSelectionEntries: [
         { id: 'lord', name: 'Chaos Lord', type: 'model', infoGroups: [{ id: 'g', name: 'Leader', profiles: [lord] }] },
-        { id: 'chosen', name: 'Chosen', type: 'unit' },
-        { id: 'cultists', name: 'Cultist Mob', type: 'unit' },
-        { id: 'terminators', name: 'Chaos Terminator Squad', type: 'unit' },
+        unit('chosen', 'Chosen'),
+        unit('cultists', 'Cultist Mob'),
+        unit('terminators', 'Chaos Terminator Squad'),
       ],
     }),
     attachments: {
@@ -1474,8 +1474,8 @@ describe('a Leader whose own wargear VS Data says changes its hosts', () => {
           type: 'model',
           profiles: [ability('Leader', 'This model can be attached to the following unit:\n■ STRIKE SQUAD')],
         },
-        { id: 'strike', name: 'Strike Squad', type: 'unit' },
-        { id: 'paladins', name: 'Paladin Squad', type: 'unit' },
+        unit('strike', 'Strike Squad'),
+        unit('paladins', 'Paladin Squad'),
         { id: 'armour', name: 'Terminator Armour', type: 'upgrade' },
       ],
     }),
@@ -1619,12 +1619,12 @@ describe('the hosts a VS Data rule a unit holds adds, with no catalogue associat
         { id: 'det-warboss', name: 'Kult Warboss', type: 'model' },
         { id: 'technomancer', name: 'Technomancer', type: 'model' },
         { id: 'lokhust-lord', name: 'Lokhust Lord', type: 'model' },
-        { id: 'boyz', name: 'Boyz', type: 'unit' },
-        { id: 'gitz', name: 'Flash Gitz', type: 'unit' },
-        { id: 'warriors', name: 'Necron Warriors', type: 'unit' },
-        { id: 'destroyers', name: 'Lokhust Destroyers', type: 'unit' },
+        unit('boyz', 'Boyz'),
+        unit('gitz', 'Flash Gitz'),
+        unit('warriors', 'Necron Warriors'),
+        unit('destroyers', 'Lokhust Destroyers'),
         { id: 'overlord', name: 'Overlord', type: 'model' },
-        { id: 'servitors', name: 'Servitors', type: 'unit' },
+        unit('servitors', 'Servitors'),
         { id: 'plasmancer', name: 'Plasmancer', type: 'model' },
         // A Support unit that joins only a unit with a Leader, by its catalogue text, as VS Data names no such need.
         {
@@ -1772,7 +1772,7 @@ describe('a datasheet VS Data gives a role only in some armies', () => {
       sharedSelectionEntries: [
         { id: 'cato', name: 'Cato Sicarius', type: 'model' },
         { id: 'calgar', name: 'Marneus Calgar', type: 'model' },
-        { id: 'victrix', name: 'Victrix Honour Guard', type: 'unit' },
+        unit('victrix', 'Victrix Honour Guard'),
         {
           id: 'lieutenant',
           name: 'Lieutenant',
@@ -1925,12 +1925,12 @@ describe('a catalogue host printed apart from its datasheet', () => {
   const index = {
     ...indexOf({
       selectionEntries: [
-        { id: 'vanguard', name: 'Vanguard Veteran Squad [Legends]', type: 'unit' },
-        { id: 'sternguard', name: 'Sternguard Veteran Squad [Crucible]', type: 'unit' },
-        { id: 'plaguebearers', name: 'Plaguebearers', type: 'unit' },
+        unit('vanguard', 'Vanguard Veteran Squad [Legends]'),
+        unit('sternguard', 'Sternguard Veteran Squad [Crucible]'),
+        unit('plaguebearers', 'Plaguebearers'),
         // Two datasheets one loose name stands for, so a host printed loosely names neither.
-        { id: 'wolf-scouts', name: 'Wolf Scouts', type: 'unit' },
-        { id: 'wolfscout', name: 'Wolfscout', type: 'unit' },
+        unit('wolf-scouts', 'Wolf Scouts'),
+        unit('wolfscout', 'Wolfscout'),
       ],
       sharedSelectionEntries: [
         {
@@ -1981,7 +1981,7 @@ it("keeps the keywords, Leader need and army swap of a datasheet's text beside i
   ]
   const calgar = { childId: 'calgar', field: 'selections', scope: 'force', type: 'atLeast' as const, value: 1 }
   const plain = indexOf({
-    selectionEntries: [{ id: 'squad', name: 'Squad', type: 'unit' }],
+    selectionEntries: [unit('squad', 'Squad')],
     sharedSelectionEntries: [
       {
         id: 'inquisitor',
@@ -2362,20 +2362,7 @@ it("takes a VS bodyguard's second Leader only at the starting strength its capac
   const plain = indexOf({
     selectionEntries: [
       { id: 'shaper', name: 'Trail Shaper', type: 'unit', categoryLinks: [{ id: 'shaper-link', targetId: 'shaper-category' }] },
-      {
-        id: 'carnivores',
-        name: 'Kroot Carnivores',
-        type: 'unit',
-        constraints: [{ id: 'leaders', childName: 'Leader', field: 'associations', scope: 'self', type: 'max', value: 1 }],
-        modifiers: [
-          {
-            field: 'leaders',
-            type: 'set',
-            value: 2,
-            conditions: [{ childId: 'shaper-category', field: 'associations', scope: 'self', type: 'atLeast', value: 1 }],
-          },
-        ],
-      },
+      raisedBy('carnivores', 'Kroot Carnivores', 'shaper-category'),
     ],
   })
   const limits = (capacity: VsAttachment['capacity'], models?: number) => {
