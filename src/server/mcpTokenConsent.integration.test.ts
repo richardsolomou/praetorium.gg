@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import { decodeJwt } from 'jose'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
-import { oauthConsent } from '../db/oauthSchema'
+import { oauthConsent, oauthRefreshToken } from '../db/oauthSchema'
 import { freshDatabase } from '../db/testDatabase'
 import { createAuth } from './auth'
 
@@ -235,8 +235,8 @@ it('refuses an MCP access token that names no consent, such as one issued before
 })
 
 it.each([
-  ['the consent the earlier token names', 'first'],
-  ['the newer consent the refreshed token names', 'newer'],
+  ['the consent the tokens name', 'first'],
+  ['the newer consent', 'newer'],
 ] as const)('ending %s ends both consents for the app and every token under either', async (_, ended) => {
   const auth = servedAuth()
   const clientId = await registerClient(auth)
@@ -263,7 +263,40 @@ it.each([
     earlier: await mcpStatus(earlier.access_token),
     refreshed: await mcpStatus(refreshed),
     refresh: (await refreshResponse(auth, clientId, rotated.refresh_token)).ok,
-  }).toEqual({ before: { refreshedNames: newer, earlier: 200, refreshed: 200 }, earlier: 401, refreshed: 401, refresh: false })
+  }).toEqual({ before: { refreshedNames: first, earlier: 200, refreshed: 200 }, earlier: 401, refreshed: 401, refresh: false })
+})
+
+it('refuses a refresh once the consent its token was issued under is gone, though a newer consent for the app stands', async () => {
+  const auth = servedAuth()
+  const clientId = await registerClient(auth)
+  const player = await signUp(auth)
+  const issued = await connect(auth, player.cookie, clientId)
+  await addConsent(player.id, clientId, ['mcp:read', 'offline_access'])
+  await local.database.delete(oauthConsent).where(eq(oauthConsent.id, String(decodeJwt(issued.access_token).consent_id)))
+
+  const refreshed = await refreshResponse(auth, clientId, issued.refresh_token)
+
+  expect({ status: refreshed.status, error: ((await refreshed.json()) as { error?: string }).error }).toEqual({
+    status: 400,
+    error: 'invalid_grant',
+  })
+})
+
+it('refuses a refresh token stored after an account recovery cleared the app, though the app is approved again', async () => {
+  const auth = servedAuth()
+  const clientId = await registerClient(auth)
+  const player = await signUp(auth)
+  const earlier = await connect(auth, player.cookie, clientId)
+  const stored = await local.database.select().from(oauthRefreshToken).where(eq(oauthRefreshToken.userId, player.id))
+  const cookie = await recoverAccount(auth, player, clientId)
+  // A refresh that finishes alongside the recovery can store its new refresh token once the recovery has cleared the rest.
+  await local.database.insert(oauthRefreshToken).values(stored.map((row) => ({ ...row, sessionId: null })))
+  await connect(auth, cookie, clientId)
+
+  const refreshed = await refreshResponse(auth, clientId, earlier.refresh_token)
+  const { access_token: token } = (await refreshed.json()) as { access_token?: string }
+
+  expect({ status: refreshed.status, mcp: token ? await mcpStatus(token) : null }).toEqual({ status: 400, mcp: null })
 })
 
 it("refuses Better Auth's own consent endpoints, which would end a consent and keep its tokens", async () => {
