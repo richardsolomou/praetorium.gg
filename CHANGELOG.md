@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.346.4 (2026-12-19)
+
+### Patch Changes
+
+- a811098: [app] Supporters get the Discord Supporter role again even when one Ko-fi payment has no matching Discord member.
+
 ## 0.346.3 (2026-12-19)
 
 ### Patch Changes
