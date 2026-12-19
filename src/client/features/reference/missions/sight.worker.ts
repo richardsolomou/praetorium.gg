@@ -10,8 +10,11 @@ export type SightViewer = { slot: number; viewer: SightInput['viewer'] }
  * left of the one before it.
  */
 export type SightRequest = { geometry: TerrainGeometry } | { ask: number; viewers: SightViewer[]; board: SightInput['board'] }
-/** One model's sight polygons, sent as each is done, or null where working them out failed. */
-export type SightAnswer = { ask: number; slot: number; polygons: Point[][] | null }
+/**
+ * Word that a model is taken up, then its sight polygons once done, or null where working them out failed. A model taken
+ * up is always finished, whatever newer request comes in meanwhile.
+ */
+export type SightAnswer = { ask: number; slot: number } | { ask: number; slot: number; polygons: Point[][] | null }
 
 let layout: { areasFor: ReturnType<typeof sightAreas>; walls: Point[][] } | null = null
 let queue: { ask: number; viewers: SightViewer[]; board: SightInput['board'] } | null = null
@@ -25,6 +28,7 @@ tick.port1.onmessage = () => {
   const ask = queue
   const next = ask?.viewers.shift()
   if (!ask || !next) return
+  self.postMessage({ ask: ask.ask, slot: next.slot } satisfies SightAnswer)
   let polygons: Point[][] | null
   try {
     polygons = deploymentSight({ board: ask.board, areas: layout!.areasFor(next.viewer), walls: layout!.walls, viewer: next.viewer })

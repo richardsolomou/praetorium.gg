@@ -737,10 +737,13 @@ type SightChannel = {
   /** The selection, board and number of models the slots are for. A change empties them. */
   key: string
   selection: string
-  /** The latest ask, and the first for the current key: answers to older asks are for something else. */
+  /** The latest ask. */
   ask: number
+  /** The first ask for the current key: answers to older asks are for something else. */
   since: number
   slots: ({ ask: number; polygons: Point[][] | null } | undefined)[]
+  /** The ask each model was last taken up for. A worker finishes the model it has taken up, so its sight is on the way. */
+  begun: number[]
   /** The animation frame that shows the answers in so far, while one is due. */
   frame: number | null
 }
@@ -759,11 +762,12 @@ function askSight(channel: SightChannel, selection: string, board: SightInput['b
     channel.selection = selection
     channel.since = channel.ask
     channel.slots = viewers.map(() => undefined)
+    channel.begun = []
   }
-  // The models whose sight is oldest go first, so a run of moves that cuts each batch short still reaches every model.
-  const order = viewers
-    .map((viewer, slot) => ({ slot, viewer }))
-    .sort((a, b) => (channel.slots[a.slot]?.ask ?? -1) - (channel.slots[b.slot]?.ask ?? -1))
+  // The models whose sight is oldest go first, so a run of moves that cuts each batch short still reaches every model. A
+  // model already in a worker's hands counts as fresh, or each move made meanwhile would put it first again.
+  const age = (slot: number) => Math.max(channel.slots[slot]?.ask ?? -1, channel.begun[slot] ?? -1)
+  const order = viewers.map((viewer, slot) => ({ slot, viewer })).sort((a, b) => age(a.slot) - age(b.slot))
   // Every worker hears of the ask, even one with no models in it, so it drops what is left of its last one.
   channel.workers.forEach((worker, index) =>
     worker.postMessage({
@@ -814,6 +818,7 @@ function LiveSight({
         ask: 0,
         since: 0,
         slots: [],
+        begun: [],
         frame: null,
       }
       // Answers come in a model at a time; the shade redraws at most once a frame with all of them so far.
@@ -827,8 +832,13 @@ function LiveSight({
       }
       for (const worker of current.workers) {
         worker.onmessage = ({ data }: MessageEvent<SightAnswer>) => {
+          if (data.ask < current.since) return
+          if (!('polygons' in data)) {
+            current.begun[data.slot] = Math.max(current.begun[data.slot] ?? -1, data.ask)
+            return
+          }
           // A worker can finish a model for an older ask after a newer one is in for the same model.
-          if (data.ask < current.since || (current.slots[data.slot]?.ask ?? -1) > data.ask) return
+          if ((current.slots[data.slot]?.ask ?? -1) > data.ask) return
           current.slots[data.slot] = { ask: data.ask, polygons: data.polygons }
           current.frame ??= requestAnimationFrame(show)
         }
