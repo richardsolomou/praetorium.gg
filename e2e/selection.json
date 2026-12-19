@@ -19,6 +19,7 @@
   ],
   "catalogue": [
     "army-roster.spec.ts",
+    "battle-quick-start.spec.ts",
     "battle-sample.spec.ts",
     "builder.rules.spec.ts",
     "combat-service.spec.ts",
@@ -59,6 +60,7 @@
       "army-roster.spec.ts",
       "battle-command-failure.spec.ts",
       "battle-map.spec.ts",
+      "battle-quick-start.spec.ts",
       "battle-reserves.spec.ts",
       "battle-roster-chooser.spec.ts",
       "battle-roster-snapshot.spec.ts",
@@ -87,6 +89,7 @@
     ],
     "battles": [
       "account-seats.spec.ts",
+      "battle-quick-start.spec.ts",
       "battle-replay.spec.ts",
       "battle-roster-chooser.spec.ts",
       "battle-sample.spec.ts",

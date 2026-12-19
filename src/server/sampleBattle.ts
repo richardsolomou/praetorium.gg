@@ -13,6 +13,9 @@ import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
 import { appendWithRules, workspaceReport, workspaceScreen } from '../shared/workspaceBattle'
 import { app } from './app'
 import { sidePool } from './battleTools'
+import { isPracticeSeat, mayQuickStartPractice } from '../core/newBattle'
+import { captureBattleCommand } from './battleTelemetry'
+import { captureMutation } from './mutationTelemetry'
 
 /**
  * The two sample armies, named by catalogue entry IDs only: the catalogue the server loads prices and describes them,
@@ -289,4 +292,50 @@ export async function sampleBattle(commands: readonly Command[]) {
     report: workspaceReport({ ...SAMPLE, log }, rules),
     refusal,
   }
+}
+
+/**
+ * Skips setup on the caller's own fresh draft: seats a practice opponent as playing both sides does, fields both sample
+ * armies, picks the battlefield and mission cards, and begins round 1. Each command is an ordinary append, checked
+ * against the sequence it was worked out from, so a second tap, or a change from another device meanwhile, stops it.
+ */
+export async function quickStartPractice(token: string, userId: string) {
+  const { service } = app()
+  const rules = await app().rulesFor()
+  if (!rules) throw new Error('No rules are loaded')
+  const seated = async () => {
+    const screen = await service.screen(token, userId, rules)
+    if (screen.kind !== 'battle') throw new Response('you are not in this battle', { status: 403 })
+    return screen
+  }
+  const refused = () => new Response('only a new draft nobody else has joined, with no army chosen yet, can skip setup', { status: 409 })
+  if (!mayQuickStartPractice((await seated()).view)) throw refused()
+  // A 409 here is another tap that seated the opponent first.
+  await service.playBothSides(token, userId).catch((error: unknown) => {
+    throw error instanceof Response && error.status === 409 ? refused() : error
+  })
+  let screen = await seated()
+  // Someone could have joined through the link before the places filled; their seat is theirs to set up.
+  const opponent = screen.view.players.find((player) => !player.isViewer)
+  if (!opponent || !isPracticeSeat(opponent) || screen.view.players.length !== 2) throw refused()
+  let battleId = ''
+  await sampleSetup(
+    userId,
+    opponent.id,
+    async (command) => {
+      const startedAt = performance.now()
+      // Never rebased: a roster attach would otherwise land over another tap's setup and the two would interleave.
+      const answer = await service.submit(token, userId, screen.view.seq, command, rules, undefined, false)
+      battleId = answer.battleId
+      await captureBattleCommand(userId, answer.battleId, command, answer, performance.now() - startedAt, 'direct')
+      // A stale answer is another tap or device that got there first; a refusal is the rules', and says why.
+      if (answer.result.outcome === 'stale') throw refused()
+      if (answer.result.outcome === 'refused') throw new Response(answer.result.reason, { status: 409 })
+      screen = answer.screen
+      return screen
+    },
+    rules,
+  )
+  captureMutation(userId, 'battle_quick_started', { battle_id: battleId })
+  return null
 }
