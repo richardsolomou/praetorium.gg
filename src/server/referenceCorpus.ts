@@ -784,10 +784,7 @@ function datasheetDocument(files: CorpusFiles, sheet: CanonicalDatasheet, url: s
       ),
       keywordRulesSection(url, sheet.keywordRules, summaries.keywordRules),
       section(url, 'loadout', 'Loadout', [sheet.loadout]),
-      section(url, 'wargear', 'Wargear', [
-        ...sheet.wargearOptions,
-        ...(sheet.wargearGroups ?? []).flatMap((group) => [group.instruction, ...group.options]),
-      ]),
+      section(url, 'wargear', 'Wargear', sheet.wargearOptions),
       section(
         url,
         'points',

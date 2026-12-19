@@ -76,7 +76,7 @@ it.each([1, 2] as const)(
 it('publishes no pointers to upstream rules text', () => {
   const openApi = referenceOpenApi(new Request('https://praetorium.gg/api/reference/v1/openapi.json'), 1)
 
-  expect(openApi.info.version).toBe('1.8.0')
+  expect(openApi.info.version).toBe('1.9.0')
   expect(JSON.stringify(openApi.components)).not.toContain('TextSources')
   expect(JSON.stringify(openApi.components)).not.toContain('textSources')
 })
@@ -126,7 +126,7 @@ it('publishes version 2 under its own path, without the upstream provenance sour
     datasheet: { required: DatasheetProvenance?.required, properties: Object.keys(DatasheetProvenance?.properties ?? {}) },
     detachment: { provenance: 'provenance' in (Detachment?.properties ?? {}) || Detachment?.required?.includes('provenance') },
   }).toEqual({
-    version: '2.0.0',
+    version: '2.1.0',
     paths: true,
     datasheet: { required: ['rules', 'fields'], properties: ['rules', 'fields'] },
     detachment: { provenance: false },
