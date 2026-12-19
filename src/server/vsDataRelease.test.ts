@@ -269,6 +269,7 @@ it('joins a profile of a record retired into several successors as the one its d
   const daemons = { kind: 'unit', id: 'chaos-daemons.kairos-fateweaver', name: 'Kairos Fateweaver', aliases: ['bsdata.26bd.56be'] }
   const sons = { kind: 'unit', id: 'thousand-sons.kairos-fateweaver', name: 'Kairos Fateweaver', aliases: ['bsdata.bd22.9def'] }
   const changeling = { kind: 'unit', id: 'chaos-daemons.the-changeling', name: 'The Changeling', aliases: ['bsdata.c4a1.0b7e'] }
+  const lord = { kind: 'unit', id: 'chaos-daemons.lord-of-change', name: 'Lord of Change', aliases: ['bsdata.9e1d.33a0'] }
   const leader = {
     kind: 'ability',
     id: 'chaos-daemons.kairos-fateweaver.tactical-leader',
@@ -283,14 +284,28 @@ it('joins a profile of a record retired into several successors as the one its d
     summary: 'Look ahead.',
     references: [{ kind: 'unit', id: sons.id }],
   }
+  // The Lord of Change has two successors: one the release keeps, and one it leaves out for want of a summary.
+  const lordKept = {
+    kind: 'ability',
+    id: 'chaos-daemons.lord-of-change.kept',
+    aliases: [],
+    summary: 'Kept.',
+    references: [{ kind: 'unit', id: lord.id }],
+  }
+  const lordDropped = {
+    kind: 'ability',
+    id: 'chaos-daemons.lord-of-change.dropped',
+    name: 'Dropped',
+    references: [{ kind: 'unit', id: lord.id }],
+  }
   const retired = {
     kind: 'ability',
     id: 'chaos-daemons.kairos-fateweaver.one-head-looks-forward',
     name: 'One Head Looks Forward',
     aliases: ['bsdata.7b59.bde5', 'bsdata.f742.c180'],
-    retired: { replacedBy: [leader.id, forward.id] },
+    retired: { replacedBy: [leader.id, forward.id, lordKept.id, lordDropped.id] },
   }
-  writeFiles(directory, vsDataReleaseFiles([leader, forward], 'MFM 1.7', [daemons, sons, changeling, retired]))
+  writeFiles(directory, vsDataReleaseFiles([leader, forward, lordKept], 'MFM 1.7', [daemons, sons, changeling, lord, lordDropped, retired]))
   const file = `${directory}.json`
   compactVsDataRelease(directory, file)
   const records = bsdataRecordsIn(vsDataSummariesSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))), null)
@@ -299,8 +314,15 @@ it('joins a profile of a record retired into several successors as the one its d
     index: vsDataRecordOfBsdata(records, '7b59-bde5', '26bd-56be'),
     sons: vsDataRecordOfBsdata(records, 'f742-c180', 'bd22-9def'),
     otherSheet: vsDataRecordOfBsdata(records, 'f742-c180', 'c4a1-0b7e'),
+    sharedWithDropped: vsDataRecordOfBsdata(records, 'f742-c180', '9e1d-33a0'),
     noSheet: vsDataRecordOfBsdata(records, 'f742-c180'),
-  }).toEqual({ index: `ability:${leader.id}`, sons: `ability:${forward.id}`, otherSheet: undefined, noSheet: undefined })
+  }).toEqual({
+    index: `ability:${leader.id}`,
+    sons: `ability:${forward.id}`,
+    otherSheet: undefined,
+    sharedWithDropped: undefined,
+    noSheet: undefined,
+  })
 })
 
 it('keeps a Detachment the identity marks absent from the build as absent', () => {
