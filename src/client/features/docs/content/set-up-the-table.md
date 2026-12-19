@@ -4,7 +4,7 @@ Work down the steps until the bar at the bottom reads **Ready**, then choose **S
 
 1. **Opponent** (**Players** with more than two). Bring the other players in, as [Start a battle](/docs/start-a-battle#bring-your-opponent-in) explains. Each army is chosen under its player's name at the top of the page with **Choose army**. You see your saved rosters built for the battle size, plus any **Lent by friends**, and can search, filter and sort them as in your roster library. Press **Battle ready** under an army to get +10 VP at the start of the battle. Allies only get it once every army on their side is battle ready. A side of allies presses the crowned Warlord under the army whose Warlord leads it.
 2. **Tracking.** Set the battle size, the mission pack, guided or manual tracking and the [chess clock](/docs/play-the-game#chess-clock), plus the group when you share one. [Points rules](/docs/set-up-the-table#battle-size-and-points) are below.
-3. **Mission.** Each side's primary comes from its Force Disposition against its opponent's. A side whose lists offer more than one picks one here, starting from the card its list names if it names one. In a tournament the card you sealed is fixed. A twist that gives the players another primary changes it here: one that swaps them gives each side its opponent's, and one that gives both sides the same card lists its candidates with the die faces that pick each, so agree on one or roll and press it.
+3. **Mission.** Each side's primary comes from its Force Disposition against its opponent's. A side whose lists offer more than one picks one here, starting from the card its list names if it names one. In a tournament the card you sealed is fixed. On [Combat Patrol](/docs/set-up-the-table#combat-patrol), each side picks its own primary here instead. A twist that gives the players another primary changes it here: one that swaps them gives each side its opponent's, and one that gives both sides the same card lists its candidates with the die faces that pick each, so agree on one or roll and press it.
 4. **Battlefield.** Pick a layout. It sets the deployment zones and terrain for both sides. At King of the Colosseum you choose the Colosseum 2.0, the original Colosseum 1.0, or one of the three Combat Patrol battlefields. Open it to [place the terrain](/docs/set-up-the-table#place-the-terrain). If a layout you chose is revised before the battle begins and now deploys differently, the step says so, and **Use the updated layout** chooses it again with its new deployment. A battle that has begun keeps its deployment.
 5. **Defender.** Roll off at the table, then record who defends. The defender deploys first.
 6. **Secondaries.** Each side picks **Tactical** (cards drawn during the battle) or **Fixed** (missions selected now and kept all game). Allies share one hand.
@@ -14,6 +14,8 @@ Work down the steps until the bar at the bottom reads **Ready**, then choose **S
 10. **Pre-battle rules.** Resolve them at the table, then choose **Start battle** to open the first Command phase.
 
 Manual battles skip the mission, battlefield, defender, secondaries, reserves, deployment and pre-battle steps.
+
+A [Combat Patrol](/docs/set-up-the-table#combat-patrol) battle skips the secondaries step.
 
 A battle whose armies are all [faction only](/docs/start-a-battle#bring-your-opponent-in) skips the reserves, deployment and pre-battle steps, and leaves the battlefield and defender optional.
 
@@ -30,6 +32,14 @@ Mission, Secondaries, Reserves, Deploy and Pre-battle rules start at a valid def
 On a phone, an open step shows one side at a time. Tap the other side's tab, or **Show** at the bottom, to see their choices.
 
 The **Deploy** checklist shows the units embarked in each transport. Tick the transport when you place it.
+
+## Combat Patrol
+
+Choose **Combat Patrol** as the mission pack in **Tracking**. It is offered in a battle of one army against one, but not at King of the Colosseum.
+
+No Force Disposition sets the primary. Each side picks its own in **Mission**, from the primary missions of its faction's Combat Patrols. A side with no list, or whose faction has no Combat Patrol, picks from every faction's. **Read card** opens the one you picked, and you can pick again until the battle starts. A list can't take a Combat Patrol Detachment yet, so pick the one that matches your patrol.
+
+The battlefield is one of the Combat Patrol layouts. Combat Patrol has no secondary missions, so the secondaries step is skipped. During the battle, each side scores its own primary, up to the limits the pack prints.
 
 ## Battle size and points
 

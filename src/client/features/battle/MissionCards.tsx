@@ -136,6 +136,8 @@ function MissionChoices({
 export function SecondaryMissions({ view, side, pending, send, referenceFor, guides, compact = false }: Props) {
   const [showResolved, setShowResolved] = useState<boolean | null>(null)
   const showingResolved = showResolved ?? view.status === 'finished'
+  // A pack that gives primaries by Detachment, as Combat Patrol, deals no secondaries, so there is no hand to show.
+  if (side.mission?.byDetachment) return null
   // A card put back into the deck was never really held, so it does not belong in this list at all.
   const drawn = side.secondaries.filter((secondary) => secondary.status !== 'returned')
   const resolved = drawn.filter((secondary) => secondary.status !== 'active')

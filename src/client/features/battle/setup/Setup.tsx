@@ -74,6 +74,7 @@ import { formatList } from '../../../text'
 import { dispositionWaits, MissionAnswer, PrebattleAnswer, ReservesAnswer, SecondariesAnswer } from './answers'
 import { FormatStep } from './FormatStep'
 import { MissionStep } from './MissionStep'
+import { patrolPlayable, usePatrolPack } from './patrol'
 import { SECTION_IDS, STEP_ORDER, type Configure, type SectionId } from './sections'
 import { SetupBar } from './SetupBar'
 import { SetupHeader, useQuickStartPractice } from './SetupHeader'
@@ -171,7 +172,10 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
   // Every army is a faction and Detachments alone, so no unit is held back, deployed or moved before the battle.
   const factionOnlyAllowed = allowsFactionOnly(view)
   const noRosters = !manual && ready && rosterlessDuel(view)
-  const skipped = (id: SectionId) => (manual && MANUAL_SKIPS.has(id)) || (noRosters && ROSTERLESS_SKIPS.has(id))
+  // A pack whose sides pick their primaries by Detachment, as Combat Patrol, deals no secondaries.
+  const patrol = usePatrolPack(view.settings)
+  const skipped = (id: SectionId) =>
+    (manual && MANUAL_SKIPS.has(id)) || (noRosters && ROSTERLESS_SKIPS.has(id)) || (Boolean(patrol) && id === 'secondaries')
   // A layout a revision moved is owed even without lists: beginning refuses the stale pair.
   const optional = (id: SectionId) => noRosters && ROSTERLESS_OPTIONAL.has(id) && !(id === 'battlefield' && battlefieldUpdated)
   /** Numbered by the steps the battle plays, so a skipped one leaves no gap. */
@@ -196,7 +200,10 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
   // A place the viewer plays brings nothing on its own, so its list is one of the ones this table still owes.
   const owed = table.flatMap((side) => side.armies).filter((army) => army.played && !army.roster)
   const awaited = table.flatMap((side) => side.armies).filter((army) => !army.played && !army.roster)
-  const undecided = table.filter((side) => side.dispositionChoices.length > 1 && !side.disposition)
+  // Such a pack's primaries go by Detachment, not by a pairing of Force Dispositions, so the dispositions settle nothing there.
+  const undecided = patrol ? [] : table.filter((side) => side.dispositionChoices.length > 1 && !side.disposition)
+  const unpicked = patrol ? table.filter((side) => !side.mission) : []
+  const patrolProblem = patrol && !patrolPlayable(view.settings)
   const dispositionWait = dispositionWaits(table)
   const leaderless = table.filter((side) => side.warlordChoices.length > 1 && !side.warlord)
   const missingCards = table.filter((side) => !missionCardsReady(side))
@@ -281,7 +288,8 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
       : [
           ...(undecided.length ? ['Force Disposition'] : []),
           // Beginning refuses a twist's shared primary the table has not agreed on or rolled for yet.
-          ...(sharedPrimaryOwed ? ['Primary'] : []),
+          ...(patrolProblem ? ['Mission pack'] : []),
+          ...(sharedPrimaryOwed || (ready && unpicked.length) ? ['Primary'] : []),
           ...(battlefieldOwed(view, battlefieldUpdated, optional('battlefield')) ? ['Battlefield'] : []),
           ...(view.attackerId || optional('defender') ? [] : ['Defender']),
           ...(ready
@@ -310,8 +318,11 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
    * battle opened before a pack was settled.
    */
   const primaryCardFor = (missionId: string) =>
-    (chosenPack ?? { missions: references?.packs.flatMap((pack) => pack.missions) ?? [] }).missions.find((entry) => entry.id === missionId)
-      ?.card ?? undefined
+    patrol
+      ? patrol.primaries.find((card) => sameMissionId(card.key, missionId))
+      : ((chosenPack ?? { missions: references?.packs.flatMap((pack) => pack.missions) ?? [] }).missions.find(
+          (entry) => entry.id === missionId,
+        )?.card ?? undefined)
 
   const configure: Configure = (settings, then) =>
     send(
@@ -356,9 +367,9 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
   const checked = (id: SectionId) => (view.setupChecked ?? []).includes(SECTION_IDS.indexOf(id))
   const armiesIn = view.settings.limit !== null && ready && !budgetsDiffer && !armyProblem && !factionOnlyProblem && !leaderless.length
   const complete: Record<SectionId, boolean> = {
-    format: (view.settings.limit !== null || sizeFixed) && (manual || Boolean(chosenPack)),
+    format: (view.settings.limit !== null || sizeFixed) && (manual || Boolean(chosenPack) || Boolean(patrol && !patrolProblem)),
     opponent: openCount === 0,
-    mission: Boolean(mission) && !undecided.length && !sharedPrimaryOwed,
+    mission: Boolean(mission) && !undecided.length && !sharedPrimaryOwed && !unpicked.length,
     battlefield: Boolean(view.deploymentId) && !battlefieldUpdated,
     defender: Boolean(view.attackerId),
     secondaries: ready && !missingCards.length,
@@ -603,9 +614,11 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
               hint={
                 !sizeFixed && view.settings.limit === null
                   ? 'Choose the battle size.'
-                  : !manual && !chosenPack
-                    ? 'Choose a mission pack.'
-                    : undefined
+                  : patrolProblem
+                    ? `${patrol.name} is played one army against one, outside King of the Colosseum. Choose another mission pack.`
+                    : !manual && !chosenPack && !patrol
+                      ? 'Choose a mission pack.'
+                      : undefined
               }
               summary={
                 <>
@@ -635,31 +648,35 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                     side={side}
                     dispositionWait={dispositionWait(side)}
                     nameDisposition={nameDisposition}
+                    picking={Boolean(patrol)}
                     onRead={primary && card ? () => setReading({ name: primary.name, card, type: 'Primary mission' }) : undefined}
                   />
                 )
               }}
-              needed={ready && (undecided.length > 0 || sharedPrimaryOwed)}
+              needed={ready && (undecided.length > 0 || sharedPrimaryOwed || unpicked.length > 0)}
               hint={
                 !youHaveAnArmy
                   ? 'Choose your army to see the missions.'
                   : !ready
                     ? 'The missions show once every army is in.'
-                    : undecided.length
-                      ? `Choose a Force Disposition for ${undecided.length === 1 ? sideName(undecided[0]!) : 'each side'} to set the primary missions.`
-                      : twist && replacement
-                        ? replacement.with === 'opponents'
-                          ? `${twist.name}: each side plays the primary its opponent’s matchup lists.`
-                          : sharedPrimaryOwed
-                            ? `${twist.name}: agree on one primary for both sides, or roll for it.`
-                            : `${twist.name}: both sides play the same primary.`
-                        : twists.length
-                          ? `Each side plays the primary listed against its opponent’s Force Disposition. ${twist ? `Twist: ${twist.name}.` : 'No twist.'}`
-                          : 'Each side plays the primary listed against its opponent’s Force Disposition.'
+                    : patrol
+                      ? `Each side plays the ${patrol.name} primary of its own Detachment${unpicked.length ? ', and picks it here' : ''}. ${patrol.name} deals no secondaries.`
+                      : undecided.length
+                        ? `Choose a Force Disposition for ${undecided.length === 1 ? sideName(undecided[0]!) : 'each side'} to set the primary missions.`
+                        : twist && replacement
+                          ? replacement.with === 'opponents'
+                            ? `${twist.name}: each side plays the primary its opponent’s matchup lists.`
+                            : sharedPrimaryOwed
+                              ? `${twist.name}: agree on one primary for both sides, or roll for it.`
+                              : `${twist.name}: both sides play the same primary.`
+                          : twists.length
+                            ? `Each side plays the primary listed against its opponent’s Force Disposition. ${twist ? `Twist: ${twist.name}.` : 'No twist.'}`
+                            : 'Each side plays the primary listed against its opponent’s Force Disposition.'
               }
             >
               {ready ? (
                 <MissionStep
+                  patrol={patrol ? { view, pending } : undefined}
                   sides={table}
                   send={send}
                   configure={configure}
@@ -707,7 +724,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                   send={send}
                   pending={busy}
                   allowedIds={mission?.deploymentIds}
-                  matchup={matchupName(table, nameDisposition)}
+                  matchup={patrol ? patrol.name : matchupName(table, nameDisposition)}
                   optional={optional('battlefield')}
                 />
               ) : null}

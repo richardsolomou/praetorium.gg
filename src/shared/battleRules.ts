@@ -18,17 +18,25 @@ import {
   isKotcLimit,
   rosterlessDuel,
 } from '../core/battle'
-import { KOTC_BATTLEFIELD_MATCHUP_IDS } from '../contracts/terrain'
-import { terrainMatchupIds } from '../contracts/terrainReference'
+import { battlefieldMatchupIds } from '../contracts/terrainReference'
 import type { MissionAward } from '../core/scoring'
 import type { MissionSelectionKind } from '../core/missionSelections'
 import type { PrimaryReplacement } from '../contracts/missions'
 import { type LoadedRules, type BattleMissionRules, type BattleReadRules, missionFor } from './rules'
+import type { DetachmentPack, Mission } from './rulesCards'
+
+/**
+ * Every primary a battle can play: the ones force dispositions pair, and the ones a pack gives by Detachment, which a side
+ * picks for itself, as Combat Patrol's.
+ */
+function battlePrimaries(rules: Pick<BattleReadRules, 'primaries'> & Partial<Pick<BattleReadRules, 'detachmentPacks'>>) {
+  return [...(rules.primaries ?? []), ...(rules.detachmentPacks ?? []).flatMap((pack) => pack.primaries)]
+}
 
 export function withAuthoritativeAwards<
   T extends Pick<Extract<Command, { kind: 'set-prep' }>, 'primary' | 'secondaries' | 'secondaryDeck'>,
 >(prep: T, rules: LoadedRules, frozen?: PlayerState): T {
-  const primaryByKey = new Map((rules.primaries ?? []).map((card) => [card.key, card]))
+  const primaryByKey = new Map(battlePrimaries(rules).map((card) => [card.key, card]))
   const secondaryByKey = new Map((rules.secondaries ?? []).map((card) => [card.key, card]))
   const existing = frozen
     ? [...(frozen.primaryCard ? [frozen.primaryCard] : []), ...frozen.secondaries, ...(frozen.secondaryDeck ?? [])]
@@ -57,7 +65,7 @@ function authoritativeCard(submitted: Secondary, available: Map<string, Availabl
 }
 
 export function hydrateAuthoritativeAwards(state: BattleState, rules: BattleReadRules) {
-  const primaryByKey = new Map((rules.primaries ?? []).map((card) => [card.key, card]))
+  const primaryByKey = new Map(battlePrimaries(rules).map((card) => [card.key, card]))
   const secondaryByKey = new Map((rules.secondaries ?? []).map((card) => [card.key, card]))
   const hydrate = (card: Secondary, available: Map<string, AvailableCard>) =>
     card.awards === undefined ? { ...authoritativeCard(card, available), selection: card.selection } : card
@@ -83,8 +91,11 @@ export function hydrateAuthoritativeAwards(state: BattleState, rules: BattleRead
 /**
  * The mission a side plays: its matchup's, whose deployments and caps it keeps, with the primary the battle's twist gives
  * it in place of its own. A shared primary the table has not settled yet leaves the matchup's, and the battle cannot start.
+ * On a pack whose primaries go by Detachment, the one the side picked, as its mission cards record it.
  */
-export function resolvedMissionForSide(state: BattleState, rules: BattleMissionRules, side: number) {
+export function resolvedMissionForSide(state: BattleState, rules: BattleMissionRules, side: number): Mission | null {
+  const patrol = detachmentPackOf(state.settings, rules)
+  if (patrol) return detachmentMission(patrol, sideCaptain(state, side)?.primaryCard?.key)
   const opponent = opposingSide(state, side)
   const matchup = (own: number, opposing: number | undefined) =>
     matchupMission(rules, state.settings, {
@@ -97,6 +108,40 @@ export function resolvedMissionForSide(state: BattleState, rules: BattleMissionR
   const primary =
     replacement.with === 'opponents' ? (opponent === undefined ? null : matchup(opponent, side)) : sharedPrimary(state, rules, replacement)
   return primary ? { ...mission, id: primary.id, name: primary.name } : mission
+}
+
+/**
+ * The pack a guided battle plays whose primaries go by Detachment, as Combat Patrol's. No list can buy one of its
+ * Detachments, so each side picks its primary, which its `set-prep` records as any side's primary card.
+ */
+export function detachmentPackOf(
+  settings: { manual?: boolean; missionPackId: string | null },
+  rules: Partial<Pick<BattleMissionRules, 'detachmentPacks'>>,
+): DetachmentPack | undefined {
+  if (settings.manual || !settings.missionPackId) return undefined
+  return rules.detachmentPacks?.find((pack) => pack.id === settings.missionPackId)
+}
+
+/**
+ * The mission of a primary a side picked from a pack that gives them by Detachment: the pack's caps and deployments, and
+ * no secondaries, since the pack deals none. A key the pack doesn't print is no mission, so such a battle can't start.
+ */
+export function detachmentMission(pack: DetachmentPack, key: string | null | undefined): Mission | null {
+  const primary = key ? pack.primaries.find((candidate) => sameMissionId(candidate.key, key)) : undefined
+  if (!primary) return null
+  return {
+    id: primary.key,
+    name: primary.name,
+    roundCap: pack.roundCap ?? null,
+    gameCap: pack.gameCap ?? null,
+    secondaryRoundCap: null,
+    secondaryGameCap: null,
+    fixedSecondaryCap: null,
+    source: pack.name,
+    packId: pack.id,
+    deploymentIds: pack.deploymentIds ?? [],
+    byDetachment: true,
+  }
 }
 
 /** What the battle's twist puts in place of the primaries, if it is one that does. */
@@ -131,6 +176,41 @@ export function setupReferenceError(state: ReturnType<typeof reduceBattle>, rule
   const sides = [...new Set(state.players.map((player) => player.side))].toSorted((left, right) => left - right)
   const [one, two] = sides.map((side) => sideDisposition(state, side))
   const missions = [0, 1].map((at) => (sides[at] === undefined ? null : resolvedMissionForSide(state, rules, sides[at])))
+  const kotc = isKotcLimit(state.settings.limit)
+  const patrol = detachmentPackOf(state.settings, rules)
+  const cards = patrol ? patrolCardsError(state, patrol, missions, kotc) : missionCardsError(state, rules, sides, missions, [one, two])
+  if (cards) return cards
+  const deploymentId = state.deploymentId
+  // A practice battle whose every army is a faction alone has no units to deploy, so it may skip the battlefield; one it
+  // chose is checked as any other.
+  if (!deploymentId && !state.settings.terrainLayoutId && rosterlessDuel(state)) return null
+  if (!deploymentId) return refuse('missing-deployment', 'choose a deployment')
+  if (!rules.deployments.some((deployment) => sameMissionId(deployment.id, deploymentId)))
+    return refuse('unknown-deployment', 'that deployment is not available')
+  if (
+    !kotc &&
+    missions.some((mission) => mission?.deploymentIds.length && !mission.deploymentIds.some((id) => sameMissionId(id, deploymentId)))
+  )
+    return refuse('deployment-mismatch', 'that deployment does not match the mission')
+  if (!state.settings.terrainLayoutId) return kotc ? refuse('missing-terrain', 'choose a battlefield') : null
+  const terrain = rules.terrainLayouts.find((layout) => sameMissionId(layout.id, state.settings.terrainLayoutId))
+  if (!terrain) return refuse('unknown-terrain', 'that terrain layout is not available')
+  const matchups = new Set(battlefieldMatchupIds({ kotc, missionPackId: state.settings.missionPackId }, one && two ? [one, two] : []))
+  if (matchups.size && !matchups.has(terrain.matchupId)) return refuse('terrain-mismatch', 'that terrain layout does not match the armies')
+  if (terrain.deploymentId && !sameMissionId(terrain.deploymentId, state.deploymentId))
+    return refuse('terrain-mismatch', 'that terrain layout does not match the deployment')
+  if (!terrain.geometry) return refuse('terrain-geometry-missing', 'exact terrain data is not available yet')
+  return null
+}
+
+/** Why a battle's mission cards can't start it: each side's primary for its matchup, its twist's, and its secondaries. */
+function missionCardsError(
+  state: ReturnType<typeof reduceBattle>,
+  rules: LoadedRules,
+  sides: number[],
+  missions: (Mission | null)[],
+  [one, two]: (string | null)[],
+): Refusal | null {
   if (one && two && state.settings.missionPackId && missions.some((mission) => !mission)) {
     return refuse('matchup-not-in-pack', 'the selected mission pack does not contain this matchup')
   }
@@ -158,27 +238,22 @@ export function setupReferenceError(state: ReturnType<typeof reduceBattle>, rule
     return completeDeck(player.secondaryDeck, expectedSecondaries)
   })
   if (!prepared) return refuse('mission-cards-unprepared', 'every side must prepare its mission cards')
-  const deploymentId = state.deploymentId
-  // A practice battle whose every army is a faction alone has no units to deploy, so it may skip the battlefield; one it
-  // chose is checked as any other.
-  if (!deploymentId && !state.settings.terrainLayoutId && rosterlessDuel(state)) return null
-  if (!deploymentId) return refuse('missing-deployment', 'choose a deployment')
-  if (!rules.deployments.some((deployment) => sameMissionId(deployment.id, deploymentId)))
-    return refuse('unknown-deployment', 'that deployment is not available')
-  const kotc = isKotcLimit(state.settings.limit)
-  if (
-    !kotc &&
-    missions.some((mission) => mission?.deploymentIds.length && !mission.deploymentIds.some((id) => sameMissionId(id, deploymentId)))
-  )
-    return refuse('deployment-mismatch', 'that deployment does not match the mission')
-  if (!state.settings.terrainLayoutId) return kotc ? refuse('missing-terrain', 'choose a battlefield') : null
-  const terrain = rules.terrainLayouts.find((layout) => sameMissionId(layout.id, state.settings.terrainLayoutId))
-  if (!terrain) return refuse('unknown-terrain', 'that terrain layout is not available')
-  const matchups = new Set(kotc ? KOTC_BATTLEFIELD_MATCHUP_IDS : one && two ? terrainMatchupIds([one, two]) : [])
-  if (matchups.size && !matchups.has(terrain.matchupId)) return refuse('terrain-mismatch', 'that terrain layout does not match the armies')
-  if (terrain.deploymentId && !sameMissionId(terrain.deploymentId, state.deploymentId))
-    return refuse('terrain-mismatch', 'that terrain layout does not match the deployment')
-  if (!terrain.geometry) return refuse('terrain-geometry-missing', 'exact terrain data is not available yet')
+  return null
+}
+
+/**
+ * Why a battle on a pack whose primaries go by Detachment, as Combat Patrol, can't start: the pack pits one army against
+ * one, deals no secondaries, so no King of the Colosseum game plays it, and every side plays the primary it picked from it.
+ */
+function patrolCardsError(
+  state: ReturnType<typeof reduceBattle>,
+  pack: DetachmentPack,
+  missions: (Mission | null)[],
+  kotc: boolean,
+): Refusal | null {
+  if (state.settings.teamBattle || state.players.length !== 2) return refuse('pack-format', `${pack.name} is played one army against one`)
+  if (kotc) return refuse('pack-format', `King of the Colosseum is not played with ${pack.name}`)
+  if (missions.some((mission) => !mission)) return refuse('mission-cards-unprepared', `each side must pick its ${pack.name} primary`)
   return null
 }
 
@@ -219,7 +294,7 @@ export function scoringCapError(
   state: ReturnType<typeof reduceBattle>,
   by: PlayerId,
   command: Extract<Command, { kind: 'score' } | { kind: 'score-secondary' } | { kind: 'score-settlement' }>,
-  rules: Pick<LoadedRules, 'missions' | 'fixedSecondaryCaps'>,
+  rules: BattleMissionRules,
 ): Refusal | null {
   const target = scoringTarget(state, by, command)
   if (!target || state.settings.manual) return null

@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button'
+import type { BattleView } from '../../../../core/battleView'
 import type { Side } from '../../../sides'
 import type { SendCommand } from '../useCommand'
 import type { MissionDetails } from '../MissionCards'
@@ -8,9 +9,14 @@ import { SideDispositionChoice } from './SideDispositionChoice'
 import { TwistChoice } from './TwistChoice'
 import type { DispositionWait } from './answers'
 import type { Configure } from './sections'
+import { Prep } from './Prep'
 
-/** Each side's primary for its matchup, the disposition it plays, and the pack's twist. */
+/**
+ * Each side's primary for its matchup, the disposition it plays, and the pack's twist; or, on a pack that gives primaries
+ * by Detachment, as Combat Patrol, the primary each side picks.
+ */
 export function MissionStep({
+  patrol,
   sides,
   send,
   configure,
@@ -24,6 +30,8 @@ export function MissionStep({
   primaryCardFor,
   onRead,
 }: {
+  /** Set when the battle plays a pack whose sides pick their primaries; the picker writes each side's prep. */
+  patrol?: { view: BattleView; pending: boolean }
   sides: Side[]
   send: SendCommand
   configure: Configure
@@ -46,6 +54,17 @@ export function MissionStep({
         {sides.map((side) => {
           const card = side.mission ? primaryCardFor(side.mission.id) : undefined
           const wait = dispositionWait(side)
+          if (patrol)
+            return (
+              <SetupSidePanel key={side.index} side={side} className="space-y-3">
+                {side.mission ? (
+                  <PrimaryName mission={side.mission} card={card} onRead={onRead} />
+                ) : (
+                  <p className="py-1 text-sm font-medium text-bone">Pick this side’s primary.</p>
+                )}
+                <Prep view={patrol.view} side={side} send={send} pending={patrol.pending} picking />
+              </SetupSidePanel>
+            )
           return (
             <SetupSidePanel key={side.index} side={side} className="space-y-3">
               {wait === 'choose' ? (
@@ -55,19 +74,7 @@ export function MissionStep({
               ) : sharedPrimaryOwed ? (
                 <p className="py-2 text-sm text-dim">Primary not chosen yet.</p>
               ) : side.mission ? (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="min-w-0 text-xl break-words">{side.mission.name}</h3>
-                  {card ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-label={`Read card for ${side.mission.name}`}
-                      onClick={() => onRead({ name: side.mission!.name, card, type: 'Primary mission' })}
-                    >
-                      Read card
-                    </Button>
-                  ) : null}
-                </div>
+                <PrimaryName mission={side.mission} card={card} onRead={onRead} />
               ) : (
                 <p className="py-2 text-sm text-dim">No mission for this matchup.</p>
               )}
@@ -89,5 +96,31 @@ export function MissionStep({
         />
       ) : null}
     </>
+  )
+}
+
+function PrimaryName({
+  mission,
+  card,
+  onRead,
+}: {
+  mission: { name: string }
+  card: MissionDetails['card'] | undefined
+  onRead: (details: MissionDetails) => void
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 className="min-w-0 text-xl break-words">{mission.name}</h3>
+      {card ? (
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label={`Read card for ${mission.name}`}
+          onClick={() => onRead({ name: mission.name, card, type: 'Primary mission' })}
+        >
+          Read card
+        </Button>
+      ) : null}
+    </div>
   )
 }

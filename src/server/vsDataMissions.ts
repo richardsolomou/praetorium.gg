@@ -113,13 +113,18 @@ export function vsDataMissions(packs: readonly VsDataMissionPack[], actions: rea
         const { phase, turn, fromRound } = stated.starts
         return { ...action, starts: { phase, turn, ...(fromRound ? { fromRound } : {}) } }
       })
-  // A pack without dispositions, as Combat Patrol is, picks its primary by Detachment, which a battle does not record: the
-  // reference lists its primaries by Detachment, and no battle offers them.
+  const cap = (value: VsDataMissionPack['caps']['primary'], field: 'perRound' | 'perBattle') =>
+    isUnresolved(value) ? null : (value[field] ?? null)
+  // A pack without dispositions, as Combat Patrol is, gives each army the primary of its Detachment: the reference lists its
+  // primaries by Detachment, and a battle on it has each side pick its own, with the pack's caps and deployments.
   const detachmentPacks = packs
     .filter((pack) => !pack.dispositions.length && pack.primaries.some((primary) => primary.detachment))
     .map((pack) => ({
       id: routeSlug(pack.name),
       name: pack.name,
+      roundCap: cap(pack.caps.primary, 'perRound'),
+      gameCap: cap(pack.caps.primary, 'perBattle'),
+      deploymentIds: pack.deployments.map((deployment) => deployment.id),
       primaries: pack.primaries
         .flatMap((primary) =>
           primary.detachment
@@ -139,8 +144,6 @@ export function vsDataMissions(packs: readonly VsDataMissionPack[], actions: rea
     }))
   for (const pack of packs.filter((candidate) => candidate.dispositions.length)) {
     const packId = routeSlug(pack.name)
-    const cap = (value: (typeof pack.caps)['primary'], field: 'perRound' | 'perBattle') =>
-      isUnresolved(value) ? null : (value[field] ?? null)
     const card = (raw: { id: string; name: string; awards: readonly VsDataAward[] }, secondary: boolean) => ({
       key: raw.id,
       name: raw.name,

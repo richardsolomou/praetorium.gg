@@ -44,14 +44,18 @@ export function MissionAnswer({
   dispositionWait,
   nameDisposition,
   onRead,
+  picking = false,
 }: {
   side: Side
   dispositionWait: DispositionWait
+  /** The side picks its primary from a pack that gives them by Detachment, as Combat Patrol, so no disposition sets it. */
+  picking?: boolean
   nameDisposition: (id: string | null | undefined) => { id: string; name: string } | null
   /** Opens the mission's card, where the pack prints one. */
   onRead?: () => void
 }) {
-  const disposition = nameDisposition(side.disposition)?.name
+  const disposition = picking ? undefined : nameDisposition(side.disposition)?.name
+  if (!side.mission && picking) return <Answer value="Pick a primary" tone="needed" />
   if (!side.mission) {
     if (dispositionWait === 'choose') return <Answer value="Choose a disposition" tone="needed" />
     // The side has its disposition; its primary is listed against the opponent's, still to come.

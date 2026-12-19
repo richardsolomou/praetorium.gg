@@ -21,12 +21,11 @@ import { scoringDueFromTheirTurn } from '../core/battleSecondaries'
 import { commandSchema, idSchema, rosterLimitSchema, ruleIdSchema } from '../core/commands'
 import { currentBattleDetachmentIds } from '../core/retiredCatalogueIds'
 import { sideStratagems } from '../core/sideStratagems'
-import { KOTC_BATTLEFIELD_MATCHUP_IDS } from '../contracts/terrain'
-import { terrainMatchupIds } from '../contracts/terrainReference'
+import { battlefieldMatchupIds } from '../contracts/terrainReference'
 import { createBattleSchema, submitSchema, tokenSchema } from '../contracts/schemas'
 import { selectedBattleDetachmentData } from '../shared/battleDetachmentData'
 import { frozenDetachmentRules } from '../shared/frozenArmyRules'
-import { setupReferenceError } from '../shared/battleRules'
+import { detachmentPackOf, setupReferenceError } from '../shared/battleRules'
 import { gameReferencesFor } from '../shared/gameReferences'
 import type { LoadedRules } from '../shared/rules'
 import { resultOf, WRITE } from './accountToolResult'
@@ -326,6 +325,9 @@ async function missionCards(
   const seat = state.players.find((player) => player.id === (submitted.playerId ?? owner))
   if (!seat) throw new Response('that player is not in this battle', { status: 400 })
   const captain = sideCaptain(state, seat.side)
+  // Its sides pick their primaries on the battle page, and it deals no secondaries, so there is nothing to set here.
+  const patrol = detachmentPackOf(state.settings, rules)
+  if (patrol) throw new Response(`${patrol.name} deals no secondaries; each side picks its primary on the battle page`, { status: 400 })
   const missionId = screen.missions.find((entry) => entry.side === seat.side)?.mission?.id
   const primary = rules.primaries.find((card) => card.key === missionId)
   const deck = rules.secondaries.map(asSecondary)
@@ -529,7 +531,7 @@ function battlefields(view: BattleView, rules: LoadedRules, missions: { mission:
   const dispositions = [...new Set(view.players.map((player) => player.side))].flatMap(
     (side) => view.players.find((player) => player.side === side)?.disposition ?? [],
   )
-  const matchups = new Set(kotc ? KOTC_BATTLEFIELD_MATCHUP_IDS : terrainMatchupIds(dispositions))
+  const matchups = new Set(battlefieldMatchupIds({ kotc, missionPackId: view.settings.missionPackId }, dispositions))
   const allowed = missions.flatMap(({ mission }) => mission?.deploymentIds ?? [])
   return rules.terrainLayouts.flatMap((terrain) => {
     const deployment = rules.deployments.find((candidate) => candidate.id === terrain.deploymentId)

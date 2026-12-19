@@ -15,12 +15,19 @@ import type { SendCommand } from '../useCommand'
 import { MissionName, type ReferenceCard } from '../MissionCards'
 import { CHOOSABLE, CHOSEN } from './chrome'
 import type { Side } from '../../../sides'
+import { usePatrolChoices, usePatrolPack } from './patrol'
+import { PatrolChoice } from './PatrolChoice'
 
 type Props = {
   view: BattleView
   side: Side
   send: SendCommand
   pending: boolean
+  /**
+   * Where the side picks its primary, on a pack that gives them by Detachment, as Combat Patrol: the Mission step shows
+   * the pick, and the Secondaries step, which such a pack skips, shows nothing.
+   */
+  picking?: boolean
 }
 
 /**
@@ -28,13 +35,15 @@ type Props = {
  *
  * Everything else follows from what is already on the table. The stratagems are every
  * detachment the side fields plus the core ones every army has, and the primary comes
- * from this side's ordered disposition matchup — so neither is offered as a choice.
+ * from this side's ordered disposition matchup — so neither is offered as a choice. A
+ * pack that gives primaries by Detachment, as Combat Patrol, is the exception: no list
+ * can buy one of its Detachments, so the side picks its primary, and it deals no secondaries.
  *
  * A 2v1 side reads both armies because the pair share one pool and each ally brings
  * its own detachment. The pool and choices target the side captain, while any seated
  * player may record them from the device at the table.
  */
-export function Prep({ view, side, send, pending }: Props) {
+export function Prep({ view, side, send, pending, picking = false }: Props) {
   const captain = side.captain
   const tacticalOnly = isKotcLimit(view.settings.limit)
   const writes = canWritePrep(view)
@@ -56,9 +65,16 @@ export function Prep({ view, side, send, pending }: Props) {
     const request = requests[at]
     return !request?.catalogueId || !request.detachmentNames.length || Boolean(result.data)
   })
+  // A pack that gives primaries by Detachment, as Combat Patrol, deals no secondaries, and its side picks its primary: the
+  // one it picked, or the only one its faction's Detachments print.
+  const patrol = usePatrolPack(view.settings)
+  const patrolChoices = usePatrolChoices(patrol, side)
+  const picked = patrol?.primaries.find((card) => sameMissionId(card.key, captain.primaryCard?.key))
   // The deck is the instance's, so it is read once here rather than once per army.
-  const primaryCard = primaryCards(references).find((card) => sameMissionId(card.key, side.mission?.id))
-  const deck = secondaryCards(references)
+  const primaryCard = patrol
+    ? (picked ?? (patrolChoices.choices.length === 1 ? patrolChoices.choices[0] : undefined))
+    : primaryCards(references).find((card) => sameMissionId(card.key, side.mission?.id))
+  const deck = patrol ? [] : secondaryCards(references)
   /**
    * The cards that may be taken as fixed.
    *
@@ -69,12 +85,17 @@ export function Prep({ view, side, send, pending }: Props) {
   const fixedCards = deck.filter((card) => card.awards.some((award) => award.mode === 'fixed'))
   const primary: Secondary | null = primaryCard ? { key: primaryCard.key, name: primaryCard.name, awards: primaryCard.awards } : null
   const storedMode: SecondaryMode = captain.secondaryMode
-  const mode: SecondaryMode = tacticalOnly ? 'tactical' : storedMode
   const chosen = captain.secondaries.map(asSecondary)
   const deckReady = captain.secondaryDeckReady
+  // A pack with no secondaries is recorded as a fixed hand of none, since a tactical one needs a deck. A side that left one
+  // for a pack that deals them holds no deck and no card, so it starts tactical again, as every side does.
+  const mode: SecondaryMode =
+    tacticalOnly || (!patrol && storedMode === 'fixed' && !deckReady && !chosen.length) ? 'tactical' : patrol ? 'fixed' : storedMode
+  // A side whose armies bring no list asks for no rules, so on a pack its side picks from it records its pick without them.
+  const rulesAsked = requests.some((request) => request.catalogueId)
 
-  const save = (next: { mode?: SecondaryMode; secondaries?: Secondary[] }, options?: Parameters<SendCommand>[1]) => {
-    if (!rules) return
+  const save = (next: { mode?: SecondaryMode; secondaries?: Secondary[]; primary?: Secondary }, options?: Parameters<SendCommand>[1]) => {
+    if (!rules && (!patrol || rulesAsked)) return
     const nextMode = next.mode ?? mode
     send(
       {
@@ -84,14 +105,14 @@ export function Prep({ view, side, send, pending }: Props) {
         // Tactical starts empty. Clamp fixed choices because older setup may hold more
         // than the current rule accepts.
         secondaries:
-          nextMode === 'tactical'
+          nextMode === 'tactical' || patrol
             ? []
             : (next.secondaries ?? chosen)
                 .slice(-FIXED_SECONDARIES)
                 .map((secondary) => deck.find((card) => sameMissionId(card.key, secondary.key)) ?? secondary)
                 .map(asSecondary),
         secondaryDeck: deck.map(asSecondary),
-        primary,
+        primary: next.primary ?? primary,
         secondaryMode: nextMode,
       },
       options,
@@ -113,7 +134,7 @@ export function Prep({ view, side, send, pending }: Props) {
     // than from this side's rules, so an unanswered references request is as much a
     // reason to wait as an unanswered one for the stratagems: writing here without it
     // sends an empty tactical deck, which is refused, which leaves this asking again.
-    if (!writes || !rules || !references || pending) return
+    if (!writes || (!rules && (!patrol || rulesAsked)) || !references || pending) return
     // Written once every army is in, so a player still choosing a list is not racing these writes.
     if (!armiesIn) return
     // Compared against what would be sent, so a pool already written is left alone
@@ -123,9 +144,9 @@ export function Prep({ view, side, send, pending }: Props) {
     // The deck follows the references the trigger list below holds; that list is chosen on purpose, as it says.
     // eslint-disable-next-line react/exhaustive-effect-dependencies
     const missingDeck = deck.length > 0 && !captain.secondaryDeckReady
-    const invalidMode = tacticalOnly && storedMode !== 'tactical'
+    const invalidMode = mode !== storedMode && (tacticalOnly || Boolean(primary))
     if (!wrongStratagems && !wrongPrimary && !missingDeck && !invalidMode) return
-    const attempt = [wanted, primary?.key, deck.length, tacticalOnly].join('|')
+    const attempt = [wanted, primary?.key, deck.length, tacticalOnly, mode].join('|')
     if (sent.current === attempt) return
     sent.current = attempt
     // Any seated device may settle the derived cards, so an absent player cannot hold setup up.
@@ -159,6 +180,20 @@ export function Prep({ view, side, send, pending }: Props) {
     pending,
     view.seq,
   ])
+
+  if (patrol) {
+    if (!writes || !picking) return null
+    return (
+      <PatrolChoice
+        side={side}
+        pack={patrol}
+        choices={patrolChoices}
+        picked={captain.primaryCard?.key}
+        disabled={pending || (!rules && rulesAsked)}
+        onPick={(card) => save({ primary: asSecondary(card) })}
+      />
+    )
+  }
 
   if (!writes) {
     return (

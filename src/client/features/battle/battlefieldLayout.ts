@@ -1,5 +1,5 @@
-import { KOTC_BATTLEFIELD_MATCHUP_IDS, type TerrainLayout } from '../../../contracts/terrain'
-import { terrainMatchupIds } from '../../../contracts/terrainReference'
+import type { TerrainLayout } from '../../../contracts/terrain'
+import { battlefieldMatchupIds } from '../../../contracts/terrainReference'
 import { isKotcLimit } from '../../../core/battle'
 import type { BattleView } from '../../../core/battleView'
 import { compareText } from '../../../core/text'
@@ -25,13 +25,15 @@ export function battlefieldLayout(id: string | null, layouts: readonly TerrainLa
 }
 
 type MatchupView = {
-  settings: Pick<BattleView['settings'], 'limit'>
+  settings: Pick<BattleView['settings'], 'limit' | 'missionPackId'>
   players: readonly Pick<BattleView['players'][number], 'side' | 'disposition'>[]
 }
 
 /** The terrain matchups a battle's layouts come from: every seat on a side carries that side's card, so a 2v1 still plays one pair. */
 export function battleMatchupIds(view: MatchupView): string[] {
-  if (isKotcLimit(view.settings.limit)) return KOTC_BATTLEFIELD_MATCHUP_IDS
   const sides = [...new Set(view.players.map((player) => player.side))]
-  return terrainMatchupIds(sides.flatMap((side) => view.players.find((player) => player.side === side)?.disposition ?? []))
+  return battlefieldMatchupIds(
+    { kotc: isKotcLimit(view.settings.limit), missionPackId: view.settings.missionPackId },
+    sides.flatMap((side) => view.players.find((player) => player.side === side)?.disposition ?? []),
+  )
 }

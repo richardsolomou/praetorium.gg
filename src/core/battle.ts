@@ -837,6 +837,7 @@ export type RefusalCode =
   | 'mission-cards-mismatch'
   | 'mission-cards-unprepared'
   | 'twist-primary-unchosen'
+  | 'pack-format'
   | 'no-active-secondaries'
   | 'no-roster'
   | 'not-end-of-turn'

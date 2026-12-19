@@ -7,7 +7,7 @@ import { buildConstruction, constructionSource, loadConstructionData, retiredFro
 import { RetiredRulesVersion } from './offlineRefusal'
 import { MAX_REFERENCE_PART_BYTES, type OfflineConstructionRules, type OfflineReferenceData } from '../../contracts/offlineReference'
 import { unpackRuntimeData } from '../../contracts/runtimeData'
-import { PREVIOUS_TERRAIN_GEOMETRY_VERSION, terrainMatchupIds, terrainReferenceKey } from '../../contracts/terrainReference'
+import { battlefieldMatchupIds, PREVIOUS_TERRAIN_GEOMETRY_VERSION, terrainReferenceKey } from '../../contracts/terrainReference'
 import type { TerrainLayout, TerrainTemplate } from '../../contracts/terrain'
 import type { LoadedRules } from '../../shared/rules'
 import { sideDisposition, type BattleState } from '../../core/battle'
@@ -70,7 +70,11 @@ export async function battleRules(state: BattleState): Promise<LocalRules | null
   const loaded = await loadLocalRules()
   if (!loaded) return null
   const sides = [...new Set(state.players.map((player) => player.side))].toSorted((left, right) => left - right)
-  const matchups = terrainMatchupIds(sides.flatMap((side) => sideDisposition(state, side) ?? []))
+  // The device loads a battle's layouts by its matchup, as it always has, never by the Colosseum's; a pack can still set it.
+  const matchups = battlefieldMatchupIds(
+    { kotc: false, missionPackId: state.settings.missionPackId },
+    sides.flatMap((side) => sideDisposition(state, side) ?? []),
+  )
   const saved = referenceData()
   type Terrain = { layouts: TerrainLayout[]; templates: TerrainTemplate[] }
   const terrain = matchups.length

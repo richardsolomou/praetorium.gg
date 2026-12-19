@@ -11,6 +11,7 @@ import type { SendCommand } from '../useCommand'
 import { BATTLE_SIZE_CONTROL, CHOOSABLE, CHOSEN } from './chrome'
 import { GroupChoice } from './GroupChoice'
 import type { Configure } from './sections'
+import { patrolPlayable } from './patrol'
 
 /** Every matched-play size, named and priced, for the one control that asks for it; King of the Colosseum is a duel. */
 const sizeOptions = (teamBattle: boolean): SearchableGroup[] => [
@@ -76,6 +77,12 @@ export function FormatStep({
   const { data: references } = useQuery(gameReferencesQuery())
   const manual = view.settings.manual === true
   const team = view.settings.teamBattle
+  // A pack whose sides pick their primaries by Detachment, as Combat Patrol, is a duel's alone; one already chosen stays
+  // listed so the table can see it and choose another.
+  const packs = [
+    ...(references?.packs ?? []),
+    ...(references?.detachmentPacks ?? []).filter((pack) => patrolPlayable(view.settings) || pack.id === view.settings.missionPackId),
+  ]
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       {view.sealedEventToken ? null : (
@@ -120,11 +127,11 @@ export function FormatStep({
           className="mt-1 h-11"
         />
       )}
-      {references && references.packs.length > 1 && !manual ? (
+      {packs.length > 1 && !manual ? (
         <fieldset>
           <legend className="text-sm font-medium text-dim">Mission pack</legend>
           <div className="mt-1 grid gap-2">
-            {references.packs.map((pack) => (
+            {packs.map((pack) => (
               <Button
                 key={pack.id}
                 variant="outline"
