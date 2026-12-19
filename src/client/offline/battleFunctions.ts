@@ -1,3 +1,4 @@
+import type { z } from 'zod'
 import { openSealedEvent, openSealedEventRoster, sealedEventBattleOptions, savedAbilityReminders } from './actionFunctions'
 import { OfflineRefusal } from './offlineRefusal'
 import { fieldingReminders } from '../../shared/reminderAbilities'
@@ -10,7 +11,7 @@ import type * as Server from '../../server/functions'
 import * as server from '../../server/functions'
 import { battleWorkspace } from '../../server/functions/offline'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
-import { holdsBattleWork, type LocalState } from '../../contracts/localState'
+import { holdsBattleWork, type LocalOperation, type LocalState } from '../../contracts/localState'
 import { commandSchema } from '../../core/commands'
 import { createBattleSchema, rosterContentSchema, submitSchema } from '../../contracts/schemas'
 import { localBattleState } from '../../core/offlineBattle'
@@ -24,7 +25,7 @@ import type { LoadedRules } from '../../shared/rules'
 import { unitBattleDetailsIn } from '../../shared/unitBattleDetails'
 import { withFrozenCpGains } from '../../shared/abilityCpGains'
 import { appendWithRules, workspaceReport, workspaceScreen as sharedWorkspaceScreen } from '../../shared/workspaceBattle'
-import { hasSyncableWork } from './syncEngine'
+import { hasSyncableWork, type SyncEngine } from './syncEngine'
 import {
   localClient,
   localDocument,
@@ -119,22 +120,80 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
   // operation ID it was sent with. If it had landed after all, the service knows that ID and acknowledges the replay
   // as the command it holds, never a second copy or a conflict.
   const operationId = crypto.randomUUID()
+  const connected = !playable || (navigator.onLine && !edited && !(await hasSyncableChanges(resource)))
+  const sending = connected && playable && sent ? await saveBeforeSending(engine, owner.id, args.data, sent, operationId) : false
+  try {
+    return await submitSaved(args, engine, owner.id, { connected, playable, operationId, sending })
+  } finally {
+    // Whatever answered it, the press is no longer waiting on the service; a lost connection queued it in its place.
+    if (sending) await engine.settle(operationId).catch(() => {})
+  }
+}
+
+/**
+ * Saves a connected press on the device before it is sent, as the command it would queue had the connection failed, so
+ * an app closed before the answer syncs it on its next launch under the same operation ID (`SyncEngine.adopt`). Only a
+ * press the screen shows ahead of the answer (`predictedBattle`) is saved: the service alone draws cards and prices
+ * lists, so those wait for its answer on screen too, and a copy drawn here would only conflict with the service's.
+ */
+async function saveBeforeSending(
+  engine: SyncEngine,
+  viewerId: string,
+  data: Parameters<typeof server.submit>[0]['data'],
+  sent: z.infer<typeof submitSchema>['command'],
+  operationId: string,
+) {
+  const local = localRules()
+  if (!local || sent.kind === 'attach-roster' || sent.kind === 'attach-saved-roster' || sent.kind === 'attach-army-only') return false
+  const resource = `battle:${data.token}`
+  const workspace = await localDocument<BattleWorkspace>(resource)
+  if (!workspace || workspace.log.length >= 10_000) return false
+  const state = localBattleState(workspace.players, workspace.log)
+  if (state.seq !== data.expectedSeq) return false
+  const recordedAt = Date.now()
+  let appended: ReturnType<typeof appendOnDevice>
+  try {
+    appended = appendOnDevice(workspace, viewerId, sent, local.rules, recordedAt, () => {
+      throw new Error('Only the service draws cards.')
+    })
+  } catch {
+    return false
+  }
+  if (appended.refused) return false
+  appended.log[appended.log.length - 1]!.operationId = operationId
+  const input = { token: data.token, expectedSeq: state.seq, command: appended.command, recordedAt, catalogueRevision: local.revision }
+  const operation: LocalOperation = { id: operationId, kind: 'battleCommand', input, resource, createdAt: recordedAt, status: 'pending' }
+  try {
+    return await engine.send(operation, { ...workspace, log: appended.log })
+  } catch {
+    // A press the device can't save is still sent, as before.
+    return false
+  }
+}
+
+async function submitSaved(
+  args: Parameters<typeof server.submit>[0],
+  engine: SyncEngine,
+  ownerId: string,
+  { connected, playable, operationId, sending }: { connected: boolean; playable: boolean; operationId: string; sending: boolean },
+): ReturnType<typeof server.submit> {
+  const resource = `battle:${args.data.token}`
   let unreachable: unknown
-  const answer =
-    !playable || (navigator.onLine && !edited && !(await hasSyncableChanges(resource)))
-      ? await server.submit({ ...args, data: { ...args.data, workspace: true, operationId } }).catch((error: unknown) => {
-          if (!playable || !isFetchNetworkFailure(error)) throw error
-          unreachable = error
-          return null
-        })
-      : null
+  const answer = connected
+    ? await server.submit({ ...args, data: { ...args.data, workspace: true, operationId } }).catch((error: unknown) => {
+        if (!playable || !isFetchNetworkFailure(error)) throw error
+        unreachable = error
+        return null
+      })
+    : null
   if (answer) {
-    if (answer.screen?.kind !== 'battle' || answer.screen.view.viewerId !== owner.id) return answer
+    if (sending) await engine.settle(operationId)
+    if (answer.screen?.kind !== 'battle' || answer.screen.view.viewerId !== ownerId) return answer
     const fresh = answer.workspace ?? (await battleWorkspace({ data: { token: args.data.token } })).workspace
-    await rememberBattle(fresh, owner.id)
+    await rememberBattle(fresh, ownerId)
     // A newer acknowledged copy saved meanwhile came with its own screen, which the command queue keeps over this one.
     const current = (await hasSyncableChanges(resource)) && (await localDocument<BattleWorkspace>(resource))
-    return { result: answer.result, screen: current ? await screenOf(current, owner.id) : answer.screen }
+    return { result: answer.result, screen: current ? await screenOf(current, ownerId) : answer.screen }
   }
   const workspace = await localDocument<BattleWorkspace>(resource)
   if (!workspace) throw new OfflineRefusal('Open this battle online once before making offline changes.')
@@ -150,7 +209,7 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
   const state = localBattleState(workspace.players, workspace.log)
   if (state.seq < args.data.expectedSeq) throw new OfflineRefusal('Reconnect to download the latest battle history before continuing.')
   if (args.data.expectedSeq !== state.seq)
-    return { result: { outcome: 'stale', seq: state.seq }, screen: await screenOf(workspace, owner.id) }
+    return { result: { outcome: 'stale', seq: state.seq }, screen: await screenOf(workspace, ownerId) }
   if (workspace.log.length >= 10_000) throw new Error('This battle has reached its saved history limit.')
   const local = await battleRules(state)
   if (!local) throw new OfflineRefusal('Connect to download the rules before playing offline.')
@@ -174,7 +233,7 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
     // A referee holds no seat, so every list they field is for a player, named or the seat they act from. It carries
     // neither the referee's alerts nor the list's notes, which are owner-only; the service freezes the player's own alerts
     // onto it as it syncs.
-    const forPlayer = refereeSeat(state, owner.id) !== null
+    const forPlayer = refereeSeat(state, ownerId) !== null
     const fielded = rosterSnapshot(
       {
         ...capturedRoster,
@@ -198,13 +257,13 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
         : { ...command, roster }
   }
   const recordedAt = Date.now()
-  const appended = appendOnDevice(workspace, owner.id, command, rules, recordedAt, (limit) =>
+  const appended = appendOnDevice(workspace, ownerId, command, rules, recordedAt, (limit) =>
     Math.floor((crypto.getRandomValues(new Uint32Array(1))[0]! / 0x1_0000_0000) * limit),
   )
   if (appended.refused)
     return {
       result: { outcome: 'refused', reason: appended.refused.message, code: appended.refused.code },
-      screen: workspaceScreen(workspace, owner.id),
+      screen: workspaceScreen(workspace, ownerId),
     }
   command = appended.command
   const { log } = appended
@@ -222,9 +281,9 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
     data: next,
     dependencies: capturedRoster ? [`roster:${capturedRoster.id}`] : undefined,
     id: operationId,
-    owner: owner.id,
+    owner: ownerId,
   })
-  return { result: { outcome: 'appended', seq: state.seq + 1 }, screen: workspaceScreen(next, owner.id) }
+  return { result: { outcome: 'appended', seq: state.seq + 1 }, screen: workspaceScreen(next, ownerId) }
 }
 
 function appendOnDevice(
