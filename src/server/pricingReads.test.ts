@@ -302,10 +302,10 @@ describe('a saved VS pick pricing builds by the catalogue instead', () => {
     }),
     vsRoster,
   )
-  const listOf = (pick: PriceInput['units'][number]) => ({ ...list([pick], []), waivedRules: ['warlord'] })
+  const listOf = (pick: PriceInput['units'][number]) => ({ ...list([pick], []), waivedRules: ['warlord' as const] })
   const reported = (pick: PriceInput['units'][number]) => {
     const price = calculateRosterPrice(listOf(pick), loaded, null)
-    return [price?.builtAsSaved, price?.errors.flatMap((error) => error.unavailable ?? [])]
+    return [price?.builtAsSaved, price?.errors.flatMap((error) => ('unavailable' in error ? (error.unavailable ?? []) : []))]
   }
 
   it('reports one whose datasheet VS Data no longer holds, and resets it to a catalogue pick', () => {
