@@ -10017,5 +10017,17 @@
       "ultramarines / Uriel Ventris attachments: ASSAULT SQUAD",
       "ultramarines / Uriel Ventris attachments: COMMAND SQUAD"
     ]
+  },
+  {
+    "reason": "The Chaos Lord on Steed of Slaanesh, the Servitors and the Corsair Cloud Dancer and Reaver Bands pass the choice parity, so the builder fields them from VS Data and lists no longer read them as unavailable.",
+    "entries": [
+      "chaos-space-marines / Chaos Lord on Steed of Slaanesh [Legends] roster errors: this saved datasheet is no longer available; choose a current unit",
+      "adeptus-mechanicus / Servitors [Legends] roster errors: this saved datasheet is no longer available; choose a current unit",
+      "grey-knights / Servitors [Legends] roster errors: this saved datasheet is no longer available; choose a current unit",
+      "aeldari / Corsair Cloud Dancer Band [Legends] roster errors: this saved datasheet is no longer available; choose a current unit",
+      "aeldari / Corsair Reaver Band [Legends] roster errors: this saved datasheet is no longer available; choose a current unit",
+      "drukhari / Corsair Cloud Dancer Band [Legends] roster errors: this saved datasheet is no longer available; choose a current unit",
+      "drukhari / Corsair Reaver Band [Legends] roster errors: this saved datasheet is no longer available; choose a current unit"
+    ]
   }
 ]
