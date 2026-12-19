@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[simulator] The simulator now counts Fangs of the Brood, Lethal Ruse and six more Stratagems it couldn't calculate before.
+[simulator] Fangs of the Brood, Touch of the Arkifane and the Death Guard Plague Drones' Death's Heads now count in the simulator.
