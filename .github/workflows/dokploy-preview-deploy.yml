@@ -54,7 +54,7 @@ jobs:
       checks: write
       issues: write
       pull-requests: write
-    uses: richardsolomou/ras-stack/.github/workflows/deploy-dokploy-preview.yml@97ec342a3f7bdaf993d7a2ba5e2c6612d590f74c # v6.0.3
+    uses: richardsolomou/ras-stack/.github/workflows/deploy-dokploy-preview.yml@fdeaca456bbe2ada71678cbef231b4236abd6a5c # v6.0.4
     with:
       package: praetorium.gg
       # Handles the arm64 preview image natively.
