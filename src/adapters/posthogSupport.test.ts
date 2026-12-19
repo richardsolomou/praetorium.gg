@@ -61,6 +61,20 @@ it('opens a conversation as the account the browser proves, so it shows on the p
   ])
 })
 
+it('adds a message to the player’s existing conversation as them', async () => {
+  const sent: unknown[] = []
+  vi.stubGlobal('fetch', async (url: URL, init?: RequestInit) => {
+    if (url.href === 'https://us-assets.i.posthog.com/array/phc_test/config')
+      return Response.json({ conversations: { enabled: true, token: 'conversations-token' } })
+    sent.push(JSON.parse(init?.body as string))
+    return Response.json({ ticket_id: 't-1' })
+  })
+
+  await posthogSupportInbox(widget)!.reply('user-1', 't-1', 'Still broken')
+
+  expect(sent).toEqual([expect.objectContaining({ message: 'Still broken', ticket_id: 't-1', identity_distinct_id: 'user-1' })])
+})
+
 it('reaches no Support inbox where this instance proves no identities', () => {
   expect(posthogSupportInbox({ ...widget, POSTHOG_SUPPORT_IDENTITY_SECRET: '' })).toBeUndefined()
 })
