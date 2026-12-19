@@ -295,6 +295,26 @@ const prepareReference = () =>
     .then((reference) => reference.prepareReference())
     .catch((error: unknown) => reportServerFailure({ event: 'reference_warm_failed', error }))
 
+type DeviceAccessOperator = Pick<
+  ProductOperator,
+  'unregisterPushToken' | 'forgetPushDevices' | 'webPushTargets' | 'deleteWebPushSubscriptions' | 'removeCalendarFeed'
+>
+
+/** What the end of a session, and a password reset that claims an account, take from the account's devices. */
+export function deviceAccess(operator: DeviceAccessOperator) {
+  return {
+    forgetSession: (userId: string, sessionId: string) => operator.unregisterPushToken(userId, undefined, sessionId),
+    endStandingAccess: async (userId: string) => {
+      const browsers = await operator.webPushTargets([userId])
+      await Promise.all([
+        operator.removeCalendarFeed(userId),
+        operator.forgetPushDevices(userId),
+        operator.deleteWebPushSubscriptions(browsers.map((browser) => browser.endpoint)),
+      ])
+    },
+  }
+}
+
 /**
  * When the warm-up holds readiness: in production, until the first warm-up a replica answers readiness after
  * finishes its build, including one a live swap restarts mid-startup, so a new replica takes traffic only warm.
@@ -525,18 +545,10 @@ export function app(): App {
       environment: process.env,
       email,
       disconnectUser: realtimeDisconnect(process.env),
-      forgetSession: (userId: string, sessionId: string) => operator.unregisterPushToken(userId, undefined, sessionId),
+      ...deviceAccess(operator),
       deleteUserData: async (userId: string) => {
         await operator.deleteRosterEngagement(rosterReaderKey(userId))
         await operator.deleteUserData(userId)
-      },
-      endStandingAccess: async (userId: string) => {
-        const browsers = await operator.webPushTargets([userId])
-        await Promise.all([
-          operator.removeCalendarFeed(userId),
-          operator.forgetPushDevices(userId),
-          operator.deleteWebPushSubscriptions(browsers.map((browser) => browser.endpoint)),
-        ])
       },
       storeSocialAvatar: storeProfileImageFromUrl,
       updateProfile: profileUpdate,

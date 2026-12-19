@@ -18,6 +18,8 @@ const { instance } = vi.hoisted(() => {
 })
 vi.mock('./app', () => ({ app: () => instance.current }))
 
+const { deviceAccess } = await vi.importActual<typeof import('./app')>('./app')
+
 const { registerPushDeviceRequest, unregisterPushDeviceRequest } = await import('./pushDevices')
 
 const ORIGIN = 'http://localhost'
@@ -68,7 +70,7 @@ describe.skipIf(!process.env.DATABASE_URL)('push device registration from the We
     auth = createAuth(local.database, 'praetorium-push-device-test-secret', {
       environment: { APP_URL: ORIGIN, AUTH_RATE_LIMIT: 'off' },
       deleteUserData: async () => {},
-      forgetSession: (userId, sessionId) => operator.unregisterPushToken(userId, undefined, sessionId),
+      ...deviceAccess(operator),
       storeSocialAvatar: async () => null,
       updateProfile: async (data) => ({ ok: true, data }),
     })
@@ -157,14 +159,19 @@ describe.skipIf(!process.env.DATABASE_URL)('push device registration from the We
     expect(await targets()).toEqual([])
   })
 
-  it('ends standing access to a device whose session already expired, which push targets no longer list', async () => {
+  it('ends standing access to the calendar link, browsers, and a device whose session expired, which push targets skip', async () => {
     await register()
+    const subscription = { endpoint: `https://fcm.googleapis.com/fcm/send/${playerId}`, p256dh: `B${'a'.repeat(86)}`, auth: 'b'.repeat(22) }
+    await operator.registerWebPushSubscription({ userId: playerId, subscription, now: Date.now() })
+    await operator.replaceCalendarFeed(playerId, randomUUID(), Date.now())
     await local.database
       .update(session)
       .set({ expiresAt: new Date(Date.now() - 1_000) })
       .where(eq(session.userId, playerId))
-    await operator.forgetPushDevices(playerId)
+    await deviceAccess(operator).endStandingAccess(playerId)
     expect(await local.database.select().from(pushTokens).where(eq(pushTokens.userId, playerId))).toEqual([])
+    expect(await operator.webPushTargets([playerId])).toEqual([])
+    expect(await operator.calendarFeedByUser(playerId)).toBeNull()
   })
 
   it('keeps pushing to a device that registers again with the session a password change replaced its own with', async () => {
