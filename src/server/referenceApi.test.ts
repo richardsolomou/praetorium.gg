@@ -1,6 +1,11 @@
 import { hash } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import type { CanonicalDatasheet, CanonicalDetachment } from '../contracts/catalogue'
+import type { ReferenceApiVersion } from '../contracts/reference'
 import { GLOBAL_SEARCH_INDEX_VERSION } from './globalSearch'
+import { referenceOpenApi } from './referenceOpenApi'
+import { ruleSummaryFinder } from './referenceSummaries'
 import { PRAETORIUM_GUIDE } from './referenceGuide'
 import { fixedWindowRateLimit } from './rateLimit'
 
@@ -58,6 +63,8 @@ vi.mock('./app', () => ({
 import {
   parseReferenceSearch,
   referenceDatasheetHome,
+  referenceDatasheetResponse,
+  referenceDetachmentResponse,
   referenceDocumentResponse,
   referenceGuideResponse,
   referenceIndexResponse,
@@ -315,4 +322,119 @@ it('opens no section by the id of another document’s section of the same name'
     '36963d73-22e2-4e50-b523-e6ae29b9ca22',
   )
   expect(response.status).toBe(404)
+})
+
+/**
+ * Version `version`'s OpenAPI schema `name`, with every object it declares closed, so a field an answer carries that the
+ * document doesn't name fails as a wrong type does.
+ */
+function documented(version: ReferenceApiVersion, name: string) {
+  const { components } = referenceOpenApi(new Request(`https://praetorium.gg/api/reference/v${version}/openapi.json`), version)
+  const schemas = JSON.parse(JSON.stringify(components.schemas).replaceAll('#/components/schemas/', '#/$defs/'), (_, value) =>
+    value?.type === 'object' && value.properties && !('additionalProperties' in value) ? { ...value, additionalProperties: false } : value,
+  )
+  return z.fromJSONSchema({ $defs: schemas, $ref: `#/$defs/${name}` })
+}
+
+// A record holding each optional field the reference stores, and fields left to null where VS Data has nothing.
+const servedSheet = {
+  catalogueId: 'served',
+  faction: 'Served',
+  attribution: null,
+  id: 'captain',
+  vsUnitId: 'vs-captain',
+  slug: 'captain',
+  referenceRoute: { catalogueId: 'served', slug: 'captain' },
+  name: 'Captain',
+  points: 80,
+  keywords: ['INFANTRY', 'CHARACTER'],
+  modelKeywords: [{ models: ['Captain'], keywords: ['CHARACTER'] }],
+  profiles: [],
+  abilities: [
+    { id: 'aura', name: 'Aura', source: 'Ability', description: null, kind: 'datasheet', vsDataId: 'vs-aura' },
+    { id: 'ward', name: 'Ward', description: null, kind: 'wargear', models: 'CHARACTER', condition: 'against Psychic Attacks' },
+  ],
+  composition: ['1 Captain'],
+  modelCount: '1 model',
+  loadout: null,
+  wargearOptions: [],
+  baseSize: null,
+  transport: null,
+  transportRule: false,
+  costs: [],
+  attachments: [{ kind: 'leader', nonMatchedPlay: null, name: 'Squad', entryId: 'squad', route: null }],
+  leadsBeside: [{ hosts: ['Squad'], beside: ['Lieutenant'] }],
+  leaders: [],
+  supporters: [],
+  keywordRules: [{ name: 'Lethal Hits', description: 'Critical Hits wound automatically.', vsDataId: 'vs-lethal-hits' }],
+  provenance: {
+    rules: null,
+    fields: Object.fromEntries(
+      [
+        'identity',
+        'points',
+        'keywords',
+        'profiles',
+        'abilities',
+        'composition',
+        'loadout',
+        'wargear',
+        'baseSize',
+        'transport',
+        'costs',
+        'relationships',
+      ].map((field) => [field, { sources: ['summaries'], strategy: 'single-source' }]),
+    ) as CanonicalDatasheet['provenance']['fields'],
+  },
+} satisfies CanonicalDatasheet
+
+const servedDetachment = {
+  catalogueId: 'served',
+  faction: 'Served',
+  factionSlug: 'served',
+  id: 'host',
+  slug: 'host',
+  name: 'Host',
+  points: null,
+  dispositions: [],
+  rules: [{ name: 'Oath', description: null, vsDataId: 'vs-oath', bsdataId: 'bs-oath' }],
+  enhancements: [{ name: 'Banner', points: 15, description: null, vsDataId: 'vs-banner' }],
+  upgrades: [{ name: 'Relic', points: 10, description: null, vsDataId: 'vs-relic' }],
+  // A Stratagem the rules print that VS Data does not publish yet has no cost.
+  stratagems: [{ id: 'host.unpublished', name: 'Unpublished', cp: null, type: null, phases: [], turn: null }],
+  keywordRules: [{ name: 'Lethal Hits', description: 'Critical Hits wound automatically.', vsDataId: 'vs-lethal-hits' }],
+  attribution: 'Community data',
+} satisfies CanonicalDetachment
+
+it.each([1, 2] as const)('answers datasheets and Detachments as version %i’s OpenAPI document describes them', async (version) => {
+  const original = corpus.catalogue
+  Object.assign(corpus, {
+    catalogue: { ...original, datasheets: [servedSheet], detachments: [servedDetachment] },
+    summaries: ruleSummaryFinder(null),
+    // Who may take an Enhancement is added as the reference is read, never stored.
+    bearers: (detachment: CanonicalDetachment) => ({
+      ...detachment,
+      enhancements: detachment.enhancements.map((enhancement) => ({ ...enhancement, bearer: 'a CHARACTER that is not an EPIC HERO' })),
+    }),
+  })
+  try {
+    const at = (path: string) =>
+      new Request(`https://praetorium.gg/api/reference/v${version}/factions/served/${path}`, {
+        headers: { 'X-Forwarded-For': '203.0.113.44' },
+      })
+    const answers = [
+      ['DatasheetRecord', await referenceDatasheetResponse(at('datasheets/captain'), 'served', 'captain', version)],
+      ['DetachmentRecord', await referenceDetachmentResponse(at('detachments/host'), 'served', 'host', version)],
+    ] as const
+    const mismatches = await Promise.all(
+      answers.map(async ([name, response]) => {
+        const checked = documented(version, name).safeParse(await response.json())
+        return [response.status, ...(checked.error?.issues.map((issue) => `${name} ${issue.path.join('.')}: ${issue.message}`) ?? [])]
+      }),
+    )
+
+    expect(mismatches).toEqual([[200], [200]])
+  } finally {
+    Object.assign(corpus, { catalogue: original })
+  }
 })
