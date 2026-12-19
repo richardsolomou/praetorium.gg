@@ -11,7 +11,7 @@ const { registerThisDevice } = await import('./pushNotifications')
 
 beforeEach(() => {
   functions.registerPushDevice.mockReset()
-  functions.unregisterPushDevice.mockReset()
+  functions.unregisterPushDevice.mockReset().mockResolvedValue(null)
 })
 
 it('binds a device that allows notifications to the session', async () => {
