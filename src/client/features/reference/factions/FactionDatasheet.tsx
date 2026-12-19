@@ -172,7 +172,7 @@ export function Abilities({
   const cards = (found: DisplayAbility[]) => (
     <div className="phone-bleed grid border-t border-edge md:grid-cols-2 md:gap-x-6">
       {found.map((ability) => (
-        <article id={`ability-${ability.id}`} key={ability.id} className="border-b border-edge bleed-px-0 py-3">
+        <article id={`ability-${ability.id}`} key={ability.id} className="scroll-mt-header border-b border-edge bleed-px-0 py-3">
           <h3 className="text-sm">{ability.source ?? ability.name}</h3>
           {ability.source ? <p className="eyebrow mt-1">{ability.name}</p> : null}
           <AbilityRule ability={ability} rules={rules} catalogueId={catalogueId} summary={summaries?.[ability.id]} />
