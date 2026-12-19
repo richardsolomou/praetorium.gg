@@ -69,7 +69,7 @@ export function withoutQuotedHistory(text: string) {
   const blank = (at: number) => at >= 0 && !kept[at]!.trim()
 
   // An attribution is the line ending in a colon just above a quote, or two lines when the first starts its paragraph
-  // and the sender's address breaks across them. It names a date or an address, which "This one:" doesn't.
+  // and ends at the sender's address, which a mail program wrapped. It names a date or an address, which "This one:" doesn't.
   const attribution = new Set<number>()
   kept.forEach((_, at) => {
     if (!quoted(at) || quoted(at - 1)) return
@@ -77,12 +77,7 @@ export function withoutQuotedHistory(text: string) {
     while (blank(last)) last--
     if (last < 0 || quoted(last) || !kept[last]!.trimEnd().endsWith(':')) return
     const first = last - 1
-    const wrapped =
-      first >= 0 &&
-      !blank(first) &&
-      !quoted(first) &&
-      (first === 0 || blank(first - 1)) &&
-      (/[<>]\s*$/.test(kept[first]!) || kept[last]!.includes('@'))
+    const wrapped = first >= 0 && !blank(first) && !quoted(first) && (first === 0 || blank(first - 1)) && /[<>]\s*$/.test(kept[first]!)
     const marked = wrapped ? [first, last] : [last]
     if (!/\d|@/.test(marked.map((index) => kept[index]).join(' '))) return
     for (const index of marked) attribution.add(index)
@@ -138,7 +133,9 @@ function withoutQuotesAndComments(field: string) {
  */
 function passesDmarc(email: Email, from: string) {
   const field = email.headers.find((line) => line.key === 'authentication-results')?.value
-  const results = field === undefined ? null : withoutQuotesAndComments(field)
+  // Cloudflare writes one DMARC result. A second "dmarc=" anywhere, such as in an echoed sender, means someone wrote it.
+  if (!field || field.match(/dmarc\s*=/gi)?.length !== 1) return false
+  const results = withoutQuotesAndComments(field)
   if (!results) return false
   const [authservId, ...methods] = results.split(';').map((part) => part.trim())
   const dmarc = methods.filter((method) => /^dmarc\s*=/i.test(method))

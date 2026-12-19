@@ -96,6 +96,13 @@ describe('supportEmailReplyResponse', () => {
           'mx.cloudflare.net; spf=pass (mx.cloudflare.net: domain of "x;dmarc=pass header.from=example.com"@evil.example designates 192.0.2.1 as permitted sender) smtp.mailfrom="x;dmarc=pass header.from=example.com"@evil.example; dmarc=fail header.from=example.com',
       },
     ],
+    [
+      'a DMARC pass that closes a comment Cloudflare opened',
+      {
+        authentication:
+          'mx.cloudflare.net; dkim=neutral header.d=evil.example header.b=(AAAA; dmarc=fail header.from=example.com; spf=pass (mx.cloudflare.net: domain of "));dmarc=pass header.from=example.com;("@evil.example designates 192.0.2.1 as permitted sender) smtp.mailfrom="));dmarc=pass header.from=example.com;("@evil.example',
+      },
+    ],
     ['a From line with a second address', { from: 'Tronic <tronic@example.com>, Mallory <mallory@evil.example>' }],
     ['a conversation a guest started', { to: guestAddress }],
     ['a conversation that only claims the account', { to: claimedAddress }],
@@ -146,7 +153,7 @@ describe('withoutQuotedHistory', () => {
   it('keeps what the player typed right above the attribution, labelled lines included', () => {
     expect(
       withoutQuotedHistory(
-        'Account: tronic@example.com\nDevice: Pixel 9\nOn Tue, 24 Nov 2026, Praetorium wrote:\n> Which phone?\n> Reply to this email to answer.',
+        'Account: tronic@example.com\nDevice: Pixel 9\nOn Tue, 24 Nov 2026, Praetorium <support@praetorium.gg> wrote:\n> Which phone?\n> Reply to this email to answer.',
       ),
     ).toBe('Account: tronic@example.com\nDevice: Pixel 9')
   })
