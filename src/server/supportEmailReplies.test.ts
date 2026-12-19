@@ -87,7 +87,16 @@ describe('supportEmailReplyResponse', () => {
       'a DMARC pass the sender wrote below Cloudflare’s result',
       { authentication: 'mx.cloudflare.net; dmarc=fail', headers: { 'Authentication-Results': 'mx.cloudflare.net; dmarc=pass' } },
     ],
-    ['a result another server added', { authentication: 'mail.example.com; dmarc=pass' }],
+    ['a result another server added', { authentication: 'mail.example.com; dmarc=pass header.from=example.com' }],
+    ['a DMARC pass for another domain', { authentication: 'mx.cloudflare.net; dmarc=pass header.from=evil.example' }],
+    [
+      'a DMARC pass smuggled in the envelope sender Cloudflare echoes',
+      {
+        authentication:
+          'mx.cloudflare.net; spf=pass (mx.cloudflare.net: domain of "x;dmarc=pass header.from=example.com"@evil.example designates 192.0.2.1 as permitted sender) smtp.mailfrom="x;dmarc=pass header.from=example.com"@evil.example; dmarc=fail header.from=example.com',
+      },
+    ],
+    ['a From line with a second address', { from: 'Tronic <tronic@example.com>, Mallory <mallory@evil.example>' }],
     ['a conversation a guest started', { to: guestAddress }],
     ['a conversation that only claims the account', { to: claimedAddress }],
     ['an out-of-office answer', { headers: { 'Auto-Submitted': 'auto-replied' } }],
@@ -126,12 +135,20 @@ describe('withoutQuotedHistory', () => {
     ).toBe('Danke!')
   })
 
-  it('drops an unquoted copy of the email under header lines in another language', () => {
+  it('reads nothing from an answer that still holds a copy of the email it answers, rather than post the copy', () => {
     expect(
       withoutQuotedHistory(
         'Danke!\n\nVon: Praetorium Support <support@praetorium.gg>\nGesendet: Dienstag\nBetreff: Re: Picker\n\nHi Tronic,\n\nReply to this email to answer.',
       ),
-    ).toBe('Danke!')
+    ).toBe('')
+  })
+
+  it('keeps what the player typed right above the attribution, labelled lines included', () => {
+    expect(
+      withoutQuotedHistory(
+        'Account: tronic@example.com\nDevice: Pixel 9\nOn Tue, 24 Nov 2026, Praetorium wrote:\n> Which phone?\n> Reply to this email to answer.',
+      ),
+    ).toBe('Account: tronic@example.com\nDevice: Pixel 9')
   })
 
   it('keeps an answer typed below the quote', () => {

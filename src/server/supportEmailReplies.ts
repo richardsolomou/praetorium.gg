@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import PostalMime, { type Email } from 'postal-mime'
+import PostalMime, { addressParser, type Email } from 'postal-mime'
 import { verifiedTicket, type SupportTicket } from '../adapters/posthogSupport'
 import { FEEDBACK_MESSAGE_MAX_LENGTH } from '../contracts/feedback'
 import { sameSecret } from './supportReplies'
@@ -42,50 +42,57 @@ export function ticketFromReplyAddress(secret: string, domain: string, address: 
   return timingSafeEqual(Buffer.from(given), Buffer.from(signature(secret, ticketId))) ? ticketId : null
 }
 
-// What a mail program puts below an answer. Gmail and Apple Mail quote the thread with `>` under a short attribution line
-// that ends in a colon, in the program's own language ("On … wrote:", "Am … schrieb …:"), sometimes wrapped onto two
-// lines. Outlook copies it unquoted under a divider or a block of header lines ("From:", "Von:"). A signature starts at
-// "-- ".
-const ENGLISH_DIVIDER = /^(?:-{2,}\s*original message\s*-{2,}|_{10,})$/i
-const DIVIDER = /^-{2,}[^-]+-{2,}$/
-const HEADER_LINE = /^\p{L}[\p{L} .-]{0,24}:\s/u
+// What a mail program puts below an answer. Gmail and Apple Mail quote the thread with `>` under a short attribution, in
+// the program's own language ("On … wrote:", "Am … schrieb …:"), sometimes wrapped onto two lines. English Outlook copies
+// it unquoted under a divider or a From and Sent block. A signature starts at "-- ".
+const OUTLOOK_DIVIDER = /^(?:-{2,}\s*original message\s*-{2,}|_{10,})$/i
+const OUTLOOK_HEADER = /^from:\s.+/i
 const SIGNATURE = /^-- $/
-// The footer of the email the player answers, which Outlook's unquoted copy carries whatever its language.
+// The footer of the email the player answers. Left in what remains, it means a quoted copy went unrecognized.
 const OWN_FOOTER = 'reply to this email to answer.'
 
-/** What the player typed in an emailed answer, without the thread their mail program quoted with or below it. */
+/**
+ * What the player typed in an emailed answer, without the thread their mail program quoted with or below it; empty when
+ * a copy of the email it answers remains that no rule recognized, such as a translated Outlook header block.
+ */
 export function withoutQuotedHistory(text: string) {
   const lines = text.replace(/\r\n?/g, '\n').split('\n')
-  const quoted = (line: string | undefined) => line?.startsWith('>') ?? false
-  const blank = (line: string | undefined) => !line?.trim()
-  const copiesOwnEmail = (from: number) => lines.slice(from).join(' ').replace(/\s+/g, ' ').toLowerCase().includes(OWN_FOOTER)
-  const headerBlock = (at: number) => HEADER_LINE.test(lines[at]!) && lines.slice(at + 1, at + 4).some((next) => HEADER_LINE.test(next))
   const end = lines.findIndex(
     (line, at) =>
       SIGNATURE.test(line) ||
-      ENGLISH_DIVIDER.test(line.trim()) ||
-      (/^from:\s/i.test(line) && lines.slice(at + 1, at + 4).some((next) => /^(?:sent|date):\s/i.test(next))) ||
-      ((DIVIDER.test(line.trim()) || (headerBlock(at) && lines[at]!.includes('@'))) && copiesOwnEmail(at)),
+      OUTLOOK_DIVIDER.test(line.trim()) ||
+      (OUTLOOK_HEADER.test(line) && lines.slice(at + 1, at + 4).some((next) => /^(?:sent|date):\s/i.test(next))),
   )
   const kept = end === -1 ? lines : lines.slice(0, end)
+  const quoted = (at: number) => kept[at]?.startsWith('>') ?? false
+  // Only a real empty line ends a paragraph; the start of the text does not, so a typed line above an attribution stays.
+  const blank = (at: number) => at >= 0 && !kept[at]!.trim()
 
-  // An attribution is the paragraph of at most two lines that ends in a colon just above a quote. Whatever the player
-  // typed between or below quoted lines stays.
+  // An attribution is the line ending in a colon just above a quote, or two lines when the first starts its paragraph
+  // and the sender's address breaks across them. It names a date or an address, which "This one:" doesn't.
   const attribution = new Set<number>()
-  kept.forEach((line, at) => {
-    if (!quoted(line) || quoted(kept[at - 1])) return
+  kept.forEach((_, at) => {
+    if (!quoted(at) || quoted(at - 1)) return
     let last = at - 1
-    while (last >= 0 && blank(kept[last])) last--
-    if (last < 0 || quoted(kept[last]) || !kept[last]!.trimEnd().endsWith(':')) return
-    const wrapped = !blank(kept[last - 1]) && !quoted(kept[last - 1]) && blank(kept[last - 2])
-    const first = wrapped ? last - 1 : last
-    for (let drop = first; drop <= last; drop++) attribution.add(drop)
+    while (blank(last)) last--
+    if (last < 0 || quoted(last) || !kept[last]!.trimEnd().endsWith(':')) return
+    const first = last - 1
+    const wrapped =
+      first >= 0 &&
+      !blank(first) &&
+      !quoted(first) &&
+      (first === 0 || blank(first - 1)) &&
+      (/[<>]\s*$/.test(kept[first]!) || kept[last]!.includes('@'))
+    const marked = wrapped ? [first, last] : [last]
+    if (!/\d|@/.test(marked.map((index) => kept[index]).join(' '))) return
+    for (const index of marked) attribution.add(index)
   })
-  return kept
-    .filter((line, at) => !quoted(line) && !attribution.has(at))
+  const answer = kept
+    .filter((_, at) => !quoted(at) && !attribution.has(at))
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
+  return answer.replace(/\s+/g, ' ').toLowerCase().includes(OWN_FOOTER) ? '' : answer
 }
 
 const header = (email: Email, name: string) =>
@@ -105,25 +112,51 @@ function sentAutomatically(email: Email) {
   )
 }
 
+/** An RFC 8601 field without its quoted strings and comments, which may echo what the sender chose; null if unbalanced. */
+function withoutQuotesAndComments(field: string) {
+  let out = ''
+  let depth = 0
+  let inQuote = false
+  for (let at = 0; at < field.length; at++) {
+    const character = field[at]!
+    if (character === '\\' && (inQuote || depth > 0)) at++
+    else if (inQuote) inQuote = character !== '"'
+    else if (character === '(') depth++
+    else if (character === ')') {
+      if (--depth < 0) return null
+    } else if (depth > 0) continue
+    else if (character === '"') inQuote = true
+    else out += character
+  }
+  return depth === 0 && !inQuote ? out : null
+}
+
 /**
- * Whether Cloudflare found the message passes DMARC, which ties the From domain to the server that sent it. Email Routing
- * prepends its result, so only the first Authentication-Results field counts: a sender can write their own below it.
+ * Whether Cloudflare found that the message passes DMARC for its From domain, which ties that domain to the server that
+ * sent it. Email Routing prepends its result, so only the first Authentication-Results field counts: a sender can write
+ * their own below it. The field must hold exactly one DMARC result, a pass for the From address's domain.
  */
-function passesDmarc(email: Email) {
-  const results = email.headers.find((line) => line.key === 'authentication-results')?.value
+function passesDmarc(email: Email, from: string) {
+  const field = email.headers.find((line) => line.key === 'authentication-results')?.value
+  const results = field === undefined ? null : withoutQuotesAndComments(field)
   if (!results) return false
-  // RFC 8601: the authserv-id, then one result per method, separated by semicolons; comments are in parentheses.
-  const [authservId, ...methods] = results.replace(/\([^()]*\)/g, ' ').split(';')
+  const [authservId, ...methods] = results.split(';').map((part) => part.trim())
+  const dmarc = methods.filter((method) => /^dmarc\s*=/i.test(method))
+  const domain = from.slice(from.lastIndexOf('@') + 1)
   return (
-    authservId?.trim().split(/\s+/)[0]?.toLowerCase() === 'mx.cloudflare.net' &&
-    methods.some((method) => /^dmarc\s*=\s*pass\b/i.test(method.trim()))
+    authservId?.split(/\s+/)[0]?.toLowerCase() === 'mx.cloudflare.net' &&
+    dmarc.length === 1 &&
+    /^dmarc\s*=\s*pass\b/i.test(dmarc[0]!) &&
+    dmarc[0]!.toLowerCase().split(/\s+/).includes(`header.from=${domain}`)
   )
 }
 
 /** The one address a message says it is from, or null for none or several. */
 function fromAddress(email: Email) {
   const from = email.headers.filter((line) => line.key === 'from')
-  return from.length === 1 && email.from?.address ? email.from.address.toLowerCase() : null
+  const addresses = from.length === 1 ? addressParser(from[0]!.value) : []
+  const only = addresses.length === 1 ? addresses[0] : undefined
+  return only && !only.group && only.address ? only.address.toLowerCase() : null
 }
 
 export type SupportEmailReplyDeps = {
@@ -160,12 +193,13 @@ export async function supportEmailReplyResponse(request: Request, deps: SupportE
   const raw = await bodyWithin(request, SUPPORT_EMAIL_MAX_BYTES)
   if (!raw) return refused()
   const email = await PostalMime.parse(raw).catch(() => null)
-  if (!email || sentAutomatically(email) || !passesDmarc(email)) return refused()
+  const from = email && fromAddress(email)
+  if (!email || !from || sentAutomatically(email) || !passesDmarc(email, from)) return refused()
 
   const found = await deps.readTicket(ticketId)
   const userId = found && verifiedTicket(found.ticket) ? found.ticket.distinct_id : null
   const owner = userId ? await deps.account(userId) : null
-  if (!userId || !owner || fromAddress(email) !== owner.email.toLowerCase()) return refused()
+  if (!userId || !owner || from !== owner.email.toLowerCase()) return refused()
 
   const message = withoutQuotedHistory(email.text ?? '')
   if (!message || message.length > FEEDBACK_MESSAGE_MAX_LENGTH) return refused()
