@@ -4,6 +4,7 @@ import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
 import { useQuery } from '@tanstack/react-query'
 import { MessageSquareWarning } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Link, useParams } from '@tanstack/react-router'
 import { FactionBreadcrumb } from './FactionBreadcrumb'
 import { datasheetProfilesByKind, isWrittenInvulnerableSave, NON_STATLINE_KINDS, statlineValues } from '../../../../core/datasheetStructure'
@@ -83,22 +84,32 @@ export function FactionDatasheet() {
               <DatasheetAddMenu entryId={sheet.id} name={sheet.name} />
               <SimulateDatasheet catalogueId={faction.id} entryId={sheet.id} />
               <ModelPhotosLink name={sheet.name} />
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() =>
-                  reportDataProblem({
-                    from: 'datasheet',
-                    name: sheet.name,
-                    faction: faction.displayName,
-                    rulesVersion: rulesVersionLabel(faction),
-                    catalogueId: faction.id,
-                    entryId: sheet.id,
-                  })
-                }
-              >
-                <MessageSquareWarning /> Something wrong?
-              </Button>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Something wrong?"
+                      onClick={() =>
+                        reportDataProblem({
+                          from: 'datasheet',
+                          name: sheet.name,
+                          faction: faction.displayName,
+                          rulesVersion: rulesVersionLabel(faction),
+                          catalogueId: faction.id,
+                          entryId: sheet.id,
+                        })
+                      }
+                    />
+                  }
+                >
+                  <MessageSquareWarning aria-hidden />
+                </TooltipTrigger>
+                <TooltipContent role="tooltip" side="bottom">
+                  Something wrong?
+                </TooltipContent>
+              </Tooltip>
             </div>
           }
         >
