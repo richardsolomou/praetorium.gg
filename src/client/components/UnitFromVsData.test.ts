@@ -71,36 +71,29 @@ it('names the Wounds above which a model takes more space', () => {
   expect(unitTransport(unit)).toEqual([[{ text: 'Each model with more than 1 Wound takes the space of 3 models.' }]])
 })
 
-it('names the cap within an allowance and the space a model takes by its Wounds, as an Orca Dropship’s', () => {
+it('names the cap within an allowance, as a Sokar-pattern Stormbird’s one Rhino', () => {
   const unit = vsDataUnitSchema.parse({
     sizes: [],
     models: [],
     options: [],
     transport: {
       loads: [
-        [
-          {
-            count: 'models',
-            limit: 48,
-            selectors: ['T’AU EMPIRE INFANTRY', 'BATTLESUIT'],
-            upTo: [{ limit: 6, selectors: ['BATTLESUIT'] }],
-          },
-        ],
+        [{ count: 'models', limit: 55, selectors: ['ADEPTUS ASTARTES INFANTRY', 'RHINO'], upTo: [{ limit: 1, selectors: ['RHINO'] }] }],
       ],
-      space: [{ selectors: ['BATTLESUIT'], size: 'wounds' }],
+      space: [{ selectors: ['RHINO'], size: 25 }],
     },
   })
   expect(unitTransport(unit)).toEqual([
     [
-      { text: 'Carries 48 ' },
-      { text: 'T’AU EMPIRE INFANTRY', bold: true },
+      { text: 'Carries 55 ' },
+      { text: 'ADEPTUS ASTARTES INFANTRY', bold: true },
       { text: ' or ' },
-      { text: 'BATTLESUIT', bold: true },
-      { text: ' models (up to 6 ' },
-      { text: 'BATTLESUIT', bold: true },
-      { text: ' models).' },
+      { text: 'RHINO', bold: true },
+      { text: ' models (up to 1 ' },
+      { text: 'RHINO', bold: true },
+      { text: ' model).' },
     ],
-    [{ text: 'BATTLESUIT', bold: true }, { text: ' models take the space of as many models as their Wounds.' }],
+    [{ text: 'RHINO', bold: true }, { text: ' models take the space of 25 models.' }],
   ])
 })
 

@@ -394,20 +394,20 @@ it('names the wargear and model a transport carries less with, as a Land Raider 
   })
 })
 
-// The Orca Dropship's Battlesuits ride in its 48 places, at most 6 of them, each taking as many places as its Wounds.
-it('keeps a capped allowance and a space by Wounds, as an Orca Dropship carries Battlesuits', () => {
-  const unit = 'tau-empire.orca-dropship'
+// The Sokar-pattern Stormbird's Rhino rides in its 55 places, at most one of them.
+it('keeps a capped allowance, as a Sokar-pattern Stormbird carries one Rhino', () => {
+  const unit = 'space-marines.sokar-pattern-stormbird'
   const roster = (kind: string, id: string, data: unknown, name = id) => ({ kind, id, name, aliases: [], category: 'rosters', data })
   const capacity = {
     loads: [
-      [{ count: 'models', limit: 48, selectors: ['T’AU EMPIRE INFANTRY', 'BATTLESUIT'], upTo: [{ limit: 6, selectors: ['BATTLESUIT'] }] }],
+      [{ count: 'models', limit: 55, selectors: ['ADEPTUS ASTARTES INFANTRY', 'RHINO'], upTo: [{ limit: 1, selectors: ['RHINO'] }] }],
     ],
-    space: [{ selectors: ['BATTLESUIT'], size: 'wounds' }],
+    space: [{ selectors: ['RHINO'], size: 25 }],
   }
   const files = vsDataReleaseFiles([
     record,
     roster('unit', unit, { sizes: [1] }),
-    roster('model', `${unit}.orca-dropship`, { unit, min: 1, max: 1 }, 'Orca Dropship'),
+    roster('model', `${unit}.sokar-pattern-stormbird`, { unit, min: 1, max: 1 }, 'Sokar-pattern Stormbird'),
     { kind: 'transport-profile', id: unit, aliases: [], category: 'profiles', data: { unit, capacity } },
   ])
   fs.rmSync(directory, { recursive: true })
