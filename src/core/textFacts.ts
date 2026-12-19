@@ -166,6 +166,13 @@ export type TextFacts = {
   unitHeldWargear?: string[]
   /** The wounds and models the text restores between attacks, or that it restores them in a way no reader types yet. */
   recovery?: RecoveryReading
+  /** Set where VS Data's `restores` brings destroyed models back, which happens outside attacks. */
+  modelReturns?: true
+  /**
+   * Set where VS Data's `coreStratagems` changes how the rule's unit uses Fire Overwatch or Heroic Intervention, or which
+   * enemy can be targeted with them.
+   */
+  coreStratagemChanges?: true
   /** Null where the words take no part in combat. */
   combat?: CombatFacts | null
   /**

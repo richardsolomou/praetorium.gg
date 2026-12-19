@@ -1,5 +1,41 @@
 # praetorium
 
+## 0.345.4 (2026-12-19)
+
+### Patch Changes
+
+- 0f9f4d1: [reference] Each Combat Patrol primary mission names the Detachment that plays it, so the two Adeptus Custodes primaries read apart.
+- 0f9f4d1: [reference] The Thousand Sons Kairos Fateweaver sheet shows its own One Head Looks Forward, not the Index sheet's Tactical Leader.
+- 8a60b37: [simulator] In a Khorne Daemonkin army, Blood Legions units now get Blessings of Khorne once Blood Tithe's Might of Khorne is active.
+- 8a60b37: [reference] Strategic Commander now says you get no Command point while your Warlord is destroyed.
+- 0f9f4d1: [simulator] Thundercharge's switch names the wargear it needs, the bellatus reaper chainsword and the thundershock spear.
+- 8a60b37: [reference] The World Eaters page now lists Pact of Blood, the army rule that keeps Blood Legions from being chosen as your Army Faction.
+
+## 0.345.3 (2026-12-19)
+
+### Patch Changes
+
+- 30fcc1e: [battles] Drawing cards just before closing the app on a phone now syncs the next time you open it, along with any changes made after it.
+
+## 0.345.2 (2026-12-19)
+
+### Patch Changes
+
+- ff50c70: [reference] Datasheets now show the army rules a unit carries that the imported datasheet leaves out, such as Pact of Blood on World Eaters daemons. A Watch Master or Watch Captain Artemis as Warlord now gains 1CP each battle round from Transhuman Strategist, and Valerian from Aquila Commander.
+
+## 0.345.1 (2026-12-19)
+
+### Patch Changes
+
+- 6f22fe8: [app] A shared link to Praetorium or one of its pages now shows the app on a phone, and chat apps load the new picture instead of an old saved one.
+- 5a7a0b0: [app] Shared army lists, players and datasheets now show their points and record the way the app does, with the Praetorium name on top.
+
+## 0.345.0 (2026-12-19)
+
+### Minor Changes
+
+- a8bcbf7: [rosters] Lists can now take the Chaos Lord on Steed of Slaanesh, the Grey Knights Servitors, and the Corsair Cloud Dancer and Corsair Reaver Bands, each built with the options and unit sizes its faction pack prints.
+
 ## 0.344.9 (2026-12-19)
 
 ### Patch Changes

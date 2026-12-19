@@ -1415,11 +1415,12 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
  * the authority for rules and BSData for structure. An ability standing for a record the release retired another into
  * shows that successor's name, keyed by it (`vsDataId`): BSData's Grand Strategist on Imotekh, aliased on its retired
  * record, and Overlord's My Will Be Done, already joined to the new record, both read as Tactical Leader. Each shared
- * rule the release gives the datasheet's unit that no ability stands for is added as a faction ability, as Strategic
- * Commander, and so is each of the unit's own records of a rule it retires others into that none stands for: Tactical
- * Leader on the Overlord with Translocation Shroud, whose My Will Be Done VS Data keeps for an upgrade, so it stays as
- * printed. Each rules version reads only its own release, so a retired one keeps the errata its battles were played
- * with, as its ability joins (`bsdataRecordsIn`) do.
+ * rule the release gives the datasheet's unit, and each army rule the unit carries, that no ability stands for or names
+ * is added as a faction ability, as Strategic Commander or a World Eaters daemon's Pact of Blood, but an army rule that
+ * does nothing in the book's list or only repeats one the sheet prints; and so is each of the unit's own records of a
+ * rule it retires others into that none stands for: Tactical Leader on the Overlord with Translocation Shroud, whose My
+ * Will Be Done VS Data keeps for an upgrade, so it stays as printed. Each rules version reads only its own release, so a
+ * retired one keeps the errata its battles were played with, as its ability joins (`bsdataRecordsIn`) do.
  */
 function vsReleasedAbilities(
   loaded: LoadedCatalogue,
@@ -1455,11 +1456,33 @@ function vsReleasedAbilities(
       ? [{ id: vsAbilityId(id), name, description: null, kind: 'datasheet', vsDataId: id }]
       : []
   })
-  const shared = (unit ? (links.unitRules?.[unit] ?? []) : []).flatMap((id): Datasheet['abilities'] => {
+  // The army rules its datasheet prints (vs-data#359), once, as a VS-only sheet lists them (`vsOnlySheet`), but those that
+  // do nothing in the book's list (`outsideArmyFaction`), as a Chaos Space Marines book's Berzerkers' Blessings of Khorne,
+  // and those that are part of a rule the sheet prints (`partOfPrinted`).
+  const armyRules = (unit ? (vsDefinitionsOf(loaded)?.get('unit', unit)?.data.armyRules ?? []) : []).filter(
+    (id) => !outsideArmyFaction(loaded, catalogueId, vsRecordFactsOf(loaded, `ability:${id}`)) && !partOfPrinted(loaded, id, stood),
+  )
+  const shared = [...new Set([...(unit ? (links.unitRules?.[unit] ?? []) : []), ...armyRules])].flatMap((id): Datasheet['abilities'] => {
     const name = addable(id)
     return name ? [{ id: vsAbilityId(id), name, description: null, kind: 'faction', vsDataId: id }] : []
   })
   return [...renamed, ...own, ...shared]
+}
+
+/**
+ * Whether a rule's VS Data facts name one of the `printed` records and remind only when that record does, as Orks' War
+ * Cry names Waaagh!, whose summary words it already: a sheet listing both would alert the same moment twice.
+ */
+function partOfPrinted(loaded: LoadedCatalogue, id: string, printed: ReadonlySet<string>) {
+  const facts = vsRecordFactsOf(loaded, `ability:${id}`)
+  const timings = facts?.reminder?.timings ?? []
+  if (!timings.length) return false
+  const names = loaded.vsRoster?.abilities?.names ?? {}
+  return [...printed].some((record) => {
+    const named = facts?.references?.some((reference) => abilityKey(reference) === abilityKey(names[record] ?? ''))
+    const its = new Set((vsRecordFactsOf(loaded, `ability:${record}`)?.reminder?.timings ?? []).map((timing) => JSON.stringify(timing)))
+    return named && timings.every((timing) => its.has(JSON.stringify(timing)))
+  })
 }
 
 /** The rule of each weapon keyword a VS Data stat line prints that none of the catalogue's linked rules explains. */

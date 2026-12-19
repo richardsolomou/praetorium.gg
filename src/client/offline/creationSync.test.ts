@@ -2,13 +2,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import { emptyLocalState } from '../../contracts/localState'
 import { configureLocalRuntime, localEngine, stopLocalRuntime } from './localRuntime'
-const mocks = vi.hoisted(() => ({ storage: vi.fn(), syncAction: vi.fn(), workspace: vi.fn() }))
+const mocks = vi.hoisted(() => ({ storage: vi.fn(), syncAction: vi.fn(), syncBattleCommand: vi.fn(), workspace: vi.fn() }))
 vi.mock('./localStorage', () => ({ localStateStorage: mocks.storage }))
 vi.mock('../nativeBridge', () => ({ nativeBridgeVersion: () => undefined }))
 vi.mock('../../server/functions/offline', () => ({
   syncRoster: vi.fn(),
   syncAction: mocks.syncAction,
-  syncBattleCommand: vi.fn(),
+  syncBattleCommand: mocks.syncBattleCommand,
   battleWorkspace: mocks.workspace,
 }))
 const client = new QueryClient()
@@ -59,3 +59,34 @@ it.each(['createBattle', 'createSealedEventBattle'] as const)(
     }).toEqual({ pending: [], saved: { data: workspace, serverVersion: 1 }, additionalReads: 0 })
   },
 )
+
+it.each([
+  ['keeps the service’s copy of a press it took before the window closed', undefined, 'none left'],
+  ['leaves that press for review once the player went on from the device’s copy', 'before', 'conflict'],
+  ['leaves that press for review when the player goes on while it syncs', 'during', 'conflict'],
+] as const)('%s', async (_name, continued, outcome) => {
+  // The device drew its own cards for a press it saved before sending; the service took the press first.
+  const press = { id: crypto.randomUUID(), input: { token: 'battle', expectedSeq: 4, command: { kind: 'draw-secondaries' } } }
+  const service = { battle: { token: 'battle' }, serverSeq: 5, log: [{ seq: 5, operationId: press.id }] }
+  mocks.syncBattleCommand.mockResolvedValue({ outcome: 'conflict', message: 'Another device advanced this battle.' })
+  const queued = (id: string, adopted: boolean) => ({
+    resource: 'battle:battle',
+    kind: 'battleCommand',
+    createdAt: 1,
+    status: 'pending' as const,
+    id,
+    adopted,
+  })
+  const goOn = () => ({ ...queued(crypto.randomUUID(), false), input: { token: 'battle', expectedSeq: 5 } })
+  mocks.workspace.mockImplementation(async () => {
+    if (continued === 'during') state = { ...state, operations: [...state.operations, goOn()] }
+    return { workspace: service }
+  })
+  state = {
+    ...state,
+    operations: [{ ...queued(press.id, true), input: press.input }, ...(continued === 'before' ? [goOn()] : [])],
+  }
+  await localEngine()!.sync()
+  const left = state.operations.find(({ id }) => id === press.id)
+  expect(left ? left.status : 'none left').toBe(outcome)
+})

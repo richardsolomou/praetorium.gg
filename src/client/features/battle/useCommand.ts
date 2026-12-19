@@ -353,12 +353,15 @@ export function useCommand(token: string, seq: number) {
   const attachRoster = useCallback(
     (command: RosterAttachment) =>
       new Promise<boolean>((complete) => {
-        queued.current.push({ command, basedOn: seq, complete })
+        const item: QueuedCommand = { command, basedOn: seq, complete }
+        // Saved behind a press still waiting on its answer, as `send` saves one, so the presses after it follow it.
+        if (draining.current) item.saved = saveWaitingPress(token, command)
+        queued.current.push(item)
         setProblem(null)
         setPending(true)
         void drain()
       }),
-    [drain, seq],
+    [drain, seq, token],
   )
 
   return { send, attachRoster, problem, pending: pending || settling }
