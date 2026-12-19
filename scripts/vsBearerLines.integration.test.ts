@@ -141,10 +141,17 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
           carrier.models,
           carrier.weapons.map((weapon) => (weapon.profileIds ?? []).map(printing)),
         ]),
-        // What each rule does, as either source names it; the sources may differ in a name's case.
+        // What each rule does, as either source names it; the sources may differ in a name's case. A rule the compiler
+        // can't read may still take effect through its legacy reading.
         rules: combatant.rules.flatMap((rule) =>
           rule.reading
-            ? [{ name: rule.name.toLowerCase(), effect: rule.reading.compiled !== null, reading: JSON.stringify(rule.reading) }]
+            ? [
+                {
+                  name: rule.name.toLowerCase(),
+                  effect: rule.reading.compiled !== null || rule.reading.legacy.some((choice) => choice.effects.length > 0),
+                  reading: JSON.stringify(rule.reading),
+                },
+              ]
             : [],
         ),
       }
@@ -153,12 +160,35 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     // A VS pick's models and weapons come in VS Data's order, which may differ from the catalogue's.
     expect(unordered(vs.carriers)).toEqual(unordered(catalogue.carriers))
     // VS Data reads some abilities the catalogue's words don't, and gives an effect to some the catalogue reads with none,
-    // as Longstrike's Damaged ability since VS Data v0.1.23.
-    const readings = new Set(vs.rules.map((rule) => rule.reading))
-    const effects = new Set(vs.rules.filter((rule) => rule.effect).map((rule) => rule.name))
+    // as Longstrike's Damaged ability since VS Data v0.1.23. Each VS reading answers one catalogue reading: the same
+    // reading, else a catalogue reading with no effect that a VS reading of its name gives one.
+    const unanswered = [...vs.rules]
+    const answered = (by: (rule: (typeof vs.rules)[number]) => boolean) => {
+      const at = unanswered.findIndex(by)
+      if (at !== -1) unanswered.splice(at, 1)
+      return at !== -1
+    }
+    const differing = catalogue.rules.filter((rule) => !answered((other) => other.reading === rule.reading))
     expect(
-      catalogue.rules.filter((rule) => !readings.has(rule.reading) && (rule.effect || !effects.has(rule.name))).map((rule) => rule.name),
+      differing.filter((rule) => rule.effect || !answered((other) => other.name === rule.name && other.effect)).map((rule) => rule.name),
     ).toEqual([])
+  })
+
+  // VS Data v0.1.23 gives a Legends vehicle or monster's Damaged ability its effect, which BSData's words leave unread.
+  it.each([
+    ['Astra Militarum', 'Macharius'],
+    ['Tyranids', 'Scythed Hierodule'],
+  ])('hits with −1 while Damaged as a VS pick of %s %s [Legends]', (book, unit) => {
+    const catalogueId = [...loaded.index.datasheets.keys()].find((id) => loaded.index.catalogues.get(id)?.name.endsWith(book))!
+    const list = { catalogueId, detachmentIds: [] }
+    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
+      (id) => loaded.index.definitions.get(id)?.name === `${unit} [Legends]`,
+    )!
+    const pick = { entryId, vs: vsFirstPickOf(loaded, list, entryId)! }
+    const combatant = rosterCombatant(loaded, rules, { ...list, picks: [pick], pickIndex: 0 }, undefined, { attachmentChoices: false })!
+    expect(combatant.rules.find((rule) => rule.name.startsWith('Damaged'))?.reading?.compiled?.choices).toMatchObject([
+      { effects: [{ role: 'attacker', phases: ['ranged', 'melee'], options: { hitModifier: -1 } }] },
+    ])
   })
 
   // A VS choice fights as the catalogue's same choice: a weapon it swaps in takes the place of the one it replaces, a model

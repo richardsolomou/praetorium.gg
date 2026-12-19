@@ -56,8 +56,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the Detach
   let vsPickOf: (name: string) => RosterPick
   const named = (side: Partial<Side>) => answer({ faction: 'Blood Angels', unit: 'Sanguinary Guard', ...side })
   const rules = async (detachments: string[]) => (await named({ detachments })).attacker!.rules.map((rule) => rule.name)
-  /** A public roster of these picks that buys these Detachments, by its id. */
-  const stored = (id: string, detachments: string[], picks: RosterPick[]) => {
+  /** A public roster of these picks that buys these Detachments, by its id: a Strike Force one unless `format` says otherwise. */
+  const stored = (id: string, detachments: string[], picks: RosterPick[], format: { limit?: number; waivedRules?: string[] } = {}) => {
     served.rosters.set(id, {
       name: 'Saved',
       catalogueId: angels,
@@ -66,15 +66,19 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the Detach
       limit: 2000,
       picks,
       prep: null,
+      ...format,
     })
     return id
   }
-  /** The Guard holding Furious Assault, fielded from a public roster that buys these Detachments. */
-  const saved = async (detachments: string[]) =>
+  /** The Guard holding Furious Assault, fielded from a public roster that buys these Detachments in this `format`. */
+  const saved = async (detachments: string[], format: Parameters<typeof stored>[3] = {}) =>
     answer({
-      roster: stored(`saved-guard-${detachments.join('-')}`, detachments, [
-        { ...guard, vs: { ...guard.vs!, enhancement: FURIOUS_ASSAULT } },
-      ]),
+      roster: stored(
+        `saved-guard-${detachments.join('-')}-${format.limit ?? 2000}-${format.waivedRules?.join('-') ?? ''}`,
+        detachments,
+        [{ ...guard, vs: { ...guard.vs!, enhancement: FURIOUS_ASSAULT } }],
+        format,
+      ),
       entry: 1,
     })
   /** Assault Intercessors led by a Captain, saved by catalogue choices or VS Data IDs, the squad holding `upgrade` if given. */
@@ -126,6 +130,21 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the Detach
     const refusal = ['This combination costs 4 DP. Multiple detachments can cost up to 3 DP total.']
     expect((await named({ detachments: ['Gladius Task Force', 'Assault Brethren'] })).refused).toEqual(refusal)
     expect((await saved(['Gladius Task Force', 'Assault Brethren'])).refused).toEqual(refusal)
+  })
+
+  // Three Detachments of 1 DP each: within a Strike Force's 3 DP, over an Incursion's 2.
+  const threeDetachments = ['Encarmine Speartip', 'Assault Brethren', 'Ironstorm Spearhead']
+
+  it('holds a saved roster to the Detachment points of its own battle size', { timeout: 60_000 }, async () => {
+    expect((await saved(threeDetachments, { limit: 1000 })).refused).toEqual([
+      'This combination costs 3 DP. Multiple detachments can cost up to 2 DP total.',
+    ])
+  })
+
+  it('simulates a saved roster over its Detachment points where its rules waive them', { timeout: 60_000 }, async () => {
+    const result = await saved(['Gladius Task Force', 'Assault Brethren'], { waivedRules: ['detachment-points'] })
+    expect(result).toMatchObject({ attacker: { units: [{ name: 'Sanguinary Guard', upgrade: 'Furious Assault' }] } })
+    expect(result.refused).toBeUndefined()
   })
 
   it('names the upgrade a unit holds, and refuses one its Detachments do not offer', { timeout: 60_000 }, async () => {
