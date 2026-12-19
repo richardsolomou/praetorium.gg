@@ -128,4 +128,66 @@ describe('supportReplyResponse', () => {
   it('rejects a body without a ticket', async () => {
     expect((await supportReplyResponse(post({ ticket: 't-1' }), deps())).status).toBe(400)
   })
+
+  const conversation: SupportReplyDeps['readTicket'] = async () => ({
+    ticket: { distinct_id: 'user-1', channel_source: 'widget', identity_verified: true },
+    messages: [
+      { ...player(0), content: 'Picker will not scroll\n\nProblem · Praetorium 0.188.0' },
+      { ...team(1), author_name: 'Richard Solomou', content: 'Which phone?' },
+      { ...player(2), content: 'A Pixel <b>9</b>' },
+      { ...team(3), author_name: 'Richard Solomou', content: 'Fixed in [the next release](https://praetorium.gg/changelog).' },
+    ],
+  })
+  const replyAddress = (ticketId: string) => `reply+${ticketId}.signed@praetorium.gg`
+
+  it('sends exactly today’s email where answering by email is not set up', async () => {
+    const send = vi.fn(async () => undefined)
+    await supportReplyResponse(post({ ticket_id: 't-1' }), deps({ send, readTicket: conversation }))
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      to: 'tronic@example.com',
+      distinctId: 'user-1',
+      template: 'supportReply',
+      data: {
+        url: 'https://praetorium.gg/support?conversation=t-1',
+        name: 'Tronic',
+        subject: 'Picker will not scroll',
+        replier: 'Richard',
+      },
+      idempotencyKey: `supportReply:t-1:${at(3)}`,
+    })
+  })
+
+  it('carries the reply and the message it answers to a signed-in player, who can answer it by email', async () => {
+    const send = vi.fn(async (_email: unknown) => undefined)
+    await supportReplyResponse(post({ ticket_id: 't-1' }), deps({ send, readTicket: conversation, replyAddress }))
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        to: 'tronic@example.com',
+        distinctId: 'user-1',
+        replyTo: 'reply+t-1.signed@praetorium.gg',
+        subject: 'Re: Picker will not scroll',
+      }),
+    )
+    const { html } = send.mock.calls[0]![0] as { html: string }
+    expect(html).toContain('Fixed in <a href="https://praetorium.gg/changelog">the next release</a>.')
+    expect(html).toContain('A Pixel &lt;b&gt;9&lt;/b&gt;')
+    expect(html).not.toContain('Which phone?')
+    expect(html).toContain('Reply to this email to answer.')
+  })
+
+  it('keeps today’s email for a conversation PostHog did not verify the account opened', async () => {
+    const send = vi.fn(async () => undefined)
+    const claimed: SupportReplyDeps['readTicket'] = async (id) => {
+      const found = (await conversation(id))!
+      return { ...found, ticket: { ...found.ticket, identity_verified: false } }
+    }
+    await supportReplyResponse(post({ ticket_id: 't-1' }), deps({ send, readTicket: claimed, replyAddress }))
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ to: 'tronic@example.com', template: 'supportReply' }))
+  })
+
+  it('keeps today’s email for a guest, whose conversation has no account to answer as', async () => {
+    const send = vi.fn(async () => undefined)
+    await supportReplyResponse(post({ ticket_id: 't-1' }), deps({ send, account: async () => null, replyAddress }))
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ to: 'typed@example.com', template: 'supportReply' }))
+  })
 })

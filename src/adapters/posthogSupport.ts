@@ -4,6 +4,8 @@ import { hostVariable, postHogEnvironment, projectTokenVariable } from '../contr
 
 const ticketSchema = z.object({
   distinct_id: z.string().nullish(),
+  channel_source: z.string().nullish(),
+  identity_verified: z.boolean().nullish(),
   anonymous_traits: z.object({ name: z.string().nullish(), email: z.string().nullish() }).nullish(),
 })
 const messageSchema = z.object({
@@ -19,6 +21,12 @@ const messagePageSchema = z.object({ next: z.string().nullish(), results: z.arra
 const MAX_MESSAGE_PAGES = 20
 
 export type SupportTicket = z.infer<typeof ticketSchema>
+
+/**
+ * Whether PostHog checked the identity hash on this widget conversation, so its distinct id is the account that wrote it.
+ * A browser can open a conversation that only claims an account's distinct id; PostHog marks that one unverified.
+ */
+export const verifiedTicket = (ticket: SupportTicket) => ticket.channel_source === 'widget' && ticket.identity_verified === true
 export type SupportTicketMessage = z.infer<typeof messageSchema>
 
 /** Reads one Support ticket and its messages with a key scoped to reading tickets; undefined where none is configured. */
@@ -117,19 +125,24 @@ export function posthogSupportInbox(environment: NodeJS.ProcessEnv = process.env
     return response.json() as Promise<unknown>
   }
 
+  const send = async (userId: string, message: string, ticketId: string | null, context?: { current_url: string }) => {
+    const body = {
+      message,
+      traits: { name: null, email: null },
+      ticket_id: ticketId,
+      ...identity(userId),
+      distinct_id: userId,
+      ...(context ? { session_context: context } : {}),
+    }
+    return sentSchema.parse(await call('message', { method: 'POST', body })).ticket_id
+  }
+
   return {
     /** Opens a new conversation as the player, with the page it is about when there is one. */
-    async start(userId: string, message: string, pageUrl?: string) {
-      const body = {
-        message,
-        traits: { name: null, email: null },
-        ticket_id: null,
-        ...identity(userId),
-        distinct_id: userId,
-        ...(pageUrl ? { session_context: { current_url: pageUrl } } : {}),
-      }
-      return sentSchema.parse(await call('message', { method: 'POST', body })).ticket_id
-    },
+    start: (userId: string, message: string, pageUrl?: string) =>
+      send(userId, message, null, pageUrl ? { current_url: pageUrl } : undefined),
+    /** Adds the player's message to one of their conversations, as the app's reply box does. */
+    reply: (userId: string, ticketId: string, message: string) => send(userId, message, ticketId),
     /** The player's conversations, newest activity first, with each one's opening message. */
     async conversations(userId: string, page: { limit: number; offset: number }) {
       const query = { ...identity(userId), limit: String(page.limit), offset: String(page.offset) }
