@@ -49,8 +49,10 @@ test('battle setup stays shared and does not wait for the other device', async (
   await expect(alice.getByRole('button', { name: 'Next', exact: true })).toHaveCount(0)
   const aliceCard = alice.locator('[data-face-off-side="0"]')
   await expect(aliceCard.getByRole('button', { name: 'Choose army', exact: true })).toBeVisible()
-  // With one mission pack there is nothing to choose.
-  await expect(alice.getByRole('group', { name: 'Mission pack' })).toHaveCount(0)
+  // A duel may play Combat Patrol beside the one standard pack, which it starts on.
+  const packs = alice.getByRole('group', { name: 'Mission pack' })
+  await expect(packs.getByRole('button')).toHaveCount(2)
+  await expect(packs.getByRole('button', { name: 'Combat Patrol', exact: true })).toHaveAttribute('aria-pressed', 'false')
   await expect(alice.getByRole('button', { name: 'Reset setup' })).toHaveCount(0)
   await expect(alice.getByRole('button', { name: 'Delete battle' })).toHaveCount(0)
   await alice.setViewportSize(PHONE)

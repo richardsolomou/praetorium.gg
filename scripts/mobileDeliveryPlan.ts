@@ -75,6 +75,42 @@ export function planMobileDelivery(root: string, revision: string, current: Payl
   return { build, update, metadata }
 }
 
+const appStoreVersion = z.string().regex(/^\d+(\.\d+)*$/)
+
+/** Apple refuses every build whose version is not above the one the App Store released, so stop before a long build. */
+export function checkIosAppVersion(appVersion: string, released: string | undefined) {
+  if (!released) return
+  const parts = (version: string) => appStoreVersion.parse(version).split('.').map(Number)
+  const planned = parts(appVersion)
+  const live = parts(released)
+  for (let index = 0; index < Math.max(planned.length, live.length); index++) {
+    const difference = (planned[index] ?? 0) - (live[index] ?? 0)
+    if (difference > 0) return
+    if (difference < 0) break
+  }
+  throw new Error(
+    `The App Store already released iOS ${released}, so Apple refuses a build of ${appVersion}. ` +
+      'Add a @praetorium/mobile changeset so the next release raises the app version.',
+  )
+}
+
+/** The version the App Store serves; a failed lookup leaves the upload as the only check. */
+async function releasedIosVersion(bundleIdentifier: string) {
+  try {
+    const response = await fetch(`https://itunes.apple.com/lookup?bundleId=${encodeURIComponent(bundleIdentifier)}`, {
+      signal: AbortSignal.timeout(30_000),
+    })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    return z
+      .object({ results: z.array(z.object({ version: appStoreVersion })) })
+      .parse(await response.json())
+      .results.at(0)?.version
+  } catch (error) {
+    console.log(`::warning::Could not read the App Store's released iOS version: ${String(error)}`)
+    return undefined
+  }
+}
+
 function github(...args: string[]) {
   return execFileSync('gh', ['api', ...args], { encoding: 'utf8' }).trim()
 }
@@ -232,6 +268,9 @@ if (isEntryPoint(import.meta.url)) {
         ]),
       ),
     )
+  } else if (command === 'check-ios-version') {
+    const appVersion = z.string().min(1).parse(process.env.MOBILE_APP_VERSION)
+    checkIosAppVersion(appVersion, await releasedIosVersion(expoConfig(root).ios.bundleIdentifier))
   } else if (command === 'verify') {
     const platform = platformSchema.parse(args[0])
     if (!args[1]) throw new Error('Expected a built archive')
@@ -309,7 +348,7 @@ if (isEntryPoint(import.meta.url)) {
       )
     } else {
       throw new Error(
-        'Usage: mobileDeliveryPlan.ts plan|record <ios|android> <canary|stable> [binary|update|metadata], verify <ios|android> <archive>, or validation-builds <base-root>',
+        'Usage: mobileDeliveryPlan.ts plan|record <ios|android> <canary|stable> [binary|update|metadata], verify <ios|android> <archive>, check-ios-version, or validation-builds <base-root>',
       )
     }
   }

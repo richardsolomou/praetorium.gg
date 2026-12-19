@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.346.0 (2026-12-19)
+
+### Minor Changes
+
+- e910007: [battles] You can now play a battle on the Combat Patrol mission pack, where each side picks the primary mission of its own Combat Patrol and scores it, with no secondary missions.
+
 ## 0.345.6 (2026-12-19)
 
 ### Patch Changes

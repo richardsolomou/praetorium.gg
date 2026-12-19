@@ -18,6 +18,7 @@ import {
   resolvedMissionForSide,
   setupReferenceError,
   repairPrepReferenceError,
+  setupPrepError,
   scoringCapError,
 } from '../shared/battleRules'
 import { battleFoldArgs, visibleBattleLog } from '../core/offlineBattle'
@@ -918,6 +919,7 @@ export class PraetoriumService {
         if (command.kind === 'set-prep' && state.status === 'playing') {
           return rules ? repairPrepReferenceError(state, actor, command, rules) : null
         }
+        if (command.kind === 'set-prep') return rules ? setupPrepError(state, command, rules) : null
         if (command.kind === 'score' || command.kind === 'score-secondary' || command.kind === 'score-settlement')
           return rules ? scoringCapError(state, actor, command, rules) : null
         return null

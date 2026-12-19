@@ -95,6 +95,12 @@ jobs:
           FORCE_MOBILE_BUILD: ${{ inputs.force_build || (matrix.platform == 'ios' && inputs.provision_extensions) }}
         working-directory: mobile
         run: pnpm dlx "$EAS_CLI" env:exec "$EAS_ENVIRONMENT" "pnpm --dir .. exec tsx scripts/mobileDeliveryPlan.ts plan $PLATFORM $MOBILE_UPDATE_CHANNEL" --non-interactive
+      # Apple refuses every build of a version the App Store released, so stop before hours of building. PR validation never uploads, so it skips this.
+      - name: Check the App Store version
+        if: matrix.platform == 'ios' && steps.plan.outputs.build == 'true'
+        env:
+          MOBILE_APP_VERSION: ${{ steps.plan.outputs.appVersion }}
+        run: pnpm exec tsx scripts/mobileDeliveryPlan.ts check-ios-version
       - name: Check the precompiled Expo modules link
         if: matrix.platform == 'ios' && steps.plan.outputs.build == 'true'
         run: bash scripts/checkExpoPrecompiledLinks.sh

@@ -1,5 +1,16 @@
 # @praetorium/mobile
 
+## 1.5.0
+
+### Minor Changes
+
+- 842ba08: Pinch to zoom in the app to read small text more easily.
+
+### Patch Changes
+
+- df223e9: Signing in with Google, Apple, Discord or GitHub on older Android phones returns to the app instead of stalling on the sign-in page.
+- e6e0370: Coming back to the app no longer stops an offline download that was still running.
+
 ## 1.4.4
 
 ### Patch Changes

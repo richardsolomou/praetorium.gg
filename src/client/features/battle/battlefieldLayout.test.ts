@@ -37,7 +37,7 @@ describe('saved battlefield layout', () => {
 
 it('reads one disposition per side in a 2v1', () => {
   const view = {
-    settings: { limit: 2000 },
+    settings: { limit: 2000, missionPackId: null },
     players: [
       { side: 0, disposition: 'take-and-hold' },
       { side: 1, disposition: 'reconnaissance' },

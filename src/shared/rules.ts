@@ -40,7 +40,7 @@ export type LoadedRules = {
   missionTwists: ReadonlyMap<string, MissionTwist[]>
   /** The most one Fixed Secondary Mission card may score all battle, by pack. */
   fixedSecondaryCaps: ReadonlyMap<string, number>
-  /** The packs whose primaries go by Detachment, which the reference lists and no battle offers. */
+  /** The packs whose primaries go by Detachment, which the reference lists by Detachment and a battle has each side pick from. */
   detachmentPacks?: DetachmentPack[]
   /** The five dispositions a detachment can have, by slug. */
   dispositions: Map<string, string>
@@ -57,7 +57,7 @@ export type LoadedRules = {
 }
 /** A battle's missions, and the twists and primaries that change which primary a side plays where a caller has them. */
 export type BattleMissionRules = Pick<LoadedRules, 'missions' | 'fixedSecondaryCaps'> &
-  Partial<Pick<LoadedRules, 'missionTwists' | 'primaries'>>
+  Partial<Pick<LoadedRules, 'missionTwists' | 'primaries' | 'detachmentPacks'>>
 export type BattleReadRules = Pick<
   LoadedRules,
   | 'missions'

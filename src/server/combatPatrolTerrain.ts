@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
-import { COMBAT_PATROL_MATCHUP_ID, type Deployment, type TerrainLayout } from '../contracts/terrain'
+import { COMBAT_PATROL_MATCHUP_ID, COMBAT_PATROL_PACK_ID, type Deployment, type TerrainLayout } from '../contracts/terrain'
 import { compareText } from '../core/text'
 import type { VsDataMissionPack } from '../shared/vsData'
 import { battlemasterGeometry } from './rulesTerrain'
@@ -16,7 +16,6 @@ const sourceSchema = z.object({
     .min(1)
     .max(6),
 })
-const COMBAT_PATROL_PACK = 'combat-patrol'
 const catalogSchema = z.object({ layouts: z.array(z.object({ id: z.string(), name: z.string().optional() })) })
 
 /**
@@ -25,7 +24,7 @@ const catalogSchema = z.object({ layouts: z.array(z.object({ id: z.string(), nam
  */
 export function combatPatrolTerrain(packs: readonly VsDataMissionPack[], battlemasterDirectory: string) {
   const directory = path.join(battlemasterDirectory, 'combat-patrol')
-  const pack = packs.find((candidate) => candidate.id === COMBAT_PATROL_PACK)
+  const pack = packs.find((candidate) => candidate.id === COMBAT_PATROL_PACK_ID)
   const sourceFile = path.join(directory, 'deployments.json')
   const catalogFile = path.join(directory, 'catalog.json')
   if (!pack || !fs.existsSync(sourceFile) || !fs.existsSync(catalogFile)) return { deployments: [], terrainLayouts: [] }

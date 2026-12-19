@@ -14,7 +14,11 @@ export const secondaryCards = (references: GameReferences) => references?.second
  * pack, so they are collected by key rather than concatenated.
  */
 export function primaryCards(references: GameReferences) {
-  const cards = (references?.packs ?? []).flatMap((pack) => pack.missions.flatMap((mission) => (mission.card ? [mission.card] : [])))
+  const cards = [
+    ...(references?.packs ?? []).flatMap((pack) => pack.missions.flatMap((mission) => (mission.card ? [mission.card] : []))),
+    // A pack that gives its primaries by Detachment, as Combat Patrol, prints its own, which a side picks.
+    ...(references?.detachmentPacks ?? []).flatMap((pack) => pack.primaries),
+  ]
   return uniqueBy(cards, (card) => card.key)
 }
 

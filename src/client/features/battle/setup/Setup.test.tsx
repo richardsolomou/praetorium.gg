@@ -13,6 +13,8 @@ import { deploymentsQuery, gameReferencesQuery, terrainReferencesQuery } from '.
 import { battleMatchupIds } from '../battlefieldLayout'
 import { Setup } from './Setup'
 
+type SetupMissions = Parameters<typeof Setup>[0]['missions']
+
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 vi.mock('posthog-js', () => ({ posthog: { capture: () => {}, captureException: () => {} } }))
@@ -68,15 +70,22 @@ const setupOf = (entries: [string, Command][]) =>
  * Renders Setup for `start` as Alice, with the references the page reads already loaded. `show` swaps in the battle
  * as the service would send it back once a command is appended.
  */
-async function renderSetup(start: [string, Command][], packs: unknown[] = []) {
+async function renderSetup(
+  start: [string, Command][],
+  packs: unknown[] = [],
+  { missions = [], references = {} }: { missions?: SetupMissions; references?: object } = {},
+) {
   const sent: Command[] = []
   const send = vi.fn((command: Command) => void sent.push(command))
   const view = setupOf(start)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(deploymentsQuery().queryKey, [before, after])
   client.setQueryData(terrainReferencesQuery(battleMatchupIds(view)).queryKey, { layouts: [layout], templates: [] })
-  const dispositions = [{ id: 'reconnaissance', name: 'Reconnaissance', text: null }]
-  client.setQueryData(gameReferencesQuery().queryKey, { dispositions, packs, secondaries: [], deployments: [] } as never)
+  const dispositions = [
+    { id: 'reconnaissance', name: 'Reconnaissance', text: null },
+    { id: 'purge', name: 'Purge', text: null },
+  ]
+  client.setQueryData(gameReferencesQuery().queryKey, { dispositions, packs, secondaries: [], deployments: [], ...references } as never)
   const mission = { id: 'mission', name: 'Mission', deploymentIds: [after.id] }
   let setShown: (shown: typeof view) => void = () => {}
   function Page() {
@@ -84,7 +93,7 @@ async function renderSetup(start: [string, Command][], packs: unknown[] = []) {
     setShown = set
     return (
       <TooltipProvider>
-        <Setup view={shown} mission={mission} missions={[]} send={send} attachRoster={async () => true} />
+        <Setup view={shown} mission={mission} missions={missions} send={send} attachRoster={async () => true} />
       </TooltipProvider>
     )
   }
@@ -176,6 +185,70 @@ it('holds Start battle under a twist that shares one primary, until the table ch
 
     await act(async () => primary()!.click())
     await show([...twisted, [ALICE, sent.at(-1)!]])
+    expect(bar()).toContain('Ready')
+    expect(button('Start battle')?.disabled).toBe(false)
+  } finally {
+    await unmount()
+  }
+})
+
+it('asks a Combat Patrol side whose list offers two Force Dispositions for its one, which begin-battle still needs', async () => {
+  const pick = (key: string, playerId?: string): Command => ({
+    kind: 'set-prep',
+    ...(playerId ? { playerId } : {}),
+    stratagems: [],
+    secondaries: [],
+    secondaryDeck: [],
+    primary: { key, name: key, awards: [] },
+    secondaryMode: 'fixed',
+  })
+  const orks = { ...factionOnly('Orks'), playerId: BOB }
+  const patrol: [string, Command][] = [
+    [ALICE, { ...(commands[0]![1] as Extract<Command, { kind: 'configure-battle' }>), missionPackId: 'combat-patrol' }],
+    commands[1]!,
+    // A list whose Detachments offer two dispositions and that names neither.
+    [
+      ALICE,
+      {
+        ...orks,
+        roster: { ...orks.roster, built: { ...orks.roster.built!, disposition: null, dispositions: ['reconnaissance', 'purge'] } },
+      },
+    ],
+    [ALICE, pick('strike')],
+    [ALICE, pick('hold', BOB)],
+    [ALICE, { kind: 'set-first-turn', firstPlayerId: ALICE }],
+  ]
+  const primary = (key: string) => ({
+    key,
+    name: key,
+    awards: [],
+    detachment: { id: `orks.${key}`, name: null, page: null },
+    faction: null,
+  })
+  const pack = { id: 'combat-patrol', name: 'Combat Patrol', roundCap: 15, gameCap: 45, primaries: [primary('strike'), primary('hold')] }
+  const mission = (side: number, key: string) => ({
+    side,
+    mission: {
+      id: key,
+      name: key,
+      roundCap: 15,
+      gameCap: 45,
+      secondaryRoundCap: null,
+      secondaryGameCap: null,
+      byDetachment: true as const,
+    },
+  })
+  const { container, sent, show, button, bar, unmount } = await renderSetup(patrol, [], {
+    missions: [mission(0, 'strike'), mission(1, 'hold')],
+    references: { detachmentPacks: [pack] },
+  })
+  try {
+    expect(bar()).toContain('Force Disposition')
+    expect(button('Start battle')?.disabled).toBe(true)
+
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label^="Play Purge for"]')!.click())
+    expect(sent.at(-1)).toEqual({ kind: 'set-side-disposition', side: 1, disposition: 'purge' })
+    await show([...patrol, [ALICE, sent.at(-1)!]])
     expect(bar()).toContain('Ready')
     expect(button('Start battle')?.disabled).toBe(false)
   } finally {

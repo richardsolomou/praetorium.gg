@@ -4,7 +4,7 @@
     "slug": "praetorium",
     "description": "Build Warhammer 40,000 armies and track games from setup to final score.",
     "scheme": "praetorium",
-    "version": "1.4.4",
+    "version": "1.5.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -125,55 +125,251 @@
           "action": "VIEW",
           "autoVerify": true,
           "data": [
-            { "scheme": "https", "host": "praetorium.gg", "path": "/" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/admin" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/apps" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/b/" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/battles" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/changes" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/clubs" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/collection" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/data-updates" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/delete-account" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/docs" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/factions" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/force-dispositions" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/friends" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/groups" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/guides" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/import" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/invite" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/join" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/journal" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/leaderboard" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/leagues" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/mcp-consent" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/mission-matchups" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/mission-packs" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/missions" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/more" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/notifications" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/p/" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/players" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/privacy" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/profile" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/r/" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/reset-password" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/rosters" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/rules" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/search" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/sign-in" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/signin" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/simulator" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/sources" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/status" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/support" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/terms" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/tournaments" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/users" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/whats-new" },
-            { "scheme": "https", "host": "praetorium.gg", "path": "/api/auth/verify-email" },
-            { "scheme": "https", "host": "praetorium.gg", "pathPrefix": "/api/auth/reset-password/" }
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "path": "/"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/admin"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/apps"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/b/"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/battles"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/changes"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/clubs"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/collection"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/data-updates"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/delete-account"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/docs"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/factions"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/force-dispositions"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/friends"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/groups"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/guides"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/import"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/invite"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/join"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/journal"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/leaderboard"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/leagues"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/mcp-consent"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/mission-matchups"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/mission-packs"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/missions"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/more"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/notifications"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/p/"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/players"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/privacy"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/profile"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/r/"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/reset-password"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/rosters"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/rules"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/search"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/sign-in"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/signin"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/simulator"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/sources"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/status"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/support"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/terms"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/tournaments"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/users"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/whats-new"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "path": "/api/auth/verify-email"
+            },
+            {
+              "scheme": "https",
+              "host": "praetorium.gg",
+              "pathPrefix": "/api/auth/reset-password/"
+            }
           ],
           "category": ["BROWSABLE", "DEFAULT"]
         }
