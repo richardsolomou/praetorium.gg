@@ -14,19 +14,21 @@ export function keptRosterRows(value: string | undefined) {
   return Number.isInteger(rows) ? Math.min(Math.max(rows, 1), ROSTER_LIBRARY_BATCH_SIZE) : DEFAULT_ROSTER_ROWS
 }
 
-/** Sets for a year, or given null expires, a cookie the `/rosters` page reads to draw its first frame. */
-export function setRosterCookie(name: string, value: string | null) {
+/**
+ * Sets for a year a cookie the `/rosters` page reads to draw its first frame. A choice back at its default writes the
+ * default: the iOS shell keeps a copy of every cookie and restores it on launch, but never drops one the page expires.
+ */
+export function setRosterCookie(name: string, value: string) {
   if (typeof document === 'undefined') return
-  const age = `; Max-Age=${value === null ? 0 : KEPT_FOR}`
   const secure = location.protocol === 'https:' ? '; Secure' : ''
-  document.cookie = `${name}=${value ?? ''}; Path=/rosters; SameSite=Lax${age}${secure}`
+  document.cookie = `${name}=${value}; Path=/rosters; SameSite=Lax; Max-Age=${KEPT_FOR}${secure}`
 }
 
 /** Remembers which notices the library showed, so the next visit's first frame holds their space. */
 export const keepRosterNotices = (notices: RosterNotices) => setRosterCookie(ROSTER_NOTICES_COOKIE, rosterNoticesCookie(notices))
 
 /** Remembers how many rows the plain library showed, so the next visit's skeleton draws that many. */
-export const keepRosterRows = (rows: number) => setRosterCookie(ROSTER_ROWS_COOKIE, rows === DEFAULT_ROSTER_ROWS ? null : String(rows))
+export const keepRosterRows = (rows: number) => setRosterCookie(ROSTER_ROWS_COOKIE, String(rows))
 
 /**
  * A choice kept in a `/rosters` cookie: the loader's on the server and during hydration, then the

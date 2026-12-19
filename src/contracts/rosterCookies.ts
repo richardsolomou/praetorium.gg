@@ -23,9 +23,9 @@ export type RosterNotices = { older: boolean; changed: boolean }
 
 export const NO_ROSTER_NOTICES: RosterNotices = { older: false, changed: false }
 
-/** The cookie's value for the notices shown, or null for none. */
+/** The cookie's value for the notices shown, `none` when there are none. */
 export const rosterNoticesCookie = ({ older, changed }: RosterNotices) =>
-  [...(older ? ['older'] : []), ...(changed ? ['changed'] : [])].join(',') || null
+  [...(older ? ['older'] : []), ...(changed ? ['changed'] : [])].join(',') || 'none'
 
 /** The notices a cookie names; `1`, from before the two were told apart, holds the line alone. */
 export function keptRosterNotices(value: string | null | undefined): RosterNotices {
