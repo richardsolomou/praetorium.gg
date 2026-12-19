@@ -33,6 +33,7 @@ export const deliveryToolingPaths = [
   '.github/actions/record-mobile-delivery/',
   '.github/workflows/mobile.yml',
   'fastlane/',
+  'mobile/toolchain.json',
   'Gemfile',
   'Gemfile.lock',
   'scripts/checkExpoPrecompiledLinks.sh',

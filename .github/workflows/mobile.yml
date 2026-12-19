@@ -137,7 +137,7 @@ jobs:
         run: |
           mkdir -p "$(dirname "$MOBILE_ARCHIVE")"
           pnpm dlx "$EAS_CLI" build --platform "$PLATFORM" --profile "$EAS_PROFILE" --local --output "$MOBILE_ARCHIVE" --freeze-credentials --non-interactive
-      - name: Verify the built runtime
+      - name: Verify the built archive
         if: steps.plan.outputs.build == 'true'
         env:
           MOBILE_RUNTIME_VERSION: ${{ steps.plan.outputs.runtimeVersion }}

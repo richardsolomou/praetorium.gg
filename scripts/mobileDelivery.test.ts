@@ -42,8 +42,35 @@ test('PR validation starts for every delivery tooling change', () => {
   const workflow = parse(readFileSync(new URL('../.github/workflows/mobile-validation.yml', import.meta.url), 'utf8')) as {
     on: { pull_request: { paths: string[] } }
   }
-  const missing = deliveryToolingPaths.filter(
-    (input) => !workflow.on.pull_request.paths.includes(input.endsWith('/') ? `${input}**` : input),
-  )
+  const covered = (input: string) =>
+    workflow.on.pull_request.paths.some((filter) => (filter.endsWith('/**') ? input.startsWith(filter.slice(0, -2)) : filter === input))
+  const missing = deliveryToolingPaths.filter((input) => !covered(input))
   expect(missing).toEqual([])
+})
+
+test('every toolchain pin follows the mobile version policy', () => {
+  const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
+  type Workflow = { env?: Record<string, string>; jobs: Record<string, { 'runs-on': string }> }
+  const policy = JSON.parse(read('mobile/toolchain.json')) as Record<string, string | number>
+  const delivery = parse(read('.github/workflows/mobile.yml')) as Workflow
+  const validation = parse(read('.github/workflows/mobile-validation.yml')) as Workflow
+  const expo = (JSON.parse(read('mobile/package.json')) as { dependencies: Record<string, string> }).dependencies.expo
+  const easPins = [
+    ...`${read('docs/development/mobile-release.md')}${read('scripts/provisionExtensionsIos.js')}`.matchAll(/eas-cli@([\d.]+)/g),
+  ]
+  expect({
+    easCli: delivery.env?.EAS_CLI,
+    documentedEasCli: [...new Set(easPins.map((match) => match[1]))],
+    fastlane: /^gem 'fastlane', '([^']+)'$/m.exec(read('Gemfile'))?.[1],
+    expoSdk: Number(/(\d+)\./.exec(expo ?? '')?.[1]),
+    runners: ['provision-ios', 'deliver'].map((job) => delivery.jobs[job]?.['runs-on']),
+    validationRunners: ['build', 'android-build'].map((job) => validation.jobs[job]?.['runs-on']),
+  }).toEqual({
+    easCli: `eas-cli@${policy.easCli}`,
+    documentedEasCli: [policy.easCli],
+    fastlane: policy.fastlane,
+    expoSdk: policy.expoSdk,
+    runners: [policy.iosRunner, `\${{ matrix.platform == 'ios' && '${policy.iosRunner}' || '${policy.androidRunner}' }}`],
+    validationRunners: [policy.iosRunner, policy.androidRunner],
+  })
 })

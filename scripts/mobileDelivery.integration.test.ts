@@ -266,6 +266,7 @@ const deliveryTooling = [
   'fastlane/Fastfile',
   'Gemfile',
   'Gemfile.lock',
+  'mobile/toolchain.json',
 ]
 
 test.each(deliveryTooling)('delivers when only %s changes', (name) => {
