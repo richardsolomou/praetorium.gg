@@ -131,7 +131,9 @@ async function sendQueued({
       if (!item) break
       seen.current = Math.max(seen.current, item.basedOn)
       try {
-        const operationId = (await item.saved?.catch(() => null)) ?? undefined
+        // Only a press saved while it waited yields first: any other is sent in this tick, so a command queued right after
+        // it, as an effect queues one, finds it ahead (`saveWaitingPress`).
+        const operationId = item.saved ? ((await item.saved.catch(() => null)) ?? undefined) : undefined
         const expectedSeq = item.onlyAt ?? seen.current
         const { result, screen } = await submit({ data: { token, expectedSeq, command: item.command, operationId } })
         const setup = screen?.kind === 'battle' && screen.view.status === 'setup'

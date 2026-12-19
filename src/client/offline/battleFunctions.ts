@@ -98,6 +98,21 @@ export async function openBattle(args: Parameters<typeof server.openBattle>[0]):
  */
 const ahead = new Map<string, Promise<BattleWorkspace | null>>()
 
+/** Per battle, how often the presses saved behind one were taken back, so a save still waiting on that chain is not made. */
+const breaks = new Map<string, number>()
+
+/**
+ * Takes back a send once it is answered or abandoned. One that didn't land takes back the presses saved behind it in
+ * the same write, so a window closed before the page drops them never syncs one against a history that never happened,
+ * and presses made next are not saved against that history either.
+ */
+async function settleSend(engine: SyncEngine, resource: string, operationId: string, landed: boolean) {
+  if (landed) return engine.settle(operationId)
+  breaks.set(resource, (breaks.get(resource) ?? 0) + 1)
+  ahead.set(resource, Promise.resolve(null))
+  return engine.settleFrom(operationId)
+}
+
 export async function submit(args: Parameters<typeof server.submit>[0]): ReturnType<typeof server.submit> {
   const resource = `battle:${args.data.token}`
   // A press saved while it waited on the one ahead of it carries that save's operation ID; every other press starts the
@@ -147,12 +162,13 @@ async function submitPress(
   const operationId = waiting ?? crypto.randomUUID()
   const connected = !playable || (navigator.onLine && !edited && !(await hasSyncableChanges(resource)))
   let sending = false
+  let landed = false
   try {
     if (connected && playable && sent) {
       // A press saved behind the one ahead of it is sent as saved when that one landed; otherwise it is saved again here.
       sending = !!waiting && (await engine.holds(waiting, args.data.expectedSeq))
       if (!sending) {
-        if (waiting) await engine.settleFrom(waiting)
+        if (waiting) await settleSend(engine, resource, waiting, false)
         const workspace = await localDocument<BattleWorkspace>(resource)
         const next = workspace && (await saveBeforeSending(engine, owner.id, workspace, args.data, sent, operationId))
         saved(next || null)
@@ -160,10 +176,12 @@ async function submitPress(
       }
     }
     saved(null)
-    return await submitSaved(args, engine, owner.id, { connected, playable, operationId, sending })
+    const answer = await submitSaved(args, engine, owner.id, { connected, playable, operationId, sending })
+    landed = answer.result.outcome === 'appended'
+    return answer
   } finally {
     // Whatever answered it, the press is no longer waiting on the service; a lost connection queued it in its place.
-    if (sending || waiting) await engine.settle(operationId).catch(() => {})
+    if (sending || waiting) await settleSend(engine, resource, operationId, landed).catch(() => {})
   }
 }
 
@@ -176,11 +194,13 @@ async function submitPress(
  */
 export function saveWaitingPress(token: string, command: unknown, onlyAt?: number): Promise<string | null> {
   const resource = `battle:${token}`
+  const chain = breaks.get(resource)
   const saving = (ahead.get(resource) ?? Promise.resolve(null))
     .then(async (base) => {
       const engine = localEngine()
       const owner = localOwner()
       if (!base || !engine || !owner || !navigator.onLine || (await hasSyncableChanges(resource))) return null
+      if (breaks.get(resource) !== chain) return null
       const expectedSeq = localBattleState(base.players, base.log).seq
       const data = { token, expectedSeq, command }
       const sent = submitSchema.safeParse(data).data?.command
@@ -260,7 +280,7 @@ async function submitSaved(
       })
     : null
   if (answer) {
-    if (sending) await engine.settle(operationId)
+    if (sending) await settleSend(engine, resource, operationId, answer.result.outcome === 'appended')
     if (answer.screen?.kind !== 'battle' || answer.screen.view.viewerId !== ownerId) return answer
     const fresh = answer.workspace ?? (await battleWorkspace({ data: { token: args.data.token } })).workspace
     await rememberBattle(fresh, ownerId)

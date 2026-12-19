@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ability, bookOf, points } from '../../server/catalogue.fixtures'
 import type { AbilityReminder } from '../../core/reminders'
-import { queryResource } from '../../contracts/localState'
+import { emptyLocalState, queryResource, type LocalState } from '../../contracts/localState'
 import { abilityRemindersKey } from '../queries/queryKeys'
 import { saveRosterSchema } from '../../contracts/schemas'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
 import { openBattle, saveWaitingPress, submit } from './battleFunctions'
 import { ALICE, log, started, turns } from '../../core/battle.fixtures'
+import { SyncEngine } from './syncEngine'
 
 const mocks = vi.hoisted(() => ({
   construction: vi.fn(),
@@ -25,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   send: vi.fn(),
   settle: vi.fn(),
   holds: vi.fn(),
+  engine: undefined as SyncEngine | undefined,
 }))
 vi.mock('../../server/functions', () => ({ submit: mocks.submit, openBattle: mocks.open }))
 vi.mock('../../server/functions/offline', () => ({ battleWorkspace: mocks.workspace }))
@@ -36,12 +38,13 @@ vi.mock('./construction', () => ({
   hasLocalConstruction: mocks.hasConstruction,
 }))
 vi.mock('./localRuntime', () => ({
-  localEngine: () => ({
-    storage: { read: async () => ({ operations: mocks.operations() ?? [] }) },
-    send: mocks.send,
-    settle: mocks.settle,
-    holds: mocks.holds,
-  }),
+  localEngine: () =>
+    mocks.engine ?? {
+      storage: { read: async () => ({ operations: mocks.operations() ?? [] }) },
+      send: mocks.send,
+      settle: mocks.settle,
+      holds: mocks.holds,
+    },
   localOwner: () => ({ id: 'alice' }),
   localDocument: mocks.document,
   queueLocal: mocks.queue,
@@ -114,7 +117,10 @@ function prepare(cost: number, copies = 1, alerts?: AbilityReminder[]) {
 }
 
 const attach = () => submit({ data: { token: 'battle', expectedSeq: 0, command: { kind: 'attach-saved-roster', rosterId: 'roster' } } })
-beforeEach(() => vi.resetAllMocks())
+beforeEach(() => {
+  vi.resetAllMocks()
+  mocks.engine = undefined
+})
 afterEach(() => vi.unstubAllGlobals())
 
 it('opens a guest seat while signed in without downloading account history', async () => {
@@ -444,37 +450,57 @@ it('saves a connected press on the device before the service answers it', async 
   expect(mocks.settle).toHaveBeenCalledWith(sent)
 })
 
-it('saves a press made while the one ahead waits on its answer, and sends it as saved once that one lands', async () => {
+/** A device holding the settlement battle, with two score presses made in a row, the first still waiting on its answer. */
+async function twoPresses() {
   const { data } = settlement()
-  const score = { kind: 'score' as const, category: 'primary' as const, delta: 1 }
-  mocks.send.mockResolvedValue(true)
-  mocks.settle.mockResolvedValue(undefined)
-  mocks.holds.mockResolvedValue(true)
+  const copy = await mocks.document()
+  let state: LocalState = { ...emptyLocalState('alice'), documents: { 'battle:battle': { data: copy, serverVersion: copy.serverSeq } } }
+  const storage = {
+    read: async () => structuredClone(state),
+    change: async (update: (current: LocalState) => LocalState) => (state = update(state)),
+  }
+  mocks.engine = new SyncEngine(
+    storage,
+    async () => ({ outcome: 'refused' }) as never,
+    () => {},
+  )
   vi.stubGlobal('navigator', { onLine: true })
-  let answer!: (value: unknown) => void
-  mocks.submit.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
-  const pressing = submit({ data: { ...data, command: score } })
-  const operationId = await saveWaitingPress('battle', score)
+  const answers: ((value: unknown) => void)[] = []
+  mocks.submit.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+  const score = { kind: 'score' as const, category: 'primary' as const, delta: 1 }
+  const first = submit({ data: { ...data, command: score } })
+  const behind = await saveWaitingPress('battle', score)
+  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  const saved = () => (state.sending ?? []).map(({ operation }) => [operation.id, (operation.input as { expectedSeq: number }).expectedSeq])
+  const ahead = mocks.submit.mock.calls[0]?.[0].data.operationId
   // Both are on the device before the service answers, the second expecting the sequence after the first.
-  const saved = mocks.send.mock.calls.map(([operation, copy]) => ({
-    id: operation.id,
-    expectedSeq: operation.input.expectedSeq,
-    log: copy.log.slice(data.expectedSeq).map((entry: { operationId?: string }) => entry.operationId),
-  }))
-  const first = mocks.submit.mock.calls[0]?.[0].data.operationId
-  expect(saved).toEqual([
-    { id: first, expectedSeq: data.expectedSeq, log: [first] },
-    { id: operationId, expectedSeq: data.expectedSeq + 1, log: [first, operationId] },
+  expect(saved()).toEqual([
+    [ahead, data.expectedSeq],
+    [behind, data.expectedSeq + 1],
   ])
-  answer({ result: { outcome: 'appended', seq: data.expectedSeq + 1 }, screen: null })
-  await pressing
-  mocks.submit.mockResolvedValueOnce({ result: { outcome: 'appended', seq: data.expectedSeq + 2 }, screen: null })
-  await submit({ data: { ...data, expectedSeq: data.expectedSeq + 1, command: score, operationId: operationId! } })
-  expect({ saves: mocks.send.mock.calls.length, sentAs: mocks.submit.mock.calls[1]?.[0].data.operationId }).toEqual({
-    saves: 2,
-    sentAs: operationId,
+  return { data, score, first, behind, answers, saved }
+}
+
+it('sends a press saved while the one ahead waited as saved once that one lands', async () => {
+  const { data, score, first, behind, answers, saved } = await twoPresses()
+  answers[0]!({ result: { outcome: 'appended', seq: data.expectedSeq + 1 }, screen: null })
+  await first
+  const second = submit({ data: { ...data, expectedSeq: data.expectedSeq + 1, command: score, operationId: behind! } })
+  await vi.waitFor(() => expect(answers).toHaveLength(2))
+  expect({ sentAs: mocks.submit.mock.calls[1]?.[0].data.operationId, saved: saved() }).toEqual({
+    sentAs: behind,
+    saved: [[behind, data.expectedSeq + 1]],
   })
-  expect(mocks.settle).toHaveBeenCalledWith(operationId)
+  answers[1]!({ result: { outcome: 'appended', seq: data.expectedSeq + 2 }, screen: null })
+  await second
+  expect(saved()).toEqual([])
+})
+
+it('takes back a press saved behind one that does not land in the same write', async () => {
+  const { data, first, answers, saved } = await twoPresses()
+  answers[0]!({ result: { outcome: 'stale', seq: data.expectedSeq + 1 }, screen: null })
+  await first
+  expect(saved()).toEqual([])
 })
 
 it('blames the lost connection rather than an earlier conflict the connected battle never waited on', async () => {

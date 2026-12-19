@@ -135,15 +135,10 @@ describe('a write that holds only for the screen it was worked out from', () => 
   })
 })
 
-describe('a press saved on the device while it waited behind another', () => {
-  it('is taken back when the page drops it behind a refused press', async () => {
-    submit.mockClear().mockResolvedValueOnce({ result: { outcome: 'refused', reason: 'no' }, screen: { kind: 'battle', view: { seq: 4 } } })
-    writeAppSnapshot.mockResolvedValue(undefined)
-    device.forgetWaitingPress.mockResolvedValue(undefined)
-    const ahead = { command: { kind: 'advance' } as never, basedOn: 4 }
-    const behind = { ...ahead, saved: Promise.resolve('behind') }
-    await drain({ seen: { current: 4 }, queued: { current: [ahead, behind] } })
-    await vi.waitFor(() => expect(device.forgetWaitingPress).toHaveBeenCalledWith('behind'))
+describe('a command queued in the same tick as the one ahead of it', () => {
+  it('finds that one already sending, so it is saved on the device behind it', () => {
+    submit.mockClear().mockReturnValueOnce(new Promise(() => {}))
+    void drain({ seen: { current: 4 }, queued: { current: [{ command: { kind: 'advance' } as never, basedOn: 4 }] } })
     expect(submit).toHaveBeenCalledOnce()
   })
 })
