@@ -119,11 +119,17 @@ async function execute(operation: LocalOperation, state: LocalState): Promise<Sy
     // A press the service took before its window closed replays with the cards or list this device worked out itself,
     // which the service answers stale. Its own copy stands, unless the player went on here from the device's copy.
     if (answer.outcome === 'conflict' && operation.adopted && !continuedHere(state, operation)) {
-      const { workspace } = await battleWorkspace({
+      // A failed read leaves the press for review, as before, rather than holding every later sync on the error.
+      const workspace = await battleWorkspace({
         signal: AbortSignal.timeout(15_000),
         data: { token: (operation.input as { token: string }).token },
-      })
-      if (workspace.log.some((entry) => entry.operationId === operation.id))
+      }).then(
+        (read) => read.workspace,
+        () => undefined,
+      )
+      // Read again: the player may have gone on from the device's copy while both requests ran.
+      const current = (await runtime?.engine.storage.read()) ?? state
+      if (workspace?.log.some((entry) => entry.operationId === operation.id) && !continuedHere(current, operation))
         return { outcome: 'applied', data: workspace, serverVersion: workspace.serverSeq }
     }
     return answer

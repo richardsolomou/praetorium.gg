@@ -61,14 +61,14 @@ it.each(['createBattle', 'createSealedEventBattle'] as const)(
 )
 
 it.each([
-  ['keeps the service’s copy of a press it took before the window closed', false, 'none left'],
-  ['leaves that press for review once the player went on from the device’s copy', true, 'conflict'],
+  ['keeps the service’s copy of a press it took before the window closed', undefined, 'none left'],
+  ['leaves that press for review once the player went on from the device’s copy', 'before', 'conflict'],
+  ['leaves that press for review when the player goes on while it syncs', 'during', 'conflict'],
 ] as const)('%s', async (_name, continued, outcome) => {
   // The device drew its own cards for a press it saved before sending; the service took the press first.
   const press = { id: crypto.randomUUID(), input: { token: 'battle', expectedSeq: 4, command: { kind: 'draw-secondaries' } } }
   const service = { battle: { token: 'battle' }, serverSeq: 5, log: [{ seq: 5, operationId: press.id }] }
   mocks.syncBattleCommand.mockResolvedValue({ outcome: 'conflict', message: 'Another device advanced this battle.' })
-  mocks.workspace.mockResolvedValue({ workspace: service })
   const queued = (id: string, adopted: boolean) => ({
     resource: 'battle:battle',
     kind: 'battleCommand',
@@ -77,12 +77,14 @@ it.each([
     id,
     adopted,
   })
+  const goOn = () => ({ ...queued(crypto.randomUUID(), false), input: { token: 'battle', expectedSeq: 5 } })
+  mocks.workspace.mockImplementation(async () => {
+    if (continued === 'during') state = { ...state, operations: [...state.operations, goOn()] }
+    return { workspace: service }
+  })
   state = {
     ...state,
-    operations: [
-      { ...queued(press.id, true), input: press.input },
-      ...(continued ? [{ ...queued(crypto.randomUUID(), false), input: { token: 'battle', expectedSeq: 5 } }] : []),
-    ],
+    operations: [{ ...queued(press.id, true), input: press.input }, ...(continued === 'before' ? [goOn()] : [])],
   }
   await localEngine()!.sync()
   const left = state.operations.find(({ id }) => id === press.id)
