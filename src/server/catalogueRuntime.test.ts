@@ -16,6 +16,10 @@ import { compileCanonicalCatalogue } from './canonicalCatalogue'
 import { prepareCatalogueRuntime } from '../../scripts/lib/catalogueRuntimeCache'
 import { isFull } from './referenceLookups'
 import { referenceCorpusFor, versionRecords } from './referenceCorpus'
+import { vsDecidedRoster } from '../shared/vsDataShell'
+
+/** Whether the mocked VS Data release files the authored unit's shell as partly matched, so each load decides whether it holds. */
+const mockShell = vi.hoisted(() => ({ partial: false }))
 
 // Every rules version the directory composes reads a VS Data release that defines its authored unit, as every rules
 // version the service composes has one (`materializeSummaries`); the frozen ID maps hold no fixture's entry IDs.
@@ -44,6 +48,7 @@ vi.mock('./vsDataPoints', async (importOriginal) => {
     vsRosterDefinitionsIn: (_directory: string, _nameOf: unknown, editionId?: string) => ({
       ...roster,
       rulesVersion: editionId ?? 'current',
+      ...(mockShell.partial ? { shell: { unit: {} }, partialShell: { unit: true } } : {}),
     }),
   }
 })
@@ -58,6 +63,7 @@ beforeEach(() => {
   fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ definitions: 'authored-test' }))
 })
 afterEach(() => {
+  mockShell.partial = false
   vi.restoreAllMocks()
   fs.rmSync(directory, { recursive: true, force: true })
 })
@@ -225,6 +231,24 @@ it('lists construction summaries from the compiled runtime', () => {
       .flat(2)
       .map((unit) => unit.points),
   ).toEqual([999, 999, 999, 999])
+})
+
+it("takes each partly matched datasheet's decision from the compiled runtime instead of deciding it again", () => {
+  mockShell.partial = true
+  withEditions()
+  const kept = { unit: true }
+  expect(JSON.parse(fs.readFileSync(path.join(output, 'shells.json'), 'utf8'))).toEqual({
+    base: kept,
+    editions: { 'version-1': kept, 'version-2': kept, 'version-3': kept },
+  })
+  // Deciding it again would keep the shell, as the compile did.
+  replaceRuntimeFile('shells', JSON.stringify({ base: kept, editions: { 'version-1': kept, 'version-2': { unit: false } } }))
+  const versions = runtimeLoaders()
+  expect(
+    ['version-1~army', 'version-2~army', 'version-3~army'].map((id) =>
+      Object.keys(vsDecidedRoster(versions.catalogueFor(id)!)?.shell ?? {}),
+    ),
+  ).toEqual([['unit'], [], ['unit']])
 })
 
 it('recompiles version 12 packages when preparing the base and edition runtime', async () => {
