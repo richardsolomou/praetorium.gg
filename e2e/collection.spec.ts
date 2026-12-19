@@ -48,15 +48,17 @@ const loaded = (image: Locator) => expect.poll(() => image.evaluate((element: HT
 
 const owned = (scope: Page | Locator, name: string) => scope.getByRole('spinbutton', { name: `${name} models owned`, exact: true })
 
-/** Opens a wanted datasheet's row in its army's wishlist line, which remembers being open while each row starts closed. */
+/**
+ * Opens a wanted datasheet's row in its army's wishlist line, which remembers being open while each row starts closed.
+ * The server draws the line closed and hydration restores it open, so a press read against the server's state can close
+ * it again: press until the row, then its counter, shows.
+ */
 async function wishRow(page: Page, faction: string, name: string) {
   const fold = page.getByRole('region', { name: faction, exact: true }).locator('[data-army-fold] h3 button')
-  await expect(fold).toBeVisible()
-  if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
   const row = page.locator(`[data-wish="${name}"]`)
   const toggle = row.locator(':scope > button')
-  await expect(toggle).toBeVisible()
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+  await retryUntilVisible(toggle, () => fold.click())
+  await retryUntilVisible(row.getByRole('spinbutton', { name: `${name} models wanted`, exact: true }), () => toggle.click())
   return row
 }
 
