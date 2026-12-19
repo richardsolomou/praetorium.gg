@@ -175,6 +175,40 @@ describe('supportReplyResponse', () => {
     expect(html).toContain('Reply to this email to answer.')
   })
 
+  // PostHog Support stores each reply as Markdown, escapes included.
+  const replying =
+    (content: string): SupportReplyDeps['readTicket'] =>
+    async (id) => {
+      const found = (await conversation(id))!
+      return { ...found, messages: [...found.messages.slice(0, 3), { ...team(3), author_name: 'Richard Solomou', content }] }
+    }
+  const sent = async (content: string) => {
+    const send = vi.fn(async (_email: unknown) => undefined)
+    await supportReplyResponse(post({ ticket_id: 't-1' }), deps({ send, readTicket: replying(content), replyAddress }))
+    return send.mock.calls[0]![0] as { html: string; text: string }
+  }
+
+  it('reads the team’s Markdown cleanly in both parts of the email', async () => {
+    const { html, text } = await sent('Fixed in 275\\. See **the** [changelog](https://praetorium.gg/changelog):\n\n- one\n- _two_')
+    expect(html).toContain(
+      '<p>Fixed in 275. See <strong>the</strong> <a href="https://praetorium.gg/changelog">changelog</a>:</p><ul><li>one</li><li><em>two</em></li></ul>',
+    )
+    expect(text).toContain('Fixed in 275. See the changelog (https://praetorium.gg/changelog):\n\n- one\n- two')
+    expect(text).toContain('You wrote:\n\nA Pixel <b>9</b>')
+    expect(text).toContain('Open the conversation: https://praetorium.gg/support?conversation=t-1')
+  })
+
+  it('lets nothing in a reply add markup or a script link to the email', async () => {
+    const { html, text } = await sent(
+      '<img src=x onerror=alert(1)> [click](javascript:alert(1)) [quote](https://example.com/"onclick="x) ![](https://example.com/a.png)',
+    )
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt; click <a href="https://example.com/&quot;onclick=&quot;x">quote</a>')
+    expect(html).toContain('<a href="https://example.com/a.png">Image</a>')
+    expect(html).not.toContain('<img')
+    expect(html).not.toContain('javascript:')
+    expect(text).not.toContain('javascript:')
+  })
+
   it('keeps today’s email for a conversation PostHog did not verify the account opened', async () => {
     const send = vi.fn(async () => undefined)
     const claimed: SupportReplyDeps['readTicket'] = async (id) => {
