@@ -238,17 +238,19 @@ export class SyncEngine {
   }
 
   /**
-   * Takes back a send of this window and the sends it saved behind it on the same battle, which were worked out from the
-   * history that one predicted, so a press saved again at another sequence never syncs after the presses behind it.
+   * Takes back a send of this window and the sends it saved behind it on the same battle, whose saved history holds that
+   * one's command, so a press that didn't land or is saved again never leaves one syncing against it. A press another
+   * page of this window saved from a downloaded history, without that command, stays.
    */
   async settleFrom(id: string) {
-    const expectedSeq = (send: LocalSend) => (send.operation.input as { expectedSeq?: number }).expectedSeq ?? 0
+    const holdsFrom = (send: LocalSend) =>
+      !!(send.data as { log?: { operationId?: string }[] } | undefined)?.log?.some((entry) => entry.operationId === id)
     await this.storage.change((current) => {
       const sending = current.sending ?? []
       const from = sending.find((send) => send.operation.id === id)
       if (!from) return current
       const behind = (send: LocalSend) =>
-        send.holder === from.holder && send.operation.resource === from.operation.resource && expectedSeq(send) > expectedSeq(from)
+        send.holder === from.holder && send.operation.resource === from.operation.resource && holdsFrom(send)
       return withSends(
         current,
         sending.filter((send) => send !== from && !behind(send)),
