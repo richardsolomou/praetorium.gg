@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.346.5 (2026-12-19)
+
+### Patch Changes
+
+- 21efc00: [app] A datasheet's page now groups its abilities as the roster editor does: core and faction abilities as chips, then the datasheet's own abilities, then its keywords.
+- ca47241: [app] A datasheet page's Model photos and Something wrong? buttons are now icons, named in their tooltips.
+
 ## 0.346.4 (2026-12-19)
 
 ### Patch Changes
