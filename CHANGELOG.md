@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.347.0 (2026-12-19)
+
+### Minor Changes
+
+- e42bffd: [app] When you're signed in, the email about a reply to your feedback now carries the reply, and you can answer it by replying to the email.
+
 ## 0.346.5 (2026-12-19)
 
 ### Patch Changes
