@@ -11,6 +11,7 @@ export const withCollection = forwarding([
   'setCollectionCountsAs',
   'collectionWishesByUser',
   'setCollectionWanted',
+  'moveCollectionWishes',
   'importCollection',
   'setCollectionPhoto',
   'removeCollectionPhoto',

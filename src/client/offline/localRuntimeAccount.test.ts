@@ -53,6 +53,26 @@ it('rejects an old downloader after the same account runtime has been replaced',
   await expect(rememberDocument('roster:alice', { name: 'Private army' }, 1, 'alice')).rejects.toThrow('account changed')
 })
 
+it('keeps a document a waiting action changed beside its own when a download arrives', async () => {
+  let alice = emptyLocalState('alice')
+  alice.operations.push({
+    id: crypto.randomUUID(),
+    kind: 'moveCollectionWishes',
+    resource: 'counts',
+    related: ['wishes'],
+    input: {},
+    createdAt: 1,
+    status: 'pending',
+  })
+  alice.documents.wishes = { data: { immortals: 3 }, serverVersion: null }
+  mocks.storage.mockReturnValue({
+    read: async () => alice,
+    change: async (update: (state: typeof alice) => typeof alice) => (alice = update(alice)),
+  })
+  await rememberDocument('wishes', { immortals: 5 })
+  expect(alice.documents.wishes?.data).toEqual({ immortals: 3 })
+})
+
 it('starts a new engine after signing out and back in, since sign-out cleared the store the old one had read', () => {
   mocks.storage.mockReturnValue({ read: async () => emptyLocalState('alice') })
   const before = localEngine()

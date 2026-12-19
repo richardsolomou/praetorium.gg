@@ -28,6 +28,30 @@ describe.skipIf(!process.env.DATABASE_URL)('collection store', () => {
     expect((await operator.collectionProfile(owner, null))?.entries).toEqual([])
   })
 
+  it('moves wanted models onto the shelf in one write, refusing a move past the cap or beyond the wish and changing neither list', async () => {
+    const operator = new ProductOperator(fresh.database)
+    const owner = randomUUID()
+    const lists = async () => ({
+      shelf: (await operator.collectionByUser(owner)).map((row) => [row.entryId, row.models]),
+      wishes: (await operator.collectionWishesByUser(owner)).map((row) => [row.entryId, row.wanted]),
+    })
+    await operator.setCollectionWanted({ userId: owner, entryId: 'immortals', wanted: 5, now: 1 })
+    await operator.moveCollectionWishes({ userId: owner, entryId: 'immortals', models: 2, now: 2 })
+    expect(await lists()).toEqual({ shelf: [['immortals', 2]], wishes: [['immortals', 3]] })
+
+    await operator.setCollectionModels({ userId: owner, entryId: 'immortals', models: 9_999, now: 3 })
+    await expect(operator.moveCollectionWishes({ userId: owner, entryId: 'immortals', models: 2, now: 4 })).rejects.toThrow(
+      'Only 1 more model fits on your shelf',
+    )
+    await expect(operator.moveCollectionWishes({ userId: owner, entryId: 'immortals', models: 4, now: 4 })).rejects.toThrow(
+      'Only 3 models are on your wishlist',
+    )
+    expect(await lists()).toEqual({ shelf: [['immortals', 9_999]], wishes: [['immortals', 3]] })
+
+    await operator.moveCollectionWishes({ userId: owner, entryId: 'immortals', models: 1, now: 5 })
+    expect(await lists()).toEqual({ shelf: [['immortals', 10_000]], wishes: [['immortals', 2]] })
+  })
+
   it('keeps several photos per collection row, in order and up to the limit, and leaves every dropped photo for deletion', async () => {
     const operator = new ProductOperator(fresh.database)
     const [owner, other] = [randomUUID(), randomUUID()]

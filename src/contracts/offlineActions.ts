@@ -8,6 +8,7 @@ export const offlineActionSchemas = {
   setCollectionProgress: schemas.collectionProgressSchema,
   setCollectionCountsAs: schemas.collectionCountsAsSchema,
   setCollectionWanted: schemas.collectionWantedSchema,
+  moveCollectionWishes: schemas.collectionWishMoveSchema,
   setFavouriteFaction: schemas.favouriteFactionSchema,
   setFavouriteDetachment: schemas.favouriteDetachmentSchema,
   setFavouriteDatasheet: schemas.favouriteDatasheetSchema,
