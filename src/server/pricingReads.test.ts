@@ -265,7 +265,7 @@ describe('saved counts a priced list says no longer fit', () => {
 })
 
 describe('a saved VS pick pricing builds by the catalogue instead', () => {
-  // The Mob's VS Data takes an Axe in its Arms; the Gone datasheet is still the catalogue's, but VS Data no longer holds it.
+  // The Mob's VS Data takes an Axe in its Arms, which the catalogue's tree offers too.
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const vsRoster = vsRosterData(
     {
@@ -295,10 +295,7 @@ describe('a saved VS pick pricing builds by the catalogue instead', () => {
   }
   const loaded = onRoster(
     shelfOf({
-      selectionEntries: [
-        { id: 'mob', name: 'Mob', type: 'model', costs: points(50), selectionEntryGroups: [arms] },
-        { id: 'gone', name: 'Gone', type: 'model', costs: points(40) },
-      ],
+      selectionEntries: [{ id: 'mob', name: 'Mob', type: 'model', costs: points(50), selectionEntryGroups: [arms] }],
     }),
     vsRoster,
   )
@@ -307,11 +304,6 @@ describe('a saved VS pick pricing builds by the catalogue instead', () => {
     const price = calculateRosterPrice(listOf(pick), loaded, null)
     return [price?.builtAsSaved, price?.errors.flatMap((error) => ('unavailable' in error ? (error.unavailable ?? []) : []))]
   }
-
-  it('reports one whose datasheet VS Data no longer holds, and resets it to a catalogue pick', () => {
-    const vs = { models: { 'host.gone.gone': 1 }, options: {} }
-    expect(reported({ entryId: 'gone', vs })).toEqual([false, [{ pickIndex: 0, entryId: 'gone', kind: 'vs' }]])
-  })
 
   it('reports one whose VS Data option is retired though its older catalogue choices still read, and resets it to its first VS pick', () => {
     const vs = { models: { 'host.mob.mob': 1 }, options: { 'host.mob.retired': { 'host.mob.axe': 1 } } }

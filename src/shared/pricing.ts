@@ -658,15 +658,16 @@ function changedCountErrors(
 function selectionProblems(data: PriceInput, picked: ReturnType<typeof rosterForces>['picked'], loaded: LoadedCatalogue) {
   const byKey = new Map(picked.map((unit) => [unit.key, unit]))
   const saved = data.units.map((pick, key) => (byKey.get(key)?.vs ? { entryId: pick.entryId } : pick))
-  // A VS pick built without its VS Data loadout is built by the catalogue instead: its datasheet's default, or the older
-  // catalogue choices a translation kept beside it, neither of which is what it was saved as (#2657). So it is reported
-  // wherever this release reads VS Data, whether its loadout names what the release no longer holds, as retired wargear,
-  // or its datasheet has left VS Data, and resetting it takes the unit's first VS pick, or none where the builder now adds
-  // its datasheet by the catalogue. One saved in another rules version is left to that version's release, which a
-  // device's main thread cannot read.
+  // A VS pick built without its VS Data loadout where VS Data defines its datasheet names what this release no longer
+  // holds, as retired wargear, and is built by the catalogue instead: its datasheet's default, or the older catalogue
+  // choices a translation kept beside it, neither of which is what it was saved as (#2657). So it is reported, and
+  // resetting it takes the unit's first VS pick, or none where the builder now adds its datasheet by the catalogue. One
+  // whose datasheet has left VS Data is no longer offered, so it is reported as a datasheet to replace instead. One saved
+  // in another rules version is left to that version's release, which a device's main thread cannot read.
   const lost = data.units.flatMap((pick, pickIndex) => {
     const unit = byKey.get(pickIndex)
-    if (!pick.vs || !unit || unit.vs || pick.rulesVersion || !vsDefinitionsOf(loaded)) return []
+    if (!pick.vs || !unit || unit.vs || pick.rulesVersion) return []
+    if (!vsDefinitionsOf(loaded) || !vsUnitIdOf(loaded, data.catalogueId, pick.entryId)) return []
     const vs = vsFirstPickOf(loaded, data, pick.entryId)
     return [{ pickIndex, entryId: pick.entryId, kind: 'vs' as const, ...(vs ? { vs } : {}) }]
   })
