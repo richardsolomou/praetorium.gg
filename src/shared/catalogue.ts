@@ -2988,14 +2988,13 @@ function characteristicsInSelectedUnit(
   standingOnSheet(holding, abilities)
   return holding.held().flatMap(({ ability, name, facts }) => {
     if (!holding.carried.has(ability) || !facts?.characteristics) return []
-    // Bearers carrying more copies of the piece take its change as many times (`changesByCopies`), on their own lines.
-    const all = holding.bearers(ability)
-    const copies = [...new Set(all.map((group) => group.copies ?? 1))]
-    return (copies.length ? copies : [1]).map((count) => {
-      const groups = all.filter((group) => (group.copies ?? 1) === count)
-      return {
+    // Bearers carrying more than one of the piece take its change as many times (`changesByCopies`), which every bearer
+    // carries alike (`evenCopies`).
+    const groups = holding.bearers(ability)
+    return [
+      {
         source: name,
-        changes: changesByCopies(facts.characteristics!, count),
+        changes: changesByCopies(facts.characteristics, groups[0]?.copies),
         bearers: groups.filter((group) => group.bearers === group.models).map((group) => group.model),
         someBearers: groups.filter((group) => group.bearers < group.models).map((group) => group.model),
         bearerIds: groups.filter((group) => group.bearers === group.models).map((group) => group.modelId),
@@ -3003,8 +3002,8 @@ function characteristicsInSelectedUnit(
         ability,
         piece: holding.pieces(ability)[0] ?? name,
         displacedBy: holding.displacing(ability),
-      }
-    })
+      },
+    ]
   })
 }
 

@@ -3,7 +3,7 @@ import type { ModelKind } from './modelKinds'
 import { vsModelKinds } from './unitChoices'
 import type { VsPick } from './roster'
 import type { Counts, VsDataDefinitions } from './vsDataConstruction'
-import { carried, modelCounts, type VsRosterUnit } from './vsDataRoster'
+import { carried, evenCopies, modelCounts, type VsRosterUnit } from './vsDataRoster'
 
 /**
  * A unit fielded by VS Data's definitions: its saved selections, its size, and what its models carry, by VS Data's
@@ -144,7 +144,7 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
     )
     return Object.keys(abilities).length ? { abilities, ...(Object.keys(copies).length ? { copies } : {}) } : {}
   }
-  const carriers: CombatCarrier[] = [
+  const fielded: CombatCarrier[] = [
     ...lines.map((line) => ({
       name: nameOf(line.model),
       model: line.model,
@@ -156,6 +156,20 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
       ? [{ name: unit?.name ?? unitId, models: 0, weapons: armed(unitWide), ...abilitiesOf(unitWide, () => 1), unitWide: true }]
       : []),
   ]
+  // Copies count only where every bearer of the piece carries as many (`evenCopies`), as the builder's sheet reads them.
+  const uneven = new Set(
+    fielded
+      .flatMap((carrier) => Object.keys(carrier.copies ?? {}))
+      .filter(
+        (ability) => !evenCopies(fielded.filter((carrier) => carrier.abilities?.[ability]).map((carrier) => carrier.copies?.[ability])),
+      ),
+  )
+  const carriers = fielded.map((carrier) => {
+    if (!carrier.copies || !Object.keys(carrier.copies).some((ability) => uneven.has(ability))) return carrier
+    const copies = Object.fromEntries(Object.entries(carrier.copies).filter(([ability]) => !uneven.has(ability)))
+    const { copies: _uneven, ...rest } = carrier
+    return Object.keys(copies).length ? { ...rest, copies } : rest
+  })
   const held = new Map([...carried(definitions, picked)].filter(([id]) => !bundled(definitions, id)))
   const sizes = [...(unit?.data.sizes ?? [])].toSorted((left, right) => left - right)
   const total = [...counts.values()].reduce((sum, n) => sum + n, 0)
