@@ -1,18 +1,20 @@
 import { expect, it } from 'vitest'
-import { discordSupporterRoleSync, type DiscordRoleStore } from './discordSupporterRole'
+import { discordSupporterRoleSync, partialDiscordRoleConfig, type DiscordRoleStore } from './discordSupporterRole'
 
 const CONFIG = { token: 'bot-token', guildId: '100', roleId: '200' }
 const ROLE_PATH = /^https:\/\/discord\.com\/api\/v10\/guilds\/100\/members\/(\d+)\/roles\/200$/
 
 /**
  * A server as Discord's member role endpoints answer for it: adding or removing a
- * role answers 204 for a member and 404 with Unknown Member for anybody else.
+ * role answers 204 for a member, 404 with Unknown User for an ID no Discord account
+ * has, and 404 with Unknown Member for anybody else.
  */
-function discordServer(members: string[], roleHolders: string[] = []) {
+function discordServer(members: string[], roleHolders: string[] = [], unknownUsers: string[] = []) {
   const holders = new Set(roleHolders)
   const request = async (input: string, init: RequestInit) => {
     const id = ROLE_PATH.exec(input)?.[1]
     if (!id || new Headers(init.headers).get('authorization') !== 'Bot bot-token') return Response.json({ code: 0 }, { status: 401 })
+    if (unknownUsers.includes(id)) return Response.json({ code: 10013, message: 'Unknown User' }, { status: 404 })
     if (!members.includes(id)) return Response.json({ code: 10007, message: 'Unknown Member' }, { status: 404 })
     if (init.method === 'PUT') holders.add(id)
     else if (init.method === 'DELETE') holders.delete(id)
@@ -104,10 +106,20 @@ it('forgets a grant to a member who has left the server', async () => {
   expect([...store.grants.keys()]).toEqual([])
 })
 
-it('fails rather than skipping everyone when the role or server is wrong', async () => {
+it('skips a supporter whose Discord ID no account has and still gives the role to the rest', async () => {
+  const server = discordServer(['1'], [], ['9'])
+  const store = memoryStore(['9', '1'])
+  await discordSupporterRoleSync(CONFIG, store, { request: server.request }).sync()
+  expect([[...server.holders], [...store.grants.keys()]]).toEqual([['1'], ['1']])
+})
+
+it.each([
+  [10011, 'Unknown Role'],
+  [10004, 'Unknown Guild'],
+])('fails with Discord code %i rather than skipping everyone when the role or server is wrong', async (code, message) => {
   const store = memoryStore(['1'])
-  const unknownRole = async () => Response.json({ code: 10011, message: 'Unknown Role' }, { status: 404 })
-  await expect(discordSupporterRoleSync(CONFIG, store, { request: unknownRole }).sync()).rejects.toThrow('404')
+  const wrongSetting = async () => Response.json({ code, message }, { status: 404 })
+  await expect(discordSupporterRoleSync(CONFIG, store, { request: wrongSetting }).sync()).rejects.toThrow(`code ${code}`)
   expect([...store.grants.keys()]).toEqual([])
 })
 
@@ -135,4 +147,12 @@ it('does nothing without a bot configured', async () => {
   const role = discordSupporterRoleSync(null, store, { request: async () => Promise.reject(new Error('no requests expected')) })
   await role.sync()
   expect([role.configured, [...store.grants.keys()]]).toEqual([false, []])
+})
+
+it('names the Discord settings missing only when some of them are set', () => {
+  expect([
+    partialDiscordRoleConfig({ DISCORD_BOT_TOKEN: 'bot-token', DISCORD_GUILD_ID: ' 100 ', DISCORD_SUPPORTER_ROLE_ID: ' ' }),
+    partialDiscordRoleConfig({}),
+    partialDiscordRoleConfig({ DISCORD_BOT_TOKEN: 'bot-token', DISCORD_GUILD_ID: '100', DISCORD_SUPPORTER_ROLE_ID: '200' }),
+  ]).toEqual([['DISCORD_SUPPORTER_ROLE_ID'], [], []])
 })
