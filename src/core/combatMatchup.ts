@@ -198,10 +198,11 @@ const JOINT_COMBINATIONS = 16
  * order the unit offers them; a tie keeps the combination the unit offers first. More are settled one at a time in that
  * order with the rest at their defaults, so a unit whose choices interact may not get its best combination, though a
  * weapon's mode is also scored as the weapon its model fights with. Each combination or option is scored in its best
- * order of up to three weapons, else in the unit's own order. Up to three weapons then attack in the best of every order; more are
- * placed one at a time, each where it does most among those already placed, which may miss the best order. A tie keeps
- * the option and the order the unit lists first: never one by name or ID, which differ between a unit's catalogue and
- * VS Data builds. The order is always the search's own: one among the given choices is dropped.
+ * order of up to three weapons, else in the order of their characteristics (`combatAttacks`). Up to three weapons then
+ * attack in the best of every order; more are placed one at a time in that order, each where it does most among those
+ * already placed, which may miss the best order but never depends on the order the unit lists them in. A tie keeps the
+ * option the unit lists first: never one by name or ID, which differ between a unit's catalogue and VS Data builds. The
+ * order is always the search's own: one among the given choices is dropped.
  */
 export async function strongestWeaponPreferences(
   attacker: CombatantSnapshot | null,
@@ -349,7 +350,7 @@ export async function strongestWeaponPreferences(
     }
     let placed = [keys[0]!]
     for (const next of keys.slice(1)) {
-      // From the last place to the first, so a tie keeps the unit's own order.
+      // From the last place to the first, so a tie keeps the order of characteristics; those not yet placed follow in it.
       const [first, ...rest] = insertions(placed, next).map((order) => ({ [key]: sequencePreference(order) }))
       const chosen = await strongest(phase, [{ first: trial(first!), rest: () => rest.map(trial) }])
       if (!chosen) break

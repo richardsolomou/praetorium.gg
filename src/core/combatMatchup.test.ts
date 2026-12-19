@@ -223,6 +223,34 @@ describe("a datasheet's order of weapons", () => {
     expect(listed!.meanDamage).toBeGreaterThan(unsearched!.meanDamage)
   })
 
+  it('never changes a fight of four or more weapons, whose order is placed a weapon at a time', async () => {
+    const gun = (id: string, characteristics: Record<string, string>) => ({ ...weapon(id, id, '1'), values: values(characteristics) })
+    // Against five three-wound models with no save, placing these one at a time from the order the unit lists them in
+    // settled on fewer kills when they were listed the other way round.
+    const profiles = [
+      gun('a', { A: '2', BS: '3+', S: '6', AP: '-2', D: '2' }),
+      gun('b', { A: '4', BS: '4+', S: '8', AP: '0', D: '1' }),
+      gun('c', { A: '2', BS: '4+', S: '6', AP: '-3', D: '1' }),
+      gun('d', { A: '3', BS: '3+', S: '4', AP: '-2', D: '1' }),
+    ]
+    const five: CombatantSnapshot = {
+      ...target,
+      sheet: { ...target.sheet, profiles: [{ id: 'target', name: 'Target', type: 'Unit', values: values({ T: '4', Sv: '7+', W: '3' }) }] },
+      models: 5,
+    }
+    const read = async (listed: Datasheet['profiles']) => {
+      const attacker = guns(listed)
+      const preferences = await strongestWeaponPreferences(attacker, five, choices, {}, async (requests) =>
+        requests.map((request) => resolveCombatRequest(request)),
+      )
+      const result = resolveCombatRequest(combatMatchup(attacker, five, { ...choices, preferences }).request({})).ranged?.result
+      return [result!.wipe, result!.meanKills, result!.meanDamage]
+    }
+    const listed = await read(profiles)
+    const reversed = await read(profiles.toReversed())
+    for (const [at, value] of listed.entries()) expect(reversed[at]).toBeCloseTo(value, 9)
+  })
+
   it('settles choices that interact the same whichever carrier the unit lists first', async () => {
     const mode = (id: string, attacks: string, damage: string) => ({
       ...weapon(id, id, damage),

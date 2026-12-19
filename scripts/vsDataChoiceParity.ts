@@ -1323,13 +1323,6 @@ const RULED: {
     }),
     why: 'BSData’s default Ancient on Bike carries a power fist beside its chainsword, which the weapon search fights with; VS Data starts it on the chainsword alone',
   },
-  {
-    check: 'simulator',
-    ...reviewed({
-      'imperial-knights.knight-crusader': ['BSData ranged 9.90, melee 1.33, VS Data ranged 9.89, melee 1.33 against Intercessors'],
-    }),
-    why: 'the weapon search orders more than three weapons from the order each build lists them in, and BSData and VS Data list the Knight Crusader’s four guns differently, so the same profiles settle orders 0.01 apart',
-  },
   // The app's build 1008 (2.9.0, 9 December 2026), which VS Data reads from rules-mfm-1-7-v0.1.1 and BSData doesn't yet.
   {
     check: 'wargear',

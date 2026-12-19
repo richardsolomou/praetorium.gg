@@ -11,6 +11,15 @@ import type { Datasheet } from './datasheet'
 import { normalizeCombatKeyword } from './combatKeywords'
 import { datasheetFixture } from './datasheet.fixtures'
 
+/**
+ * Each weapon an attack fires as `[count, value]`, by count then value: weapons attack in the order of their
+ * characteristics, which no test here is about.
+ */
+const byCount = (
+  weapons: readonly CombatInput['weapons'][number][] | undefined,
+  value: (weapon: CombatInput['weapons'][number]) => number,
+) => weapons?.map((weapon) => [weapon.count, value(weapon)]).toSorted(([a, b], [c, d]) => a! - c! || b! - d!)
+
 function member(name: string, models = 1, save = '7+'): CombatMember {
   const sheet: Datasheet = datasheetFixture({
     id: name,
@@ -45,10 +54,10 @@ it('includes squad, leader and support attacks without sharing personal buffs', 
   leader.rules = [{ name: 'Personal accuracy', effects: [{ role: 'attacker', phases: ['ranged'], options: { hitModifier: 1 } }] }]
   squad.companions = [leader, member('Support')]
   const attacks = combatAttacks(squad, { keywords: [], rules: [] }, {}, { ranged: [], melee: [] })
-  expect(attacks.ranged.base?.weapons.map((weapon) => [weapon.count, weapon.hitModifier ?? 0])).toEqual([
-    [5, 0],
-    [1, 1],
+  expect(byCount(attacks.ranged.base?.weapons, (weapon) => weapon.hitModifier ?? 0)).toEqual([
     [1, 0],
+    [1, 1],
+    [5, 0],
   ])
 })
 
@@ -83,7 +92,10 @@ describe('shooting type', () => {
     expect(shots({ 'ranged:shooting-type': 'close-quarters' }).base?.weapons.map((weapon) => weapon.count)).toEqual([1])
   })
   it('falls back to normal shooting when the unit cannot use the saved type', () => {
-    expect(shots({ 'ranged:shooting-type': 'assault' }).base?.weapons.map((weapon) => weapon.count)).toEqual([5, 1])
+    expect(byCount(shots({ 'ranged:shooting-type': 'assault' }).base?.weapons, (weapon) => weapon.strength)).toEqual([
+      [1, 4],
+      [5, 4],
+    ])
   })
 })
 
@@ -517,7 +529,10 @@ describe('a leader’s bearer-only effect', () => {
       },
     ])
     const attacks = combatAttacks(squad, { keywords: [], rules: [] }, {}, { ranged: [], melee: [] })
-    expect(attacks.ranged.base?.weapons.map((weapon) => weapon.strength)).toEqual([4, 6])
+    expect(byCount(attacks.ranged.base?.weapons, (weapon) => weapon.strength)).toEqual([
+      [1, 6],
+      [5, 4],
+    ])
   })
   it('protects only the leader', () => {
     const squad = attached([
@@ -544,7 +559,16 @@ describe('a change for every so many models in the attacking unit', () => {
     expect(strengths(powered(10))).toEqual([6])
   })
   it('counts the leader of an attached unit among them', () =>
-    expect(strengths({ ...powered(4), companions: [member('Leader')] })).toEqual([5, 4]))
+    expect(
+      byCount(
+        combatAttacks({ ...powered(4), companions: [member('Leader')] }, { keywords: [], rules: [] }, {}, { ranged: [], melee: [] }).ranged
+          .base?.weapons,
+        (weapon) => weapon.strength,
+      ),
+    ).toEqual([
+      [1, 4],
+      [4, 5],
+    ]))
   it('adds beside the flat part of the rule the catalogue already prints', () => {
     const squad = powered(10)
     const rifle = squad.sheet.profiles[1]!
