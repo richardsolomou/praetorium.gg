@@ -831,6 +831,49 @@ it('lists a player’s MCP connections and revokes one with every token it issue
   })
 })
 
+it('records an MCP use only against the grant that made the call', async () => {
+  const auth = authFor(testEnvironment)
+  const { user: player } = await signUpAs(auth, 'Reconnecting player', 'user')
+  const now = new Date()
+  const minutes = (count: number) => new Date(now.getTime() + count * 60_000)
+  const clientId = `https://client.example/${randomUUID()}`
+  await local.database
+    .insert(oauthClient)
+    .values({ id: randomUUID(), clientId, name: 'Reconnected client', redirectUris: [], createdAt: now })
+  const connect = async (at: Date) => {
+    await local.database.insert(oauthConsent).values({
+      id: randomUUID(),
+      clientId,
+      userId: player.id,
+      resources: ['https://praetorium.gg/mcp'],
+      scopes: ['mcp:read'],
+      createdAt: at,
+      updatedAt: at,
+    })
+    return (await auth.mcpGrant(player.id, clientId))!
+  }
+  const lastUsed = async () => (await auth.mcpConnectionsFor(player.id)).map((connection) => connection.lastUsedAt)
+  await auth.recordMcpUse(await connect(minutes(0)), minutes(1))
+  // Recovering the unverified account removes the app; its new owner reconnects it and calls at once.
+  const token = randomUUID()
+  await (
+    await auth.$context
+  ).internalAdapter.createVerificationValue({
+    identifier: `reset-password:${token}`,
+    value: player.id,
+    expiresAt: new Date(Date.now() + 60_000),
+  })
+  await auth.api.resetPassword({ body: { newPassword: 'another-password', token } })
+  const recovered = await connect(minutes(2))
+  await auth.recordMcpUse(recovered, minutes(3))
+  const afterRecovery = await lastUsed()
+  // A call already past the consent check when the app was revoked writes after the app reconnects.
+  await auth.revokeMcpConsent(player.id, recovered.consentId)
+  await auth.recordMcpUse(await connect(minutes(10)), minutes(11))
+  await auth.recordMcpUse(recovered, minutes(20))
+  expect({ afterRecovery, afterLateWrite: await lastUsed() }).toEqual({ afterRecovery: [minutes(3)], afterLateWrite: [minutes(11)] })
+})
+
 const githubEnvironment = {
   APP_URL: 'https://praetorium.gg',
   AUTH_RATE_LIMIT: 'off',
