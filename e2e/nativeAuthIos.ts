@@ -124,6 +124,16 @@ function requestPublic(pathname: string, method: string, headers: Record<string,
   })
 }
 
+/**
+ * Which origin signals WKWebView sent with a proof post. The server refuses one that carries no origin, no Fetch Metadata
+ * and no same-origin Referer, and browsers on a desktop do not show what the app's WebView sends.
+ */
+function originSignals(request: IncomingMessage) {
+  const { origin, referer } = request.headers
+  const named = (value: string | undefined) => (value === undefined ? 'absent' : URL.parse(value)?.origin === publicUrl ? 'same' : value)
+  return `origin=${origin === 'null' ? 'null' : named(origin)},site=${request.headers['sec-fetch-site'] ?? 'absent'},referer=${named(referer)}`
+}
+
 function forward(request: IncomingMessage, response: ServerResponse) {
   const target = new URL(request.url ?? '/', backendUrl)
   return new Promise<void>((resolve, reject) => {
@@ -143,8 +153,9 @@ function forward(request: IncomingMessage, response: ServerResponse) {
       (upstream) => {
         const status = upstream.statusCode ?? 502
         const pathname = target.pathname
-        if (pathname.endsWith('/native-auth-token/exchange')) events.push(`exchange:${status}`)
-        if (pathname.endsWith('/native-auth-token/consume')) events.push(`consume:${status}`)
+        if (pathname.endsWith('/native-auth-token/exchange'))
+          events.push(`exchange:${status}`, `exchange-signals:${originSignals(request)}`)
+        if (pathname.endsWith('/native-auth-token/consume')) events.push(`consume:${status}`, `consume-signals:${originSignals(request)}`)
         if (target.searchParams.has('__native_auth') && isExpectedAuthenticatedDestination(target, true)) {
           events.push(`authenticated-redirect:${status}`)
         }
