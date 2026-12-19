@@ -35,6 +35,7 @@ import { MANUAL_TRACKING_LIMITS } from './manualTracking'
 import { SpectatorInvite } from './SpectatorInvite'
 import { chunks } from '../../../core/collections'
 import { useWatchBattle } from './useWatchBattle'
+import { usePatrolPack } from './setup/patrol'
 
 type Props = {
   view: BattleView
@@ -122,6 +123,8 @@ export function Spectator({
   const { data: references } = useQuery(gameReferencesQuery())
   const deployment = deploymentFor(view.deploymentId, deployments)
   const missionPack = references?.packs.find((entry) => entry.id === view.settings.missionPackId)
+  // A pack whose sides pick their primaries by Detachment, as Combat Patrol, is listed apart from the others.
+  const patrol = usePatrolPack(view.settings)
   const cardsByKey = useMemo(() => missionCardsByKey(references), [references])
   const referenceFor = (key: string) => cardsByKey.get(key)
   useWatchBattle(currentView, currentClock, currentMissions, noReference, noPrompts)
@@ -182,7 +185,7 @@ export function Spectator({
                 <Fact label="Tracking" value="Manual" />
               ) : (
                 <>
-                  <Fact label="Mission pack" value={missionPack?.name ?? 'Not chosen'} />
+                  <Fact label="Mission pack" value={missionPack?.name ?? patrol?.name ?? 'Not chosen'} />
                   <BattlefieldFact view={view} deployment={deployment} />
                   <Fact label="Attacker" value={view.players.find((player) => player.id === view.attackerId)?.name ?? 'Not chosen'} />
                 </>

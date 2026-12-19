@@ -78,6 +78,7 @@ import { BattlefieldFact } from './BattlefieldFact'
 import { BattleNote } from './BattleNote'
 import { MANUAL_TRACKING_LIMITS } from './manualTracking'
 import { errorMessage } from '../../queryClient'
+import { usePatrolPack } from './setup/patrol'
 
 type Props = {
   view: BattleView
@@ -265,6 +266,8 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
   const deckUnknown = referencesQuery.isPending || referencesQuery.isError
   const deployment = deploymentFor(view.deploymentId, deployments)
   const missionPack = references?.packs.find((entry) => entry.id === view.settings.missionPackId)
+  // A pack whose sides pick their primaries by Detachment, as Combat Patrol, is listed apart from the others.
+  const patrol = usePatrolPack(view.settings)
   const twist = missionPack?.twists.find((entry) => sameMissionId(entry.id, view.settings.twistId))
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -742,7 +745,7 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
                       ) : (
                         <>
                           <Fact label="Mission" value={home?.mission?.name ?? 'Matched play'} />
-                          <Fact label="Mission pack" value={missionPack?.name ?? 'Not chosen'} />
+                          <Fact label="Mission pack" value={missionPack?.name ?? patrol?.name ?? 'Not chosen'} />
                           <BattlefieldFact view={view} deployment={deployment} objectives />
                           <Fact
                             label="Attacker"

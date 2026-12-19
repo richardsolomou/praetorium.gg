@@ -20,6 +20,8 @@ export type SideMission = {
   secondaryGameCap: number | null
   /** What one fixed secondary card may bank all battle, where the pack states it. */
   fixedSecondaryCap?: number | null
+  /** A primary the side picked from a pack that gives them by Detachment, as Combat Patrol, which deals no secondaries. */
+  byDetachment?: true
 }
 
 /** What a screen that lists an army's units says of a faction-only army. */
@@ -241,6 +243,8 @@ export function lostMissionCards(
   return (
     side.played &&
     Boolean(side.mission) &&
+    // A side playing a pack that deals no secondaries never had a deck to lose.
+    !side.mission?.byDetachment &&
     !side.secondaryDeckReady &&
     side.remainingSecondaries.length === 0 &&
     (side.secondaryMode === 'fixed' || side.secondaries.length === 0)
@@ -252,6 +256,7 @@ export function missionCardsReady(
 ): boolean {
   if (!side.mission) return true
   if (side.primaryCard?.key !== side.mission.id) return false
+  if (side.mission.byDetachment) return true
   return side.secondaryMode === 'fixed' ? side.secondaries.length === FIXED_SECONDARIES && side.secondaryDeckReady : side.secondaryDeckReady
 }
 

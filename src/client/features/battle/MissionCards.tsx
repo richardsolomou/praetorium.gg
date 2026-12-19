@@ -48,7 +48,8 @@ export function PrimaryMission({ view, side, pending, send, referenceFor, guides
     <section className="space-y-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className={HEADING}>Primary mission</p>
-        <DispositionChip disposition={nameDisposition(side.disposition)} />
+        {/* A primary picked by Detachment, as Combat Patrol's, owes nothing to a Force Disposition. */}
+        <DispositionChip disposition={side.mission?.byDetachment ? null : nameDisposition(side.disposition)} />
       </div>
       {/* Inside a `phone-bleed` side its rules run to the screen's edges, its contents kept on the gutter. */}
       <div className="phone-bleed space-y-2.5 border-y border-edge bleed-px-0 py-3">
@@ -136,6 +137,8 @@ function MissionChoices({
 export function SecondaryMissions({ view, side, pending, send, referenceFor, guides, compact = false }: Props) {
   const [showResolved, setShowResolved] = useState<boolean | null>(null)
   const showingResolved = showResolved ?? view.status === 'finished'
+  // A pack that gives primaries by Detachment, as Combat Patrol, deals no secondaries, so there is no hand to show.
+  if (side.mission?.byDetachment) return null
   // A card put back into the deck was never really held, so it does not belong in this list at all.
   const drawn = side.secondaries.filter((secondary) => secondary.status !== 'returned')
   const resolved = drawn.filter((secondary) => secondary.status !== 'active')
