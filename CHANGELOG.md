@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.344.7 (2026-12-19)
+
+### Patch Changes
+
+- 4e7e728: [reference] Combat Patrol has its own mission pack page, listing the primary mission each Detachment plays, and search finds those primaries.
+
 ## 0.344.6 (2026-12-19)
 
 ### Patch Changes
