@@ -775,6 +775,43 @@ it('reads a Battle-shock entry with no trigger only on a Stratagem whose When is
   ])
 })
 
+// VS Data types moving over every model and terrain (vs-data#372), as the Translocation Shroud does beside its fixed Advance,
+// and a Stratagem's Battle-shock test for the unit its When names (vs-data#383), as Grav-inhibitor Field's charging unit.
+it('reads moving over every model and terrain, and a Battle-shock test for the unit a typed When names', () => {
+  fs.rmSync(directory, { recursive: true })
+  const movement = [
+    { kind: 'roll', to: 'unit', roll: 'advance', fixed: 6 },
+    { kind: 'move-over', to: 'unit', anyModel: true, anyTerrain: true },
+  ]
+  const battleShock = { tests: [{ to: 'triggering' }] }
+  const withFields = (id: string, fields: Record<string, unknown>) => ({
+    ...record,
+    id: `necrons.test.${id}`,
+    data: { facts: { format: 'vs-data-facts', version: '1', fields } },
+  })
+  const stratagem = (when: unknown) => ({ stratagem: { limit: 'phase', when, target: { unresolved: 'Not typed.' } }, battleShock })
+  writeFiles(
+    directory,
+    vsDataReleaseFiles([
+      withFields('shroud', { movement }),
+      withFields('charge', stratagem({ at: 'phase', after: 'enemy-declared-charge' })),
+      withFields('no-after', stratagem({ at: 'phase-start' })),
+      withFields('ability', { battleShock }),
+    ]),
+  )
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8'))
+  const unresolved = { unresolved: 'Praetorium cannot read this battleShock block' }
+  expect(effects['ability:necrons.test.shroud'].movement).toEqual(movement)
+  expect(textFactsOfVsData(effects['ability:necrons.test.shroud']).unreadEffects).toBeUndefined()
+  expect(['charge', 'no-after', 'ability'].map((id) => effects[`ability:necrons.test.${id}`].battleShock)).toEqual([
+    battleShock,
+    unresolved,
+    unresolved,
+  ])
+})
+
 // A rule may act in a fight through a field Praetorium does not know, so compaction keeps a marker of it beside the
 // blocks it reads, and the simulator never takes such a rule as acting only outside a fight.
 it('keeps a field it cannot read as a marker beside the blocks it reads', () => {
