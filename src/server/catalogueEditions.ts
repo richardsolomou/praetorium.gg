@@ -30,6 +30,8 @@ import { unitSummaries } from '../shared/cataloguePicker'
 import { completeSteps, type Steps, type Stepwise, stepThrough, stepwise } from '../shared/steps'
 import { seedVsShellDecisions, vsShellDecisions } from '../shared/vsDataShell'
 import { vsDataSummariesSteps } from './vsDataSummaries'
+import { attachmentIndexFor } from '../shared/vsBookAttachments'
+import { relationshipIndex } from '../shared/catalogueRelationships'
 
 /**
  * How many rules versions that are not the default stay loaded at once, and how long one stays after its last read.
@@ -353,6 +355,14 @@ export function catalogueEditionLoaders(
     }
     for (const [catalogue, , id] of books) yield* stepThrough(unitSummaries(catalogue, id, { factionCards: true, nonMatchedPlay: true }))
     for (const [catalogue, , id] of books) yield* pickerConstruction(catalogue, id)
+    // A list's first price, and its book's datasheet pages, read the book's attachment and relationship indexes, which
+    // take up to a second to build; built here, no request holds the others while it builds one.
+    for (const [catalogue, , id] of books) {
+      attachmentIndexFor(catalogue, id)
+      yield
+      relationshipIndex(catalogue, id)
+      yield
+    }
   }
   function* servingBooks(): Steps<[LoadedCatalogue, LoadedRules | null, string][]> {
     const original = base()
