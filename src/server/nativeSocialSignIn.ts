@@ -8,16 +8,17 @@ const isPlatform = (value: string): value is NativePlatform => (PLATFORMS as rea
 
 /**
  * The apps that may not sign in with a provider through the system browser, from `NATIVE_SOCIAL_SIGN_IN_OFF`: `ios`,
- * `android` or both, comma-separated. A value it cannot read switches both off, since whoever set it meant to switch
- * something off, and leaving native sign-in on is the outcome they were avoiding.
+ * `android` or both, comma-separated; unset or blank switches nothing off. Any other value it cannot read, one that names
+ * no app included, switches both off, since whoever set it meant to switch something off, and leaving native sign-in on
+ * is the outcome they were avoiding.
  */
 export function nativeSocialSignInOff(value: string | undefined): ReadonlySet<NativePlatform> {
-  const entries =
-    value
-      ?.split(',')
-      .map((entry) => entry.trim().toLowerCase())
-      .filter(Boolean) ?? []
-  if (entries.every(isPlatform)) return new Set(entries)
+  if (!value?.trim()) return new Set()
+  const entries = value
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean)
+  if (entries.length > 0 && entries.every(isPlatform)) return new Set(entries)
   console.error({ event: 'native_social_sign_in_off_unreadable', value, off: PLATFORMS })
   return new Set(PLATFORMS)
 }
