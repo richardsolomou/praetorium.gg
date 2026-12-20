@@ -22,7 +22,12 @@ export function appleAppSiteAssociation(teamId: string | undefined) {
   if (!teamId?.trim()) return null
   const normalized = teamId.trim().toUpperCase()
   if (!/^[A-Z0-9]{10}$/.test(normalized)) throw new Error('APPLE_TEAM_ID must be a 10-character Apple team identifier')
-  return { applinks: { details: [{ appIDs: [`${normalized}.${IOS_BUNDLE_ID}`], components: APP_LINK_COMPONENTS }] } }
+  const appID = `${normalized}.${IOS_BUNDLE_ID}`
+  return {
+    applinks: { details: [{ appIDs: [appID], components: APP_LINK_COMPONENTS }] },
+    // iOS hands an authentication session's https callback, the verified sign-in's return, only to an app named here.
+    webcredentials: { apps: [appID] },
+  }
 }
 
 export function androidAssetLinks(fingerprints: string | undefined) {
