@@ -10,7 +10,9 @@ import type { ArmyChoiceUse, UnitState } from '../../../core/battle'
 import { uniqueBy } from '../../../core/collections'
 import { storedBattleToken } from '../../../contracts/battles'
 import { DropdownMenuItem } from '../../components/Menu'
+import { Problem } from '../../components/Problem'
 import { pressedClass } from '../../components/pressedClass'
+import { RetiredRulesVersion } from '../../offline/offlineRefusal'
 import { combatantDatasheetsQuery } from '../../queries'
 import type { Army } from '../../sides'
 import type { SendCommand } from './useCommand'
@@ -18,13 +20,13 @@ import type { SendCommand } from './useCommand'
 /**
  * The army-wide picks whose option the army uses round by round, as Combat Doctrines, read across every unit it fielded:
  * not every unit holds its army's rules, as a Rhino has no Tyrannical Motivation. `token` is the battle whose frozen copy
- * of the army is read.
+ * of the army is read. `failed` is a load that went wrong, never a retired rules version, whose datasheets are gone for good.
  */
-export function useArmyWideChoices(army: Army, token: string): BattleChoice[] {
+export function useArmyWideChoices(army: Army, token: string): { choices: BattleChoice[]; failed: boolean } {
   const built = army.roster?.built
   const picks = built?.picks ?? []
   const stored = storedBattleToken(token)
-  const { data } = useQuery({
+  const { data, error } = useQuery({
     ...combatantDatasheetsQuery({
       catalogueId: built?.catalogueId ?? '',
       detachmentIds: built?.detachmentIds ?? [],
@@ -37,7 +39,7 @@ export function useArmyWideChoices(army: Army, token: string): BattleChoice[] {
     }),
     enabled: picks.length > 0,
   })
-  return useMemo(
+  const choices = useMemo(
     () =>
       uniqueBy(
         (data ?? []).flatMap((combatant) => (combatant ? battleChoices(combatant.rules).filter(recordsArmyUses) : [])),
@@ -45,7 +47,14 @@ export function useArmyWideChoices(army: Army, token: string): BattleChoice[] {
       ),
     [data],
   )
+  return { choices, failed: Boolean(error) && !(error instanceof RetiredRulesVersion) }
 }
+
+const LOAD_FAILED = 'The army-wide picks could not be loaded. Try again shortly.'
+
+/** How a screen reader hears an option: its name and the rounds the army or unit used it in, as the chip shows them. */
+const optionLabel = (name: string, rounds: readonly number[]) =>
+  rounds.length ? `${name}, used in round${rounds.length > 1 ? 's' : ''} ${rounds.join(', ')}` : name
 
 /** Records one use of a rule's option this round for the army, or with `unitKey` for one unit; null takes it back. */
 const recorder = (army: Army, send: SendCommand) => (rule: string, option: string | null, unitKey?: string) =>
@@ -61,6 +70,7 @@ export function ArmyChoiceUseChips({
   round,
   disabled,
   onPick,
+  groupLabel,
   className,
 }: {
   choice: BattleChoice
@@ -69,11 +79,13 @@ export function ArmyChoiceUseChips({
   round: number
   disabled: boolean
   onPick: (option: string | null) => void
+  /** What the group of options is for, as "Combat Doctrines for the army". */
+  groupLabel: string
   className?: string
 }) {
   const short = battleChipLabels(choice.rule.name, choice.options)
   return (
-    <div className={cn('flex flex-wrap gap-1.5', className)}>
+    <fieldset aria-label={groupLabel} className={cn('m-0 flex min-w-0 flex-wrap gap-1.5 border-0 p-0', className)}>
       {choice.options.map(({ label, name }) => {
         const rounds = uses.filter((use) => use.option === label).map((use) => use.round)
         const now = rounds.includes(round)
@@ -83,7 +95,7 @@ export function ArmyChoiceUseChips({
             variant="outline"
             size="sm"
             aria-pressed={now}
-            aria-label={name ?? label}
+            aria-label={optionLabel(name ?? label, rounds)}
             disabled={disabled}
             className={cn(pressedClass, 'gap-1.5')}
             onClick={() => onPick(now ? null : label)}
@@ -93,7 +105,7 @@ export function ArmyChoiceUseChips({
           </Button>
         )
       })}
-    </div>
+    </fieldset>
   )
 }
 
@@ -111,10 +123,17 @@ type RowProps = {
 
 /** The side panel's rows: each army-wide pick the army uses round by round, the rounds each option was used, and any unit's own. */
 export function ArmyChoiceUses({ army, token, round, actionable, pending, send, named = false }: RowProps) {
-  const choices = useArmyWideChoices(army, token)
+  const { choices, failed } = useArmyWideChoices(army, token)
   const record = recorder(army, send)
   // Lines for a unit with no use yet live only on this screen; once a use is recorded, the battle keeps the line.
   const [added, setAdded] = useState<Readonly<Record<string, readonly string[]>>>({})
+  if (failed)
+    return (
+      <Problem className="text-xs">
+        {named ? `${army.playerName}: ` : ''}
+        {LOAD_FAILED}
+      </Problem>
+    )
   if (!choices.length) return null
   const standing = army.units.filter((unit) => !unit.destroyed)
   return (
@@ -142,6 +161,7 @@ export function ArmyChoiceUses({ army, token, round, actionable, pending, send, 
                 uses={choiceUsesOf(army.choiceUses, rule)}
                 round={round}
                 disabled={!actionable || pending}
+                groupLabel={`${rule} for ${named ? `${army.playerName}'s army` : 'the army'}`}
                 onPick={(option) => record(rule, option)}
               />
             </div>
@@ -165,6 +185,7 @@ export function ArmyChoiceUses({ army, token, round, actionable, pending, send, 
                   uses={choiceUsesOf(army.choiceUses, rule, unit.key)}
                   round={round}
                   disabled={!actionable || pending}
+                  groupLabel={`${rule} for ${unitName(unit)}`}
                   onPick={(option) => record(rule, option, unit.key)}
                 />
               </div>
@@ -196,7 +217,8 @@ const unitName = (unit: Pick<UnitState, 'name' | 'nickname'>) => (unit.nickname 
 
 /** An ability alert's own rule's options, where it is one of the army's army-wide picks, to record this round's use there. */
 export function ReminderChoiceUses({ army, token, round, rule, actionable, pending, send }: Omit<RowProps, 'named'> & { rule: string }) {
-  const choice = useArmyWideChoices(army, token).find((candidate) => candidate.rule.name === rule)
+  // A failed load says so on the side panel's row, not under every rule an alert lists, which may hold no such pick.
+  const choice = useArmyWideChoices(army, token).choices.find((candidate) => candidate.rule.name === rule)
   const record = recorder(army, send)
   if (!choice) return null
   return (
@@ -205,6 +227,7 @@ export function ReminderChoiceUses({ army, token, round, rule, actionable, pendi
       uses={choiceUsesOf(army.choiceUses, rule)}
       round={round}
       disabled={!actionable || pending}
+      groupLabel={`${rule} for the army`}
       className="mt-3"
       onPick={(option) => record(rule, option)}
     />
