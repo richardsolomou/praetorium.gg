@@ -200,9 +200,12 @@ it('offers a retry when a shell that can prove itself cannot read whether the se
 
   await act(async () => {
     button('Continue with Google').click()
-    await vi.waitFor(() => expect(alerts()).toContain(CONNECTION_LOST_MESSAGE))
+    await vi.waitFor(() => expect(mocks.signInOptions).toHaveBeenCalled())
+    // React renders the failure once this act ends; the macrotask lets the rejected read reach the page first.
+    await new Promise((resolve) => setTimeout(resolve, 0))
   })
 
+  expect(alerts()).toContain(CONNECTION_LOST_MESSAGE)
   expect(postMessage).not.toHaveBeenCalled()
   expect(button('Continue with Google').disabled).toBe(false)
 })
