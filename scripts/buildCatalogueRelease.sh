@@ -4,8 +4,9 @@
 # publishes; catalogue-vs-only.yml on the staged VS-only one, which nothing publishes.
 #
 # Usage: scripts/buildCatalogueRelease.sh <build dir>
-# Reads CATALOGUE_DIR and CATALOGUE_SNAPSHOT_FILE; writes <build dir>/release (seed build and runtime),
-# <build dir>/offline and the two projection files.
+# Runs from the repository root with the calling job's catalogue environment: CATALOGUE_DIR, CATALOGUE_SNAPSHOT_FILE,
+# CATALOGUE_SNAPSHOT_POINTER_FILE, and CATALOGUE_DISABLED_SOURCES when a source is left out. Writes
+# <build dir>/release (seed build and runtime), <build dir>/offline and the two projection files.
 set -euo pipefail
 
 build="${1:?usage: scripts/buildCatalogueRelease.sh <build dir>}"
