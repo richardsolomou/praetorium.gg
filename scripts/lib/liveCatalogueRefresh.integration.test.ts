@@ -89,6 +89,25 @@ it('finds unchanged upstream sources unchanged after starting from the published
   expect(await refreshLiveCatalogue(root, prepareLiveRevision(root, compiler))).toBe(false)
 })
 
+it('builds an unchanged catalogue again once the build leaves a source out, and checks it against the revocations', async () => {
+  vi.stubEnv('R2_ACCOUNT_ID', '0'.repeat(32))
+  vi.stubEnv('R2_ACCESS_KEY_ID', 'key')
+  vi.stubEnv('R2_SECRET_ACCESS_KEY', 'secret')
+  vi.stubEnv('CATALOGUE_DIR', undefined)
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-live-refresh-'))
+  directories.push(parent)
+  const root = path.join(parent, compiler)
+  await refreshLiveCatalogue(root, prepareLiveRevision(root, compiler, { bootstrap: true, archive: { target: 'production', authoring } }))
+  vi.stubEnv('CATALOGUE_DISABLED_SOURCES', 'icons')
+  // A build that still holds the source left out, so only the revocation check stands between it and the replica.
+  materializeCatalogue.mockImplementationOnce(async (directory) => {
+    fs.mkdirSync(directory, { recursive: true })
+    fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ definitions: 'f'.repeat(40), icons: 'e'.repeat(40) }))
+  })
+
+  await expect(refreshLiveCatalogue(root, prepareLiveRevision(root, compiler))).rejects.toThrow('catalogue source icons has been revoked')
+})
+
 it('starts a preview from the pinned snapshot with only the read-only snapshot key', async () => {
   for (const name of ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'CATALOGUE_DIR']) vi.stubEnv(name, undefined)
   vi.stubEnv('SNAPSHOT_R2_ACCOUNT_ID', '0'.repeat(32))
