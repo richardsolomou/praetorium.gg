@@ -106,7 +106,7 @@ type Props = {
  * The controls a unit's wargear is chosen with, the first of which takes the focus when the loadout's pencil opens Edit:
  * menus and selects, the pressable option cards a choice of whole weapons uses, and the buttons of a counted option's
  * stepper, whose count is a plain number when it has no list of counts to pick from. Rule and profile buttons inside
- * the cards are plain buttons, so they never take it.
+ * the cards are plain buttons, so they never take it, and a menu's hidden form input is out of the tab order.
  */
 const WARGEAR_CONTROL = [
   '[aria-haspopup]',
@@ -117,7 +117,7 @@ const WARGEAR_CONTROL = [
   '[aria-pressed]',
   '[data-stepper] button',
 ]
-  .map((control) => `${control}:not(:disabled)`)
+  .map((control) => `${control}:not(:disabled, [tabindex="-1"], [aria-hidden="true"])`)
   .join(', ')
 
 /**
@@ -162,14 +162,20 @@ export function Loadout({
 }: Props) {
   const posthog = usePostHog()
   const capturedAt = useRef(0)
-  // The pencil leaves with Read, so the first wargear choice Edit draws in its place takes the focus.
+  // The pencil leaves with Read, so the first wargear choice Edit draws in its place takes the focus. While a resized
+  // unit is still being priced its choices are disabled, so the focus waits for them; back in Read, it is dropped.
   const wargear = useRef<HTMLDivElement>(null)
   const focusWargear = useRef(false)
   useEffect(() => {
-    if (!showOptions || !focusWargear.current) return
-    focusWargear.current = false
-    wargear.current?.querySelector<HTMLElement>(WARGEAR_CONTROL)?.focus()
-  }, [showOptions])
+    if (!showOptions) focusWargear.current = false
+    if (!focusWargear.current || controlsDisabled) return
+    // A menu passes its enabled state to its trigger a render after the loadout's, so the focus looks a frame later.
+    const frame = requestAnimationFrame(() => {
+      focusWargear.current = false
+      wargear.current?.querySelector<HTMLElement>(WARGEAR_CONTROL)?.focus()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [showOptions, controlsDisabled])
   // Only once the player stops changing the list, so a held stepper asks once.
   const detachments = useSettled(detachmentIds)
   const { data: faction } = useQuery({ ...factionQuery(catalogueId), enabled: Boolean(catalogueId) && !givenRuleOwners })
