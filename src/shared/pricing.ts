@@ -117,7 +117,7 @@ import { reminderIn } from './textFacts'
 import { heldWargear, replacementKey, type ReplacementSource } from './heldWargear'
 import { isCatalogueSelfContradiction, kotcViolations, warlordCountProblem } from './formatRestrictions'
 import { vsDataRefusedUnits, vsDataUnofferedAllies, vsUnitName } from './vsDataOffers'
-import { isVsOnlyEntry, vsMfmDetachment } from './vsDataPoints'
+import { isVsOnlyEntry, vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
@@ -422,7 +422,7 @@ function unitPointsOf(
 /**
  * What the saved picks nothing builds still add to the list, so one is never free while the list reports it unavailable
  * (`savedSelectionErrors`): VS Data's price of the datasheet it was saved as, at its saved size, else at the nearest size
- * VS Data prices, as the next copy of that datasheet after the picks that build. Without a build its choices can't be read,
+ * VS Data prices, as the copy of that datasheet it is among the list's picks. Without a build its choices can't be read,
  * so it counts at its unit's price alone. One VS Data prices at no size, as a retired datasheet, adds nothing.
  */
 function unbuiltPointsOf(loaded: LoadedCatalogue, data: PriceInput, picked: ReturnType<typeof rosterForces>['picked']) {
@@ -435,24 +435,26 @@ function unbuiltPointsOf(loaded: LoadedCatalogue, data: PriceInput, picked: Retu
     const definition = loaded.index.definitions.get(entryId)
     return definition ? targetOf(definition, loaded.index.definitions).id : entryId
   }
-  // The built picks keep the copies `unitPointsOf` and VS Data charged them as, so an unbuilt one is the next copy of its
-  // datasheet after them, and none is charged as a copy another pick already is.
+  // Copies are counted by datasheet in list order across every saved pick, built or not, as VS Data's price of the list
+  // counts them (`vsPickPrices`), so an unbuilt pick and a built one are never charged as the same copy.
   const copies = new Map<string, number>()
-  for (const unit of picked) copies.set(sheetOf(unit.entryId), (copies.get(sheetOf(unit.entryId)) ?? 0) + 1)
   let total = 0
   data.units.forEach((saved, key) => {
-    if (built.has(key)) return
     const sheetId = sheetOf(saved.entryId)
     const copy = (copies.get(sheetId) ?? 0) + 1
     copies.set(sheetId, copy)
+    if (built.has(key)) return
     const priceAt = (models: number) =>
       vsDataUnitPrice(loaded, data.catalogueId, saved.entryId, data.detachmentIds, detachments, { choices: [], size: { models } }, copy)
         ?.points ?? null
-    const table = mfmUnitFor(loaded, saved.catalogueId ?? data.catalogueId, saved.entryId, data.detachmentIds)
+    // Uncached: a saved entry ID is the caller's, and `mfmUnitFor` would keep every unknown one with the catalogue.
+    const table = vsMfmUnit(loaded.vsPoints, saved.catalogueId ?? data.catalogueId, saved.entryId, data.detachmentIds)
     const sizes = [...new Set(table?.pricing.flatMap((tier) => tier.costs.flatMap((cost) => (cost.addon ? [] : [cost.models]))))].toSorted(
       (left, right) => left - right,
     )
-    const wanted = saved.models ?? sizes[0]
+    // A VS pick saves its size as its models, a catalogue pick as its count.
+    const vsModels = saved.vs && Object.values(saved.vs.models).reduce((sum, count) => sum + count, 0)
+    const wanted = saved.models ?? (vsModels || undefined) ?? sizes[0]
     if (wanted === undefined) return
     const nearest = sizes.length ? sizes.reduce((best, size) => (Math.abs(size - wanted) < Math.abs(best - wanted) ? size : best)) : wanted
     total += priceAt(wanted) ?? (nearest === wanted ? null : priceAt(nearest)) ?? 0

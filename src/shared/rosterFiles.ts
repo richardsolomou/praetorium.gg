@@ -606,8 +606,8 @@ function asBuilt<T extends RosterPick>(
 /**
  * An exchange code's roster, checked against the rules version it names.
  *
- * Entries and detachments that version no longer resolves are left out with a reason,
- * and attachments to a left-out entry are dropped, so the review accounts for each one.
+ * Detachments that version no longer offers are left out with a reason. Every entry is kept, one it cannot build too,
+ * for the list to report as unavailable; only an attachment to a position outside the list is dropped, with a reason.
  */
 export function importRosterExchange(exchange: RosterExchange, loaded: LoadedCatalogue, rules: LoadedRules | null, factionName: string) {
   const unknown: UnmatchedName[] = []

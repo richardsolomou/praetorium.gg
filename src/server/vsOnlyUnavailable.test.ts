@@ -27,6 +27,15 @@ describe('a saved pick VS Data cannot build, with no BSData definitions', () => 
     expect([priced([{ ...untranslated, models: 4 }]).points, priced([{ ...untranslated, models: 12 }]).points]).toEqual([85, 170])
   })
 
+  it('counts a VS pick nothing builds at the size its models add up to', () => {
+    // A VS pick saves no count of its own: its models are its size, here ten of a model this release no longer defines.
+    const retired: RosterPick = {
+      entryId: intercessorSquad.entryId,
+      vs: { models: { 'space-marines.intercessor-squad.retired-marine': 10 }, options: {} },
+    }
+    expect(priced([retired]).points).toBe(170)
+  })
+
   it('names a datasheet VS Data does not know as a retired unit', () => {
     expect(priced([{ entryId: 'retired-entry', models: 5 }]).errors.map((error) => error.entryName)).toEqual([RETIRED_DATASHEET_NAME])
   })
