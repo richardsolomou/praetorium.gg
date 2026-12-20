@@ -2070,6 +2070,9 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       const fielded = fieldedUnits(command.roster.built?.units ?? [])
       // A list corrected mid-battle has already deployed, so where it starts no longer applies.
       player.units = state.status === 'setup' ? startingEmbarks(fielded) : fielded
+      // A unit's own uses name it by its place in the list (`unitKey`), which a corrected list can give another unit; the
+      // army's own uses stay, as its rules do.
+      player.choiceUses = player.choiceUses.filter((use) => use.unitKey === undefined)
       if (command.prep !== undefined && !state.settings.manual) applyPrep(player, command.prep)
       // Most armies on a table are painted, so a list arrives claiming the bonus and
       // the few that are not turn it off. Only when the command says so: a log from

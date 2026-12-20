@@ -38,12 +38,18 @@ describe('an army-wide pick used during the battle', () => {
     ]).toEqual([[['Tactical Doctrine', 1, undefined]], []])
   })
 
-  it('keeps a unit’s own use apart from the army’s', () => {
+  it('keeps a unit’s own use apart from the army’s, and drops it when the list is corrected', () => {
     const state = after([ALICE, use('Devastator Doctrine')], [ALICE, use('Assault Doctrine', { unitKey: 'u0' })])
+    const corrected = after(
+      [ALICE, use('Devastator Doctrine')],
+      [ALICE, use('Assault Doctrine', { unitKey: 'u0' })],
+      [ALICE, builtRoster('Ultramarines', ['Intercessors', 'Captain'])],
+    )
     expect([
       armyChoicePick(state.players[0]!.choiceUses, 'Combat Doctrines'),
       choiceUseUnits(state.players[0]!.choiceUses, 'Combat Doctrines'),
-    ]).toEqual(['Devastator Doctrine', ['u0']])
+      uses(corrected),
+    ]).toEqual(['Devastator Doctrine', ['u0'], [['Devastator Doctrine', 1, undefined]]])
   })
 
   it('is taken back by undo', () => {
