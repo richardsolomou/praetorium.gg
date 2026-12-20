@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.348.13 (2026-12-20)
+
+### Patch Changes
+
+- c4853dd: [rosters] A unit kept as you last built it stays kept when you move its roster to another rules version.
+
 ## 0.348.12 (2026-12-20)
 
 ### Patch Changes
