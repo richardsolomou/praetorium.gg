@@ -22,7 +22,7 @@ import { entryFactions, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { factionByVsName, factionDisplayName } from '../shared/factionNames'
 import { dispositionMatchups, gameReferencesFor, matchupMission } from '../shared/gameReferences'
 import { detachmentsOffering, type DispositionFaction } from '../shared/factionReferences'
-import { offeredDetachments } from '../shared/vsDataOffers'
+import { holdsNoBsdataBooks, offeredDetachments } from '../shared/vsDataOffers'
 import { isOfferedToLists } from '../shared/vsDataPicks'
 import { isVsOnlyEntry, vsCostRows, vsUnitPrice } from '../shared/vsDataPoints'
 import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
@@ -181,14 +181,27 @@ export function factionDatasheets(
   }
   for (const [id, candidates] of copies) {
     if (sheets.has(id)) continue
-    const owner = loaded.index.catalogueOf.get(id)
-    const owned = owner ? candidates.filter((sheet) => bookId(sheet.catalogueId) === bookId(owner)) : []
+    const owned = ownedCopies(loaded, factionId, id, candidates)
     const named = entryFactions(loaded, id)
     const keyworded = named.size === 1 ? candidates.filter((sheet) => named.has(catalogueFaction(loaded, sheet.catalogueId))) : []
     const chosen = owned.length ? owned : keyworded.length ? keyworded : candidates
     if (chosen.length === 1) sheets.set(id, chosen[0]!)
   }
   return sheets
+}
+
+/**
+ * The copies filed under the book that owns an entry: the catalogue's that defines it, else, in a catalogue with no BSData
+ * books, the books the frozen book map files under the VS Data faction of the unit the entry stands for.
+ */
+function ownedCopies(loaded: LoadedCatalogue, factionId: string, entryId: string, candidates: readonly CanonicalDatasheet[]) {
+  const owner = loaded.index.catalogueOf.get(entryId)
+  if (owner) return candidates.filter((sheet) => bookId(sheet.catalogueId) === bookId(owner))
+  if (!holdsNoBsdataBooks(loaded)) return []
+  const unit = vsUnitIdOf(loaded, factionId, entryId)
+  const faction = unit ? vsDefinitionsOf(loaded)?.get('unit', unit)?.data.faction : undefined
+  const books = loaded.vsRoster?.books ?? {}
+  return faction ? candidates.filter((sheet) => books[bookId(sheet.catalogueId)] === faction) : []
 }
 
 /** A catalogue id without the rules version that may prefix it. */

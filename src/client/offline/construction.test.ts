@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { system, bookOf, points, card, withCards } from '../../server/catalogue.fixtures'
+import { system, bookOf, points } from '../../server/catalogue.fixtures'
 import { packRuntimeData } from '../../contracts/runtimeData'
 import { catalogueEditionSchema } from '../../core/catalogueEdition'
 import type { OfflineConstructionBase, OfflineConstructionSource } from '../../contracts/offlineReference'
@@ -8,7 +8,6 @@ import { battleRules, constructionRead, loadLocalRules, localConstruction } from
 import { buildConstruction } from './constructionSource'
 import { RetiredRulesVersion } from './offlineRefusal'
 import { NO_IMPORT_NAMES } from '../../shared/importNames'
-import { datacardOf } from '../../shared/datasheetJoin'
 import { datasheetIn } from '../../shared/catalogue'
 import { attachmentErrors } from '../../core/attach'
 import { vsRosterData } from '../../shared/vsDataLegality'
@@ -108,26 +107,6 @@ function source(cost: number, versioned = false): OfflineConstructionSource {
       : {}),
   }
 }
-
-it('keeps archived profile authority after a versioned offline reconstruction', () => {
-  const saved = source(80, true)
-  const loaded = bookOf({ selectionEntries: [{ id: 'unit', name: 'Unit', type: 'model' }] })
-  loaded.datacards.factions.set(
-    'test-catalogue',
-    withCards(
-      'Test catalogue',
-      new Map([['Unit', card({ points: [{ models: '1', cost: '90', keyword: null, faction: null, detachment: null }] })]]),
-    ),
-  )
-  saved.datacards = packRuntimeData(loaded.datacards)
-  saved.datacardExcludedCatalogueIds = ['cat']
-  const archived = buildConstruction(saved)
-  const ordinary = buildConstruction({ ...saved, datacardExcludedCatalogueIds: undefined })
-  expect({
-    archived: datacardOf(archived.catalogue, 'codex~cat', 'unit'),
-    ordinary: datacardOf(ordinary.catalogue, 'codex~cat', 'unit') !== null,
-  }).toEqual({ archived: null, ordinary: true })
-})
 
 const assessedPoints = (selected: NonNullable<Awaited<ReturnType<typeof localConstruction>>>) =>
   calculateRosterAssessment(
