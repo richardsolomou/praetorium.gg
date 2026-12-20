@@ -270,12 +270,13 @@ export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Prop
         .filter((choice) => !isSwitch(choice))
         .map(({ rule, options, together, limit }) => {
           const short = battleChipLabels(rule.name, options)
+          // Another rule keeps some options active on top of the pick, as Adept of the Codex keeps Tactical Doctrine.
+          const pickable = together ? options.filter(({ label }) => !together.labels.includes(label)) : options
           return (
             <div key={rule.name} className="flex min-w-0 flex-wrap items-center gap-1">
               <RuleName rule={rule} rules={rules} owners={owners} className="eyebrow mr-0.5 text-left" />
-              {together ? (
-                <span className="text-xs text-bone">{togetherLabel(together)}</span>
-              ) : (
+              {together ? <span className="text-xs text-bone">{togetherLabel(together)}</span> : null}
+              {pickable.length ? (
                 <ToggleGroup
                   multiple={limit > 1}
                   value={[...(chosen[rule.name] ?? [])]}
@@ -286,7 +287,7 @@ export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Prop
                   className="flex-wrap"
                   aria-label={rule.name}
                 >
-                  {options.map(({ label, name, summary, effects }) => {
+                  {pickable.map(({ label, name, summary, effects }) => {
                     const chip = <ToggleGroupItem value={label} aria-label={name ?? label} className={smallChip} />
                     // Hover reads the option's own summary, where a press picks it; a touch screen reads the rule from its name.
                     return summary ? (
@@ -305,7 +306,7 @@ export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Prop
                     )
                   })}
                 </ToggleGroup>
-              )}
+              ) : null}
             </div>
           )
         })}
