@@ -41,7 +41,7 @@ Anyone can find and watch a battle, tournament games included. A guest's name sh
 
 Until a battle begins, watchers see its setup instead: each side's army, mission and other choices so far, and what is still to do.
 
-Public and friends' games list the most recently played first. A battle nobody has started leaves those lists two days after its last change and returns once it begins. Its players still find it under their battles, and anyone with its link can still watch it.
+Public and friends' games list the most recently played first. Signed in, Home's **Latest battles** shows your latest finished game, a friend's latest game and the latest public game of players you aren't friends with. When one of those has nothing to show, its place goes to the next public game, then a friend's, then yours. A battle nobody has started leaves those lists two days after its last change and returns once it begins. Its players still find it under their battles, and anyone with its link can still watch it.
 
 A faction's page and its datasheet pages show a few of the latest finished public games that field that faction. The section is not shown when there are none.
 

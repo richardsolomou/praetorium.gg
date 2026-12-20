@@ -61,6 +61,8 @@ function armyCommand(command: Command): boolean {
     'set-unit-formation',
     'pick-unit-grant',
     'set-painted',
+    // Allies on a side each keep their own army's picks.
+    'use-army-choice',
   ].includes(command.kind)
 }
 

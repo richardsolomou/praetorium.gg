@@ -1,5 +1,25 @@
 # praetorium
 
+## 0.348.11 (2026-12-20)
+
+### Patch Changes
+
+- fd478b3: [rosters] You get one notification naming the lists and units kept as last built when new data can't carry their options over.
+
+## 0.348.10 (2026-12-20)
+
+### Patch Changes
+
+- ddcd8d9: [app] Home keeps showing the App Store and Google Play badges after you've opened the app.
+- ddcd8d9: [app] Home shows one Latest battles shelf with your last result, a friend's latest game and a stranger's, in place of Recent results, Friends' games, Public games and Your opponents.
+- 1918784: [app] Home drops its welcome greeting: your record sits flush under the header like a battle's scoreboard, and New battle and Build a roster move to the headings of the sections they add to.
+
+## 0.348.9 (2026-12-20)
+
+### Patch Changes
+
+- f1c568a: [battles] New Orders now keeps to its once-per-battle limit in battles that still list it as a stratagem.
+
 ## 0.348.8 (2026-12-20)
 
 ### Patch Changes

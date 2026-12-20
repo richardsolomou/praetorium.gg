@@ -277,7 +277,6 @@ test('omits the games shelf when the player has no active game', async ({ page }
   // A new player is shown the way to a first game, rather than an empty shelf of lists.
   await expect(page.locator('[data-home-get-started]')).toBeVisible()
   await expect(page.locator('[data-home-record], [aria-label="Loading your record"]')).toHaveCount(0)
-  await expect(page.getByRole('main').getByText("Friends' games", { exact: true })).toBeVisible()
   await screenshot(page, 'home-no-active-game.png')
 })
 
@@ -285,7 +284,7 @@ test('omits the games shelf when the player has no active game', async ({ page }
  * The signed-in home page runs outwards from the reader.
  *
  * The order is the whole point of the page: the games waiting on the player, then
- * the ones they have finished, then their friends' tables.
+ * the latest battles: their own last result first, then a friend's and a stranger's.
  * A finished game in the first shelf would put a game nobody can act on above one
  * that is live.
  */
@@ -311,7 +310,7 @@ test('orders the signed-in home page from the player outwards', async ({ browser
     // The record arrives in the server's HTML, not after hydration.
     await expect.poll(async () => (await (await host.request.get('/')).text()).includes('data-home-record')).toBe(true)
     await host.goto('/')
-    const idleHistory = host.locator('[data-battle-shelf="Recent results"]')
+    const idleHistory = host.locator('[data-battle-shelf="Latest battles"]')
     await expect(idleHistory.locator(`a[href="${new URL(played).pathname}"]`)).toHaveCount(1)
     // A shelf in the DOM has no box until it is laid out, so measure once both are on screen.
     await expect(idleHistory).toBeVisible()
@@ -332,9 +331,8 @@ test('orders the signed-in home page from the player outwards', async ({ browser
 
     await host.goto('/')
     await expect(host.getByRole('heading', { name: `Welcome back, ${hostName}` })).toBeVisible()
-    // Public games list only tables still being played, which the shared seed may not have.
-    const rubrics = host.locator('main').getByText(/^(In progress|Recent results|Friends' games)$/)
-    await expect(rubrics).toHaveText(['In progress', 'Recent results', "Friends' games"])
+    const rubrics = host.locator('main').getByText(/^(In progress|Latest battles)$/)
+    await expect(rubrics).toHaveText(['In progress', 'Latest battles'])
 
     await expect(host.locator('[data-home-rosters]').getByRole('link', { name: /Host list/ })).toHaveCount(1)
     await expect(host.locator('[data-home-rosters]').getByRole('link', { name: 'Data updates' })).toHaveCount(0)
@@ -342,7 +340,7 @@ test('orders the signed-in home page from the player outwards', async ({ browser
     await expect(host.getByRole('contentinfo').getByRole('link', { name: /^What's new/ })).toHaveCount(1)
 
     const yours = host.locator('[data-battle-shelf="Your games"]')
-    const history = host.locator('[data-battle-shelf="Recent results"]')
+    const history = host.locator('[data-battle-shelf="Latest battles"]')
     await expect(yours.locator(`a[href="${new URL(going).pathname}"]`)).toHaveCount(1)
     await expect(yours.locator(`a[href="${new URL(played).pathname}"]`)).toHaveCount(0)
     await expect(history.locator(`a[href="${new URL(played).pathname}"]`)).toHaveCount(1)
