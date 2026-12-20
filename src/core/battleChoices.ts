@@ -278,8 +278,9 @@ const battleChoiceEffects = (options: BattleChoice['options'], labels: readonly 
 
 /** The effects a unit has from a choice, given the options the player picked. */
 export function battleChoiceActive({ options, together, limit, also }: BattleChoice, picked: readonly string[]) {
-  if (together) return battleChoiceEffects(options, together.labels)
   const kept = picked.slice(-limit)
+  // Another rule keeps its options active on top of the pick, as Adept of the Codex keeps Tactical Doctrine beside the army's.
+  if (together) return battleChoiceEffects(options, [...together.labels, ...kept.filter((label) => !together.labels.includes(label))])
   const labels = also && kept.length && !kept.includes(also) ? [...kept, also] : kept
   return labels.length ? battleChoiceEffects(options, labels) : undefined
 }
