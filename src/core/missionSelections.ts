@@ -1,6 +1,7 @@
 import { attachedUnits, attachedUnitList } from './attachedUnits'
 import type { BattleState, Command, PlayerState, Secondary } from './battle'
 import { answersForSide, opposingSide, refuse, sameSide } from './battlePrimitives'
+import { onTheTable } from './battleUnits'
 import { uniqueBy } from './collections'
 
 export const MISSION_SELECTION_KINDS = [
@@ -207,7 +208,7 @@ export function missionUnitCandidates(state: BattleState, side: number, battlefi
       ? []
       : attachedUnitList(player.units).flatMap(({ host, joined }) => {
           const members = [host, ...joined]
-          if (battlefieldOnly && !members.some((unit) => !unit.destroyed && unit.formation === 'battlefield')) return []
+          if (battlefieldOnly && !members.some((unit) => !unit.destroyed && onTheTable(unit))) return []
           return [
             {
               playerId: player.id,
@@ -227,7 +228,7 @@ export function savedMissionUnitStatus(state: BattleState, saved: SavedMissionUn
   if (!player || player.rosterSeq !== saved.rosterSeq) return 'replaced'
   const members = player.units.filter((unit) => saved.memberKeys.includes(unit.key))
   const standing = members.filter((unit) => !unit.destroyed)
-  return !standing.length ? 'destroyed' : standing.some((unit) => unit.formation === 'battlefield') ? 'battlefield' : 'away'
+  return !standing.length ? 'destroyed' : standing.some(onTheTable) ? 'battlefield' : 'away'
 }
 
 /** Whether the Beacon chosen for the card as currently drawn was destroyed, so the card can no longer score. */

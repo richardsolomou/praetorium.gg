@@ -116,14 +116,15 @@ describe('source-backed mission selections', () => {
     ).toBe('mission-selection-unit')
   })
 
+  // A unit in Deep Strike counts as on the table, so players never have to mark it as arrived to choose it.
   it.each([
-    ['punishment', 'strategic-reserves'],
-    ['punishment', 'deep-strike'],
-    ['punishment', 'embarked'],
-    ['guards', 'strategic-reserves'],
-    ['guards', 'deep-strike'],
-    ['guards', 'embarked'],
-  ] as const)('refuses a %s nomination for an attached unit in %s', (kind, formation) => {
+    ['punishment', 'strategic-reserves', 'mission-selection-unit'],
+    ['punishment', 'deep-strike', undefined],
+    ['punishment', 'embarked', 'mission-selection-unit'],
+    ['guards', 'strategic-reserves', 'mission-selection-unit'],
+    ['guards', 'deep-strike', undefined],
+    ['guards', 'embarked', 'mission-selection-unit'],
+  ] as const)('judges a %s nomination for an attached unit in %s', (kind, formation, refusal) => {
     const army = attachedRoster({ marines: ['deep-strike'], lord: ['deep-strike'] })
     if (army.kind !== 'attach-roster' || !army.roster.built) throw new Error('expected built roster')
     army.roster.built.units.push({
@@ -153,7 +154,7 @@ describe('source-backed mission selections', () => {
             selection: { kind: 'guards', guards: [{ objective: { key: 'a', name: 'A' }, unit: own }] },
           }
         : condemn
-    expect(commandRefusal(reduceBattle(PLAYERS, entries), ALICE, command)?.code).toBe('mission-selection-unit')
+    expect(commandRefusal(reduceBattle(PLAYERS, entries), ALICE, command)?.code).toBe(refusal)
   })
 
   it('refuses a choice without confirmation of the table qualification', () => {
