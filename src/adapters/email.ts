@@ -31,8 +31,9 @@ export type ContentEmailMessage = Envelope & {
   /** Groups the email's metrics and logs in PostHog; must not name a template saved there. */
   key: string
   subject: string
-  /** PostHog derives the plain-text part from it. */
   html: string
+  /** The plain-text part; without it, PostHog derives one from the HTML. */
+  text?: string
   replyTo: string
 }
 
@@ -58,6 +59,7 @@ export function emailDelivery(environment: NodeJS.ProcessEnv = process.env): Ema
               templateKey: message.key,
               subject: message.subject,
               html: message.html,
+              ...(message.text ? { text: message.text } : {}),
               replyTo: message.replyTo,
               sensitive: true,
               to,

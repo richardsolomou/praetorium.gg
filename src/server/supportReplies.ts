@@ -4,6 +4,7 @@ import type { EmailMessage } from '../adapters/email'
 import { verifiedTicket, type SupportTicket, type SupportTicketMessage } from '../adapters/posthogSupport'
 import { readTicketMessage, ticketSubject } from '../contracts/feedback'
 import { escapeHtml } from './escapeHtml'
+import { markdownEmailHtml, markdownEmailText } from './markdownEmail'
 
 /** What a PostHog Workflow posts for each public reply we send on a Support ticket. */
 const replySchema = z.object({ ticket_id: z.string().min(1).max(100) })
@@ -78,13 +79,8 @@ type ConversationEmail = ReplyEmail & {
   replyTo: string
 }
 
-// The team writes replies in Markdown, which the app renders. The email turns its links and pasted images into links and
-// shows the rest as written.
-const paragraphs = (text: string) =>
-  escapeHtml(text.trim())
-    .replace(/!\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$1">Image</a>')
-    .replace(/\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>')
-    .replaceAll('\n', '<br>')
+// The player writes plain text, which shows as written.
+const plain = (text: string) => escapeHtml(text.trim()).replaceAll('\n', '<br>')
 
 /**
  * Carries the replies themselves and the message they answer, for a player who can answer by replying to it. Answers
@@ -98,18 +94,28 @@ export function supportReplyConversationEmail({ name, url, subject, replier, rep
     `<p>${escapeHtml(greeting)}</p>`,
     `<p>${escapeHtml(lead)}</p>`,
     ...replies.map(
-      (reply) => `<blockquote style="margin:0 0 16px;padding-left:12px;border-left:3px solid #d4d4d8">${paragraphs(reply)}</blockquote>`,
+      (reply) =>
+        `<blockquote style="margin:0 0 16px;padding-left:12px;border-left:3px solid #d4d4d8">${markdownEmailHtml(reply)}</blockquote>`,
     ),
     ...(answered
       ? [
           `<p style="color:#71717a">You wrote:</p>`,
-          `<blockquote style="margin:0 0 16px;padding-left:12px;border-left:3px solid #e4e4e7;color:#71717a">${paragraphs(answered)}</blockquote>`,
+          `<blockquote style="margin:0 0 16px;padding-left:12px;border-left:3px solid #e4e4e7;color:#71717a">${plain(answered)}</blockquote>`,
         ]
       : []),
     `<p><a href="${escapeHtml(url)}">Open the conversation</a></p>`,
     `<p style="color:#71717a;font-size:13px">${escapeHtml(footer)}</p>`,
   ].join('\n')
-  return { key: 'support-reply-conversation', subject: subject ? `Re: ${subject}` : 'Praetorium Support replied', html, replyTo }
+  // PostHog would derive the plain-text part from the HTML, which can't read the team's Markdown as well as this does.
+  const text = [
+    greeting,
+    lead,
+    ...replies.map((reply) => markdownEmailText(reply)),
+    ...(answered ? ['You wrote:', answered.trim()] : []),
+    `Open the conversation: ${url}`,
+    footer,
+  ].join('\n\n')
+  return { key: 'support-reply-conversation', subject: subject ? `Re: ${subject}` : 'Praetorium Support replied', html, text, replyTo }
 }
 
 /** The conversation's subject, who signed the reply that prompted this email, and what the player and team last wrote. */
