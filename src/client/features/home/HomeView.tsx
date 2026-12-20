@@ -99,16 +99,24 @@ export function HomeView({
     const battled = onboarding?.completedTasks.includes('battle') ?? false
     // Whether HomeInProgress has anything to show, so an empty lead doesn't open a gap above the results.
     const inProgress = going.length + rostersDue.length + leagueGames.length + stale + friendRequests > 0
-    const stats = battled && record !== null ? <HomeRecord userId={me.id} data={record} form={homeForm(finished, me.id)} /> : null
+    const latest = latestBattles(finished, friends, open)
+    // Setup asks for an army first, so a player with neither a list nor a game is offered the list, by Get started.
+    const startable = rosterCount > 0 || mine.length > 0 ? newBattle : null
+    // Each way to start something sits on the heading of what it adds to: New battle on the first battles section the
+    // page shows, or beside Build a roster when it shows neither.
+    const newBattleOn = inProgress ? 'in-progress' : latest.length ? 'latest' : 'rosters'
+    const buildRoster = (
+      <Link to="/rosters/new" className={buttonClass({ variant: 'outline', size: 'sm' })}>
+        Build a roster
+      </Link>
+    )
+    const stats =
+      battled && record !== null ? (
+        <HomeRecord userId={me.id} data={record} form={homeForm(finished, me.id)} className="border-y-0" />
+      ) : null
     return (
       <main className="w-full">
-        {/* Setup asks for an army first, so a player with neither a list nor a game is offered the list. */}
-        <Welcome
-          name={me.name}
-          returning={mine.length > 0 || rosterCount > 0}
-          newBattle={rosterCount > 0 || mine.length > 0 ? newBattle : null}
-          stats={stats}
-        />
+        <RecordBand name={me.name} returning={mine.length > 0 || rosterCount > 0} stats={stats} />
         {notifications}
         {changedRosters.length ? (
           <section className="mx-auto max-w-6xl px-5 pt-6 sm:px-6" aria-label="Data updates">
@@ -123,6 +131,7 @@ export function HomeView({
                 <>
                   {inProgress ? (
                     <HomeInProgress
+                      action={newBattleOn === 'in-progress' ? startable : undefined}
                       games={going}
                       staleGames={stale}
                       viewerId={me.id}
@@ -141,12 +150,31 @@ export function HomeView({
             aside={
               <>
                 {/* The lists keep one place whatever else the page holds; an empty shelf would only repeat Get started's first step. */}
-                {battled || rosterCount > 0 ? <HomeRosters rosters={rosters} count={rosterCount} /> : null}
+                {battled || rosterCount > 0 ? (
+                  <HomeRosters
+                    rosters={rosters}
+                    count={rosterCount}
+                    action={
+                      newBattleOn === 'rosters' && startable ? (
+                        <div className="flex flex-wrap gap-2">
+                          {buildRoster}
+                          {startable}
+                        </div>
+                      ) : (
+                        buildRoster
+                      )
+                    }
+                  />
+                ) : null}
                 <HomeGroups groups={groups} tournaments={tournaments} />
                 <AppCard />
               </>
             }
-            rest={<HomeBattles battles={latestBattles(finished, friends, open)} viewerId={me.id} />}
+            rest={
+              latest.length ? (
+                <HomeBattles battles={latest} viewerId={me.id} action={newBattleOn === 'latest' ? startable : undefined} />
+              ) : null
+            }
           />
         </div>
         <HomeAppCredits />
@@ -203,36 +231,19 @@ function homeForm(finished: readonly Battle[], playerId: string): HomeForm {
 }
 
 /**
- * The signed-in greeting on the masthead band, sized like a page title, with the two ways to start something
- * and the player's standing under them.
+ * The player's standing on the masthead band. The page's heading is for assistive technology only: the band and the
+ * sections under it say whose page this is, and the ways to start something sit on the headings of what they add to.
  */
-function Welcome({ name, returning, newBattle, stats }: { name: string; returning: boolean; newBattle?: ReactNode; stats?: ReactNode }) {
+function RecordBand({ name, returning, stats }: { name: string; returning: boolean; stats?: ReactNode }) {
   const firstName = name.trim().split(/\s+/)[0]
   const greeting = returning ? 'Welcome back' : 'Welcome'
+  const heading = <h1 className="sr-only">{firstName ? `${greeting}, ${firstName}` : greeting}</h1>
+  if (!stats) return heading
   return (
-    <section className="masthead-bleed relative overflow-hidden border-b border-edge bg-masthead">
-      {/* On a phone the record runs edge to edge, so it sits on the band's bottom rule rather than drawing a second one above it. */}
-      <div className={`relative mx-auto max-w-6xl px-5 py-6 sm:px-6 sm:py-8 ${stats ? 'max-sm:pb-0' : ''}`}>
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
-          {/* Each half stays whole, so a narrow screen breaks after the comma rather than inside the greeting. */}
-          <h1 className="text-2xl leading-tight sm:text-3xl sm:leading-none">
-            <span className="whitespace-nowrap">{firstName ? `${greeting},` : greeting}</span>
-            {firstName ? (
-              <>
-                {' '}
-                <span className="whitespace-nowrap">{firstName}</span>
-              </>
-            ) : null}
-          </h1>
-          <div className="flex flex-wrap gap-2">
-            <Link to="/rosters/new" className={buttonClass({ variant: 'outline' })}>
-              Build a roster
-            </Link>
-            {newBattle}
-          </div>
-        </div>
-        {stats ? <div className="mt-4">{stats}</div> : null}
-      </div>
+    <section className="masthead-bleed relative overflow-hidden border-b border-edge bg-sunken [--band:var(--color-sunken)]">
+      {heading}
+      {/* Flush under the app's header and sunken, like a battle's scoreboard: the band's bottom rule is the strip's only edge. */}
+      <div className="relative mx-auto max-w-6xl px-5 sm:px-6">{stats}</div>
     </section>
   )
 }

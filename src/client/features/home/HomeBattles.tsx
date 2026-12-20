@@ -1,4 +1,5 @@
 import { GuideHelp } from '../onboarding/GuideHelp'
+import type { ReactNode } from 'react'
 import { ShelfLink } from '../../components/ShelfLink'
 import { SectionHeading } from '../../components/SectionHeading'
 import type { Battle } from '../battles/battle'
@@ -48,12 +49,12 @@ export function latestBattles(finished: readonly Battle[], friends: readonly Bat
 }
 
 /** The signed-in home page's one shelf of battles, each card saying whose game it is, or nothing when there are none. */
-export function HomeBattles({ battles, viewerId }: { battles: readonly LatestBattle[]; viewerId: string }) {
+export function HomeBattles({ battles, viewerId, action }: { battles: readonly LatestBattle[]; viewerId: string; action?: ReactNode }) {
   if (!battles.length) return null
   const firstPublic = battles.find(({ whose }) => whose === 'public')
   return (
     <section data-battle-shelf="Latest battles">
-      <SectionHeading title="Latest battles" />
+      <SectionHeading title="Latest battles" action={action} />
       <div className="phone-bleed">
         <ul className="card-stack">
           {battles.map((latest) => (

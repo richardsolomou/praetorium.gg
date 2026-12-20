@@ -37,6 +37,7 @@ export function HomeInProgress({
   rostersDue,
   leagueGames,
   friendRequests,
+  action,
 }: {
   games: readonly Battle[]
   /** Unfinished games untouched long enough to leave the cards, still waiting to be finished on the battles page. */
@@ -46,6 +47,8 @@ export function HomeInProgress({
   rostersDue: readonly RosterDue[]
   leagueGames: readonly LeagueGameDue[]
   friendRequests: number
+  /** A control at the heading's right. */
+  action?: ReactNode
 }) {
   const moment = useMoment()
   // A game being played leads over one still being set up, whichever was touched last.
@@ -75,7 +78,7 @@ export function HomeInProgress({
   )
   return (
     <section data-home-in-progress>
-      <SectionHeading title="In progress" count={games.length + errands} />
+      <SectionHeading title="In progress" count={games.length + errands} action={action} />
       {/*
        * The plate, the games after it as cards, then the tasks as hairline rows, all one ruled list: each part lies over
        * the rule above it, so the cards' coloured rules meet the tasks' plain ones without doubling.

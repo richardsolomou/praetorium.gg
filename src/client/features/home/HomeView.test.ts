@@ -59,11 +59,40 @@ describe('home greeting', () => {
   })
 })
 
+const game = (token: string, overrides: Partial<Battle> = {}) =>
+  ({
+    token,
+    status: 'playing',
+    round: 1,
+    phase: 'command',
+    players: ['Alex', `Opponent ${token}`],
+    playerIds: ['player', `opponent-${token}`],
+    armies: ['Orks', 'Necrons'],
+    detachments: [[], []],
+    scores: [0, 0],
+    sides: [0, 1],
+    deploymentId: null,
+    lastActivity: Date.now(),
+    settings: { limit: 2000 },
+    ...overrides,
+  }) as unknown as Battle
+
 describe('starting a game', () => {
   const controls = { newBattle: createElement('button', null, 'New battle'), firstGame: createElement('button', null, 'Set up') }
 
   it('offers no way into setup before the player has a list or a game', () => {
     expect(text(render({ ...controls, onboarding: progress([]) }))).not.toMatch(/New battle|Set up/)
+  })
+
+  // Nothing above the sections holds it, so a page that dropped it from every heading would leave no way in.
+  it.each<[string, Partial<HomeData>, RegExp]>([
+    ['games in progress', { mine: [game('a')] }, /In progress \d+ New battle/],
+    ['only the latest battles', { open: [game('p', { status: 'finished' })] }, /Latest battles New battle/],
+    ['no battles at all', {}, /Your rosters \d+ Build a roster New battle/],
+  ])('puts New battle on the first battles heading with %s', (_, feeds, placed) => {
+    const page = text(render({ ...controls, rosterCount: 1, ...feeds }))
+    expect(page).toMatch(placed)
+    expect(page.match(/New battle/g)).toHaveLength(1)
   })
 })
 
@@ -130,23 +159,7 @@ describe('rosters', () => {
 })
 
 describe('battle rows', () => {
-  const battle = (token: string, overrides: Partial<Battle> = {}) =>
-    ({
-      token,
-      status: 'playing',
-      round: 1,
-      phase: 'command',
-      players: ['Alex', `Opponent ${token}`],
-      playerIds: ['player', `opponent-${token}`],
-      armies: ['Orks', 'Necrons'],
-      detachments: [[], []],
-      scores: [0, 0],
-      sides: [0, 1],
-      deploymentId: null,
-      lastActivity: Date.now(),
-      settings: { limit: 2000 },
-      ...overrides,
-    }) as unknown as Battle
+  const battle = game
 
   it('leaves a game untouched for weeks off the home page', () => {
     expect(text(render({ mine: [battle('a', { lastActivity: 0 })] }))).not.toContain('Opponent a')
