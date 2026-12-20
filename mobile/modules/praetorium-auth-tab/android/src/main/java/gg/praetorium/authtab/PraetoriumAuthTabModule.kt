@@ -3,6 +3,7 @@ package gg.praetorium.authtab
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.auth.AuthTabIntent
 import androidx.browser.customtabs.CustomTabsClient
 import expo.modules.kotlin.Promise
@@ -36,11 +37,13 @@ class PraetoriumAuthTabModule : Module() {
         return@AsyncFunction
       }
       launches += 1
-      // The registry's own register, unlike a lifecycle owner's, works after the activity has started.
-      val launcher = activity.activityResultRegistry.register("praetorium-auth-tab-$launches", AuthTabIntent.AuthenticateUserResultContract()) { result ->
+      // The registry's own register, unlike a lifecycle owner's, works after the activity has started. Auth Tab's own
+      // result contract can't be built outside its library, so this reads the result it wraps: the returned address is
+      // the result intent's data.
+      val launcher = activity.activityResultRegistry.register("praetorium-auth-tab-$launches", ActivityResultContracts.StartActivityForResult()) { result ->
         open?.unregister()
         open = null
-        val returned = result.resultUri
+        val returned: Uri? = result.data?.data
         when {
           result.resultCode == AuthTabIntent.RESULT_OK && returned != null && isExpectedReturn(returned, host, path) -> promise.resolve(returned.toString())
           result.resultCode == AuthTabIntent.RESULT_CANCELED -> promise.resolve(null)
