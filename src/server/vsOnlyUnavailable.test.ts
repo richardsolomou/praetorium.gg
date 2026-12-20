@@ -43,7 +43,8 @@ describe('a saved pick VS Data cannot build, with no BSData definitions', () => 
       errors: [],
       combat: null,
     }
-    expect(priced([translated, { ...untranslated, frozen }]).points).toBe(85 + 160)
+    // Beside it, a squad of five saved with no record counts at VS Data's price, 85.
+    expect(priced([translated, { ...untranslated, frozen }, { ...untranslated, models: 5 }]).points).toBe(85 + 160 + 85)
   })
 
   it('counts a VS pick nothing builds at the size its models add up to', () => {
