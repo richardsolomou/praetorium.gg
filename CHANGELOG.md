@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.348.11 (2026-12-20)
+
+### Patch Changes
+
+- fd478b3: [rosters] You get one notification naming the lists and units kept as last built when new data can't carry their options over.
+
 ## 0.348.10 (2026-12-20)
 
 ### Patch Changes
