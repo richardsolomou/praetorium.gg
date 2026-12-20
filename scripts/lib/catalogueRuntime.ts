@@ -16,7 +16,7 @@ import {
 import { loadSnapshot } from './catalogueSnapshotLoad'
 import { replaceDirectory } from '../../src/server/replaceDirectory'
 import { remember } from '../../src/core/collections'
-import type { LoadedCatalogue } from '../../src/shared/catalogueIndex'
+import { bookIdsOf, type LoadedCatalogue } from '../../src/shared/catalogueIndex'
 import type { ConstructionSummaries } from '../../src/shared/pickerUnits'
 import { completeSteps } from '../../src/shared/steps'
 import { vsShellDecided, vsShellDecisions } from '../../src/shared/vsDataShell'
@@ -59,7 +59,7 @@ export function writeCatalogueRuntime(directory: string, output: string) {
   }
   try {
     write('startup', {
-      baseCatalogueIds: [...catalogue.index.catalogues.keys()],
+      baseCatalogueIds: [...bookIdsOf(catalogue)],
       factions: versions.factions(),
       canonical,
       searchIndex: versions.searchIndex(),

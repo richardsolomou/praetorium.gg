@@ -1,25 +1,5 @@
-import { ruleSummaryBlocks, type RuleSummaries, type RuleSummary } from '../contracts/rules'
+import { ruleSummaryBlocks, type RuleSummary } from '../contracts/rules'
 import { KEYWORD_RECORD_KINDS } from '../core/datasheet'
-import type { TextToken } from '../core/sourceText'
-
-/**
- * The records of the rules printing every token's string, by `kind:id`, with their summaries. A line several rules share,
- * such as a stratagem's timing, narrows the rule down only together with the others; rules left alike print the same
- * words, as one stratagem several detachments offer or a Storm Shield's words that are also a Relic Shield's, so the
- * first one's summary describes them all wherever no owner picks one.
- */
-export function recordsPrinting(
-  tokens: readonly TextToken[],
-  ofFile: ReadonlyMap<string, RuleSummaries | undefined>,
-): { id: string; summary: RuleSummary }[] {
-  const [first = [], ...rest] = tokens.map((token) => ofFile.get(token.file)?.texts[token.hash] ?? [])
-  return rest
-    .reduce((shared, holders) => shared.filter((id) => holders.includes(id)), first)
-    .flatMap((id) => {
-      const summary = tokens.map((token) => ofFile.get(token.file)?.records[id]).find(Boolean)
-      return summary ? [{ id, summary }] : []
-    })
-}
 
 /** A summary as plain text, for a screen that draws no markup: paragraphs apart, list items on lines of their own. */
 export const summaryPlainText = (summary: RuleSummary) =>

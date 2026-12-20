@@ -2,13 +2,17 @@ name: Catalogue VS-only snapshot
 
 # Stages the snapshot the catalogue becomes once the BSData pin goes: the base rules version
 # built from VS Data and the other retained inputs alone, packed and verified by the same code as catalogue.yml's, and
-# checks its manifest. Nothing publishes, pins or serves it: catalogue-publish.yml follows only catalogue.yml, and reads
-# only the catalogue-release artifact.
+# checks its manifest (job stage). Job serve then stages it again and runs catalogue.yml's release block on it (runtime
+# compile, offline bundle, projection check) and the VS Data coverage ratchet. serve fails until every reader serves a
+# snapshot with no BSData tree; it is its own job so that stage keeps a pass or fail of its own. Neither is a required
+# check: a reader's PR dispatches this workflow on its own head as proof. Nothing publishes, pins or serves the
+# snapshot: catalogue-publish.yml follows only catalogue.yml, and reads only the catalogue-release artifact.
 on:
   pull_request:
     paths:
       - catalogue/**
       - catalogue.json
+      - scripts/buildCatalogueRelease.sh
       - scripts/catalogueSnapshot.ts
       - scripts/checkVsOnlySnapshot.ts
       - scripts/materializeCatalogue.ts
@@ -92,3 +96,42 @@ jobs:
             build/vs-only/manifest.json
             build/vs-only/release.json
           retention-days: 3
+
+  serve:
+    needs: stage
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CATALOGUE_DIR: ${{ github.workspace }}/build/vs-only/catalogue-data
+      CATALOGUE_SNAPSHOT_FILE: ${{ github.workspace }}/build/vs-only/snapshot.zip
+      CATALOGUE_SNAPSHOT_POINTER_FILE: ${{ github.workspace }}/build/vs-only/release.json
+      # With the source disabled, packing leaves it out and verifying refuses a snapshot that names it.
+      CATALOGUE_DISABLED_SOURCES: definitions
+      R2_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_CATALOGUE_READ_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_CATALOGUE_READ_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Read the Battlemaster pin
+        id: pins
+        run: echo "battlemaster=$(jq -r .battlemaster.revision catalogue/sources.json)" >> "$GITHUB_OUTPUT"
+      - uses: richardsolomou/ras-stack/actions/setup-js@v1
+      - uses: actions/cache@v6
+        with:
+          path: build/battlemaster-cache
+          key: battlemaster-${{ steps.pins.outputs.battlemaster }}
+      # The staged catalogue holds rules text, so it is staged again here rather than passed on as an artifact.
+      - name: Materialize and pack without the BSData source
+        id: pack
+        run: |
+          set -euo pipefail
+          CATALOGUE_BATTLEMASTER_CACHE=build/battlemaster-cache pnpm catalogue:materialize --base-only
+          pnpm catalogue:snapshot pack
+      - name: Verify, compile the runtime, write the offline bundle and check projections
+        run: scripts/buildCatalogueRelease.sh build/vs-only
+      # Runs whether or not the release block passed, so one run shows both.
+      - name: Check VS Data coverage
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        run: pnpm exec tsx scripts/checkVsDataCoverage.ts

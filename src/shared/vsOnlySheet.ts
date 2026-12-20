@@ -159,6 +159,16 @@ export function vsOnlySheet(
 }
 
 /**
+ * The reference datasheet of a unit VS Data defines, as a book offers it under `entryId`, which no catalogue tree prints:
+ * the sheet `vsOnlySheet` prints for the unit on its stat lines, with every ability its records and the wargear it is
+ * offered bring. Null where VS Data holds no definitions.
+ */
+export function vsReferenceUnitSheet(loaded: LoadedCatalogue, catalogueId: string, entryId: string, unit: Definition<'unit'>) {
+  const lines = vsOnlyLines(loaded, catalogueId, entryId, unit.id) ?? []
+  return vsUnitSheet(loaded, catalogueId, entryId, unit, { unit: unit.id }, lines, true)
+}
+
+/**
  * The sheet `vsOnlySheet` prints for `unit` under `entryId`, on `lines`, which may be none. With `offered`, its abilities
  * are every one the wargear it is offered brings, as a datasheet's every-weapon view holds them, rather than the pick's.
  */
