@@ -647,7 +647,8 @@ export function importRosterExchange(exchange: RosterExchange, loaded: LoadedCat
   const built = new Set(priced?.units.map((unit) => unit.key) ?? [])
   for (const error of priced?.errors ?? []) {
     if (error.message !== SAVED_DATASHEET_UNAVAILABLE) continue
-    for (const at of 'picks' in error ? (error.picks ?? []) : []) {
+    const picks: readonly number[] = ('picks' in error && Array.isArray(error.picks) && error.picks) || []
+    for (const at of picks) {
       if (built.has(at)) continue
       unplaced.push({
         unit: `${error.entryName} (entry ${at + 1})`,
