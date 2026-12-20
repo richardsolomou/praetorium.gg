@@ -147,7 +147,8 @@ export function treelessCatalogue(loaded: VsLoaded, revision: string): LoadedCat
       references: faction.references.map((reference) => ({ ...reference, id: own(reference.id) })),
     })),
     detachments: new Map([...catalogue.detachments].map(([id, options]) => [own(id), options])),
-    ...(vsRoster?.rulesVersion ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) } : {}),
+    // A download whose roster data predates its construction is refused before it is built (`OutdatedDownload`).
+    ...(vsRoster?.construction && vsRoster.rulesVersion ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) } : {}),
   }
 }
 
