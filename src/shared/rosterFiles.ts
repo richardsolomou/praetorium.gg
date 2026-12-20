@@ -99,7 +99,13 @@ import { keywordsIn } from './catalogue'
 import { withoutUpgrade } from './mfm'
 import { rosterDetachments } from './rosterDetachments'
 import { importRosterSchema, type ExportRosterInput, type ImportRosterInput } from '../contracts/schemas'
-import { calculateRosterExportPrice, calculateRosterPrice, rosterAttachmentErrors, unavailablePriceSelections } from './pricing'
+import {
+  calculateRosterExportPrice,
+  calculateRosterPrice,
+  rosterAttachmentErrors,
+  SAVED_DATASHEET_UNAVAILABLE,
+  unavailablePriceSelections,
+} from './pricing'
 import { alliedSource, holdsNoBsdataBooks, vsDataRefused, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import { isVsUnoffered } from './vsDataPicks'
 import type { LoadedRules } from './rules'
@@ -607,7 +613,7 @@ function asBuilt<T extends RosterPick>(
  * An exchange code's roster, checked against the rules version it names.
  *
  * Detachments that version no longer offers are left out with a reason. Every entry is kept, one it cannot build too,
- * for the list to report as unavailable; only an attachment to a position outside the list is dropped, with a reason.
+ * which the review names to replace; only an attachment to a position outside the list is dropped, with a reason.
  */
 export function importRosterExchange(exchange: RosterExchange, loaded: LoadedCatalogue, rules: LoadedRules | null, factionName: string) {
   const unknown: UnmatchedName[] = []
@@ -635,6 +641,16 @@ export function importRosterExchange(exchange: RosterExchange, loaded: LoadedCat
     return rest
   })
   const priced = calculateRosterPrice({ ...roster, units }, loaded, rules)
+  // A kept entry the rules version cannot build is said in the review, by the name the list reports it under, so the
+  // import never reads as matching in full while it holds a unit to replace.
+  for (const error of priced?.errors ?? []) {
+    if (error.message !== SAVED_DATASHEET_UNAVAILABLE) continue
+    for (const at of 'picks' in error ? (error.picks ?? []) : [])
+      unplaced.push({
+        unit: `${error.entryName} (entry ${at + 1})`,
+        choices: [{ name: 'its datasheet', reason: 'this rules version cannot build it, so it is kept as an unavailable unit to replace' }],
+      })
+  }
   return {
     name: exchange.name,
     catalogueId: exchange.catalogueId,

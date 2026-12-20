@@ -29,7 +29,7 @@ import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { ImportFallback, ImportVsMaps } from '../shared/importedVsPicks'
 import type { LoadedRules } from '../shared/rules'
 import { importNamesOf, NO_IMPORT_NAMES, type ImportNames } from '../shared/importNames'
-import { calculateRosterExportPrice, calculateRosterPrice } from '../shared/pricing'
+import { calculateRosterExportPrice, calculateRosterPrice, RETIRED_DATASHEET_NAME } from '../shared/pricing'
 import { shelfOf, points as costOf } from './catalogue.fixtures'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { vsRosterData } from '../shared/vsDataLegality'
@@ -2719,10 +2719,14 @@ describe('roster exchange import', () => {
     )
   })
 
-  it('keeps an entry the rules version cannot build, with its attachment, for the list to report as unavailable', () => {
+  it('keeps an entry the rules version cannot build, with its attachment, and names it in the review to replace', () => {
     const picks = [{ entryId: 'lord', attachedTo: 1 }, { entryId: 'retired-unit' }, ...exchange.picks.slice(1)]
     const imported = importRosterExchange({ ...exchange, picks }, loaded, null, 'Xenos - Necrons')
-    expect([imported.units, imported.unknown, imported.unplaced]).toEqual([picks, [], []])
+    expect([imported.units, imported.unknown, imported.unplaced.map((entry) => entry.unit)]).toEqual([
+      picks,
+      [],
+      [`${RETIRED_DATASHEET_NAME} (entry 2)`],
+    ])
   })
 
   it('names a detachment the rules version no longer offers and leaves it out', () => {
