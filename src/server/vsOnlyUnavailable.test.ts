@@ -13,13 +13,18 @@ describe('a saved pick VS Data cannot build, with no BSData definitions', () => 
   // Saved before VS Data, and never translated: its catalogue choices are all it holds.
   const untranslated: RosterPick = { entryId: intercessorSquad.entryId, models: 10, choices: { 'saved-group': 'saved-option' } }
 
-  it('is unavailable, named by the VS Data unit its datasheet is, while the list’s other picks still count', () => {
+  it('is unavailable, named by the VS Data unit its datasheet is, and still counts at VS Data’s price for its saved size', () => {
     const { points, units, errors } = priced([translated, untranslated])
     expect(units.map((unit) => [unit.key, unit.name, unit.points])).toEqual([[0, 'Intercessor Squad', 85]])
-    expect(points).toBe(85)
+    // The squad of five the list fields, and the saved squad of ten VS Data prices at 170.
+    expect(points).toBe(85 + 170)
     expect(errors).toEqual([
       { entryId: intercessorSquad.entryId, entryName: 'Intercessor Squad', message: SAVED_DATASHEET_UNAVAILABLE, picks: [1] },
     ])
+  })
+
+  it('counts at the nearest size VS Data prices where VS Data no longer fields its saved size', () => {
+    expect([priced([{ ...untranslated, models: 4 }]).points, priced([{ ...untranslated, models: 12 }]).points]).toEqual([85, 170])
   })
 
   it('names a datasheet VS Data does not know as a retired unit', () => {

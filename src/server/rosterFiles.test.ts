@@ -2719,40 +2719,10 @@ describe('roster exchange import', () => {
     )
   })
 
-  it('names an entry the rules version cannot resolve and leaves it out', () => {
-    const imported = importRosterExchange(
-      { ...exchange, picks: [{ entryId: 'retired-unit' }, ...exchange.picks] },
-      loaded,
-      null,
-      'Xenos - Necrons',
-    )
-    expect([imported.unknown, imported.units.length]).toEqual([
-      [{ name: 'Entry 1', reason: 'this datasheet is not in the selected rules version' }],
-      3,
-    ])
-  })
-
-  it('moves attachments with the entries that remain', () => {
-    const imported = importRosterExchange(
-      { ...exchange, picks: [{ entryId: 'retired-unit' }, { entryId: 'lord', attachedTo: 2 }, { entryId: 'immortals' }] },
-      loaded,
-      null,
-      'Xenos - Necrons',
-    )
-    expect(imported.units[0]).toEqual({ entryId: 'lord', attachedTo: 1 })
-  })
-
-  it('reports an attachment to an entry that is left out', () => {
-    const imported = importRosterExchange(
-      { ...exchange, picks: [{ entryId: 'lord', attachedTo: 1 }, { entryId: 'retired-unit' }] },
-      loaded,
-      null,
-      'Xenos - Necrons',
-    )
-    expect([imported.units, imported.unplaced]).toEqual([
-      [{ entryId: 'lord' }],
-      [{ unit: 'Lokhust Lord (entry 1)', choices: [{ name: 'Attached to entry 2', reason: 'that entry is not imported' }] }],
-    ])
+  it('keeps an entry the rules version cannot build, with its attachment, for the list to report as unavailable', () => {
+    const picks = [{ entryId: 'lord', attachedTo: 1 }, { entryId: 'retired-unit' }, ...exchange.picks.slice(1)]
+    const imported = importRosterExchange({ ...exchange, picks }, loaded, null, 'Xenos - Necrons')
+    expect([imported.units, imported.unknown, imported.unplaced]).toEqual([picks, [], []])
   })
 
   it('names a detachment the rules version no longer offers and leaves it out', () => {
