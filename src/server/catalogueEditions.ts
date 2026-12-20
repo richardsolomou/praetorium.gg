@@ -674,10 +674,17 @@ export function catalogueEditionLoaders(
     /**
      * What a collection and a wishlist hold (`collectionUnitsFor`): the simulator's shelves without its units only VS
      * Data defines while every default rules version holds a tree, and each version's own read once one holds none. A
-     * compiled runtime carries them, so a read never loads a catalogue; one compiled before it did reads the shelves.
+     * compiled runtime carries them, so a read never loads a catalogue.
      */
     collectionUnits: () => {
-      if (runtime) return startup().collectionUnits ?? collectionShelvesOf(startup().combatUnits)
+      if (runtime) {
+        const { collectionUnits, combatUnits: compiled } = startup()
+        if (collectionUnits) return collectionUnits
+        // A runtime compiled before it carried them holds every datasheet in its shelves while its snapshot has a tree,
+        // and none once it has not, so then the collection reads the catalogue itself.
+        const shelves = collectionShelvesOf(compiled)
+        if (shelves.some(({ units }) => units.length)) return shelves
+      }
       const loaded = base()
       if (!loaded) return []
       const editions = defaultEditions()
