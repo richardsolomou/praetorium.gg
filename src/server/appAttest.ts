@@ -158,7 +158,7 @@ function authenticatorData(data: Buffer, attested: boolean): AuthenticatorData {
   return { ...parsed, aaguid: data.subarray(37, 53), credentialId: data.subarray(55, 55 + length) }
 }
 
-const isMap = (value: Cbor): value is { [key: string]: Cbor } =>
+const isMap = (value: Cbor | undefined): value is { [key: string]: Cbor } =>
   typeof value === 'object' && value !== null && !Array.isArray(value) && !Buffer.isBuffer(value)
 
 export type AttestedKey = { keyId: string; publicKey: string; counter: number }

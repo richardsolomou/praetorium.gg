@@ -544,7 +544,7 @@ export function nativeAuthToken(options: Options = {}) {
           const url = await providerStart(context, start.provider, (secrets) => ({
             ...start,
             ...secrets,
-            protocol: 'verified',
+            protocol: 'verified' as const,
             exchangeId: id,
             exchangeDigest: tokenDigest(token),
           }))

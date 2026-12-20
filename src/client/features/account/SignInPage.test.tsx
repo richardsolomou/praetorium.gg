@@ -19,7 +19,7 @@ const button = (name: string) =>
 
 async function render(props: { error?: string; join?: boolean }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  client.setQueryData(signInOptionsQuery().queryKey, { providers: ['google'], passwordReset: true })
+  client.setQueryData(signInOptionsQuery().queryKey, { providers: ['google'], passwordReset: true, verifiedNative: false })
   const container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)

@@ -3,7 +3,7 @@ import { and, eq, lt } from 'drizzle-orm'
 import type { NativeAuthPlatform } from '../contracts/nativeAuth'
 import type { AppDatabase } from '../db/database'
 import { nativeAppKey } from '../db/authSchema'
-import { verifyAppAssertion, verifyAppAttestation, type AttestedKey } from './appAttest'
+import { verifyAppAssertion, verifyAppAttestation, type AppAttestEnvironment, type AttestedKey } from './appAttest'
 import { acceptsPlayVerdict, playIntegrityDecoder, playServiceAccount, type PlayVerdict } from './playIntegrity'
 
 const APP_ID = 'gg.praetorium'
@@ -74,10 +74,9 @@ function appAttestConfig(environment: NodeJS.ProcessEnv) {
   const service = environment.NATIVE_APP_ATTEST_ENVIRONMENT?.trim()
   if (!service) return null
   const team = environment.APPLE_TEAM_ID?.trim().toUpperCase() ?? ''
-  if ((service !== 'production' && service !== 'development') || !/^[A-Z0-9]{10}$/.test(team)) {
-    return { unreadable: { environment: service, teamIdSet: Boolean(team) } }
-  }
-  return { appId: `${team}.${APP_ID}`, service }
+  const apple: AppAttestEnvironment | null = service === 'production' || service === 'development' ? service : null
+  if (!apple || !/^[A-Z0-9]{10}$/.test(team)) return { unreadable: { environment: service, teamIdSet: Boolean(team) } }
+  return { appId: `${team}.${APP_ID}`, service: apple }
 }
 
 /**
@@ -172,7 +171,7 @@ export function nativeAttestation(
   const platforms = new Set<NativeAuthPlatform>([...(ios ? ['ios' as const] : []), ...(android ? ['android' as const] : [])])
   return {
     platforms,
-    shellSettings: (platform) => (platform === 'android' && android ? { cloudProjectNumber: android.project } : {}),
+    shellSettings: (platform): Record<string, string> => (platform === 'android' && android ? { cloudProjectNumber: android.project } : {}),
     registerKey: async (input) => (ios ? ios.register(input) : false),
     verifyStart: async (platform, proof, clientData) => {
       if (platform === 'ios') return ios ? ios.verify(proof, clientData) : false
