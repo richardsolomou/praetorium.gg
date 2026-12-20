@@ -117,3 +117,40 @@ describe('settling which picks migrate', () => {
     expect(() => acceptsOf(['legality.models'])).toThrow()
   })
 })
+
+describe('settling a pick by its Enhancements and upgrades', () => {
+  const vs = {} as VsPick
+  type Special = { name: string; vsDataId?: string }
+  const special = (name: string, vsDataId?: string): Special => (vsDataId ? { name, vsDataId } : { name })
+  const legality = ({ enhancements = [], upgrades = [], toggles = ['Warlord'] }: Partial<Record<string, unknown[]>>) =>
+    shown({ models: 1, toggles, enhancements, upgrades })
+  const read = (legal: unknown) => ({ list: 'list', picks: [{ points: 10, legality: legal, simulator: {}, sheet: {} }] })
+  const migrates = async (before: unknown, after: unknown) =>
+    (await settle(read(before), new Map([[0, vs]]), async () => read(after), acceptsOf([]))).found.has(0)
+
+  it.each([
+    ['one record BSData and VS Data spell differently', [special('Cyber Familiar', 'x')], [special('Cyber-familiar', 'x')]],
+    ['the same name where only one side resolves a record', [special('Osseus Key')], [special('Osseus Key', 'x')]],
+  ])('migrates %s', async (_, before, after) => {
+    expect(await migrates(legality({ enhancements: before }), legality({ enhancements: after }))).toBe(true)
+    expect(await migrates(legality({ upgrades: before }), legality({ upgrades: after }))).toBe(true)
+  })
+
+  it.each([
+    ['another record of the same name', { enhancements: [special('Osseus Key', 'x')] }, { enhancements: [special('Osseus Key', 'y')] }],
+    [
+      'another name where only one side resolves a record',
+      { enhancements: [special('Thief of Secrets')] },
+      { enhancements: [special('The Thief of Secrets', 'x')] },
+    ],
+    [
+      'an Enhancement that becomes an upgrade',
+      { enhancements: [special('Furious Assault (Upgrade)', 'x')] },
+      { upgrades: [special('Furious Assault', 'x')] },
+    ],
+    ['an Enhancement it gains', {}, { enhancements: [special('Storm of Whispers', 'x')] }],
+    ['a Warlord toggle it loses', { toggles: ['Warlord'] }, { toggles: [] }],
+  ])('holds %s', async (_, before, after) => {
+    expect(await migrates(legality(before), legality(after))).toBe(false)
+  })
+})
