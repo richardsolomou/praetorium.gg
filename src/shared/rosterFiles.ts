@@ -618,26 +618,19 @@ export function importRosterExchange(exchange: RosterExchange, loaded: LoadedCat
     return false
   })
   const roster = { ...exchange, detachmentIds, units: exchange.picks }
-  const resolved = new Set(calculateRosterPrice(roster, loaded, rules)?.units.map((unit) => unit.key) ?? [])
   const name = (pick: RosterPick, at: number) =>
     loaded.index.definitions.has(pick.entryId)
       ? `${datasheetName(loaded, exchange.catalogueId, pick.entryId) ?? pick.entryId} (entry ${at + 1})`
       : `Entry ${at + 1}`
-  const kept = exchange.picks.flatMap((pick, at) => {
-    if (resolved.has(at)) return [{ pick, at }]
-    unknown.push({ name: name(pick, at), reason: 'this datasheet is not in the selected rules version' })
-    return []
-  })
-  const position = new Map(kept.map(({ at }, next) => [at, next]))
+  // Every entry is kept, as one the rules version cannot build too: the list reports it as unavailable, by its saved name
+  // and at its VS Data price, rather than the import quietly dropping it and what it pays for.
   const unplaced: UnplacedChoices[] = []
-  const units = kept.map(({ pick, at }) => {
+  const units = exchange.picks.map((pick, at) => {
     const { attachedTo, ...rest } = pick
-    if (attachedTo === undefined) return rest
-    const host = position.get(attachedTo)
-    if (host !== undefined) return { ...rest, attachedTo: host }
+    if (attachedTo === undefined || exchange.picks[attachedTo]) return pick
     unplaced.push({
       unit: name(pick, at),
-      choices: [{ name: `Attached to entry ${attachedTo + 1}`, reason: 'that entry is not imported' }],
+      choices: [{ name: `Attached to entry ${attachedTo + 1}`, reason: 'that entry is not in the list' }],
     })
     return rest
   })

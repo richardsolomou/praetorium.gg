@@ -28,7 +28,7 @@ import {
 } from '../core/evaluate'
 import { type ModelKind, modelKindsOf, modelRowSources, choiceOptionWargear, ownChoiceOptionWargear } from '../core/modelKinds'
 import { type LabelUnit, rosterLabel } from '../core/rosterLabel'
-import { buildUnit, type BuiltUnit, catalogueTreeOf, fieldsSavedChoice, resolveUnitChoice } from '../core/roster'
+import { buildUnit, type BuiltUnit, fieldsSavedChoice, resolveUnitChoice } from '../core/roster'
 import { countedEnhancements } from '../core/vsDataRoster'
 import { type UnavailableSelection, unavailableRosterSelections } from '../core/rosterSelections'
 import { isRosterToggle } from '../core/definitions'
@@ -417,6 +417,42 @@ function unitPointsOf(
     adjustment += difference
   }
   return { points, adjustment, charged }
+}
+
+/**
+ * What the saved picks nothing builds still add to the list, so one is never free while the list reports it unavailable
+ * (`savedSelectionErrors`): VS Data's price of the datasheet it was saved as, at its saved size, else at the nearest size
+ * VS Data prices, as the copy of that datasheet it is among the list's picks. Without a build its choices can't be read,
+ * so it counts at its unit's price alone. One VS Data prices at no size, as a retired datasheet, adds nothing.
+ */
+function unbuiltPointsOf(loaded: LoadedCatalogue, data: PriceInput, picked: ReturnType<typeof rosterForces>['picked']) {
+  const built = new Set(picked.map((unit) => unit.key))
+  if (data.units.every((_, key) => built.has(key))) return 0
+  const detachments = rosterDetachments(loaded, data.catalogueId, data.detachmentIds).chosen.flatMap(
+    (option) => vsMfmDetachment(loaded.vsPoints, option.id) ?? [],
+  )
+  const copies = new Map<string, number>()
+  let total = 0
+  data.units.forEach((saved, key) => {
+    // Copies are counted by datasheet across every saved pick, built or not, as `unitPointsOf` counts the built ones.
+    const definition = loaded.index.definitions.get(saved.entryId)
+    const sheetId = definition ? targetOf(definition, loaded.index.definitions).id : saved.entryId
+    const copy = (copies.get(sheetId) ?? 0) + 1
+    copies.set(sheetId, copy)
+    if (built.has(key)) return
+    const priceAt = (models: number) =>
+      vsDataUnitPrice(loaded, data.catalogueId, saved.entryId, data.detachmentIds, detachments, { choices: [], size: { models } }, copy)
+        ?.points ?? null
+    const table = mfmUnitFor(loaded, saved.catalogueId ?? data.catalogueId, saved.entryId, data.detachmentIds)
+    const sizes = [...new Set(table?.pricing.flatMap((tier) => tier.costs.flatMap((cost) => (cost.addon ? [] : [cost.models]))))].toSorted(
+      (left, right) => left - right,
+    )
+    const wanted = saved.models ?? sizes[0]
+    if (wanted === undefined) return
+    const nearest = sizes.length ? sizes.reduce((best, size) => (Math.abs(size - wanted) < Math.abs(best - wanted) ? size : best)) : wanted
+    total += priceAt(wanted) ?? (nearest === wanted ? null : priceAt(nearest)) ?? 0
+  })
+  return total
 }
 
 /** Each pick read in its saved rules version, said once: the list's own checks read it by its datasheet alone. */
@@ -1078,9 +1114,12 @@ function calculateRoster(
   // Model kinds are the dear part of a unit's projection, and the price reads them
   // twice: once to find units the catalogue composes itself, and once to draw each
   // unit's card. Project each built unit once and keep the result with it.
-  const modelKindsFor = (unit: (typeof picked)[number]) =>
-    unit.vs?.models ??
-    remember(builtModelKinds, unit.source, () => modelKindsOf(unit.entryId, catalogueTreeOf(unit), loaded.index, options))
+  // A pick is built from VS Data or from a catalogue tree, so one with neither holds no models to read.
+  const modelKindsFor = (unit: (typeof picked)[number]) => {
+    const { vs, selection } = unit
+    if (vs) return vs.models
+    return selection ? remember(builtModelKinds, unit.source, () => modelKindsOf(unit.entryId, selection, loaded.index, options)) : []
+  }
   // VS Data checks the army as a whole where it records the list's book and Detachments; the catalogue's own roster
   // limits then stand only for the datasheets VS Data leaves to it.
   const placed = vsDataPlaces(loaded.vsRoster, data)
@@ -1122,7 +1161,8 @@ function calculateRoster(
     const taken = vsDataUnitPrice(loaded, data.catalogueId, saved.entryId, costs.detachmentIds, mfmDetachments, built, was.copy)
     return taken ? Math.max(0, taken.points - was.points) : 0
   }
-  const points = whole.points + adjustment
+  // A saved pick nothing builds still counts at VS Data's price while the list reports it unavailable.
+  const points = whole.points + adjustment + unbuiltPointsOf(loaded, costs, picked)
   // VS Data's ally points limits count what each unit costs the list.
   // A pick read in its saved rules version is checked there on its own, and by its datasheet in the list's.
   const checkedUnits = picked.map((unit) => ({
@@ -1254,7 +1294,8 @@ function calculateRoster(
   // The wargear a unit carries as its card lists it; a catalogue pick's Enhancements and upgrades are listed under their own headings.
   const carriedWargear = (unit: (typeof picked)[number]) => {
     if (unit.vs) return unit.vs.wargear
-    const tree = catalogueTreeOf(unit)
+    const tree = unit.selection
+    if (!tree) return []
     // Only a taken option's pieces are read, and an option naming none is its own piece.
     const choices = unit.choices.map((choice) => ({
       ...choice,
@@ -1621,8 +1662,9 @@ function calculateRoster(
             const pieceCounts = inside.map(([id, n]) => ({ name: vsDefinitions.get('wargear', id)?.name ?? id, count: n * option.count }))
             return pieceCounts.length ? { ...option, pieces: pieceCounts.map((piece) => piece.name), pieceCounts } : option
           }
-          const pieceCounts = choiceOptionWargear(choice.key, option.id, catalogueTreeOf(unit), loaded.index, options)
-          const ownPieces = ownChoiceOptionWargear(unit.choices, choice.key, option.id, catalogueTreeOf(unit), loaded.index, options)
+          const tree = unit.selection
+          const pieceCounts = tree ? choiceOptionWargear(choice.key, option.id, tree, loaded.index, options) : []
+          const ownPieces = tree ? ownChoiceOptionWargear(unit.choices, choice.key, option.id, tree, loaded.index, options) : []
           const shown = optionPoints(
             loaded.index,
             charged.get(unit.key)?.pick,
@@ -1723,9 +1765,10 @@ function calculateRoster(
         ]
       })
       const models = modelKindsFor(unit)
-      const replacementPairs = unit.vs
-        ? new Map<string, ReplacementSource[]>()
-        : legalReplacementPairs(unit.entryId, catalogueTreeOf(unit), describedChoices, models, loaded.index, { ...options, roster })
+      const replacementPairs =
+        unit.vs || !unit.selection
+          ? new Map<string, ReplacementSource[]>()
+          : legalReplacementPairs(unit.entryId, unit.selection, describedChoices, models, loaded.index, { ...options, roster })
       const choices = describedChoices.map((choice) => ({
         ...choice,
         options: choice.options.map((option) => {
@@ -1742,7 +1785,7 @@ function calculateRoster(
       const held = allegiance ? [...wargear, { name: allegiance, count: 1 }] : wargear
       // Read once for this unit, and only where its model lines or its export need it.
       let read: readonly CombatCarrier[] | undefined
-      const carriersOf = () => (read ??= unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options))
+      const carriersOf = () => (read ??= unit.vs?.carriers ?? (unit.selection ? combatCarriers(unit.selection, loaded.index, options) : []))
       // A VS pick reads no facts recorded for the words its card prints (`vsPickFacts`): no record says a unit rather than a
       // model holds a piece of wargear, so its tokenized options name none. A catalogue pick still reads them, a temporary
       // path until the stored-pick migration (M3).
