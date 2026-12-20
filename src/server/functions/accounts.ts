@@ -17,7 +17,7 @@ import { COLLECTION_PHOTO_QUESTIONS, recordScreening } from '../photoScreening'
 import { reportServerFailure } from '../serverTelemetry'
 import { app } from '../app'
 import { captureMutation } from '../mutationTelemetry'
-import { configuredAuthProviders, githubLinkConfigured } from '../authProviders'
+import { configuredAuthProviders, githubLinkConfigured, offeredAuthProviders } from '../authProviders'
 import { currentUser, currentUserId, forSignedIn, requireUser, requireUserId } from '../playerSession'
 import { fixedWindowRateLimit } from '../rateLimit'
 import { mutationRpc, rpc } from '../rpc'
@@ -477,7 +477,7 @@ export const setFavouriteDetachment = createServerFn({ method: 'POST' })
   .handler(({ data }) => signedInAction(productActions.setFavouriteDetachment, data))
 
 export const signInOptions = createServerFn({ method: 'GET' }).handler(() =>
-  rpc(() => ({ providers: configuredAuthProviders(), passwordReset: Boolean(app().email) })),
+  rpc(() => ({ providers: offeredAuthProviders(getRequest().headers.get('user-agent')), passwordReset: Boolean(app().email) })),
 )
 
 export const collectionProfile = createServerFn({ method: 'GET' })

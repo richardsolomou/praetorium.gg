@@ -30,7 +30,9 @@ export const securityHeaders: Record<string, string> = {
   'content-security-policy': Object.entries(contentSecurityPolicy)
     .map(([directive, sources]) => [directive, ...sources].join(' '))
     .join('; '),
-  'referrer-policy': 'no-referrer',
+  // The application's own requests carry a Referer, which a native sign-in post from a browser without Fetch Metadata
+  // must show.
+  'referrer-policy': 'same-origin',
   'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
   'x-content-type-options': 'nosniff',
   'x-frame-options': 'DENY',
@@ -56,8 +58,8 @@ export const securityHeadersMiddleware = createMiddleware({ type: 'request' }).s
 
 /**
  * TanStack's server function CSRF check, accepting the same origins as `requireSameOrigin` when a browser omits
- * `Sec-Fetch-Site`. Reads are left out: with `no-referrer`, a same-origin GET from a client without Sec-Fetch-Site (an http
- * WebView, Safari before 16.4) carries no origin information at all, and a cross-site read cannot be read back anyway.
+ * `Sec-Fetch-Site`. Reads are left out: a same-origin GET from a client without Sec-Fetch-Site (an http WebView, Safari
+ * before 16.4) carries no `Origin`, and a cross-site read cannot be read back anyway.
  */
 export const csrf = createCsrfMiddleware({
   filter: ({ handlerType, request }) => handlerType === 'serverFn' && request.method !== 'GET',

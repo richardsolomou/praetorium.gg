@@ -1,8 +1,10 @@
 import { boundedBody } from './boundedBody'
 import { ingestPath, type PostHogEnvironment } from '../contracts/posthog'
 
-// A same-origin request carries the application's session cookie and any bearer token, and PostHog reads neither.
-const credentialHeaders = ['cookie', 'authorization']
+// A same-origin request carries the application's session cookie and any bearer token, and PostHog reads neither. Its
+// Referer is the full address of the page, such as a password reset link with its token, which the SDK masks in the
+// event itself.
+const credentialHeaders = ['cookie', 'authorization', 'referer']
 // `fetch` sets these itself: the upstream host, a body length, and only the encodings it can decode.
 const transportHeaders = [
   'host',

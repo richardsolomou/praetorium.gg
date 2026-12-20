@@ -1,6 +1,7 @@
 import type { BetterAuthOptions } from 'better-auth'
 import { SOCIAL_PROVIDERS } from '../authConfig'
 import { appleCredentials } from './appleAuth'
+import { isNativeShellRequest, nativePlatform, nativeSocialSignInOff } from './nativeSocialSignIn'
 
 type AuthEnvironment = NodeJS.ProcessEnv
 
@@ -24,6 +25,12 @@ export function configuredAuthProviderOptions(
 export function configuredAuthProviders(environment: AuthEnvironment = process.env) {
   const options = configuredAuthProviderOptions(environment)
   return SOCIAL_PROVIDERS.filter((provider) => Boolean(options[provider]))
+}
+
+/** The providers a sign-in page offers: none in a native app whose provider sign-in is switched off. */
+export function offeredAuthProviders(userAgent: string | null, environment: AuthEnvironment = process.env) {
+  const off = isNativeShellRequest(userAgent) && nativeSocialSignInOff(environment.NATIVE_SOCIAL_SIGN_IN_OFF).has(nativePlatform(userAgent))
+  return off ? [] : configuredAuthProviders(environment)
 }
 
 export function githubLinkConfigured(environment: AuthEnvironment = process.env) {

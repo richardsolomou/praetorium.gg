@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { nativeAuthProofRequest } from './nativeAuthToken'
 
 describe('native authentication proof requests', () => {
-  it.each([
-    ['/native-auth-token/exchange', undefined, 'https://praetorium.gg'],
-    ['/native-auth-token/consume', 'null', 'https://praetorium.gg'],
-    ['/native-auth-token/start', undefined, null],
-  ])('normalizes the origin for %s from %s', (endpoint, origin, expected) => {
-    const headers = new Headers({ cookie: 'better-auth.session_token=webview-cookie' })
-    if (origin) headers.set('origin', origin)
+  const page = 'https://praetorium.gg/sign-in?next=%2Frosters'
+
+  it.each<[string, Record<string, string>, string | null]>([
+    ['/native-auth-token/exchange', { referer: page }, 'https://praetorium.gg'],
+    ['/native-auth-token/consume', { origin: 'null', referer: page }, 'https://praetorium.gg'],
+    ['/native-auth-token/exchange', { 'sec-fetch-site': 'same-origin' }, 'https://praetorium.gg'],
+    ['/native-auth-token/start', {}, null],
+  ])('normalizes the origin for %s from %o', (endpoint, sent, expected) => {
+    const headers = new Headers({ cookie: 'better-auth.session_token=webview-cookie', ...sent })
     const request = new Request(`https://praetorium.gg/api/auth${endpoint}`, { method: 'POST', headers, body: '{}' })
 
     expect(nativeAuthProofRequest(request, 'https://praetorium.gg/api/auth').headers.get('origin')).toBe(expected)
@@ -18,6 +20,11 @@ describe('native authentication proof requests', () => {
     { origin: 'https://example.com' },
     { 'sec-fetch-site': 'cross-site' },
     { 'sec-fetch-site': 'same-site' },
+    // An older browser posting another site's form, which asked for no referrer, sends none of the three.
+    {},
+    { origin: 'null' },
+    { referer: 'https://example.com/form' },
+    { origin: 'null', referer: 'https://example.com/form' },
   ])('refuses a proof another site posts: %o', (headers) => {
     const request = new Request('https://praetorium.gg/api/auth/native-auth-token/exchange', { method: 'POST', headers, body: '{}' })
     expect(nativeAuthProofRequest(request, 'https://praetorium.gg/api/auth')).toHaveProperty('status', 403)
@@ -36,7 +43,7 @@ describe('native authentication proof requests', () => {
     const body = new TextEncoder().encode('{"proof":true}')
     const request = {
       body: new Response(body).body,
-      headers: new Headers({ cookie: 'better-auth.session_token=webview-cookie' }),
+      headers: new Headers({ cookie: 'better-auth.session_token=webview-cookie', referer: 'https://praetorium.gg/sign-in' }),
       method: 'POST',
       url: 'https://praetorium.gg/api/auth/native-auth-token/exchange',
     } as Request

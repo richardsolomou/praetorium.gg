@@ -71,6 +71,11 @@ describe('forwardToPostHog', () => {
     expect(Object.keys(received[0]!.headers).filter((name) => name === 'cookie' || name === 'authorization')).toEqual([])
   })
 
+  it('keeps the page address the browser sends as Referer from PostHog', async () => {
+    await proxied('/t/e/', { method: 'POST', body: 'payload', headers: { referer: 'https://app.example/reset-password?token=secret' } })
+    expect(received[0]!.headers.referer).toBeUndefined()
+  })
+
   it('addresses the request to the upstream host', async () => {
     await proxied('/t/e/', { method: 'POST', body: 'payload', headers: { host: 'app.example' } })
     expect(received[0]!.headers.host).toBe(new URL(environment.host).host)

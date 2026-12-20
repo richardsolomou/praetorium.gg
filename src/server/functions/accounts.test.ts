@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { me, onboardingProgress, updateOnboardingProgress, uploadCollectionPhoto } from './accounts'
+import { me, onboardingProgress, signInOptions, updateOnboardingProgress, uploadCollectionPhoto } from './accounts'
 
 const mocks = vi.hoisted(() => ({
   capture: vi.fn(),
@@ -93,4 +93,23 @@ it.each([
   ],
 ])('keeps an onboarding %s answer readable by an old saved build', async (_name, answer) => {
   expect(readAsOldBuild(await answer())).toEqual({ skipped: false, saved: ['roster'], resolved: ['roster'] })
+})
+
+it.each([
+  ['the iOS app it is switched off for', 'ios', APP_AGENT, []],
+  ['the Android app', 'ios', 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 PraetoriumNative/1.2.3', ['google']],
+  ['a browser on the same phone', 'ios', 'Mozilla/5.0 (iPhone) Safari/605.1.15', ['google']],
+  ['the Android app, when the switch names no known app', 'iphone', 'Mozilla/5.0 (Linux; Android 15) PraetoriumNative/1.2.3', []],
+])('offers provider sign-in to %s', async (_, off, userAgent, providers) => {
+  vi.stubEnv('GOOGLE_CLIENT_ID', 'google-client')
+  vi.stubEnv('GOOGLE_CLIENT_SECRET', 'google-secret')
+  vi.stubEnv('NATIVE_SOCIAL_SIGN_IN_OFF', off)
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  mocks.userAgent = userAgent
+  try {
+    expect(await (signInOptions as unknown as () => Promise<{ providers: string[] }>)()).toMatchObject({ providers })
+  } finally {
+    vi.unstubAllEnvs()
+    logged.mockRestore()
+  }
 })

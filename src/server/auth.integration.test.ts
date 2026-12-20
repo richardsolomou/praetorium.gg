@@ -1019,6 +1019,46 @@ it('signs the native shell in through a proof, and never the browser it opened',
   }
 })
 
+it('refuses native sign-in in the app it is switched off for, when it starts and when the WebView collects it', async () => {
+  const auth = authFor({ ...githubEnvironment, NATIVE_SOCIAL_SIGN_IN_OFF: 'ios' })
+  vi.stubGlobal('fetch', async (input: string | URL | Request) => {
+    const requestUrl = new URL(input instanceof Request ? input.url : input)
+    if (requestUrl.pathname === '/login/oauth/access_token')
+      return Response.json({ access_token: 'github-test-token', token_type: 'bearer' })
+    if (requestUrl.pathname === '/user')
+      return Response.json({ id: 9079, login: 'switched', name: 'Switched', email: 'native-off@example.com', avatar_url: null })
+    if (requestUrl.pathname === '/user/emails') return Response.json([{ email: 'native-off@example.com', primary: true, verified: true }])
+    throw new Error(`Unexpected OAuth request: ${requestUrl.origin}${requestUrl.pathname}`)
+  })
+  try {
+    const verifier = randomBytes(32).toString('base64url')
+    const challenge = createHash('sha256').update(verifier).digest('base64url')
+    const iPhone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'
+    const android = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36'
+    const post = (endpoint: string, body: unknown, userAgent: string) =>
+      auth.handler(
+        new Request(`https://praetorium.gg/api/auth${endpoint}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: 'https://praetorium.gg', 'user-agent': userAgent },
+          body: JSON.stringify(body),
+        }),
+      )
+    const start = { action: 'sign-in', bridge: 3, challenge, provider: 'github', next: '/rosters', requestSignUp: true }
+    const refusedStart = await post('/native-auth-token/start', start, iPhone)
+    const started = await post('/native-auth-token/start', start, android)
+    const state = new URL(((await started.json()) as { url: string }).url).searchParams.get('state')!
+    const callback = await auth.handler(
+      new Request(`https://praetorium.gg/api/auth/callback/github?state=${encodeURIComponent(state)}&code=github-test-code`),
+    )
+    const proof = Object.fromEntries(new URLSearchParams(new URL(callback.headers.get('location')!).hash.slice(1)))
+    const refusedExchange = await post('/native-auth-token/exchange', { ...proof, verifier }, `${iPhone} PraetoriumNative/1.5.1`)
+    const exchanged = await post('/native-auth-token/exchange', { ...proof, verifier }, `${android} PraetoriumNative/1.5.1`)
+    expect([refusedStart.status, started.status, refusedExchange.status, exchanged.status]).toEqual([403, 200, 400, 200])
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 it('answers a native callback the browser repeats with the answer it already gave', async () => {
   const events: AuthEvent[] = []
   const auth = authFor(githubEnvironment, [], events)
