@@ -61,6 +61,7 @@ import {
   disembarkPassengers,
   casualtyOutcome,
   casualtyRefusal,
+  onTheTable,
 } from './battleUnits'
 import {
   sideDisposition,
