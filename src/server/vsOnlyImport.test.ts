@@ -2,11 +2,20 @@ import { describe, expect, it } from 'vitest'
 import { buildIndex } from '../core/catalogue'
 import { importNamesOf } from '../shared/importNames'
 import type { ImportVsMaps } from '../shared/importedVsPicks'
+import { calculateRosterPrice, SAVED_DATASHEET_UNAVAILABLE } from '../shared/pricing'
 import { importRosterFile } from '../shared/rosterFiles'
 import type { LoadedRules } from '../shared/rules'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { legacyImportIds } from './legacyNames'
-import { gladiusTaskForce, intercessorSquad, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import {
+  gladiusList,
+  gladiusTaskForce,
+  intercessorSquad,
+  spaceMarines,
+  VS_ONLY_RULES_VERSION,
+  vsOnlyCatalogue,
+  vsOnlyLoaded,
+} from './vsOnly.fixtures'
 
 const loaded = vsOnlyCatalogue()
 /** The names lists are read by, as production reads them from the frozen maps, with no release's rules beside them. */
@@ -55,6 +64,30 @@ describe('a list imported with no BSData definitions', () => {
       units: [{ entryId: intercessorSquad.entryId, models: { [intercessorSquad.sergeant]: 1, [intercessorSquad.intercessor]: 4 } }],
       unknown: [],
       unplaced: [],
+    })
+  })
+
+  it('keeps a datasheet the book offered that VS Data cannot build, unbuilt, for the list to report by its frozen name', () => {
+    // The seed release defines no Hellblaster Squad, as VS Data retires or leaves unpriced some datasheets a book offered.
+    const hellblasters = '4c8-e877-566b-a1ee'
+    const withHellblasters = file.replace(footer, `OTHER DATASHEETS\n\nHellblaster Squad (110 Points)\n  • 5x Hellblaster\n\n${footer}`)
+    const imported = importRosterFile({ file: withHellblasters }, loaded, undefined, rules)
+    const priced = calculateRosterPrice(
+      { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null, units: imported.units },
+      loaded,
+      rules,
+    )
+    expect({
+      units: imported.units.map((unit) => [unit.entryId, Boolean(unit.vs)]),
+      unknown: imported.unknown,
+      errors: priced?.errors,
+    }).toEqual({
+      units: [
+        [intercessorSquad.entryId, true],
+        [hellblasters, false],
+      ],
+      unknown: [],
+      errors: [{ entryId: hellblasters, entryName: 'Hellblaster Squad', message: SAVED_DATASHEET_UNAVAILABLE, picks: [1] }],
     })
   })
 
