@@ -17,12 +17,9 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { buildIndex } from '../core/catalogue'
 import type { PointsSnapshot, VsDataConstruction } from '../core/vsDataConstruction'
-import { type LoadedCatalogue, vsOnlyBooks } from '../shared/catalogueIndex'
-import type { LoadedDatacards } from '../shared/datacards'
+import { type LoadedCatalogue, treelessCatalogue } from '../shared/catalogueIndex'
 import type { VsLoaded } from '../shared/vsLoaded'
-import { vsCurrentOf } from '../shared/vsCurrent'
 import { CATALOGUE_COMPOSITION_FILE } from './pricesRevisions'
 import { frozenNameIn, vsPointsIn, vsRosterDefinitionsIn } from './vsDataPoints'
 
@@ -191,19 +188,27 @@ function constructionWith(more: { definitions?: Records; factions?: Factions }):
 }
 
 /**
+ * A snapshot of the seed release with `more` records and points, as one built from VS Data alone is laid out: the
+ * pinned `composition.json`, the current rules version's construction file, and a `revision.json` that pins no
+ * `definitions`, with no `definitions/` folder. The caller removes the directory it returns.
+ */
+export function vsOnlySnapshot(more: { definitions?: Records; factions?: Factions } = {}): string {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-only-'))
+  fs.copyFileSync(path.resolve('catalogue', CATALOGUE_COMPOSITION_FILE), path.join(directory, CATALOGUE_COMPOSITION_FILE))
+  fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ summaries: 'vs-only-fixture' }))
+  fs.mkdirSync(path.join(directory, 'summaries'))
+  fs.writeFileSync(path.join(directory, 'summaries', `${VS_ONLY_RULES_VERSION}.construction.json`), JSON.stringify(constructionWith(more)))
+  return directory
+}
+
+/**
  * The current rules version as the server's release loader reads it from a snapshot of the seed release, with `more`
  * records and points, and no BSData definitions. A datasheet the frozen ID maps name reads under its saved entry ID;
  * a unit they don't name reads under `vs:<unit id>` (`VS_ONLY_ENTRY`).
  */
 export function vsOnlyLoaded(more: { definitions?: Records; factions?: Factions } = {}): VsLoaded {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-only-'))
+  const directory = vsOnlySnapshot(more)
   try {
-    fs.copyFileSync(path.resolve('catalogue', CATALOGUE_COMPOSITION_FILE), path.join(directory, CATALOGUE_COMPOSITION_FILE))
-    fs.mkdirSync(path.join(directory, 'summaries'))
-    fs.writeFileSync(
-      path.join(directory, 'summaries', `${VS_ONLY_RULES_VERSION}.construction.json`),
-      JSON.stringify(constructionWith(more)),
-    )
     const names = frozenNameIn(VS_ONLY_RULES_VERSION)
     const vsRoster = vsRosterDefinitionsIn(directory, names)
     const vsPoints = vsPointsIn(directory, names)
@@ -216,27 +221,10 @@ export function vsOnlyLoaded(more: { definitions?: Records; factions?: Factions 
 }
 
 /**
- * `loaded` for the readers still typed by the whole catalogue, as `buildPick` and `vsPickPrices` are: an empty catalogue
- * index, so a reader that reaches for a BSData tree finds none and VS Data alone builds the pick.
+ * `loaded` for the readers still typed by the whole catalogue, as `buildPick` and `vsPickPrices` are: the catalogue the
+ * service serves from a snapshot with no BSData tree (`treelessCatalogue`, `loadCatalogue`), so a reader that reaches
+ * for a BSData tree finds none and VS Data alone builds the pick.
  */
 export function vsOnlyCatalogue(loaded: VsLoaded = vsOnlyLoaded()): LoadedCatalogue {
-  const datacards: LoadedDatacards = {
-    factions: new Map(),
-    detachmentRules: new Map(),
-    enhancements: new Map(),
-    armyRules: new Map(),
-    constructionDetachments: new Map(),
-  }
-  return {
-    ...loaded,
-    // The index asks for a points cost type and nothing else; no entry, book or force is defined.
-    index: buildIndex([{ gameSystem: { id: 'vs-only', name: 'VS only', costTypes: [{ id: 'pts', name: 'pts' }] } }], 'vs-only-fixture'),
-    characteristicNames: new Map(),
-    // Its books and Detachments are VS Data's, as a catalogue with no BSData books reads them (`vsOnlyBooks`).
-    ...(loaded.vsRoster ? vsOnlyBooks(loaded.vsRoster) : { factions: [], detachments: new Map() }),
-    // Its rules version reads its release as the service loads one (`loadCatalogue`).
-    ...(loaded.vsRoster ? { vs: vsCurrentOf(loaded.vsRoster, loaded.vsRoster.rulesVersion ?? VS_ONLY_RULES_VERSION) } : {}),
-    factionContents: datacards.factions,
-    datacards,
-  }
+  return treelessCatalogue(loaded, 'vs-only-fixture')
 }

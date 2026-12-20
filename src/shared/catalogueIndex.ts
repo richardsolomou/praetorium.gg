@@ -1,17 +1,26 @@
 import { cachedIn, countBy, remember } from '../core/collections'
-import { type Catalogue, type CatalogueFile, type CatalogueIndex, type Definition, importsOf, nameOf, targetOf } from '../core/catalogue'
+import {
+  buildIndex,
+  type Catalogue,
+  type CatalogueFile,
+  type CatalogueIndex,
+  type Definition,
+  importsOf,
+  nameOf,
+  targetOf,
+} from '../core/catalogue'
 import { hiddenByRules } from '../core/evaluate'
 import { routeSlug } from '../core/slug'
 import { type DatasheetPage, datasheetPageBySlug, datasheetSlugFor } from '../core/datasheetSlug'
 import { compareText } from '../core/text'
 import { normalizedName } from '../core/name'
-import type { FactionContent, LoadedDatacards } from './datacards'
+import { type FactionContent, type LoadedDatacards, noDatacards } from './datacards'
 import { catalogueFactionName, factionDisplayName } from './factionNames'
 import type { VsRosterData } from './vsDataLegality'
 import { vsCurrentOf } from './vsCurrent'
 import { recordedDetachments } from './vsDataOffers'
 import type { VsLoaded } from './vsLoaded'
-import type { CatalogueEdition } from '../core/catalogueEdition'
+import { type CatalogueEdition, editionCatalogueId } from '../core/catalogueEdition'
 import rawBookNames from '../../catalogue/legacy-ids/book-names.json' with { type: 'json' }
 type CatalogueReference = { id: string; name: string; datasheets: number; detachments: number }
 type DetachmentOptions = { wrapperId: string; groupId: string; options: DetachmentOption[] }
@@ -35,6 +44,11 @@ export type LoadedCatalogue = VsLoaded & {
   datacards: LoadedDatacards
   /** The catalogue's own texts as the server read them from its files; a device's catalogue has none. */
   definitions?: DefinitionTexts
+  /**
+   * Read from VS Data alone, from a snapshot with no catalogue tree (`treelessCatalogue`): its index defines no book,
+   * datasheet or force, and its books are those `factions` lists.
+   */
+  treeless?: true
 }
 /**
  * The definitions' rules texts, which the catalogue holds as tokens: the files as read, each text's token, and the rules
@@ -107,6 +121,53 @@ export function vsOnlyBooks(vsRoster: VsRosterData): Pick<LoadedCatalogue, 'fact
   }
   return { factions: factions.toSorted((left, right) => compareText(left.name, right.name)), detachments }
 }
+
+/** The one thing a catalogue's index needs with no tree: the points cost type it prices in. */
+const TREELESS_FILES: readonly CatalogueFile[] = [
+  { gameSystem: { id: 'vs-only', name: 'VS only', costTypes: [{ id: 'pts', name: 'pts' }] } },
+]
+
+/**
+ * A rules version read from VS Data alone, as a snapshot with no catalogue tree serves it (`loadCatalogue`): its books
+ * and Detachments are VS Data's (`vsOnlyBooks`), under the rules version's own book IDs where it is loaded as one, as a
+ * tree loaded for one names its books (`editionCatalogueFiles`). Its index defines a points cost type and nothing else,
+ * so a reader that reaches for a book, datasheet or force of the tree finds none, and holds the rules version's
+ * attachments as a tree's does. It reads no Game Datacards card.
+ */
+export function treelessCatalogue(loaded: VsLoaded, revision: string): LoadedCatalogue {
+  const { vsRoster, edition } = loaded
+  const books = vsRoster ? vsOnlyBooks(vsRoster) : { factions: [], detachments: new Map<string, DetachmentOptions>() }
+  const own = (id: string) => (edition ? editionCatalogueId(edition.id, id) : id)
+  const datacards = noDatacards()
+  return {
+    ...loaded,
+    index: {
+      ...buildIndex(TREELESS_FILES, revision),
+      ...(vsRoster ? { attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts } : {}),
+    },
+    characteristicNames: new Map(),
+    factions: books.factions.map((faction) => ({
+      ...faction,
+      id: own(faction.id),
+      references: faction.references.map((reference) => ({ ...reference, id: own(reference.id) })),
+    })),
+    detachments: new Map([...books.detachments].map(([id, options]) => [own(id), options])),
+    ...(vsRoster?.rulesVersion ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) } : {}),
+    factionContents: datacards.factions,
+    datacards,
+    treeless: true,
+  }
+}
+
+const bookIdSets = new WeakMap<LoadedCatalogue, ReadonlySet<string>>()
+/**
+ * The books a catalogue holds, by the IDs a saved list names them by: its tree's, or with none, those it serves from
+ * VS Data, which the frozen book map names (`catalogue/legacy-ids/books.json`, `vsOnlyBooks`).
+ */
+export const bookIdsOf = (loaded: LoadedCatalogue): ReadonlySet<string> =>
+  remember(bookIdSets, loaded, () =>
+    loaded.treeless ? new Set(loaded.factions.map((faction) => faction.id)) : new Set(loaded.index.catalogues.keys()),
+  )
 
 /** Characteristic type ids are defined inline throughout the source files. */
 export function characteristicNamesOf(files: readonly CatalogueFile[]) {
