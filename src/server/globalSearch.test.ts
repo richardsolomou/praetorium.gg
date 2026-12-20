@@ -862,7 +862,7 @@ describe('a rules version read from VS Data alone', () => {
               sizes: [1],
             }),
           },
-          model: { [`${bunker}.bunker`]: record('Storm Bunker', { unit: bunker, min: 1, max: 1 }) },
+          model: { [`${bunker}.bunker`]: record('Storm Bunker', { unit: bunker, min: 1, max: 1, wargear: {} }) },
         },
         factions: [
           {
