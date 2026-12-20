@@ -39,6 +39,19 @@ vi.mock('./app', () => ({
       },
       { catalogueId: 'orks', name: 'Orks', units: [{ id: 'boyz', slug: 'boyz', name: 'Boyz' }] },
     ],
+    // The simulator's shelves also hold the units only VS Data defines, whose ids list_units gives and a collection keeps.
+    combatUnitsFor: async () => [
+      {
+        catalogueId: 'necrons',
+        name: 'Necrons',
+        units: [
+          { id: 'warriors', slug: 'necron-warriors', name: 'Necron Warriors' },
+          { id: 'immortals', slug: 'immortals', name: 'Immortals' },
+          { id: 'vs-only-scarabs', slug: 'canoptek-scarab-swarms', name: 'Canoptek Scarab Swarms', vs: { pick: 'scarabs' } },
+        ],
+      },
+      { catalogueId: 'orks', name: 'Orks', units: [{ id: 'boyz', slug: 'boyz', name: 'Boyz' }] },
+    ],
   }),
 }))
 
@@ -93,6 +106,24 @@ it('names each owned datasheet by the id list_units gives, with what it counts a
           built: 20,
           painted: 10,
           countsAs: [{ id: 'immortals', name: 'Immortals' }],
+        },
+      ],
+    },
+  ])
+})
+
+it('names what an entry counts as by a unit only VS Data defines, as list_units gives it', async () => {
+  counts.value = { warriors: 20 }
+  countsAs.value = { warriors: ['vs-only-scarabs', 'retired'] }
+  const result = await call('get_my_collection', { faction: 'necrons' })
+  expect(result.structuredContent?.factions).toMatchObject([
+    {
+      entries: [
+        {
+          countsAs: [
+            { id: 'vs-only-scarabs', name: 'Canoptek Scarab Swarms' },
+            { id: 'retired', name: 'A datasheet from earlier rules' },
+          ],
         },
       ],
     },
