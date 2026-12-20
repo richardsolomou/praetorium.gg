@@ -71,13 +71,23 @@ describe('native auth web bridge', () => {
     })
 
     await expect(requestNativeAuth({ action: 'link', provider: 'google', next: '/profile' }, async () => false)).resolves.toBe(true)
-    await expect(
-      requestNativeAuth({ action: 'link', provider: 'google', next: '/profile' }, () => Promise.reject(new Error('offline'))),
-    ).resolves.toBe(true)
     expect(postMessage.mock.calls.map(([message]) => parseNativeAuthRequest(message))).toMatchObject([
       { action: 'link', provider: 'google' },
-      { action: 'link', provider: 'google' },
     ])
+  })
+
+  it('asks a verified shell for nothing when it cannot read whether the server verifies it, so the page offers a retry', async () => {
+    const postMessage = vi.fn()
+    vi.stubGlobal('window', {
+      PraetoriumNative: { bridgeVersion: 3, capabilities: ['verified-auth'] },
+      ReactNativeWebView: { postMessage },
+    })
+    const offline = new TypeError('Load failed')
+
+    await expect(requestNativeAuth({ action: 'link', provider: 'google', next: '/profile' }, () => Promise.reject(offline))).rejects.toBe(
+      offline,
+    )
+    expect(postMessage).not.toHaveBeenCalled()
   })
 
   it.each<[string, Record<string, unknown> | undefined, boolean, string]>([
