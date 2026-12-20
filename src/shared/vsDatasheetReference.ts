@@ -63,19 +63,19 @@ export const vsDecidesJoining = (loaded: LoadedCatalogue, catalogueId: string, e
  * with each host named as the datasheets of that unit are (`named`): the hosts of the role it takes in any army and those
  * only some armies give it, in the role they give, and the units it joins as part of them, which a page lists as those it
  * supports. A host the record takes by keyword is listed by the units holding it, not by the keyword. VS Data alone
- * decides them, as it does a list's (`withVsData`). Where no record decides (`vsJoiningOf`), the catalogue's reading
- * stands, as it does for a list.
+ * decides them, as it does a list's (`withVsData`). Where no record decides (`vsJoiningOf`), the catalogue's reading of
+ * its `definition` stands, as it does for a list; with no catalogue definition, as once BSData is gone, it joins no one.
  */
 export function datasheetAttachmentOf(
   loaded: LoadedCatalogue,
   catalogueId: string,
   entryId: string,
-  definition: Definition,
+  definition?: Definition,
 ): DatasheetJoining | null {
   const vs = loaded.vs
   const read = vsJoiningOf(loaded, catalogueId, entryId)
   if (!vs || !read) {
-    const catalogue = referenceAttachmentOf(definition, loaded.index)
+    const catalogue = definition && referenceAttachmentOf(definition, loaded.index)
     return (
       catalogue && {
         roles: attachmentRoles(catalogue).map((kind) => ({ kind, targets: catalogue.targets })),
