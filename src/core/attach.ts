@@ -1331,7 +1331,9 @@ export function armyIds(entryIds: readonly string[], index: CatalogueIndex, deta
     ...detachmentIds,
     ...entryIds.flatMap((id) => {
       const definition = index.definitions.get(id)
-      if (!definition) return []
+      // A unit no catalogue datasheet stands for, as every VS pick without the tree, is still in the army by its ID, which
+      // VS Data's conditions name: Cato Sicarius supports beside Marneus Calgar either way.
+      if (!definition) return [id]
       const target = targetOf(definition, index.definitions)
       return [
         definition.id,
