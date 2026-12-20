@@ -117,7 +117,7 @@ import { reminderIn } from './textFacts'
 import { heldWargear, replacementKey, type ReplacementSource } from './heldWargear'
 import { isCatalogueSelfContradiction, kotcViolations, warlordCountProblem } from './formatRestrictions'
 import { vsDataRefusedUnits, vsDataUnofferedAllies, vsUnitName } from './vsDataOffers'
-import { isVsOnlyEntry, vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
+import { inBook, isVsOnlyEntry, vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
@@ -431,16 +431,21 @@ function unbuiltPointsOf(loaded: LoadedCatalogue, data: PriceInput, picked: Retu
   const detachments = rosterDetachments(loaded, data.catalogueId, data.detachmentIds).chosen.flatMap(
     (option) => vsMfmDetachment(loaded.vsPoints, option.id) ?? [],
   )
-  const sheetOf = (entryId: string) => {
-    const definition = loaded.index.definitions.get(entryId)
-    return definition ? targetOf(definition, loaded.index.definitions).id : entryId
+  // A datasheet is the VS Data unit its saved ID stands for, as VS Data numbers copies by unit (`priceVsRoster`), so two
+  // saved IDs of one unit, as an older catalogue file and a newer one name it, count as copies of it; else the
+  // catalogue's datasheet the entry links to, else the ID itself.
+  const sheetOf = (saved: PriceInput['units'][number]) => {
+    const vsUnit = inBook(loaded.vsRoster?.units, saved.catalogueId ?? data.catalogueId, saved.entryId)
+    if (vsUnit) return `vs:${vsUnit}`
+    const definition = loaded.index.definitions.get(saved.entryId)
+    return definition ? targetOf(definition, loaded.index.definitions).id : saved.entryId
   }
   // Copies are counted by datasheet in list order across every saved pick, built or not, as VS Data's price of the list
   // counts them (`vsPickPrices`), so an unbuilt pick and a built one are never charged as the same copy.
   const copies = new Map<string, number>()
   let total = 0
   data.units.forEach((saved, key) => {
-    const sheetId = sheetOf(saved.entryId)
+    const sheetId = sheetOf(saved)
     const copy = (copies.get(sheetId) ?? 0) + 1
     copies.set(sheetId, copy)
     if (built.has(key)) return

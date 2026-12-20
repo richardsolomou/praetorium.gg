@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { RosterPick } from '../core/roster'
 import { calculateRosterPrice, RETIRED_DATASHEET_NAME, SAVED_DATASHEET_UNAVAILABLE } from '../shared/pricing'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
+import { inBook } from '../shared/vsDataPoints'
 import { gladiusList, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 
 const loaded = vsOnlyCatalogue()
@@ -34,6 +35,43 @@ describe('a saved pick VS Data cannot build, with no BSData definitions', () => 
       vs: { models: { 'space-marines.intercessor-squad.retired-marine': 10 }, options: {} },
     }
     expect(priced([retired]).points).toBe(170)
+  })
+
+  it('counts each unbuilt copy as VS Data numbers it, by the unit its saved IDs stand for', () => {
+    // A second copy costs more, and a second saved ID names the same unit, as an older catalogue file wrote it.
+    const tiered = vsOnlyLoaded({
+      factions: [
+        {
+          id: spaceMarines.faction,
+          detachments: [],
+          units: [
+            {
+              id: intercessorSquad.unit,
+              name: 'Intercessor Squad',
+              tiers: [
+                { copies: { from: 1, to: 1 }, costs: [{ models: 10, points: 170 }] },
+                { copies: { from: 2 }, costs: [{ models: 10, points: 200 }] },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const alias = 'legacy-intercessor-squad'
+    const { vsRoster, vsPoints } = tiered
+    const aliased = vsOnlyCatalogue({
+      ...tiered,
+      vsRoster: {
+        ...vsRoster!,
+        units: { ...vsRoster!.units, [alias]: inBook(vsRoster!.units, list.catalogueId, intercessorSquad.entryId)! },
+      },
+      vsPoints: {
+        ...vsPoints!,
+        units: { ...vsPoints!.units, [alias]: inBook(vsPoints!.units, list.catalogueId, intercessorSquad.entryId)! },
+      },
+    })
+    const units = [untranslated, { ...untranslated, entryId: alias }]
+    expect(calculateRosterPrice({ ...list, units }, aliased, null)!.points).toBe(170 + 200)
   })
 
   it('names a datasheet VS Data does not know as a retired unit', () => {
