@@ -150,9 +150,10 @@ export function useBattleChoices({
       const choice = choices.find((candidate) => candidate.rule.name === rule)
       if (!choice) return
       if (logged(choice)) {
-        // The battle records this round's use: a newer option replaces it, and clearing the pick takes it back.
+        // The battle records this round's use: a newer option replaces it, and clearing the pick takes it back. The shown
+        // pick may be an earlier round's, so pressing it with nothing used this round uses it again instead.
         const now = choiceUsesOf(armyUses!.uses, rule).find((use) => use.round === armyUses!.round)?.option ?? null
-        const next = options.at(-1) ?? null
+        const next = options.at(-1) ?? (now === null ? (armyChoicePick(armyUses!.uses, rule) ?? null) : null)
         if (next !== now) armyUses!.record?.(rule, next)
         return
       }
