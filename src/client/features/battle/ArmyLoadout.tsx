@@ -26,7 +26,21 @@ import type { RosterPick } from '../../../core/roster'
  * `seek` is the model line a player pressed, renewed on every press so pressing it again scrolls back to it. `army.units`
  * is the army as the Units list shows it, with casualties pressed but not yet recorded.
  */
-export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState; seek?: { line: number; press: number } }) {
+export function ArmyLoadout({
+  army,
+  unit,
+  seek,
+  choiceRound = 0,
+  recordChoice,
+}: {
+  army: Army
+  unit: UnitState
+  seek?: { line: number; press: number }
+  /** The battle round, 0 in setup, which an army-wide pick made here is this round's use for. */
+  choiceRound?: number
+  /** Records the army's use of an army-wide pick this round, where this device plays the army while the battle runs. */
+  recordChoice?: (rule: string, option: string | null) => void
+}) {
   const built = army.roster!.built!
   const picks = normalisePicks(built.picks ?? [])
   const detachmentIds = built.detachmentIds ?? []
@@ -35,7 +49,11 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
   const { data: priced, error, isPending } = useQuery(setupPriceQuery({ ...built, detachmentIds, fielded }, picks))
   const selected = priced?.units[army.units.findIndex((candidate) => candidate.key === unit.key)]
   const standing = standingLoadoutPicks(picks, army.units, priced?.units ?? [])
-  const choiceBattle = loadoutPicksBattle(picks, army.units, priced?.units ?? [], army.roster!.fieldedAt ?? 0)
+  const choiceBattle = {
+    ...loadoutPicksBattle(picks, army.units, priced?.units ?? [], army.roster!.fieldedAt ?? 0),
+    // In a battle the army's army-wide pick is its latest use the battle recorded, never the list's.
+    armyUses: { uses: army.choiceUses, round: choiceRound, record: recordChoice },
+  }
   const matches = selected?.entryId === unit.entryId
   const scoutsFor = useMemo(
     () =>

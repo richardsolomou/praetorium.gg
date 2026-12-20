@@ -55,6 +55,8 @@ export type Army = {
   /** How many units the army plays after attachments are formed. */
   unitCount: number
   painted: boolean
+  /** Each round's use of the army's army-wide picks, as Combat Doctrines; empty from an older server's view. */
+  choiceUses: NonNullable<ViewPlayer['choiceUses']>
   /** What the bonus will pay at the end. It is not in the running score. */
   paintedPoints: number
   /** What the list actually costs, summed from the units as submitted. */
@@ -276,6 +278,7 @@ function toArmy(player: ViewPlayer, refereeing: boolean): Army {
     units: player.units,
     unitCount: player.unitCount,
     painted: player.painted,
+    choiceUses: player.choiceUses ?? [],
     paintedPoints: player.paintedPoints,
     points: units?.length ? pointsSpent({ units }) : null,
   }

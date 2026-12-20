@@ -17,6 +17,7 @@ import { PrimaryMission, type ReferenceCard, SecondaryMissions, type StratagemTe
 import { Stratagems } from './Stratagems'
 import { tint } from './battleTints'
 import { ManualScore } from './ManualScore'
+import { ArmyChoiceUses } from './ArmyChoiceUses'
 
 type Props = {
   view: BattleView
@@ -99,6 +100,22 @@ export const SidePanel = memo(function SidePanel({
       />
     </div>
   ) : null
+  // Each army's own picks, as allies keep their own Combat Doctrines; the other side's read, not played.
+  const choiceUses =
+    view.status === 'setup'
+      ? null
+      : side.armies.map((army) => (
+          <ArmyChoiceUses
+            key={army.playerId}
+            army={army}
+            token={view.token}
+            round={view.round}
+            actionable={army.played && view.status === 'playing'}
+            pending={pending || blocked}
+            send={send}
+            named={side.armies.length > 1}
+          />
+        ))
   return (
     <section
       data-onboarding={side.isViewer ? 'battle-live-side' : undefined}
@@ -139,13 +156,17 @@ export const SidePanel = memo(function SidePanel({
               pending={pending}
               blocked={blocked}
               send={send}
+              choiceRound={view.status === 'playing' ? view.round : 0}
             />
           </div>
         ))}
       </div>
 
       {view.settings.manual ? (
-        <ManualScore side={side} actionable pending={pending} send={send} />
+        <>
+          <ManualScore side={side} actionable pending={pending} send={send} />
+          {choiceUses}
+        </>
       ) : (
         <>
           {stratagems ? null : commandPoints}
@@ -156,6 +177,7 @@ export const SidePanel = memo(function SidePanel({
             <div className={cn('grid gap-x-6 gap-y-5', stratagems && '@xl:grid-cols-2 @xl:items-start')}>
               <div data-missions className="min-w-0 space-y-3">
                 <SecondaryMissions {...cards} />
+                {choiceUses}
               </div>
               {stratagems}
             </div>

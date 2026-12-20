@@ -188,6 +188,7 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
   const yours = table.find((side) => side.isViewer)
   const active = table.find((side) => side.isActive)
   const viewer = view.players.find((player) => player.isViewer)
+  const viewerArmy = table.flatMap((side) => side.armies).find((army) => army.playerId === viewer?.id)
   const viewerReminders = viewer?.roster?.remindersEnabled === false ? EMPTY_REMINDERS : (viewer?.roster?.reminders ?? EMPTY_REMINDERS)
   // Another battle starts with no prompts, and a reminder taken off the roster leaves the queued ones.
   const [promptsFor, setPromptsFor] = useState({ battle: view.token, reminders: viewerReminders })
@@ -943,6 +944,16 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
             moment={reminderShown.moment}
             confirmLabel={reminderShown.confirmLabel}
             summarySource={(reminder) => reminderSummarySource(reminder, viewer?.roster?.built)}
+            choiceUses={
+              viewerArmy && {
+                army: viewerArmy,
+                token: view.token,
+                round: view.round,
+                actionable: view.status === 'playing',
+                pending,
+                send,
+              }
+            }
             onDismiss={(reminders, scope) => {
               const last = reminders.length === reminderShown.reminders.length
               for (const reminder of reminders) rememberReminder(reminder.key, scope, reminderShown.context)

@@ -201,6 +201,14 @@ function describe(
       if (command.formation === 'battlefield') return `${who} sets up ${whose} ${unit} on the battlefield`
       return `${who} places ${whose} ${unit} in ${titled(command.formation)}`
     }
+    case 'use-army-choice': {
+      const unit =
+        command.unitKey === undefined ? null : (player?.units.find((candidate) => candidate.key === command.unitKey)?.name ?? 'a unit')
+      const usedBy = unit ? `${whose} ${unit}` : `${whose} army`
+      return command.option === null
+        ? `${who} takes back this round’s ${command.rule} for ${usedBy}`
+        : `${who} uses ${command.option} from ${command.rule} for ${usedBy}`
+    }
     case 'set-painted':
       return command.painted ? `${who} marks ${whose} army battle ready` : `${who} removes the battle ready bonus from ${whose} army`
     case 'begin-battle': {
