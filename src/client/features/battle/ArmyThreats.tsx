@@ -8,6 +8,7 @@ import { Problem } from '../../components/Problem'
 import { combatantDatasheetsQuery } from '../../queries'
 import type { Army, Side } from '../../sides'
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
+import { onTheTable } from '../../../core/battle'
 import { armyThreats, survivingUnits, threatReach } from './threats'
 import { formationLabel } from './setup/chrome'
 import { tint } from './battleTints'
@@ -95,7 +96,7 @@ export function ArmyThreats({ army, side, token }: { army: Army; side: Side; tok
                       <th scope="row" className="bleed-px-2 py-2 text-left font-normal">
                         <span className="mr-1.5">{threat.name}</span>
                         {/* Off the table it reaches nothing until it arrives, so it shows where it is in place of a total. */}
-                        {threat.formation === 'battlefield' ? null : (
+                        {onTheTable(threat) ? null : (
                           <span className={`${OUTLINE_TAG} border-edge text-dim`}>{formationLabel(threat.formation)}</span>
                         )}
                       </th>
