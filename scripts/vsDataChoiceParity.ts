@@ -1120,6 +1120,11 @@ const RULED: {
   },
   {
     check: 'wargear',
+    ...reviewed({ 'space-marines.captain-on-bike-legends': ['only VS Data offers twin-lightning-claws'] }),
+    why: 'the Space Marines Faction Pack v1.2 (page 118) lets the Legends Captain on Bike swap its bolt pistol and Astartes chainsword for twin lightning claws, as VS Data types it and BSData lacks',
+  },
+  {
+    check: 'wargear',
     ...reviewed({
       'space-marines.librarius-adept': [
         'only VS Data offers armour-of-faith',
