@@ -42,6 +42,8 @@ it('keeps the complete base construction catalogue', () => {
 
 it('holds the Detachment details of a faction no offered faction carries under its plain ID, as the service answers them', () => {
   const loaded = bookOf({
+    // A datasheet makes the book a faction, whose Detachments have pages.
+    selectionEntries: [{ id: 'squad', name: 'Squad', type: 'unit' }],
     sharedSelectionEntries: [
       {
         id: 'wrapper',

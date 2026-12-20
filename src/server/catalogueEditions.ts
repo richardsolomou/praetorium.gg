@@ -3,7 +3,7 @@ import path from 'node:path'
 import { hash } from 'node:crypto'
 import { catalogueEditionId, editionCatalogueId, editionLabel, rulesVersionLabel } from '../core/catalogueEdition'
 import { loadCatalogue, loadCatalogueSteps } from './catalogueIndex'
-import { type LoadedCatalogue } from '../shared/catalogueIndex'
+import { bookIdsOf, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { editionDirectory, readCatalogueComposition } from './catalogueComposition'
 import { readPricesRevisions } from './pricesRevisions'
 import { loadRules, loadRulesSteps } from './rules'
@@ -163,7 +163,7 @@ export function catalogueEditionLoaders(
     return cache.get(editionId) ?? (configuration.edition.default ? context(editionId)! : completeSteps(editionSteps(configuration)))
   }
   const holding = (selected: EditionContext | null, catalogueId: string) =>
-    selected?.catalogue.index.catalogues.has(catalogueId) ? selected : null
+    selected && bookIdsOf(selected.catalogue).has(catalogueId) ? selected : null
   const lookup = (catalogueId: string) => {
     const id = catalogueEditionId(catalogueId)
     return id ? holding(context(id), catalogueId) : null
@@ -245,8 +245,13 @@ export function catalogueEditionLoaders(
     }
     return factions
   }
+  const baseBook = (id: string) => {
+    if (runtime) return startup().baseCatalogueIds.includes(id)
+    const loaded = base()
+    return Boolean(loaded && bookIdsOf(loaded).has(id))
+  }
   const resolve = (id: string) => {
-    if (catalogueEditionId(id) || (runtime ? startup().baseCatalogueIds.includes(id) : base()?.index.catalogues.has(id))) return id
+    if (catalogueEditionId(id) || baseBook(id)) return id
     return allFactions()?.factions.find((faction) => routeSlug(faction.displayName) === id && faction.isDefault)?.id ?? id
   }
   const factionFor = (catalogueId: string, held?: EditionContext | null) => {

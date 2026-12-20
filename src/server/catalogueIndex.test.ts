@@ -1,5 +1,13 @@
-import { expect, it } from 'vitest'
-import { catalogueRevision } from './catalogueIndex'
+import fs from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { editionCatalogueId } from '../core/catalogueEdition'
+import { bookIdsOf } from '../shared/catalogueIndex'
+import { calculateRosterPrice } from '../shared/pricing'
+import { attachmentIndexFor } from '../shared/vsBookAttachments'
+import { vsFirstPickOf } from '../shared/vsDataPicks'
+import { readCatalogueComposition } from './catalogueComposition'
+import { catalogueRevision, loadCatalogue } from './catalogueIndex'
+import { gladiusList, gladiusTaskForce, intercessorSquad, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlySnapshot } from './vsOnly.fixtures'
 
 it('changes the validation revision when definitions, points, or game rules move', () => {
   const base = { definitions: 'base', points: 'mfm', datacards: 'rules' }
@@ -11,4 +19,33 @@ it('changes the validation revision when definitions, points, or game rules move
       catalogueRevision({ ...base, datacards: 'new-rules' }),
     ]).size,
   ).toBe(4)
+})
+
+describe('a snapshot with no BSData definitions', () => {
+  it('serves its rules version from VS Data: its books, Detachments and prices', () => {
+    const directory = vsOnlySnapshot()
+    try {
+      const loaded = loadCatalogue(directory)!
+      expect(loaded.servedEdition?.id).toBe(VS_ONLY_RULES_VERSION)
+      expect(loaded.factions.find((faction) => faction.id === spaceMarines.catalogueId)?.references[0]?.datasheets).toBe(1)
+      expect(bookIdsOf(loaded).has(spaceMarines.catalogueId)).toBe(true)
+      expect(loaded.detachments.get(spaceMarines.catalogueId)?.options.map((option) => option.id)).toEqual([gladiusTaskForce.detachmentId])
+      // A list checks its attachments against its book's own VS Data records, not the served index.
+      expect(attachmentIndexFor(loaded, spaceMarines.catalogueId)).not.toBe(loaded.index)
+      const list = { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null }
+      const pick = { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(loaded, gladiusList, intercessorSquad.entryId)! }
+      const { points, errors } = calculateRosterPrice({ ...list, units: [pick] }, loaded, null)!
+      expect({ points, errors }).toEqual({ points: 85, errors: [] })
+
+      // Loaded as its own rules version, as a request for one of its books reads it, its books carry that version's IDs.
+      const edition = readCatalogueComposition(directory)!.editions.find((entry) => entry.base)!.edition
+      const own = loadCatalogue(directory, edition, { snapshotDirectory: directory })!
+      const book = editionCatalogueId(edition.id, spaceMarines.catalogueId)
+      expect(own.edition?.id).toBe(edition.id)
+      expect(bookIdsOf(own).has(book)).toBe(true)
+      expect(own.detachments.get(book)?.options.map((option) => option.id)).toEqual([gladiusTaskForce.detachmentId])
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true })
+    }
+  })
 })

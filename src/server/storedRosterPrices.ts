@@ -1,5 +1,6 @@
 import { setTimeout as pause } from 'node:timers/promises'
 import { chunks } from '../core/collections'
+import { bookIdsOf } from '../shared/catalogueIndex'
 import { type PriceRevisions, ROSTER_PRICES_MAX, type StoredRosterPrice } from '../core/storedRosterPrices'
 import { app } from './app'
 import { priceRevision, pricingFingerprint } from './pricingFingerprint'
@@ -35,7 +36,8 @@ export function priceRevisionFor(catalogueId: string) {
  */
 export async function currentPriceRevisions(): Promise<PriceRevisions> {
   const factions = (await app().factionIndexFor())?.factions ?? []
-  const ids = new Set([...(app().catalogue()?.index.catalogues.keys() ?? []), ...factions.map(({ id }) => id)])
+  const loaded = app().catalogue()
+  const ids = new Set([...(loaded ? bookIdsOf(loaded) : []), ...factions.map(({ id }) => id)])
   return Object.fromEntries(
     [...ids].flatMap((id) => {
       const revision = priceRevisionFor(id)

@@ -1,17 +1,17 @@
 import { type CatalogueIndex, nameOf } from '../core/catalogue'
 import { cachedIn, remember } from '../core/collections'
-import type { LoadedCatalogue } from './catalogueIndex'
+import { bookIdsOf, type LoadedCatalogue } from './catalogueIndex'
 import { vsAttachmentsOf } from './vsDataAttachments'
 import { holdsNoBsdataBooks, vsUnitName } from './vsDataOffers'
 import { VS_ONLY_ENTRY } from './vsDataPoints'
 
 const bookIndexes = new WeakMap<LoadedCatalogue, Map<string, CatalogueIndex>>()
-const heldBooks = new WeakMap<CatalogueIndex, ReadonlySet<string>>()
+const heldBooks = new WeakMap<LoadedCatalogue, ReadonlySet<string>>()
 
 /** A book's ID without its rules version's prefix. */
 const bookOf = (catalogueId: string) => catalogueId.slice(catalogueId.indexOf('~') + 1)
-/** The books an index holds, each by its ID without a rules version's prefix. */
-const booksIn = (index: CatalogueIndex) => remember(heldBooks, index, () => new Set([...index.catalogues.keys()].map(bookOf)))
+/** The books a catalogue holds, each by its ID without a rules version’s prefix. */
+const booksIn = (loaded: LoadedCatalogue) => remember(heldBooks, loaded, () => new Set([...bookIdsOf(loaded)].map(bookOf)))
 
 /**
  * The catalogue index a list of `catalogueId` checks its attachments against. In the current rules version, each
@@ -25,13 +25,11 @@ export function attachmentIndexFor(loaded: LoadedCatalogue, catalogueId: string)
   const roster = loaded.vsRoster
   const definitions = loaded.vs?.definitions
   const bookId = bookOf(catalogueId)
-  if (!roster || !definitions) return loaded.index
-  const treeless = holdsNoBsdataBooks(loaded)
   // A book the catalogue doesn't hold reads the served index, built for no ID a request makes up, so none is cached. The
-  // index may hold a book under its rules version's prefix (`mfm-1-7~<book>`) or bare, and a list names it either way;
-  // with no BSData books, the books are those the frozen book map files under a VS Data faction.
-  if (!(treeless ? Object.hasOwn(roster.books, bookId) : booksIn(loaded.index).has(bookId))) return loaded.index
+  // index may hold a book under its rules version's prefix (`mfm-1-7~<book>`) or bare, and a list names it either way.
+  if (!roster || !definitions || !booksIn(loaded).has(bookId)) return loaded.index
   return cachedIn(bookIndexes, loaded, bookId, () => {
+    const treeless = holdsNoBsdataBooks(loaded)
     const book = `${bookId}/`
     const held = Object.entries(roster.units)
     // The datasheets, and the units only VS Data defines, by the keys every book shares; a book's own key comes after.
