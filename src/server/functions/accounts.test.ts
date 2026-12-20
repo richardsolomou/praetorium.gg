@@ -113,3 +113,39 @@ it.each([
     logged.mockRestore()
   }
 })
+
+it.each([
+  [
+    'the iOS app, with App Attest configured',
+    { NATIVE_APP_ATTEST_ENVIRONMENT: 'production', APPLE_TEAM_ID: 'ABCDE12345' },
+    APP_AGENT,
+    true,
+  ],
+  ['the iOS app, with nothing configured', {}, APP_AGENT, false],
+  [
+    'the iOS app, switched off',
+    { NATIVE_APP_ATTEST_ENVIRONMENT: 'production', APPLE_TEAM_ID: 'ABCDE12345', NATIVE_SOCIAL_SIGN_IN_OFF: 'ios' },
+    APP_AGENT,
+    false,
+  ],
+  [
+    'the Android app, with only App Attest configured',
+    { NATIVE_APP_ATTEST_ENVIRONMENT: 'production', APPLE_TEAM_ID: 'ABCDE12345' },
+    'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 PraetoriumNative/1.2.3',
+    false,
+  ],
+  [
+    'a browser',
+    { NATIVE_APP_ATTEST_ENVIRONMENT: 'production', APPLE_TEAM_ID: 'ABCDE12345' },
+    'Mozilla/5.0 (iPhone) Safari/605.1.15',
+    false,
+  ],
+])('tells %s whether it can start a verified sign-in', async (_, environment, userAgent, verifiedNative) => {
+  for (const [name, value] of Object.entries(environment)) vi.stubEnv(name, value)
+  mocks.userAgent = userAgent
+  try {
+    expect(await (signInOptions as unknown as () => Promise<{ verifiedNative: boolean }>)()).toMatchObject({ verifiedNative })
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})

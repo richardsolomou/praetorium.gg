@@ -7,6 +7,7 @@ const fingerprint = Array.from({ length: 32 }, (_, index) => index.toString(16).
 const leftToTheBrowser = [
   { '/': '/native-auth', exclude: true },
   { '/': '/native-auth/', exclude: true },
+  { '/': '/native-auth/*', exclude: true },
   { '/': '/api/auth/callback/*', exclude: true },
   { '/': '*' },
 ]
@@ -30,7 +31,7 @@ function opensApp(components: Component[], path: string) {
 }
 
 const servedJson = (value: unknown) => mobileAssociationResponse(value).json()
-const signInPaths = ['/native-auth', '/native-auth/', '/api/auth/callback/google', '/api/auth/callback/apple']
+const signInPaths = ['/native-auth', '/native-auth/', '/native-auth/return', '/api/auth/callback/google', '/api/auth/callback/apple']
 // Links players share or receive, which must keep opening the app; the sibling shows the exclusion is exact.
 const sharedPaths = [
   '/',

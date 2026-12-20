@@ -135,6 +135,18 @@ it('passes the native sign-in switch to the server, which the deploy otherwise r
   )
 })
 
+it.each(['NATIVE_APP_ATTEST_ENVIRONMENT', 'PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER', 'PLAY_INTEGRITY_SERVICE_ACCOUNT_BASE64'])(
+  'passes the app attestation setting %s to production only, the host the store builds return to',
+  (name) => {
+    expect(
+      [
+        nodeEnvironment({ ...environment, ...apple, [name]: 'configured' }, 'production'),
+        nodeEnvironment({ ...environment, [name]: 'configured' }, 'staging'),
+      ].map((config) => config.includes(`${name}=configured`)),
+    ).toEqual([true, false])
+  },
+)
+
 it('passes the Android app-signing fingerprints to production only, the domain the app verifies', () => {
   const fingerprints = Array(32).fill('AB').join(':')
   expect(

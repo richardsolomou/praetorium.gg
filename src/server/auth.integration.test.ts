@@ -9,6 +9,8 @@ import { AccountRepository } from './accountRepository'
 import type { ProductOperator } from './productOperator'
 import { ProductRepository } from './productRepository'
 import { createAuth } from './auth'
+import type { NativeAttestation } from './nativeAttestation'
+import { verifiedNativeAuthClientData, type NativeAuthPlatform } from '../contracts/nativeAuth'
 import { freshDatabase } from '../db/testDatabase'
 import { MCP_CONSENT_REFUSALS } from '../shared/mcpConsent'
 import { consentClientName, validConsentQuery } from './mcpConsent'
@@ -30,9 +32,11 @@ function authFor(
   deleted: string[] = [],
   events?: AuthEvent[],
   storeSocialAvatar: (url: string) => Promise<string | null> = async () => null,
+  nativeAttestation?: NativeAttestation,
 ) {
   return createAuth(local.database, secret, {
     environment,
+    nativeAttestation,
     captureAuthentication: async (userId, event, properties) => {
       events?.push({ userId, event, properties })
     },
@@ -1057,6 +1061,150 @@ it('refuses native sign-in in the app it is switched off for, when it starts and
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+/** Stands in for App Attest and Play Integrity: a start passes when its proof is the SHA-256 of exactly its client data. */
+function fakeAttestation(platforms: NativeAuthPlatform[] = ['ios', 'android']): NativeAttestation {
+  return {
+    platforms: new Set(platforms),
+    shellSettings: () => ({}),
+    registerKey: async ({ attestation, challenge }) => attestation === `attested:${challenge}`,
+    verifyStart: async (_platform, proof, clientData) => proof.assertion === createHash('sha256').update(clientData).digest('base64url'),
+  }
+}
+
+/** Posts as the shell's own native code does: JSON, no cookies and no Origin. */
+const nativePost = (auth: ReturnType<typeof authFor>, endpoint: string, body: unknown) =>
+  auth.handler(
+    new Request(`https://praetorium.gg/api/auth${endpoint}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  )
+
+const verifiedNonce = async (auth: ReturnType<typeof authFor>, platform: NativeAuthPlatform) => {
+  const response = await nativePost(auth, '/native-auth-token/verified/nonce', { platform })
+  return response.ok ? ((await response.json()) as { nonce: string }).nonce : response.status
+}
+
+it('signs the native shell in only through a start the app proves, and gives the browser nothing to collect', async () => {
+  const auth = authFor(githubEnvironment, [], undefined, undefined, fakeAttestation())
+  vi.stubGlobal('fetch', async (input: string | URL | Request) => {
+    const requestUrl = new URL(input instanceof Request ? input.url : input)
+    if (requestUrl.pathname === '/login/oauth/access_token')
+      return Response.json({ access_token: 'github-test-token', token_type: 'bearer' })
+    if (requestUrl.pathname === '/user')
+      return Response.json({ id: 9080, login: 'verified', name: 'Verified', email: 'native-verified@example.com', avatar_url: null })
+    if (requestUrl.pathname === '/user/emails')
+      return Response.json([{ email: 'native-verified@example.com', primary: true, verified: true }])
+    throw new Error(`Unexpected OAuth request: ${requestUrl.origin}${requestUrl.pathname}`)
+  })
+  try {
+    const verifier = randomBytes(32).toString('base64url')
+    const challenge = createHash('sha256').update(verifier).digest('base64url')
+    const start = {
+      platform: 'ios' as const,
+      action: 'sign-in' as const,
+      provider: 'github',
+      next: '/rosters',
+      requestSignUp: true,
+      challenge,
+    }
+    const proof = (nonce: string, asked: typeof start = start) =>
+      createHash('sha256')
+        .update(verifiedNativeAuthClientData({ ...asked, nonce, origin: 'https://praetorium.gg' }))
+        .digest('base64url')
+    const startWith = (nonce: string, assertion: string, asked: typeof start = start) =>
+      nativePost(auth, '/native-auth-token/verified/start', { ...asked, nonce, keyId: 'install', assertion })
+
+    const forgedNonce = String(await verifiedNonce(auth, 'ios'))
+    const forged = await startWith(forgedNonce, 'forged')
+    // The refused start spent its nonce, so a real proof can't reuse it.
+    const replayed = await startWith(forgedNonce, proof(forgedNonce))
+    const otherNonce = String(await verifiedNonce(auth, 'ios'))
+    const elsewhere = { ...start, challenge: createHash('sha256').update('another verifier').digest('base64url') }
+    const otherChallenge = await startWith(otherNonce, proof(otherNonce), elsewhere)
+    const nonce = String(await verifiedNonce(auth, 'ios'))
+    const started = await startWith(nonce, proof(nonce))
+    const { url, id, token } = (await started.json()) as { url: string; id: string; token: string }
+
+    const state = new URL(url).searchParams.get('state')!
+    const callback = await auth.handler(
+      new Request(`https://praetorium.gg/api/auth/callback/github?state=${encodeURIComponent(state)}&code=github-test-code`),
+    )
+    const exchange = (body: Record<string, string>) =>
+      auth.handler(
+        new Request('https://praetorium.gg/api/auth/native-auth-token/exchange', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: 'https://praetorium.gg' },
+          body: JSON.stringify(body),
+        }),
+      )
+    const wrongVerifier = await exchange({ id, token, verifier: randomBytes(32).toString('base64url') })
+    const exchanged = await exchange({ id, token, verifier })
+    const cookie = exchanged.headers
+      .getSetCookie()
+      .find((value) => value.includes('session_token='))
+      ?.split(';')[0]
+    const shell = cookie ? await auth.api.getSession({ headers: new Headers({ cookie }) }) : null
+    expect([
+      forged.status,
+      replayed.status,
+      otherChallenge.status,
+      started.status,
+      callback.status,
+      callback.headers.get('location'),
+      callback.headers.getSetCookie().some((value) => value.includes('session_token=')),
+      wrongVerifier.status,
+      shell?.user.email,
+    ]).toEqual([403, 403, 403, 200, 302, 'https://praetorium.gg/native-auth/return', false, 400, 'native-verified@example.com'])
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('keeps verified native sign-in off for an app this server cannot verify or has switched off', async () => {
+  const unconfigured = authFor(githubEnvironment)
+  const iosOff = authFor({ ...githubEnvironment, NATIVE_SOCIAL_SIGN_IN_OFF: 'ios' }, [], undefined, undefined, fakeAttestation())
+  const androidOnly = authFor(githubEnvironment, [], undefined, undefined, fakeAttestation(['android']))
+  const both = authFor(githubEnvironment, [], undefined, undefined, fakeAttestation())
+  // A nonce issued to the Android app never starts an iOS sign-in, even with a proof of that start.
+  const androidNonce = String(await verifiedNonce(both, 'android'))
+  const start = {
+    platform: 'ios',
+    action: 'sign-in',
+    provider: 'github',
+    next: '/rosters',
+    requestSignUp: false,
+    challenge: 'c'.repeat(43),
+  }
+  const assertion = createHash('sha256')
+    .update(
+      verifiedNativeAuthClientData({ ...start, platform: 'ios', action: 'sign-in', nonce: androidNonce, origin: 'https://praetorium.gg' }),
+    )
+    .digest('base64url')
+  const crossed = await nativePost(both, '/native-auth-token/verified/start', { ...start, nonce: androidNonce, assertion })
+  expect([
+    await verifiedNonce(unconfigured, 'ios'),
+    await verifiedNonce(iosOff, 'ios'),
+    typeof (await verifiedNonce(iosOff, 'android')),
+    await verifiedNonce(androidOnly, 'ios'),
+    crossed.status,
+  ]).toEqual([403, 403, 'string', 403, 403])
+})
+
+it("keeps an iOS key only from an attestation of the server's nonce, which it spends", async () => {
+  const auth = authFor(githubEnvironment, [], undefined, undefined, fakeAttestation())
+  const nonce = String(await verifiedNonce(auth, 'ios'))
+  const other = String(await verifiedNonce(auth, 'ios'))
+  const register = (sent: string, attestation: string) =>
+    nativePost(auth, '/native-auth-token/verified/key', { nonce: sent, keyId: 'install', attestation })
+  expect([
+    (await register(other, `attested:${nonce}`)).status,
+    (await register(nonce, `attested:${nonce}`)).status,
+    (await register(nonce, `attested:${nonce}`)).status,
+  ]).toEqual([403, 200, 403])
 })
 
 it('answers a native callback the browser repeats with the answer it already gave', async () => {
