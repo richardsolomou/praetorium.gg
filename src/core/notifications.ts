@@ -16,8 +16,11 @@ const SEALED_EVENT_KINDS = [
 
 const token = z.string().min(1).max(128)
 
-/** How many lists a points notice names before it counts the rest. */
+/** How many lists a points or reselect notice names before it counts the rest. */
 export const NAMED_ROSTERS = 2
+
+/** How many of a list's units a reselect notice names before it counts the rest. */
+export const NAMED_UNITS = 3
 
 /** What a notice is about, as it is stored for its recipient. */
 export const noticeSubjectSchema = z.union([
@@ -59,6 +62,28 @@ export const noticeSubjectSchema = z.union([
           name: z.string().max(ROSTER_NAME_MAX_LENGTH),
           from: z.number().int().nonnegative(),
           to: z.number().int().nonnegative(),
+        }),
+      )
+      .min(1)
+      .max(NAMED_ROSTERS),
+    count: z.number().int().positive(),
+  }),
+  /**
+   * `count` of the recipient's lists hold units kept as last built (`servedFrozenPick`) that the data can no longer build,
+   * each to reselect; it keeps only the lists and units it names, with how many units each list keeps.
+   */
+  z.object({
+    kind: z.literal('roster-units-to-reselect'),
+    rosters: z
+      .array(
+        z.object({
+          id: token,
+          name: z.string().max(ROSTER_NAME_MAX_LENGTH),
+          units: z
+            .array(z.object({ name: z.string().min(1).max(200), count: z.number().int().positive() }))
+            .min(1)
+            .max(NAMED_UNITS),
+          count: z.number().int().positive(),
         }),
       )
       .min(1)
@@ -196,6 +221,41 @@ export function noticeMessage(notice: StoredNotice, names: { actor?: string; sea
       }
     case 'roster-points-changed':
       return rosterPointsMessage(notice.rosters, notice.count)
+    case 'roster-units-to-reselect':
+      return reselectMessage(notice.rosters, notice.count)
+  }
+}
+
+type KeptUnits = { name: string; units: readonly { name: string; count: number }[]; count: number }
+
+/** A list's kept units by name, copies counted, and how many it leaves unnamed: "Captain, Hellblasters ×2 and 1 more". */
+function keptUnitNames({ units, count }: KeptUnits) {
+  const named = units.map((unit) => (unit.count > 1 ? `${unit.name} ×${unit.count}` : unit.name))
+  const rest = count - units.reduce((total, unit) => total + unit.count, 0)
+  const said = rest > 0 ? [...named, `${rest} more`] : named
+  return said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}` : said.join('')
+}
+
+// It says what the list shows and leaves what to do with each unit to the player.
+function reselectMessage(rosters: readonly (KeptUnits & { id: string })[], count: number): NoticeMessage | null {
+  const [only] = rosters
+  if (!only) return null
+  const marked = 'They’re marked to reselect their options.'
+  if (count === 1)
+    return {
+      title: 'Units to reselect',
+      body:
+        only.count === 1
+          ? `${only.name} keeps ${keptUnitNames(only)} as last built, at the same points. It’s marked to reselect its options.`
+          : `${only.name} keeps ${only.count} units as last built, at the same points: ${keptUnitNames(only)}. ${marked}`,
+      path: `/rosters/${encodeURIComponent(only.id)}`,
+    }
+  const named = rosters.map((roster) => `${roster.name} (${keptUnitNames(roster)})`)
+  const rest = count - named.length
+  return {
+    title: 'Units to reselect',
+    body: `${count} of your lists keep units as last built, at the same points: ${named.join(', ')}${rest ? `, and ${rest} more` : ''}. ${marked}`,
+    path: '/rosters',
   }
 }
 
