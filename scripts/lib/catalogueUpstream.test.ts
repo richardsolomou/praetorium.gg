@@ -111,20 +111,23 @@ it('refuses historical rules that inherit changing root sources', async () => {
 
 it('neither follows nor composes a source the build leaves out, and needs no retired rules to pin it', async () => {
   vi.stubEnv('CATALOGUE_DISABLED_SOURCES', 'definitions')
+  // Upstream refuses every branch the left-out source reads from, so following one fails the resolve.
+  const leftOut = (url: string) => url.includes('approved/') || url === `https://github.com/${catalogueSources.definitions.repository}.git`
+  vi.mocked(execFileSync).mockImplementation((_command, args) => {
+    const values = args as string[]
+    if (values.some(leftOut)) throw new Error(`followed ${values.find(leftOut)}`)
+    return `${latest}\t${values.at(-1)}`
+  })
   const before = composition()
   delete before.editions[2]!.sources.definitions
   const historical = structuredClone(before.editions[2])
   const next = await resolveCatalogueUpstream(catalogueSources, before)
-  const queried = vi.mocked(execFileSync).mock.calls.map(([, args]) => (args as string[]).find((arg) => arg.startsWith('https://')))
 
   expect({
     definitions: next.sources.definitions.revision,
     overlays: next.composition!.overlays,
     active: next.composition!.editions.slice(0, 2).map((entry) => [entry.sources.definitions!.revision, entry.overlays]),
     retired: next.composition!.editions[2],
-    followed: queried.filter(
-      (url) => url?.includes('approved/') || url === `https://github.com/${catalogueSources.definitions.repository}.git`,
-    ),
     icons: next.sources.icons.revision,
   }).toEqual({
     definitions: catalogueSources.definitions.revision,
@@ -134,7 +137,6 @@ it('neither follows nor composes a source the build leaves out, and needs no ret
       [catalogueSources.definitions.revision, []],
     ],
     retired: historical,
-    followed: [],
     icons: latest,
   })
 })
