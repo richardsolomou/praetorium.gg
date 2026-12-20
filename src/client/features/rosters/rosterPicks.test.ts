@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RosterPick } from '../../../core/roster'
 import { saveRosterSchema } from '../../../contracts/schemas'
+import { frozenPickKey } from '../../../core/frozenPicks'
 import { picksAfterDetachmentChange, picksAfterSetupChange } from '../../../core/rosterSetup'
 import { annotatedPicks, normalisePicks } from './rosterPicks'
 
@@ -110,4 +111,25 @@ it('saves a pick that retains an earlier rules version with it', () => {
   }
   const draft = saveRosterSchema.parse({ ...saved, name: 'Converted roster', prep: null, picks: annotatedPicks(saved.picks) })
   expect(draft.picks[0]?.rulesVersion).toBe('earlier')
+})
+
+it('prices and saves a unit kept as last built with its record', () => {
+  const pick: RosterPick = { entryId: 'captain', catalogueId: 'army', choices: { weapon: 'relic-blade' } }
+  const frozen = {
+    key: frozenPickKey(pick),
+    rulesVersion: 'mfm-1-7',
+    capturedAt: 1,
+    name: 'Captain',
+    points: 80,
+    models: 1,
+    wargear: [{ name: 'Relic blade', count: 1 }],
+    enhancements: [],
+    upgrades: [],
+    errors: [],
+    combat: null,
+  }
+  expect(normalisePicks([{ ...pick, frozen }])[0]?.frozen).toBe(frozen)
+  const saved = { catalogueId: 'army', detachmentIds: [], disposition: null, limit: 2000, picks: [{ ...pick, frozen }] }
+  const draft = saveRosterSchema.parse({ ...saved, name: 'Kept roster', prep: null, picks: annotatedPicks(saved.picks) })
+  expect(draft.picks[0]?.frozen).toEqual(frozen)
 })
