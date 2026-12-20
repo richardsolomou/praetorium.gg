@@ -2,11 +2,20 @@ import { describe, expect, it } from 'vitest'
 import { buildIndex } from '../core/catalogue'
 import { importNamesOf } from '../shared/importNames'
 import type { ImportVsMaps } from '../shared/importedVsPicks'
+import { calculateRosterPrice, SAVED_DATASHEET_UNAVAILABLE } from '../shared/pricing'
 import { importRosterFile } from '../shared/rosterFiles'
 import type { LoadedRules } from '../shared/rules'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { legacyImportIds } from './legacyNames'
-import { gladiusTaskForce, intercessorSquad, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import {
+  gladiusList,
+  gladiusTaskForce,
+  intercessorSquad,
+  spaceMarines,
+  VS_ONLY_RULES_VERSION,
+  vsOnlyCatalogue,
+  vsOnlyLoaded,
+} from './vsOnly.fixtures'
 
 const loaded = vsOnlyCatalogue()
 /** The names lists are read by, as production reads them from the frozen maps, with no release's rules beside them. */
@@ -56,6 +65,41 @@ describe('a list imported with no BSData definitions', () => {
       unknown: [],
       unplaced: [],
     })
+  })
+
+  it('brings in a datasheet VS Data cannot build as a pick its list reads as unavailable, by its frozen name', () => {
+    // Retired by MFM 1.7, which no release since defines; and one the book offers that the release doesn't build.
+    const tactical = '453-8d3-1fbd-293e'
+    const walls = '52a0-2f07-647b-30d0'
+    const list = file.replace(
+      footer,
+      `OTHER DATASHEETS
+
+Tactical Squad (140 Points)
+  • 1x Tactical Sergeant
+  • 9x Tactical Marine
+
+Imperial Fortress Walls (160 Points)
+  • 1x Imperial Fortress Walls
+
+${footer}`,
+    )
+    const imported = importRosterFile({ file: list }, loaded, undefined, rules)
+    expect(imported.units.map((unit) => [unit.entryId, Boolean(unit.vs)])).toEqual([
+      [intercessorSquad.entryId, true],
+      [tactical, false],
+      [walls, false],
+    ])
+    expect(imported.unknown).toEqual([])
+    const priced = calculateRosterPrice(
+      { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null, units: imported.units },
+      loaded,
+      rules,
+    )!
+    expect(priced.errors.filter((error) => error.message === SAVED_DATASHEET_UNAVAILABLE).map((error) => error.entryName)).toEqual([
+      'Tactical Squad',
+      'Imperial Fortress Walls [Legends]',
+    ])
   })
 
   describe('a Soul Grinder whose list names no god', () => {
