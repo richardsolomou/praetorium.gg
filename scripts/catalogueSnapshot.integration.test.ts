@@ -313,8 +313,7 @@ it('packs the data-update history and hashes it in the manifest', () => {
   expect(manifest.files['changes/history.json']).toBe(createHash('sha256').update(history).digest('hex'))
 })
 
-it('does not compile or pack a canonical catalogue without definitions', () => {
-  const source = 'definitions'
+it('compiles and packs no canonical catalogue from a catalogue tree the package leaves out', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-snapshot-'))
   roots.push(root)
   const catalogue = completeCatalogue(root)
@@ -322,7 +321,6 @@ it('does not compile or pack a canonical catalogue without definitions', () => {
   const pointerFile = path.join(root, 'pointer.json')
   fs.mkdirSync(path.join(catalogue, 'canonical'))
   fs.writeFileSync(path.join(catalogue, 'canonical', 'catalogue.json'), '{"stale":true}\n')
-  fs.rmSync(path.join(catalogue, source), { recursive: true })
 
   execFileSync('pnpm', ['catalogue:snapshot', 'pack'], {
     env: {
@@ -330,7 +328,7 @@ it('does not compile or pack a canonical catalogue without definitions', () => {
       CATALOGUE_DIR: catalogue,
       CATALOGUE_SNAPSHOT_FILE: archiveFile,
       CATALOGUE_SNAPSHOT_POINTER_FILE: pointerFile,
-      CATALOGUE_DISABLED_SOURCES: source,
+      CATALOGUE_DISABLED_SOURCES: 'definitions',
       CATALOGUE_AUTHORING_REVISION: 'a'.repeat(40),
     },
   })

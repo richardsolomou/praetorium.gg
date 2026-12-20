@@ -39,12 +39,14 @@ export function vsReferenceKeywordsOf(loaded: LoadedCatalogue, catalogueId: stri
     const definitions = loaded.vs?.definitions
     const unit = id ? definitions?.get('unit', id) : undefined
     const entry = loaded.index.definitions.get(entryId)
-    const name = entry ? nameOf(entry, loaded.index.definitions) : undefined
+    const frozen = entry ? nameOf(entry, loaded.index.definitions) : undefined
     // A Legends datasheet the map joins to its current namesake, as Damned Legionnaires [Legends], keeps the catalogue's.
-    if (!unit || !definitions || (name && !readsVsUnit(name, unit))) return null
+    if (!unit || !definitions || (frozen && !readsVsUnit(frozen, unit))) return null
     const factionKeywords = new Set(unit.data.factionKeywords ?? [])
-    // The keyword naming the datasheet prints as the page's frozen name, so Centaur RSV keeps its acronym.
-    const keywordOfUnit = (keyword: string) => (name?.toUpperCase() === plainDashes(keyword).toUpperCase() ? name : keywordOf(keyword))
+    // The keyword naming the datasheet prints as the page's frozen name, else its unit's where no catalogue entry names it,
+    // so Centaur RSV keeps its acronym.
+    const name = frozen ?? plainDashes(unit.name)
+    const keywordOfUnit = (keyword: string) => (name.toUpperCase() === plainDashes(keyword).toUpperCase() ? name : keywordOf(keyword))
     const printed = (keywords: readonly string[] = []) =>
       sorted(keywords.map((keyword) => (factionKeywords.has(keyword) ? keywordOf(`Faction: ${keyword}`) : keywordOfUnit(keyword))))
     const own = printed(unit.data.keywords)

@@ -33,8 +33,7 @@ const problems = [
     ...(manifest.revisions[name] ? [`pins a ${name} revision`] : []),
     ...(files.some((file) => file.startsWith(`${name}/`)) ? [`holds ${name} files`] : []),
   ]),
-  // Both are built from the removed sources, so a VS-only package holds neither.
-  ...(files.some((file) => file.startsWith('canonical/')) ? ['holds a canonical catalogue'] : []),
+  // Its reference catalogue compiles from VS Data alone; its other rules versions are built from the removed sources.
   ...(files.some((file) => file.startsWith('editions/')) ? ['holds another rules version than the base'] : []),
   ...RETAINED.flatMap((name) => [
     ...(sources.has(name) ? [] : [`does not list ${name} as a source`]),
