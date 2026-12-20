@@ -270,7 +270,11 @@ describe('a rules version with no BSData tree', () => {
     try {
       const own = readCatalogueComposition(directory)!.editions.find((entry) => entry.base)!.edition
       const served = loadCatalogue(directory, own, { snapshotDirectory: directory })!
-      const device = buildConstruction(constructionPart(served, rules)).catalogue
+      const part = constructionPart(served, rules)
+      // A release from before refuses it, as it would build no Detachments for the version's own books.
+      expect(part.version).not.toBe(1)
+      expect(isConstructionData(part)).toBe(true)
+      const device = buildConstruction(part).catalogue
       const book = editionCatalogueId(own.id, spaceMarines.catalogueId)
       expect(bookIdsOf(device).has(book)).toBe(true)
       expect(device.detachments.get(book)?.options.map((option) => option.id)).toEqual([gladiusTaskForce.detachmentId])

@@ -152,12 +152,13 @@ export function unofferedFactionQueries<F extends { id: string; detachments: rea
 /**
  * A rules version's construction data as a device downloads it: its BSData files where its snapshot has the tree, and
  * otherwise only the points cost type (`TREELESS_FILES`), which a device builds from VS Data alone as the service does.
- * Either way it keeps version 1 of the format, which every installed release reads.
+ * That one is version 2 of the format, which a release from before refuses, asking the service for its lists, as it
+ * would build no Detachments for a book the rules version names as its own (`mfm-1-7~<book>`).
  */
 export function constructionPart(selectedCatalogue: LoadedCatalogue, selectedRules: LoadedRules): OfflineConstructionSource {
   const tree = selectedCatalogue.definitions?.files
   return {
-    version: 1,
+    version: tree ? 1 : 2,
     revision: selectedCatalogue.index.revision,
     ...(selectedCatalogue.edition ? { edition: selectedCatalogue.edition } : {}),
     ...(selectedCatalogue.datacardExcludedCatalogueIds
