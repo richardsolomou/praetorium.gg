@@ -14,6 +14,8 @@ import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
 import { withVsReferenceKeywords, withVsReferenceProfiles, withVsReferenceSearchFields } from '../shared/vsReferenceSheet'
 import type { LoadedRules } from '../shared/rules'
 import { ruleIndexOf, ruleSectionOf } from './rulesCore'
+import { holdsNoBsdataBooks } from '../shared/vsDataOffers'
+import { vsReferenceSlugsIn } from './vsReferencePages'
 
 type ReferenceSources = {
   canonicalCatalogue: () => ServingCatalogue | null
@@ -73,7 +75,11 @@ export async function referenceFactionDatasheets(catalogue: LoadedCatalogue, dat
       return fields && withVsReferenceSearchFields(catalogue, data.catalogueId, entryId, fields)
     })
   const units = unitSummaries(catalogue, data.catalogueId, options).get()
+  // No catalogue tree slugs a page once the catalogue is gone, so each links the address its page prints at, as search does.
+  const pages = holdsNoBsdataBooks(catalogue) ? vsReferenceSlugsIn(catalogue, data.catalogueId) : undefined
   return searchDatasheetEntries(units, data.query, (unit) => fieldsOf(unit.id)).flatMap((unit): FactionDatasheet[] =>
-    isReferenceDatasheet(catalogue, data.catalogueId, unit.id) ? [{ ...unit, keywords: fieldsOf(unit.id)?.keywords ?? [] }] : [],
+    isReferenceDatasheet(catalogue, data.catalogueId, unit.id)
+      ? [{ ...unit, slug: pages?.get(unit.id) ?? unit.slug, keywords: fieldsOf(unit.id)?.keywords ?? [] }]
+      : [],
   )
 }

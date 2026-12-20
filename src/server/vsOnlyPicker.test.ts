@@ -19,7 +19,7 @@ const unitOf = (id: string, name: string, keywords: string[], size: number) => (
 })
 
 /**
- * A rules version of VS Data alone: the seed's Intercessor Squad, Reivers whose second copy costs more, an Epic Hero, and
+ * A rules version of VS Data alone: the seed's Intercessor Squad, whose second copy costs more, Reivers, an Epic Hero, and
  * the Exaction Squad, which only the Phobos Shadow Force allies, all in the current rules version as the server reads it.
  */
 function catalogue() {
@@ -49,13 +49,14 @@ function catalogue() {
         detachments: [{ id: phobos.id, dp: 2, enhancements: [] }],
         units: [
           {
-            id: reivers,
-            name: 'Test Reivers',
+            id: intercessorSquad.unit,
+            name: 'Intercessor Squad',
             tiers: [
-              { copies: { from: 1, to: 1 }, costs: [{ models: 5, points: 80 }] },
+              { copies: { from: 1, to: 1 }, costs: [{ models: 5, points: 85 }] },
               { copies: { from: 2 }, costs: [{ models: 5, points: 95 }] },
             ],
           },
+          { id: reivers, name: 'Test Reivers', tiers: [{ copies: { from: 1 }, costs: [{ models: 5, points: 80 }] }] },
           { id: hero, name: 'Test Hero', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 100 }] }] },
         ],
       },
@@ -90,16 +91,20 @@ describe('the picker of a rules version read from VS Data alone', () => {
     ])
   })
 
-  it('prices each later copy of a datasheet its points table charges more for', () => {
-    const squad = pickerUnitsFor(loaded, null, catalogueId, 'test reivers', 2000).find((unit) => unit.id === `vs:${reivers}`)
-    expect(squad).toMatchObject({ points: 80, laterCopyPoints: [95, 95, 95, 95, 95] })
+  it('prices each later copy of a datasheet its points table charges more for, with no Detachment chosen yet', () => {
+    const squad = pickerUnitsFor(loaded, null, catalogueId, 'intercessor', 2000).find((unit) => unit.id === intercessorSquad.entryId)
+    expect(squad).toMatchObject({ points: 85, laterCopyPoints: [95, 95, 95, 95, 95] })
   })
 })
 
 describe('the faction page of a rules version read from VS Data alone', () => {
-  it('lists the book’s own datasheets, leaving its allies to the builder', async () => {
+  it('lists the book’s own datasheets at the addresses their pages print at, leaving its allies to the builder', async () => {
     const listed = await referenceFactionDatasheets(loaded, { catalogueId, query: '' })
-    expect(listed.map((unit) => unit.id)).toEqual([intercessorSquad.entryId, `vs:${hero}`, `vs:${reivers}`])
+    expect(listed.map((unit) => [unit.id, unit.slug])).toEqual([
+      [intercessorSquad.entryId, 'intercessor-squad'],
+      [`vs:${hero}`, 'test-hero'],
+      [`vs:${reivers}`, 'test-reivers'],
+    ])
     expect(unitsIn(loaded, catalogueId, '', { factionCards: true }).map((unit) => unit.id)).not.toContain(exaction.entryId)
   })
 })
