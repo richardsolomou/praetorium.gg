@@ -72,26 +72,23 @@ export function cardsDueFromTheirTurn(
   mode?: string,
   ownTurnTaken = true,
 ): DueCard[] {
-  return (
-    cards
-      .filter((card) => card.category === 'primary' || hand.includes(card.key))
-      // Punishment condemns units at the start of its side's own turn, so a turn played before that side's first has none to score.
-      .filter((card) => ownTurnTaken || card.selection !== 'punishment')
-      .map((card) =>
-        dueCard(card, (award) => {
-          if (award.trigger.timing === 'end-of-battle')
-            return appliesInMode(award, mode) && dueNow(award.trigger, { phase: 'end', round, rounds, endOfBattle }, false)
-          if (card.category === 'primary' && round >= rounds) return false
-          const trigger = award.trigger
-          if (trigger.timing !== 'end-of-turn' && trigger.timing !== 'end-of-turn-or-final-round') return false
-          if (trigger.playerTurn !== 'opponent-turn' && trigger.playerTurn !== 'either') return false
-          if (trigger.roundMin !== null && round < trigger.roundMin) return false
-          if (trigger.roundMax !== null && round > trigger.roundMax) return false
-          return true
-        }),
-      )
-      .filter((card) => card.awards.length > 0)
-  )
+  // Punishment condemns units at the start of its side's own turn, so a turn played before that side's first has none to score.
+  return cards
+    .filter((card) => (card.category === 'primary' || hand.includes(card.key)) && (ownTurnTaken || card.selection !== 'punishment'))
+    .map((card) =>
+      dueCard(card, (award) => {
+        if (award.trigger.timing === 'end-of-battle')
+          return appliesInMode(award, mode) && dueNow(award.trigger, { phase: 'end', round, rounds, endOfBattle }, false)
+        if (card.category === 'primary' && round >= rounds) return false
+        const trigger = award.trigger
+        if (trigger.timing !== 'end-of-turn' && trigger.timing !== 'end-of-turn-or-final-round') return false
+        if (trigger.playerTurn !== 'opponent-turn' && trigger.playerTurn !== 'either') return false
+        if (trigger.roundMin !== null && round < trigger.roundMin) return false
+        if (trigger.roundMax !== null && round > trigger.roundMax) return false
+        return true
+      }),
+    )
+    .filter((card) => card.awards.length > 0)
 }
 
 export function cardsDue(
