@@ -26,7 +26,6 @@ function render(props: Partial<HomeData> = {}) {
     rostersDue: [],
     friendRequests: 0,
     changedRosters: [],
-    rivals: [],
     groups: [],
     leagueGames: [],
     tournaments: [],
@@ -64,12 +63,8 @@ describe('starting a game', () => {
 })
 
 describe('home app offer', () => {
-  it('offers the app to a player who has not opened it lately', () => {
+  it('offers the app to a signed-in player', () => {
     expect(render()).toContain('data-app-band')
-  })
-
-  it('stops offering the app to a player who has', () => {
-    expect(render({ me: { ...player, usesApp: true } })).not.toContain('data-app-band')
   })
 })
 
@@ -156,20 +151,34 @@ describe('battle rows', () => {
   })
 
   it('names how a finished game went for the player', () => {
-    expect(text(render({ mine: [battle('a', { status: 'finished', scores: [20, 50] })] }))).toMatch(/Recent results .*\bLost\b/)
+    expect(text(render({ mine: [battle('a', { status: 'finished', scores: [20, 50] })] }))).toMatch(/Latest battles .*\bLost\b/)
+  })
+
+  const latest = (markup: string) => text(markup).match(/(Your|Friend's|Public) game|Opponent \w+/g)
+
+  it("shows the latest of the player's, a friend's and a public game", () => {
+    const finished = { status: 'finished' } as const
+    const markup = render({
+      mine: [battle('m1', finished), battle('m2', finished)],
+      friends: [battle('f1'), battle('f2')],
+      open: [battle('p1', finished), battle('p2')],
+    })
+    expect(latest(markup)).toEqual(['Opponent m1', 'Your game', 'Opponent f1', "Friend's game", 'Opponent p1', 'Public game'])
   })
 
   it.each([
-    ['mine', 'finished'],
-    ['friends', 'finished'],
-    ['open', 'playing'],
-  ] as const)('lists at most three games from %s in feed order', (feed, status) => {
-    const battles = Array.from({ length: 6 }, (_, index) => battle(String(index), { status }))
-    expect(text(render({ [feed]: battles })).match(/Opponent \d+/g)).toEqual(['Opponent 0', 'Opponent 1', 'Opponent 2'])
+    ['public games', { friends: ['f1'], open: ['p1', 'p2', 'p3'] }, ['f1', 'p1', 'p2']],
+    ["friends' games when public ones run out", { mine: ['m1'], friends: ['f1', 'f2', 'f3'], open: [] }, ['m1', 'f1', 'f2']],
+    ["the player's own games last", { mine: ['m1', 'm2', 'm3'] }, ['m1', 'm2', 'm3']],
+  ])('fills the slots a kind leaves empty with %s', (_, feeds, shown) => {
+    const finished = (tokens: readonly string[] = []) => tokens.map((token) => battle(token, { status: 'finished' }))
+    const markup = render({ mine: finished(feeds.mine), friends: finished(feeds.friends), open: finished(feeds.open) })
+    expect(text(markup).match(/Opponent \w+/g)).toEqual(shown.map((token) => `Opponent ${token}`))
   })
 
-  it('leaves finished public games to the battles page', () => {
-    expect(text(render({ open: [battle('a', { status: 'finished' })] }))).not.toContain('Opponent a')
+  it("shows a friend's public game once, as the friend's", () => {
+    const markup = render({ friends: [battle('f1')], open: [battle('f1'), battle('p1')] })
+    expect(latest(markup)).toEqual(['Opponent f1', "Friend's game", 'Opponent p1', 'Public game'])
   })
 
   it('shows no score before a game starts', () => {

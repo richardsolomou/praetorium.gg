@@ -1,15 +1,13 @@
 import { Link } from '@tanstack/react-router'
-import { ShelfLink } from '../../components/ShelfLink'
 import { type ReactNode, useState } from 'react'
 import { buttonClass } from '../../components/buttonClass'
 import { isPracticeSeat } from '../../../core/newBattle'
 import type { Battle } from '../battles/battle'
-import { BattleLines } from '../battles/BattleLines'
-import { SectionHeading } from '../../components/SectionHeading'
 import type { OnboardingProgress } from '../../../core/onboarding'
 import type { Standing } from '../../../core/standings'
 import { AppCard, HomeAppCredits } from './HomeApps'
-import { FriendTables, LINES_SHOWN, PublicTables, watchedTables } from './HomeFeed'
+import { PublicTables } from './HomeFeed'
+import { HomeBattles, latestBattles } from './HomeBattles'
 import { HomeGetStarted } from './HomeGetStarted'
 import { type HomeGroup, HomeGroups, type HomeTournament } from './HomeGroups'
 import { HomeHero } from './HomeHero'
@@ -19,15 +17,13 @@ import { HomeLeaders } from './HomeLeaders'
 import { HomeClosing, HomeFeatures, HomeIncluded } from './HomePitch'
 import { type HomeForm, HomeRecord, type HomeRecordData } from './HomeRecord'
 import { battleOutcome } from '../../../core/standings'
-import { HomeRivals, type Rival } from './HomeRivals'
 import { type HomeRoster, HomeRosters } from './HomeRosters'
 import { RosterUpdatesNotice } from '../rosters/RosterUpdatesNotice'
 import { HomeInProgress, type LeagueGameDue, type RosterDue } from './HomeInProgress'
 
 /** What the page draws, with nothing left to fetch. */
 export type HomeData = {
-  /** `usesApp`: they opened the mobile app in the past month, so Home stops offering it. */
-  me: { id: string; name: string; usesApp?: boolean } | null
+  me: { id: string; name: string } | null
   mine: readonly Battle[]
   friends: readonly Battle[]
   open: readonly Battle[]
@@ -40,8 +36,6 @@ export type HomeData = {
   changedRosters: readonly string[]
   /** Absent until it has been folded, which happens after the page is drawn; null when it could not be. */
   record?: HomeRecordData | null
-  /** The players this one has faced, most often first, from the same fold as `record`. */
-  rivals: readonly Rival[]
   groups: readonly HomeGroup[]
   /** League games in the player's groups that nobody has started yet. */
   leagueGames: readonly LeagueGameDue[]
@@ -81,7 +75,6 @@ export function HomeView({
   friendRequests,
   changedRosters,
   record,
-  rivals,
   groups,
   leagueGames,
   tournaments,
@@ -98,15 +91,12 @@ export function HomeView({
   const going = mine.filter((battle) => underWay(battle, since))
   const stale = mine.filter((battle) => battle.status !== 'finished' && battle.lastActivity <= since).length
   const finished = mine.filter((battle) => battle.status === 'finished' && !battle.playerDetails?.some(isPracticeSeat))
-  const played = finished.slice(0, LINES_SHOWN)
   // A visitor's hero is the most recent public battle, so the shelf below must not
   // print it again two inches further down.
   const hero = me ? undefined : open.find(live)
-  const { friends: shownFriends, open: rest } = watchedTables(friends, open, hero)
   if (me) {
     // A player who only builds lists has no record to show, and a strip of dashes would say they are losing.
     const battled = onboarding?.completedTasks.includes('battle') ?? false
-    const opponents = <HomeRivals userId={me.id} rivals={rivals} />
     // Whether HomeInProgress has anything to show, so an empty lead doesn't open a gap above the results.
     const inProgress = going.length + rostersDue.length + leagueGames.length + stale + friendRequests > 0
     const stats = battled && record !== null ? <HomeRecord userId={me.id} data={record} form={homeForm(finished, me.id)} /> : null
@@ -153,34 +143,17 @@ export function HomeView({
                 {/* The lists keep one place whatever else the page holds; an empty shelf would only repeat Get started's first step. */}
                 {battled || rosterCount > 0 ? <HomeRosters rosters={rosters} count={rosterCount} /> : null}
                 <HomeGroups groups={groups} tournaments={tournaments} />
-                {/* A phone reads the side column before the results, so the opponents wait below them there. */}
-                <div className="max-lg:hidden">{opponents}</div>
-                <AppCard stores={!me.usesApp} />
+                <AppCard />
               </>
             }
-            rest={
-              <>
-                {played.length ? (
-                  <section data-battle-shelf="Recent results">
-                    <SectionHeading title="Recent results" />
-                    <div className="phone-bleed">
-                      <BattleLines battles={played} viewerId={me.id} full />
-                    </div>
-                    <AllMyBattles />
-                  </section>
-                ) : null}
-                <div className="lg:hidden">{opponents}</div>
-                <FriendTables battles={shownFriends} />
-                {/* A returning player watches games still going; finished ones are a link away. */}
-                <PublicTables battles={rest.filter((battle) => battle.status !== 'finished').slice(0, LINES_SHOWN)} signedIn />
-              </>
-            }
+            rest={<HomeBattles battles={latestBattles(finished, friends, open)} viewerId={me.id} />}
           />
         </div>
-        <HomeAppCredits stores={!me.usesApp} />
+        <HomeAppCredits />
       </main>
     )
   }
+  const rest = open.filter((battle) => battle.token !== hero?.token)
   return (
     <main className="w-full">
       <HomeHero battle={hero} guestDraft={guestDraft} />
@@ -189,7 +162,7 @@ export function HomeView({
         <Columns
           // A hero holding the only public battle is the shelf; an empty one under it would contradict it.
           // A visitor is shown that games are played here, not the archive of them.
-          lead={rest.length || !hero ? <PublicTables battles={rest.slice(0, VISITOR_GAMES)} signedIn={false} /> : null}
+          lead={rest.length || !hero ? <PublicTables battles={rest.slice(0, VISITOR_GAMES)} /> : null}
           aside={leaders ? <HomeLeaders rows={leaders.rows} /> : null}
         />
         <HomeFeatures />
@@ -227,14 +200,6 @@ function homeForm(finished: readonly Battle[], playerId: string): HomeForm {
     outcomes: recent.slice(0, FORM_SHOWN).map(({ outcome }) => outcome),
     main: [...armies.values()].toSorted((one, other) => other.battles - one.battles)[0] ?? null,
   }
-}
-
-function AllMyBattles() {
-  return (
-    <ShelfLink to="/battles" className="mt-3">
-      All my battles
-    </ShelfLink>
-  )
 }
 
 /**

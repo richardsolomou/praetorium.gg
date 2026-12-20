@@ -2,7 +2,7 @@ The Praetorium app opens the same site as praetorium.gg, with the same account, 
 
 ## Get the app
 
-On iPhone and iPad, install [Praetorium from the App Store](https://apps.apple.com/app/praetorium-gg/id6806875244). Safari on those devices also offers it in a banner at the top of praetorium.gg. On Android, install [Praetorium from Google Play](https://play.google.com/store/apps/details?id=gg.praetorium). On a computer, Home shows both store badges under its opening band, and an Android phone shows only Google Play's. Signed in, **Not now** hides them, and they stay away while you have opened the app in the past month. [Apps](/apps) lists the app with every AI assistant Praetorium works in.
+On iPhone and iPad, install [Praetorium from the App Store](https://apps.apple.com/app/praetorium-gg/id6806875244). Safari on those devices also offers it in a banner at the top of praetorium.gg. On Android, install [Praetorium from Google Play](https://play.google.com/store/apps/details?id=gg.praetorium). On a computer, Home shows both store badges under its opening band, and an Android phone shows only Google Play's. Signed in, they sit in Home's **Apps** section. [Apps](/apps) lists the app with every AI assistant Praetorium works in.
 
 ## Sign in on the app
 
