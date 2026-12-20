@@ -29,6 +29,8 @@ export type NativeAuthCallback =
       id: string
       token: string
       verifier: string
+      /** The code a verified start's https return carried, which its exchange also needs. */
+      code?: string
     }
   | { kind: 'error' }
 
@@ -137,7 +139,8 @@ export function nativeAuthExchangeScript(callback: Extract<NativeAuthCallback, {
       const form = document.createElement('form');
       form.method = 'POST';
       form.action = '/api/auth/native-auth-token/exchange';
-      for (const [name, value] of Object.entries({ id: auth.id, token: auth.token, verifier: auth.verifier, navigation: '1' })) {
+      const fields = { id: auth.id, token: auth.token, verifier: auth.verifier, ...(auth.code ? { code: auth.code } : {}), navigation: '1' };
+      for (const [name, value] of Object.entries(fields)) {
         const input = document.createElement('input');
         input.type = 'hidden';
         input.name = name;

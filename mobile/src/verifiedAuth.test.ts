@@ -1,7 +1,6 @@
-import { createHash, randomBytes } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
 import { verifiedNativeAuthClientData } from '../../src/contracts/nativeAuth'
-import { parseNativeAuthRequest } from './nativeAuth'
+import { nativeAuthExchangeScript, parseNativeAuthRequest } from './nativeAuth'
 import {
   parseVerifiedAuthRequest,
   parseVerifiedReturn,
@@ -13,7 +12,15 @@ import {
   type VerifiedAuthDevice,
 } from './verifiedAuth'
 
-const sha256 = (data: string) => new Uint8Array(createHash('sha256').update(data).digest())
+// Web Crypto, as on the device: the shell's own types know no Node modules.
+const sha256 = async (data: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data)))
+const randomBytes = (count: number) => crypto.getRandomValues(new Uint8Array(count))
+const base64Url = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/=+$/, '')
+const hex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 const request = { action: 'sign-in' as const, provider: 'google' as const, next: '/rosters', requestSignUp: false }
 
 /** A server that keeps what each endpoint received, and answers each start the way the real one checks it. */
@@ -40,8 +47,8 @@ function iosDevice(post: VerifiedAuthDevice['post'], stored: string | null = nul
   const keys: { current: string | null; generated: number } = { current: stored, generated: 0 }
   const device: VerifiedAuthDevice = {
     platform: 'ios',
-    randomBytes: (count) => new Uint8Array(randomBytes(count)),
-    sha256: async (data) => sha256(data),
+    randomBytes,
+    sha256,
     post,
     appAttest: {
       storedKey: async () => keys.current,
@@ -97,14 +104,34 @@ describe('verified native sign-in in the shell', () => {
     expect(verifiedAuthCapability(device)).toBe(capability)
   })
 
+  const code = 'c'.repeat(43)
   it.each([
-    ['https://praetorium.gg/native-auth/return', 'success'],
-    ['https://praetorium.gg/native-auth/return?error=access_denied', 'error'],
+    [`https://praetorium.gg/native-auth/return?code=${code}`, { kind: 'success', code }],
+    ['https://praetorium.gg/native-auth/return', { kind: 'error' }],
+    ['https://praetorium.gg/native-auth/return?code=short', { kind: 'error' }],
+    [`https://praetorium.gg/native-auth/return?error=access_denied&code=${code}`, { kind: 'error' }],
     ['https://praetorium.gg/native-auth', null],
-    ['https://praetorium.gg.evil.example/native-auth/return', null],
+    [`https://praetorium.gg.evil.example/native-auth/return?code=${code}`, null],
     ['praetorium://auth?token=x', null],
   ])('reads the return %s', (url, result) => {
-    expect(parseVerifiedReturn(url)).toBe(result)
+    expect(parseVerifiedReturn(url)).toEqual(result)
+  })
+
+  it('collects the exchange with the code only the return carried', () => {
+    const start = { url: 'https://accounts.example/authorize', id: 'i'.repeat(32), token: 't'.repeat(43), challenge: 'x', verifier: 'v' }
+    const callback = verifiedAuthCallback(request, start, code)
+    const form: Record<string, string> = {}
+    const element = (tag: string) =>
+      tag === 'form'
+        ? { append: (input: { name: string; value: string }) => (form[input.name] = input.value), submit: () => {} }
+        : { name: '', value: '' }
+    // oxlint-disable-next-line typescript/no-implied-eval -- Execute the injected script the way the WebView does.
+    new Function('document', 'sessionStorage', 'window', nativeAuthExchangeScript(callback))(
+      { createElement: element, documentElement: { append: () => {} } },
+      { setItem: () => {} },
+      {},
+    )
+    expect(form).toEqual({ id: start.id, token: start.token, verifier: 'v', code, navigation: '1' })
   })
 
   it('registers an App Attest key once, then asserts exactly the start the server rebuilds', async () => {
@@ -119,9 +146,9 @@ describe('verified native sign-in in the shell', () => {
     expect(key!.body).toEqual({ nonce: firstNonce, keyId: 'key-1', attestation: `attestation:key-1:${firstNonce}` })
     expect(started!.body.nonce).not.toBe(firstNonce)
     expect(started!.body.assertion).toBe(`assertion:key-1:${serverClientData(started!.body)}`)
-    expect(started!.body.challenge).toBe(createHash('sha256').update(start.verifier).digest('base64url'))
+    expect(started!.body.challenge).toBe(base64Url(await sha256(start.verifier)))
     expect(keys.current).toBe('key-1')
-    expect(verifiedAuthCallback(request, start)).toMatchObject({
+    expect(verifiedAuthCallback(request, start, 'c'.repeat(43))).toMatchObject({
       kind: 'success',
       id: start.id,
       token: start.token,
@@ -152,8 +179,8 @@ describe('verified native sign-in in the shell', () => {
     const hashes: string[] = []
     const device: VerifiedAuthDevice = {
       platform: 'android',
-      randomBytes: (count) => new Uint8Array(randomBytes(count)),
-      sha256: async (data) => sha256(data),
+      randomBytes,
+      sha256,
       post: server.post,
       playIntegrity: {
         prepare: async (project) => {
@@ -172,7 +199,7 @@ describe('verified native sign-in in the shell', () => {
     expect(prepared).toEqual(['42'])
     const starts = server.calls.filter((call) => call.path.endsWith('/start'))
     expect(starts.map((call) => call.body.integrityToken)).toEqual(
-      starts.map((call) => `token-for-${createHash('sha256').update(serverClientData(call.body)).digest('hex')}`),
+      await Promise.all(starts.map(async (call) => `token-for-${hex(await sha256(serverClientData(call.body)))}`)),
     )
     expect(hashes).toHaveLength(2)
   })

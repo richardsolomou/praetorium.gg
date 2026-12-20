@@ -78,13 +78,17 @@ export function verifiedReturnUrl() {
   return new URL(NATIVE_AUTH_RETURN_PATH, APP_URL)
 }
 
-/** Reads the address the browser returned on: success, the server's refusal, or not the return address at all. */
-export function parseVerifiedReturn(value: string): 'success' | 'error' | null {
+/**
+ * Reads the address the browser returned on: success with the code collecting the exchange also takes, the server's
+ * refusal, or not the return address at all.
+ */
+export function parseVerifiedReturn(value: string): { kind: 'success'; code: string } | { kind: 'error' } | null {
   try {
     const url = new URL(value)
     const expected = verifiedReturnUrl()
     if (url.origin !== expected.origin || url.pathname !== expected.pathname) return null
-    return url.searchParams.has('error') ? 'error' : 'success'
+    const code = url.searchParams.get('code')
+    return !url.searchParams.has('error') && code && /^[\w-]{32,128}$/.test(code) ? { kind: 'success', code } : { kind: 'error' }
   } catch {
     return null
   }
@@ -94,6 +98,7 @@ export function parseVerifiedReturn(value: string): 'success' | 'error' | null {
 export function verifiedAuthCallback(
   request: VerifiedAuthRequest,
   start: VerifiedAuthStart,
+  code: string,
 ): Extract<NativeAuthCallback, { kind: 'success' }> {
   return {
     kind: 'success',
@@ -104,6 +109,7 @@ export function verifiedAuthCallback(
     id: start.id,
     token: start.token,
     verifier: start.verifier,
+    code,
   }
 }
 

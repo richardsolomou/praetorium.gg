@@ -305,11 +305,12 @@ function AppShell() {
       const start = await startVerifiedAuth(request, verifiedAuthDevice)
       const returned = await openVerifiedAuth(start.url)
       if (returned === null) return
-      if (parseVerifiedReturn(returned) !== 'success') {
+      const answer = parseVerifiedReturn(returned)
+      if (answer?.kind !== 'success') {
         alertProviderRetry()
         return
       }
-      const callback = verifiedAuthCallback(request, start)
+      const callback = verifiedAuthCallback(request, start, answer.code)
       if (handledAuthTokens.current.has(callback.token)) return
       handledAuthTokens.current.add(callback.token)
       setOfflineView(null)
