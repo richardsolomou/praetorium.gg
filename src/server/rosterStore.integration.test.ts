@@ -1065,6 +1065,35 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       combat: null,
     })
 
+    /** The capture's write of a record on each pick of a stored list, at the version it reads. */
+    async function captureOn(store: ProductOperator, id: string, userId: string) {
+      const read = (await store.roster(id))!
+      const picks = JSON.stringify((JSON.parse(read.picks) as RosterPick[]).map((pick) => ({ ...pick, frozen: record(pick) })))
+      const rewrite = {
+        rosterId: id,
+        userId,
+        updatedAt: read.updatedAt,
+        catalogueId: read.catalogueId,
+        detachmentIds: read.detachmentId?.startsWith('[')
+          ? (JSON.parse(read.detachmentId) as string[])
+          : read.detachmentId
+            ? [read.detachmentId]
+            : [],
+        borrowedDetachmentId: null,
+        picks,
+      }
+      const sent = {
+        ...rewrite,
+        read: {
+          catalogueId: read.catalogueId,
+          detachmentId: read.detachmentId,
+          borrowedDetachmentId: read.borrowedDetachmentId ?? null,
+          picks: read.picks,
+        },
+      }
+      expect(await callProduct(fresh.database, () => {}, 'rewrite_roster_ids', [JSON.stringify([sent])])).toMatchObject({ rewritten: 1 })
+    }
+
     /** A player's saved list, and the capture's write of a record on each of its picks, at the version it reads. */
     async function savedList() {
       const store = new ProductOperator(fresh.database)
@@ -1083,29 +1112,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
         source: 'editable' as const,
       }
       const { id } = await service.saveRoster(userId, list)
-      const capture = async () => {
-        const read = (await store.roster(id))!
-        const picks = JSON.stringify((JSON.parse(read.picks) as RosterPick[]).map((pick) => ({ ...pick, frozen: record(pick) })))
-        const rewrite = {
-          rosterId: id,
-          userId,
-          updatedAt: read.updatedAt,
-          catalogueId: read.catalogueId,
-          detachmentIds: [],
-          borrowedDetachmentId: null,
-          picks,
-        }
-        const sent = {
-          ...rewrite,
-          read: {
-            catalogueId: read.catalogueId,
-            detachmentId: read.detachmentId,
-            borrowedDetachmentId: read.borrowedDetachmentId ?? null,
-            picks: read.picks,
-          },
-        }
-        expect(await callProduct(fresh.database, () => {}, 'rewrite_roster_ids', [JSON.stringify([sent])])).toMatchObject({ rewritten: 1 })
-      }
+      const capture = () => captureOn(store, id, userId)
       const stored = async () => rosterFromRow((await store.roster(id))!)
       return { service, repository, userId, list: { ...list, id }, capture, stored }
     }
@@ -1135,6 +1142,42 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       const [moved] = (await stored()).picks
       expect(moved?.catalogueId).toBe('allied-book')
       expect(servedFrozenPick(moved!)).toEqual(record(allied))
+    })
+
+    it('refuses a save whose records, stored after the read, take its picks past the limit, and keeps the list as stored', async () => {
+      const { service, repository, userId, list, capture, stored } = await savedList()
+      // As many copies of the unit as the limit takes without records; each one's record would take them past it.
+      const copies = Array.from({ length: Math.floor(999_000 / (JSON.stringify(allied).length + 1)) }, () => allied)
+      const save = repository.saveRoster.bind(repository)
+      vi.spyOn(repository, 'saveRoster').mockImplementationOnce(async (row) => {
+        await capture()
+        return save(row)
+      })
+
+      await expect(service.saveRoster(userId, { ...list, picks: copies })).rejects.toThrow('Invalid roster')
+      expect((await stored()).picks).toEqual([{ ...allied, frozen: record(allied) }])
+    })
+
+    it('syncs a locked list unchanged from a device that read it before the capture, keeping the record', async () => {
+      const store = new ProductOperator(fresh.database)
+      const userId = randomUUID()
+      const input = lockedInput(userId)
+      await store.saveRoster(input)
+      await store.setRosterLocked(input.id, userId, true, input.now + 1)
+      const version = (await store.roster(input.id))!.updatedAt
+      await captureOn(store, input.id, userId)
+
+      const synced = await store.syncRoster({
+        row: JSON.stringify({ ...input, now: input.now + 2 }),
+        operationId: randomUUID(),
+        fingerprint: 'c'.repeat(64),
+        expectedVersion: version,
+        deleted: false,
+      })
+      expect({ outcome: synced.outcome, picks: rosterFromRow((await store.roster(input.id))!).picks }).toEqual({
+        outcome: 'applied',
+        picks: [{ entryId: 'unit-proof', frozen: record({ entryId: 'unit-proof' }) }],
+      })
     })
   })
 })
