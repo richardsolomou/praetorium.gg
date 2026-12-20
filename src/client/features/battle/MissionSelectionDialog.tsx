@@ -45,7 +45,6 @@ export function MissionSelectionDialog({
   onRecorded?: () => void
 }) {
   const manualId = useId()
-  const noteId = useId()
   const chooser = view.players.find((candidate) => candidate.id === choice.playerId)
   const records = chooser?.missionSelections ?? []
   const colours = tint(chooser?.side ?? 0)
@@ -58,7 +57,6 @@ export function MissionSelectionDialog({
   }, [latest, openedAt, onRecorded])
   const [selected, setSelected] = useState<string[]>([])
   const [fallback, setFallback] = useState(false)
-  const [qualified, setQualified] = useState(false)
   const [objective, setObjective] = useState('')
   const [manualName, setManualName] = useState('')
   const [manualObjectives, setManualObjectives] = useState<MissionObjectiveRef[]>([])
@@ -69,12 +67,10 @@ export function MissionSelectionDialog({
     const saved = latest?.selection.kind === 'beacon' ? latest.selection.unit : null
     return saved ? missionUnitChoiceKey(saved) : ''
   })
-  const [note, setNote] = useState(latest?.selection.kind === 'beacon' ? latest.selection.note : '')
+  // Battles from before the table note was dropped keep the note they saved when their Beacon moves.
+  const note = latest?.selection.kind === 'beacon' ? latest.selection.note : ''
   const [areaName, setAreaName] = useState('')
   const [areas, setAreas] = useState<MissionObjectiveRef[]>([])
-  const [outsideZone, setOutsideZone] = useState(false)
-  const [homeExcluded, setHomeExcluded] = useState(false)
-  const [allEligible, setAllEligible] = useState(false)
   const [sweptMarker, setSweptMarker] = useState('')
   const query = terrainReferencesQuery(battleMatchupIds(view))
   const terrain = useQuery({ ...query, enabled: Boolean(view.settings.terrainLayoutId) && query.enabled })
@@ -122,8 +118,8 @@ export function MissionSelectionDialog({
   ].filter((candidate) => !marked.has(candidate.key) && (maintainControl || !ownHomeObjectives.has(candidate.key)))
   const consecrating = choice.kind === 'consecrate'
   // A battlefield chosen without a Defender has zones but no owner for them, so nothing is left out as a home objective
-  // and the player confirms they skipped their own before the choice records. While the deployment reference is still
-  // loading the player can name objectives by hand, so the confirmation stays until a loaded deployment shows no zones.
+  // and a note asks the player to skip their own. While the deployment reference is still loading the player can name
+  // objectives by hand, so the note stays until a loaded deployment shows no zones.
   const homeZoneUnknown = Boolean(
     !attacker &&
     view.deploymentId &&
@@ -132,9 +128,6 @@ export function MissionSelectionDialog({
   )
   const homeNote = homeZoneUnknown ? (
     <p className="text-xs text-dim">Defender wasn’t recorded, so home zones aren’t excluded — skip your own home objective.</p>
-  ) : null
-  const homeSwitch = homeZoneUnknown ? (
-    <FactSwitch label="None of these is my own home objective" checked={homeExcluded} disabled={pending} onChange={setHomeExcluded} />
   ) : null
   const pairedObjectives = [...objectives, ...manualObjectives].filter(
     (candidate) => !marked.has(candidate.key) && (!consecrating || !ownHomeObjectives.has(candidate.key)),
@@ -168,14 +161,14 @@ export function MissionSelectionDialog({
   let selection: MissionSelection | null = null
   if (choice.kind === 'punishment' && !choice.units.length)
     selection = { kind: 'punishment', units: [], fallback: false, qualified: false, unavailable: true }
+  // Choosing a unit is the player's word that it qualifies, or under the fallback that none did, so nothing asks again.
   else if (
     choice.kind === 'punishment' &&
-    qualified &&
     selected.length > 0 &&
     selected.length <= (fallback ? 1 : 3) &&
     selected.every((key) => ref(key))
   )
-    selection = { kind: 'punishment', units: selected.flatMap((key) => ref(key) ?? []), fallback, qualified }
+    selection = { kind: 'punishment', units: selected.flatMap((key) => ref(key) ?? []), fallback, qualified: true }
   else if (choice.kind === 'guards' || choice.kind === 'consecrate') {
     const pairs = pairedObjectives.flatMap((candidate) => {
       const unit = ref(guards[candidate.key] ?? '')
@@ -198,8 +191,9 @@ export function MissionSelectionDialog({
         .filter((marker) => surveilled.includes(markerValue(marker)))
         .map(({ playerId, key, name, seq }) => ({ playerId, key, name, seq })),
     }
-  else if (choice.kind === 'locate-and-deny' && (!areas.length || outsideZone) && (areas.length === 5 || allEligible))
-    selection = { kind: 'locate-and-deny', areas, outsideZone, allEligible: areas.length < 5 }
+  // The intro asks for areas outside the deployment zone, so naming fewer than five says no other area qualified.
+  else if (choice.kind === 'locate-and-deny' && areas.length)
+    selection = { kind: 'locate-and-deny', areas, outsideZone: true, allEligible: areas.length < 5 }
   else if (choice.kind === 'sensor-sweep') {
     const picked = choice.markers?.find((candidate) => markerValue(candidate) === sweptMarker)
     if (picked)
@@ -210,15 +204,15 @@ export function MissionSelectionDialog({
       }
   } else if (choice.kind === 'tempting-target' && pickedObjective) selection = { kind: 'tempting-target', objective: pickedObjective }
   else if (choice.kind === 'beacon' && ref(beacon)) selection = { kind: 'beacon', unit: ref(beacon), note }
-  // Picked objectives wait for the home confirmation instead of falling back to recording no action.
-  const awaitingHome = Boolean(selection) && homeZoneUnknown && !homeExcluded
-  if (awaitingHome) selection = null
   const noAction: MissionSelection | null =
     choice.kind === 'consecrate'
       ? { kind: 'consecrate', consecrations: [], qualified: false, notHome: false }
       : isMarkerPlacement(choice.kind) && (!maintainControl || !findingBattlefield)
         ? { kind: choice.kind, targets: [], confirmed: false }
-        : null
+        : // With no area named, recording says no terrain area outside the deployment zone qualified.
+          choice.kind === 'locate-and-deny'
+          ? { kind: 'locate-and-deny', areas: [], outsideZone: true, allEligible: true }
+          : null
   const record = (answer: MissionSelection) =>
     send({ kind: 'select-mission', playerId: choice.playerId, cardKey: choice.cardKey, occurrence: choice.occurrence, selection: answer })
   const staleUnits =
@@ -271,7 +265,6 @@ export function MissionSelectionDialog({
                   setSelected([])
                   setGuards({})
                   setBeacon('')
-                  setQualified(false)
                 }}
               >
                 Clear changed choices
@@ -292,9 +285,11 @@ export function MissionSelectionDialog({
           {choice.kind === 'punishment' ? (
             <>
               <p className="text-sm">
-                {choice.units.length
-                  ? 'Choose one to three enemy units on the battlefield.'
-                  : 'No tracked enemy unit is on the battlefield. Record this without a target.'}
+                {!choice.units.length
+                  ? 'No tracked enemy unit is on the battlefield. Record this without a target.'
+                  : fallback
+                    ? 'Choose any one enemy unit on the battlefield.'
+                    : 'Choose one to three enemy units on the battlefield that are within range of an objective or destroyed a friendly unit last turn.'}
               </p>
               {choice.units.length ? (
                 <>
@@ -304,7 +299,6 @@ export function MissionSelectionDialog({
                     disabled={pending}
                     onChange={(next) => {
                       setFallback(next)
-                      setQualified(false)
                       if (next) setSelected((current) => current.slice(0, 1))
                     }}
                   />
@@ -316,24 +310,11 @@ export function MissionSelectionDialog({
                       aria-pressed={selected.includes(unit.value)}
                       className="aria-pressed:border-parchment/70 aria-pressed:bg-parchment/10 aria-pressed:text-parchment h-auto min-h-10 justify-start py-2 whitespace-normal"
                       disabled={pending || (!selected.includes(unit.value) && selected.length >= (fallback ? 1 : 3))}
-                      onClick={() => {
-                        setQualified(false)
-                        setSelected((current) => withMember(current, unit.value))
-                      }}
+                      onClick={() => setSelected((current) => withMember(current, unit.value))}
                     >
                       {unit.label}
                     </Button>
                   ))}
-                  <FactSwitch
-                    label={
-                      fallback
-                        ? 'I confirm no enemy unit meets either qualification'
-                        : 'Each chosen unit is within objective range or destroyed a friendly unit in the previous turn'
-                    }
-                    checked={qualified}
-                    disabled={pending}
-                    onChange={setQualified}
-                  />
                 </>
               ) : null}
             </>
@@ -402,8 +383,6 @@ export function MissionSelectionDialog({
                     const label = `${choice.kind === 'guards' ? 'Guard' : 'Consecration unit'} for ${candidate.name}`
                     const pick = (value: string) => {
                       setGuards((current) => ({ ...current, [candidate.key]: value }))
-                      // A changed pairing needs the player to rule out their own home objective again.
-                      setHomeExcluded(false)
                     }
                     return (
                       <div
@@ -428,7 +407,6 @@ export function MissionSelectionDialog({
                       </div>
                     )
                   })}
-                  {consecrating ? homeSwitch : null}
                   {choice.marked?.length ? (
                     <p className="text-xs text-faint">Already consecrated: {choice.marked.map((candidate) => candidate.name).join(', ')}</p>
                   ) : null}
@@ -458,20 +436,14 @@ export function MissionSelectionDialog({
                   if (!manual || marked.has(manual.key) || manualObjectives.some((candidate) => candidate.key === manual.key)) return
                   setManualObjectives((current) => [...current, manual])
                   setPlaced((current) => [...current, manual.key])
-                  setHomeExcluded(false)
                   setManualName('')
                 }}
                 picked={placed}
-                onToggle={(key) => {
-                  setPlaced((current) => withMember(current, key))
-                  // A changed set of places needs the player to rule out their own home objective again.
-                  setHomeExcluded(false)
-                }}
+                onToggle={(key) => setPlaced((current) => withMember(current, key))}
                 pending={pending}
               />
             )
           ) : null}
-          {placementCopy ? homeSwitch : null}
           {choice.kind === 'surveil' ? (
             <>
               <p className="text-sm">Choose each opposing operation marker your units removed this turn.</p>
@@ -517,7 +489,6 @@ export function MissionSelectionDialog({
                   const name = areaName.trim()
                   setAreas((current) => [...current, { key: `manual-${name.toLocaleLowerCase()}`, name }])
                   setAreaName('')
-                  setOutsideZone(false)
                 }}
               >
                 Add terrain area
@@ -531,31 +502,12 @@ export function MissionSelectionDialog({
                     variant="ghost"
                     disabled={pending}
                     aria-label={`Remove ${candidate.name}`}
-                    onClick={() => {
-                      setAreas((current) => current.filter((area) => area.key !== candidate.key))
-                      setAllEligible(false)
-                    }}
+                    onClick={() => setAreas((current) => current.filter((area) => area.key !== candidate.key))}
                   >
                     Remove
                   </Button>
                 </div>
               ))}
-              {areas.length ? (
-                <FactSwitch
-                  label="Each terrain area is outside my deployment zone"
-                  checked={outsideZone}
-                  disabled={pending}
-                  onChange={setOutsideZone}
-                />
-              ) : null}
-              {areas.length < 5 ? (
-                <FactSwitch
-                  label="No other terrain area is outside my deployment zone"
-                  checked={allEligible}
-                  disabled={pending}
-                  onChange={setAllEligible}
-                />
-              ) : null}
             </>
           ) : null}
           {choice.kind === 'sensor-sweep' ? (
@@ -582,22 +534,7 @@ export function MissionSelectionDialog({
               />
             </>
           ) : null}
-          {choice.kind === 'beacon' ? (
-            <>
-              {chooseUnit(beacon, setBeacon, 'Beacon unit')}
-              <label htmlFor={noteId} className="space-y-1 text-sm">
-                Table note
-                <Input
-                  id={noteId}
-                  aria-label="Beacon table note"
-                  maxLength={200}
-                  value={note}
-                  disabled={pending}
-                  onChange={(event) => setNote(event.target.value)}
-                />
-              </label>
-            </>
-          ) : null}
+          {choice.kind === 'beacon' ? chooseUnit(beacon, setBeacon, 'Beacon unit') : null}
         </DialogBody>
         <DialogFooter>
           <UndoLatest undo={view} send={send} pending={pending} />
@@ -605,7 +542,7 @@ export function MissionSelectionDialog({
             {singleCentre ? 'No marker' : 'Skip'}
           </Button>
           <Button
-            disabled={pending || staleUnits || awaitingHome || (!selection && !noAction)}
+            disabled={pending || staleUnits || (!selection && !noAction)}
             onClick={() => {
               const answer = selection ?? noAction
               if (answer) record(answer)
@@ -615,7 +552,7 @@ export function MissionSelectionDialog({
               ? 'Record centre marker'
               : choice.kind === 'sensor-sweep'
                 ? 'Record sweep'
-                : !selection && noAction && !awaitingHome
+                : !selection && noAction
                   ? 'Record no action'
                   : 'Record choice'}
           </Button>
