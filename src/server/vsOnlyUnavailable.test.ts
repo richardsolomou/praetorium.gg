@@ -93,6 +93,45 @@ describe('a saved pick VS Data cannot build, with no BSData definitions', () => 
     expect(calculateRosterPrice({ ...list, units }, aliased, null)!.points).toBe(170 + 200)
   })
 
+  it('gives an unbuilt pick and a VS copy that builds their own copy numbers, whichever comes first', () => {
+    const tiered = vsOnlyCatalogue(
+      vsOnlyLoaded({
+        factions: [
+          {
+            id: spaceMarines.faction,
+            detachments: [],
+            units: [
+              {
+                id: intercessorSquad.unit,
+                name: 'Intercessor Squad',
+                tiers: [
+                  {
+                    copies: { from: 1, to: 1 },
+                    costs: [
+                      { models: 5, points: 85 },
+                      { models: 10, points: 170 },
+                    ],
+                  },
+                  {
+                    copies: { from: 2 },
+                    costs: [
+                      { models: 5, points: 100 },
+                      { models: 10, points: 200 },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    const built: RosterPick = { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(tiered, list, intercessorSquad.entryId)! }
+    const price = (units: RosterPick[]) => calculateRosterPrice({ ...list, units }, tiered, null)!.points
+    // The squad of ten saved first is the first copy at 170, so the five that build are the second at 100; and the reverse.
+    expect([price([untranslated, built]), price([built, untranslated])]).toEqual([170 + 100, 85 + 200])
+  })
+
   it('names a datasheet VS Data does not know as a retired unit', () => {
     expect(priced([{ entryId: 'retired-entry', models: 5 }]).errors.map((error) => error.entryName)).toEqual([RETIRED_DATASHEET_NAME])
   })
