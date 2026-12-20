@@ -355,8 +355,13 @@ export async function rereadFreezes(database: AppDatabase, armies: readonly Plan
  * `stop` says to, between batches of one transaction each, and prints and returns the totals.
  */
 export async function restoreFreezes(database: AppDatabase, file: string, stop: () => string | undefined = () => undefined) {
-  const lines = fs
-    .readFileSync(file, 'utf8')
+  const text = fs.readFileSync(file, 'utf8')
+  // Text after the last newline is an append cut short, such as by a full disk, which threw before its army's write:
+  // nothing to put back, and no reason to keep the armies before it from being restored.
+  const torn = text.slice(text.lastIndexOf('\n') + 1)
+  if (torn) console.log('skipped the backup’s unfinished last line, whose army the send never wrote')
+  const lines = text
+    .slice(0, text.length - torn.length)
     .split('\n')
     .filter(Boolean)
     .map((line) => backedUpSchema.parse(JSON.parse(line)))
