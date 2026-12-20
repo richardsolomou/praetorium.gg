@@ -277,18 +277,14 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                           redirected: Boolean(next),
                           ...(savingRoster ? { purpose: 'guest_roster' } : {}),
                         })
-                        if (
-                          await requestNativeAuth(
-                            {
-                              action: 'sign-in',
-                              provider,
-                              next: next ?? '/',
-                              requestSignUp: joining,
-                            },
+                        // A read of whether the server verifies this app that fails shows its message here, for a retry.
+                        const native = await providerStart.run(async () => ({
+                          data: await requestNativeAuth(
+                            { action: 'sign-in', provider, next: next ?? '/', requestSignUp: joining },
                             verifiedNativeReader(queryClient),
-                          )
-                        )
-                          return
+                          ),
+                        }))
+                        if (native.error || native.data) return
                         const errorSearch = new URLSearchParams()
                         if (next) errorSearch.set('next', next)
                         if (joining) errorSearch.set('join', 'true')

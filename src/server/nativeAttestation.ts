@@ -5,9 +5,23 @@ import type { AppDatabase } from '../db/database'
 import { nativeAppKey } from '../db/authSchema'
 import { verifyAppAssertion, verifyAppAttestation, type AppAttestEnvironment, type AttestedKey } from './appAttest'
 import { androidCertificateFingerprints, iosAppId } from './mobileAssociations'
-import { acceptsPlayVerdict, playIntegrityDecoder, playServiceAccount, type PlayVerdict } from './playIntegrity'
+import { acceptsPlayVerdict, playIntegrityDecoder, PlayQuotaSpent, playServiceAccount, type PlayVerdict } from './playIntegrity'
 
 const APP_ID = 'gg.praetorium'
+/** How long Android leaves the verified path once Google says the decode quota is spent. */
+const PLAY_QUOTA_PAUSE_MS = 60 * 60 * 1000
+/**
+ * Until when this process sends no token to Google. Anyone can spend the quota with tokens of the right shape, so while it
+ * is spent `verifiedNative` says so and Android shells take the route they would without keys, instead of a start that
+ * would fail.
+ */
+let playQuotaPausedUntil = 0
+const playQuotaPaused = () => Date.now() < playQuotaPausedUntil
+
+/** Ends a pause on Play Integrity, for tests. */
+export function resetPlayQuotaPause() {
+  playQuotaPausedUntil = 0
+}
 /** A compact JWE: five base64url parts, of which only the encrypted key may be empty. */
 const COMPACT_JWE = /^[\w-]+\.[\w-]*\.[\w-]+\.[\w-]+\.[\w-]+$/
 
@@ -111,11 +125,14 @@ function playIntegrityConfig(environment: NodeJS.ProcessEnv) {
   }
 }
 
-/** The apps this deployment's configuration lets start a verified sign-in, before any kill switch. */
+/** The apps this deployment's configuration lets start a verified sign-in now, before any kill switch. */
 export function verifiedNativePlatforms(environment: NodeJS.ProcessEnv): ReadonlySet<NativeAuthPlatform> {
   const ios = appAttestConfig(environment)
   const android = playIntegrityConfig(environment)
-  return new Set([...(ios && 'appId' in ios ? ['ios' as const] : []), ...(android && 'project' in android ? ['android' as const] : [])])
+  return new Set([
+    ...(ios && 'appId' in ios ? ['ios' as const] : []),
+    ...(android && 'project' in android && !playQuotaPaused() ? ['android' as const] : []),
+  ])
 }
 
 /** App Attest for the iOS app. */
@@ -158,11 +175,16 @@ function playIntegrity(environment: NodeJS.ProcessEnv, log: Log, decode?: (token
     project,
     verify: async (proof: NativeStartProof, clientData: string) => {
       // Each decode spends Play's daily quota, so only a compact JWE, the shape of every integrity token, is sent to it.
-      if (!proof.integrityToken || !COMPACT_JWE.test(proof.integrityToken)) return false
+      if (!proof.integrityToken || !COMPACT_JWE.test(proof.integrityToken) || playQuotaPaused()) return false
       const requestHash = createHash('sha256').update(clientData, 'utf8').digest('hex')
       try {
         return acceptsPlayVerdict(await verdictOf(proof.integrityToken), { packageName: APP_ID, requestHash, certificates })
       } catch (error) {
+        if (error instanceof PlayQuotaSpent) {
+          playQuotaPausedUntil = Date.now() + PLAY_QUOTA_PAUSE_MS
+          log('native_play_integrity_quota_spent')
+          return false
+        }
         log('native_play_integrity_failed', { message: error instanceof Error ? error.message : 'unknown' })
         return false
       }
