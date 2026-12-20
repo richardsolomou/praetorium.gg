@@ -2,4 +2,4 @@
 '@praetorium/mobile': patch
 ---
 
-Let the app prove to Praetorium that a sign-in request came from it, ready for the safer provider sign-in.
+Sign the app with the App Attest capability and the web credentials domain, so a later update can sign in through providers over https.

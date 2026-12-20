@@ -85,10 +85,10 @@ describe('verified start proofs', () => {
   })
 
   it.each([
-    { season: 'standard time', spentAt: '2027-01-10T20:00:00Z', lastPaused: '2027-01-11T07:59:59Z', reset: '2027-01-11T08:00:00Z' },
-    { season: 'daylight time', spentAt: '2027-07-11T07:30:00Z', lastPaused: '2027-07-12T06:59:59Z', reset: '2027-07-12T07:00:00Z' },
+    { clock: 'standard time', spentAt: '2027-01-10T20:00:00Z', lastPaused: '2027-01-11T07:59:59Z', reset: '2027-01-11T08:00:00Z' },
+    { clock: 'daylight time', spentAt: '2027-07-11T07:30:00Z', lastPaused: '2027-07-12T06:59:59Z', reset: '2027-07-12T07:00:00Z' },
   ])(
-    "takes Android off the verified path until Google's daily quota resets once it says the quota is spent, in $season",
+    "takes Android off the verified path until Google's daily quota resets once it says the quota is spent, in $clock",
     async ({ spentAt, lastPaused, reset }) => {
       vi.setSystemTime(new Date(spentAt))
       const attestation = nativeAttestation(android, noKeys, {
@@ -111,6 +111,21 @@ describe('verified start proofs', () => {
       expect([spent, paused, resumed]).toEqual([false, [[], false], [['android'], true]])
     },
   )
+
+  it("keeps Android's pause to the reset a spent answer was asked before, when that answer arrives after it", async () => {
+    vi.setSystemTime(new Date('2027-01-11T07:59:59.800Z'))
+    const attestation = nativeAttestation(android, noKeys, {
+      log: () => {},
+      decodePlayToken: async () => {
+        // Google answers the day's last request after its quota reset.
+        vi.setSystemTime(new Date('2027-01-11T08:00:00.300Z'))
+        throw new PlayQuotaSpent()
+      },
+    })
+    await attestation.verifyStart('android', { integrityToken }, 'the start')
+
+    expect([...verifiedNativePlatforms(android)]).toEqual(['android'])
+  })
 
   it.each(['token', 'a.b.c', 'a.b.c.d.e.f', 'a.b.c.d.e f', ''])(
     'refuses %j, which is no integrity token, before asking Play',

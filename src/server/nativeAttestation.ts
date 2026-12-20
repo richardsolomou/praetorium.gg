@@ -187,12 +187,14 @@ function playIntegrity(environment: NodeJS.ProcessEnv, log: Log, decode?: (token
       // Each decode spends Play's daily quota, so only a compact JWE, the shape of every integrity token, is sent to it.
       if (!proof.integrityToken || !COMPACT_JWE.test(proof.integrityToken) || playQuotaPaused()) return false
       const requestHash = createHash('sha256').update(clientData, 'utf8').digest('hex')
+      const asked = Date.now()
       try {
         return acceptsPlayVerdict(await verdictOf(proof.integrityToken), { packageName: APP_ID, requestHash, certificates })
       } catch (error) {
         if (error instanceof PlayQuotaSpent) {
-          // Until the daily reset: a pause that ended sooner would offer Android a start that fails again.
-          playQuotaPausedUntil = nextPacificMidnight(Date.now())
+          // Until the reset after the request: a pause that ended sooner would offer Android a start that fails again, and
+          // one timed from a late answer would skip a reset that already happened.
+          playQuotaPausedUntil = Math.max(playQuotaPausedUntil, nextPacificMidnight(asked))
           log('native_play_integrity_quota_spent')
           return false
         }
