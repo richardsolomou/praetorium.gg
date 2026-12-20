@@ -54,7 +54,9 @@ import {
 } from './missionSelections'
 
 export type MissionSelectionView = Omit<SavedMissionSelection, 'units'> & {
-  units: (SavedMissionUnit & { status: ReturnType<typeof savedMissionUnitStatus> })[]
+  /** A device keeps battle screens across releases, and a unit on one saved before 2026-11-16 has no `joined`. */
+  units: (Omit<SavedMissionUnit, 'joined'> &
+    Partial<Pick<SavedMissionUnit, 'joined'>> & { status: ReturnType<typeof savedMissionUnitStatus> })[]
 }
 export type MissionChoiceView = MissionSelectionPrompt & {
   playerId: string

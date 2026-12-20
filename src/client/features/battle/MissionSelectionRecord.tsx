@@ -8,7 +8,7 @@ import { DisclosureChevron } from '../../components/DisclosureChevron'
 function RecordedUnit({ unit }: { unit: MissionSelectionView['units'][number] | undefined }) {
   return (
     <>
-      {unit ? attachedUnitName(unit.name, unit.joined) : 'Recorded unit'}
+      {unit ? attachedUnitName(unit.name, unit.joined ?? []) : 'Recorded unit'}
       {unit && unit.status !== 'battlefield' ? <span className="text-faint"> ({unit.status})</span> : null}
     </>
   )
