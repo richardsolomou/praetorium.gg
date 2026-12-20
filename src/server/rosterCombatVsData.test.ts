@@ -321,3 +321,110 @@ describe("a catalogue datasheet's VS pick that VS Data prints no lines for", () 
     ])
   })
 })
+
+// A datasheet VS Data prints lines for, whose entry notes Cold Fervour on each ranged weapon its models carry, as a
+// Tempestus squad's. Its pistol only a choice of the catalogue's gives it, so the default loadout prints none; VS Data arms
+// its model with one and prints no line for it. The note is a change the entry makes, which the datasheet printed alone,
+// with no list around it, doesn't show.
+describe("a VS pick's weapon VS Data prints no line for, which the default loadout doesn't print", () => {
+  const book = bookOf({
+    selectionEntries: [
+      {
+        id: 'keeper',
+        name: 'Keeper',
+        type: 'unit',
+        categoryLinks: categories('Faction: Host', 'Infantry'),
+        modifiers: [
+          {
+            type: 'append',
+            field: 'annotation',
+            value: 'Cold Fervour',
+            join: ', ',
+            affects: 'self.entries.recursive.profiles.Ranged Weapons',
+          },
+        ],
+        selectionEntries: [
+          {
+            id: 'keeper-model',
+            name: 'Keeper',
+            type: 'model',
+            constraints: [{ id: 'keeper-model-min', type: 'min', value: 1, field: 'selections', scope: 'parent' }],
+            profiles: [{ id: 'keeper-line', name: 'Keeper', typeName: 'Unit', characteristics: [{ name: 'T', typeId: 't', $text: '4' }] }],
+            selectionEntries: [
+              {
+                id: 'keeper-pistol',
+                name: 'Pistol',
+                type: 'upgrade',
+                profiles: [
+                  {
+                    id: 'keeper-pistol-profile',
+                    name: 'Pistol',
+                    typeName: 'Ranged Weapons',
+                    characteristics: [{ name: 'Range', typeId: 'range', $text: '12"' }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  })
+  const units = { keeper: 'host.keeper' }
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        unit: { 'host.keeper': record('Keeper', { faction: 'host', keywords: ['INFANTRY'], sizes: [1] }) },
+        model: {
+          'host.keeper.model': record('Keeper', {
+            unit: 'host.keeper',
+            min: 1,
+            max: 1,
+            wargear: { 'host.keeper.blade': 1, 'host.keeper.pistol': 1 },
+          }),
+        },
+        wargear: { 'host.keeper.blade': record('Blade', {}), 'host.keeper.pistol': record('Pistol', {}) },
+        'unit-profile': { 'host.keeper': record('Keeper', { unit: 'host.keeper', toughness: 4, save: 3, wounds: 5 }) },
+        'weapon-profile': {
+          'host.keeper.blade': record('Blade', {
+            unit: 'host.keeper',
+            wargear: 'host.keeper.blade',
+            range: 'melee',
+            attacks: 4,
+            skill: 3,
+            strength: 5,
+            ap: -1,
+            damage: 2,
+          }),
+        },
+      },
+    },
+    { books: { cat: 'host' }, detachments: {}, units, enhancements: {} },
+    null,
+    () => 'Keeper',
+  )
+  const loaded = {
+    ...book,
+    vsRoster,
+    vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
+    vsProfiles: vsProfilesIndex(vsRosterDefinitions(vsRoster), units, null, [], () => 'Keeper'),
+  } as unknown as LoadedCatalogue
+
+  it('fires it as the datasheet prints it among every weapon it can take, with the notes its entry makes', () => {
+    const keeper = rosterCombatant(loaded, null, {
+      catalogueId: 'cat',
+      detachmentIds: [],
+      picks: [{ entryId: 'keeper', vs: { models: {}, options: {} } }],
+      pickIndex: 0,
+    })!
+    const pistol = keeper.carriers.flatMap((carrier) => carrier.weapons).find((held) => held.name === 'Pistol')
+    expect(pistol?.profileIds?.map((id) => keeper.selected.profiles.find((profile) => profile.id === id)?.name)).toEqual([
+      'Pistol (Cold Fervour)',
+    ])
+  })
+})
