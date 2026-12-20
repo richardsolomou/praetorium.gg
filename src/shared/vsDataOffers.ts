@@ -111,18 +111,27 @@ export function vsOnlyUnitsIn(loaded: LoadedCatalogue, catalogueId: string): rea
 
 /**
  * The units a book prints reference pages for where the catalogue holds no BSData books, as the compiled catalogue and
- * search both list them: each unit it offers (`vsOnlyUnitsIn`) whose page is the book's (`printsPageIn`), once. A unit
- * the book offers under two entry IDs prints one page, under the ID the frozen map reads as the unit in every book, as a
+ * search both list them: each unit it offers (`vsOnlyUnitsIn`) whose page is the book's (`printsPageIn`), once, and each
+ * it offers by an entry ID the base rules version's tree printed a page for in the book (`frozenBookPages`), so a list
+ * keeps the page it opened by that ID. VS Data's records can't place those alone: Chaos Space Marines' own Rubric Marines
+ * reads as a unit Thousand Sons prints under its own ID, and Black Templars' second Emperor's Champion datasheet as the
+ * unit its first prints. A unit placed once prints under the ID the frozen map reads as the unit in every book, as a
  * Ministorum Priest's own, rather than one it reads so only in this book, as another army's copy of it.
  */
 export function vsReferenceUnitsIn(loaded: LoadedCatalogue, catalogueId: string): readonly VsOnlyUnit[] {
   const byBook = remember(vsReferenceUnits, loaded, () => new Map<string, readonly VsOnlyUnit[]>())
   return remember(byBook, catalogueId, () => {
     const own = ({ entryId, unit }: VsOnlyUnit) => Number(loaded.vsRoster?.units[entryId] === unit.id)
-    const offered = vsOnlyUnitsIn(loaded, catalogueId)
-      .filter(({ unit }) => printsPageIn(loaded, catalogueId, unit))
-      .toSorted((left, right) => own(right) - own(left))
-    return uniqueBy(offered, ({ unit }) => unit.id)
+    const offered = vsOnlyUnitsIn(loaded, catalogueId).toSorted((left, right) => own(right) - own(left))
+    const pages = new Set(frozenBookPages(catalogueId))
+    const printed = new Set([
+      ...uniqueBy(
+        offered.filter(({ unit }) => printsPageIn(loaded, catalogueId, unit)),
+        ({ unit }) => unit.id,
+      ),
+      ...offered.filter(({ entryId }) => pages.has(entryId)),
+    ])
+    return offered.filter((offer) => printed.has(offer))
   })
 }
 
@@ -165,11 +174,19 @@ function printsPageIn(loaded: LoadedCatalogue, catalogueId: string, unit: Defini
 /** Whether a catalogue holds no BSData books, as once the catalogue is gone, so its books' units are VS Data's alone. */
 export const holdsNoBsdataBooks = (loaded: Pick<LoadedCatalogue, 'index'>) => !loaded.index.datasheets.size
 
-/** Each book's datasheet entry IDs as the base rules version's catalogue offered them, frozen (`freezeRosterIds.ts`). */
-const { books: bookDatasheets, unoffered: unofferedDatasheets } = rawBookDatasheets as {
+/** Each book's datasheet entry IDs as the base rules version's catalogue offered them and printed pages for, frozen (`freezeRosterIds.ts`). */
+const {
+  books: bookDatasheets,
+  unoffered: unofferedDatasheets,
+  pages: bookPages,
+} = rawBookDatasheets as {
   books: Record<string, readonly string[]>
   unoffered: Record<string, readonly string[]>
+  pages: Record<string, readonly string[]>
 }
+
+/** A book's datasheet entry IDs, frozen, that the base rules version's tree printed a reference page for in it. */
+const frozenBookPages = (catalogueId: string): readonly string[] => bookPages[catalogueId.slice(catalogueId.indexOf('~') + 1)] ?? []
 
 /**
  * A book's datasheet entry IDs, frozen, that a list may name though VS Data reads none of them: each the base rules
