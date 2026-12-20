@@ -6,8 +6,6 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.auth.AuthTabIntent
 import androidx.browser.customtabs.CustomTabsClient
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
@@ -39,42 +37,28 @@ class PraetoriumAuthTabModule : Module() {
         return@AsyncFunction
       }
       launches += 1
-      var settled = false
-      lateinit var destroyed: LifecycleEventObserver
-      // Settles the call once, and frees the module for the next tap.
-      fun settle(answer: () -> Unit) {
-        if (settled) return
-        settled = true
-        activity.lifecycle.removeObserver(destroyed)
-        open?.unregister()
-        open = null
-        answer()
-      }
       // The registry's own register, unlike a lifecycle owner's, works after the activity has started. Auth Tab's own
       // result contract can't be built outside its library, so this reads the result it wraps: the returned address is
       // the result intent's data.
       val launcher = activity.activityResultRegistry.register("praetorium-auth-tab-$launches", ActivityResultContracts.StartActivityForResult()) { result ->
+        open?.unregister()
+        open = null
         val returned: Uri? = result.data?.data
-        settle {
-          when {
-            result.resultCode == AuthTabIntent.RESULT_OK && returned != null && isExpectedReturn(returned, host, path) -> promise.resolve(returned.toString())
-            result.resultCode == AuthTabIntent.RESULT_CANCELED -> promise.resolve(null)
-            else -> promise.reject("ERR_AUTH_TAB_REFUSED", "Auth Tab did not return a verified address", null)
-          }
+        when {
+          result.resultCode == AuthTabIntent.RESULT_OK && returned != null && isExpectedReturn(returned, host, path) -> promise.resolve(returned.toString())
+          result.resultCode == AuthTabIntent.RESULT_CANCELED -> promise.resolve(null)
+          else -> promise.reject("ERR_AUTH_TAB_REFUSED", "Auth Tab did not return a verified address", null)
         }
       }
-      // An activity recreated while the tab is open, such as after a locale or font-size change, never delivers this
-      // launcher's result. The sign-in then ends as if the person closed it, so the shell isn't left waiting and the
-      // next tap opens a new tab.
-      destroyed = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_DESTROY) settle { promise.resolve(null) } }
-      activity.lifecycle.addObserver(destroyed)
       open = launcher
       val authTab = AuthTabIntent.Builder().build()
       authTab.intent.setPackage(browser)
       try {
         authTab.launch(launcher, Uri.parse(url), host, path)
       } catch (error: Exception) {
-        settle { promise.reject("ERR_AUTH_TAB_UNSUPPORTED", "Auth Tab could not open", error) }
+        launcher.unregister()
+        open = null
+        promise.reject("ERR_AUTH_TAB_UNSUPPORTED", "Auth Tab could not open", error)
       }
     }.runOnQueue(Queues.MAIN)
   }
