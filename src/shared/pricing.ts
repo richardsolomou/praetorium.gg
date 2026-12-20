@@ -422,7 +422,7 @@ function unitPointsOf(
 /**
  * What the saved picks nothing builds still add to the list, so one is never free while the list reports it unavailable
  * (`savedSelectionErrors`): VS Data's price of the datasheet it was saved as, at its saved size, else at the nearest size
- * VS Data prices, as the copy of that datasheet it is among the list's picks. Without a build its choices can't be read,
+ * VS Data prices, as the next copy of that datasheet after the picks that build. Without a build its choices can't be read,
  * so it counts at its unit's price alone. One VS Data prices at no size, as a retired datasheet, adds nothing.
  */
 function unbuiltPointsOf(loaded: LoadedCatalogue, data: PriceInput, picked: ReturnType<typeof rosterForces>['picked']) {
@@ -431,15 +431,20 @@ function unbuiltPointsOf(loaded: LoadedCatalogue, data: PriceInput, picked: Retu
   const detachments = rosterDetachments(loaded, data.catalogueId, data.detachmentIds).chosen.flatMap(
     (option) => vsMfmDetachment(loaded.vsPoints, option.id) ?? [],
   )
+  const sheetOf = (entryId: string) => {
+    const definition = loaded.index.definitions.get(entryId)
+    return definition ? targetOf(definition, loaded.index.definitions).id : entryId
+  }
+  // The built picks keep the copies `unitPointsOf` and VS Data charged them as, so an unbuilt one is the next copy of its
+  // datasheet after them, and none is charged as a copy another pick already is.
   const copies = new Map<string, number>()
+  for (const unit of picked) copies.set(sheetOf(unit.entryId), (copies.get(sheetOf(unit.entryId)) ?? 0) + 1)
   let total = 0
   data.units.forEach((saved, key) => {
-    // Copies are counted by datasheet across every saved pick, built or not, as `unitPointsOf` counts the built ones.
-    const definition = loaded.index.definitions.get(saved.entryId)
-    const sheetId = definition ? targetOf(definition, loaded.index.definitions).id : saved.entryId
+    if (built.has(key)) return
+    const sheetId = sheetOf(saved.entryId)
     const copy = (copies.get(sheetId) ?? 0) + 1
     copies.set(sheetId, copy)
-    if (built.has(key)) return
     const priceAt = (models: number) =>
       vsDataUnitPrice(loaded, data.catalogueId, saved.entryId, data.detachmentIds, detachments, { choices: [], size: { models } }, copy)
         ?.points ?? null
