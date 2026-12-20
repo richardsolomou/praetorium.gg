@@ -144,6 +144,8 @@ export function useBattleChoices({
   return {
     choices,
     chosen: picked,
+    /** The army-wide picks the battle records that this device only reads, as an opponent's or a watcher's. */
+    locked: armyUses?.record ? [] : choices.filter(logged).map((choice) => choice.rule.name),
     choose: (rule: string, options: readonly string[]) => {
       const choice = choices.find((candidate) => candidate.rule.name === rule)
       if (!choice) return
@@ -179,6 +181,8 @@ type Props = {
   choices: readonly BattleChoice[]
   chosen: Readonly<Record<string, readonly string[]>>
   onChoose: (rule: string, options: readonly string[]) => void
+  /** The rules shown but not picked here. */
+  locked?: readonly string[]
   rules: Datasheet['keywordRules']
   /** Whose records each rule's summary is read from, as the unit's datasheet reads them. */
   owners: CombatRuleOwners
@@ -283,7 +287,7 @@ function Switches({ switches, chosen, onChoose, rules, owners }: Omit<Props, 'ch
 }
 
 /** The switches, then one line per rule with options, under the unit's characteristics, so a pick shows its change beside them. */
-export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Props) {
+export function BattleChoices({ choices, chosen, onChoose, locked, rules, owners }: Props) {
   if (!choices.length) return null
   const switches = choices.filter(isSwitch)
   return (
@@ -303,6 +307,7 @@ export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Prop
                   multiple={limit > 1}
                   value={[...(chosen[rule.name] ?? [])]}
                   onValueChange={(value) => onChoose(rule.name, value)}
+                  disabled={locked?.includes(rule.name)}
                   variant="outline"
                   size="sm"
                   spacing={1}

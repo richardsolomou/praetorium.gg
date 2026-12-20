@@ -353,6 +353,7 @@ export function Loadout({
                   choices={battle.choices}
                   chosen={battle.chosen}
                   onChoose={battle.choose}
+                  locked={battle.locked}
                   rules={rules}
                   owners={{ abilities, detachments: ruleOwners, catalogueId }}
                 />
