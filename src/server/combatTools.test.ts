@@ -5,6 +5,8 @@ import { decodeSimulatorState } from '../contracts/simulatorState'
 import { categories, points, shelfOf } from './catalogue.fixtures'
 import { combatUnitsFor } from '../shared/combatUnits'
 import type { ReferenceCorpus } from './referenceCorpus'
+import { NO_IMPORT_NAMES } from '../shared/importNames'
+import type { LoadedRules } from '../shared/rules'
 
 const profile = (id: string, name: string, typeName: string, values: Record<string, string>) => ({
   id,
@@ -273,6 +275,19 @@ const corpus: ReferenceCorpus = {
 }
 
 const { reference } = vi.hoisted(() => ({ reference: { corpus: null as ReferenceCorpus | null } }))
+const { appRules, bookNames } = vi.hoisted(() => ({
+  appRules: { value: null as LoadedRules | null },
+  // A name a book gives an entry ID where its VS Data unit names it otherwise than another book's, by book then entry ID.
+  bookNames: new Map<string, string>(),
+}))
+vi.mock('../shared/variantNames', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../shared/variantNames')>()
+  return {
+    ...actual,
+    variantUnitName: (...args: Parameters<typeof actual.variantUnitName>) =>
+      bookNames.get(`${args[2]}:${args[3]}`) ?? actual.variantUnitName(...args),
+  }
+})
 vi.mock('./referenceApi', () => ({
   activeReferenceCorpus: async () => reference.corpus,
   currentFactionIds: async () => new Set(['cat', 'cat-1']),
@@ -296,13 +311,16 @@ const staleRoster = {
     { entryId: 'squad', models: 12 },
   ],
 }
-const sharedRosters: Record<string, object> = { [SAVED_ROSTER]: savedRoster, [STALE_ROSTER]: staleRoster }
+// The stale Gunners as an ally from the Chapter's book, which a list of the codex's book takes.
+const ALLY_ROSTER = 'ally-roster'
+const allyRoster = { ...staleRoster, picks: [{ ...staleRoster.picks[0], catalogueId: 'cat-1' }] }
+const sharedRosters: Record<string, object> = { [SAVED_ROSTER]: savedRoster, [STALE_ROSTER]: staleRoster, [ALLY_ROSTER]: allyRoster }
 const PRIVATE_ROSTER = 'private-roster'
 const OWNER = 'owner'
 vi.mock('./app', () => ({
   app: () => ({
     catalogueFor: async () => loaded,
-    rulesFor: async () => null,
+    rulesFor: async () => appRules.value,
     combatUnitsFor: async () => combatUnitsFor(loaded, null),
     service: {
       rosterService: { rosterAccess: async (id: string) => (sharedRosters[id] ? { roster: sharedRosters[id] } : null) },
@@ -870,6 +888,71 @@ describe('a unit of a saved roster', () => {
     ])
     expect(stranger).toMatchObject({ isError: true, _meta: { 'gg.praetorium/errorType': 'not_found' } })
     expect([stranger, unsigned]).toEqual([missing, missing])
+  })
+})
+
+describe('a unit whose frozen name is not its catalogue name', () => {
+  // Rules carrying the frozen names, as every current rules version does, with nothing else: Gunners were last saved as Gun Team.
+  const frozenRules: LoadedRules = {
+    factionKeys: new Map(),
+    factionParents: new Map(),
+    byDetachment: new Map(),
+    detachmentReferences: new Map(),
+    detachmentDetails: new Map(),
+    factionNames: new Map(),
+    factionIcons: new Map(),
+    core: [],
+    ruleDocuments: [],
+    coreDetails: [],
+    secondaries: [],
+    primaries: [],
+    missions: new Map(),
+    missionTwists: new Map(),
+    fixedSecondaryCaps: new Map(),
+    dispositions: new Map(),
+    dispositionDetails: [],
+    deployments: [],
+    terrainLayouts: [],
+    terrainTemplates: [],
+    dataslate: null,
+    importNames: { ...NO_IMPORT_NAMES, datasheetNames: new Map([['gunners', ['Gun Team']]]) },
+  }
+  beforeEach(() => {
+    appRules.value = frozenRules
+    return () => {
+      appRules.value = null
+    }
+  })
+
+  it('names the unit by its frozen name, not the catalogue tree’s', async () => {
+    const attacker = { faction: 'test', unit: 'gunners', spreads: { 'gunner-models': { veteran: 1 } } }
+    expect((await simulateCombat({ attacker, defender: beast })).structuredContent).toEqual({
+      refused: ['Gun Team cannot take these wargear choices: it has no option veteran under gunner-models.'],
+    })
+  })
+
+  it('names an allied unit of a saved roster as the ally’s own book names it', async () => {
+    // The Chapter's book names the Gunners otherwise than the codex's book the list is of.
+    bookNames.set('cat-1:gunners', 'Chapter Gun Team')
+    try {
+      expect((await simulateCombat({ attacker: { roster: ALLY_ROSTER, entry: 1 }, defender: beast })).structuredContent).toEqual({
+        refused: [expect.stringMatching(/^Chapter Gun Team cannot take these wargear choices/)],
+      })
+    } finally {
+      bookNames.clear()
+    }
+  })
+
+  it('names the units of the best loadout and of the unit’s own by their frozen names', async () => {
+    const attacker = { faction: 'test', unit: 'gunners', spreads: { 'gunner-models': { gunner: 2, specialist: 1 } } }
+    const result = (await optimizeCombatLoadout({ attacker, defender: beast, mode: 'ranged' })).structuredContent as {
+      best: { units: { name: string }[] }
+      current: { units: { name: string }[] }
+    }
+    expect({ best: result.best.units.map(({ name }) => name), current: result.current.units.map(({ name }) => name) }).toEqual({
+      best: ['Gun Team'],
+      current: ['Gun Team'],
+    })
   })
 })
 

@@ -32,6 +32,7 @@ import { forEachConcurrently } from '../shared/forEachConcurrently'
 import { calculateRosterPrice } from '../shared/pricing'
 import { combatantSnapshot, unitTotal } from '../shared/combatSnapshots'
 import { rosterCombatants } from '../shared/rosterCombatants'
+import { variantUnitName } from '../shared/variantNames'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import { app } from './app'
 import { agentPoolWork } from './agentPoolWork'
@@ -183,7 +184,8 @@ async function tableUnits(roster: Roster): Promise<TableUnit[] | 'unknown' | nul
     const pick = roster.picks[pickIndex]!
     if (!fielded)
       return {
-        name: loaded.index.definitions.get(pick.entryId)?.name ?? `Entry ${pickIndex + 1}`,
+        // Named as `variantUnitName` reads it, from VS Data and the frozen names, so a unit the catalogue lost is still named.
+        name: variantUnitName(loaded, rules, pick.catalogueId ?? roster.catalogueId, pick.entryId),
         entries: [pickIndex + 1],
         models: 0,
         snapshot: null,
