@@ -26,25 +26,38 @@ if (!catalogueDirectory || !releases) throw new Error('Usage: tsx scripts/freeze
  * `--book-datasheets` in place of the releases directory writes, instead, `catalogue/legacy-ids/book-datasheets.json`:
  * the datasheet entry IDs the roster picker offers each book of the base rules version under any setting (Legends and
  * Crucible shown, with no Detachment or any one of the book's), by book ID, IDs alone. A catalogue that holds no BSData
- * books lists a book's units by it (`vsOnlyUnitsIn`), so the picker offers the IDs saved lists hold, and no more.
+ * books lists a book's units by it (`vsOnlyUnitsIn`), so the picker offers the IDs saved lists hold, and no more. Beside
+ * them, `unoffered` holds each book's other datasheets that `datasheet-names.json` names, as a retired Tactical Squad, so
+ * an imported list that names one still brings it in, by its frozen name, for its check to refuse (`unofferedBookDatasheets`).
  */
 if (releases === '--book-datasheets') {
   const edition = readCatalogueComposition(catalogueDirectory)?.editions.find((candidate) => candidate.base)
   const loaded = edition && loadCatalogue(editionDirectory(catalogueDirectory, edition), edition.edition)
   if (!loaded) throw new Error(`${catalogueDirectory} has no base rules version`)
-  const books = Object.fromEntries(
-    loaded.factions
-      // Saved lists name a base rules version's book by its own ID, without the rules version the loader prefixes.
-      .map((book) => {
-        const settings = [[], ...(loaded.detachments.get(book.id)?.options ?? []).map((option) => [option.id])]
-        const offered = new Set(settings.flatMap((detachmentIds) => unitIdsIn(loaded, book.id, { nonMatchedPlay: true, detachmentIds })))
-        return [book.id.slice(book.id.indexOf('~') + 1), [...offered].filter((id) => !id.startsWith('vs:')).toSorted()] as const
-      })
-      .toSorted(([left], [right]) => (left < right ? -1 : 1)),
-  )
+  const legacy = (name: string) => JSON.parse(fs.readFileSync(path.resolve('catalogue/legacy-ids', name), 'utf8')) as unknown
+  const named = new Set(Object.keys(z.object({ names: z.record(z.string(), z.unknown()) }).parse(legacy('datasheet-names.json')).names))
+  // As the other frozen maps, a book's list only grows: an ID it holds stays offered once the catalogue that offered it moves on.
+  const frozen = z
+    .object({ books: z.record(z.string(), z.array(z.string())) })
+    .catch({ books: {} })
+    .parse(fs.existsSync(path.resolve('catalogue/legacy-ids/book-datasheets.json')) ? legacy('book-datasheets.json') : {}).books
+  const read = loaded.factions
+    // Saved lists name a base rules version's book by its own ID, without the rules version the loader prefixes.
+    .map((book) => {
+      const id = book.id.slice(book.id.indexOf('~') + 1)
+      const settings = [[], ...(loaded.detachments.get(book.id)?.options ?? []).map((option) => [option.id])]
+      const picked = settings.flatMap((detachmentIds) => unitIdsIn(loaded, book.id, { nonMatchedPlay: true, detachmentIds }))
+      const offered = new Set([...(frozen[id] ?? []), ...picked.filter((entryId) => !entryId.startsWith('vs:'))])
+      const unoffered = [...(loaded.index.datasheets.get(book.id) ?? [])].filter((entryId) => !offered.has(entryId) && named.has(entryId))
+      return { id, offered: [...offered].toSorted(), unoffered: unoffered.toSorted() }
+    })
+    .toSorted((left, right) => (left.id < right.id ? -1 : 1))
+  const books = Object.fromEntries(read.map(({ id, offered }) => [id, offered]))
+  const unoffered = Object.fromEntries(read.flatMap((book) => (book.unoffered.length ? [[book.id, book.unoffered]] : [])))
   const file = path.resolve('catalogue/legacy-ids/book-datasheets.json')
-  fs.writeFileSync(file, `${JSON.stringify({ format: 'praetorium.book-datasheets.v1', books }, null, 2)}\n`)
-  console.log(`${Object.keys(books).length} books, ${Object.values(books).flat().length} datasheets, in ${file}`)
+  fs.writeFileSync(file, `${JSON.stringify({ format: 'praetorium.book-datasheets.v1', books, unoffered }, null, 2)}\n`)
+  const count = (map: Record<string, readonly string[]>) => Object.values(map).flat().length
+  console.log(`${read.length} books, ${count(books)} datasheets, ${count(unoffered)} unoffered, in ${file}`)
   process.exit(0)
 }
 

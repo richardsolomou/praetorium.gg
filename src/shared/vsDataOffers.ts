@@ -166,7 +166,19 @@ function printsPageIn(loaded: LoadedCatalogue, catalogueId: string, unit: Defini
 export const holdsNoBsdataBooks = (loaded: Pick<LoadedCatalogue, 'index'>) => !loaded.index.datasheets.size
 
 /** Each book's datasheet entry IDs as the base rules version's catalogue offered them, frozen (`freezeRosterIds.ts`). */
-const bookDatasheets = (rawBookDatasheets as { books: Record<string, readonly string[]> }).books
+const { books: bookDatasheets, unoffered: unofferedDatasheets } = rawBookDatasheets as {
+  books: Record<string, readonly string[]>
+  unoffered: Record<string, readonly string[]>
+}
+
+/**
+ * A book's datasheet entry IDs, frozen, that a list may name though VS Data reads none of them: each the base rules
+ * version's catalogue offered, and each other one it held that a frozen name names, as a retired Tactical Squad.
+ */
+export const frozenBookDatasheets = (catalogueId: string): readonly string[] => {
+  const book = catalogueId.slice(catalogueId.indexOf('~') + 1)
+  return [...(bookDatasheets[book] ?? []), ...(unofferedDatasheets[book] ?? [])]
+}
 
 /**
  * A book's units for a catalogue that holds no BSData books: each datasheet the book offered, by the entry ID saved lists

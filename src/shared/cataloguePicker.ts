@@ -13,7 +13,7 @@ import {
 import { defaultSelection } from '../core/expand'
 import type { UnitGroup } from '../core/unitGroups'
 import type { UnitSummary } from '../contracts/catalogue'
-import { datasheetConstructionFactsIn, datasheetSearchFieldsIn } from './catalogue'
+import { datasheetConstructionFactsIn, datasheetSearchFieldsIn, toughnessOf } from './catalogue'
 import { datasheetSlug, datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { type DatasheetSearchFields, searchDatasheetEntries } from '../core/datasheetSearch'
 import { rosterDetachments } from './rosterDetachments'
@@ -23,7 +23,8 @@ import { vsDataCheck, vsDataChecks } from './vsDataLegality'
 import { type VsRoster, vsNameLimitUnheld, vsUnitAllowance } from '../core/vsDataRoster'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsShelfKeywords } from '../core/vsDataShelf'
-import { vsOnlySearchFields } from './vsOnlySheet'
+import { vsOnlyLines, vsOnlySearchFields, vsUnitLineProfile } from './vsOnlySheet'
+import { battleSizesOf, vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { isNonMatchedPlayIn, isOfferedDatasheetIn, listPriceOf, nonMatchedPlayKindIn, rosterPrices, seedListPrice } from './catalogueUnit'
 import { completeSteps, type Steps, type Stepwise, stepwise } from './steps'
 
@@ -179,18 +180,17 @@ export function detachmentsUnlocking(
   taken: { ids: readonly string[]; selections: readonly Selection[] },
 ) {
   const entry = loaded.index.definitions.get(entryId)
-  if (!entry) return null
-  const offering = vsDataDetachmentsOffering(
-    loaded.vsRoster,
-    { catalogueId, detachmentIds: taken.ids },
-    { entryId, name: entry.name ?? '' },
-  )
+  // A unit only VS Data reads is named as a list shows it, so VS Data's check finds it with no catalogue entry.
+  const name = entry ? (entry.name ?? '') : unitNameOf(loaded, catalogueId, entryId)
+  if (name === undefined) return null
+  const offering = vsDataDetachmentsOffering(loaded.vsRoster, { catalogueId, detachmentIds: taken.ids }, { entryId, name })
   if (offering !== undefined)
     return offering
       ? (loaded.detachments.get(catalogueId)?.options ?? []).flatMap((option) =>
           offering.includes(loaded.vsRoster?.detachments[option.id] ?? '') ? [option.name] : [],
         )
       : null
+  if (!entry) return null
   const options = { primaryCatalogueId: catalogueId, mustering: true }
   const roster = taken.selections
   if (!hiddenByRules(entry, loaded.index, { ...options, roster })) return null
@@ -276,20 +276,11 @@ function* listUnits(
   const orders =
     vsDataOffer(loaded, catalogueId)?.alliedOrder ??
     new Map([...(loaded.index.alliedDatasheets.get(catalogueId)?.values() ?? [])].map(({ name, order }) => [name, order]))
-  const refused = vsDataRefused(
-    loaded,
-    catalogueId,
-    detachments.chosen.map((option) => option.id),
-  )
+  const chosenIds = detachments.chosen.map((option) => option.id)
+  const refused = vsDataRefused(loaded, catalogueId, chosenIds)
 
   for (const { id, entry, name } of listedDatasheets(loaded, catalogueId, { factionCards: included, nonMatchedPlay })) {
-    if (
-      detachments.chosen.length &&
-      detachmentsUnlocking(loaded, catalogueId, id, {
-        ids: detachments.chosen.map((option) => option.id),
-        selections: detachments.selections,
-      })
-    )
+    if (detachments.chosen.length && detachmentsUnlocking(loaded, catalogueId, id, { ids: chosenIds, selections: detachments.selections }))
       continue
     const target = targetOf(entry, loaded.index.definitions)
     if (refused.has(id)) continue
@@ -305,10 +296,15 @@ function* listUnits(
     })
     yield
   }
-  // A unit only VS Data defines has no catalogue datasheet to walk, so its shelf is read from its keywords.
+  // A unit only VS Data defines has no catalogue datasheet to walk, so its shelf is read from its keywords. As above, a
+  // faction page leaves allies to the builder, and a list's Detachments hide what VS Data allies only to others.
   for (const { entryId: id, unit } of vsOnlyUnitsIn(loaded, catalogueId)) {
-    if (((unit.data.legends || unit.data.crucible) && !nonMatchedPlay) || refused.has(id)) continue
+    const nonMatched = unit.data.legends || unit.data.crucible
+    if ((nonMatched && !nonMatchedPlay) || refused.has(id)) continue
     const ally = alliedSource(loaded, catalogueId, id)
+    if (included && ally && !nonMatched) continue
+    if (detachments.chosen.length && detachmentsUnlocking(loaded, catalogueId, id, { ids: chosenIds, selections: detachments.selections }))
+      continue
     found.push({
       id,
       name: vsUnitName(unit),
@@ -327,7 +323,7 @@ function* listUnits(
   const units = []
   for (const unit of [...primary, ...allies]) {
     yield
-    const sheet = battleSize !== undefined && isKotcLimit(battleSize) ? datasheetConstructionFactsIn(loaded, catalogueId, unit.id) : null
+    const sheet = battleSize !== undefined && isKotcLimit(battleSize) ? constructionFactsOf(loaded, catalogueId, unit.id) : null
     const facts = sheet ? { keywords: unit.keywords ?? sheet.keywords, toughness: sheet.toughness } : null
     if (facts && kotcUnitExclusions(facts, waivedRules).length) continue
     const formatLimit = facts ? formatDatasheetLimit(battleSize!, kotcDatasheetRepeatable(facts.keywords), waivedRules) : null
@@ -336,18 +332,38 @@ function* listUnits(
   return units
 }
 
+/**
+ * What King of the Colosseum reads of a datasheet: its keywords and printed Toughness, from its catalogue datasheet, else
+ * from its VS Data unit's keywords and stat lines, as a unit only VS Data reads has no datasheet to walk.
+ */
+export function constructionFactsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+  const sheet = datasheetConstructionFactsIn(loaded, catalogueId, entryId)
+  if (sheet) return sheet
+  const definitions = vsDefinitionsOf(loaded)
+  const unitId = vsUnitIdOf(loaded, catalogueId, entryId)
+  const unit = unitId ? definitions?.get('unit', unitId) : undefined
+  if (!definitions || !unit) return null
+  const lines = vsOnlyLines(loaded, catalogueId, entryId, unit.id) ?? []
+  return {
+    keywords: vsShelfKeywords(definitions, unit.id, unit.data.keywords),
+    toughness: toughnessOf(lines.map((line) => vsUnitLineProfile(definitions, line))),
+  }
+}
+
 function* summarizeUnits(loaded: LoadedCatalogue, catalogueId: string, options: ListOptions): Steps<UnitSummary[]> {
   const units = yield* listUnits(loaded, catalogueId, options)
   const size = battleSizeSelection(loaded.index, options.battleSize ?? null)
   const detachments = options.detachments.selections
   const detachmentIds = options.detachments.chosen.map(({ id }) => id)
   const checked = emptyVsRoster(loaded, catalogueId, { battleSize: options.battleSize, detachmentIds })
+  // A battle size the rules version records prices later copies, whether or not a catalogue tree holds a selection for it.
+  const recordedSize = battleSizesOf(loaded).some((recorded) => recorded.points === options.battleSize)
   const summaries: UnitSummary[] = []
   for (const unit of units) {
     yield
     const kind = nonMatchedPlayKindIn(loaded, catalogueId, unit.id)
     const { points, laterCopyPoints } =
-      size || detachments.length
+      size || recordedSize || detachments.length
         ? rosterPrices(loaded, catalogueId, unit.id, detachments, size)
         : { points: listPriceOf(loaded, catalogueId, unit.id), laterCopyPoints: undefined }
     summaries.push({
@@ -418,14 +434,15 @@ function unitNameOf(loaded: LoadedCatalogue, catalogueId: string, entryId: strin
  * VS Data's allowance for a datasheet it checks and defines, in the list VS Data's limits are read from; null where the
  * catalogue's limits stand. They also stand where the faction limits a unit by its own name in a keyword the unit does
  * not hold exactly (`vsNameLimitUnheld`), as the Emperor's Champion, so the picker never shows more copies than the
- * faction allows while VS Data's checker cannot hold the unit to it.
+ * faction allows while VS Data's checker cannot hold the unit to it. With no catalogue datasheet to stand instead, VS
+ * Data's own allowance still holds, so such a unit is never left without a limit.
  */
 function vsAllowanceOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string, read: VsCheckedRoster) {
   const name = unitNameOf(loaded, catalogueId, entryId)
   const unit = read && name ? vsDataChecks(loaded.vsRoster, catalogueId, { entryId, name }) : undefined
   const record = unit ? read?.definitions.get('unit', unit) : undefined
   if (!read || !unit || !record) return null
-  if (vsNameLimitUnheld(read.definitions, read.roster, unit)) return null
+  if (vsNameLimitUnheld(read.definitions, read.roster, unit) && loaded.index.definitions.has(entryId)) return null
   return vsUnitAllowance(read.definitions, read.roster, unit)
 }
 
