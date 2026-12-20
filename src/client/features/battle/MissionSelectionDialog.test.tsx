@@ -249,9 +249,11 @@ it.each([
   }
 })
 
-/** Alice tracks both faction-only armies on her device, begins without recording a Defender and reaches her end phase. */
-function rosterlessDecoys() {
-  const decoys = { key: 'decoys', name: 'Decoys', selection: 'decoy' as const }
+const decoys = { key: 'decoys', name: 'Decoys', selection: 'decoy' as const }
+const locate = { key: 'locate', name: 'Locate and Deny', selection: 'locate-and-deny' as const }
+
+/** Alice tracks both faction-only armies on her device, begins without recording a Defender and plays `played` steps. */
+function rosterlessChoice(card: typeof decoys | typeof locate, played: number) {
   const entries: [string, Command][] = [
     [
       ALICE,
@@ -269,16 +271,16 @@ function rosterlessDecoys() {
     ],
     [ALICE, factionOnly('Space Marines')],
     [ALICE, { ...factionOnly('Orks'), playerId: BOB }],
-    [ALICE, { kind: 'set-prep', primary: decoys, secondaries: [], secondaryMode: 'fixed', stratagems: [] }],
+    [ALICE, { kind: 'set-prep', primary: card, secondaries: [], secondaryMode: 'fixed', stratagems: [] }],
     [ALICE, { kind: 'set-deployment', patternId: 'deployment' }],
     [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
-    ...turns(5, ALICE),
+    ...turns(played, ALICE),
   ]
   const fold = (...more: [string, Command][]) => reduceBattle([ALICE, BOB], log(...entries, ...more), [0, 1], [BOB])
   const view = battleView({ token: 'test' }, NAMES, fold(), ALICE)
   expect([view.attackerId, view.deploymentId]).toEqual([null, 'deployment'])
-  const prompt = view.missionChoices?.find((candidate) => candidate.kind === 'decoy')
-  expect(prompt).toMatchObject({ cardKey: decoys.key, cardName: decoys.name, playerId: ALICE, canChoose: true })
+  const prompt = view.missionChoices?.find((candidate) => candidate.kind === card.selection)
+  expect(prompt).toMatchObject({ cardKey: card.key, cardName: card.name, playerId: ALICE, canChoose: true })
   // Applying what the dialog sent checks that the battle accepts and saves it, not just that it was sent.
   const saved = (send: Mock) => {
     expect(send).toHaveBeenCalledOnce()
@@ -314,7 +316,7 @@ const dialogButton = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((button) => button.textContent === label)!
 
 it('records places with a note to skip the home objective when no Defender was recorded', async () => {
-  const { view, prompt, saved } = rosterlessDecoys()
+  const { view, prompt, saved } = rosterlessChoice(decoys, 5)
   const deployment: Deployment = {
     id: 'deployment',
     name: 'Deployment',
@@ -353,7 +355,7 @@ it('records places with a note to skip the home objective when no Defender was r
 })
 
 it('records a place named at the table before the deployment arrives', async () => {
-  const { view, prompt, saved } = rosterlessDecoys()
+  const { view, prompt, saved } = rosterlessChoice(decoys, 5)
   const client = new QueryClient()
   // The deployment reference hasn't arrived, so the battlefield offers no places and the player names one by hand.
   client.setQueryDefaults(deploymentsQuery().queryKey, { enabled: false })
@@ -368,5 +370,16 @@ it('records a place named at the table before the deployment arrives', async () 
     await act(async () => dialogButton('Add').click())
     await act(async () => dialogButton('Record choice').click())
     expect(saved(send)).toEqual([{ kind: 'decoy', targets: [{ key: 'manual-table ruin', name: 'Table ruin' }], confirmed: true }])
+  })
+})
+
+it('records no Locate and Deny markers when no terrain area lies outside the deployment zone', async () => {
+  const { view, prompt, saved } = rosterlessChoice(locate, 0)
+  const client = new QueryClient()
+  client.setQueryDefaults(deploymentsQuery().queryKey, { enabled: false })
+  await renderDialog(client, view, prompt, async (send) => {
+    expect(document.querySelector('[role="dialog"] [role="switch"]')).toBeNull()
+    await act(async () => dialogButton('Record no action').click())
+    expect(saved(send)).toEqual([{ kind: 'locate-and-deny', areas: [], outsideZone: true, allEligible: true }])
   })
 })
