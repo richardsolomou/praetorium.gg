@@ -21,9 +21,9 @@ const alerts = () => [...document.body.querySelectorAll('[role="alert"]')].map((
 const button = (name: string) =>
   [...document.body.querySelectorAll('button')].find((candidate) => candidate.textContent?.trim() === name) as HTMLButtonElement
 
-async function render(props: { error?: string; join?: boolean }) {
+async function render({ verifiedNative = false, ...props }: { error?: string; join?: boolean; verifiedNative?: boolean }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  client.setQueryData(signInOptionsQuery().queryKey, { providers: ['google'], passwordReset: true, verifiedNative: false })
+  client.setQueryData(signInOptionsQuery().queryKey, { providers: ['google'], passwordReset: true, verifiedNative })
   const container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
@@ -128,6 +128,19 @@ it.each([{ join: false }, { join: true }])(
   },
 )
 
+it.each([
+  ['an installed app before the verified one', ['github-auth'], 'Update the app to continue with a provider.'],
+  ['an app on a device that cannot prove itself', ['verified-auth-unsupported'], 'Provider sign-in isn’t available in this app.'],
+  ['an app the server cannot verify yet', ['verified-auth'], 'Provider sign-in isn’t available in this app.'],
+])('offers %s passwords instead of a provider', async (_case, capabilities, note) => {
+  vi.stubGlobal('PraetoriumNative', { bridgeVersion: 3, capabilities })
+  vi.stubGlobal('ReactNativeWebView', { postMessage: vi.fn() })
+  await render({})
+
+  expect(button('Continue with Google')).toBeUndefined()
+  expect(document.body.textContent).toContain(`${note} Sign in with your password, or reset it to set one.`)
+})
+
 it('stops pointing to Forgot password? once the player switches to the sign-up form, which has none', async () => {
   await render({ error: 'account_not_linked' })
 
@@ -153,12 +166,12 @@ it('keeps the email form usable while a provider sign-in starts', async () => {
   ])
 })
 
-it('asks a shell that can prove itself to sign in over https once the server verifies it, whatever the page last read', async () => {
+it('asks a shell that can prove itself to sign in over https once the server verifies it', async () => {
   const postMessage = vi.fn()
   vi.stubGlobal('PraetoriumNative', { bridgeVersion: 3, capabilities: ['verified-auth'] })
   vi.stubGlobal('ReactNativeWebView', { postMessage })
   mocks.signInOptions.mockResolvedValue({ providers: ['google'], passwordReset: true, verifiedNative: true })
-  await render({})
+  await render({ verifiedNative: true })
 
   await act(async () => {
     const started = captured('account_authentication_started')
@@ -178,12 +191,12 @@ it('asks a shell that can prove itself to sign in over https once the server ver
   })
 })
 
-it('offers a retry instead of the custom scheme when a shell that can prove itself cannot read whether the server verifies it', async () => {
+it('offers a retry when a shell that can prove itself cannot read whether the server verifies it', async () => {
   const postMessage = vi.fn()
   vi.stubGlobal('PraetoriumNative', { bridgeVersion: 3, capabilities: ['verified-auth'] })
   vi.stubGlobal('ReactNativeWebView', { postMessage })
   mocks.signInOptions.mockRejectedValue(new TypeError('Load failed'))
-  await render({})
+  await render({ verifiedNative: true })
 
   await act(async () => {
     button('Continue with Google').click()

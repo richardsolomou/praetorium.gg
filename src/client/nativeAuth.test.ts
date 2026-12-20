@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
-import { parseNativeAuthRequest } from '../../mobile/src/nativeAuth'
 import { canUseGithubAuth, hasNativeAuthBridge, nativeAuthRoute, requestNativeAuth, useGithubAuthAvailability } from './nativeAuth'
 
 describe('native auth web bridge', () => {
@@ -33,18 +32,6 @@ describe('native auth web bridge', () => {
     expect(postMessage).not.toHaveBeenCalled()
   })
 
-  it('uses a per-flow proof with the retryable authentication protocol', async () => {
-    const postMessage = vi.fn()
-    vi.stubGlobal('window', { PraetoriumNative: { bridgeVersion: 2 }, ReactNativeWebView: { postMessage } })
-
-    await expect(requestNativeAuth({ action: 'sign-in', provider: 'google', next: '/rosters' })).resolves.toBe(true)
-    const message = JSON.parse(postMessage.mock.calls[0]![0]) as { version: number; type: string; challenge: string; verifier: string }
-    expect(message).toMatchObject({ version: 2, type: 'native-auth' })
-    expect(message.challenge).toHaveLength(43)
-    expect(message.verifier).toHaveLength(43)
-    expect(message.challenge).not.toBe(message.verifier)
-  })
-
   it('asks a verified shell to prove its own start, sending it no PKCE pair', async () => {
     const postMessage = vi.fn()
     vi.stubGlobal('window', {
@@ -63,17 +50,19 @@ describe('native auth web bridge', () => {
     })
   })
 
-  it('keeps a verified shell on the custom scheme until the server can verify its app', async () => {
+  it.each<[string, Record<string, unknown>, boolean]>([
+    ['an installed shell before the verified one', { bridgeVersion: 3, capabilities: ['github-auth'] }, true],
+    ['a version 2 shell', { bridgeVersion: 2 }, true],
+    ['a verified shell the server cannot verify', { bridgeVersion: 3, capabilities: ['verified-auth'] }, false],
+    ['a shell whose device cannot prove itself', { bridgeVersion: 3, capabilities: ['verified-auth-unsupported'] }, true],
+  ])('asks %s for nothing, since the server answers only a start the app proves', async (_case, native, verifiedOnServer) => {
     const postMessage = vi.fn()
-    vi.stubGlobal('window', {
-      PraetoriumNative: { bridgeVersion: 3, capabilities: ['verified-auth'] },
-      ReactNativeWebView: { postMessage },
-    })
+    vi.stubGlobal('window', { PraetoriumNative: native, ReactNativeWebView: { postMessage } })
 
-    await expect(requestNativeAuth({ action: 'link', provider: 'google', next: '/profile' }, async () => false)).resolves.toBe(true)
-    expect(postMessage.mock.calls.map(([message]) => parseNativeAuthRequest(message))).toMatchObject([
-      { action: 'link', provider: 'google' },
-    ])
+    await expect(requestNativeAuth({ action: 'link', provider: 'google', next: '/profile' }, async () => verifiedOnServer)).resolves.toBe(
+      true,
+    )
+    expect(postMessage).not.toHaveBeenCalled()
   })
 
   it('asks a verified shell for nothing when it cannot read whether the server verifies it, so the page offers a retry', async () => {
@@ -92,36 +81,12 @@ describe('native auth web bridge', () => {
 
   it.each<[string, Record<string, unknown> | undefined, boolean, string]>([
     ['the browser', undefined, true, 'browser'],
-    ['an installed custom-scheme shell', { bridgeVersion: 3, capabilities: ['github-auth'] }, true, 'custom-scheme'],
+    ['an installed shell before the verified one', { bridgeVersion: 3, capabilities: ['github-auth'] }, true, 'update'],
     ['a verified shell the server can verify', { bridgeVersion: 3, capabilities: ['verified-auth'] }, true, 'verified'],
-    ['a verified shell the server cannot verify', { bridgeVersion: 3, capabilities: ['verified-auth'] }, false, 'custom-scheme'],
-    ['a shell whose device cannot prove itself', { bridgeVersion: 3, capabilities: ['verified-auth-unsupported'] }, true, 'custom-scheme'],
+    ['a verified shell the server cannot verify', { bridgeVersion: 3, capabilities: ['verified-auth'] }, false, 'unavailable'],
+    ['a shell whose device cannot prove itself', { bridgeVersion: 3, capabilities: ['verified-auth-unsupported'] }, true, 'unavailable'],
   ])('routes %s', (_case, native, verifiedOnServer, route) => {
     vi.stubGlobal('window', native ? { PraetoriumNative: native, ReactNativeWebView: {} } : {})
     expect(nativeAuthRoute(verifiedOnServer)).toBe(route)
-  })
-
-  it('keeps the retryable authentication protocol in the version 3 shell', async () => {
-    const postMessage = vi.fn()
-    vi.stubGlobal('window', { PraetoriumNative: { bridgeVersion: 3 }, ReactNativeWebView: { postMessage } })
-
-    await expect(requestNativeAuth({ action: 'sign-in', provider: 'apple', next: '/rosters' })).resolves.toBe(true)
-    const message = JSON.parse(postMessage.mock.calls[0]![0]) as { version: number; provider: string; challenge: string; verifier: string }
-    expect(message).toMatchObject({ version: 3, provider: 'apple' })
-    expect(message.challenge).toHaveLength(43)
-    expect(message.verifier).toHaveLength(43)
-  })
-
-  it('asks a shell to link a provider with a public placeholder its parser accepts', async () => {
-    const postMessage = vi.fn()
-    vi.stubGlobal('window', { PraetoriumNative: { bridgeVersion: 3 }, ReactNativeWebView: { postMessage } })
-
-    await expect(requestNativeAuth({ action: 'link', provider: 'google', next: '/profile' })).resolves.toBe(true)
-    // A public value, never a secret: the shell copies it into the address it opens.
-    expect(parseNativeAuthRequest(postMessage.mock.calls[0]![0])).toMatchObject({
-      action: 'link',
-      provider: 'google',
-      sessionToken: 'not-a-session-token',
-    })
   })
 })

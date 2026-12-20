@@ -193,7 +193,13 @@ it('keeps a verified account’s other ways in when its password is reset', asyn
 })
 
 it('links a provider the native shell asked for only once the shell, signed in, redeems its proof', async () => {
-  const auth = authFor({ ...testEnvironment, DISCORD_CLIENT_ID: 'discord-client', DISCORD_CLIENT_SECRET: 'discord-secret' })
+  const auth = authFor(
+    { ...testEnvironment, DISCORD_CLIENT_ID: 'discord-client', DISCORD_CLIENT_SECRET: 'discord-secret' },
+    [],
+    undefined,
+    undefined,
+    fakeAttestation(),
+  )
   const created = await auth.api.signUpEmail({
     body: { email: `${randomUUID()}@example.com`, password: 'password1234', name: 'Native linker' },
     returnHeaders: true,
@@ -223,20 +229,18 @@ it('links a provider the native shell asked for only once the shell, signed in, 
         }),
       )
     // The browser the shell opens holds no session.
-    const started = await post('/native-auth-token/start', { action: 'link', bridge: 3, challenge, provider: 'discord', next: '/profile' })
-    const { url } = (await started.json()) as { url: string }
-    const state = new URL(url).searchParams.get('state')!
+    const { state, exchange: proof } = await verifiedStart(auth, { action: 'link', challenge, provider: 'discord', next: '/profile' })
     const callback = await auth.handler(
       new Request(`https://praetorium.gg/api/auth/callback/discord?state=${encodeURIComponent(state)}&code=test-code`),
     )
     const landing = new URL(callback.headers.get('location')!)
-    const proof = Object.fromEntries(new URLSearchParams(landing.hash.slice(1)))
+    const code = returnCode(callback)
     const proven = await linked()
-    const signedOut = await post('/native-auth-token/exchange', { ...proof, verifier })
+    const signedOut = await post('/native-auth-token/exchange', { ...proof, verifier, code })
     const refused = await linked()
-    const redeemed = await post('/native-auth-token/exchange', { ...proof, verifier }, { cookie })
+    const redeemed = await post('/native-auth-token/exchange', { ...proof, verifier, code }, { cookie })
     expect([landing.pathname, proven, signedOut.status, refused, redeemed.status, await linked()]).toEqual([
-      '/native-auth',
+      '/native-auth/return',
       ['credential'],
       400,
       ['credential'],
@@ -964,7 +968,7 @@ it('signs a linked sponsor into the existing player account with GitHub', async 
 
 it('signs the native shell in through a proof, and never the browser it opened', async () => {
   const events: AuthEvent[] = []
-  const auth = authFor(githubEnvironment, [], events)
+  const auth = authFor(githubEnvironment, [], events, undefined, fakeAttestation())
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
     const requestUrl = new URL(input instanceof Request ? input.url : input)
     if (requestUrl.pathname === '/login/oauth/access_token')
@@ -991,23 +995,13 @@ it('signs the native shell in through a proof, and never the browser it opened',
         .find((value) => value.includes('session_token='))
         ?.split(';')[0]
     const signIn = async () => {
-      const started = await post('/native-auth-token/start', {
-        action: 'sign-in',
-        bridge: 3,
-        challenge,
-        provider: 'github',
-        next: '/rosters',
-        requestSignUp: true,
-      })
-      const state = new URL(((await started.json()) as { url: string }).url).searchParams.get('state')!
+      const ask = { action: 'sign-in', challenge, provider: 'github', next: '/rosters', requestSignUp: true } as const
+      const { state, exchange } = await verifiedStart(auth, ask)
       const callback = await auth.handler(
         new Request(`https://praetorium.gg/api/auth/callback/github?state=${encodeURIComponent(state)}&code=github-test-code`),
       )
       const landing = new URL(callback.headers.get('location')!)
-      const exchanged = await post('/native-auth-token/exchange', {
-        ...Object.fromEntries(new URLSearchParams(landing.hash.slice(1))),
-        verifier,
-      })
+      const exchanged = await post('/native-auth-token/exchange', { ...exchange, verifier, code: returnCode(callback) })
       const cookie = sessionCookie(exchanged)
       const shell = cookie ? await auth.api.getSession({ headers: new Headers({ cookie }) }) : null
       return { page: landing.pathname, browser: sessionCookie(callback) ?? null, shell: shell?.user.email ?? null }
@@ -1015,7 +1009,7 @@ it('signs the native shell in through a proof, and never the browser it opened',
     const first = await signIn()
     await signIn()
     expect([first, events.map((event) => event.event)]).toEqual([
-      { page: '/native-auth', browser: null, shell: 'native-state@example.com' },
+      { page: '/native-auth/return', browser: null, shell: 'native-state@example.com' },
       ['account_created', 'account_signed_in'],
     ])
   } finally {
@@ -1024,7 +1018,7 @@ it('signs the native shell in through a proof, and never the browser it opened',
 })
 
 it('refuses native sign-in in the app it is switched off for, when it starts and when the WebView collects it', async () => {
-  const auth = authFor({ ...githubEnvironment, NATIVE_SOCIAL_SIGN_IN_OFF: 'ios' })
+  const auth = authFor({ ...githubEnvironment, NATIVE_SOCIAL_SIGN_IN_OFF: 'ios' }, [], undefined, undefined, fakeAttestation())
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
     const requestUrl = new URL(input instanceof Request ? input.url : input)
     if (requestUrl.pathname === '/login/oauth/access_token')
@@ -1047,17 +1041,16 @@ it('refuses native sign-in in the app it is switched off for, when it starts and
           body: JSON.stringify(body),
         }),
       )
-    const start = { action: 'sign-in', bridge: 3, challenge, provider: 'github', next: '/rosters', requestSignUp: true }
-    const refusedStart = await post('/native-auth-token/start', start, iPhone)
-    const started = await post('/native-auth-token/start', start, android)
-    const state = new URL(((await started.json()) as { url: string }).url).searchParams.get('state')!
+    const refusedStart = await verifiedNonce(auth, 'ios')
+    const ask = { action: 'sign-in', challenge, provider: 'github', next: '/rosters', requestSignUp: true } as const
+    const { state, exchange: proof } = await verifiedStart(auth, ask, 'android')
     const callback = await auth.handler(
       new Request(`https://praetorium.gg/api/auth/callback/github?state=${encodeURIComponent(state)}&code=github-test-code`),
     )
-    const proof = Object.fromEntries(new URLSearchParams(new URL(callback.headers.get('location')!).hash.slice(1)))
-    const refusedExchange = await post('/native-auth-token/exchange', { ...proof, verifier }, `${iPhone} PraetoriumNative/1.5.1`)
-    const exchanged = await post('/native-auth-token/exchange', { ...proof, verifier }, `${android} PraetoriumNative/1.5.1`)
-    expect([refusedStart.status, started.status, refusedExchange.status, exchanged.status]).toEqual([403, 200, 400, 200])
+    const code = returnCode(callback)
+    const refusedExchange = await post('/native-auth-token/exchange', { ...proof, verifier, code }, `${iPhone} PraetoriumNative/1.5.1`)
+    const exchanged = await post('/native-auth-token/exchange', { ...proof, verifier, code }, `${android} PraetoriumNative/1.5.1`)
+    expect([refusedStart, refusedExchange.status, exchanged.status]).toEqual([403, 400, 200])
   } finally {
     vi.unstubAllGlobals()
   }
@@ -1087,6 +1080,26 @@ const verifiedNonce = async (auth: ReturnType<typeof authFor>, platform: NativeA
   const response = await nativePost(auth, '/native-auth-token/verified/nonce', { platform })
   return response.ok ? ((await response.json()) as { nonce: string }).nonce : response.status
 }
+
+type VerifiedAsk = { action: 'link' | 'sign-in'; challenge: string; provider: string; next: string; requestSignUp?: boolean }
+
+/**
+ * Starts a provider sign-in as a verified shell does, with a proof `fakeAttestation` accepts, and returns the state the
+ * provider's callback carries and the exchange the shell collects with.
+ */
+async function verifiedStart(auth: ReturnType<typeof authFor>, ask: VerifiedAsk, platform: NativeAuthPlatform = 'ios') {
+  const nonce = String(await verifiedNonce(auth, platform))
+  const start = { platform, requestSignUp: false, ...ask }
+  const assertion = createHash('sha256')
+    .update(verifiedNativeAuthClientData({ ...start, nonce, origin: 'https://praetorium.gg' }))
+    .digest('base64url')
+  const started = await nativePost(auth, '/native-auth-token/verified/start', { ...start, nonce, keyId: 'install', assertion })
+  const { url, id, token } = (await started.json()) as { url: string; id: string; token: string }
+  return { state: new URL(url).searchParams.get('state')!, exchange: { id, token } }
+}
+
+/** The code a verified start's https return carries, which collecting its exchange also takes. */
+const returnCode = (response: Response) => new URL(response.headers.get('location')!).searchParams.get('code') ?? undefined
 
 it('signs the native shell in only through a start the app proves, and gives the browser nothing to collect', async () => {
   const auth = authFor(githubEnvironment, [], undefined, undefined, fakeAttestation())
@@ -1231,7 +1244,7 @@ it("keeps an iOS key only from an attestation of the server's nonce, which it sp
 
 it('answers a native callback the browser repeats with the answer it already gave', async () => {
   const events: AuthEvent[] = []
-  const auth = authFor(githubEnvironment, [], events)
+  const auth = authFor(githubEnvironment, [], events, undefined, fakeAttestation())
   // The provider holds its answer until the test lets it go, and redeems a code once, as GitHub does.
   let markAsked = () => {}
   let release = () => {}
@@ -1263,15 +1276,13 @@ it('answers a native callback the browser repeats with the answer it already gav
           body: JSON.stringify(body),
         }),
       )
-    const started = await post('/native-auth-token/start', {
+    const { state, exchange } = await verifiedStart(auth, {
       action: 'sign-in',
-      bridge: 3,
       challenge: createHash('sha256').update(verifier).digest('base64url'),
       provider: 'github',
       next: '/rosters',
       requestSignUp: true,
     })
-    const state = new URL(((await started.json()) as { url: string }).url).searchParams.get('state')!
     const callback = `https://praetorium.gg/api/auth/callback/github?state=${encodeURIComponent(state)}&code=github-test-code`
     const answer = async () => (await auth.handler(new Request(callback))).headers.get('location')!
     const firstCall = answer()
@@ -1282,10 +1293,8 @@ it('answers a native callback the browser repeats with the answer it already gav
     setTimeout(release, 600)
     const [first, overlapping] = await Promise.all([firstCall, overlappingCall])
     const repeated = await answer()
-    const exchanged = await post('/native-auth-token/exchange', {
-      ...Object.fromEntries(new URLSearchParams(new URL(repeated, 'https://praetorium.gg').hash.slice(1))),
-      verifier,
-    })
+    const code = new URL(first).searchParams.get('code') ?? undefined
+    const exchanged = await post('/native-auth-token/exchange', { ...exchange, verifier, code })
     const cookie = exchanged.headers
       .getSetCookie()
       .find((value) => value.includes('session_token='))
@@ -1307,8 +1316,38 @@ it('answers a native callback the browser repeats with the answer it already gav
   }
 })
 
+it('tells a shell from before the verified one to update, and answers no start it kept through the custom scheme', async () => {
+  const auth = authFor(githubEnvironment, [], undefined, undefined, fakeAttestation())
+  const challenge = createHash('sha256').update(randomBytes(32).toString('base64url')).digest('base64url')
+  const legacy = { action: 'sign-in', bridge: 3, challenge, provider: 'github', next: '/rosters' }
+  const started = await auth.handler(
+    new Request('https://praetorium.gg/api/auth/native-auth-token/start', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'https://praetorium.gg' },
+      body: JSON.stringify(legacy),
+    }),
+  )
+  // A start the server kept just before the cutover finds no way back to the custom scheme either.
+  const state = randomBytes(24).toString('base64url')
+  await (
+    await auth.$context
+  ).internalAdapter.createVerificationValue({
+    identifier: `native-auth-state:${state}`,
+    value: JSON.stringify({ ...legacy, codeVerifier: randomBytes(32).toString('base64url') }),
+    expiresAt: new Date(Date.now() + 60_000),
+  })
+  const callback = await auth.handler(
+    new Request(`https://praetorium.gg/api/auth/callback/github?state=${encodeURIComponent(state)}&code=github-test-code`),
+  )
+  expect([
+    started.status,
+    ((await started.json()) as { message?: string }).message,
+    new URL(callback.headers.get('location') ?? '/', 'https://praetorium.gg').pathname.startsWith('/native-auth'),
+  ]).toEqual([403, 'Update the app to sign in with a provider', false])
+})
+
 it('signs the native shell in from an identity token a provider posts back', async () => {
-  const auth = authFor(githubEnvironment)
+  const auth = authFor(githubEnvironment, [], undefined, undefined, fakeAttestation())
   const { privateKey, publicKey } = await generateKeyPair('RS256')
   const key = { ...(await exportJWK(publicKey)), kid: 'native-test', alg: 'RS256' }
   const idToken = await new SignJWT({ sub: 'native-google', email: 'native-google@example.test', email_verified: true, name: 'Player' })
@@ -1328,20 +1367,12 @@ it('signs the native shell in from an identity token a provider posts back', asy
   try {
     const verifier = randomBytes(32).toString('base64url')
     const json = { 'content-type': 'application/json', origin: 'https://praetorium.gg' }
-    const started = await auth.handler(
-      new Request('https://praetorium.gg/api/auth/native-auth-token/start', {
-        method: 'POST',
-        headers: json,
-        body: JSON.stringify({
-          action: 'sign-in',
-          bridge: 3,
-          challenge: createHash('sha256').update(verifier).digest('base64url'),
-          provider: 'google',
-          next: '/rosters',
-        }),
-      }),
-    )
-    const state = new URL(((await started.json()) as { url: string }).url).searchParams.get('state')!
+    const { state, exchange: proof } = await verifiedStart(auth, {
+      action: 'sign-in',
+      challenge: createHash('sha256').update(verifier).digest('base64url'),
+      provider: 'google',
+      next: '/rosters',
+    })
     // A provider that posts its answer, as Apple does, is sent on to the same address as a read.
     const posted = await auth.handler(
       new Request('https://praetorium.gg/api/auth/callback/google', {
@@ -1350,13 +1381,12 @@ it('signs the native shell in from an identity token a provider posts back', asy
         body: new URLSearchParams({ state, code: 'test-code' }),
       }),
     )
-    const callback = await auth.handler(new Request(posted.headers.get('location')!))
-    const proof = Object.fromEntries(new URLSearchParams(new URL(callback.headers.get('location')!).hash.slice(1)))
+    const answered = await auth.handler(new Request(posted.headers.get('location')!))
     const exchanged = await auth.handler(
       new Request('https://praetorium.gg/api/auth/native-auth-token/exchange', {
         method: 'POST',
         headers: json,
-        body: JSON.stringify({ ...proof, verifier }),
+        body: JSON.stringify({ ...proof, verifier, code: returnCode(answered) }),
       }),
     )
     const cookie = exchanged.headers
