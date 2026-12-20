@@ -1,5 +1,24 @@
-import { describe, expect, it } from 'vitest'
-import { nativePlatform } from './nativeSocialSignIn'
+import { describe, expect, it, vi } from 'vitest'
+import { nativePlatform, nativeSocialSignInOff } from './nativeSocialSignIn'
+
+describe('nativeSocialSignInOff', () => {
+  it.each([
+    { value: undefined, off: [] },
+    { value: '', off: [] },
+    { value: ' ', off: [] },
+    { value: 'iOS', off: ['ios'] },
+    { value: 'ios, android', off: ['ios', 'android'] },
+    { value: ',', off: ['ios', 'android'] },
+    { value: 'iphone', off: ['ios', 'android'] },
+  ])('reads $value as switching off $off', ({ value, off }) => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect([...nativeSocialSignInOff(value)]).toEqual(off)
+    } finally {
+      error.mockRestore()
+    }
+  })
+})
 
 describe('nativePlatform', () => {
   it.each([
