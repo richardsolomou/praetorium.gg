@@ -4,10 +4,10 @@ import { Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { type BattleChoice, type BattleChoicePick, battleChipLabels, battleChoices } from '../../../core/battleChoices'
-import type { CombatRule } from '../../../core/combatRules'
+import { type BattleChoice, battleChipLabels, battleChoices } from '../../../core/battleChoices'
 import { choiceUsesOf, choiceUseUnits, recordsArmyUses } from '../../../core/armyChoiceUses'
-import type { ArmyChoiceUse, UnitState } from '../../../core/battle'
+import type { ArmyChoiceUse } from '../../../core/battle'
+import { combatTextKey } from '../../../core/combatRuleCompiler'
 import { uniqueBy } from '../../../core/collections'
 import { storedBattleToken } from '../../../contracts/battles'
 import { DropdownMenuItem } from '../../components/Menu'
@@ -15,21 +15,10 @@ import { Problem } from '../../components/Problem'
 import { pressedClass } from '../../components/pressedClass'
 import { RetiredRulesVersion } from '../../offline/offlineRefusal'
 import { combatantDatasheetsQuery, setupPriceQuery } from '../../queries'
-import { attachedUnitList } from '../../../core/attachedUnits'
-import { combatTextKey } from '../../../core/combatRuleCompiler'
 import { normalisePicks } from '../rosters/rosterPicks'
 import type { Army } from '../../sides'
 import type { SendCommand } from './useCommand'
-
-/**
- * A line the army's units get for a rule on their own, as their datasheets' facts give it: an attached unit's is one line,
- * for the member that picks. `picks` where a member picks an option for itself, as a Captain's Strategic Acumen; `always`
- * the options another of its rules keeps active, as Adept of the Codex keeps Tactical Doctrine, which it never picks.
- */
-export type ChoiceUnitLine = { key: string; name: string; sources: string[]; picks: boolean; always: string[] }
-
-/** Per rule: the units' own lines, and the abilities that select one friendly unit to pick for, as Master Tactician. */
-type ChoiceUnits = { lines: ChoiceUnitLine[]; selecting: string[] }
+import { type ChoiceUnits, choiceUnitsOf, unitName } from './choiceUnits'
 
 /**
  * The army-wide picks whose option the army uses round by round, as Combat Doctrines, read across every unit it fielded:
@@ -78,70 +67,6 @@ export function useArmyWideChoices(
 }
 
 const UNBUILT = { catalogueId: '', disposition: null, limit: 0 }
-
-/** What a unit's lines read of its combatant: its rules, and the picks of their options its abilities give. */
-type Combatant = { rules: CombatRule[]; battleChoicePicks?: readonly BattleChoicePick[] }
-
-/**
- * Each rule's lines its units hold on their own, and the abilities that select a unit to pick for. A battle unit reads the
- * combatant of the pick priced at its place, as `standingLoadoutPicks` matches them, and none where they differ.
- */
-export function choiceUnitsOf(
-  choices: readonly BattleChoice[],
-  units: readonly UnitState[],
-  priced: readonly { key: number; entryId: string }[],
-  combatants: readonly (Combatant | null)[],
-): Map<string, ChoiceUnits> {
-  const combatantOf = (key: string) => {
-    const at = units.findIndex((unit) => unit.key === key)
-    const pick = priced[at]
-    return pick && pick.entryId === units[at]!.entryId ? combatants[pick.key] : undefined
-  }
-  const same = (left: string, right: string) => combatTextKey(left) === combatTextKey(right)
-  return new Map(
-    choices.map((choice) => {
-      const rule = choice.rule.name
-      const lines = attachedUnitList(units).flatMap(({ host, joined }) => {
-        const members = [host, ...joined]
-        if (members.every((member) => member.destroyed)) return []
-        const read = members.map((member) => {
-          const combatant = combatantOf(member.key)
-          const own = (combatant?.battleChoicePicks ?? []).filter((pick) => pick.to === 'unit' && same(pick.rule, rule))
-          const together = combatant ? battleChoices(combatant.rules).find((each) => each.rule.name === rule)?.together : undefined
-          return { member, own, together }
-        })
-        const picker = read.find(({ own }) => own.length)
-        const always = uniqueBy(
-          read.flatMap(({ together }) => together?.labels ?? []),
-          (label) => label,
-        )
-        if (!picker && !always.length) return []
-        const sources = uniqueBy(
-          read.flatMap(({ own, together }) => [...own.map((pick) => pick.source), ...(together ? [together.source] : [])]),
-          (source) => source,
-        )
-        return [
-          {
-            key: (picker ?? read[0]!).member.key,
-            name: members.map(unitName).join(' + '),
-            sources,
-            picks: Boolean(picker),
-            always,
-          },
-        ]
-      })
-      const selecting = uniqueBy(
-        combatants.flatMap((combatant) =>
-          (combatant?.battleChoicePicks ?? []).flatMap((pick) =>
-            pick.to === 'selected-friendly' && same(pick.rule, rule) ? [pick.source] : [],
-          ),
-        ),
-        (source) => source,
-      )
-      return [rule, { lines, selecting }]
-    }),
-  )
-}
 
 const NO_OPTIONS: readonly string[] = []
 
@@ -262,12 +187,15 @@ export function ArmyChoiceUses({ army, token, round, actionable, pending, send, 
             ...own.lines.map((line) => ({ ...line, removable: false })),
             ...[...logged, ...(added[rule] ?? [])].flatMap((key) => {
               const unit = army.units.find((candidate) => candidate.key === key)
-              return unit ? [{ key, name: unitName(unit), sources: [], picks: true, always: [], removable: !logged.includes(key) }] : []
+              return unit
+                ? [{ key, members: [key], name: unitName(unit), sources: [], picks: true, always: [], removable: !logged.includes(key) }]
+                : []
             }),
           ],
           (line) => line.key,
         )
-        const addable = standing.filter((unit) => !lines.some((line) => line.key === unit.key))
+        // An attached unit's own line stands for every member, so none of them gets a second.
+        const addable = standing.filter((unit) => !lines.some((line) => line.members.includes(unit.key)))
         const setLines = (keys: readonly string[]) => setAdded((current) => ({ ...current, [rule]: keys }))
         const addLine = (label: string) => (
           <DropdownMenu key={label}>
@@ -339,8 +267,6 @@ export function ArmyChoiceUses({ army, token, round, actionable, pending, send, 
     </div>
   )
 }
-
-const unitName = (unit: Pick<UnitState, 'name' | 'nickname'>) => (unit.nickname ? `${unit.nickname} (${unit.name})` : unit.name)
 
 /** An ability alert's own rule's options, where it is one of the army's army-wide picks, to record this round's use there. */
 export function ReminderChoiceUses({ army, token, round, rule, actionable, pending, send }: Omit<RowProps, 'named'> & { rule: string }) {

@@ -1,0 +1,86 @@
+import type { UnitState } from '../../../core/battle'
+import { type BattleChoice, type BattleChoicePick, battleChoices } from '../../../core/battleChoices'
+import type { CombatRule } from '../../../core/combatRules'
+import { attachedUnitList } from '../../../core/attachedUnits'
+import { uniqueBy } from '../../../core/collections'
+import { combatTextKey } from '../../../core/combatRuleCompiler'
+
+/**
+ * A line the army's units get for a rule on their own, as their datasheets' facts give it: an attached unit's is one line,
+ * for the member that picks. `picks` where a member picks an option for itself, as a Captain's Strategic Acumen; `always`
+ * the options another of its rules keeps active, as Adept of the Codex keeps Tactical Doctrine, which it never picks.
+ * `members` the units the line stands for, which no other line takes.
+ */
+export type ChoiceUnitLine = { key: string; members: string[]; name: string; sources: string[]; picks: boolean; always: string[] }
+
+/** Per rule: the units' own lines, and the abilities that select one friendly unit to pick for, as Master Tactician. */
+export type ChoiceUnits = { lines: ChoiceUnitLine[]; selecting: string[] }
+
+/** What a unit's lines read of its combatant: its rules, and the picks of their options its abilities give. */
+type Combatant = { rules: CombatRule[]; battleChoicePicks?: readonly BattleChoicePick[] }
+
+/**
+ * Each rule's lines its units hold on their own, and the abilities that select a unit to pick for. A battle unit reads the
+ * combatant of the pick priced at its place, as `standingLoadoutPicks` matches them, and none where they differ.
+ */
+export function choiceUnitsOf(
+  choices: readonly BattleChoice[],
+  units: readonly UnitState[],
+  priced: readonly { key: number; entryId: string }[],
+  combatants: readonly (Combatant | null)[],
+): Map<string, ChoiceUnits> {
+  const combatantOf = (key: string) => {
+    const at = units.findIndex((unit) => unit.key === key)
+    const pick = priced[at]
+    return pick && pick.entryId === units[at]!.entryId ? combatants[pick.key] : undefined
+  }
+  const same = (left: string, right: string) => combatTextKey(left) === combatTextKey(right)
+  return new Map(
+    choices.map((choice) => {
+      const rule = choice.rule.name
+      const lines = attachedUnitList(units).flatMap(({ host, joined }) => {
+        // A destroyed leader's pick and kept options leave with it, as its abilities do.
+        const members = [host, ...joined].filter((member) => !member.destroyed)
+        if (!members.length) return []
+        const read = members.map((member) => {
+          const combatant = combatantOf(member.key)
+          const own = (combatant?.battleChoicePicks ?? []).filter((pick) => pick.to === 'unit' && same(pick.rule, rule))
+          const together = combatant ? battleChoices(combatant.rules).find((each) => each.rule.name === rule)?.together : undefined
+          return { member, own, together }
+        })
+        const picker = read.find(({ own }) => own.length)
+        const always = uniqueBy(
+          read.flatMap(({ together }) => together?.labels ?? []),
+          (label) => label,
+        )
+        if (!picker && !always.length) return []
+        const sources = uniqueBy(
+          read.flatMap(({ own, together }) => [...own.map((pick) => pick.source), ...(together ? [together.source] : [])]),
+          (source) => source,
+        )
+        return [
+          {
+            key: (picker ?? read[0]!).member.key,
+            members: members.map((member) => member.key),
+            name: members.map(unitName).join(' + '),
+            sources,
+            picks: Boolean(picker),
+            always,
+          },
+        ]
+      })
+      const selecting = uniqueBy(
+        combatants.flatMap((combatant) =>
+          (combatant?.battleChoicePicks ?? []).flatMap((pick) =>
+            pick.to === 'selected-friendly' && same(pick.rule, rule) ? [pick.source] : [],
+          ),
+        ),
+        (source) => source,
+      )
+      return [rule, { lines, selecting }]
+    }),
+  )
+}
+
+/** A unit as a line names it: the player's name for it beside its datasheet's. */
+export const unitName = (unit: Pick<UnitState, 'name' | 'nickname'>) => (unit.nickname ? `${unit.nickname} (${unit.name})` : unit.name)
