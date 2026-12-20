@@ -15,13 +15,15 @@ import { reminderSuggestionOf } from './datasheetDescriptions'
 import { vsRecordFactsOf } from './vsDataLegality'
 import { outsideArmyFaction } from './vsDataOffers'
 import { VS_DATA_ATTRIBUTION } from './vsData'
+import { bookNameIn } from './factionNames'
 
 export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules, catalogueId: string, detachmentSlug: string) {
-  const faction = loaded.index.catalogues.get(catalogueId)
-  if (!faction) return null
+  // A Detachment's page sits under a book the rules version lists, as a catalogue with no BSData books lists VS Data's.
+  const bookName = bookNameIn(loaded, catalogueId)
+  if (!bookName) return null
   const option = loaded.detachments.get(catalogueId)?.options.find((candidate) => routeSlug(candidate.name) === detachmentSlug)
   if (!option) return null
-  const rulesId = rulesFaction(rules, routeSlug(faction.name))
+  const rulesId = rulesFaction(rules, routeSlug(bookName))
   const detail = detachmentNamed(rules.detachmentDetails.get(rulesId), option.name)
   const record = vsDetachmentRecord(loaded, rules, option.id)
   // Which rules, Enhancements and Upgrades the Detachment has, and their names, is its VS Data record's alone: each shows
@@ -101,9 +103,12 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
         ...stratagems.map(({ id }) => id),
       ].flatMap((recordId) => (recordId ? (vsRecordFactsOf(loaded, `ability:${recordId}`)?.references ?? []) : [])),
     ]),
-    // The Detachment is the catalogue's option; everything its page lists is VS Data's, by its record or its rules version's
-    // release (`loadRules`), and no card's.
-    attribution: [...(detail || record ? [VS_DATA_ATTRIBUTION] : []), BSDATA_ATTRIBUTION].join('. '),
+    // Everything its page lists is VS Data's, by its record or its rules version's release (`loadRules`), and no card's; the
+    // Detachment itself is BSData's option only where the book is one of BSData's.
+    attribution: [
+      ...(detail || record ? [VS_DATA_ATTRIBUTION] : []),
+      ...(loaded.index.catalogues.has(catalogueId) ? [BSDATA_ATTRIBUTION] : []),
+    ].join('. '),
   }
 }
 

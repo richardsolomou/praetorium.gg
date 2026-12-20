@@ -128,6 +128,35 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
     expect(await fixtureFor(played.key!)).toMatchObject({ status: 'open', battleToken: null })
   })
 
+  it('moves unstarted rounds with their fixtures’ keys, and refuses a stale page, a started round and non-organizers', async () => {
+    const { service, ids, token, fixtureFor, read } = await league()
+    const groups = service.groupService
+    const before = (await read()).fixtures
+    const game = (round: number) => before.find((fixture) => fixture.round === round && fixture.bId !== null)!
+    const seen = [1, 2, 3].map((round) => before.find((fixture) => fixture.round === round)!.key!)
+    await groups.reorderLeagueRounds(token, ids.Olivia, [1, 3, 2], seen)
+    expect(await fixtureFor(game(3).key!)).toMatchObject({ round: 2, aId: game(3).aId, bId: game(3).bId })
+    expect(await fixtureFor(game(2).key!)).toMatchObject({ round: 3, aId: game(2).aId, bId: game(2).bId })
+    // The same save from the page read before the move would swap the rounds back, so it is refused.
+    expect(await refusal(groups.reorderLeagueRounds(token, ids.Olivia, [1, 3, 2], seen))).toEqual({
+      status: 409,
+      text: 'the rounds changed while you were reordering them; check them again',
+    })
+    // A score entered from that page still reaches the pair it showed, now playing in round 2, which then can't move.
+    await service.reportFixtureResult(token, game(3).key!, [40, 20], null, ids.Olivia)
+    expect(await fixtureFor(game(3).key!)).toMatchObject({ round: 2, status: 'finished', aId: game(3).aId })
+    const current = (await read()).fixtures
+    const latest = [1, 2, 3].map((round) => current.find((fixture) => fixture.round === round)!.key!)
+    expect(await refusal(groups.reorderLeagueRounds(token, ids.Olivia, [1, 3, 2], latest))).toEqual({
+      status: 409,
+      text: 'a round with a game started or scored can’t move, and no round can move past it',
+    })
+    expect(await refusal(groups.reorderLeagueRounds(token, game(1).aId, [2, 1, 3], latest))).toEqual({
+      status: 403,
+      text: 'only the group’s organizers can reorder rounds',
+    })
+  })
+
   it('reads an account by its id, and nothing for an id with no account', async () => {
     const { service, ids } = await accounts()
     expect(await service.userById(ids.Alice)).toMatchObject({ id: ids.Alice, name: 'Alice', email: `${ids.Alice}@example.com` })

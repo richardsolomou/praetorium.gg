@@ -11,10 +11,9 @@ import { system, points } from '../../src/server/catalogue.fixtures'
 import { materializeCatalogue } from './catalogueMaterialize'
 import { calculateRosterPrice } from '../../src/shared/pricing'
 import { packCatalogueSnapshot, installSnapshotArchive } from '../../src/server/catalogueSnapshot'
-import { compiledChangeSource } from './catalogueHistoryCompile'
+import { compiledChangeSource, HISTORY_SOURCE_NAMES } from './catalogueHistoryCompile'
 import { cachedRosterPrice, cachedRosterTotalsFor, cachedRosterAssessmentsFor } from '../../src/server/rosterPrices'
 import { catalogueChanges } from '../../src/core/catalogueChanges'
-import { CANONICAL_CATALOGUE_SOURCE_NAMES } from '../../src/server/canonicalCatalogueSources'
 import type { RosterPointsMark } from '../../src/core/rosterPointsMarks'
 import { noticeRosterPointsChanges } from '../../src/server/rosterPointsNotices'
 
@@ -184,9 +183,7 @@ it('names the root rules without copying an edition and includes them in history
   expect({
     points: versions.catalogueFor('custodes-codex~cat')!.index.definitions.get('guard')!.costs![0]!.value,
     copied: fs.existsSync(path.join(directory, 'editions')),
-    history: compiledChangeSource(directory, CANONICAL_CATALOGUE_SOURCE_NAMES)!.datasheets.some(
-      (sheet) => sheet.catalogueId === 'custodes-codex~cat',
-    ),
+    history: compiledChangeSource(directory, HISTORY_SOURCE_NAMES)!.datasheets.some((sheet) => sheet.catalogueId === 'custodes-codex~cat'),
   }).toEqual({ points: 110, copied: false, history: true })
 })
 
@@ -313,14 +310,14 @@ it('applies root overlays when materializing one source for patch verification',
 
 it('preserves data-update history identities when a preview becomes the default', async () => {
   const directory = await materialize()
-  const before = compiledChangeSource(directory, CANONICAL_CATALOGUE_SOURCE_NAMES)!
+  const before = compiledChangeSource(directory, HISTORY_SOURCE_NAMES)!
   const manifest = composition()
   const edition = manifest.editions[0]!.edition
   edition.status = 'released'
   edition.default = true
   edition.releases.push({ at: 2, status: 'released' })
   await materialize(manifest)
-  const after = compiledChangeSource(directory, CANONICAL_CATALOGUE_SOURCE_NAMES)!
+  const after = compiledChangeSource(directory, HISTORY_SOURCE_NAMES)!
   expect(catalogueChanges(before, after)).toEqual({ factions: [], omitted: 0 })
 })
 
@@ -358,9 +355,9 @@ async function materializeChapterEdition() {
 // the Detachment test below drives an inherited price change through VS Data.
 it('records no reference change for an inherited BSData unit price, nor any unrelated support faction', async () => {
   const { directory, target, edition } = await materializeChapterEdition()
-  const before = compiledChangeSource(directory, CANONICAL_CATALOGUE_SOURCE_NAMES)!
+  const before = compiledChangeSource(directory, HISTORY_SOURCE_NAMES)!
   fs.writeFileSync(path.join(target, 'definitions', 'Marines.json'), book('Custodes', 135, 'codex-detachment'))
-  const after = compiledChangeSource(directory, CANONICAL_CATALOGUE_SOURCE_NAMES)!
+  const after = compiledChangeSource(directory, HISTORY_SOURCE_NAMES)!
   expect({
     changes: catalogueChanges(before, after).factions.map((faction) => ({ catalogueId: faction.catalogueId, changes: faction.changes })),
     unrelated: after.datasheets.some((sheet) => sheet.catalogueId === `${edition.id}~unrelated`),
@@ -388,9 +385,9 @@ it('records inherited detachment price changes in their qualified reference home
   const file = path.join(directory, 'summaries', `${edition.id}.construction.json`)
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file, construction(1))
-  const before = compiledChangeSource(directory, CANONICAL_CATALOGUE_SOURCE_NAMES)!
+  const before = compiledChangeSource(directory, HISTORY_SOURCE_NAMES)!
   fs.writeFileSync(file, construction(2))
-  const after = compiledChangeSource(directory, CANONICAL_CATALOGUE_SOURCE_NAMES)!
+  const after = compiledChangeSource(directory, HISTORY_SOURCE_NAMES)!
   expect(catalogueChanges(before, after).factions).toEqual([
     {
       catalogueId: 'custodes-codex~cat',

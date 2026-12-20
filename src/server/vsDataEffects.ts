@@ -4,7 +4,7 @@ import { remember } from '../core/collections'
 import { textOfFactsKey, type TextFacts, type TextFactsByKey, type VsRecordFacts } from '../core/textFacts'
 import type { DefinitionTexts } from '../shared/catalogueIndex'
 import { vsDataRecordOfBsdata } from '../shared/vsData'
-import type { VsAbilityLinks } from '../shared/vsDataLegality'
+import type { VsAbilityLinks, VsRosterData } from '../shared/vsDataLegality'
 import { textFactsOfVsData, vsDataEffectsPath, type VsDataEffectsFile } from '../shared/vsDataEffects'
 import { bsdataRecordsIn, enhancementRecordsIn, successorAbilitiesIn } from './bsdataRecords'
 import { readCatalogueComposition } from './catalogueComposition'
@@ -38,7 +38,8 @@ export function vsDataTextFacts(
   /** The snapshot, which holds every rules version's release. */
   root: string,
   edition: string | undefined,
-  definitions: Pick<DefinitionTexts, 'holders'>,
+  /** The catalogue texts whose tokens join records; none where the snapshot holds no BSData `definitions/`. */
+  definitions: Pick<DefinitionTexts, 'holders'> = {},
 ): VsDataTextFacts | null {
   const entry = readCatalogueComposition(root)?.editions.find((candidate) => (edition ? candidate.edition.id === edition : candidate.base))
   const file = entry && path.join(root, 'summaries', `${entry.summaries ?? entry.edition.id}.json`)
@@ -141,6 +142,17 @@ export function vsDataTextFacts(
       return record && effects[record] ? factsOf(record) : undefined
     },
   }
+}
+
+/**
+ * A rules version's rule records as a VS pick reads them, by record key alone (`VsRosterData.facts`, `abilities`): what
+ * each record VS Data has read does, and the ability records the frozen maps and VS Data's aliases file each saved ID as.
+ * Nothing here reads a catalogue text or its token, so a snapshot with no BSData `definitions/` reads the same records.
+ * Null where the snapshot keeps no effect blocks for the rules version.
+ */
+export function vsRuleRecordsIn(root: string, edition?: string): Required<Pick<VsRosterData, 'facts' | 'abilities'>> | null {
+  const read = vsDataTextFacts(root, edition)
+  return read && { facts: read.records(), abilities: read.abilities() }
 }
 
 /** Each record's blocks as compared, by the record, which rules versions holding it alike share (`shareRecords`). */
