@@ -30,7 +30,8 @@ export const securityHeaders: Record<string, string> = {
   'content-security-policy': Object.entries(contentSecurityPolicy)
     .map(([directive, sources]) => [directive, ...sources].join(' '))
     .join('; '),
-  // The application's own requests carry a Referer, which a native sign-in post with no other origin signal must show.
+  // The application's own requests carry a Referer, which a native sign-in post from a browser without Fetch Metadata
+  // must show.
   'referrer-policy': 'same-origin',
   'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
   'x-content-type-options': 'nosniff',

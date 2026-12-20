@@ -363,8 +363,9 @@ export function nativeAuthProofRequest(request: Request, baseURL: string) {
   const origin = request.headers.get('origin')
   const site = request.headers.get('sec-fetch-site')
   const named = origin && origin !== 'null'
-  // WKWebView can post with no origin and no Fetch Metadata, which an older browser also does for another site's form.
-  // Only this application's own pages send a Referer (`Referrer-Policy: same-origin`), so the shell's post must carry one.
+  // WKWebView posts the shell's exchange with a `null` Origin and `Sec-Fetch-Site: same-origin` (iOS 16.4, the app's
+  // oldest, added Fetch Metadata). An older browser posts another site's form with no origin and no Fetch Metadata, so
+  // such a post must carry a Referer, which only this application's own pages send (`Referrer-Policy: same-origin`).
   const foreign = named
     ? !isSameOriginRequest(request)
     : site
