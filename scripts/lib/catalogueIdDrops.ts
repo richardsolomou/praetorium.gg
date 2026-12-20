@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { loadCatalogue } from '../../src/server/catalogueIndex'
+import { holdsCatalogueTree, loadCatalogue } from '../../src/server/catalogueIndex'
 import rawAccepted from '../../catalogue/accepted-id-drops.json' with { type: 'json' }
 import { nameOf, resolve, type CatalogueIndex } from '../../src/core/catalogue'
 import type { CatalogueHistoryEntry } from '../../src/core/catalogueHistory'
@@ -230,6 +230,13 @@ export function catalogueIdDrops(previous: string, next: string, history: Option
 
 /** Fails when `next` drops a saved ID no map carries and no acceptance excuses, after logging every dropped ID. */
 export function checkIdDrops(previous: string, next: string, history: Options['history'], log: (line: string) => void = console.log) {
+  // The check compares the IDs two BSData trees offer. A snapshot without one offers the IDs the frozen maps read as VS
+  // Data's (`catalogue/legacy-ids`), which never move and which `scripts/legacyIds.integration.test.ts` guards instead.
+  const treeless = [previous, next].filter((directory) => !holdsCatalogueTree(directory))
+  if (treeless.length) {
+    log(`Saved IDs: not compared, as ${treeless.join(' and ')} holds no BSData tree`)
+    return
+  }
   const drops = catalogueIdDrops(previous, next, history)
   const lines = idDropReport(drops)
   const failing = idDropReport(drops.filter(failsCheck))
