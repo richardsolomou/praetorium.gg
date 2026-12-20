@@ -157,35 +157,23 @@ it('names only the leaders a matched play list can take', () => {
   expect(referenceUnits(lordsCorpus(), lords, 'cat')?.units.find((unit) => unit.name === 'Immortals')?.canBeLedBy).toEqual(['Overlord'])
 })
 
-// A unit only VS Data defines (`vs:<unit>`) has no catalogue datasheet, so a planning list reads its facts from its
-// VS Data record rather than listing it bare.
-it('lists a unit only VS Data defines with its keywords, composition and points', () => {
-  const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
-  const chaplain = 'space-marines.reliquary-chaplain'
-  const loaded = vsOnlyCatalogue(
-    vsOnlyLoaded({
-      definitions: {
-        unit: {
-          [chaplain]: record('Reliquary Chaplain', {
-            faction: spaceMarines.faction,
-            coreAbilities: [],
-            factionKeywords: ['ADEPTUS ASTARTES'],
-            keywords: ['INFANTRY', 'CHARACTER', 'ADEPTUS ASTARTES'],
-            sizes: [1],
-          }),
-        },
-        model: { [`${chaplain}.chaplain`]: record('Reliquary Chaplain', { unit: chaplain, min: 1, max: 1, wargear: {} }) },
-      },
-      factions: [
-        {
-          id: spaceMarines.faction,
-          detachments: [],
-          units: [{ id: chaplain, name: 'Reliquary Chaplain', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 60 }] }] }],
-        },
-      ],
-    }),
-  )
-  const corpus = {
+const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
+
+/** A one-model unit of `faction` a release defines and prices at 60 points, as `vsOnlyLoaded` takes it. */
+const pricedUnit = (id: string, name: string, faction: string, keywords: string[]) => ({
+  definitions: {
+    unit: { [id]: record(name, { faction, coreAbilities: [], factionKeywords: [keywords.at(-1)!], keywords, sizes: [1] }) },
+    model: { [`${id}.model`]: record(name, { unit: id, min: 1, max: 1, wargear: {} }) },
+  },
+  factions: [{ id: faction, detachments: [], units: [{ id, name, tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 60 }] }] }] }],
+})
+
+const chaplain = 'space-marines.reliquary-chaplain'
+const reliquaryChaplain = pricedUnit(chaplain, 'Reliquary Chaplain', spaceMarines.faction, ['INFANTRY', 'CHARACTER', 'ADEPTUS ASTARTES'])
+
+/** The reference corpus of a Space Marines book that files the Intercessor Squad's page, and `copies` filed elsewhere. */
+const spaceMarinesCorpus = (...copies: object[]) =>
+  ({
     ...lordsCorpus(),
     catalogue: {
       ...lordsCorpus().catalogue,
@@ -199,10 +187,16 @@ it('lists a unit only VS Data defines with its keywords, composition and points'
           leaders: [],
           supporters: [],
         },
+        ...copies,
       ],
     },
-  } as unknown as ReferenceCorpus
-  expect(referenceUnits(corpus, loaded, spaceMarines.catalogueId, { query: 'reliquary' })?.units).toMatchObject([
+  }) as unknown as ReferenceCorpus
+
+// A unit only VS Data defines (`vs:<unit>`) has no catalogue datasheet, so a planning list reads its facts from its
+// VS Data record rather than listing it bare.
+it('lists a unit only VS Data defines with its keywords, composition and points', () => {
+  const loaded = vsOnlyCatalogue(vsOnlyLoaded(reliquaryChaplain))
+  expect(referenceUnits(spaceMarinesCorpus(), loaded, spaceMarines.catalogueId, { query: 'reliquary' })?.units).toMatchObject([
     {
       id: `vs:${chaplain}`,
       keywords: ['CHARACTER', 'Faction: ADEPTUS ASTARTES', 'INFANTRY'],
@@ -212,6 +206,62 @@ it('lists a unit only VS Data defines with its keywords, composition and points'
       referenceId: null,
     },
   ])
+})
+
+// With no BSData books, the book's attachment index is VS Data's alone, each host named as the list names its unit.
+it('reads who leads a unit from VS Data alone when no BSData book holds it', () => {
+  const loaded = vsOnlyCatalogue(
+    vsOnlyLoaded({
+      ...reliquaryChaplain,
+      definitions: {
+        ...reliquaryChaplain.definitions,
+        attachment: { [chaplain]: record('Reliquary Chaplain', { unit: chaplain, leads: [intercessorSquad.unit] }) },
+      },
+    }),
+  )
+  const units = referenceUnits(spaceMarinesCorpus(), loaded, spaceMarines.catalogueId)?.units
+  const named = (name: string) => units?.find((unit) => unit.name === name)
+  expect({
+    chaplainLeads: named('Reliquary Chaplain')?.canLead,
+    squadLedBy: named('Intercessor Squad')?.canBeLedBy,
+  }).toEqual({ chaplainLeads: ['Intercessor Squad'], squadLedBy: ['Reliquary Chaplain'] })
+})
+
+// With no BSData books, no catalogue says which book owns an ally's datasheet; its VS Data faction's book does.
+it("cites an ally's page under the book of its VS Data faction when no BSData book defines it", () => {
+  const callidus = { entryId: '8d21-12d5-3726-38c8', unit: 'imperial-agents.callidus-assassin' }
+  const agentsBook = 'b00-cd86-4b4c-97ba'
+  const custodesBook = '1f19-6509-d906-ca10'
+  const assassin = pricedUnit(callidus.unit, 'Callidus Assassin', 'imperial-agents', ['INFANTRY', 'CHARACTER', 'IMPERIAL AGENTS'])
+  const loaded = vsOnlyCatalogue(
+    vsOnlyLoaded({
+      ...assassin,
+      definitions: {
+        ...assassin.definitions,
+        faction: {
+          [spaceMarines.faction]: record('Adeptus Astartes', { allies: [{ units: [callidus.unit] }] }),
+          'imperial-agents': record('Imperial Agents'),
+        },
+      },
+    }),
+  )
+  const copy = (catalogueId: string, route: string) => ({
+    id: callidus.entryId,
+    slug: 'callidus-assassin',
+    catalogueId,
+    faction: route,
+    referenceRoute: { catalogueId: route, slug: 'callidus-assassin' },
+    keywords: [],
+    attachments: [],
+    leaders: [],
+    supporters: [],
+  })
+  const corpus = spaceMarinesCorpus(copy(custodesBook, 'custodes'), copy(agentsBook, 'agents'))
+  const current = new Set([spaceMarines.catalogueId, agentsBook, custodesBook])
+  expect(
+    referenceUnits(corpus, loaded, spaceMarines.catalogueId, {}, current)?.units.find((unit) => unit.name === 'Callidus Assassin')
+      ?.referenceId,
+  ).toBe('datasheet:agents:callidus-assassin')
 })
 
 it('narrows a planning list to the units a query names', () => {
