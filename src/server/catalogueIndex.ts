@@ -137,10 +137,7 @@ export function* loadCatalogueSteps(
     // A text's facts for one rule or profile holding it are recorded only where its holders read differently.
     const text = textOfFactsKey(key)
     if (!recorded && text !== key) return undefined
-    const facts = recorded ?? NO_FACTS
-    // TODO(vs-data#391): a text whose words restore wounds or models that VS Data types no heal for is healing the
-    // simulator leaves out, which it names, rather than none.
-    return facts.recovery === undefined && texts.restores(text) ? { ...facts, recovery: { unread: true as const } } : facts
+    return recorded ?? NO_FACTS
   }
   const vsProfiles = vsProfilesIn(directory, names, ownTexts.keywords ?? [], edition?.id)
   const loaded: LoadedCatalogue = {

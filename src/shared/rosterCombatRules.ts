@@ -1201,7 +1201,7 @@ function rosterRecovery(
   const unread: RosterRecovery['unread'] = []
   for (const holder of holders)
     for (const ability of holder.abilities) {
-      // A VS sheet's rule prints no words (`vsOnlySheet`), so it heals by its VS Data record's `heals` alone.
+      // A VS sheet's rule prints no words (`vsOnlySheet`), so it heals by its VS Data record alone.
       const reading = namedRecovery(
         loaded,
         ability.description
