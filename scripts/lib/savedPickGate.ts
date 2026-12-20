@@ -26,7 +26,8 @@ type List = ReturnType<typeof rosterFromRow>
 /**
  * What the per-pick gate reads of a list in a catalogue directory, for `scripts/migrateSavedPicks.ts` and
  * `scripts/translateBattlePicks.ts` alike: whether VS Data enrols a pick's unit, everything a player sees of a list that a
- * pick's `vs` could move (`readOf`), and each pick translated whole (`translations`).
+ * pick's `vs` could move (`readOf`), what the simulator reads of one pick (`simulatorOf`, which `scripts/freezeSavedPicks.ts`
+ * keeps), and each pick translated whole (`translations`).
  */
 export function savedPickGate(directory: string) {
   const { catalogue, rules } = loadSnapshot(directory)
@@ -140,5 +141,5 @@ export function savedPickGate(directory: string) {
     ...list,
     picks: list.picks.map((pick, at) => (vs.has(at) ? { ...pick, vs: vs.get(at)! } : pick)),
   })
-  return { base, editions, enrolled, readOf, translations, withVs }
+  return { base, editions, enrolled, readOf, simulatorOf, translations, withVs }
 }
