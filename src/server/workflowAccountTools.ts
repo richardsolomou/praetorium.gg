@@ -6,6 +6,7 @@ import { battleInvitePath } from '../core/notifications'
 import { read, write } from './accountToolDefinition'
 import { app } from './app'
 import { battlebaseCode } from './battlebase'
+import { collectionNamesOf } from './collectionUnits'
 import { importBattlebaseHistory, linkedBattlebaseAccount } from './battlebaseAccountImport'
 import { captureMutation, checkInSealedEventEntrant, inviteFriendToBattle } from './mutationTelemetry'
 import { productActions } from './productActions'
@@ -177,8 +178,12 @@ export const workflowAccountTools = {
     empty,
     async (owner) => {
       const instance = app()
-      const [wishes, factions] = await Promise.all([instance.service.rosterService.collectionWishes(owner), instance.collectionUnitsFor()])
-      const names = new Map(factions.flatMap(({ units }) => units.map(({ id, name }) => [id, name] as const)))
+      const [wishes, units, simulator] = await Promise.all([
+        instance.service.rosterService.collectionWishes(owner),
+        instance.collectionUnitsFor(),
+        instance.combatUnitsFor(),
+      ])
+      const names = collectionNamesOf(units, simulator)
       return {
         wishlist: Object.entries(wishes).map(([id, wanted]) => ({ id, name: names.get(id) ?? 'A datasheet from earlier rules', wanted })),
       }

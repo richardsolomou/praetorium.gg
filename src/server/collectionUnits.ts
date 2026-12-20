@@ -67,3 +67,10 @@ export function collectionUnitsFor(loaded: LoadedCatalogue, rules: LoadedRules |
 /** The simulator's shelves without the units only VS Data defines (`vs`), which no collection holds. */
 export const collectionShelvesOf = (shelves: Shelves): Shelves =>
   shelves.map((shelf) => ({ ...shelf, units: shelf.units.filter((unit) => !unit.vs) }))
+
+/**
+ * Each datasheet's name by entry ID, as a collection names it. A unit only VS Data defines groups under earlier rules, but
+ * list_units gives its ID and an MCP write saves it, so a wish or counts-as link to it keeps the simulator's name.
+ */
+export const collectionNamesOf = (collection: Shelves, simulator: Shelves) =>
+  new Map([...simulator, ...collection].flatMap(({ units }) => units.map(({ id, name }) => [id, name] as const)))

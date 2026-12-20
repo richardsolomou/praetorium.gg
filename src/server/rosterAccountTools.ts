@@ -5,6 +5,7 @@ import { rosterArchiveSchema, rosterIdSchema } from '../contracts/schemas'
 import { type AgentTools, READ_ONLY_TOOL, signedInPlayer } from './agentTools'
 import { resultOf } from './accountToolResult'
 import { app } from './app'
+import { collectionNamesOf } from './collectionUnits'
 import { factionSlugOf } from '../shared/factionNames'
 import { rosterActions } from './rosterActions'
 
@@ -90,14 +91,15 @@ export function registerRosterAccountTools(server: AgentTools, userId: string | 
       resultOf(async () => {
         const instance = app()
         const service = instance.service.rosterService
-        const [counts, progress, countsAs, units, factions] = await Promise.all([
+        const [counts, progress, countsAs, units, simulator, factions] = await Promise.all([
           service.collectionCounts(owner()),
           service.collectionProgress(owner()),
           service.collectionCountsAs(owner()),
           instance.collectionUnitsFor(),
+          instance.combatUnitsFor(),
           instance.factionsFor(),
         ])
-        const names = new Map(units.flatMap((shelf) => shelf.units.map((unit) => [unit.id, unit.name] as const)))
+        const names = collectionNamesOf(units, simulator)
         const entries = Object.entries(counts).map(([entryId, models]) => ({
           entryId,
           models,
