@@ -209,7 +209,10 @@ export function MissionSelectionDialog({
       ? { kind: 'consecrate', consecrations: [], qualified: false, notHome: false }
       : isMarkerPlacement(choice.kind) && (!maintainControl || !findingBattlefield)
         ? { kind: choice.kind, targets: [], confirmed: false }
-        : null
+        : // With no area named, recording says no terrain area outside the deployment zone qualified.
+          choice.kind === 'locate-and-deny'
+          ? { kind: 'locate-and-deny', areas: [], outsideZone: true, allEligible: true }
+          : null
   const record = (answer: MissionSelection) =>
     send({ kind: 'select-mission', playerId: choice.playerId, cardKey: choice.cardKey, occurrence: choice.occurrence, selection: answer })
   const staleUnits =
