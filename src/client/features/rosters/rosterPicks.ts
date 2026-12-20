@@ -28,6 +28,7 @@ const construction = ({
   floor,
   vs,
   rulesVersion,
+  frozen,
 }: RosterPick): RosterPick => ({
   entryId,
   catalogueId,
@@ -39,6 +40,8 @@ const construction = ({
   floor,
   vs,
   rulesVersion,
+  // The unit as last built: pricing reads it once the catalogue can't build the pick, and every save must keep it.
+  frozen,
 })
 
 /** Each pick as it is priced and shown: a translation it was served stands in for the `vs` it lacks. */
