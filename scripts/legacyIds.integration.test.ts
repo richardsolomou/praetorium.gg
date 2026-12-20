@@ -284,6 +284,13 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen VS Data 
     },
   )
 
+  // Base sizes and import names read a datasheet's unit as frozen, so one the release retires reads as no unit there.
+  it('read every datasheet of the current rules version as its retired unit’s single replacement', { timeout: 180_000 }, () => {
+    const definitions = releaseOf(readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id)
+    const retired = [...idsIn(units.ids, null)].filter(([, unit]) => definitions.current(unit) !== unit)
+    expect(retired.map(([key, unit]) => `${key}: ${unit}, replaced by ${definitions.current(unit)}`)).toEqual([])
+  })
+
   it('lead every saved Detachment to one its rules version defines', { timeout: 180_000 }, () => {
     expect(unresolved('detachments', 'detachment', detachments.ids)).toEqual([])
   })
