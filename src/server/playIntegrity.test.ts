@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest'
-import { acceptsPlayVerdict, playServiceAccount, type PlayVerdict } from './playIntegrity'
+import { generateKeyPairSync } from 'node:crypto'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { acceptsPlayVerdict, playIntegrityDecoder, playServiceAccount, type PlayVerdict } from './playIntegrity'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 const certificate = Buffer.alloc(32, 9)
 const now = Date.UTC(2027, 0, 10)
@@ -37,6 +42,25 @@ describe('Play Integrity verdicts', () => {
     ['an emulator with no device verdict', (payload) => (payload.deviceIntegrity = {})],
   ])('refuses %s', (_case, change) => {
     expect(acceptsPlayVerdict(verdict(change), expected)).toBe(false)
+  })
+
+  it("refuses a license tester's verdict, which Play Console answers as it was set to on any device", async () => {
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+    const account = { client_email: 'verifier@example.test', private_key: privateKey.export({ format: 'pem', type: 'pkcs8' }) }
+    let answer: unknown
+    vi.stubGlobal('fetch', async (url: string) =>
+      url === 'https://oauth2.googleapis.com/token' ? Response.json({ access_token: 'access', expires_in: 3600 }) : Response.json(answer),
+    )
+    // Read through the decoder, as Google answers, so a verdict that drops the testing details is caught too.
+    const accepted = async (payload: object) => {
+      answer = { tokenPayloadExternal: payload }
+      return acceptsPlayVerdict(await playIntegrityDecoder(account, 'gg.praetorium')('integrity-token'), expected)
+    }
+    const { tokenPayloadExternal } = verdict()
+    expect([
+      await accepted(tokenPayloadExternal),
+      await accepted({ ...tokenPayloadExternal, testingDetails: { isTestingResponse: true } }),
+    ]).toEqual([true, false])
   })
 
   it('names the variable when the service account key cannot be read', () => {
