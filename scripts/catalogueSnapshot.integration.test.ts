@@ -313,7 +313,7 @@ it('packs the data-update history and hashes it in the manifest', () => {
   expect(manifest.files['changes/history.json']).toBe(createHash('sha256').update(history).digest('hex'))
 })
 
-it('does not compile or pack a canonical catalogue without definitions', () => {
+it('compiles no canonical catalogue from definitions/ that CATALOGUE_DISABLED_SOURCES leaves out, and drops a stale one', () => {
   const source = 'definitions'
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-snapshot-'))
   roots.push(root)
@@ -322,18 +322,22 @@ it('does not compile or pack a canonical catalogue without definitions', () => {
   const pointerFile = path.join(root, 'pointer.json')
   fs.mkdirSync(path.join(catalogue, 'canonical'))
   fs.writeFileSync(path.join(catalogue, 'canonical', 'catalogue.json'), '{"stale":true}\n')
-  fs.rmSync(path.join(catalogue, source), { recursive: true })
+  const pack = () =>
+    execFileSync('pnpm', ['catalogue:snapshot', 'pack'], {
+      stdio: 'pipe',
+      env: {
+        ...process.env,
+        CATALOGUE_DIR: catalogue,
+        CATALOGUE_SNAPSHOT_FILE: archiveFile,
+        CATALOGUE_SNAPSHOT_POINTER_FILE: pointerFile,
+        CATALOGUE_DISABLED_SOURCES: source,
+        CATALOGUE_AUTHORING_REVISION: 'a'.repeat(40),
+      },
+    })
 
-  execFileSync('pnpm', ['catalogue:snapshot', 'pack'], {
-    env: {
-      ...process.env,
-      CATALOGUE_DIR: catalogue,
-      CATALOGUE_SNAPSHOT_FILE: archiveFile,
-      CATALOGUE_SNAPSHOT_POINTER_FILE: pointerFile,
-      CATALOGUE_DISABLED_SOURCES: source,
-      CATALOGUE_AUTHORING_REVISION: 'a'.repeat(40),
-    },
-  })
+  expect(pack).toThrow(/leaves out/)
+  fs.rmSync(path.join(catalogue, source), { recursive: true })
+  pack()
 
   expect(fs.existsSync(path.join(catalogue, 'canonical', 'catalogue.json'))).toBe(false)
   expect(snapshotEntries(fs.readFileSync(archiveFile))['catalogue/canonical/catalogue.json']).toBeUndefined()
