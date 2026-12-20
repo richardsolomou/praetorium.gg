@@ -137,7 +137,7 @@ test('both sides settle source final awards beyond round caps through cold offli
   const firstFinal = page.getByRole('dialog', { name: /^Scoring end of battle points/ })
   await expect(firstFinal).toBeVisible()
   await expect(page.locator('[data-scoreboard]')).not.toContainText('wins')
-  await claimFinalAwards(firstFinal)
+  await claimFinalAwards(firstFinal.locator('[data-due="chapter-approved-2026-2027.gather-intel:end-of-battle"]'))
   await expect(firstFinal.locator('[data-slot="dialog-footer"] output')).toHaveAccessibleName('Scoring 10 VP')
   await confirmScoring(firstFinal, 'Finish battle')
   await expect(page.locator('[data-scoreboard] h1')).toHaveText('Drawn at 35')
