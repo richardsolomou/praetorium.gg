@@ -16,7 +16,7 @@ import type { Datasheet } from '../../../contracts/catalogue'
 import { rosterMatchup, type SimulatorRosterSource } from '../../../contracts/simulatorState'
 import { factionIndexQuery, factionQuery, type Fielded, meQuery, setupPriceQuery, unitsQuery } from '../../queries'
 import { errorMessage } from '../../queryClient'
-import { useStoredValue, writeStoredValue } from '../../storedValue'
+import { readStoredValue, useStoredValue, writeStoredValue } from '../../storedValue'
 import { DatasheetPanel } from './builder/DatasheetPanel'
 import { Loadout } from './builder/Loadout'
 import { changedDraftSpreadCounts, changedDraftVsCounts, withDraftSpreadCounts } from './builder/loadoutModel'
@@ -420,15 +420,16 @@ export function ListBuilder({
   // Edit, and so does adding a unit: a player adding to the list is building it, and gets the stepper and choices.
   const reading = editable && !building
   // A datasheet a reference page asked to add switches too, as it is added; the notice names the unit once the new
-  // pick has read its datasheet, since the request carries only its entry.
+  // pick has read its datasheet, since the request carries only its entry. It reads the stored preference rather than
+  // `reading`, because a page opened on the request can add before hydration hands the stored Read to the render.
   const switchedToAdd = useRef<string | null>(null)
   const onRequestedAdd = useCallback(
     (entryId: string) => {
-      if (!reading) return
+      if (!editable || readStoredValue(READ_ONLY_PREFERENCE) !== 'true') return
       writeStoredValue(READ_ONLY_PREFERENCE, 'false')
       switchedToAdd.current = entryId
     },
-    [reading],
+    [editable],
   )
   useEffect(() => {
     const unit = switchedToAdd.current ? pickUnits.find((candidate) => candidate?.entryId === switchedToAdd.current) : undefined
