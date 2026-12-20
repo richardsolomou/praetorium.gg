@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { DatasheetSaves } from '../../../components/InvulnerableSaves'
 import { usePostHog } from '@posthog/react'
 import { cloneElement, type ReactElement, type ReactNode, useEffect, useMemo, useRef } from 'react'
+import { EditPencil } from './EditPencil'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import type { RosterPick } from '../../../../core/roster'
@@ -97,7 +98,12 @@ type Props = {
   rosterEditor?: boolean
   /** Whose rules each detachment's are, where the caller knows them better than `catalogueId`'s faction does: a frozen army's. */
   detachmentRuleOwners?: Readonly<Record<string, string>>
+  /** Switches the list from Read to Edit; given only while the player reads a list they can edit. */
+  onEdit?: () => void
 }
+
+/** The controls a unit's wargear is chosen with, the first of which takes the focus when the loadout's pencil opens Edit. */
+const WARGEAR_CONTROL = '[aria-haspopup], [role=combobox], select, input'
 
 /**
  * What the selected unit is carrying.
@@ -137,9 +143,18 @@ export function Loadout({
   slotLabels = true,
   rosterEditor = false,
   detachmentRuleOwners: givenRuleOwners,
+  onEdit,
 }: Props) {
   const posthog = usePostHog()
   const capturedAt = useRef(0)
+  // The pencil leaves with Read, so the first wargear choice Edit draws in its place takes the focus.
+  const wargear = useRef<HTMLDivElement>(null)
+  const focusWargear = useRef(false)
+  useEffect(() => {
+    if (!showOptions || !focusWargear.current) return
+    focusWargear.current = false
+    wargear.current?.querySelector<HTMLElement>(WARGEAR_CONTROL)?.focus()
+  }, [showOptions])
   // Only once the player stops changing the list, so a held stepper asks once.
   const detachments = useSettled(detachmentIds)
   const { data: faction } = useQuery({ ...factionQuery(catalogueId), enabled: Boolean(catalogueId) && !givenRuleOwners })
@@ -362,7 +377,20 @@ export function Loadout({
               // Read, a loadout is the weapons the unit holds under the headings building it uses, listed rather than chosen.
               // Not a section of its own, so a model's card is the only section a weapon sits in.
               <div>
-                <h2 className="rubric mb-3">Loadout</h2>
+                <h2 className="rubric mb-3 flex items-center gap-1.5">
+                  Loadout
+                  {onEdit && unit.choices.some((choice) => !choice.kind && choice.key !== VS_ALLEGIANCE) ? (
+                    // Read lists the weapons rather than choosing them, so a unit with wargear to choose says where it can.
+                    <EditPencil
+                      label={`Choose ${unit.name} wargear`}
+                      tooltip="Choose wargear in Edit"
+                      onClick={() => {
+                        focusWargear.current = true
+                        onEdit()
+                      }}
+                    />
+                  ) : null}
+                </h2>
                 <WeaponSlotLabel.Provider value={viewed.slotOf}>
                   <div className="space-y-4">
                     {viewed.ranged.length ? <WeaponSummary title="Ranged" label weapons={viewed.ranged} rules={rules} mark={mark} /> : null}
@@ -371,7 +399,7 @@ export function Loadout({
                 </WeaponSlotLabel.Provider>
               </div>
             ) : hasLoadout ? (
-              <div data-onboarding="roster-loadout">
+              <div ref={wargear} data-onboarding="roster-loadout">
                 <h2 className="rubric mb-3">Loadout</h2>
                 <div className="space-y-6">
                   {unit.models.length ? (

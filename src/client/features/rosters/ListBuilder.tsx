@@ -65,6 +65,7 @@ import { useRosterAutosave } from './useRosterAutosave'
 import { useRosterPrice } from './useRosterPrice'
 import { useRosterActions } from './useRosterActions'
 import { useRosterEdits } from './useRosterEdits'
+import { toast } from 'sonner'
 import { RosterActionsMenu } from './RosterActionsMenu'
 import { PlanDeploymentDialog } from './PlanDeploymentDialog'
 import { useDeploymentPlans } from './useDeploymentPlans'
@@ -162,6 +163,12 @@ export type FrozenRoster = {
 
 const READ_ONLY_PREFERENCE = 'praetorium.roster-read-only'
 const NO_VARIANTS: readonly RosterVariant[] = []
+
+/** Leaves Read for Edit, and says so, when the player adds a unit to a list they are reading. */
+function switchToEditToAdd(unitName: string) {
+  writeStoredValue(READ_ONLY_PREFERENCE, 'false')
+  toast(`Switched to Edit to add ${unitName}`, { id: 'switched-to-edit', duration: 3000 })
+}
 
 /**
  * Building a list from the catalogue rather than pasting one.
@@ -265,7 +272,7 @@ export function ListBuilder({
   const detachmentRules = useDetachmentRules(catalogueId, faction?.detachments, detachmentIds)
   const ruleOwners = detachmentRuleOwners(catalogueId, faction)
   const currentRules = currentRulesFor(catalogueId, factionIndex?.factions ?? [])
-  // View mode simplifies the owner's roster cards and loadouts without taking away
+  // Read simplifies the owner's roster cards and loadouts without taking away
   // their unit picker. Other readers still get the roster without builder controls.
   // Storage holds the only copy of the choice, so a roster opens in the mode last chosen.
   const viewPreferred = useStoredValue(READ_ONLY_PREFERENCE) === 'true'
@@ -420,6 +427,25 @@ export function ListBuilder({
     requested,
     setSelected,
   })
+  // Read shows a unit's size and loadout without the controls that change them, so the pencils beside them switch to
+  // Edit, and so does adding a unit: a player adding to the list is building it, and gets the stepper and choices.
+  const reading = editable && !building
+  const toEdit = reading ? () => setReadOnlyMode(false) : undefined
+  // Stable while the mode holds, as `add` is, so a keystroke in the picker's search does not redraw every row it lists.
+  const addUnit = useCallback(
+    (entryId: string, unitName: string) => {
+      if (reading) switchToEditToAdd(unitName)
+      add(entryId)
+    },
+    [add, reading],
+  )
+  const addLoadout = useCallback(
+    (loadout: readonly RosterPick[], loadoutName: string) => {
+      if (reading) switchToEditToAdd(loadoutName)
+      applyLoadout(loadout)
+    },
+    [applyLoadout, reading],
+  )
   const priceLoadouts = useCallback((loadouts: readonly RosterPick[]) => setupPriceQuery(setup, loadouts), [setup])
   const inspect = useCallback(
     (previewCatalogueId: string, entryId: string, unitName: string) => {
@@ -662,8 +688,8 @@ export function ListBuilder({
           enabled={pickerEnabled}
           catalogueId={catalogueId}
           detachmentIds={detachmentIds}
-          onAdd={add}
-          onApplyLoadout={applyLoadout}
+          onAdd={addUnit}
+          onApplyLoadout={addLoadout}
           priceLoadouts={priceLoadouts}
           onPreview={previewUnit}
           inRoster={held}
@@ -701,6 +727,7 @@ export function ListBuilder({
       editable={building}
       controlsDisabled={loadoutConstraintsPending}
       showOptions={building}
+      onEdit={toEdit}
       persistedRoster={editable || !resolvePersistedRoster ? undefined : { id: savedId }}
       fielded={fielding}
       unavailable={
@@ -1046,13 +1073,14 @@ export function ListBuilder({
                       building={building}
                       canAdd={preview !== null && canAddCopy(preview.entryId, held[preview.entryId] ?? 0, unitLimits)}
                       limitMessageId={previewLimitMessage ? previewLimitId : undefined}
-                      onAdd={add}
+                      onAdd={(entryId) => preview && addUnit(entryId, preview.name)}
                       pickBases={pickBases}
                       unit={optimisticUnit}
                       frozenUnit={frozenSelected}
                       selected={selected}
                       requiredWarlord={requiredWarlord}
                       edit={edit}
+                      onEdit={toEdit}
                     />
                   </>
                 )
