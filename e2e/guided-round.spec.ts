@@ -103,11 +103,14 @@ test('both sides settle source final awards beyond round caps through cold offli
   await page.reload()
   await page.getByRole('button', { name: 'Pass the turn', exact: true }).click()
   const finalTurn = page.getByRole('dialog', { name: /^Scoring end of turn points/ })
-  await expect(finalTurn).toContainText('Final awards: 0 VP')
+  await expect(finalTurn).toContainText('End of battle · 0 VP')
   const primary = finalTurn.locator('[data-due="chapter-approved-2026-2027.gather-intel"]')
-  await expect(primary.getByText('End of battle', { exact: true })).toHaveCount(2)
+  const final = finalTurn.locator('[data-due="chapter-approved-2026-2027.gather-intel:end-of-battle"]')
+  await expect(final.getByRole('button', { name: /plus 5$/ })).toHaveCount(2)
   await primary.getByRole('button', { name: 'Gather Intel plus 4', exact: true }).click()
-  await claimFinalAwards(primary)
+  // A press on the round's rows leaves the end-of-battle card still to answer.
+  await expect(final).not.toHaveAttribute('data-answered')
+  await claimFinalAwards(final)
   await expect(finalTurn.locator('[data-slot="dialog-footer"] output')).toHaveAccessibleName('Scoring 10 VP')
   await expect(finalTurn).toContainText('Primary mission 15/15 this round')
   for (const width of [1440, 390]) {

@@ -17,9 +17,33 @@ import { UndoLatest, type UndoTarget } from './UndoLatest'
 /** Which side a prompt is recording for, in the colours it wears to say so. */
 type Tone = ReturnType<typeof tint>
 
+/**
+ * A card as the sheet asks it. A primary's end-of-battle payouts are asked apart from
+ * the round's, under a key of their own, since the round's cap does not hold them back
+ * and a press on one of the round's rows would otherwise answer them too.
+ */
+export type SheetCard = DueCard & { cardKey: string; endOfBattle?: true }
+
+const isFinal = (award: MissionAward) => award.trigger.timing === 'end-of-battle'
+
+function askFinalApart(cards: readonly DueCard[]): SheetCard[] {
+  return cards.flatMap((card) => {
+    if (card.category !== 'primary' || !card.awards.some(isFinal)) return [{ ...card, cardKey: card.key }]
+    const part = (final: boolean): DueCard => {
+      const at = card.awards.flatMap((award, index) => (isFinal(award) === final ? [index] : []))
+      return { ...card, awards: at.map((index) => card.awards[index]!), awardIndexes: at.map((index) => card.awardIndexes[index]!) }
+    }
+    const round = part(false)
+    return [
+      ...(round.awards.length ? [{ ...round, cardKey: card.key }] : []),
+      { ...part(true), key: `${card.key}:end-of-battle`, cardKey: card.key, endOfBattle: true as const },
+    ]
+  })
+}
+
 type Props = {
   side: Side
-  due: DueCard[]
+  due: SheetCard[]
   /** What the moment is called, since a turn can owe a side that was not taking it. */
   moment: string
   pending: boolean
@@ -113,7 +137,6 @@ export function ScoringDialog({
   const total = settled.reduce((sum, entry) => sum + entry.scoring, 0)
   const finalScoring = settled.reduce((sum, entry) => sum + (entry.finalScoring ?? 0), 0)
   const finalClaimed = due.filter((card) => card.category === 'primary').reduce((sum, card) => sum + finalClaimedFor(card), 0)
-  const finalAwardsDue = due.some((card) => card.awards.some((award) => award.trigger.timing === 'end-of-battle'))
 
   // Only the categories this prompt can actually pay into, so a round cap is stated
   // where it applies and nowhere else.
@@ -173,39 +196,106 @@ export function ScoringDialog({
 
   const confirm = () => {
     const finished: string[] = []
-    const scores = settled.reduce<Extract<Command, { kind: 'score-settlement' }>['scores']>(
-      (settlement, { card, scoring, finalScoring: finalBanked }) => {
-        if (!scoring) return settlement
-        const achieved = finishesOnScore(card.category, side.secondaryMode, scoring)
-        if (achieved) finished.push(card.key)
-        settlement.push(
-          card.category === 'primary'
-            ? {
-                category: 'primary',
-                delta: scoring,
-                ...(finalBanked
-                  ? {
-                      final: {
-                        delta: finalBanked,
-                        claims: (side.primaryCard?.awards ?? []).map((award, sourceIndex) => {
-                          const index = card.awardIndexes.indexOf(sourceIndex)
-                          return award.trigger.timing === 'end-of-battle' && index >= 0 ? (answerFor(card)[index] ?? 0) : 0
-                        }),
-                      },
-                    }
-                  : {}),
-              }
-            : { category: 'secondary', key: card.key, delta: scoring, status: achieved ? 'achieved' : undefined },
-        )
-        return settlement
-      },
-      [],
-    )
+    // The primary is one score however many parts of it the sheet asked, since a settlement records it once.
+    const primary = settled.filter((entry) => entry.card.category === 'primary')
+    const primaryScoring = primary.reduce((sum, entry) => sum + entry.scoring, 0)
+    const finalBanked = primary.reduce((sum, entry) => sum + (entry.finalScoring ?? 0), 0)
+    const scores: Extract<Command, { kind: 'score-settlement' }>['scores'] = primaryScoring
+      ? [
+          {
+            category: 'primary',
+            delta: primaryScoring,
+            ...(finalBanked
+              ? {
+                  final: {
+                    delta: finalBanked,
+                    claims: (side.primaryCard?.awards ?? []).map((award, sourceIndex) => {
+                      if (!isFinal(award)) return 0
+                      const card = primary.find((entry) => entry.card.awardIndexes.includes(sourceIndex))?.card
+                      return card ? (answerFor(card)[card.awardIndexes.indexOf(sourceIndex)] ?? 0) : 0
+                    }),
+                  },
+                }
+              : {}),
+          },
+        ]
+      : []
+    for (const { card, scoring } of settled) {
+      if (card.category !== 'secondary' || !scoring) continue
+      const achieved = finishesOnScore(card.category, side.secondaryMode, scoring)
+      if (achieved) finished.push(card.key)
+      scores.push({ category: 'secondary', key: card.key, delta: scoring, status: achieved ? 'achieved' : undefined })
+    }
     if (scores.length) send({ kind: 'score-settlement', scores, round, playerId: side.captain.id })
     onDone(finished, scores.length > 0)
   }
 
   const colours = tint(side.index)
+
+  const cardSection = (card: SheetCard) => {
+    const taken = answerFor(card)
+    const { claimed, scoring } = settledFor(card)
+    const reference = referenceFor(card.cardKey)
+    return (
+      <section
+        key={card.key}
+        data-due={card.key}
+        data-answered={answers[card.key] ? '' : undefined}
+        className={`rounded-lg border ${card.endOfBattle ? colours.border : 'border-edge'}`}
+      >
+        <div className="border-b border-edge px-3 py-2.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <MissionName
+              name={card.name}
+              card={reference}
+              type={card.category === 'primary' ? 'Primary mission' : 'Secondary mission'}
+              mode={card.category === 'secondary' ? side.secondaryMode : undefined}
+              className={colours.text}
+            />
+            {/* Which card the ceiling actually took from, so unpicking a payout
+              elsewhere is a move the player can see is theirs to make. */}
+            <span className="readout shrink-0 text-xs text-dim">
+              {claimed > scoring
+                ? `+${scoring} of ${claimed} VP`
+                : claimed
+                  ? `+${scoring} VP`
+                  : card.endOfBattle
+                    ? '0 VP'
+                    : `${scoredThisRound(roundSoFar, card.category)} VP so far`}
+            </span>
+          </div>
+          {card.endOfBattle ? null : <MissionSelectionRecords records={side.captain.missionSelections ?? []} cardKey={card.cardKey} />}
+        </div>
+        <div className="divide-y divide-edge">
+          {card.awards.map((award, at) => (
+            <AwardRow
+              key={`${award.vp}-${award.criteria ?? at}`}
+              card={card}
+              award={award}
+              join={payoutJoin(award, card.awards[at - 1])}
+              times={taken[at] ?? 0}
+              pending={pending}
+              tone={colours}
+              onAnswer={(times) => answer(card, at, times)}
+            />
+          ))}
+          <div className="flex items-center gap-3 px-3 py-2">
+            <span className="min-w-0 flex-1 text-sm text-dim">Did not score (or chose not to)</span>
+            <Chip
+              label="0 VP"
+              chosen={Boolean(answers[card.key]) && taken.every((times) => times === 0)}
+              pending={pending}
+              tone={colours}
+              ariaLabel={card.endOfBattle ? `${card.name} scored nothing at the end of battle` : `${card.name} scored nothing`}
+              onPress={() => onAnswersChange({ ...answers, [card.key]: card.awards.map(() => 0) })}
+            />
+          </div>
+        </div>
+      </section>
+    )
+  }
+  const finalCards = due.filter((card) => card.endOfBattle)
+  const roundCards = due.filter((card) => !card.endOfBattle)
 
   return (
     <BattlePromptDialog open minimizedLabel={`Scoring · ${sideName(side)}`} onOpenChange={(open) => !open && onCancel?.()}>
@@ -218,14 +308,7 @@ export function ScoringDialog({
 
         <DialogBody className="gap-3">
           <DialogDescription>Press what the board actually paid on each card.</DialogDescription>
-          {finalAwardsDue ? (
-            <p className="text-sm text-dim">Final awards: {finalScoring} VP. Round limits do not apply; the battle limit still applies.</p>
-          ) : null}
-          {finalClaimed > finalScoring && room.primary?.scope === 'round' ? (
-            <p className="text-sm text-dim">
-              The battle cap leaves {finalScoring} VP for final awards; the other {finalClaimed - finalScoring} VP does not score.
-            </p>
-          ) : null}
+          {finalCards.length && roundCards.length ? <h3 className="text-sm font-semibold text-dim">Round {round}</h3> : null}
           {allowances.length ? (
             <p className="readout flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-dim">
               {allowances.map((allowance) => (
@@ -240,66 +323,24 @@ export function ScoringDialog({
               {note}
             </p>
           ))}
-          {due.map((card) => {
-            const taken = answerFor(card)
-            const { claimed, scoring } = settledFor(card)
-            const reference = referenceFor(card.key)
-            return (
-              <section
-                key={card.key}
-                data-due={card.key}
-                data-answered={answers[card.key] ? '' : undefined}
-                className="rounded-lg border border-edge"
-              >
-                <div className="border-b border-edge px-3 py-2.5">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <MissionName
-                      name={card.name}
-                      card={reference}
-                      type={card.category === 'primary' ? 'Primary mission' : 'Secondary mission'}
-                      mode={card.category === 'secondary' ? side.secondaryMode : undefined}
-                      className={colours.text}
-                    />
-                    {/* Which card the ceiling actually took from, so unpicking a payout
-                      elsewhere is a move the player can see is theirs to make. */}
-                    <span className="readout shrink-0 text-xs text-dim">
-                      {claimed > scoring
-                        ? `+${scoring} of ${claimed} VP`
-                        : claimed
-                          ? `+${scoring} VP`
-                          : `${scoredThisRound(roundSoFar, card.category)} VP so far`}
-                    </span>
-                  </div>
-                  <MissionSelectionRecords records={side.captain.missionSelections ?? []} cardKey={card.key} />
-                </div>
-                <div className="divide-y divide-edge">
-                  {card.awards.map((award, at) => (
-                    <AwardRow
-                      key={`${award.vp}-${award.criteria ?? at}`}
-                      card={card}
-                      award={award}
-                      join={payoutJoin(award, card.awards[at - 1])}
-                      times={taken[at] ?? 0}
-                      pending={pending}
-                      tone={colours}
-                      onAnswer={(times) => answer(card, at, times)}
-                    />
-                  ))}
-                  <div className="flex items-center gap-3 px-3 py-2">
-                    <span className="min-w-0 flex-1 text-sm text-dim">Did not score (or chose not to)</span>
-                    <Chip
-                      label="0 VP"
-                      chosen={Boolean(answers[card.key]) && taken.every((times) => times === 0)}
-                      pending={pending}
-                      tone={colours}
-                      ariaLabel={`${card.name} scored nothing`}
-                      onPress={() => onAnswersChange({ ...answers, [card.key]: card.awards.map(() => 0) })}
-                    />
-                  </div>
-                </div>
-              </section>
-            )
-          })}
+          {roundCards.map(cardSection)}
+          {finalCards.length ? (
+            <div className="space-y-2" data-end-of-battle="">
+              <h3 className={`text-sm font-semibold ${colours.text}`}>End of battle · {finalScoring} VP</h3>
+              <p className="text-xs text-dim">
+                {side.mission?.roundCap
+                  ? `Not part of round ${round}: the ${side.mission.roundCap} VP primary cap for the round does not apply.`
+                  : `Not part of round ${round}: round limits do not apply.`}
+                {side.mission?.gameCap ? ` The battle’s ${side.mission.gameCap} VP cap still does.` : ''}
+              </p>
+              {finalClaimed > finalScoring && room.primary?.scope === 'round' ? (
+                <p className="text-3xs text-discarded">
+                  The battle cap leaves {finalScoring} VP for final awards; the other {finalClaimed - finalScoring} VP does not score.
+                </p>
+              ) : null}
+              {finalCards.map(cardSection)}
+            </div>
+          ) : null}
         </DialogBody>
 
         <DialogFooter className="flex-row items-center gap-2">
@@ -347,7 +388,7 @@ function AwardRow({
   tone,
   onAnswer,
 }: {
-  card: DueCard
+  card: SheetCard
   award: MissionAward
   /** Whether this replaces the payout above or can score alongside it. */
   join: 'or' | 'plus' | null
@@ -368,7 +409,7 @@ function AwardRow({
       ) : null}
       <span className="min-w-0 flex-1 text-sm">
         <AwardCondition award={award} className="mt-0 space-y-1 text-sm text-bone" />
-        {award.trigger.timing === 'end-of-battle' ? <span className="mt-0.5 block text-3xs text-faint">End of battle</span> : null}
+        {isFinal(award) && !card.endOfBattle ? <span className="mt-0.5 block text-3xs text-faint">End of battle</span> : null}
         {counted(award) ? (
           <span className="mt-0.5 block text-3xs text-faint">
             {award.vp} VP each{award.max === null ? '' : `, up to ${award.max} VP`}
@@ -447,15 +488,17 @@ function Chip({
 }
 
 /** The cards a side's own advance settles, or an empty list when it settles none. */
-export function dueForAdvance(view: BattleView, side: Side, awardsFor: (key: string, mode?: string) => MissionAward[]): DueCard[] {
+export function dueForAdvance(view: BattleView, side: Side, awardsFor: (key: string, mode?: string) => MissionAward[]): SheetCard[] {
   const firstSide = view.players.find((player) => player.id === view.firstPlayerId)?.side
   const fallbackKeys = firstSide !== undefined && side.index !== firstSide ? side.secondariesDrawnThisTurn : []
-  return cardsDue(
-    { ...view, endOfBattle: view.endOfBattle && side.finalPrimary === 0 },
-    side.isActive,
-    playable(side, awardsFor),
-    fallbackKeys,
-    side.secondaryMode,
+  return askFinalApart(
+    cardsDue(
+      { ...view, endOfBattle: view.endOfBattle && side.finalPrimary === 0 },
+      side.isActive,
+      playable(side, awardsFor),
+      fallbackKeys,
+      side.secondaryMode,
+    ),
   )
 }
 
@@ -474,15 +517,17 @@ export function dueFromTheirTurn(
   hand: readonly string[],
   endOfBattle: boolean,
   ownTurnTaken: boolean,
-): DueCard[] {
-  return cardsDueFromTheirTurn(
-    round,
-    rounds,
-    playable(side, awardsFor),
-    hand,
-    endOfBattle && side.finalPrimary === 0,
-    side.secondaryMode,
-    ownTurnTaken,
+): SheetCard[] {
+  return askFinalApart(
+    cardsDueFromTheirTurn(
+      round,
+      rounds,
+      playable(side, awardsFor),
+      hand,
+      endOfBattle && side.finalPrimary === 0,
+      side.secondaryMode,
+      ownTurnTaken,
+    ),
   )
 }
 
