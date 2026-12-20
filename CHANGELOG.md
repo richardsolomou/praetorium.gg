@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.348.0 (2026-12-20)
+
+### Minor Changes
+
+- 4e480ac: [events] A league's organizers can now change the order of rounds nobody has started yet, from **Reorder rounds** in the fixtures menu.
+
 ## 0.347.3 (2026-12-20)
 
 ### Patch Changes
