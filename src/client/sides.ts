@@ -123,6 +123,7 @@ export type Side = {
   secondaryDrawTarget: ViewPlayer['secondaryDrawTarget']
   secondariesToReview: ViewPlayer['secondariesToReview']
   stratagems: ViewPlayer['stratagems']
+  newOrders?: ViewPlayer['newOrders']
   /** The mission this side plays, which is not always the one the viewer plays. */
   mission: SideMission | null
 }
@@ -181,6 +182,7 @@ export function sides(view: BattleView, missions: readonly { side: number; missi
         secondaryDrawTarget: captain.secondaryDrawTarget,
         secondariesToReview: captain.secondariesToReview,
         stratagems: captain.stratagems,
+        newOrders: captain.newOrders,
         mission: missions.find((entry) => entry.side === index)?.mission ?? null,
       },
     ]

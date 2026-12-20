@@ -4,6 +4,7 @@ import {
   type BattleEndReason,
   type BattleSettings,
   type BattleState,
+  type ArmyChoiceUse,
   sideDisposition,
   sideDispositionChoices,
   sideWarlord,
@@ -26,6 +27,8 @@ import {
   type SecondaryStatus,
   type Phase,
   sideCaptain,
+  NEW_ORDERS,
+  newOrdersRefusal,
   type StratagemLimit,
   type UnitState,
   validate,
@@ -146,6 +149,8 @@ export type BattleView = {
     secondary: number
     total: number
     painted: boolean
+    /** Each round's use of the army's army-wide picks, in the order recorded; absent from an older server's view. */
+    choiceUses?: ArmyChoiceUse[]
     paintedPoints: number
     rounds: { round: number; primary: number; secondary: number; total: number }[]
     roster: RosterView | null
@@ -172,6 +177,11 @@ export type BattleView = {
       /** Why it cannot be played now even for 0 CP, so a changed price is refused only for what it costs; absent from older servers. */
       refusalAtAnyCost?: string | null
     }[]
+    /**
+     * The tactical mission sequence's New Orders, and why it cannot be used now; absent from older servers, whose pools
+     * list it among `stratagems` instead.
+     */
+    newOrders?: { cp: number; refusal: string | null }
     secondaries: {
       key: string
       name: string
@@ -325,6 +335,7 @@ export function battleView(
         secondary: resources.secondary,
         total: resources.primary + resources.secondary + (state.status === 'setup' ? 0 : sidePaintedPoints(state, player.side)),
         painted: player.painted,
+        choiceUses: player.choiceUses,
         /**
          * What the bonus pays this player's side. It joins the total when the battle
          * begins, and it is the side's rather than the seat's — so every seat on a side
@@ -351,6 +362,7 @@ export function battleView(
           refusal: validate(state, player.id, { kind: 'use-stratagem', key: stratagem.key }),
           refusalAtAnyCost: validate(state, player.id, { kind: 'use-stratagem', key: stratagem.key, cp: 0 }),
         })),
+        newOrders: { cp: NEW_ORDERS.cp, refusal: newOrdersRefusal(state, resources)?.message ?? null },
         primaryCard: resources.primaryCard,
         missionSelections: resources.missionSelections.map((saved) => ({
           ...saved,
