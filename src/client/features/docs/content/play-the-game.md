@@ -14,6 +14,8 @@ Each payout shows a plain-language summary of what it asks for, beside when it s
 
 Tactical cards are drawn when a turn needs them, at random or by selecting exact cards. Discarding tactical cards at the end of your turn gains 1 CP; once your side has gained its extra CP for the round, the turn ends without asking, unless a card's beacon unit was destroyed.
 
+Once per battle, in your Command phase, **New Orders** beside your secondary missions spends 1 CP to discard one active tactical card and draw a new one at random. It's a step of the tactical mission sequence rather than a stratagem, so it isn't in the stratagem list.
+
 When a card asks you to pick objectives, they're named from the deployment: each player's **home**, the **centre**, an **expansion** nearer one player's zone, and a **flank** as near to both. On six-objective layouts, the centre pair is named by the side each sits on. Left and right are as seen from the zone of the player choosing.
 
 For Burden of Trust, choose a guard below each objective you want to record. The selected unit stays visible below its objective, and team games include the player's name.

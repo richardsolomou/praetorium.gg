@@ -354,6 +354,8 @@ export function battleView(
         unitCount: units.total,
         standing: units.standing,
         deployed: units.deployed,
+        // The whole pool, New Orders' old card included, since Prep, deck repair and the spectator's tally read it. The card
+        // refuses a plain use, and the screen plays it through `newOrders` instead.
         stratagems: resources.stratagems.map((stratagem) => ({
           ...stratagem,
           uses: resources.uses.filter((use) => use.key === stratagem.key).length,

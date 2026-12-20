@@ -852,6 +852,7 @@ export type RefusalCode =
   | 'pack-format'
   | 'no-active-secondaries'
   | 'deck-empty'
+  | 'new-orders-own-action'
   | 'no-roster'
   | 'not-end-of-turn'
   | 'not-enough-cp'
@@ -1761,15 +1762,12 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
       if (state.status !== 'playing') return refuse('battle-not-running', 'the battle is not running')
       const stratagem = player.stratagems.find((candidate) => candidate.key === command.key)
       if (!stratagem) return refuse('unknown-stratagem', 'that is not one of your stratagems')
+      // Spending New Orders' CP without its replacement draw would record half the rule.
+      if (isNewOrders(stratagem)) return refuse('new-orders-own-action', 'New Orders is used on a tactical secondary mission')
       if (command.missed) {
         const refusal = missedMomentRefusal(state, command.missed)
         if (refusal) return refusal
-        if (isNewOrders(stratagem))
-          return refuse('missed-unsupported', 'New Orders draws a replacement card, so it cannot be recorded late')
       }
-      // An old card may print a looser limit than the rule; the screen reads this refusal to offer it, so it must match.
-      const rule = isNewOrders(stratagem) ? newOrdersRefusal(state, player, command.cp) : null
-      if (rule) return rule
       return stratagemRefusal(state, player, stratagem, command.cp, command.missed)
     }
     case 'use-new-orders': {
