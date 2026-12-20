@@ -78,7 +78,17 @@ describe('mobile application associations', () => {
   it('builds the Apple association from a real release identifier', () => {
     expect(appleAppSiteAssociation('abcde12345')).toEqual({
       applinks: { details: [{ appIDs: ['ABCDE12345.gg.praetorium'], components: leftToTheBrowser }] },
+      // iOS hands an authentication session's https callback only to an app this domain names for web credentials.
+      webcredentials: { apps: ['ABCDE12345.gg.praetorium'] },
     })
+  })
+
+  it('names the domain for web credentials in the app, so its sign-in session takes the https return', () => {
+    const config = JSON.parse(readFileSync(new URL('../../mobile/app.json', import.meta.url), 'utf8')) as {
+      expo: { ios: { associatedDomains: string[]; entitlements: Record<string, unknown> } }
+    }
+    expect(config.expo.ios.associatedDomains).toEqual(expect.arrayContaining(['applinks:praetorium.gg', 'webcredentials:praetorium.gg']))
+    expect(config.expo.ios.entitlements['com.apple.developer.devicecheck.appattest-environment']).toBe('production')
   })
 
   it('builds Android links from one or more release fingerprints', () => {
