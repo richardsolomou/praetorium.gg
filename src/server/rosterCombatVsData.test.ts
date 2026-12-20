@@ -324,8 +324,8 @@ describe("a catalogue datasheet's VS pick that VS Data prints no lines for", () 
 
 // A datasheet VS Data prints lines for, whose entry notes Cold Fervour on each ranged weapon its models carry, as a
 // Tempestus squad's. Its pistol only a choice of the catalogue's gives it, so the default loadout prints none; VS Data arms
-// its model with one and prints no line for it. The note is a change the entry makes, which the datasheet printed alone,
-// with no list around it, doesn't show.
+// its model with one and prints no line for it. The note is a change the entry makes, which the context-free datasheet,
+// read with no selections at all, doesn't show.
 describe("a VS pick's weapon VS Data prints no line for, which the default loadout doesn't print", () => {
   const book = bookOf({
     selectionEntries: [
@@ -415,7 +415,7 @@ describe("a VS pick's weapon VS Data prints no line for, which the default loado
     vsProfiles: vsProfilesIndex(vsRosterDefinitions(vsRoster), units, null, [], () => 'Keeper'),
   } as unknown as LoadedCatalogue
 
-  it('fires it as the datasheet prints it among every weapon it can take, with the notes its entry makes', () => {
+  it("fires the datasheet's profile of it with the note its entry makes", () => {
     const keeper = rosterCombatant(loaded, null, {
       catalogueId: 'cat',
       detachmentIds: [],
