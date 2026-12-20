@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.348.8 (2026-12-20)
+
+### Patch Changes
+
+- 902175d: [battles] In the Android app, battle prompts such as Burden of Trust now reach down to the tab bar, so the battle no longer shows through below them.
+
 ## 0.348.7 (2026-12-20)
 
 ### Patch Changes
