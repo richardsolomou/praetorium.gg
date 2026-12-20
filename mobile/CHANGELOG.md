@@ -1,5 +1,15 @@
 # @praetorium/mobile
 
+## 1.6.0
+
+### Minor Changes
+
+- 3121ffd: Sign in with Apple, Google or GitHub through a check that proves the request came from the real Praetorium app, on phones that support it, so another app on your phone can't catch your sign-in once Praetorium turns the check on.
+
+### Patch Changes
+
+- d411c81: Sign the app with the App Attest capability and the web credentials domain, so a later update can sign in through providers over https.
+
 ## 1.5.1
 
 ### Patch Changes
