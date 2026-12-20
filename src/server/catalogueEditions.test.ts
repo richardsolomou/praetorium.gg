@@ -5,7 +5,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { CanonicalCatalogue, CanonicalDatasheet } from '../contracts/catalogue'
 import { shelfOf } from './catalogue.fixtures'
-import { gladiusTaskForce, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import { gladiusTaskForce, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlySnapshot } from './vsOnly.fixtures'
 import { catalogueEditionLoaders, ON_DEMAND_VERSIONS } from './catalogueEditions'
 import { type CatalogueEdition, editionCatalogueId } from '../core/catalogueEdition'
 import type { LoadedRules } from '../shared/rules'
@@ -18,6 +18,8 @@ import { CANONICAL_CATALOGUE_COMPILER_VERSION, CANONICAL_CATALOGUE_FORMAT, editi
 
 const mocks = vi.hoisted(() => ({
   loadCatalogue: vi.fn(),
+  /** The real loader, for a test that reads a snapshot on disk. */
+  readCatalogue: undefined as unknown as typeof import('./catalogueIndex').loadCatalogue,
   compile: vi.fn(),
   packaged: vi.fn<(directory: string, key: string) => CanonicalCatalogue | null>(),
   /** The real per-key reader of a snapshot's packaged edition catalogues, which `packaged` delegates to by default. */
@@ -37,19 +39,23 @@ vi.mock('../shared/cataloguePicker', async (original) => {
     },
   }
 })
-vi.mock('./catalogueIndex', async (original) => ({
-  ...(await original<typeof import('./catalogueIndex')>()),
-  loadCatalogue: mocks.loadCatalogue,
-  *loadCatalogueSteps(...args: unknown[]) {
-    mocks.building.most = Math.max(mocks.building.most, ++mocks.building.now)
-    try {
-      yield
-      return mocks.loadCatalogue(...args)
-    } finally {
-      mocks.building.now--
-    }
-  },
-}))
+vi.mock('./catalogueIndex', async (original) => {
+  const actual = await original<typeof import('./catalogueIndex')>()
+  mocks.readCatalogue = actual.loadCatalogue
+  return {
+    ...actual,
+    loadCatalogue: mocks.loadCatalogue,
+    *loadCatalogueSteps(...args: unknown[]) {
+      mocks.building.most = Math.max(mocks.building.most, ++mocks.building.now)
+      try {
+        yield
+        return mocks.loadCatalogue(...args)
+      } finally {
+        mocks.building.now--
+      }
+    },
+  }
+})
 vi.mock('./rules', async (original) => ({
   ...(await original<typeof import('./rules')>()),
   loadRules: () => mocks.rules,
@@ -257,19 +263,20 @@ it('loads a named base edition from the root directory', () => {
 })
 
 it('serves the books of a snapshot with no BSData tree under their rules version’s IDs', async () => {
-  fs.copyFileSync(path.resolve('catalogue', 'composition.json'), path.join(directory, 'composition.json'))
-  const vs = vsOnlyLoaded()
-  mocks.loadCatalogue.mockImplementation((_directory: string, edition?: CatalogueEdition) =>
-    vsOnlyCatalogue(edition ? { ...vs, edition } : vs),
-  )
-  const loaded = catalogueEditionLoaders(
-    directory,
-    () => vsOnlyCatalogue(vs),
-    () => null,
-  )
-  const own = editionCatalogueId(VS_ONLY_RULES_VERSION, spaceMarines.catalogueId)
-  const { catalogue } = await loaded.forRequest(own)
-  expect(catalogue?.detachments.get(own)?.options.map((option) => option.id)).toEqual([gladiusTaskForce.detachmentId])
+  const snapshot = vsOnlySnapshot()
+  try {
+    mocks.loadCatalogue.mockImplementation(mocks.readCatalogue)
+    const loaded = catalogueEditionLoaders(
+      snapshot,
+      () => mocks.readCatalogue(snapshot),
+      () => null,
+    )
+    const own = editionCatalogueId(VS_ONLY_RULES_VERSION, spaceMarines.catalogueId)
+    const { catalogue } = await loaded.forRequest(own)
+    expect(catalogue?.detachments.get(own)?.options.map((option) => option.id)).toEqual([gladiusTaskForce.detachmentId])
+  } finally {
+    fs.rmSync(snapshot, { recursive: true, force: true })
+  }
 })
 
 it('shares an edition load in progress with a request for it', async () => {
