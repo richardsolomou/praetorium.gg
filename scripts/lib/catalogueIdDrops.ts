@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { z } from 'zod'
 import { holdsCatalogueTree, loadCatalogue } from '../../src/server/catalogueIndex'
 import rawAccepted from '../../catalogue/accepted-id-drops.json' with { type: 'json' }
@@ -232,6 +234,8 @@ export function catalogueIdDrops(previous: string, next: string, history: Option
 export function checkIdDrops(previous: string, next: string, history: Options['history'], log: (line: string) => void = console.log) {
   // The check compares the IDs two BSData trees offer. A snapshot without one offers the IDs the frozen maps read as VS
   // Data's (`catalogue/legacy-ids`), which never move and which `scripts/legacyIds.integration.test.ts` guards instead.
+  const missing = [previous, next].filter((directory) => !fs.existsSync(path.join(directory, 'revision.json')))
+  if (missing.length) throw new Error(`${missing.join(' and ')} holds no catalogue to compare saved IDs in`)
   const treeless = [previous, next].filter((directory) => !holdsCatalogueTree(directory))
   if (treeless.length) {
     log(`Saved IDs: not compared, as ${treeless.join(' and ')} holds no BSData tree`)

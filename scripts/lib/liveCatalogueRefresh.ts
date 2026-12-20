@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { hash } from 'node:crypto'
-import { catalogueSources, SNAPSHOT_SOURCE_NAMES, isSnapshotSourceName } from '../../src/server/catalogueSources'
+import { catalogueSources, disabledCatalogueSources, SNAPSHOT_SOURCE_NAMES, isSnapshotSourceName } from '../../src/server/catalogueSources'
 import { editionMfmVersions, readCatalogueComposition, validateEditionContinuity } from '../../src/server/catalogueComposition'
 import { recordsPrices } from '../../src/server/pricesRevisions'
 import {
@@ -103,8 +103,11 @@ export function prepareLiveRevision(root: string, compiler: string, { bootstrap 
       ),
     }
     // A bootstrap derives the key from the catalogue's own composition, which records exactly what a refresh resolved,
-    // so a replica starting from a published catalogue finds unchanged upstream sources unchanged.
-    const sourceKey = hash('sha256', JSON.stringify({ sources: next.sources, composition }))
+    // so a replica starting from a published catalogue finds unchanged upstream sources unchanged. A source the build
+    // leaves out keeps its pin (`resolveCatalogueUpstream`), so leaving one out changes the key by naming it: the next
+    // refresh builds without it and checks the result against the revocations, whatever upstream did.
+    const leftOut = [...disabledCatalogueSources()].toSorted()
+    const sourceKey = hash('sha256', JSON.stringify({ sources: next.sources, composition, ...(leftOut.length ? { leftOut } : {}) }))
     const previousKey = previous && readLiveRevisionSources(previous.directory).key
     // A catalogue composed before its prices revisions were recorded is composed again, whatever its sources.
     const reusable = prior !== null && recordsPrices(prior)
