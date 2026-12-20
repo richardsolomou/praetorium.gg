@@ -44,7 +44,7 @@ describe('Play Integrity verdicts', () => {
     expect(acceptsPlayVerdict(verdict(change), expected)).toBe(false)
   })
 
-  it("refuses a license tester's verdict, which Play Console answers as it was set to on any device", async () => {
+  it('refuses a test response, which Play Console gives a license tester whatever the device', async () => {
     const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
     const account = { client_email: 'verifier@example.test', private_key: privateKey.export({ format: 'pem', type: 'pkcs8' }) }
     let answer: unknown

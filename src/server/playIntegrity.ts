@@ -38,7 +38,7 @@ const verdictSchema = z.object({
       certificateSha256Digest: z.array(z.string()).optional(),
     }),
     deviceIntegrity: z.object({ deviceRecognitionVerdict: z.array(z.string()).optional() }).optional(),
-    /** Present on a license tester's verdict, which Play Console answers as it was set to, whatever the device. */
+    /** Present on a test response, which Play Console gives a license tester as set there, whatever the device. */
     testingDetails: z.object({ isTestingResponse: z.boolean() }).optional(),
   }),
 })
@@ -47,8 +47,8 @@ export type PlayVerdict = z.infer<typeof verdictSchema>
 /**
  * Whether Google's decoded verdict shows the request came from this package, signed by one of its certificates, as Play
  * installed it, on a device that meets device integrity, asking for exactly this request hash within the last two
- * minutes, and not a license tester's verdict, which Play Console makes up. Play licensing is not required: the store
- * build is free, and side-loaded copies already fail recognition.
+ * minutes, and not a test response, which Play Console makes up for a license tester. Play licensing is not required:
+ * the store build is free, and side-loaded copies already fail recognition.
  */
 export function acceptsPlayVerdict(
   verdict: PlayVerdict,
