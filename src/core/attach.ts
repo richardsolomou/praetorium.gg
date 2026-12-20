@@ -437,7 +437,6 @@ const vsAttachmentOf = (definition: Definition, index: CatalogueIndex) =>
 const vsHostCache = new WeakMap<CatalogueIndex, ReadonlySet<string>>()
 const vsHostsOf = (index: CatalogueIndex) => remember(vsHostCache, index, () => new Set((index.attachmentHosts ?? []).map(normalizedName)))
 
-/** The datasheet name a catalogue host's text names: its own, or with a Legends or Crucible mark, or loosely; none where no datasheet takes it. */
 /**
  * The names a catalogue host's text stands for, normalized: as printed, and as the datasheet that text names
  * (`datasheetNamedBy`), as VANGUARD VETERAN SQUAD names the Vanguard Veteran Squad [Legends]. A list's check and a
@@ -448,6 +447,11 @@ export function catalogueHostNames(target: string, index: CatalogueIndex): strin
   return datasheet ? [normalizedName(target), normalizedName(datasheet)] : [normalizedName(target)]
 }
 
+/**
+ * The datasheet name a catalogue host's text names: its own, or with a Legends or Crucible mark, or loosely; none where no
+ * datasheet takes it. A list's check (`catalogueHostNames`) and a datasheet page (`referenceTargetsOf`) both read a host
+ * through it, so the two agree on which datasheet a host's text names.
+ */
 function datasheetNamedBy(target: string, index: CatalogueIndex): string | undefined {
   const datasheetNames = datasheetNamesOf(index)
   return (
@@ -577,9 +581,7 @@ export function referenceTargetsOf(attachment: Attachment, hosts: readonly strin
   const datasheetNames = datasheetNamesOf(index)
   const keywords = new Set(attachment.keywords ?? [])
   const named = (target: string): string[] => {
-    const name =
-      ['', ' [legends]', ' [crucible]'].map((mark) => datasheetNames.exact.get(`${normalizedName(target)}${mark}`)).find(Boolean) ??
-      datasheetNames.loose.get(looseName(target))
+    const name = datasheetNamedBy(target, index)
     if (name) return [name]
     const started = [...datasheetNames.exact].flatMap(([key, value]) => (key.startsWith(`${normalizedName(target)} with `) ? [value] : []))
     if (started.length) return started.toSorted()
