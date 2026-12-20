@@ -20,7 +20,7 @@ import { rosterDetachments } from './rosterDetachments'
 import { vsDataDetachmentsOffering, vsRosterDefinitions } from './vsDataLegality'
 import { alliedSource, vsDataOffer, vsDataRefused, vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import { vsDataCheck, vsDataChecks } from './vsDataLegality'
-import { type VsRoster, vsNameLimitUnheld, vsUnitAllowance } from '../core/vsDataRoster'
+import { keywordsOf, type VsRoster, vsNameLimitUnheld, vsUnitAllowance } from '../core/vsDataRoster'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsShelfKeywords } from '../core/vsDataShelf'
 import { vsOnlyLines, vsOnlySearchFields, vsUnitLineProfile } from './vsOnlySheet'
@@ -321,9 +321,12 @@ function* listUnits(
     .filter((unit) => unit.alliedFaction)
     .toSorted((left, right) => left.alliedOrder - right.alliedOrder || left.name.localeCompare(right.name))
   const units = []
+  const kotc = battleSize !== undefined && isKotcLimit(battleSize)
+  // A VS unit's King of the Colosseum keywords are read in the list's Detachments, which can make it BATTLELINE.
+  const kotcRead = kotc ? emptyVsRoster(loaded, catalogueId, { battleSize, detachmentIds: chosenIds }) : null
   for (const unit of [...primary, ...allies]) {
     yield
-    const sheet = battleSize !== undefined && isKotcLimit(battleSize) ? constructionFactsOf(loaded, catalogueId, unit.id) : null
+    const sheet = kotc ? constructionFactsOf(loaded, catalogueId, unit.id, kotcRead) : null
     const facts = sheet ? { keywords: unit.keywords ?? sheet.keywords, toughness: sheet.toughness } : null
     if (facts && kotcUnitExclusions(facts, waivedRules).length) continue
     const formatLimit = facts ? formatDatasheetLimit(battleSize!, kotcDatasheetRepeatable(facts.keywords), waivedRules) : null
@@ -334,9 +337,11 @@ function* listUnits(
 
 /**
  * What King of the Colosseum reads of a datasheet: its keywords and printed Toughness, from its catalogue datasheet, else
- * from its VS Data unit's keywords and stat lines, as a unit only VS Data reads has no datasheet to walk.
+ * from its VS Data unit's keywords and stat lines, as a unit only VS Data reads has no datasheet to walk. Given the list
+ * VS Data checks, the unit's keywords are those it holds there (`keywordsOf`): the conditional ones its Detachments meet,
+ * as Troupe are BATTLELINE in two, and those their rules give it.
  */
-export function constructionFactsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+export function constructionFactsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string, list: VsCheckedRoster = null) {
   const sheet = datasheetConstructionFactsIn(loaded, catalogueId, entryId)
   if (sheet) return sheet
   const definitions = vsDefinitionsOf(loaded)
@@ -344,8 +349,12 @@ export function constructionFactsOf(loaded: LoadedCatalogue, catalogueId: string
   const unit = unitId ? definitions?.get('unit', unitId) : undefined
   if (!definitions || !unit) return null
   const lines = vsOnlyLines(loaded, catalogueId, entryId, unit.id) ?? []
+  // Read by its size alone, as the picker offers a unit before any wargear is chosen.
+  const own = list?.definitions.get('unit', unit.id)
+    ? keywordsOf(list.definitions, list.roster, { unit: unit.id, size: 1 })
+    : unit.data.keywords
   return {
-    keywords: vsShelfKeywords(definitions, unit.id, unit.data.keywords),
+    keywords: vsShelfKeywords(definitions, unit.id, own),
     toughness: toughnessOf(lines.map((line) => vsUnitLineProfile(definitions, line))),
   }
 }
