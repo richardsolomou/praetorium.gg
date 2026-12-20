@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.348.3 (2026-12-20)
+
+### Patch Changes
+
+- f05b407: [battles] Show alerts for the end of your opponent's Fight phase before the scoring that follows it.
+- 27728b9: [battles] Record Punishment, Locate and Deny, Beacon and home objective choices without a separate confirmation switch or table note.
+
 ## 0.348.2 (2026-12-20)
 
 ### Patch Changes
