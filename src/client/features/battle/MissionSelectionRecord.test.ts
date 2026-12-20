@@ -49,10 +49,10 @@ it('names a shared guard once for each chosen objective without repeating a unit
 })
 
 it('names a guard from a screen the device saved before choices named who joined a unit', () => {
-  // The device keeps battle screens as JSON across releases, so one saved before then still lacks these fields.
-  const records = JSON.parse(
-    JSON.stringify(savedGuards(1), (key, value: unknown) => (key === 'joined' || key === 'memberKeys' ? undefined : value)),
-  ) as ReturnType<typeof savedGuards>
+  // The device keeps battle screens as JSON across releases, so one saved before then still lacks `joined`.
+  const records = JSON.parse(JSON.stringify(savedGuards(1), (key, value: unknown) => (key === 'joined' ? undefined : value))) as ReturnType<
+    typeof savedGuards
+  >
   expect(renderToStaticMarkup(createElement(MissionSelectionRecords, { records, cardKey: 'guards' }))).toContain('Squad')
 })
 
