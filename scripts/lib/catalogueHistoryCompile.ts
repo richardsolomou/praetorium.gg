@@ -1,6 +1,5 @@
 import type { ChangeSource } from '../../src/core/catalogueChanges'
 import { compileCanonicalCatalogueFromSnapshot, snapshotRules } from '../../src/server/canonicalCatalogue'
-import { CANONICAL_CATALOGUE_SOURCE_NAMES } from '../../src/server/canonicalCatalogueSources'
 import { loadCatalogue } from '../../src/server/catalogueIndex'
 import { datasheetsOf } from '../../src/shared/catalogueIndex'
 import fs from 'node:fs'
@@ -9,6 +8,12 @@ import { isSnapshotSourceName, type SnapshotSourceName } from '../../src/server/
 import { readCatalogueComposition } from '../../src/server/catalogueComposition'
 import { type CatalogueEdition, editionLabel } from '../../src/core/catalogueEdition'
 import { factionsFor } from '../../src/shared/factionReferences'
+
+/**
+ * The sources a change source compiles from: the catalogue tree, whose datasheets it offers (`datasheetsOf`), until the
+ * history reads VS Data's.
+ */
+export const HISTORY_SOURCE_NAMES = ['definitions'] as const satisfies readonly SnapshotSourceName[]
 
 const priced = ({ name, points }: { name: string; points: number | null }) => ({ name, points })
 
@@ -65,7 +70,7 @@ function compiledEditionChangeSource(
   sources: readonly SnapshotSourceName[],
   edition?: CatalogueEdition,
 ): ChangeSource | null {
-  const missing = CANONICAL_CATALOGUE_SOURCE_NAMES.filter((name) => !sources.includes(name))
+  const missing = HISTORY_SOURCE_NAMES.filter((name) => !sources.includes(name))
   if (missing.length) throw new Error(`it carries no ${missing.join(', ')}`)
   const catalogue = loadCatalogue(directory, edition)
   if (!catalogue) return null

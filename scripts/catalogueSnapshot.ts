@@ -5,9 +5,11 @@ import {
   catalogueBaseUrl,
   catalogueLock,
   downloadSnapshotArchive,
+  excludedCatalogueSources,
   fetchCurrentSnapshot,
   fetchReleasePointer,
   fetchSnapshot,
+  holdsExcludedCatalogueTree,
   readSnapshotPointer,
   installSnapshotArchive,
   installedSnapshot,
@@ -16,8 +18,7 @@ import {
 } from '../src/server/catalogueSnapshot'
 import { canonicalCataloguePath, editionCanonicalCataloguesPath, writeCanonicalCatalogue } from '../src/server/canonicalCatalogue'
 import { writeEditionCanonicalCatalogues } from '../src/server/catalogueEditions'
-import { canCompileCanonicalCatalogue } from '../src/server/canonicalCatalogueSources'
-import { disabledCatalogueSources } from '../src/server/catalogueSources'
+import { loadCatalogue } from '../src/server/catalogueIndex'
 import releaseLock from '../catalogue.json' with { type: 'json' }
 import { catalogueTree } from './lib/catalogueTree'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
@@ -32,9 +33,12 @@ const command = process.argv[2]
 if (command === 'fetch' || command === 'download' || command === 'lock') loadCatalogueCredentials(root)
 
 if (command === 'pack') {
-  const disabled = disabledCatalogueSources()
-  if (canCompileCanonicalCatalogue(disabled)) {
-    const catalogue = writeCanonicalCatalogue(directory)
+  // The reference catalogue compiles from the rules version the snapshot loads, its catalogue tree's or VS Data's alone,
+  // but never from a tree the package leaves out, disabled or revoked.
+  const loaded = holdsExcludedCatalogueTree(directory) ? null : loadCatalogue(directory)
+  if (!loaded && !excludedCatalogueSources().has('definitions')) throw new Error('catalogue data is unavailable')
+  if (loaded) {
+    const catalogue = writeCanonicalCatalogue(directory, canonicalCataloguePath(directory), loaded)
     console.log(`canonical catalogue: ${catalogue.datasheets.length} datasheets, ${catalogue.issues.length} audit issues`)
     console.log(`edition catalogues: ${writeEditionCanonicalCatalogues(directory, catalogue)}`)
   } else {

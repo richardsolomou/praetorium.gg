@@ -18,7 +18,6 @@ import { parseArgs } from 'node:util'
 import { type ChangeSource, catalogueChanges } from '../src/core/catalogueChanges'
 import { appendHistory, type CatalogueHistoryEntry } from '../src/core/catalogueHistory'
 import { writeCatalogueHistory } from '../src/server/catalogueHistory'
-import { CANONICAL_CATALOGUE_SOURCE_NAMES } from '../src/server/canonicalCatalogueSources'
 import { catalogueBaseUrl, remoteRevocations } from '../src/server/catalogueSnapshot'
 import { catalogueSourcesSchema } from '../src/server/catalogueSources'
 import {
@@ -35,6 +34,7 @@ import {
 import type { WorkerResult, WorkerTask } from './catalogueHistoryWorker'
 import { userCacheRoot } from './lib/catalogueCache'
 import { git } from './lib/git'
+import { HISTORY_SOURCE_NAMES } from './lib/catalogueHistoryCompile'
 
 const root = path.join(import.meta.dirname, '..')
 const { values } = parseArgs({
@@ -91,7 +91,7 @@ if (!published.length) throw new Error('the bucket lists no published snapshots'
 /** Each compiled source's clone, fetched once and kept for the next run. */
 function upstreamSources() {
   const config = catalogueSourcesSchema.parse(JSON.parse(fs.readFileSync(path.join(root, 'catalogue', 'sources.json'), 'utf8')))
-  return CANONICAL_CATALOGUE_SOURCE_NAMES.map((name) => {
+  return HISTORY_SOURCE_NAMES.map((name) => {
     const source = config[name]
     if (!source) throw new Error(`catalogue/sources.json pins no ${name} to seed the history from`)
     const directory = path.join(clonesRoot, source.repository.replace('/', '__'))
