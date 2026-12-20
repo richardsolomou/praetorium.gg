@@ -30,8 +30,8 @@ import { describeFailure } from './lib/rosterRewrites'
  * and prints each army it would freeze by digest. `--send` plans from `DATABASE_URL` itself, then writes batch by batch
  * until the kill switch file exists, backing up each row right before it writes it; `--limit 1` sends one army first.
  * `--keys` keeps only the armies a file names, one key or digest a line. `--restore` puts a backup's rows back. It exits 0
- * only when no army it found is left on the catalogue and it checked every army, so a clean exit is what the catalogue
- * cut waits for: a dry run that finds any, a `--limit` that holds some back and any `--keys` run exit 1.
+ * only when it checked every army and none is left on the catalogue, a pending one included, so a clean exit is what the
+ * catalogue cut waits for: a dry run that finds any, a `--limit` that holds some back and any `--keys` run exit 1.
  *
  *   pnpm exec tsx scripts/backfillCombatFreezes.ts [catalogue directory] --copy data-dev/production-lists.ndjson.gz [--keys <file>]
  *   DATABASE_URL=… pnpm exec tsx scripts/backfillCombatFreezes.ts [catalogue directory] --send [--limit 1] [--keys <file>]
@@ -143,8 +143,12 @@ async function backfill() {
     console.log(
       `left on the catalogue: ${left} of ${plan.length} armies found, ${plan.length - freezable.length} not freezable and ${freezable.length - sending.length} not sent by this run; the catalogue cut must wait for them`,
     )
+  // A pending row is the background freeze's to write, never the backfill's, but until it does its army reads the
+  // catalogue too, so it holds the cut as well.
+  const pending = rows.freezes.filter((row) => row.status === 'pending').length
+  if (pending) console.log(`pending: ${pending} armies still wait on the background freeze, so the catalogue cut must wait for them`)
   if (keys) console.log('narrowed by --keys: armies outside the list were not checked, so this run cannot clear the cut')
-  process.exitCode = left || sendFailed || keys ? 1 : 0
+  process.exitCode = left || pending || sendFailed || keys ? 1 : 0
 }
 
 /** Sends `armies`, then reads each back; 1 unless every one is stored and reads as planned. */
