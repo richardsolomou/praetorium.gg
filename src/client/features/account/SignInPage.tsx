@@ -16,7 +16,7 @@ import { captureAuthFailure } from './authFailureReason'
 import { AuthAside } from './AuthAside'
 import { AccountBenefits } from './AccountBenefits'
 import { TwoFactorSignIn } from './TwoFactorSignIn'
-import { requestNativeAuth, useGithubAuthAvailability } from '../../nativeAuth'
+import { requestNativeAuth, useGithubAuthAvailability, useNativeAuthRoute } from '../../nativeAuth'
 import { signInOptionsQuery, verifiedNativeReader } from '../../queries'
 import { useClientValue } from '../../useClientValue'
 import { Problem } from '../../components/Problem'
@@ -78,7 +78,14 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
     if (error) captureAuthFailure(error, { method: 'social', action: join ? 'create' : 'sign_in' })
   }, [error, join])
   const githubAuthAvailable = useGithubAuthAvailability()
-  const providers = options?.providers.filter((provider) => provider !== 'github' || githubAuthAvailable) ?? []
+  const nativeRoute = useNativeAuthRoute(options?.verifiedNative)
+  const providersHere = nativeRoute === 'browser' || nativeRoute === 'verified'
+  const providers = providersHere ? (options?.providers.filter((provider) => provider !== 'github' || githubAuthAvailable) ?? []) : []
+  // An app the server can't answer offers passwords alone, and says why.
+  const providerNote =
+    !providersHere && options?.providers.length
+      ? `${nativeRoute === 'update' ? 'Update the app to continue with a provider.' : 'Provider sign-in isn’t available in this app.'} Sign in with your password${options.passwordReset ? ', or reset it to set one' : ''}.`
+      : null
 
   // Arriving signed in then saves the list without asking whose it is.
   const keepRoster = () => {
@@ -317,6 +324,8 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                     </Button>
                   ))}
                 </div>
+              ) : providerNote ? (
+                <p className="mt-6 border-t-2 border-runner pt-6 text-sm text-dim">{providerNote}</p>
               ) : null}
             </>
           )}

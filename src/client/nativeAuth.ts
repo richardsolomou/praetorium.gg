@@ -1,34 +1,34 @@
 import { useClientValue } from './useClientValue'
 import type { SocialAuthProvider } from '../authConfig'
 import { nativeBridgeVersion } from './nativeBridge'
-import { toBase64Url } from '../core/base64'
 
 export type NativeAuthAction = 'link' | 'sign-in'
 
 type NativeAuthRequest = {
-  version: 2 | 3
-  type: 'native-auth'
   action: NativeAuthAction
   provider: SocialAuthProvider
   next: string
   requestSignUp?: boolean
-  sessionToken?: string
-  challenge: string
-  verifier: string
 }
 
 /**
- * How this page signs in with a provider: in the `browser` it starts the provider here, a `verified` shell proves itself
- * and receives the answer over https, and any other shell uses the `custom-scheme` hand-back through `/native-auth`.
- * Until the cutover, a shell that can prove itself still takes the custom scheme while the server can't verify its app,
- * and so does one on a device that can't prove itself, so a new build never loses provider sign-in.
+ * How this page signs in with a provider: in the `browser` it starts the provider here, and a `verified` shell proves
+ * itself and receives the answer over https. The server answers no other start, so a shell from before the verified
+ * one must `update`, and a verified shell the server can't verify, or whose device can't prove itself, is `unavailable`:
+ * both offer passwords alone.
  */
-export type NativeAuthRoute = 'browser' | 'verified' | 'custom-scheme'
+export type NativeAuthRoute = 'browser' | 'verified' | 'update' | 'unavailable'
 
 export function nativeAuthRoute(verifiedOnServer: boolean | undefined): NativeAuthRoute {
   if (!hasNativeAuthBridge()) return 'browser'
   const capabilities = window.PraetoriumNative?.capabilities ?? []
-  return capabilities.includes('verified-auth') && verifiedOnServer ? 'verified' : 'custom-scheme'
+  if (capabilities.includes('verified-auth')) return verifiedOnServer ? 'verified' : 'unavailable'
+  return capabilities.includes('verified-auth-unsupported') ? 'unavailable' : 'update'
+}
+
+/** The route, as `browser` on the server and while hydrating so the first frame matches. */
+export function useNativeAuthRoute(verifiedOnServer: boolean | undefined) {
+  return useClientValue(() => nativeAuthRoute(verifiedOnServer), 'browser')
 }
 
 export function hasNativeAuthBridge() {
@@ -44,27 +44,14 @@ export function useGithubAuthAvailability() {
   return useClientValue(canUseGithubAuth, true)
 }
 
-async function nativeAuthProof() {
-  const bytes = crypto.getRandomValues(new Uint8Array(32))
-  const verifier = toBase64Url(bytes)
-  const challenge = toBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
-  return { challenge, verifier }
-}
-
-/**
- * Every released shell drops a link request without a `sessionToken` of 16 or more characters and copies it into the
- * address it opens. Nothing reads it since a link carries the provider's proof instead, so it is never a secret.
- */
-const LINK_SESSION_PLACEHOLDER = 'not-a-session-token'
-
 /**
  * Asks the native shell to sign in with a provider. `readVerifiedOnServer` reads `signInOptions`' `verifiedNative` fresh
- * at the tap, so a shell that can prove itself takes the custom scheme only on the server's own answer that it can't
- * verify the app, never on one that is pending or stale. When that read fails, this rejects with its error and asks the
- * shell for nothing, so the page offers a retry.
+ * at the tap, so a shell that can prove itself never acts on an answer that is pending or stale. In a shell the server
+ * can't answer it does nothing, since the page offers that shell no provider. When the read fails, this rejects with its
+ * error and asks the shell for nothing, so the page offers a retry.
  */
 export async function requestNativeAuth(
-  request: Omit<NativeAuthRequest, 'challenge' | 'sessionToken' | 'type' | 'verifier' | 'version'>,
+  request: NativeAuthRequest,
   readVerifiedOnServer: () => Promise<boolean | undefined> = async () => false,
 ) {
   if (!hasNativeAuthBridge() || !window.ReactNativeWebView) return false
@@ -73,32 +60,6 @@ export async function requestNativeAuth(
   if (nativeAuthRoute(verifiedOnServer) === 'verified') {
     // The shell makes and keeps its own PKCE pair, and proves the start itself.
     window.ReactNativeWebView.postMessage(JSON.stringify({ version: 3, type: 'native-auth', protocol: 'verified', ...request }))
-    return true
   }
-  const version = window.PraetoriumNative!.bridgeVersion as NativeAuthRequest['version']
-  const proof = await nativeAuthProof()
-  const sessionToken = request.action === 'link' ? LINK_SESSION_PLACEHOLDER : undefined
-  window.ReactNativeWebView.postMessage(
-    JSON.stringify({ version, type: 'native-auth', ...request, sessionToken, ...proof } satisfies NativeAuthRequest),
-  )
   return true
-}
-
-/**
- * Where the provider takes what the native shell asked for. This browser is never signed in to Praetorium: the
- * provider's answer is kept for the shell, which alone holds the verifier that collects it.
- */
-export function startNativeAuth(request: {
-  action: NativeAuthAction
-  bridge: 2 | 3
-  challenge: string
-  provider: SocialAuthProvider
-  next: string
-  requestSignUp?: boolean
-}) {
-  return fetch('/api/auth/native-auth-token/start', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(request),
-  }).then(async (response) => (response.ok ? ((await response.json()) as { url: string }).url : null))
 }

@@ -64,8 +64,6 @@ const asked = z.object({
     }),
 })
 
-const startBody = asked.extend({ bridge: z.union([z.literal(2), z.literal(3)]), requestSignUp: z.boolean().optional() })
-
 /** A verified start's answer also keeps the digest of the code its https return carried, which collecting it needs. */
 const exchangeKept = asked.extend({ returnDigest: z.string().min(32).optional() })
 /**
@@ -95,22 +93,19 @@ const verifiedStartBody = asked.extend({
   integrityToken: z.string().min(1).max(16_384).optional(),
 })
 const providerSecrets = { codeVerifier: z.string(), idTokenNonce: z.string().optional() }
-const startedSchema = z.union([
-  /** A start the browser page asked for, which hands its answer to the custom scheme: any app can send one. */
-  startBody.extend(providerSecrets),
-  /**
-   * A start the app proved it sent, whose answer waits under the exchange the start returned to the app and goes back
-   * only through the verified https return.
-   */
-  asked.extend({
-    ...providerSecrets,
-    protocol: z.literal('verified'),
-    platform: z.enum(NATIVE_AUTH_PLATFORMS),
-    requestSignUp: z.boolean(),
-    exchangeId: z.string().min(32),
-    exchangeDigest: z.string().min(32),
-  }),
-])
+/**
+ * A start the app proved it sent, whose answer waits under the exchange the start returned to the app and goes back only
+ * through the verified https return. A custom-scheme start kept from before the cutover no longer parses, so the site's
+ * own state check refuses its callback.
+ */
+const startedSchema = asked.extend({
+  ...providerSecrets,
+  protocol: z.literal('verified'),
+  platform: z.enum(NATIVE_AUTH_PLATFORMS),
+  requestSignUp: z.boolean(),
+  exchangeId: z.string().min(32),
+  exchangeDigest: z.string().min(32),
+})
 type Started = z.infer<typeof startedSchema>
 const nonceIdentifier = (nonce: string) => `native-auth-nonce:${nonce}`
 const startedIdentifier = (state: string) => `native-auth-state:${state}`
@@ -122,29 +117,14 @@ const proofSchema = z.object({
 })
 
 /**
- * Where the browser returns to the shell. A verified start returns to the https page only the app that opened the
- * browser receives, with a failure's reason or the code its exchange also needs, which collects nothing without the
- * exchange and verifier only that app holds. A custom-scheme start returns to the page that hands the shell its answer,
- * which rides in the fragment, which no server logs.
+ * Where the browser returns to the shell: the https page only the app that opened the browser receives, with a
+ * failure's reason or the code its exchange also needs, which collects nothing without the exchange and verifier only
+ * that app holds.
  */
-function pageReturn(baseURL: string, started: Started, answer: { id: string; token: string } | { code: string } | { error: string }) {
-  if ('protocol' in started) {
-    const page = new URL(NATIVE_AUTH_RETURN_PATH, baseURL)
-    if ('error' in answer) page.searchParams.set('error', answer.error)
-    if ('code' in answer) page.searchParams.set('code', answer.code)
-    return page.toString()
-  }
-  const page = new URL('/native-auth', baseURL)
-  page.search = new URLSearchParams({
-    action: started.action,
-    bridge: String(started.bridge),
-    challenge: started.challenge,
-    complete: 'true',
-    next: started.next,
-    provider: started.provider,
-    ...('error' in answer ? { error: answer.error } : {}),
-  }).toString()
-  if ('id' in answer) page.hash = new URLSearchParams(answer).toString()
+function pageReturn(baseURL: string, answer: { code: string } | { error: string }) {
+  const page = new URL(NATIVE_AUTH_RETURN_PATH, baseURL)
+  if ('error' in answer) page.searchParams.set('error', answer.error)
+  else page.searchParams.set('code', answer.code)
   return page.toString()
 }
 
@@ -308,12 +288,12 @@ async function answerShell(context: GenericEndpointContext, state: string, optio
 }
 
 async function answerStarted(context: GenericEndpointContext, started: Started, options: Options) {
-  const back = (answer: Parameters<typeof pageReturn>[2]) => pageReturn(context.context.baseURL, started, answer)
+  const back = (error: string) => pageReturn(context.context.baseURL, { error })
   const query = z
     .object({ code: z.string().optional(), device_id: z.string().optional(), user: z.string().optional() })
     .parse(context.query)
   const provider = context.context.socialProviders.find((candidate) => candidate.id === started.provider)
-  if (!provider || !query.code) return back({ error: 'provider_refused' })
+  if (!provider || !query.code) return back('provider_refused')
   try {
     const tokens = await provider.validateAuthorizationCode({
       code: query.code,
@@ -326,10 +306,10 @@ async function answerStarted(context: GenericEndpointContext, started: Started, 
       .transform((value) => JSON.parse(value) as unknown)
       .safeParse(query.user).data
     const result = tokens && (await provider.getUserInfo({ ...tokens, expectedIdTokenNonce: started.idTokenNonce, user } as never))
-    if (!tokens || !result?.user) return back({ error: 'provider_refused' })
+    if (!tokens || !result?.user) return back('provider_refused')
     const accountId = String(await provider.accountSubject({ tokens, profile: result.data })).trim()
     // Better Auth's own callback refuses a subject that is no identity at all.
-    if (!accountId || accountId === 'undefined' || accountId === 'null') return back({ error: 'provider_refused' })
+    if (!accountId || accountId === 'undefined' || accountId === 'null') return back('provider_refused')
     const account = { providerId: provider.id, accountId, ...tokens, scope: tokens.scopes?.join(',') }
     const { requestSignUp } = started
     const shell = { challenge: started.challenge, next: started.next, provider: started.provider }
@@ -339,7 +319,7 @@ async function answerStarted(context: GenericEndpointContext, started: Started, 
       // The provider's tokens rest here until the shell collects them.
       record = { ...shell, action: 'link', proof: await symmetricEncrypt({ key: context.context.secret, data: JSON.stringify(proof) }) }
     } else {
-      if (!result.user.email) return back({ error: 'email_not_found' })
+      if (!result.user.email) return back('email_not_found')
       const signedIn = await handleOAuthUserInfo(context, {
         userInfo: { ...result.user, id: accountId, email: result.user.email, name: result.user.name || '' },
         account,
@@ -348,31 +328,24 @@ async function answerStarted(context: GenericEndpointContext, started: Started, 
         overrideUserInfo: provider.options?.overrideUserInfoOnSignIn,
         source: { method: 'oauth', oauth: { providerId: provider.id, profile: { ...result.data } } },
       })
-      if (signedIn.error || !signedIn.data) return back({ error: (signedIn.error ?? 'provider_refused').split(' ').join('_') })
+      if (signedIn.error || !signedIn.data) return back((signedIn.error ?? 'provider_refused').split(' ').join('_'))
       record = { ...shell, action: 'sign-in', sessionToken: signedIn.data.session.token, userId: signedIn.data.user.id }
       await options.signedIn?.(context, signedIn.data.user.id)
     }
-    // A verified start already gave the app its exchange. Collecting it also takes a code that only this return carries,
-    // and only the app that opened this browser receives the return: whoever started a sign-in and sent its provider
-    // address to someone else never gets their answer.
-    const verified = 'protocol' in started
-    const code = verified ? randomToken(32) : null
-    const exchange = verified
-      ? { id: started.exchangeId, digest: started.exchangeDigest, token: null }
-      : (() => {
-          const token = randomToken(32)
-          return { id: randomToken(24), digest: tokenDigest(token), token }
-        })()
+    // The start already gave the app its exchange. Collecting it also takes a code that only this return carries, and
+    // only the app that opened this browser receives the return: whoever started a sign-in and sent its provider address
+    // to someone else never gets their answer.
+    const code = randomToken(32)
     await context.context.internalAdapter.createVerificationValue({
-      identifier: exchangeIdentifier(exchange.id, exchange.digest),
-      value: JSON.stringify(code ? { ...record, returnDigest: tokenDigest(code) } : record),
+      identifier: exchangeIdentifier(started.exchangeId, started.exchangeDigest),
+      value: JSON.stringify({ ...record, returnDigest: tokenDigest(code) }),
       expiresAt: new Date(Date.now() + EXCHANGE_MINUTES * 60 * 1000),
     })
-    return back(code ? { code } : { id: exchange.id, token: exchange.token ?? '' })
+    return pageReturn(context.context.baseURL, { code })
   } catch (error) {
-    if (isAPIError(error) && typeof error.body?.code === 'string') return back({ error: error.body.code })
+    if (isAPIError(error) && typeof error.body?.code === 'string') return back(error.body.code)
     context.context.logger.error('Native provider answer failed', error)
-    return back({ error: 'provider_refused' })
+    return back('provider_refused')
   }
 }
 
@@ -510,9 +483,12 @@ export function nativeAuthToken(options: Options = {}) {
       ],
     },
     endpoints: {
-      startNativeAuth: createAuthEndpoint('/native-auth-token/start', { method: 'POST', body: startBody }, async (context) => {
-        if (switchedOff(context)) throw context.error('FORBIDDEN', { message: 'Native sign-in is switched off' })
-        return context.json({ url: await providerStart(context, context.body.provider, (secrets) => ({ ...context.body, ...secrets })) })
+      /**
+       * The custom-scheme start every shell before the verified one sends. Its answer went to `praetorium://auth`, which
+       * another app could claim, so it is refused with what the player must do.
+       */
+      startNativeAuth: createAuthEndpoint('/native-auth-token/start', { method: 'POST' }, async (context) => {
+        throw context.error('FORBIDDEN', { message: 'Update the app to sign in with a provider' })
       }),
       verifiedNonce: createAuthEndpoint('/native-auth-token/verified/nonce', { method: 'POST', body: nonceBody }, async (context) => {
         const { platform } = context.body

@@ -11,8 +11,15 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { PASSWORD_MIN_LENGTH, SOCIAL_AUTH_PROVIDER_NAMES, SOCIAL_PROVIDERS, type SocialAuthProvider } from '../../../authConfig'
 import { revokeMcpConnection, setOwnPassword, unlinkOwnAccount } from '../../functions'
 import { authClient } from '../../authClient'
-import { requestNativeAuth, useGithubAuthAvailability } from '../../nativeAuth'
-import { accountMethodsQuery, kofiSupportQuery, mcpConnectionsQuery, meQuery, verifiedNativeReader } from '../../queries'
+import { requestNativeAuth, useGithubAuthAvailability, useNativeAuthRoute } from '../../nativeAuth'
+import {
+  accountMethodsQuery,
+  kofiSupportQuery,
+  mcpConnectionsQuery,
+  meQuery,
+  signInOptionsQuery,
+  verifiedNativeReader,
+} from '../../queries'
 import { AuthMethodIcon } from './AuthMethodIcon'
 import { captureAuthFailure } from './authFailureReason'
 import { ConnectedAppIcon } from './ConnectedAppIcon'
@@ -49,6 +56,7 @@ type DialogKind = 'create-password' | 'change-password' | 'delete-account' | 'tw
 export function AccountSecurity({ me, preferences }: { me: AccountIdentity; preferences: ReactNode }) {
   const methodsResult = useQuery(accountMethodsQuery())
   const connectionsResult = useQuery(mcpConnectionsQuery())
+  const { data: signInOptions } = useQuery(signInOptionsQuery())
   const { data: methods, isPending: methodsPending } = methodsResult
   const queryClient = useQueryClient()
   const [dialog, setDialog] = useState<DialogKind>()
@@ -58,6 +66,7 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
   const [revoking, setRevoking] = useState<{ id: string; name: string }>()
   const verifyEmail = useAuthAction()
   const githubAuthAvailable = useGithubAuthAvailability()
+  const nativeRoute = useNativeAuthRoute(signInOptions?.verifiedNative)
   const linked = new Set(methods?.linked ?? [])
   const hasPassword = linked.has('credential')
   const available = new Set<string>(methods?.availableProviders ?? [])
@@ -178,8 +187,10 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
                           Unlink
                         </Button>
                       ) : null
-                    ) : provider === 'github' && !githubAuthAvailable ? (
-                      <span className="text-xs text-faint">Update the app to link GitHub.</span>
+                    ) : nativeRoute === 'update' || (provider === 'github' && !githubAuthAvailable) ? (
+                      <span className="text-xs text-faint">Update the app to link it.</span>
+                    ) : nativeRoute === 'unavailable' ? (
+                      <span className="text-xs text-faint">Link it on the website.</span>
                     ) : (
                       <Button
                         variant="outline"
