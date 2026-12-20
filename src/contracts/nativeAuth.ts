@@ -5,6 +5,50 @@ export const PKCE_VALUE = /^[\w-]{43}$/
 export const NATIVE_AUTH_SUCCESS_QUERY = '__native_auth'
 export const NATIVE_AUTH_ERROR_QUERY = '__native_auth_error'
 
+/**
+ * Where a verified sign-in returns to the shell: an https page on this site that only the real app can receive, through
+ * the iOS authentication session's https callback (with the `webcredentials` association) or an Android Auth Tab. It
+ * carries nothing worth collecting; the shell collects with the exchange the start gave it and its own verifier.
+ */
+export const NATIVE_AUTH_RETURN_PATH = '/native-auth/return'
+
+/** The apps that prove a verified start: App Attest on iOS, Play Integrity on Android. */
+export const NATIVE_AUTH_PLATFORMS = ['ios', 'android'] as const
+export type NativeAuthPlatform = (typeof NATIVE_AUTH_PLATFORMS)[number]
+
+/** What a verified start asks for, each field of which the app's attestation covers. */
+export type VerifiedNativeAuthStart = {
+  platform: NativeAuthPlatform
+  /** The site's origin, so a proof made for one deployment never starts a sign-in on another. */
+  origin: string
+  nonce: string
+  action: 'link' | 'sign-in'
+  provider: string
+  next: string
+  requestSignUp: boolean
+  challenge: string
+}
+
+/**
+ * The exact text a verified start's attestation covers. The shell and the server each build it from the same fields, so a
+ * proof made for one start, nonce or PKCE challenge never fits another. App Attest signs its SHA-256; Play Integrity's
+ * request hash is the hex SHA-256 of it.
+ */
+export function verifiedNativeAuthClientData(start: VerifiedNativeAuthStart) {
+  return JSON.stringify([
+    'praetorium-native-auth',
+    1,
+    start.platform,
+    start.origin,
+    start.nonce,
+    start.action,
+    start.provider,
+    start.next,
+    start.requestSignUp,
+    start.challenge,
+  ])
+}
+
 /** Where a provider sign-in hands its answer back to the shell. `mobile/app.json` registers the scheme with both platforms. */
 export const NATIVE_AUTH_CALLBACK_URL = 'praetorium://auth'
 const callback = new URL(NATIVE_AUTH_CALLBACK_URL)

@@ -40,6 +40,18 @@ function nativeAuthRequest({ action, bridge, challenge, next = '/rosters', provi
   return { action, bridge, challenge, next, provider }
 }
 
+/** What a browser shows at the verified return, which the app takes before it loads: nothing to collect, only a way back. */
+export function NativeAuthReturnPage() {
+  return (
+    <main className="grid place-items-center p-6 text-center">
+      <div className="max-w-sm part p-6">
+        <h1 className="text-2xl">Return to Praetorium</h1>
+        <p className="mt-3 text-sm text-dim">Close this window and go back to the app to finish signing in.</p>
+      </div>
+    </main>
+  )
+}
+
 export function NativeAuthPage({ search }: { search: NativeAuthSearch }) {
   const started = useRef(false)
   const [failed, setFailed] = useState(false)

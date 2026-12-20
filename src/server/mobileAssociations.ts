@@ -12,6 +12,8 @@ const ANDROID_PACKAGE = 'gg.praetorium'
 const APP_LINK_COMPONENTS = [
   { '/': '/native-auth', exclude: true },
   { '/': '/native-auth/', exclude: true },
+  // The verified sign-in's https return reaches the app through its authentication session or Auth Tab, never as a link.
+  { '/': '/native-auth/*', exclude: true },
   { '/': '/api/auth/callback/*', exclude: true },
   { '/': '*' },
 ]

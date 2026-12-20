@@ -1,6 +1,7 @@
 import type { BetterAuthOptions } from 'better-auth'
 import { SOCIAL_PROVIDERS } from '../authConfig'
 import { appleCredentials } from './appleAuth'
+import { verifiedNativePlatforms } from './nativeAttestation'
 import { isNativeShellRequest, nativePlatform, nativeSocialSignInOff } from './nativeSocialSignIn'
 
 type AuthEnvironment = NodeJS.ProcessEnv
@@ -31,6 +32,16 @@ export function configuredAuthProviders(environment: AuthEnvironment = process.e
 export function offeredAuthProviders(userAgent: string | null, environment: AuthEnvironment = process.env) {
   const off = isNativeShellRequest(userAgent) && nativeSocialSignInOff(environment.NATIVE_SOCIAL_SIGN_IN_OFF).has(nativePlatform(userAgent))
   return off ? [] : configuredAuthProviders(environment)
+}
+
+/**
+ * Whether the app this request came from can start a verified provider sign-in here: its attestation is configured and its
+ * switch is not off. A shell that signs in only that way offers no providers otherwise.
+ */
+export function verifiedNativeSignIn(userAgent: string | null, environment: AuthEnvironment = process.env) {
+  if (!isNativeShellRequest(userAgent)) return false
+  const platform = nativePlatform(userAgent)
+  return verifiedNativePlatforms(environment).has(platform) && !nativeSocialSignInOff(environment.NATIVE_SOCIAL_SIGN_IN_OFF).has(platform)
 }
 
 export function githubLinkConfigured(environment: AuthEnvironment = process.env) {

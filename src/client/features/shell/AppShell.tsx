@@ -274,7 +274,7 @@ function SiteRail({ workspace }: { workspace: boolean }) {
 }
 
 /** Pages someone reaches before they are in the app, so they keep the front door's bar rather than the rail. */
-const AUTH_PAGES = new Set(['/sign-in', '/reset-password', '/native-auth'])
+const AUTH_PAGES = new Set(['/sign-in', '/reset-password', '/native-auth', '/native-auth/return'])
 const BATTLE_PAGE = /^\/battles\/[^/]+/
 
 /**

@@ -277,12 +277,15 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                           ...(savingRoster ? { purpose: 'guest_roster' } : {}),
                         })
                         if (
-                          await requestNativeAuth({
-                            action: 'sign-in',
-                            provider,
-                            next: next ?? '/',
-                            requestSignUp: joining,
-                          })
+                          await requestNativeAuth(
+                            {
+                              action: 'sign-in',
+                              provider,
+                              next: next ?? '/',
+                              requestSignUp: joining,
+                            },
+                            options?.verifiedNative,
+                          )
                         )
                           return
                         const errorSearch = new URLSearchParams()

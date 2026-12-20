@@ -12,7 +12,7 @@ import { PASSWORD_MIN_LENGTH, SOCIAL_AUTH_PROVIDER_NAMES, SOCIAL_PROVIDERS, type
 import { revokeMcpConnection, setOwnPassword, unlinkOwnAccount } from '../../functions'
 import { authClient } from '../../authClient'
 import { requestNativeAuth, useGithubAuthAvailability } from '../../nativeAuth'
-import { accountMethodsQuery, kofiSupportQuery, mcpConnectionsQuery, meQuery } from '../../queries'
+import { accountMethodsQuery, kofiSupportQuery, mcpConnectionsQuery, meQuery, signInOptionsQuery } from '../../queries'
 import { AuthMethodIcon } from './AuthMethodIcon'
 import { captureAuthFailure } from './authFailureReason'
 import { ConnectedAppIcon } from './ConnectedAppIcon'
@@ -49,6 +49,7 @@ type DialogKind = 'create-password' | 'change-password' | 'delete-account' | 'tw
 export function AccountSecurity({ me, preferences }: { me: AccountIdentity; preferences: ReactNode }) {
   const methodsResult = useQuery(accountMethodsQuery())
   const connectionsResult = useQuery(mcpConnectionsQuery())
+  const { data: signInOptions } = useQuery(signInOptionsQuery())
   const { data: methods, isPending: methodsPending } = methodsResult
   const queryClient = useQueryClient()
   const [dialog, setDialog] = useState<DialogKind>()
@@ -187,7 +188,7 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
                         onClick={async () => {
                           posthog.capture('sign_in_method_linking_started', { provider })
                           setLinkError(false)
-                          if (await requestNativeAuth({ action: 'link', provider, next: '/profile' })) return
+                          if (await requestNativeAuth({ action: 'link', provider, next: '/profile' }, signInOptions?.verifiedNative)) return
                           const started = await authClient.linkSocial({ provider, callbackURL: '/profile', errorCallbackURL: '/profile' })
                           if (started.error) {
                             captureAuthFailure(started.error, { action: 'link', method: provider })

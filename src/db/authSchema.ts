@@ -157,4 +157,17 @@ export const deletedUser = pgTable('deletedUser', {
   deletedAt: bigint('deletedAt', { mode: 'number' }).notNull(),
 })
 
+/**
+ * App Attest keys Apple vouched for, one per iOS install, so each verified native sign-in start needs only an assertion.
+ * The counter only moves forward: an assertion that doesn't move it past the stored one is a replay.
+ */
+export const nativeAppKey = pgTable('nativeAppKey', {
+  keyId: text('keyId').primaryKey().notNull(),
+  /** The key's public half, DER SubjectPublicKeyInfo in base64. */
+  publicKey: text('publicKey').notNull(),
+  counter: bigint('counter', { mode: 'number' }).notNull(),
+  createdAt: date('createdAt').notNull(),
+  usedAt: date('usedAt').notNull(),
+})
+
 export const schema = { user, session, account, verification, twoFactor, rateLimit, jwks }

@@ -30,6 +30,7 @@ import { APPLE_AUTH_ORIGIN, appleCredentials, revokeAppleToken } from './appleAu
 import { configuredAuthProviderOptions } from './authProviders'
 import { nativeSocialSignInOff } from './nativeSocialSignIn'
 import { nativeAuthToken } from './nativeAuthToken'
+import { databaseAppAttestKeys, nativeAttestation, type NativeAttestation } from './nativeAttestation'
 import { trustedOrigins } from './origins'
 import { MCP_ACCOUNT_SCOPES } from '../shared/mcpConsent'
 
@@ -66,6 +67,8 @@ type AuthOptions = {
   captureOAuthStateMissing?: (answered: boolean) => void | Promise<void>
   /** Called when a player connects an MCP client to their account or a connection is revoked. */
   captureMcpConnection?: (userId: string, event: McpConnectionEvent, properties: { client: string; write: boolean }) => void | Promise<void>
+  /** What proves a verified native start came from the real app; by default the App Attest and Play Integrity the environment configures. */
+  nativeAttestation?: NativeAttestation
 }
 
 type McpConnectionEvent = 'mcp_connected' | 'mcp_disconnected'
@@ -344,6 +347,9 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
         '/request-password-reset': { window: 60, max: 5 },
         '/send-verification-email': { window: 60, max: 5 },
         '/admin/set-user-password': { window: 60, max: 10 },
+        // Each Android start costs a call against Play Integrity's daily decode quota.
+        '/native-auth-token/verified/nonce': { window: 60, max: 10 },
+        '/native-auth-token/verified/start': { window: 60, max: 10 },
       },
     },
     session: { expiresIn: 60 * 60 * 24 * 90, updateAge: 60 * 60 * 24 },
@@ -367,6 +373,7 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
         },
         stateMissing: options.captureOAuthStateMissing,
         off: nativeSocialSignInOff(environment.NATIVE_SOCIAL_SIGN_IN_OFF),
+        attestation: options.nativeAttestation ?? nativeAttestation(environment, databaseAppAttestKeys(database)),
       }),
       twoFactor({ issuer: 'Praetorium' }),
       // The OAuth provider signs its tokens with these keys and reads only the issuer from here.

@@ -1,0 +1,182 @@
+import { createHash } from 'node:crypto'
+import { and, eq, lt } from 'drizzle-orm'
+import type { NativeAuthPlatform } from '../contracts/nativeAuth'
+import type { AppDatabase } from '../db/database'
+import { nativeAppKey } from '../db/authSchema'
+import { verifyAppAssertion, verifyAppAttestation, type AttestedKey } from './appAttest'
+import { acceptsPlayVerdict, playIntegrityDecoder, playServiceAccount, type PlayVerdict } from './playIntegrity'
+
+const APP_ID = 'gg.praetorium'
+
+/** What a shell sends to prove a verified start came from it: an App Attest assertion, or a Play Integrity token. */
+export type NativeStartProof = { keyId?: string; assertion?: string; integrityToken?: string }
+
+/**
+ * What proves a native sign-in start came from the real app. Each platform is on only when its configuration is
+ * complete; with none, the verified path is off and the shell offers password sign-in.
+ */
+export type NativeAttestation = {
+  platforms: ReadonlySet<NativeAuthPlatform>
+  /** What the shell needs before it can ask for a proof, sent with the nonce: Play's cloud project number. */
+  shellSettings: (platform: NativeAuthPlatform) => Record<string, string>
+  /** Keeps an iOS key whose attestation of `challenge` holds; false for any other. */
+  registerKey: (input: { keyId: string; attestation: string; challenge: string }) => Promise<boolean>
+  /** Whether `proof` is the platform's proof of exactly `clientData`, spending what it must so it never counts twice. */
+  verifyStart: (platform: NativeAuthPlatform, proof: NativeStartProof, clientData: string) => Promise<boolean>
+}
+
+export type AppAttestKeys = {
+  find: (keyId: string) => Promise<AttestedKey | null>
+  save: (key: AttestedKey) => Promise<void>
+  /** Moves a key's counter from `from` to `to`, and says whether it did: false when another assertion moved it first. */
+  advance: (keyId: string, from: number, to: number) => Promise<boolean>
+}
+
+export function databaseAppAttestKeys(database: AppDatabase): AppAttestKeys {
+  return {
+    find: async (keyId) => {
+      const [row] = await database.select().from(nativeAppKey).where(eq(nativeAppKey.keyId, keyId)).limit(1)
+      return row ? { keyId: row.keyId, publicKey: row.publicKey, counter: row.counter } : null
+    },
+    save: async (key) => {
+      const now = new Date()
+      // An install that attests a key again, after a reinstall restored its identifier, starts its counter over.
+      await database
+        .insert(nativeAppKey)
+        .values({ ...key, createdAt: now, usedAt: now })
+        .onConflictDoUpdate({ target: nativeAppKey.keyId, set: { publicKey: key.publicKey, counter: key.counter, usedAt: now } })
+    },
+    advance: async (keyId, from, to) => {
+      const moved = await database
+        .update(nativeAppKey)
+        .set({ counter: to, usedAt: new Date() })
+        .where(and(eq(nativeAppKey.keyId, keyId), eq(nativeAppKey.counter, from), lt(nativeAppKey.counter, to)))
+        .returning({ keyId: nativeAppKey.keyId })
+      return moved.length === 1
+    },
+  }
+}
+
+const NOTHING: NativeAttestation = {
+  platforms: new Set(),
+  shellSettings: () => ({}),
+  registerKey: async () => false,
+  verifyStart: async () => false,
+}
+
+type Log = (event: string, details?: Record<string, unknown>) => void
+
+/**
+ * App Attest's settings: on when `NATIVE_APP_ATTEST_ENVIRONMENT` names Apple's service and `APPLE_TEAM_ID` is set. A
+ * setting it cannot read leaves the app on password sign-in, which beats failing the whole site.
+ */
+function appAttestConfig(environment: NodeJS.ProcessEnv) {
+  const service = environment.NATIVE_APP_ATTEST_ENVIRONMENT?.trim()
+  if (!service) return null
+  const team = environment.APPLE_TEAM_ID?.trim().toUpperCase() ?? ''
+  if ((service !== 'production' && service !== 'development') || !/^[A-Z0-9]{10}$/.test(team)) {
+    return { unreadable: { environment: service, teamIdSet: Boolean(team) } }
+  }
+  return { appId: `${team}.${APP_ID}`, service }
+}
+
+/**
+ * Play Integrity's settings: on when `PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER`, `PLAY_INTEGRITY_SERVICE_ACCOUNT_BASE64` and
+ * `ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS` (the Play app-signing certificate among them) are all set and readable.
+ */
+function playIntegrityConfig(environment: NodeJS.ProcessEnv) {
+  const project = environment.PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER?.trim()
+  const account = environment.PLAY_INTEGRITY_SERVICE_ACCOUNT_BASE64?.trim()
+  if (!project && !account) return null
+  const certificates = (environment.ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS ?? '')
+    .split(',')
+    .map((value) => value.trim().replaceAll(':', ''))
+    .filter((value) => /^[0-9a-f]{64}$/i.test(value))
+    .map((value) => Buffer.from(value, 'hex'))
+  try {
+    if (!project || !/^\d+$/.test(project) || !account || !certificates.length) throw new Error('incomplete')
+    return { project, account: playServiceAccount(account), certificates }
+  } catch {
+    return { unreadable: { projectSet: Boolean(project), accountSet: Boolean(account), certificates: certificates.length } }
+  }
+}
+
+/** The apps this deployment's configuration lets start a verified sign-in, before any kill switch. */
+export function verifiedNativePlatforms(environment: NodeJS.ProcessEnv): ReadonlySet<NativeAuthPlatform> {
+  const ios = appAttestConfig(environment)
+  const android = playIntegrityConfig(environment)
+  return new Set([...(ios && 'appId' in ios ? ['ios' as const] : []), ...(android && 'project' in android ? ['android' as const] : [])])
+}
+
+/** App Attest for the iOS app. */
+function appAttest(environment: NodeJS.ProcessEnv, keys: AppAttestKeys, log: Log) {
+  const config = appAttestConfig(environment)
+  if (!config) return null
+  if ('unreadable' in config) {
+    log('native_app_attest_unreadable', config.unreadable)
+    return null
+  }
+  const { appId, service } = config
+  return {
+    register: async (input: { keyId: string; attestation: string; challenge: string }) => {
+      const key = verifyAppAttestation({ ...input, appId, environment: service })
+      if (!key) return false
+      await keys.save(key)
+      return true
+    },
+    verify: async (proof: NativeStartProof, clientData: string) => {
+      if (!proof.keyId || !proof.assertion) return false
+      const key = await keys.find(proof.keyId)
+      if (!key) return false
+      const counter = verifyAppAssertion({ appId, assertion: proof.assertion, clientData, key })
+      return counter !== null && (await keys.advance(key.keyId, key.counter, counter))
+    },
+  }
+}
+
+/** Play Integrity for the Android app. */
+function playIntegrity(environment: NodeJS.ProcessEnv, log: Log, decode?: (token: string) => Promise<PlayVerdict>) {
+  const config = playIntegrityConfig(environment)
+  if (!config) return null
+  if ('unreadable' in config) {
+    log('native_play_integrity_unreadable', config.unreadable)
+    return null
+  }
+  const { account, certificates, project } = config
+  const verdictOf = decode ?? playIntegrityDecoder(account, APP_ID)
+  return {
+    project,
+    verify: async (proof: NativeStartProof, clientData: string) => {
+      if (!proof.integrityToken) return false
+      const requestHash = createHash('sha256').update(clientData, 'utf8').digest('hex')
+      try {
+        return acceptsPlayVerdict(await verdictOf(proof.integrityToken), { packageName: APP_ID, requestHash, certificates })
+      } catch (error) {
+        log('native_play_integrity_failed', { message: error instanceof Error ? error.message : 'unknown' })
+        return false
+      }
+    },
+  }
+}
+
+/** The attestation this deployment's configuration turns on; with none of it, nothing passes and the shells offer passwords. */
+export function nativeAttestation(
+  environment: NodeJS.ProcessEnv,
+  keys: AppAttestKeys,
+  options: { log?: Log; decodePlayToken?: (token: string) => Promise<PlayVerdict> } = {},
+): NativeAttestation {
+  const log: Log = options.log ?? ((event, details) => console.error({ event, ...details }))
+  const ios = appAttest(environment, keys, log)
+  const android = playIntegrity(environment, log, options.decodePlayToken)
+  if (!ios && !android) return NOTHING
+  const platforms = new Set<NativeAuthPlatform>([...(ios ? ['ios' as const] : []), ...(android ? ['android' as const] : [])])
+  return {
+    platforms,
+    shellSettings: (platform) => (platform === 'android' && android ? { cloudProjectNumber: android.project } : {}),
+    registerKey: async (input) => (ios ? ios.register(input) : false),
+    verifyStart: async (platform, proof, clientData) => {
+      if (platform === 'ios') return ios ? ios.verify(proof, clientData) : false
+      return android ? android.verify(proof, clientData) : false
+    },
+  }
+}
