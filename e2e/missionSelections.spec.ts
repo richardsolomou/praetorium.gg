@@ -19,6 +19,7 @@ import {
   playerPanel,
 } from './account'
 import { expectWorkSynced } from './storage'
+import { screenshot } from './screenshots'
 import { expectNoHorizontalOverflow } from './builder.harness'
 
 async function draw(page: Page, cards: string[]) {
@@ -93,6 +94,7 @@ test('source matchup nominations survive undo and reload', async ({ page, browse
   await expect(punishment.getByRole('button', { name: 'Record choice', exact: true })).toBeDisabled()
   await condemned.click()
   await expect(punishment.getByRole('button', { name: 'Record choice', exact: true })).toBeEnabled()
+  await screenshot(punishment, 'punishment-choices.png')
   await page.setViewportSize({ width: 390, height: 900 })
   await expect.poll(async () => (await punishment.boundingBox())?.x).toBe(0)
   await punishment.getByRole('button', { name: 'Minimize dialog', exact: true }).click()
@@ -189,17 +191,16 @@ test('Beacon asks for its unit when drawn, and a destroyed Beacon is locked and 
   const nomination = page.getByRole('dialog', { name: 'Beacon · choices', exact: true })
   await expect(nomination).toBeVisible()
   await chooseOption(page, 'Beacon unit', / · Immortals$/)
+  await screenshot(nomination, 'beacon-choices.png')
   await nomination.getByRole('button', { name: 'Record choice', exact: true }).click()
   await expect(nomination).toBeHidden()
   await expect(advanceButton(page)).toBeEnabled()
   await expectWorkSynced(page)
   await page.reload()
   await expect(nomination).toBeHidden()
-  await side
-    .locator('summary')
-    .filter({ hasText: /^Choices$/ })
-    .click()
-  await expect(side.getByText('Chosen at the table during the card’s timing.', { exact: true })).toBeVisible()
+  const choices = side.locator('details').filter({ has: page.locator('summary', { hasText: /^Choices$/ }) })
+  await choices.locator('summary').click()
+  await expect(choices.getByText('Immortals', { exact: true })).toBeVisible()
   const beacon = side.locator('[data-secondary]').filter({ has: page.getByRole('button', { name: 'Read Beacon', exact: true }) })
   await inspectChoices(page, beacon, 'Beacon')
   await side.getByRole('button', { name: 'Units: Beacon nomination roster', exact: true }).click()
@@ -367,6 +368,7 @@ test('Locate and Deny markers are placed before the first turn and an Extract Re
   }
   await expect(locate.getByText('5 of 5 markers', { exact: true })).toBeVisible()
   await expect(locate.getByRole('switch')).toHaveCount(0)
+  await screenshot(locate, 'locate-and-deny-choices.png')
   await inspectDialog(page, locate)
   await record.click()
   await expect(locate).toBeHidden()

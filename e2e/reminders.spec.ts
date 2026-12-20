@@ -449,6 +449,10 @@ test('an alert for the end of the opponent’s Fight phase shows before the turn
   const nextPrompt = page.getByRole('dialog', { name: /^Scoring end of their turn|secondary missions$/ })
   await expect(reminder).toContainText("End of opponent's Fight phase")
   await expect(reminder.getByRole('heading', { name: 'Living Lightning', exact: true })).toBeVisible()
+  await screenshot(page, 'fight-end-alert-before-scoring.png')
+  // Nothing is owed for the first turn, so a device settles it on its own; the alert then still holds back the draw.
+  await expect(page.getByText('Finish the previous turn’s scoring first.', { exact: true })).toBeHidden()
+  await expect(reminder).toBeVisible()
   await expect(nextPrompt).toBeHidden()
   await reminder.getByRole('button', { name: 'Dismiss', exact: true }).click()
   await expect(reminder).toBeHidden()
