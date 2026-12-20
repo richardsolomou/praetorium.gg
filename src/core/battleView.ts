@@ -26,7 +26,6 @@ import {
   type SecondaryStatus,
   type Phase,
   sideCaptain,
-  isNewOrders,
   NEW_ORDERS,
   newOrdersRefusal,
   type StratagemLimit,
@@ -179,7 +178,7 @@ export type BattleView = {
      * The tactical mission sequence's New Orders, and why it cannot be used now; absent from older servers, whose pools
      * list it among `stratagems` instead.
      */
-    newOrders?: { cp: number; refusal: string | null; refusalAtAnyCost: string | null }
+    newOrders?: { cp: number; refusal: string | null }
     secondaries: {
       key: string
       name: string
@@ -351,22 +350,17 @@ export function battleView(
         unitCount: units.total,
         standing: units.standing,
         deployed: units.deployed,
-        // New Orders is a rule of the tactical mission sequence, so a pool that still has its card plays it through `newOrders`.
-        stratagems: resources.stratagems
-          .filter((stratagem) => !isNewOrders(stratagem))
-          .map((stratagem) => ({
-            ...stratagem,
-            uses: resources.uses.filter((use) => use.key === stratagem.key).length,
-            // The same rule the server enforces, so the interface never offers what
-            // would be refused.
-            refusal: validate(state, player.id, { kind: 'use-stratagem', key: stratagem.key }),
-            refusalAtAnyCost: validate(state, player.id, { kind: 'use-stratagem', key: stratagem.key, cp: 0 }),
-          })),
-        newOrders: {
-          cp: NEW_ORDERS.cp,
-          refusal: newOrdersRefusal(state, resources)?.message ?? null,
-          refusalAtAnyCost: newOrdersRefusal(state, resources, 0)?.message ?? null,
-        },
+        // The whole pool, New Orders' old card included, since Prep, deck repair and the spectator's tally read it. The card
+        // refuses a plain use, and the screen plays it through `newOrders` instead.
+        stratagems: resources.stratagems.map((stratagem) => ({
+          ...stratagem,
+          uses: resources.uses.filter((use) => use.key === stratagem.key).length,
+          // The same rule the server enforces, so the interface never offers what
+          // would be refused.
+          refusal: validate(state, player.id, { kind: 'use-stratagem', key: stratagem.key }),
+          refusalAtAnyCost: validate(state, player.id, { kind: 'use-stratagem', key: stratagem.key, cp: 0 }),
+        })),
+        newOrders: { cp: NEW_ORDERS.cp, refusal: newOrdersRefusal(state, resources)?.message ?? null },
         primaryCard: resources.primaryCard,
         missionSelections: resources.missionSelections.map((saved) => ({
           ...saved,

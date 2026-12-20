@@ -5,7 +5,7 @@ import { DialogBody, DialogDescription, DialogHeader, DialogTitle, DialogTrigger
 import { Skeleton } from '@/components/ui/skeleton'
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { type Command, STRATAGEM_CP_MAX } from '../../../core/battle'
+import { type Command, isNewOrders, STRATAGEM_CP_MAX } from '../../../core/battle'
 import { type BattleView } from '../../../core/battleView'
 import { stratagemTiming } from '../../../core/reminders'
 import type { Side } from '../../sides'
@@ -35,7 +35,9 @@ type Props = {
 /** Only what can be played right now, unless the player asks for the rest; the rest show why they cannot be played. */
 export function Stratagems({ side, phase, coreKeys, pending, send, writtenFor, onRecordMissed, showUnplayable = true }: Props) {
   const [showAll, setShowAll] = useState(false)
-  const hidden = hiddenNow(side.stratagems, phase, side.isActive)
+  // An older pool's New Orders card is played as the tactical mission rule beside the secondary missions, never here.
+  const stratagems = side.stratagems.filter((stratagem) => !isNewOrders(stratagem))
+  const hidden = hiddenNow(stratagems, phase, side.isActive)
 
   return (
     // The rule that separates these from the missions belongs to the layout that
@@ -46,12 +48,12 @@ export function Stratagems({ side, phase, coreKeys, pending, send, writtenFor, o
        * detachments out of one pool, and the rules on those cards still belong to the
        * army that brought them.
        */}
-      {pooledDetachments(side.stratagems, coreKeys) > 1 ? (
+      {pooledDetachments(stratagems, coreKeys) > 1 ? (
         <p className="border-l-2 border-edge pl-2.5 text-2xs text-dim">
           Each detachment’s rules affect the army that brought it and the enemy — not your ally’s units.
         </p>
       ) : null}
-      {groups(side.stratagems, coreKeys).map((group) => {
+      {groups(stratagems, coreKeys).map((group) => {
         const shown = group.items.filter((stratagem) => stratagemVisibleNow(stratagem, phase, side.isActive, showAll))
         if (!shown.length) return null
         return (

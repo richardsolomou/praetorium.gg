@@ -345,11 +345,19 @@ describe('stratagems', () => {
       expect(validate(fixed, ALICE, replace('a', cards[2]!))).toBe('New Orders requires tactical secondary missions')
     })
 
-    it('hides the old card from the stratagems and offers the rule in its place', () => {
+    it('keeps the old card in the pool, refused as a stratagem, and offers the rule in its place', () => {
       const view = battleView({ token: 'abc' }, NAMES, reduceBattle(PLAYERS, dealt([NEW_ORDERS, STRAT])), ALICE)
       const player = view.players.find((candidate) => candidate.id === ALICE)
-      expect(player?.stratagems.map((stratagem) => stratagem.key)).toEqual([STRAT.key])
-      expect(player?.newOrders).toEqual({ cp: 1, refusal: null, refusalAtAnyCost: null })
+      expect(player?.stratagems.map((stratagem) => [stratagem.key, stratagem.refusal])).toEqual([
+        [NEW_ORDERS.key, 'New Orders is used on a tactical secondary mission'],
+        [STRAT.key, null],
+      ])
+      expect(player?.newOrders).toEqual({ cp: 1, refusal: null })
+    })
+
+    it('charges the rule its fixed 1 CP', () => {
+      const state = reduceBattle(PLAYERS, dealt([]))
+      expect(validate(state, ALICE, { ...replace('a', cards[2]!), cp: 0 })).toBe('New Orders costs 1 CP')
     })
 
     it('refuses spending New Orders as a plain stratagem', () => {

@@ -1746,6 +1746,9 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
       if (command.stratagemKey !== undefined) {
         const stratagem = player.stratagems.find((candidate) => candidate.key === command.stratagemKey)
         if (!stratagem || !isNewOrders(stratagem)) return refuse('unknown-stratagem', 'New Orders is not in your stratagems')
+      } else if (command.cp !== undefined && command.cp !== NEW_ORDERS.cp) {
+        // The rule costs 1 CP; only the old card took a cost the board changed.
+        return refuse('invalid-amount', `New Orders costs ${NEW_ORDERS.cp} CP`)
       }
       const refusal = newOrdersRefusal(state, player, command.cp)
       if (refusal) return refusal

@@ -3,7 +3,6 @@ import {
   asSecondary,
   builtDetachments,
   FIXED_SECONDARIES,
-  STRATAGEM_CP_MAX,
   isKotcLimit,
   MAX_EXEMPT_CP,
   rosterlessDuel,
@@ -120,7 +119,6 @@ const useNewOrders = z
   .object({
     kind: z.literal('use-new-orders'),
     secondaryKey: ruleIdSchema.describe('The active tactical secondary to replace, by key from get_my_battle.'),
-    cp: z.number().int().min(0).max(STRATAGEM_CP_MAX).optional(),
     playerId: idSchema.optional().describe(PLAYER),
   })
   .describe(
