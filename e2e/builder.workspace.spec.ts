@@ -547,7 +547,7 @@ test('the roster workspace preserves picker and read-only state', async ({ page 
     'aria-pressed',
     'true',
   )
-  await expect(loadout.locator('[data-onboarding="roster-loadout"] :focus')).toHaveCount(1)
+  await expect(loadout.locator('[data-onboarding="roster-loadout"] li[role="button"]:focus')).toHaveCount(1)
 })
 
 test('the compact roster offers card actions for every unit in an attachment', async ({ page }) => {

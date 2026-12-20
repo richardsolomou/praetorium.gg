@@ -104,9 +104,19 @@ type Props = {
 
 /**
  * The controls a unit's wargear is chosen with, the first of which takes the focus when the loadout's pencil opens Edit:
- * menus and selects, and the pressable option cards a choice of whole weapons uses.
+ * menus and selects, the pressable option cards a choice of whole weapons uses, and the buttons of a counted option's
+ * stepper, whose count is a plain number when it has no list of counts to pick from. Rule and profile buttons inside
+ * the cards are plain buttons, so they never take it.
  */
-const WARGEAR_CONTROL = ['[aria-haspopup]', '[role=combobox]', 'select', 'input', '[aria-pressed]']
+const WARGEAR_CONTROL = [
+  '[aria-haspopup]',
+  '[role=combobox]',
+  'select',
+  'input',
+  '[role=button]',
+  '[aria-pressed]',
+  '[data-stepper] button',
+]
   .map((control) => `${control}:not(:disabled)`)
   .join(', ')
 
