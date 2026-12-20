@@ -16,6 +16,7 @@ import { isMarkerPlacement, type MarkerPlacementKind, type MissionSelectionKind 
 
 import type { MissionAction } from '../../../contracts/missions'
 import { countLabel } from '../../text'
+import { NewOrders } from './NewOrders'
 
 /** A card, and the action it names, because the reader prints both. */
 export type ReferenceCard = ComponentProps<typeof MissionCardReference>['card'] & { actions: MissionAction[] }
@@ -232,6 +233,10 @@ export function SecondaryMissions({ view, side, pending, send, referenceFor, gui
         <Button variant="ghost" size="xs" className="text-parchment" onClick={() => setShowResolved(!showingResolved)}>
           {showingResolved ? 'Hide resolved missions' : `Show ${countLabel(resolved.length, 'resolved mission')}`}
         </Button>
+      ) : null}
+      {/* Offered while the side's own Command phase lasts, which is the only moment the rule allows it. */}
+      {side.secondaryMode === 'tactical' && side.played && side.isActive && view.phase === 'command' && !compact ? (
+        <NewOrders side={side} pending={pending} send={send} />
       ) : null}
       {side.secondaryMode === 'tactical' && side.remainingSecondaries.length > 0 ? (
         <BattlePromptDialog minimizedLabel="Remaining secondary missions">
