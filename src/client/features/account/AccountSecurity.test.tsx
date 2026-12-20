@@ -56,7 +56,10 @@ async function tapLink() {
   })
 }
 
-beforeEach(() => mocks.signInOptions.mockReset())
+// A block body: a function `beforeEach` returns is a cleanup Vitest calls after the test, and `mockReset` returns the mock.
+beforeEach(() => {
+  mocks.signInOptions.mockReset()
+})
 
 afterEach(async () => {
   await act(async () => root.unmount())
