@@ -68,8 +68,8 @@ describe('starting a game', () => {
 })
 
 describe('home app offer', () => {
-  it('offers the app to a signed-in player', () => {
-    const apps = render().match(/<section data-home-apps.*?<\/section>/)?.[0] ?? ''
+  it('offers the app even to a player who opened it lately', () => {
+    const apps = render({ me: { ...player, usesApp: true } as HomeData['me'] }).match(/<section data-home-apps.*?<\/section>/)?.[0] ?? ''
     expect(apps).toMatch(/alt="Download on the App Store".*alt="Get it on Google Play"/)
   })
 })
