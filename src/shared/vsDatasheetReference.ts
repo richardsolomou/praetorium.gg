@@ -75,7 +75,7 @@ export function datasheetAttachmentOf(
   const vs = loaded.vs
   const read = vsJoiningOf(loaded, catalogueId, entryId)
   if (!vs || !read) {
-    const catalogue = definition && referenceAttachmentOf(definition, loaded.index)
+    const catalogue = definition ? referenceAttachmentOf(definition, loaded.index) : null
     return (
       catalogue && {
         roles: attachmentRoles(catalogue).map((kind) => ({ kind, targets: catalogue.targets })),
