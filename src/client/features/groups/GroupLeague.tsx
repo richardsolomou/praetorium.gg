@@ -1,6 +1,23 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { CalendarClock, EllipsisVertical, Timer, LogOut, Repeat, Send, Shuffle, Swords, Trash2, Trophy, UserPlus } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  CalendarClock,
+  Check,
+  EllipsisVertical,
+  Lock,
+  LogOut,
+  Repeat,
+  Send,
+  Shuffle,
+  Swords,
+  Timer,
+  Trash2,
+  Trophy,
+  UserPlus,
+} from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -20,6 +37,7 @@ import {
   leaveGroupLeague,
   nextGroupLeague,
   publishGroupLeague,
+  reorderGroupLeagueRounds,
   reportFixtureResult,
   setGroupLeagueClock,
   setGroupLeagueDeadline,
@@ -296,6 +314,7 @@ function PublishedLeague({ group, league, viewerId }: { group: Group; league: Le
   const [confirming, setConfirming] = useState<'withdraw' | 'end' | null>(null)
   const [deadlineRound, setDeadlineRound] = useState<number | null>(null)
   const [clocking, setClocking] = useState(false)
+  const [reordering, setReordering] = useState(false)
   const rounds = [...new Set(league.fixtures.map((fixture) => fixture.round))].toSorted((a, b) => a - b)
   const done = { onSettled: refresh, onSuccess: () => setConfirming(null) }
   const withdraw = useMutation({ mutationFn: () => leaveGroupLeague({ data: { token: group.token } }), ...done })
@@ -315,6 +334,9 @@ function PublishedLeague({ group, league, viewerId }: { group: Group; league: Le
             <>
               <DropdownMenuItem onClick={() => setClocking(true)}>
                 <Timer /> {league.clockLimitMinutes ? 'Change chess clock' : 'Set chess clock'}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setReordering(true)}>
+                <ArrowUpDown /> Reorder rounds
               </DropdownMenuItem>
               {rounds.map((round) => (
                 <DropdownMenuItem key={round} onClick={() => setDeadlineRound(round)}>
@@ -347,7 +369,11 @@ function PublishedLeague({ group, league, viewerId }: { group: Group; league: Le
         playerIds={league.complete ? undefined : league.players.map((player) => player.userId)}
       />
       <div data-onboarding="league-fixtures">
-        <SectionHeading title="Fixtures" action={menu} />
+        <SectionHeading
+          title="Fixtures"
+          detail={reordering ? <span className={`${OUTLINE_TAG} border-edge text-dim`}>Reordering</span> : undefined}
+          action={reordering ? undefined : menu}
+        />
         <p className="text-sm text-dim">
           {finished} of {countLabel(games.length, 'game')} played
           {overdue ? (
@@ -359,7 +385,11 @@ function PublishedLeague({ group, league, viewerId }: { group: Group; league: Le
           {league.complete ? '.' : '. Play rounds in any order.'}
         </p>
         <LeagueClock group={group} league={league} editable={false} />
-        <Rounds group={group} league={league} viewerId={viewerId} now={now} />
+        {reordering ? (
+          <ReorderRounds group={group} league={league} onClose={() => setReordering(false)} />
+        ) : (
+          <Rounds group={group} league={league} viewerId={viewerId} now={now} />
+        )}
         {deadlineRound !== null ? (
           <DeadlineDialog
             group={group}
@@ -528,6 +558,113 @@ function Rounds({ group, league, viewerId, now }: { group: Group; league: League
             </details>
           )
         })}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * An organizer's edit of a published league's round order, laid out as the draft's review is: every round and its
+ * pairings, rearranged here and saved as one change. A round with a game started or scored stays where it is, and no
+ * round moves past it, so nothing already played changes round.
+ */
+function ReorderRounds({ group, league, onClose }: { group: Group; league: League; onClose: () => void }) {
+  const refresh = useGroupRefresh(group.token)
+  const rounds = [...new Set(league.fixtures.map((fixture) => fixture.round))].toSorted((a, b) => a - b)
+  const [order, setOrder] = useState(rounds)
+  const save = useMutation({
+    mutationFn: () => reorderGroupLeagueRounds({ data: { token: group.token, order } }),
+    onSettled: refresh,
+    onSuccess: onClose,
+  })
+  const names = new Map(league.players.map((player) => [player.userId, player]))
+  const playerName = (userId: string) => {
+    const player = names.get(userId)
+    return player ? <span style={nameColour({ id: userId, colour: player.colour })}>{player.name}</span> : 'A player'
+  }
+  const started = (round: number) =>
+    league.fixtures.some((fixture) => fixture.round === round && (fixture.status === 'playing' || fixture.status === 'finished'))
+  const swappable = (at: number) => at >= 0 && at + 1 < order.length && !started(order[at]!) && !started(order[at + 1]!)
+  const swap = (at: number) => setOrder((current) => current.with(at, current[at + 1]!).with(at + 1, current[at]!))
+  const changed = order.some((round, at) => round !== rounds[at])
+  const moment = useMoment()
+  // A deadline belongs to the place in the schedule, not to the games, so it stays put as rounds move past it.
+  const deadline = (at: number) => league.deadlines[at] ?? null
+  return (
+    <div className="mt-4">
+      <ol className="phone-bleed divide-y divide-edge border-y border-edge">
+        {order.map((round, at) => {
+          const locked = started(round)
+          return (
+            <li key={round} data-reorder-round={round}>
+              <div className="flex min-h-12 items-center justify-between gap-2 bleed-px-2 py-2">
+                <span className="flex items-center gap-2">
+                  <span className="text-sm font-semibold text-bone">Round {at + 1}</span>
+                  {round !== at + 1 ? <span className="text-xs text-dim">was round {round}</span> : null}
+                </span>
+                <span className="ml-auto text-xs text-dim">{deadline(at) === null ? null : `Due ${moment(deadline(at)!)}`}</span>
+                {locked ? (
+                  <span className="flex items-center gap-1.5 text-xs text-dim">
+                    <Lock aria-hidden className="size-3.5" /> Started
+                  </span>
+                ) : (
+                  <span className="flex items-center">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Move round ${at + 1} up`}
+                      disabled={save.isPending || !swappable(at - 1)}
+                      onClick={() => swap(at - 1)}
+                    >
+                      <ArrowUp />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Move round ${at + 1} down`}
+                      disabled={save.isPending || !swappable(at)}
+                      onClick={() => swap(at)}
+                    >
+                      <ArrowDown />
+                    </Button>
+                  </span>
+                )}
+              </div>
+              <ul className="space-y-1 bleed-px-2 pb-3 text-sm">
+                {league.fixtures
+                  .filter((fixture) => fixture.round === round)
+                  .map((fixture) => (
+                    <li key={fixture.table} className={fixture.status === 'void' ? 'text-faint line-through' : ''}>
+                      {playerName(fixture.aId)}
+                      {fixture.bId ? (
+                        <>
+                          <span className="text-dim"> vs </span>
+                          {playerName(fixture.bId)}
+                        </>
+                      ) : (
+                        <span className="text-dim"> has a bye</span>
+                      )}
+                    </li>
+                  ))}
+              </ul>
+            </li>
+          )
+        })}
+      </ol>
+      <div className="mt-3 space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button disabled={!changed || save.isPending} onClick={() => save.mutate()}>
+            <Check /> {save.isPending ? 'Saving…' : 'Save order'}
+          </Button>
+          <Button variant="ghost" disabled={save.isPending} onClick={onClose}>
+            Cancel
+          </Button>
+        </div>
+        <p className="text-xs text-dim">
+          Each round keeps its games and byes. A round with a game started or scored stays put, and no round moves past it. Deadlines stay
+          with the round number.
+        </p>
+        {save.error ? <Problem error={save.error} /> : null}
       </div>
     </div>
   )

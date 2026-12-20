@@ -126,6 +126,15 @@ export class GroupService {
     throw new Response('only the group’s organizers can set deadlines', { status: 403 })
   }
 
+  async reorderLeagueRounds(token: string, actorId: string, order: readonly number[]) {
+    const result = await this.repository.reorderGroupLeagueRounds(token, actorId, order)
+    if (result === 'reordered') return
+    if (result === 'missing') throw new Response('this group has no published league', { status: 404 })
+    if (result === 'locked')
+      throw new Response('a round with a game started or scored can’t move, and no round can move past it', { status: 409 })
+    throw new Response('only the group’s organizers can reorder rounds', { status: 403 })
+  }
+
   async setLeagueClock(token: string, actorId: string, minutes: number | null) {
     const result = await this.repository.setGroupLeagueClock(token, actorId, minutes)
     if (result === 'set') return

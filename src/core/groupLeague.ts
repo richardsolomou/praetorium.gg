@@ -78,6 +78,18 @@ export function leagueFixtureOverdue(status: LeagueFixtureStatus, deadline: numb
   return deadline !== null && now >= deadline && leagueFixtureUnfinished(status)
 }
 
+/**
+ * Whether an organizer's new round order for a published league holds: `order` lists every round once, by its current
+ * number, in its new place. A round with a game started or scored keeps its place, and no other round moves past it, so
+ * nothing already played changes round.
+ */
+export function leagueRoundOrderHolds(rounds: number, started: ReadonlySet<number>, order: readonly number[]) {
+  if (order.length !== rounds || new Set(order).size !== rounds || order.some((round) => round < 1 || round > rounds)) return false
+  // Which stretch between started rounds a place falls in; a round may only move within its own.
+  const stretch = (place: number) => [...started].filter((round) => round < place).length
+  return order.every((round, at) => (started.has(round) ? round === at + 1 : stretch(round) === stretch(at + 1)))
+}
+
 /** How long before a round's deadline its players with a game still to finish are reminded. */
 export const LEAGUE_DEADLINE_REMINDER_MS = 24 * 60 * 60 * 1000
 

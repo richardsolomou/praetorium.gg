@@ -335,6 +335,10 @@ export const reportFixtureResultSchema = z.object({
   vp: pair(z.number().int().min(0).max(999)),
   missionPackId: id.nullable(),
 })
+export const groupLeagueRoundsSchema = z.object({
+  token,
+  order: z.array(z.number().int().min(1).max(GROUP_LEAGUE_PLAYERS_MAX)).min(1).max(GROUP_LEAGUE_PLAYERS_MAX),
+})
 export const groupLeagueDeadlineSchema = z.object({
   token,
   round: z.number().int().min(1).max(GROUP_LEAGUE_PLAYERS_MAX),

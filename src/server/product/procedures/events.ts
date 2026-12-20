@@ -42,6 +42,7 @@ import {
   leagueComplete,
   leagueFixtureStatus,
   leagueFixtureUnfinished,
+  leagueRoundOrderHolds,
 } from '../../../core/groupLeague'
 import { TABLE_SHAPES, type TableShape } from '../../../core/tableShape'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
@@ -958,6 +959,12 @@ export const groupCommandInput = z.discriminatedUnion('op', [
     round: z.number().int().min(1).max(GROUP_LEAGUE_PLAYERS_MAX),
     deadline: sealedEventTimeInput.nullable(),
   }),
+  z.object({
+    op: z.literal('league-rounds'),
+    token: idInput,
+    actorId: idInput,
+    order: z.array(z.number().int().min(1).max(GROUP_LEAGUE_PLAYERS_MAX)).min(1).max(GROUP_LEAGUE_PLAYERS_MAX),
+  }),
   z.object({ op: z.literal('league-delete'), token: idInput, actorId: idInput }),
   z.object({
     op: z.literal('league-next'),
@@ -1175,6 +1182,25 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
     await tx.db.groupLeagues.id.update({ ...league, deadlines: JSON.stringify(deadlines) })
     await touchGroup(tx, group.id)
     return 'set'
+  }
+  if (input.op === 'league-rounds') {
+    if (league?.publishedAt === undefined) return 'missing'
+    const pairings = await roundPairings(tx, league.id)
+    const rounds = Math.max(0, ...pairings.map((pairing) => pairing.round))
+    const started = new Set(pairings.flatMap((pairing) => (pairing.battleId === undefined ? [] : [pairing.round])))
+    // Checked against the fixtures as stored now, so a page that read them before a game started can't move its round.
+    if (!leagueRoundOrderHolds(rounds, started, input.order)) return 'locked'
+    const place = new Map(input.order.map((round, at) => [round, at + 1]))
+    const moved = pairings.filter((pairing) => place.get(pairing.round) !== pairing.round)
+    // Every moved row goes before any is written back, since a row's new key is often another's old one. A fixture's key
+    // names its round, so a page holding an old key is refused by `openFixture`: no two players meet twice.
+    for (const pairing of moved) await tx.db.roundPairings.key.delete(pairing.key)
+    for (const pairing of moved) {
+      const round = place.get(pairing.round)!
+      await tx.db.roundPairings.insert({ ...pairing, key: JSON.stringify([league.id, round, pairing.table]), round })
+    }
+    await touchGroup(tx, group.id)
+    return 'reordered'
   }
   if (input.op === 'league-clock') {
     if (!league) return 'missing'
