@@ -13,7 +13,7 @@ import { servedLoadout, servedRoster, storedWithTranslations, withKeptTranslatio
 import { detachmentIds } from '../../core/savedRoster'
 import { LOCKED_ROSTER_MESSAGE, STALE_SAVE_MESSAGE } from '../../core/rosterLock'
 import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
-import { canonicalJson } from '../../core/text'
+import { type FrozenPick, frozenPickKey } from '../../core/frozenPicks'
 import { favouriteDetachmentFamily, favouriteFactionFamily, type ServedFactionId } from '../preferenceIds'
 import type { RosterAudience, RosterDiscoveryQuery } from '../../core/rosterDiscovery'
 import { UNIT_LOADOUTS_MAX, type UnitLoadout } from '../../core/unitLoadouts'
@@ -95,25 +95,6 @@ export async function keepServedTranslations(repository: RepositoryPort, id: str
   return (await repository.keepRosterTranslations(id, userId, held.kept, row)) ? held : null
 }
 
-/**
- * Each pick's record as last built (`frozen`) as only `scripts/freezeSavedPicks.ts` issues it: a write keeps a record only
- * when the roster it writes, or the one it was copied or varied from, already stores that record as it is. Any other record
- * a client sends, such as one with other points, is dropped, so a list's readers only ever see what was last built.
- */
-export async function keepIssuedRecords<Pick extends RosterPick>(
-  repository: RepositoryPort,
-  picks: readonly Pick[],
-  sources: readonly (string | null | undefined)[],
-): Promise<Pick[]> {
-  if (!picks.some((pick) => pick.frozen)) return [...picks]
-  const issued = new Set<string>()
-  for (const id of new Set(sources.filter((source): source is string => !!source))) {
-    const row = await repository.roster(id)
-    for (const pick of row ? rosterFromRow(row).picks : []) if (pick.frozen) issued.add(canonicalJson(pick.frozen))
-  }
-  return picks.map(({ frozen, ...pick }) => (frozen && issued.has(canonicalJson(frozen)) ? { ...pick, frozen } : pick) as Pick)
-}
-
 export class RosterService {
   constructor(
     private readonly repository: RepositoryPort,
@@ -123,6 +104,45 @@ export class RosterService {
     /** The fingerprint of the battlefield a plan's layout key serves now (`planBattlefieldDigest`); null when it serves none. */
     private readonly battlefield: (layoutKey: string) => Promise<string | null> = async () => null,
   ) {}
+
+  /**
+   * Each pick's record as last built (`frozen`), which only `scripts/freezeSavedPicks.ts` issues: a write never takes a
+   * record from the client. A pick off VS Data gets the record stored for its own build (`frozenPickKey`) on the roster
+   * written, or, for a new roster, on the one it was copied from where the player may read it, or on their own lists of the
+   * variant group it joins. So a device that read the list before the capture or a rerun saves the roster's current record,
+   * and no client can write one with other points.
+   */
+  async withIssuedRecords<Pick extends RosterPick>(
+    userId: string,
+    picks: readonly Pick[],
+    roster: { id?: string; copiedFromRosterId?: string | null; baseRosterId?: string | null },
+  ): Promise<Pick[]> {
+    const sent = picks.map(({ frozen: _frozen, ...pick }) => pick as Pick)
+    if (sent.every((pick) => pick.vs)) return sent
+    const stored = roster.id ? await this.repository.roster(roster.id) : undefined
+    const { copiedFromRosterId, baseRosterId } = roster
+    const sources = stored
+      ? stored.userId === userId
+        ? [rosterFromRow(stored)]
+        : []
+      : [
+          ...(copiedFromRosterId ? [(await this.rosterAccess(copiedFromRosterId, userId))?.roster] : []),
+          ...(baseRosterId
+            ? await this.savedRostersByIds(userId, [
+                baseRosterId,
+                ...(await this.repository.rosterGroupByUser(userId, baseRosterId)).map(({ id }) => id),
+              ])
+            : []),
+        ]
+    const issued = new Map<string, FrozenPick>()
+    for (const pick of sources.flatMap((source) => source?.picks ?? []))
+      if (pick.frozen && !issued.has(pick.frozen.key)) issued.set(pick.frozen.key, pick.frozen)
+    if (!issued.size) return sent
+    return sent.map((pick) => {
+      const frozen = pick.vs ? undefined : issued.get(frozenPickKey(pick))
+      return frozen ? { ...pick, frozen } : pick
+    })
+  }
 
   async saveRoster(
     userId: string,
@@ -156,7 +176,7 @@ export class RosterService {
     const id = roster.id ?? randomUUID()
     const held = roster.id ? await keepServedTranslations(this.repository, id, userId) : null
     const now = this.clock()
-    const picks = await keepIssuedRecords(this.repository, roster.picks, [roster.id, roster.copiedFromRosterId, roster.baseRosterId])
+    const picks = await this.withIssuedRecords(userId, roster.picks, roster)
     const saved = await this.repository.saveRoster({
       ...rosterRow({ ...roster, picks: withKeptTranslations(picks, held) }),
       automaticName: roster.automaticName ?? false,

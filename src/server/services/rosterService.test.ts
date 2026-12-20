@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RepositoryPort } from '../productRepository'
-import { keepIssuedRecords, RosterService } from './rosterService'
+import { RosterService } from './rosterService'
 import { type FrozenPick, frozenPickKey } from '../../core/frozenPicks'
 import { LOCKED_ROSTER_MESSAGE } from '../../core/rosterLock'
 
@@ -83,17 +83,24 @@ describe('a record as last built that a save sends', () => {
     combat: null,
   }
   const storing = (picks: unknown[]) =>
-    ({ roster: vi.fn().mockResolvedValue({ ...row, picks: JSON.stringify(picks) }) }) as unknown as RepositoryPort
+    new RosterService({ roster: vi.fn().mockResolvedValue({ ...row, picks: JSON.stringify(picks) }) } as unknown as RepositoryPort, () => 0)
 
-  it('is kept when the roster, or the one it was copied from, already stores it as it is', async () => {
-    expect(await keepIssuedRecords(storing([{ ...pick, frozen }]), [{ ...pick, frozen }], [undefined, 'roster-1'])).toEqual([
+  it('is the one the roster stores for the pick, whatever the client sends or leaves out', async () => {
+    const service = storing([{ ...pick, frozen }])
+    const forged = { ...pick, frozen: { ...frozen, points: 5 } }
+    expect(await service.withIssuedRecords('user-1', [forged, pick], { id: 'roster-1' })).toEqual([
+      { ...pick, frozen },
       { ...pick, frozen },
     ])
   })
 
-  it('is dropped when it holds anything the roster does not store, such as other points', async () => {
-    const sent = [{ ...pick, frozen: { ...frozen, points: 5 } }]
-    expect(await keepIssuedRecords(storing([{ ...pick, frozen }]), sent, ['roster-1'])).toEqual([pick])
+  it('is dropped where the roster stores none for that build', async () => {
+    const edited = { ...pick, choices: { 'wargear-choice': 'power-fist' } }
+    expect(await storing([{ ...pick, frozen }]).withIssuedRecords('user-1', [{ ...edited, frozen }], { id: 'roster-1' })).toEqual([edited])
+  })
+
+  it('is never read from a roster somebody else owns', async () => {
+    expect(await storing([{ ...pick, frozen }]).withIssuedRecords('user-2', [{ ...pick, frozen }], { id: 'roster-1' })).toEqual([pick])
   })
 })
 
