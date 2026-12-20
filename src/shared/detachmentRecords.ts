@@ -89,10 +89,10 @@ export function enhancementBearerOf(loaded: Loaded, vsDataId: string | undefined
  * version; as they are where it is another's, whose records may differ.
  */
 export function withEnhancementBearers<Detachment extends { catalogueId: string; enhancements: readonly { vsDataId?: string }[] }>(
-  loaded: Loaded & Pick<LoadedCatalogue, 'index'>,
+  loaded: Loaded & Pick<LoadedCatalogue, 'factions'>,
   detachment: Detachment,
 ): Detachment {
-  if (!loaded.index.catalogues.has(detachment.catalogueId)) return detachment
+  if (!loaded.factions.some((book) => book.id === detachment.catalogueId)) return detachment
   const enhancements = detachment.enhancements.map((enhancement) => ({
     ...enhancement,
     ...enhancementBearerOf(loaded, enhancement.vsDataId),
