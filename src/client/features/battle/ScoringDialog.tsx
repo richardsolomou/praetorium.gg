@@ -13,33 +13,10 @@ import { MissionSelectionRecords } from './MissionSelectionRecord'
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
 import { tint } from './battleTints'
 import { UndoLatest, type UndoTarget } from './UndoLatest'
+import { askFinalApart, isFinal, type ScoringAnswers, type SheetCard } from './sheetCards'
 
 /** Which side a prompt is recording for, in the colours it wears to say so. */
 type Tone = ReturnType<typeof tint>
-
-/**
- * A card as the sheet asks it. A primary's end-of-battle payouts are asked apart from
- * the round's, under a key of their own, since the round's cap does not hold them back
- * and a press on one of the round's rows would otherwise answer them too.
- */
-export type SheetCard = DueCard & { cardKey: string; endOfBattle?: true }
-
-const isFinal = (award: MissionAward) => award.trigger.timing === 'end-of-battle'
-
-function askFinalApart(cards: readonly DueCard[]): SheetCard[] {
-  return cards.flatMap((card) => {
-    if (card.category !== 'primary' || !card.awards.some(isFinal)) return [{ ...card, cardKey: card.key }]
-    const part = (final: boolean): DueCard => {
-      const at = card.awards.flatMap((award, index) => (isFinal(award) === final ? [index] : []))
-      return { ...card, awards: at.map((index) => card.awards[index]!), awardIndexes: at.map((index) => card.awardIndexes[index]!) }
-    }
-    const round = part(false)
-    return [
-      ...(round.awards.length ? [{ ...round, cardKey: card.key }] : []),
-      { ...part(true), key: `${card.key}:end-of-battle`, cardKey: card.key, endOfBattle: true as const },
-    ]
-  })
-}
 
 type Props = {
   side: Side
@@ -63,9 +40,6 @@ type Props = {
   answers: ScoringAnswers
   onAnswersChange: (answers: ScoringAnswers) => void
 }
-
-/** How many times each payout on a card was taken. Zero throughout is "did not score". */
-export type ScoringAnswers = Record<string, number[]>
 
 const CATEGORIES = ['primary', 'secondary'] as const
 

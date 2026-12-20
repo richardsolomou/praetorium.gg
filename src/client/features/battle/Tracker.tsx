@@ -61,8 +61,9 @@ import { DiscardSecondaryDialog } from './DiscardSecondaryDialog'
 import type { ReferenceCard, StratagemText } from './MissionCards'
 import { Scoreboard } from './Scoreboard'
 import { RoundSummary, useRoundSummary } from './RoundSummary'
-import { turnPrompt, type DueCard } from '../../scoring'
-import { dueForAdvance, dueFromTheirTurn, ScoringDialog, type ScoringAnswers } from './ScoringDialog'
+import { turnPrompt } from '../../scoring'
+import { dueForAdvance, dueFromTheirTurn, ScoringDialog } from './ScoringDialog'
+import { savedAnswers, type ScoringAnswers, type SheetCard, sheetAnswers } from './sheetCards'
 import { BattleCombatDialog, type BattleCombatSelection } from '../simulator/BattleCombatDialog'
 import { SidePanel } from './SidePanel'
 import { TurnControl } from './TurnControl'
@@ -400,13 +401,13 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
   // Only what the card itself says pays out at this moment, so the ask arrives with the phase that ends.
   const due = active ? dueForAdvance(view, active, awardsFor) : []
   const activeScoringMoment = view.phase === 'end' ? 'end of turn' : `end of ${view.phase} phase`
-  const scoringDraft = (side: Side, round: number, moment: string, cards: readonly DueCard[]) => {
+  const scoringDraft = (side: Side, round: number, moment: string, cards: readonly SheetCard[]) => {
     const id = JSON.stringify([view.token, side.captain.id, round, moment])
     const signature = JSON.stringify(cards.map((card) => [card.key, card.awards]))
     return {
       key: `${id}:${signature}`,
-      answers: answersFor(cards, scoringDrafts.answers(side.captain.id)),
-      onAnswersChange: (answers: ScoringAnswers) => scoringDrafts.save(side.captain.id, answers),
+      answers: sheetAnswers(cards, scoringDrafts.answers(side.captain.id)),
+      onAnswersChange: (answers: ScoringAnswers) => scoringDrafts.save(side.captain.id, savedAnswers(cards, answers)),
     }
   }
   const activeNeedsReferences = needsCardReferences(active)
@@ -970,17 +971,6 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
         ) : null}
       </main>
     </BattleMinimizeContext.Provider>
-  )
-}
-
-/** Pressed answers for the cards still due, each only while the card still asks the same number of payouts. */
-function answersFor(cards: readonly DueCard[], saved: ScoringAnswers | undefined): ScoringAnswers {
-  if (!saved) return {}
-  return Object.fromEntries(
-    cards.flatMap((card) => {
-      const answer = saved[card.key]
-      return answer?.length === card.awards.length ? [[card.key, answer]] : []
-    }),
   )
 }
 
