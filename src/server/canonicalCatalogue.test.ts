@@ -23,6 +23,7 @@ import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { vsRosterData } from '../shared/vsDataLegality'
+import { intercessorSquad, spaceMarines, vsOnlyCatalogue } from './vsOnly.fixtures'
 
 const revisions = { definitions: 'definitions-revision', datacards: 'datacards-revision' }
 
@@ -302,6 +303,22 @@ describe('canonical catalogue', () => {
     expect(attachments).toContainEqual(
       expect.objectContaining({ name: 'Current Guard', route: { catalogueId: 'test-catalogue', slug: 'current-guard' } }),
     )
+  })
+
+  it('compiles the datasheets of a rules version VS Data alone defines, every field from VS Data', () => {
+    const compiled = compileCanonicalCatalogue(vsOnlyCatalogue(), { summaries: 'summaries-revision' })
+    const sheet = compiled.datasheets[0]
+    expect({
+      datasheets: compiled.datasheets.map(({ catalogueId, id, name, slug }) => ({ catalogueId, id, name, slug })),
+      costs: sheet?.costs.map(({ models, cost }) => `${models} ${cost}`),
+      sources: [...new Set(Object.values(sheet?.provenance.fields ?? {}).flatMap((field) => field.sources))],
+    }).toEqual({
+      datasheets: [
+        { catalogueId: spaceMarines.catalogueId, id: intercessorSquad.entryId, name: 'Intercessor Squad', slug: 'intercessor-squad' },
+      ],
+      costs: ['5 85', '10 170'],
+      sources: ['summaries'],
+    })
   })
 
   it('gives Legends and Crucible datasheets reference pages', () => {

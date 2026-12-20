@@ -2,7 +2,7 @@ import { hash } from 'node:crypto'
 import { absentAbilitiesFor, compactReleaseIn, withoutAbsentAbilities } from './absentAbilities'
 import { definitionTexts } from './definitionTexts'
 import { textOfFactsKey, type TextFacts } from '../core/textFacts'
-import { vsDataTextFacts } from './vsDataEffects'
+import { vsDataTextFacts, vsRuleRecordsIn } from './vsDataEffects'
 import fs from 'node:fs'
 import path from 'node:path'
 import { buildIndex, type CatalogueFile, editionCatalogueFiles } from '../core/catalogue'
@@ -189,8 +189,8 @@ function* treelessCatalogueSteps(
   if (!vsRoster) return null
   yield
   // What every rule record does, from VS Data's effect blocks where the snapshot keeps them; no catalogue text joins one.
-  const effects = vsDataTextFacts(snapshotDirectory, edition?.id, {})
-  if (effects) Object.assign(vsRoster, { facts: effects.records(), abilities: effects.abilities() })
+  const rules = vsRuleRecordsIn(snapshotDirectory, edition?.id)
+  if (rules) Object.assign(vsRoster, rules)
   const release = compactReleaseIn(directory, edition?.id)
   const keywords = Object.values(release?.keywords ?? {})
   yield

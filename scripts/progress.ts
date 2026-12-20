@@ -446,7 +446,7 @@ const PIPELINE = [
   'scripts/lib/cataloguePatches.ts',
   'scripts/lib/catalogueUpstream.ts',
 ]
-const CANONICAL = ['src/server/canonicalCatalogue.ts', 'src/server/canonicalCatalogueSources.ts', 'src/core/sourceText.ts']
+const CANONICAL = ['src/server/canonicalCatalogue.ts', 'src/core/sourceText.ts']
 /**
  * The modules that read each source's files or hold its IDs; a code path is one of them or a file importing one directly.
  * The permanent bridges for the IDs stored lists, links and battles hold do not count: `catalogue/legacy-ids` (BSData →

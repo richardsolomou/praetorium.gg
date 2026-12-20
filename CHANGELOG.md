@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.347.3 (2026-12-20)
+
+### Patch Changes
+
+- 9f68da8: [battles] A battle with recorded mission choices that this device last saved before mid-November opens again instead of showing Something went wrong.
+
 ## 0.347.2 (2026-12-20)
 
 ### Patch Changes
