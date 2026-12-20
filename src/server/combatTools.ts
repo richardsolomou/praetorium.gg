@@ -49,6 +49,7 @@ import { combatTarget, keywordEffectsNotModelled } from '../core/combatProfiles'
 import { combatRuleChoicesSchema, encodeSimulatorState } from '../contracts/simulatorState'
 import { joinKey } from '../core/text'
 import { legacyImportIds } from './legacyNames'
+import { variantUnitName } from '../shared/variantNames'
 import { fuzzyNameScore } from '../core/datasheetSearch'
 import { TOOL_ERROR_TYPE_META, type ToolErrorType } from '../contracts/agentTools'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
@@ -331,6 +332,17 @@ export async function namedUnit(
   return { faction, unit, sheet: sheets.get(unit.id), loaded, rules }
 }
 
+/**
+ * A pick's name, read from VS Data and the frozen names, never the catalogue's BSData tree (`variantUnitName`), in the
+ * book it was taken from: an ally's own.
+ */
+const pickName = (
+  loaded: LoadedCatalogue,
+  rules: LoadedRules | null,
+  catalogueId: string,
+  pick: Pick<RosterPick, 'catalogueId' | 'entryId'>,
+) => variantUnitName(loaded, rules, pick.catalogueId ?? catalogueId, pick.entryId)
+
 /** Each attached unit joins the main unit, or else the first attached unit before it that can take it, as a Loyal Protector joins a Command Squad. */
 function joinedPicks(loaded: LoadedCatalogue, catalogueId: string, detachmentIds: string[], picks: readonly RosterPick[]): RosterPick[] {
   const built = rosterDatasheetSelections(loaded, { catalogueId, detachmentIds, picks: [...picks] })
@@ -387,7 +399,7 @@ function refuseIllegalLoadouts(
           ? unavailable.map((problem) => `it has no option ${problem.optionId} under ${problem.key}`)
           : [`${error.entryName} ${error.message}`]
       })
-    const unit = loaded.index.definitions.get(pick.entryId)?.name ?? pick.entryId
+    const unit = pickName(loaded, rules, catalogueId, pick)
     return problems.length ? [`${unit} cannot take these wargear choices: ${problems.join('; ')}.`] : []
   })
   if (reasons.length) throw new CombatRefusal(reasons)
@@ -676,7 +688,7 @@ function refuseSavedLoadouts({ loaded, rules, catalogueId, detachmentIds, picks,
   const built = rosterDatasheetSelections(loaded, { catalogueId, detachmentIds, picks }).unitSelections
   const sizes = members.flatMap((index) => {
     const moved = built.find((unit) => unit.pickIndex === index)?.refusedModels
-    const unitName = sheets.get(index)?.name ?? loaded.index.definitions.get(picks[index]!.entryId)?.name ?? picks[index]!.entryId
+    const unitName = sheets.get(index)?.name ?? pickName(loaded, rules, catalogueId, picks[index]!)
     return moved === undefined ? [] : [`Entry ${index + 1}, ${unitName}, cannot field ${moved} models; check_roster says why.`]
   })
   if (sizes.length) throw new CombatRefusal(sizes)
@@ -713,7 +725,7 @@ async function rosterFielding(
   const price = sidePrice(loaded, rules, catalogueId, detachmentIds, roster.picks)
   const nameOf = (index: number) => {
     const pick = roster.picks[index]!
-    return price?.units.find((unit) => unit.key === index)?.name ?? loaded.index.definitions.get(pick.entryId)?.name ?? pick.entryId
+    return price?.units.find((unit) => unit.key === index)?.name ?? pickName(loaded, rules, catalogueId, pick)
   }
   const entry = side.entry!
   const pickIndex = entry - 1
@@ -1625,7 +1637,7 @@ export async function optimizeCombatLoadout(input: OptimizeLoadoutInput, reader:
     const pricedUnit = (pickIndex: number) => priced?.units.find((unit) => unit.key === pickIndex)
     return {
       units: loadout.picks.map(({ pickIndex, pick }) => ({
-        name: loaded.index.definitions.get(pick.entryId)?.name ?? pick.entryId,
+        name: pickName(loaded, rules, resolved.catalogueId, pick),
         role: pickIndex === resolved.pickIndex ? 'unit' : 'attached',
         ...(resolved.roster ? { entry: pickIndex + 1 } : {}),
         ...(pick.choices && Object.keys(pick.choices).length ? { choices: pick.choices } : {}),
