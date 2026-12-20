@@ -26,6 +26,7 @@ import { vsCurrentOf } from '../shared/vsCurrent'
 import { CATALOGUE_COMPOSITION_FILE } from './pricesRevisions'
 import { frozenNameIn, vsPointsIn, vsRosterDefinitionsIn } from './vsDataPoints'
 import { vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
+import { vsRuleRecordsIn } from './vsDataEffects'
 import { compactVsDataRelease } from './vsDataRelease'
 
 /** The current rules version, the base of `catalogue/composition.json`, whose release the fixture stands in for. */
@@ -218,7 +219,8 @@ export function vsOnlySnapshot(more: VsOnlyRecords = {}) {
 /**
  * The current rules version as the server's release loader reads it from a snapshot of the seed release, with `more`
  * records and points, and no BSData definitions. A datasheet the frozen ID maps name reads under its saved entry ID;
- * a unit they don't name reads under `vs:<unit id>` (`VS_ONLY_ENTRY`).
+ * a unit they don't name reads under `vs:<unit id>` (`VS_ONLY_ENTRY`). Its rule records' facts, where `more` gives
+ * `rules`, are read by record as a VS pick reads them (`vsRuleRecordsIn`).
  */
 export function vsOnlyLoaded(more: VsOnlyRecords = {}): VsLoaded {
   const directory = vsOnlySnapshot(more)
@@ -227,7 +229,8 @@ export function vsOnlyLoaded(more: VsOnlyRecords = {}): VsLoaded {
     const vsRoster = vsRosterDefinitionsIn(directory, names)
     const vsPoints = vsPointsIn(directory, names)
     if (!vsRoster || !vsPoints) throw new Error('the release loader read no VS Data from the fixture snapshot')
-    return { vsRoster, vsPoints }
+    const rules = vsRuleRecordsIn(directory)
+    return { vsRoster: rules ? { ...vsRoster, ...rules } : vsRoster, vsPoints }
   } finally {
     // The loader reads the snapshot whole, so nothing reads the directory again.
     fs.rmSync(directory, { recursive: true, force: true })
