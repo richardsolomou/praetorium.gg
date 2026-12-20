@@ -233,9 +233,10 @@ export function ArmyChoiceUses({ army, token, round, actionable, pending, send, 
             </div>
             {lines.map((line) => (
               <div key={line.key} className="space-y-1">
-                <p className="flex items-center gap-1.5 text-xs text-bone">
+                {/* The sources wrap under the name on a narrow side, so "Intercessor Squad + Captain" never loses its leader. */}
+                <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-bone">
                   <span className="min-w-0 truncate">{line.name}</span>
-                  {line.sources.length ? <span className="shrink-0 text-dim">{line.sources.join(', ')}</span> : null}
+                  {line.sources.length ? <span className="min-w-0 truncate text-dim">{line.sources.join(', ')}</span> : null}
                   {actionable && line.removable ? (
                     <button
                       type="button"
