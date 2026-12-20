@@ -2729,6 +2729,15 @@ describe('roster exchange import', () => {
     ])
   })
 
+  it('drops an attachment to a position outside the list, and names it', () => {
+    const picks = [{ entryId: 'lord', attachedTo: 9 }, ...exchange.picks.slice(1)]
+    const imported = importRosterExchange({ ...exchange, picks }, loaded, null, 'Xenos - Necrons')
+    expect([imported.units[0], imported.unplaced]).toEqual([
+      { entryId: 'lord' },
+      [{ unit: 'Lokhust Lord (entry 1)', choices: [{ name: 'Attached to entry 10', reason: 'that entry is not in the list' }] }],
+    ])
+  })
+
   it('names a detachment the rules version no longer offers and leaves it out', () => {
     const imported = importRosterExchange({ ...exchange, detachmentIds: ['pantheon', 'retired'] }, loaded, null, 'Xenos - Necrons')
     expect([imported.detachmentIds, imported.unknown]).toEqual([
