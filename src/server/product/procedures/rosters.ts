@@ -16,6 +16,7 @@ import { ARMY_SUMMARIES_MAX, armySummaryLookupSchema, type StoredArmySummary, st
 import { lockedRosterRefusal, storedRosterContent } from '../../../core/rosterLock'
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
+import { picksHoldingRecords } from '../../../core/frozenPicks'
 import { orderVariantGroup } from '../../../core/rosterVariants'
 import { picksSchema } from '../../../contracts/schemas'
 import type * as schema from '../../../db/schema'
@@ -410,14 +411,24 @@ export async function variantGroupOf(tx: Context, userId: string, baseRosterId: 
   return (await tx.db.rosters.userId.filter(userId)).some((row) => row.baseRosterId === baseRosterId) ? baseRosterId : null
 }
 
-export async function saveRosterIn(tx: Context, input: ReturnType<typeof parseRoster>) {
-  const current = await tx.db.rosters.id.find(input.id)
-  if (current?.userId !== undefined && current.userId !== input.userId) return 'forbidden'
+/**
+ * A save of a stored roster with each pick's record as the roster stores it in this transaction (`picksHoldingRecords`),
+ * so a record the capture wrote after the server read the roster is kept, and a locked list saved unchanged still is.
+ */
+const withStoredRecords = (current: StoredRoster | null, input: ReturnType<typeof parseRoster>) =>
+  current ? { ...input, picks: picksHoldingRecords(input.picks, current.picks) } : input
+
+export async function saveRosterIn(tx: Context, sent: ReturnType<typeof parseRoster>) {
+  const current = await tx.db.rosters.id.find(sent.id)
+  if (current?.userId !== undefined && current.userId !== sent.userId) return 'forbidden'
+  const input = withStoredRecords(current, sent)
   if (lockedEdit(current, input)) return 'locked'
   // A moved choice can add to a spread past what the reader takes. Checked here rather than in the parser, so a sync's
   // delete or replay of the same list still goes through.
   if (input.picksMoved && (input.picks.length > 1_000_000 || !picksSchema.safeParse(JSON.parse(input.picks)).success))
     throw new SenderError('Invalid roster')
+  // Records a capture stored after the parser checked the sent picks can still take them past its limit.
+  if (input.picks !== sent.picks && input.picks.length > 1_000_000) throw new SenderError('Invalid roster')
   const now = BigInt(input.now)
   const fields = {
     name: input.name,
@@ -500,7 +511,7 @@ export const syncRoster = procedure({ payload: t.string() }, async (tx, { payloa
     if (receipt.fingerprint !== parsed.fingerprint) throw new SenderError('Operation ID reused for a different edit')
     return { outcome: 'applied', version: safeNumber(receipt.version), deleted: receipt.deleted, lifecycle: null }
   }
-  const refusal = parsed.deleted ? null : lockedEdit(current, input)
+  const refusal = parsed.deleted ? null : lockedEdit(current, withStoredRecords(current, input))
   if (refusal) return { outcome: 'refused', cause: 'locked', message: refusal }
   if ((current ? safeNumber(current.updatedAt) : null) !== parsed.expectedVersion || (!current && receipt))
     return current
