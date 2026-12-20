@@ -1191,14 +1191,16 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
     // Checked against the fixtures as stored now, so a page that read them before a game started can't move its round.
     if (!leagueRoundOrderHolds(rounds, started, input.order)) return 'locked'
     const place = new Map(input.order.map((round, at) => [round, at + 1]))
-    const moved = pairings.filter((pairing) => place.get(pairing.round) !== pairing.round)
-    // Every moved row goes before any is written back, since a row's new key is often another's old one. A fixture's key
-    // names its round, so a page holding an old key is refused by `openFixture`: no two players meet twice.
-    for (const pairing of moved) await tx.db.roundPairings.key.delete(pairing.key)
-    for (const pairing of moved) {
+    // A fixture keeps the key publishing gave it, so a page that read it before the move still names the same two
+    // players, whether it starts their battle or enters their score.
+    for (const pairing of pairings) {
       const round = place.get(pairing.round)!
-      await tx.db.roundPairings.insert({ ...pairing, key: JSON.stringify([league.id, round, pairing.table]), round })
+      if (round !== pairing.round) await tx.db.roundPairings.key.update({ ...pairing, round })
     }
+    // A slot whose games changed hasn't reminded its new players, so its deadline reminds again when due.
+    const reminded = leagueRounds(league.remindedDeadlines)
+    const remindedDeadlines = Array.from({ length: rounds }, (_, at) => (input.order[at] === at + 1 ? (reminded[at] ?? null) : null))
+    await tx.db.groupLeagues.id.update({ ...league, remindedDeadlines: JSON.stringify(remindedDeadlines) })
     await touchGroup(tx, group.id)
     return 'reordered'
   }
