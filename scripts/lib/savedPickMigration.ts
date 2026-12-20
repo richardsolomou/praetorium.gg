@@ -106,10 +106,13 @@ const SPECIALS = ['enhancements', 'upgrades'] as const
  * ID, so two records of the same name still differ, and an Enhancement that becomes an upgrade still moves.
  */
 export function pairedSpecials(before: unknown, after: unknown): [unknown, unknown] {
-  const held = (read: unknown, kind: (typeof SPECIALS)[number]) =>
-    read && typeof read === 'object' && Array.isArray((read as Record<string, unknown>)[kind])
-      ? ((read as Record<string, unknown>)[kind] as Special[])
+  // Only a list of named specials pairs: any other value, such as bare names, compares whole as before.
+  const held = (read: unknown, kind: (typeof SPECIALS)[number]) => {
+    const list = read && typeof read === 'object' ? (read as Record<string, unknown>)[kind] : undefined
+    return Array.isArray(list) && list.every((item) => typeof (item as Partial<Special> | null)?.name === 'string')
+      ? (list as Special[])
       : undefined
+  }
   if (!SPECIALS.some((kind) => held(before, kind) && held(after, kind))) return [before, after]
   const left = { ...(before as Record<string, unknown>) }
   const right = { ...(after as Record<string, unknown>) }

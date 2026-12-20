@@ -149,6 +149,8 @@ describe('settling a pick by its Enhancements and upgrades', () => {
       { upgrades: [special('Furious Assault', 'x')] },
     ],
     ['an Enhancement it gains', {}, { enhancements: [special('Storm of Whispers', 'x')] }],
+    ['an Enhancement it loses', { enhancements: [special('Storm of Whispers', 'x')] }, {}],
+    ['bare names that differ', { enhancements: ['Cyber Familiar'] }, { enhancements: ['Cyber-familiar'] }],
     ['a Warlord toggle it loses', { toggles: ['Warlord'] }, { toggles: [] }],
   ])('holds %s', async (_, before, after) => {
     expect(await migrates(legality(before), legality(after))).toBe(false)
