@@ -29,8 +29,9 @@ import { describeFailure } from './lib/rosterRewrites'
  * A dry run, the default, reads a production copy (`--copy`, from `fetchProductionCopy.ts`) or `DATABASE_URL` read-only,
  * and prints each army it would freeze by digest. `--send` plans from `DATABASE_URL` itself, then writes batch by batch
  * until the kill switch file exists, backing up each row right before it writes it; `--limit 1` sends one army first.
- * `--keys` keeps only the armies a file names, one key or digest a line. `--restore` puts a backup's rows back. It exits 1
- * while any army it found stays on the catalogue, so a clean exit is what the catalogue cut waits for.
+ * `--keys` keeps only the armies a file names, one key or digest a line. `--restore` puts a backup's rows back. It exits 0
+ * only when no army it found is left on the catalogue and it checked every army, so a clean exit is what the catalogue
+ * cut waits for: a dry run that finds any, a `--limit` that holds some back and any `--keys` run exit 1.
  *
  *   pnpm exec tsx scripts/backfillCombatFreezes.ts [catalogue directory] --copy data-dev/production-lists.ndjson.gz [--keys <file>]
  *   DATABASE_URL=… pnpm exec tsx scripts/backfillCombatFreezes.ts [catalogue directory] --send [--limit 1] [--keys <file>]
@@ -132,11 +133,18 @@ async function backfill() {
     process.exitCode = 1
     return
   }
-  // An army left on the catalogue loses what the simulator reads of it at the cut, so it fails the run either way.
-  const unresolved = plan.filter((army) => army.outcome !== 'freeze').length
-  if (unresolved) console.log(`not frozen: ${unresolved} armies stay on the catalogue; the catalogue cut must wait for them`)
-  const sendFailed = values.send ? await send(plan.filter((army) => army.outcome === 'freeze').slice(0, limit)) : 0
-  process.exitCode = unresolved || sendFailed ? 1 : 0
+  const freezable = plan.filter((army) => army.outcome === 'freeze')
+  const sending = values.send ? freezable.slice(0, limit) : []
+  const sendFailed = sending.length ? await send(sending) : 0
+  // Every army found and not sent by this run still reads the catalogue, which the cut takes away, so only a run that
+  // leaves none, checked against every army, exits clean: a dry run that finds any, `--limit` and `--keys` never do.
+  const left = plan.length - sending.length
+  if (left)
+    console.log(
+      `left on the catalogue: ${left} of ${plan.length} armies found, ${plan.length - freezable.length} not freezable and ${freezable.length - sending.length} not sent by this run; the catalogue cut must wait for them`,
+    )
+  if (keys) console.log('narrowed by --keys: armies outside the list were not checked, so this run cannot clear the cut')
+  process.exitCode = left || sendFailed || keys ? 1 : 0
 }
 
 /** Sends `armies`, then reads each back; 1 unless every one is stored and reads as planned. */
