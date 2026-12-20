@@ -42,6 +42,7 @@ import {
   leagueComplete,
   leagueFixtureStatus,
   leagueFixtureUnfinished,
+  leagueRoundOrderHolds,
 } from '../../../core/groupLeague'
 import { TABLE_SHAPES, type TableShape } from '../../../core/tableShape'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
@@ -958,6 +959,16 @@ export const groupCommandInput = z.discriminatedUnion('op', [
     round: z.number().int().min(1).max(GROUP_LEAGUE_PLAYERS_MAX),
     deadline: sealedEventTimeInput.nullable(),
   }),
+  z.object({
+    op: z.literal('league-rounds'),
+    token: idInput,
+    actorId: idInput,
+    order: z.array(z.number().int().min(1).max(GROUP_LEAGUE_PLAYERS_MAX)).min(1).max(GROUP_LEAGUE_PLAYERS_MAX),
+    seen: z
+      .array(z.string().max(MAX_ID_LENGTH * 2))
+      .min(1)
+      .max(GROUP_LEAGUE_PLAYERS_MAX),
+  }),
   z.object({ op: z.literal('league-delete'), token: idInput, actorId: idInput }),
   z.object({
     op: z.literal('league-next'),
@@ -1175,6 +1186,31 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
     await tx.db.groupLeagues.id.update({ ...league, deadlines: JSON.stringify(deadlines) })
     await touchGroup(tx, group.id)
     return 'set'
+  }
+  if (input.op === 'league-rounds') {
+    if (league?.publishedAt === undefined) return 'missing'
+    const pairings = await roundPairings(tx, league.id)
+    const rounds = Math.max(0, ...pairings.map((pairing) => pairing.round))
+    const started = new Set(pairings.flatMap((pairing) => (pairing.battleId === undefined ? [] : [pairing.round])))
+    // `order` names rounds by the numbers the page read, so a page another reorder has since changed is refused rather
+    // than applied to rounds it never saw.
+    const roundOf = new Map(pairings.map((pairing) => [pairing.key, pairing.round]))
+    if (input.seen.length !== rounds || input.seen.some((key, at) => roundOf.get(key) !== at + 1)) return 'stale'
+    // Checked against the fixtures as stored now, so a page that read them before a game started can't move its round.
+    if (!leagueRoundOrderHolds(rounds, started, input.order)) return 'locked'
+    const place = new Map(input.order.map((round, at) => [round, at + 1]))
+    // A fixture keeps the key publishing gave it, so a page that read it before the move still names the same two
+    // players, whether it starts their battle or enters their score.
+    for (const pairing of pairings) {
+      const round = place.get(pairing.round)!
+      if (round !== pairing.round) await tx.db.roundPairings.key.update({ ...pairing, round })
+    }
+    // A slot whose games changed hasn't reminded its new players, so its deadline reminds again when due.
+    const reminded = leagueRounds(league.remindedDeadlines)
+    const remindedDeadlines = Array.from({ length: rounds }, (_, at) => (input.order[at] === at + 1 ? (reminded[at] ?? null) : null))
+    await tx.db.groupLeagues.id.update({ ...league, remindedDeadlines: JSON.stringify(remindedDeadlines) })
+    await touchGroup(tx, group.id)
+    return 'reordered'
   }
   if (input.op === 'league-clock') {
     if (!league) return 'missing'

@@ -11,6 +11,7 @@ import {
   groupMemberSchema,
   groupLeagueClockSchema,
   groupLeagueDeadlineSchema,
+  groupLeagueRoundsSchema,
   createGroupSchema,
   moderateGroupMemberSchema,
   publishGroupLeagueSchema,
@@ -112,6 +113,16 @@ export const setGroupLeagueDeadline = createServerFn({ method: 'POST' })
       const userId = await requireUserId()
       await app().service.groupService.setLeagueDeadline(data.token, userId, data.round, data.deadline)
       captureMutation(userId, 'group_league_deadline_set', { round: data.round, cleared: data.deadline === null })
+    }),
+  )
+
+export const reorderGroupLeagueRounds = createServerFn({ method: 'POST' })
+  .validator(groupLeagueRoundsSchema)
+  .handler(({ data }) =>
+    mutationRpc(async () => {
+      const userId = await requireUserId()
+      await app().service.groupService.reorderLeagueRounds(data.token, userId, data.order, data.seen)
+      captureMutation(userId, 'group_league_rounds_reordered', { rounds: data.order.length })
     }),
   )
 

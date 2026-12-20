@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { LEAGUE_DEADLINE_REMINDER_MS, leagueDeadlineReminderDue, leagueDraw, leagueFixtureStatus, leagueWinners } from './groupLeague'
+import {
+  LEAGUE_DEADLINE_REMINDER_MS,
+  leagueDeadlineReminderDue,
+  leagueDraw,
+  leagueFixtureStatus,
+  leagueRoundOrderHolds,
+  leagueWinners,
+} from './groupLeague'
 
 const players = (count: number) => Array.from({ length: count }, (_, index) => `p${index}`)
 const pairKey = ([a, b]: [string, string | null]) => [a, b ?? 'bye'].toSorted().join('|')
@@ -68,6 +75,25 @@ describe('a round’s deadline reminder', () => {
     const now = deadline - 1
     expect(leagueDeadlineReminderDue(deadline, deadline, now)).toBe(false)
     expect(leagueDeadlineReminderDue(deadline, deadline - 1000, now)).toBe(true)
+  })
+})
+
+describe('a published league’s new round order', () => {
+  it('swaps rounds nobody has started', () => {
+    expect(leagueRoundOrderHolds(3, new Set(), [3, 1, 2])).toBe(true)
+  })
+
+  it('keeps a started round in place and moves nothing past it', () => {
+    const started = new Set([3])
+    expect(leagueRoundOrderHolds(5, started, [2, 1, 3, 5, 4])).toBe(true)
+    expect(leagueRoundOrderHolds(5, started, [1, 2, 4, 3, 5])).toBe(false)
+    expect(leagueRoundOrderHolds(5, started, [1, 5, 3, 4, 2])).toBe(false)
+  })
+
+  it('refuses an order that drops, repeats or invents a round', () => {
+    expect(leagueRoundOrderHolds(3, new Set(), [1, 2])).toBe(false)
+    expect(leagueRoundOrderHolds(3, new Set(), [1, 1, 2])).toBe(false)
+    expect(leagueRoundOrderHolds(3, new Set(), [1, 2, 4])).toBe(false)
   })
 })
 
