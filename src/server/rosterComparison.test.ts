@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { resolveCombatRequest, type CombatRequest } from '../core/combatMatchup'
 import { bookOf } from './catalogue.fixtures'
+import { intercessorSquad, spaceMarines, vsOnlyCatalogue } from './vsOnly.fixtures'
 
 const characteristics = (values: Record<string, string>) => Object.entries(values).map(([name, $text]) => ({ name, $text }))
 const model = (id: string, stats: Record<string, string>, weapon?: Record<string, string>) => ({
@@ -24,7 +25,7 @@ const book = bookOf({
 vi.mock('./servedVsData', () => ({ servedVsDataUnits: async () => null }))
 vi.mock('./app', () => ({
   app: () => ({
-    catalogueFor: async (id: string) => (id === 'cat' ? book : null),
+    catalogueFor: async (id: string) => (id === 'cat' ? book : id === spaceMarines.catalogueId ? vsCatalogue : null),
     rulesFor: async () => null,
     factionsFor: async () => ({ factions: [] }),
     factionFor: async () => null,
@@ -38,6 +39,8 @@ vi.mock('./app', () => ({
   }),
 }))
 let saves = 0
+// A rules version read from VS Data alone, whose books hold no BSData tree.
+const vsCatalogue = vsOnlyCatalogue()
 // Calculations against the beast never finish, as a slow pairing would not before the table's time limit.
 vi.mock('./combatCalculationPool', () => ({
   combatCalculationPool: {
@@ -124,4 +127,14 @@ it('reads a saved roster named by id on one side and by link on the other once, 
   })
   const { attackers, defenders } = answer.structuredContent as { attackers: { name: string }[]; defenders: { name: string }[] }
   expect([attackers.map(({ name }) => name), defenders.map(({ name }) => name)]).toEqual([['gunner', 'trooper'], ['trooper']])
+})
+
+it('names a unit it cannot field from VS Data, with no BSData tree to read its name from', async () => {
+  // The seed release prints the squad no stat lines, so no table fields it.
+  const result = await compareRosters(
+    { attacker: roster([intercessorSquad.entryId], spaceMarines.catalogueId), defender: roster(['trooper']), rankBy: 'expectedWoundsLost' },
+    AbortSignal.timeout(1_000),
+  )
+  const { attackers } = result.structuredContent as { attackers: { name: string; entries: number[] }[] }
+  expect(attackers.map(({ name, entries }) => ({ name, entries }))).toEqual([{ name: 'Intercessor Squad', entries: [1] }])
 })
