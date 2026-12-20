@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type Command, commandRefusal, reduceBattle, validate } from './battle'
+import { type Command, type Stratagem, commandRefusal, reduceBattle, validate } from './battle'
 import { battleView } from './battleView'
 import { battleReport } from './battleReport'
 import { ALICE, BOB, CAROL, NAMES, PLAYERS, log, roster, started, turns, text } from './battle.fixtures'
@@ -289,7 +289,7 @@ describe('stratagems', () => {
       { key: 'c', name: 'Area Denial' },
       { key: 'd', name: 'Storm Hostile Objective' },
     ]
-    const dealt = (stratagems: (typeof NEW_ORDERS)[], ...after: [string, Command][]) =>
+    const dealt = (stratagems: Stratagem[], ...after: [string, Command][]) =>
       log(
         ...started(),
         [ALICE, { kind: 'set-prep', stratagems, primary: null, secondaryMode: 'tactical', secondaries: [], secondaryDeck: cards }],
@@ -298,7 +298,11 @@ describe('stratagems', () => {
         [ALICE, { kind: 'acknowledge-draw' }],
         ...after,
       )
-    const replace = (secondaryKey: string, secondary: (typeof cards)[number], stratagemKey?: string): Command => ({
+    const replace = (
+      secondaryKey: string,
+      secondary: (typeof cards)[number],
+      stratagemKey?: string,
+    ): Extract<Command, { kind: 'use-new-orders' }> => ({
       kind: 'use-new-orders',
       secondaryKey,
       secondary,
