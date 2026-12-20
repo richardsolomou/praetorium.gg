@@ -72,6 +72,15 @@ const combatOnly = (combatant: FrozenCombatant): FrozenCombatant => ({
   attachmentReplacements: {},
 })
 
+/**
+ * A unit of the simulator's catalogue read as a freeze of it keeps it: without the weapon ability rules its sheet explains
+ * and the sheet fields combat never reads. A backfill compares a freeze's read against it (`combatFreezeBackfill`).
+ */
+export const asFrozenRead = <T extends FrozenCombatant & { weaponAbilityRules?: unknown }>({
+  weaponAbilityRules: _rules,
+  ...combatant
+}: T): FrozenCombatant => combatOnly(combatant)
+
 // Rules, abilities and weapon lines recur across a list's units and their groups' variants, so any object or array
 // whose JSON passes this many characters is stored once in the table and referenced by its index. Each entry and unit is
 // kept as its JSON text, which every reader of a command serializes as it is.
