@@ -1056,13 +1056,21 @@ it('refuses native sign-in in the app it is switched off for, when it starts and
   }
 })
 
-/** Stands in for App Attest and Play Integrity: a start passes when its proof is the SHA-256 of exactly its client data. */
+/**
+ * Stands in for App Attest and Play Integrity: a start passes when its platform's own proof is the SHA-256 of exactly its
+ * client data, a key and assertion on iOS and an integrity token alone on Android, as the real checks take.
+ */
 function fakeAttestation(platforms: NativeAuthPlatform[] = ['ios', 'android']): NativeAttestation {
   return {
     platforms: new Set(platforms),
     shellSettings: () => ({}),
     registerKey: async ({ attestation, challenge }) => attestation === `attested:${challenge}`,
-    verifyStart: async (_platform, proof, clientData) => proof.assertion === createHash('sha256').update(clientData).digest('base64url'),
+    verifyStart: async (platform, proof, clientData) => {
+      const digest = createHash('sha256').update(clientData).digest('base64url')
+      return platform === 'ios'
+        ? Boolean(proof.keyId) && proof.assertion === digest && !proof.integrityToken
+        : proof.integrityToken === digest && !proof.assertion && !proof.keyId
+    },
   }
 }
 
@@ -1090,10 +1098,11 @@ type VerifiedAsk = { action: 'link' | 'sign-in'; challenge: string; provider: st
 async function verifiedStart(auth: ReturnType<typeof authFor>, ask: VerifiedAsk, platform: NativeAuthPlatform = 'ios') {
   const nonce = String(await verifiedNonce(auth, platform))
   const start = { platform, requestSignUp: false, ...ask }
-  const assertion = createHash('sha256')
+  const digest = createHash('sha256')
     .update(verifiedNativeAuthClientData({ ...start, nonce, origin: 'https://praetorium.gg' }))
     .digest('base64url')
-  const started = await nativePost(auth, '/native-auth-token/verified/start', { ...start, nonce, keyId: 'install', assertion })
+  const proof = platform === 'ios' ? { keyId: 'install', assertion: digest } : { integrityToken: digest }
+  const started = await nativePost(auth, '/native-auth-token/verified/start', { ...start, nonce, ...proof })
   const { url, id, token } = (await started.json()) as { url: string; id: string; token: string }
   return { state: new URL(url).searchParams.get('state')!, exchange: { id, token } }
 }
@@ -1219,7 +1228,12 @@ it('keeps verified native sign-in off for an app this server cannot verify or ha
       verifiedNativeAuthClientData({ ...start, platform: 'ios', action: 'sign-in', nonce: androidNonce, origin: 'https://praetorium.gg' }),
     )
     .digest('base64url')
-  const crossed = await nativePost(both, '/native-auth-token/verified/start', { ...start, nonce: androidNonce, assertion })
+  const crossed = await nativePost(both, '/native-auth-token/verified/start', {
+    ...start,
+    nonce: androidNonce,
+    keyId: 'install',
+    assertion,
+  })
   expect([
     await verifiedNonce(unconfigured, 'ios'),
     await verifiedNonce(iosOff, 'ios'),
@@ -1339,11 +1353,29 @@ it('tells a shell from before the verified one to update, and answers no start i
   const callback = await auth.handler(
     new Request(`https://praetorium.gg/api/auth/callback/github?state=${encodeURIComponent(state)}&code=github-test-code`),
   )
+  // An answer kept just before the cutover carries no https return code, so no shell collects it.
+  const verifier = randomBytes(32).toString('base64url')
+  const kept = { id: randomUUID(), token: randomBytes(32).toString('base64url') }
+  await (
+    await auth.$context
+  ).internalAdapter.createVerificationValue({
+    identifier: `native-auth:${kept.id}:${createHash('sha256').update(kept.token).digest('base64url')}`,
+    value: JSON.stringify({
+      ...legacy,
+      challenge: createHash('sha256').update(verifier).digest('base64url'),
+      sessionToken: 'session-kept-before-the-cutover',
+      userId: 'player-kept-before-the-cutover',
+    }),
+    expiresAt: new Date(Date.now() + 60_000),
+  })
+  const collected = await nativePost(auth, '/native-auth-token/exchange', { ...kept, verifier })
   expect([
     started.status,
     ((await started.json()) as { message?: string }).message,
     new URL(callback.headers.get('location') ?? '/', 'https://praetorium.gg').pathname.startsWith('/native-auth'),
-  ]).toEqual([403, 'Update the app to sign in with a provider', false])
+    collected.status,
+    ((await collected.json()) as { message?: string }).message,
+  ]).toEqual([403, 'Update the app to sign in with a provider', false, 400, 'Invalid token'])
 })
 
 it('signs the native shell in from an identity token a provider posts back', async () => {

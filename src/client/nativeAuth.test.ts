@@ -50,17 +50,27 @@ describe('native auth web bridge', () => {
     })
   })
 
-  it.each<[string, Record<string, unknown>, boolean]>([
-    ['an installed shell before the verified one', { bridgeVersion: 3, capabilities: ['github-auth'] }, true],
-    ['a version 2 shell', { bridgeVersion: 2 }, true],
-    ['a verified shell the server cannot verify', { bridgeVersion: 3, capabilities: ['verified-auth'] }, false],
-    ['a shell whose device cannot prove itself', { bridgeVersion: 3, capabilities: ['verified-auth-unsupported'] }, true],
-  ])('asks %s for nothing, since the server answers only a start the app proves', async (_case, native, verifiedOnServer) => {
+  it.each<[string, Record<string, unknown>]>([
+    ['an installed shell before the verified one', { bridgeVersion: 3, capabilities: ['github-auth'] }],
+    ['a version 2 shell', { bridgeVersion: 2 }],
+    ['a shell whose device cannot prove itself', { bridgeVersion: 3, capabilities: ['verified-auth-unsupported'] }],
+  ])('asks %s for nothing, since the server answers only a start the app proves', async (_case, native) => {
     const postMessage = vi.fn()
     vi.stubGlobal('window', { PraetoriumNative: native, ReactNativeWebView: { postMessage } })
 
-    await expect(requestNativeAuth({ action: 'link', provider: 'google', next: '/profile' }, async () => verifiedOnServer)).resolves.toBe(
-      true,
+    await expect(requestNativeAuth({ action: 'link', provider: 'google', next: '/profile' }, async () => true)).resolves.toBe(true)
+    expect(postMessage).not.toHaveBeenCalled()
+  })
+
+  it('tells the page a verified shell cannot sign in now when the server does not verify it at the tap, asking the shell for nothing', async () => {
+    const postMessage = vi.fn()
+    vi.stubGlobal('window', {
+      PraetoriumNative: { bridgeVersion: 3, capabilities: ['verified-auth'] },
+      ReactNativeWebView: { postMessage },
+    })
+
+    await expect(requestNativeAuth({ action: 'sign-in', provider: 'google', next: '/rosters' }, async () => false)).rejects.toThrow(
+      'Provider sign-in isn’t available in this app right now.',
     )
     expect(postMessage).not.toHaveBeenCalled()
   })
@@ -79,14 +89,15 @@ describe('native auth web bridge', () => {
     expect(postMessage).not.toHaveBeenCalled()
   })
 
-  it.each<[string, Record<string, unknown> | undefined, boolean, string]>([
-    ['the browser', undefined, true, 'browser'],
-    ['an installed shell before the verified one', { bridgeVersion: 3, capabilities: ['github-auth'] }, true, 'update'],
-    ['a verified shell the server can verify', { bridgeVersion: 3, capabilities: ['verified-auth'] }, true, 'verified'],
-    ['a verified shell the server cannot verify', { bridgeVersion: 3, capabilities: ['verified-auth'] }, false, 'unavailable'],
-    ['a shell whose device cannot prove itself', { bridgeVersion: 3, capabilities: ['verified-auth-unsupported'] }, true, 'unavailable'],
-  ])('routes %s', (_case, native, verifiedOnServer, route) => {
+  // A verified shell keeps its providers whatever the server last said: the tap reads it fresh, so a pause that ends
+  // later in the session never hides them.
+  it.each<[string, Record<string, unknown> | undefined, string]>([
+    ['the browser', undefined, 'browser'],
+    ['an installed shell before the verified one', { bridgeVersion: 3, capabilities: ['github-auth'] }, 'update'],
+    ['a verified shell', { bridgeVersion: 3, capabilities: ['verified-auth'] }, 'verified'],
+    ['a shell whose device cannot prove itself', { bridgeVersion: 3, capabilities: ['verified-auth-unsupported'] }, 'unavailable'],
+  ])('routes %s', (_case, native, route) => {
     vi.stubGlobal('window', native ? { PraetoriumNative: native, ReactNativeWebView: {} } : {})
-    expect(nativeAuthRoute(verifiedOnServer)).toBe(route)
+    expect(nativeAuthRoute()).toBe(route)
   })
 })

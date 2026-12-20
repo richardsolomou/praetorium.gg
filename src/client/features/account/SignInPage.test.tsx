@@ -99,6 +99,7 @@ function stubAuthRequests() {
 
 beforeEach(() => {
   mocks.capture.mockReset()
+  mocks.signInOptions.mockReset()
   mocks.capture.mockImplementation((event: string) => capturedWaiters.get(event)?.())
 })
 
@@ -131,7 +132,6 @@ it.each([{ join: false }, { join: true }])(
 it.each([
   ['an installed app before the verified one', ['github-auth'], 'Update the app to continue with a provider.'],
   ['an app on a device that cannot prove itself', ['verified-auth-unsupported'], 'Provider sign-in isn’t available in this app.'],
-  ['an app the server cannot verify yet', ['verified-auth'], 'Provider sign-in isn’t available in this app.'],
 ])('offers %s passwords instead of a provider', async (_case, capabilities, note) => {
   vi.stubGlobal('PraetoriumNative', { bridgeVersion: 3, capabilities })
   vi.stubGlobal('ReactNativeWebView', { postMessage: vi.fn() })
@@ -189,6 +189,32 @@ it('asks a shell that can prove itself to sign in over https once the server ver
     next: '/',
     requestSignUp: false,
   })
+})
+
+it('keeps the providers for an app that can prove itself while the server does not verify it, and signs in once it does', async () => {
+  const postMessage = vi.fn()
+  vi.stubGlobal('PraetoriumNative', { bridgeVersion: 3, capabilities: ['verified-auth'] })
+  vi.stubGlobal('ReactNativeWebView', { postMessage })
+  mocks.signInOptions.mockResolvedValue({ providers: ['google'], passwordReset: true, verifiedNative: false })
+  await render({ verifiedNative: false })
+
+  await act(async () => {
+    button('Continue with Google').click()
+    await vi.waitFor(() => expect(mocks.signInOptions).toHaveBeenCalledTimes(1))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+  const paused = alerts()
+  const askedWhilePaused = postMessage.mock.calls.length
+
+  mocks.signInOptions.mockResolvedValue({ providers: ['google'], passwordReset: true, verifiedNative: true })
+  await act(async () => {
+    button('Continue with Google').click()
+    await vi.waitFor(() => expect(postMessage).toHaveBeenCalled())
+  })
+
+  expect(paused).toContain('Provider sign-in isn’t available in this app right now. Try again later, or sign in with your password.')
+  expect(askedWhilePaused).toBe(0)
+  expect(JSON.parse(postMessage.mock.calls[0]![0])).toMatchObject({ protocol: 'verified', provider: 'google' })
 })
 
 it('offers a retry when a shell that can prove itself cannot read whether the server verifies it', async () => {
