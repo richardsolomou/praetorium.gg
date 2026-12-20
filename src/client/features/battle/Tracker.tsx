@@ -585,8 +585,15 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
   // The round just finished is summed up before the table is asked anything more.
   const roundSummary = useRoundSummary(view)
   const summaryOpen = Boolean(roundSummary.mark)
+  // Alerts of moments already passed, such as the end of the opponent's Fight phase, can matter before the turn is
+  // passed, so they show ahead of the prompts that follow them. Scoring in the turn also waits for this moment's alerts;
+  // the previous turn's scoring, asked as a turn begins, and the new turn's draw and choices don't.
+  const reminderReady = Boolean(reminderPrompt && !summaryOpen && !combatSelection && !(missedDraft && missedMoments.length))
+  const earlierReminder = Boolean(reminderReady && reminderPrompt && !sameMoment(reminderPrompt.context, reminderContext))
+  const reminderBeforeScoring = earlierReminder || (reminderReady && settlementRound === null)
   const activeScoringOpen = Boolean(
     !summaryOpen &&
+    !reminderBeforeScoring &&
     settlementRound === null &&
     !needsDraw &&
     !needsDrawAcknowledgement &&
@@ -596,9 +603,10 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
     active &&
     activeScoringDraft,
   )
-  const owedScoringOpen = Boolean(!summaryOpen && prompt === 'owed' && settlementSide && owedScoringDraft)
+  const owedScoringOpen = Boolean(!summaryOpen && !reminderBeforeScoring && prompt === 'owed' && settlementSide && owedScoringDraft)
   const discardOpen = Boolean(
     !summaryOpen &&
+    !reminderBeforeScoring &&
     settlementRound === null &&
     view.advanceRequested &&
     (view.scoringAcknowledged || !due.length) &&
@@ -606,8 +614,8 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
     discardable.length &&
     active,
   )
-  const drawOpen = Boolean(!summaryOpen && prompt === 'draw' && active)
-  const missionChoiceOpen = Boolean(!summaryOpen && !prompt && missionChoice)
+  const drawOpen = Boolean(!summaryOpen && !earlierReminder && prompt === 'draw' && active)
+  const missionChoiceOpen = Boolean(!summaryOpen && !earlierReminder && !prompt && missionChoice)
   // Reminders wait behind whatever the player already has open, so a decision in progress is never covered.
   const reminderShown =
     reminderPrompt &&
