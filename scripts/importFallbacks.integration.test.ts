@@ -64,11 +64,11 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
     expect(imported('a55f-b7b3-6c65-a05f', kommandos)).toEqual({ pick: kommandos, fallbacks: ['refused'] })
   })
 
-  it('keeps a character the builder doesn’t add by VS Data', () => {
-    // An Iron Hands Captain on Bike [Legends]: MFM 1.7's choice parity leaves it out of the builder's VS picks, so the
-    // import keeps the catalogue pick before it reads anything else.
-    const captain = { entryId: '3497-256c-f286-a424', models: 1 }
-    expect(imported('f27e-18c0-b73e-748e', captain)).toEqual({ pick: captain, fallbacks: ['not-native'] })
+  it('keeps a datasheet the builder doesn’t add by VS Data', () => {
+    // An Iron Hands Deathwatch Terminator Squad [Legends]: MFM 1.7's choice parity leaves it out of the builder's VS
+    // picks, so the import keeps the catalogue pick before it reads anything else.
+    const terminators = { entryId: '4df5-ce6b-4d7a-49b2', models: 5 }
+    expect(imported('f27e-18c0-b73e-748e', terminators)).toEqual({ pick: terminators, fallbacks: ['not-native'] })
   })
 
   it('keeps a character whose Enhancement no one VS Data Enhancement files in the list’s Detachments', () => {
