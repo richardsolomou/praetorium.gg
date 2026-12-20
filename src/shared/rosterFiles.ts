@@ -642,14 +642,18 @@ export function importRosterExchange(exchange: RosterExchange, loaded: LoadedCat
   })
   const priced = calculateRosterPrice({ ...roster, units }, loaded, rules)
   // A kept entry the rules version cannot build is said in the review, by the name the list reports it under, so the
-  // import never reads as matching in full while it holds a unit to replace.
+  // import never reads as matching in full while it holds a unit to replace. The same error also names a datasheet that
+  // still builds but is no longer offered to lists; that one imports as it always did, so only unbuilt picks are said.
+  const built = new Set(priced?.units.map((unit) => unit.key) ?? [])
   for (const error of priced?.errors ?? []) {
     if (error.message !== SAVED_DATASHEET_UNAVAILABLE) continue
-    for (const at of 'picks' in error ? (error.picks ?? []) : [])
+    for (const at of 'picks' in error ? (error.picks ?? []) : []) {
+      if (built.has(at)) continue
       unplaced.push({
         unit: `${error.entryName} (entry ${at + 1})`,
         choices: [{ name: 'its datasheet', reason: 'this rules version cannot build it, so it is kept as an unavailable unit to replace' }],
       })
+    }
   }
   return {
     name: exchange.name,
