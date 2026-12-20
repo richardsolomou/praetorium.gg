@@ -99,6 +99,19 @@ describe('a record as last built that a save sends', () => {
     expect(await storing([{ ...pick, frozen }]).withIssuedRecords('user-1', [{ ...edited, frozen }], { id: 'roster-1' })).toEqual([edited])
   })
 
+  it('comes from the variant group a new variant joins, read as rostersByIds takes it', async () => {
+    const group = Array.from({ length: 25 }, (_, at) => ({ id: `roster-${at}`, name: 'List', automaticName: false }))
+    const rostersByIds = vi.fn(async (_userId: string, ids: string[]) => {
+      if (new Set(ids).size !== ids.length || ids.length > 20) throw new Error('Invalid roster query')
+      return ids.map((id) => ({ ...row, id, picks: JSON.stringify(id === 'roster-24' ? [{ ...pick, frozen }] : []) }))
+    })
+    const service = new RosterService(
+      { rosterGroupByUser: vi.fn().mockResolvedValue(group), rostersByIds } as unknown as RepositoryPort,
+      () => 0,
+    )
+    expect(await service.withIssuedRecords('user-1', [pick], { baseRosterId: 'roster-0' })).toEqual([{ ...pick, frozen }])
+  })
+
   it('is never read from a roster somebody else owns', async () => {
     expect(await storing([{ ...pick, frozen }]).withIssuedRecords('user-2', [{ ...pick, frozen }], { id: 'roster-1' })).toEqual([pick])
   })

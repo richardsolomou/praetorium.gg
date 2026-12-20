@@ -1,5 +1,5 @@
 import { PLAYER_SEARCH_MIN_LENGTH } from '../../core/playerSearch'
-import type { RosterBatchAction } from '../../core/rosterLibrary'
+import { ROSTER_LIBRARY_BATCH_SIZE, type RosterBatchAction } from '../../core/rosterLibrary'
 import { randomUUID } from 'node:crypto'
 import { listUnitCount } from '../../core/attachedUnits'
 import type { FormatRuleId, OptionalRuleId, Secondary, Stratagem } from '../../core/battle'
@@ -127,12 +127,7 @@ export class RosterService {
         : []
       : [
           ...(copiedFromRosterId ? [(await this.rosterAccess(copiedFromRosterId, userId))?.roster] : []),
-          ...(baseRosterId
-            ? await this.savedRostersByIds(userId, [
-                baseRosterId,
-                ...(await this.repository.rosterGroupByUser(userId, baseRosterId)).map(({ id }) => id),
-              ])
-            : []),
+          ...(baseRosterId ? await this.savedGroup(userId, baseRosterId) : []),
         ]
     const issued = new Map<string, FrozenPick>()
     for (const pick of sources.flatMap((source) => source?.picks ?? []))
@@ -142,6 +137,15 @@ export class RosterService {
       const frozen = pick.vs ? undefined : issued.get(frozenPickKey(pick))
       return frozen ? { ...pick, frozen } : pick
     })
+  }
+
+  /** The player's own lists of a variant group, read in batches `rostersByIds` takes: unique ids, at most a batch each. */
+  private async savedGroup(userId: string, baseRosterId: string) {
+    const ids = [...new Set([baseRosterId, ...(await this.repository.rosterGroupByUser(userId, baseRosterId)).map(({ id }) => id)])]
+    const batches = Array.from({ length: Math.ceil(ids.length / ROSTER_LIBRARY_BATCH_SIZE) }, (_, at) =>
+      ids.slice(at * ROSTER_LIBRARY_BATCH_SIZE, (at + 1) * ROSTER_LIBRARY_BATCH_SIZE),
+    )
+    return (await Promise.all(batches.map((batch) => this.savedRostersByIds(userId, batch)))).flat()
   }
 
   async saveRoster(
