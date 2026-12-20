@@ -98,11 +98,14 @@ export const productSql = sqlIn(root)
 export async function nativeSignInProof(userId: string, asked: { challenge: string; next: string; provider: string }, directory = root) {
   const id = randomBytes(24).toString('base64url')
   const token = randomBytes(32).toString('base64url')
+  // The code the verified https return carries, which collecting the answer also takes.
+  const code = randomBytes(32).toString('base64url')
   const sql = sqlIn(directory)
   const [session] = await sql<{ token: string }>`SELECT token FROM session WHERE "userId" = ${userId} ORDER BY "createdAt" DESC LIMIT 1`
   if (!session) throw new Error('The fixture account has no session to hand to the shell.')
-  await sql`INSERT INTO verification (id, identifier, value, "expiresAt", "createdAt", "updatedAt") VALUES (${randomUUID()}, ${`native-auth:${id}:${hash('sha256', token, 'base64url')}`}, ${JSON.stringify({ action: 'sign-in', ...asked, sessionToken: session.token, userId })}, now() + interval '3 minutes', now(), now())`
-  return { id, token }
+  const answer = { action: 'sign-in', ...asked, sessionToken: session.token, userId, returnDigest: hash('sha256', code, 'base64url') }
+  await sql`INSERT INTO verification (id, identifier, value, "expiresAt", "createdAt", "updatedAt") VALUES (${randomUUID()}, ${`native-auth:${id}:${hash('sha256', token, 'base64url')}`}, ${JSON.stringify(answer)}, now() + interval '3 minutes', now(), now())`
+  return { id, token, code }
 }
 
 /** The id or token a page's address ends with. */

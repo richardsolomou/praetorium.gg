@@ -1353,7 +1353,15 @@ it('tells a shell from before the verified one to update, and answers no start i
   const callback = await auth.handler(
     new Request(`https://praetorium.gg/api/auth/callback/github?state=${encodeURIComponent(state)}&code=github-test-code`),
   )
-  // An answer kept just before the cutover carries no https return code, so no shell collects it.
+  expect([
+    started.status,
+    ((await started.json()) as { message?: string }).message,
+    new URL(callback.headers.get('location') ?? '/', 'https://praetorium.gg').pathname.startsWith('/native-auth'),
+  ]).toEqual([403, 'Update the app to sign in with a provider', false])
+})
+
+it('collects no answer kept before the cutover, which carries no https return code', async () => {
+  const auth = authFor(githubEnvironment, [], undefined, undefined, fakeAttestation())
   const verifier = randomBytes(32).toString('base64url')
   const kept = { id: randomUUID(), token: randomBytes(32).toString('base64url') }
   await (
@@ -1361,21 +1369,25 @@ it('tells a shell from before the verified one to update, and answers no start i
   ).internalAdapter.createVerificationValue({
     identifier: `native-auth:${kept.id}:${createHash('sha256').update(kept.token).digest('base64url')}`,
     value: JSON.stringify({
-      ...legacy,
+      action: 'sign-in',
+      bridge: 3,
       challenge: createHash('sha256').update(verifier).digest('base64url'),
+      provider: 'github',
+      next: '/rosters',
       sessionToken: 'session-kept-before-the-cutover',
       userId: 'player-kept-before-the-cutover',
     }),
     expiresAt: new Date(Date.now() + 60_000),
   })
-  const collected = await nativePost(auth, '/native-auth-token/exchange', { ...kept, verifier })
-  expect([
-    started.status,
-    ((await started.json()) as { message?: string }).message,
-    new URL(callback.headers.get('location') ?? '/', 'https://praetorium.gg').pathname.startsWith('/native-auth'),
-    collected.status,
-    ((await collected.json()) as { message?: string }).message,
-  ]).toEqual([403, 'Update the app to sign in with a provider', false, 400, 'Invalid token'])
+  // The WebView collects from the site's own origin.
+  const collected = await auth.handler(
+    new Request('https://praetorium.gg/api/auth/native-auth-token/exchange', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'https://praetorium.gg' },
+      body: JSON.stringify({ ...kept, verifier }),
+    }),
+  )
+  expect([collected.status, ((await collected.json()) as { message?: string }).message]).toEqual([400, 'Invalid token'])
 })
 
 it('signs the native shell in from an identity token a provider posts back', async () => {
