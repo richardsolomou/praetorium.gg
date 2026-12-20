@@ -256,7 +256,7 @@ it('loads a named base edition from the root directory', () => {
   expect(mocks.loadCatalogue).toHaveBeenCalledWith(directory, composition.editions[0].edition, { snapshotDirectory: directory })
 })
 
-it('serves the books of a snapshot with no BSData tree by their own IDs and their rules version’s', async () => {
+it('serves the books of a snapshot with no BSData tree under their rules version’s IDs', async () => {
   fs.copyFileSync(path.resolve('catalogue', 'composition.json'), path.join(directory, 'composition.json'))
   const vs = vsOnlyLoaded()
   mocks.loadCatalogue.mockImplementation((_directory: string, edition?: CatalogueEdition) =>
@@ -267,7 +267,6 @@ it('serves the books of a snapshot with no BSData tree by their own IDs and thei
     () => vsOnlyCatalogue(vs),
     () => null,
   )
-  expect(loaded.resolve(spaceMarines.catalogueId)).toBe(spaceMarines.catalogueId)
   const own = editionCatalogueId(VS_ONLY_RULES_VERSION, spaceMarines.catalogueId)
   const { catalogue } = await loaded.forRequest(own)
   expect(catalogue?.detachments.get(own)?.options.map((option) => option.id)).toEqual([gladiusTaskForce.detachmentId])
