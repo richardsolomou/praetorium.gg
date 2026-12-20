@@ -845,4 +845,39 @@ describe('a rules version read from VS Data alone', () => {
       { ...squad, matchReasons: [{ kind: 'ability', value: 'Shield of the Chapter' }] },
     ])
   })
+
+  describe('beside a chapter book that also offers the unit', () => {
+    // The Ultramarines book, which frozen saved lists show offering the codex's Intercessor Squad under the same entry ID.
+    const ultramarines = '4029-9237-e8db-af55'
+    const books = (factionKeywords: readonly string[]) => {
+      const loaded = vsOnlyLoaded({
+        definitions: {
+          faction: { ultramarines: record('Ultramarines', { parent: spaceMarines.faction }) },
+          unit: {
+            [intercessorSquad.unit]: record('Intercessor Squad', {
+              faction: spaceMarines.faction,
+              coreAbilities: [],
+              factionKeywords,
+              keywords: ['BATTLELINE', 'INFANTRY', ...factionKeywords, 'INTERCESSOR SQUAD'],
+              limits: [{ battleSize: 'strike-force', perRoster: 6 }],
+              sizes: [5, 10],
+            }),
+          },
+        },
+      })
+      return searchAll('intercessor squad', compiledGlobalSearchIndex(vsOnlyCatalogue(loaded), null, null), null)
+        .filter((result) => result.group === 'Datasheets')
+        .map((result) => result.id)
+        .toSorted()
+    }
+    const listed = (catalogueId: string) => `datasheet:${catalogueId}:${intercessorSquad.entryId}`
+
+    it('lists a unit whose Faction keywords name two books, one by the rules’ spelling, in each', () => {
+      expect(books(['ADEPTUS ASTARTES', 'ULTRAMARINES'])).toEqual([listed(ultramarines), listed(spaceMarines.catalogueId)].toSorted())
+    })
+
+    it('lists a unit whose Faction keywords name one book twice in that book alone', () => {
+      expect(books(['ADEPTUS ASTARTES', 'SPACE MARINES'])).toEqual([listed(spaceMarines.catalogueId)])
+    })
+  })
 })
