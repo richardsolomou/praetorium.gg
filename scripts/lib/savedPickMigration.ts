@@ -95,6 +95,47 @@ export function differences(a: unknown, b: unknown, at = ''): { path: string; be
   return inner.length ? inner : [{ path: at, before: a, after: b }]
 }
 
+/** An Enhancement or upgrade as the gate's legality read holds it: its name, and its VS Data record where one resolves. */
+type Special = { name: string; vsDataId?: string }
+const SPECIALS = ['enhancements', 'upgrades'] as const
+
+/**
+ * Two legality reads with every Enhancement and upgrade both hold, of the same kind, written alike, so only a real change
+ * differs: one is the same as another by its VS Data ID where both resolve one, and by its name only where either resolves
+ * none, which keeps BSData's and VS Data's spellings of one record from reading as a change. One left unpaired keeps its
+ * ID, so two records of the same name still differ, and an Enhancement that becomes an upgrade still moves.
+ */
+export function pairedSpecials(before: unknown, after: unknown): [unknown, unknown] {
+  const held = (read: unknown, kind: (typeof SPECIALS)[number]) =>
+    read && typeof read === 'object' && Array.isArray((read as Record<string, unknown>)[kind])
+      ? ((read as Record<string, unknown>)[kind] as Special[])
+      : undefined
+  if (!SPECIALS.some((kind) => held(before, kind) && held(after, kind))) return [before, after]
+  const left = { ...(before as Record<string, unknown>) }
+  const right = { ...(after as Record<string, unknown>) }
+  for (const kind of SPECIALS) {
+    const [was, now] = [held(before, kind), held(after, kind)]
+    if (!was || !now) continue
+    const [unpairedWas, unpairedNow, paired] = [[...was], [...now], [] as Special[]]
+    const pair = (same: (a: Special, b: Special) => boolean) => {
+      for (let at = 0; at < unpairedWas.length;) {
+        const match = unpairedNow.findIndex((special) => same(unpairedWas[at]!, special))
+        if (match < 0) at++
+        else {
+          paired.push({ name: unpairedWas[at]!.name })
+          unpairedWas.splice(at, 1)
+          unpairedNow.splice(match, 1)
+        }
+      }
+    }
+    pair((a, b) => a.vsDataId !== undefined && a.vsDataId === b.vsDataId)
+    pair((a, b) => (a.vsDataId === undefined || b.vsDataId === undefined) && a.name === b.name)
+    left[kind] = shown([...paired, ...unpairedWas])
+    right[kind] = shown([...paired, ...unpairedNow])
+  }
+  return [left, right]
+}
+
 /** What the gate compares of each pick, in the order a pick's first change is named by. */
 export const CHECKS = ['points', 'legality', 'simulator', 'sheet'] as const
 /** A list as the gate reads it: its own points and errors, and each pick's reads by check. */
@@ -138,7 +179,8 @@ export async function settle<Read extends GateRead>(
       for (const check of CHECKS) {
         if (moved.has(at)) continue
         // Every changed field counts, so an accepted field never carries an unaccepted one through with it.
-        const changes = differences(before.picks[at]![check], pick[check]).map((difference) => ({
+        const read = [before.picks[at]![check], pick[check]] as const
+        const changes = differences(...(check === 'legality' ? pairedSpecials(...read) : read)).map((difference) => ({
           ...difference,
           cause: `${check}${difference.path && ` (${difference.path})`}`,
         }))
