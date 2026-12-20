@@ -238,9 +238,9 @@ export function SecondaryMissions({ view, side, pending, send, referenceFor, gui
         </Button>
       ) : null}
       {newOrders || deckLeft ? (
-        // One row, so the section's spacing between its blocks does not push the second control down.
+        // One row, so the section's spacing between its blocks does not push the second control down. New Orders comes
+        // last because it shows only in the Command phase, and the deck control should not move when it appears.
         <div className="flex flex-wrap items-center gap-x-1">
-          {newOrders ? <NewOrders side={side} pending={pending} send={send} /> : null}
           {deckLeft ? (
             <BattlePromptDialog minimizedLabel="Remaining secondary missions">
               <DialogTrigger render={<Button variant="ghost" size="xs" className="text-parchment" />}>
@@ -261,6 +261,7 @@ export function SecondaryMissions({ view, side, pending, send, referenceFor, gui
               </BattleDialogContent>
             </BattlePromptDialog>
           ) : null}
+          {newOrders ? <NewOrders side={side} pending={pending} send={send} /> : null}
         </div>
       ) : null}
     </section>
