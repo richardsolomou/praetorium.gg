@@ -10,7 +10,7 @@ import { compareText, plainDashes } from '../core/text'
 import { modelOnlyKeywords } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { vsWeaponLineProfile } from './vsCarrierProfiles'
-import { vsUnitName } from './vsDataOffers'
+import { holdsNoBsdataBooks, vsUnitName } from './vsDataOffers'
 import { readsVsUnit } from './vsDataProfiles'
 import { inBook } from './vsDataPoints'
 import { vsUnitLineProfile } from './vsOnlySheet'
@@ -40,14 +40,15 @@ export function vsReferenceKeywordsOf(loaded: LoadedCatalogue, catalogueId: stri
     const definitions = loaded.vs?.definitions
     const unit = id ? definitions?.get('unit', id) : undefined
     if (!unit || !definitions) return null
-    // The page's name: the catalogue's, or with no catalogue entry, as once BSData is gone, its unit's as a list names it.
+    // The page's name: the catalogue's, or with no BSData books, its unit's as a list names it. A unit only VS Data defines
+    // beside the BSData books has neither, and prints each keyword as it reads.
     const entry = loaded.index.definitions.get(entryId)
-    const name = entry ? nameOf(entry, loaded.index.definitions) : vsUnitName(unit)
+    const name = entry ? nameOf(entry, loaded.index.definitions) : holdsNoBsdataBooks(loaded) ? vsUnitName(unit) : undefined
     // A Legends datasheet the map joins to its current namesake, as Damned Legionnaires [Legends], keeps the catalogue's.
-    if (!readsVsUnit(name, unit)) return null
+    if (name && !readsVsUnit(name, unit)) return null
     const factionKeywords = new Set(unit.data.factionKeywords ?? [])
     // The keyword naming the datasheet prints as the page's frozen name, so Centaur RSV keeps its acronym.
-    const keywordOfUnit = (keyword: string) => (name.toUpperCase() === plainDashes(keyword).toUpperCase() ? name : keywordOf(keyword))
+    const keywordOfUnit = (keyword: string) => (name?.toUpperCase() === plainDashes(keyword).toUpperCase() ? name : keywordOf(keyword))
     const printed = (keywords: readonly string[] = []) =>
       sorted(keywords.map((keyword) => (factionKeywords.has(keyword) ? keywordOf(`Faction: ${keyword}`) : keywordOfUnit(keyword))))
     const own = printed(unit.data.keywords)
