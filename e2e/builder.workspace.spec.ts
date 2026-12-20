@@ -539,6 +539,15 @@ test('the roster workspace preserves picker and read-only state', async ({ page 
   await expect(page.getByLabel('Add a unit')).toBeVisible()
   await expect(page.getByRole('button', { name: /Unit actions for Immortals/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /More models in Immortals/ })).toBeVisible()
+
+  // The pencil on the Loadout heading opens Edit at the first wargear choice; the Immortals choose between weapon cards.
+  await page.getByRole('group', { name: 'Roster mode' }).getByRole('button', { name: 'Read', exact: true }).click()
+  await loadout.getByRole('button', { name: 'Choose Immortals wargear', exact: true }).click()
+  await expect(page.getByRole('group', { name: 'Roster mode' }).getByRole('button', { name: 'Edit', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(loadout.locator('[data-onboarding="roster-loadout"] :focus')).toHaveCount(1)
 })
 
 test('the compact roster offers card actions for every unit in an attachment', async ({ page }) => {

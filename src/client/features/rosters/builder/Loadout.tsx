@@ -102,8 +102,13 @@ type Props = {
   onEdit?: () => void
 }
 
-/** The controls a unit's wargear is chosen with, the first of which takes the focus when the loadout's pencil opens Edit. */
-const WARGEAR_CONTROL = '[aria-haspopup], [role=combobox], select, input'
+/**
+ * The controls a unit's wargear is chosen with, the first of which takes the focus when the loadout's pencil opens Edit:
+ * menus and selects, and the pressable option cards a choice of whole weapons uses.
+ */
+const WARGEAR_CONTROL = ['[aria-haspopup]', '[role=combobox]', 'select', 'input', '[aria-pressed]']
+  .map((control) => `${control}:not(:disabled)`)
+  .join(', ')
 
 /**
  * What the selected unit is carrying.
