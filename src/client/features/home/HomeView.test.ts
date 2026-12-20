@@ -64,7 +64,8 @@ describe('starting a game', () => {
 
 describe('home app offer', () => {
   it('offers the app to a signed-in player', () => {
-    expect(render()).toContain('data-app-band')
+    const apps = render().match(/<section data-home-apps.*?<\/section>/)?.[0] ?? ''
+    expect(apps).toMatch(/alt="Download on the App Store".*alt="Get it on Google Play"/)
   })
 })
 
@@ -174,6 +175,12 @@ describe('battle rows', () => {
     const finished = (tokens: readonly string[] = []) => tokens.map((token) => battle(token, { status: 'finished' }))
     const markup = render({ mine: finished(feeds.mine), friends: finished(feeds.friends), open: finished(feeds.open) })
     expect(text(markup).match(/Opponent \w+/g)).toEqual(shown.map((token) => `Opponent ${token}`))
+  })
+
+  it('opens the Community guide beside a public game, which it points at', () => {
+    const markup = render({ open: [battle('p1')] })
+    expect(markup).toContain('aria-label="Watching games"')
+    expect(markup).toContain('data-onboarding="home-public"')
   })
 
   it("shows a friend's public game once, as the friend's", () => {

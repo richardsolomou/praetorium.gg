@@ -1,3 +1,4 @@
+import { GuideHelp } from '../onboarding/GuideHelp'
 import { ShelfLink } from '../../components/ShelfLink'
 import { SectionHeading } from '../../components/SectionHeading'
 import type { Battle } from '../battles/battle'
@@ -63,9 +64,13 @@ export function HomeBattles({ battles, viewerId }: { battles: readonly LatestBat
           ))}
         </ul>
       </div>
-      <ShelfLink to="/battles" className="mt-3">
-        All battles
-      </ShelfLink>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <ShelfLink to="/battles" className="mt-3">
+          All battles
+        </ShelfLink>
+        {/* The Community guide's way in, which walks to the public card, so it shows only beside one. */}
+        {firstPublic ? <GuideHelp task="community">Watching games</GuideHelp> : null}
+      </div>
     </section>
   )
 }
