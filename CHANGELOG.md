@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.348.9 (2026-12-20)
+
+### Patch Changes
+
+- f1c568a: [battles] New Orders now keeps to its once-per-battle limit in battles that still list it as a stratagem.
+
 ## 0.348.8 (2026-12-20)
 
 ### Patch Changes
