@@ -84,22 +84,33 @@ describe('verified start proofs', () => {
     ]).toEqual([true, false, false, false, { cloudProjectNumber: '123456789' }])
   })
 
-  it('takes Android off the verified path for an hour once Google says the quota is spent', async () => {
-    let quotaSpent = true
-    const attestation = nativeAttestation(android, noKeys, {
-      log: () => {},
-      decodePlayToken: async () => {
-        if (quotaSpent) throw new PlayQuotaSpent()
-        return verdict('the start')
-      },
-    })
-    const spent = await attestation.verifyStart('android', { integrityToken }, 'the start')
-    quotaSpent = false
-    const paused = [await attestation.verifyStart('android', { integrityToken }, 'the start'), [...verifiedNativePlatforms(android)]]
-    vi.setSystemTime(Date.now() + 61 * 60 * 1000)
-    const resumed = [await attestation.verifyStart('android', { integrityToken }, 'the start'), [...verifiedNativePlatforms(android)]]
-    expect([spent, paused, resumed]).toEqual([false, [false, []], [true, ['android']]])
-  })
+  it.each([
+    { season: 'standard time', spentAt: '2027-01-10T20:00:00Z', lastPaused: '2027-01-11T07:59:59Z', reset: '2027-01-11T08:00:00Z' },
+    { season: 'daylight time', spentAt: '2027-07-11T07:30:00Z', lastPaused: '2027-07-12T06:59:59Z', reset: '2027-07-12T07:00:00Z' },
+  ])(
+    "takes Android off the verified path until Google's daily quota resets once it says the quota is spent, in $season",
+    async ({ spentAt, lastPaused, reset }) => {
+      vi.setSystemTime(new Date(spentAt))
+      const attestation = nativeAttestation(android, noKeys, {
+        log: () => {},
+        decodePlayToken: async () => {
+          if (Date.now() < Date.parse(reset)) throw new PlayQuotaSpent()
+          return verdict('the start')
+        },
+      })
+      // What a shell reads before it starts, then whether that start passes.
+      const answer = async () => {
+        const offered = [...verifiedNativePlatforms(android)]
+        return [offered, await attestation.verifyStart('android', { integrityToken }, 'the start')]
+      }
+      const spent = await attestation.verifyStart('android', { integrityToken }, 'the start')
+      vi.setSystemTime(new Date(lastPaused))
+      const paused = await answer()
+      vi.setSystemTime(new Date(reset))
+      const resumed = await answer()
+      expect([spent, paused, resumed]).toEqual([false, [[], false], [['android'], true]])
+    },
+  )
 
   it.each(['token', 'a.b.c', 'a.b.c.d.e.f', 'a.b.c.d.e f', ''])(
     'refuses %j, which is no integrity token, before asking Play',

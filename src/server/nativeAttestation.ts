@@ -8,8 +8,18 @@ import { androidCertificateFingerprints, iosAppId } from './mobileAssociations'
 import { acceptsPlayVerdict, playIntegrityDecoder, PlayQuotaSpent, playServiceAccount, type PlayVerdict } from './playIntegrity'
 
 const APP_ID = 'gg.praetorium'
-/** How long Android leaves the verified path once Google says the decode quota is spent. */
-const PLAY_QUOTA_PAUSE_MS = 60 * 60 * 1000
+const HOUR_MS = 60 * 60 * 1000
+const pacificHour = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', hourCycle: 'h23' })
+const pacificDate = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', year: 'numeric', month: 'numeric', day: 'numeric' })
+
+/** The next midnight in Pacific time, when Google resets a spent daily quota, as epoch milliseconds. */
+function nextPacificMidnight(now: number) {
+  const part = (type: Intl.DateTimeFormatPartTypes) => Number(pacificDate.formatToParts(now).find((p) => p.type === type)!.value)
+  const nextDay = Date.UTC(part('year'), part('month') - 1, part('day') + 1)
+  // Pacific midnight is 07:00 UTC in daylight time and 08:00 UTC in standard time.
+  const daylight = nextDay + 7 * HOUR_MS
+  return Number(pacificHour.format(daylight)) === 0 ? daylight : nextDay + 8 * HOUR_MS
+}
 /**
  * Until when this process sends no token to Google. Anyone can spend the quota with tokens of the right shape, so while it
  * is spent `verifiedNative` says so and Android shells take the route they would without keys, instead of a start that
@@ -181,7 +191,8 @@ function playIntegrity(environment: NodeJS.ProcessEnv, log: Log, decode?: (token
         return acceptsPlayVerdict(await verdictOf(proof.integrityToken), { packageName: APP_ID, requestHash, certificates })
       } catch (error) {
         if (error instanceof PlayQuotaSpent) {
-          playQuotaPausedUntil = Date.now() + PLAY_QUOTA_PAUSE_MS
+          // Until the daily reset: a pause that ended sooner would offer Android a start that fails again.
+          playQuotaPausedUntil = nextPacificMidnight(Date.now())
           log('native_play_integrity_quota_spent')
           return false
         }
