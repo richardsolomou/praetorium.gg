@@ -577,6 +577,7 @@ function ReorderRounds({ group, league, onClose }: { group: Group; league: Leagu
     onSettled: refresh,
     onSuccess: onClose,
   })
+  const moment = useMoment()
   const names = new Map(league.players.map((player) => [player.userId, player]))
   const playerName = (userId: string) => {
     const player = names.get(userId)
@@ -586,8 +587,7 @@ function ReorderRounds({ group, league, onClose }: { group: Group; league: Leagu
     league.fixtures.some((fixture) => fixture.round === round && (fixture.status === 'playing' || fixture.status === 'finished'))
   const swappable = (at: number) => at >= 0 && at + 1 < order.length && !started(order[at]!) && !started(order[at + 1]!)
   const swap = (at: number) => setOrder((current) => current.with(at, current[at + 1]!).with(at + 1, current[at]!))
-  const changed = order.some((round, at) => round !== rounds[at])
-  const moment = useMoment()
+  const moved = order.filter((round, at) => round !== rounds[at]).length
   // A deadline belongs to the place in the schedule, not to the games, so it stays put as rounds move past it.
   const deadline = (at: number) => league.deadlines[at] ?? null
   return (
@@ -595,76 +595,105 @@ function ReorderRounds({ group, league, onClose }: { group: Group; league: Leagu
       <ol className="phone-bleed divide-y divide-edge border-y border-edge">
         {order.map((round, at) => {
           const locked = started(round)
+          const shifted = round !== at + 1
+          const due = deadline(at)
           return (
-            <li key={round} data-reorder-round={round}>
-              <div className="flex min-h-12 items-center justify-between gap-2 bleed-px-2 py-2">
-                <span className="flex items-center gap-2">
-                  <span className="text-sm font-semibold text-bone">Round {at + 1}</span>
-                  {round !== at + 1 ? <span className="text-xs text-dim">was round {round}</span> : null}
-                </span>
-                <span className="ml-auto text-xs text-dim">{deadline(at) === null ? null : `Due ${moment(deadline(at)!)}`}</span>
-                {locked ? (
-                  <span className="flex items-center gap-1.5 text-xs text-dim">
-                    <Lock aria-hidden className="size-3.5" /> Started
-                  </span>
-                ) : (
-                  <span className="flex items-center">
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Move round ${at + 1} up`}
-                      disabled={save.isPending || !swappable(at - 1)}
-                      onClick={() => swap(at - 1)}
-                    >
-                      <ArrowUp />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Move round ${at + 1} down`}
-                      disabled={save.isPending || !swappable(at)}
-                      onClick={() => swap(at)}
-                    >
-                      <ArrowDown />
-                    </Button>
-                  </span>
-                )}
+            <li
+              key={round}
+              data-reorder-round={round}
+              className={`flex items-start gap-3 bleed-px-2 py-3 transition-colors ${
+                locked ? 'text-dim' : shifted ? 'bg-parchment/5 shadow-[inset_3px_0_0_var(--color-parchment)]' : ''
+              }`}
+            >
+              <span
+                aria-hidden
+                className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md border text-sm font-semibold tabular-nums ${
+                  locked ? 'border-edge text-faint' : shifted ? 'border-parchment/60 text-parchment' : 'border-edge text-bone'
+                }`}
+              >
+                {at + 1}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className={`text-sm font-semibold ${locked ? 'text-dim' : 'text-bone'}`}>Round {at + 1}</span>
+                  {shifted ? <span className={`${OUTLINE_TAG} border-parchment/50 text-parchment`}>Was round {round}</span> : null}
+                  {locked ? (
+                    <span className={`${OUTLINE_TAG} inline-flex items-center gap-1 border-edge text-dim`}>
+                      <Lock aria-hidden className="size-3" /> Started
+                    </span>
+                  ) : null}
+                  {due !== null ? (
+                    <span className="flex items-center gap-1 text-xs text-dim">
+                      <CalendarClock aria-hidden className="size-3.5" /> Due {moment(due)}
+                    </span>
+                  ) : null}
+                </div>
+                <ul className="mt-1.5 flex flex-col gap-y-1 text-sm sm:flex-row sm:flex-wrap sm:gap-x-6">
+                  {league.fixtures
+                    .filter((fixture) => fixture.round === round)
+                    .map((fixture) => (
+                      <li
+                        key={fixture.table}
+                        className={`flex min-w-0 items-center gap-1.5 ${locked ? 'opacity-70' : ''} ${fixture.status === 'void' ? 'text-faint line-through' : ''}`}
+                      >
+                        <span className="min-w-0 truncate font-medium">
+                          {playerName(fixture.aId)}
+                          {fixture.bId ? (
+                            <>
+                              <span className="font-normal text-dim"> vs </span>
+                              {playerName(fixture.bId)}
+                            </>
+                          ) : null}
+                        </span>
+                        {fixture.bId ? null : <span className={`${OUTLINE_TAG} border-edge text-dim`}>Bye</span>}
+                      </li>
+                    ))}
+                </ul>
               </div>
-              <ul className="space-y-1 bleed-px-2 pb-3 text-sm">
-                {league.fixtures
-                  .filter((fixture) => fixture.round === round)
-                  .map((fixture) => (
-                    <li key={fixture.table} className={fixture.status === 'void' ? 'text-faint line-through' : ''}>
-                      {playerName(fixture.aId)}
-                      {fixture.bId ? (
-                        <>
-                          <span className="text-dim"> vs </span>
-                          {playerName(fixture.bId)}
-                        </>
-                      ) : (
-                        <span className="text-dim"> has a bye</span>
-                      )}
-                    </li>
-                  ))}
-              </ul>
+              {locked ? null : (
+                <span className="flex shrink-0 flex-col gap-1">
+                  <Button
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label={`Move round ${at + 1} up`}
+                    disabled={save.isPending || !swappable(at - 1)}
+                    onClick={() => swap(at - 1)}
+                  >
+                    <ArrowUp />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label={`Move round ${at + 1} down`}
+                    disabled={save.isPending || !swappable(at)}
+                    onClick={() => swap(at)}
+                  >
+                    <ArrowDown />
+                  </Button>
+                </span>
+              )}
             </li>
           )
         })}
       </ol>
-      <div className="mt-3 space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button disabled={!changed || save.isPending} onClick={() => save.mutate()}>
-            <Check /> {save.isPending ? 'Saving…' : 'Save order'}
-          </Button>
-          <Button variant="ghost" disabled={save.isPending} onClick={onClose}>
-            Cancel
-          </Button>
+      <p className="mt-3 text-xs text-dim">
+        Each round keeps its games and byes. A round with a game started or scored stays put, and no round moves past it. Deadlines stay
+        with the round number.
+      </p>
+      {save.error ? (
+        <div className="mt-3">
+          <Problem error={save.error} />
         </div>
-        <p className="text-xs text-dim">
-          Each round keeps its games and byes. A round with a game started or scored stays put, and no round moves past it. Deadlines stay
-          with the round number.
-        </p>
-        {save.error ? <Problem error={save.error} /> : null}
+      ) : null}
+      {/* Kept in reach while a long schedule scrolls, above the phone's tab bar as the simulator's results are. */}
+      <div className="phone-bleed sticky bottom-16 z-20 mt-4 flex flex-wrap items-center gap-2 border-t border-edge bg-sunken bleed-px-2 py-3 min-[860px]:bottom-0">
+        <span className="mr-auto text-sm text-dim">{moved ? `${countLabel(moved, 'round')} moved` : 'Move rounds with the arrows'}</span>
+        <Button variant="ghost" disabled={save.isPending} onClick={onClose}>
+          Cancel
+        </Button>
+        <Button disabled={!moved || save.isPending} onClick={() => save.mutate()}>
+          <Check /> {save.isPending ? 'Saving…' : 'Save order'}
+        </Button>
       </div>
     </div>
   )
