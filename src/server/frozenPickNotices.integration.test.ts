@@ -16,11 +16,7 @@ import { gladiusList, intercessorSquad, vsOnlyCatalogue } from './vsOnly.fixture
 const loaded = vsOnlyCatalogue()
 const squad: RosterPick = {
   entryId: intercessorSquad.entryId,
-  vs: vsFirstPickOf(
-    loaded,
-    { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null },
-    intercessorSquad.entryId,
-  )!,
+  vs: vsFirstPickOf(loaded, gladiusList, intercessorSquad.entryId)!,
 }
 const captain: RosterPick = { entryId: 'captain-entry', choices: { 'wargear-choice': 'relic-blade' } }
 const record = (pick: RosterPick): FrozenPick => ({
