@@ -4,6 +4,7 @@ import {
   type BattleEndReason,
   type BattleSettings,
   type BattleState,
+  type ArmyChoiceUse,
   sideDisposition,
   sideDispositionChoices,
   sideWarlord,
@@ -146,6 +147,8 @@ export type BattleView = {
     secondary: number
     total: number
     painted: boolean
+    /** Each round's use of the army's army-wide picks, in the order recorded; absent from an older server's view. */
+    choiceUses?: ArmyChoiceUse[]
     paintedPoints: number
     rounds: { round: number; primary: number; secondary: number; total: number }[]
     roster: RosterView | null
@@ -325,6 +328,7 @@ export function battleView(
         secondary: resources.secondary,
         total: resources.primary + resources.secondary + (state.status === 'setup' ? 0 : sidePaintedPoints(state, player.side)),
         painted: player.painted,
+        choiceUses: player.choiceUses,
         /**
          * What the bonus pays this player's side. It joins the total when the battle
          * begins, and it is the side's rather than the seat's — so every seat on a side

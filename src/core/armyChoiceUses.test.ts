@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest'
+import { type Command, reduceBattle, validate } from './battle'
+import { armyChoicePick, choiceUseUnits } from './armyChoiceUses'
+import { ALICE, BOB, CAROL, PLAYERS, builtRoster, log, roster, turns } from './battle.fixtures'
+
+const use = (option: string | null, extra: { unitKey?: string; playerId?: string } = {}): Command => ({
+  kind: 'use-army-choice',
+  rule: 'Combat Doctrines',
+  option,
+  ...extra,
+})
+const opening = (): [string, Command][] => [
+  [ALICE, builtRoster('Ultramarines', ['Captain', 'Intercessors'])],
+  [BOB, roster('Tyranids')],
+  [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+]
+const after = (...entries: [string, Command][]) => reduceBattle(PLAYERS, log(...opening(), ...entries))
+const uses = (state: ReturnType<typeof after>) => state.players[0]!.choiceUses.map(({ option, round, unitKey }) => [option, round, unitKey])
+
+describe('an army-wide pick used during the battle', () => {
+  it('keeps each round’s use, and the latest for the army is its pick', () => {
+    const state = after([ALICE, use('Devastator Doctrine')], ...turns(6, ALICE), ...turns(6, BOB), [ALICE, use('Tactical Doctrine')])
+    expect([uses(state), armyChoicePick(state.players[0]!.choiceUses, 'Combat Doctrines')]).toEqual([
+      [
+        ['Devastator Doctrine', 1, undefined],
+        ['Tactical Doctrine', 2, undefined],
+      ],
+      'Tactical Doctrine',
+    ])
+  })
+
+  it('replaces this round’s use with another option, and takes it back with none', () => {
+    expect([
+      uses(after([ALICE, use('Devastator Doctrine')], [ALICE, use('Tactical Doctrine')])),
+      uses(after([ALICE, use('Devastator Doctrine')], [ALICE, use(null)])),
+    ]).toEqual([[['Tactical Doctrine', 1, undefined]], []])
+  })
+
+  it('keeps a unit’s own use apart from the army’s', () => {
+    const state = after([ALICE, use('Devastator Doctrine')], [ALICE, use('Assault Doctrine', { unitKey: 'u0' })])
+    expect([
+      armyChoicePick(state.players[0]!.choiceUses, 'Combat Doctrines'),
+      choiceUseUnits(state.players[0]!.choiceUses, 'Combat Doctrines'),
+    ]).toEqual(['Devastator Doctrine', ['u0']])
+  })
+
+  it('is taken back by undo', () => {
+    const state = after([ALICE, use('Devastator Doctrine')], [ALICE, { kind: 'undo', target: 4 }])
+    expect(uses(state)).toEqual([])
+  })
+
+  it('records an option already used in an earlier round again, as the player checks the rule’s limit', () => {
+    const state = after([ALICE, use('Devastator Doctrine')], ...turns(6, ALICE), ...turns(6, BOB))
+    expect(validate(state, ALICE, use('Devastator Doctrine'))).toBeNull()
+  })
+
+  it('refuses a use that changes nothing, a unit the army lacks, and one outside a running battle', () => {
+    const state = after([ALICE, use('Devastator Doctrine')])
+    expect([
+      validate(state, ALICE, use('Devastator Doctrine')),
+      validate(state, ALICE, use(null, { unitKey: 'u0' })),
+      validate(state, ALICE, use('Assault Doctrine', { unitKey: 'nobody' })),
+      validate(reduceBattle(PLAYERS, log(...opening().slice(0, 2))), ALICE, use('Devastator Doctrine')),
+    ]).toEqual([
+      'that option is already used this round',
+      'nothing was used this round to take back',
+      'that is not one of your units',
+      'the battle is not running',
+    ])
+  })
+
+  it('stays with the army it names, so allies on a side keep their own', () => {
+    const state = reduceBattle(
+      [ALICE, BOB, CAROL],
+      log(
+        [ALICE, roster('Ultramarines')],
+        [BOB, roster('Space Wolves')],
+        [CAROL, roster('Dark Angels')],
+        [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+        [BOB, use('Tactical Doctrine', { playerId: CAROL })],
+      ),
+      [0, 1, 1],
+    )
+    expect(state.players.map((player) => player.choiceUses.length)).toEqual([0, 0, 1])
+  })
+})

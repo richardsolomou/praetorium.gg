@@ -675,6 +675,12 @@ export type Command =
   /** Picks a unit, and every unit attached to it, for a rule's deployment ability as the battle begins, or takes the pick back. */
   | ({ kind: 'pick-unit-grant'; unitKey: string; rule: string; picked: boolean } & OnBehalfOf)
   | ({ kind: 'set-painted'; painted: boolean } & OnBehalfOf)
+  /**
+   * The option of an army-wide pick, as a Combat Doctrine, the army used this battle round, for the whole army or, with
+   * `unitKey`, for one unit, as a Captain's Strategic Acumen gives; it replaces that round's use, and null takes it back.
+   * Never refused for a limit, as once per battle: the player checks the rule.
+   */
+  | ({ kind: 'use-army-choice'; rule: string; option: string | null; unitKey?: string } & OnBehalfOf)
   | { kind: 'set-deployment'; patternId: string | null }
   | { kind: 'set-battlefield'; patternId: string; terrainLayoutId: string }
   /** The organizer's battlefield for a tournament table, which its players can't change. */
@@ -886,6 +892,7 @@ export type RefusalCode =
   | 'transport-ineligible'
   | 'undo-not-latest'
   | 'unit-unchanged'
+  | 'use-unchanged'
   | 'unknown-command'
   | 'unknown-deployment'
   | 'unknown-model'
@@ -967,9 +974,14 @@ export type PlayerState = {
   scoredByRound: Record<string, number[]>
   secondaryStatus: Record<string, SecondaryStatus>
   painted: boolean
+  /** Each round's use of the army's army-wide picks, in the order they were recorded (`use-army-choice`). */
+  choiceUses: ArmyChoiceUse[]
   corrections: { cp: number; primary: number; secondary: number }
   correctionByRound: { primary: number[]; secondary: number[] }
 }
+
+/** One battle round's use of an army-wide pick's option, for the whole army or, with `unitKey`, for one unit. */
+export type ArmyChoiceUse = { rule: string; option: string; round: number; unitKey?: string }
 
 /** `name` and `cp` are what the use said at the time, so a later pool or price change cannot rewrite it. */
 type StratagemUse = { key: string; name: string; cp: number; round: number; phase: Phase; turn: PlayerId | null }
@@ -1197,6 +1209,7 @@ function freshPlayer(id: PlayerId, side: number, automated: boolean): PlayerStat
     scoredByRound: {},
     secondaryStatus: {},
     painted: false,
+    choiceUses: [],
     corrections: { cp: 0, primary: 0, secondary: 0 },
     correctionByRound: { primary: Array(BATTLE_ROUNDS).fill(0), secondary: Array(BATTLE_ROUNDS).fill(0) },
   }
@@ -1703,6 +1716,19 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
       if (state.status !== 'setup') return refuse('battle-started', 'units are picked for a rule as the battle begins')
       return grantPickRefusal(player, attached, command)
     }
+    case 'use-army-choice': {
+      if (state.status !== 'playing') return refuse('battle-not-running', 'the battle is not running')
+      if (command.unitKey !== undefined && !player.units.some((unit) => unit.key === command.unitKey))
+        return namesAnotherArmy(command, actor)
+          ? refuse('unknown-unit', 'that is not one of their units')
+          : refuse('unknown-unit', 'that is not one of your units')
+      const now = roundChoiceUse(state, player, command)
+      if ((now?.option ?? null) === command.option)
+        return command.option === null
+          ? refuse('use-unchanged', 'nothing was used this round to take back')
+          : refuse('use-unchanged', 'that option is already used this round')
+      return null
+    }
     // The bonus is for a painted army, settled before the battle and paid as it begins.
     case 'set-painted':
       return state.status === 'setup' ? null : refuse('battle-started', 'the battle ready bonus is set before the battle begins')
@@ -2131,6 +2157,18 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       player.painted = command.painted
       return
     }
+    case 'use-army-choice': {
+      const now = roundChoiceUse(state, player, command)
+      player.choiceUses = player.choiceUses.filter((use) => use !== now)
+      if (command.option !== null)
+        player.choiceUses.push({
+          rule: command.rule,
+          option: command.option,
+          round: state.round,
+          ...(command.unitKey === undefined ? {} : { unitKey: command.unitKey }),
+        })
+      return
+    }
     case 'set-deployment': {
       if (state.deploymentId !== command.patternId) state.settings.terrainLayoutId = null
       state.deploymentId = command.patternId
@@ -2369,6 +2407,15 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       throw new Error(`unknown command ${JSON.stringify(unhandled)}`)
     }
   }
+}
+
+/** The army's use of the command's rule this battle round, for the whole army or for the command's unit. */
+function roundChoiceUse(
+  state: BattleState,
+  player: PlayerState,
+  command: Extract<Command, { kind: 'use-army-choice' }>,
+): ArmyChoiceUse | undefined {
+  return player.choiceUses.find((use) => use.rule === command.rule && use.unitKey === command.unitKey && use.round === state.round)
 }
 
 function applySecondaryScore(player: PlayerState, key: string, delta: number, round: number) {
