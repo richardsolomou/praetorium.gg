@@ -202,7 +202,7 @@ function constructionWith(more: VsOnlyRecords): VsDataConstruction {
  * caller removes. With `rules`, it keeps their summaries and effect blocks too, as materializing compacts a release's
  * rule records (`summaries/<rules version>.json` and `.effects.json`).
  */
-export function vsOnlySnapshot(more: VsOnlyRecords = {}) {
+function vsOnlySnapshot(more: VsOnlyRecords = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-only-'))
   fs.copyFileSync(path.resolve('catalogue', CATALOGUE_COMPOSITION_FILE), path.join(directory, CATALOGUE_COMPOSITION_FILE))
   fs.mkdirSync(path.join(directory, 'summaries'))
