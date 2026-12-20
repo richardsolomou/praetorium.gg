@@ -140,23 +140,29 @@ export function standingLoadoutPicks(
   units: readonly Pick<UnitState, 'entryId' | 'destroyed'>[],
   priced: readonly { key: number; entryId: string }[],
 ): RosterPick[] {
-  const fallen = new Set(priced.flatMap(({ key, entryId }, at) => (units[at]?.destroyed && units[at].entryId === entryId ? [key] : [])))
+  const fallen = new Set(fallenPicks(units, priced))
   return standingAttachments(picks, (index) => !fallen.has(index))
 }
 
+/** The places of the list's picks whose battle units are destroyed, matched as `standingLoadoutPicks` matches them. */
+function fallenPicks(units: readonly Pick<UnitState, 'entryId' | 'destroyed'>[], priced: readonly { key: number; entryId: string }[]) {
+  return priced.flatMap(({ key, entryId }, at) => (units[at]?.destroyed && units[at].entryId === entryId ? [key] : []))
+}
+
 /**
- * The battle the list's in-battle picks are kept in: `fieldedAt` names this fielding of the list, and each pick's
- * place gets the seqs at which its battle unit, matched as `standingLoadoutPicks` matches it, fell or stood again.
+ * The battle the list's in-battle picks are kept in: `fieldedAt` names this fielding of the list, each pick's place
+ * gets the seqs at which its battle unit, matched as `standingLoadoutPicks` matches it, fell or stood again, and
+ * `fallen` names the places destroyed now, whose rules no longer reach the units left.
  */
 export function loadoutPicksBattle(
   picks: readonly RosterPick[],
-  units: readonly Pick<UnitState, 'entryId' | 'destroyedSeqs'>[],
+  units: readonly Pick<UnitState, 'entryId' | 'destroyed' | 'destroyedSeqs'>[],
   priced: readonly { key: number; entryId: string }[],
   fieldedAt: number,
 ): ChoiceBattle {
   const changes: (readonly number[] | undefined)[] = picks.map(() => undefined)
   for (const [at, { key, entryId }] of priced.entries()) if (units[at]?.entryId === entryId) changes[key] = units[at].destroyedSeqs
-  return { fielded: picks, fielding: fieldedAt, changes }
+  return { fielded: picks, fielding: fieldedAt, changes, fallen: fallenPicks(units, priced) }
 }
 
 /**
