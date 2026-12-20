@@ -427,6 +427,8 @@ export async function saveRosterIn(tx: Context, sent: ReturnType<typeof parseRos
   // delete or replay of the same list still goes through.
   if (input.picksMoved && (input.picks.length > 1_000_000 || !picksSchema.safeParse(JSON.parse(input.picks)).success))
     throw new SenderError('Invalid roster')
+  // Records a capture stored after the parser checked the sent picks can still take them past its limit.
+  if (input.picks !== sent.picks && input.picks.length > 1_000_000) throw new SenderError('Invalid roster')
   const now = BigInt(input.now)
   const fields = {
     name: input.name,
