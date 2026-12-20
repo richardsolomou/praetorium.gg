@@ -2,15 +2,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { type AppDatabase, connect, databaseUrl } from '../src/db/database'
-import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
+import { catalogueEditionLoaders, EVERY_VERSION } from '../src/server/catalogueEditions'
 import { catalogueRevision } from '../src/server/catalogueIndex'
 import { catalogueLock } from '../src/server/catalogueSnapshot'
 import { vsDataUnitsOf } from '../src/server/servedVsData'
 import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
 import { completeSteps } from '../src/shared/steps'
 import {
-  backUpFreezes,
   type BackfillRows,
+  type PlannedArmy,
   planBackfill,
   readCopyRows,
   readDatabaseRows,
@@ -19,6 +19,7 @@ import {
   sendFreezes,
 } from './lib/combatFreezeBackfill'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { describeFailure } from './lib/rosterRewrites'
 
 /**
  * Freezes what the simulator reads today of each army a battle fielded without a freeze, whose freeze cache row is missing
@@ -26,9 +27,10 @@ import { loadSnapshot } from './lib/catalogueSnapshotLoad'
  * adds nothing to a battle's log. `docs/development/battles.md` says what it freezes and checks.
  *
  * A dry run, the default, reads a production copy (`--copy`, from `fetchProductionCopy.ts`) or `DATABASE_URL` read-only,
- * and prints each army it would freeze by digest. `--send` plans from `DATABASE_URL` itself, backs up every row it would
- * write, then writes batch by batch until the kill switch file exists; `--limit 1` sends one army first. `--keys` keeps
- * only the armies a file names, one key or digest a line. `--restore` puts a backup's rows back.
+ * and prints each army it would freeze by digest. `--send` plans from `DATABASE_URL` itself, then writes batch by batch
+ * until the kill switch file exists, backing up each row right before it writes it; `--limit 1` sends one army first.
+ * `--keys` keeps only the armies a file names, one key or digest a line. `--restore` puts a backup's rows back. It exits 1
+ * while any army it found stays on the catalogue, so a clean exit is what the catalogue cut waits for.
  *
  *   pnpm exec tsx scripts/backfillCombatFreezes.ts [catalogue directory] --copy data-dev/production-lists.ndjson.gz [--keys <file>]
  *   DATABASE_URL=… pnpm exec tsx scripts/backfillCombatFreezes.ts [catalogue directory] --send [--limit 1] [--keys <file>]
@@ -74,26 +76,23 @@ async function backfill() {
   const directory = path.resolve(positionals[0] ?? 'catalogue-data')
   // The loaders alone, not the app, whose start sends reminders and notices from whatever database it is pointed at.
   const { catalogue, rules } = loadSnapshot(directory)
+  // Every rules version an army asks for stays loaded for the whole run.
   const editions = catalogueEditionLoaders(
     directory,
     () => catalogue,
     () => rules,
+    null,
+    EVERY_VERSION,
   )
   const revision = catalogue.index.revision
   console.log(
     `catalogue directory ${directory}: revision ${revision}, ${revision === catalogueRevision(catalogueLock.revisions) ? "this checkout's pin" : "not this checkout's pin"}`,
   )
   const summaries = completeSteps(vsDataSummariesSteps(directory, rules?.ruleDocuments ?? []))
-  // Every rules version the armies ask for is loaded once, before the plan reads it.
   const rows: BackfillRows = values.copy ? await readCopyRows(path.resolve(values.copy)) : await onDatabase(readDatabaseRows)
-  const loaded = new Map<string, Awaited<ReturnType<typeof editions.forRequest>>>()
-  const load = async (catalogueId: string) => {
-    if (!loaded.has(catalogueId)) loaded.set(catalogueId, await editions.forRequest(catalogueId))
-    return loaded.get(catalogueId)!
-  }
   const sources = {
-    catalogueFor: (catalogueId: string) => loaded.get(catalogueId)?.catalogue,
-    rulesFor: (catalogueId: string) => loaded.get(catalogueId)?.rules,
+    catalogueFor: editions.catalogueFor,
+    rulesFor: editions.rulesFor,
     unitsFor: (catalogueId: string) => vsDataUnitsOf(summaries, catalogueId),
   }
   const keys = values.keys
@@ -105,8 +104,6 @@ async function backfill() {
           .filter(Boolean),
       )
     : undefined
-  // A first pass with nothing loaded names the rules versions the armies ask for.
-  for (const army of planBackfill(rows, { ...sources, catalogueFor: () => null }, keys)) await load(army.catalogueId)
   const plan = planBackfill(rows, sources, keys)
 
   fs.mkdirSync('data-dev', { recursive: true })
@@ -135,20 +132,27 @@ async function backfill() {
     process.exitCode = 1
     return
   }
-  if (!values.send) return
-  const sending = plan.filter((army) => army.outcome === 'freeze').slice(0, limit)
-  process.exitCode = await onDatabase(async (database) => {
+  // An army left on the catalogue loses what the simulator reads of it at the cut, so it fails the run either way.
+  const unresolved = plan.filter((army) => army.outcome !== 'freeze').length
+  if (unresolved) console.log(`not frozen: ${unresolved} armies stay on the catalogue; the catalogue cut must wait for them`)
+  const sendFailed = values.send ? await send(plan.filter((army) => army.outcome === 'freeze').slice(0, limit)) : 0
+  process.exitCode = unresolved || sendFailed ? 1 : 0
+}
+
+/** Sends `armies`, then reads each back; 1 unless every one is stored and reads as planned. */
+async function send(armies: PlannedArmy[]) {
+  return onDatabase(async (database) => {
+    console.log(`backup: ${BACKUP}`)
+    const { failure } = await sendFreezes(database, armies, { stop: stopped, backup: BACKUP })
     try {
-      console.log(`backup: ${BACKUP}, ${await backUpFreezes(database, sending, BACKUP)} rows`)
+      const reread = await rereadFreezes(database, armies)
+      console.log(
+        `reread after the send: ${reread.matched} read as before, ${reread.mismatched} read otherwise, ${reread.missing} not stored`,
+      )
+      return failure || reread.mismatched || reread.missing ? 1 : 0
     } catch (error) {
-      console.log(`backup failed: ${error instanceof Error ? error.constructor.name : typeof error}; nothing sent`)
+      console.log(`reread failed: ${describeFailure(error)}`)
       return 1
     }
-    const { failure } = await sendFreezes(database, sending, { stop: stopped })
-    const reread = await rereadFreezes(database, sending)
-    console.log(
-      `reread after the send: ${reread.matched} read as before, ${reread.mismatched} read otherwise, ${reread.missing} not stored`,
-    )
-    return failure || reread.mismatched ? 1 : 0
   })
 }

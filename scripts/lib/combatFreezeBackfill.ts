@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import { createInterface } from 'node:readline'
 import { createGunzip } from 'node:zlib'
-import { eq, inArray, sql } from 'drizzle-orm'
+import { eq, like, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { standingAttachments } from '../../src/core/attachedUnits'
 import { fieldedPicks, type Command } from '../../src/core/battle'
@@ -110,7 +110,7 @@ function variants(count: number) {
     pickIndices: indices.filter((index) => !inactivePicks.includes(index)),
   }))
 }
-const readHash = (read: unknown) => sha256(canonicalJson(JSON.parse(JSON.stringify(read ?? null)) as unknown))
+const readHash = (read: unknown) => sha256(canonicalJson(read ?? null))
 /**
  * A unit as the simulator reads it: without the battle choice allowances only a single datasheet's read carries, which the
  * simulator's projection leaves out (`ProjectedCombatant` in `src/client/features/simulator/rosterCombat.ts`).
@@ -134,9 +134,9 @@ function frozenReads(frozen: FrozenCombat, picks: readonly RosterPick[]) {
  * the catalogue read gives today.
  */
 function planArmy(battleId: string, seq: number, built: Built, sources: BackfillSources) {
-  const read = historyList({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks: built.picks ?? [] })
+  // The fold plays, and the simulator asks with, the picks as fielded (`fieldedPicks`), which the freeze is grouped by.
   const stored = fieldedPicks(built) ?? []
-  const fielded = historyList({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks: stored })
+  const read = historyList({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks: stored })
   const base = { battleId, rosterSeq: seq, catalogueId: read.catalogueId, units: stored.length, bytes: 0 }
   const catalogue = sources.catalogueFor(read.catalogueId)
   if (!catalogue) return { ...base, outcome: 'no catalogue' as const }
@@ -144,7 +144,7 @@ function planArmy(battleId: string, seq: number, built: Built, sources: Backfill
   const units = sources.unitsFor(read.catalogueId)
   let frozen: FrozenCombat
   try {
-    const list = { catalogueId: fielded.catalogueId, detachmentIds: [...fielded.detachmentIds], picks: fielded.picks ?? [] }
+    const list = { catalogueId: read.catalogueId, detachmentIds: [...read.detachmentIds], picks: read.picks ?? [] }
     frozen = frozenCombatIn(catalogue, rules, list, (combatant) => withVsDataSaves(combatant, units), BACKGROUND_FREEZE)
   } catch (error) {
     if (error instanceof FreezeRefused) return { ...base, outcome: `not frozen: ${error.message}` as const }
@@ -214,7 +214,9 @@ export async function readDatabaseRows(database: AppDatabase): Promise<BackfillR
       commands: await tx
         .select({ battleId: commands.battleId, seq: commands.seq, body: commands.body })
         .from(commands)
-        .where(sql`(${commands.body})::jsonb ->> 'kind' = 'attach-roster'`),
+        // A text match, never a jsonb cast: one body Postgres's jsonb can't hold, such as a note with a NUL, would fail the
+        // whole read. It only narrows; `candidates` parses each body as every reader of the log does.
+        .where(like(commands.body, '%"attach-roster"%')),
       freezes: await tx
         .select({
           key: battleCombatFreezes.key,
@@ -278,57 +280,38 @@ const backedUpSchema = z.strictObject({
 
 const sendable = (armies: readonly PlannedArmy[]) => armies.filter((army) => army.outcome === 'freeze' && army.body)
 
-/**
- * Writes each army the send would store, with its freeze cache row as `database` holds it now, to a new `file`, one army a
- * line: what `restoreFreezes` puts back. It names battles, so it is kept private, never in Git.
- */
-export async function backUpFreezes(database: AppDatabase, armies: readonly PlannedArmy[], file: string) {
-  const sent = sendable(armies)
-  const rows = new Map<string, typeof battleCombatFreezes.$inferSelect>()
-  for (let offset = 0; offset < sent.length; offset += 1_000)
-    for (const row of await database
-      .select()
-      .from(battleCombatFreezes)
-      .where(
-        inArray(
-          battleCombatFreezes.key,
-          sent.slice(offset, offset + 1_000).map((army) => army.key),
-        ),
-      ))
-      rows.set(row.key, row)
-  const lines = sent.map((army) =>
-    backedUpSchema.parse({
-      key: army.key,
-      battleId: army.battleId,
-      rosterSeq: army.rosterSeq,
-      prior: rows.get(army.key) ?? null,
-      sent: sha256(army.body!),
-    }),
-  )
-  fs.writeFileSync(file, lines.map((line) => `${JSON.stringify(line)}\n`).join(''), { mode: 0o600, flag: 'wx' })
-  return lines.length
-}
-
 /** How many armies `sendFreezes` sends between kill switch checks. */
 export const SEND_BATCH = 25
 
 /**
- * Sends each army planned `freeze` through `backfill_combat_freeze`, one transaction each, `batch` at a time, until one
- * fails or, before a batch, `stop` says to; prints and returns what was sent and why it stopped short, if it did.
+ * Sends each army planned `freeze` through `backfill_combat_freeze`, one transaction each, `SEND_BATCH` at a time, until
+ * one fails or, before a batch, `stop` says to; prints and returns what was sent and why it stopped short, if it did.
+ * Right before each write it appends the army's freeze cache row as it is then to `backup`, one army a line: what
+ * `restoreFreezes` puts back, so a backup names only the armies its own run went on to write. It names battles, so it is
+ * kept private, never in Git.
  */
 export async function sendFreezes(
   database: AppDatabase,
   armies: readonly PlannedArmy[],
-  { stop, batch = SEND_BATCH }: { stop: () => string | undefined; batch?: number },
+  { stop, backup }: { stop: () => string | undefined; backup: string },
 ) {
   const sent = sendable(armies)
   const totals = { stored: 0, skipped: 0, overBudget: 0, notSent: sent.length }
   let failure: string | undefined
-  for (let offset = 0; offset < sent.length && !failure; offset += batch) {
+  for (let offset = 0; offset < sent.length && !failure; offset += SEND_BATCH) {
     failure = stop()
     if (failure) break
-    for (const army of sent.slice(offset, offset + batch)) {
+    for (const army of sent.slice(offset, offset + SEND_BATCH)) {
       try {
+        const [prior] = await database.select().from(battleCombatFreezes).where(eq(battleCombatFreezes.key, army.key))
+        const line = backedUpSchema.parse({
+          key: army.key,
+          battleId: army.battleId,
+          rosterSeq: army.rosterSeq,
+          prior: prior ?? null,
+          sent: sha256(army.body!),
+        })
+        fs.appendFileSync(backup, `${JSON.stringify(line)}\n`, { mode: 0o600 })
         // A one-off operator write whose armies read as before (`planBackfill` checks each), so nothing is published.
         const answer = await callProduct(database, () => {}, 'backfill_combat_freeze', [army.battleId, army.rosterSeq, army.body])
         const outcome = z.enum(['stored', 'skipped', 'over-budget']).parse(answer)
@@ -367,7 +350,7 @@ export async function rereadFreezes(database: AppDatabase, armies: readonly Plan
 }
 
 /**
- * Puts back each freeze cache row `backUpFreezes` kept, where the row still holds what the send stored: a row that had
+ * Puts back each freeze cache row `sendFreezes` backed up, where the row still holds what the send stored: a row that had
  * none is deleted, and a refused one is refused again with its attempts. Any other row keeps what it holds. It runs until
  * `stop` says to, between batches of one transaction each, and prints and returns the totals.
  */

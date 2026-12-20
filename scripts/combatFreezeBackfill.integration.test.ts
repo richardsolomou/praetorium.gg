@@ -16,7 +16,7 @@ import { ProductOperator } from '../src/server/productOperator'
 import { ProductRepository } from '../src/server/productRepository'
 import { PraetoriumService } from '../src/server/service'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
-import { backUpFreezes, planBackfill, readDatabaseRows, rereadFreezes, restoreFreezes, sendFreezes } from './lib/combatFreezeBackfill'
+import { planBackfill, readDatabaseRows, rereadFreezes, restoreFreezes, sendFreezes } from './lib/combatFreezeBackfill'
 
 vi.mock('../src/server/app', () => ({ app: vi.fn() }))
 
@@ -123,13 +123,13 @@ describe.skipIf(!process.env.DATABASE_URL)('the combat freeze backfill', () => {
     expect(await cacheRow(unfrozen.key)).toBeNull()
     expect(await cacheRow(refused.key)).toEqual(refusedRow)
 
-    // A kill switch already set sends nothing.
+    // A kill switch already set sends nothing, and backs up nothing a later restore could put back.
     const backup = path.join(directory, 'backup.ndjson')
-    expect(await backUpFreezes(fresh.database, plan, backup)).toBe(2)
-    expect((await sendFreezes(fresh.database, plan, { stop: () => 'stopped' })).totals.stored).toBe(0)
+    expect((await sendFreezes(fresh.database, plan, { stop: () => 'stopped', backup })).totals.stored).toBe(0)
     expect(await cacheRow(unfrozen.key)).toBeNull()
+    expect(fs.existsSync(backup)).toBe(false)
 
-    const sent = await sendFreezes(fresh.database, plan, { stop: () => undefined, batch: 1 })
+    const sent = await sendFreezes(fresh.database, plan, { stop: () => undefined, backup })
     expect(sent.failure).toBeUndefined()
     expect(sent.totals.stored).toBe(2)
     expect(await log()).toEqual(logBefore)
