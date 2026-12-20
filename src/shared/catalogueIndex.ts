@@ -1,17 +1,26 @@
 import { cachedIn, countBy, remember } from '../core/collections'
-import { type Catalogue, type CatalogueFile, type CatalogueIndex, type Definition, importsOf, nameOf, targetOf } from '../core/catalogue'
+import {
+  buildIndex,
+  type Catalogue,
+  type CatalogueFile,
+  type CatalogueIndex,
+  type Definition,
+  importsOf,
+  nameOf,
+  targetOf,
+} from '../core/catalogue'
 import { hiddenByRules } from '../core/evaluate'
 import { routeSlug } from '../core/slug'
 import { type DatasheetPage, datasheetPageBySlug, datasheetSlugFor } from '../core/datasheetSlug'
 import { compareText } from '../core/text'
 import { normalizedName } from '../core/name'
-import type { FactionContent, LoadedDatacards } from './datacards'
+import { type FactionContent, type LoadedDatacards, noDatacards } from './datacards'
 import { catalogueFactionName, factionDisplayName } from './factionNames'
 import type { VsRosterData } from './vsDataLegality'
 import { vsCurrentOf } from './vsCurrent'
 import { recordedDetachments } from './vsDataOffers'
 import type { VsLoaded } from './vsLoaded'
-import type { CatalogueEdition } from '../core/catalogueEdition'
+import { type CatalogueEdition, editionCatalogueId } from '../core/catalogueEdition'
 import rawBookNames from '../../catalogue/legacy-ids/book-names.json' with { type: 'json' }
 type CatalogueReference = { id: string; name: string; datasheets: number; detachments: number }
 type DetachmentOptions = { wrapperId: string; groupId: string; options: DetachmentOption[] }
@@ -107,6 +116,45 @@ export function vsOnlyBooks(vsRoster: VsRosterData): Pick<LoadedCatalogue, 'fact
   }
   return { factions: factions.toSorted((left, right) => compareText(left.name, right.name)), detachments }
 }
+
+/** The one thing a catalogue's index needs with no tree: the points cost type it prices in. */
+const TREELESS_FILES: readonly CatalogueFile[] = [
+  { gameSystem: { id: 'vs-only', name: 'VS only', costTypes: [{ id: 'pts', name: 'pts' }] } },
+]
+
+/**
+ * A rules version read from VS Data alone, as a snapshot with no catalogue tree serves it (`loadCatalogue`): an index
+ * that defines a points cost type and nothing else, so a reader that reaches for a book, datasheet or force of the
+ * tree finds none, with VS Data's books and Detachments (`catalogueFromIndex`, `vsOnlyBooks`). They carry the rules
+ * version's own book IDs where it is loaded as one, as a tree loaded for one names its books (`editionCatalogueFiles`),
+ * and the index holds its attachments as a tree's does.
+ */
+export function treelessCatalogue(loaded: VsLoaded, revision: string): LoadedCatalogue {
+  const { vsRoster, edition } = loaded
+  const index = buildIndex(TREELESS_FILES, revision)
+  const catalogue = catalogueFromIndex(index, TREELESS_FILES, noDatacards(), vsRoster)
+  const own = (id: string) => (edition ? editionCatalogueId(edition.id, id) : id)
+  return {
+    ...loaded,
+    ...catalogue,
+    index: { ...index, ...(vsRoster ? { attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts } : {}) },
+    factions: catalogue.factions.map((faction) => ({
+      ...faction,
+      id: own(faction.id),
+      references: faction.references.map((reference) => ({ ...reference, id: own(reference.id) })),
+    })),
+    detachments: new Map([...catalogue.detachments].map(([id, options]) => [own(id), options])),
+    ...(vsRoster?.rulesVersion ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) } : {}),
+  }
+}
+
+const bookIdSets = new WeakMap<LoadedCatalogue, ReadonlySet<string>>()
+/**
+ * The books a catalogue holds, by the IDs a saved list names them by: its tree's, and the books it serves, which with
+ * no tree are VS Data's, named by the frozen book map (`catalogue/legacy-ids/books.json`, `vsOnlyBooks`).
+ */
+export const bookIdsOf = (loaded: LoadedCatalogue): ReadonlySet<string> =>
+  remember(bookIdSets, loaded, () => new Set([...loaded.index.catalogues.keys(), ...loaded.factions.map((faction) => faction.id)]))
 
 /** Characteristic type ids are defined inline throughout the source files. */
 export function characteristicNamesOf(files: readonly CatalogueFile[]) {
