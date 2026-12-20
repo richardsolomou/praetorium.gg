@@ -17,6 +17,20 @@ type NativeAuthRequest = {
   verifier: string
 }
 
+/**
+ * How this page signs in with a provider: in the `browser` it starts the provider here, a `verified` shell proves itself
+ * and receives the answer over https, and any other shell uses the `custom-scheme` hand-back through `/native-auth`.
+ * Until the cutover, a shell that can prove itself still takes the custom scheme while the server can't verify its app,
+ * and so does one on a device that can't prove itself, so a new build never loses provider sign-in.
+ */
+export type NativeAuthRoute = 'browser' | 'verified' | 'custom-scheme'
+
+export function nativeAuthRoute(verifiedOnServer: boolean | undefined): NativeAuthRoute {
+  if (!hasNativeAuthBridge()) return 'browser'
+  const capabilities = window.PraetoriumNative?.capabilities ?? []
+  return capabilities.includes('verified-auth') && verifiedOnServer ? 'verified' : 'custom-scheme'
+}
+
 export function hasNativeAuthBridge() {
   const version = nativeBridgeVersion()
   return typeof window !== 'undefined' && (version === 2 || version === 3) && Boolean(window.ReactNativeWebView)
@@ -43,8 +57,24 @@ async function nativeAuthProof() {
  */
 const LINK_SESSION_PLACEHOLDER = 'not-a-session-token'
 
-export async function requestNativeAuth(request: Omit<NativeAuthRequest, 'challenge' | 'sessionToken' | 'type' | 'verifier' | 'version'>) {
+/**
+ * Asks the native shell to sign in with a provider. `readVerifiedOnServer` reads `signInOptions`' `verifiedNative` fresh
+ * at the tap, so a shell that can prove itself takes the custom scheme only on the server's own answer that it can't
+ * verify the app, never on one that is pending or stale. When that read fails, this rejects with its error and asks the
+ * shell for nothing, so the page offers a retry.
+ */
+export async function requestNativeAuth(
+  request: Omit<NativeAuthRequest, 'challenge' | 'sessionToken' | 'type' | 'verifier' | 'version'>,
+  readVerifiedOnServer: () => Promise<boolean | undefined> = async () => false,
+) {
   if (!hasNativeAuthBridge() || !window.ReactNativeWebView) return false
+  const provable = window.PraetoriumNative?.capabilities?.includes('verified-auth') === true
+  const verifiedOnServer = provable ? await readVerifiedOnServer() : false
+  if (nativeAuthRoute(verifiedOnServer) === 'verified') {
+    // The shell makes and keeps its own PKCE pair, and proves the start itself.
+    window.ReactNativeWebView.postMessage(JSON.stringify({ version: 3, type: 'native-auth', protocol: 'verified', ...request }))
+    return true
+  }
   const version = window.PraetoriumNative!.bridgeVersion as NativeAuthRequest['version']
   const proof = await nativeAuthProof()
   const sessionToken = request.action === 'link' ? LINK_SESSION_PLACEHOLDER : undefined

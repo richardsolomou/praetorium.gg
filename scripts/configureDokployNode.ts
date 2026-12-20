@@ -79,6 +79,10 @@ export function nodeEnvironment(environment: NodeJS.ProcessEnv, target: 'staging
     // Android verifies app links only on production's domain.
     if (environment.ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS)
       entries.ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS = requiredEnv('ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS', environment)
+    // Only the store builds attest themselves, and only to production, the host their https return belongs to.
+    for (const name of ['NATIVE_APP_ATTEST_ENVIRONMENT', 'PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER', 'PLAY_INTEGRITY_SERVICE_ACCOUNT_BASE64']) {
+      if (environment[name]) entries[name] = requiredEnv(name, environment)
+    }
     // Only production's pages belong in search results.
     if (environment.INDEXNOW_KEY) entries.INDEXNOW_KEY = requiredEnv('INDEXNOW_KEY', environment)
     // Only real uploads are worth screening.

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { classifyAuthCallbackFailure } from '../../authFailures'
 import { useAuthAction } from '../../useAuthAction'
@@ -17,7 +17,7 @@ import { AuthAside } from './AuthAside'
 import { AccountBenefits } from './AccountBenefits'
 import { TwoFactorSignIn } from './TwoFactorSignIn'
 import { requestNativeAuth, useGithubAuthAvailability } from '../../nativeAuth'
-import { signInOptionsQuery } from '../../queries'
+import { signInOptionsQuery, verifiedNativeReader } from '../../queries'
 import { useClientValue } from '../../useClientValue'
 import { Problem } from '../../components/Problem'
 
@@ -41,6 +41,7 @@ const socialAuthErrorMessage = (error: string | undefined, passwordReset: boolea
  */
 export function SignInPage({ error, next, reset, join }: { error?: string; next?: string; reset?: boolean; join?: boolean }) {
   const { data: options } = useQuery(signInOptionsQuery())
+  const queryClient = useQueryClient()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
@@ -276,15 +277,14 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                           redirected: Boolean(next),
                           ...(savingRoster ? { purpose: 'guest_roster' } : {}),
                         })
-                        if (
-                          await requestNativeAuth({
-                            action: 'sign-in',
-                            provider,
-                            next: next ?? '/',
-                            requestSignUp: joining,
-                          })
-                        )
-                          return
+                        // A read of whether the server verifies this app that fails shows its message here, for a retry.
+                        const native = await providerStart.run(async () => ({
+                          data: await requestNativeAuth(
+                            { action: 'sign-in', provider, next: next ?? '/', requestSignUp: joining },
+                            verifiedNativeReader(queryClient),
+                          ),
+                        }))
+                        if (native.error || native.data) return
                         const errorSearch = new URLSearchParams()
                         if (next) errorSearch.set('next', next)
                         if (joining) errorSearch.set('join', 'true')

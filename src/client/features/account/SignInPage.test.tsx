@@ -7,8 +7,12 @@ import { CONNECTION_LOST_MESSAGE } from '../../networkErrors'
 import { signInOptionsQuery } from '../../queries'
 import { SignInPage } from './SignInPage'
 
-const mocks = vi.hoisted(() => ({ capture: vi.fn() }))
+const mocks = vi.hoisted(() => ({ capture: vi.fn(), signInOptions: vi.fn() }))
 vi.mock('posthog-js', () => ({ posthog: { capture: mocks.capture } }))
+vi.mock('../../functions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../functions')>()),
+  signInOptions: mocks.signInOptions,
+}))
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -19,7 +23,7 @@ const button = (name: string) =>
 
 async function render(props: { error?: string; join?: boolean }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  client.setQueryData(signInOptionsQuery().queryKey, { providers: ['google'], passwordReset: true })
+  client.setQueryData(signInOptionsQuery().queryKey, { providers: ['google'], passwordReset: true, verifiedNative: false })
   const container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
@@ -147,6 +151,50 @@ it('keeps the email form usable while a provider sign-in starts', async () => {
     false,
     false,
   ])
+})
+
+it('asks a shell that can prove itself to sign in over https once the server verifies it, whatever the page last read', async () => {
+  const postMessage = vi.fn()
+  vi.stubGlobal('PraetoriumNative', { bridgeVersion: 3, capabilities: ['verified-auth'] })
+  vi.stubGlobal('ReactNativeWebView', { postMessage })
+  mocks.signInOptions.mockResolvedValue({ providers: ['google'], passwordReset: true, verifiedNative: true })
+  await render({})
+
+  await act(async () => {
+    const started = captured('account_authentication_started')
+    button('Continue with Google').click()
+    await started
+    await vi.waitFor(() => expect(postMessage).toHaveBeenCalled())
+  })
+
+  expect(JSON.parse(postMessage.mock.calls[0]![0])).toEqual({
+    version: 3,
+    type: 'native-auth',
+    protocol: 'verified',
+    action: 'sign-in',
+    provider: 'google',
+    next: '/',
+    requestSignUp: false,
+  })
+})
+
+it('offers a retry instead of the custom scheme when a shell that can prove itself cannot read whether the server verifies it', async () => {
+  const postMessage = vi.fn()
+  vi.stubGlobal('PraetoriumNative', { bridgeVersion: 3, capabilities: ['verified-auth'] })
+  vi.stubGlobal('ReactNativeWebView', { postMessage })
+  mocks.signInOptions.mockRejectedValue(new TypeError('Load failed'))
+  await render({})
+
+  await act(async () => {
+    button('Continue with Google').click()
+    await vi.waitFor(() => expect(mocks.signInOptions).toHaveBeenCalled())
+    // React renders the failure once this act ends; the macrotask lets the rejected read reach the page first.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+
+  expect(alerts()).toContain(CONNECTION_LOST_MESSAGE)
+  expect(postMessage).not.toHaveBeenCalled()
+  expect(button('Continue with Google').disabled).toBe(false)
 })
 
 it('says the connection dropped when a provider sign-in never reaches the server', async () => {

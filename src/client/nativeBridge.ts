@@ -24,6 +24,10 @@ type NativeCapability =
   | 'offline-reference'
   | 'screen-cover'
   | 'share'
+  /** Signs in with a provider only through an attested start and a verified https return. */
+  | 'verified-auth'
+  /** A verified shell on a device that can't prove itself: the custom scheme until the cutover, then passwords alone. */
+  | 'verified-auth-unsupported'
   | 'watch-battle'
 
 declare global {

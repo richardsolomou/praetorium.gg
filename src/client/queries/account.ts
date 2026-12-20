@@ -146,5 +146,10 @@ export const userProfileQuery = (userId: string) =>
 
 export const signInOptionsQuery = () => queryOptions({ queryKey: ['sign-in-options'], queryFn: () => signInOptions(), staleTime: Infinity })
 
+/** Reads whether the server verifies this app now, never from a cached or pending answer: it picks the shell's sign-in route. */
+export const verifiedNativeReader = (queryClient: QueryClient) => () =>
+  // The player is waiting on the tap, so a failed read answers at once and they retry.
+  queryClient.query({ ...signInOptionsQuery(), staleTime: 0, retry: false }).then((options) => options.verifiedNative)
+
 export const collectionProfileQuery = (userId: string) =>
   queryOptions({ queryKey: collectionProfileKey(userId), queryFn: () => collectionProfile({ data: { userId } }) })
