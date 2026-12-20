@@ -1803,6 +1803,13 @@ describe('a datasheet VS Data gives a role only in some armies', () => {
       'cannot lead Victrix Honour Guard, which is already led by Cato Sicarius',
     ])
   })
+
+  it('supports beside that unit where no catalogue datasheet stands for either, as without the tree', () => {
+    const treeless = { ...index, definitions: new Map() }
+    expect(attachmentErrors([{ entryId: 'cato' }, { entryId: 'calgar' }], treeless).map((error) => error.message)).toEqual([
+      'must be attached to a Bodyguard unit',
+    ])
+  })
 })
 
 it("takes VS Data's role over the catalogue's", () => {
