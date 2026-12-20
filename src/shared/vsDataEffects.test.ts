@@ -892,6 +892,15 @@ it('reads a heal VS Data types, and leaves one at a phase’s start unread rathe
   expect(textFactsOfVsData({ heals: { entries: [bargeOrb, atStart] } }).recovery).toEqual({ unread: true })
 })
 
+// A heal or model return VS Data holds back (vs-data#445) is one the simulator leaves out, which it names rather than drop.
+it('reads a heal or a model return VS Data leaves unresolved as recovery the simulator leaves out', () => {
+  const unresolved = { unresolved: 'The player picks a heal or a model’s return, a choice the block cannot state.' }
+  expect([{ heals: unresolved }, { restores: unresolved }].map((blocks) => textFactsOfVsData(blocks).recovery)).toEqual([
+    { unread: true },
+    { unread: true },
+  ])
+})
+
 describe('a heal VS Data types beside a unit’s own', () => {
   const read = (...entries: object[]) => textFactsOfVsData({ heals: { entries } }).recovery
   const ownModel = { kind: 'model', wounds: 2, when: { phase: 'command', turn: 'own', end: true }, to: 'unit' }
