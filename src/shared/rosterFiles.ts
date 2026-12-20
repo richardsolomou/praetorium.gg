@@ -858,13 +858,15 @@ function importTextRoster(
   const vsOnlyNames = new Map(
     holdsNoBsdataBooks(loaded) ? vsOnlyUnitsIn(loaded, faction.id).map(({ entryId, unit }) => [entryId, vsUnitName(unit)]) : [],
   )
-  // A datasheet the book offered that the picker doesn't, as one VS Data retires or refuses the army, is still the book's:
-  // once the catalogue is gone it answers only to its frozen names, after every unit the picker offers. VS Data still reads
-  // it where it can, for the list's check to judge; one it can't comes in unbuilt by its saved entry ID, so the list
-  // reports it as a datasheet no longer available rather than dropping it.
+  // A datasheet the book offered that VS Data no longer builds at all, as one it retires, is still the book's: once the
+  // catalogue is gone it answers only to its frozen names, after every unit the picker offers, and comes in unbuilt by its
+  // saved entry ID, so the list reports it as a datasheet no longer available rather than dropping it. One VS Data still
+  // defines but the picker leaves out, as one it leaves unpriced, stays out as before: a VS read would build it at no points.
   const unbuildable = new Set(
     holdsNoBsdataBooks(loaded)
-      ? (frozenBookDatasheets[faction.id.slice(faction.id.indexOf('~') + 1)] ?? []).filter((id) => !vsOnlyNames.has(id))
+      ? (frozenBookDatasheets[faction.id.slice(faction.id.indexOf('~') + 1)] ?? []).filter(
+          (id) => !vsOnlyNames.has(id) && !vsUnitIdOf(loaded, faction.id, id),
+        )
       : [],
   )
   // Beside BSData books, a unit only VS Data defines that the picker offers the list comes in by its `vs:` entry, read
