@@ -94,7 +94,7 @@ export function registerRosterAccountTools(server: AgentTools, userId: string | 
           service.collectionCounts(owner()),
           service.collectionProgress(owner()),
           service.collectionCountsAs(owner()),
-          instance.combatUnitsFor(),
+          instance.collectionUnitsFor(),
           instance.factionsFor(),
         ])
         const names = new Map(units.flatMap((shelf) => shelf.units.map((unit) => [unit.id, unit.name] as const)))

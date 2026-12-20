@@ -24,6 +24,8 @@ import { routeSlug } from '../core/slug'
 import { remember } from '../core/collections'
 import { compiledGlobalSearchIndex } from './globalSearch'
 import { combatUnitsFor } from '../shared/combatUnits'
+import { collectionShelvesOf, collectionUnitsFor } from './collectionUnits'
+import { holdsNoBsdataBooks } from '../shared/vsDataOffers'
 import type { CatalogueRuntime, RuntimeShells, RuntimeStartup } from './catalogueRuntime'
 import { type ConstructionSummaries, constructionSummaries, pickerConstruction, seedConstructionSummaries } from '../shared/pickerUnits'
 import { unitSummaries } from '../shared/cataloguePicker'
@@ -342,6 +344,16 @@ export function catalogueEditionLoaders(
         ?.factions.filter((faction) => faction.isDefault)
         .map((faction) => faction.id),
     )
+  const combatUnits = () => {
+    if (runtime) return startup().combatUnits
+    const loaded = base()
+    if (!loaded) return []
+    const ids = defaults()
+    return [
+      ...combatUnitsFor(loaded, baseRules(), ids),
+      ...defaultEditions().flatMap(({ catalogue, rules }) => combatUnitsFor(catalogue, rules, ids)),
+    ]
+  }
   /**
    * Loads the base catalogue and default editions that most requests read and, from a compiled runtime, each of their
    * factions' reference list and then its picker, a step at a time. Any other rules version loads only when a request
@@ -658,15 +670,19 @@ export function catalogueEditionLoaders(
         detachments: indexes.flatMap((index) => index.detachments),
       }
     },
-    combatUnits: () => {
-      if (runtime) return startup().combatUnits
+    combatUnits,
+    /**
+     * What a collection and a wishlist hold (`collectionUnitsFor`): the simulator's shelves without its units only VS
+     * Data defines while every default rules version holds a tree, as a prepared runtime keeps them, and each version's
+     * own read once one holds none.
+     */
+    collectionUnits: () => {
       const loaded = base()
       if (!loaded) return []
+      const versions = [{ catalogue: loaded, rules: baseRules() }, ...defaultEditions()]
+      if (!versions.some(({ catalogue }) => holdsNoBsdataBooks(catalogue))) return collectionShelvesOf(combatUnits())
       const ids = defaults()
-      return [
-        ...combatUnitsFor(loaded, baseRules(), ids),
-        ...defaultEditions().flatMap(({ catalogue, rules }) => combatUnitsFor(catalogue, rules, ids)),
-      ]
+      return versions.flatMap(({ catalogue, rules }) => collectionUnitsFor(catalogue, rules, ids))
     },
   }
 }

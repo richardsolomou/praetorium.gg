@@ -177,7 +177,7 @@ export const workflowAccountTools = {
     empty,
     async (owner) => {
       const instance = app()
-      const [wishes, factions] = await Promise.all([instance.service.rosterService.collectionWishes(owner), instance.combatUnitsFor()])
+      const [wishes, factions] = await Promise.all([instance.service.rosterService.collectionWishes(owner), instance.collectionUnitsFor()])
       const names = new Map(factions.flatMap(({ units }) => units.map(({ id, name }) => [id, name] as const)))
       return {
         wishlist: Object.entries(wishes).map(([id, wanted]) => ({ id, name: names.get(id) ?? 'A datasheet from earlier rules', wanted })),

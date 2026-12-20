@@ -28,7 +28,7 @@ vi.mock('./app', () => ({
       },
     },
     factionsFor: async () => null,
-    combatUnitsFor: async () => [
+    collectionUnitsFor: async () => [
       {
         catalogueId: 'necrons',
         name: 'Necrons',
