@@ -861,9 +861,11 @@ function importTextRoster(
   // A datasheet the book offered that VS Data can't build, as one it leaves unpriced or retires, is still the book's: once
   // the catalogue is gone it answers only to its frozen names, after every unit VS Data builds, and comes in unbuilt by its
   // saved entry ID, so the list reports it as a datasheet no longer available rather than dropping it.
-  const unbuildable = holdsNoBsdataBooks(loaded)
-    ? (frozenBookDatasheets[faction.id.slice(faction.id.indexOf('~') + 1)] ?? []).filter((id) => !vsOnlyNames.has(id))
-    : []
+  const unbuildable = new Set(
+    holdsNoBsdataBooks(loaded)
+      ? (frozenBookDatasheets[faction.id.slice(faction.id.indexOf('~') + 1)] ?? []).filter((id) => !vsOnlyNames.has(id))
+      : [],
+  )
   // Beside BSData books, a unit only VS Data defines that the picker offers the list comes in by its `vs:` entry, read
   // only after every catalogue datasheet had its turn and only on the current rules version the server reads with the
   // frozen maps; a device, which holds none, and an earlier rules version read such a unit as unknown, as before. As in
@@ -1046,7 +1048,10 @@ function importTextRoster(
     const split = joinedSplit(unit, entryId, loaded.index)
     // With no BSData books the catalogue reads nothing, so a unit whose god the list doesn't name is read by VS Data too,
     // as the god its frozen datasheet stands for.
-    const vs = readGod?.vs ?? ((!guessed || vsOnly) && (app || bsData) ? vsTextPick(loaded, list, entryId, split, bsData) : undefined)
+    // A datasheet VS Data leaves unpriced is never read, even where it defines the unit's models: a build would price at nothing.
+    const vs = unbuildable.has(entryId)
+      ? undefined
+      : (readGod?.vs ?? ((!guessed || vsOnly) && (app || bsData) ? vsTextPick(loaded, list, entryId, split, bsData) : undefined))
     prints.push({
       label: label(listed, sourceIndex),
       unit: split,
@@ -1065,7 +1070,7 @@ function importTextRoster(
     // With no BSData books, a unit VS Data can't read has nothing else to read it: it comes in unbuilt, for the player to add
     // again, and says so; so does an offered `vs:` entry, which no catalogue tree reads.
     if (vsOnly || isVsOnlyEntry(entryId)) {
-      const reason = unbuildable.includes(entryId)
+      const reason = unbuildable.has(entryId)
         ? 'this datasheet is no longer available; choose a current unit'
         : 'its loadout could not be read, so add it again'
       note(unplaced, sourceIndex, [...allegiance, { name: unit.name, reason }])

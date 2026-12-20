@@ -67,27 +67,49 @@ describe('a list imported with no BSData definitions', () => {
     })
   })
 
-  it('keeps a datasheet the book offered that VS Data cannot build, unbuilt, for the list to report by its frozen name', () => {
-    // The seed release defines no Hellblaster Squad, as VS Data retires or leaves unpriced some datasheets a book offered.
+  describe('a datasheet the book offered that VS Data cannot build', () => {
     const hellblasters = '4c8-e877-566b-a1ee'
+    const squad = 'space-marines.hellblaster-squad'
     const withHellblasters = file.replace(footer, `OTHER DATASHEETS\n\nHellblaster Squad (110 Points)\n  • 5x Hellblaster\n\n${footer}`)
-    const imported = importRosterFile({ file: withHellblasters }, loaded, undefined, rules)
-    const priced = calculateRosterPrice(
-      { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null, units: imported.units },
-      loaded,
-      rules,
-    )
-    expect({
-      units: imported.units.map((unit) => [unit.entryId, Boolean(unit.vs)]),
-      unknown: imported.unknown,
-      errors: priced?.errors,
-    }).toEqual({
-      units: [
-        [intercessorSquad.entryId, true],
-        [hellblasters, false],
+    // The seed release defines no Hellblaster Squad, as VS Data retires some datasheets a book offered; it can also define
+    // the unit and its models and leave it unpriced, which a build would price at nothing.
+    it.each([
+      ['retired', loaded],
+      [
+        'unpriced',
+        vsOnlyCatalogue(
+          vsOnlyLoaded({
+            definitions: {
+              unit: {
+                [squad]: record('Hellblaster Squad', { faction: 'space-marines', keywords: ['INFANTRY', 'HELLBLASTER SQUAD'], sizes: [5] }),
+              },
+              model: { [`${squad}.hellblaster`]: record('Hellblaster', { unit: squad, min: 5, max: 5, wargear: {} }) },
+            },
+          }),
+        ),
       ],
-      unknown: [],
-      errors: [{ entryId: hellblasters, entryName: 'Hellblaster Squad', message: SAVED_DATASHEET_UNAVAILABLE, picks: [1] }],
+    ])('comes in unbuilt when %s, for the list to report by its frozen name', (_, catalogue) => {
+      const imported = importRosterFile({ file: withHellblasters }, catalogue, undefined, rules)
+      const priced = calculateRosterPrice(
+        { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null, units: imported.units },
+        catalogue,
+        rules,
+      )
+      const reason = 'this datasheet is no longer available; choose a current unit'
+      expect({
+        units: imported.units.map((unit) => [unit.entryId, Boolean(unit.vs)]),
+        unknown: imported.unknown,
+        unplaced: imported.unplaced,
+        errors: priced?.errors,
+      }).toEqual({
+        units: [
+          [intercessorSquad.entryId, true],
+          [hellblasters, false],
+        ],
+        unknown: [],
+        unplaced: [{ unit: 'Hellblaster Squad', choices: [{ name: 'Hellblaster Squad', reason }] }],
+        errors: [{ entryId: hellblasters, entryName: 'Hellblaster Squad', message: SAVED_DATASHEET_UNAVAILABLE, picks: [1] }],
+      })
     })
   })
 
