@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.348.2 (2026-12-20)
+
+### Patch Changes
+
+- 7c6b1a9: [battles] Punishment no longer asks you to score a condemned unit at the end of your opponent's first turn when you play second, since you can't have condemned anything yet.
+
 ## 0.348.1 (2026-12-20)
 
 ### Patch Changes
