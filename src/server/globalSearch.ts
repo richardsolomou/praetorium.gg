@@ -197,7 +197,7 @@ const vsReferenceBooks = new WeakMap<LoadedCatalogue, { byKeyword: Map<string, s
  * A unit held only under its VS Data ID (`vs:`) stays out, as it has no reference page, and a unit several saved
  * datasheets read as, as BSData's four god-named Soul Grinders, is listed once, by its first. Each is found by its VS
  * Data name, keywords, abilities, weapons and wargear (`vsOnlySearchFields`), and by what each ability its records link
- * does, by its VS Data summary. Copies of one unit in several books are one datasheet, by its VS Data ID.
+ * does, by its VS Data summary.
  */
 function vsDatasheets(
   loaded: LoadedCatalogue,
