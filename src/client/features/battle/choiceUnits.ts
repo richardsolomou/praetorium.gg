@@ -82,5 +82,35 @@ export function choiceUnitsOf(
   )
 }
 
+/** A line as the side panel shows it: `removable` for one the player added that has no use yet. */
+export type ShownChoiceLine = ChoiceUnitLine & { removable: boolean }
+
+/**
+ * A rule's lines as the side panel shows them: each unit's own line, then those the battle (`logged`) or the player
+ * (`added`) added, each unit once; and the standing units For a unit can still add.
+ */
+export function shownChoiceLines(
+  own: readonly ChoiceUnitLine[],
+  logged: readonly string[],
+  added: readonly string[],
+  units: readonly UnitState[],
+): { lines: ShownChoiceLine[]; addable: UnitState[] } {
+  const extra = [...logged, ...added]
+  // A line that only keeps options fixed, as a Captain frozen before units carried their picks shows, picks once the
+  // battle or the player adds one of its units, so For a unit still records his Strategic Acumen.
+  const lines: ShownChoiceLine[] = own.map((line) => {
+    const key = line.picks ? undefined : extra.find((each) => line.members.includes(each))
+    return key ? { ...line, key, picks: true, removable: !logged.includes(key) } : { ...line, removable: false }
+  })
+  for (const key of extra) {
+    const unit = units.find((candidate) => candidate.key === key)
+    if (unit && !lines.some((line) => line.key === key))
+      lines.push({ key, members: [key], name: unitName(unit), sources: [], picks: true, always: [], removable: !logged.includes(key) })
+  }
+  // A line that picks stands for every member of its attached unit, so none of them gets a second.
+  const addable = units.filter((unit) => !unit.destroyed && !lines.some((line) => line.picks && line.members.includes(unit.key)))
+  return { lines, addable }
+}
+
 /** A unit as a line names it: the player's name for it beside its datasheet's. */
 export const unitName = (unit: Pick<UnitState, 'name' | 'nickname'>) => (unit.nickname ? `${unit.nickname} (${unit.name})` : unit.name)

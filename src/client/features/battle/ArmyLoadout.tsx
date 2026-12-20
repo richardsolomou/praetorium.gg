@@ -163,7 +163,10 @@ export function standingLoadoutPicks(
 }
 
 /** The places of the list's picks whose battle units are destroyed, matched as `standingLoadoutPicks` matches them. */
-function fallenPicks(units: readonly Pick<UnitState, 'entryId' | 'destroyed'>[], priced: readonly { key: number; entryId: string }[]) {
+export function fallenPicks(
+  units: readonly Pick<UnitState, 'entryId' | 'destroyed'>[],
+  priced: readonly { key: number; entryId: string }[],
+) {
   return priced.flatMap(({ key, entryId }, at) => (units[at]?.destroyed && units[at].entryId === entryId ? [key] : []))
 }
 

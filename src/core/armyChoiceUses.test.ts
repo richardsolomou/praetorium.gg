@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { type Command, reduceBattle, validate } from './battle'
-import { armyChoicePick, choiceUseUnits } from './armyChoiceUses'
+import { armyChoicePick, choiceUseUnits, recordsArmyUses } from './armyChoiceUses'
+import type { BattleChoice } from './battleChoices'
 import { ALICE, BOB, CAROL, PLAYERS, builtRoster, log, roster, turns } from './battle.fixtures'
 
 const use = (option: string | null, extra: { unitKey?: string; playerId?: string } = {}): Command => ({
@@ -83,4 +84,21 @@ describe('an army-wide pick used during the battle', () => {
     )
     expect(state.players.map((player) => player.choiceUses.length)).toEqual([0, 0, 1])
   })
+})
+
+describe('which picks the battle records for the army', () => {
+  const doctrines = (together?: string[]) =>
+    ({
+      rule: { name: 'Combat Doctrines' },
+      options: ['Devastator Doctrine', 'Tactical Doctrine', 'Assault Doctrine'].map((label) => ({ label, effects: [] })),
+      armyWide: true,
+      limit: 1,
+      ...(together ? { together: { labels: together, source: 'Adept of the Codex' } } : {}),
+    }) as unknown as BattleChoice
+
+  it('still records the army’s pick for a unit another rule keeps one option active for', () =>
+    expect([recordsArmyUses(doctrines()), recordsArmyUses(doctrines(['Tactical Doctrine']))]).toEqual([true, true]))
+
+  it('records none where another rule keeps every option active together', () =>
+    expect(recordsArmyUses(doctrines(['Devastator Doctrine', 'Tactical Doctrine', 'Assault Doctrine']))).toBe(false))
 })

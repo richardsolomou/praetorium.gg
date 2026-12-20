@@ -18,7 +18,8 @@ import { combatantDatasheetsQuery, setupPriceQuery } from '../../queries'
 import { normalisePicks } from '../rosters/rosterPicks'
 import type { Army } from '../../sides'
 import type { SendCommand } from './useCommand'
-import { type ChoiceUnits, choiceUnitsOf, unitName } from './choiceUnits'
+import { fallenPicks } from './ArmyLoadout'
+import { type ChoiceUnits, choiceUnitsOf, shownChoiceLines, unitName } from './choiceUnits'
 
 /**
  * The army-wide picks whose option the army uses round by round, as Combat Doctrines, read across every unit it fielded:
@@ -33,17 +34,16 @@ export function useArmyWideChoices(
   const built = army.roster?.built
   const picks = built?.picks ?? []
   const stored = storedBattleToken(token)
+  const read = {
+    catalogueId: built?.catalogueId ?? '',
+    detachmentIds: built?.detachmentIds ?? [],
+    picks,
+    fielded: true,
+    fieldedAt: army.roster?.fieldedAt,
+    ...(stored && army.rosterSeq ? { battle: { token: stored, playerId: army.playerId, rosterSeq: army.rosterSeq } } : {}),
+  }
   const { data, error } = useQuery({
-    ...combatantDatasheetsQuery({
-      catalogueId: built?.catalogueId ?? '',
-      detachmentIds: built?.detachmentIds ?? [],
-      picks,
-      pickIndices: picks.map((_, index) => index),
-      inactivePicks: [],
-      fielded: true,
-      fieldedAt: army.roster?.fieldedAt,
-      ...(stored && army.rosterSeq ? { battle: { token: stored, playerId: army.playerId, rosterSeq: army.rosterSeq } } : {}),
-    }),
+    ...combatantDatasheetsQuery({ ...read, pickIndices: picks.map((_, index) => index), inactivePicks: [] }),
     enabled: picks.length > 0,
   })
   // Priced as the datasheet prices it, so each battle unit reads the pick it was frozen from.
@@ -54,6 +54,14 @@ export function useArmyWideChoices(
     ),
     enabled: picks.length > 0,
   })
+  // A destroyed leader no longer lends the unit it led its rules, so the units left are read again without the fallen, as
+  // their datasheets read them; the rows still come from every unit, so a rule only the fallen held keeps its uses shown.
+  const fallen = fallenPicks(army.units, priced?.units ?? [])
+  const left = picks.flatMap((_, index) => (fallen.includes(index) ? [] : [index]))
+  const { data: standing } = useQuery({
+    ...combatantDatasheetsQuery({ ...read, pickIndices: left, inactivePicks: fallen }),
+    enabled: fallen.length > 0 && left.length > 0,
+  })
   const choices = useMemo(
     () =>
       uniqueBy(
@@ -62,7 +70,15 @@ export function useArmyWideChoices(
       ),
     [data],
   )
-  const units = useMemo(() => choiceUnitsOf(choices, army.units, priced?.units ?? [], data ?? []), [choices, army.units, priced, data])
+  const units = useMemo(() => {
+    const placed = priced?.units ?? []
+    const gone = fallenPicks(army.units, placed)
+    // Until the units left are read again, and for a fallen unit, whose line goes anyway, the full read stands.
+    const combatants = (data ?? []).map((combatant, index) =>
+      gone.length && standing && !gone.includes(index) ? (standing[index - gone.filter((at) => at < index).length] ?? null) : combatant,
+    )
+    return choiceUnitsOf(choices, army.units, placed, combatants)
+  }, [choices, army.units, priced, data, standing])
   return { choices, units, failed: Boolean(error) && !(error instanceof RetiredRulesVersion) }
 }
 
@@ -174,28 +190,13 @@ export function ArmyChoiceUses({ army, token, round, actionable, pending, send, 
       </Problem>
     )
   if (!choices.length) return null
-  const standing = army.units.filter((unit) => !unit.destroyed)
   return (
     <div data-army-choice-uses className="min-w-0 space-y-3">
       {choices.map((choice) => {
         const rule = choice.rule.name
         const own = units.get(rule) ?? { lines: [], selecting: [] }
         const logged = choiceUseUnits(army.choiceUses, rule)
-        // A unit's own line comes first, then those the battle or the player added, each unit once.
-        const lines = uniqueBy(
-          [
-            ...own.lines.map((line) => ({ ...line, removable: false })),
-            ...[...logged, ...(added[rule] ?? [])].flatMap((key) => {
-              const unit = army.units.find((candidate) => candidate.key === key)
-              return unit
-                ? [{ key, members: [key], name: unitName(unit), sources: [], picks: true, always: [], removable: !logged.includes(key) }]
-                : []
-            }),
-          ],
-          (line) => line.key,
-        )
-        // An attached unit's own line stands for every member, so none of them gets a second.
-        const addable = standing.filter((unit) => !lines.some((line) => line.members.includes(unit.key)))
+        const { lines, addable } = shownChoiceLines(own.lines, logged, added[rule] ?? [], army.units)
         const setLines = (keys: readonly string[]) => setAdded((current) => ({ ...current, [rule]: keys }))
         const addLine = (label: string) => (
           <DropdownMenu key={label}>

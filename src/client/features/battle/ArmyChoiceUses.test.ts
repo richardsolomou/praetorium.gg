@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { UnitState } from '../../../core/battle'
 import type { BattleChoice } from '../../../core/battleChoices'
 import type { CombatRule } from '../../../core/combatRules'
-import { choiceUnitsOf } from './choiceUnits'
+import { type ChoiceUnitLine, choiceUnitsOf, shownChoiceLines } from './choiceUnits'
 
 const doctrines: CombatRule = {
   id: 'army:doctrines',
@@ -72,4 +72,31 @@ describe("a battle's lines for units that pick an army-wide option on their own"
         { rules: [doctrines], battleChoicePicks: [{ rule: 'Battle Stances', to: 'selected-friendly', source: 'Master Tactician' }] },
       ]).get('Battle Stances')!.selecting,
     ).toEqual(['Master Tactician']))
+})
+
+describe("the side panel's lines for a rule", () => {
+  // A Captain frozen before units carried their picks: Adept of the Codex still keeps Hold Stance, but nothing picks.
+  const keptOnly: ChoiceUnitLine = {
+    key: '1-captain',
+    members: ['1-captain'],
+    name: 'Captain',
+    sources: ['Steady'],
+    picks: false,
+    always: ['Hold Stance'],
+  }
+  const lone = { ...captain, attachedTo: undefined }
+
+  it('still offers a unit whose line only keeps options fixed under For a unit', () =>
+    expect(shownChoiceLines([keptOnly], [], [], [squad, lone]).addable.map((each) => each.key)).toEqual(['0-squad', '1-captain']))
+
+  it('lets that line pick once the unit is added, instead of giving the unit a second line', () =>
+    expect(shownChoiceLines([keptOnly], [], ['1-captain'], [squad, lone])).toEqual({
+      lines: [{ ...keptOnly, picks: true, removable: true }],
+      addable: [squad],
+    }))
+
+  it('offers no member of a line that picks, so the unit a leader joined gets no second line', () =>
+    expect(shownChoiceLines([{ ...keptOnly, members: ['0-squad', '1-captain'], picks: true }], [], [], [squad, captain]).addable).toEqual(
+      [],
+    ))
 })
