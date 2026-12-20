@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.348.7 (2026-12-20)
+
+### Patch Changes
+
+- f38a213: [battles] The last turn's scoring now asks your primary's end-of-battle awards in their own card after the round's, so they aren't missed among the round's rows.
+
 ## 0.348.6 (2026-12-20)
 
 ### Patch Changes
