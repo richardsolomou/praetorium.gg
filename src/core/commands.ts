@@ -494,7 +494,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('use-new-orders'),
-    stratagemKey: ruleId,
+    stratagemKey: ruleId.optional(),
     secondaryKey: ruleId,
     secondary,
     cp: z.number().int().min(0).max(STRATAGEM_CP_MAX).optional(),
