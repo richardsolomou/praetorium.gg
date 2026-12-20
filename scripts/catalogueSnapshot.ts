@@ -16,7 +16,7 @@ import {
 } from '../src/server/catalogueSnapshot'
 import { canonicalCataloguePath, editionCanonicalCataloguesPath, writeCanonicalCatalogue } from '../src/server/canonicalCatalogue'
 import { writeEditionCanonicalCatalogues } from '../src/server/catalogueEditions'
-import { canCompileCanonicalCatalogue } from '../src/server/canonicalCatalogueSources'
+import { loadCatalogue } from '../src/server/catalogueIndex'
 import { disabledCatalogueSources } from '../src/server/catalogueSources'
 import releaseLock from '../catalogue.json' with { type: 'json' }
 import { catalogueTree } from './lib/catalogueTree'
@@ -32,9 +32,13 @@ const command = process.argv[2]
 if (command === 'fetch' || command === 'download' || command === 'lock') loadCatalogueCredentials(root)
 
 if (command === 'pack') {
-  const disabled = disabledCatalogueSources()
-  if (canCompileCanonicalCatalogue(disabled)) {
-    const catalogue = writeCanonicalCatalogue(directory)
+  // The reference catalogue compiles from the rules version the snapshot loads, its catalogue tree's or VS Data's alone,
+  // so a tree the package leaves out must not be there to compile it from.
+  if (disabledCatalogueSources().has('definitions') && fs.existsSync(path.join(directory, 'definitions')))
+    throw new Error('the catalogue holds definitions/ that CATALOGUE_DISABLED_SOURCES leaves out: materialize it again')
+  const loaded = loadCatalogue(directory)
+  if (loaded) {
+    const catalogue = writeCanonicalCatalogue(directory, canonicalCataloguePath(directory), loaded)
     console.log(`canonical catalogue: ${catalogue.datasheets.length} datasheets, ${catalogue.issues.length} audit issues`)
     console.log(`edition catalogues: ${writeEditionCanonicalCatalogues(directory, catalogue)}`)
   } else {

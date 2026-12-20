@@ -684,7 +684,7 @@ export function vsCompositionOf(loaded: LoadedCatalogue, catalogueId: string, en
 }
 
 /** How many models the datasheet's VS Data unit fields, as its composition lines count them, for pages that print no lines. */
-function vsModelCountOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+export function vsModelCountOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   const definitions = vsDefinitionsOf(loaded)
   const unitId = vsUnitIdOf(loaded, catalogueId, entryId)
   const unit = unitId ? definitions?.get('unit', unitId) : undefined

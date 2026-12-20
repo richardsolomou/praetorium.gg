@@ -16,7 +16,6 @@ import {
   SNAPSHOT_SOURCE_NAMES,
   type SnapshotSourceName,
 } from './catalogueSources'
-import { CANONICAL_CATALOGUE_SOURCE_NAMES } from './canonicalCatalogueSources'
 import pRetry from 'p-retry'
 import { errorHasCode } from './errorHasCode'
 import { readCatalogueComposition } from './catalogueComposition'
@@ -226,9 +225,6 @@ function packedSnapshot(directory: string) {
   for (const name of filesUnder(directory).filter(distributableCatalogueFile)) {
     const source = name.split('/')[0] ?? ''
     if ((SNAPSHOT_SOURCE_NAMES as readonly string[]).includes(source) && disabled.has(source as SnapshotSourceName)) continue
-    if (name.startsWith('canonical/') && CANONICAL_CATALOGUE_SOURCE_NAMES.some((dependency) => disabled.has(dependency))) {
-      continue
-    }
     if (name.startsWith('editions/') && SNAPSHOT_SOURCE_NAMES.some((dependency) => disabled.has(dependency)))
       throw new Error('cannot publish editions with disabled snapshot sources')
     const file = path.join(directory, name)
