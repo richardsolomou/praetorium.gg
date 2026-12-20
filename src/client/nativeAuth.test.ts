@@ -52,7 +52,7 @@ describe('native auth web bridge', () => {
       ReactNativeWebView: { postMessage },
     })
 
-    await expect(requestNativeAuth({ action: 'sign-in', provider: 'apple', next: '/rosters' }, true)).resolves.toBe(true)
+    await expect(requestNativeAuth({ action: 'sign-in', provider: 'apple', next: '/rosters' }, async () => true)).resolves.toBe(true)
     expect(JSON.parse(postMessage.mock.calls[0]![0])).toEqual({
       version: 3,
       type: 'native-auth',
@@ -70,8 +70,14 @@ describe('native auth web bridge', () => {
       ReactNativeWebView: { postMessage },
     })
 
-    await expect(requestNativeAuth({ action: 'link', provider: 'google', next: '/profile' }, false)).resolves.toBe(true)
-    expect(parseNativeAuthRequest(postMessage.mock.calls[0]![0])).toMatchObject({ action: 'link', provider: 'google' })
+    await expect(requestNativeAuth({ action: 'link', provider: 'google', next: '/profile' }, async () => false)).resolves.toBe(true)
+    await expect(
+      requestNativeAuth({ action: 'link', provider: 'google', next: '/profile' }, () => Promise.reject(new Error('offline'))),
+    ).resolves.toBe(true)
+    expect(postMessage.mock.calls.map(([message]) => parseNativeAuthRequest(message))).toMatchObject([
+      { action: 'link', provider: 'google' },
+      { action: 'link', provider: 'google' },
+    ])
   })
 
   it.each<[string, Record<string, unknown> | undefined, boolean, string]>([

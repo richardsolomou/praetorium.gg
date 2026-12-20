@@ -1,5 +1,5 @@
 {
-  "id": "cd1bc04f-e8a5-4ce1-9a4c-d302b2b49f75",
+  "id": "ffd9b11b-6b4d-4453-a646-c3819fd4dafb",
   "prevId": "23dff238-b43a-4ff5-9747-f48380c43e3b",
   "version": "7",
   "dialect": "postgresql",
@@ -5594,15 +5594,9 @@
           "primaryKey": false,
           "notNull": true
         },
-        "createdAt": {
-          "name": "createdAt",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "usedAt": {
-          "name": "usedAt",
-          "type": "timestamp with time zone",
+        "environment": {
+          "name": "environment",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         }

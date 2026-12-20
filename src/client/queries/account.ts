@@ -146,5 +146,9 @@ export const userProfileQuery = (userId: string) =>
 
 export const signInOptionsQuery = () => queryOptions({ queryKey: ['sign-in-options'], queryFn: () => signInOptions(), staleTime: Infinity })
 
+/** Reads whether the server verifies this app now, never from a cached or pending answer: it picks the shell's sign-in route. */
+export const verifiedNativeReader = (queryClient: QueryClient) => () =>
+  queryClient.query({ ...signInOptionsQuery(), staleTime: 0 }).then((options) => options.verifiedNative)
+
 export const collectionProfileQuery = (userId: string) =>
   queryOptions({ queryKey: collectionProfileKey(userId), queryFn: () => collectionProfile({ data: { userId } }) })
