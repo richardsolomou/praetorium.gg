@@ -2,7 +2,7 @@ import { type CatalogueIndex, nameOf } from '../core/catalogue'
 import { cachedIn, remember } from '../core/collections'
 import { bookIdsOf, type LoadedCatalogue } from './catalogueIndex'
 import { vsAttachmentsOf } from './vsDataAttachments'
-import { holdsNoBsdataBooks, vsUnitName } from './vsDataOffers'
+import { vsUnitName } from './vsDataOffers'
 import { VS_ONLY_ENTRY } from './vsDataPoints'
 
 const bookIndexes = new WeakMap<LoadedCatalogue, Map<string, CatalogueIndex>>()
@@ -17,9 +17,8 @@ const booksIn = (loaded: LoadedCatalogue) => remember(heldBooks, loaded, () => n
  * The catalogue index a list of `catalogueId` checks its attachments against. In the current rules version, each
  * datasheet's VS Data record is the one its book names (`vs.saved.unit`): its book's own key before the shared one, as a
  * datasheet several books share stands for a different unit in each. A unit only VS Data defines, held as `vs:<unit>`,
- * has its record too, and is named as the list names it (`vsUnitName`) wherever a record names it as a host. With no
- * BSData books, every unit is named so, and decides its own bodyguard limits. Elsewhere, and in an earlier rules version,
- * it is the served index.
+ * has its record too, and is named as the list names it (`vsUnitName`) wherever a record names it as a host. Elsewhere,
+ * and in an earlier rules version, it is the served index.
  */
 export function attachmentIndexFor(loaded: LoadedCatalogue, catalogueId: string): CatalogueIndex {
   const roster = loaded.vsRoster
@@ -29,7 +28,6 @@ export function attachmentIndexFor(loaded: LoadedCatalogue, catalogueId: string)
   // index may hold a book under its rules version's prefix (`mfm-1-7~<book>`) or bare, and a list names it either way.
   if (!roster || !definitions || !booksIn(loaded).has(bookId)) return loaded.index
   return cachedIn(bookIndexes, loaded, bookId, () => {
-    const treeless = holdsNoBsdataBooks(loaded)
     const book = `${bookId}/`
     const held = Object.entries(roster.units)
     // The datasheets, and the units only VS Data defines, by the keys every book shares; a book's own key comes after.
@@ -45,12 +43,7 @@ export function attachmentIndexFor(loaded: LoadedCatalogue, catalogueId: string)
       const definition = definitions.get('unit', unit)
       return definition && !definitions.unavailable.has(unit) ? vsUnitName(definition) : undefined
     }
-    // A datasheet is named as the catalogue names it, or with no BSData books as the list names its unit (`vsUnitName`).
     const catalogueName = (entryId: string) => {
-      if (treeless) {
-        const unit = shared.get(entryId)
-        return unit ? unnamed(unit) : undefined
-      }
       const definition = loaded.index.definitions.get(entryId)
       return definition && nameOf(definition, loaded.index.definitions)
     }
@@ -59,7 +52,7 @@ export function attachmentIndexFor(loaded: LoadedCatalogue, catalogueId: string)
     const detachments = new Map(Object.entries(roster.detachments))
     const attachments = vsAttachmentsOf(definitions, shared, detachments, catalogueName, keyed, unnamed, true)
     // A unit only VS Data defines takes VS Data's bodyguard limits, as every unit it defines does.
-    const onlyVs = held.flatMap(([key, unit]) => (unit && (treeless || key.startsWith(VS_ONLY_ENTRY)) ? (unnamed(unit) ?? []) : []))
+    const onlyVs = held.flatMap(([key, unit]) => (unit && key.startsWith(VS_ONLY_ENTRY) ? (unnamed(unit) ?? []) : []))
     return { ...loaded.index, attachments, attachmentHosts: [...new Set([...(loaded.index.attachmentHosts ?? []), ...onlyVs])] }
   })
 }

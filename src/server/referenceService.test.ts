@@ -208,7 +208,7 @@ it('lists a unit only VS Data defines with its keywords, composition and points'
   ])
 })
 
-// With no BSData books, the book's attachment index is VS Data's alone, each host named as the list names its unit.
+// With no BSData books, who leads whom comes from VS Data alone, each host named as the list names its unit.
 it('reads who leads a unit from VS Data alone when no BSData book holds it', () => {
   const loaded = vsOnlyCatalogue(
     vsOnlyLoaded({
