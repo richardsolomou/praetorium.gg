@@ -858,9 +858,10 @@ function importTextRoster(
   const vsOnlyNames = new Map(
     holdsNoBsdataBooks(loaded) ? vsOnlyUnitsIn(loaded, faction.id).map(({ entryId, unit }) => [entryId, vsUnitName(unit)]) : [],
   )
-  // A datasheet the book offered that VS Data can't build, as one it leaves unpriced or retires, is still the book's: once
-  // the catalogue is gone it answers only to its frozen names, after every unit VS Data builds, and comes in unbuilt by its
-  // saved entry ID, so the list reports it as a datasheet no longer available rather than dropping it.
+  // A datasheet the book offered that the picker doesn't, as one VS Data retires or refuses the army, is still the book's:
+  // once the catalogue is gone it answers only to its frozen names, after every unit the picker offers. VS Data still reads
+  // it where it can, for the list's check to judge; one it can't comes in unbuilt by its saved entry ID, so the list
+  // reports it as a datasheet no longer available rather than dropping it.
   const unbuildable = new Set(
     holdsNoBsdataBooks(loaded)
       ? (frozenBookDatasheets[faction.id.slice(faction.id.indexOf('~') + 1)] ?? []).filter((id) => !vsOnlyNames.has(id))
@@ -1048,10 +1049,7 @@ function importTextRoster(
     const split = joinedSplit(unit, entryId, loaded.index)
     // With no BSData books the catalogue reads nothing, so a unit whose god the list doesn't name is read by VS Data too,
     // as the god its frozen datasheet stands for.
-    // A datasheet VS Data leaves unpriced is never read, even where it defines the unit's models: a build would price at nothing.
-    const vs = unbuildable.has(entryId)
-      ? undefined
-      : (readGod?.vs ?? ((!guessed || vsOnly) && (app || bsData) ? vsTextPick(loaded, list, entryId, split, bsData) : undefined))
+    const vs = readGod?.vs ?? ((!guessed || vsOnly) && (app || bsData) ? vsTextPick(loaded, list, entryId, split, bsData) : undefined)
     prints.push({
       label: label(listed, sourceIndex),
       unit: split,
