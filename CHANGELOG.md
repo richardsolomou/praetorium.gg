@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.348.6 (2026-12-20)
+
+### Patch Changes
+
+- 5b74ba1: [rosters] A saved unit whose options can't move to new data keeps the points, models and wargear you last built it with, marked to reselect its options, instead of dropping to 0 points.
+
 ## 0.348.5 (2026-12-20)
 
 ### Patch Changes
