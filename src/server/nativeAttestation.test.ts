@@ -112,6 +112,21 @@ describe('verified start proofs', () => {
     },
   )
 
+  it("keeps Android's pause to the reset a spent answer was asked before, when that answer arrives after it", async () => {
+    vi.setSystemTime(new Date('2027-01-11T07:59:59.800Z'))
+    const attestation = nativeAttestation(android, noKeys, {
+      log: () => {},
+      decodePlayToken: async () => {
+        // Google answers the day's last request after its quota reset.
+        vi.setSystemTime(new Date('2027-01-11T08:00:00.300Z'))
+        throw new PlayQuotaSpent()
+      },
+    })
+    await attestation.verifyStart('android', { integrityToken }, 'the start')
+
+    expect([...verifiedNativePlatforms(android)]).toEqual(['android'])
+  })
+
   it.each(['token', 'a.b.c', 'a.b.c.d.e.f', 'a.b.c.d.e f', ''])(
     'refuses %j, which is no integrity token, before asking Play',
     async (token) => {

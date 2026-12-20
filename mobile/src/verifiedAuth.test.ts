@@ -23,28 +23,47 @@ const base64Url = (bytes: Uint8Array) =>
 const hex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 const request = { action: 'sign-in' as const, provider: 'google' as const, next: '/rosters', requestSignUp: false }
 
-/** A server that keeps what each endpoint received, and answers each start the way the real one checks it. */
-function fakeServer(options: { refuseStartsWithKey?: string } = {}) {
-  const calls: Array<{ path: string; body: Record<string, unknown> }> = []
+/**
+ * A server that checks each request the way the real one does: every nonce is spent once, a key registers only with an
+ * attestation over its nonce, and a start passes only with a proof over exactly the client data it rebuilds.
+ */
+function fakeServer(options: { registered?: string[] } = {}) {
+  const nonces = new Set<string>()
+  const keys = new Set(options.registered)
+  const starts: Array<Record<string, unknown>> = []
   let issued = 0
+  const spend = (nonce: unknown) => typeof nonce === 'string' && nonces.delete(nonce)
+  const refuse = () => new Response(null, { status: 403 })
   const post = async (path: string, body: Record<string, unknown>) => {
-    calls.push({ path, body })
+    const keyId = String(body.keyId)
     if (path.endsWith('/verified/nonce')) {
-      issued += 1
-      return Response.json({
-        nonce: `nonce-${issued}`.padEnd(43, 'n'),
-        ...(body.platform === 'android' ? { cloudProjectNumber: '42' } : {}),
-      })
+      const nonce = `nonce-${(issued += 1)}`.padEnd(43, 'n')
+      nonces.add(nonce)
+      return Response.json({ nonce, ...(body.platform === 'android' ? { cloudProjectNumber: '42' } : {}) })
     }
-    if (path.endsWith('/verified/key')) return Response.json({ ok: true })
-    if (body.keyId && body.keyId === options.refuseStartsWithKey) return new Response(null, { status: 403 })
+    if (path.endsWith('/verified/key')) {
+      if (!spend(body.nonce) || body.attestation !== `attestation:${keyId}:${String(body.nonce)}`) return refuse()
+      keys.add(keyId)
+      return Response.json({ ok: true })
+    }
+    if (!spend(body.nonce)) return refuse()
+    const clientData = serverClientData(body)
+    const proven =
+      body.platform === 'ios'
+        ? keys.has(keyId) && body.assertion === `assertion:${keyId}:${clientData}`
+        : body.integrityToken === `token-for-${hex(await sha256(clientData))}`
+    if (!proven) return refuse()
+    starts.push(body)
     return Response.json({ url: 'https://accounts.example/authorize', id: 'i'.repeat(32), token: 't'.repeat(43) })
   }
-  return { calls, post }
+  return { post, starts }
 }
 
-function iosDevice(post: VerifiedAuthDevice['post'], stored: string | null = null) {
-  const keys: { current: string | null; generated: number } = { current: stored, generated: 0 }
+/** An iPhone whose Secure Enclave holds `enclave`; a stored key id it no longer holds is one a reinstall left behind. */
+function iosDevice(post: VerifiedAuthDevice['post'], stored: string | null = null, enclave: string[] = stored ? [stored] : []) {
+  const held = new Set(enclave)
+  const keys: { current: string | null } = { current: stored }
+  let generated = 0
   const device: VerifiedAuthDevice = {
     platform: 'ios',
     randomBytes,
@@ -55,12 +74,40 @@ function iosDevice(post: VerifiedAuthDevice['post'], stored: string | null = nul
       storeKey: async (keyId) => {
         keys.current = keyId
       },
-      generateKey: async () => `key-${(keys.generated += 1)}`,
+      generateKey: async () => {
+        const keyId = `key-${(generated += 1)}`
+        held.add(keyId)
+        return keyId
+      },
       attestKey: async (keyId, challenge) => `attestation:${keyId}:${challenge}`,
-      generateAssertion: async (keyId, clientData) => `assertion:${keyId}:${clientData}`,
+      generateAssertion: async (keyId, clientData) => {
+        if (!held.has(keyId)) throw new Error('ERR_APP_INTEGRITY_INVALID_KEY')
+        return `assertion:${keyId}:${clientData}`
+      },
     },
   }
   return { device, keys }
+}
+
+/** An Android phone whose Play Integrity provider answers only once it is prepared for project 42, until Google expires it. */
+function androidDevice(post: VerifiedAuthDevice['post']) {
+  const provider: { prepared: string | null } = { prepared: null }
+  const device: VerifiedAuthDevice = {
+    platform: 'android',
+    randomBytes,
+    sha256,
+    post,
+    playIntegrity: {
+      prepare: async (project) => {
+        provider.prepared = project
+      },
+      request: async (hash) => {
+        if (provider.prepared !== '42') throw new Error('ERR_APP_INTEGRITY_PROVIDER_INVALID')
+        return `token-for-${hash}`
+      },
+    },
+  }
+  return { device, provider }
 }
 
 /** What the server rebuilds from a start's body, which the app's proof must cover exactly. */
@@ -139,33 +186,33 @@ describe('verified native sign-in in the shell', () => {
     const { device, keys } = iosDevice(server.post)
 
     const start = await startVerifiedAuth(request, device)
+    await startVerifiedAuth({ ...request, action: 'link' }, device)
 
-    expect(server.calls.map((call) => call.path.split('/').pop())).toEqual(['nonce', 'key', 'nonce', 'start'])
-    const [, key, , started] = server.calls
-    const firstNonce = 'nonce-1'.padEnd(43, 'n')
-    expect(key!.body).toEqual({ nonce: firstNonce, keyId: 'key-1', attestation: `attestation:key-1:${firstNonce}` })
-    expect(started!.body.nonce).not.toBe(firstNonce)
-    expect(started!.body.assertion).toBe(`assertion:key-1:${serverClientData(started!.body)}`)
-    expect(started!.body.challenge).toBe(base64Url(await sha256(start.verifier)))
-    expect(keys.current).toBe('key-1')
+    // A second key would be key-2: the first start registered one, and the next proved itself with it.
+    expect([keys.current, server.starts.map((started) => started.keyId)]).toEqual(['key-1', ['key-1', 'key-1']])
+    expect(server.starts[0]!.challenge).toBe(base64Url(await sha256(start.verifier)))
     expect(verifiedAuthCallback(request, start, 'c'.repeat(43))).toMatchObject({
       kind: 'success',
       id: start.id,
       token: start.token,
       verifier: start.verifier,
     })
-
-    await startVerifiedAuth(request, device)
-    expect(server.calls.slice(4).map((call) => call.path.split('/').pop())).toEqual(['nonce', 'start'])
   })
 
   it('replaces a stored key the server no longer accepts', async () => {
-    const server = fakeServer({ refuseStartsWithKey: 'lost-key' })
+    const server = fakeServer()
     const { device, keys } = iosDevice(server.post, 'lost-key')
 
     await expect(startVerifiedAuth(request, device)).resolves.toMatchObject({ id: 'i'.repeat(32) })
-    expect(keys.current).toBe('key-1')
-    expect(server.calls.map((call) => call.path.split('/').pop())).toEqual(['nonce', 'start', 'nonce', 'key', 'nonce', 'start'])
+    expect([keys.current, server.starts.map((started) => started.keyId)]).toEqual(['key-1', ['key-1']])
+  })
+
+  it('replaces a stored key a reinstall took out of the Secure Enclave', async () => {
+    const server = fakeServer({ registered: ['gone-key'] })
+    const { device, keys } = iosDevice(server.post, 'gone-key', [])
+
+    await expect(startVerifiedAuth(request, device)).resolves.toMatchObject({ id: 'i'.repeat(32) })
+    expect([keys.current, server.starts.map((started) => started.keyId)]).toEqual(['key-1', ['key-1']])
   })
 
   it('stops at a refusal it cannot fix', async () => {
@@ -173,34 +220,23 @@ describe('verified native sign-in in the shell', () => {
     await expect(startVerifiedAuth(request, device)).rejects.toBeInstanceOf(VerifiedAuthRefused)
   })
 
-  it('asks Play Integrity for the hex SHA-256 of the start, preparing its provider once', async () => {
+  it('proves each start with a Play Integrity token over the hex SHA-256 of what the server rebuilds', async () => {
     const server = fakeServer()
-    const prepared: string[] = []
-    const hashes: string[] = []
-    const device: VerifiedAuthDevice = {
-      platform: 'android',
-      randomBytes,
-      sha256,
-      post: server.post,
-      playIntegrity: {
-        prepare: async (project) => {
-          prepared.push(project)
-        },
-        request: async (hash) => {
-          hashes.push(hash)
-          return `token-for-${hash}`
-        },
-      },
-    }
+    const { device } = androidDevice(server.post)
 
     await startVerifiedAuth(request, device)
     await startVerifiedAuth({ ...request, action: 'link' }, device)
 
-    expect(prepared).toEqual(['42'])
-    const starts = server.calls.filter((call) => call.path.endsWith('/start'))
-    expect(starts.map((call) => call.body.integrityToken)).toEqual(
-      await Promise.all(starts.map(async (call) => `token-for-${hex(await sha256(serverClientData(call.body)))}`)),
-    )
-    expect(hashes).toHaveLength(2)
+    expect(server.starts.map((started) => started.action)).toEqual(['sign-in', 'link'])
+  })
+
+  it('prepares Play Integrity again once Google expires the provider this process prepared', async () => {
+    const server = fakeServer()
+    const { device, provider } = androidDevice(server.post)
+    await startVerifiedAuth(request, device)
+
+    provider.prepared = null
+    await expect(startVerifiedAuth({ ...request, action: 'link' }, device)).resolves.toMatchObject({ id: 'i'.repeat(32) })
+    expect(server.starts.map((started) => started.action)).toEqual(['sign-in', 'link'])
   })
 })

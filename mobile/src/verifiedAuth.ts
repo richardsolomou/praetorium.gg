@@ -148,6 +148,30 @@ async function appAttestKey(device: VerifiedAuthDevice, appAttest: NonNullable<V
 
 let preparedCloudProject: string | null = null
 
+/**
+ * A Play Integrity token for `requestHash`, preparing the provider once per process. Google expires a prepared provider,
+ * so when one this process prepared earlier fails, it is prepared again and asked once more.
+ */
+async function playIntegrityToken(playIntegrity: NonNullable<VerifiedAuthDevice['playIntegrity']>, project: string, requestHash: string) {
+  const prepare = async () => {
+    preparedCloudProject = null
+    await playIntegrity.prepare(project)
+    preparedCloudProject = project
+  }
+  const reused = preparedCloudProject === project
+  if (!reused) await prepare()
+  try {
+    return await playIntegrity.request(requestHash)
+  } catch (error) {
+    if (!reused) {
+      preparedCloudProject = null
+      throw error
+    }
+    await prepare()
+    return playIntegrity.request(requestHash)
+  }
+}
+
 async function startOnce(request: VerifiedAuthRequest, device: VerifiedAuthDevice): Promise<VerifiedAuthStart> {
   const verifier = base64Url(device.randomBytes(32))
   const challenge = base64Url(await device.sha256(verifier))
@@ -159,14 +183,16 @@ async function startOnce(request: VerifiedAuthRequest, device: VerifiedAuthDevic
   let proof: Record<string, string>
   if (device.platform === 'ios') {
     if (!device.appAttest || !keyId) throw new VerifiedAuthRefused('App Attest is unavailable')
-    proof = { keyId, assertion: await device.appAttest.generateAssertion(keyId, clientData) }
+    // A reinstall keeps the stored key id but empties the Secure Enclave, so a key it can't sign with counts as refused.
+    const assertion = await device.appAttest.generateAssertion(keyId, clientData).catch(() => {
+      throw new VerifiedAuthRefused('App Attest could not sign with its key')
+    })
+    proof = { keyId, assertion }
   } else {
     if (!device.playIntegrity || !issued.cloudProjectNumber) throw new VerifiedAuthRefused('Play Integrity is unavailable')
-    if (preparedCloudProject !== issued.cloudProjectNumber) {
-      await device.playIntegrity.prepare(issued.cloudProjectNumber)
-      preparedCloudProject = issued.cloudProjectNumber
+    proof = {
+      integrityToken: await playIntegrityToken(device.playIntegrity, issued.cloudProjectNumber, hex(await device.sha256(clientData))),
     }
-    proof = { integrityToken: await device.playIntegrity.request(hex(await device.sha256(clientData))) }
   }
   const started = await json<{ url: string; id: string; token: string }>(
     await device.post('/api/auth/native-auth-token/verified/start', { ...start, ...proof }),
@@ -175,9 +201,9 @@ async function startOnce(request: VerifiedAuthRequest, device: VerifiedAuthDevic
 }
 
 /**
- * Proves a provider start to the server and returns the provider's address. When the server refuses a stored App Attest
- * key, which it forgets if its counter or record is lost, the shell drops the key and proves the start once more with a
- * fresh one.
+ * Proves a provider start to the server and returns the provider's address. When a stored App Attest key fails, refused
+ * by the server, which forgets it if its counter or record is lost, or gone from the Secure Enclave after a reinstall, the
+ * shell drops the key and proves the start once more with a fresh one.
  */
 export async function startVerifiedAuth(request: VerifiedAuthRequest, device: VerifiedAuthDevice) {
   const hadKey = device.platform === 'ios' && Boolean(await device.appAttest?.storedKey())
