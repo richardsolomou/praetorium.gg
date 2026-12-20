@@ -473,8 +473,17 @@ export function dueFromTheirTurn(
   awardsFor: (key: string, mode?: string) => MissionAward[],
   hand: readonly string[],
   endOfBattle: boolean,
+  ownTurnTaken: boolean,
 ): DueCard[] {
-  return cardsDueFromTheirTurn(round, rounds, playable(side, awardsFor), hand, endOfBattle && side.finalPrimary === 0, side.secondaryMode)
+  return cardsDueFromTheirTurn(
+    round,
+    rounds,
+    playable(side, awardsFor),
+    hand,
+    endOfBattle && side.finalPrimary === 0,
+    side.secondaryMode,
+    ownTurnTaken,
+  )
 }
 
 /** A side's primary and whatever is still live in its hand, with the payouts each carries. */

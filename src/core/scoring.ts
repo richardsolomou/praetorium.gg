@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 import type { missionAwardSchema } from './commands'
+import type { MissionSelectionKind } from './missionSelections'
 
 export type MissionAward = z.infer<typeof missionAwardSchema>
 
@@ -30,7 +31,13 @@ export type DueCard = {
 }
 
 type ScoringMoment = { phase: string; round: number; rounds: number; endOfBattle?: boolean }
-type ScoringCard = { key: string; name: string; category: 'primary' | 'secondary'; awards: readonly MissionAward[] }
+type ScoringCard = {
+  key: string
+  name: string
+  category: 'primary' | 'secondary'
+  awards: readonly MissionAward[]
+  selection?: MissionSelectionKind
+}
 
 function dueCard(card: ScoringCard, eligible: (award: MissionAward) => boolean): DueCard {
   const awardIndexes = card.awards.flatMap((award, index) => (eligible(award) ? [index] : []))
@@ -63,23 +70,28 @@ export function cardsDueFromTheirTurn(
   hand: readonly string[],
   endOfBattle = false,
   mode?: string,
+  ownTurnTaken = true,
 ): DueCard[] {
-  return cards
-    .filter((card) => card.category === 'primary' || hand.includes(card.key))
-    .map((card) =>
-      dueCard(card, (award) => {
-        if (award.trigger.timing === 'end-of-battle')
-          return appliesInMode(award, mode) && dueNow(award.trigger, { phase: 'end', round, rounds, endOfBattle }, false)
-        if (card.category === 'primary' && round >= rounds) return false
-        const trigger = award.trigger
-        if (trigger.timing !== 'end-of-turn' && trigger.timing !== 'end-of-turn-or-final-round') return false
-        if (trigger.playerTurn !== 'opponent-turn' && trigger.playerTurn !== 'either') return false
-        if (trigger.roundMin !== null && round < trigger.roundMin) return false
-        if (trigger.roundMax !== null && round > trigger.roundMax) return false
-        return true
-      }),
-    )
-    .filter((card) => card.awards.length > 0)
+  return (
+    cards
+      .filter((card) => card.category === 'primary' || hand.includes(card.key))
+      // Punishment condemns units at the start of its side's own turn, so a turn played before that side's first has none to score.
+      .filter((card) => ownTurnTaken || card.selection !== 'punishment')
+      .map((card) =>
+        dueCard(card, (award) => {
+          if (award.trigger.timing === 'end-of-battle')
+            return appliesInMode(award, mode) && dueNow(award.trigger, { phase: 'end', round, rounds, endOfBattle }, false)
+          if (card.category === 'primary' && round >= rounds) return false
+          const trigger = award.trigger
+          if (trigger.timing !== 'end-of-turn' && trigger.timing !== 'end-of-turn-or-final-round') return false
+          if (trigger.playerTurn !== 'opponent-turn' && trigger.playerTurn !== 'either') return false
+          if (trigger.roundMin !== null && round < trigger.roundMin) return false
+          if (trigger.roundMax !== null && round > trigger.roundMax) return false
+          return true
+        }),
+      )
+      .filter((card) => card.awards.length > 0)
+  )
 }
 
 export function cardsDue(
