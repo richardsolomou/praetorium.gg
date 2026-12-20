@@ -39,7 +39,12 @@ export function androidCertificateFingerprints(fingerprints: string) {
 
 export function appleAppSiteAssociation(teamId: string | undefined) {
   if (!teamId?.trim()) return null
-  return { applinks: { details: [{ appIDs: [iosAppId(teamId)], components: APP_LINK_COMPONENTS }] } }
+  const appID = iosAppId(teamId)
+  return {
+    applinks: { details: [{ appIDs: [appID], components: APP_LINK_COMPONENTS }] },
+    // iOS hands an authentication session's https callback, the verified sign-in's return, only to an app named here.
+    webcredentials: { apps: [appID] },
+  }
 }
 
 export function androidAssetLinks(fingerprints: string | undefined) {

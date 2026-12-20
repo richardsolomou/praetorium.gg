@@ -11,7 +11,7 @@
     "ios": {
       "bundleIdentifier": "gg.praetorium",
       "supportsTablet": true,
-      "associatedDomains": ["applinks:praetorium.gg"],
+      "associatedDomains": ["applinks:praetorium.gg", "webcredentials:praetorium.gg"],
       "infoPlist": {
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
@@ -104,7 +104,8 @@
         ]
       },
       "entitlements": {
-        "com.apple.security.application-groups": ["group.gg.praetorium"]
+        "com.apple.security.application-groups": ["group.gg.praetorium"],
+        "com.apple.developer.devicecheck.appattest-environment": "production"
       }
     },
     "android": {
