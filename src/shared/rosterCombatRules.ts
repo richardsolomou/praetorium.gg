@@ -1199,21 +1199,18 @@ function rosterRecovery(
   ]
   const rules: (RosterRecoveryRule & { pickIndex: number })[] = []
   const unread: RosterRecovery['unread'] = []
+  // A rule VS Data records as returning destroyed models (`restores`) restores between turns in a way no recovery reads.
+  const recordedRecovery = (facts: TextFacts | undefined): RecoveryReading | null =>
+    facts?.recovery ?? (facts?.modelReturns ? { unread: true } : null)
   for (const holder of holders)
     for (const ability of holder.abilities) {
       // A VS sheet's rule prints no words (`vsOnlySheet`), so it heals by its VS Data record alone.
       const reading = namedRecovery(
         loaded,
         ability.description
-          ? readText(
-              ability.description,
-              factsOnSheet(loaded.index.textFacts, holder.sheet),
-              recoveryIn,
-              (facts) => facts.recovery ?? null,
-              ability.id,
-            )
+          ? readText(ability.description, factsOnSheet(loaded.index.textFacts, holder.sheet), recoveryIn, recordedRecovery, ability.id)
           : ability.vsDataId
-            ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`)?.recovery
+            ? recordedRecovery(vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`))
             : null,
       )
       if (!reading) continue
