@@ -85,10 +85,10 @@ describe('verified start proofs', () => {
   })
 
   it.each([
-    { season: 'standard time', spentAt: '2027-01-10T20:00:00Z', lastPaused: '2027-01-11T07:59:59Z', reset: '2027-01-11T08:00:00Z' },
-    { season: 'daylight time', spentAt: '2027-07-11T07:30:00Z', lastPaused: '2027-07-12T06:59:59Z', reset: '2027-07-12T07:00:00Z' },
+    { clock: 'standard time', spentAt: '2027-01-10T20:00:00Z', lastPaused: '2027-01-11T07:59:59Z', reset: '2027-01-11T08:00:00Z' },
+    { clock: 'daylight time', spentAt: '2027-07-11T07:30:00Z', lastPaused: '2027-07-12T06:59:59Z', reset: '2027-07-12T07:00:00Z' },
   ])(
-    "takes Android off the verified path until Google's daily quota resets once it says the quota is spent, in $season",
+    "takes Android off the verified path until Google's daily quota resets once it says the quota is spent, in $clock",
     async ({ spentAt, lastPaused, reset }) => {
       vi.setSystemTime(new Date(spentAt))
       const attestation = nativeAttestation(android, noKeys, {
