@@ -78,7 +78,7 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
     if (error) captureAuthFailure(error, { method: 'social', action: join ? 'create' : 'sign_in' })
   }, [error, join])
   const githubAuthAvailable = useGithubAuthAvailability()
-  const nativeRoute = useNativeAuthRoute(options?.verifiedNative)
+  const nativeRoute = useNativeAuthRoute()
   const providersHere = nativeRoute === 'browser' || nativeRoute === 'verified'
   const providers = providersHere ? (options?.providers.filter((provider) => provider !== 'github' || githubAuthAvailable) ?? []) : []
   // An app the server can't answer offers passwords alone, and says why.
@@ -284,7 +284,8 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                           redirected: Boolean(next),
                           ...(savingRoster ? { purpose: 'guest_roster' } : {}),
                         })
-                        // A read of whether the server verifies this app that fails shows its message here, for a retry.
+                        // A read of whether the server verifies this app that fails, or that says it doesn't now, shows
+                        // its message here, for a retry.
                         const native = await providerStart.run(async () => ({
                           data: await requestNativeAuth(
                             { action: 'sign-in', provider, next: next ?? '/', requestSignUp: joining },

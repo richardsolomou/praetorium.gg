@@ -1,3 +1,5 @@
+import { useEffect } from 'react'
+
 /** What a browser shows at the verified return, which the app takes before it loads: nothing to collect, only a way back. */
 export function NativeAuthReturnPage() {
   return (
@@ -13,15 +15,21 @@ export function NativeAuthReturnPage() {
 /**
  * What the browser a shell from before the verified sign-in opens shows. That shell's provider sign-in handed its answer
  * to the `praetorium://auth` scheme, which another app could claim, so the server refuses it and the player updates.
+ *
+ * A page from before the cutover can still arrive here with a one-time exchange token in the fragment, so it leaves the
+ * address at once: copying this page's address then shares nothing.
  */
 export function NativeAuthPage() {
+  useEffect(() => {
+    if (window.location.hash) window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
+  }, [])
   return (
     <main className="grid place-items-center p-6 text-center">
       <div className="max-w-sm part p-6">
         <h1 className="text-2xl">Update Praetorium to continue</h1>
         <p className="mt-3 text-sm text-dim">
           Update the app from the App Store or Google Play to sign in with a provider. Until then, close this window and sign in with your
-          password, or reset it to set one.
+          password.
         </p>
       </div>
     </main>

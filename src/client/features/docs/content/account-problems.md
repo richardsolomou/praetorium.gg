@@ -54,6 +54,10 @@ The app couldn't reach Praetorium and has nothing saved on the phone yet. Check 
 
 Open [Status](/status). It shows whether Praetorium is working, and which release, army data and rules versions it serves. If it says Praetorium is working, check your connection and reload the page.
 
+### "Sign-in did not finish"
+
+The sign-in window closed before handing you back, or its code expired. Return to Praetorium and try the provider again.
+
 ### "Update the app to continue with a provider"
 
 Sign-in with Apple, Google or another provider in the app now needs the latest version, which proves to Praetorium that the sign-in came from the real app. Update Praetorium from the App Store or Google Play. Until then, sign in with your password, or choose **Forgot password?** to set one. Account settings says **Update the app to link it.** for the same reason.
@@ -61,6 +65,8 @@ Sign-in with Apple, Google or another provider in the app now needs the latest v
 ### "Provider sign-in isn't available in this app"
 
 Your phone can't prove that the sign-in came from the real Praetorium app: iPhones need iOS 17.4 or later, and Android phones need a current Chrome. Sign in with your password, or choose **Forgot password?** to set one. You can still link a provider on praetorium.gg in a browser.
+
+When the message ends in **right now**, Praetorium has switched the check off for a while. Try again later, or sign in with your password.
 
 ### My emailed answer to a reply bounced
 

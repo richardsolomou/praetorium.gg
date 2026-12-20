@@ -64,8 +64,11 @@ const asked = z.object({
     }),
 })
 
-/** A verified start's answer also keeps the digest of the code its https return carried, which collecting it needs. */
-const exchangeKept = asked.extend({ returnDigest: z.string().min(32).optional() })
+/**
+ * An answer also keeps the digest of the code its https return carried, which collecting it needs. One kept before the
+ * cutover has none, so nothing collects it.
+ */
+const exchangeKept = asked.extend({ returnDigest: z.string().min(32) })
 /**
  * What the browser the shell opened leaves for that shell, and never keeps itself: anyone can send an address that
  * opens that browser, so it is never signed in and links nothing. Only the shell that asked holds the verifier.
@@ -312,7 +315,11 @@ async function answerStarted(context: GenericEndpointContext, started: Started, 
     if (!accountId || accountId === 'undefined' || accountId === 'null') return back('provider_refused')
     const account = { providerId: provider.id, accountId, ...tokens, scope: tokens.scopes?.join(',') }
     const { requestSignUp } = started
-    const shell = { challenge: started.challenge, next: started.next, provider: started.provider }
+    // The start already gave the app its exchange. Collecting it also takes a code that only this return carries, and
+    // only the app that opened this browser receives the return: whoever started a sign-in and sent its provider address
+    // to someone else never gets their answer.
+    const code = randomToken(32)
+    const shell = { challenge: started.challenge, next: started.next, provider: started.provider, returnDigest: tokenDigest(code) }
     let record: ExchangeRecord
     if (started.action === 'link') {
       const proof: z.input<typeof proofSchema> = { account, userInfo: result.user, profile: { ...result.data }, scopes: tokens.scopes }
@@ -332,13 +339,9 @@ async function answerStarted(context: GenericEndpointContext, started: Started, 
       record = { ...shell, action: 'sign-in', sessionToken: signedIn.data.session.token, userId: signedIn.data.user.id }
       await options.signedIn?.(context, signedIn.data.user.id)
     }
-    // The start already gave the app its exchange. Collecting it also takes a code that only this return carries, and
-    // only the app that opened this browser receives the return: whoever started a sign-in and sent its provider address
-    // to someone else never gets their answer.
-    const code = randomToken(32)
     await context.context.internalAdapter.createVerificationValue({
       identifier: exchangeIdentifier(started.exchangeId, started.exchangeDigest),
-      value: JSON.stringify({ ...record, returnDigest: tokenDigest(code) }),
+      value: JSON.stringify(record),
       expiresAt: new Date(Date.now() + EXCHANGE_MINUTES * 60 * 1000),
     })
     return pageReturn(context.context.baseURL, { code })
@@ -413,9 +416,9 @@ function exchangeIdentifier(id: string, digest: string) {
 
 const hasChallenge = (record: ExchangeRecord, verifier: string) =>
   constantTimeEqual(hash('sha256', verifier, 'base64url'), record.challenge)
-/** Whether the exchange carries the code a verified start's return carried; a custom-scheme answer needs none. */
+/** Whether the shell collects with the code its answer's https return carried. */
 const hasReturnCode = (record: ExchangeRecord, code: string | undefined) =>
-  !record.returnDigest || (code !== undefined && constantTimeEqual(tokenDigest(code), record.returnDigest))
+  code !== undefined && constantTimeEqual(tokenDigest(code), record.returnDigest)
 
 function exchangeRecord(value: string) {
   try {
