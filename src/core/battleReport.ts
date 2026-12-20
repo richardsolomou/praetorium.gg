@@ -15,6 +15,7 @@ import {
   type BattleMoment,
   type BattleState,
   type Command,
+  NEW_ORDERS,
   commandTarget,
   emptyBattle,
   type LoggedCommand,
@@ -108,6 +109,8 @@ export function battleReport(
 }
 
 function usedStratagem(command: Command, player: PlayerState | undefined) {
+  // The mission rule names no card of the pool, so its use is tagged as the rule itself.
+  if (command.kind === 'use-new-orders' && command.stratagemKey === undefined) return { key: NEW_ORDERS.key, name: NEW_ORDERS.name }
   const key = command.kind === 'use-stratagem' ? command.key : command.kind === 'use-new-orders' ? command.stratagemKey : null
   const name = player?.stratagems.find((candidate) => candidate.key === key)?.name
   return key && name ? { key, name } : null
