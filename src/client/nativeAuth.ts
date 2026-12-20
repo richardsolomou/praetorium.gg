@@ -59,8 +59,9 @@ const LINK_SESSION_PLACEHOLDER = 'not-a-session-token'
 
 /**
  * Asks the native shell to sign in with a provider. `readVerifiedOnServer` reads `signInOptions`' `verifiedNative` fresh
- * at the tap, so a shell that can prove itself never takes the custom scheme on an answer that is pending or stale; a
- * read that fails keeps it on the custom scheme, which every server still answers before the cutover.
+ * at the tap, so a shell that can prove itself takes the custom scheme only on the server's own answer that it can't
+ * verify the app, never on one that is pending or stale. When that read fails, this rejects with its error and asks the
+ * shell for nothing, so the page offers a retry.
  */
 export async function requestNativeAuth(
   request: Omit<NativeAuthRequest, 'challenge' | 'sessionToken' | 'type' | 'verifier' | 'version'>,
@@ -68,7 +69,7 @@ export async function requestNativeAuth(
 ) {
   if (!hasNativeAuthBridge() || !window.ReactNativeWebView) return false
   const provable = window.PraetoriumNative?.capabilities?.includes('verified-auth') === true
-  const verifiedOnServer = provable ? await readVerifiedOnServer().catch(() => false) : false
+  const verifiedOnServer = provable ? await readVerifiedOnServer() : false
   if (nativeAuthRoute(verifiedOnServer) === 'verified') {
     // The shell makes and keeps its own PKCE pair, and proves the start itself.
     window.ReactNativeWebView.postMessage(JSON.stringify({ version: 3, type: 'native-auth', protocol: 'verified', ...request }))

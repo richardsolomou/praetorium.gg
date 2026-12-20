@@ -178,6 +178,22 @@ it('asks a shell that can prove itself to sign in over https once the server ver
   })
 })
 
+it('offers a retry instead of the custom scheme when a shell that can prove itself cannot read whether the server verifies it', async () => {
+  const postMessage = vi.fn()
+  vi.stubGlobal('PraetoriumNative', { bridgeVersion: 3, capabilities: ['verified-auth'] })
+  vi.stubGlobal('ReactNativeWebView', { postMessage })
+  mocks.signInOptions.mockRejectedValue(new TypeError('Load failed'))
+  await render({})
+
+  await act(async () => {
+    button('Continue with Google').click()
+    await vi.waitFor(() => expect(alerts()).toContain(CONNECTION_LOST_MESSAGE))
+  })
+
+  expect(postMessage).not.toHaveBeenCalled()
+  expect(button('Continue with Google').disabled).toBe(false)
+})
+
 it('says the connection dropped when a provider sign-in never reaches the server', async () => {
   const start = stubAuthRequests()
   await render({})

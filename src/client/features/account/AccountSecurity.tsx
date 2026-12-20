@@ -187,8 +187,14 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
                         onClick={async () => {
                           posthog.capture('sign_in_method_linking_started', { provider })
                           setLinkError(false)
-                          if (await requestNativeAuth({ action: 'link', provider, next: '/profile' }, verifiedNativeReader(queryClient)))
+                          try {
+                            if (await requestNativeAuth({ action: 'link', provider, next: '/profile' }, verifiedNativeReader(queryClient)))
+                              return
+                          } catch {
+                            // The server couldn't say whether it verifies this app; the message offers a retry.
+                            setLinkError(true)
                             return
+                          }
                           const started = await authClient.linkSocial({ provider, callbackURL: '/profile', errorCallbackURL: '/profile' })
                           if (started.error) {
                             captureAuthFailure(started.error, { action: 'link', method: provider })

@@ -1,7 +1,12 @@
 import { createHash, generateKeyPairSync } from 'node:crypto'
-import { describe, expect, it } from 'vitest'
-import { nativeAttestation, verifiedNativePlatforms, type AppAttestKeys } from './nativeAttestation'
-import type { PlayVerdict } from './playIntegrity'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { nativeAttestation, resetPlayQuotaPause, verifiedNativePlatforms, type AppAttestKeys } from './nativeAttestation'
+import { PlayQuotaSpent, type PlayVerdict } from './playIntegrity'
+
+afterEach(() => {
+  vi.useRealTimers()
+  resetPlayQuotaPause()
+})
 
 const fingerprint = Array(32).fill('AB').join(':')
 const serviceAccount = (privateKey: string) =>
@@ -77,6 +82,23 @@ describe('verified start proofs', () => {
       await attestation.verifyStart('ios', { integrityToken }, 'the start'),
       attestation.shellSettings('android'),
     ]).toEqual([true, false, false, false, { cloudProjectNumber: '123456789' }])
+  })
+
+  it('takes Android off the verified path for an hour once Google says the quota is spent', async () => {
+    let quotaSpent = true
+    const attestation = nativeAttestation(android, noKeys, {
+      log: () => {},
+      decodePlayToken: async () => {
+        if (quotaSpent) throw new PlayQuotaSpent()
+        return verdict('the start')
+      },
+    })
+    const spent = await attestation.verifyStart('android', { integrityToken }, 'the start')
+    quotaSpent = false
+    const paused = [await attestation.verifyStart('android', { integrityToken }, 'the start'), [...verifiedNativePlatforms(android)]]
+    vi.setSystemTime(Date.now() + 61 * 60 * 1000)
+    const resumed = [await attestation.verifyStart('android', { integrityToken }, 'the start'), [...verifiedNativePlatforms(android)]]
+    expect([spent, paused, resumed]).toEqual([false, [false, []], [true, ['android']]])
   })
 
   it.each(['token', 'a.b.c', 'a.b.c.d.e.f', 'a.b.c.d.e f', ''])(

@@ -66,6 +66,13 @@ export function acceptsPlayVerdict(
   )
 }
 
+/** Google's answer once the project's daily decode quota is spent. */
+export class PlayQuotaSpent extends Error {
+  constructor() {
+    super('Play Integrity decode quota spent')
+  }
+}
+
 /** Decodes integrity tokens through Google's server API, with one cached access token per service account. */
 export function playIntegrityDecoder(account: PlayServiceAccount, packageName: string) {
   let cached: { token: string; expiresAt: number } | null = null
@@ -97,6 +104,7 @@ export function playIntegrityDecoder(account: PlayServiceAccount, packageName: s
       body: JSON.stringify({ integrity_token: integrityToken }),
       signal: AbortSignal.timeout(REQUEST_MS),
     })
+    if (response.status === 429) throw new PlayQuotaSpent()
     if (!response.ok) throw new Error(`Google could not decode the integrity token (${response.status})`)
     return verdictSchema.parse(await response.json())
   }
