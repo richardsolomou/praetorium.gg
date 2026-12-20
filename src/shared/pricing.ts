@@ -125,6 +125,7 @@ import { type ImportNames, storedNames } from './importNames'
 import { nonMatchedPlayKindIn } from './catalogueUnit'
 import type { NonMatchedPlayKind } from '../core/name'
 import type { PriceInput } from '../contracts/schemas'
+import { type FrozenPick, servedFrozenPick } from '../core/frozenPicks'
 
 /** A priced unit's Legends or Crucible mark; a matched-play one carries none. */
 const nonMatchedPlayOf = (kind: NonMatchedPlayKind | null) => (kind ? { nonMatchedPlay: kind } : {})
@@ -423,11 +424,17 @@ function unitPointsOf(
  * What the saved picks nothing builds still add to the list, so one is never free while the list reports it unavailable
  * (`savedSelectionErrors`): VS Data's price of the datasheet it was saved as, at its saved size, else at the nearest size
  * VS Data prices, as the copy of that datasheet it is among the list's picks. Without a build its choices can't be read,
- * so it counts at its unit's price alone. One VS Data prices at no size, as a retired datasheet, adds nothing.
+ * so it counts at its unit's price alone. One VS Data prices at no size, as a retired datasheet, adds nothing. One kept
+ * as last built counts at its frozen points instead (`frozenPicksOf`), still taking its place among the copies.
  */
-function unbuiltPointsOf(loaded: LoadedCatalogue, data: PriceInput, picked: ReturnType<typeof rosterForces>['picked']) {
+function unbuiltPointsOf(
+  loaded: LoadedCatalogue,
+  data: PriceInput,
+  picked: ReturnType<typeof rosterForces>['picked'],
+  frozen: ReadonlyMap<number, FrozenPick>,
+) {
   const built = new Set(picked.map((unit) => unit.key))
-  if (data.units.every((_, key) => built.has(key))) return 0
+  if (data.units.every((_, key) => built.has(key) || frozen.has(key))) return 0
   const detachments = rosterDetachments(loaded, data.catalogueId, data.detachmentIds).chosen.flatMap(
     (option) => vsMfmDetachment(loaded.vsPoints, option.id) ?? [],
   )
@@ -448,7 +455,7 @@ function unbuiltPointsOf(loaded: LoadedCatalogue, data: PriceInput, picked: Retu
     const sheetId = sheetOf(saved)
     const copy = (copies.get(sheetId) ?? 0) + 1
     copies.set(sheetId, copy)
-    if (built.has(key)) return
+    if (built.has(key) || frozen.has(key)) return
     const priceAt = (models: number) =>
       vsDataUnitPrice(loaded, data.catalogueId, saved.entryId, data.detachmentIds, detachments, { choices: [], size: { models } }, copy)
         ?.points ?? null
@@ -599,14 +606,19 @@ function savedSelectionErrors(
     const unit = byKey.get(key)
     // An unoffered datasheet is still built, so it counts towards the list's points and caps until it is replaced.
     if (!unit || !isOfferedToLists(loaded, data.catalogueId, saved.entryId)) {
-      const entryName = savedDatasheetName(loaded, names, data.catalogueId, saved.entryId, saved.rulesVersion)
-      const said = missing.get(JSON.stringify([saved.entryId, entryName]))
+      // One the catalogue no longer builds but keeps as last built is said by its own name, as a unit to reselect.
+      // One the catalogue no longer builds but keeps as last built is said by its record's name, as a unit to reselect;
+      // kept copies of one name join one error, as unbuilt ones do, so every copy's card still reads from its own pick.
+      const frozen = unit ? undefined : servedFrozenPick(saved)
+      const entryName = frozen?.name ?? savedDatasheetName(loaded, names, data.catalogueId, saved.entryId, saved.rulesVersion)
+      const message = frozen ? SAVED_CHOICE_UNAVAILABLE : SAVED_DATASHEET_UNAVAILABLE
+      const said = missing.get(JSON.stringify([saved.entryId, entryName, message]))
       if (said) {
         said.picks.push(key)
         return []
       }
-      const change = { entryId: saved.entryId, entryName, message: SAVED_DATASHEET_UNAVAILABLE, picks: [key] }
-      missing.set(JSON.stringify([saved.entryId, entryName]), change)
+      const change = { entryId: saved.entryId, entryName, message, picks: [key] }
+      missing.set(JSON.stringify([saved.entryId, entryName, message]), change)
       return [change]
     }
     // Errors are said once per datasheet, so each carries what every copy needs reset.
@@ -637,6 +649,22 @@ function savedSelectionErrors(
     ]
   })
 }
+
+/**
+ * The picks the catalogue no longer builds that are kept as last built (`servedFrozenPick`), by position. Each counts at its
+ * frozen points and reads as a unit to reselect (`savedSelectionErrors`); it stands in no force and in none of the list's
+ * checks, as it has no build for them to read.
+ */
+function frozenPicksOf(data: PriceInput, picked: readonly { key: number }[]): ReadonlyMap<number, FrozenPick> {
+  const built = new Set(picked.map((unit) => unit.key))
+  return new Map(
+    data.units.flatMap((pick, key) => {
+      const frozen = built.has(key) ? undefined : servedFrozenPick(pick)
+      return frozen ? [[key, frozen] as const] : []
+    }),
+  )
+}
+const frozenPointsOf = (frozen: ReadonlyMap<number, FrozenPick>) => [...frozen.values()].reduce((total, pick) => total + pick.points, 0)
 
 /**
  * Saved counts the built unit holds fewer of: a unit size it can no longer field, or models and wargear beyond what it
@@ -820,7 +848,9 @@ export function calculateRosterTotals(
   const { chosen: stored, selections: detachmentSelection } = rosterDetachments(loaded, data.catalogueId, data.detachmentIds)
   const chosen = stored.filter((option) => costs.detachmentIds.includes(option.id))
   const { picked, forceSelections, vsPrices } = rosterForces(loaded, data, detachmentSelection, sharedBuiltUnitsFor(loaded))
-  if (savedSelectionErrors(data, picked, loaded).length) return null
+  // A pick kept as last built counts at its frozen points; any other saved change leaves the list without a total.
+  const frozen = frozenPicksOf(data, picked)
+  if (savedSelectionErrors(data, picked, loaded).some((change) => !change.picks?.every((key) => frozen.has(key)))) return null
   const forces = [...forceSelections.values()]
   const evaluated = evaluateForces(
     forces,
@@ -830,7 +860,7 @@ export function calculateRosterTotals(
   )
   const { points: unitPoints, adjustment } = unitPointsOf(loaded, costs, picked, vsPrices, selectionPointsOf(forces, evaluated))
   return {
-    points: evaluated.points + adjustment,
+    points: evaluated.points + adjustment + frozenPointsOf(frozen),
     label:
       storedName ||
       rosterLabel({
@@ -1173,8 +1203,10 @@ function calculateRoster(
     const taken = vsDataUnitPrice(loaded, data.catalogueId, saved.entryId, costs.detachmentIds, mfmDetachments, built, was.copy)
     return taken ? Math.max(0, taken.points - was.points) : 0
   }
-  // A saved pick nothing builds still counts at VS Data's price while the list reports it unavailable.
-  const points = whole.points + adjustment + unbuiltPointsOf(loaded, costs, picked)
+  // A pick kept as last built counts at its frozen points; any other saved pick nothing builds, at VS Data's price,
+  // while the list reports it unavailable.
+  const frozen = frozenPicksOf(data, picked)
+  const points = whole.points + adjustment + frozenPointsOf(frozen) + unbuiltPointsOf(loaded, costs, picked, frozen)
   // VS Data's ally points limits count what each unit costs the list.
   // A pick read in its saved rules version is checked there on its own, and by its datasheet in the list's.
   const checkedUnits = picked.map((unit) => ({

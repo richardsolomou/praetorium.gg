@@ -1,5 +1,36 @@
 # praetorium
 
+## 0.348.6 (2026-12-20)
+
+### Patch Changes
+
+- 5b74ba1: [rosters] A saved unit whose options can't move to new data keeps the points, models and wargear you last built it with, marked to reselect its options, instead of dropping to 0 points.
+
+## 0.348.5 (2026-12-20)
+
+### Patch Changes
+
+- b7dbaf3: [battles] Units set up in deep strike now show in every unit choice and the simulator during the battle without being marked as arrived, and a unit with Deep Strike is offered only the battlefield or deep strike in setup.
+
+## 0.348.4 (2026-12-20)
+
+### Patch Changes
+
+- 3c38749: [battles] A unit's in-battle options no longer offer a buff from another unit once that unit is marked destroyed.
+
+## 0.348.3 (2026-12-20)
+
+### Patch Changes
+
+- f05b407: [battles] Show alerts for the end of your opponent's Fight phase before the scoring that follows it.
+- 27728b9: [battles] Record Punishment, Locate and Deny, Beacon and home objective choices without a separate confirmation switch or table note.
+
+## 0.348.2 (2026-12-20)
+
+### Patch Changes
+
+- 7c6b1a9: [battles] Punishment no longer asks you to score a condemned unit at the end of your opponent's first turn when you play second, since you can't have condemned anything yet.
+
 ## 0.348.1 (2026-12-20)
 
 ### Patch Changes

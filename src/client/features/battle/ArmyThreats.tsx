@@ -8,6 +8,7 @@ import { Problem } from '../../components/Problem'
 import { combatantDatasheetsQuery } from '../../queries'
 import type { Army, Side } from '../../sides'
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
+import { onTheTable } from '../../../core/battle'
 import { armyThreats, survivingUnits, threatReach } from './threats'
 import { formationLabel } from './setup/chrome'
 import { tint } from './battleTints'
@@ -59,7 +60,7 @@ export function ArmyThreats({ army, side, token }: { army: Army; side: Side; tok
             <DialogDescription>
               {army.playerName}'s surviving units, sorted by Move plus their longest ranged weapon. Range includes what a rule that always
               applies adds, such as a leader's. Advance, charges, terrain and abilities used during play are not counted, and a unit in
-              reserves or a transport has no total until it is on the battlefield.
+              strategic reserves or a transport has no total until it is on the battlefield.
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
@@ -95,7 +96,7 @@ export function ArmyThreats({ army, side, token }: { army: Army; side: Side; tok
                       <th scope="row" className="bleed-px-2 py-2 text-left font-normal">
                         <span className="mr-1.5">{threat.name}</span>
                         {/* Off the table it reaches nothing until it arrives, so it shows where it is in place of a total. */}
-                        {threat.formation === 'battlefield' ? null : (
+                        {onTheTable(threat) ? null : (
                           <span className={`${OUTLINE_TAG} border-edge text-dim`}>{formationLabel(threat.formation)}</span>
                         )}
                       </th>

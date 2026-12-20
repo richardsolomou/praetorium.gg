@@ -1,5 +1,5 @@
 import { attachedUnitList, attachedUnitName, standingAttachments } from '../../../core/attachedUnits'
-import type { UnitFormation, UnitState } from '../../../core/battle'
+import { onTheTable, type UnitFormation, type UnitState } from '../../../core/battle'
 import { activeCombatRules, type CombatRule, combatRuleProfiles } from '../../../core/combatRules'
 import type { Datasheet } from '../../../core/datasheet'
 import type { RosterPick } from '../../../core/roster'
@@ -85,5 +85,4 @@ export function armyThreats(rows: ReturnType<typeof survivingUnits>['rows'], pro
  * How far a unit's shooting reaches after a normal move, or null for a unit off the battlefield,
  * whose reach depends on where it arrives or disembarks rather than on its Move.
  */
-export const threatReach = (threat: Threat) =>
-  threat.move === null || threat.formation !== 'battlefield' ? null : threat.move + (threat.range ?? 0)
+export const threatReach = (threat: Threat) => (threat.move === null || !onTheTable(threat) ? null : threat.move + (threat.range ?? 0))

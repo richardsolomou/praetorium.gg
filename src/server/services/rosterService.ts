@@ -1,5 +1,5 @@
 import { PLAYER_SEARCH_MIN_LENGTH } from '../../core/playerSearch'
-import type { RosterBatchAction } from '../../core/rosterLibrary'
+import { ROSTER_LIBRARY_BATCH_SIZE, type RosterBatchAction } from '../../core/rosterLibrary'
 import { randomUUID } from 'node:crypto'
 import { listUnitCount } from '../../core/attachedUnits'
 import type { FormatRuleId, OptionalRuleId, Secondary, Stratagem } from '../../core/battle'
@@ -13,6 +13,7 @@ import { servedLoadout, servedRoster, storedWithTranslations, withKeptTranslatio
 import { detachmentIds } from '../../core/savedRoster'
 import { LOCKED_ROSTER_MESSAGE, STALE_SAVE_MESSAGE } from '../../core/rosterLock'
 import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
+import { type FrozenPick, frozenPickKey } from '../../core/frozenPicks'
 import { favouriteDetachmentFamily, favouriteFactionFamily, type ServedFactionId } from '../preferenceIds'
 import type { RosterAudience, RosterDiscoveryQuery } from '../../core/rosterDiscovery'
 import { UNIT_LOADOUTS_MAX, type UnitLoadout } from '../../core/unitLoadouts'
@@ -104,6 +105,49 @@ export class RosterService {
     private readonly battlefield: (layoutKey: string) => Promise<string | null> = async () => null,
   ) {}
 
+  /**
+   * Each pick's record as last built (`frozen`), which only `scripts/freezeSavedPicks.ts` issues: a write never takes a
+   * record from the client. A pick off VS Data gets the record stored for its own build (`frozenPickKey`) on the roster
+   * written, or, for a new roster, on the one it was copied from where the player may read it, or on their own lists of the
+   * variant group it joins. So a device that read the list before the capture or a rerun saves the roster's current record,
+   * and no client can write one with other points.
+   */
+  async withIssuedRecords<Pick extends RosterPick>(
+    userId: string,
+    picks: readonly Pick[],
+    roster: { id?: string; copiedFromRosterId?: string | null; baseRosterId?: string | null },
+  ): Promise<Pick[]> {
+    const sent = picks.map(({ frozen: _frozen, ...pick }) => pick as Pick)
+    if (sent.every((pick) => pick.vs)) return sent
+    const stored = roster.id ? await this.repository.roster(roster.id) : undefined
+    const { copiedFromRosterId, baseRosterId } = roster
+    const sources = stored
+      ? stored.userId === userId
+        ? [rosterFromRow(stored)]
+        : []
+      : [
+          ...(copiedFromRosterId ? [(await this.rosterAccess(copiedFromRosterId, userId))?.roster] : []),
+          ...(baseRosterId ? await this.savedGroup(userId, baseRosterId) : []),
+        ]
+    const issued = new Map<string, FrozenPick>()
+    for (const pick of sources.flatMap((source) => source?.picks ?? []))
+      if (pick.frozen && !issued.has(pick.frozen.key)) issued.set(pick.frozen.key, pick.frozen)
+    if (!issued.size) return sent
+    return sent.map((pick) => {
+      const frozen = pick.vs ? undefined : issued.get(frozenPickKey(pick))
+      return frozen ? { ...pick, frozen } : pick
+    })
+  }
+
+  /** The player's own lists of a variant group, read in batches `rostersByIds` takes: unique ids, at most a batch each. */
+  private async savedGroup(userId: string, baseRosterId: string) {
+    const ids = [...new Set([baseRosterId, ...(await this.repository.rosterGroupByUser(userId, baseRosterId)).map(({ id }) => id)])]
+    const batches = Array.from({ length: Math.ceil(ids.length / ROSTER_LIBRARY_BATCH_SIZE) }, (_, at) =>
+      ids.slice(at * ROSTER_LIBRARY_BATCH_SIZE, (at + 1) * ROSTER_LIBRARY_BATCH_SIZE),
+    )
+    return (await Promise.all(batches.map((batch) => this.savedRostersByIds(userId, batch)))).flat()
+  }
+
   async saveRoster(
     userId: string,
     roster: {
@@ -136,8 +180,9 @@ export class RosterService {
     const id = roster.id ?? randomUUID()
     const held = roster.id ? await keepServedTranslations(this.repository, id, userId) : null
     const now = this.clock()
+    const picks = await this.withIssuedRecords(userId, roster.picks, roster)
     const saved = await this.repository.saveRoster({
-      ...rosterRow({ ...roster, picks: withKeptTranslations(roster.picks, held) }),
+      ...rosterRow({ ...roster, picks: withKeptTranslations(picks, held) }),
       automaticName: roster.automaticName ?? false,
       id,
       userId,

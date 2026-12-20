@@ -462,9 +462,18 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
   const settlementRuleResults = ruleResults.filter((_, index) => ruleRequests[index]?.side === settlementSide?.index)
   const settlementNeedsReferences = needsCardReferences(settlementSide)
   const settlementRulesPending = settlementNeedsReferences && (settlementRuleResults.some((result) => result.isPending) || deckUnknown)
+  const firstSide = view.players.find((player) => player.id === view.firstPlayerId)?.side
   const owedCards =
     settlementRound !== null && settlementSide
-      ? dueFromTheirTurn(settlementRound, view.rounds, settlementSide, awardsFor, heldKeys(settlementSide), view.endOfBattle)
+      ? dueFromTheirTurn(
+          settlementRound,
+          view.rounds,
+          settlementSide,
+          awardsFor,
+          heldKeys(settlementSide),
+          view.endOfBattle,
+          settlementRound > 1 || settlementSide.index === firstSide,
+        )
       : []
   const activeScoringDraft = active ? scoringDraft(active, view.round, activeScoringMoment, due) : null
   const owedScoringDraft = settlementSide
@@ -499,7 +508,6 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
   }, [emptySettlementKey, emptySettlementReady, pending, promptMinimized, send, view.seq])
   const prompt = settlementRound !== null ? (owedCards.length ? 'owed' : null) : turnPrompt(0, needsDraw || needsDrawAcknowledgement)
 
-  const firstSide = view.players.find((player) => player.id === view.firstPlayerId)?.side
   // The reminders due as a moment of the turn begins: a round boundary's where it has any, otherwise the phase's.
   const startPrompt = (moment: ReminderDismissalContext & Pick<SeenMoment, 'turn'>, actionReminders: readonly RosterReminder[]) => {
     const context = momentOf(moment)
@@ -577,8 +585,15 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
   // The round just finished is summed up before the table is asked anything more.
   const roundSummary = useRoundSummary(view)
   const summaryOpen = Boolean(roundSummary.mark)
+  // Alerts of moments already passed, such as the end of the opponent's Fight phase, can matter before the turn is
+  // passed, so they show ahead of the prompts that follow them. Scoring in the turn also waits for this moment's alerts;
+  // the previous turn's scoring, asked as a turn begins, and the new turn's draw and choices don't.
+  const reminderReady = Boolean(reminderPrompt && !summaryOpen && !combatSelection && !(missedDraft && missedMoments.length))
+  const earlierReminder = Boolean(reminderReady && reminderPrompt && !sameMoment(reminderPrompt.context, reminderContext))
+  const reminderBeforeScoring = earlierReminder || (reminderReady && settlementRound === null)
   const activeScoringOpen = Boolean(
     !summaryOpen &&
+    !reminderBeforeScoring &&
     settlementRound === null &&
     !needsDraw &&
     !needsDrawAcknowledgement &&
@@ -588,9 +603,10 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
     active &&
     activeScoringDraft,
   )
-  const owedScoringOpen = Boolean(!summaryOpen && prompt === 'owed' && settlementSide && owedScoringDraft)
+  const owedScoringOpen = Boolean(!summaryOpen && !reminderBeforeScoring && prompt === 'owed' && settlementSide && owedScoringDraft)
   const discardOpen = Boolean(
     !summaryOpen &&
+    !reminderBeforeScoring &&
     settlementRound === null &&
     view.advanceRequested &&
     (view.scoringAcknowledged || !due.length) &&
@@ -598,8 +614,8 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
     discardable.length &&
     active,
   )
-  const drawOpen = Boolean(!summaryOpen && prompt === 'draw' && active)
-  const missionChoiceOpen = Boolean(!summaryOpen && !prompt && missionChoice)
+  const drawOpen = Boolean(!summaryOpen && !earlierReminder && prompt === 'draw' && active)
+  const missionChoiceOpen = Boolean(!summaryOpen && !earlierReminder && !prompt && missionChoice)
   // Reminders wait behind whatever the player already has open, so a decision in progress is never covered.
   const reminderShown =
     reminderPrompt &&

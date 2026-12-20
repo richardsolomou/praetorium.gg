@@ -647,5 +647,31 @@ export function pickEditor(
     /** Selections pricing reported unavailable, which the editor offers no option to clear. */
     resetUnavailable: (unavailable: readonly UnavailableSelection[]) =>
       setPicks((current) => current.map((pick, at) => withoutUnavailableSelections(pick, at, unavailable))),
+
+    /** Whether a unit kept as it was last built (`servedFrozenPick`) can be fielded afresh by VS Data. */
+    canReselect: (entryId: string) => Boolean(context.firstPicks?.has(entryId)),
+
+    /**
+     * A unit kept as it was last built, fielded afresh as the picker adds it by VS Data, for the player to choose its options
+     * again. It keeps its place, name, note, the unit it joins and its transport; its saved choices and frozen record go.
+     */
+    reselect: (index: number) =>
+      setPicks((current) =>
+        current.map((pick, at) => {
+          const first = context.firstPicks?.get(pick.entryId)
+          if (at !== index || !first) return pick
+          const { key, entryId, catalogueId, attachedTo, embarkedIn, nickname, note } = pick
+          return {
+            key,
+            entryId,
+            ...(catalogueId === undefined ? {} : { catalogueId }),
+            ...(attachedTo === undefined ? {} : { attachedTo }),
+            ...(embarkedIn === undefined ? {} : { embarkedIn }),
+            ...(nickname === undefined ? {} : { nickname }),
+            ...(note === undefined ? {} : { note }),
+            vs: first,
+          }
+        }),
+      ),
   }
 }

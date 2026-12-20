@@ -61,6 +61,7 @@ import {
   disembarkPassengers,
   casualtyOutcome,
   casualtyRefusal,
+  onTheTable,
 } from './battleUnits'
 import {
   sideDisposition,
@@ -174,6 +175,7 @@ export {
   startingEmbarks,
   startingEmbarkRefusals,
   casualtyOutcome,
+  onTheTable,
 } from './battleUnits'
 export {
   sideDisposition,
@@ -2562,7 +2564,7 @@ const sideInTurn = (state: BattleState) => state.players.find((candidate) => can
 /** Whether a holder meets what its gain asks of it now: not destroyed, and on the battlefield or its side's Warlord. */
 function cpGainHolderQualifies(state: BattleState, player: PlayerState, unit: UnitState, condition?: CpGainCondition) {
   if (unit.destroyed) return false
-  if (condition === 'on-battlefield') return unit.formation === 'battlefield'
+  if (condition === 'on-battlefield') return onTheTable(unit)
   if (condition === 'warlord') return unit.warlord === true && sideWarlord(state, player.side) === player.id
   return true
 }

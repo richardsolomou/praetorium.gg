@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { type FrozenPick, frozenPickKey } from '../core/frozenPicks'
 import type { RosterPick } from '../core/roster'
 import { calculateRosterPrice, RETIRED_DATASHEET_NAME, SAVED_DATASHEET_UNAVAILABLE } from '../shared/pricing'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
@@ -26,6 +27,23 @@ describe('a saved pick VS Data cannot build, with no BSData definitions', () => 
 
   it('counts at the nearest size VS Data prices where VS Data no longer fields its saved size', () => {
     expect([priced([{ ...untranslated, models: 4 }]).points, priced([{ ...untranslated, models: 12 }]).points]).toEqual([85, 170])
+  })
+
+  it('counts one kept as last built at its kept points alone, even where VS Data still prices its datasheet', () => {
+    const frozen: FrozenPick = {
+      key: frozenPickKey(untranslated),
+      rulesVersion: 'mfm-1-7',
+      capturedAt: 1,
+      name: 'Intercessor Squad',
+      points: 160,
+      models: 10,
+      wargear: [],
+      enhancements: [],
+      upgrades: [],
+      errors: [],
+      combat: null,
+    }
+    expect(priced([translated, { ...untranslated, frozen }]).points).toBe(85 + 160)
   })
 
   it('counts a VS pick nothing builds at the size its models add up to', () => {

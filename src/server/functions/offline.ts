@@ -90,8 +90,9 @@ export const syncRoster = createServerFn({ method: 'POST' })
       const reads = automaticName && !data.deleted ? await instance.catalogueSnapshot().forRequest(data.roster.catalogueId) : null
       const totals = reads ? calculateRosterTotals({ ...data.roster, units: data.roster.picks }, reads.catalogue, reads.rules) : null
       const held = data.deleted ? null : await keepServedTranslations(instance.repository, data.roster.id, player.id)
+      const picks = await instance.service.rosterService.withIssuedRecords(player.id, data.roster.picks, data.roster)
       const row = {
-        ...rosterRow({ ...data.roster, picks: withKeptTranslations(data.roster.picks, held) }),
+        ...rosterRow({ ...data.roster, picks: withKeptTranslations(picks, held) }),
         userId: player.id,
         automaticName,
         name: data.roster.name || totals?.label || '',

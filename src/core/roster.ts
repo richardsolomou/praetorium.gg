@@ -4,6 +4,7 @@ import { byId } from './collections'
 import { type CatalogueIndex, type Definition, resolve } from './catalogue'
 import { isCollective, storesUnitTotal } from './collective'
 import { childrenOf, MAX_DEPTH, maximumCount, maximumCountAt, type Option, pointsOf, requiredCount } from './definitions'
+import type { FrozenPick } from './frozenPicks'
 import { evaluate, type EvaluateOptions, type Selection, selectionCountBoundsAt } from './evaluate'
 import { defaultSelection, expand, withChoice } from './expand'
 import { allAt, at as selectionAt, countAt, updateSelection, withCounts } from './selection'
@@ -61,6 +62,12 @@ export type RosterPick = {
    * the version a reader falls back to when the list's own no longer holds the pick.
    */
   rulesVersion?: string
+  /**
+   * The pick as the BSData catalogue last built it, for one VS Data can't take over: what a reader shows and prices once
+   * it can no longer build the pick (`servedFrozenPick`, `src/core/frozenPicks.ts`). Only `scripts/freezeSavedPicks.ts`
+   * writes it.
+   */
+  frozen?: FrozenPick
 }
 
 /**
