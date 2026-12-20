@@ -408,6 +408,7 @@ it('says who may take each Enhancement as its keyword selectors admit, where `no
 
 it('links the rules a Detachment rule’s and a Stratagem’s VS Data records reference', () => {
   const book = bookOf({
+    selectionEntries: [datasheet],
     sharedRules: [
       { id: 'lethal-hits', name: 'Lethal Hits', description: 'Critical Hits wound automatically.' },
       { id: 'sustained-hits', name: 'Sustained Hits', description: 'Critical Hits score extra hits.' },
