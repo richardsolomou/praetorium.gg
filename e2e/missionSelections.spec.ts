@@ -89,18 +89,15 @@ test('source matchup nominations survive undo and reload', async ({ page, browse
 
   const punishment = page.getByRole('dialog', { name: 'Punishment · choices', exact: true })
   await expect(punishment).toBeVisible()
-  await punishment.getByRole('button', { name: `${guestName} · Plague Marines`, exact: true }).click()
+  const condemned = punishment.getByRole('button', { name: `${guestName} · Plague Marines`, exact: true })
   await expect(punishment.getByRole('button', { name: 'Record choice', exact: true })).toBeDisabled()
-  const qualifies = punishment.getByRole('switch', {
-    name: 'Each chosen unit is within objective range or destroyed a friendly unit in the previous turn',
-  })
-  await qualifies.click()
+  await condemned.click()
   await expect(punishment.getByRole('button', { name: 'Record choice', exact: true })).toBeEnabled()
   await page.setViewportSize({ width: 390, height: 900 })
   await expect.poll(async () => (await punishment.boundingBox())?.x).toBe(0)
   await punishment.getByRole('button', { name: 'Minimize dialog', exact: true }).click()
   await page.getByRole('button', { name: 'Return to prompt', exact: true }).click()
-  await expect(qualifies).toBeChecked()
+  await expect(condemned).toHaveAttribute('aria-pressed', 'true')
   await punishment.getByRole('button', { name: 'Record choice', exact: true }).click()
 
   const guards = page.getByRole('dialog', { name: 'Burden Of Trust · choices', exact: true })
@@ -110,8 +107,6 @@ test('source matchup nominations survive undo and reload', async ({ page, browse
   await expect(punishment).toBeVisible()
   await punishment.getByRole('button', { name: `${guestName} · Plague Marines`, exact: true }).click()
   await punishment.getByRole('switch', { name: 'No enemy unit qualifies; use the one-unit fallback' }).click()
-  await expect(punishment.getByRole('button', { name: 'Record choice', exact: true })).toBeDisabled()
-  await punishment.getByRole('switch', { name: 'I confirm no enemy unit meets either qualification' }).click()
   await punishment.getByRole('button', { name: 'Record choice', exact: true }).click()
   // Each seat presses only once its screen holds the other's latest command: a press from an older screen answers stale.
   await expect(guest.getByText('1 condemned unit · fallback', { exact: true })).toBeAttached()
@@ -194,7 +189,6 @@ test('Beacon asks for its unit when drawn, and a destroyed Beacon is locked and 
   const nomination = page.getByRole('dialog', { name: 'Beacon · choices', exact: true })
   await expect(nomination).toBeVisible()
   await chooseOption(page, 'Beacon unit', / · Immortals$/)
-  await nomination.getByLabel('Beacon table note').fill('Chosen at the table during the card’s timing.')
   await nomination.getByRole('button', { name: 'Record choice', exact: true }).click()
   await expect(nomination).toBeHidden()
   await expect(advanceButton(page)).toBeEnabled()
@@ -372,9 +366,7 @@ test('Locate and Deny markers are placed before the first turn and an Extract Re
     await locate.getByRole('button', { name: 'Add terrain area', exact: true }).click()
   }
   await expect(locate.getByText('5 of 5 markers', { exact: true })).toBeVisible()
-  await expect(locate.getByRole('switch', { name: 'No other terrain area is outside my deployment zone' })).toHaveCount(0)
-  await expect(record).toBeDisabled()
-  await locate.getByRole('switch', { name: 'Each terrain area is outside my deployment zone' }).click()
+  await expect(locate.getByRole('switch')).toHaveCount(0)
   await inspectDialog(page, locate)
   await record.click()
   await expect(locate).toBeHidden()

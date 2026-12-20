@@ -310,7 +310,7 @@ async function renderDialog(client: QueryClient, view: BattleView, prompt: Missi
 const dialogButton = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((button) => button.textContent === label)!
 
-it('waits for the player to rule out their own home objective when no Defender was recorded', async () => {
+it('records places with a note to skip the home objective when no Defender was recorded', async () => {
   const { view, prompt } = rosterlessDecoys()
   const deployment: Deployment = {
     id: 'deployment',
@@ -341,21 +341,10 @@ it('waits for the player to rule out their own home objective when no Defender w
     const dialog = document.querySelector('[role="dialog"]')!
     const places = dialog.querySelectorAll<HTMLInputElement>('fieldset[aria-label="Places with a new marker"] input[type="checkbox"]')
     expect(places).toHaveLength(2)
+    expect(dialog.textContent).toContain('skip your own home objective')
+    expect(dialog.querySelector('[role="switch"]')).toBeNull()
     await act(async () => places[1]!.click())
-    const record = dialogButton('Record choice')
-    expect(record.disabled).toBe(true)
-    const confirmation = dialog.querySelector<HTMLElement>('[role="switch"]')!
-    expect(confirmation.closest('div')?.textContent).toBe('None of these is my own home objective')
-    await act(async () => confirmation.click())
-    expect(record.disabled).toBe(false)
-    // Adding a place, which could be the player's own home objective, asks them to rule it out again.
-    await act(async () => places[0]!.click())
-    expect(record.disabled).toBe(true)
-    await act(async () => places[0]!.click())
-    expect(record.disabled).toBe(true)
-    await act(async () => confirmation.click())
-    expect(record.disabled).toBe(false)
-    await act(async () => record.click())
+    await act(async () => dialogButton('Record choice').click())
     expect(send).toHaveBeenCalledExactlyOnceWith({
       kind: 'select-mission',
       playerId: ALICE,
@@ -366,7 +355,7 @@ it('waits for the player to rule out their own home objective when no Defender w
   })
 })
 
-it('waits for the home objective confirmation on a place named at the table before the deployment arrives', async () => {
+it('records a place named at the table before the deployment arrives', async () => {
   const { view, prompt } = rosterlessDecoys()
   const client = new QueryClient()
   // The deployment reference hasn't arrived, so the battlefield offers no places and the player names one by hand.
@@ -380,11 +369,7 @@ it('waits for the home objective confirmation on a place named at the table befo
       input.dispatchEvent(new Event('input', { bubbles: true }))
     })
     await act(async () => dialogButton('Add').click())
-    const record = dialogButton('Record choice')
-    expect(record.disabled).toBe(true)
-    await act(async () => dialog.querySelector<HTMLElement>('[role="switch"]')!.click())
-    expect(record.disabled).toBe(false)
-    await act(async () => record.click())
+    await act(async () => dialogButton('Record choice').click())
     expect(send).toHaveBeenCalledExactlyOnceWith({
       kind: 'select-mission',
       playerId: ALICE,

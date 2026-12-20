@@ -18,7 +18,7 @@ When a card asks you to pick objectives, they're named from the deployment: each
 
 For Burden of Trust, choose a guard below each objective you want to record. The selected unit stays visible below its objective, and team games include the player's name.
 
-For Vital Link, record the centre marker directly when the layout identifies one central objective. If it identifies several, tick each one where you placed a marker and held control at the end of your turn. If the layout does not identify its central objectives, enter their names from the table. On other mission actions, choose only the objectives or markers where you met the conditions shown above the choices.
+For Vital Link, record the centre marker directly when the layout identifies one central objective. If it identifies several, tick each one where you placed a marker and held control at the end of your turn. If the layout does not identify its central objectives, enter their names from the table. On other mission actions, choose only the objectives, markers or units that meet the conditions shown above the choices. Your choice records them, without a separate confirmation.
 
 Once a round's last turn is scored, the screen shows each side's victory points with primary, secondary, battle ready and CP, what the round added, and the score of every round so far. Press anywhere to continue. When the battle ends, the same screen shows the result. Each device shows a round once, and anyone watching sees it too.
 
