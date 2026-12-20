@@ -333,8 +333,8 @@ export async function namedUnit(
 }
 
 /**
- * A pick's name, read from VS Data and the frozen names, never the catalogue's BSData tree (`variantUnitName`), in the
- * book it was taken from: an ally's own.
+ * A pick's name as `variantUnitName` reads it, from VS Data and the frozen names (the catalogue's own names only for rules
+ * carrying none), in the book it was taken from: an ally's own.
  */
 const pickName = (
   loaded: LoadedCatalogue,

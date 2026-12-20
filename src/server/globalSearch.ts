@@ -18,7 +18,7 @@ import { datasheetSlug, datasheetsOf, isReferenceDatasheet, type LoadedCatalogue
 import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
 import { alliedSource, armyFactionKey, holdsNoBsdataBooks, vsOnlyUnitsIn, vsUnitName } from '../shared/vsDataOffers'
-import { factionDisplayName } from '../shared/factionNames'
+import { catalogueFactionName, factionDisplayName } from '../shared/factionNames'
 import { vsDataBook } from '../shared/vsDataLegality'
 import { isVsOnlyEntry } from '../shared/vsDataPoints'
 import { vsDefinitionsOf } from '../shared/vsDataBuild'
@@ -174,18 +174,21 @@ function catalogueDatasheets(
 
 /**
  * Whether a VS Data unit belongs on a book's reference pages, as `isReferenceDatasheet` reads a catalogue datasheet by
- * its Faction categories: in each book its Faction keywords name, where they name any, as ULTRAMARINES files Marneus
- * Calgar under the Ultramarines; else in the book of its VS Data faction, so a chapter's book leaves the Space Marines it
- * also fields to their own; and in every book offering it where its faction has no book, as an Unaligned Forces
- * fortification.
+ * its Faction categories: in the book its Faction keyword names, as ULTRAMARINES files Marneus Calgar under the
+ * Ultramarines, and in every book offering it where they name several; else in the book of its VS Data faction, so a
+ * chapter's book leaves the Space Marines it also fields to their own; and in every book offering it where its faction
+ * has no book, as an Unaligned Forces fortification.
  */
 function isVsReferenceUnit(loaded: LoadedCatalogue, catalogueId: string, unit: Definition<'unit'>) {
   const books = remember(vsReferenceBooks, loaded, () => ({
     byKeyword: new Map(loaded.factions.map((faction) => [armyFactionKey(factionDisplayName(faction.name)), faction.id])),
     factions: new Set(loaded.factions.map((faction) => loaded.vsRoster?.books[faction.id.slice(faction.id.indexOf('~') + 1)])),
   }))
-  const named = (unit.data.factionKeywords ?? []).flatMap((keyword) => books.byKeyword.get(armyFactionKey(keyword)) ?? [])
-  if (named.length) return named.includes(catalogueId)
+  // A keyword the rules spell otherwise names its book by the catalogue's name, as ADEPTUS ASTARTES the Space Marines.
+  const named = new Set(
+    (unit.data.factionKeywords ?? []).flatMap((keyword) => books.byKeyword.get(armyFactionKey(catalogueFactionName(keyword))) ?? []),
+  )
+  if (named.size) return named.size > 1 || named.has(catalogueId)
   return unit.data.faction === vsDataBook(loaded.vsRoster, catalogueId)?.faction || !books.factions.has(unit.data.faction)
 }
 

@@ -184,7 +184,7 @@ async function tableUnits(roster: Roster): Promise<TableUnit[] | 'unknown' | nul
     const pick = roster.picks[pickIndex]!
     if (!fielded)
       return {
-        // Named from VS Data and the frozen names, never the catalogue's BSData tree, so a unit it lost is still named.
+        // Named as `variantUnitName` reads it, from VS Data and the frozen names, so a unit the catalogue lost is still named.
         name: variantUnitName(loaded, rules, pick.catalogueId ?? roster.catalogueId, pick.entryId),
         entries: [pickIndex + 1],
         models: 0,
