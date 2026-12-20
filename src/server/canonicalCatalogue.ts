@@ -6,8 +6,6 @@ import { z } from 'zod'
 import { completeSteps, type Steps } from '../shared/steps'
 import { structureDatasheetProfiles } from '../core/datasheetStructure'
 import { compareText, plainDashes } from '../core/text'
-import { countBy, remember, uniqueBy } from '../core/collections'
-import { datasheetSlugFor } from '../core/datasheetSlug'
 import { routeSlug } from '../core/slug'
 import type {
   CanonicalCatalogue,
@@ -24,7 +22,7 @@ import { vsLoadoutOf, vsWargearOptionsOf } from '../shared/vsDataLoadout'
 import { vsDatasheetTransportLinesOf, vsDecidesJoining, vsPrintsTransportRule } from '../shared/vsDatasheetReference'
 import { vsReferenceKeywordsOf, vsReferenceProfilesOf, withVsReferenceKeywords, withVsReferenceProfiles } from '../shared/vsReferenceSheet'
 import { vsReferenceUnitSheet } from '../shared/vsOnlySheet'
-import { armyFactionKey, holdsNoBsdataBooks, vsOnlyUnitsIn } from '../shared/vsDataOffers'
+import { holdsNoBsdataBooks, vsReferenceUnitsIn } from '../shared/vsDataOffers'
 import { hasTextTokens, publishedFacts } from '../core/sourceText'
 import { catalogueDirectory, loadCatalogue } from './catalogueIndex'
 import { datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
@@ -38,7 +36,7 @@ import { type LoadedRules } from '../shared/rules'
 import { mfmCopyLabel, mfmCostRows } from '../shared/mfm'
 import { readSharedJson } from './sharedJson'
 import { readRevisions } from './catalogueSources'
-import { frozenNameIn } from './vsDataPoints'
+import { vsReferenceSlugsIn } from './vsReferencePages'
 import { mfmUnitFor } from '../shared/unitPoints'
 import { vsCostRows } from '../shared/vsDataPoints'
 import { costConditions } from '../core/datasheet'
@@ -465,7 +463,7 @@ function vsSheet(
   loaded: LoadedCatalogue,
   catalogueId: string,
   entryId: string,
-  unit: VsUnit,
+  unit: ReturnType<typeof vsReferenceUnitsIn>[number]['unit'],
   rules: LoadedRules | null,
 ): SourceSheet | null {
   const unitSheet = vsReferenceUnitSheet(loaded, catalogueId, entryId, unit)
@@ -488,12 +486,10 @@ function vsSheet(
   }
 }
 
-type VsUnit = ReturnType<typeof vsOnlyUnitsIn>[number]['unit']
-
 /**
  * The reference datasheets a book prints, each read when the compile reaches it: with no BSData books, as once the
- * catalogue is gone, each unit it offers by the frozen entry ID its lists hold (`vsOnlyUnitsIn`) whose page is the
- * book's (`printsPageIn`); else each datasheet the catalogue tree files in the book.
+ * catalogue is gone, each unit whose page the book prints (`vsReferenceUnitsIn`), by the entry ID its lists hold it by;
+ * else each datasheet the catalogue tree files in the book.
  */
 function sourceSheetsOf(loaded: LoadedCatalogue, catalogueId: string, rules: LoadedRules | null) {
   if (!holdsNoBsdataBooks(loaded))
@@ -501,50 +497,10 @@ function sourceSheetsOf(loaded: LoadedCatalogue, catalogueId: string, rules: Loa
       entryId,
       read: () => treeSheet(loaded, catalogueId, entryId, rules),
     }))
-  // A unit a book offers under two entry IDs prints one page, under the ID the frozen map reads as the unit in every
-  // book, as a Ministorum Priest's own, rather than one it reads so only in this book, as another army's copy of it.
-  const own = ({ entryId, unit }: { entryId: string; unit: VsUnit }) => Number(loaded.vsRoster?.units[entryId] === unit.id)
-  const offered = vsOnlyUnitsIn(loaded, catalogueId)
-    .filter(({ unit }) => printsPageIn(loaded, catalogueId, unit))
-    .toSorted((left, right) => own(right) - own(left))
-  return uniqueBy(offered, ({ unit }) => unit.id).map(({ entryId, unit }) => ({
+  return vsReferenceUnitsIn(loaded, catalogueId).map(({ entryId, unit }) => ({
     entryId,
     read: () => vsSheet(loaded, catalogueId, entryId, unit, rules),
   }))
-}
-
-/** The VS Data faction of each book, and the Faction keyword its army is named by, as a unit's records spell it. */
-const bookFactions = new WeakMap<LoadedCatalogue, Map<string, { faction: string; keyword: string }>>()
-
-function bookFactionsOf(loaded: LoadedCatalogue) {
-  return remember(
-    bookFactions,
-    loaded,
-    () =>
-      new Map(
-        loaded.factions.flatMap(({ id }) => {
-          const faction = loaded.vs?.saved.faction(id)
-          const record = faction ? loaded.vs?.definitions.get('faction', faction) : undefined
-          return faction && record ? [[id, { faction, keyword: armyFactionKey(record.name) }] as const] : []
-        }),
-      ),
-  )
-}
-
-/**
- * Whether a unit a book offers has its page there, as a catalogue tree files one (`isReferenceDatasheet`): where its
- * Faction keywords name two or more books' armies, as a Deathwatch unit's ADEPTUS ASTARTES and DEATHWATCH, in each book
- * offering it; where they name one, in that army's book alone; where they name none, in its own faction's book, and in
- * each book offering it where no book is its faction's, as an Unaligned Forces fortification's.
- */
-function printsPageIn(loaded: LoadedCatalogue, catalogueId: string, unit: VsUnit) {
-  const books = bookFactionsOf(loaded)
-  const book = books.get(catalogueId)
-  const armies = new Set([...books.values()].map((each) => each.keyword))
-  const named = new Set((unit.data.factionKeywords ?? []).map(armyFactionKey).filter((keyword) => armies.has(keyword)))
-  if (named.size > 1) return true
-  if (named.size === 1) return Boolean(book && named.has(book.keyword))
-  return unit.data.faction === book?.faction || ![...books.values()].some((each) => each.faction === unit.data.faction)
 }
 
 /**
@@ -630,18 +586,12 @@ function canonicalSheet(
   }
 }
 
-/**
- * Sheets read from VS Data alone with their page addresses, which no catalogue tree slugs: each by the name the frozen
- * map keeps for its entry ID, so an address a player saved still opens it whatever VS Data now calls it, else by its
- * name; told apart by its entry ID where another page in its book shares the name (`datasheetSlugFor`), as a tree's are.
- */
+/** Sheets read from VS Data alone with their page addresses, which no catalogue tree slugs (`vsReferenceSlugsIn`). */
 function withVsRoutes(loaded: LoadedCatalogue, sheets: readonly CanonicalDatasheet[]): CanonicalDatasheet[] {
-  const frozenName = frozenNameIn(loaded.edition?.id ?? loaded.servedEdition?.id)
-  const baseOf = (sheet: CanonicalDatasheet) => routeSlug(frozenName(sheet.id) ?? sheet.name)
-  const named = countBy(sheets, (sheet) => `${sheet.catalogueId}\0${baseOf(sheet)}`)
   const routed = sheets.map((sheet) => {
     const faction = loaded.factions.find((candidate) => candidate.id === sheet.catalogueId)!
-    const slug = datasheetSlugFor(baseOf(sheet), sheet.id, (named.get(`${sheet.catalogueId}\0${baseOf(sheet)}`) ?? 0) > 1)
+    // Each sheet is one `sourceSheetsOf` reads from VS Data alone, so the book slugs it.
+    const slug = vsReferenceSlugsIn(loaded, sheet.catalogueId).get(sheet.id)!
     return {
       ...sheet,
       slug,

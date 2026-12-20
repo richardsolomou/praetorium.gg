@@ -17,10 +17,8 @@ import { withVsReferenceSearchFields } from '../shared/vsReferenceSheet'
 import { datasheetSlug, datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
-import { alliedSource, armyFactionKey, holdsNoBsdataBooks, vsOnlyUnitsIn, vsUnitName } from '../shared/vsDataOffers'
-import { catalogueFactionName, factionDisplayName } from '../shared/factionNames'
-import { vsDataBook } from '../shared/vsDataLegality'
-import { isVsOnlyEntry } from '../shared/vsDataPoints'
+import { alliedSource, holdsNoBsdataBooks, vsReferenceUnitsIn, vsUnitName } from '../shared/vsDataOffers'
+import { vsReferenceSlugsIn } from './vsReferencePages'
 import { vsDefinitionsOf } from '../shared/vsDataBuild'
 import { vsOnlySearchFields } from '../shared/vsOnlySheet'
 import { vsUnitWargear } from '../core/vsDataRoster'
@@ -31,7 +29,7 @@ import { abilityKeysNamed, summaryPlainText } from '../shared/ruleSummaries'
 import { ruleSummaryFinder, type RuleSummaryFinder } from './referenceSummaries'
 import type { VsDataSummaries } from './vsDataSummaries'
 import { factionReferenceHref } from '../core/factionReferenceRoute'
-import { remember, uniqueBy } from '../core/collections'
+import { uniqueBy } from '../core/collections'
 import type { CoreAbility, Definition } from '../core/vsDataConstruction'
 import { vsCoreAbilitiesOf } from '../shared/vsDataCoreAbilities'
 import type { LoadedRules } from '../shared/rules'
@@ -132,12 +130,12 @@ function abilityEffects(
 type Faction = ReturnType<typeof factionsFor>['factions'][number]
 
 /** A datasheet's search result: its page in `faction`'s reference, by the slug that page is found by. */
-const datasheetResult = (loaded: LoadedCatalogue, faction: Faction, entryId: string, name: string): GlobalSearchResult => ({
+const datasheetResult = (faction: Faction, entryId: string, name: string, slug: string): GlobalSearchResult => ({
   id: `datasheet:${faction.id}:${entryId}`,
   group: 'Datasheets',
   label: name,
   detail: faction.displayName,
-  href: factionReferenceHref(faction, `/datasheets/${datasheetSlug(loaded, faction.id, entryId)}`),
+  href: factionReferenceHref(faction, `/datasheets/${slug}`),
   faction: { slug: faction.slug, displayName: faction.displayName, icon: faction.icon, edition: faction.edition },
 })
 
@@ -166,41 +164,17 @@ function catalogueDatasheets(
         allied: Boolean(alliedSource(loaded, faction.id, entryId)),
         name,
         fields,
-        result: datasheetResult(loaded, faction, entryId, name),
+        result: datasheetResult(faction, entryId, name, datasheetSlug(loaded, faction.id, entryId)),
       },
     ]
   })
 }
 
 /**
- * Whether a VS Data unit belongs on a book's reference pages, as `isReferenceDatasheet` reads a catalogue datasheet by
- * its Faction categories: in the book its Faction keyword names, as ULTRAMARINES files Marneus Calgar under the
- * Ultramarines, and in every book offering it where they name several; else in the book of its VS Data faction, so a
- * chapter's book leaves the Space Marines it also fields to their own; and in every book offering it where its faction
- * has no book, as an Unaligned Forces fortification.
- */
-function isVsReferenceUnit(loaded: LoadedCatalogue, catalogueId: string, unit: Definition<'unit'>) {
-  const books = remember(vsReferenceBooks, loaded, () => ({
-    byKeyword: new Map(loaded.factions.map((faction) => [armyFactionKey(factionDisplayName(faction.name)), faction.id])),
-    factions: new Set(loaded.factions.map((faction) => loaded.vsRoster?.books[faction.id.slice(faction.id.indexOf('~') + 1)])),
-  }))
-  // A keyword the rules spell otherwise names its book by the catalogue's name, as ADEPTUS ASTARTES the Space Marines.
-  const named = new Set(
-    (unit.data.factionKeywords ?? []).flatMap((keyword) => books.byKeyword.get(armyFactionKey(catalogueFactionName(keyword))) ?? []),
-  )
-  if (named.size) return named.size > 1 || named.has(catalogueId)
-  return unit.data.faction === vsDataBook(loaded.vsRoster, catalogueId)?.faction || !books.factions.has(unit.data.faction)
-}
-
-const vsReferenceBooks = new WeakMap<LoadedCatalogue, { byKeyword: Map<string, string>; factions: Set<string | undefined> }>()
-
-/**
- * A book's reference datasheets read from VS Data alone, for a catalogue that holds no BSData books: each unit the book
- * offers under the entry ID a saved list holds it by (`vsOnlyUnitsIn`) that belongs on its pages (`isVsReferenceUnit`).
- * A unit held only under its VS Data ID (`vs:`) stays out, as it has no reference page, and a unit several saved
- * datasheets read as, as BSData's four god-named Soul Grinders, is listed once, by its first. Each is found by its VS
- * Data name, keywords, abilities, weapons and wargear (`vsOnlySearchFields`), and by what each ability its records link
- * does, by its VS Data summary.
+ * A book's reference datasheets read from VS Data alone, for a catalogue that holds no BSData books: each unit whose page
+ * the book prints (`vsReferenceUnitsIn`), linked at that page's address (`vsReferenceSlugsIn`), as the compiled catalogue
+ * lists and routes them. Each is found by its VS Data name, keywords, abilities, weapons and wargear
+ * (`vsOnlySearchFields`), and by what each ability its records link does, by its VS Data summary.
  */
 function vsDatasheets(
   loaded: LoadedCatalogue,
@@ -208,10 +182,8 @@ function vsDatasheets(
   coreSummaries: Readonly<Record<string, RuleSummary>>,
   faction: Faction,
 ): IndexedDatasheet[] {
-  const units = vsOnlyUnitsIn(loaded, faction.id).filter(
-    ({ entryId, unit }) => !isVsOnlyEntry(entryId) && isVsReferenceUnit(loaded, faction.id, unit),
-  )
-  return uniqueBy(units, ({ unit }) => unit.id).flatMap(({ entryId, unit }) => {
+  const slugs = vsReferenceSlugsIn(loaded, faction.id)
+  return vsReferenceUnitsIn(loaded, faction.id).flatMap(({ entryId, unit }) => {
     const found = vsOnlySearchFields(loaded, faction.id, entryId)
     if (!found) return []
     const effects = vsAbilityEffects(loaded, finder, coreSummaries, faction.id, unit)
@@ -225,7 +197,7 @@ function vsDatasheets(
         allied: Boolean(alliedSource(loaded, faction.id, entryId)),
         name,
         fields: effects.length ? { ...fields, abilityDescriptions: effects } : fields,
-        result: datasheetResult(loaded, faction, entryId, name),
+        result: datasheetResult(faction, entryId, name, slugs.get(entryId)!),
       },
     ]
   })

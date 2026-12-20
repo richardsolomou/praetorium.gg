@@ -275,7 +275,19 @@ const corpus: ReferenceCorpus = {
 }
 
 const { reference } = vi.hoisted(() => ({ reference: { corpus: null as ReferenceCorpus | null } }))
-const { appRules } = vi.hoisted(() => ({ appRules: { value: null as LoadedRules | null } }))
+const { appRules, bookNames } = vi.hoisted(() => ({
+  appRules: { value: null as LoadedRules | null },
+  // A name a book gives an entry ID where its VS Data unit names it otherwise than another book's, by book then entry ID.
+  bookNames: new Map<string, string>(),
+}))
+vi.mock('../shared/variantNames', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../shared/variantNames')>()
+  return {
+    ...actual,
+    variantUnitName: (...args: Parameters<typeof actual.variantUnitName>) =>
+      bookNames.get(`${args[2]}:${args[3]}`) ?? actual.variantUnitName(...args),
+  }
+})
 vi.mock('./referenceApi', () => ({
   activeReferenceCorpus: async () => reference.corpus,
   currentFactionIds: async () => new Set(['cat', 'cat-1']),
@@ -919,9 +931,27 @@ describe('a unit whose frozen name is not its catalogue name', () => {
     })
   })
 
-  it('names an allied unit of a saved roster by its frozen name', async () => {
-    expect((await simulateCombat({ attacker: { roster: ALLY_ROSTER, entry: 1 }, defender: beast })).structuredContent).toEqual({
-      refused: [expect.stringMatching(/^Gun Team cannot take these wargear choices/)],
+  it('names an allied unit of a saved roster as the ally’s own book names it', async () => {
+    // The Chapter's book names the Gunners otherwise than the codex's book the list is of.
+    bookNames.set('cat-1:gunners', 'Chapter Gun Team')
+    try {
+      expect((await simulateCombat({ attacker: { roster: ALLY_ROSTER, entry: 1 }, defender: beast })).structuredContent).toEqual({
+        refused: [expect.stringMatching(/^Chapter Gun Team cannot take these wargear choices/)],
+      })
+    } finally {
+      bookNames.clear()
+    }
+  })
+
+  it('names the units of the best loadout and of the unit’s own by their frozen names', async () => {
+    const attacker = { faction: 'test', unit: 'gunners', spreads: { 'gunner-models': { gunner: 2, specialist: 1 } } }
+    const result = (await optimizeCombatLoadout({ attacker, defender: beast, mode: 'ranged' })).structuredContent as {
+      best: { units: { name: string }[] }
+      current: { units: { name: string }[] }
+    }
+    expect({ best: result.best.units.map(({ name }) => name), current: result.current.units.map(({ name }) => name) }).toEqual({
+      best: ['Gun Team'],
+      current: ['Gun Team'],
     })
   })
 })

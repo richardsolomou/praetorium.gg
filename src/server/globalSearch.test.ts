@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { categories, fixtureToken, points, shelfOf } from './catalogue.fixtures'
+import { compileCanonicalCatalogue } from './canonicalCatalogue'
 import { compiledGlobalSearchIndex, publishedSearchIndex, searchEverything } from './globalSearch'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
@@ -844,6 +845,46 @@ describe('a rules version read from VS Data alone', () => {
     expect(datasheets('subtract 1 from the damage')).toEqual([
       { ...squad, matchReasons: [{ kind: 'ability', value: 'Shield of the Chapter' }] },
     ])
+  })
+
+  it('links each datasheet the compiled catalogue prints at its page, a unit only VS Data defines included', () => {
+    // A unit no frozen map names, which lists hold by its VS Data ID (`vs:`), and which has its own page.
+    const bunker = 'space-marines.storm-bunker'
+    const loaded = vsOnlyCatalogue(
+      vsOnlyLoaded({
+        definitions: {
+          unit: {
+            [bunker]: record('Storm Bunker', {
+              faction: spaceMarines.faction,
+              coreAbilities: [],
+              factionKeywords: ['ADEPTUS ASTARTES'],
+              keywords: ['FORTIFICATION', 'IMPERIUM', 'ADEPTUS ASTARTES', 'STORM BUNKER'],
+              sizes: [1],
+            }),
+          },
+          model: { [`${bunker}.bunker`]: record('Storm Bunker', { unit: bunker, min: 1, max: 1 }) },
+        },
+        factions: [
+          {
+            id: spaceMarines.faction,
+            detachments: [],
+            units: [{ id: bunker, name: 'Storm Bunker', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 90 }] }] }],
+          },
+        ],
+      }),
+    )
+    const pages = compileCanonicalCatalogue(loaded, { summaries: 'summaries-revision' }).datasheets.map((sheet) => ({
+      id: `datasheet:${sheet.catalogueId}:${sheet.id}`,
+      slug: sheet.slug,
+    }))
+    const linked = compiledGlobalSearchIndex(loaded, null, null).datasheets.map(({ result }) => ({
+      id: result.id,
+      slug: result.href.split('/').at(-1),
+    }))
+    expect(pages).toHaveLength(2)
+    expect(linked.toSorted((left, right) => left.id.localeCompare(right.id))).toEqual(
+      pages.toSorted((left, right) => left.id.localeCompare(right.id)),
+    )
   })
 
   describe('beside a chapter book that also offers the unit', () => {

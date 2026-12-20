@@ -1,4 +1,4 @@
-import { remember } from '../core/collections'
+import { remember, uniqueBy } from '../core/collections'
 import { nameOf } from '../core/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { Definition } from '../core/vsDataConstruction'
@@ -107,6 +107,59 @@ export function vsOnlyUnitsIn(loaded: LoadedCatalogue, catalogueId: string): rea
       ...vsOnlyOf(loaded, catalogueId),
     ])
   return byBook.get(catalogueId)!
+}
+
+/**
+ * The units a book prints reference pages for where the catalogue holds no BSData books, as the compiled catalogue and
+ * search both list them: each unit it offers (`vsOnlyUnitsIn`) whose page is the book's (`printsPageIn`), once. A unit
+ * the book offers under two entry IDs prints one page, under the ID the frozen map reads as the unit in every book, as a
+ * Ministorum Priest's own, rather than one it reads so only in this book, as another army's copy of it.
+ */
+export function vsReferenceUnitsIn(loaded: LoadedCatalogue, catalogueId: string): readonly VsOnlyUnit[] {
+  const byBook = remember(vsReferenceUnits, loaded, () => new Map<string, readonly VsOnlyUnit[]>())
+  return remember(byBook, catalogueId, () => {
+    const own = ({ entryId, unit }: VsOnlyUnit) => Number(loaded.vsRoster?.units[entryId] === unit.id)
+    const offered = vsOnlyUnitsIn(loaded, catalogueId)
+      .filter(({ unit }) => printsPageIn(loaded, catalogueId, unit))
+      .toSorted((left, right) => own(right) - own(left))
+    return uniqueBy(offered, ({ unit }) => unit.id)
+  })
+}
+
+const vsReferenceUnits = new WeakMap<LoadedCatalogue, Map<string, readonly VsOnlyUnit[]>>()
+
+/** The VS Data faction of each book, and the Faction keyword its army is named by, as a unit's records spell it. */
+const bookFactions = new WeakMap<LoadedCatalogue, Map<string, { faction: string; keyword: string }>>()
+
+function bookFactionsOf(loaded: LoadedCatalogue) {
+  return remember(
+    bookFactions,
+    loaded,
+    () =>
+      new Map(
+        loaded.factions.flatMap(({ id }) => {
+          const faction = loaded.vs?.saved.faction(id)
+          const record = faction ? loaded.vs?.definitions.get('faction', faction) : undefined
+          return faction && record ? [[id, { faction, keyword: armyFactionKey(record.name) }] as const] : []
+        }),
+      ),
+  )
+}
+
+/**
+ * Whether a unit a book offers has its page there, as a catalogue tree files one (`isReferenceDatasheet`): where its
+ * Faction keywords name two or more books' armies, as a Deathwatch unit's ADEPTUS ASTARTES and DEATHWATCH, in each book
+ * offering it; where they name one, in that army's book alone; where they name none, in its own faction's book, and in
+ * each book offering it where no book is its faction's, as an Unaligned Forces fortification's.
+ */
+function printsPageIn(loaded: LoadedCatalogue, catalogueId: string, unit: Definition<'unit'>) {
+  const books = bookFactionsOf(loaded)
+  const book = books.get(catalogueId)
+  const armies = new Set([...books.values()].map((each) => each.keyword))
+  const named = new Set((unit.data.factionKeywords ?? []).map(armyFactionKey).filter((keyword) => armies.has(keyword)))
+  if (named.size > 1) return true
+  if (named.size === 1) return Boolean(book && named.has(book.keyword))
+  return unit.data.faction === book?.faction || ![...books.values()].some((each) => each.faction === unit.data.faction)
 }
 
 /** Whether a catalogue holds no BSData books, as once the catalogue is gone, so its books' units are VS Data's alone. */
