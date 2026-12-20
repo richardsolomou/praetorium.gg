@@ -462,9 +462,18 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
   const settlementRuleResults = ruleResults.filter((_, index) => ruleRequests[index]?.side === settlementSide?.index)
   const settlementNeedsReferences = needsCardReferences(settlementSide)
   const settlementRulesPending = settlementNeedsReferences && (settlementRuleResults.some((result) => result.isPending) || deckUnknown)
+  const firstSide = view.players.find((player) => player.id === view.firstPlayerId)?.side
   const owedCards =
     settlementRound !== null && settlementSide
-      ? dueFromTheirTurn(settlementRound, view.rounds, settlementSide, awardsFor, heldKeys(settlementSide), view.endOfBattle)
+      ? dueFromTheirTurn(
+          settlementRound,
+          view.rounds,
+          settlementSide,
+          awardsFor,
+          heldKeys(settlementSide),
+          view.endOfBattle,
+          settlementRound > 1 || settlementSide.index === firstSide,
+        )
       : []
   const activeScoringDraft = active ? scoringDraft(active, view.round, activeScoringMoment, due) : null
   const owedScoringDraft = settlementSide
@@ -499,7 +508,6 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
   }, [emptySettlementKey, emptySettlementReady, pending, promptMinimized, send, view.seq])
   const prompt = settlementRound !== null ? (owedCards.length ? 'owed' : null) : turnPrompt(0, needsDraw || needsDrawAcknowledgement)
 
-  const firstSide = view.players.find((player) => player.id === view.firstPlayerId)?.side
   // The reminders due as a moment of the turn begins: a round boundary's where it has any, otherwise the phase's.
   const startPrompt = (moment: ReminderDismissalContext & Pick<SeenMoment, 'turn'>, actionReminders: readonly RosterReminder[]) => {
     const context = momentOf(moment)
