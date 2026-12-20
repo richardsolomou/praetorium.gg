@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'gg.praetorium'
+version = '1.0.0'
+
+android {
+  namespace "gg.praetorium.authtab"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // Auth Tab, with its verified https return, first shipped in 1.9.
+  implementation "androidx.browser:browser:1.9.0"
+}

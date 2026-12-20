@@ -32,7 +32,8 @@ export type NativeAuthCallback =
     }
   | { kind: 'error' }
 
-function localPath(value: unknown) {
+/** A same-origin path the page may return to after sign-in, or null for anything else. */
+export function localPath(value: unknown) {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')) return null
   try {
     const parsed = new URL(value, APP_URL)
