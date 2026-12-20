@@ -17,6 +17,7 @@ import { vsUnitIdOf } from '../../src/shared/vsDataBuild'
 import { loadSnapshot } from './catalogueSnapshotLoad'
 import { sheetOf, shown } from './savedPickMigration'
 import { ids, translate, vsDefinitionsIn } from './savedPickTranslation'
+import { specialOf } from './vsDataRosters'
 
 /** Every choice left open, for the weapon search to settle, as every screen reads it. */
 const searched = { preferences: {}, excluded: noExclusions(), allocation: [] }
@@ -72,23 +73,42 @@ export function savedPickGate(directory: string) {
     }
     return shown({ target: combatUnitTarget(fielded).target, rules: unit.rules.map((rule) => rule.name), damage })
   }
+  /** A list's rules version, its keys into the frozen ID maps (a retained version's first), and its VS Data Detachments. */
+  const vsListOf = (list: Pick<List, 'catalogueId' | 'detachmentIds'>) => {
+    const edition = editions.catalogueFor(list.catalogueId)?.edition?.id ?? base
+    const retained = list.catalogueId.includes('~')
+    const key = (keys: Record<string, string>, id: string) => (retained ? keys[`${edition}~${id}`] : undefined) ?? keys[id]
+    return { edition, key, detachments: list.detachmentIds.flatMap((id) => key(ids.detachments, id) ?? []) }
+  }
   /** Everything a player sees of a list that a pick's `vs` could move. */
   const readOf = async (list: List) => {
     const loaded = editions.catalogueFor(list.catalogueId)!
     const listRules = editions.rulesFor(list.catalogueId)
     const price = calculateRosterPrice(savedRosterPriceInput(list), loaded, listRules)
+    const { key, detachments } = vsListOf(list)
     const picks = []
     for (const index of list.picks.keys()) {
       const unit = price?.units.find((priced) => priced.key === index)
       const { size, toggles, enhancements, upgrades } = unit ?? {}
+      // Each Enhancement and upgrade with the VS Data record it is, where one resolves, so `settle` compares it by that
+      // record rather than by a name BSData and VS Data spell differently: a VS pick's own, else the one the translation
+      // files its catalogue option under (`specialOf`).
+      const vsEnhancement = list.picks[index]!.vs?.enhancement
+      const filed = vsEnhancement
+        ? new Map([[unit?.enhancements[0] ?? unit?.upgrades[0] ?? '', vsEnhancement]])
+        : unit
+          ? specialOf(unit, detachments, ids, key).filed
+          : new Map<string, string>()
+      const specials = (names: readonly string[] | undefined) =>
+        names?.map((name) => (filed.has(name) ? { name, vsDataId: filed.get(name)! } : { name }))
       picks.push({
         points: unit?.points ?? null,
         // A toggle's key is its entry's ID, which a VS pick spells in VS Data's: its name and state are what a player sees.
         legality: shown({
           models: size?.models,
           toggles: toggles?.flatMap((toggle) => (toggle.selected ? [toggle.name] : [])),
-          enhancements,
-          upgrades,
+          enhancements: specials(enhancements),
+          upgrades: specials(upgrades),
         }),
         simulator: await simulatorOf(list, index),
         ...sheetOf(rosterLoadoutDatasheets(loaded, savedPickRead(list, index)!, listRules).selected),
@@ -103,15 +123,13 @@ export function savedPickGate(directory: string) {
   /** Each pick translated whole as `scripts/translateSavedPicks.ts` translates it, in its list. */
   const translations = (list: List, at: readonly number[]) => {
     const loaded = editions.catalogueFor(list.catalogueId)!
-    const edition = loaded.edition?.id ?? base
+    const { edition, key, detachments } = vsListOf(list)
     const definitions = definitionsOf(edition)
     const price = calculateRosterPrice(
       { ...savedRosterPriceInput(list), includeUnitLimits: false },
       loaded,
       editions.rulesFor(list.catalogueId),
     )
-    const retained = list.catalogueId.includes('~')
-    const key = (keys: Record<string, string>, id: string) => (retained ? keys[`${edition}~${id}`] : undefined) ?? keys[id]
     const roster = [
       ...[battleSizeSelection(loaded.index, list.limit)].flatMap((selection) => (selection ? [selection] : [])),
       ...rosterDetachments(loaded, list.catalogueId, list.detachmentIds).selections,
@@ -127,7 +145,7 @@ export function savedPickGate(directory: string) {
         edition,
         roster,
         faction: key(ids.books, list.catalogueId.slice(list.catalogueId.indexOf('~') + 1)) ?? '',
-        detachments: list.detachmentIds.flatMap((id) => key(ids.detachments, id) ?? []),
+        detachments,
         battleSize: definitions.all('battle-size').find((size) => size.data.points === list.limit)?.id,
         pick: list.picks[index]!,
         priced,

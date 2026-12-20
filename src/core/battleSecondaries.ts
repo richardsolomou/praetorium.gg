@@ -106,6 +106,7 @@ export function scoringDue(state: BattleState, player: PlayerState) {
 }
 
 export function scoringDueFromTheirTurn(state: BattleState, player: PlayerState, round: number) {
+  const firstSide = state.players.find(({ id }) => id === state.firstPlayerId)?.side
   return cardsDueFromTheirTurn(
     round,
     BATTLE_ROUNDS,
@@ -113,6 +114,7 @@ export function scoringDueFromTheirTurn(state: BattleState, player: PlayerState,
     activeTacticalSecondaries(player).map(({ key }) => key),
     atBattleEnd(state) && player.finalPrimary === 0,
     player.secondaryMode,
+    round > 1 || player.side === firstSide,
   )
 }
 

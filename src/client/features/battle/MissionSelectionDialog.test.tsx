@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi, type Mock } from 'vitest'
-import { reduceBattle, type Command } from '../../../core/battle'
+import { commandRefusal, reduceBattle, type Command } from '../../../core/battle'
 import { ALICE, attachedRoster, BOB, CAROL, factionOnly, log, NAMES, roster, started, turns } from '../../../core/battle.fixtures'
 import { battleView, type BattleView, type MissionChoiceView } from '../../../core/battleView'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
@@ -249,41 +249,46 @@ it.each([
   }
 })
 
-/** Alice tracks both faction-only armies on her device, begins without recording a Defender and reaches her end phase. */
-function rosterlessDecoys() {
-  const decoys = { key: 'decoys', name: 'Decoys', selection: 'decoy' as const }
-  const state = reduceBattle(
-    [ALICE, BOB],
-    log(
-      [
-        ALICE,
-        {
-          kind: 'configure-battle',
-          limit: 2000,
-          missionPackId: null,
-          terrainLayoutId: null,
-          twistId: null,
-          teamBattle: false,
-          playerCount: 2,
-          places: [1, 1],
-          clockLimitMinutes: null,
-        },
-      ],
-      [ALICE, factionOnly('Space Marines')],
-      [ALICE, { ...factionOnly('Orks'), playerId: BOB }],
-      [ALICE, { kind: 'set-prep', primary: decoys, secondaries: [], secondaryMode: 'fixed', stratagems: [] }],
-      [ALICE, { kind: 'set-deployment', patternId: 'deployment' }],
-      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
-      ...turns(5, ALICE),
-    ),
-    [0, 1],
-    [BOB],
-  )
-  const view = battleView({ token: 'test' }, NAMES, state, ALICE)
+const decoys = { key: 'decoys', name: 'Decoys', selection: 'decoy' as const }
+const locate = { key: 'locate', name: 'Locate and Deny', selection: 'locate-and-deny' as const }
+
+/** Alice tracks both faction-only armies on her device, begins without recording a Defender and plays `played` steps. */
+function rosterlessChoice(card: typeof decoys | typeof locate, played: number) {
+  const entries: [string, Command][] = [
+    [
+      ALICE,
+      {
+        kind: 'configure-battle',
+        limit: 2000,
+        missionPackId: null,
+        terrainLayoutId: null,
+        twistId: null,
+        teamBattle: false,
+        playerCount: 2,
+        places: [1, 1],
+        clockLimitMinutes: null,
+      },
+    ],
+    [ALICE, factionOnly('Space Marines')],
+    [ALICE, { ...factionOnly('Orks'), playerId: BOB }],
+    [ALICE, { kind: 'set-prep', primary: card, secondaries: [], secondaryMode: 'fixed', stratagems: [] }],
+    [ALICE, { kind: 'set-deployment', patternId: 'deployment' }],
+    [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+    ...turns(played, ALICE),
+  ]
+  const fold = (...more: [string, Command][]) => reduceBattle([ALICE, BOB], log(...entries, ...more), [0, 1], [BOB])
+  const view = battleView({ token: 'test' }, NAMES, fold(), ALICE)
   expect([view.attackerId, view.deploymentId]).toEqual([null, 'deployment'])
-  const prompt = view.missionChoices?.find((candidate) => candidate.kind === 'decoy')
-  expect(prompt).toMatchObject({ cardKey: decoys.key, cardName: decoys.name, playerId: ALICE, canChoose: true })
-  return { view, prompt: prompt! }
+  const prompt = view.missionChoices?.find((candidate) => candidate.kind === card.selection)
+  expect(prompt).toMatchObject({ cardKey: card.key, cardName: card.name, playerId: ALICE, canChoose: true })
+  // Applying what the dialog sent checks that the battle accepts and saves it, not just that it was sent.
+  const saved = (send: Mock) => {
+    expect(send).toHaveBeenCalledOnce()
+    const command = send.mock.calls[0]![0] as Command
+    expect(commandRefusal(fold(), ALICE, command)).toBeNull()
+    return fold([ALICE, command]).players[0]!.missionSelections.map((entry) => entry.selection)
+  }
+  return { view, prompt: prompt!, saved }
 }
 
 async function renderDialog(client: QueryClient, view: BattleView, prompt: MissionChoiceView, run: (send: Mock) => Promise<void>) {
@@ -310,8 +315,8 @@ async function renderDialog(client: QueryClient, view: BattleView, prompt: Missi
 const dialogButton = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((button) => button.textContent === label)!
 
-it('waits for the player to rule out their own home objective when no Defender was recorded', async () => {
-  const { view, prompt } = rosterlessDecoys()
+it('records places with a note to skip the home objective when no Defender was recorded', async () => {
+  const { view, prompt, saved } = rosterlessChoice(decoys, 5)
   const deployment: Deployment = {
     id: 'deployment',
     name: 'Deployment',
@@ -341,33 +346,16 @@ it('waits for the player to rule out their own home objective when no Defender w
     const dialog = document.querySelector('[role="dialog"]')!
     const places = dialog.querySelectorAll<HTMLInputElement>('fieldset[aria-label="Places with a new marker"] input[type="checkbox"]')
     expect(places).toHaveLength(2)
+    expect(dialog.textContent).toContain('skip your own home objective')
+    expect(dialog.querySelector('[role="switch"]')).toBeNull()
     await act(async () => places[1]!.click())
-    const record = dialogButton('Record choice')
-    expect(record.disabled).toBe(true)
-    const confirmation = dialog.querySelector<HTMLElement>('[role="switch"]')!
-    expect(confirmation.closest('div')?.textContent).toBe('None of these is my own home objective')
-    await act(async () => confirmation.click())
-    expect(record.disabled).toBe(false)
-    // Adding a place, which could be the player's own home objective, asks them to rule it out again.
-    await act(async () => places[0]!.click())
-    expect(record.disabled).toBe(true)
-    await act(async () => places[0]!.click())
-    expect(record.disabled).toBe(true)
-    await act(async () => confirmation.click())
-    expect(record.disabled).toBe(false)
-    await act(async () => record.click())
-    expect(send).toHaveBeenCalledExactlyOnceWith({
-      kind: 'select-mission',
-      playerId: ALICE,
-      cardKey: prompt.cardKey,
-      occurrence: prompt.occurrence,
-      selection: { kind: 'decoy', targets: [expect.objectContaining({ key: 'deployment-1' })], confirmed: true },
-    })
+    await act(async () => dialogButton('Record choice').click())
+    expect(saved(send)).toEqual([{ kind: 'decoy', targets: [expect.objectContaining({ key: 'deployment-1' })], confirmed: true }])
   })
 })
 
-it('waits for the home objective confirmation on a place named at the table before the deployment arrives', async () => {
-  const { view, prompt } = rosterlessDecoys()
+it('records a place named at the table before the deployment arrives', async () => {
+  const { view, prompt, saved } = rosterlessChoice(decoys, 5)
   const client = new QueryClient()
   // The deployment reference hasn't arrived, so the battlefield offers no places and the player names one by hand.
   client.setQueryDefaults(deploymentsQuery().queryKey, { enabled: false })
@@ -380,17 +368,18 @@ it('waits for the home objective confirmation on a place named at the table befo
       input.dispatchEvent(new Event('input', { bubbles: true }))
     })
     await act(async () => dialogButton('Add').click())
-    const record = dialogButton('Record choice')
-    expect(record.disabled).toBe(true)
-    await act(async () => dialog.querySelector<HTMLElement>('[role="switch"]')!.click())
-    expect(record.disabled).toBe(false)
-    await act(async () => record.click())
-    expect(send).toHaveBeenCalledExactlyOnceWith({
-      kind: 'select-mission',
-      playerId: ALICE,
-      cardKey: prompt.cardKey,
-      occurrence: prompt.occurrence,
-      selection: { kind: 'decoy', targets: [{ key: 'manual-table ruin', name: 'Table ruin' }], confirmed: true },
-    })
+    await act(async () => dialogButton('Record choice').click())
+    expect(saved(send)).toEqual([{ kind: 'decoy', targets: [{ key: 'manual-table ruin', name: 'Table ruin' }], confirmed: true }])
+  })
+})
+
+it('records no Locate and Deny markers when no terrain area lies outside the deployment zone', async () => {
+  const { view, prompt, saved } = rosterlessChoice(locate, 0)
+  const client = new QueryClient()
+  client.setQueryDefaults(deploymentsQuery().queryKey, { enabled: false })
+  await renderDialog(client, view, prompt, async (send) => {
+    expect(document.querySelector('[role="dialog"] [role="switch"]')).toBeNull()
+    await act(async () => dialogButton('Record no action').click())
+    expect(saved(send)).toEqual([{ kind: 'locate-and-deny', areas: [], outsideZone: true, allEligible: true }])
   })
 })
