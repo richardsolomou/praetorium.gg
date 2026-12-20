@@ -54,7 +54,12 @@ import {
 } from './missionSelections'
 
 export type MissionSelectionView = Omit<SavedMissionSelection, 'units'> & {
-  units: (SavedMissionUnit & { status: ReturnType<typeof savedMissionUnitStatus> })[]
+  /**
+   * A device keeps battle screens across releases, and one saved before mission units named who joined them
+   * (2026-11-16) lacks `joined` and `memberKeys`, so readers of a screen treat both as optional.
+   */
+  units: (Omit<SavedMissionUnit, 'joined' | 'memberKeys'> &
+    Partial<Pick<SavedMissionUnit, 'joined' | 'memberKeys'>> & { status: ReturnType<typeof savedMissionUnitStatus> })[]
 }
 export type MissionChoiceView = MissionSelectionPrompt & {
   playerId: string
