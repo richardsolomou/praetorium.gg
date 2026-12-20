@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.348.4 (2026-12-20)
+
+### Patch Changes
+
+- 3c38749: [battles] A unit's in-battle options no longer offer a buff from another unit once that unit is marked destroyed.
+
 ## 0.348.3 (2026-12-20)
 
 ### Patch Changes
