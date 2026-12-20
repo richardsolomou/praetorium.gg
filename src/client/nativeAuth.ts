@@ -61,15 +61,18 @@ const LINK_SESSION_PLACEHOLDER = 'not-a-session-token'
  * Asks the native shell to sign in with a provider. `readVerifiedOnServer` reads `signInOptions`' `verifiedNative` fresh
  * at the tap, so a shell that can prove itself takes the custom scheme only on the server's own answer that it can't
  * verify the app, never on one that is pending or stale. When that read fails, this rejects with its error and asks the
- * shell for nothing, so the page offers a retry.
+ * shell for nothing, so the page offers a retry. Once `signal` aborts, such as when the player turns to their password
+ * while the read is pending, it also asks the shell for nothing, and still answers that the shell took the request.
  */
 export async function requestNativeAuth(
   request: Omit<NativeAuthRequest, 'challenge' | 'sessionToken' | 'type' | 'verifier' | 'version'>,
   readVerifiedOnServer: () => Promise<boolean | undefined> = async () => false,
+  signal?: AbortSignal,
 ) {
   if (!hasNativeAuthBridge() || !window.ReactNativeWebView) return false
   const provable = window.PraetoriumNative?.capabilities?.includes('verified-auth') === true
   const verifiedOnServer = provable ? await readVerifiedOnServer() : false
+  if (signal?.aborted) return true
   if (nativeAuthRoute(verifiedOnServer) === 'verified') {
     // The shell makes and keeps its own PKCE pair, and proves the start itself.
     window.ReactNativeWebView.postMessage(JSON.stringify({ version: 3, type: 'native-auth', protocol: 'verified', ...request }))
@@ -77,6 +80,7 @@ export async function requestNativeAuth(
   }
   const version = window.PraetoriumNative!.bridgeVersion as NativeAuthRequest['version']
   const proof = await nativeAuthProof()
+  if (signal?.aborted) return true
   const sessionToken = request.action === 'link' ? LINK_SESSION_PLACEHOLDER : undefined
   window.ReactNativeWebView.postMessage(
     JSON.stringify({ version, type: 'native-auth', ...request, sessionToken, ...proof } satisfies NativeAuthRequest),

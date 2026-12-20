@@ -73,6 +73,14 @@ import {
   parseNativeAuthRequest,
 } from './src/nativeAuth'
 import { completedPendingNativeAuth, parsePendingNativeAuth, pendingNativeAuth, type PendingNativeAuth } from './src/pendingNativeAuth'
+import {
+  parseVerifiedAuthRequest,
+  parseVerifiedReturn,
+  startVerifiedAuth,
+  verifiedAuthCallback,
+  type VerifiedAuthRequest,
+} from './src/verifiedAuth'
+import { openVerifiedAuth, VERIFIED_AUTH_CAPABILITY, verifiedAuthDevice } from './src/verifiedAuthDevice'
 import { notificationNoticeId, notificationUrl } from './src/notifications'
 import { pushAnswer } from './src/pushDevice'
 import { NATIVE_USER_AGENT } from './src/version'
@@ -287,7 +295,40 @@ function AppShell() {
     [commitAndDrain, commitShell],
   )
 
+  /**
+   * Proves the start, opens the provider, and on the verified https return collects the session through the same
+   * exchange as the custom-scheme flow. The shell's own PKCE verifier never leaves it.
+   */
+  const openVerifiedNativeAuth = async (request: VerifiedAuthRequest) => {
+    authOpen.current = true
+    try {
+      const start = await startVerifiedAuth(request, verifiedAuthDevice)
+      const returned = await openVerifiedAuth(start.url)
+      if (returned === null) return
+      const answer = parseVerifiedReturn(returned)
+      if (answer?.kind !== 'success') {
+        alertProviderRetry()
+        return
+      }
+      const callback = verifiedAuthCallback(request, start, answer.code)
+      if (handledAuthTokens.current.has(callback.token)) return
+      handledAuthTokens.current.add(callback.token)
+      setOfflineView(null)
+      commitAndDrain(authReceived(shellRef.current, callback))
+    } catch (error) {
+      captureNativeException('native_verified_auth', error)
+      Alert.alert('Could not open sign-in', 'Praetorium could not verify this app for sign-in. Try again, or sign in with your password.')
+    } finally {
+      authOpen.current = false
+    }
+  }
+
   const openNativeAuth = async (message: string) => {
+    const verified = parseVerifiedAuthRequest(message)
+    if (verified) {
+      if (!authOpen.current) await openVerifiedNativeAuth(verified)
+      return
+    }
     const request = parseNativeAuthRequest(message)
     if (!request || authOpen.current) return
     authOpen.current = true
@@ -628,7 +669,7 @@ function AppShell() {
   const [mountedSnapshot, setMountedSnapshot] = useState({ key: webViewKey, script: snapshotScript })
   if (mountedSnapshot.key !== webViewKey) setMountedSnapshot({ key: webViewKey, script: snapshotScript })
 
-  const bridgeScript = `${NATIVE_BRIDGE_SCRIPT}\n${nativeCapabilityScript('watch-battle', watchAvailable)}\n${nativeCapabilityScript('battle-activity', activityEnabled)}\n${nativeCapabilityScript('home-widget', homeWidgetAvailable)}\n${nativeCapabilityScript('screen-cover', canGateBackSwipe)}`
+  const bridgeScript = `${NATIVE_BRIDGE_SCRIPT}\n${nativeCapabilityScript('watch-battle', watchAvailable)}\n${nativeCapabilityScript('battle-activity', activityEnabled)}\n${nativeCapabilityScript('home-widget', homeWidgetAvailable)}\n${nativeCapabilityScript('screen-cover', canGateBackSwipe)}\n${nativeCapabilityScript(VERIFIED_AUTH_CAPABILITY, true)}`
   const refreshCapabilities = () =>
     webView.current?.injectJavaScript(
       `${nativeCapabilityScript('watch-battle', isWatchCompanionAvailable())}\n${nativeCapabilityScript('battle-activity', activityEnabled)}`,
