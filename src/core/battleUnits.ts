@@ -15,6 +15,12 @@ export type UnitFormation = (typeof UNIT_FORMATIONS)[number]
 export const strategicReserveLimit = (pointsLimit: number) => Math.floor(pointsLimit / 2)
 const startsInStrategicReserves = (formation: UnitFormation) => formation === 'strategic-reserves' || formation === 'deep-strike'
 
+/**
+ * Whether the battle reads a unit as on the table. A unit set up in Deep Strike counts as there: players set it down on
+ * the table without telling the app, so it stays in every unit choice, the simulator and the CP its abilities gain.
+ */
+export const onTheTable = (unit: Pick<UnitState, 'formation'>) => unit.formation === 'battlefield' || unit.formation === 'deep-strike'
+
 type ReserveUnit = Pick<
   UnitState,
   'key' | 'attachedTo' | 'formation' | 'embarkedIn' | 'points' | 'strategicReserveExempt' | 'postDeploymentReserve'

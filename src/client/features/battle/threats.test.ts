@@ -51,7 +51,7 @@ it('puts the furthest-reaching unit first and a unit without a datasheet last', 
 })
 
 it('gives a unit off the battlefield no total and lists it after the units on it', () => {
-  const units = [unit(0, 'reserve', { formation: 'deep-strike' }), unit(1, 'squad')]
+  const units = [unit(0, 'reserve', { formation: 'strategic-reserves' }), unit(1, 'squad')]
   const { rows } = survivingUnits(units, [{ entryId: 'reserve' }, { entryId: 'squad' }])
   const threats = armyThreats(rows, [projection('12"', '24"'), projection('6"', '24"')])
   expect(threats.map((threat) => [threat.name, threatReach(threat)])).toEqual([

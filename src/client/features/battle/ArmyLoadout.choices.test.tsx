@@ -22,6 +22,15 @@ const routines = {
     'In your Command phase, if this unit is on the battlefield, you can select one routine from those listed below for that unit to enter. Once a unit enters a routine, it remains in that routine until it enters a different one.\n- Strike Routine: Add 2 to the Attacks characteristic of ranged weapons equipped by models in this unit.\n- Guard Routine: Add 1 to the Toughness characteristic of models in this unit.',
 }
 
+/** The Cryptek's own rule, which reaches the Warriors only while the Cryptek stands. */
+const rites = {
+  ...routines,
+  id: 'roster:rites',
+  name: 'Rites',
+  source: 'Cryptek',
+  scope: 'nearby',
+}
+
 const WARRIORS = 0
 const CRYPTEK = 1
 const NOBLE = 2
@@ -69,11 +78,15 @@ function table(scope: string) {
       fielded.map(({ entryId }, at) => ({ entryId, destroyed: destroyed.includes(at) })),
       priced,
     )
-    for (const [pickIndex, { entryId }] of fielded.entries())
-      queryClient.setQueryData(combatantDatasheetQuery('necrons', entryId, [], standing, pickIndex, [], { at: undefined }).queryKey, {
-        rules: [routines],
+    for (const [pickIndex, { entryId }] of fielded.entries()) {
+      // Read as the server does: a destroyed unit other than this one brings none of its rules.
+      const inactive = destroyed.filter((index) => index !== pickIndex)
+      const key = combatantDatasheetQuery('necrons', entryId, [], standing, pickIndex, inactive, { at: undefined }).queryKey
+      queryClient.setQueryData(key, {
+        rules: pickIndex === WARRIORS && !inactive.includes(CRYPTEK) ? [routines, rites] : [routines],
         battleChoiceAllowances: [],
       } as never)
+    }
   }
 
   let shown: ReturnType<typeof useBattleChoices> | undefined
@@ -100,6 +113,7 @@ function table(scope: string) {
   }
   const mark = (place: number, destroyed: boolean) => commands.push([ALICE, { kind: 'set-unit', unitKey: `u${place}`, destroyed }])
   return {
+    rules: (pickIndex: number) => show(pickIndex).choices.map((choice) => choice.rule.name),
     routine: (pickIndex: number) => show(pickIndex).chosen.Routines,
     choose: (pickIndex: number, options: string[]) => {
       const unit = show(pickIndex)
@@ -196,5 +210,15 @@ it('hands a routine one Leader picked alone to the other Leader once the unit re
   // The Cryptek falls: the Warriors and Noble, who never shared a group with it alone, keep what the unit showed.
   fall(CRYPTEK)
   expect([routine(WARRIORS), routine(NOBLE)]).toEqual([['Guard Routine'], ['Guard Routine']])
+  end()
+})
+
+it('offers no choice from a unit once it is destroyed', () => {
+  const { rules, fall, stand, end } = table('roster:fallen-source')
+  expect(rules(WARRIORS)).toEqual(['Routines', 'Rites'])
+  fall(CRYPTEK)
+  expect(rules(WARRIORS)).toEqual(['Routines'])
+  stand(CRYPTEK)
+  expect(rules(WARRIORS)).toEqual(['Routines', 'Rites'])
   end()
 })

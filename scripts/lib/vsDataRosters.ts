@@ -240,7 +240,10 @@ export function vsRosterOf(
   return { roster: { faction, detachments, ...(battleSize ? { battleSize } : {}), units }, keys, gaps }
 }
 
-/** The unit's Enhancement and Detachment upgrades as VS Data names them, and the names of every special it holds, which are not wargear. */
+/**
+ * The unit's Enhancement and Detachment upgrades as VS Data names them, the names of every special it holds, which are not
+ * wargear, and `filed`, each one's VS Data ID by the name the priced unit lists it under.
+ */
 export function specialOf(
   priced: PricedUnit,
   detachments: readonly string[],
@@ -250,16 +253,19 @@ export function specialOf(
   const names = new Set([...priced.enhancements, ...priced.upgrades].map((name) => wargearKey(name)))
   const missing: string[] = []
   const enhancements: string[] = []
+  const filed = new Map<string, string>()
   for (const choice of priced.choices) {
     if (!('kind' in choice) || !choice.kind) continue
     for (const option of choice.options.filter((candidate) => candidate.count > 0)) {
       names.add(wargearKey(option.name))
       const found = detachments.map((detachment) => key(ids.enhancements, `${detachment}/${option.id}`)).find(Boolean)
-      if (found) enhancements.push(found)
-      else missing.push(option.name)
+      if (found) {
+        enhancements.push(found)
+        filed.set(option.name, found)
+      } else missing.push(option.name)
     }
   }
-  return { enhancement: enhancements[0], enhancements, names, missing }
+  return { enhancement: enhancements[0], enhancements, names, missing, filed }
 }
 
 /** The VS Data selections that give the built unit's wargear, Enhancements left out, against its models' own. */
