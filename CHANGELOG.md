@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.348.12 (2026-12-20)
+
+### Patch Changes
+
+- af73938: [battles] Battles with tactical secondaries can use New Orders again: once per battle, in your Command phase, spend 1 CP to replace an active card from beside your secondary missions.
+
 ## 0.348.11 (2026-12-20)
 
 ### Patch Changes
