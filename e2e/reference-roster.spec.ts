@@ -29,7 +29,10 @@ test('a visitor starts a roster from a datasheet and is told when it cannot take
   await expect(page.locator('[data-unit]').filter({ hasText: 'Imotekh the Stormlord' })).toHaveCount(1)
   // Edits are kept once they settle, so leaving waits for the stored draft to hold the unit.
   await expect.poll(() => guestDraft(page)).toContain('"picks":[{')
+  const mode = page.getByRole('group', { name: 'Roster mode' })
+  await mode.getByRole('button', { name: 'Read', exact: true }).click()
 
+  // A refused add leaves the list as it was being read.
   await addFromDatasheet(page)
   await page
     .getByRole('dialog', { name: 'Add Imotekh the Stormlord to a roster' })
@@ -39,6 +42,17 @@ test('a visitor starts a roster from a datasheet and is told when it cannot take
     'The unit was not added. Limit reached: 1 of 1 permitted copies in the roster.',
   )
   await expect(page.locator('[data-unit]').filter({ hasText: 'Imotekh the Stormlord' })).toHaveCount(1)
+  await expect(mode.getByRole('button', { name: 'Read', exact: true })).toHaveAttribute('aria-pressed', 'true')
+
+  // One the list takes switches it to Edit, so the new unit's size and wargear can be set.
+  await addFromDatasheet(page, '/factions/necrons/datasheets/immortals')
+  await page
+    .getByRole('dialog', { name: 'Add Immortals to a roster' })
+    .getByRole('link', { name: /Your unsaved roster/ })
+    .click()
+  await expect(page.locator('[data-unit="Immortals"]')).toHaveCount(1)
+  await expect(page.getByText('Switched to Edit to add Immortals', { exact: true })).toBeVisible()
+  await expect(mode.getByRole('button', { name: 'Edit', exact: true })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('a conditional core ability explains its grant first in the reference and roster', async ({ browser }) => {

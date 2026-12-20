@@ -167,6 +167,10 @@ const NO_VARIANTS: readonly RosterVariant[] = []
 /** Leaves Read for Edit, and says so, when the player adds a unit to a list they are reading. */
 function switchToEditToAdd(unitName: string) {
   writeStoredValue(READ_ONLY_PREFERENCE, 'false')
+  announceSwitchToEdit(unitName)
+}
+
+function announceSwitchToEdit(unitName: string) {
   toast(`Switched to Edit to add ${unitName}`, { id: 'switched-to-edit', duration: 3000 })
 }
 
@@ -412,6 +416,26 @@ export function ListBuilder({
     printDisabled: !frozenReference && (!priced || pricePending || priceLoading),
   }
   const rosterLoading = !frozen && priceLoading && picks.length > 0
+  // Read shows a unit's size and loadout without the controls that change them, so the pencils beside them switch to
+  // Edit, and so does adding a unit: a player adding to the list is building it, and gets the stepper and choices.
+  const reading = editable && !building
+  // A datasheet a reference page asked to add switches too, as it is added; the notice names the unit once the new
+  // pick has read its datasheet, since the request carries only its entry.
+  const switchedToAdd = useRef<string | null>(null)
+  const onRequestedAdd = useCallback(
+    (entryId: string) => {
+      if (!reading) return
+      writeStoredValue(READ_ONLY_PREFERENCE, 'false')
+      switchedToAdd.current = entryId
+    },
+    [reading],
+  )
+  useEffect(() => {
+    const unit = switchedToAdd.current ? pickUnits.find((candidate) => candidate?.entryId === switchedToAdd.current) : undefined
+    if (!unit) return
+    switchedToAdd.current = null
+    announceSwitchToEdit(unit.name)
+  }, [pickUnits])
   const { edit, embarks, frozenEmbarks, drop, add, applyLoadout, duplicate, join, embark, requestRefusal } = useRosterEdits({
     picks,
     setPicks,
@@ -425,11 +449,9 @@ export function ListBuilder({
     editable,
     locked,
     requested,
+    onRequestedAdd,
     setSelected,
   })
-  // Read shows a unit's size and loadout without the controls that change them, so the pencils beside them switch to
-  // Edit, and so does adding a unit: a player adding to the list is building it, and gets the stepper and choices.
-  const reading = editable && !building
   const toEdit = reading ? () => setReadOnlyMode(false) : undefined
   // Stable while the mode holds, as `add` is, so a keystroke in the picker's search does not redraw every row it lists.
   const addUnit = useCallback(

@@ -241,17 +241,18 @@ export function RosterActionsMenu({
               >
                 <ToggleGroupItem value="build" className={SEGMENT}>
                   <Pencil aria-hidden />
-                  <span>Edit</span>
+                  {/* A phone shows the icons alone, so a long roster name keeps its room; the words still name each mode. */}
+                  <span className="max-sm:sr-only">Edit</span>
                 </ToggleGroupItem>
                 <ToggleGroupItem value="view" className={SEGMENT}>
                   <Eye aria-hidden />
-                  <span>Read</span>
+                  <span className="max-sm:sr-only">Read</span>
                 </ToggleGroupItem>
               </ToggleGroup>
             </div>
           }
         />
-        <TooltipContent side="bottom">Read hides editing controls and simplifies cards and loadouts.</TooltipContent>
+        <TooltipContent side="bottom">Edit changes the list. Read hides editing controls and simplifies cards and loadouts.</TooltipContent>
       </Tooltip>
       <DropdownMenu>
         {actionsTrigger}
@@ -381,4 +382,4 @@ const chosen = (event: string, action: () => void) => () => {
 
 /** An Edit or Read segment: the current one raised and underlined in green. */
 const SEGMENT =
-  'rounded-none px-3 font-semibold text-dim hover:bg-transparent hover:text-bone aria-pressed:bg-raised aria-pressed:text-bone aria-pressed:shadow-[inset_0_-2px_0_var(--color-parchment)]'
+  'rounded-none px-3 font-semibold max-sm:px-2.5 text-dim hover:bg-transparent hover:text-bone aria-pressed:bg-raised aria-pressed:text-bone aria-pressed:shadow-[inset_0_-2px_0_var(--color-parchment)]'
