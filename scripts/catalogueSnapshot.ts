@@ -5,9 +5,11 @@ import {
   catalogueBaseUrl,
   catalogueLock,
   downloadSnapshotArchive,
+  excludedCatalogueSources,
   fetchCurrentSnapshot,
   fetchReleasePointer,
   fetchSnapshot,
+  holdsExcludedCatalogueTree,
   readSnapshotPointer,
   installSnapshotArchive,
   installedSnapshot,
@@ -17,7 +19,6 @@ import {
 import { canonicalCataloguePath, editionCanonicalCataloguesPath, writeCanonicalCatalogue } from '../src/server/canonicalCatalogue'
 import { writeEditionCanonicalCatalogues } from '../src/server/catalogueEditions'
 import { loadCatalogue } from '../src/server/catalogueIndex'
-import { disabledCatalogueSources } from '../src/server/catalogueSources'
 import releaseLock from '../catalogue.json' with { type: 'json' }
 import { catalogueTree } from './lib/catalogueTree'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
@@ -33,10 +34,9 @@ if (command === 'fetch' || command === 'download' || command === 'lock') loadCat
 
 if (command === 'pack') {
   // The reference catalogue compiles from the rules version the snapshot loads, its catalogue tree's or VS Data's alone,
-  // so a tree the package leaves out must not be there to compile it from.
-  if (disabledCatalogueSources().has('definitions') && fs.existsSync(path.join(directory, 'definitions')))
-    throw new Error('the catalogue holds definitions/ that CATALOGUE_DISABLED_SOURCES leaves out: materialize it again')
-  const loaded = loadCatalogue(directory)
+  // but never from a tree the package leaves out, disabled or revoked.
+  const loaded = holdsExcludedCatalogueTree(directory) ? null : loadCatalogue(directory)
+  if (!loaded && !excludedCatalogueSources().has('definitions')) throw new Error('catalogue data is unavailable')
   if (loaded) {
     const catalogue = writeCanonicalCatalogue(directory, canonicalCataloguePath(directory), loaded)
     console.log(`canonical catalogue: ${catalogue.datasheets.length} datasheets, ${catalogue.issues.length} audit issues`)

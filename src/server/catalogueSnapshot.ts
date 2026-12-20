@@ -216,8 +216,22 @@ function provenance(
   }
 }
 
+/** The sources a package leaves out: those `CATALOGUE_DISABLED_SOURCES` disables and those `revocations.json` revokes. */
+export function excludedCatalogueSources(): ReadonlySet<SnapshotSourceName> {
+  return new Set([...disabledCatalogueSources(), ...catalogueRevocations.sources])
+}
+
+/**
+ * Whether the directory still holds a catalogue tree its package leaves out. A reference catalogue compiled there would
+ * carry the left-out source into the package, so none is compiled or packed.
+ */
+export function holdsExcludedCatalogueTree(directory: string) {
+  return excludedCatalogueSources().has('definitions') && fs.existsSync(path.join(directory, 'definitions'))
+}
+
 function packedSnapshot(directory: string) {
-  const disabled = new Set([...disabledCatalogueSources(), ...catalogueRevocations.sources])
+  const disabled = excludedCatalogueSources()
+  const excludedTree = holdsExcludedCatalogueTree(directory)
   const { included, revisions } = includedSources(directory, disabled)
   const bytes = new Map<string, Uint8Array>()
   const unique = new Map<string, Uint8Array>()
@@ -225,6 +239,7 @@ function packedSnapshot(directory: string) {
   for (const name of filesUnder(directory).filter(distributableCatalogueFile)) {
     const source = name.split('/')[0] ?? ''
     if ((SNAPSHOT_SOURCE_NAMES as readonly string[]).includes(source) && disabled.has(source as SnapshotSourceName)) continue
+    if (name.startsWith('canonical/') && excludedTree) continue
     if (name.startsWith('editions/') && SNAPSHOT_SOURCE_NAMES.some((dependency) => disabled.has(dependency)))
       throw new Error('cannot publish editions with disabled snapshot sources')
     const file = path.join(directory, name)
