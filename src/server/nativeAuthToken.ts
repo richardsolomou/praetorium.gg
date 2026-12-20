@@ -36,6 +36,8 @@ const exchangeBody = z.object({
   id: z.string().min(32).max(128),
   token: z.string().min(32).max(128),
   verifier: z.string().regex(PKCE_VALUE),
+  /** The code a verified start's https return carried. */
+  code: z.string().min(32).max(128).optional(),
   navigation: z.literal('1').optional(),
 })
 const asked = z.object({
@@ -64,15 +66,17 @@ const asked = z.object({
 
 const startBody = asked.extend({ bridge: z.union([z.literal(2), z.literal(3)]), requestSignUp: z.boolean().optional() })
 
+/** A verified start's answer also keeps the digest of the code its https return carried, which collecting it needs. */
+const exchangeKept = asked.extend({ returnDigest: z.string().min(32).optional() })
 /**
  * What the browser the shell opened leaves for that shell, and never keeps itself: anyone can send an address that
  * opens that browser, so it is never signed in and links nothing. Only the shell that asked holds the verifier.
  */
 const exchangeRecordSchema = z.union([
   /** A session the provider's sign-in created, for the shell's WebView to take. */
-  asked.extend({ action: z.literal('sign-in'), sessionToken: z.string().min(1), userId: z.string().min(1) }),
+  exchangeKept.extend({ action: z.literal('sign-in'), sessionToken: z.string().min(1), userId: z.string().min(1) }),
   /** Proof of who signed in to the provider, for the shell, signed in itself, to link to its own account. */
-  asked.extend({ action: z.literal('link'), proof: z.string().min(1) }),
+  exchangeKept.extend({ action: z.literal('link'), proof: z.string().min(1) }),
 ])
 type ExchangeRecord = z.infer<typeof exchangeRecordSchema>
 
@@ -118,14 +122,16 @@ const proofSchema = z.object({
 })
 
 /**
- * Where the browser returns to the shell. A verified start returns to the https page only the real app receives, with
- * nothing to collect but a failure's reason. A custom-scheme start returns to the page that hands the shell its answer,
+ * Where the browser returns to the shell. A verified start returns to the https page only the app that opened the
+ * browser receives, with a failure's reason or the code its exchange also needs, which collects nothing without the
+ * exchange and verifier only that app holds. A custom-scheme start returns to the page that hands the shell its answer,
  * which rides in the fragment, which no server logs.
  */
-function pageReturn(baseURL: string, started: Started, answer: { id: string; token: string } | { error: string }) {
+function pageReturn(baseURL: string, started: Started, answer: { id: string; token: string } | { code: string } | { error: string }) {
   if ('protocol' in started) {
     const page = new URL(NATIVE_AUTH_RETURN_PATH, baseURL)
     if ('error' in answer) page.searchParams.set('error', answer.error)
+    if ('code' in answer) page.searchParams.set('code', answer.code)
     return page.toString()
   }
   const page = new URL('/native-auth', baseURL)
@@ -346,20 +352,23 @@ async function answerStarted(context: GenericEndpointContext, started: Started, 
       record = { ...shell, action: 'sign-in', sessionToken: signedIn.data.session.token, userId: signedIn.data.user.id }
       await options.signedIn?.(context, signedIn.data.user.id)
     }
-    // A verified start already gave the app its exchange; the browser learns nothing from this one.
-    const exchange =
-      'protocol' in started
-        ? { id: started.exchangeId, digest: started.exchangeDigest, token: null }
-        : (() => {
-            const token = randomToken(32)
-            return { id: randomToken(24), digest: tokenDigest(token), token }
-          })()
+    // A verified start already gave the app its exchange. Collecting it also takes a code that only this return carries,
+    // and only the app that opened this browser receives the return: whoever started a sign-in and sent its provider
+    // address to someone else never gets their answer.
+    const verified = 'protocol' in started
+    const code = verified ? randomToken(32) : null
+    const exchange = verified
+      ? { id: started.exchangeId, digest: started.exchangeDigest, token: null }
+      : (() => {
+          const token = randomToken(32)
+          return { id: randomToken(24), digest: tokenDigest(token), token }
+        })()
     await context.context.internalAdapter.createVerificationValue({
       identifier: exchangeIdentifier(exchange.id, exchange.digest),
-      value: JSON.stringify(record),
+      value: JSON.stringify(code ? { ...record, returnDigest: tokenDigest(code) } : record),
       expiresAt: new Date(Date.now() + EXCHANGE_MINUTES * 60 * 1000),
     })
-    return back({ id: exchange.id, token: exchange.token ?? '' })
+    return back(code ? { code } : { id: exchange.id, token: exchange.token ?? '' })
   } catch (error) {
     if (isAPIError(error) && typeof error.body?.code === 'string') return back({ error: error.body.code })
     context.context.logger.error('Native provider answer failed', error)
@@ -431,6 +440,9 @@ function exchangeIdentifier(id: string, digest: string) {
 
 const hasChallenge = (record: ExchangeRecord, verifier: string) =>
   constantTimeEqual(hash('sha256', verifier, 'base64url'), record.challenge)
+/** Whether the exchange carries the code a verified start's return carried; a custom-scheme answer needs none. */
+const hasReturnCode = (record: ExchangeRecord, code: string | undefined) =>
+  !record.returnDigest || (code !== undefined && constantTimeEqual(tokenDigest(code), record.returnDigest))
 
 function exchangeRecord(value: string) {
   try {
@@ -573,7 +585,9 @@ export function nativeAuthToken(options: Options = {}) {
           )
           if (!exchange || exchange.expiresAt <= new Date()) throw terminal('Invalid token')
           const record = exchangeRecord(exchange.value)
-          if (!record || !hasChallenge(record, context.body.verifier)) throw terminal('Invalid token')
+          if (!record || !hasChallenge(record, context.body.verifier) || !hasReturnCode(record, context.body.code)) {
+            throw terminal('Invalid token')
+          }
           if (record.action === 'link') {
             const refusal = await linkProof(context, record)
             if (refusal) throw terminal(refusal)

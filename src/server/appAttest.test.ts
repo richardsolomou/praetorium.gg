@@ -78,6 +78,9 @@ describe('CBOR', () => {
     ['a tag', Buffer.from([0xc0, 0x01])],
     ['an item that ends early', Buffer.from([0x42, 0x01])],
     ['a map key that is not text', Buffer.from([0xa1, 0x01, 0x01])],
+    ['an array longer than its input', Buffer.from([0x9a, 0xff, 0xff, 0xff, 0xff, 0x01])],
+    ['arrays nested past what their input holds', Buffer.from([0x9a, 0x00, 0x10, 0x00, 0x00, 0x9a, 0x00, 0x10, 0x00, 0x00])],
+    ['a map longer than its input', Buffer.from([0xba, 0xff, 0xff, 0xff, 0xff, 0x61, 0x61, 0x01])],
   ])('refuses %s', (_case, bytes) => {
     expect(() => decodeCbor(bytes)).toThrow()
   })

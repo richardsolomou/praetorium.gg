@@ -347,9 +347,10 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
         '/request-password-reset': { window: 60, max: 5 },
         '/send-verification-email': { window: 60, max: 5 },
         '/admin/set-user-password': { window: 60, max: 10 },
-        // Each Android start costs a call against Play Integrity's daily decode quota.
-        '/native-auth-token/verified/nonce': { window: 60, max: 10 },
-        '/native-auth-token/verified/start': { window: 60, max: 10 },
+        // Each Android start costs a call against Play Integrity's daily decode quota, so one address spends at most
+        // 1,440 a day; a sign-in takes one start and at most two nonces.
+        '/native-auth-token/verified/nonce': { window: 600, max: 20 },
+        '/native-auth-token/verified/start': { window: 600, max: 10 },
       },
     },
     session: { expiresIn: 60 * 60 * 24 * 90, updateAge: 60 * 60 * 24 },

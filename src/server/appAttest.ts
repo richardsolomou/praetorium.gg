@@ -75,7 +75,13 @@ export function decodeCbor(input: Uint8Array): Cbor {
     if (major === 1) return -1 - value
     if (major === 2) return Buffer.from(take(value))
     if (major === 3) return take(value).toString('utf8')
-    if (major === 4) return Array.from({ length: value }, () => item(depth + 1))
+    // Each item takes at least a byte, so a count the rest of the input can't hold is refused before anything is made.
+    if ((major === 4 || major === 5) && value * (major === 5 ? 2 : 1) > bytes.length - offset) throw new Error('CBOR ends early')
+    if (major === 4) {
+      const array: Cbor[] = []
+      for (let index = 0; index < value; index += 1) array.push(item(depth + 1))
+      return array
+    }
     if (major === 5) {
       const map: { [key: string]: Cbor } = {}
       for (let index = 0; index < value; index += 1) {
