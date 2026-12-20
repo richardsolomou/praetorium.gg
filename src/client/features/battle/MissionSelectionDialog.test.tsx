@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi, type Mock } from 'vitest'
-import { reduceBattle, type Command } from '../../../core/battle'
+import { commandRefusal, reduceBattle, type Command } from '../../../core/battle'
 import { ALICE, attachedRoster, BOB, CAROL, factionOnly, log, NAMES, roster, started, turns } from '../../../core/battle.fixtures'
 import { battleView, type BattleView, type MissionChoiceView } from '../../../core/battleView'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
@@ -282,7 +282,9 @@ function rosterlessDecoys() {
   // Applying what the dialog sent checks that the battle accepts and saves it, not just that it was sent.
   const saved = (send: Mock) => {
     expect(send).toHaveBeenCalledOnce()
-    return fold([ALICE, send.mock.calls[0]![0] as Command]).players[0]!.missionSelections.map((entry) => entry.selection)
+    const command = send.mock.calls[0]![0] as Command
+    expect(commandRefusal(fold(), ALICE, command)).toBeNull()
+    return fold([ALICE, command]).players[0]!.missionSelections.map((entry) => entry.selection)
   }
   return { view, prompt: prompt!, saved }
 }
