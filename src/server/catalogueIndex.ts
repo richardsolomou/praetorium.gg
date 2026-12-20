@@ -196,26 +196,21 @@ function* treelessCatalogueSteps(
   yield
   const vsPoints = vsPointsIn(directory, names, edition?.id)
   const vsProfiles = vsProfilesIn(directory, names, keywords, edition?.id)
-  const policyFile = path.join(directory, 'reference-policy.json')
-  const policy = fs.existsSync(policyFile) ? catalogueReferencePolicySchema.parse(JSON.parse(fs.readFileSync(policyFile, 'utf8'))) : null
   yield
-  return {
-    ...treelessCatalogue(
-      {
-        ...loadedEditionIn(snapshotDirectory, edition),
-        vsRoster,
-        keywords,
-        ...(vsPoints ? { vsPoints } : {}),
-        ...(vsProfiles ? { vsProfiles } : {}),
-        ...(release?.units
-          ? { baseSizes: baseSizesByEntry({ units: release.units, entries: release.entries }, idsIn(legacyUnitIds, edition?.id ?? null)) }
-          : {}),
-        ...(edition ? {} : { vsRosterIn: savedVersionsIn(snapshotDirectory) }),
-      },
-      catalogueRevision({ ...revision, ...(edition ? { edition: edition.id } : {}) }),
-    ),
-    ...(policy ? { datacardExcludedCatalogueIds: datacardExclusions(policy.datacardExcludedCatalogueIds, edition) } : {}),
-  }
+  return treelessCatalogue(
+    {
+      ...loadedEditionIn(snapshotDirectory, edition),
+      vsRoster,
+      keywords,
+      ...(vsPoints ? { vsPoints } : {}),
+      ...(vsProfiles ? { vsProfiles } : {}),
+      ...(release?.units
+        ? { baseSizes: baseSizesByEntry({ units: release.units, entries: release.entries }, idsIn(legacyUnitIds, edition?.id ?? null)) }
+        : {}),
+      ...(edition ? {} : { vsRosterIn: savedVersionsIn(snapshotDirectory) }),
+    },
+    catalogueRevision({ ...revision, ...(edition ? { edition: edition.id } : {}) }),
+  )
 }
 
 /** Each rules version's roster definitions and points from the snapshot's releases, read once when first asked for. */

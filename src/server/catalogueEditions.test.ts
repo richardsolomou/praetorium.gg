@@ -5,8 +5,9 @@ import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { CanonicalCatalogue, CanonicalDatasheet } from '../contracts/catalogue'
 import { shelfOf } from './catalogue.fixtures'
+import { gladiusTaskForce, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 import { catalogueEditionLoaders, ON_DEMAND_VERSIONS } from './catalogueEditions'
-import type { CatalogueEdition } from '../core/catalogueEdition'
+import { type CatalogueEdition, editionCatalogueId } from '../core/catalogueEdition'
 import type { LoadedRules } from '../shared/rules'
 import { ALICE, BOB, builtRoster, log } from '../core/battle.fixtures'
 import { reduceBattle } from '../core/battle'
@@ -253,6 +254,23 @@ it('loads a named base edition from the root directory', () => {
   )
   selected.catalogueFor('codex~child')
   expect(mocks.loadCatalogue).toHaveBeenCalledWith(directory, composition.editions[0].edition, { snapshotDirectory: directory })
+})
+
+it('serves the books of a snapshot with no BSData tree by their own IDs and their rules version’s', async () => {
+  fs.copyFileSync(path.resolve('catalogue', 'composition.json'), path.join(directory, 'composition.json'))
+  const vs = vsOnlyLoaded()
+  mocks.loadCatalogue.mockImplementation((_directory: string, edition?: CatalogueEdition) =>
+    vsOnlyCatalogue(edition ? { ...vs, edition } : vs),
+  )
+  const loaded = catalogueEditionLoaders(
+    directory,
+    () => vsOnlyCatalogue(vs),
+    () => null,
+  )
+  expect(loaded.resolve(spaceMarines.catalogueId)).toBe(spaceMarines.catalogueId)
+  const own = editionCatalogueId(VS_ONLY_RULES_VERSION, spaceMarines.catalogueId)
+  const { catalogue } = await loaded.forRequest(own)
+  expect(catalogue?.detachments.get(own)?.options.map((option) => option.id)).toEqual([gladiusTaskForce.detachmentId])
 })
 
 it('shares an edition load in progress with a request for it', async () => {
