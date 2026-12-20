@@ -7,7 +7,8 @@ import { ALICE, BOB, CAROL, NAMES, PLAYERS, log, roster, started, turns, text } 
 describe('stratagems', () => {
   const STRAT = { key: 's1', name: 'Grenade', cp: 1, limit: 'turn' as const }
   const NEW_ORDERS = {
-    key: 'new-orders',
+    // An older pool's card, keyed apart from the rule, so the shared limit is matched by name.
+    key: 'chapter-approved.new-orders',
     name: 'New Orders',
     cp: 1,
     limit: 'phase' as const,

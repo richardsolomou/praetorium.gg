@@ -1,5 +1,23 @@
 # praetorium
 
+## 0.348.8 (2026-12-20)
+
+### Patch Changes
+
+- 902175d: [battles] In the Android app, battle prompts such as Burden of Trust now reach down to the tab bar, so the battle no longer shows through below them.
+
+## 0.348.7 (2026-12-20)
+
+### Patch Changes
+
+- f38a213: [battles] The last turn's scoring now asks your primary's end-of-battle awards in their own card after the round's, so they aren't missed among the round's rows.
+
+## 0.348.6 (2026-12-20)
+
+### Patch Changes
+
+- 5b74ba1: [rosters] A saved unit whose options can't move to new data keeps the points, models and wargear you last built it with, marked to reselect its options, instead of dropping to 0 points.
+
 ## 0.348.5 (2026-12-20)
 
 ### Patch Changes
