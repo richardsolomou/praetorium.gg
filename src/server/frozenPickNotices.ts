@@ -2,6 +2,7 @@ import { and, asc, eq, gt, inArray, isNull, like, or } from 'drizzle-orm'
 import { chunks, groupBy } from '../core/collections'
 import { servedFrozenPick } from '../core/frozenPicks'
 import { NAMED_ROSTERS, NAMED_UNITS, type Notice, noticeSubjectSchema } from '../core/notifications'
+import { withHeldVs } from '../core/savedPicks'
 import type { AppDatabase } from '../db/database'
 import { notices, rosters } from '../db/schema'
 import { productValue } from './product/procedures/social'
@@ -11,6 +12,11 @@ type StoredRoster = ReturnType<typeof rosterFromRow>
 
 /** What a run reads beside the database, and what it sends through; without `send` it is a dry run. */
 export type FrozenPickNoticeRun = {
+  /**
+   * The list as its owner is served it (`servedRoster`): a pick served a published translation builds from VS Data and
+   * reads no record, though the capture kept one for it.
+   */
+  serve: (roster: StoredRoster) => Promise<StoredRoster>
   /** The list priced as the app prices it; null where its rules version doesn't load. */
   price: (roster: StoredRoster) => { units: readonly { key: number }[] } | null
   /** Keeps and pushes notices, answering how many were kept (`storeThenPush`). */
@@ -89,9 +95,11 @@ export async function frozenPickNotices(database: AppDatabase, run: FrozenPickNo
   let after: string | null = ''
   while (after !== null) {
     const page = await rosterPage(database, after)
-    for (const { userId, roster } of page) {
+    for (const { userId, roster: stored } of page) {
+      const roster = await run.serve(stored)
       if (!roster.picks.some((pick) => servedFrozenPick(pick))) continue
-      const price = run.price(roster)
+      // Priced as the editor prices a served list (`cachedServedRosterPrice`).
+      const price = run.price({ ...roster, picks: roster.picks.map(withHeldVs) })
       if (!price) {
         counts.unpriced++
         continue

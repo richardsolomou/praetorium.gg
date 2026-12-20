@@ -63,12 +63,19 @@ describe.skipIf(!process.env.DATABASE_URL)('frozen pick notices', () => {
       borrowedDetachmentId: null,
       visibility: 'private',
       source: 'editable',
+      // As every row reads once its migration has run; a row without it reads each pick floored, off its record's key.
+      printedDefaults: true,
       now: 1,
     })
   }
 
+  // Erin's list is served a published translation for its kept pick, so VS Data builds it and it reads no record.
   const run = (options: { send?: boolean; limit?: number; stop?: () => string | undefined } = {}) =>
     frozenPickNotices(fresh.database, {
+      serve: async (roster) =>
+        roster.id === 'erin-list'
+          ? { ...roster, picks: roster.picks.map((pick) => (pick.frozen ? { ...pick, translatedVs: squad.vs } : pick)) }
+          : roster,
       price: (roster) => calculateRosterPrice(savedRosterPriceInput(roster), loaded, null),
       send: options.send ? storeThenPush(repository, pushNotifier(repository, { app: null, web: null })) : undefined,
       limit: options.limit,
@@ -84,6 +91,7 @@ describe.skipIf(!process.env.DATABASE_URL)('frozen pick notices', () => {
     // An edited pick no longer reads its record, and an archived list sends nothing.
     await list('carol', 'carol-list', 'Edited', [squad, edited])
     await list('dave', 'dave-list', 'Shelved', [kept])
+    await list('erin', 'erin-list', 'Translated', [kept])
     await operator.setRosterArchived('dave-list', 'dave', true, 2)
 
     const dry = await run()
@@ -116,5 +124,6 @@ describe.skipIf(!process.env.DATABASE_URL)('frozen pick notices', () => {
     expect((await told('alice')).length + (await told('bob')).length).toBe(2)
     expect(await told('carol')).toEqual([])
     expect(await told('dave')).toEqual([])
+    expect(await told('erin')).toEqual([])
   })
 })

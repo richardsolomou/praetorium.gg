@@ -9,7 +9,9 @@ import { parseArgs } from 'node:util'
  * from a catalogue directory as `scripts/pointsNoticesDryRun.ts` does, so it finds none while the catalogue still builds
  * every kept pick. Without `--send` it only reads, and prints counts. `--limit <n>` sends to at most n owners; the stop
  * file `data-dev/stop-frozen-pick-notices` stops it before the next batch; an owner who already holds the notice is
- * skipped, so a rerun sends nobody a second one. It prints no player's name or list.
+ * skipped, so a rerun sends nobody a second one. It prints no player's name or list. A list saved before the copy the
+ * published translations read is served them first, as its owner is, so it needs those translations from `DATA_DIR` or
+ * the private bucket (`R2_*`), and stops where they don't load rather than tell someone of a unit VS Data still builds.
  *
  *   DATABASE_URL=… pnpm exec tsx scripts/frozenPickNotices.ts [catalogue directory] [--send [--limit <n>]]
  */
@@ -33,7 +35,9 @@ const [
   { ProductRepository },
   { pushSenderFromEnvironment },
   { pushNotifier, storeThenPush },
+  { loadedSavedPicks, savedPicksPin, servedRoster },
   { webPushSenderFromEnvironment },
+  { translatesSavedAt },
   { calculateRosterPrice, savedRosterPriceInput },
   { loadSnapshot },
 ] = await Promise.all([
@@ -45,7 +49,9 @@ const [
   import('../src/server/productRepository'),
   import('../src/server/push'),
   import('../src/server/pushNotifier'),
+  import('../src/server/savedPicks'),
   import('../src/server/webPush'),
+  import('../src/core/savedPicks'),
   import('../src/shared/pricing'),
   import('./lib/catalogueSnapshotLoad'),
 ])
@@ -66,6 +72,10 @@ const web = values.send ? webPushSenderFromEnvironment((endpoints) => repository
 
 try {
   const counts = await frozenPickNotices(database, {
+    serve: async (roster) => {
+      if (translatesSavedAt(savedPicksPin.copiedAt, roster.updatedAt)) await loadedSavedPicks()
+      return servedRoster(roster)
+    },
     price: (roster) => {
       const loaded = editions.catalogueFor(roster.catalogueId)
       return loaded ? calculateRosterPrice(savedRosterPriceInput(roster), loaded, editions.rulesFor(roster.catalogueId)) : null
@@ -80,7 +90,7 @@ try {
   )
   if (values.send) console.log(`push: ${app ? 'app on' : 'app off'}, ${web ? 'browsers on' : 'browsers off'}`)
   if (counts.stopped) console.log(counts.stopped)
-  // A practice opponent's notice is never kept, so `sent` can fall short of `due` on a run that finished.
+  // A guest seat's or practice opponent's notice is never kept, so `sent` can fall short of `due` on a run that finished.
   process.exitCode = counts.stopped ? 1 : 0
 } finally {
   await database.$client.end({ timeout: 5 })
