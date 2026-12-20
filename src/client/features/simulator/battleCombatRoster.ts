@@ -1,4 +1,5 @@
 import { standingAttachments } from '../../../core/attachedUnits'
+import { onTheTable } from '../../../core/battle'
 import type { BattleView } from '../../../core/battleView'
 import { frozenFaction } from '../../../shared/frozenArmyRules'
 import { sealedCombatRoster } from './rosterCombat'
@@ -29,7 +30,7 @@ export function battleCombatRoster(
             wargear: unit.wargear ?? [],
           }
         : {}),
-      available: Boolean(unit && (finished || (!unit.destroyed && unit.alive > 0 && unit.formation === 'battlefield'))),
+      available: Boolean(unit && (finished || (!unit.destroyed && unit.alive > 0 && onTheTable(unit)))),
     }
   })
   const pickIndex = units.findIndex((unit) => unit.available)

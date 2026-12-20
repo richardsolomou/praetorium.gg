@@ -1,5 +1,17 @@
 # praetorium
 
+## 0.348.5 (2026-12-20)
+
+### Patch Changes
+
+- b7dbaf3: [battles] Units set up in deep strike now show in every unit choice and the simulator during the battle without being marked as arrived, and a unit with Deep Strike is offered only the battlefield or deep strike in setup.
+
+## 0.348.4 (2026-12-20)
+
+### Patch Changes
+
+- 3c38749: [battles] A unit's in-battle options no longer offer a buff from another unit once that unit is marked destroyed.
+
 ## 0.348.3 (2026-12-20)
 
 ### Patch Changes

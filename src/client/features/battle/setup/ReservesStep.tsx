@@ -162,9 +162,12 @@ function UnitFormationRow({
   const row = `${army.playerId}:${host.key}`
   const reasonId = useId()
   const transportName = transportLabel(army.units, host.embarkedIn ?? '')
+  const redeploying = redeploy && host.deployedAtRollOff === true && host.formation === 'battlefield'
   const offered = UNIT_FORMATIONS.filter((formation) => {
     if (formation === 'battlefield') return true
-    if (formation === 'strategic-reserves') return true
+    // A unit that can Deep Strike starts on the battlefield or in deep strike. Strategic Reserves stays only for a
+    // redeploy after the first-turn roll, which the rules count as a return to Strategic Reserves.
+    if (formation === 'strategic-reserves') return !unit.formationOptions.includes('deep-strike') || redeploying
     if (formation === 'embarked') return false
     return unit.formationOptions.includes(formation)
   })
@@ -204,8 +207,7 @@ function UnitFormationRow({
           </span>
           <span className="flex flex-wrap gap-1">
             {choices.map(({ formation, command, refusal }) => {
-              const returning =
-                redeploy && host.deployedAtRollOff === true && host.formation === 'battlefield' && formation === 'strategic-reserves'
+              const returning = redeploying && formation === 'strategic-reserves'
               return (
                 <Button
                   key={formation}

@@ -5,7 +5,7 @@ import { useRef, useState } from 'react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { DialogBody, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
-import { casualtyOutcome, type Command, transportLabel, type UnitState } from '../../../core/battle'
+import { casualtyOutcome, type Command, onTheTable, transportLabel, type UnitState } from '../../../core/battle'
 import { battleUnitCounts } from '../../../core/attachedUnits'
 import type { SendCommand } from './useCommand'
 import { armyShelves } from './armyUnits'
@@ -97,7 +97,7 @@ export function ArmyRoster({ army, side, finished, actionable, pending, blocked 
   const readable = (unit: UnitState) => Boolean(roster.built?.picks?.length && unit.entryId)
   const sheets = units.some(readable)
   const selected = units.find((unit) => unit.key === selectedKey && readable(unit)) ?? null
-  const canSimulate = (unit: UnitState) => readable(unit) && (finished || (!unit.destroyed && unit.formation === 'battlefield'))
+  const canSimulate = (unit: UnitState) => readable(unit) && (finished || (!unit.destroyed && onTheTable(unit)))
   const simulate = (unitKey?: string) => {
     setOpen(false)
     onSimulate({ playerId: army.playerId, unitKey })
@@ -297,7 +297,7 @@ function BattleUnit({
   // A bodyguard unit kept in its block for the characters who joined it is only a name; bringing it back is the Destroyed shelf's.
   const fallen = inUnit && unit.destroyed
   // A whole unit on the table with nothing to press has nothing to report, so it says nothing.
-  const worthSaying = actionable || unit.destroyed || unit.alive < unit.models || unit.damage > 0 || unit.formation !== 'battlefield'
+  const worthSaying = actionable || unit.destroyed || unit.alive < unit.models || unit.damage > 0 || !onTheTable(unit)
 
   return (
     <UnitCard
@@ -377,13 +377,13 @@ function UnitStatus({
   return (
     <>
       {/* Where a unit is, when it is anywhere but on the table. */}
-      {unit.formation === 'battlefield' ? null : (
+      {onTheTable(unit) ? null : (
         <span className={`${OUTLINE_TAG} shrink-0 border-edge text-dim`}>
           {formationLabel(unit.formation)}
           {unit.embarkedIn ? ` in ${transportLabel(units, unit.embarkedIn) ?? 'transport'}` : ''}
         </span>
       )}
-      {actionable && unit.formation !== 'battlefield' ? (
+      {actionable && !onTheTable(unit) ? (
         <Button
           variant="outline"
           size="xs"
