@@ -183,9 +183,13 @@ async function startOnce(request: VerifiedAuthRequest, device: VerifiedAuthDevic
   let proof: Record<string, string>
   if (device.platform === 'ios') {
     if (!device.appAttest || !keyId) throw new VerifiedAuthRefused('App Attest is unavailable')
-    // A reinstall keeps the stored key id but empties the Secure Enclave, so a key it can't sign with counts as refused.
-    const assertion = await device.appAttest.generateAssertion(keyId, clientData).catch(() => {
-      throw new VerifiedAuthRefused('App Attest could not sign with its key')
+    // A reinstall keeps the stored key id but empties the Secure Enclave, so a key App Attest calls invalid counts as
+    // refused. Any other failure, such as a passing system one, keeps the key for the next try.
+    const assertion = await device.appAttest.generateAssertion(keyId, clientData).catch((error: unknown) => {
+      if ((error as { code?: unknown } | null)?.code === 'ERR_APP_INTEGRITY_INVALID_KEY') {
+        throw new VerifiedAuthRefused('App Attest no longer holds its key')
+      }
+      throw error
     })
     proof = { keyId, assertion }
   } else {

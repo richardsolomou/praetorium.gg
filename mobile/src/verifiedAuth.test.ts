@@ -59,6 +59,9 @@ function fakeServer(options: { registered?: string[] } = {}) {
   return { post, starts }
 }
 
+/** An error as Expo's native modules throw one, with its `code`. */
+const codedError = (code: string) => Object.assign(new Error(`[ExpoAppIntegrity]: ${code}`), { code })
+
 /** An iPhone whose Secure Enclave holds `enclave`; a stored key id it no longer holds is one a reinstall left behind. */
 function iosDevice(post: VerifiedAuthDevice['post'], stored: string | null = null, enclave: string[] = stored ? [stored] : []) {
   const held = new Set(enclave)
@@ -81,7 +84,7 @@ function iosDevice(post: VerifiedAuthDevice['post'], stored: string | null = nul
       },
       attestKey: async (keyId, challenge) => `attestation:${keyId}:${challenge}`,
       generateAssertion: async (keyId, clientData) => {
-        if (!held.has(keyId)) throw new Error('ERR_APP_INTEGRITY_INVALID_KEY')
+        if (!held.has(keyId)) throw codedError('ERR_APP_INTEGRITY_INVALID_KEY')
         return `assertion:${keyId}:${clientData}`
       },
     },
@@ -213,6 +216,18 @@ describe('verified native sign-in in the shell', () => {
 
     await expect(startVerifiedAuth(request, device)).resolves.toMatchObject({ id: 'i'.repeat(32) })
     expect([keys.current, server.starts.map((started) => started.keyId)]).toEqual(['key-1', ['key-1']])
+  })
+
+  it('keeps a stored key whose signing failed for another reason, such as a passing system failure', async () => {
+    const server = fakeServer({ registered: ['held-key'] })
+    const { device, keys } = iosDevice(server.post, 'held-key')
+    const failure = codedError('ERR_APP_INTEGRITY_SYSTEM_FAILURE')
+    const appAttest = device.appAttest!
+    const failingOnce = { ...device, appAttest: { ...appAttest, generateAssertion: async () => Promise.reject(failure) } }
+
+    await expect(startVerifiedAuth(request, failingOnce)).rejects.toBe(failure)
+    await expect(startVerifiedAuth(request, device)).resolves.toMatchObject({ id: 'i'.repeat(32) })
+    expect([keys.current, server.starts.map((started) => started.keyId)]).toEqual(['held-key', ['held-key']])
   })
 
   it('stops at a refusal it cannot fix', async () => {
