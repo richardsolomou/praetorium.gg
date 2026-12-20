@@ -1179,5 +1179,22 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
         picks: [{ entryId: 'unit-proof', frozen: record({ entryId: 'unit-proof' }) }],
       })
     })
+
+    it('stores only the record the list holds for each build, whatever a written row brings', async () => {
+      const store = new ProductOperator(fresh.database)
+      const userId = randomUUID()
+      const input = lockedInput(userId)
+      await store.saveRoster(input)
+      await captureOn(store, input.id, userId)
+      const kept = { entryId: 'unit-proof' }
+      const added = { entryId: 'unit-added' }
+
+      const picks = [
+        { ...kept, frozen: { ...record(kept), points: 5 } },
+        { ...added, frozen: record(added) },
+      ]
+      await store.saveRoster({ ...input, picks: JSON.stringify(picks), now: input.now + 2 })
+      expect(rosterFromRow((await store.roster(input.id))!).picks).toEqual([{ ...kept, frozen: record(kept) }, added])
+    })
   })
 })
