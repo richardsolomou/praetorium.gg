@@ -236,6 +236,33 @@ it('offers a retry when a shell that can prove itself cannot read whether the se
   expect(button('Continue with Google').disabled).toBe(false)
 })
 
+it('asks the shell for nothing when the player turns to their password while the server is still answering', async () => {
+  stubAuthRequests()
+  const postMessage = vi.fn()
+  vi.stubGlobal('PraetoriumNative', { bridgeVersion: 3, capabilities: ['verified-auth'] })
+  vi.stubGlobal('ReactNativeWebView', { postMessage })
+  let answer!: (options: { providers: string[]; passwordReset: boolean; verifiedNative: boolean }) => void
+  mocks.signInOptions.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+  await render({})
+
+  await act(async () => {
+    button('Continue with Google').click()
+    await vi.waitFor(() => expect(mocks.signInOptions).toHaveBeenCalled())
+  })
+  await act(async () => type('email', 'player@example.com'))
+  await act(async () => {
+    const requested = captured('password_reset_requested')
+    button('Forgot password?').click()
+    await requested
+  })
+  await act(async () => {
+    answer({ providers: ['google'], passwordReset: true, verifiedNative: true })
+    await vi.waitFor(() => expect(button('Continue with Google').disabled).toBe(false))
+  })
+
+  expect(postMessage).not.toHaveBeenCalled()
+})
+
 it('says the connection dropped when a provider sign-in never reaches the server', async () => {
   const start = stubAuthRequests()
   await render({})

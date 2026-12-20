@@ -284,25 +284,34 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                           redirected: Boolean(next),
                           ...(savingRoster ? { purpose: 'guest_roster' } : {}),
                         })
+                        // A second click can land before the buttons disable; only the newest start may answer. The
+                        // email form abandons it too, including while the shell's read below is still pending.
+                        pendingProviderStart.current?.abort()
+                        const start = new AbortController()
+                        pendingProviderStart.current = start
                         // A read of whether the server verifies this app that fails, or that says it doesn't now, shows
                         // its message here, for a retry.
                         const native = await providerStart.run(async () => ({
                           data: await requestNativeAuth(
                             { action: 'sign-in', provider, next: next ?? '/', requestSignUp: joining },
                             verifiedNativeReader(queryClient),
+                            start.signal,
                           ),
                         }))
-                        if (native.error || native.data) return
+                        if (start.signal.aborted) {
+                          providerStart.clearError()
+                          return
+                        }
+                        if (native.error || native.data) {
+                          pendingProviderStart.current = null
+                          return
+                        }
                         const errorSearch = new URLSearchParams()
                         if (next) errorSearch.set('next', next)
                         if (joining) errorSearch.set('join', 'true')
                         const errorCallbackURL = errorSearch.size ? `/sign-in?${errorSearch}` : '/sign-in'
                         // Through an auth action so a request that never reaches the server shows a message instead of nothing.
                         submit.clearError()
-                        // A second click can land before the buttons disable; only the newest start may answer.
-                        pendingProviderStart.current?.abort()
-                        const start = new AbortController()
-                        pendingProviderStart.current = start
                         const result = await providerStart.run(() =>
                           authClient.signIn.social({
                             provider,

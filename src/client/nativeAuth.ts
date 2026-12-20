@@ -59,15 +59,20 @@ export function useGithubAuthAvailability() {
  * at the tap, so a shell that can prove itself never acts on an answer that is pending or stale. In a shell the server
  * can't answer it does nothing, since the page offers that shell no provider. When the read fails, this rejects with its
  * error, and when the server doesn't verify the app now, with `NativeAuthUnavailable`; either way it asks the shell for
- * nothing, so the page says why and the player can try again.
+ * nothing, so the page says why and the player can try again. Once `signal` aborts, such as when the player turns to
+ * their password while the read is pending, it also asks the shell for nothing, and still answers that the shell took
+ * the request.
  */
 export async function requestNativeAuth(
   request: NativeAuthRequest,
   readVerifiedOnServer: () => Promise<boolean | undefined> = async () => false,
+  signal?: AbortSignal,
 ) {
   if (!hasNativeAuthBridge() || !window.ReactNativeWebView) return false
   if (nativeAuthRoute() !== 'verified') return true
-  if (!(await readVerifiedOnServer())) throw new NativeAuthUnavailable()
+  const verifiedOnServer = await readVerifiedOnServer()
+  if (signal?.aborted) return true
+  if (!verifiedOnServer) throw new NativeAuthUnavailable()
   // The shell makes and keeps its own PKCE pair, and proves the start itself.
   window.ReactNativeWebView.postMessage(JSON.stringify({ version: 3, type: 'native-auth', protocol: 'verified', ...request }))
   return true
