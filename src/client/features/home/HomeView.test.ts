@@ -35,7 +35,12 @@ function render(props: Partial<HomeData> = {}) {
   return renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, view))
 }
 
-const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+// Static markup escapes an apostrophe, which the copy under test is full of.
+const text = (markup: string) =>
+  markup
+    .replace(/<[^>]+>/g, ' ')
+    .replaceAll('&#x27;', "'")
+    .replace(/\s+/g, ' ')
 
 const heading = (markup: string) => text(markup.match(/<h1\b[^>]*>(.*?)<\/h1>/)?.[1] ?? '').trim()
 
@@ -167,7 +172,7 @@ describe('battle rows', () => {
     expect(latest(markup)).toEqual(['Opponent m1', 'Your game', 'Opponent f1', "Friend's game", 'Opponent p1', 'Public game'])
   })
 
-  it.each([
+  it.each<[string, { mine?: string[]; friends?: string[]; open?: string[] }, string[]]>([
     ['public games', { friends: ['f1'], open: ['p1', 'p2', 'p3'] }, ['f1', 'p1', 'p2']],
     ["friends' games when public ones run out", { mine: ['m1'], friends: ['f1', 'f2', 'f3'], open: [] }, ['m1', 'f1', 'f2']],
     ["the player's own games last", { mine: ['m1', 'm2', 'm3'] }, ['m1', 'm2', 'm3']],
