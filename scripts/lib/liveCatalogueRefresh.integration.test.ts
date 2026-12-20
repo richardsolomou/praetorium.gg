@@ -4,6 +4,7 @@ import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { catalogueSources } from '../../src/server/catalogueSources'
 import { readCatalogueComposition } from '../../src/server/catalogueComposition'
+import { vsOnlySnapshot } from '../../src/server/vsOnly.fixtures'
 import { refreshLiveCatalogue } from './liveCatalogue'
 import { prepareLiveRevision } from './liveCatalogueRefresh'
 
@@ -128,4 +129,20 @@ it('composes a published catalogue again when it records no prices revisions', a
   const root = path.join(parent, compiler)
   await refreshLiveCatalogue(root, prepareLiveRevision(root, compiler, { bootstrap: true, archive: { target: 'production', authoring } }))
   expect(materializeCatalogue).toHaveBeenCalledOnce()
+})
+
+it('follows upstream from a catalogue VS Data alone builds, as the snapshot without the BSData tree is', async () => {
+  for (const name of ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'SNAPSHOT_R2_ACCESS_KEY_ID']) vi.stubEnv(name, undefined)
+  const prior = vsOnlySnapshot()
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-live-refresh-'))
+  directories.push(prior, parent)
+  vi.stubEnv('CATALOGUE_DIR', prior)
+  materializeCatalogue.mockImplementationOnce(async (directory) => {
+    const next = vsOnlySnapshot()
+    fs.cpSync(next, directory, { recursive: true })
+    fs.rmSync(next, { recursive: true, force: true })
+  })
+  const root = path.join(parent, compiler)
+
+  expect(await refreshLiveCatalogue(root, prepareLiveRevision(root, compiler))).toBe(true)
 })
