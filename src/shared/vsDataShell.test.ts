@@ -673,11 +673,13 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
       dread: { unit: 'host.unit', unmatched: [], choices: { [smoke]: gains } },
     })
     const treeless = treelessCatalogue({ vsRoster: { ...bare, ...filed } }, 'test')
+    // An offline download carries the rest of the roster as it is, with only the shells left out.
+    const withoutShells = Object.fromEntries(Object.entries(bare).filter(([key]) => !['partialShell', 'shell', 'groups'].includes(key)))
     expect([
       [...vsShellDecisions(treeless)].length,
       vsShellIn(treeless, 'cat', 'wardens'),
       vsShellIn(treeless, 'cat', 'dread'),
-      vsDecidedRoster(treeless)?.shell,
-    ]).toEqual([0, undefined, undefined, undefined])
+      vsDecidedRoster(treeless),
+    ]).toEqual([0, undefined, undefined, withoutShells])
   })
 })
