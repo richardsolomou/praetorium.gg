@@ -1141,8 +1141,14 @@ it('signs the native shell in only through a start the app proves, and gives the
           body: JSON.stringify(body),
         }),
       )
-    const wrongVerifier = await exchange({ id, token, verifier: randomBytes(32).toString('base64url') })
-    const exchanged = await exchange({ id, token, verifier })
+    const returned = new URL(callback.headers.get('location')!)
+    const code = returned.searchParams.get('code') ?? ''
+    const wrongVerifier = await exchange({ id, token, verifier: randomBytes(32).toString('base64url'), code })
+    // Whoever started the sign-in and sent its provider address to someone else holds the exchange, but not the code
+    // that only the browser's return carried.
+    const withoutCode = await exchange({ id, token, verifier })
+    const wrongCode = await exchange({ id, token, verifier, code: randomBytes(32).toString('base64url') })
+    const exchanged = await exchange({ id, token, verifier, code })
     const cookie = exchanged.headers
       .getSetCookie()
       .find((value) => value.includes('session_token='))
@@ -1154,11 +1160,27 @@ it('signs the native shell in only through a start the app proves, and gives the
       otherChallenge.status,
       started.status,
       callback.status,
-      callback.headers.get('location'),
+      `${returned.origin}${returned.pathname}`,
+      code.length,
       callback.headers.getSetCookie().some((value) => value.includes('session_token=')),
       wrongVerifier.status,
+      withoutCode.status,
+      wrongCode.status,
       shell?.user.email,
-    ]).toEqual([403, 403, 403, 200, 302, 'https://praetorium.gg/native-auth/return', false, 400, 'native-verified@example.com'])
+    ]).toEqual([
+      403,
+      403,
+      403,
+      200,
+      302,
+      'https://praetorium.gg/native-auth/return',
+      43,
+      false,
+      400,
+      400,
+      400,
+      'native-verified@example.com',
+    ])
   } finally {
     vi.unstubAllGlobals()
   }

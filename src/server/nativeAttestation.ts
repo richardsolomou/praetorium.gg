@@ -1,12 +1,15 @@
-import { createHash } from 'node:crypto'
+import { createHash, createPrivateKey } from 'node:crypto'
 import { and, eq, lt } from 'drizzle-orm'
 import type { NativeAuthPlatform } from '../contracts/nativeAuth'
 import type { AppDatabase } from '../db/database'
 import { nativeAppKey } from '../db/authSchema'
 import { verifyAppAssertion, verifyAppAttestation, type AppAttestEnvironment, type AttestedKey } from './appAttest'
+import { androidCertificateFingerprints, iosAppId } from './mobileAssociations'
 import { acceptsPlayVerdict, playIntegrityDecoder, playServiceAccount, type PlayVerdict } from './playIntegrity'
 
 const APP_ID = 'gg.praetorium'
+/** A compact JWE: five base64url parts, of which only the encrypted key may be empty. */
+const COMPACT_JWE = /^[\w-]+\.[\w-]*\.[\w-]+\.[\w-]+\.[\w-]+$/
 
 /** What a shell sends to prove a verified start came from it: an App Attest assertion, or a Play Integrity token. */
 export type NativeStartProof = { keyId?: string; assertion?: string; integrityToken?: string }
@@ -26,30 +29,34 @@ export type NativeAttestation = {
 }
 
 export type AppAttestKeys = {
-  find: (keyId: string) => Promise<AttestedKey | null>
-  save: (key: AttestedKey) => Promise<void>
+  /** The key attested against `environment`; a key from Apple's other service is no key at all. */
+  find: (keyId: string, environment: AppAttestEnvironment) => Promise<AttestedKey | null>
+  save: (key: AttestedKey, environment: AppAttestEnvironment) => Promise<void>
   /** Moves a key's counter from `from` to `to`, and says whether it did: false when another assertion moved it first. */
   advance: (keyId: string, from: number, to: number) => Promise<boolean>
 }
 
 export function databaseAppAttestKeys(database: AppDatabase): AppAttestKeys {
   return {
-    find: async (keyId) => {
-      const [row] = await database.select().from(nativeAppKey).where(eq(nativeAppKey.keyId, keyId)).limit(1)
+    find: async (keyId, environment) => {
+      const [row] = await database
+        .select()
+        .from(nativeAppKey)
+        .where(and(eq(nativeAppKey.keyId, keyId), eq(nativeAppKey.environment, environment)))
+        .limit(1)
       return row ? { keyId: row.keyId, publicKey: row.publicKey, counter: row.counter } : null
     },
-    save: async (key) => {
-      const now = new Date()
+    save: async (key, environment) => {
       // An install that attests a key again, after a reinstall restored its identifier, starts its counter over.
       await database
         .insert(nativeAppKey)
-        .values({ ...key, createdAt: now, usedAt: now })
-        .onConflictDoUpdate({ target: nativeAppKey.keyId, set: { publicKey: key.publicKey, counter: key.counter, usedAt: now } })
+        .values({ ...key, environment })
+        .onConflictDoUpdate({ target: nativeAppKey.keyId, set: { publicKey: key.publicKey, counter: key.counter, environment } })
     },
     advance: async (keyId, from, to) => {
       const moved = await database
         .update(nativeAppKey)
-        .set({ counter: to, usedAt: new Date() })
+        .set({ counter: to })
         .where(and(eq(nativeAppKey.keyId, keyId), eq(nativeAppKey.counter, from), lt(nativeAppKey.counter, to)))
         .returning({ keyId: nativeAppKey.keyId })
       return moved.length === 1
@@ -73,10 +80,14 @@ type Log = (event: string, details?: Record<string, unknown>) => void
 function appAttestConfig(environment: NodeJS.ProcessEnv) {
   const service = environment.NATIVE_APP_ATTEST_ENVIRONMENT?.trim()
   if (!service) return null
-  const team = environment.APPLE_TEAM_ID?.trim().toUpperCase() ?? ''
+  const team = environment.APPLE_TEAM_ID?.trim() ?? ''
   const apple: AppAttestEnvironment | null = service === 'production' || service === 'development' ? service : null
-  if (!apple || !/^[A-Z0-9]{10}$/.test(team)) return { unreadable: { environment: service, teamIdSet: Boolean(team) } }
-  return { appId: `${team}.${APP_ID}`, service: apple }
+  try {
+    if (!apple) throw new Error('unknown App Attest environment')
+    return { appId: iosAppId(team), service: apple }
+  } catch {
+    return { unreadable: { environment: service, teamIdSet: Boolean(team) } }
+  }
 }
 
 /**
@@ -87,16 +98,16 @@ function playIntegrityConfig(environment: NodeJS.ProcessEnv) {
   const project = environment.PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER?.trim()
   const account = environment.PLAY_INTEGRITY_SERVICE_ACCOUNT_BASE64?.trim()
   if (!project && !account) return null
-  const certificates = (environment.ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS ?? '')
-    .split(',')
-    .map((value) => value.trim().replaceAll(':', ''))
-    .filter((value) => /^[0-9a-f]{64}$/i.test(value))
-    .map((value) => Buffer.from(value, 'hex'))
+  const fingerprints = environment.ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS ?? ''
   try {
-    if (!project || !/^\d+$/.test(project) || !account || !certificates.length) throw new Error('incomplete')
-    return { project, account: playServiceAccount(account), certificates }
+    if (!project || !/^\d+$/.test(project) || !account) throw new Error('incomplete')
+    const certificates = androidCertificateFingerprints(fingerprints).map((value) => Buffer.from(value.replaceAll(':', ''), 'hex'))
+    const serviceAccount = playServiceAccount(account)
+    // A key that won't import would fail every decode, so it leaves Android off the verified path instead.
+    createPrivateKey(serviceAccount.private_key)
+    return { project, account: serviceAccount, certificates }
   } catch {
-    return { unreadable: { projectSet: Boolean(project), accountSet: Boolean(account), certificates: certificates.length } }
+    return { unreadable: { projectSet: Boolean(project), accountSet: Boolean(account), certificatesSet: Boolean(fingerprints.trim()) } }
   }
 }
 
@@ -120,12 +131,12 @@ function appAttest(environment: NodeJS.ProcessEnv, keys: AppAttestKeys, log: Log
     register: async (input: { keyId: string; attestation: string; challenge: string }) => {
       const key = verifyAppAttestation({ ...input, appId, environment: service })
       if (!key) return false
-      await keys.save(key)
+      await keys.save(key, service)
       return true
     },
     verify: async (proof: NativeStartProof, clientData: string) => {
       if (!proof.keyId || !proof.assertion) return false
-      const key = await keys.find(proof.keyId)
+      const key = await keys.find(proof.keyId, service)
       if (!key) return false
       const counter = verifyAppAssertion({ appId, assertion: proof.assertion, clientData, key })
       return counter !== null && (await keys.advance(key.keyId, key.counter, counter))
@@ -146,7 +157,8 @@ function playIntegrity(environment: NodeJS.ProcessEnv, log: Log, decode?: (token
   return {
     project,
     verify: async (proof: NativeStartProof, clientData: string) => {
-      if (!proof.integrityToken) return false
+      // Each decode spends Play's daily quota, so only a compact JWE, the shape of every integrity token, is sent to it.
+      if (!proof.integrityToken || !COMPACT_JWE.test(proof.integrityToken)) return false
       const requestHash = createHash('sha256').update(clientData, 'utf8').digest('hex')
       try {
         return acceptsPlayVerdict(await verdictOf(proof.integrityToken), { packageName: APP_ID, requestHash, certificates })

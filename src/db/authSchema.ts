@@ -166,8 +166,8 @@ export const nativeAppKey = pgTable('nativeAppKey', {
   /** The key's public half, DER SubjectPublicKeyInfo in base64. */
   publicKey: text('publicKey').notNull(),
   counter: bigint('counter', { mode: 'number' }).notNull(),
-  createdAt: date('createdAt').notNull(),
-  usedAt: date('usedAt').notNull(),
+  /** Apple's App Attest service the key was attested against; a key counts only while the server uses that one. */
+  environment: text('environment').notNull(),
 })
 
 export const schema = { user, session, account, verification, twoFactor, rateLimit, jwks }

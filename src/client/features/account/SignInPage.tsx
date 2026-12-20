@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { classifyAuthCallbackFailure } from '../../authFailures'
 import { useAuthAction } from '../../useAuthAction'
@@ -17,7 +17,7 @@ import { AuthAside } from './AuthAside'
 import { AccountBenefits } from './AccountBenefits'
 import { TwoFactorSignIn } from './TwoFactorSignIn'
 import { requestNativeAuth, useGithubAuthAvailability } from '../../nativeAuth'
-import { signInOptionsQuery } from '../../queries'
+import { signInOptionsQuery, verifiedNativeReader } from '../../queries'
 import { useClientValue } from '../../useClientValue'
 import { Problem } from '../../components/Problem'
 
@@ -41,6 +41,7 @@ const socialAuthErrorMessage = (error: string | undefined, passwordReset: boolea
  */
 export function SignInPage({ error, next, reset, join }: { error?: string; next?: string; reset?: boolean; join?: boolean }) {
   const { data: options } = useQuery(signInOptionsQuery())
+  const queryClient = useQueryClient()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
@@ -284,7 +285,7 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                               next: next ?? '/',
                               requestSignUp: joining,
                             },
-                            options?.verifiedNative,
+                            verifiedNativeReader(queryClient),
                           )
                         )
                           return
