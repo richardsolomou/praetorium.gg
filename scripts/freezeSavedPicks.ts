@@ -105,19 +105,16 @@ async function freeze() {
       const reading = list.picks.flatMap((pick, at) => (readsCatalogue(pick) ? [at] : []))
       if (!loaded || !reading.length) continue
       count('picks reading the catalogue', reading.length)
-      // A record already kept for the pick as it stands is left as it is; one an edit left stale is kept afresh.
-      const candidates = reading.filter((at) => !servedFrozenPick(list.picks[at]!))
-      count('left, already kept as they stand: picks', reading.length - candidates.length)
-      if (!candidates.length) continue
+      // Every pick is built afresh, so a record a points update or an edit has left behind today's build is kept anew.
       if (sealedSources.has(sourceKey(row.userId, row.id))) {
-        count('left, sealed source: picks', candidates.length)
+        count('left, sealed source: picks', reading.length)
         continue
       }
       const rules = editions.rulesFor(list.catalogueId)
       const price = calculateRosterPrice(savedRosterPriceInput(list), loaded, rules)
-      const verdicts = translations(list, candidates)
+      const verdicts = translations(list, reading)
       const kept = new Map<number, FrozenPick>()
-      for (const [n, at] of candidates.entries()) {
+      for (const [n, at] of reading.entries()) {
         const pick = list.picks[at]!
         const { outcome, reason } = verdicts[n]!
         const verdict = `${outcome}: ${reason}`
@@ -147,6 +144,12 @@ async function freeze() {
           errors: [...new Set(errors)].slice(0, 20),
           combat: simulator === null ? null : JSON.stringify(simulator),
         } satisfies FrozenPick)
+        const held = servedFrozenPick(pick)
+        if (held && JSON.stringify({ ...held, capturedAt: 0 }) === JSON.stringify({ ...record, capturedAt: 0 })) {
+          count('left, already kept as they stand: picks')
+          continue
+        }
+        if (held) count('kept afresh, today’s build differs from the record: picks')
         kept.set(at, record)
         count(`kept${errors.length ? ', read illegal today' : ''}: picks`)
         lines.push({

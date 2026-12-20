@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RepositoryPort } from '../productRepository'
-import { RosterService } from './rosterService'
+import { keepIssuedRecords, RosterService } from './rosterService'
+import { type FrozenPick, frozenPickKey } from '../../core/frozenPicks'
 import { LOCKED_ROSTER_MESSAGE } from '../../core/rosterLock'
 
 const row = {
@@ -64,6 +65,36 @@ it('reports the persisted version when the database advances it beyond the clock
   const { updatedAt } = await service.saveRoster('user-1', roster)
 
   expect(updatedAt).toBe(1_235)
+})
+
+describe('a record as last built that a save sends', () => {
+  const pick = { entryId: 'captain-entry', choices: { 'wargear-choice': 'relic-blade' } }
+  const frozen: FrozenPick = {
+    key: frozenPickKey(pick),
+    rulesVersion: 'mfm-1-7',
+    capturedAt: 1,
+    name: 'Captain',
+    points: 80,
+    models: 1,
+    wargear: [{ name: 'Relic blade', count: 1 }],
+    enhancements: [],
+    upgrades: [],
+    errors: [],
+    combat: null,
+  }
+  const storing = (picks: unknown[]) =>
+    ({ roster: vi.fn().mockResolvedValue({ ...row, picks: JSON.stringify(picks) }) }) as unknown as RepositoryPort
+
+  it('is kept when the roster, or the one it was copied from, already stores it as it is', async () => {
+    expect(await keepIssuedRecords(storing([{ ...pick, frozen }]), [{ ...pick, frozen }], [undefined, 'roster-1'])).toEqual([
+      { ...pick, frozen },
+    ])
+  })
+
+  it('is dropped when it holds anything the roster does not store, such as other points', async () => {
+    const sent = [{ ...pick, frozen: { ...frozen, points: 5 } }]
+    expect(await keepIssuedRecords(storing([{ ...pick, frozen }]), sent, ['roster-1'])).toEqual([pick])
+  })
 })
 
 describe('unit notes on a shared roster', () => {

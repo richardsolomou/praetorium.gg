@@ -22,7 +22,7 @@ import { captureRosterCreated, rosterVariantProperties } from '../rosterTelemetr
 import { recordRosterEngagement } from '../trendingRosters'
 import { rosterRow } from '../rosterPersistence'
 import { withKeptTranslations } from '../savedPicks'
-import { keepServedTranslations } from '../services/rosterService'
+import { keepIssuedRecords, keepServedTranslations } from '../services/rosterService'
 import { unheldRulesVersion, withFrozenCombat } from '../rosterUsage'
 import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
 
@@ -90,8 +90,10 @@ export const syncRoster = createServerFn({ method: 'POST' })
       const reads = automaticName && !data.deleted ? await instance.catalogueSnapshot().forRequest(data.roster.catalogueId) : null
       const totals = reads ? calculateRosterTotals({ ...data.roster, units: data.roster.picks }, reads.catalogue, reads.rules) : null
       const held = data.deleted ? null : await keepServedTranslations(instance.repository, data.roster.id, player.id)
+      const { roster } = data
+      const picks = await keepIssuedRecords(instance.repository, roster.picks, [roster.id, roster.copiedFromRosterId, roster.baseRosterId])
       const row = {
-        ...rosterRow({ ...data.roster, picks: withKeptTranslations(data.roster.picks, held) }),
+        ...rosterRow({ ...data.roster, picks: withKeptTranslations(picks, held) }),
         userId: player.id,
         automaticName,
         name: data.roster.name || totals?.label || '',

@@ -553,16 +553,18 @@ function savedSelectionErrors(
     // An unoffered datasheet is still built, so it counts towards the list's points and caps until it is replaced.
     if (!unit || !isOfferedToLists(loaded, data.catalogueId, saved.entryId)) {
       // One the catalogue no longer builds but keeps as last built is said by its own name, as a unit to reselect.
+      // One the catalogue no longer builds but keeps as last built is said by its record's name, as a unit to reselect;
+      // kept copies of one name join one error, as unbuilt ones do, so every copy's card still reads from its own pick.
       const frozen = unit ? undefined : servedFrozenPick(saved)
-      if (frozen) return [{ entryId: saved.entryId, entryName: frozen.name, message: SAVED_CHOICE_UNAVAILABLE, picks: [key] }]
-      const entryName = savedDatasheetName(loaded, names, data.catalogueId, saved.entryId, saved.rulesVersion)
-      const said = missing.get(JSON.stringify([saved.entryId, entryName]))
+      const entryName = frozen?.name ?? savedDatasheetName(loaded, names, data.catalogueId, saved.entryId, saved.rulesVersion)
+      const message = frozen ? SAVED_CHOICE_UNAVAILABLE : SAVED_DATASHEET_UNAVAILABLE
+      const said = missing.get(JSON.stringify([saved.entryId, entryName, message]))
       if (said) {
         said.picks.push(key)
         return []
       }
-      const change = { entryId: saved.entryId, entryName, message: SAVED_DATASHEET_UNAVAILABLE, picks: [key] }
-      missing.set(JSON.stringify([saved.entryId, entryName]), change)
+      const change = { entryId: saved.entryId, entryName, message, picks: [key] }
+      missing.set(JSON.stringify([saved.entryId, entryName, message]), change)
       return [change]
     }
     // Errors are said once per datasheet, so each carries what every copy needs reset.

@@ -44,6 +44,21 @@ describe('a saved pick kept as last built, once the catalogue no longer builds i
     expect(calculateRosterTotals(list, loaded, null)?.points).toBe(85 + 80)
   })
 
+  it('names every kept copy of one datasheet, so each shows as its own unit to reselect', () => {
+    const loaded = vsOnlyCatalogue()
+    const kept = { ...captain, frozen: record(captain) }
+    const list = listOf(kept)
+
+    const price = calculateRosterPrice({ ...list, units: [...list.units, kept] }, loaded, null)
+    expect(price?.points).toBe(85 + 80 + 80)
+    expect(price?.errors).toContainEqual({
+      entryId: 'captain-entry',
+      entryName: 'Captain',
+      message: SAVED_CHOICE_UNAVAILABLE,
+      picks: [1, 2],
+    })
+  })
+
   it('reads as no longer available, and unpriced, once the pick holds anything else than it was kept from', () => {
     const loaded = vsOnlyCatalogue()
     const list = listOf({ ...captain, choices: { 'wargear-choice': 'power-fist' }, frozen: record(captain) })
