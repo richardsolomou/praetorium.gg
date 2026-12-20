@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.348.1 (2026-12-20)
+
+### Patch Changes
+
+- 7eb412f: [rosters] An imported Legends Captain on Bike now comes in with its Warhammer Legends datasheet, twin lightning claws included and without Strategic Acumen, instead of an error that it left the Munitorum Field Manual; its base size stays blank until VS Data prints one.
+
 ## 0.348.0 (2026-12-20)
 
 ### Minor Changes
