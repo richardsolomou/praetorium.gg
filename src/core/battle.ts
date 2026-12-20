@@ -1739,6 +1739,9 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         if (isNewOrders(stratagem))
           return refuse('missed-unsupported', 'New Orders draws a replacement card, so it cannot be recorded late')
       }
+      // An old card may print a looser limit than the rule; the screen reads this refusal to offer it, so it must match.
+      const rule = isNewOrders(stratagem) ? newOrdersRefusal(state, player, command.cp) : null
+      if (rule) return rule
       return stratagemRefusal(state, player, stratagem, command.cp, command.missed)
     }
     case 'use-new-orders': {

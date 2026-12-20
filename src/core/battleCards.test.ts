@@ -356,6 +356,14 @@ describe('stratagems', () => {
       expect(player?.newOrders).toEqual({ cp: 1, refusal: null })
     })
 
+    it('dims the old card once New Orders is used, whatever limit the card printed', () => {
+      const used = reduceBattle(PLAYERS, dealt([NEW_ORDERS], [ALICE, replace('a', cards[2]!, NEW_ORDERS.key)]))
+      const card = battleView({ token: 'abc' }, NAMES, used, ALICE)
+        .players.find((candidate) => candidate.id === ALICE)
+        ?.stratagems.find((stratagem) => stratagem.key === NEW_ORDERS.key)
+      expect(card?.refusal).toBe('New Orders has been used this battle')
+    })
+
     it('charges the rule its fixed 1 CP', () => {
       const state = reduceBattle(PLAYERS, dealt([]))
       expect(validate(state, ALICE, { ...replace('a', cards[2]!), cp: 0 })).toBe('New Orders costs 1 CP')
