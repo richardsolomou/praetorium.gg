@@ -109,7 +109,14 @@ describe('a record as last built that a save sends', () => {
       { rosterGroupByUser: vi.fn().mockResolvedValue(group), rostersByIds } as unknown as RepositoryPort,
       () => 0,
     )
-    expect(await service.withIssuedRecords('user-1', [pick], { baseRosterId: 'roster-0' })).toEqual([{ ...pick, frozen }])
+    const copied = { ...pick, frozen: { ...frozen, points: 5 } }
+    expect(await service.withIssuedRecords('user-1', [copied], { baseRosterId: 'roster-0' })).toEqual([{ ...pick, frozen }])
+  })
+
+  it('is not looked for in the variant group when the list the variant copies holds none', async () => {
+    const unread = () => Promise.reject(new Error('the variant group was read'))
+    const service = new RosterService({ rosterGroupByUser: unread, rostersByIds: unread } as unknown as RepositoryPort, () => 0)
+    expect(await service.withIssuedRecords('user-1', [pick], { baseRosterId: 'roster-0' })).toEqual([pick])
   })
 
   it('is never read from a roster somebody else owns', async () => {
