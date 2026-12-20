@@ -108,13 +108,13 @@ function AssistantButtons({ tiled = false }: { tiled?: boolean }) {
  * their games on a wide screen and straight after them on a phone. They sit on the page itself, with no panel or way
  * to hide them, small enough not to need one.
  */
-export function AppCard({ stores }: { stores: boolean }) {
+export function AppCard() {
   return (
     <section data-home-apps aria-label="Apps">
       <SectionHeading title="Apps" />
       {/* Two columns as wide as their widest item; each button lines up under the badge above it. */}
       <div className="grid grid-cols-[repeat(2,max-content)] items-center gap-2">
-        {stores ? <StoreBadges tiled /> : null}
+        <StoreBadges tiled />
         <AssistantButtons tiled />
       </div>
     </section>
@@ -140,15 +140,13 @@ export function AppBand() {
 }
 
 /** The credit lines for the marks in the band, kept at the page's foot; each store's goes wherever its badge does. */
-export function HomeAppCredits({ stores = true, className }: { stores?: boolean; className?: string }) {
+export function HomeAppCredits({ className }: { className?: string }) {
   return (
     <p className={cn('mx-auto max-w-6xl px-5 pt-4 pb-6 text-2xs leading-snug text-faint sm:px-6', className)}>
-      {stores ? (
-        <span data-store-link data-app-band>
-          Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of
-          Apple Inc. Google Play and the Google Play logo are trademarks of Google LLC.{' '}
-        </span>
-      ) : null}
+      <span data-store-link data-app-band>
+        Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of
+        Apple Inc. Google Play and the Google Play logo are trademarks of Google LLC.{' '}
+      </span>
       ChatGPT and the OpenAI logo are trademarks of OpenAI. Claude and the Claude logo are trademarks of Anthropic, PBC.
     </p>
   )

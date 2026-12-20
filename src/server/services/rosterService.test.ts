@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RepositoryPort } from '../productRepository'
 import { RosterService } from './rosterService'
+import { type FrozenPick, frozenPickKey } from '../../core/frozenPicks'
 import { LOCKED_ROSTER_MESSAGE } from '../../core/rosterLock'
 
 const row = {
@@ -64,6 +65,56 @@ it('reports the persisted version when the database advances it beyond the clock
   const { updatedAt } = await service.saveRoster('user-1', roster)
 
   expect(updatedAt).toBe(1_235)
+})
+
+describe('a record as last built that a save sends', () => {
+  const pick = { entryId: 'captain-entry', choices: { 'wargear-choice': 'relic-blade' } }
+  const frozen: FrozenPick = {
+    key: frozenPickKey(pick),
+    rulesVersion: 'mfm-1-7',
+    capturedAt: 1,
+    name: 'Captain',
+    points: 80,
+    models: 1,
+    wargear: [{ name: 'Relic blade', count: 1 }],
+    enhancements: [],
+    upgrades: [],
+    errors: [],
+    combat: null,
+  }
+  const storing = (picks: unknown[]) =>
+    new RosterService({ roster: vi.fn().mockResolvedValue({ ...row, picks: JSON.stringify(picks) }) } as unknown as RepositoryPort, () => 0)
+
+  it('is the one the roster stores for the pick, whatever the client sends or leaves out', async () => {
+    const service = storing([{ ...pick, frozen }])
+    const forged = { ...pick, frozen: { ...frozen, points: 5 } }
+    expect(await service.withIssuedRecords('user-1', [forged, pick], { id: 'roster-1' })).toEqual([
+      { ...pick, frozen },
+      { ...pick, frozen },
+    ])
+  })
+
+  it('is dropped where the roster stores none for that build', async () => {
+    const edited = { ...pick, choices: { 'wargear-choice': 'power-fist' } }
+    expect(await storing([{ ...pick, frozen }]).withIssuedRecords('user-1', [{ ...edited, frozen }], { id: 'roster-1' })).toEqual([edited])
+  })
+
+  it('comes from the variant group a new variant joins, read as rostersByIds takes it', async () => {
+    const group = Array.from({ length: 25 }, (_, at) => ({ id: `roster-${at}`, name: 'List', automaticName: false }))
+    const rostersByIds = vi.fn(async (_userId: string, ids: string[]) => {
+      if (new Set(ids).size !== ids.length || ids.length > 20) throw new Error('Invalid roster query')
+      return ids.map((id) => ({ ...row, id, picks: JSON.stringify(id === 'roster-24' ? [{ ...pick, frozen }] : []) }))
+    })
+    const service = new RosterService(
+      { rosterGroupByUser: vi.fn().mockResolvedValue(group), rostersByIds } as unknown as RepositoryPort,
+      () => 0,
+    )
+    expect(await service.withIssuedRecords('user-1', [pick], { baseRosterId: 'roster-0' })).toEqual([{ ...pick, frozen }])
+  })
+
+  it('is never read from a roster somebody else owns', async () => {
+    expect(await storing([{ ...pick, frozen }]).withIssuedRecords('user-2', [{ ...pick, frozen }], { id: 'roster-1' })).toEqual([pick])
+  })
 })
 
 describe('unit notes on a shared roster', () => {

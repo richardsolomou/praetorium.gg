@@ -697,7 +697,11 @@ export type Command =
     } & OnBehalfOf)
   /** `cp` overrides the printed cost, for the stratagems whose price depends on the board. */
   | ({ kind: 'use-stratagem'; key: string; cp?: number } & OnBehalfOf & Missed)
-  | ({ kind: 'use-new-orders'; stratagemKey: string; secondaryKey: string; secondary: Secondary; cp?: number } & OnBehalfOf)
+  /**
+   * New Orders, a rule of tactical secondaries. `stratagemKey` names the New Orders card in the side's pool, which only
+   * commands from before the rule replaced the card carry.
+   */
+  | ({ kind: 'use-new-orders'; stratagemKey?: string; secondaryKey: string; secondary: Secondary; cp?: number } & OnBehalfOf)
   | ({ kind: 'score-secondary'; key: string; delta: number } & OnBehalfOf)
   | ({
       kind: 'score-settlement'
@@ -847,6 +851,8 @@ export type RefusalCode =
   | 'twist-primary-unchosen'
   | 'pack-format'
   | 'no-active-secondaries'
+  | 'deck-empty'
+  | 'new-orders-own-action'
   | 'no-roster'
   | 'not-end-of-turn'
   | 'not-enough-cp'
@@ -1756,21 +1762,24 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
       if (state.status !== 'playing') return refuse('battle-not-running', 'the battle is not running')
       const stratagem = player.stratagems.find((candidate) => candidate.key === command.key)
       if (!stratagem) return refuse('unknown-stratagem', 'that is not one of your stratagems')
+      // Spending New Orders' CP without its replacement draw would record half the rule.
+      if (isNewOrders(stratagem)) return refuse('new-orders-own-action', 'New Orders is used on a tactical secondary mission')
       if (command.missed) {
         const refusal = missedMomentRefusal(state, command.missed)
         if (refusal) return refusal
-        if (isNewOrders(stratagem))
-          return refuse('missed-unsupported', 'New Orders draws a replacement card, so it cannot be recorded late')
       }
       return stratagemRefusal(state, player, stratagem, command.cp, command.missed)
     }
     case 'use-new-orders': {
-      if (state.status !== 'playing') return refuse('battle-not-running', 'the battle is not running')
-      const stratagem = player.stratagems.find((candidate) => candidate.key === command.stratagemKey)
-      if (!stratagem || !isNewOrders(stratagem)) return refuse('unknown-stratagem', 'New Orders is not in your stratagems')
-      const refusal = stratagemRefusal(state, player, stratagem, command.cp)
+      if (command.stratagemKey !== undefined) {
+        const stratagem = player.stratagems.find((candidate) => candidate.key === command.stratagemKey)
+        if (!stratagem || !isNewOrders(stratagem)) return refuse('unknown-stratagem', 'New Orders is not in your stratagems')
+      } else if (command.cp !== undefined && command.cp !== NEW_ORDERS.cp) {
+        // The rule costs 1 CP; only the old card took a cost the board changed.
+        return refuse('invalid-amount', `New Orders costs ${NEW_ORDERS.cp} CP`)
+      }
+      const refusal = newOrdersRefusal(state, player, command.cp)
       if (refusal) return refusal
-      if (player.secondaryMode !== 'tactical') return refuse('not-tactical', 'New Orders requires tactical secondary missions')
       if (
         !player.secondaries.some(
           (secondary) => secondary.key === command.secondaryKey && player.secondaryStatus[secondary.key] === 'active',
@@ -2070,6 +2079,9 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       const fielded = fieldedUnits(command.roster.built?.units ?? [])
       // A list corrected mid-battle has already deployed, so where it starts no longer applies.
       player.units = state.status === 'setup' ? startingEmbarks(fielded) : fielded
+      // A unit's own uses name it by its place in the list (`unitKey`), which a corrected list can give another unit; the
+      // army's own uses stay, as its rules do.
+      player.choiceUses = player.choiceUses.filter((use) => use.unitKey === undefined)
       if (command.prep !== undefined && !state.settings.manual) applyPrep(player, command.prep)
       // Most armies on a table are painted, so a list arrives claiming the bonus and
       // the few that are not turn it off. Only when the command says so: a log from
@@ -2192,7 +2204,9 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       return
     }
     case 'use-new-orders': {
-      const stratagem = player.stratagems.find((candidate) => candidate.key === command.stratagemKey)
+      // A command from before the rule replaced the card spends that card, exactly as it was folded then.
+      const stratagem =
+        command.stratagemKey === undefined ? NEW_ORDERS : player.stratagems.find((candidate) => candidate.key === command.stratagemKey)
       if (!stratagem) return
       applyStratagemUse(state, player, stratagem, command.cp)
       if (!player.secondariesDrawnThisTurn.includes(command.secondaryKey)) player.additionalSecondaryDrawsThisTurn += 1
@@ -2502,7 +2516,8 @@ function canRepairPlayingPrep(player: PlayerState, prep: BattlePrep) {
 /** Whether a stratagem's allowance is spent at a moment. `turn` and `phase` reset as play moves on. */
 function limitReached(state: BattleState, player: PlayerState, stratagem: Stratagem, moment: BattleMoment): boolean {
   if (stratagem.limit === 'unlimited') return false
-  const uses = player.uses.filter((use) => use.key === stratagem.key)
+  // The rule and the card it replaced are one New Orders, whichever key a use was recorded under.
+  const uses = player.uses.filter((use) => use.key === stratagem.key || (isNewOrders(stratagem) && isNewOrders(use)))
   if (stratagem.limit === 'battle') return uses.length > 0
   if (stratagem.limit === 'battle-round') return uses.some((use) => use.round === moment.round)
   const thatTurn = uses.filter((use) => use.round === moment.round && sameSide(state, use.turn, moment.turn))
@@ -2510,6 +2525,33 @@ function limitReached(state: BattleState, player: PlayerState, stratagem: Strata
 }
 
 export const isNewOrders = (stratagem: Pick<Stratagem, 'name'>) => stratagem.name.trim().toLocaleLowerCase() === 'new orders'
+
+/**
+ * New Orders as the tactical mission sequence prints it: once per battle, at the end of your Command phase, 1 CP to
+ * discard an active Secondary Mission card and draw a new one. MFM 1.7 dropped the stratagem card that repeated it, so
+ * the rule holds for every tactical side, and a pool that still has the card plays it through this.
+ */
+export const NEW_ORDERS: Stratagem = {
+  key: 'new-orders',
+  name: 'New Orders',
+  cp: 1,
+  limit: 'battle',
+  phases: ['command'],
+  turn: 'your-turn',
+}
+
+/** Why the side cannot use New Orders now, before a card to discard is named, or null when it can. */
+export function newOrdersRefusal(state: BattleState, player: PlayerState, cp?: number): Refusal | null {
+  if (state.status !== 'playing') return refuse('battle-not-running', 'the battle is not running')
+  if (player.secondaryMode !== 'tactical') return refuse('not-tactical', 'New Orders requires tactical secondary missions')
+  const refusal = stratagemRefusal(state, player, NEW_ORDERS, cp)
+  if (refusal) return refusal
+  if (!player.secondaries.some((secondary) => player.secondaryStatus[secondary.key] === 'active'))
+    return refuse('no-active-secondaries', 'no secondary mission is active')
+  if (!player.secondaryDeck?.some((card) => !player.secondaries.some((secondary) => secondary.key === card.key)))
+    return refuse('deck-empty', 'no secondary missions remain to draw')
+  return null
+}
 
 function stratagemRefusal(
   state: BattleState,

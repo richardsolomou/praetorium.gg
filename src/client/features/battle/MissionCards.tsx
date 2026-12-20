@@ -16,6 +16,7 @@ import { isMarkerPlacement, type MarkerPlacementKind, type MissionSelectionKind 
 
 import type { MissionAction } from '../../../contracts/missions'
 import { countLabel } from '../../text'
+import { NewOrders } from './NewOrders'
 
 /** A card, and the action it names, because the reader prints both. */
 export type ReferenceCard = ComponentProps<typeof MissionCardReference>['card'] & { actions: MissionAction[] }
@@ -143,6 +144,9 @@ export function SecondaryMissions({ view, side, pending, send, referenceFor, gui
   const drawn = side.secondaries.filter((secondary) => secondary.status !== 'returned')
   const resolved = drawn.filter((secondary) => secondary.status !== 'active')
   const visible = showingResolved ? drawn : drawn.filter((secondary) => secondary.status === 'active')
+  // Offered while the side's own Command phase lasts, which is the only moment the rule allows it.
+  const newOrders = side.secondaryMode === 'tactical' && side.played && side.isActive && view.phase === 'command' && !compact
+  const deckLeft = side.secondaryMode === 'tactical' && side.remainingSecondaries.length > 0
   return (
     <section className="space-y-1.5">
       <div className="flex items-baseline justify-between gap-2">
@@ -233,25 +237,32 @@ export function SecondaryMissions({ view, side, pending, send, referenceFor, gui
           {showingResolved ? 'Hide resolved missions' : `Show ${countLabel(resolved.length, 'resolved mission')}`}
         </Button>
       ) : null}
-      {side.secondaryMode === 'tactical' && side.remainingSecondaries.length > 0 ? (
-        <BattlePromptDialog minimizedLabel="Remaining secondary missions">
-          <DialogTrigger render={<Button variant="ghost" size="xs" className="text-parchment" />}>
-            Remaining deck · {side.remainingSecondaries.length}
-          </DialogTrigger>
-          <BattleDialogContent>
-            <DialogHeader>
-              <DialogTitle>Remaining secondary missions</DialogTitle>
-              <DialogDescription>Cards still available to draw.</DialogDescription>
-            </DialogHeader>
-            <DialogBody className="gap-1.5">
-              {side.remainingSecondaries.map((card) => (
-                <div key={card.key} className={CARD}>
-                  <MissionName name={card.name} card={referenceFor(card.key)} type="Secondary mission" mode={side.secondaryMode} />
-                </div>
-              ))}
-            </DialogBody>
-          </BattleDialogContent>
-        </BattlePromptDialog>
+      {newOrders || deckLeft ? (
+        // One row, so the section's spacing between its blocks does not push the second control down. New Orders comes
+        // last because it shows only in the Command phase, and the deck control should not move when it appears.
+        <div className="flex flex-wrap items-center gap-x-1">
+          {deckLeft ? (
+            <BattlePromptDialog minimizedLabel="Remaining secondary missions">
+              <DialogTrigger render={<Button variant="ghost" size="xs" className="text-parchment" />}>
+                Remaining deck · {side.remainingSecondaries.length}
+              </DialogTrigger>
+              <BattleDialogContent>
+                <DialogHeader>
+                  <DialogTitle>Remaining secondary missions</DialogTitle>
+                  <DialogDescription>Cards still available to draw.</DialogDescription>
+                </DialogHeader>
+                <DialogBody className="gap-1.5">
+                  {side.remainingSecondaries.map((card) => (
+                    <div key={card.key} className={CARD}>
+                      <MissionName name={card.name} card={referenceFor(card.key)} type="Secondary mission" mode={side.secondaryMode} />
+                    </div>
+                  ))}
+                </DialogBody>
+              </BattleDialogContent>
+            </BattlePromptDialog>
+          ) : null}
+          {newOrders ? <NewOrders side={side} pending={pending} send={send} /> : null}
+        </div>
       ) : null}
     </section>
   )

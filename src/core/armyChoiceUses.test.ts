@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { type Command, reduceBattle, validate } from './battle'
 import { armyChoicePick, choiceUseUnits } from './armyChoiceUses'
 import { ALICE, BOB, CAROL, PLAYERS, builtRoster, log, roster, turns } from './battle.fixtures'
+import { commandSchema } from './commands'
 
 const use = (option: string | null, extra: { unitKey?: string; playerId?: string } = {}): Command => ({
   kind: 'use-army-choice',
@@ -32,16 +33,23 @@ describe('an army-wide pick used during the battle', () => {
   it('replaces this round’s use with another option, and takes it back with none', () => {
     expect([
       uses(after([ALICE, use('Devastator Doctrine')], [ALICE, use('Tactical Doctrine')])),
-      uses(after([ALICE, use('Devastator Doctrine')], [ALICE, use(null)])),
+      // The take-back goes through the stored JSON, so a schema that stops accepting a null option fails here.
+      uses(after([ALICE, use('Devastator Doctrine')], [ALICE, commandSchema.parse(JSON.parse(JSON.stringify(use(null))))])),
     ]).toEqual([[['Tactical Doctrine', 1, undefined]], []])
   })
 
-  it('keeps a unit’s own use apart from the army’s', () => {
+  it('keeps a unit’s own use apart from the army’s, and drops it when the list is corrected', () => {
     const state = after([ALICE, use('Devastator Doctrine')], [ALICE, use('Assault Doctrine', { unitKey: 'u0' })])
+    const corrected = after(
+      [ALICE, use('Devastator Doctrine')],
+      [ALICE, use('Assault Doctrine', { unitKey: 'u0' })],
+      [ALICE, builtRoster('Ultramarines', ['Intercessors', 'Captain'])],
+    )
     expect([
       armyChoicePick(state.players[0]!.choiceUses, 'Combat Doctrines'),
       choiceUseUnits(state.players[0]!.choiceUses, 'Combat Doctrines'),
-    ]).toEqual(['Devastator Doctrine', ['u0']])
+      uses(corrected),
+    ]).toEqual(['Devastator Doctrine', ['u0'], [['Devastator Doctrine', 1, undefined]]])
   })
 
   it('is taken back by undo', () => {

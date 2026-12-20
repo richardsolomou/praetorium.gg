@@ -156,13 +156,13 @@ it('submits New Orders against the player’s real deck at the requested sequenc
   await call(ALICE, 'submit_battle_action', {
     token: 'battle-1',
     expectedSeq: 4,
-    command: { kind: 'use-new-orders', stratagemKey: 'new-orders', secondaryKey: held.key },
+    command: { kind: 'use-new-orders', secondaryKey: held.key },
   })
   expect(submit).toHaveBeenLastCalledWith(
     'battle-1',
     ALICE,
     4,
-    { kind: 'use-new-orders', stratagemKey: 'new-orders', secondaryKey: held.key, secondary: available },
+    { kind: 'use-new-orders', secondaryKey: held.key, secondary: available },
     null,
     undefined,
     true,

@@ -43,7 +43,7 @@ export function HomeRecord({
   form: HomeForm
   className?: string
 }) {
-  if (!data) return <Skeleton className={cn('h-59.5 rounded-none sm:h-40 lg:h-21', className)} aria-label="Loading your record" />
+  if (!data) return <Skeleton className={cn('h-69 rounded-none sm:h-46.5 lg:h-24', className)} aria-label="Loading your record" />
   const { record, rank } = data
   if (!record.battles) {
     return <p className={cn('text-sm text-dim', className)}>Your record starts with your first finished battle.</p>
@@ -151,7 +151,7 @@ export function HomeRecord({
  * where the part runs to the screen's edges, so a row's outer side of each cell takes the bleed as its padding to put its text on the gutter.
  */
 const CELL =
-  'flex min-w-0 flex-col gap-0.5 border-r border-b border-edge px-3 py-2 max-sm:odd:pl-(--phone-bleed) max-sm:even:pr-(--phone-bleed) sm:px-4 lg:flex-auto'
+  'flex min-w-0 flex-col gap-0.5 border-r border-b border-edge px-3 py-3.5 max-sm:odd:pl-(--phone-bleed) max-sm:even:pr-(--phone-bleed) sm:px-4 lg:flex-auto'
 const FACT = cn(CELL, 'transition-colors hover:bg-raised/60')
 
 /** One labelled figure in the part, with a faint qualifier after it. */

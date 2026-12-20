@@ -123,7 +123,6 @@ export function Home() {
               ? { record: profile.data.record, rank: rankings.data?.overall ?? null }
               : undefined
         }
-        rivals={profile.data?.record.opponents ?? []}
         groups={groups}
         leagueGames={leagueGames}
         tournaments={tournaments}
