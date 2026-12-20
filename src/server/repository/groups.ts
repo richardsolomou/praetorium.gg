@@ -85,10 +85,10 @@ export function withGroups<B extends RepositoryBase>(Base: B) {
       return this.product.groupCommand({ op: 'league-deadline', token, actorId, round, deadline }, z.enum(['set', 'missing', 'forbidden']))
     }
 
-    reorderGroupLeagueRounds(token: string, actorId: string, order: readonly number[]) {
+    reorderGroupLeagueRounds(token: string, actorId: string, order: readonly number[], seen: readonly string[]) {
       return this.product.groupCommand(
-        { op: 'league-rounds', token, actorId, order: [...order] },
-        z.enum(['reordered', 'missing', 'forbidden', 'locked']),
+        { op: 'league-rounds', token, actorId, order: [...order], seen: [...seen] },
+        z.enum(['reordered', 'missing', 'forbidden', 'locked', 'stale']),
       )
     }
 

@@ -964,6 +964,10 @@ export const groupCommandInput = z.discriminatedUnion('op', [
     token: idInput,
     actorId: idInput,
     order: z.array(z.number().int().min(1).max(GROUP_LEAGUE_PLAYERS_MAX)).min(1).max(GROUP_LEAGUE_PLAYERS_MAX),
+    seen: z
+      .array(z.string().max(MAX_ID_LENGTH * 2))
+      .min(1)
+      .max(GROUP_LEAGUE_PLAYERS_MAX),
   }),
   z.object({ op: z.literal('league-delete'), token: idInput, actorId: idInput }),
   z.object({
@@ -1188,6 +1192,10 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
     const pairings = await roundPairings(tx, league.id)
     const rounds = Math.max(0, ...pairings.map((pairing) => pairing.round))
     const started = new Set(pairings.flatMap((pairing) => (pairing.battleId === undefined ? [] : [pairing.round])))
+    // `order` names rounds by the numbers the page read, so a page another reorder has since changed is refused rather
+    // than applied to rounds it never saw.
+    const roundOf = new Map(pairings.map((pairing) => [pairing.key, pairing.round]))
+    if (input.seen.length !== rounds || input.seen.some((key, at) => roundOf.get(key) !== at + 1)) return 'stale'
     // Checked against the fixtures as stored now, so a page that read them before a game started can't move its round.
     if (!leagueRoundOrderHolds(rounds, started, input.order)) return 'locked'
     const place = new Map(input.order.map((round, at) => [round, at + 1]))

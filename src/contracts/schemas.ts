@@ -338,6 +338,8 @@ export const reportFixtureResultSchema = z.object({
 export const groupLeagueRoundsSchema = z.object({
   token,
   order: z.array(z.number().int().min(1).max(GROUP_LEAGUE_PLAYERS_MAX)).min(1).max(GROUP_LEAGUE_PLAYERS_MAX),
+  /** One fixture's key for each round, in the order the page read them, so a save from a stale page is refused. */
+  seen: z.array(z.string().max(256)).min(1).max(GROUP_LEAGUE_PLAYERS_MAX),
 })
 export const groupLeagueDeadlineSchema = z.object({
   token,

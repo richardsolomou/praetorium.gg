@@ -126,10 +126,11 @@ export class GroupService {
     throw new Response('only the group’s organizers can set deadlines', { status: 403 })
   }
 
-  async reorderLeagueRounds(token: string, actorId: string, order: readonly number[]) {
-    const result = await this.repository.reorderGroupLeagueRounds(token, actorId, order)
+  async reorderLeagueRounds(token: string, actorId: string, order: readonly number[], seen: readonly string[]) {
+    const result = await this.repository.reorderGroupLeagueRounds(token, actorId, order, seen)
     if (result === 'reordered') return
     if (result === 'missing') throw new Response('this group has no published league', { status: 404 })
+    if (result === 'stale') throw new Response('the rounds changed while you were reordering them; check them again', { status: 409 })
     if (result === 'locked')
       throw new Response('a round with a game started or scored can’t move, and no round can move past it', { status: 409 })
     throw new Response('only the group’s organizers can reorder rounds', { status: 403 })

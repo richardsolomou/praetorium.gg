@@ -572,8 +572,11 @@ function ReorderRounds({ group, league, onClose }: { group: Group; league: Leagu
   const refresh = useGroupRefresh(group.token)
   const rounds = [...new Set(league.fixtures.map((fixture) => fixture.round))].toSorted((a, b) => a - b)
   const [order, setOrder] = useState(rounds)
+  // What the page read when the edit opened, kept with the order it edits even if the league refreshes meanwhile, so the
+  // server refuses a save that another organizer's reorder has overtaken.
+  const [seen] = useState(() => rounds.map((round) => league.fixtures.find((fixture) => fixture.round === round)?.key ?? ''))
   const save = useMutation({
-    mutationFn: () => reorderGroupLeagueRounds({ data: { token: group.token, order } }),
+    mutationFn: () => reorderGroupLeagueRounds({ data: { token: group.token, order, seen } }),
     onSettled: refresh,
     onSuccess: onClose,
   })

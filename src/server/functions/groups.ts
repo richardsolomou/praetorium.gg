@@ -121,7 +121,7 @@ export const reorderGroupLeagueRounds = createServerFn({ method: 'POST' })
   .handler(({ data }) =>
     mutationRpc(async () => {
       const userId = await requireUserId()
-      await app().service.groupService.reorderLeagueRounds(data.token, userId, data.order)
+      await app().service.groupService.reorderLeagueRounds(data.token, userId, data.order, data.seen)
       captureMutation(userId, 'group_league_rounds_reordered', { rounds: data.order.length })
     }),
   )
