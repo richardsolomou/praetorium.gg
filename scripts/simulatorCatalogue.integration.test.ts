@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { calculateCombat, DEFAULT_COMBAT_OPTIONS, type CombatOptions, type CombatPhase } from '../src/core/combat'
 import type { CombatAdjustments } from '../src/core/combatAdjustments'
@@ -13,16 +14,19 @@ import {
 } from '../src/core/combatRules'
 import { combatAttacks } from '../src/core/combatScenario'
 import { combatUnitKeywords, combatUnitTarget } from '../src/core/combatUnit'
-import { buildUnit, type RosterPick } from '../src/core/roster'
+import { buildUnit, type RosterPick, type VsPick } from '../src/core/roster'
 import { combatantSnapshot } from '../src/shared/combatSnapshots'
 import { combatUnitsFor } from '../src/shared/combatUnits'
 import { combatLoadoutCandidates, EXHAUSTIVE_STATES } from '../src/shared/combatLoadouts'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
-import { vsFirstPickOf } from '../src/shared/vsDataPicks'
+import { vsFirstPickOf, vsOfferedPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { unitSearchKey } from './lib/referenceDatasheets'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
+/** Whether the snapshot holds BSData's catalogue tree, whose Feel No Pain rows are rules. */
+const treed = fs.existsSync(path.join(directory, 'definitions'))
 
 describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', () => {
   let snapshot: ReturnType<typeof sharedSnapshot>
@@ -34,13 +38,26 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
     index = combatUnitsFor(snapshot.catalogue, snapshot.rules)
   }, 180_000)
 
+  type Book = (typeof index)[number]
+  const bookNamed = (faction: string) => index.find((candidate) => candidate.name === faction)!
+  /** A book's unit by its name in the unit search, however VS Data spells it (`unitSearchKey`). */
+  const entryNamed = (book: Book, name: string) => book.units.find((candidate) => unitSearchKey(candidate.name) === unitSearchKey(name))!
+  /**
+   * A unit as the builder adds it to a list: by the VS pick the unit search offers it with, as a rules version with no
+   * catalogue tree offers every unit, at `models` models, or else as its catalogue tree builds it.
+   */
+  const pickOf = (book: Book, name: string, detachmentIds: readonly string[] = [], models?: number): RosterPick => {
+    const entry = entryNamed(book, name)
+    const vs = entry.vs && vsOfferedPickOf(snapshot.catalogue, { catalogueId: book.catalogueId, detachmentIds }, entry.id, models)
+    return vs ? { entryId: entry.id, vs } : { entryId: entry.id, ...(models === undefined ? {} : { models }) }
+  }
+
   const unit = (faction: string, name: string) => {
-    const book = index.find((candidate) => candidate.name === faction)!
-    const entry = book.units.find((candidate) => candidate.name === name)!
+    const book = bookNamed(faction)
     const projected = rosterCombatant(snapshot.catalogue, snapshot.rules, {
       catalogueId: book.catalogueId,
       detachmentIds: [],
-      picks: [{ entryId: entry.id }],
+      picks: [pickOf(book, name)],
       pickIndex: 0,
     })!
     return { sheet: projected.selected, carriers: projected.carriers, models: projected.models }
@@ -61,8 +78,21 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
     models?: number
     attachedTo?: number
     spreads?: Record<string, Record<string, number>>
+    /** The VS pick's options by VS Data ID, as `spreads` names its catalogue choices, where it is fielded by a VS pick. */
+    vsOptions?: VsPick['options']
   }
   type Side = { snapshot: CombatantSnapshot; rules: CombatRule[] }
+  /**
+   * A rule's name as the BSData tree and VS Data both spell it: VS Data curls its apostrophes, capitalises a Damaged
+   * bracket's words and names a psychic ability without the tree's "(Psychic)".
+   */
+  const ruleKey = (name: string) =>
+    name
+      .replaceAll('’', "'")
+      .replace(/ \(psychic\)$/i, '')
+      .toLowerCase()
+  /** A weapon profile's name without the "➤" the BSData tree and VS Data each print before some profiles of a weapon. */
+  const profileName = (name: string) => name.replace(/^➤\s*/, '')
   /**
    * A roster's unit as the simulator fields it, with rules read from VS Data's facts. `rules` picks a rule's
    * option by its label, or `false` to turn it off; `spreads` name a choice and its options.
@@ -72,16 +102,21 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
     members: readonly (string | Member)[],
     { detachment, pickIndex = 0, rules = {} }: { detachment?: string; pickIndex?: number; rules?: Record<string, string | false> } = {},
   ): Side => {
-    const book = index.find((candidate) => candidate.name === faction)!
+    const book = bookNamed(faction)
+    const detachmentIds = detachment
+      ? [snapshot.catalogue.detachments.get(book.catalogueId)!.options.find((option) => option.name === detachment)!.id]
+      : []
     const picks = members.map((member): RosterPick => {
-      const { name, from, spreads, ...rest } = typeof member === 'string' ? { name: member } : member
-      const home = from ? index.find((candidate) => candidate.name === from)! : book
-      const entryId = home.units.find((candidate) => candidate.name === name)!.id
-      const pick = from ? { ...rest, catalogueId: home.catalogueId } : rest
-      if (!spreads) return { entryId, ...pick }
-      const choices = buildUnit(entryId, snapshot.catalogue.index, pick.models, {}, { primaryCatalogueId: book.catalogueId })!.choices
+      const { name, from, spreads, vsOptions, models, ...rest } = typeof member === 'string' ? { name: member } : member
+      const home = from ? bookNamed(from) : book
+      const added = pickOf(home, name, detachmentIds, models)
+      const pick = { ...rest, ...(from ? { catalogueId: home.catalogueId } : {}) }
+      if (added.vs) return { ...added, ...pick, vs: { ...added.vs, options: { ...added.vs.options, ...vsOptions } } }
+      const entryId = added.entryId
+      if (!spreads) return { ...added, ...pick }
+      const choices = buildUnit(entryId, snapshot.catalogue.index, models, {}, { primaryCatalogueId: book.catalogueId })!.choices
       return {
-        entryId,
+        ...added,
         ...pick,
         spreads: Object.fromEntries(
           Object.entries(spreads).map(([choiceName, counts]) => {
@@ -92,9 +127,6 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
         ),
       }
     })
-    const detachmentIds = detachment
-      ? [snapshot.catalogue.detachments.get(book.catalogueId)!.options.find((option) => option.name === detachment)!.id]
-      : []
     const projection = rosterCombatant(snapshot.catalogue, snapshot.rules, {
       catalogueId: book.catalogueId,
       detachmentIds,
@@ -104,7 +136,7 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
     const all = [...projection.rules, ...projection.companions.flatMap((member) => member.rules)]
     const selections = Object.fromEntries(
       Object.entries(rules).map(([name, label]) => {
-        const rule = all.find((candidate) => candidate.name === name)!
+        const rule = all.find((candidate) => ruleKey(candidate.name) === ruleKey(name))!
         const at =
           label === false ? -1 : combatRuleChoices(rule).findIndex((choice) => unquotedLabel(choice.label, rule.description) === label)
         if (label !== false && at < 0) throw new Error(`${name} has no option ${label}`)
@@ -128,10 +160,20 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
 
   const marines = () => side('Space Marines', ['Intercessor Squad'])
   const profiles = (plan: { active: readonly { profile: { name: string }; count: number }[] } | null) =>
-    plan!.active.map(({ profile, count }) => [profile.name, count])
+    plan!.active.map(({ profile, count }) => [profileName(profile.name), count])
 
   it('Triarch Praetorians calculate particle caster and voidblade bundles in both phases', () => {
-    const praetorians = side('Necrons', [{ name: 'Triarch Praetorians', spreads: { Weapons: { 'Particle caster and voidblade': 5 } } }])
+    const praetorians = side('Necrons', [
+      {
+        name: 'Triarch Praetorians',
+        spreads: { Weapons: { 'Particle caster and voidblade': 5 } },
+        vsOptions: {
+          'necrons.triarch-praetorians.triarch-praetorian-rod-of-covenant': {
+            'necrons.triarch-praetorians.particle-caster-and-voidblade': 5,
+          },
+        },
+      },
+    ])
     const { matchup, ranged, melee } = fight(praetorians, marines())
     expect({
       errors: [...matchup.plans.ranged!.errors, ...matchup.plans.melee!.errors],
@@ -143,7 +185,11 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
 
   it('Canoptek Wraiths shoot a particle caster with the Pistol keyword', () => {
     const wraiths = side('Necrons', [
-      { name: 'Canoptek Wraiths', spreads: { '3-6 Wraiths': { 'Wraith w/ claws and particle caster': 1, 'Wraith w/ claws': 2 } } },
+      {
+        name: 'Canoptek Wraiths',
+        spreads: { '3-6 Wraiths': { 'Wraith w/ claws and particle caster': 1, 'Wraith w/ claws': 2 } },
+        vsOptions: { 'necrons.canoptek-wraiths.canoptek-wraith-wargear': { 'necrons.canoptek-wraiths.particle-caster': 1 } },
+      },
     ])
     const { matchup, ranged } = fight(wraiths, marines())
     expect({ errors: matchup.plans.ranged!.errors, damage: Number(ranged().toFixed(2)) }).toEqual({ errors: [], damage: 0.42 })
@@ -225,13 +271,17 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
   })
 
   it("calculates Be'lakor's own Damaged bracket, not the core rule other datasheets printing its words join", () => {
-    expect(offered(side('Chaos Daemons', ["Be'lakor"]), marines(), 'attacker')).toContain('Damaged: 1-7 wounds remaining')
+    expect(offered(side('Chaos Daemons', ["Be'lakor"]), marines(), 'attacker').map(ruleKey)).toContain('damaged: 1-7 wounds remaining')
   })
 
   it("names Be'lakor's Damaged bracket for the 1–7 wounds its record states, and starts it at 7 wounds left, not 8", () => {
     const damaged = side('Chaos Daemons', ["Be'lakor"]).rules.find((rule) => rule.name.startsWith('Damaged'))!
     const at = (left: number) => combatDamageStateSelections([damaged], { models: 1, damage: 20 - left, wounds: 20 })[damaged.id]
-    expect({ name: damaged.name, seven: at(7), eight: at(8) }).toEqual({ name: 'Damaged: 1-7 wounds remaining', seven: 1, eight: 0 })
+    expect({ name: ruleKey(damaged.name), seven: at(7), eight: at(8) }).toEqual({
+      name: 'damaged: 1-7 wounds remaining',
+      seven: 1,
+      eight: 0,
+    })
   })
 
   it('Corpuscarii Electro-Priests defend with the Feel No Pain roll VS Data types, which their sheet names without one', () => {
@@ -250,7 +300,7 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
     const book = index.find((candidate) => candidate.name === 'Adeptus Custodes')!
     const detachment = loaded.detachments.get(book.catalogueId)!.options.find((option) => option.name === 'Guardians of the Throne')!
     const list = { catalogueId: book.catalogueId, detachmentIds: [detachment.id] }
-    const entry = (name: string) => book.units.find((candidate) => candidate.name === name)!.id
+    const entry = (name: string) => entryNamed(book, name).id
     const [praetors, captain] = [entry('Vertus Praetors'), entry('Shield-Captain on Dawneagle Jetbike')]
     const picks = [
       { entryId: praetors, vs: vsFirstPickOf(loaded, list, praetors) },
@@ -278,12 +328,12 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
     const detachment = snapshot.catalogue.detachments
       .get(book.catalogueId)!
       .options.find((option) => option.name === 'Fellhammer Siege-host')!
-    const entryId = book.units.find((candidate) => candidate.name === 'Abaddon the Despoiler')!.id
+    const abaddon = pickOf(book, 'Abaddon the Despoiler', [detachment.id])
     const ironFortitude = (loaded: typeof snapshot.catalogue) => {
       const projection = rosterCombatant(loaded, snapshot.rules, {
         catalogueId: book.catalogueId,
         detachmentIds: [detachment.id],
-        picks: [{ entryId }],
+        picks: [abaddon],
         pickIndex: 0,
       })!
       const rule = projection.rules.find((candidate) => candidate.name === 'Iron Fortitude')
@@ -298,10 +348,10 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
   it('offers an Enhancement whose VS Data record has no effects entry as not calculated, though its words calculate', () => {
     const book = index.find((candidate) => candidate.name === 'Space Marines')!
     const detachment = snapshot.catalogue.detachments.get(book.catalogueId)!.options.find((option) => option.name === 'Gladius Task Force')!
-    const captain = book.units.find((candidate) => candidate.name === 'Captain')!.id
+    const captain = pickOf(book, 'Captain', [detachment.id])
     const artificerArmour = (loaded: typeof snapshot.catalogue) => {
       const priced = calculateRosterPrice(
-        { catalogueId: book.catalogueId, detachmentIds: [detachment.id], disposition: null, limit: 2000, units: [{ entryId: captain }] },
+        { catalogueId: book.catalogueId, detachmentIds: [detachment.id], disposition: null, limit: 2000, units: [captain] },
         loaded,
         snapshot.rules,
       )
@@ -309,8 +359,9 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
         .filter((choice) => choice.kind === 'enhancement')
         .flatMap((choice) => choice.options)
         .find((candidate) => candidate.name === 'Artificer Armour')
-      if (!option || !('combat' in option)) return undefined
-      const combat = option.combat as CombatFacts | null | undefined
+      if (!option) return undefined
+      // An option VS Data holds no combat reading for, as one whose record has no effects entry, calculates nothing.
+      const combat = ('combat' in option ? option.combat : undefined) as CombatFacts | null | undefined
       return Boolean(combat?.leaves.some((leaf) => calculates(leaf.compiled?.choices ?? [])))
     }
     expect({
@@ -354,42 +405,49 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
     }).toEqual({ printed: true, simulated: [] })
   })
 
-  it("keeps a Canoptek Reanimator's Feel No Pain 4+ among the defender's rules", () => {
-    const rule = side('Necrons', ['Canoptek Reanimator']).rules.find((candidate) => candidate.name === 'Feel No Pain 4+')
-    expect(rule && combatRuleAppliesTo(rule, 'defender')).toBe(true)
+  // The BSData tree's Feel No Pain row is a rule; one VS Data types itself (`core-ability:`) lists none, and the target
+  // reads its roll by its name.
+  it("keeps a Canoptek Reanimator's Feel No Pain 4+ for the defender", () => {
+    const reanimator = side('Necrons', ['Canoptek Reanimator'])
+    const rule = reanimator.rules.find((candidate) => candidate.name === 'Feel No Pain 4+')
+    expect({
+      rule: rule ? combatRuleAppliesTo(rule, 'defender') : 'unlisted',
+      roll: combatUnitTarget(reanimator.snapshot, 'ranged').target?.feelNoPain,
+    }).toEqual({ rule: treed ? true : 'unlisted', roll: 4 })
   })
 
   it('Deathshroud Manreaper modes count every carrier', () => {
-    const [champion, terminator] = ['Deathshroud Terminator Champion · Manreaper', 'Deathshroud Terminator · Manreaper']
-    const plan = (models: number, sweeping: readonly string[]) => {
+    // The BSData tree names the champion's model a Deathshroud Terminator Champion, VS Data a Deathshroud Champion.
+    const [champion, terminator] = [/^Deathshroud (Terminator )?Champion · Manreaper$/, /^Deathshroud Terminator · Manreaper$/]
+    const plan = (models: number, sweeping: readonly RegExp[]) => {
       const attacker = side('Death Guard', [{ name: 'Deathshroud Terminators', models }])
       const choices = fight(attacker, marines()).matchup.plans.melee!.choices
-      const sweep = (label: string) => {
-        const choice = choices.find((candidate) => candidate.label === label)!
-        return [choice.key, choice.options.find((option) => option.label === '➤ Manreaper - sweep')!.value]
+      const sweep = (label: RegExp) => {
+        const choice = choices.find((candidate) => label.test(candidate.label))!
+        return [choice.key, choice.options.find((option) => profileName(option.label) === 'Manreaper - sweep')!.value]
       }
       return profiles(fight(attacker, marines(), {}, Object.fromEntries(sweeping.map(sweep))).matchup.plans.melee)
     }
     expect([plan(3, []), plan(3, [champion]), plan(3, [champion, terminator]), plan(4, [champion, terminator])]).toEqual([
-      [['➤ Manreaper - strike', 3]],
+      [['Manreaper - strike', 3]],
       [
-        ['➤ Manreaper - strike', 2],
-        ['➤ Manreaper - sweep', 1],
+        ['Manreaper - strike', 2],
+        ['Manreaper - sweep', 1],
       ],
-      [['➤ Manreaper - sweep', 3]],
-      [['➤ Manreaper - sweep', 4]],
+      [['Manreaper - sweep', 3]],
+      [['Manreaper - sweep', 4]],
     ])
   })
 
   it('Eradicators fire one melta rifle profile per model', () => {
     const attacker = side('Space Marines', ['Eradicator Squad with Melta Rifles'])
-    expect(profiles(fight(attacker, marines()).matchup.plans.ranged)).toEqual([['➤ Melta Rifle', 3]])
+    expect(profiles(fight(attacker, marines()).matchup.plans.ranged)).toEqual([['Melta Rifle', 3]])
   })
 
   it('Eradicators fire the Hunter profile at a vehicle', () => {
     const attacker = side('Space Marines', ['Eradicator Squad with Melta Rifles'])
     const rhino = side('Space Marines', ['Rhino'])
-    expect(profiles(fight(attacker, rhino).matchup.plans.ranged)).toEqual([['➤ Melta Rifle HUNTER:Monster/Vehicle', 3]])
+    expect(profiles(fight(attacker, rhino).matchup.plans.ranged)).toEqual([['Melta Rifle HUNTER:Monster/Vehicle', 3]])
   })
 
   it('indirect fire costs less when spotted than when unobserved', () => {
@@ -491,11 +549,11 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
       ]
       const spiritseer = side('Aeldari', ['Spiritseer', 'Wraithguard'], { detachment: 'Warhost' })
       expect({
-        default: wraithguard().snapshot.rules?.some((rule) => rule.name === 'Spirit Mark (Psychic)'),
+        default: wraithguard().snapshot.rules?.some((rule) => ruleKey(rule.name) === ruleKey('Spirit Mark (Psychic)')),
         ranged: on.ranged() > off.ranged(),
         melee: on.melee() > off.melee(),
         sustained: on.request.ranged!.weapons.map((weapon) => weapon.sustained),
-        spiritseer: offered(spiritseer, raider, 'attacker').includes('Spirit Mark (Psychic)'),
+        spiritseer: offered(spiritseer, raider, 'attacker').map(ruleKey).includes(ruleKey('Spirit Mark (Psychic)')),
         defender: offered(wraithguard(), raider, 'defender'),
       }).toEqual({ default: false, ranged: true, melee: true, sustained: [1], spiritseer: false, defender: [] })
     })
@@ -560,9 +618,9 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
   it.each(['strike', 'sweep'])('Defiler calculates its Shearing claws %s profile', (mode) => {
     const defiler = unit('Death Guard', 'Defiler')
     const choice = attacks(defiler).melee.plan.choices.find((candidate) => candidate.label === 'Defiler · Shearing claws')!
-    const option = choice.options.find((candidate) => candidate.label === `Shearing claws - ${mode}`)!
+    const option = choice.options.find((candidate) => profileName(candidate.label) === `Shearing claws - ${mode}`)!
     const attack = attacks(defiler, { [choice.key]: option.value }).melee
-    expect(attack.plan.active.map(({ profile }) => profile.name)).toEqual([`Shearing claws - ${mode}`])
+    expect(attack.plan.active.map(({ profile }) => profileName(profile.name))).toEqual([`Shearing claws - ${mode}`])
     expect(damage(attack, 'melee')).toBeGreaterThan(0)
   })
 
@@ -570,9 +628,8 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
     ['Death Guard', 'Plague Marines', 10, true],
     ['Orks', 'Boyz', 10, false],
   ] as const)('%s %s ×%i searches only near the requested loadout: %s', async (faction, name, models, local) => {
-    const book = index.find((candidate) => candidate.name === faction)!
-    const entry = book.units.find((candidate) => candidate.name === name)!
-    const data = { catalogueId: book.catalogueId, detachmentIds: [], picks: [{ entryId: entry.id, models }], pickIndex: 0 }
+    const book = bookNamed(faction)
+    const data = { catalogueId: book.catalogueId, detachmentIds: [], picks: [pickOf(book, name, [], models)], pickIndex: 0 }
     const batches = []
     for await (const batch of combatLoadoutCandidates(snapshot.catalogue, data, new AbortController().signal, snapshot.rules))
       batches.push(batch)
@@ -584,15 +641,14 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
 
   describe('a Loyal Protector joined to a Command Squad leading Cadian Shock Troops', () => {
     const roster = () => {
-      const book = index.find((candidate) => candidate.name === 'Astra Militarum')!
-      const id = (name: string) => book.units.find((candidate) => candidate.name === name)!.id
+      const book = bookNamed('Astra Militarum')
       return {
         catalogueId: book.catalogueId,
         detachmentIds: [],
         picks: [
-          { entryId: id('Cadian Shock Troops') },
-          { entryId: id('Cadian Command Squad'), attachedTo: 0 },
-          { entryId: id('Nork Deddog'), attachedTo: 1 },
+          pickOf(book, 'Cadian Shock Troops'),
+          { ...pickOf(book, 'Cadian Command Squad'), attachedTo: 0 },
+          { ...pickOf(book, 'Nork Deddog'), attachedTo: 1 },
         ],
       }
     }
