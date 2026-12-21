@@ -983,9 +983,11 @@ function vsDataConstructionOf(directory: string): VsDataConstruction {
     const record = enhancementRecordSchema.safeParse(raw)
     if (!record.success || record.data.rulesVersion.update !== manifest.rulesVersion.update) continue
     const { detachment, facts } = record.data.data
+    // Only the roster definition says a Detachment gives the Enhancement on its own (`automatic`); its rule facts don't.
+    const automatic = definitions.enhancement?.[record.data.id]?.data.automatic === true
     ;(definitions.enhancement ??= {})[record.data.id] = {
       name: names.get(`ability:${record.data.id}`) ?? record.data.id,
-      data: { ...facts.fields.enhancement, detachment: detachment.id },
+      data: { ...facts.fields.enhancement, ...(automatic ? { automatic } : {}), detachment: detachment.id },
     }
   }
   // A piece of wargear gives the rules its record names and every current unit ability that names it, the one set VS
