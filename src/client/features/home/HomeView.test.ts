@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { EMPTY_ONBOARDING_PROGRESS, type OnboardingTaskId } from '../../../core/onboarding'
 import type { Battle } from '../battles/battle'
-import { needsNextPublicPage, PUBLIC_PAGES_READ } from './HomeBattles'
+import { shelfPagesToRead } from './HomeBattles'
 import type { HomeGroup, HomeTournament } from './HomeGroups'
 import type { HomeRecordData } from './HomeRecord'
 import { type HomeData, HomeView } from './HomeView'
@@ -207,20 +207,38 @@ describe('battle rows', () => {
     expect(latest(markup)).toEqual(['Opponent f1', "Friend's game", 'Opponent p1', 'Public game'])
   })
 
-  it.each<[string, string[], { pages: number; hasNextPage: boolean }, boolean]>([
-    ["every loaded public game is the player's or a friend's", ['m1', 'f1', 'f2'], { pages: 1, hasNextPage: true }, true],
-    ["a stranger's game is loaded", ['f1', 'p1'], { pages: 1, hasNextPage: true }, false],
-    ['the feed has no more', ['f1'], { pages: 1, hasNextPage: false }, false],
-    ['three pages are read', ['f1'], { pages: PUBLIC_PAGES_READ, hasNextPage: true }, false],
-  ])("reads the next public page for a stranger's game only when %s", (_, open, feed, reads) => {
-    const known = [battle('m1'), battle('f1'), battle('f2')]
-    expect(
-      needsNextPublicPage(
-        known,
-        open.map((token) => battle(token)),
-        feed,
-      ),
-    ).toBe(reads)
+  type Feeds = { friends: string[]; friendsNext: boolean; open: string[][]; openNext: boolean }
+  it.each<[string, Feeds, { friends: boolean; open: boolean }]>([
+    [
+      "every public game loaded is a friend's",
+      { friends: ['f1', 'f2'], friendsNext: true, open: [['f1', 'f2']], openNext: true },
+      { friends: true, open: true },
+    ],
+    [
+      "a stranger's game is loaded",
+      { friends: ['f1'], friendsNext: true, open: [['f1', 'p1']], openNext: true },
+      { friends: false, open: false },
+    ],
+    [
+      'the public feed has no more',
+      { friends: ['f1'], friendsNext: false, open: [['f1']], openNext: false },
+      { friends: false, open: false },
+    ],
+    [
+      'three public pages are read',
+      { friends: ['f1', 'f2', 'f3'], friendsNext: false, open: [['f1'], ['f2'], ['f3']], openNext: true },
+      { friends: false, open: false },
+    ],
+    [
+      "the friends' feed is a page behind",
+      { friends: ['f1'], friendsNext: true, open: [['f1'], ['f2']], openNext: true },
+      { friends: true, open: false },
+    ],
+  ])("reads more of the feeds for a stranger's game when %s", (_, feeds, reads) => {
+    const games = (tokens: readonly string[]) => tokens.map((token) => battle(token))
+    const friends = { battles: games(feeds.friends), pages: 1, hasNextPage: feeds.friendsNext }
+    const open = { battles: games(feeds.open.flat()), pages: feeds.open.length, hasNextPage: feeds.openNext }
+    expect(shelfPagesToRead(friends, open)).toEqual(reads)
   })
 
   it('shows no score before a game starts', () => {

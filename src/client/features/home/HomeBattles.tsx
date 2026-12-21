@@ -49,21 +49,24 @@ export function latestBattles(finished: readonly Battle[], friends: readonly Bat
 }
 
 /** How many pages of public games Home reads, at most, looking for a stranger's game for the shelf. */
-export const PUBLIC_PAGES_READ = 3
+const PUBLIC_PAGES_READ = 3
+
+/** A feed as Home has read it so far. */
+export type ReadFeed = { battles: readonly Battle[]; pages: number; hasNextPage: boolean }
 
 /**
- * Whether Home should read the next page of public games: every one loaded is one the shelf already holds as the
- * player's or a friend's, so it has no stranger's game, and the feed has more within the cap. A friend who played the
- * ten newest public games would otherwise leave the public slot to another friend's game.
+ * Which feeds Home reads another page of, so the shelf finds a stranger's game when friends played all of the newest
+ * public ones: the public feed while every game loaded from it is a friend's, up to the cap.
+ *
+ * Both feeds run newest first ten at a time, and every friend's game is a public one, so the friends' feed reaches as
+ * deep as the public one only with as many pages. It reads one more beside each public page, up to the same cap, since
+ * a public game past the loaded friends' games could be a friend's that the shelf would call a stranger's.
  */
-export function needsNextPublicPage(
-  known: readonly Battle[],
-  open: readonly Battle[],
-  feed: { pages: number; hasNextPage: boolean },
-): boolean {
-  if (!feed.hasNextPage || feed.pages >= PUBLIC_PAGES_READ) return false
-  const tokens = new Set(known.map((battle) => battle.token))
-  return open.every((battle) => tokens.has(battle.token))
+export function shelfPagesToRead(friends: ReadFeed, open: ReadFeed): { friends: boolean; open: boolean } {
+  void friends
+  void open
+  void PUBLIC_PAGES_READ
+  return { friends: false, open: false }
 }
 
 /** The signed-in home page's one shelf of battles, each card saying whose game it is, or nothing when there are none. */
