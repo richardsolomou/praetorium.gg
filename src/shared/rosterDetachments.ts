@@ -42,18 +42,20 @@ export function rosterDetachments(loaded: LoadedCatalogue, catalogueId: string, 
     const option = detachment?.options.find((candidate) => candidate.id === id)
     return option ? [option] : []
   })
+  // A book read from VS Data alone holds no wrapper, and its catalogue defines no Detachment to select: VS Data's
+  // checker reads the list's Detachments by ID, so the catalogue's tree holds none of them.
   const selections: Selection[] = chosen.flatMap((option, index) =>
-    index
-      ? [{ id: option.id, count: 1 }]
-      : detachment
-        ? [
+    !detachment?.wrapperId
+      ? []
+      : index
+        ? [{ id: option.id, count: 1 }]
+        : [
             {
               id: detachment.wrapperId,
               count: 1,
               selections: [{ id: detachment.groupId, count: 1, selections: [{ id: option.id, count: 1 }] }],
             },
-          ]
-        : [],
+          ],
   )
   return { chosen, selections }
 }

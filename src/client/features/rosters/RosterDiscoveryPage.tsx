@@ -233,18 +233,28 @@ export function RosterDiscoveryPage({
     (facets.detachment?.in ?? []).filter((id) =>
       chosenFactions.find((faction) => faction.id === catalogueId)?.detachments.some((detachment) => detachment.id === id),
     )
+  // The empty list's limits say what a unit VS Data fields starts as, as the builder adds it: a datasheet no catalogue tree
+  // builds, as every one of a rules version VS Data alone holds, prices only from that first pick.
+  const emptyLists = useQueries({
+    queries: chosenFactions.map((faction) => priceQuery(faction.id, detachmentsOf(faction.id), null, 2_000, [], [], null, [], true)),
+  })
   // Price the visible units in roster-sized batches. This supplies loadout choices and names, not a playable roster.
-  const priceBatches = chosenFactions.flatMap((faction) => {
+  const priceBatches = chosenFactions.flatMap((faction, index) => {
+    const empty = emptyLists[index]
+    const firstPicks = new Map(empty?.data?.unitLimits?.flatMap((unit) => (unit.vs ? [[unit.id, unit.vs] as const] : [])))
     const picks = availableUnits.filter((unit) => unit.catalogueId === faction.id && !unit.alliedFaction)
     return chunks(picks, ROSTER_PICKS_MAX).map((batch) => ({
       faction: faction.id,
-      query: priceQuery(
-        faction.id,
-        detachmentsOf(faction.id),
-        null,
-        2_000,
-        batch.map(({ id }) => ({ entryId: id })),
-      ),
+      query: {
+        ...priceQuery(
+          faction.id,
+          detachmentsOf(faction.id),
+          null,
+          2_000,
+          batch.map(({ id }) => ({ entryId: id, ...(firstPicks.has(id) ? { vs: firstPicks.get(id)! } : {}) })),
+        ),
+        enabled: Boolean(empty?.isSuccess),
+      },
     }))
   })
   const priced = useQueries({ queries: priceBatches.map(({ query }) => query) })
