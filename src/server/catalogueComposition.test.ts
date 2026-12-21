@@ -182,11 +182,11 @@ it('keeps a retired rules version unchanged even within its MFM version', () => 
 
 it('keeps inherited released rules unchanged when the root sources change', () => {
   const previous = composition()
-  previous.baseSources = catalogueSources
+  previous.baseSources = { ...catalogueSources, definitions: bsdataPin }
   previous.editions[0]!.edition.status = 'released'
   previous.editions[0]!.edition.releases = [{ at: 1, status: 'released' }]
   const next = structuredClone(previous)
-  next.baseSources!.definitions.revision = 'a'.repeat(40)
+  next.baseSources!.definitions!.revision = 'a'.repeat(40)
   expect(() => validateEditionContinuity(previous, next)).toThrow('add a new version for source changes')
 })
 
@@ -273,12 +273,12 @@ it('refuses to replace a previously published historical snapshot', () => {
 
 it('keeps a historical snapshot independent of current source pins', () => {
   const previous = composition()
-  previous.baseSources = catalogueSources
+  previous.baseSources = { ...catalogueSources, definitions: bsdataPin }
   previous.editions[0]!.snapshot = snapshot as NonNullable<(typeof previous.editions)[number]['snapshot']>
   previous.editions[0]!.edition.status = 'retired'
   previous.editions[0]!.edition.releases = [{ at: 1, status: 'retired' }]
   const next = structuredClone(previous)
-  next.baseSources!.definitions.revision = 'a'.repeat(40)
+  next.baseSources!.definitions!.revision = 'a'.repeat(40)
   expect(() => validateEditionContinuity(previous, next)).not.toThrow()
 })
 

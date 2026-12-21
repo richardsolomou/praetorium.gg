@@ -168,13 +168,8 @@ export async function materializeCatalogue(directory: string, sources = catalogu
     }
     fs.writeFileSync(path.join(staged, 'revision.json'), `${JSON.stringify(revisions, null, 2)}\n`)
     if (options.composition) {
-      const composition = options.source
-        ? {
-            ...options.composition,
-            overlays: options.composition.overlays.filter((overlay) => overlay.source === options.source),
-            editions: [],
-          }
-        : options.composition
+      // Overlays only ever named a retired source, which composeCatalogue refuses, so one source composes none.
+      const composition = options.source ? { ...options.composition, overlays: [], editions: [] } : options.composition
       const omitted = options.source
         ? new Set<SnapshotSourceName>([...disabled, ...SNAPSHOT_SOURCE_NAMES.filter((name) => name !== options.source)])
         : disabled
