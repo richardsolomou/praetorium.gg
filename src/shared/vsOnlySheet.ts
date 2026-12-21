@@ -19,7 +19,7 @@ import { baseSizeOf, lineBaseText } from './vsDataBaseSizes'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { vsWeaponLines } from './vsCarrierProfiles'
 import { savedVersionOf, vsDefinitionsOf } from './vsDataBuild'
-import { vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
+import { actingArmyRules, vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import { VS_ONLY_ENTRY } from './vsDataPoints'
 import { vsRosterDefinitions } from './vsDataLegality'
 import { unreadableKeyword, vsProfilesIndex, vsUnitOf, type VsProfilesIndex } from './vsDataProfiles'
@@ -228,8 +228,9 @@ function vsUnitSheet(
     const typed = unit.data.coreAbilities?.some((each) => each.ability === rule)
     return typed || recorded.has(name.toLowerCase()) ? [] : [{ id: `core-ability:${rule}`, name, description: null, kind: 'core' }]
   })
-  // The army rules its datasheet prints (vs-data#359), among its faction abilities as a treed sheet prints them, once.
-  const armyRules = (unit.data.armyRules ?? []).flatMap((id) =>
+  // The army rules its datasheet prints (vs-data#359) that act in the book's list (`actingArmyRules`), among its faction
+  // abilities as a treed sheet prints them, once: not an Armiger's Code Chivalric in an Adepta Sororitas list.
+  const armyRules = actingArmyRules(loaded, catalogueId, unit.data.armyRules ?? [], [...held, ...unitRules]).flatMap((id) =>
     held.includes(id) || unitRules.includes(id) ? [] : [ability(id, 'faction')],
   )
   // Its transport's Firing Deck, which VS Data types on the transport profile rather than among its core abilities.

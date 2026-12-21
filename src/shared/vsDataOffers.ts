@@ -4,7 +4,8 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import type { Definition } from '../core/vsDataConstruction'
 import type { TextFacts } from '../core/textFacts'
 import { unitCostRows } from '../core/vsDataPoints'
-import { ARMY_REFUSAL, vsDataBook, vsDataChecks, vsDataWithoutDetachments } from './vsDataLegality'
+import { ARMY_REFUSAL, vsDataBook, vsDataChecks, vsDataWithoutDetachments, vsRecordFactsOf } from './vsDataLegality'
+import { abilityKey } from './vsDataAbilities'
 import { inBook, isVsOnlyEntry } from './vsDataPoints'
 import { compareText } from '../core/text'
 import type { VsCurrent } from './vsCurrent'
@@ -311,6 +312,35 @@ export function outsideArmyFaction(loaded: LoadedCatalogue, catalogueId: string,
   if (!armyFaction) return false
   const held = vsArmyFactionKeywords(loaded, catalogueId)
   return Boolean(held && !held.has(armyFactionKey(armyFaction)))
+}
+
+/**
+ * The army rules a datasheet prints (`armyRules`, vs-data#359) that act in a book's list, for its BSData-backed and its
+ * VS-only sheet alike: none held under another Army Faction (`outsideArmyFaction`), as Code Chivalric on an Armiger in an
+ * Adepta Sororitas list, and none that is part of another rule the sheet prints (`printed`, by VS Data record) or of
+ * another of these, as Orks' War Cry is of Waaagh!.
+ */
+export function actingArmyRules(loaded: LoadedCatalogue, catalogueId: string, armyRules: readonly string[], printed: Iterable<string>) {
+  const acting = armyRules.filter((id) => !outsideArmyFaction(loaded, catalogueId, vsRecordFactsOf(loaded, `ability:${id}`)))
+  const others = new Set([...printed, ...acting])
+  return acting.filter((id) => !partOfPrinted(loaded, id, others))
+}
+
+/**
+ * Whether a rule's VS Data facts name another of the `printed` records and remind only when that record does, as Orks'
+ * War Cry names Waaagh!, whose summary words it already: a sheet listing both would alert the same moment twice.
+ */
+function partOfPrinted(loaded: LoadedCatalogue, id: string, printed: ReadonlySet<string>) {
+  const facts = vsRecordFactsOf(loaded, `ability:${id}`)
+  const timings = facts?.reminder?.timings ?? []
+  if (!timings.length) return false
+  const names = loaded.vsRoster?.abilities?.names ?? {}
+  return [...printed].some((record) => {
+    if (record === id) return false
+    const named = facts?.references?.some((reference) => abilityKey(reference) === abilityKey(names[record] ?? ''))
+    const its = new Set((vsRecordFactsOf(loaded, `ability:${record}`)?.reminder?.timings ?? []).map((timing) => JSON.stringify(timing)))
+    return named && timings.every((timing) => its.has(JSON.stringify(timing)))
+  })
 }
 
 /**
