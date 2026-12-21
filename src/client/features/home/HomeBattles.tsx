@@ -51,8 +51,8 @@ export function latestBattles(finished: readonly Battle[], friends: readonly Bat
 /** How many pages of public games Home reads, at most, looking for a stranger's game for the shelf. */
 const PUBLIC_PAGES_READ = 3
 
-/** A feed as Home has read it so far. */
-export type ReadFeed = { battles: readonly Battle[]; pages: number; hasNextPage: boolean }
+/** A feed as Home has read it so far; stalled while it reads a next page, or after that read failed. */
+export type ReadFeed = { battles: readonly Battle[]; pages: number; hasNextPage: boolean; stalled: boolean }
 
 /**
  * Which feeds Home reads another page of, so the shelf finds a stranger's game when friends played all of the newest

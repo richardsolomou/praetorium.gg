@@ -87,13 +87,22 @@ export function Home() {
   )
   // The shelf's stranger's game can sit past the first page of public games when friends played all of the newest.
   // The public feed leaves out the player's own games, so only friends' games stand between it and a stranger's.
-  const toRead =
-    signedIn && !publicFeed.isFetchingNextPage && !friendsFeed.isFetchingNextPage
-      ? shelfPagesToRead(
-          { battles: battlesFrom(friends), pages: friends?.pages.length ?? 0, hasNextPage: friendsFeed.hasNextPage },
-          { battles: battlesFrom(open), pages: open?.pages.length ?? 0, hasNextPage: publicFeed.hasNextPage },
-        )
-      : null
+  const toRead = signedIn
+    ? shelfPagesToRead(
+        {
+          battles: battlesFrom(friends),
+          pages: friends?.pages.length ?? 0,
+          hasNextPage: friendsFeed.hasNextPage,
+          stalled: friendsFeed.isFetchingNextPage || friendsFeed.isFetchNextPageError,
+        },
+        {
+          battles: battlesFrom(open),
+          pages: open?.pages.length ?? 0,
+          hasNextPage: publicFeed.hasNextPage,
+          stalled: publicFeed.isFetchingNextPage || publicFeed.isFetchNextPageError,
+        },
+      )
+    : null
   const { fetchNextPage: readOpen } = publicFeed
   const { fetchNextPage: readFriends } = friendsFeed
   const readsOpen = toRead?.open ?? false

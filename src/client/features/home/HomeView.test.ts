@@ -207,7 +207,7 @@ describe('battle rows', () => {
     expect(latest(markup)).toEqual(['Opponent f1', "Friend's game", 'Opponent p1', 'Public game'])
   })
 
-  type Feeds = { friends: string[]; friendsNext: boolean; open: string[][]; openNext: boolean }
+  type Feeds = { friends: string[]; friendsNext: boolean; open: string[][]; openNext: boolean; failed?: boolean }
   it.each<[string, Feeds, { friends: boolean; open: boolean }]>([
     [
       "every public game loaded is a friend's",
@@ -230,14 +230,24 @@ describe('battle rows', () => {
       { friends: false, open: false },
     ],
     [
+      'the last page read failed',
+      { friends: ['f1'], friendsNext: true, open: [['f1']], openNext: true, failed: true },
+      { friends: false, open: false },
+    ],
+    [
       "the friends' feed is a page behind",
       { friends: ['f1'], friendsNext: true, open: [['f1'], ['f2']], openNext: true },
       { friends: true, open: false },
     ],
   ])("reads more of the feeds for a stranger's game when %s", (_, feeds, reads) => {
     const games = (tokens: readonly string[]) => tokens.map((token) => battle(token))
-    const friends = { battles: games(feeds.friends), pages: 1, hasNextPage: feeds.friendsNext }
-    const open = { battles: games(feeds.open.flat()), pages: feeds.open.length, hasNextPage: feeds.openNext }
+    const friends = { battles: games(feeds.friends), pages: 1, hasNextPage: feeds.friendsNext, stalled: false }
+    const open = {
+      battles: games(feeds.open.flat()),
+      pages: feeds.open.length,
+      hasNextPage: feeds.openNext,
+      stalled: feeds.failed ?? false,
+    }
     expect(shelfPagesToRead(friends, open)).toEqual(reads)
   })
 
