@@ -11,19 +11,29 @@ import { rosterCombatant } from '../shared/rosterCombatRules'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { vsRosterDefinitions } from '../shared/vsDataLegality'
 import { vsProfilesIndex } from '../shared/vsDataProfiles'
-import { intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import { gladiusTaskForce, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 
 const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 const squad = intercessorSquad.unit
 const wargear = (name: string) => `${squad}.${name}`
 const command = wargear('squad-command')
+const captain = 'space-marines.captain-in-gravis-armour'
+/** The saved datasheet entry the frozen maps read as the Captain. */
+const captainEntry = '152d-fdb1-dfcd-2251'
+// A Lieutenant who leads the squad only with a jump pack, which he first takes without.
+const lieutenant = 'space-marines.lieutenant'
+const jumpPack = `${lieutenant}.jump-pack`
+// A Chaplain who leads units of a keyword the Gladius Task Force gives the squad, as Bridgehead makes Scions BATTLELINE.
+const chaplain = 'space-marines.chaplain'
+const chaplainEntry = 'dfb5-f763-308d-e0d9'
 const gun = { range: 24, attacks: 2, skill: 3, strength: 4, armourPenetration: -1, damage: 1 }
 const weapon = (piece: string, name: string, changed: Record<string, unknown> = {}) =>
   record(name, { unit: squad, wargear: piece, ...gun, ...changed })
 
 /**
- * The seed's Intercessor Squad with the stat lines VS Data prints for it and a rule of its own, on a rules version with no
- * catalogue tree: its saved entry ID names no datasheet, so only its VS pick stands for it.
+ * The seed's Intercessor Squad with the stat lines VS Data prints for it and a rule of its own, a Captain in Gravis Armour
+ * who leads it and that Lieutenant, on a rules version with no catalogue tree: their saved entry IDs name no datasheet, so
+ * only their VS picks stand for them.
  */
 const released = vsOnlyLoaded({
   rules: [
@@ -51,7 +61,52 @@ const released = vsOnlyLoaded({
         keywords: ['BATTLELINE', 'IMPERIUM', 'INFANTRY', 'TACTICUS', 'ADEPTUS ASTARTES', 'INTERCESSOR SQUAD'],
         sizes: [5, 10],
         abilities: [command],
+        conditionalKeywords: [{ keywords: ['VANGUARD'], when: { detachment: gladiusTaskForce.id } }],
       }),
+      [captain]: record('Captain in Gravis Armour', {
+        faction: spaceMarines.faction,
+        coreAbilities: [],
+        factionKeywords: ['ADEPTUS ASTARTES'],
+        keywords: ['CHARACTER', 'IMPERIUM', 'INFANTRY', 'GRAVIS', 'ADEPTUS ASTARTES', 'CAPTAIN'],
+        sizes: [1],
+      }),
+      [chaplain]: record('Chaplain', {
+        faction: spaceMarines.faction,
+        coreAbilities: [],
+        factionKeywords: ['ADEPTUS ASTARTES'],
+        keywords: ['CHARACTER', 'IMPERIUM', 'INFANTRY', 'ADEPTUS ASTARTES', 'CHAPLAIN'],
+        sizes: [1],
+      }),
+      [lieutenant]: record('Lieutenant', {
+        faction: spaceMarines.faction,
+        coreAbilities: [],
+        factionKeywords: ['ADEPTUS ASTARTES'],
+        keywords: ['CHARACTER', 'IMPERIUM', 'INFANTRY', 'TACTICUS', 'ADEPTUS ASTARTES', 'LIEUTENANT'],
+        sizes: [1],
+      }),
+    },
+    model: {
+      [`${captain}.captain`]: record('Captain in Gravis Armour', { unit: captain, min: 1, max: 1, wargear: {} }),
+      [`${lieutenant}.lieutenant`]: record('Lieutenant', { unit: lieutenant, min: 1, max: 1, wargear: {} }),
+      [`${chaplain}.chaplain`]: record('Chaplain', { unit: chaplain, min: 1, max: 1, wargear: {} }),
+    },
+    wargear: { [jumpPack]: record('Jump Pack') },
+    'roster-option': {
+      [`${lieutenant}.jump-pack-option`]: record('Jump Pack', {
+        unit: lieutenant,
+        carrier: `${lieutenant}.lieutenant`,
+        per: 'carrier',
+        choose: { min: 0, max: 1 },
+        choices: [jumpPack],
+      }),
+    },
+    attachment: {
+      [captain]: record('Captain in Gravis Armour', { unit: captain, leads: [squad] }),
+      [lieutenant]: record('Lieutenant', {
+        unit: lieutenant,
+        conditional: [{ role: 'leads', units: [squad], when: { withWargear: [jumpPack] } }],
+      }),
+      [chaplain]: record('Chaplain', { unit: chaplain, conditional: [{ role: 'leads', keywords: ['VANGUARD'] }] }),
     },
     'unit-profile': {
       [`${squad}.line`]: record('Intercessor Squad', {
@@ -70,6 +125,17 @@ const released = vsOnlyLoaded({
       [wargear('grenade-launcher')]: weapon(intercessorSquad.grenadeLauncher, 'Grenade Launcher', { attacks: 1, strength: 9 }),
     },
   },
+  factions: [
+    {
+      id: spaceMarines.faction,
+      detachments: [],
+      units: [
+        { id: captain, name: 'Captain in Gravis Armour', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 90 }] }] },
+        { id: lieutenant, name: 'Lieutenant', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 65 }] }] },
+        { id: chaplain, name: 'Chaplain', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 60 }] }] },
+      ],
+    },
+  ],
 })
 // VS Data's stat lines by its own unit IDs, as the release loader indexes every unit it prices.
 const loaded = {
@@ -180,5 +246,28 @@ describe('the simulator on a rules version with no catalogue tree', () => {
 
   it('names the alert its rule can be given, by the VS Data record its sheet prints', () => {
     expect(datasheetReminderAbilities(loaded, null, { ...list, picks: [swapped] })).toEqual([[0, [`datasheet:vs:${command}`]]])
+  })
+
+  it('offers the Captain who leads it, as he is first added to a list, and not a Lieutenant whose first pick may not', () => {
+    const offered = (detachmentIds: string[]) => {
+      const roster = { ...list, detachmentIds }
+      const picks = [{ ...swapped, vs: { ...vsFirstPickOf(loaded, roster, intercessorSquad.entryId)!, options: swapped.vs!.options } }]
+      const unit = rosterCombatant(loaded, null, { ...roster, picks, pickIndex: 0 }, undefined, { attachmentChoices: true })
+      return unit?.attachmentOptions.map(({ entryId, name, kind, vs }) => ({ entryId, name, kind, vs }))
+    }
+    const leading = (entryId: string, name: string, detachmentIds: string[] = []) => ({
+      entryId,
+      name,
+      kind: 'leader',
+      vs: vsFirstPickOf(loaded, { ...list, detachmentIds }, entryId),
+    })
+    // The Chaplain leads the squad only where the Gladius Task Force makes it VANGUARD.
+    expect([offered([]), offered([gladiusTaskForce.detachmentId])]).toEqual([
+      [leading(captainEntry, 'Captain in Gravis Armour')],
+      [
+        leading(captainEntry, 'Captain in Gravis Armour', [gladiusTaskForce.detachmentId]),
+        leading(chaplainEntry, 'Chaplain', [gladiusTaskForce.detachmentId]),
+      ],
+    ])
   })
 })
