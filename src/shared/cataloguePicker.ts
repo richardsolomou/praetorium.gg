@@ -469,7 +469,8 @@ export function contextualUnitLimit(
   if (!vs && !entry) return { limit: 0, unlockedBy: null }
   const allowance = vs ?? rosterAllowance(entry!, loaded.index, { primaryCatalogueId: catalogueId, mustering: true, roster })
   if (!isKotcLimit(battleSize)) return allowance
-  const listed = listedUnitFacts(loaded, catalogueId, entryId, roster)
+  // A datasheet with no tree is read by its VS Data unit in the list, as the picker reads it (`constructionFactsOf`).
+  const listed = listedUnitFacts(loaded, catalogueId, entryId, roster) ?? constructionFactsOf(loaded, catalogueId, entryId, checked)
   const limit = minimumLimit(
     allowance.limit,
     listed ? formatDatasheetLimit(battleSize, kotcDatasheetRepeatable(listed.keywords), waivedRules) : null,

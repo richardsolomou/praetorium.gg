@@ -379,14 +379,17 @@ export function datasheetIdBySlug(loaded: LoadedCatalogue, catalogueId: string, 
 }
 /** Prefer the datasheet's own reference page; imported entries fall back to an unambiguous named match. */
 export function referenceDatasheetRoute(loaded: LoadedCatalogue, name: string, preferred?: { catalogueId: string; entryId: string }) {
-  const preferredFaction = preferred ? loaded.factions.find((candidate) => candidate.id === preferred.catalogueId) : undefined
-  if (preferred && preferredFaction && isReferenceDatasheet(loaded, preferred.catalogueId, preferred.entryId)) {
-    return {
-      catalogueId: loaded.edition ? preferredFaction.id : routeSlug(factionDisplayName(preferredFaction.name)),
-      slug: datasheetSlug(loaded, preferred.catalogueId, preferred.entryId),
-    }
+  const own = preferred && ownReferenceRoute(loaded, preferred.catalogueId, preferred.entryId)
+  return own ?? cachedIn(referenceDatasheetRouteCache, loaded, name, () => namedDatasheetRoute(loaded, name))
+}
+/** The address of the page a book prints for one of its datasheets (`isReferenceDatasheet`), with no named fallback. */
+export function ownReferenceRoute(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+  const faction = loaded.factions.find((candidate) => candidate.id === catalogueId)
+  if (!faction || !isReferenceDatasheet(loaded, catalogueId, entryId)) return null
+  return {
+    catalogueId: loaded.edition ? faction.id : routeSlug(factionDisplayName(faction.name)),
+    slug: datasheetSlug(loaded, catalogueId, entryId),
   }
-  return cachedIn(referenceDatasheetRouteCache, loaded, name, () => namedDatasheetRoute(loaded, name))
 }
 function namedDatasheetRoute(loaded: LoadedCatalogue, name: string) {
   const matches = (datasheetsByName(loaded).get(normalizedName(name)) ?? []).flatMap(({ catalogueId, entryId, faction }) =>
