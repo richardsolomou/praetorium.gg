@@ -37,6 +37,7 @@ import {
 } from './referenceService'
 import { VS_DATA_ATTRIBUTION } from '../shared/vsData'
 import { currentRulePage } from '../core/legacyRuleIds'
+import { answersToDetachmentSlug } from '../core/detachmentName'
 import { ifNoneMatch } from './ifNoneMatch'
 import { fixedWindowRateLimit } from './rateLimit'
 import { catalogueEditionId } from '../core/catalogueEdition'
@@ -351,9 +352,11 @@ export const referenceDetachmentResponse = rateLimited(
   async (request: Request, catalogueId: string, slug: string, version: ReferenceApiVersion = 2) => {
     const corpus = await corpusOrProblem(catalogueId, 'detachment not found')
     if (corpus instanceof Response) return corpus
-    const data = versionRecords(corpus, catalogueId).detachments.find(
-      (detachment) => detachment.slug === slug && (detachment.catalogueId === catalogueId || detachment.factionSlug === catalogueId),
+    const offered = versionRecords(corpus, catalogueId).detachments.filter(
+      (detachment) => detachment.catalogueId === catalogueId || detachment.factionSlug === catalogueId,
     )
+    const data =
+      offered.find((detachment) => detachment.slug === slug) ?? offered.find((detachment) => answersToDetachmentSlug(detachment.slug, slug))
     if (!data) return problem('detachment not found', 404)
     const document = corpus.byId.get(`detachment:${data.factionSlug}:${data.slug}`)
     return recordResponse(request, corpus, document, version, {
