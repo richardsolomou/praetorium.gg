@@ -17,7 +17,7 @@ import { catalogueR2Client } from '../../src/server/r2Client'
 import { loadCatalogueCredentials } from './catalogueCredentials'
 import { applyPatches } from './cataloguePatches'
 import { type CatalogueComposition, readCatalogueComposition } from '../../src/server/catalogueComposition'
-import { checkVsDataRelease, compactVsDataRelease, writeVsDataConstruction } from '../../src/server/vsDataRelease'
+import { checkVsDataRelease, compactVsDataRelease, retiredVsDataLine, writeVsDataConstruction } from '../../src/server/vsDataRelease'
 import { replaceDirectory } from '../../src/server/replaceDirectory'
 import { withholdCopiedSummaries } from '../../src/server/vsDataSummaries'
 import { composeCatalogue } from './catalogueComposition'
@@ -87,9 +87,20 @@ async function materializeSummaries(
   const built = new Set((composition ?? configured)?.editions.map((entry) => entry.edition.id))
   const editions = (configured?.editions ?? []).map((entry) => entry.edition)
   fs.mkdirSync(target)
-  for (const release of releasesOf(source)) {
+  for (const [index, release] of releasesOf(source).entries()) {
     const unpacked = `${target}.release`
     await fetchReleaseInto(release, unpacked)
+    // An earlier release of a rules version no longer offered keeps only its construction file, under its line's name,
+    // so a saved pick holding its VS IDs still builds (`constructionIn`); with no summaries file and no composition
+    // entry, nothing lists or offers the version.
+    const retired = index > 0 ? retiredVsDataLine(unpacked, editions, release.release) : null
+    if (retired) {
+      const file = path.join(target, `${retired}.construction.json`)
+      if (fs.existsSync(file)) throw new Error(`${release.release} describes a rules version another pinned release already does`)
+      writeVsDataConstruction(unpacked, file)
+      fs.rmSync(unpacked, { recursive: true, force: true })
+      continue
+    }
     const edition = checkVsDataRelease(unpacked, editions)
     if (!built.has(edition)) {
       fs.rmSync(unpacked, { recursive: true, force: true })

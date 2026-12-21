@@ -60,7 +60,7 @@ export function vsProfilesIn(
   nameOf: EntryName,
   glossary: readonly string[],
   editionId?: string,
-  reads: (entry: CatalogueComposition['editions'][number]) => boolean = (entry) => Boolean(entry.base),
+  reads: (entry: ConstructionEntry) => boolean = (entry) => Boolean(entry.base),
 ): VsProfilesIndex | null {
   const found = constructionIn(directory, editionId)
   if (!found || !reads(found.entry)) return null
@@ -110,19 +110,30 @@ export function loadedEditionIn(directory: string, edition?: CatalogueEdition): 
   return base ? { servedEdition: { id: base.id, name: base.name } } : {}
 }
 
+/** The rules version a construction file is read for: a composition entry, or a retired release line (`constructionIn`). */
+type ConstructionEntry = Pick<CatalogueComposition['editions'][number], 'base' | 'summaries'> & { edition: { id: string } }
+
+/** A release line's ID, as `summaries/<id>.construction.json` names its file. */
+const RELEASE_LINE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
 /**
  * A rules version's own construction file, or with `folded` the one of the release VS Data folded it into, read from the
- * snapshot `directory` is, or is under for a rules version.
+ * snapshot `directory` is, or is under for a rules version. A retired rules version no composition entry names still
+ * reads its own file where the snapshot pins its release (`summaries.earlier`), so a saved pick holding its VS IDs is
+ * built as it was; nothing lists the version, so it is never offered.
  */
 function constructionIn(
   directory: string,
   editionId: string | undefined,
   folded = false,
-): { entry: CatalogueComposition['editions'][number]; construction: VsDataConstruction } | null {
+): { entry: ConstructionEntry; construction: VsDataConstruction } | null {
   const root = editionId && path.basename(path.dirname(directory)) === 'editions' ? path.resolve(directory, '..', '..') : directory
-  const entry = readCatalogueComposition(root)?.editions.find((candidate) =>
+  const named = readCatalogueComposition(root)?.editions.find((candidate) =>
     editionId ? candidate.edition.id === editionId : candidate.base,
   )
+  // The ID comes from a saved pick, so it is checked before it names a file.
+  const entry: ConstructionEntry | undefined =
+    named ?? (editionId && !folded && RELEASE_LINE.test(editionId) ? { base: false, edition: { id: editionId } } : undefined)
   if (!entry) return null
   const file = path.join(
     root,
