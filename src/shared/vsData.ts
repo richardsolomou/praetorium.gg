@@ -331,8 +331,18 @@ export const vsDataUnitSchema = z.object({
        * release compacted before they were kept, and for an option whose limits those words can't say faithfully.
        */
       limits: z.array(z.string()).optional(),
+      /**
+       * The places among the unit's `sharedLimits` of each limit it counts towards with other options. `limits` still says
+       * each of those in full, for a client built before `sharedLimits`; one that reads them says them once instead.
+       */
+      shares: z.array(z.number().int()).optional(),
     }),
   ),
+  /**
+   * The limits several options share, said once for the unit rather than on each option they count (`vsOptionStatements`),
+   * as a Canoness's one choice among all her weapons.
+   */
+  sharedLimits: z.array(z.string()).optional(),
   /**
    * Each invulnerable save the unit's profiles print: a model's own where it is not the unit's, the attacks it is only
    * against, and whether a condition, summarized in the release's `unit-profile` record of `profile`, limits it.

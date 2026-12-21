@@ -645,11 +645,15 @@ describe('the abilities and wargear a datasheet lists', () => {
   })
 
   // A text many sheets share joins no one record, so its words alone would name none of the rules each sheet's record does.
+  // A row states only the rule its name leads with, whole or before a colon or a qualifier: Blastmaster references Blast.
   it('names the rules a worded ability’s own VS Data record references, but not the one its name states', () => {
     const book = bookOf({
       sharedRules: [
         { id: 'pistol', name: 'Pistol', description: 'Shoot while in Engagement Range.' },
         { id: 'damaged', name: 'Damaged', description: 'Worse while wounded.' },
+        { id: 'stealth', name: 'Stealth', description: 'Harder to hit.' },
+        { id: 'demise', name: 'Deadly Demise', description: 'Explodes when destroyed.' },
+        { id: 'blast', name: 'Blast', description: 'More attacks against big units.' },
       ],
       selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }],
     })
@@ -658,6 +662,9 @@ describe('the abilities and wargear a datasheet lists', () => {
       abilities: [
         { id: 'fort', name: 'Fortification', description: 'Its own words.', kind: 'datasheet' as const, vsDataId: 'host.fort' },
         { id: 'hurt', name: 'Damaged: 1-5 wounds remaining', description: 'Its words.', kind: 'datasheet' as const, vsDataId: 'host.hurt' },
+        { id: 'hide', name: 'Stealth', description: 'Its words.', kind: 'datasheet' as const, vsDataId: 'host.hide' },
+        { id: 'boom', name: 'Deadly Demise D3', description: 'Its words.', kind: 'datasheet' as const, vsDataId: 'host.boom' },
+        { id: 'gun', name: 'Blastmaster', description: 'Its words.', kind: 'datasheet' as const, vsDataId: 'host.gun' },
       ],
     }
     const vsRoster = {
@@ -673,10 +680,17 @@ describe('the abilities and wargear a datasheet lists', () => {
         null,
         () => undefined,
       ),
-      facts: { 'ability:host.fort': { references: ['Pistol'] }, 'ability:host.hurt': { references: ['Damaged'] } },
+      facts: {
+        'ability:host.fort': { references: ['Pistol'] },
+        'ability:host.hurt': { references: ['Damaged'] },
+        'ability:host.hide': { references: ['Stealth'] },
+        'ability:host.boom': { references: ['Deadly Demise'] },
+        'ability:host.gun': { references: ['Blast'] },
+      },
     }
     expect(describeDatasheetAbilities({ ...book, vsRoster }, 'cat', sheet, null)?.keywordRules).toEqual([
       { name: 'Pistol', description: 'Shoot while in Engagement Range.' },
+      { name: 'Blast', description: 'More attacks against big units.' },
     ])
   })
 
@@ -2633,6 +2647,99 @@ describe('the invulnerable saves a VS pick’s list gives it on its builder shee
       ['Rider', null],
       ['Hound', { name: 'InSv', value: '4+', baseValue: '', modifiers: ['Scattershield'] }],
     ]))
+})
+
+// A Broadside's Shas'ui and Shas'vre stand on VS Data's one line, and each may take up to two Shield Drones (#3700).
+describe('the stat line a VS pick’s bearers of different counts of a piece share', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const drone = 'host.suits.shield-drone'
+  const [ui, vre] = ['host.suits.shasui', 'host.suits.shasvre']
+  const drones = (carrier: string) =>
+    record('Drones', { unit: 'host.suits', carrier, choices: [drone], choose: { min: 0, max: 2 }, per: 'carrier' })
+  const book = bookOf({ selectionEntries: [{ id: 'suits', name: 'Broadside Battlesuits', type: 'unit' }] })
+  const held = {
+    ...book,
+    vsRoster: {
+      ...vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { host: record('Host', {}) },
+            unit: { 'host.suits': record('Broadside Battlesuits', { faction: 'host', keywords: ['VEHICLE'], sizes: [2] }) },
+            model: {
+              [ui]: record('Broadside Shas’ui', { unit: 'host.suits', min: 1, max: 1, wargear: {} }),
+              [vre]: record('Broadside Shas’vre', { unit: 'host.suits', min: 1, max: 1, wargear: {} }),
+            },
+            wargear: { [drone]: record('Shield Drone', { rules: [drone] }) },
+            'roster-option': { 'host.suits.shasui-drones': drones(ui), 'host.suits.shasvre-drones': drones(vre) },
+          },
+        },
+        { books: { cat: 'host' }, detachments: {}, units: { suits: 'host.suits' }, enhancements: {} },
+        null,
+        () => 'Broadside Battlesuits',
+      ),
+      facts: { [`ability:${drone}`]: { characteristics: [{ kind: 'wounds' as const, add: 1, bearerOnly: true as const }] } },
+      abilities: { records: { byId: {}, bySheet: {} }, names: { [drone]: 'Shield Drone' } },
+    },
+    vsProfiles: {
+      units: { suits: 'host.suits' },
+      lines: {
+        'host.suits': {
+          models: [],
+          unit: [{ id: 'host.suits', name: 'Broadside Battlesuits', values: { toughness: '6', wounds: '8' }, saves: [] }],
+          weapons: [],
+        },
+      },
+    },
+  } as typeof book
+  const loaded = { ...held, vs: vsCurrentOf(held.vsRoster!, 'test') }
+  const pick = (onShasui: number, onShasvre: number): RosterPick => ({
+    entryId: 'suits',
+    vs: {
+      models: { [ui]: 1, [vre]: 1 },
+      options: { 'host.suits.shasui-drones': { [drone]: onShasui }, 'host.suits.shasvre-drones': { [drone]: onShasvre } },
+    },
+  })
+  /** The Wounds each Unit line of the pick's sheet prints as the builder reads it in its list (`rosterDatasheet`). */
+  const woundsOf = (onShasui: number, onShasvre: number) => {
+    const data = { catalogueId: 'cat', entryId: 'suits', detachmentIds: [], picks: [pick(onShasui, onShasvre)], pickIndex: 0 }
+    return rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), false, null)
+      ?.profiles.filter((profile) => profile.type === 'Unit')
+      .map((profile) => [profile.name, profile.values.find((value) => value.name === 'W')?.value])
+  }
+
+  it('prints a line for each count of the piece, and the line they share only where a model carries none', () =>
+    expect([woundsOf(1, 2), woundsOf(0, 2)]).toEqual([
+      [
+        ['Broadside Battlesuits (Shield Drone)', '9'],
+        ['Broadside Battlesuits (2× Shield Drone)', '10'],
+      ],
+      [
+        ['Broadside Battlesuits', '8'],
+        ['Broadside Battlesuits (2× Shield Drone)', '10'],
+      ],
+    ]))
+
+  it('counts the wounds each model’s line prints, as roster comparisons read them', () =>
+    expect(
+      unitTotal(
+        defaultSnapshot(rosterCombatant(loaded, null, { catalogueId: 'cat', detachmentIds: [], picks: [pick(1, 2)], pickIndex: 0 })!),
+        'wounds',
+      ),
+    ).toBe(19))
+
+  it('stands each model of the builder’s loadout on the line its count prints, the line they share printed for none', () => {
+    const data = { catalogueId: 'cat', entryId: 'suits', detachmentIds: [], picks: [pick(1, 2)], pickIndex: 0 }
+    const views = rosterLoadoutDatasheets(loaded, data, null)
+    const named = new Map(views.selected?.profiles.map((profile) => [profile.id, profile.name]))
+    expect(views.carriers.map((carrier) => [carrier.name, carrier.modelProfileIds?.map((id) => named.get(id))])).toEqual([
+      ['Broadside Shas’ui', ['Broadside Battlesuits (Shield Drone)']],
+      ['Broadside Shas’vre', ['Broadside Battlesuits (2× Shield Drone)']],
+    ])
+  })
 })
 
 describe('a catalogue pick’s shield bearer on the line the catalogue prints for it', () => {

@@ -47,6 +47,7 @@ export function useRosterEdits({
   editable,
   locked,
   requested,
+  onRequestedAdd,
   setSelected,
 }: {
   picks: KeyedPick[]
@@ -61,10 +62,17 @@ export function useRosterEdits({
   editable: boolean
   locked: boolean
   requested?: { entryId: string; onSettled: () => void }
+  /** Told when a requested datasheet is added, so a list being read can switch to Edit. */
+  onRequestedAdd?: (entryId: string) => void
   setSelected: (index: number | null) => void
 }) {
   const edit = useMemo(
-    () => pickEditor(setPicks, { catalogueId, units: pickUnits, limits: pricePending ? undefined : unitLimits, firstPicks }, allocateKey),
+    () =>
+      pickEditor(
+        setPicks,
+        { catalogueId, units: pickUnits, limits: pricePending ? undefined : unitLimits, firstPicks, repricing: pricePending },
+        allocateKey,
+      ),
     [allocateKey, catalogueId, firstPicks, pickUnits, pricePending, setPicks, unitLimits],
   )
   const carried = units.some(canTransport)
@@ -209,13 +217,14 @@ export function useRosterEdits({
     requestHandled.current = true
     if (outcome.kind === 'add') {
       editor.current.add(requested.entryId)
+      onRequestedAdd?.(requested.entryId)
       reporting.current = { event: 'roster_unit_added', reference: 'datasheet' }
     } else {
       setRequestRefusal(outcome.message)
       posthog.capture('roster_unit_add_refused', { reason: outcome.reason, reference: 'datasheet' })
     }
     requested.onSettled()
-  }, [editable, limitUnlocks, limitsKnown, locked, requested, requestedHeld, unitLimits])
+  }, [editable, limitUnlocks, limitsKnown, locked, onRequestedAdd, requested, requestedHeld, unitLimits])
   const duplicate = useCallback((index: number) => {
     editor.current.duplicate(index)
     reporting.current = { event: 'roster_unit_duplicated' }

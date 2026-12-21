@@ -1,25 +1,30 @@
 import { expect, test } from './test'
 import { retryUntilVisible, expectNoPageOverflow, desktopContext } from './account'
 import { screenshot } from './screenshots'
+import { canonicalDetachmentName } from '../src/core/detachmentName'
 
 const phone = { width: 390, height: 900 }
 
+// VS Data spells it Brood Brothers Auxilia and BSData Brood Brother Auxilia: an address under either finds it.
 test('the prepared reference API includes Brood Brother Auxilia', { tag: '@catalogue' }, async ({ page, request }) => {
   const response = await request.get('/api/reference/v1/detachments/genestealer-cults/brood-brother-auxilia')
   expect(response.status()).toBe(200)
   const { data } = await response.json()
-  expect({ name: data.name, rules: data.rules.length, stratagems: data.stratagems.length, enhancements: data.enhancements.length }).toEqual(
-    {
-      name: 'Brood Brother Auxilia',
-      rules: 2,
-      stratagems: 6,
-      enhancements: 4,
-    },
-  )
+  expect({
+    name: canonicalDetachmentName(data.name),
+    rules: data.rules.length,
+    stratagems: data.stratagems.length,
+    enhancements: data.enhancements.length,
+  }).toEqual({
+    name: 'Brood Brothers Auxilia',
+    rules: 2,
+    stratagems: 6,
+    enhancements: 4,
+  })
   await page.goto('/factions/genestealer-cults/detachments/brood-brother-auxilia')
   for (const viewport of [desktopContext.viewport, phone]) {
     await page.setViewportSize(viewport)
-    await expect(page.getByRole('heading', { level: 1, name: 'Brood Brother Auxilia', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: data.name, exact: true })).toBeVisible()
     await expectNoPageOverflow(page)
     await screenshot(page, `prepared-detachment-${viewport.width}.png`, { fullPage: true })
   }

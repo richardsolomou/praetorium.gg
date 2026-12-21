@@ -8,13 +8,14 @@ import type {
   OptionData,
   OptionRequirement,
   Per,
+  PointsCost,
   Requirement,
   UnitData,
   VsDataDefinitions,
   When,
 } from './vsDataConstruction'
 import type { CharacteristicChange } from './textFacts'
-import { costRowFor, freeDefaultWargear, pointsAt, type PointsRef, unitCostRows } from './vsDataPoints'
+import { circumstance, costRowFor, freeDefaultWargear, pointsAt, type PointsRef, unitCostRows } from './vsDataPoints'
 
 /**
  * A list in VS Data catalogue IDs (VS Data's `docs/roster-definitions.md`, "Saved rosters"): model counts by model ID,
@@ -434,7 +435,9 @@ export function priceVsUnit(
     return 0
   }
   const { models: total, counts, copy } = priced
-  const rows = (unitCostRows(definitions.points, unit.data.faction, unit.id, copy) ?? []).filter((row) => row.models === total)
+  const tier = unitCostRows(definitions.points, unit.data.faction, unit.id, copy) ?? []
+  const rows = tier.filter((row) => row.models === total)
+  const fixed = rows.length ? undefined : compositionCost(unit, tier, total)
   const row =
     rows.length > 1
       ? costRowFor(rows, {
@@ -456,7 +459,7 @@ export function priceVsUnit(
       ? typeof row?.points === 'number'
         ? row.points
         : (missing.push(`unit:${unit.id} at ${total} (ambiguous-size)`), 0)
-      : price({ kind: 'unit', faction: unit.data.faction, unit: unit.id, models: total, copy }, `unit:${unit.id} at ${total}`)
+      : (fixed ?? price({ kind: 'unit', faction: unit.data.faction, unit: unit.id, models: total, copy }, `unit:${unit.id} at ${total}`))
   const enhancementPoints = priced.enhancements.reduce((sum, id) => {
     const enhancement = definitions.get('enhancement', id)
     if (!enhancement) return sum
@@ -473,6 +476,19 @@ export function priceVsUnit(
     0,
   )
   return { points: unitPoints + enhancementPoints + carriedPoints, unpriced: missing }
+}
+
+/**
+ * What a unit VS Data fixes to compositions costs at a size its table prints no row for: the one row of that table, where
+ * it prints just one and that row names no army, Detachment or mix, since the table then prices the unit whichever
+ * composition it fields. The Death Korps Grenadier Squad's prints ten models, the strength of both its compositions: its
+ * Heavy Weapons Team, which VS Data counts as one model, stands in for two Grenadiers. Undefined for any other unit.
+ */
+function compositionCost(unit: Definition<'unit'>, tier: readonly PointsCost[], total: number) {
+  const [only, ...others] = tier
+  if (!unit.data.compositions?.length || !unit.data.sizes.includes(total) || !only || others.length) return undefined
+  if (only.mix || circumstance(only.composition) || typeof only.points !== 'number') return undefined
+  return only.points
 }
 
 /** VS Data's price of one `item` on the unit, by its own points row alone; 0 where it has none. */
@@ -800,9 +816,8 @@ export const vsOfferedAbilities = (definitions: VsDataDefinitions, unit: string)
  * The models of a picked unit that bear wargear bringing `ability`, each with how many of its models bear it: those
  * fielded with it that the options they carry leave it to, and the carriers of the options it takes. An option that
  * names no carrier gives none, as VS Data does not say which model takes it. `copies` is how many of the pieces each
- * bearer carries, where more than one, the pieces shared evenly, as a Coldstar Commander's two Shield Drones. Every
- * bearer must carry as many (`evenCopies`): a Broadside's Shas'ui with one Shield Drone beside its Shas'vre with two
- * takes the change once each, as one line the catalogue prints for both can show no other.
+ * bearer carries, where more than one, the pieces shared evenly among a model's bearers, as a Coldstar Commander's two
+ * Shield Drones; each model's are its own, so a Broadside's Shas'ui may carry one Shield Drone and its Shas'vre two.
  */
 export function vsAbilityBearers(
   definitions: VsDataDefinitions,
@@ -839,21 +854,14 @@ export function vsAbilityBearers(
     }
   }
   for (const { option, id, n } of taken) if (option.data.carrier && brings(id)) bear(option.data.carrier, n, n)
-  const groups = [...bearers].flatMap(([id, n]) => {
+  return [...bearers].flatMap(([id, n]) => {
     const model = definitions.get('model', id)
     const models = counts.get(id) ?? 0
     const bearing = Math.min(n, models)
     const copies = bearing > 0 ? Math.floor((pieces.get(id) ?? 0) / bearing) : 0
     return model && n > 0 ? [{ model, bearers: bearing, models, ...(copies > 1 ? { copies } : {}) }] : []
   })
-  return evenCopies(groups.map((group) => group.copies)) ? groups : groups.map(({ copies: _uneven, ...group }) => group)
 }
-
-/**
- * Whether every bearer of a piece carries as many copies of it, each by `copies` (one where unset), so a change it adds
- * once per copy (`changesByCopies`) reads the same on every model sharing a line; uneven copies take it once.
- */
-export const evenCopies = (copies: readonly (number | undefined)[]) => new Set(copies.map((count) => count ?? 1)).size <= 1
 
 /**
  * A piece's changes to its bearer's characteristics as `copies` of it make them: what it adds to its bearer once for

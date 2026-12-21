@@ -16,7 +16,7 @@ import { abilityRecordFacts, vsHeldRuleFactsOf, vsRecordFactsOf, type VsRuleKey 
 import { actsOutsideCombat, FEEL_NO_PAIN_FACTS, recordedPhases, UNREAD_COMBAT, withUnreadPlacements } from './vsDataEffects'
 import { COMBAT_PHASES } from '../core/combat'
 import { titleCaseAbility } from './catalogueAbilityGrants'
-import { abilityGrantsIn, allowancesIn, combatFactsIn, offeredOptionsOf } from './textFacts'
+import { abilityGrantsIn, allowancesIn, choicePicksIn, combatFactsIn, offeredOptionsOf } from './textFacts'
 import { recordedCombatText, type CombatFacts } from '../core/combatReading'
 import {
   type CombatRule,
@@ -27,7 +27,7 @@ import {
   judgedCombatRule,
   woundsRemainingRange,
 } from '../core/combatRules'
-import { allowancesWhile, type BattleChoiceAllowance } from '../core/battleChoices'
+import { allowancesWhile, type BattleChoiceAllowance, type BattleChoicePick } from '../core/battleChoices'
 import { datasheetCharacteristicKind, datasheetProfileKind, weaponPhase } from '../core/datasheetStructure'
 import type { RosterPick } from '../core/roster'
 import {
@@ -40,7 +40,7 @@ import {
   withVsShownCharacteristics,
   withVsWargearGrants,
 } from './catalogue'
-import { combatCarriers, type CombatCarrier, weaponProfiles } from '../core/combatLoadout'
+import { carriedWargear, combatCarriers, type CombatCarrier, weaponProfiles } from '../core/combatLoadout'
 import { normalizedName, normalizedNameVariants } from '../core/name'
 import {
   onVsLines,
@@ -111,13 +111,27 @@ export function foughtDatasheetCombatant(...[loaded, ...rest]: Parameters<typeof
 type DatasheetCombatant = NonNullable<ReturnType<typeof foughtCombatant>> & {
   weaponAbilityRules?: ReturnType<typeof rulesNamed>
   battleChoiceAllowances: BattleChoiceAllowance[]
+  /** Absent where none: a device's frozen answer from before it was read holds none either. */
+  battleChoicePicks?: BattleChoicePick[]
 }
-const datasheetReadOf = (loaded: LoadedCatalogue, combatant: ReturnType<typeof foughtCombatant>): DatasheetCombatant | null =>
-  combatant && {
+const datasheetReadOf = (loaded: LoadedCatalogue, combatant: ReturnType<typeof foughtCombatant>): DatasheetCombatant | null => {
+  if (!combatant) return null
+  return {
     ...readableCombatant(combatant),
     weaponAbilityRules: weaponAbilityRulesIn(loaded),
     battleChoiceAllowances: battleChoiceAllowancesFor(combatant, loaded),
+    ...choicePicksOf(combatant, loaded),
   }
+}
+
+/**
+ * The picks a unit's own abilities give, absent where none, for every read of a combatant: the simulator's catalogue
+ * read of a list stands in for a battle's freeze, offline and before the freeze is in, so it must carry them too.
+ */
+export const choicePicksOf = (combatant: { selected: Datasheet }, loaded: Pick<LoadedCatalogue, 'index' | 'vsRoster'>) => {
+  const picks = battleChoicePicksFor(combatant, loaded)
+  return picks.length ? { battleChoicePicks: picks } : {}
+}
 
 /**
  * Whether a row the catalogue built from words is a core Feel No Pain, by its typed ability or its name, starred or not,
@@ -172,6 +186,28 @@ function battleChoiceAllowancesFor(
     ...allowance,
     rules: offered.filter((rule) => rule.options.includes(allowance.options.toLowerCase())).map((rule) => rule.name),
   }))
+}
+
+/**
+ * The picks of another rule's options that the unit's own abilities and enhancements give, each with the one giving it,
+ * read as `battleChoiceAllowancesFor` reads allowances. Only the unit's own: a leader's pick for its unit is the attached
+ * unit's one pick, so each member's combatant holding it would read as several.
+ */
+function battleChoicePicksFor(combatant: { selected: Datasheet }, loaded: Pick<LoadedCatalogue, 'index' | 'vsRoster'>): BattleChoicePick[] {
+  const sheet = combatant.selected
+  const facts = factsOnSheet(loaded.index.textFacts, sheet.id)
+  return uniqueBy(
+    [...sheet.abilities, ...(sheet.enhancements ?? [])].flatMap((ability) => {
+      const recorded = abilityRecordFacts(loaded, ability, sheet.id)
+      const picks = recorded
+        ? (recorded.choicePicks ?? [])
+        : ability.description
+          ? choicePicksIn(ability.description, facts, ability.id)
+          : []
+      return picks.map((pick) => ({ ...pick, source: ability.name }))
+    }),
+    (pick) => JSON.stringify(pick),
+  )
 }
 
 /**
@@ -960,8 +996,9 @@ export function foughtCombatant(
   const keywords = data.picks.map((pick, index) => {
     const unit = placedUnits(context.unitSelections).find((candidate) => candidate.pickIndex === index)
     if (!unit) return undefined
-    // A unit only VS Data defines has no catalogue keywords; its VS pick's are its own.
-    if (isVsOnlyEntry(pick.entryId)) return vsKeywordsAt(loaded, data, context, index) ?? undefined
+    // A pick no catalogue tree defines, as a unit only VS Data defines or any pick of a rules version with no tree, has no
+    // catalogue keywords; its VS pick's are its own, the ones its list gives it among them.
+    if (!loaded.index.definitions.has(pick.entryId)) return vsKeywordsAt(loaded, data, context, index) ?? undefined
     const catalogueId = pick.catalogueId ?? data.catalogueId
     const ids = remember(keywordIds, catalogueId, () =>
       keywordIdsBySelection(context.selections, loaded.index, { primaryCatalogueId: catalogueId }),
@@ -970,23 +1007,25 @@ export function foughtCombatant(
   })
   // Each pick's VS Data unit as the list's book names it, which its attachments are matched by (`AttachmentParty.vsUnit`).
   const unitIdsOf = (picks: readonly { entryId: string }[]) => picks.map((pick) => loaded.vs?.saved.unit(data.catalogueId, pick.entryId))
-  // Each unit only VS Data defines by its name, which no catalogue datasheet gives it, as pricing's check reads it.
+  // Each pick no catalogue tree defines by its VS Data name, which no catalogue datasheet gives it, as pricing's check
+  // reads it.
   const unitNamesOf = (picks: readonly { entryId: string }[]) =>
     picks.map((pick) => {
-      const unit = isVsOnlyEntry(pick.entryId) ? vsOnlyUnitOf(loaded, data.catalogueId, pick.entryId) : undefined
+      const unit = !loaded.index.definitions.has(pick.entryId) ? vsOnlyUnitOf(loaded, data.catalogueId, pick.entryId) : undefined
       return unit && vsUnitName(unit)
     })
   const hostIndex = attachmentHost(data.picks, data.pickIndex)
   const hostPick = data.picks[hostIndex]!
   const hostSheet = hostIndex === data.pickIndex ? sheet : companions.find((member) => member.pickIndex === hostIndex)?.selected
-  // A unit only VS Data defines joins as it is first added to a list, by its first VS pick, as no catalogue tree builds it,
-  // and is checked by its own selections alone (`vsOwnSelections`).
+  // A joiner no catalogue tree defines, as a unit only VS Data defines or any of a rules version with no tree, joins as it
+  // is first added to a list, by its first VS pick, and is checked by its own selections alone (`vsOwnSelections`), so a
+  // condition on its wargear is judged on what that pick carries.
   const vsOnlyPick = (entryId: string) => {
-    const vs = isVsOnlyEntry(entryId) ? vsFirstPickOf(loaded, data, entryId) : undefined
+    const vs = !loaded.index.definitions.has(entryId) ? vsFirstPickOf(loaded, data, entryId) : undefined
     return vs ? { vs } : {}
   }
   const candidateSelection = (entryId: string, built: NonNullable<ReturnType<typeof buildRosterPick>>) =>
-    built.selection ?? (built.vs && isVsOnlyEntry(entryId) ? vsOwnSelections(loaded, entryId, built.vs) : undefined)
+    built.selection ?? (built.vs && !loaded.index.definitions.has(entryId) ? vsOwnSelections(loaded, entryId, built.vs) : undefined)
   // A catalogue host's sheet relates the catalogue's joiners only; VS Data's records name the units only it defines, and
   // let some join hosts they don't name, as an X-101 joins a unit a Tech-Priest leads, which the check below judges.
   const vsJoiners = hostSheet ? vsOnlyJoiners(loaded, data.catalogueId, hostSheet.name, true) : []
@@ -1199,22 +1238,27 @@ function rosterRecovery(
   ]
   const rules: (RosterRecoveryRule & { pickIndex: number })[] = []
   const unread: RosterRecovery['unread'] = []
-  // A rule VS Data records as returning destroyed models (`restores`) restores between turns in a way no recovery reads.
+  // A rule VS Data records as returning destroyed models (`restores`) restores between turns in a way no recovery reads,
+  // whether its words or its record alone are read.
   const recordedRecovery = (facts: TextFacts | undefined): RecoveryReading | null =>
     facts?.recovery ?? (facts?.modelReturns ? { unread: true } : null)
+  // A unit's own VS rule that types no heal but names another rule, kept until the rules it heals by are known.
+  const referring: { name: string; source: string; references: string[] }[] = []
   for (const holder of holders)
     for (const ability of holder.abilities) {
+      const own = holder.scope !== 'nearby'
       // A VS sheet's rule prints no words (`vsOnlySheet`), so it heals by its VS Data record alone.
+      const record = !ability.description && ability.vsDataId ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) : undefined
       const reading = namedRecovery(
         loaded,
         ability.description
           ? readText(ability.description, factsOnSheet(loaded.index.textFacts, holder.sheet), recoveryIn, recordedRecovery, ability.id)
-          : ability.vsDataId
-            ? recordedRecovery(vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`))
-            : null,
+          : recordedRecovery(record),
       )
-      if (!reading) continue
-      const own = holder.scope !== 'nearby'
+      if (!reading) {
+        if (own && record?.references?.length) referring.push({ name: ability.name, source: holder.name, references: record.references })
+        continue
+      }
       if ('unread' in reading) {
         if (own) unread.push({ name: ability.name, source: holder.name })
         continue
@@ -1227,6 +1271,10 @@ function rosterRecovery(
       if (recovery.length)
         rules.push({ name: ability.name, source: holder.name, pickIndex: holder.pickIndex, scope: holder.scope, active: own, recovery })
     }
+  // A VS rule naming one the unit heals by changes how it heals, as Their Number is Legion changes the Necron Warriors'
+  // Reanimation Protocols roll, in a way its record types no field for: unread, as its words are on a catalogue sheet.
+  const healsBy = new Set(rules.filter((rule) => rule.scope !== 'nearby').map((rule) => rule.name))
+  for (const { references, ...rule } of referring) if (references.some((name) => healsBy.has(name))) unread.push(rule)
   // A rule every member holds, as the army's rule, is the unit's alone, and an aura several units bring applies once
   // (22.01). A once-per-battle heal is a use of each member that brings one.
   const keyOf = (rule: (typeof rules)[number]) =>
@@ -1328,10 +1376,11 @@ function rosterCombatRules(
   const modelProfiles = sheet.profiles.filter((profile) => datasheetProfileKind(profile.type) === 'unit')
   const candidates: CombatRule[] = []
   const { attached, others, unitKeywords } = neighbours
-  const supportKeywords = [sheet.keywords]
+  const supportKeywords: CombatRuleJudge['supportKeywords'][number][] = [{ keywords: sheet.keywords }]
   const models = context.unitSelections.find((unit) => unit.pickIndex === data.pickIndex)?.models
   // The wargear each line of a VS pick's models carries, which settles a choice of its own rules that needs some.
-  const carried = context.vsUnits[data.pickIndex!]?.carriers.map((carrier) => carrier.weapons.flatMap((weapon) => weapon.wargear ?? []))
+  const vsCarriers = context.vsUnits[data.pickIndex!]?.carriers
+  const carried = vsCarriers && carriedWargear(vsCarriers)
   /**
    * A rule's combat by its own VS Data record, by the ID of the rule or profile `holder` on its datasheet
    * (`heldRecordCombat`). A record stating no combat block, as an Enhancement's conditional save, is no word that the
@@ -1523,7 +1572,7 @@ function rosterCombatRules(
   }
   withoutRetiredSwitches()
   for (const { unit, vs, source } of others) {
-    if (source) supportKeywords.push(source.keywords)
+    if (source) supportKeywords.push({ keywords: source.keywords, ...(sourcePicks ? { pick: unit.pickIndex } : {}) })
     const leads = attached.includes(unit.pickIndex)
     for (const ability of [...(source?.abilities ?? []), ...(source?.enhancements ?? [])]) {
       if (ability.kind === 'core' || ability.kind === 'faction') continue

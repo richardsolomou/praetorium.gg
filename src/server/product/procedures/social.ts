@@ -12,14 +12,14 @@ import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
 import { currentRosterIds } from '../../../core/retiredCatalogueIds'
 import type { RosterPick } from '../../../core/roster'
 import { scoringMoment } from '../../../core/scoringDraft'
-import { commandSchema, frozenArmyRulesSchema, frozenCombatSchema } from '../../../core/commands'
+import { commandSchema, frozenArmyRulesSchema, frozenCombatSchema, type FrozenCombat } from '../../../core/commands'
 import { swissResultLocked } from '../../../core/swiss'
 import { isGuestSeat } from '../../../core/newBattle'
 import { externalPlayerKey, IMPORT_SOURCES, type ImportSource } from '../../../core/importSources'
 import { guestClaimRefusal, guestSessionCurrent } from '../../../core/guestSession'
 import { PROFILE_NAME_MAX_LENGTH } from '../../../core/profileName'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
-import { canonicalJson } from '../../../core/text'
+import { sameLoggedCommand } from '../../../core/offlineBattle'
 import { connectedOperationFingerprint } from '../../connectedOperation'
 import type * as schema from '../../../db/schema'
 import { battleCombatFreezes } from '../../../db/schema'
@@ -107,14 +107,48 @@ export const storeCombatFreeze = procedure({ battleId: t.string(), rosterSeq: t.
   const key = JSON.stringify([input.battleId, input.rosterSeq])
   const row = await tx.db.battleCombatFreezes.key.find(key)
   if (row?.status !== 'pending') return 'skipped'
-  const bytes = frozenCombatBytes(frozen)
   const { log } = await battleState(tx, input.battleId)
-  const held = loggedFrozenBytes(log) + (await cachedFrozenBytes(tx, input.battleId, key))
-  if (bytes > FROZEN_ARMY_BYTES || held + bytes > FROZEN_BATTLE_BYTES) {
+  if (!(await withinFreezeBudgets(tx, input.battleId, key, log, frozen))) {
     await tx.db.battleCombatFreezes.key.update({ ...row, status: 'refused' })
     return 'over-budget'
   }
   await tx.db.battleCombatFreezes.key.update({ ...row, status: 'stored', body: JSON.stringify(frozen) })
+  return 'stored'
+})
+
+/** Whether `frozen` fits an army's budget and the battle's, counting what its log and its freeze cache, less `key`'s row, hold. */
+async function withinFreezeBudgets(
+  tx: Context,
+  battleId: string,
+  key: string,
+  log: Parameters<typeof loggedFrozenBytes>[0],
+  frozen: FrozenCombat,
+) {
+  const bytes = frozenCombatBytes(frozen)
+  const held = loggedFrozenBytes(log) + (await cachedFrozenBytes(tx, battleId, key))
+  return bytes <= FROZEN_ARMY_BYTES && held + bytes <= FROZEN_BATTLE_BYTES
+}
+
+/**
+ * Stores what the simulator reads today of an army its fielding command holds no freeze of, where the freeze cache has no
+ * row for it or refused it, for `scripts/backfillCombatFreezes.ts` alone: armies fielded before battles froze, or whose
+ * background freeze gave up. Unlike the background freeze it freezes today's catalogue, the one such an army reads now,
+ * which the script checks reads alike first. It writes nothing past either budget, and leaves a `pending` row to the
+ * background freeze and a `stored` one as it is. It adds no command, so nothing folds otherwise.
+ */
+export const backfillCombatFreeze = procedure({ battleId: t.string(), rosterSeq: t.u32(), body: t.string() }, async (tx, input) => {
+  if (input.body.length > 1_000_000) throw new SenderError('Frozen army is too large')
+  const frozen = decodePayload(frozenCombatSchema, input.body, 'Invalid frozen army')
+  const key = JSON.stringify([input.battleId, input.rosterSeq])
+  const row = await tx.db.battleCombatFreezes.key.find(key)
+  if (row && row.status !== 'refused') return 'skipped'
+  const { log } = await battleState(tx, input.battleId)
+  const command = log.find((entry) => entry.seq === input.rosterSeq)?.command
+  if (command?.kind !== 'attach-roster' || !command.roster.built || command.roster.frozenCombat) return 'skipped'
+  if (!(await withinFreezeBudgets(tx, input.battleId, key, log, frozen))) return 'over-budget'
+  const body = JSON.stringify(frozen)
+  if (row) await tx.db.battleCombatFreezes.key.update({ ...row, status: 'stored', body })
+  else await tx.db.battleCombatFreezes.insert({ key, battleId: input.battleId, rosterSeq: input.rosterSeq, status: 'stored', body })
   return 'stored'
 })
 
@@ -194,11 +228,15 @@ export const submitBattle = procedure(
         // A connected command the device queued again after losing its answer replays under its own fingerprint, so it
         // matches the connected one by the sequence it was sent at and its kind.
         const connected = metadata.fingerprint === connectedOperationFingerprint(input.expectedSeq, parsed.data.kind)
-        if (previous.by !== input.userId || !(replayed || connected)) throw new SenderError('Operation ID reused for a different action')
-        // The device resolves its copy itself, so it is the command the log holds only when both came out alike. Cards it
-        // drew on its own differ from the ones the service drew, and that replay goes stale below for the player's review.
-        if (replayed || canonicalJson(previous.command) === canonicalJson(parsed.data))
-          return { result: { outcome: 'appended', seq: previous.seq }, log, ...appliedReport }
+        // Both read through this server's schema, so a retry a rolled-back server fingerprints without an optional field
+        // the newer one stored, as `claim`, is still the command the log holds. Stored fingerprints keep their old hashes.
+        const same = sameLoggedCommand(previous.command, parsed.data)
+        if (previous.by !== input.userId || !(replayed || connected || same))
+          throw new SenderError('Operation ID reused for a different action')
+        // The device resolves its copy itself, so it is the command the log holds only when both came out alike, beside
+        // what the service froze into a list it fielded. Cards it drew on its own differ from the ones the service drew,
+        // and that replay goes stale below for the player's review.
+        if (replayed || same) return { result: { outcome: 'appended', seq: previous.seq }, log, ...appliedReport }
       }
     }
     if (input.expectedSeq !== state.seq) return { result: { outcome: 'stale', seq: state.seq }, log, ...appliedReport }

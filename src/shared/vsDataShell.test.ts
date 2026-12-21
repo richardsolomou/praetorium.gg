@@ -4,10 +4,18 @@ import { type LegacySet, type LegacySlot, legacyIdsSchema } from '../core/legacy
 import type { Selection } from '../core/evaluate'
 import { buildUnit } from '../core/roster'
 import { shelfOf } from '../server/catalogue.fixtures'
-import type { LoadedCatalogue } from './catalogueIndex'
+import { type LoadedCatalogue, treelessCatalogue } from './catalogueIndex'
 import { completeSteps } from './steps'
 import { vsRosterData } from './vsDataLegality'
-import { type VsRosterWithShell, vsShellDecisions, vsShellIn, vsShellOf, vsShellSpreads, vsSwornDatasheets } from './vsDataShell'
+import {
+  type VsRosterWithShell,
+  vsDecidedRoster,
+  vsShellDecisions,
+  vsShellIn,
+  vsShellOf,
+  vsShellSpreads,
+  vsSwornDatasheets,
+} from './vsDataShell'
 
 const gains = { options: { 'host.squad.weapon': { 'host.chainfist': 1 } } }
 const { shell } = vsShellOf({
@@ -657,5 +665,21 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
       Boolean(vsShellIn({ ...loaded, vsRoster: partly(entryId, key) }, 'cat', entryId))
     const warmedUp = ([entryId, key]: [string, string]) => Boolean(decided(loaded, partly(entryId, key), entryId))
     expect(cases.map(firstRead)).toEqual(cases.map(warmedUp))
+  })
+
+  it('holds and decides none on a rules version with no catalogue tree, where no catalogue option can stand for a choice', () => {
+    const filed = vsShellOf({
+      wardens: { unit: 'host.unit', unmatched: ['elsewhere|other'], choices: { 'warden/warden-weapons|warden-axe': gains } },
+      dread: { unit: 'host.unit', unmatched: [], choices: { [smoke]: gains } },
+    })
+    const treeless = treelessCatalogue({ vsRoster: { ...bare, ...filed } }, 'test')
+    // An offline download carries the rest of the roster as it is, with only the shells left out.
+    const withoutShells = Object.fromEntries(Object.entries(bare).filter(([key]) => !['partialShell', 'shell', 'groups'].includes(key)))
+    expect([
+      [...vsShellDecisions(treeless)].length,
+      vsShellIn(treeless, 'cat', 'wardens'),
+      vsShellIn(treeless, 'cat', 'dread'),
+      vsDecidedRoster(treeless),
+    ]).toEqual([0, undefined, undefined, withoutShells])
   })
 })

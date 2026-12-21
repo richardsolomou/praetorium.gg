@@ -2,11 +2,20 @@ import { describe, expect, it } from 'vitest'
 import { buildIndex } from '../core/catalogue'
 import { importNamesOf } from '../shared/importNames'
 import type { ImportVsMaps } from '../shared/importedVsPicks'
+import { calculateRosterPrice, SAVED_DATASHEET_UNAVAILABLE } from '../shared/pricing'
 import { importRosterFile } from '../shared/rosterFiles'
 import type { LoadedRules } from '../shared/rules'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { legacyImportIds } from './legacyNames'
-import { gladiusTaskForce, intercessorSquad, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import {
+  gladiusList,
+  gladiusTaskForce,
+  intercessorSquad,
+  spaceMarines,
+  VS_ONLY_RULES_VERSION,
+  vsOnlyCatalogue,
+  vsOnlyLoaded,
+} from './vsOnly.fixtures'
 
 const loaded = vsOnlyCatalogue()
 /** The names lists are read by, as production reads them from the frozen maps, with no release's rules beside them. */
@@ -55,6 +64,89 @@ describe('a list imported with no BSData definitions', () => {
       units: [{ entryId: intercessorSquad.entryId, models: { [intercessorSquad.sergeant]: 1, [intercessorSquad.intercessor]: 4 } }],
       unknown: [],
       unplaced: [],
+    })
+  })
+
+  it('brings in a datasheet VS Data cannot build as a pick its list reads as unavailable, by its frozen name', () => {
+    // Retired by MFM 1.7, which no release since defines; and one the book offers that the release doesn't build.
+    const tactical = '453-8d3-1fbd-293e'
+    const walls = '52a0-2f07-647b-30d0'
+    const list = file.replace(
+      footer,
+      `OTHER DATASHEETS
+
+Tactical Squad (140 Points)
+  • 1x Tactical Sergeant
+  • 9x Tactical Marine
+
+Imperial Fortress Walls (160 Points)
+  • 1x Imperial Fortress Walls
+
+${footer}`,
+    )
+    const imported = importRosterFile({ file: list }, loaded, undefined, rules)
+    expect(imported.units.map((unit) => [unit.entryId, Boolean(unit.vs)])).toEqual([
+      [intercessorSquad.entryId, true],
+      [tactical, false],
+      [walls, false],
+    ])
+    expect(imported.unknown).toEqual([])
+    const priced = calculateRosterPrice(
+      { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null, units: imported.units },
+      loaded,
+      rules,
+    )!
+    expect(priced.errors.filter((error) => error.message === SAVED_DATASHEET_UNAVAILABLE).map((error) => error.entryName)).toEqual([
+      'Tactical Squad',
+      'Imperial Fortress Walls [Legends]',
+    ])
+  })
+
+  it('keeps a datasheet the book offered that VS Data cannot build, unbuilt, for the list to report by its frozen name', () => {
+    // The seed release defines no Hellblaster Squad, as VS Data retires some datasheets a book offered.
+    const hellblasters = '4c8-e877-566b-a1ee'
+    const withHellblasters = file.replace(footer, `OTHER DATASHEETS\n\nHellblaster Squad (110 Points)\n  • 5x Hellblaster\n\n${footer}`)
+    const imported = importRosterFile({ file: withHellblasters }, loaded, undefined, rules)
+    const priced = calculateRosterPrice(
+      { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null, units: imported.units },
+      loaded,
+      rules,
+    )
+    const reason = 'this datasheet is no longer available; choose a current unit'
+    expect({
+      units: imported.units.map((unit) => [unit.entryId, Boolean(unit.vs)]),
+      unknown: imported.unknown,
+      unplaced: imported.unplaced,
+      errors: priced?.errors,
+    }).toEqual({
+      units: [
+        [intercessorSquad.entryId, true],
+        [hellblasters, false],
+      ],
+      unknown: [],
+      unplaced: [{ unit: 'Hellblaster Squad', choices: [{ name: 'Hellblaster Squad', reason }] }],
+      errors: [{ entryId: hellblasters, entryName: 'Hellblaster Squad', message: SAVED_DATASHEET_UNAVAILABLE, picks: [1] }],
+    })
+  })
+
+  it('leaves out a book datasheet VS Data defines but leaves unpriced, as it did before', () => {
+    // A VS read would build it at no points, so it stays the unknown name it was before the unbuilt pool.
+    const squad = 'space-marines.hellblaster-squad'
+    const unpriced = vsOnlyCatalogue(
+      vsOnlyLoaded({
+        definitions: {
+          unit: {
+            [squad]: record('Hellblaster Squad', { faction: 'space-marines', keywords: ['INFANTRY', 'HELLBLASTER SQUAD'], sizes: [5] }),
+          },
+          model: { [`${squad}.hellblaster`]: record('Hellblaster', { unit: squad, min: 5, max: 5, wargear: {} }) },
+        },
+      }),
+    )
+    const withHellblasters = file.replace(footer, `OTHER DATASHEETS\n\nHellblaster Squad (110 Points)\n  • 5x Hellblaster\n\n${footer}`)
+    const imported = importRosterFile({ file: withHellblasters }, unpriced, undefined, rules)
+    expect({ units: imported.units.map((unit) => unit.entryId), unknown: imported.unknown }).toEqual({
+      units: [intercessorSquad.entryId],
+      unknown: [{ name: 'Hellblaster Squad', reason: 'no Space Marines datasheet is called that' }],
     })
   })
 

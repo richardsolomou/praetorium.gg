@@ -1,15 +1,13 @@
 import { Link } from '@tanstack/react-router'
-import { ShelfLink } from '../../components/ShelfLink'
 import { type ReactNode, useState } from 'react'
 import { buttonClass } from '../../components/buttonClass'
 import { isPracticeSeat } from '../../../core/newBattle'
 import type { Battle } from '../battles/battle'
-import { BattleLines } from '../battles/BattleLines'
-import { SectionHeading } from '../../components/SectionHeading'
 import type { OnboardingProgress } from '../../../core/onboarding'
 import type { Standing } from '../../../core/standings'
 import { AppCard, HomeAppCredits } from './HomeApps'
-import { FriendTables, LINES_SHOWN, PublicTables, watchedTables } from './HomeFeed'
+import { PublicTables } from './HomeFeed'
+import { HomeBattles, latestBattles } from './HomeBattles'
 import { HomeGetStarted } from './HomeGetStarted'
 import { type HomeGroup, HomeGroups, type HomeTournament } from './HomeGroups'
 import { HomeHero } from './HomeHero'
@@ -19,15 +17,13 @@ import { HomeLeaders } from './HomeLeaders'
 import { HomeClosing, HomeFeatures, HomeIncluded } from './HomePitch'
 import { type HomeForm, HomeRecord, type HomeRecordData } from './HomeRecord'
 import { battleOutcome } from '../../../core/standings'
-import { HomeRivals, type Rival } from './HomeRivals'
 import { type HomeRoster, HomeRosters } from './HomeRosters'
 import { RosterUpdatesNotice } from '../rosters/RosterUpdatesNotice'
 import { HomeInProgress, type LeagueGameDue, type RosterDue } from './HomeInProgress'
 
 /** What the page draws, with nothing left to fetch. */
 export type HomeData = {
-  /** `usesApp`: they opened the mobile app in the past month, so Home stops offering it. */
-  me: { id: string; name: string; usesApp?: boolean } | null
+  me: { id: string; name: string } | null
   mine: readonly Battle[]
   friends: readonly Battle[]
   open: readonly Battle[]
@@ -40,8 +36,6 @@ export type HomeData = {
   changedRosters: readonly string[]
   /** Absent until it has been folded, which happens after the page is drawn; null when it could not be. */
   record?: HomeRecordData | null
-  /** The players this one has faced, most often first, from the same fold as `record`. */
-  rivals: readonly Rival[]
   groups: readonly HomeGroup[]
   /** League games in the player's groups that nobody has started yet. */
   leagueGames: readonly LeagueGameDue[]
@@ -81,7 +75,6 @@ export function HomeView({
   friendRequests,
   changedRosters,
   record,
-  rivals,
   groups,
   leagueGames,
   tournaments,
@@ -98,27 +91,32 @@ export function HomeView({
   const going = mine.filter((battle) => underWay(battle, since))
   const stale = mine.filter((battle) => battle.status !== 'finished' && battle.lastActivity <= since).length
   const finished = mine.filter((battle) => battle.status === 'finished' && !battle.playerDetails?.some(isPracticeSeat))
-  const played = finished.slice(0, LINES_SHOWN)
   // A visitor's hero is the most recent public battle, so the shelf below must not
   // print it again two inches further down.
   const hero = me ? undefined : open.find(live)
-  const { friends: shownFriends, open: rest } = watchedTables(friends, open, hero)
   if (me) {
     // A player who only builds lists has no record to show, and a strip of dashes would say they are losing.
     const battled = onboarding?.completedTasks.includes('battle') ?? false
-    const opponents = <HomeRivals userId={me.id} rivals={rivals} />
     // Whether HomeInProgress has anything to show, so an empty lead doesn't open a gap above the results.
     const inProgress = going.length + rostersDue.length + leagueGames.length + stale + friendRequests > 0
-    const stats = battled && record !== null ? <HomeRecord userId={me.id} data={record} form={homeForm(finished, me.id)} /> : null
+    const latest = latestBattles(finished, friends, open)
+    // Setup asks for an army first, so a player with neither a list nor a game is offered the list, by Get started.
+    const startable = rosterCount > 0 || mine.length > 0 ? newBattle : null
+    // Each way to start something sits on the heading of what it adds to: New battle on the first battles section the
+    // page shows, or beside Build a roster when it shows neither.
+    const newBattleOn = inProgress ? 'in-progress' : latest.length ? 'latest' : 'rosters'
+    const buildRoster = (
+      <Link to="/rosters/new" className={buttonClass({ variant: 'outline', size: 'sm' })}>
+        Build a roster
+      </Link>
+    )
+    const stats =
+      battled && record !== null ? (
+        <HomeRecord userId={me.id} data={record} form={homeForm(finished, me.id)} className="border-y-0" />
+      ) : null
     return (
       <main className="w-full">
-        {/* Setup asks for an army first, so a player with neither a list nor a game is offered the list. */}
-        <Welcome
-          name={me.name}
-          returning={mine.length > 0 || rosterCount > 0}
-          newBattle={rosterCount > 0 || mine.length > 0 ? newBattle : null}
-          stats={stats}
-        />
+        <RecordBand name={me.name} returning={mine.length > 0 || rosterCount > 0} stats={stats} />
         {notifications}
         {changedRosters.length ? (
           <section className="mx-auto max-w-6xl px-5 pt-6 sm:px-6" aria-label="Data updates">
@@ -133,6 +131,7 @@ export function HomeView({
                 <>
                   {inProgress ? (
                     <HomeInProgress
+                      action={newBattleOn === 'in-progress' ? startable : undefined}
                       games={going}
                       staleGames={stale}
                       viewerId={me.id}
@@ -151,36 +150,38 @@ export function HomeView({
             aside={
               <>
                 {/* The lists keep one place whatever else the page holds; an empty shelf would only repeat Get started's first step. */}
-                {battled || rosterCount > 0 ? <HomeRosters rosters={rosters} count={rosterCount} /> : null}
+                {battled || rosterCount > 0 ? (
+                  <HomeRosters
+                    rosters={rosters}
+                    count={rosterCount}
+                    action={
+                      newBattleOn === 'rosters' && startable ? (
+                        <div className="flex flex-wrap gap-2">
+                          {buildRoster}
+                          {startable}
+                        </div>
+                      ) : (
+                        buildRoster
+                      )
+                    }
+                  />
+                ) : null}
                 <HomeGroups groups={groups} tournaments={tournaments} />
-                {/* A phone reads the side column before the results, so the opponents wait below them there. */}
-                <div className="max-lg:hidden">{opponents}</div>
-                <AppCard stores={!me.usesApp} />
+                <AppCard />
               </>
             }
             rest={
-              <>
-                {played.length ? (
-                  <section data-battle-shelf="Recent results">
-                    <SectionHeading title="Recent results" />
-                    <div className="phone-bleed">
-                      <BattleLines battles={played} viewerId={me.id} full />
-                    </div>
-                    <AllMyBattles />
-                  </section>
-                ) : null}
-                <div className="lg:hidden">{opponents}</div>
-                <FriendTables battles={shownFriends} />
-                {/* A returning player watches games still going; finished ones are a link away. */}
-                <PublicTables battles={rest.filter((battle) => battle.status !== 'finished').slice(0, LINES_SHOWN)} signedIn />
-              </>
+              latest.length ? (
+                <HomeBattles battles={latest} viewerId={me.id} action={newBattleOn === 'latest' ? startable : undefined} />
+              ) : null
             }
           />
         </div>
-        <HomeAppCredits stores={!me.usesApp} />
+        <HomeAppCredits />
       </main>
     )
   }
+  const rest = open.filter((battle) => battle.token !== hero?.token)
   return (
     <main className="w-full">
       <HomeHero battle={hero} guestDraft={guestDraft} />
@@ -189,7 +190,7 @@ export function HomeView({
         <Columns
           // A hero holding the only public battle is the shelf; an empty one under it would contradict it.
           // A visitor is shown that games are played here, not the archive of them.
-          lead={rest.length || !hero ? <PublicTables battles={rest.slice(0, VISITOR_GAMES)} signedIn={false} /> : null}
+          lead={rest.length || !hero ? <PublicTables battles={rest.slice(0, VISITOR_GAMES)} /> : null}
           aside={leaders ? <HomeLeaders rows={leaders.rows} /> : null}
         />
         <HomeFeatures />
@@ -229,45 +230,20 @@ function homeForm(finished: readonly Battle[], playerId: string): HomeForm {
   }
 }
 
-function AllMyBattles() {
-  return (
-    <ShelfLink to="/battles" className="mt-3">
-      All my battles
-    </ShelfLink>
-  )
-}
-
 /**
- * The signed-in greeting on the masthead band, sized like a page title, with the two ways to start something
- * and the player's standing under them.
+ * The player's standing on the masthead band. The page's heading is for assistive technology only: the band and the
+ * sections under it say whose page this is, and the ways to start something sit on the headings of what they add to.
  */
-function Welcome({ name, returning, newBattle, stats }: { name: string; returning: boolean; newBattle?: ReactNode; stats?: ReactNode }) {
+function RecordBand({ name, returning, stats }: { name: string; returning: boolean; stats?: ReactNode }) {
   const firstName = name.trim().split(/\s+/)[0]
   const greeting = returning ? 'Welcome back' : 'Welcome'
+  const heading = <h1 className="sr-only">{firstName ? `${greeting}, ${firstName}` : greeting}</h1>
+  if (!stats) return heading
   return (
-    <section className="masthead-bleed relative overflow-hidden border-b border-edge bg-masthead">
-      {/* On a phone the record runs edge to edge, so it sits on the band's bottom rule rather than drawing a second one above it. */}
-      <div className={`relative mx-auto max-w-6xl px-5 py-6 sm:px-6 sm:py-8 ${stats ? 'max-sm:pb-0' : ''}`}>
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
-          {/* Each half stays whole, so a narrow screen breaks after the comma rather than inside the greeting. */}
-          <h1 className="text-2xl leading-tight sm:text-3xl sm:leading-none">
-            <span className="whitespace-nowrap">{firstName ? `${greeting},` : greeting}</span>
-            {firstName ? (
-              <>
-                {' '}
-                <span className="whitespace-nowrap">{firstName}</span>
-              </>
-            ) : null}
-          </h1>
-          <div className="flex flex-wrap gap-2">
-            <Link to="/rosters/new" className={buttonClass({ variant: 'outline' })}>
-              Build a roster
-            </Link>
-            {newBattle}
-          </div>
-        </div>
-        {stats ? <div className="mt-4">{stats}</div> : null}
-      </div>
+    <section className="masthead-bleed relative overflow-hidden border-b border-edge bg-sunken [--band:var(--color-sunken)]">
+      {heading}
+      {/* Flush under the app's header and sunken, like a battle's scoreboard: the band's bottom rule is the strip's only edge. */}
+      <div className="relative mx-auto max-w-6xl px-5 sm:px-6">{stats}</div>
     </section>
   )
 }

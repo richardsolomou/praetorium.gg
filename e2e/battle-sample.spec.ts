@@ -9,8 +9,12 @@ test('the sample battle opens mid-game, plays, undoes and starts over without st
   page.on('request', (request) => {
     const url = request.url()
     if (!url.includes('/_serverFn/')) return
-    // The sample's own steps send the commands played so far; any other write would store something.
-    if (request.method() !== 'GET' && !request.postData()?.includes('commands')) writes.push(url)
+    // The sample's own steps send the commands played so far; any other write would store something. The datasheets
+    // read behind the army-wide pick rows posts its picks (`pickIndices`) only because they outgrow a URL, and so does the
+    // price read (`includeUnitLimits`) that places each battle unit on its line.
+    const body = request.postData() ?? ''
+    const read = ['commands', 'pickIndices', 'includeUnitLimits'].some((key) => body.includes(key))
+    if (request.method() !== 'GET' && !read) writes.push(url)
     // A read of a stored battle names its token, and the sample's must never be looked up as one.
     if (request.method() === 'GET' && decodeURIComponent(url).includes('"s":"sample"')) storedReads.push(url)
   })

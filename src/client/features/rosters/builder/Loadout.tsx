@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { DatasheetSaves } from '../../../components/InvulnerableSaves'
 import { usePostHog } from '@posthog/react'
 import { cloneElement, type ReactElement, type ReactNode, useEffect, useMemo, useRef } from 'react'
+import { EditPencil } from './EditPencil'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import type { RosterPick } from '../../../../core/roster'
@@ -9,6 +10,7 @@ import { isUnitCompositionChoice, VS_ALLEGIANCE, VS_MODELS } from '../../../../c
 import { primaryUnitProfile, weaponProfileGroupName, weaponProfileGroups } from '../../../datasheet'
 import { uniqueBy } from '../../../../core/collections'
 import { wargearKey } from '../../../../core/wargearNames'
+import { optionsWithSharedLimits } from '../../../../shared/vsDataUnitLines'
 import { useCompactLoadout } from './compactLoadout'
 import { datasheetLoad, factionQuery, type Fielded, loadoutDatasheetsQuery } from '../../../queries'
 import { useSettled } from '../../../useSettled'
@@ -97,7 +99,27 @@ type Props = {
   rosterEditor?: boolean
   /** Whose rules each detachment's are, where the caller knows them better than `catalogueId`'s faction does: a frozen army's. */
   detachmentRuleOwners?: Readonly<Record<string, string>>
+  /** Switches the list from Read to Edit; given only while the player reads a list they can edit. */
+  onEdit?: () => void
 }
+
+/**
+ * The controls a unit's wargear is chosen with, the first of which takes the focus when the loadout's pencil opens Edit:
+ * menus and selects, the pressable option cards a choice of whole weapons uses, and the buttons of a counted option's
+ * stepper, whose count is a plain number when it has no list of counts to pick from. Rule and profile buttons inside
+ * the cards are plain buttons, so they never take it, and a menu's hidden form input is out of the tab order.
+ */
+const WARGEAR_CONTROL = [
+  '[aria-haspopup]',
+  '[role=combobox]',
+  'select',
+  'input',
+  '[role=button]',
+  '[aria-pressed]',
+  '[data-stepper] button',
+]
+  .map((control) => `${control}:not(:disabled, [tabindex="-1"], [aria-hidden="true"])`)
+  .join(', ')
 
 /**
  * What the selected unit is carrying.
@@ -137,9 +159,24 @@ export function Loadout({
   slotLabels = true,
   rosterEditor = false,
   detachmentRuleOwners: givenRuleOwners,
+  onEdit,
 }: Props) {
   const posthog = usePostHog()
   const capturedAt = useRef(0)
+  // The pencil leaves with Read, so the first wargear choice Edit draws in its place takes the focus. While a resized
+  // unit is still being priced its choices are disabled, so the focus waits for them; back in Read, it is dropped.
+  const wargear = useRef<HTMLDivElement>(null)
+  const focusWargear = useRef(false)
+  useEffect(() => {
+    if (!showOptions) focusWargear.current = false
+    if (!focusWargear.current || controlsDisabled) return
+    // A menu passes its enabled state to its trigger a render after the loadout's, so the focus looks a frame later.
+    const frame = requestAnimationFrame(() => {
+      focusWargear.current = false
+      wargear.current?.querySelector<HTMLElement>(WARGEAR_CONTROL)?.focus()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [showOptions, controlsDisabled])
   // Only once the player stops changing the list, so a held stepper asks once.
   const detachments = useSettled(detachmentIds)
   const { data: faction } = useQuery({ ...factionQuery(catalogueId), enabled: Boolean(catalogueId) && !givenRuleOwners })
@@ -200,7 +237,8 @@ export function Loadout({
   })
   const sheet = useMemo(() => battleSheet(sheets?.selected), [battleSheet, sheets?.selected])
   const vsUnit = useVsDataUnit(catalogueId, unit?.entryId ?? '', Boolean(unit?.entryId))
-  const unitOptions = vsUnit?.options
+  // A wargear row shows one option, so it says each limit the option shares in full rather than pointing to the unit's list.
+  const unitOptions = useMemo(() => (vsUnit ? optionsWithSharedLimits(vsUnit) : undefined), [vsUnit])
   // A placeholder's carriers are the pick's before its last change, as while a resized pick's datasheet loads.
   usePickBases(
     onBases,
@@ -353,6 +391,7 @@ export function Loadout({
                   choices={battle.choices}
                   chosen={battle.chosen}
                   onChoose={battle.choose}
+                  locked={battle.locked}
                   rules={rules}
                   owners={{ abilities, detachments: ruleOwners, catalogueId }}
                 />
@@ -362,7 +401,20 @@ export function Loadout({
               // Read, a loadout is the weapons the unit holds under the headings building it uses, listed rather than chosen.
               // Not a section of its own, so a model's card is the only section a weapon sits in.
               <div>
-                <h2 className="rubric mb-3">Loadout</h2>
+                <h2 className="rubric mb-3 flex items-center gap-1.5">
+                  Loadout
+                  {onEdit && unit.choices.some((choice) => !choice.kind && choice.key !== VS_ALLEGIANCE) ? (
+                    // Read lists the weapons rather than choosing them, so a unit with wargear to choose says where it can.
+                    <EditPencil
+                      label={`Choose ${unit.name} wargear`}
+                      tooltip="Choose wargear in Edit"
+                      onClick={() => {
+                        focusWargear.current = true
+                        onEdit()
+                      }}
+                    />
+                  ) : null}
+                </h2>
                 <WeaponSlotLabel.Provider value={viewed.slotOf}>
                   <div className="space-y-4">
                     {viewed.ranged.length ? <WeaponSummary title="Ranged" label weapons={viewed.ranged} rules={rules} mark={mark} /> : null}
@@ -371,7 +423,7 @@ export function Loadout({
                 </WeaponSlotLabel.Provider>
               </div>
             ) : hasLoadout ? (
-              <div data-onboarding="roster-loadout">
+              <div ref={wargear} data-onboarding="roster-loadout">
                 <h2 className="rubric mb-3">Loadout</h2>
                 <div className="space-y-6">
                   {unit.models.length ? (

@@ -33,6 +33,7 @@ import { CLAIM_CP_GAINS_MAX, CP_GAIN_CONDITIONS, CP_GAIN_EVENTS, CP_GAINS_MAX, E
 import { MISSION_SELECTION_KINDS } from './missionSelections'
 import { UNIT_NICKNAME_MAX_LENGTH, UNIT_NOTE_MAX_LENGTH } from './unitNotes'
 import { PROFILE_NAME_MAX_LENGTH } from './profileName'
+import { frozenPickSchema } from './frozenPicks'
 
 const id = z.string().min(1).max(64)
 /** A Stratagem, mission card, deployment, layout or twist: VS Data's IDs run past 64 characters. */
@@ -46,6 +47,8 @@ const name = z.string().min(1).max(ROSTER_NAME_MAX_LENGTH)
 export const MODEL_LINES_MAX = 20
 /** The pieces one line of a unit's models by kind can carry. */
 const KIND_LINE_PIECES_MAX = 50
+/** The other options one use of an army-wide pick can name as still used that round: more than any rule offers. */
+export const ARMY_CHOICE_ALONGSIDE_MAX = 12
 const modelLine = z
   .number()
   .int()
@@ -140,6 +143,11 @@ export const rosterPickSchema = z.object({
   rulesVersion: id
     .optional()
     .describe('The earlier rules version this unit was saved in before its list moved to another; keep it as read, never set it.'),
+  // A record that no longer reads, as one a later version wrote, is dropped rather than refusing the whole list.
+  frozen: frozenPickSchema
+    .optional()
+    .catch(undefined)
+    .describe('The unit as it was last built before VS Data, for a unit to reselect; keep it as read, never set it.'),
 })
 const phase = z.enum(PHASES)
 const missed = z.object({ round: z.number().int().min(1).max(BATTLE_ROUNDS), phase, turn: id }).optional()
@@ -274,6 +282,12 @@ export type FrozenArmyRules = z.infer<typeof frozenArmyRulesSchema>
 export const frozenCombatSchema = z.object({
   table: z.array(z.string().max(1_000_000)).max(100_000),
   units: z.record(z.string().max(400), z.string().max(1_000_000)),
+  /**
+   * The keys of `units` the catalogue builds no projection for, as a retired datasheet, which read as no unit. Only the
+   * backfill freezes one, where today's read has none either; an older server drops it and reads such a request from the
+   * catalogue, as it did.
+   */
+  unavailable: z.array(z.string().max(400)).max(1_000).optional(),
 })
 export type FrozenCombat = z.infer<typeof frozenCombatSchema>
 const battlePrep = z.object({
@@ -478,6 +492,15 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('pick-unit-grant'), unitKey: id, rule: name, picked: z.boolean(), playerId: id.optional() }),
   z.object({ kind: z.literal('set-painted'), painted: z.boolean(), playerId: id.optional() }),
+  z.object({
+    kind: z.literal('use-army-choice'),
+    rule: name,
+    option: name.nullable(),
+    // The options used this round that stay used beside it, for a rule that allows more than one at once.
+    alongside: z.array(name).min(1).max(ARMY_CHOICE_ALONGSIDE_MAX).optional(),
+    unitKey: id.optional(),
+    playerId: id.optional(),
+  }),
   z.object({ kind: z.literal('wound-unit'), unitKey: id, delta: z.number().int(), line: modelLine, playerId: id.optional() }),
   z.object({ kind: z.literal('damage-unit'), unitKey: id, delta: z.number().int(), line: modelLine, playerId: id.optional() }),
   z.object({ kind: z.literal('set-deployment'), patternId: ruleId.nullable() }),
@@ -494,7 +517,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('use-new-orders'),
-    stratagemKey: ruleId,
+    stratagemKey: ruleId.optional(),
     secondaryKey: ruleId,
     secondary,
     cp: z.number().int().min(0).max(STRATAGEM_CP_MAX).optional(),

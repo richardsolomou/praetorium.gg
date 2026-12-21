@@ -20,6 +20,7 @@ import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentKeywordsIn, fieldedSheet, keywordKey, unmetKeywordsAt, withKeywords } from './fieldedKeywords'
 import { vsDefinitionsOf, vsPickFieldedKeywordsFor, vsPickSheetKeywords } from './vsDataBuild'
 import { vsOnlyLoadout, vsReleaseOf } from './vsOnlySheet'
+import { vsCarriersOnShownLines } from './vsCarrierProfiles'
 
 type ListData = {
   catalogueId: string
@@ -321,9 +322,11 @@ function vsOwnViews(
         ...(printed ? { slug: printed.slug, referenceRoute: printed.referenceRoute } : {}),
       }),
     )
+  const selected = granted(read.selected)
   return {
-    carriers: read.carriers,
-    ...fieldedSheets(loaded, data, roster, { selected: granted(read.selected), available: granted(read.available) }),
+    // Placed on its lines before the shown sheet split them, as for a Shas'ui with one Shield Drone and a Shas'vre with two.
+    carriers: vsCarriersOnShownLines(read.carriers, selected.profiles),
+    ...fieldedSheets(loaded, data, roster, { selected, available: granted(read.available) }),
   }
 }
 

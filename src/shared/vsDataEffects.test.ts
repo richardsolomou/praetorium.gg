@@ -406,6 +406,11 @@ it('reads an Order allowance that holds only while leading', () => {
   expect(facts.battleChoiceAllowances).toEqual([{ options: 'Orders', limit: 2, leading: true }])
 })
 
+it('reads the rules whose options a rule gives a unit its own pick of', () =>
+  expect(textFactsOfVsData({ options: { picks: [{ rule: 'Combat Doctrines', to: 'unit' }] } }).choicePicks).toEqual([
+    { rule: 'Combat Doctrines', to: 'unit' },
+  ]))
+
 it('rolls mortal wounds once per point of Toughness where VS Data says so', () => {
   const mortals = {
     timing: 'before',
@@ -571,6 +576,27 @@ it('offers a choice for a model carrying some wargear only where one model carri
     [],
     [label],
     [label],
+  ])
+})
+
+it('offers a choice that needs some copies of a piece only where one model carries that many, as Devoted to Pain two macro-scalpels', () => {
+  const scalpel = 'drukhari.talos.macro-scalpel'
+  const carries = { kind: 'carries', wargear: [scalpel], count: 2, names: ['Macro-scalpel'] }
+  const facts = textFactsOfVsData(combat({ choices: [{ conditions: [carries], effects: [reroll] }], default: 0 })).combat!
+  const labels = (carried: string[][]) =>
+    combatReadingFor(facts, {
+      id: 'rule',
+      name: 'Devoted to Pain',
+      source: 'Talos',
+      description: '',
+      scope: 'unit',
+      keywords: ['Monster'],
+      carried,
+    })?.compiled?.choices.map((choice) => choice.label)
+  expect([labels([[scalpel]]), labels([[scalpel], [scalpel]]), labels([[scalpel, scalpel]])]).toEqual([
+    [],
+    [],
+    ['Carries 2 × Macro-scalpel'],
   ])
 })
 

@@ -1,7 +1,7 @@
 import type { OwnSelections } from '../core/attach'
 import type { BattleSize } from '../core/battleFormat'
 import { buildUnit, type BuiltUnit, buildVsUnit, type RosterPick } from '../core/roster'
-import { type ChoiceOptions, vsUnitChoices, vsUnitToggles } from '../core/unitChoices'
+import { type ChoiceOptions, type UnitChoice, vsUnitChoices, vsUnitToggles } from '../core/unitChoices'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { steppedSizes, type VsBuiltUnit } from '../core/vsDataBuild'
 import {
@@ -20,7 +20,8 @@ import type { VsLoaded } from './vsLoaded'
 import { type BoughtEnhancements, boughtEnhancements, withBoughtChoices } from './boughtEnhancements'
 import { boughtDetachmentIds } from './rosterDetachments'
 import { type VsRosterData, vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
-import { inBook, isVsOnlyEntry } from './vsDataPoints'
+import { vsOptionStatements } from './vsDataOptionLimits'
+import { inBook, isVsOnlyEntry, pickBookOf } from './vsDataPoints'
 import { keywordName } from '../core/text'
 
 /** The current rules version's VS Data roster definitions, options and wargear included; null where VS Data checks none. */
@@ -43,10 +44,13 @@ export function vsUnitIdOf(loaded: VsLoaded, catalogueId: string, entryId: strin
 /**
  * What a VS pick holds of its own, read from VS Data rather than a catalogue tree: its size, the attachment claims of the
  * rules it holds (`vsHeldAbilities`), as an upgrade that replaces or limits who it may join, and the wargear it carries.
+ * With no catalogue tree the release that built the pick answers for it, so a list on a rules version with no tree
+ * judges its attachments as one with a tree does.
  */
 export function vsOwnSelections(loaded: LoadedCatalogue, entryId: string, vs: VsBuiltUnit): OwnSelections | undefined {
   // A unit only VS Data defines, held as `vs:<unit>`, has no catalogue datasheet; its own selections are its VS pick's alone.
-  if (!loaded.index.definitions.has(entryId) && !isVsOnlyEntry(entryId)) return undefined
+  // Beside a tree, a pick of an entry the tree no longer defines keeps the tree's reading, which holds nothing of its own.
+  if (loaded.index.definitions.size && !loaded.index.definitions.has(entryId) && !isVsOnlyEntry(entryId)) return undefined
   const version = (vs.rulesVersion && savedVersionOf(loaded, vs.rulesVersion)) || loaded
   const definitions = vsDefinitionsOf(version)
   if (!definitions) return undefined
@@ -164,7 +168,7 @@ function builtVsPick(
   context: ChoiceOptions,
   bought: BoughtEnhancements | null = null,
 ): BuiltUnit | null | undefined {
-  const book = list.unitCatalogueId ?? list.catalogueId
+  const book = list.unitCatalogueId ?? pickBookOf(list.catalogueId, pick.catalogueId)
   const unit = pick.vs && vsUnitIdOf(loaded, book, pick.entryId)
   const definitions = unit ? vsDefinitionsOf(loaded) : null
   const found = pick.vs && definitions && unit ? vsPickIn(definitions, unit, pick.vs) : undefined
@@ -196,11 +200,23 @@ function builtVsPick(
     // A Warlord a datasheet must be, as Angron must, is VS Data's too (`warlord: 'required'`), so its toggle says so.
     return {
       ...built,
-      choices: vsUnitChoices(definitions, built.vs.unit, roster),
+      choices: withPrerequisites(definitions, unit, vsUnitChoices(definitions, built.vs.unit, roster)),
       toggles: vsUnitToggles(definitions, built.vs.unit, roster),
     }
   }
   return undefined
+}
+
+/**
+ * Each option's choice with what the unit must take before it is offered, as the reference page words it
+ * (`vsOptionStatements`), so the builder says why it appeared and what putting the other choice down would take away.
+ */
+function withPrerequisites(definitions: VsDataDefinitions, unit: string, choices: UnitChoice[]): UnitChoice[] {
+  const { options } = vsOptionStatements(definitions, unit)
+  return choices.map((choice) => {
+    const prerequisites = options.get(choice.key)?.prerequisites
+    return prerequisites ? { ...choice, prerequisites } : choice
+  })
 }
 
 /** The sizes VS Data steps a datasheet's unit between, where it fields some but not all between its smallest and largest. */

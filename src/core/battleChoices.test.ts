@@ -258,6 +258,29 @@ describe('rules a player chooses between during the battle', () => {
         .together,
     ).toEqual({ labels: ['Hold Stance', 'Advance Stance'], source: 'Steadfast' }))
 
+  it('keeps one option another rule always makes active on top of the pick, as Adept of the Codex keeps Tactical Doctrine', () => {
+    const steady = rule('', {
+      id: 'ability:steady',
+      name: 'Steady',
+      reading: {
+        compiled: {
+          choices: [{ label: 'Active', effects: [{ role: 'attacker', phases: ['ranged', 'melee'], activates: ['Hold Stance'] }] }],
+          defaultChoice: 1,
+        },
+        legacy: [],
+        legacyDefault: 1,
+        roles: ['attacker'],
+      },
+    })
+    const choice = battleChoices([stances, steady])[0]!
+    expect(choice.together).toEqual({ labels: ['Hold Stance'], source: 'Steady' })
+    expect(battleChoiceActive(choice, ['Advance Stance'])!.map((effect) => effect.keyword ?? 'toughness')).toEqual([
+      'Heavy',
+      'Assault',
+      'toughness',
+    ])
+  })
+
   it('offers the options another rule makes active together only when its condition is met', () =>
     expect(
       battleChoices([

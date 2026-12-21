@@ -14,7 +14,7 @@ import type { RosterReminder } from '../core/reminders'
 import type { ServedRuleProvenance, ServedRuleSummary, VsDataRecordRef } from '../contracts/reference'
 import type { VsDataUnits } from '../shared/vsData'
 import { catalogueEditionId } from '../core/catalogueEdition'
-import { keywordRecordKey } from '../core/datasheet'
+import { abilityRecordKey, keywordRecordKey } from '../core/datasheet'
 import { remember } from '../core/collections'
 import { canonicalDetachmentName } from '../core/detachmentName'
 import { hasTextTokens } from '../core/sourceText'
@@ -160,6 +160,8 @@ export function ruleSummaryFinder(summaries: VsDataSummaries | null) {
       return owned(rule.description ? rule.name : undefined, undefined, owner) ?? named(rule.name)
     },
     byId,
+    /** `useAbilitySummary` by key: the weapon or core ability record `key` (`kind:id`) is, read exactly, as a chip it keys reads it. */
+    record: (key: string) => ofRecord(key, abilitiesHeld()[key]),
     /** `useMissionSummary`. */
     mission: (kind: MissionKind, id: string) => ofRecord(`${kind}:${id}`, summariesIn(MISSION_SUMMARIES).records[`${kind}:${id}`]),
     /** `useRuleEntrySummaries`: a rule or clarification of the rules documents, by VS Data id. */
@@ -217,9 +219,10 @@ export function detachmentSummaries(finder: RuleSummaryFinder, detachment: Canon
 }
 
 /**
- * A datasheet's abilities and keyword rules, each with the summary its page shows: an ability VS Data keys (`vsDataId`,
- * which a reference sheet sets wherever VS Data links the ability) by that id in the sheet's rules version, a retired id
- * by the record replacing it, else by its owner's record of its name.
+ * A datasheet's abilities and keyword rules, each with the summary its page shows: a core ability whose id is its VS Data
+ * record (`abilityRecordKey`, as Deep Strike on a sheet read from VS Data alone) by that record, as its chip reads it; an
+ * ability VS Data keys (`vsDataId`, which a reference sheet sets wherever VS Data links the ability) by that id in the
+ * sheet's rules version, a retired id by the record replacing it; else by its owner's record of its name.
  */
 export function datasheetSummaries(
   finder: RuleSummaryFinder,
@@ -227,11 +230,14 @@ export function datasheetSummaries(
 ) {
   const owner = datasheetOwner(sheet)
   return {
-    abilities: sheet.abilities.map(
-      (ability) =>
+    abilities: sheet.abilities.map((ability) => {
+      const key = abilityRecordKey(ability)
+      return (
+        (key ? finder.record(key) : null) ??
         (ability.vsDataId ? finder.byId(sheet.catalogueId, ability.vsDataId, { followRetired: true }) : null) ??
-        (ability.description ? finder.rule(ability.description, { name: ability.name, id: ability.id, owner }) : null),
-    ),
+        (ability.description ? finder.rule(ability.description, { name: ability.name, id: ability.id, owner }) : null)
+      )
+    }),
     keywordRules: sheet.keywordRules.map((keywordRule) => finder.keywordRule(keywordRule, owner)),
   }
 }

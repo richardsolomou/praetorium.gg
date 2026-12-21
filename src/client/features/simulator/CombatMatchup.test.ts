@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
@@ -5,8 +6,10 @@ import type { CombatAnswer, CombatantSnapshot } from '../../../core/combatMatchu
 import { CombatMatchup } from './CombatMatchup'
 import { withManualModifiers, withPenalisedHitRoll } from './PhaseWeapons'
 import { combatOutcomeEvent } from './useCombatOutcome'
-import { withAttackerCommandReroll, withDefenderCommandReroll } from './matchupModifiers'
+import { matchupModifiers, withAttackerCommandReroll, withDefenderCommandReroll } from './matchupModifiers'
 import type { CombatAdjustments } from '../../../core/combatAdjustments'
+import { ignoredAdjustments } from '../../../core/combatAdjustmentEffects'
+import { combatMatchup } from '../../../core/combatMatchup'
 import { datasheetFixture } from '../../../core/datasheet.fixtures'
 
 it('records a partial estimate as a completion with its available phase', () => {
@@ -128,6 +131,110 @@ it('separates sourced re-rolls from explicit manual adjustments in the calculati
     '<li>Attacker rules: Source re-roll</li><li>No defender rules</li><li>Re-roll wound 1s from rules</li><li>Manual: +1 to hit (All)</li>',
   )
 })
+
+it('leaves out Sustained Hits a Torrent weapon never scores a Critical Hit for, and keeps it on a weapon that rolls', () => {
+  const gunner = (keywords: string): CombatantSnapshot => ({
+    ...unit,
+    sheet: datasheetFixture({
+      profiles: [
+        ...unit.sheet.profiles,
+        {
+          id: 'gun',
+          name: 'Gun',
+          type: 'Ranged Weapons',
+          count: 1,
+          values: Object.entries({ Range: '12"', A: '3', BS: '3+', S: '4', AP: '0', D: '1', Keywords: keywords }).map(([name, value]) => ({
+            name,
+            value,
+          })),
+        },
+      ],
+    }),
+    carriers: [{ name: 'Model', models: 1, weapons: [{ name: 'Gun', count: 1, profileIds: ['gun'] }] }],
+  })
+  const shooting = (attacker: CombatantSnapshot) => {
+    // The weapon's keywords render with their summaries, which come through a query.
+    const markup = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: new QueryClient() },
+        createElement(CombatMatchup, {
+          attacker,
+          defender: unit,
+          preferences: {},
+          onPreferencesChange: () => {},
+          ...slots,
+          initialSettings: {
+            adjustments: { weapons: { ranged: { sustained: 1 } } },
+            preferences: {},
+            excluded: { ranged: [], melee: [] },
+            allocation: [],
+          },
+        }),
+      ),
+    )
+    const applied = markup.slice(markup.indexOf('aria-label="Applied modifiers"'))
+    return applied.slice(applied.indexOf('Shooting'), applied.indexOf('Melee'))
+  }
+  expect(shooting(gunner('Torrent'))).toContain('<li>No manual overrides</li>')
+  expect(shooting(gunner('-'))).toContain('<li>Manual: Sustained Hits 1 (Shooting)</li>')
+})
+
+const torrentSplit = 'The ranged attacks all have Torrent, which hits without a roll, so none scores a Critical Hit for Sustained Hits'
+it.each([
+  {
+    melee: 'prints Sustained Hits',
+    keywords: 'Sustained Hits 1',
+    adjustments: { weapons: { all: { sustained: 1 } } },
+    reason: `${torrentSplit}, and the melee weapons already have equal or better Sustained Hits.`,
+  },
+  {
+    melee: 'has its own Off choice',
+    keywords: '-',
+    adjustments: { weapons: { all: { sustained: 1 }, melee: { sustained: 0 } } },
+    reason: `${torrentSplit}, and the melee choice replaces this one.`,
+  },
+] satisfies { melee: string; keywords: string; adjustments: CombatAdjustments; reason: string }[])(
+  'says why an All Sustained Hits changes nothing where Torrent leaves out the ranged phase and melee $melee, as simulate_combat does',
+  ({ keywords, adjustments, reason }) => {
+    const values = (entries: Record<string, string>) => Object.entries(entries).map(([name, value]) => ({ name, value }))
+    const attacker: CombatantSnapshot = {
+      ...unit,
+      sheet: datasheetFixture({
+        profiles: [
+          ...unit.sheet.profiles,
+          {
+            id: 'flamer',
+            name: 'Flamer',
+            type: 'Ranged Weapons',
+            count: 1,
+            values: values({ Range: '12"', A: '3', BS: '3+', S: '4', AP: '0', D: '1', Keywords: 'Torrent' }),
+          },
+          {
+            id: 'claws',
+            name: 'Claws',
+            type: 'Melee Weapons',
+            count: 1,
+            values: values({ Range: 'Melee', A: '3', WS: '3+', S: '4', AP: '0', D: '1', Keywords: keywords }),
+          },
+        ],
+      }),
+      carriers: [
+        {
+          name: 'Model',
+          models: 1,
+          weapons: [
+            { name: 'Flamer', count: 1, profileIds: ['flamer'] },
+            { name: 'Claws', count: 1, profileIds: ['claws'] },
+          ],
+        },
+      ],
+    }
+    const matchup = combatMatchup(attacker, unit, { preferences: {}, excluded: { ranged: [], melee: [] }, allocation: [] })
+    expect(matchupModifiers(matchup, adjustments, matchup.request(adjustments)).noEffect('all', 'weapon', 'sustained', 1)).toBe(reason)
+    expect(ignoredAdjustments(adjustments, matchup.scenario)).toContainEqual({ modifier: 'weapons.all.sustained', value: 1, reason })
+  },
+)
 
 it('gives an attached unit one set of single-die re-rolls however many members field the rule', () => {
   const rules = [

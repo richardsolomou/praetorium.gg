@@ -464,6 +464,52 @@ describe('unit nicknames and notes', () => {
   })
 })
 
+describe('a VS pick its unit is built from the catalogue for', () => {
+  // As a device holding VS Data older than the pick's builds it: newer VS Data would read the `vs` over the edit.
+  const vs = { models: { 'castellum-stronghold': 1 }, options: { 'castellum-stronghold-weapons': { 'twin-icarus-missiles': 1 } } }
+  function editedStale(run: (edit: Edit) => void, repricing = false) {
+    const { edit, picks } = editor([{ key: 0, entryId: 'stronghold', catalogueId: 'imperium', vs }], {
+      catalogueId: 'imperium',
+      repricing,
+      units: [
+        {
+          size: { models: 1, min: 1, max: 1 },
+          toggles: [],
+          choices: [
+            {
+              key: 'weapons',
+              options: [
+                { id: 'missiles', count: 1 },
+                { id: 'battle-cannon', count: 0 },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    run(edit)
+    return picks()[0]
+  }
+
+  it('saves a loadout edit as its catalogue choices alone', () => {
+    expect(editedStale((edit) => edit.choose(0, 'weapons', 'battle-cannon'))).toEqual({
+      key: 0,
+      entryId: 'stronghold',
+      catalogueId: 'imperium',
+      choices: { weapons: 'battle-cannon' },
+    })
+  })
+
+  it('keeps its `vs` through an edit that leaves its loadout alone', () => {
+    expect(editedStale((edit) => edit.annotate(0, 'nickname', 'Bastion'))?.vs).toEqual(vs)
+  })
+
+  // The unit may be the last price's placeholder for a pick a reselect has since given a `vs` VS Data reads.
+  it('keeps its `vs` through a loadout edit while the list reprices', () => {
+    expect(editedStale((edit) => edit.choose(0, 'weapons', 'battle-cannon'), true)?.vs).toEqual(vs)
+  })
+})
+
 describe('starting embarks', () => {
   function embarked(run: (edit: Edit) => void, start: Partial<KeyedPick>[] = [{}, {}, {}]) {
     const { edit, picks } = editor(
@@ -925,5 +971,58 @@ describe('a saved pick the price could not build', () => {
 
   it('settles the Warlord on the pick its unit stands for', () => {
     expect(settledWarlord(picks, unitsByPick([lord], picks.length), true)?.index).toBe(1)
+  })
+})
+
+describe('reselecting a unit kept as last built', () => {
+  const first = { models: { captain: 1 }, options: {} }
+  const kept: KeyedPick = {
+    key: 3,
+    entryId: 'captain',
+    catalogueId: 'imperium',
+    choices: { weapon: 'relic-blade' },
+    toggles: { warlord: 1 },
+    nickname: 'Brother Tor',
+    note: 'Lead the line',
+    attachedTo: 0,
+    frozen: {
+      key: '0123456789abcdef',
+      rulesVersion: 'mfm-1-7',
+      capturedAt: 1,
+      name: 'Captain',
+      points: 80,
+      models: 1,
+      wargear: [],
+      enhancements: [],
+      upgrades: [],
+      errors: [],
+      combat: null,
+    },
+  }
+
+  it('fields it afresh by VS Data, keeping its place, name, note and the unit it joins', () => {
+    const { edit, picks } = editor([{ key: 0, entryId: 'squad' }, kept], {
+      catalogueId: 'imperium',
+      units: [],
+      firstPicks: new Map([['captain', first]]),
+    })
+    expect(edit.canReselect('captain')).toBe(true)
+    edit.reselect(1)
+    expect(picks()[1]).toEqual({
+      key: 3,
+      entryId: 'captain',
+      catalogueId: 'imperium',
+      attachedTo: 0,
+      nickname: 'Brother Tor',
+      note: 'Lead the line',
+      vs: first,
+    })
+  })
+
+  it('leaves a unit VS Data does not field as it is', () => {
+    const { edit, picks } = editor([kept], { catalogueId: 'imperium', units: [], firstPicks: new Map() })
+    expect(edit.canReselect('captain')).toBe(false)
+    edit.reselect(0)
+    expect(picks()[0]).toBe(kept)
   })
 })

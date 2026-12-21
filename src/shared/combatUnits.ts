@@ -4,7 +4,8 @@ import { factionIndexFor } from './factionReferences'
 import type { LoadedRules } from './rules'
 import { vsDatasheetName } from './vsDataNames'
 import { vsFirstPickOf } from './vsDataPicks'
-import { isVsOnlyEntry } from './vsDataPoints'
+import { holdsNoBsdataBooks, vsOnlyUnitOf } from './vsDataOffers'
+import { isVsOnlyEntry, VS_ONLY_ENTRY } from './vsDataPoints'
 import { vsUnitOf } from './vsDataProfiles'
 
 /** Units available to each faction, so one simulator search can pick without first choosing a faction. */
@@ -18,13 +19,22 @@ export function combatUnitsFor(loaded: LoadedCatalogue, rules: LoadedRules | nul
     catalogueId: book.id,
     name: book.displayName,
     units: units.flatMap((unit) => {
-      // A unit only VS Data defines is fielded from VS Data's lines (`vsOnlySheet`), by the pick a list first adds it as,
-      // which no catalogue tree can build in its place.
+      // A unit no catalogue tree defines, as one only VS Data defines or any of a rules version with no tree, is fielded
+      // from its unit's VS Data lines (`vsOnlySheet`), by the pick a list first adds it as, which no tree can build in its
+      // place. A book entry's lines are read by its unit, since VS Data joins the entry to it only through the tree; as with
+      // a tree, only the book's own reference datasheets are offered, its allies left to the builder.
+      const bookUnit =
+        isVsOnlyEntry(unit.id) || loaded.index.definitions.has(unit.id) || !isReferenceDatasheet(loaded, book.id, unit.id)
+          ? undefined
+          : vsOnlyUnitOf(loaded, book.id, unit.id)
+      const linesEntry = isVsOnlyEntry(unit.id) ? unit.id : bookUnit && `${VS_ONLY_ENTRY}${bookUnit.id}`
       const vs =
-        isVsOnlyEntry(unit.id) && vsUnitOf(loaded.vsProfiles, book.id, unit.id)
+        linesEntry && vsUnitOf(loaded.vsProfiles, book.id, linesEntry)
           ? vsFirstPickOf(loaded, { catalogueId: book.id, detachmentIds: [] }, unit.id)
           : undefined
-      if (!vs && !isReferenceDatasheet(loaded, book.id, unit.id)) return []
+      // With no tree, a unit with no VS pick has nothing to build it, though its reference page lists it: a frozen datasheet
+      // stays out of the simulator until a pick of it builds from VS Data alone.
+      if (!vs && (holdsNoBsdataBooks(loaded) || !isReferenceDatasheet(loaded, book.id, unit.id))) return []
       const appName = vsDatasheetName(loaded, book.id, unit.id)
       // The official app's name, from VS Data, only where it differs, as the whole list goes to every device.
       return [

@@ -14,6 +14,7 @@ import {
   rosterTitle,
 } from '../rosters/RosterSummary'
 import { SectionHeading } from '../../components/SectionHeading'
+import type { ReactNode } from 'react'
 
 /** One saved list as the home page shows it, already joined to its faction, totals and status. */
 export type HomeRoster = {
@@ -34,10 +35,10 @@ const ROSTERS_SHOWN = 3
  * points, rather than the library's full summary: the library is where a list is read in full, printed, shared or
  * deleted, and this is only the way back into the one being worked on.
  */
-export function HomeRosters({ rosters, count }: { rosters: readonly HomeRoster[]; count: number }) {
+export function HomeRosters({ rosters, count, action }: { rosters: readonly HomeRoster[]; count: number; action?: ReactNode }) {
   return (
     <section data-home-rosters>
-      <SectionHeading title="Your rosters" count={count} />
+      <SectionHeading title="Your rosters" count={count} action={action} />
       {rosters.length ? (
         <ul className="phone-bleed card-stack">
           {rosters.slice(0, ROSTERS_SHOWN).map(({ roster, faction, points, label, problem }) => (

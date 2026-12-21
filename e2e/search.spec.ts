@@ -1,5 +1,5 @@
 import { expect, test } from './test'
-import { retryUntilVisible, scrollSearchResultIntoView, nextFrames } from './account'
+import { retryUntilVisible, scrollSearchResultIntoView, nextFrames, spelled } from './account'
 import { screenshot } from './screenshots'
 
 test('global search retains page shortcuts before a query is entered', async ({ page }) => {
@@ -82,7 +82,7 @@ test('browser search decodes unit names and offers typo matches', async ({ page 
   await expect(
     page
       .getByRole('main')
-      .getByRole('link', { name: /C'tan Shard of the Nightbringer/ })
+      .getByRole('link', { name: spelled("C'tan Shard of the Nightbringer") })
       .first(),
   ).toBeVisible()
   await page.goto('/search?q=Immortls')
@@ -100,7 +100,7 @@ test('browser search decodes unit names and offers typo matches', async ({ page 
   await expect(
     page
       .getByRole('main')
-      .getByRole('link', { name: /C'tan Shard of the Nightbringer/ })
+      .getByRole('link', { name: spelled("C'tan Shard of the Nightbringer") })
       .first(),
   ).toBeVisible()
 })

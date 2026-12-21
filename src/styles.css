@@ -295,6 +295,14 @@ html[data-native-app='true'] [data-native-app-frame] {
   padding-bottom: 4rem;
 }
 
+/*
+ * The application's shell already keeps the page below the status bar. Android's WebView still reports the status bar's
+ * inset, which would leave that much blank space above every dialog header; iOS reports 0.
+ */
+html[data-native-app='true'] {
+  --dialog-inset-top: 0px;
+}
+
 html[data-native-app='true'] main [data-results-summary] {
   bottom: 4rem;
 }
@@ -334,7 +342,7 @@ html[data-native-app='true'] [data-native-app-content][data-immersive='true'] {
     max-height: none;
     translate: none;
     border-width: 0;
-    padding-top: env(safe-area-inset-top);
+    padding-top: var(--dialog-inset-top);
     padding-bottom: env(safe-area-inset-bottom);
   }
 
@@ -343,6 +351,14 @@ html[data-native-app='true'] [data-native-app-content][data-immersive='true'] {
     bottom: auto;
     height: calc(100dvh - 4rem - env(safe-area-inset-bottom));
     padding-bottom: 0;
+  }
+
+  /*
+   * The application's tabs are a flat 4rem: its shell already keeps the page clear of the system bars. Android's WebView
+   * still reports the navigation bar's inset, which here would leave a strip of the page showing between prompt and tabs.
+   */
+  html[data-native-app='true']:has([data-battle-prompt]) [data-slot='dialog-content'] {
+    height: calc(100dvh - 4rem);
   }
 
   /* Battle prompts are non-modal here, so nothing else stops a swipe on one scrolling the page behind it. */
@@ -870,6 +886,12 @@ html[data-native-app='true'] [data-battle-sticky-header] {
 
   /* The fixed phone header's height, which sticky bars and anchor targets clear; the desktop rail sits beside the page instead. */
   --app-header: 3rem;
+
+  /*
+   * The status bar's height a full-screen dialog clears at its top; `src/client/components/Dialog.tsx` offsets its header
+   * buttons by it, and global search, the battle round summary and the onboarding guide's prompts clear it the same way.
+   */
+  --dialog-inset-top: env(safe-area-inset-top);
 
   /* Phone toasts rise from the foot, above the tab bar and any bar pinned over it, so they never cover the state at the top. */
   --toast-bottom: calc(1rem + env(safe-area-inset-bottom));

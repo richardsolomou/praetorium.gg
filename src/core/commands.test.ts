@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FIXED_SECONDARIES, SECONDARIES_MAX, SETUP_STEP_MAX } from './battle'
-import { commandSchema, missionAwardSchema, rosterPickSchema } from './commands'
+import { ARMY_CHOICE_ALONGSIDE_MAX, commandSchema, missionAwardSchema, rosterPickSchema } from './commands'
 import { UNIT_NICKNAME_MAX_LENGTH, UNIT_NOTE_MAX_LENGTH } from './unitNotes'
 
 describe('roster pick schema', () => {
@@ -104,6 +104,11 @@ describe('command schema', () => {
       secondaryMode: 'tactical',
     }
     expect(commandSchema.safeParse(command).success).toBe(true)
+  })
+
+  it('reads New Orders without a stratagem key, as the mission rule is stored', () => {
+    const command = { kind: 'use-new-orders', secondaryKey: 'a', secondary: { key: 'b', name: 'Bring It Down' } }
+    expect(commandSchema.parse(JSON.parse(JSON.stringify(command)))).toMatchObject(command)
   })
 
   it('keeps the transport key on an embarked formation command', () => {
@@ -216,6 +221,17 @@ describe('command schema', () => {
     // Bound by the constant rather than a number, so adding a section moves both together.
     expect(commandSchema.safeParse({ kind: 'set-setup-step', step: SETUP_STEP_MAX }).success).toBe(true)
     expect(commandSchema.safeParse({ kind: 'set-setup-step', step: SETUP_STEP_MAX + 1 }).success).toBe(false)
+  })
+
+  it('rejects an army-wide pick that keeps more options beside it than any rule offers', () => {
+    const use = (count: number) =>
+      commandSchema.safeParse({
+        kind: 'use-army-choice',
+        rule: 'Blessings of Khorne',
+        option: null,
+        alongside: Array.from({ length: count }, (_, at) => `Blessing ${at}`),
+      }).success
+    expect([use(ARMY_CHOICE_ALONGSIDE_MAX), use(ARMY_CHOICE_ALONGSIDE_MAX + 1)]).toEqual([true, false])
   })
 
   it('accepts a player target on a live action', () => {

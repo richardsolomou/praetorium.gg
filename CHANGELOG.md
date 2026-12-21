@@ -1,5 +1,206 @@
 # praetorium
 
+## 0.350.16 (2026-12-21)
+
+### Patch Changes
+
+- 28d98fa: [rosters] Aquilon Custodians and Venatari Custodians saved in an Adeptus Custodes list of an earlier rules version read as their current units again instead of as no longer available.
+
+## 0.350.15 (2026-12-21)
+
+### Patch Changes
+
+- 5b8ed09: [assistant] Agents and reference search now get the summary of a datasheet's core abilities, such as Deep Strike or Feel No Pain, wherever its page shows one, instead of reading that no description is available.
+- 5b8ed09: [reference] A Detachment's page and its reference answer open under either spelling of its name, so a saved link to Brood Brother Auxilia still finds Brood Brothers Auxilia.
+- ed0f2b4: [rosters] A King of the Colosseum list no longer says it cannot verify a unit's Toughness when only VS Data prints that unit's stat line.
+- ca282b4: [rosters] An imported list whose Legionaries leave out which model carries the Chaos icon now gives it to the Aspiring Champion even when the Champion's two weapon choices could be read either way round.
+- 1ef36f9: [rosters] A wargear change made to a unit while your device still held older rules, such as offline, now stays on the list once the newer rules load, instead of switching back to the wargear saved before.
+- 3fa307a: [reference] A unit only VS Data defines now shows on a datasheet among both its leaders and its supporters when the army decides which of the two roles it takes.
+- 79fdf04: [simulator] Necron Warriors added from VS Data now list Their Number is Legion among the rules the simulator doesn't calculate, as any rule that changes how a unit's own healing works now is, instead of leaving it out.
+
+## 0.350.14 (2026-12-21)
+
+### Patch Changes
+
+- b562993: [simulator] In a battle, a Stratagem a unit can use only while another unit is in the army, as Solar Pulse needs a Cryptek, is no longer offered once every such unit has fallen.
+
+## 0.350.13 (2026-12-21)
+
+### Patch Changes
+
+- 46a8158: [simulator] Sustained Hits for both phases that changes nothing, because one phase's weapons all have Torrent and the other's already have Sustained Hits or take their own choice, now says which applies where, and `simulate_combat` lists it as ignored.
+- a05f9dd: [simulator] A loss given only as a number of models no longer drops a save that wargear such as a Shield generator writes into a unit's profile, since a count doesn't say whether its bearer fell.
+- 50af952: [rosters] The Tabletop Simulator file now holds units only VS Data defines.
+
+## 0.350.12 (2026-12-21)
+
+### Patch Changes
+
+- 4d1ae63: [reference] An app or browser tab opened before an update keeps showing each wargear limit that several options share, instead of losing it until a reload.
+
+## 0.350.11 (2026-12-21)
+
+### Patch Changes
+
+- cee4c48: [app] Latest battles no longer labels a friend's game as a public game when loading more of your friends' games fails.
+
+## 0.350.10 (2026-12-21)
+
+### Patch Changes
+
+- e75cdd4: [simulator] The attacker's defences in the simulator now show the invulnerable save its wargear gives it, such as a Shield Generator's 4+.
+
+## 0.350.9 (2026-12-21)
+
+### Patch Changes
+
+- 1d90182: [simulator] When a battle or a loss by loadout destroys the model carrying wargear that protects only its bearer, such as a Tomb Blade's Shieldvanes, the models left no longer keep that protection.
+
+## 0.350.8 (2026-12-21)
+
+### Patch Changes
+
+- 56eac38: [battles] A rule your army can use more than one option of at once, such as Blessings of Khorne, keeps every option you pick in a battle, on the datasheet and in its row, instead of only the last.
+
+## 0.350.7 (2026-12-21)
+
+### Patch Changes
+
+- 80a1d35: [rosters] An exchange code with a unit the current rules version can't build now imports it as an unavailable unit, counted at its datasheet's points where the data has them, instead of leaving it out.
+- 0b19bca: [rosters] A unit the current rules version has no points cost for, at its size, now shows as a list problem instead of counting as free in a legal list.
+
+## 0.350.6 (2026-12-21)
+
+### Patch Changes
+
+- 61968f2: [rosters] A unit whose models carry different numbers of the same wargear now counts each model's own, so a Broadside whose Shas'ui takes one Shield Drone and whose Shas'vre takes two shows 9 and 10 Wounds on lines of their own, on its datasheet and in the combat simulator.
+
+## 0.350.5 (2026-12-21)
+
+### Patch Changes
+
+- 4654cc2: [app] In the Android app, the guide's prompts at the top of the screen no longer sit a status bar's height lower than they should.
+- f44c000: [rosters] A wargear choice offered only because the unit took another one, such as a Terminator's Assault cannon that needs a Chainfist, now says so on its card in the list builder.
+
+## 0.350.4 (2026-12-21)
+
+### Patch Changes
+
+- c1de7b8: [reference] A datasheet whose wargear options share one limit, such as the Canoness's single weapon choice, now says that limit once below its options instead of repeating it on each one.
+
+## 0.350.3 (2026-12-21)
+
+### Patch Changes
+
+- f77a537: [battles] Units without an imported datasheet now gain the CP their datasheets' rules give, such as 1CP each battle round from Transhuman Strategist on a Space Marine Warlord.
+- f77a537: [rosters] Units without an imported datasheet no longer show or alert an army rule that does nothing in your army, such as Code Chivalric on an Armiger in an Adepta Sororitas list, or Orks' War Cry beside Waaagh!.
+
+## 0.350.2 (2026-12-21)
+
+### Patch Changes
+
+- 7446872: [app] In the Android app, dialogs no longer leave an empty band above their title.
+- ec35b66: [app] In the Android app, search and the round summary no longer sit a status bar's height lower than they should.
+- e7b1d21: [app] Latest battles finds a public game by someone you aren't friends with even when your friends played all of the newest public games.
+- 7faa5c1: [battles] An army you field just as the connection drops no longer waits for your review once it syncs, when Praetorium had already taken it.
+- 2dd0539: [battles] A practice battle's timeline names the side you play for yourself by its army, or as your other side before it has one, instead of "Practice Opponent".
+- 16b8474: [battles] A scoring answer you press while an earlier one is still failing to save now saves on its own, without waiting for another press.
+- e6ff20e: [simulator] Sustained Hits now shows as having no effect when every weapon it reaches has Torrent, since those weapons never score a Critical Hit.
+
+## 0.350.1 (2026-12-21)
+
+### Patch Changes
+
+- 9a97c02: [battles] When a squad led by two characters, such as a Captain and an Apothecary, is destroyed, each character can now have its own pick line on your side of the battle.
+
+## 0.350.0 (2026-12-21)
+
+### Minor Changes
+
+- edf337c: [battles] Units that pick an army-wide option for themselves, such as a Captain with Strategic Acumen, get their own line on your side of the battle, and options another rule always keeps active for a unit show as Always.
+
+## 0.349.3 (2026-12-21)
+
+### Patch Changes
+
+- 66d6645: [rosters] In a King of the Colosseum list, the unit picker now holds every unit to the format's copy limits and leaves out Epic Heroes and units with Toughness above 9, including units only the newer rules data defines.
+
+## 0.349.2 (2026-12-21)
+
+### Patch Changes
+
+- f59bf78: [rosters] Saved lists and loadouts that still held units in an older format now open with most of those units on the current datasheets.
+
+## 0.349.1 (2026-12-21)
+
+### Patch Changes
+
+- 9e673c0: [rosters] Adding a unit while reading a roster now switches it to Edit, so you can set the unit's model count and wargear straight away.
+- 9e673c0: [rosters] While reading a roster, a pencil beside a unit's model count, or beside its loadout when it has wargear to choose, switches to Edit so you can change them.
+- 9e673c0: [rosters] The roster's Build and View switch now reads Edit and Read, with a pencil and an eye; on a phone it shows just the pencil and the eye.
+
+## 0.349.0 (2026-12-21)
+
+### Minor Changes
+
+- 6ea64eb: [battles] Record which option of an army-wide rule, such as Combat Doctrines, your army or one of its units used each round, from your side of the battle or from the rule's alert.
+
+## 0.348.13 (2026-12-20)
+
+### Patch Changes
+
+- c4853dd: [rosters] A unit kept as you last built it stays kept when you move its roster to another rules version.
+
+## 0.348.12 (2026-12-20)
+
+### Patch Changes
+
+- af73938: [battles] Battles with tactical secondaries can use New Orders again: once per battle, in your Command phase, spend 1 CP to replace an active card from beside your secondary missions.
+
+## 0.348.11 (2026-12-20)
+
+### Patch Changes
+
+- fd478b3: [rosters] You get one notification naming the lists and units kept as last built when new data can't carry their options over.
+
+## 0.348.10 (2026-12-20)
+
+### Patch Changes
+
+- ddcd8d9: [app] Home keeps showing the App Store and Google Play badges after you've opened the app.
+- ddcd8d9: [app] Home shows one Latest battles shelf with your last result, a friend's latest game and a stranger's, in place of Recent results, Friends' games, Public games and Your opponents.
+- 1918784: [app] Home drops its welcome greeting: your record sits flush under the header like a battle's scoreboard, and New battle and Build a roster move to the headings of the sections they add to.
+
+## 0.348.9 (2026-12-20)
+
+### Patch Changes
+
+- f1c568a: [battles] New Orders now keeps to its once-per-battle limit in battles that still list it as a stratagem.
+
+## 0.348.8 (2026-12-20)
+
+### Patch Changes
+
+- 902175d: [battles] In the Android app, battle prompts such as Burden of Trust now reach down to the tab bar, so the battle no longer shows through below them.
+
+## 0.348.7 (2026-12-20)
+
+### Patch Changes
+
+- f38a213: [battles] The last turn's scoring now asks your primary's end-of-battle awards in their own card after the round's, so they aren't missed among the round's rows.
+
+## 0.348.6 (2026-12-20)
+
+### Patch Changes
+
+- 5b74ba1: [rosters] A saved unit whose options can't move to new data keeps the points, models and wargear you last built it with, marked to reselect its options, instead of dropping to 0 points.
+
+## 0.348.5 (2026-12-20)
+
+### Patch Changes
+
+- b7dbaf3: [battles] Units set up in deep strike now show in every unit choice and the simulator during the battle without being marked as arrived, and a unit with Deep Strike is offered only the battlefield or deep strike in setup.
+
 ## 0.348.4 (2026-12-20)
 
 ### Patch Changes
@@ -2252,98 +2453,3 @@
 
 - 4325263: [rosters] Saved Furies, Giant Chaos Spawn and Spined Chaos Beasts that serve Khorne keep that allegiance.
 - 847396b: [battles] Battle setup now asks for your opponent before tracking, and each side's army card is tidier, with its Change and remove buttons beside the army name and clearer buttons to choose an army, add an ally or invite a player instead.
-
-## 0.304.1 (2026-12-07)
-
-### Patch Changes
-
-- 83592ae: [rosters] Lists typed by hand in English or French under the official app's section headings now import, units, enhancements and wargear included.
-
-## 0.304.0 (2026-12-07)
-
-### Minor Changes
-
-- d378c42: [battles] Guided battles add the CP that abilities such as Grand Strategist and Transhuman Strategist gain at a fixed moment, within your extra CP for the round, and the battle report names the ability.
-
-## 0.303.3 (2026-12-07)
-
-### Patch Changes
-
-- 6d1ee45: [simulator] Khorne Berzerkers, Noise Marines, Plague Marines and Rubric Marines in a Chaos Space Marines army now list Dark Pacts in the simulator.
-- 6d1ee45: [simulator] Chaos Knights allied into a Titanicus Traitoris army no longer fight with Harbingers of Dread.
-
-## 0.303.2 (2026-12-07)
-
-### Patch Changes
-
-- 3b4c495: [battles] Battle setup now shows each player with their own army, lines both sides up the same way, and stacks them on phones so they are easier to read.
-
-## 0.303.1 (2026-12-07)
-
-### Patch Changes
-
-- c799b67: [rosters] Titans, Moirax and other units that swap one weapon on each arm now show the weapons you picked on each arm, not their default loadout.
-
-## 0.303.0 (2026-12-07)
-
-### Minor Changes
-
-- 43687bc: [reference] The Legends Assault Squad with Jump Packs and Land Speeder Tornado now show Hammer of Wrath and Strafing Enfilade, and the simulator calculates them.
-- 43687bc: [simulator] The simulator now calculates Doom Inescapable, Fields of Fire, Desperate Pledge, Autoreactive Camouflage, Flare Shields and Leader-beasts.
-
-### Patch Changes
-
-- 43687bc: [rosters] Crucible characters can no longer take Enhancements.
-- 43687bc: [rosters] Furies, Giant Chaos Spawn and Spined Chaos Beast now ask you to choose a Daemonic Allegiance.
-- 43687bc: [simulator] The simulator now calculates the Outrider Squad's Full-throttle Assault, giving the Thunder Hammer its own bonus.
-- 43687bc: [rosters] Some Legends and Forge World vehicles and fortifications, such as the Kannonwagon and Barracuda, can now take their full number of extra weapons.
-- 43687bc: [simulator] The simulator no longer applies Mobile Sensor Relays in the Brandfast Oathband, since it can't yet check which units it reaches.
-- 43687bc: [simulator] The simulator no longer lists rules that don't change attacks, such as Reanimation Protocols and Battle Focus, as not calculated.
-- 43687bc: [assistant] Your assistant can again say where to place each objective for your mission layout.
-
-## 0.302.0 (2026-12-07)
-
-### Minor Changes
-
-- 6e7a94c: [battles] When you play both sides, field your opponent's army from just its faction and detachment, without building them a list.
-- 4273a98: [rosters] Tag your lists, several each, and filter the library by tag; your folders become tags.
-
-## 0.301.9 (2026-12-07)
-
-### Patch Changes
-
-- d6e644a: [rosters] A Chaos Titan in another Chaos army's list is checked with the carapace weapon you picked, and a Ministorum Priest in an Astra Militarum or Adepta Sororitas list and a Corvus Blackstar in a Deathwatch list with the wargear you picked, as long as the app can match each choice.
-
-## 0.301.8 (2026-12-07)
-
-### Patch Changes
-
-- 596056e: [simulator] The simulator takes army rules, Detachment rules and Detachment Stratagems from VS Data, calculates several more of them, and lists the ones it can't calculate yet instead of leaving them out.
-
-## 0.301.7 (2026-12-07)
-
-### Patch Changes
-
-- 4c8f558: [rosters] The Legends Captain on Bike's datasheet shows its own Rites of Battle and Relic Shield instead of the current Captain on Bike's Strategic Acumen.
-- 3e9635d: [rosters] A Legends Captain on Bike added to a list in the last day stays in the list as the same unit.
-- 5329d9f: [rosters] A unit whose wargear choice can't be matched yet no longer shows the weapon that choice replaces on its datasheet.
-
-## 0.301.6 (2026-12-07)
-
-### Patch Changes
-
-- 9541a28: [simulator] Rules that the combat simulator applied from their card text are applied again, after a rules data update had marked them as not calculated.
-
-## 0.301.5 (2026-12-07)
-
-### Patch Changes
-
-- 48bf297: [app] Achievement messages now have a close button, so you can dismiss one without opening your achievements.
-- 5681b3f: [app] Collection cards are much shorter: your photo sits beside each datasheet, and its owned, built and painted counters stack in lined-up rows.
-- 48bf297: [app] Collection photos now show your whole model instead of cutting off its top or bottom.
-
-## 0.301.4 (2026-12-07)
-
-### Patch Changes
-
-- bffbb58: [assistant] Ask your assistant where to place each home, expansion and central objective for your mission layout.

@@ -4,7 +4,8 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import type { Definition } from '../core/vsDataConstruction'
 import type { TextFacts } from '../core/textFacts'
 import { unitCostRows } from '../core/vsDataPoints'
-import { ARMY_REFUSAL, vsDataBook, vsDataChecks, vsDataWithoutDetachments } from './vsDataLegality'
+import { ARMY_REFUSAL, vsDataBook, vsDataChecks, vsDataWithoutDetachments, vsRecordFactsOf } from './vsDataLegality'
+import { abilityKey } from './vsDataAbilities'
 import { inBook, isVsOnlyEntry } from './vsDataPoints'
 import { compareText } from '../core/text'
 import type { VsCurrent } from './vsCurrent'
@@ -111,18 +112,27 @@ export function vsOnlyUnitsIn(loaded: LoadedCatalogue, catalogueId: string): rea
 
 /**
  * The units a book prints reference pages for where the catalogue holds no BSData books, as the compiled catalogue and
- * search both list them: each unit it offers (`vsOnlyUnitsIn`) whose page is the book's (`printsPageIn`), once. A unit
- * the book offers under two entry IDs prints one page, under the ID the frozen map reads as the unit in every book, as a
+ * search both list them: each unit it offers (`vsOnlyUnitsIn`) whose page is the book's (`printsPageIn`), once, and each
+ * it offers by an entry ID the base rules version's tree printed a page for in the book (`frozenBookPages`), so a list
+ * keeps the page it opened by that ID. VS Data's records can't place those alone: Chaos Space Marines' own Rubric Marines
+ * reads as a unit Thousand Sons prints under its own ID, and Black Templars' second Emperor's Champion datasheet as the
+ * unit its first prints. A unit placed once prints under the ID the frozen map reads as the unit in every book, as a
  * Ministorum Priest's own, rather than one it reads so only in this book, as another army's copy of it.
  */
 export function vsReferenceUnitsIn(loaded: LoadedCatalogue, catalogueId: string): readonly VsOnlyUnit[] {
   const byBook = remember(vsReferenceUnits, loaded, () => new Map<string, readonly VsOnlyUnit[]>())
   return remember(byBook, catalogueId, () => {
     const own = ({ entryId, unit }: VsOnlyUnit) => Number(loaded.vsRoster?.units[entryId] === unit.id)
-    const offered = vsOnlyUnitsIn(loaded, catalogueId)
-      .filter(({ unit }) => printsPageIn(loaded, catalogueId, unit))
-      .toSorted((left, right) => own(right) - own(left))
-    return uniqueBy(offered, ({ unit }) => unit.id)
+    const offered = vsOnlyUnitsIn(loaded, catalogueId).toSorted((left, right) => own(right) - own(left))
+    const pages = new Set(frozenBookPages(catalogueId))
+    const printed = new Set([
+      ...uniqueBy(
+        offered.filter(({ unit }) => printsPageIn(loaded, catalogueId, unit)),
+        ({ unit }) => unit.id,
+      ),
+      ...offered.filter(({ entryId }) => pages.has(entryId)),
+    ])
+    return offered.filter((offer) => printed.has(offer))
   })
 }
 
@@ -165,8 +175,28 @@ function printsPageIn(loaded: LoadedCatalogue, catalogueId: string, unit: Defini
 /** Whether a catalogue holds no BSData books, as once the catalogue is gone, so its books' units are VS Data's alone. */
 export const holdsNoBsdataBooks = (loaded: Pick<LoadedCatalogue, 'index'>) => !loaded.index.datasheets.size
 
-/** Each book's datasheet entry IDs as the base rules version's catalogue offered them, frozen (`freezeRosterIds.ts`). */
-const bookDatasheets = (rawBookDatasheets as { books: Record<string, readonly string[]> }).books
+/** Each book's datasheet entry IDs as the base rules version's catalogue offered them and printed pages for, frozen (`freezeRosterIds.ts`). */
+const {
+  books: bookDatasheets,
+  unoffered: unofferedDatasheets,
+  pages: bookPages,
+} = rawBookDatasheets as {
+  books: Record<string, readonly string[]>
+  unoffered: Record<string, readonly string[]>
+  pages: Record<string, readonly string[]>
+}
+
+/** A book's datasheet entry IDs, frozen, that the base rules version's tree printed a reference page for in it. */
+const frozenBookPages = (catalogueId: string): readonly string[] => bookPages[catalogueId.slice(catalogueId.indexOf('~') + 1)] ?? []
+
+/**
+ * A book's datasheet entry IDs, frozen, that a list may name though VS Data reads none of them: each the base rules
+ * version's catalogue offered, and each other one it held that a frozen name names, as a retired Tactical Squad.
+ */
+export const frozenBookDatasheets = (catalogueId: string): readonly string[] => {
+  const book = catalogueId.slice(catalogueId.indexOf('~') + 1)
+  return [...(bookDatasheets[book] ?? []), ...(unofferedDatasheets[book] ?? [])]
+}
 
 /**
  * A book's units for a catalogue that holds no BSData books: each datasheet the book offered, by the entry ID saved lists
@@ -282,6 +312,36 @@ export function outsideArmyFaction(loaded: LoadedCatalogue, catalogueId: string,
   if (!armyFaction) return false
   const held = vsArmyFactionKeywords(loaded, catalogueId)
   return Boolean(held && !held.has(armyFactionKey(armyFaction)))
+}
+
+/**
+ * The army rules a datasheet prints (`armyRules`, vs-data#359) that act in a book's list, for its BSData-backed and its
+ * VS-only sheet alike: none held under another Army Faction (`outsideArmyFaction`), as Code Chivalric on an Armiger in an
+ * Adepta Sororitas list, none the sheet already prints (`printed`, by VS Data record), and none that is part of another
+ * rule it prints or of another of these, as Orks' War Cry is of Waaagh!.
+ */
+export function actingArmyRules(loaded: LoadedCatalogue, catalogueId: string, armyRules: readonly string[], printed: Iterable<string>) {
+  const shown = new Set(printed)
+  const acting = armyRules.filter((id) => !outsideArmyFaction(loaded, catalogueId, vsRecordFactsOf(loaded, `ability:${id}`)))
+  const others = new Set([...shown, ...acting])
+  return acting.filter((id) => !shown.has(id) && !partOfPrinted(loaded, id, others))
+}
+
+/**
+ * Whether a rule's VS Data facts name another of the `printed` records and remind only when that record does, as Orks'
+ * War Cry names Waaagh!, whose summary words it already: a sheet listing both would alert the same moment twice.
+ */
+function partOfPrinted(loaded: LoadedCatalogue, id: string, printed: ReadonlySet<string>) {
+  const facts = vsRecordFactsOf(loaded, `ability:${id}`)
+  const timings = facts?.reminder?.timings ?? []
+  if (!timings.length) return false
+  const names = loaded.vsRoster?.abilities?.names ?? {}
+  return [...printed].some((record) => {
+    if (record === id) return false
+    const named = facts?.references?.some((reference) => abilityKey(reference) === abilityKey(names[record] ?? ''))
+    const its = new Set((vsRecordFactsOf(loaded, `ability:${record}`)?.reminder?.timings ?? []).map((timing) => JSON.stringify(timing)))
+    return named && timings.every((timing) => its.has(JSON.stringify(timing)))
+  })
 }
 
 /**

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isNativeAuthCallback, nativeAuthCallbackUrl } from '../../src/contracts/nativeAuth'
-import { nativeAuthConsumeScript, nativeAuthStartUrl, parseNativeAuthCallback, parseNativeAuthRequest } from './nativeAuth'
+import { authSessionEnd, nativeAuthConsumeScript, nativeAuthStartUrl, parseNativeAuthCallback, parseNativeAuthRequest } from './nativeAuth'
 
 describe('native authentication bridge', () => {
   const proof = { challenge: 'c'.repeat(43), verifier: 'v'.repeat(43) }
@@ -115,6 +115,30 @@ describe('native authentication bridge', () => {
     expect([isNativeAuthCallback(success), isNativeAuthCallback(failure)]).toEqual([true, true])
     expect(parseNativeAuthCallback(success, proof)).toMatchObject({ kind: 'success', id: 'i'.repeat(32), next: '/rosters' })
     expect(parseNativeAuthCallback(failure, proof)).toEqual({ kind: 'error' })
+  })
+
+  const failedCallback = nativeAuthCallbackUrl(
+    { action: 'sign-in', next: '/rosters', provider: 'google', version: 3 },
+    undefined,
+    proof.challenge,
+  )
+
+  it.each([
+    {
+      returned: 'the callback, even a failed one',
+      result: { type: 'success', url: failedCallback },
+      end: { kind: 'callback', url: failedCallback },
+    },
+    {
+      returned: 'a lookalike of the callback',
+      result: { type: 'success', url: 'praetorium://authx?token=receipt' },
+      end: { kind: 'failed' },
+    },
+    { returned: 'a cancel', result: { type: 'cancel' }, end: { kind: 'closed' } },
+    { returned: 'a dismissal', result: { type: 'dismiss' }, end: { kind: 'closed' } },
+    { returned: 'a locked browser', result: { type: 'locked' }, end: { kind: 'failed' } },
+  ] as const)('ends a provider session that returned $returned as $end.kind', ({ result, end }) => {
+    expect(authSessionEnd(result)).toEqual(end)
   })
 
   it('acknowledges the same exchange proof after native persistence succeeds', () => {

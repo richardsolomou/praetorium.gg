@@ -1,4 +1,4 @@
-import { completeStepsCooperatively } from './canonicalCatalogue'
+import { completeStepsCooperatively, vsReferenceDatasheet } from './canonicalCatalogue'
 import { stepThrough } from '../shared/steps'
 import { searchFieldsOf, unitSummaries } from '../shared/cataloguePicker'
 import { isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
@@ -12,6 +12,7 @@ import { datasheetPageBySlug } from '../core/datasheetSlug'
 import { armyKeywords, withArmyRuleKeywords } from '../core/armyRuleKeywords'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
 import { withVsReferenceKeywords, withVsReferenceProfiles, withVsReferenceSearchFields } from '../shared/vsReferenceSheet'
+import { holdsNoBsdataBooks } from '../shared/vsDataOffers'
 import type { LoadedRules } from '../shared/rules'
 import { ruleIndexOf, ruleSectionOf } from './rulesCore'
 
@@ -30,6 +31,9 @@ export function referenceDatasheetBySlug(sources: ReferenceSources, data: { cata
     return page && withArmyRuleKeywords(page, armyKeywords(army))
   }
   const loaded = sources.catalogue()
+  // With no BSData books, as once the catalogue is gone, no tree prints the page: it is read from VS Data alone, as the
+  // compiled reference reads it.
+  if (loaded && holdsNoBsdataBooks(loaded)) return vsReferenceDatasheet(loaded, data.catalogueId, data.slug, sources.rules())
   const projected = loaded ? datasheetInBySlug(loaded, data.catalogueId, data.slug) : null
   // With its VS Data unit's profiles, described after so its weapon keyword rules are the printed weapons', and its
   // keywords, as the compiled page has (`canonicalCatalogueSteps`).

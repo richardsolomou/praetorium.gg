@@ -246,11 +246,20 @@ function mergeKeywordRules<T extends { name: string }>(preferred: readonly T[], 
 }
 
 /**
- * The rules an ability row's own VS Data record references (`abilityRecordFacts`), except the one its name starts with, as
- * a `Damaged: 1-9 wounds remaining` row's Damaged, which the row itself states.
+ * Whether `rule` is the rule an ability's name leads with: the whole name, or the rule before a colon or a space and a
+ * qualifier, as `Damaged: 1-9 wounds remaining` and `Deadly Demise D3` are. Blast only starts `Blastmaster`.
+ */
+function leadsName(name: string, rule: string) {
+  const lower = name.toLowerCase()
+  const lead = rule.toLowerCase()
+  return lower === lead || (lower.startsWith(lead) && [':', ' '].includes(lower.charAt(lead.length)))
+}
+
+/**
+ * The rules an ability row's own VS Data record references (`abilityRecordFacts`), except the one its name leads with
+ * (`leadsName`), as a `Damaged: 1-9 wounds remaining` row's Damaged, which the row itself states.
  */
 function ownRecordReferences(loaded: LoadedCatalogue, ability: { id: string; name: string; vsDataId?: string }, sheet: string) {
-  const name = ability.name.toLowerCase()
-  const references = abilityRecordFacts(loaded, ability, sheet)?.references?.filter((rule) => !name.startsWith(rule.toLowerCase()))
+  const references = abilityRecordFacts(loaded, ability, sheet)?.references?.filter((rule) => !leadsName(ability.name, rule))
   return references?.length ? { references } : undefined
 }

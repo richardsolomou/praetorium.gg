@@ -1103,14 +1103,20 @@ describe('exact calculation against every roll sequence', () => {
         })
       },
     ],
-  ])('matches %s', (_, arrange) => {
-    const scenario = input()
-    arrange(scenario)
-    const expected = enumerated(scenario)
-    const exact = calculateCombat(scenario).damage
-    // Summing thousands of sequence weights drifts by about 1e-12; a missed or doubled sequence weighs far more.
-    expect(Math.max(...exact.map((weight, lost) => Math.abs(weight - (expected.get(lost) ?? 0))))).toBeLessThan(1e-10)
-  })
+  ])(
+    'matches %s',
+    (_, arrange) => {
+      const scenario = input()
+      arrange(scenario)
+      const expected = enumerated(scenario)
+      const exact = calculateCombat(scenario).damage
+      // Summing thousands of sequence weights drifts by about 1e-12; a missed or doubled sequence weighs far more.
+      expect(Math.max(...exact.map((weight, lost) => Math.abs(weight - (expected.get(lost) ?? 0))))).toBeLessThan(1e-10)
+    },
+    // The re-rolls shared across weapons take about 3 s each on CI and ran past the default 5 s on a loaded runner.
+    // Fewer rolls would drop what they check: a damage re-roll shared across weapons shows only against a second model.
+    20_000,
+  )
 })
 
 describe('a roll changed to an unmodified 6', () => {

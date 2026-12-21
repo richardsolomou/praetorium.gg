@@ -22,6 +22,28 @@ describe('the account of the battle', () => {
     )
   })
 
+  it('says which army-wide pick a player uses, the round’s others it keeps, and what they take back', () => {
+    const doctrine = (option: string | null, alongside?: string[]): Command => ({
+      kind: 'use-army-choice',
+      rule: 'Combat Doctrines',
+      option,
+      ...(alongside ? { alongside } : {}),
+    })
+    const history = log(
+      ...started(),
+      [ALICE, doctrine('Devastator Doctrine')],
+      [ALICE, doctrine('Tactical Doctrine', ['Devastator Doctrine', 'Assault Doctrine'])],
+      [ALICE, doctrine(null, ['Tactical Doctrine', 'Assault Doctrine'])],
+      [ALICE, doctrine(null)],
+    )
+    expect(text(battleReport(NAMES, history)).slice(-4)).toEqual([
+      'Alice uses Devastator Doctrine from Combat Doctrines for their army',
+      'Alice uses Tactical Doctrine from Combat Doctrines for their army, beside Devastator Doctrine and Assault Doctrine',
+      'Alice keeps only Tactical Doctrine and Assault Doctrine from Combat Doctrines this round for their army',
+      'Alice takes back this round’s Combat Doctrines for their army',
+    ])
+  })
+
   it('says how long a phase took beside the line that ends it', () => {
     const history = log(...started(), [ALICE, { kind: 'advance' }]).map((entry) => ({ ...entry, at: entry.at * 60_000 }))
     expect(battleReport(NAMES, history).at(-1)?.elapsed).toEqual({ phase: 60_000, turn: null })
@@ -104,7 +126,7 @@ describe('the account of the battle', () => {
     })
     expect([opening(...armies, begin), opening(...armies, chosen, begin)]).toEqual([
       { attackerId: null, begins: 'The battle begins, Alice taking the first turn; both sides gain 1 CP' },
-      { attackerId: BOB, begins: 'The battle begins, Bob attacking and Alice taking the first turn; both sides gain 1 CP' },
+      { attackerId: BOB, begins: 'The battle begins, Necrons attacking and Alice taking the first turn; both sides gain 1 CP' },
     ])
   })
 
@@ -213,6 +235,57 @@ describe('the account of the battle', () => {
     const history = log(...started(), [ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: BOB }])
 
     expect(text(battleReport(NAMES, history))).toContain('Alice records that Bob concedes')
+  })
+
+  it('names a seat its creator plays by the army it has at that moment, never by the account behind it', () => {
+    const practice = [
+      { id: ALICE, name: 'Alice' },
+      { id: BOB, name: 'Practice Opponent', automated: true },
+    ]
+    const prep: Command = {
+      kind: 'set-prep',
+      stratagems: [
+        { key: 's1', name: 'Grenade', cp: 1, limit: 'turn' },
+        { key: 's2', name: 'Smokescreen', cp: 1, limit: 'phase' },
+      ],
+      secondaries: [],
+      primary: { key: 'secure-asset', name: 'Secure Asset' },
+      secondaryMode: 'fixed',
+      playerId: BOB,
+    }
+    const history = log([ALICE, prep], [ALICE, { ...roster('Tyranids'), playerId: BOB } as Command], [ALICE, prep])
+
+    expect(text(battleReport(practice, history))).toEqual([
+      'Alice took Secure Asset as the primary, 2 stratagems for their other side',
+      'Alice brought Tyranids for their other side',
+      'Alice took Secure Asset as the primary, 2 stratagems for Tyranids',
+    ])
+  })
+
+  it('places a practice seat without an army beside whoever records the line, not beside its creator', () => {
+    const DAVE = 'dave'
+    const players = [
+      { id: ALICE, name: 'Alice' },
+      { id: BOB, name: 'Bob' },
+      { id: CAROL, name: 'Practice Opponent', automated: true },
+      { id: DAVE, name: 'Practice Opponent', automated: true },
+    ]
+    const prep = (playerId: string): Command => ({
+      kind: 'set-prep',
+      stratagems: [],
+      secondaries: [],
+      primary: { key: 'secure-asset', name: 'Secure Asset' },
+      secondaryMode: 'fixed',
+      playerId,
+    })
+    const history = log([BOB, prep(DAVE)], [ALICE, prep(DAVE)], [BOB, prep(CAROL)], [ALICE, prep(CAROL)])
+
+    expect(text(battleReport(players, history, [ALICE, BOB, CAROL, DAVE], [0, 1, 0, 1]))).toEqual([
+      'Bob took Secure Asset as the primary for their ally',
+      'Alice took Secure Asset as the primary for their second opponent',
+      'Bob took Secure Asset as the primary for their second opponent',
+      'Alice took Secure Asset as the primary for their ally',
+    ])
   })
 
   it('uses shared side details when a teammate is named as the target', () => {

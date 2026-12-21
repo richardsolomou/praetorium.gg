@@ -20,10 +20,6 @@ const rule = (description: string, keywords: string[] = []): CombatRule => ({
 const readableRules = (rules: CombatRule[]) => readableCombatant({ rules, companions: [] }).rules
 
 describe('rules the simulator can compile on a device without their words', () => {
-  it('keeps a rule that carries its own words', () => {
-    expect(readableRules([rule(words)])).toEqual([rule(words)])
-  })
-
   it('leaves out a rule named by a token that nothing recorded', () => {
     expect(readableRules([rule(tokenFor(words))])).toEqual([])
   })

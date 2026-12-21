@@ -25,6 +25,14 @@ import { pressedClass } from '../../../components/pressedClass'
 import { useStableValue } from '../../../useStableValue'
 import { useBattleChoicePicks } from './battleChoicePicks'
 import { type PicksBattle, unitPicksOf, withUnitPicks } from '../../../../core/battleChoicePicks'
+import type { ArmyChoiceUse } from '../../../../core/battle'
+import {
+  armyChoicePicks,
+  type ChoiceUseChange,
+  choiceUsesOf,
+  datasheetChoiceChange,
+  recordsArmyUses,
+} from '../../../../core/armyChoiceUses'
 
 function useCombatantDatasheet({
   enabled,
@@ -54,8 +62,16 @@ function useCombatantDatasheet({
   }).data
 }
 
-/** A battle a list's picks are kept in, with the list as it was fielded and the places of its units destroyed now. */
-export type ChoiceBattle = PicksBattle & { fielded: readonly RosterPick[]; fallen: readonly number[] }
+/**
+ * A battle a list's picks are kept in, with the list as it was fielded, the places of its units destroyed now, and the
+ * army's uses of its army-wide picks the battle recorded, which are its pick there in place of any the list keeps:
+ * `record` records a use this round, where the device plays the army while the battle runs.
+ */
+export type ChoiceBattle = PicksBattle & {
+  fielded: readonly RosterPick[]
+  fallen: readonly number[]
+  armyUses?: { uses: readonly ArmyChoiceUse[]; round: number; record?: (rule: string, change: ChoiceUseChange) => void }
+}
 
 /**
  * The rules whose option the player picks during the battle for the selected unit, and its datasheet as the picked
@@ -98,7 +114,11 @@ export function useBattleChoices({
   const units = stored.picks.lineUp === lineUp ? stored.picks.units : {}
   const unitPick = (choice: BattleChoice) =>
     pickIndex === null ? undefined : unitPicksOf(units, picks, pickIndex, choice.rule.name, battle)
+  const armyUses = battle?.armyUses
+  const logged = (choice: BattleChoice) => Boolean(armyUses) && recordsArmyUses(choice)
   const pickOf = (choice: BattleChoice) => {
+    // A rule allowing more than one at once, as Blessings of Khorne, keeps up to its limit of the round's options.
+    if (logged(choice)) return savedBattleChoice(choice, armyChoicePicks(armyUses!.uses, choice.rule.name).slice(-choice.limit))
     // Only the units a player selected for a rule such as Noospheric Transference have the army's pick.
     const saved =
       choice.selected && !unitPick(choice)?.length ? undefined : choice.armyWide ? stored.picks.army[choice.rule.name] : unitPick(choice)
@@ -128,9 +148,19 @@ export function useBattleChoices({
   return {
     choices,
     chosen: picked,
+    /** The army-wide picks the battle records that this device only reads, as an opponent's or a watcher's. */
+    locked: armyUses?.record ? [] : choices.filter(logged).map((choice) => choice.rule.name),
     choose: (rule: string, options: readonly string[]) => {
       const choice = choices.find((candidate) => candidate.rule.name === rule)
       if (!choice) return
+      if (logged(choice)) {
+        // The battle records this round's uses, and the press applies to them as on the side panel, whichever round's
+        // pick the datasheet shows.
+        const now = choiceUsesOf(armyUses!.uses, rule).flatMap((use) => (use.round === armyUses!.round ? [use.option] : []))
+        const change = datasheetChoiceChange(choice, now, pickOf(choice) ?? [], options)
+        if (change) armyUses!.record?.(rule, change)
+        return
+      }
       const army = { ...stored.picks.army }
       let unitPicks = units
       const forUnit = (values: string[]) => {
@@ -156,6 +186,8 @@ type Props = {
   choices: readonly BattleChoice[]
   chosen: Readonly<Record<string, readonly string[]>>
   onChoose: (rule: string, options: readonly string[]) => void
+  /** The rules shown but not picked here. */
+  locked?: readonly string[]
   rules: Datasheet['keywordRules']
   /** Whose records each rule's summary is read from, as the unit's datasheet reads them. */
   owners: CombatRuleOwners
@@ -260,7 +292,7 @@ function Switches({ switches, chosen, onChoose, rules, owners }: Omit<Props, 'ch
 }
 
 /** The switches, then one line per rule with options, under the unit's characteristics, so a pick shows its change beside them. */
-export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Props) {
+export function BattleChoices({ choices, chosen, onChoose, locked, rules, owners }: Props) {
   if (!choices.length) return null
   const switches = choices.filter(isSwitch)
   return (
@@ -270,23 +302,25 @@ export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Prop
         .filter((choice) => !isSwitch(choice))
         .map(({ rule, options, together, limit }) => {
           const short = battleChipLabels(rule.name, options)
+          // Another rule keeps some options active on top of the pick, as Adept of the Codex keeps Tactical Doctrine.
+          const pickable = together ? options.filter(({ label }) => !together.labels.includes(label)) : options
           return (
             <div key={rule.name} className="flex min-w-0 flex-wrap items-center gap-1">
               <RuleName rule={rule} rules={rules} owners={owners} className="eyebrow mr-0.5 text-left" />
-              {together ? (
-                <span className="text-xs text-bone">{togetherLabel(together)}</span>
-              ) : (
+              {together ? <span className="text-xs text-bone">{togetherLabel(together)}</span> : null}
+              {pickable.length ? (
                 <ToggleGroup
                   multiple={limit > 1}
                   value={[...(chosen[rule.name] ?? [])]}
                   onValueChange={(value) => onChoose(rule.name, value)}
+                  disabled={locked?.includes(rule.name)}
                   variant="outline"
                   size="sm"
                   spacing={1}
                   className="flex-wrap"
                   aria-label={rule.name}
                 >
-                  {options.map(({ label, name, summary, effects }) => {
+                  {pickable.map(({ label, name, summary, effects }) => {
                     const chip = <ToggleGroupItem value={label} aria-label={name ?? label} className={smallChip} />
                     // Hover reads the option's own summary, where a press picks it; a touch screen reads the rule from its name.
                     return summary ? (
@@ -305,7 +339,7 @@ export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Prop
                     )
                   })}
                 </ToggleGroup>
-              )}
+              ) : null}
             </div>
           )
         })}
