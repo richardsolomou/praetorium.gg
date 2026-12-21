@@ -1033,10 +1033,9 @@ function choiceOf(choice: z.infer<typeof choiceSchema>): CombatRuleChoice {
   const carried = choice.conditions.filter((condition) => condition.kind === 'carries')
   const carries = carried.flatMap((condition) => condition.wargear)
   // How many of a piece a model needs where more than one, the most any condition asks for.
-  const counts = carried.flatMap(({ wargear, count }) => (count ? wargear.map((id) => [id, count] as const) : []))
-  const carriesCounts = counts.length
-    ? Object.fromEntries(counts.map(([id]) => [id, Math.max(...counts.flatMap(([other, n]) => (other === id ? [n] : [])))]))
-    : undefined
+  const counts = new Map<string, number>()
+  for (const { wargear, count } of carried) if (count) for (const id of wargear) counts.set(id, Math.max(count, counts.get(id) ?? 0))
+  const carriesCounts = counts.size ? Object.fromEntries(counts) : undefined
   return {
     label: label || 'Active',
     effects: choice.effects.flatMap((effect) => effectOf(effect) ?? []),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildIndex } from './catalogue'
-import { carrierModelProfiles, combatCarriers } from './combatLoadout'
+import { carriedWargear, carrierModelProfiles, combatCarriers } from './combatLoadout'
 import { combatPlan } from './combatProfiles'
 import { loadoutSheet, optimizeLoadout, type LoadoutScoring } from './combatLoadouts'
 import { DEFAULT_COMBAT_OPTIONS } from './combat'
@@ -414,4 +414,26 @@ describe('exclusive squad weapon choices', () => {
       ).best!.result.meanDamage,
     ).toBeCloseTo(4 * (5 / 6) * (4 / 6) * (4 / 6) * 2)
   })
+})
+
+// A VS pick's weapon counts its line's copies, which a rule needing two of a piece on one model reads per model.
+it('lists the VS Data wargear one model of each line holds, an ID for each copy', () => {
+  const scalpel = 'drukhari.talos.macro-scalpel'
+  const talos = (models: number, scalpels: number) => ({
+    name: 'Talos',
+    models,
+    weapons: [{ name: 'Macro-scalpel', count: scalpels, wargear: [scalpel] }],
+  })
+  const unitWide = {
+    name: 'Talos',
+    models: 0,
+    unitWide: true,
+    weapons: [{ name: 'Chain-flails', count: 1, wargear: ['drukhari.talos.chain-flails'] }],
+  }
+  expect(carriedWargear([talos(2, 2), talos(2, 4), talos(1, 2), unitWide])).toEqual([
+    [scalpel],
+    [scalpel, scalpel],
+    [scalpel, scalpel],
+    ['drukhari.talos.chain-flails'],
+  ])
 })

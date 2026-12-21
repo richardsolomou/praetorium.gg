@@ -40,7 +40,7 @@ import {
   withVsShownCharacteristics,
   withVsWargearGrants,
 } from './catalogue'
-import { combatCarriers, type CombatCarrier, weaponProfiles } from '../core/combatLoadout'
+import { carriedWargear, combatCarriers, type CombatCarrier, weaponProfiles } from '../core/combatLoadout'
 import { normalizedName, normalizedNameVariants } from '../core/name'
 import {
   onVsLines,
@@ -1369,14 +1369,9 @@ function rosterCombatRules(
   const { attached, others, unitKeywords } = neighbours
   const supportKeywords = [sheet.keywords]
   const models = context.unitSelections.find((unit) => unit.pickIndex === data.pickIndex)?.models
-  // The wargear each line of a VS pick's models carries, an ID for each copy one model holds, which settles a choice of
-  // its own rules that needs some, as Devoted to Pain needs two macro-scalpels on one Talos. A weapon counts its line's
-  // copies, and a unit's own wargear (`models` 0) its own.
-  const carried = context.vsUnits[data.pickIndex!]?.carriers.map((carrier) =>
-    carrier.weapons.flatMap((weapon) =>
-      (weapon.wargear ?? []).flatMap((id) => Array<string>(Math.max(1, Math.floor(weapon.count / Math.max(1, carrier.models)))).fill(id)),
-    ),
-  )
+  // The wargear each line of a VS pick's models carries, which settles a choice of its own rules that needs some.
+  const vsCarriers = context.vsUnits[data.pickIndex!]?.carriers
+  const carried = vsCarriers && carriedWargear(vsCarriers)
   /**
    * A rule's combat by its own VS Data record, by the ID of the rule or profile `holder` on its datasheet
    * (`heldRecordCombat`). A record stating no combat block, as an Enhancement's conditional save, is no word that the

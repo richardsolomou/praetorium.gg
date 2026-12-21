@@ -77,6 +77,19 @@ export function carrierModelProfiles(carrier: CombatCarrier, profiles: readonly 
 export const carriedCount = (carrier: CombatCarrier, profile: Pick<StructuredDatasheetProfile, 'id' | 'name'>) =>
   carrier.weapons.reduce((sum, piece) => sum + (combatEquipmentMatches(piece, profile) ? piece.count : 0), 0)
 
+/**
+ * The VS Data wargear one model of each carrier holds, an ID once for each copy, which settles a rule's choice that needs
+ * some (`CombatRule.carried`), as Devoted to Pain needs two macro-scalpels on one Talos. A weapon counts its line's
+ * copies, so one model holds that over the line's models, rounded down and at least one; a unit's own wargear (`models`
+ * 0) counts its own.
+ */
+export const carriedWargear = (carriers: readonly CombatCarrier[]) =>
+  carriers.map((carrier) =>
+    carrier.weapons.flatMap((weapon) =>
+      (weapon.wargear ?? []).flatMap((id) => Array<string>(Math.max(1, Math.floor(weapon.count / Math.max(1, carrier.models)))).fill(id)),
+    ),
+  )
+
 function definitionProfiles(definition: Definition, index: CatalogueIndex): Profile[] {
   const found = new Map<string, Profile>()
   const add = (profile: Profile) => {
