@@ -1,11 +1,18 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterAll, beforeAll, expect, it } from 'vitest'
+import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { collectionDatasheets } from '../src/core/collection'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
+import { collectionDatasheetsSchema } from '../src/server/collectionUnits'
 import { holdsNoBsdataBooks } from '../src/shared/vsDataOffers'
 import { loadSnapshotWithRules } from './lib/catalogueSnapshotLoad'
+
+// The freeze script reads the snapshot this suite already loaded, so refreezing it costs no second load.
+vi.mock('./lib/catalogueSnapshotLoad', async (original) => {
+  const actual = await original<typeof import('./lib/catalogueSnapshotLoad')>()
+  return { ...actual, loadSnapshotWithRules: actual.sharedSnapshot }
+})
 
 const directory = path.resolve(process.env.CATALOGUE_DIR ?? 'catalogue-data')
 
@@ -62,4 +69,31 @@ it('lists the same datasheets in each book’s pickers, in the same order, with 
   const listed = (shelves: typeof tree.shelves) => shelves.map(({ catalogueId, units }) => [catalogueId, units.map((unit) => unit.id)])
 
   expect(listed(vsOnly.shelves)).toEqual(listed(tree.shelves))
+})
+
+it('refreezes the tree without dropping a datasheet the map files, adding the ones it lacks after it', async () => {
+  const frozen = collectionDatasheetsSchema.parse(
+    JSON.parse(fs.readFileSync('catalogue/legacy-ids/collection-datasheets.json', 'utf8')),
+  ).books
+  const [book, [lacking, ...kept]] = Object.entries(frozen).find(([, ids]) => ids.length > 1)!
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'collection-freeze-'))
+  const file = path.join(root, 'catalogue', 'legacy-ids', 'collection-datasheets.json')
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  // A map that lost one datasheet of the book and still files one the tree no longer lists.
+  const map = { format: 'praetorium.collection-datasheets.v1', books: { ...frozen, [book]: [...kept, 'retired-datasheet'] } }
+  fs.writeFileSync(file, JSON.stringify(map))
+  const argv = process.argv
+  vi.spyOn(process, 'cwd').mockReturnValue(root)
+  vi.spyOn(console, 'log').mockImplementation(() => undefined)
+  process.argv = [argv[0]!, 'scripts/freezeCollectionDatasheets.ts', directory]
+  try {
+    await import('./freezeCollectionDatasheets')
+  } finally {
+    process.argv = argv
+    vi.restoreAllMocks()
+  }
+  const refrozen = collectionDatasheetsSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))).books
+  fs.rmSync(root, { recursive: true, force: true })
+
+  expect(refrozen[book]).toEqual([...kept, 'retired-datasheet', lacking])
 })

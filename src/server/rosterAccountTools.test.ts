@@ -39,18 +39,14 @@ vi.mock('./app', () => ({
       },
       { catalogueId: 'orks', name: 'Orks', units: [{ id: 'boyz', slug: 'boyz', name: 'Boyz' }] },
     ],
-    // The simulator's shelves also hold the units only VS Data defines, whose ids list_units gives and a collection keeps.
+    // As without the tree: the simulator's shelves hold only what VS Data defines, whose ids list_units gives and an MCP
+    // write saves, and the collection files every datasheet a player saved.
     combatUnitsFor: async () => [
       {
         catalogueId: 'necrons',
         name: 'Necrons',
-        units: [
-          { id: 'warriors', slug: 'necron-warriors', name: 'Necron Warriors' },
-          { id: 'immortals', slug: 'immortals', name: 'Immortals' },
-          { id: 'vs-only-scarabs', slug: 'canoptek-scarab-swarms', name: 'Canoptek Scarab Swarms', vs: { pick: 'scarabs' } },
-        ],
+        units: [{ id: 'vs-only-scarabs', slug: 'canoptek-scarab-swarms', name: 'Canoptek Scarab Swarms', vs: { pick: 'scarabs' } }],
       },
-      { catalogueId: 'orks', name: 'Orks', units: [{ id: 'boyz', slug: 'boyz', name: 'Boyz' }] },
     ],
   }),
 }))

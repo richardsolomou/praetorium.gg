@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { readCatalogueRuntime, type RuntimeConstruction } from './catalogueRuntime'
+import { readCatalogueRuntime, type RuntimeConstruction, type RuntimeStartup } from './catalogueRuntime'
 import { writeCatalogueRuntime } from '../../scripts/lib/catalogueRuntime'
 import { system } from './catalogue.fixtures'
 import { catalogueEditionLoaders } from './catalogueEditions'
@@ -407,4 +407,35 @@ it('does not read source definitions while preparing references, search and comb
     versions.combatUnits().length,
     versions.searchIndex()!.datasheets.length,
   ]).toEqual([4, 4, 1, 1])
+})
+
+/** Loaders that read the compiled runtime alone: one that needs the catalogue throws, where the server would load it. */
+const compiledOnly = () =>
+  catalogueEditionLoaders(
+    directory,
+    () => {
+      throw new Error('The catalogue was loaded')
+    },
+    () => null,
+    readCatalogueRuntime(directory, output),
+  )
+const compiledStartup = () => JSON.parse(fs.readFileSync(path.join(output, 'startup.json'), 'utf8')) as RuntimeStartup
+const unitNames = (shelves: RuntimeStartup['combatUnits']) => shelves.flatMap(({ units }) => units.map((unit) => unit.name))
+
+it('serves the collection from the compiled runtime without loading the catalogue', () => {
+  withEditions()
+  const startup = compiledStartup()
+  const renamed = startup.collectionUnits!.map((shelf) => ({
+    ...shelf,
+    units: shelf.units.map((unit) => ({ ...unit, name: `Compiled ${unit.name}` })),
+  }))
+  replaceRuntimeFile('startup', JSON.stringify({ ...startup, collectionUnits: renamed }))
+  expect(unitNames(compiledOnly().collectionUnits())).toEqual(['Compiled Authored unit'])
+})
+
+it('fills the collection from the shelves of a runtime compiled before it carried one, without loading the catalogue', () => {
+  withEditions()
+  const { collectionUnits: _collectionUnits, ...older } = compiledStartup()
+  replaceRuntimeFile('startup', JSON.stringify(older))
+  expect(unitNames(compiledOnly().collectionUnits())).toEqual(['Authored unit'])
 })
