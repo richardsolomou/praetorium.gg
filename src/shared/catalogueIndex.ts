@@ -57,11 +57,6 @@ export type DefinitionTexts = {
   token: (raw: string) => string | null
   /** Every rules text the definitions hold, by `textKey`, whose facts a device downloads. */
   keys: () => Iterable<string>
-  /**
-   * Whether a text's words restore wounds or models, by `textKey`, so a rule VS Data types no heal for is reported as
-   * healing the simulator leaves out rather than as none. TODO(vs-data#391): drop once VS Data types every heal.
-   */
-  restores: (key: string) => boolean
   /** The rules and profiles that hold a text, by `textKey`: each by its id and name, the entries it sits within and its catalogue. */
   holders?: (key: string) => readonly { id: string; name: string; within: readonly string[]; catalogue?: string }[]
   /** The whole texts a rule or profile prints, by `textKey` as they are shown, and every entry it sits within, by its id. */
