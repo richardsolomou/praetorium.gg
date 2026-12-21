@@ -95,8 +95,9 @@ type AuthSessionResult = { type: string; url?: string }
 
 /**
  * What the shell does once the provider's browser session ends: finish sign-in on the callback, drop the pending sign-in
- * quietly when the player closed the browser, and treat anything else as a failed return to retry. The session ends on
- * any address that starts with the callback, such as `praetorium://authx`, so a lookalike fails and the shell never loads it.
+ * quietly when the player closed the browser, and treat anything else as a failed return to retry. The session can end on
+ * an address that only looks like the callback, such as `praetorium://authx` (iOS ends it on any `praetorium:` address),
+ * so the address is checked here and a lookalike never reaches the callback handler.
  */
 export function authSessionEnd(result: AuthSessionResult): { kind: 'callback'; url: string } | { kind: 'closed' | 'failed' } {
   if (result.url !== undefined) return isNativeAuthCallback(result.url) ? { kind: 'callback', url: result.url } : { kind: 'failed' }
