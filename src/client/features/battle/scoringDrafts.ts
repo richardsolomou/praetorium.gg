@@ -68,6 +68,8 @@ export function useScoringDrafts(view: BattleView) {
       const draft = parseStored(storedDraftSchema, stored)
       if (!draft || draft.savedAt !== undefined) return
       sending.current = true
+      // What storage holds once this send is settled, unless a press came meanwhile.
+      let settled = stored
       try {
         const result = await saveScoringDraft({
           data: { token: view.token, draft: { moment: draft.moment, playerId: draft.playerId, answers: draft.answers } },
@@ -75,7 +77,8 @@ export function useScoringDrafts(view: BattleView) {
         // Unless a press came while this was on its way, this copy now stands for what the service holds.
         if (result.outcome === 'saved' && readStoredValue(key) === stored) {
           const saved = { ...draft, savedAt: result.updatedAt }
-          writeStoredValue(key, JSON.stringify(saved))
+          settled = JSON.stringify(saved)
+          writeStoredValue(key, settled)
           setLocal(saved)
         }
       } catch {
@@ -85,7 +88,7 @@ export function useScoringDrafts(view: BattleView) {
       }
       // A press while this was on its way is still to send, even when this one failed: the flush its own timer or a
       // resume started gave way to this one.
-      if (readStoredValue(key) !== stored) {
+      if (readStoredValue(key) !== settled) {
         window.clearTimeout(timer.current)
         timer.current = window.setTimeout(() => void flush(), SAVE_DELAY_MS)
       }
