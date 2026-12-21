@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.350.19 (2026-12-21)
+
+### Patch Changes
+
+- b4ed8f9: [rosters] On VS Data alone, an imported unit whose loadout or size the current rules refuse comes in as the list prints it, with a note to check it in the builder.
+- 5a76b5b: [rosters] On VS Data alone, an imported list reads far more units with their wargear, and a unit with a line or Enhancement that no longer fits comes in with the rest and names what it left out, instead of coming in empty.
+
 ## 0.350.18 (2026-12-21)
 
 ### Patch Changes
