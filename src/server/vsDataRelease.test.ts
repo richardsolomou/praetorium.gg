@@ -1147,6 +1147,58 @@ it('reads mortal wounds for the unit a typed When names, and wargear a model car
   ])
 })
 
+// The simulator drops mortal wounds outside the attacks before it reads `to`, so one in the attacks would lose its unit.
+it('holds back mortal wounds for the unit a typed When names in the attacks', () => {
+  fs.rmSync(directory, { recursive: true })
+  const fields = (timing: string) => ({
+    stratagem: { limit: 'phase', when: { at: 'phase', after: 'enemy-declared-charge' }, target: { unresolved: 'Not typed.' } },
+    combat: {
+      readings: [
+        {
+          choices: [
+            {
+              conditions: [],
+              effects: [
+                {
+                  role: 'attacker',
+                  attacks: ['melee'],
+                  mortalWounds: {
+                    timing,
+                    rolls: 1,
+                    to: 'triggering',
+                    outcomes: [{ min: 6, max: 6, damage: { dice: 0, sides: 6, bonus: 1 } }],
+                  },
+                },
+              ],
+            },
+          ],
+          default: 0,
+          roles: ['attacker'],
+        },
+      ],
+      trees: [[{ reading: 0 }]],
+      contexts: { 'own.one.known': 0 },
+    },
+  })
+  const timings = ['before', 'after']
+  writeFiles(
+    directory,
+    vsDataReleaseFiles(
+      timings.map((timing) => ({
+        ...record,
+        id: `drukhari.test.${timing}`,
+        data: { facts: { format: 'vs-data-facts', version: '1', fields: fields(timing) } },
+      })),
+    ),
+  )
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8'))
+  expect(timings.map((timing) => effects[`ability:drukhari.test.${timing}`].combat.unresolved)).toEqual(
+    timings.map(() => 'Praetorium cannot read this combat block'),
+  )
+})
+
 // A rule may act in a fight through a field Praetorium does not know, so compaction keeps a marker of it beside the
 // blocks it reads, and the simulator never takes such a rule as acting only outside a fight.
 it('keeps a field it cannot read as a marker beside the blocks it reads', () => {
