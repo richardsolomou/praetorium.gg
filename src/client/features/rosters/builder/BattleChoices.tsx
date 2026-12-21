@@ -25,6 +25,8 @@ import { pressedClass } from '../../../components/pressedClass'
 import { useStableValue } from '../../../useStableValue'
 import { useBattleChoicePicks } from './battleChoicePicks'
 import { type PicksBattle, unitPicksOf, withUnitPicks } from '../../../../core/battleChoicePicks'
+import type { ArmyChoiceUse } from '../../../../core/battle'
+import { armyChoicePick, choiceUsesOf, recordsArmyUses } from '../../../../core/armyChoiceUses'
 
 function useCombatantDatasheet({
   enabled,
@@ -54,8 +56,16 @@ function useCombatantDatasheet({
   }).data
 }
 
-/** A battle a list's picks are kept in, with the list as it was fielded and the places of its units destroyed now. */
-export type ChoiceBattle = PicksBattle & { fielded: readonly RosterPick[]; fallen: readonly number[] }
+/**
+ * A battle a list's picks are kept in, with the list as it was fielded, the places of its units destroyed now, and the
+ * army's uses of its army-wide picks the battle recorded, which are its pick there in place of any the list keeps:
+ * `record` records a use this round, where the device plays the army while the battle runs.
+ */
+export type ChoiceBattle = PicksBattle & {
+  fielded: readonly RosterPick[]
+  fallen: readonly number[]
+  armyUses?: { uses: readonly ArmyChoiceUse[]; round: number; record?: (rule: string, option: string | null) => void }
+}
 
 /**
  * The rules whose option the player picks during the battle for the selected unit, and its datasheet as the picked
@@ -98,7 +108,13 @@ export function useBattleChoices({
   const units = stored.picks.lineUp === lineUp ? stored.picks.units : {}
   const unitPick = (choice: BattleChoice) =>
     pickIndex === null ? undefined : unitPicksOf(units, picks, pickIndex, choice.rule.name, battle)
+  const armyUses = battle?.armyUses
+  const logged = (choice: BattleChoice) => Boolean(armyUses) && recordsArmyUses(choice)
   const pickOf = (choice: BattleChoice) => {
+    if (logged(choice)) {
+      const option = armyChoicePick(armyUses!.uses, choice.rule.name)
+      return option === undefined ? undefined : savedBattleChoice(choice, [option])
+    }
     // Only the units a player selected for a rule such as Noospheric Transference have the army's pick.
     const saved =
       choice.selected && !unitPick(choice)?.length ? undefined : choice.armyWide ? stored.picks.army[choice.rule.name] : unitPick(choice)
@@ -128,9 +144,19 @@ export function useBattleChoices({
   return {
     choices,
     chosen: picked,
+    /** The army-wide picks the battle records that this device only reads, as an opponent's or a watcher's. */
+    locked: armyUses?.record ? [] : choices.filter(logged).map((choice) => choice.rule.name),
     choose: (rule: string, options: readonly string[]) => {
       const choice = choices.find((candidate) => candidate.rule.name === rule)
       if (!choice) return
+      if (logged(choice)) {
+        // The battle records this round's use: a newer option replaces it, and clearing the pick takes it back. The shown
+        // pick may be an earlier round's, so pressing it with nothing used this round uses it again instead.
+        const now = choiceUsesOf(armyUses!.uses, rule).find((use) => use.round === armyUses!.round)?.option ?? null
+        const next = options.at(-1) ?? (now === null ? (armyChoicePick(armyUses!.uses, rule) ?? null) : null)
+        if (next !== now) armyUses!.record?.(rule, next)
+        return
+      }
       const army = { ...stored.picks.army }
       let unitPicks = units
       const forUnit = (values: string[]) => {
@@ -156,6 +182,8 @@ type Props = {
   choices: readonly BattleChoice[]
   chosen: Readonly<Record<string, readonly string[]>>
   onChoose: (rule: string, options: readonly string[]) => void
+  /** The rules shown but not picked here. */
+  locked?: readonly string[]
   rules: Datasheet['keywordRules']
   /** Whose records each rule's summary is read from, as the unit's datasheet reads them. */
   owners: CombatRuleOwners
@@ -260,7 +288,7 @@ function Switches({ switches, chosen, onChoose, rules, owners }: Omit<Props, 'ch
 }
 
 /** The switches, then one line per rule with options, under the unit's characteristics, so a pick shows its change beside them. */
-export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Props) {
+export function BattleChoices({ choices, chosen, onChoose, locked, rules, owners }: Props) {
   if (!choices.length) return null
   const switches = choices.filter(isSwitch)
   return (
@@ -280,6 +308,7 @@ export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Prop
                   multiple={limit > 1}
                   value={[...(chosen[rule.name] ?? [])]}
                   onValueChange={(value) => onChoose(rule.name, value)}
+                  disabled={locked?.includes(rule.name)}
                   variant="outline"
                   size="sm"
                   spacing={1}
