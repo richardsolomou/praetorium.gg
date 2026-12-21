@@ -18,7 +18,7 @@ import { type FactionContent, type LoadedDatacards, noDatacards } from './dataca
 import { catalogueFactionName, factionDisplayName } from './factionNames'
 import type { VsRosterData } from './vsDataLegality'
 import { vsCurrentOf } from './vsCurrent'
-import { holdsNoBsdataBooks, recordedDetachments, vsOnlyUnitsIn, vsReferenceUnitsIn, vsUnitName } from './vsDataOffers'
+import { holdsNoBsdataBooks, recordedDetachments, vsPageUnitsIn, vsReferenceUnitsIn, vsUnitName } from './vsDataOffers'
 import { frozenDatasheetName } from './frozenNames'
 import type { VsLoaded } from './vsLoaded'
 import { type CatalogueEdition, editionCatalogueId } from '../core/catalogueEdition'
@@ -334,7 +334,7 @@ function datasheetSlugsOf(loaded: LoadedCatalogue, catalogueId: string): Datashe
 }
 /**
  * Slugs for a book of a catalogue that holds no BSData books, which no tree names: each unit the book offers
- * (`vsOnlyUnitsIn`) goes by the name the frozen map keeps for its entry ID, as the tree slugged it, so an address a
+ * (`vsPageUnitsIn`) goes by the name the frozen map keeps for its entry ID, as the tree slugged it, so an address a
  * player saved still names it whatever VS Data now calls it. A unit only VS Data defines has no frozen name: one whose
  * page the book prints goes by its VS Data name with plain hyphens, as its page prints it, and any other by its entry ID,
  * as the tree slugged it. Its pages are those `vsReferenceUnitsIn` prints, which the server routes and search link by
@@ -343,7 +343,7 @@ function datasheetSlugsOf(loaded: LoadedCatalogue, catalogueId: string): Datashe
 function treelessSlugsOf(loaded: LoadedCatalogue, catalogueId: string): DatasheetSlugs {
   const pages = new Set(vsReferenceUnitsIn(loaded, catalogueId).map(({ entryId }) => entryId))
   return bookDatasheetSlugs(
-    vsOnlyUnitsIn(loaded, catalogueId).map(({ entryId, unit }) => ({
+    vsPageUnitsIn(loaded, catalogueId).map(({ entryId, unit }) => ({
       id: entryId,
       base: routeSlug(
         frozenDatasheetName(rulesVersionOf(loaded), entryId) ?? (pages.has(entryId) ? plainDashes(vsUnitName(unit)) : entryId),
