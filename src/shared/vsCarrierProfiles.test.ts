@@ -384,7 +384,7 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
       expect([wounds(1), wounds(2)]).toEqual([7, 8])
     })
 
-    it('adds it once where its bearers carry uneven copies, as a Shas’ui with one Shield Drone beside a Shas’vre with two', () => {
+    it('adds it for the copies each bearer carries, as a Shas’ui with one Shield Drone beside a Shas’vre with two', () => {
       const record = (name: string, data: Record<string, unknown>) => ({ name, data })
       const model = (id: string) => record(id, { unit: 'suits', min: 1, max: 1, wargear: {} })
       const drones = (bearer: string) =>
@@ -423,7 +423,7 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
         }
       }
       expect([read(1, 2), read(2, 2)]).toEqual([
-        { copies: [1, 1], wounds: [7, 7] },
+        { copies: [1, 2], wounds: [7, 8] },
         { copies: [2, 2], wounds: [8, 8] },
       ])
     })

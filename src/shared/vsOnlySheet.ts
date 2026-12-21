@@ -9,7 +9,7 @@ import { profileBaseSize } from '../core/datasheetStructure'
 import { unitNameKey } from '../core/name'
 import { summaryBlocks, type SummaryInline } from '../core/summaryMarkdown'
 import { loadoutSheet } from '../core/combatLoadouts'
-import { vsAbilityId, vsBearerLineId, type VsBuiltUnit } from '../core/vsDataBuild'
+import { vsAbilityId, vsBearerLineId, vsHeldCopies, type VsBuiltUnit } from '../core/vsDataBuild'
 import type { CoreAbility, Definition, VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsCarriedAbilities, vsHeldAbilities, vsOfferedAbilities, type VsRosterUnit, vsUnitWargear } from '../core/vsDataRoster'
 import type { LoadedCatalogue } from './catalogueIndex'
@@ -425,8 +425,10 @@ export function vsOnlyCarriers(lines: UnitLines, carriers: CombatCarrier[], prof
     if (!line) return carrier
     const keywords = lines.length > 1 ? { keywords: [...(carrier.keywords ?? []), line.name] } : {}
     // A model bearing a piece its line prints a line of its own for, as a Tomb Blade's Shieldvanes, stands on that line
-    // (`withVsShownCharacteristics`).
-    const held = Object.entries(carrier.abilities ?? {}).flatMap(([ability, count]) => (count > 0 ? [ability] : []))
+    // (`withVsShownCharacteristics`), the one for as many of it as it carries, as a Shas'vre's two Shield Drones.
+    const held = Object.entries(carrier.abilities ?? {}).flatMap(([ability, count]) =>
+      count > 0 ? [vsHeldCopies(ability, carrier.copies?.[ability])] : [],
+    )
     const bearing = held.map((ability) => vsBearerLineId(`vs:${line.id}`, ability)).find((id) => printed.has(id))
     return { ...carrier, modelProfileIds: [bearing ?? `vs:${line.id}`], ...keywords }
   })

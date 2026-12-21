@@ -102,7 +102,7 @@ import {
   vsHeldAbilities,
   vsLinkedAbilities,
 } from '../core/vsDataRoster'
-import { vsAbilityId, vsBearerLineId } from '../core/vsDataBuild'
+import { vsAbilityId, vsBearerLineId, vsHeldCopies } from '../core/vsDataBuild'
 import { bearerOnlyIn } from '../core/combatReading'
 import { plainQuotes } from '../core/text'
 import { compositionLines, unitSize } from './vsDataUnitLines'
@@ -1348,10 +1348,9 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
         values: displayedValues,
       },
       ...bearerLines.map(({ grant, values: borne }) => {
-        const id = vsBearerLineId(profile.id, vsAbilityId(grant.ability))
-        bearersOf.set(id, vsAbilityId(grant.ability))
-        const bearerName = renamedFor(grant) ? changedName.value : `${lineName} (${annotatedFor(grant) ? annotation : grant.piece})`
-        return { id, name: bearerName, type: profileType, values: borne }
+        const line = bearerLineOf(profile.id, lineName, grant, annotatedFor(grant) ? annotation : grant.piece)
+        bearersOf.set(line.id, vsAbilityId(grant.ability))
+        return { ...line, ...(renamedFor(grant) ? { name: changedName.value } : {}), type: profileType, values: borne }
       }),
     ]
   })
@@ -2244,16 +2243,10 @@ export function withVsShownCharacteristics(
       }
       const changed = withGrantedCharacteristics(values, [borne], profile.name, '')
       if (!changed.some((value, index) => value !== values[index])) return []
-      return [
-        {
-          id: vsBearerLineId(profile.id, vsAbilityId(grant.ability)),
-          name: `${profile.name} (${grant.piece})`,
-          type: 'Unit',
-          values: changed,
-        },
-      ]
+      return [{ ...bearerLineOf(profile.id, profile.name, grant), type: 'Unit', values: changed }]
     })
-    return [{ ...profile, values }, ...apart]
+    // The line itself goes where each of its models stands on one of the lines its bearers' counts of a piece print.
+    return [...(split.covered && apart.length === split.grants.length ? [] : [{ ...profile, values }]), ...apart]
   })
   return { ...sheet, profiles }
 }
@@ -3046,14 +3039,19 @@ function characteristicsInSelectedUnit(
   if (!holding) return []
   standingOnSheet(holding, abilities)
   return holding.held().flatMap(({ ability, name, facts }) => {
-    if (!holding.carried.has(ability) || !facts?.characteristics) return []
-    // Bearers carrying more than one of the piece take its change as many times (`changesByCopies`), which every bearer
-    // carries alike (`evenCopies`).
-    const groups = holding.bearers(ability)
-    return [
-      {
+    const characteristics = facts?.characteristics
+    if (!holding.carried.has(ability) || !characteristics) return []
+    // Bearers carrying more than one of the piece take its change as many times (`changesByCopies`), each count of it
+    // its own grant, so a Broadside's Shas'ui with one Shield Drone and its Shas'vre with two print apart. A change the
+    // whole unit takes is the first grant's alone, so it is made once.
+    const all = holding.bearers(ability)
+    const counts = [...new Set(all.map((group) => group.copies ?? 1))].toSorted((one, other) => one - other)
+    return (counts.length ? counts : [1]).map((copies, at) => {
+      const groups = all.filter((group) => (group.copies ?? 1) === copies)
+      const changes = changesByCopies(characteristics, copies)
+      return {
         source: name,
-        changes: changesByCopies(facts.characteristics, groups[0]?.copies),
+        changes: at === 0 ? changes : changes.filter((change) => change.bearerOnly),
         bearers: groups.filter((group) => group.bearers === group.models).map((group) => group.model),
         someBearers: groups.filter((group) => group.bearers < group.models).map((group) => group.model),
         bearerIds: groups.filter((group) => group.bearers === group.models).map((group) => group.modelId),
@@ -3061,10 +3059,21 @@ function characteristicsInSelectedUnit(
         ability,
         piece: holding.pieces(ability)[0] ?? name,
         displacedBy: holding.displacing(ability),
-      },
-    ]
+        ...(copies > 1 ? { copies } : {}),
+      }
+    })
   })
 }
+
+/**
+ * The line a sheet prints for the bearers of a grant some of a line's models take (`bearerSplitsOf`): its ID, by the
+ * ability and the copies of the piece they carry (`vsHeldCopies`), as the simulator's, and its name, as "Broadside
+ * Battlesuits (2× Shield Drone)".
+ */
+const bearerLineOf = (lineId: string, lineName: string, grant: GrantedCharacteristics, piece = grant.piece) => ({
+  id: vsBearerLineId(lineId, vsHeldCopies(vsAbilityId(grant.ability), grant.copies)),
+  name: `${lineName} (${grant.copies ? `${grant.copies}× ` : ''}${piece})`,
+})
 
 /**
  * The changes a rule a VS pick holds, or one of its Detachments' rules or army rules, makes to the pick's weapons and
@@ -3389,6 +3398,8 @@ export type GrantedCharacteristics = {
   bearerIds?: readonly string[]
   /** How many of each VS Data model bear it, which a line several models share splits by (`bearerSplitsOf`). */
   groups?: readonly BearerGroup[]
+  /** How many of the piece each of its bearers carries, where more than one, which its own line is named for. */
+  copies?: number
 }
 
 /** The wargear a unit can carry whose own rules bring `ability`, by name. */
@@ -3599,18 +3610,23 @@ function bearerSplitsOf(
 ) {
   const shared = line.models.length > 1 && line.alone
   const total = line.models.reduce((sum, model) => sum + line.fielded(model), 0)
+  const bearing = (grant: GrantedCharacteristics) =>
+    (grant.groups ?? []).reduce(
+      (sum, group) => sum + (group.modelId !== undefined && line.models.includes(group.modelId) ? group.bearers : 0),
+      0,
+    )
   const grants = granted.filter((grant) => {
     if (!grant.changes.some((change) => change.bearerOnly)) return false
-    if (shared && grant.groups) {
-      const bearing = grant.groups.reduce(
-        (sum, group) => sum + (group.modelId !== undefined && line.models.includes(group.modelId) ? group.bearers : 0),
-        0,
-      )
-      return bearing > 0 && bearing < total
-    }
+    if (shared && grant.groups) return bearing(grant) > 0 && bearing(grant) < total
     return grant.someBearers.some((bearer) => line.names(grant).some((name) => samePiece(bearer, name))) && line.marked(grant)
   })
-  return { grants, shared, models: line.models, fielded: line.fielded }
+  // Whether every model of a shared line bears one count or another of a piece, each split off (`copies`), which leaves
+  // the line itself standing for none of them, as a Shas'ui with one Shield Drone beside a Shas'vre with two.
+  const splitBearing = new Map<string, number>()
+  for (const grant of shared ? grants : [])
+    if (grant.groups) splitBearing.set(grant.ability, (splitBearing.get(grant.ability) ?? 0) + bearing(grant))
+  const covered = total > 0 && [...splitBearing.values()].some((n) => n === total)
+  return { grants, shared, covered, models: line.models, fielded: line.fielded }
 }
 
 /**

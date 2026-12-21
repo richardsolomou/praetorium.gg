@@ -3,7 +3,7 @@ import type { Datasheet } from '../core/datasheet'
 import type { CharacteristicChange, TextFacts } from '../core/textFacts'
 import { datasheetCharacteristicKind } from '../core/datasheetStructure'
 import { normalizeCombatKeyword } from '../core/combatKeywords'
-import { vsBearerLineId } from '../core/vsDataBuild'
+import { vsAbilityId, vsBearerLineId, vsHeldCopies } from '../core/vsDataBuild'
 import { changesByCopies } from '../core/vsDataRoster'
 import { normalizedName, normalizedNameVariants } from '../core/name'
 import { groupBy } from '../core/collections'
@@ -334,8 +334,9 @@ export function vsWeaponLines(
  * (`vsPrintedBearerLines`). The line prints the change the ability makes, which the simulator then reads from it.
  *
  * A model no line is named for stands on a line the sheet splits from one several models share, as the Bullgryn's is
- * its Bone 'ead's too: on the line split off for a piece it bears, else on the one line split from, which it shares
- * with whoever bears none.
+ * its Bone 'ead's too: on the line split off for a piece it bears, as many of it as it carries, else on the one line
+ * split from, which it shares with whoever bears none. The sheet prints no such line where every model bears a piece
+ * (`withVsShownCharacteristics`), as a Shas'ui with one Shield Drone beside a Shas'vre with two.
  */
 export function vsCarriersOnBearerLines(
   carriers: readonly CombatCarrier[],
@@ -343,18 +344,26 @@ export function vsCarriersOnBearerLines(
   printed: ReadonlyMap<string, ReadonlySet<string>>,
 ) {
   const lines = profiles.filter((profile) => profile.type === 'Unit')
-  const splitFrom = (line: Datasheet['profiles'][number]) => lines.find((base) => line.id.startsWith(`${base.id}|`))
+  const byId = new Set(lines.map((line) => line.id))
+  // The line a bearer line splits from, by the ID it extends (`vsBearerLineId`), whether or not the sheet still prints it.
+  const splitFrom = (line: Datasheet['profiles'][number]) => {
+    const at = line.id.indexOf(`|${vsAbilityId('')}`)
+    return at > 0 ? line.id.slice(0, at) : undefined
+  }
   const bases = [...new Set(lines.flatMap((line) => splitFrom(line) ?? []))]
   return carriers.map((carrier) => {
     if (carrier.modelProfileIds) return carrier
     const held = Object.entries(carrier.abilities ?? {}).flatMap(([ability, count]) => (count > 0 ? [ability] : []))
+    // Each held as the line split off for its bearers holds it, with the copies they carry (`vsHeldCopies`).
+    const borne = held.map((ability) => vsHeldCopies(ability, carrier.copies?.[ability]))
     const own = lines.filter((line) => normalizeCombatKeyword(line.name) === normalizeCombatKeyword(carrier.name))
-    const added = lines.find((line) => own.some((model) => held.some((ability) => line.id === vsBearerLineId(model.id, ability))))
+    const added = lines.find((line) => own.some((model) => borne.some((ability) => line.id === vsBearerLineId(model.id, ability))))
     const bearer = added ?? lines.find((line) => held.some((ability) => printed.get(ability)?.has(line.id)))
     if (bearer) return { ...carrier, modelProfileIds: [bearer.id] }
     if (own.length || bases.length !== 1) return carrier
-    const apart = lines.find((line) => held.some((ability) => line.id === vsBearerLineId(bases[0]!.id, ability)))
-    return { ...carrier, modelProfileIds: [(apart ?? bases[0]!).id] }
+    const apart = lines.find((line) => borne.some((ability) => line.id === vsBearerLineId(bases[0]!, ability)))
+    const base = apart?.id ?? (byId.has(bases[0]!) ? bases[0]! : undefined)
+    return base ? { ...carrier, modelProfileIds: [base] } : carrier
   })
 }
 
@@ -437,10 +446,7 @@ export function vsDefenderLines(
     if (!borne.length) return { ...carrier, defenceProfileIds: [lineId(line)] }
     // Bearers of more copies of a piece stand on a line of their own, as a Shas'ui with two Shield Drones.
     const copies = (grant: (typeof borne)[number]) => carrier.copies?.[grant.ability] ?? 1
-    const id = borne.reduce(
-      (at, grant) => vsBearerLineId(at, copies(grant) > 1 ? `${grant.ability}×${copies(grant)}` : grant.ability),
-      lineId(line),
-    )
+    const id = borne.reduce((at, grant) => vsBearerLineId(at, vsHeldCopies(grant.ability, copies(grant))), lineId(line))
     if (!profiles.has(id))
       profiles.set(id, {
         id,

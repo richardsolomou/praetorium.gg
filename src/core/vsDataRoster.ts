@@ -816,9 +816,8 @@ export const vsOfferedAbilities = (definitions: VsDataDefinitions, unit: string)
  * The models of a picked unit that bear wargear bringing `ability`, each with how many of its models bear it: those
  * fielded with it that the options they carry leave it to, and the carriers of the options it takes. An option that
  * names no carrier gives none, as VS Data does not say which model takes it. `copies` is how many of the pieces each
- * bearer carries, where more than one, the pieces shared evenly, as a Coldstar Commander's two Shield Drones. Every
- * bearer must carry as many (`evenCopies`): a Broadside's Shas'ui with one Shield Drone beside its Shas'vre with two
- * takes the change once each, as one line the catalogue prints for both can show no other.
+ * bearer carries, where more than one, the pieces shared evenly among a model's bearers, as a Coldstar Commander's two
+ * Shield Drones; each model's are its own, so a Broadside's Shas'ui may carry one Shield Drone and its Shas'vre two.
  */
 export function vsAbilityBearers(
   definitions: VsDataDefinitions,
@@ -855,21 +854,14 @@ export function vsAbilityBearers(
     }
   }
   for (const { option, id, n } of taken) if (option.data.carrier && brings(id)) bear(option.data.carrier, n, n)
-  const groups = [...bearers].flatMap(([id, n]) => {
+  return [...bearers].flatMap(([id, n]) => {
     const model = definitions.get('model', id)
     const models = counts.get(id) ?? 0
     const bearing = Math.min(n, models)
     const copies = bearing > 0 ? Math.floor((pieces.get(id) ?? 0) / bearing) : 0
     return model && n > 0 ? [{ model, bearers: bearing, models, ...(copies > 1 ? { copies } : {}) }] : []
   })
-  return evenCopies(groups.map((group) => group.copies)) ? groups : groups.map(({ copies: _uneven, ...group }) => group)
 }
-
-/**
- * Whether every bearer of a piece carries as many copies of it, each by `copies` (one where unset), so a change it adds
- * once per copy (`changesByCopies`) reads the same on every model sharing a line; uneven copies take it once.
- */
-export const evenCopies = (copies: readonly (number | undefined)[]) => new Set(copies.map((count) => count ?? 1)).size <= 1
 
 /**
  * A piece's changes to its bearer's characteristics as `copies` of it make them: what it adds to its bearer once for
