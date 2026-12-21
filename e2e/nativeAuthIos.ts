@@ -39,6 +39,8 @@ const tlsKey = path.join(tlsDirectory, 'localhost.key')
 let fixtureCookie = ''
 let fixtureUserId = ''
 const guestDraftJourney = process.env.NATIVE_GUEST_DRAFT_VERIFY === '1'
+// LIVE-RUN ONLY (#3742): end the provider session on a lookalike of the callback address.
+const lookalikeJourney = process.env.NATIVE_AUTH_LOOKALIKE === '1'
 // The guest journey starts as a visitor on Home; the others start at sign-in.
 let initialNativeRouteHandled = guestDraftJourney
 let expectedAuthenticatedDestination: URL | undefined
@@ -185,7 +187,9 @@ async function nativeAuth(requestUrl: URL, response: ServerResponse) {
   expectedAuthenticatedDestination = destination
   events.push('native-auth-start')
   const exchange = await nativeSignInProof(fixtureUserId, { challenge, next, provider }, dataDirectory)
-  const callback = nativeAuthCallbackUrl({ action, next, provider, version: 3 }, exchange, challenge)
+  const real = nativeAuthCallbackUrl({ action, next, provider, version: 3 }, exchange, challenge)
+  const callback = lookalikeJourney ? real.replace('praetorium://auth?', 'praetorium://authx?') : real
+  if (lookalikeJourney) events.push(`lookalike-redirect:${new URL(callback).protocol}//${new URL(callback).hostname}`)
   response.writeHead(302, { location: callback, 'cache-control': 'no-store' }).end()
 }
 
@@ -439,7 +443,7 @@ async function main() {
   await run('xcrun', ['simctl', 'uninstall', udid, appId]).catch(() => undefined)
   await run('xcrun', ['simctl', 'install', udid, app])
   await run('xcrun', ['simctl', 'launch', udid, appId])
-  const journey = guestDraftJourney ? 'native-guest-draft-ios' : 'native-auth-ios'
+  const journey = lookalikeJourney ? 'native-auth-lookalike-ios' : guestDraftJourney ? 'native-guest-draft-ios' : 'native-auth-ios'
   const javaHome = process.env.JAVA_HOME ?? (existsSync('/opt/homebrew/opt/openjdk@21') ? '/opt/homebrew/opt/openjdk@21' : undefined)
   const maestroEnvironment = {
     ...process.env,
@@ -467,6 +471,12 @@ async function main() {
   }
   await maestro(journey, journey, ['-e', `NATIVE_OFFLINE_VERIFY=${process.env.NATIVE_OFFLINE_VERIFY ?? '0'}`])
   await delay(1_000)
+  if (lookalikeJourney) {
+    if (!events.includes('native-auth-start') || events.some((event) => event.startsWith('exchange:') || event.startsWith('consume:')))
+      throw new Error(`Lookalike journey: expected a start and no exchange or consume. Observed: ${events.join(', ')}`)
+    console.log(`LOOKALIKE RESULT: provider session ended on a lookalike; no exchange or consume reached the server: ${events.join(' -> ')}`)
+    return
+  }
   assertFlow()
   console.log(`Native authentication refreshed without an app restart: ${events.join(' -> ')}`)
   if (guestDraftJourney) {
