@@ -275,6 +275,8 @@ export type EnhancementData = {
   type: 'model' | 'unit' | 'upgrade'
   perRoster?: number
   outsideLimit?: true
+  /** The Detachment gives it to each unit its eligibility admits, which takes no other choice to hold it. */
+  automatic?: true
   eligibility: {
     anyOf: { keywords?: string[]; factionKeywords?: string[]; unit?: { id: string } }[]
     excludedKeywords?: string[]
