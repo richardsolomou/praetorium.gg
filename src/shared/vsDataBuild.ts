@@ -21,7 +21,7 @@ import { type BoughtEnhancements, boughtEnhancements, withBoughtChoices } from '
 import { boughtDetachmentIds } from './rosterDetachments'
 import { type VsRosterData, vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
 import { vsOptionStatements } from './vsDataOptionLimits'
-import { inBook, isVsOnlyEntry } from './vsDataPoints'
+import { inBook, isVsOnlyEntry, pickBookOf } from './vsDataPoints'
 import { keywordName } from '../core/text'
 
 /** The current rules version's VS Data roster definitions, options and wargear included; null where VS Data checks none. */
@@ -168,7 +168,7 @@ function builtVsPick(
   context: ChoiceOptions,
   bought: BoughtEnhancements | null = null,
 ): BuiltUnit | null | undefined {
-  const book = list.unitCatalogueId ?? list.catalogueId
+  const book = list.unitCatalogueId ?? pickBookOf(list.catalogueId, pick.catalogueId)
   const unit = pick.vs && vsUnitIdOf(loaded, book, pick.entryId)
   const definitions = unit ? vsDefinitionsOf(loaded) : null
   const found = pick.vs && definitions && unit ? vsPickIn(definitions, unit, pick.vs) : undefined

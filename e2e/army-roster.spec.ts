@@ -123,31 +123,31 @@ test('an army is read and its losses recorded without leaving the battle', async
 
   // A unit lost outright leaves the shelf it was read on, and is kept only to be taken back.
   await army
-    .locator('[data-army-list] [data-unit="Foetid Bloat-drone"]')
+    .locator('[data-army-list] [data-unit="Foetid Bloat-drone" i]')
     .getByRole('button', { name: 'Mark Foetid Bloat-drone destroyed' })
     .click()
-  await expect(army.locator('[data-army-list] [data-unit="Foetid Bloat-drone"]')).toBeHidden()
+  await expect(army.locator('[data-army-list] [data-unit="Foetid Bloat-drone" i]')).toBeHidden()
   await expect(units).toHaveText('1/2')
   await army.getByRole('button', { name: 'Toggle Destroyed' }).click()
   await army
-    .locator('[data-army-list] [data-unit="Foetid Bloat-drone"]')
+    .locator('[data-army-list] [data-unit="Foetid Bloat-drone" i]')
     .getByRole('button', { name: 'Bring Foetid Bloat-drone back' })
     .click()
   await expect(units).toHaveText('2/2')
   // The shelf stays as the player left it while it empties and fills again, however the battle state arrives.
   await army
-    .locator('[data-army-list] [data-unit="Foetid Bloat-drone"]')
+    .locator('[data-army-list] [data-unit="Foetid Bloat-drone" i]')
     .getByRole('button', { name: 'Mark Foetid Bloat-drone destroyed' })
     .click()
   await army
-    .locator('[data-army-list] [data-unit="Foetid Bloat-drone"]')
+    .locator('[data-army-list] [data-unit="Foetid Bloat-drone" i]')
     .getByRole('button', { name: 'Bring Foetid Bloat-drone back' })
     .click()
   await expect(units).toHaveText('2/2')
 
   // A squad counts both whole models and the one taking damage, as a table does: the first wound leaves every
   // model standing, and the second takes the model and starts again on the one behind it.
-  const drone = army.locator('[data-army-list] [data-unit="Foetid Bloat-drone"]')
+  const drone = army.locator('[data-army-list] [data-unit="Foetid Bloat-drone" i]')
   // The squad's total comes first; each kind of model counts its own wounds on its row.
   const squadModels = squad.locator('[data-count="models"]').first()
   const marineWounds = squad.locator('[data-model-line="Plague Marine"] [data-count="wounds"]')
@@ -169,5 +169,5 @@ test('an army is read and its losses recorded without leaving the battle', async
   await army.getByRole('button', { name: 'Close' }).click()
   const report = page.locator('[data-battle-report-scroll]')
   await expect(report).toContainText(`${player} brought ${roster}`)
-  await expect(report).not.toContainText(/Plague Marines|Foetid Bloat-drone/)
+  await expect(report).not.toContainText(/Plague Marines|Foetid Bloat-drone/i)
 })

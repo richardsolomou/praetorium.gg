@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { canonicalDetachmentName, detachmentNameVariants } from './detachmentName'
+import { answersToDetachmentSlug, canonicalDetachmentName, detachmentNameVariants } from './detachmentName'
 
 it.each([
   ['Brood Brother Auxilia', 'Brood Brothers Auxilia'],
@@ -14,4 +14,13 @@ it.each([
 
 it('matches a detachment by the unfinished name older lists were exported under', () => {
   expect(detachmentNameVariants('Deathwatch Support')).toContain('Deathwatch Support (ITS NOT READY)')
+})
+
+// A page's address under the other source's spelling, either way round, finds it; another Detachment's never does.
+it('finds a Detachment page by the slug of an alias of its name', () => {
+  expect({
+    older: answersToDetachmentSlug('brood-brothers-auxilia', 'brood-brother-auxilia'),
+    newer: answersToDetachmentSlug('brood-brother-auxilia', 'brood-brothers-auxilia'),
+    other: answersToDetachmentSlug('brood-brothers-auxilia', 'brood-brother-vanguard'),
+  }).toEqual({ older: true, newer: true, other: false })
 })

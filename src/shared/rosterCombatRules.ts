@@ -996,8 +996,9 @@ export function foughtCombatant(
   const keywords = data.picks.map((pick, index) => {
     const unit = placedUnits(context.unitSelections).find((candidate) => candidate.pickIndex === index)
     if (!unit) return undefined
-    // A unit only VS Data defines has no catalogue keywords; its VS pick's are its own.
-    if (isVsOnlyEntry(pick.entryId)) return vsKeywordsAt(loaded, data, context, index) ?? undefined
+    // A pick no catalogue tree defines, as a unit only VS Data defines or any pick of a rules version with no tree, has no
+    // catalogue keywords; its VS pick's are its own, the ones its list gives it among them.
+    if (!loaded.index.definitions.has(pick.entryId)) return vsKeywordsAt(loaded, data, context, index) ?? undefined
     const catalogueId = pick.catalogueId ?? data.catalogueId
     const ids = remember(keywordIds, catalogueId, () =>
       keywordIdsBySelection(context.selections, loaded.index, { primaryCatalogueId: catalogueId }),
@@ -1006,23 +1007,25 @@ export function foughtCombatant(
   })
   // Each pick's VS Data unit as the list's book names it, which its attachments are matched by (`AttachmentParty.vsUnit`).
   const unitIdsOf = (picks: readonly { entryId: string }[]) => picks.map((pick) => loaded.vs?.saved.unit(data.catalogueId, pick.entryId))
-  // Each unit only VS Data defines by its name, which no catalogue datasheet gives it, as pricing's check reads it.
+  // Each pick no catalogue tree defines by its VS Data name, which no catalogue datasheet gives it, as pricing's check
+  // reads it.
   const unitNamesOf = (picks: readonly { entryId: string }[]) =>
     picks.map((pick) => {
-      const unit = isVsOnlyEntry(pick.entryId) ? vsOnlyUnitOf(loaded, data.catalogueId, pick.entryId) : undefined
+      const unit = !loaded.index.definitions.has(pick.entryId) ? vsOnlyUnitOf(loaded, data.catalogueId, pick.entryId) : undefined
       return unit && vsUnitName(unit)
     })
   const hostIndex = attachmentHost(data.picks, data.pickIndex)
   const hostPick = data.picks[hostIndex]!
   const hostSheet = hostIndex === data.pickIndex ? sheet : companions.find((member) => member.pickIndex === hostIndex)?.selected
-  // A unit only VS Data defines joins as it is first added to a list, by its first VS pick, as no catalogue tree builds it,
-  // and is checked by its own selections alone (`vsOwnSelections`).
+  // A joiner no catalogue tree defines, as a unit only VS Data defines or any of a rules version with no tree, joins as it
+  // is first added to a list, by its first VS pick, and is checked by its own selections alone (`vsOwnSelections`), so a
+  // condition on its wargear is judged on what that pick carries.
   const vsOnlyPick = (entryId: string) => {
-    const vs = isVsOnlyEntry(entryId) ? vsFirstPickOf(loaded, data, entryId) : undefined
+    const vs = !loaded.index.definitions.has(entryId) ? vsFirstPickOf(loaded, data, entryId) : undefined
     return vs ? { vs } : {}
   }
   const candidateSelection = (entryId: string, built: NonNullable<ReturnType<typeof buildRosterPick>>) =>
-    built.selection ?? (built.vs && isVsOnlyEntry(entryId) ? vsOwnSelections(loaded, entryId, built.vs) : undefined)
+    built.selection ?? (built.vs && !loaded.index.definitions.has(entryId) ? vsOwnSelections(loaded, entryId, built.vs) : undefined)
   // A catalogue host's sheet relates the catalogue's joiners only; VS Data's records name the units only it defines, and
   // let some join hosts they don't name, as an X-101 joins a unit a Tech-Priest leads, which the check below judges.
   const vsJoiners = hostSheet ? vsOnlyJoiners(loaded, data.catalogueId, hostSheet.name, true) : []
@@ -1235,9 +1238,14 @@ function rosterRecovery(
   ]
   const rules: (RosterRecoveryRule & { pickIndex: number })[] = []
   const unread: RosterRecovery['unread'] = []
+  // A unit's own VS rule that types no heal but names another rule, kept until the rules it heals by are known.
+  const referring: { name: string; source: string; references: string[] }[] = []
   for (const holder of holders)
     for (const ability of holder.abilities) {
-      // A VS sheet's rule prints no words (`vsOnlySheet`), so it heals by its VS Data record's `heals` alone.
+      const own = holder.scope !== 'nearby'
+      // A VS sheet's rule prints no words (`vsOnlySheet`), so it heals by its VS Data record's `heals` alone, and one that
+      // returns destroyed models is unread, as those words read.
+      const record = !ability.description && ability.vsDataId ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) : undefined
       const reading = namedRecovery(
         loaded,
         ability.description
@@ -1248,12 +1256,12 @@ function rosterRecovery(
               (facts) => facts.recovery ?? null,
               ability.id,
             )
-          : ability.vsDataId
-            ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`)?.recovery
-            : null,
+          : (record?.recovery ?? (record?.modelReturns ? { unread: true } : null)),
       )
-      if (!reading) continue
-      const own = holder.scope !== 'nearby'
+      if (!reading) {
+        if (own && record?.references?.length) referring.push({ name: ability.name, source: holder.name, references: record.references })
+        continue
+      }
       if ('unread' in reading) {
         if (own) unread.push({ name: ability.name, source: holder.name })
         continue
@@ -1266,6 +1274,10 @@ function rosterRecovery(
       if (recovery.length)
         rules.push({ name: ability.name, source: holder.name, pickIndex: holder.pickIndex, scope: holder.scope, active: own, recovery })
     }
+  // A VS rule naming one the unit heals by changes how it heals, as Their Number is Legion changes the Necron Warriors'
+  // Reanimation Protocols roll, in a way its record types no field for: unread, as its words are on a catalogue sheet.
+  const healsBy = new Set(rules.filter((rule) => rule.scope !== 'nearby').map((rule) => rule.name))
+  for (const { references, ...rule } of referring) if (references.some((name) => healsBy.has(name))) unread.push(rule)
   // A rule every member holds, as the army's rule, is the unit's alone, and an aura several units bring applies once
   // (22.01). A once-per-battle heal is a use of each member that brings one.
   const keyOf = (rule: (typeof rules)[number]) =>

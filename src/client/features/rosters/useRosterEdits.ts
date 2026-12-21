@@ -67,7 +67,12 @@ export function useRosterEdits({
   setSelected: (index: number | null) => void
 }) {
   const edit = useMemo(
-    () => pickEditor(setPicks, { catalogueId, units: pickUnits, limits: pricePending ? undefined : unitLimits, firstPicks }, allocateKey),
+    () =>
+      pickEditor(
+        setPicks,
+        { catalogueId, units: pickUnits, limits: pricePending ? undefined : unitLimits, firstPicks, repricing: pricePending },
+        allocateKey,
+      ),
     [allocateKey, catalogueId, firstPicks, pickUnits, pricePending, setPicks, unitLimits],
   )
   const carried = units.some(canTransport)

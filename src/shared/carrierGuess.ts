@@ -1,6 +1,6 @@
 import type { Counts, VsDataDefinitions } from '../core/vsDataConstruction'
 import { same } from './vsDataModelNames'
-import type { Bag, Selections } from './vsDataSolver'
+import { armedAs, type Bag, byId, type Selections, sorted } from './vsDataSolver'
 import { leaves } from './wargearSpellings'
 
 /**
@@ -18,8 +18,9 @@ const GUESSED_CARRIERS: Readonly<Record<string, 'leader' | 'trooper'>> = {
 
 /**
  * Of tied answers (`kept`, with what each puts on each kind of model in `each`) that differ only in which kind carries
- * one item no model holds in `held`, the one placing it on the unit's reviewed carrier, with the guess to record.
- * Undefined for a unit not reviewed, where the answers differ otherwise, or where no one answer does so.
+ * one item no model holds in `held`, the one placing it on the unit's reviewed carrier, with the guess to record; answers
+ * placing it there that arm every kind alike besides count as one. Undefined for a unit not reviewed, where the answers
+ * differ otherwise, or where none, or several armed apart, place it there.
  */
 export function carrierGuess(
   definitions: VsDataDefinitions,
@@ -50,9 +51,14 @@ export function carrierGuess(
     .filter((model) => (models[model.id] ?? 0) > 0 && leads(model) === (role === 'leader'))
     .toSorted((a, b) => (models[b.id] ?? 0) - (models[a.id] ?? 0))
   if (!carrier || (next && (models[next.id] ?? 0) === (models[carrier.id] ?? 0))) return undefined
-  const on = kept.flatMap((selections, at) => (count(each[at]!, same(carrier.name), item!) === 1 ? [selections] : []))
-  if (on.length !== 1) return undefined
-  const choice = Object.entries(on[0]!).flatMap(([option, chosen]) =>
+  // Answers placing it there that arm every kind of model alike besides, as a leader's two weapon slots swapped, count as
+  // one: the first in selection order, as `alikeFirst` takes.
+  const on = kept
+    .flatMap((selections, at) => (count(each[at]!, same(carrier.name), item!) === 1 ? [{ selections, armed: armedAs(each[at]!) }] : []))
+    .toSorted((a, b) => byId(sorted(a.selections), sorted(b.selections)))
+  if (!on[0] || on.some(({ armed }) => armed !== on[0]!.armed)) return undefined
+  const { selections } = on[0]
+  const choice = Object.entries(selections).flatMap(([option, chosen]) =>
     definitions.get('roster-option', option)?.data.carrier === carrier.id
       ? Object.keys(chosen).filter((id) => {
           const into: Bag = new Map()
@@ -61,5 +67,5 @@ export function carrierGuess(
         })
       : [],
   )
-  return choice.length === 1 ? { selections: on[0]!, guessed: { item: choice[0]!, kind: carrier.id } } : undefined
+  return choice.length === 1 ? { selections, guessed: { item: choice[0]!, kind: carrier.id } } : undefined
 }

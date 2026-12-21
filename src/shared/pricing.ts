@@ -80,7 +80,15 @@ import { descriptionKey } from './datacards'
 import { factionDisplayName } from './factionNames'
 import { detachmentDispositions, detachmentNamed } from './factionReferences'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
-import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn, vsShelfOf } from './cataloguePicker'
+import {
+  constructionFactsOf,
+  contextualUnitLimit,
+  detachmentsUnlocking,
+  shelfIn,
+  shelfOfNames,
+  unitIdsIn,
+  vsShelfOf,
+} from './cataloguePicker'
 import { conditionalKeywordsUnmetIn, detachmentKeywordsIn, vsKeywordsWithName, withoutUnmet } from './fieldedKeywords'
 import { boughtDetachmentIds, isDetachmentWrapperLimit, rosterDetachments } from './rosterDetachments'
 import { boughtEnhancements, unboughtEnhancementNeeds, withBoughtChoices } from './boughtEnhancements'
@@ -117,7 +125,7 @@ import { reminderIn } from './textFacts'
 import { heldWargear, replacementKey, type ReplacementSource } from './heldWargear'
 import { isCatalogueSelfContradiction, kotcViolations, warlordCountProblem } from './formatRestrictions'
 import { vsDataRefusedUnits, vsDataUnofferedAllies, vsUnitName } from './vsDataOffers'
-import { inBook, isVsOnlyEntry, vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
+import { inBook, isVsOnlyEntry, pickBookOf, vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
@@ -629,7 +637,7 @@ function savedSelectionErrors(
   return data.units.flatMap((saved, key): SavedChange[] => {
     const unit = byKey.get(key)
     // An unoffered datasheet is still built, so it counts towards the list's points and caps until it is replaced.
-    if (!unit || !isOfferedToLists(loaded, data.catalogueId, saved.entryId)) {
+    if (!unit || !isOfferedToLists(loaded, pickBookOf(data.catalogueId, saved.catalogueId), saved.entryId)) {
       // One the catalogue no longer builds but keeps as last built is said by its record's name, as a unit to reselect;
       // kept copies of one name join one error, as unbuilt ones do, so every copy's card still reads from its own pick.
       const frozen = unit ? undefined : servedFrozenPick(saved)
@@ -1263,10 +1271,11 @@ function calculateRoster(
     ? picked.map((unit) => {
         const catalogueId = catalogueOfUnit(unit)
         // A VS pick's keywords are VS Data's, given by its Detachment as the War Dogs' BATTLELINE in a Houndpack Lance;
-        // its Toughness is the datasheet's printed one either way.
+        // its Toughness is the datasheet's printed one either way, read from its VS Data unit's stat lines where no
+        // catalogue tree prints the datasheet (`constructionFactsOf`).
         const vsKeywords = vsKeywordsAt(unit.key)
         const sheet = vsKeywords
-          ? datasheetConstructionFactsIn(loaded, catalogueId, unit.entryId)
+          ? constructionFactsOf(loaded, catalogueId, unit.entryId)
           : datasheetConstructionFactsIn(loaded, catalogueId, unit.entryId, {
               selections,
               unitSelectionIndex: placeOf(unit),

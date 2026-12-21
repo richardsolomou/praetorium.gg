@@ -9,7 +9,7 @@ import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/prici
 import { rosterDetachments } from '../src/shared/rosterDetachments'
 import { byId } from '../src/shared/vsDataSolver'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
-import { ids, translate, vsDefinitionsIn } from './lib/savedPickTranslation'
+import { ids, listErrorsOf, translate, vsDefinitionsIn } from './lib/savedPickTranslation'
 import { rulesVersionOf, SAVED_PICKS_RUN, savedPicksRunSchema } from './lib/savedPicksRun'
 import { copiedAtOf, savedLists, savedLoadouts } from './lib/vsDataRosterParity'
 
@@ -102,6 +102,7 @@ function translateAll(
   const book = list.catalogueId.slice(list.catalogueId.indexOf('~') + 1)
   const faction = (retained ? ids.books[`${edition}~${book}`] : undefined) ?? ids.books[book] ?? ''
   const battleSize = loadout ? undefined : definitions.all('battle-size').find((size) => size.data.points === limit)?.id
+  const listErrors = listErrorsOf(price.errors)
   for (const priced of price.units) {
     const pick = list.picks[priced.key]!
     if (pick.vs) {
@@ -123,6 +124,7 @@ function translateAll(
       pick,
       priced,
       loadout,
+      listErrors,
     })
     count(result.outcome)
     note(`${result.outcome}: ${result.reason}`)
