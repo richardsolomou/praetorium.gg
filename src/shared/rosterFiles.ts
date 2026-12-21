@@ -2844,11 +2844,12 @@ export function exportRosterFile(
     text: file ? file.xml : toListText(listTextRoster(data, loaded, priced, dispositionNames, rules?.importNames?.datasheetNames), version),
     name: data.name,
     omittedUnitCount: data.units.length - priced.units.length,
-    // The Tabletop Simulator file is built from catalogue entries, which a unit only VS Data defines has none of. Its
-    // descriptions are tokens, each with the record the browser swaps it for (`RosterFileDescription`), in file order.
+    // The Tabletop Simulator file writes a unit from VS Data, else from the catalogue tree while one is served; a unit
+    // neither builds is named as left out of it. Its descriptions are tokens, each with the record the browser swaps it
+    // for (`RosterFileDescription`), in file order.
     ...(file
       ? {
-          leftOutOfFile: priced.units.filter((unit) => isVsOnlyEntry(unit.entryId)).map((unit) => unit.name),
+          leftOutOfFile: priced.units.filter((unit) => file.leftOut.includes(unit.key)).map((unit) => unit.name),
           descriptions: file.descriptions,
         }
       : {}),

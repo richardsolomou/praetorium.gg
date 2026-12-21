@@ -997,7 +997,7 @@ describe("a leader's own copies of the army's rules, and what it allows the unit
       rosterCombatants(loaded, commandRules, { ...fielding, pickIndices: [0, 1], inactivePicks: [] }).map(
         (unit) => unit?.battleChoicePicks,
       ),
-      frozenCombatants(frozenCombatIn(loaded, commandRules, fielding), led, [0, 1], [])!.map((unit) => unit.battleChoicePicks),
+      frozenCombatants(frozenCombatIn(loaded, commandRules, fielding), led, [0, 1], [])!.map((unit) => unit?.battleChoicePicks),
     ]).toEqual([
       [undefined, acumen],
       [undefined, acumen],

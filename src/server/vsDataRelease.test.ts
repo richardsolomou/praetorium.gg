@@ -1183,6 +1183,112 @@ it('reads moving over every model and terrain, and a Battle-shock test for the u
   ])
 })
 
+// VS Data facts v1 grew by two optional fields (vs-data#383, vs-data#331), which a reader before them holds back.
+it('reads mortal wounds for the unit a typed When names, and wargear a model carries more than one of', () => {
+  fs.rmSync(directory, { recursive: true })
+  const combatOf = (conditions: unknown[], effect: Record<string, unknown>) => ({
+    readings: [
+      { choices: [{ conditions, effects: [{ role: 'attacker', attacks: ['melee'], ...effect }] }], default: 0, roles: ['attacker'] },
+    ],
+    trees: [[{ reading: 0 }]],
+    contexts: { 'own.one.known': 0 },
+  })
+  const mortalWounds = {
+    timing: 'outside-attacks',
+    rolls: 1,
+    perModel: true,
+    to: 'triggering',
+    outcomes: [{ min: 6, max: 6, damage: { dice: 0, sides: 6, bonus: 1 } }],
+  }
+  const blade = 'drukhari.test.blade'
+  const withFields = (id: string, fields: Record<string, unknown>) => ({
+    ...record,
+    id: `drukhari.test.${id}`,
+    data: { facts: { format: 'vs-data-facts', version: '1', fields } },
+  })
+  writeFiles(
+    directory,
+    vsDataReleaseFiles(
+      [
+        withFields('field', {
+          stratagem: { limit: 'phase', when: { at: 'phase', after: 'enemy-declared-charge' }, target: { unresolved: 'Not typed.' } },
+          combat: combatOf([], { mortalWounds }),
+        }),
+        withFields('blades', {
+          combat: combatOf([{ kind: 'carries', wargear: [blade], count: 2 }], { characteristic: { name: 'attacks', add: 1 } }),
+        }),
+      ],
+      undefined,
+      [{ kind: 'wargear', id: blade, name: 'Blade' }],
+    ),
+  )
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8'))
+  // A reader before them holds back each block as `{ unresolved: 'Praetorium cannot read this combat block' }`.
+  expect([effects['ability:drukhari.test.field'].combat.unresolved, effects['ability:drukhari.test.blades'].combat.unresolved]).toEqual([
+    undefined,
+    undefined,
+  ])
+  expect(effects['ability:drukhari.test.field'].combat.readings[0].choices[0].effects[0].mortalWounds).toEqual(mortalWounds)
+  const choices = textFactsOfVsData(effects['ability:drukhari.test.blades']).combat?.leaves[0]?.compiled?.choices
+  expect(choices?.map(({ label, carries, carriesCounts }) => ({ label, carries, carriesCounts }))).toEqual([
+    { label: 'Carries 2 × Blade', carries: [blade], carriesCounts: { [blade]: 2 } },
+  ])
+})
+
+// The simulator drops mortal wounds outside the attacks before it reads `to`, so one in the attacks would lose its unit.
+it('holds back mortal wounds for the unit a typed When names in the attacks', () => {
+  fs.rmSync(directory, { recursive: true })
+  const fields = (timing: string) => ({
+    stratagem: { limit: 'phase', when: { at: 'phase', after: 'enemy-declared-charge' }, target: { unresolved: 'Not typed.' } },
+    combat: {
+      readings: [
+        {
+          choices: [
+            {
+              conditions: [],
+              effects: [
+                {
+                  role: 'attacker',
+                  attacks: ['melee'],
+                  mortalWounds: {
+                    timing,
+                    rolls: 1,
+                    to: 'triggering',
+                    outcomes: [{ min: 6, max: 6, damage: { dice: 0, sides: 6, bonus: 1 } }],
+                  },
+                },
+              ],
+            },
+          ],
+          default: 0,
+          roles: ['attacker'],
+        },
+      ],
+      trees: [[{ reading: 0 }]],
+      contexts: { 'own.one.known': 0 },
+    },
+  })
+  const timings = ['before', 'after']
+  writeFiles(
+    directory,
+    vsDataReleaseFiles(
+      timings.map((timing) => ({
+        ...record,
+        id: `drukhari.test.${timing}`,
+        data: { facts: { format: 'vs-data-facts', version: '1', fields: fields(timing) } },
+      })),
+    ),
+  )
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8'))
+  expect(timings.map((timing) => effects[`ability:drukhari.test.${timing}`].combat.unresolved)).toEqual(
+    timings.map(() => 'Praetorium cannot read this combat block'),
+  )
+})
+
 // A rule may act in a fight through a field Praetorium does not know, so compaction keeps a marker of it beside the
 // blocks it reads, and the simulator never takes such a rule as acting only outside a fight.
 it('keeps a field it cannot read as a marker beside the blocks it reads', () => {

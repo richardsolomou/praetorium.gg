@@ -51,8 +51,9 @@ export type CombatRule = {
   /** The keywords only some of the unit's models have, which `keywords` also lists. */
   partialKeywords?: readonly string[]
   /**
-   * The wargear, by VS Data ID, each line of the unit's models carries, where its VS pick fields them: a choice that needs
-   * some (`CombatRuleChoice.carries`) holds only where one line carries it all, and stays the player's where this is unknown.
+   * The wargear, by VS Data ID, each line of the unit's models carries, where its VS pick fields them, an ID once for each
+   * copy one model of the line carries: a choice that needs some (`CombatRuleChoice.carries`) holds only where one line
+   * carries it all, as many of each as it asks for, and stays the player's where this is unknown.
    */
   carried?: readonly (readonly string[])[]
   /** What the rule's words decide for this placement, recorded where a token stands for them. */
@@ -100,8 +101,11 @@ export type CombatRuleJudge = {
   keywords: readonly string[]
   /** The keywords of the unit and the units attached to it, which a stratagem's target names. */
   unitKeywords: readonly string[]
-  /** The keywords of each unit in the roster that could be a stratagem's source. */
-  supportKeywords: readonly (readonly string[])[]
+  /**
+   * The keywords of each unit in the roster that could be a stratagem's source, with the pick of each other unit where a
+   * freeze marks what they bring (`CombatRule['sourcePicks']`).
+   */
+  supportKeywords: readonly { keywords: readonly string[]; pick?: number }[]
 }
 export type CombatRuleEffect = {
   role: 'attacker' | 'defender'
@@ -197,6 +201,8 @@ export type CombatRuleChoice = {
   units?: { keywords: string[]; excludedKeywords?: string[] }
   /** The wargear, by VS Data ID, a model of the unit carries all of for the choice to hold, as Thundercharge's two weapons. */
   carries?: string[]
+  /** How many of a piece of `carries` that model needs where more than one, as Devoted to Pain's two macro-scalpels. */
+  carriesCounts?: Record<string, number>
   /** A once-per-battle ability activated for one phase alone, as The Emperor's Shield: the simulator asks which (`usedIn`). */
   lasts?: 'phase'
 }
@@ -777,13 +783,17 @@ export function judgedCombatRule(
     else return null
   }
   const judged = read({ ...rule, scope, keywords: judge.keywords, ...(judge.origin === 'own' ? { own: true as const } : {}) })
-  const eligible =
-    combatTargetAdmits(judging.target, scope === 'stratagem' ? judge.unitKeywords : judge.keywords) ||
-    (scope === 'stratagem' &&
-      judging.recipient !== undefined &&
-      combatTargetAdmits(judging.recipientTarget ?? null, judge.keywords) &&
-      judge.supportKeywords.some((keywords) => combatTargetAdmits(judging.target, keywords)))
-  return combatRuleIsRelevant(judged) && eligible ? judged : null
+  if (!combatRuleIsRelevant(judged)) return null
+  if (combatTargetAdmits(judging.target, scope === 'stratagem' ? judge.unitKeywords : judge.keywords)) return judged
+  // A stratagem whose target is another unit and whose eligible recipient this one is, as Solar Pulse's CRYPTEK target
+  // reaches Immortals, holds while any unit it can target stands: marked with them where none is this unit itself.
+  const sources =
+    scope === 'stratagem' && judging.recipient !== undefined && combatTargetAdmits(judging.recipientTarget ?? null, judge.keywords)
+      ? judge.supportKeywords.filter(({ keywords }) => combatTargetAdmits(judging.target, keywords))
+      : []
+  if (!sources.length) return null
+  const picks = sources.map(({ pick }) => pick)
+  return picks.every((pick) => pick !== undefined) ? { ...judged, sourcePicks: picks } : judged
 }
 
 function combatRuleIsRelevant(rule: CombatRule) {

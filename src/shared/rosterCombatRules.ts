@@ -40,7 +40,7 @@ import {
   withVsShownCharacteristics,
   withVsWargearGrants,
 } from './catalogue'
-import { combatCarriers, type CombatCarrier, weaponProfiles } from '../core/combatLoadout'
+import { carriedWargear, combatCarriers, type CombatCarrier, weaponProfiles } from '../core/combatLoadout'
 import { normalizedName, normalizedNameVariants } from '../core/name'
 import {
   onVsLines,
@@ -1367,10 +1367,11 @@ function rosterCombatRules(
   const modelProfiles = sheet.profiles.filter((profile) => datasheetProfileKind(profile.type) === 'unit')
   const candidates: CombatRule[] = []
   const { attached, others, unitKeywords } = neighbours
-  const supportKeywords = [sheet.keywords]
+  const supportKeywords: CombatRuleJudge['supportKeywords'][number][] = [{ keywords: sheet.keywords }]
   const models = context.unitSelections.find((unit) => unit.pickIndex === data.pickIndex)?.models
   // The wargear each line of a VS pick's models carries, which settles a choice of its own rules that needs some.
-  const carried = context.vsUnits[data.pickIndex!]?.carriers.map((carrier) => carrier.weapons.flatMap((weapon) => weapon.wargear ?? []))
+  const vsCarriers = context.vsUnits[data.pickIndex!]?.carriers
+  const carried = vsCarriers && carriedWargear(vsCarriers)
   /**
    * A rule's combat by its own VS Data record, by the ID of the rule or profile `holder` on its datasheet
    * (`heldRecordCombat`). A record stating no combat block, as an Enhancement's conditional save, is no word that the
@@ -1562,7 +1563,7 @@ function rosterCombatRules(
   }
   withoutRetiredSwitches()
   for (const { unit, vs, source } of others) {
-    if (source) supportKeywords.push(source.keywords)
+    if (source) supportKeywords.push({ keywords: source.keywords, ...(sourcePicks ? { pick: unit.pickIndex } : {}) })
     const leads = attached.includes(unit.pickIndex)
     for (const ability of [...(source?.abilities ?? []), ...(source?.enhancements ?? [])]) {
       if (ability.kind === 'core' || ability.kind === 'faction') continue
