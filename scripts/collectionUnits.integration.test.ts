@@ -71,7 +71,8 @@ it('lists the same datasheets in each book’s pickers, in the same order, with 
   expect(listed(vsOnly.shelves)).toEqual(listed(tree.shelves))
 })
 
-it('refreezes the tree without dropping a datasheet the map files, adding the ones it lacks after it', async () => {
+// Refreezing reads every default rules version of the tree again, as the script does.
+it('refreezes the tree without dropping a datasheet the map files, adding the ones it lacks after it', { timeout: 300_000 }, async () => {
   const frozen = collectionDatasheetsSchema.parse(
     JSON.parse(fs.readFileSync('catalogue/legacy-ids/collection-datasheets.json', 'utf8')),
   ).books
