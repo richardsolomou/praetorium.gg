@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.350.13 (2026-12-21)
+
+### Patch Changes
+
+- 46a8158: [simulator] Sustained Hits for both phases that changes nothing, because one phase's weapons all have Torrent and the other's already have Sustained Hits or take their own choice, now says which applies where, and `simulate_combat` lists it as ignored.
+- a05f9dd: [simulator] A loss given only as a number of models no longer drops a save that wargear such as a Shield generator writes into a unit's profile, since a count doesn't say whether its bearer fell.
+- 50af952: [rosters] The Tabletop Simulator file now holds units only VS Data defines.
+
 ## 0.350.12 (2026-12-21)
 
 ### Patch Changes
