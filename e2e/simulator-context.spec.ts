@@ -22,7 +22,8 @@ declare global {
 }
 
 const catalogueId = 'e0af-67df-9d63-8fb7'
-const focused = '343b-32b8-38b5-83fa'
+// The tree names the Focused Witchfire profile by its catalogue ID, VS Data by its own weapon ID.
+const focused = '(?:343b-32b8-38b5-83fa|space-marines\\.librarian\\.focused-witchfire)'
 const focusedName = '➤ Smite - Focused Witchfire'
 const witchfireName = '➤ Smite - Witchfire'
 const discarded = 'Some previous weapon choices no longer apply to this equipment. Current profiles are used.'
@@ -71,7 +72,9 @@ async function selectedProfile(page: Page, prefix: string) {
   await expect(
     page.getByRole('region', { name: 'Shooting results' }).getByRole('heading', { name: focusedName, exact: true }),
   ).toBeVisible()
-  await expect.poll(() => shared(page).sides[0]?.preferences).toEqual({ [`${prefix}ranged:0:smite`]: `${prefix}${focused}` })
+  await expect
+    .poll(() => shared(page).sides[0]?.preferences)
+    .toEqual({ [`${prefix}ranged:0:smite`]: expect.stringMatching(new RegExp(`^${prefix}${focused}$`)) })
 }
 
 test('surviving profile choices agree with results and v1 links through member edits', async ({ page }) => {

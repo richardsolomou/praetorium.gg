@@ -1053,14 +1053,20 @@ test('attached leaders and support contribute weapons and survive sharing', asyn
   await expect(leaderLoadout).toBeVisible()
   await expect(leaderLoadout.getByLabel(/^Melee, unit: .*, best$/).first()).toBeVisible()
   await expect(leaderLoadout.getByLabel(/^Melee, 1 model with this weapon: /).first()).toBeVisible()
-  const choiceOdds = await leaderLoadout
-    .locator('article')
-    .filter({ has: page.getByRole('button', { name: 'Select Voidscythe', exact: true }) })
-    .getByLabel(/^Melee, unit: /)
+  // The tree selects the Voidscythe; VS Data offers it as a row pressed in place of the Overlord's blade.
+  const treeVoidscythe = leaderLoadout.getByRole('button', { name: 'Select Voidscythe', exact: true })
+  const vsVoidscythe = leaderLoadout.locator('li[aria-label="Voidscythe"]')
+  await expect(treeVoidscythe.or(vsVoidscythe).first()).toBeVisible()
+  const vs = !(await treeVoidscythe.isVisible())
+  const choiceOdds = await (vs ? vsVoidscythe : leaderLoadout.locator('article').filter({ has: treeVoidscythe }))
+    .locator('[aria-label^="Melee, unit: "]')
     .getAttribute('aria-label')
   const predicted = choiceOdds!.match(/([\d.]+) wounds lost on average/)![1]
-  await leaderLoadout.getByRole('button', { name: 'Select Voidscythe', exact: true }).click()
-  await expect(leaderLoadout.getByRole('button', { name: 'Select Voidscythe', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  // A press on a keyword inside the row is that keyword's, so the VS row is pressed on its name.
+  await (vs ? vsVoidscythe.getByText('Voidscythe', { exact: true }).first() : treeVoidscythe).click()
+  const holdsVoidscythe = () =>
+    vs ? expect(vsVoidscythe).toHaveAttribute('data-taken') : expect(treeVoidscythe).toHaveAttribute('aria-pressed', 'true')
+  await holdsVoidscythe()
   await atWidths(page, [1440, 390], async (width) => {
     await noOverflow(page)
     await screenshot(leaderLoadout, `simulator-attached-loadout-${width}.png`)
@@ -1068,7 +1074,7 @@ test('attached leaders and support contribute weapons and survive sharing', asyn
   await leaderLoadout.getByRole('button', { name: 'Close', exact: true }).click()
   await atWidths(page, [390], async () => {
     await attacker.getByLabel('Attacker Overlord loadout', { exact: true }).click()
-    await expect(leaderLoadout.getByRole('button', { name: 'Select Voidscythe', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await holdsVoidscythe()
     await leaderLoadout.getByRole('button', { name: 'Close', exact: true }).click()
   })
   await expect(page.getByRole('region', { name: 'Melee results' })).toContainText('Voidscythe')

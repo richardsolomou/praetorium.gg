@@ -19,13 +19,15 @@ type Named = { entryId: string; catalogueId?: string; models?: number; vs?: VsPi
  */
 const offersVs = (index: CombatUnitIndex, catalogueId: string, pick: Named) => {
   if (pick.vs) return false
-  // The shelf lists current IDs, so a link naming a retired entry or a folded rules version is read as `offeredPicks` reads it.
+  // A link naming a retired entry or a folded rules version is read under current IDs, as `offeredPicks` reads it. A
+  // catalogue without the tree can still shelve a unit by an ID a migration retired, as Captain on Bike [Legends] by its
+  // VS Data ID, so the unit answers to either.
   const current = currentRosterIds({ catalogueId, detachmentIds: [], picks: [pick] })
   const { entryId, catalogueId: allied } = current.picks[0]!
   const id = allied ?? current.catalogueId
   const shelved =
     index.find((book) => book.catalogueId === id) ?? index.find((book) => editionFamilyId(book.catalogueId) === editionFamilyId(id))
-  return Boolean(shelved?.units.find((unit) => unit.id === entryId)?.vs)
+  return Boolean(shelved?.units.find((unit) => unit.id === entryId || unit.id === pick.entryId)?.vs)
 }
 
 const asked = (picks: readonly Named[]) => picks.map(({ entryId, catalogueId, models }) => ({ entryId, catalogueId, models }))
