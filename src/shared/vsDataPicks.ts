@@ -8,8 +8,8 @@ import { vsSwornIn } from './vsDataShell'
 import { isVsOnlyEntry } from './vsDataPoints'
 
 /**
- * Each rules version's datasheets the builder offers what that version's catalogue does, by
- * `scripts/vsDataChoiceParity.ts`, or differs only where VS Data follows the app.
+ * Each rules version's datasheets the builder offers what that version's catalogue does, as the choice parity found
+ * while the snapshot held BSData's tree, or differs only where VS Data follows the app.
  */
 const NATIVE = new Map(Object.entries(native as Record<string, string[]>).map(([version, units]) => [version, new Set(units)]))
 

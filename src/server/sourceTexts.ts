@@ -4,7 +4,7 @@ import path from 'node:path'
 import { RecentlyUsed, remember } from '../core/collections'
 import { transformed } from '../shared/datacards'
 import { type CatalogueComposition, readCatalogueComposition } from './catalogueComposition'
-import { type CatalogueSourceConfig, catalogueSources, readRevisions } from './catalogueSources'
+import { type PublishedCatalogueSources, catalogueSources, readRevisions } from './catalogueSources'
 import {
   resolvedText,
   type SourceTexts,
@@ -72,7 +72,7 @@ export function upstreamUrl(
   snapshotFile: string,
   composition: CatalogueComposition | null,
   retained: (editionId: string) => RetainedSnapshot | null = () => null,
-  base: CatalogueSourceConfig = composition?.baseSources ?? catalogueSources,
+  base: PublishedCatalogueSources = composition?.baseSources ?? catalogueSources,
 ): string | null {
   const [, editionId, source, file] = SOURCE.exec(snapshotFile) ?? []
   if (!source || !file) return null
@@ -97,13 +97,14 @@ type RetainedSnapshot = { composition: CatalogueComposition | null; revisions: R
  * where it kept one, else the commit it recorded on the root's repository. A recorded
  * revision that is a hash of corrections names no upstream commit, and has no address.
  */
-function retainedUrl(snapshotFile: string, snapshot: RetainedSnapshot | null, base: CatalogueSourceConfig) {
+function retainedUrl(snapshotFile: string, snapshot: RetainedSnapshot | null, base: PublishedCatalogueSources) {
   if (!snapshot) return null
   if (snapshot.composition) return upstreamUrl(snapshotFile, snapshot.composition)
   const [, source, file] = /^(definitions)\/(.+)$/.exec(snapshotFile) ?? []
   const revision = source ? snapshot.revisions[source] : undefined
-  if (!source || !file || !revision || !/^[0-9a-f]{40}$/.test(revision)) return null
-  return `https://raw.githubusercontent.com/${base[source as 'definitions'].repository}/${revision}/${file}`
+  const repository = base.definitions?.repository
+  if (!source || !file || !revision || !repository || !/^[0-9a-f]{40}$/.test(revision)) return null
+  return `https://raw.githubusercontent.com/${repository}/${revision}/${file}`
 }
 
 /** The retained snapshots a snapshot root holds, read from their own files. */

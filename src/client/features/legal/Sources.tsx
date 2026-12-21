@@ -25,7 +25,7 @@ function SummaryCredits() {
 
 export function Sources() {
   return (
-    <LegalPage title="Data sources" updated="18 December 2026">
+    <LegalPage title="Data sources" updated="21 December 2026">
       <LegalSection title="Rules text">
         <p>
           Rules text is copyrighted material, so Praetorium never shows or serves it. Rules appear as plain-language summaries from VS Data,
@@ -36,13 +36,6 @@ export function Sources() {
       <LegalSection title="Community data">
         <p>Praetorium also serves reference data from these community projects:</p>
         <LegalLinks>
-          <li>
-            Faction entries, constraints, modifiers, and costs from{' '}
-            <a href="https://github.com/richardsolomou/wh40k-11e" className={linkClass}>
-              BSData
-            </a>
-            .
-          </li>
           <li>
             Terrain geometry from{' '}
             <a href="https://battlemaster.online" className={linkClass}>
@@ -58,9 +51,9 @@ export function Sources() {
             , licensed under AGPL-3.0.
           </li>
           <li>
-            Plain-language rules summaries for each rules version, stratagem timings and mission scoring, unit, wargear, detachment,
-            enhancement and upgrade prices, and the names the official app prints in each of its languages, used to read lists exported in
-            another language, from{' '}
+            Datasheets, their entries and constraints, plain-language rules summaries for each rules version, stratagem timings and mission
+            scoring, unit, wargear, detachment, enhancement and upgrade prices, and the names the official app prints in each of its
+            languages, used to read lists exported in another language, from{' '}
             <a href="https://github.com/richardsolomou/vs-data" className={linkClass}>
               VS Data
             </a>

@@ -20,7 +20,7 @@ import { type CatalogueComposition, readCatalogueComposition } from '../../src/s
 import { checkVsDataRelease, compactVsDataRelease, writeVsDataConstruction } from '../../src/server/vsDataRelease'
 import { replaceDirectory } from '../../src/server/replaceDirectory'
 import { withholdCopiedSummaries } from '../../src/server/vsDataSummaries'
-import { composeCatalogue, validateCatalogueImports } from './catalogueComposition'
+import { composeCatalogue } from './catalogueComposition'
 
 const root = path.resolve(import.meta.dirname, '..', '..')
 
@@ -178,10 +178,9 @@ export async function materializeCatalogue(directory: string, sources = catalogu
       const omitted = options.source
         ? new Set<SnapshotSourceName>([...disabled, ...SNAPSHOT_SOURCE_NAMES.filter((name) => name !== options.source)])
         : disabled
-      await composeCatalogue(staged, sources, composition, patches, omitted, options.report, options.retainedDirectory)
+      await composeCatalogue(staged, sources, composition, patches, options.report, options.retainedDirectory)
       for (const name of selected.filter((source) => source === 'icons' || source === 'battlemaster'))
         applyPatches(staged, path.join(patches, name), name)
-      if (!omitted.has('definitions')) validateCatalogueImports(path.join(staged, 'definitions'))
       // Read once here, beside every source file, rather than by each server that serves the summaries.
       if (!omitted.has('summaries'))
         for (const withheld of withholdCopiedSummaries(staged))

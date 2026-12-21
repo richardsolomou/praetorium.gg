@@ -6,7 +6,6 @@ import {
   disabledCatalogueSources,
   type CatalogueSourceConfig,
   type SnapshotSourceName,
-  type SourceName,
 } from '../../src/server/catalogueSources'
 import { catalogueCompositionSchema, type CatalogueComposition } from '../../src/server/catalogueComposition'
 import { battlemasterCatalogue, fetchInto } from '../../src/server/sync'
@@ -40,38 +39,27 @@ export async function cachedUpstream(repository: string, revision: string, sourc
   return sourcePath ? path.join(directory, sourcePath) : directory
 }
 
+/**
+ * The sources a live refresh follows, each moved to its branch's head: the icons and the translations. The terrain stays
+ * at its pin, releases move only when a new one is chosen, and the composition is returned as it is, as no source it
+ * could overlay or replace is followed any more.
+ */
 export async function resolveCatalogueUpstream(
   sources: CatalogueSourceConfig,
   composition: CatalogueComposition | null,
   report: (message: string) => void = () => {},
-  /** Sources the build leaves out (`CATALOGUE_DISABLED_SOURCES`): kept at their pins, never followed or composed. */
+  /** Sources the build leaves out (`CATALOGUE_DISABLED_SOURCES`): kept at their pins, never followed. */
   disabled: ReadonlySet<SnapshotSourceName> = disabledCatalogueSources(),
 ) {
-  // Only the sources this build reads are followed, so one it leaves out need not be pinned or reachable.
-  const names = (['definitions'] as const satisfies readonly SourceName[]).filter((name) => !disabled.has(name))
-  const followed = <T extends { source: string }>(overlays: readonly T[]) => {
-    for (const overlay of overlays.filter(({ source }) => disabled.has(source as SnapshotSourceName)))
-      report(`overlay ${overlay.source}: left out with its source`)
-    return overlays.filter(({ source }) => !disabled.has(source as SnapshotSourceName))
-  }
-  for (const entry of composition?.editions ?? []) {
-    if (entry.edition.status === 'retired' && !entry.snapshot && (entry.base || names.some((name) => !entry.sources[name])))
-      throw new Error(`${entry.edition.id} must pin every source before updating the current rules`)
-  }
-  const heads = new Map<string, string>()
   let changed = false
-  const revision = (label: string, before: string, after: string) => {
-    if (before !== after) {
+  const resolve = <T extends NonNullable<CatalogueSourceConfig['translations']>>(source: T, label: string): T => {
+    if (disabled.has(label as SnapshotSourceName)) return source
+    const head = upstreamHead(source.repository, source.branch)
+    if (head !== source.revision) {
       changed = true
-      report(`${label}: ${before} -> ${after}`)
+      report(`${label}: ${source.revision} -> ${head}`)
     }
-    return after
-  }
-  const resolve = <T extends CatalogueSourceConfig['definitions']>(source: T, label: string): T => {
-    const key = `${source.repository}@${source.branch}`
-    const head = heads.get(key) ?? upstreamHead(source.repository, source.branch)
-    heads.set(key, head)
-    return { ...source, revision: revision(label, source.revision, head) }
+    return { ...source, revision: head }
   }
   // Battlemaster's terrain corrections (catalogue/patches/battlemaster) are written against one catalogue and refused
   // against any other, so following it fails every refresh: the pin moves only with corrections rewritten for the new one.
@@ -81,39 +69,11 @@ export async function resolveCatalogueUpstream(
       `battlemaster: held at ${sources.battlemaster.revision}; upstream serves ${terrain}, which needs its terrain corrections rewritten`,
     )
   const nextSources = catalogueSourcesSchema.parse({
-    ...Object.fromEntries(
-      (['definitions', 'icons'] as const).flatMap((name) => {
-        const source = sources[name]
-        if (!source) return []
-        return [[name, disabled.has(name) ? source : resolve(source, name)]]
-      }),
-    ),
-    ...(sources.translations
-      ? { translations: disabled.has('translations') ? sources.translations : resolve(sources.translations, 'translations') }
-      : {}),
+    icons: resolve(sources.icons, 'icons'),
+    ...(sources.translations ? { translations: resolve(sources.translations, 'translations') } : {}),
     // A release is pinned by its archive and moves only when a new release is chosen.
     ...(sources.summaries ? { summaries: sources.summaries } : {}),
     battlemaster: sources.battlemaster,
   })
-  const nextComposition = composition
-    ? catalogueCompositionSchema.parse({
-        ...composition,
-        overlays: followed(composition.overlays).map((overlay) => resolve(overlay, `overlay ${overlay.source}`)),
-        editions: composition.editions.map((entry) =>
-          entry.edition.status === 'retired' || entry.snapshot
-            ? entry
-            : {
-                ...entry,
-                sources: Object.fromEntries(
-                  Object.entries(entry.sources).map(([name, source]) => [
-                    name,
-                    disabled.has(name as SnapshotSourceName) ? source : resolve(source, `${entry.edition.id}/${name}`),
-                  ]),
-                ),
-                overlays: followed(entry.overlays).map((overlay) => resolve(overlay, `${entry.edition.id}/overlay ${overlay.source}`)),
-              },
-        ),
-      })
-    : null
-  return { sources: nextSources, composition: nextComposition, changed }
+  return { sources: nextSources, composition: composition && catalogueCompositionSchema.parse(composition), changed }
 }

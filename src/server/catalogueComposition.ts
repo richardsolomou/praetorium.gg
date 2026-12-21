@@ -4,17 +4,18 @@ import path from 'node:path'
 import { z } from 'zod'
 import { catalogueEditionSchema, editionCatalogueId } from '../core/catalogueEdition'
 import { onFoldedEdition } from '../core/editionMigrations'
-import { catalogueSourcesSchema, repositorySourceSchema } from './catalogueSources'
+import { publishedSourcesSchema, repositorySourceSchema } from './catalogueSources'
 import { isSafeRelativePath } from './relativePath'
 import { frozenNameOf } from '../shared/frozenNames'
 import { idsIn } from '../shared/vsDataPoints'
 import { CATALOGUE_COMPOSITION_FILE, PRICES_FILE } from './pricesRevisions'
 
-const sourceNames = ['definitions'] as const
 /**
- * Adds the MFM fork's `points` and Game Datacards' `datacards`, which an earlier published composition may overlay: read as
- * history, never composed again.
+ * The BSData catalogue tree, which an earlier published composition replaces or overlays per rules version: read as
+ * history, never composed again (`composeCatalogue` refuses it).
  */
+const sourceNames = ['definitions'] as const
+/** Adds the MFM fork's `points` and Game Datacards' `datacards`, which an earlier published composition may overlay. */
 const overlaySourceNames = [...sourceNames, 'points', 'datacards'] as const
 const relativeFile = z.string().max(240).refine(isSafeRelativePath, 'expected a relative file path')
 const overlaySchema = z
@@ -30,7 +31,7 @@ const overlaySchema = z
 export const catalogueCompositionSchema = z
   .object({
     format: z.literal('praetorium.catalogue-composition.v1'),
-    baseSources: catalogueSourcesSchema.optional(),
+    baseSources: publishedSourcesSchema.optional(),
     overlays: z.array(overlaySchema).max(32),
     editions: z
       .array(

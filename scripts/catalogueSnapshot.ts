@@ -5,18 +5,17 @@ import {
   catalogueBaseUrl,
   catalogueLock,
   downloadSnapshotArchive,
-  excludedCatalogueSources,
   fetchCurrentSnapshot,
   fetchReleasePointer,
   fetchSnapshot,
-  holdsExcludedCatalogueTree,
+  holdsRetiredCatalogueTree,
   readSnapshotPointer,
   installSnapshotArchive,
   installedSnapshot,
   packCatalogueSnapshot,
   verifySnapshotArchive,
 } from '../src/server/catalogueSnapshot'
-import { canonicalCataloguePath, editionCanonicalCataloguesPath, writeCanonicalCatalogue } from '../src/server/canonicalCatalogue'
+import { canonicalCataloguePath, writeCanonicalCatalogue } from '../src/server/canonicalCatalogue'
 import { writeEditionCanonicalCatalogues } from '../src/server/catalogueEditions'
 import { loadCatalogue } from '../src/server/catalogueIndex'
 import releaseLock from '../catalogue.json' with { type: 'json' }
@@ -33,18 +32,14 @@ const command = process.argv[2]
 if (command === 'fetch' || command === 'download' || command === 'lock') loadCatalogueCredentials(root)
 
 if (command === 'pack') {
-  // The reference catalogue compiles from the rules version the snapshot loads, its catalogue tree's or VS Data's alone,
-  // but never from a tree the package leaves out, disabled or revoked.
-  const loaded = holdsExcludedCatalogueTree(directory) ? null : loadCatalogue(directory)
-  if (!loaded && !excludedCatalogueSources().has('definitions')) throw new Error('catalogue data is unavailable')
-  if (loaded) {
-    const catalogue = writeCanonicalCatalogue(directory, canonicalCataloguePath(directory), loaded)
-    console.log(`canonical catalogue: ${catalogue.datasheets.length} datasheets, ${catalogue.issues.length} audit issues`)
-    console.log(`edition catalogues: ${writeEditionCanonicalCatalogues(directory, catalogue)}`)
-  } else {
-    fs.rmSync(canonicalCataloguePath(directory), { force: true })
-    fs.rmSync(editionCanonicalCataloguesPath(directory), { force: true })
-  }
+  // The reference catalogue compiles from VS Data alone, never from a BSData tree left over from an older build.
+  if (holdsRetiredCatalogueTree(directory))
+    throw new Error('catalogue data holds the retired BSData tree: materialize it again before packing')
+  const loaded = loadCatalogue(directory)
+  if (!loaded) throw new Error('catalogue data is unavailable')
+  const catalogue = writeCanonicalCatalogue(directory, canonicalCataloguePath(directory), loaded)
+  console.log(`canonical catalogue: ${catalogue.datasheets.length} datasheets, ${catalogue.issues.length} audit issues`)
+  console.log(`edition catalogues: ${writeEditionCanonicalCatalogues(directory, catalogue)}`)
   const authoringRevision = process.env.CATALOGUE_AUTHORING_REVISION ?? catalogueTree(root)
   if (!/^[a-f0-9]{40}$/.test(authoringRevision)) throw new Error('Catalogue authoring revision must be a full Git object ID')
   const packed = packCatalogueSnapshot(directory, archive, pointer, process.env.CATALOGUE_OBJECTS_DIR, authoringRevision)

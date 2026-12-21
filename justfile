@@ -136,17 +136,9 @@ catalogue-audit *args:
 catalogue-history-seed *args:
     pnpm catalogue:history-seed {{ args }}
 
-# Ratchet description coverage across the fetched rules sources
-descriptions:
-    pnpm catalogue:descriptions
-
-# Check the synced catalogue's error restrictions and VS Data coverage
+# Check that VS Data prices every unit the synced catalogue lists
 points:
     pnpm catalogue:points
-
-# Write everything the app can say about the synced data. Add --compare before.json to list what a snapshot lost
-coverage *args:
-    pnpm catalogue:coverage {{ args }}
 
 # Measure agent retrieval against the verified active snapshot
 reference-evaluate:
