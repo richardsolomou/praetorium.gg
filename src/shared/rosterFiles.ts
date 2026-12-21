@@ -1034,11 +1034,14 @@ function importTextRoster(
     const app = parsed.spelling === 'app'
     const bsData = !app && spellings.vsMaps ? { maps: spellings.vsMaps, entryNames: spellings.names.entryNames } : undefined
     const vsOnly = holdsNoBsdataBooks(loaded)
+    // With no BSData books nothing else reads a list, so on a device, which holds no map, one spelled in BSData's names
+    // reads by VS Data's names and the reviewed spellings, as the app's names do.
+    const readsVs = app || Boolean(bsData) || vsOnly
     const list = { catalogueId: faction.id, detachmentIds }
     // With no BSData books, a unit whose god the list doesn't name is read as each god's datasheet; the one god under which
     // its printed wargear reads in full is the god it is. Where none or several do, it comes in as the first god's.
     const readGods =
-      vsOnly && gods.length > 1 && (app || bsData)
+      vsOnly && gods.length > 1
         ? gods.flatMap((godEntry) => {
             const godSplit = joinedSplit(listed, godEntry, loaded.index)
             const vs = vsTextPick(loaded, list, godEntry, godSplit, bsData)
@@ -1067,7 +1070,7 @@ function importTextRoster(
     const split = joinedSplit(unit, entryId, loaded.index)
     // With no BSData books the catalogue reads nothing, so a unit whose god the list doesn't name is read by VS Data too,
     // as the god its frozen datasheet stands for.
-    const vs = readGod?.vs ?? ((!guessed || vsOnly) && (app || bsData) ? vsTextPick(loaded, list, entryId, split, bsData) : undefined)
+    const vs = readGod?.vs ?? ((!guessed || vsOnly) && readsVs ? vsTextPick(loaded, list, entryId, split, bsData) : undefined)
     prints.push({
       label: label(listed, sourceIndex),
       unit: split,
