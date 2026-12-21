@@ -10,6 +10,7 @@ import { isUnitCompositionChoice, VS_ALLEGIANCE, VS_MODELS } from '../../../../c
 import { primaryUnitProfile, weaponProfileGroupName, weaponProfileGroups } from '../../../datasheet'
 import { uniqueBy } from '../../../../core/collections'
 import { wargearKey } from '../../../../core/wargearNames'
+import { optionsWithSharedLimits } from '../../../../shared/vsDataUnitLines'
 import { useCompactLoadout } from './compactLoadout'
 import { datasheetLoad, factionQuery, type Fielded, loadoutDatasheetsQuery } from '../../../queries'
 import { useSettled } from '../../../useSettled'
@@ -236,7 +237,8 @@ export function Loadout({
   })
   const sheet = useMemo(() => battleSheet(sheets?.selected), [battleSheet, sheets?.selected])
   const vsUnit = useVsDataUnit(catalogueId, unit?.entryId ?? '', Boolean(unit?.entryId))
-  const unitOptions = vsUnit?.options
+  // A wargear row shows one option, so it says each limit the option shares in full rather than pointing to the unit's list.
+  const unitOptions = useMemo(() => vsUnit && optionsWithSharedLimits(vsUnit), [vsUnit])
   // A placeholder's carriers are the pick's before its last change, as while a resized pick's datasheet loads.
   usePickBases(
     onBases,

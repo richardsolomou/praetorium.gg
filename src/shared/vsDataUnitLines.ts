@@ -26,6 +26,18 @@ export const listed = <T>(items: readonly T[], last = 'or', comma = ','): (T | s
     ...(at === 0 ? [] : [at < items.length - 1 ? `${comma} ` : comma === ',' ? ` ${last} ` : `${comma} ${last} `]),
     item,
   ])
+/** Numbers in order, each run of at least `shortest` consecutive ones as a range: "5–7", "10". */
+export function numberRuns(numbers: readonly number[], shortest = 2) {
+  const sorted = [...new Set(numbers)].toSorted((left, right) => left - right)
+  const runs: string[] = []
+  for (let start = 0; start < sorted.length;) {
+    let end = start
+    while (sorted[end + 1] === sorted[end]! + 1) end++
+    runs.push(...(end - start + 1 >= shortest ? [`${sorted[start]}–${sorted[end]}`] : sorted.slice(start, end + 1).map(String)))
+    start = end + 1
+  }
+  return runs
+}
 export const counted = (items: readonly (readonly [string, number])[]) =>
   items.map(([name, count]) => (count === 1 ? name : `${count} × ${name}`))
 
@@ -182,12 +194,40 @@ const optionTakers = (option: VsDataUnit['options'][number]) =>
 
 /**
  * One option a unit's models take, in Praetorium's words: what it allows, then a short list of the limits on its choices,
- * each as the option's statement words it (`vsOptionStatements`) where the served option carries one, else its caps.
+ * each as the option's statement words it (`vsOptionStatements`) where the served option carries one, else its caps. A
+ * limit it shares with other options is pointed to among the unit's `shared` ones, which `sharedLimitLines` words below.
  */
-export const unitOption = (option: VsDataUnit['options'][number]): RuleSummaryBlock[] => optionTakenBy(option)
+export const unitOption = (option: VsDataUnit['options'][number], shared?: readonly string[]): RuleSummaryBlock[] =>
+  optionTakenBy(option, undefined, shared)
+
+/** Where an option counts towards limits it shares with the unit's other options, said below them once for the unit. */
+function sharesSaid(shares: readonly number[] | undefined, shared: readonly string[] | undefined) {
+  if (!shares?.length || !shared?.length) return []
+  if (shared.length === 1) return [line('Counts towards the shared limit below.')]
+  // Runs of three or more as ranges, since a unit can share a limit on each of a dozen weapons: "shared limits 2–17".
+  const several = shares.length > 1 ? 's' : ''
+  return [line(`Counts towards shared limit${several} `, ...listed(numberRuns(shares.map((at) => at + 1), 3), 'and'), ' below.')]
+}
+
+/** The limits several of a unit's options share (`VsDataUnit['sharedLimits']`), each once, numbered where there are several. */
+export const sharedLimitLines = (shared: readonly string[] = []) =>
+  shared.map((limit, at) => `Shared limit${shared.length > 1 ? ` ${at + 1}` : ''}: ${limit}`)
+
+/**
+ * The unit's options with each shared limit said again on every option it counts, for a surface that shows one option
+ * at a time, as the builder's wargear rows, where a pointer to the unit's list would point to nothing.
+ */
+export const optionsWithSharedLimits = (unit: Pick<VsDataUnit, 'options' | 'sharedLimits'>) =>
+  unit.options.map(({ shares, ...option }) =>
+    shares?.length ? { ...option, limits: [...(option.limits ?? []), ...shares.flatMap((at) => unit.sharedLimits?.[at] ?? [])] } : option,
+  )
 
 /** `unitOption` said of `who`, where the option reaches fewer models than its carrier names, as one of them alone. */
-export function optionTakenBy(option: VsDataUnit['options'][number], who = option.taker ?? optionTakers(option)): RuleSummaryBlock[] {
+export function optionTakenBy(
+  option: VsDataUnit['options'][number],
+  who = option.taker ?? optionTakers(option),
+  shared?: readonly string[],
+): RuleSummaryBlock[] {
   // Semicolons keep a choice of several pieces, as "Holy fire and Plasma gun", from reading as separate choices.
   const comma = option.choices.some((choice) => choice.includes(' and ')) ? ';' : ','
   const how =
@@ -202,7 +242,7 @@ export function optionTakenBy(option: VsDataUnit['options'][number], who = optio
   ])
   const instead = option.replaces?.length ? [' in place of ', ...listed(counted(option.replaces), 'and'), ...routes] : []
   const limits =
-    option.limits?.map((limit) => line(limit)) ??
+    (option.limits && [...option.limits.map((limit) => line(limit)), ...sharesSaid(option.shares, shared)]) ??
     (option.caps ?? []).map((cap) =>
       line(
         `At most ${cap.max} `,
