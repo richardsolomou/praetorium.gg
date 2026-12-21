@@ -26,7 +26,6 @@ function render(props: Partial<HomeData> = {}) {
     rostersDue: [],
     friendRequests: 0,
     changedRosters: [],
-    rivals: [],
     groups: [],
     leagueGames: [],
     tournaments: [],
@@ -36,7 +35,12 @@ function render(props: Partial<HomeData> = {}) {
   return renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, view))
 }
 
-const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+// Static markup escapes an apostrophe, which the copy under test is full of.
+const text = (markup: string) =>
+  markup
+    .replace(/<[^>]+>/g, ' ')
+    .replaceAll('&#x27;', "'")
+    .replace(/\s+/g, ' ')
 
 const heading = (markup: string) => text(markup.match(/<h1\b[^>]*>(.*?)<\/h1>/)?.[1] ?? '').trim()
 
@@ -55,21 +59,47 @@ describe('home greeting', () => {
   })
 })
 
+const game = (token: string, overrides: Partial<Battle> = {}) =>
+  ({
+    token,
+    status: 'playing',
+    round: 1,
+    phase: 'command',
+    players: ['Alex', `Opponent ${token}`],
+    playerIds: ['player', `opponent-${token}`],
+    armies: ['Orks', 'Necrons'],
+    detachments: [[], []],
+    scores: [0, 0],
+    sides: [0, 1],
+    deploymentId: null,
+    lastActivity: Date.now(),
+    settings: { limit: 2000 },
+    ...overrides,
+  }) as unknown as Battle
+
 describe('starting a game', () => {
   const controls = { newBattle: createElement('button', null, 'New battle'), firstGame: createElement('button', null, 'Set up') }
 
   it('offers no way into setup before the player has a list or a game', () => {
     expect(text(render({ ...controls, onboarding: progress([]) }))).not.toMatch(/New battle|Set up/)
   })
+
+  // Nothing above the sections holds it, so a page that dropped it from every heading would leave no way in.
+  it.each<[string, Partial<HomeData>, RegExp]>([
+    ['games in progress', { mine: [game('a')] }, /In progress \d+ New battle/],
+    ['only the latest battles', { open: [game('p', { status: 'finished' })] }, /Latest battles New battle/],
+    ['no battles at all', {}, /Your rosters \d+ Build a roster New battle/],
+  ])('puts New battle on the first battles heading with %s', (_, feeds, placed) => {
+    const page = text(render({ ...controls, rosterCount: 1, ...feeds }))
+    expect(page).toMatch(placed)
+    expect(page.match(/New battle/g)).toHaveLength(1)
+  })
 })
 
 describe('home app offer', () => {
-  it('offers the app to a player who has not opened it lately', () => {
-    expect(render()).toContain('data-app-band')
-  })
-
-  it('stops offering the app to a player who has', () => {
-    expect(render({ me: { ...player, usesApp: true } })).not.toContain('data-app-band')
+  it('offers the app even to a player who opened it lately', () => {
+    const apps = render({ me: { ...player, usesApp: true } as HomeData['me'] }).match(/<section data-home-apps.*?<\/section>/)?.[0] ?? ''
+    expect(apps).toMatch(/alt="Download on the App Store".*alt="Get it on Google Play"/)
   })
 })
 
@@ -129,23 +159,7 @@ describe('rosters', () => {
 })
 
 describe('battle rows', () => {
-  const battle = (token: string, overrides: Partial<Battle> = {}) =>
-    ({
-      token,
-      status: 'playing',
-      round: 1,
-      phase: 'command',
-      players: ['Alex', `Opponent ${token}`],
-      playerIds: ['player', `opponent-${token}`],
-      armies: ['Orks', 'Necrons'],
-      detachments: [[], []],
-      scores: [0, 0],
-      sides: [0, 1],
-      deploymentId: null,
-      lastActivity: Date.now(),
-      settings: { limit: 2000 },
-      ...overrides,
-    }) as unknown as Battle
+  const battle = game
 
   it('leaves a game untouched for weeks off the home page', () => {
     expect(text(render({ mine: [battle('a', { lastActivity: 0 })] }))).not.toContain('Opponent a')
@@ -156,20 +170,40 @@ describe('battle rows', () => {
   })
 
   it('names how a finished game went for the player', () => {
-    expect(text(render({ mine: [battle('a', { status: 'finished', scores: [20, 50] })] }))).toMatch(/Recent results .*\bLost\b/)
+    expect(text(render({ mine: [battle('a', { status: 'finished', scores: [20, 50] })] }))).toMatch(/Latest battles .*\bLost\b/)
   })
 
-  it.each([
-    ['mine', 'finished'],
-    ['friends', 'finished'],
-    ['open', 'playing'],
-  ] as const)('lists at most three games from %s in feed order', (feed, status) => {
-    const battles = Array.from({ length: 6 }, (_, index) => battle(String(index), { status }))
-    expect(text(render({ [feed]: battles })).match(/Opponent \d+/g)).toEqual(['Opponent 0', 'Opponent 1', 'Opponent 2'])
+  const latest = (markup: string) => text(markup).match(/(Your|Friend's|Public) game|Opponent \w+/g)
+
+  it("shows the latest of the player's, a friend's and a public game", () => {
+    const finished = { status: 'finished' } as const
+    const markup = render({
+      mine: [battle('m1', finished), battle('m2', finished)],
+      friends: [battle('f1'), battle('f2')],
+      open: [battle('p1', finished), battle('p2')],
+    })
+    expect(latest(markup)).toEqual(['Opponent m1', 'Your game', 'Opponent f1', "Friend's game", 'Opponent p1', 'Public game'])
   })
 
-  it('leaves finished public games to the battles page', () => {
-    expect(text(render({ open: [battle('a', { status: 'finished' })] }))).not.toContain('Opponent a')
+  it.each<[string, { mine?: string[]; friends?: string[]; open?: string[] }, string[]]>([
+    ['public games', { friends: ['f1'], open: ['p1', 'p2', 'p3'] }, ['f1', 'p1', 'p2']],
+    ["friends' games when public ones run out", { mine: ['m1'], friends: ['f1', 'f2', 'f3'], open: [] }, ['m1', 'f1', 'f2']],
+    ["the player's own games last", { mine: ['m1', 'm2', 'm3'] }, ['m1', 'm2', 'm3']],
+  ])('fills the slots a kind leaves empty with %s', (_, feeds, shown) => {
+    const finished = (tokens: readonly string[] = []) => tokens.map((token) => battle(token, { status: 'finished' }))
+    const markup = render({ mine: finished(feeds.mine), friends: finished(feeds.friends), open: finished(feeds.open) })
+    expect(text(markup).match(/Opponent \w+/g)).toEqual(shown.map((token) => `Opponent ${token}`))
+  })
+
+  it('opens the Community guide beside a public game, which it points at', () => {
+    const markup = render({ open: [battle('p1')] })
+    expect(markup).toContain('aria-label="Watching games"')
+    expect(markup).toContain('data-onboarding="home-public"')
+  })
+
+  it("shows a friend's public game once, as the friend's", () => {
+    const markup = render({ friends: [battle('f1')], open: [battle('f1'), battle('p1')] })
+    expect(latest(markup)).toEqual(['Opponent f1', "Friend's game", 'Opponent p1', 'Public game'])
   })
 
   it('shows no score before a game starts', () => {

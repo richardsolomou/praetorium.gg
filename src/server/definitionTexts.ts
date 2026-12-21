@@ -181,8 +181,9 @@ function withRulesTokens(file: CatalogueFile, textTypes: ReadonlySet<string>, sw
  * sentence, so only references to known rules travel.
  */
 export function downloadedDefinitionFacts(loaded: LoadedCatalogue) {
-  const texts = [...loaded.definitions!.keys(), ...(loaded.datacards.textFacts ? [...loaded.datacards.textFacts.keys()] : [])]
-  const holders = texts.flatMap((key) => (loaded.definitions!.holders?.(key) ?? []).map((holder) => [key, holder] as const))
+  // A rules version with no tree holds no text: what its rules do travels with VS Data's roster definitions.
+  const texts = [...(loaded.definitions?.keys() ?? []), ...(loaded.datacards.textFacts ? [...loaded.datacards.textFacts.keys()] : [])]
+  const holders = texts.flatMap((key) => (loaded.definitions?.holders?.(key) ?? []).map((holder) => [key, holder] as const))
   const held = holders.map(([key, holder]) => heldFactsKey(key, holder.id))
   // A shared profile sits within a shared entry, not the datasheets the frozen map files it under, so those are asked too.
   const onSheets = [

@@ -12,7 +12,7 @@ import { shareRuntimeData } from '../../src/contracts/sharedRuntimeData'
 import { referenceCatalogue } from '../../src/server/canonicalCatalogue'
 import { detachmentsOffering } from '../../src/shared/factionReferences'
 import { detachmentReference } from '../../src/shared/detachmentReference'
-import type { LoadedCatalogue } from '../../src/shared/catalogueIndex'
+import { TREELESS_FILES, type LoadedCatalogue } from '../../src/shared/catalogueIndex'
 import type { LoadedRules } from '../../src/shared/rules'
 import {
   referenceDatasheetBySlug,
@@ -147,6 +147,50 @@ export function unofferedFactionQueries<F extends { id: string; detachments: rea
   return factions.flatMap((faction) =>
     offered.has(faction.id) ? [] : [{ key: ['faction', faction.id], data: answer(faction) }, ...heldDetachmentDetails(versions, faction)],
   )
+}
+
+/**
+ * A rules version's construction data as a device downloads it: its BSData files where its snapshot has the tree, and
+ * otherwise only the points cost type (`TREELESS_FILES`), which a device builds from VS Data alone as the service does.
+ * That one is version 2 of the format, which a release from before refuses, asking the service for its lists, as it
+ * would build no Detachments for a book the rules version names as its own (`mfm-1-7~<book>`).
+ */
+export function constructionPart(selectedCatalogue: LoadedCatalogue, selectedRules: LoadedRules): OfflineConstructionSource {
+  const tree = selectedCatalogue.definitions?.files
+  return {
+    version: tree ? 1 : 2,
+    revision: selectedCatalogue.index.revision,
+    ...(selectedCatalogue.edition ? { edition: selectedCatalogue.edition } : {}),
+    ...(selectedCatalogue.datacardExcludedCatalogueIds
+      ? {
+          datacardExcludedCatalogueIds: [...selectedCatalogue.datacardExcludedCatalogueIds].map((id) => id.split('~').at(-1)!),
+        }
+      : {}),
+    files: tree
+      ? constructionFilesForEdition(
+          tree.toSorted((left, right) => (path.basename(left.path) < path.basename(right.path) ? -1 : 1)).map(({ file }) => file),
+          selectedCatalogue.edition,
+        )
+      : [...TREELESS_FILES],
+    definitionFacts: packRuntimeData(downloadedTextFacts(downloadedDefinitionFacts(selectedCatalogue))),
+    // No catalogue reads a card any more; the empty part stays, as a tab on a release from before requires one.
+    datacards: packRuntimeData(noDatacards()),
+    ...(selectedCatalogue.keywords ? { keywords: [...selectedCatalogue.keywords] } : {}),
+    ...(selectedCatalogue.baseSizes ? { baseSizes: { ...selectedCatalogue.baseSizes } } : {}),
+    // No catalogue reads the field manual fork any more; the empty part stays, as a device checks that a download has one.
+    mfm: packRuntimeData(null),
+    ...(selectedCatalogue.vsPoints ? { vsPoints: packRuntimeData(selectedCatalogue.vsPoints) } : {}),
+    // A device reads the shells already decided, so it never decides one itself.
+    ...(selectedCatalogue.vsRoster ? { vsRoster: packRuntimeData(vsDecidedRoster(selectedCatalogue)) } : {}),
+    ...(selectedCatalogue.vsProfiles ? { vsProfiles: packRuntimeData(selectedCatalogue.vsProfiles) } : {}),
+    // The frozen entry names would take the rules part past its size limit, so they travel in their own part.
+    rules: packRuntimeData({
+      ...selectedRules,
+      ...(selectedRules.importNames ? { importNames: { ...selectedRules.importNames, entryNames: new Map() } } : {}),
+      terrainLayouts: [],
+      terrainTemplates: [],
+    }),
+  }
 }
 
 export async function writeReferenceBundle(outDir: string, directory: string, runtime?: CatalogueRuntime) {
@@ -288,40 +332,6 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
       templates: rules.terrainTemplates,
     })
   put(['deployments'], rules.deployments)
-  const constructionFor = (selectedCatalogue: typeof catalogue, selectedRules: typeof rules) => ({
-    version: 1 as const,
-    revision: selectedCatalogue.index.revision,
-    ...(selectedCatalogue.edition ? { edition: selectedCatalogue.edition } : {}),
-    ...(selectedCatalogue.datacardExcludedCatalogueIds
-      ? {
-          datacardExcludedCatalogueIds: [...selectedCatalogue.datacardExcludedCatalogueIds].map((id) => id.split('~').at(-1)!),
-        }
-      : {}),
-    files: constructionFilesForEdition(
-      selectedCatalogue
-        .definitions!.files.toSorted((left, right) => (path.basename(left.path) < path.basename(right.path) ? -1 : 1))
-        .map(({ file }) => file),
-      selectedCatalogue.edition,
-    ),
-    definitionFacts: packRuntimeData(downloadedTextFacts(downloadedDefinitionFacts(selectedCatalogue))),
-    // No catalogue reads a card any more; the empty part stays, as a tab on a release from before requires one.
-    datacards: packRuntimeData(noDatacards()),
-    ...(selectedCatalogue.keywords ? { keywords: [...selectedCatalogue.keywords] } : {}),
-    ...(selectedCatalogue.baseSizes ? { baseSizes: { ...selectedCatalogue.baseSizes } } : {}),
-    // No catalogue reads the field manual fork any more; the empty part stays, as a device checks that a download has one.
-    mfm: packRuntimeData(null),
-    ...(selectedCatalogue.vsPoints ? { vsPoints: packRuntimeData(selectedCatalogue.vsPoints) } : {}),
-    // A device reads the shells already decided, so it never decides one itself.
-    ...(selectedCatalogue.vsRoster ? { vsRoster: packRuntimeData(vsDecidedRoster(selectedCatalogue)) } : {}),
-    ...(selectedCatalogue.vsProfiles ? { vsProfiles: packRuntimeData(selectedCatalogue.vsProfiles) } : {}),
-    // The frozen entry names would take the rules part past its size limit, so they travel in their own part.
-    rules: packRuntimeData({
-      ...selectedRules,
-      ...(selectedRules.importNames ? { importNames: { ...selectedRules.importNames, entryNames: new Map() } } : {}),
-      terrainLayouts: [],
-      terrainTemplates: [],
-    }),
-  })
   const write = async (kind: 'reference' | 'construction', value: unknown, limit?: number, name?: string) => {
     const part = encodeOfflinePart(value, limit, name && `The offline ${kind} part ${name}`)
     const asset = `/assets/${kind}-${part.revision}.bin`
@@ -337,7 +347,7 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
     search: await write('reference', publishedSearchIndex(versions.searchIndex()!)),
     parts,
   }
-  const base = constructionFor(catalogue, rules)
+  const base = constructionPart(catalogue, rules)
   // Editions share against the whole base; VS Data's part of it is written apart from the catalogue's.
   const { rules: baseRules, vsRoster, vsPoints, vsProfiles, ...baseCatalogue } = base
   const baseEditions: OfflineConstructionBase[] = []
@@ -351,7 +361,7 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
     else
       editions[edition.id] = await write(
         'construction',
-        sharedEdition(constructionFor(selectedCatalogue, selectedRules), base),
+        sharedEdition(constructionPart(selectedCatalogue, selectedRules), base),
         MAX_CONSTRUCTION_PART_BYTES,
       )
   }
