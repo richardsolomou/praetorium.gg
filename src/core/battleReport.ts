@@ -26,7 +26,7 @@ import {
   pointsSize,
   transportLabel,
 } from './battle'
-import { isPracticeSeat, playedSeatName, playedSeatPlace } from './newBattle'
+import { playedSeatNames, playedSeatPlace } from './newBattle'
 import { capitalised } from './text'
 
 /** One thing that happened, in the words a player would use about it. */
@@ -51,28 +51,29 @@ type BattleReportReferences = {
 }
 
 /**
- * What each line calls each seat: a player by name, and a seat its creator plays by the army it has at that moment
- * (`playedSeatName`), never by the automated account behind it. `onBehalf` is what a line done for such a seat calls it
- * before it has an army, from the side of the creator who plays it.
+ * What each line calls each seat, as the battle stood when its command was given: a player by name, and a seat its
+ * creator plays by the army it has then (`playedSeatName`), never by the automated account behind it.
  */
-type SeatNames = { named: Map<PlayerId, string>; onBehalf: Map<PlayerId, string> }
+type SeatNames = {
+  named: Map<PlayerId, string>
+  /** What a line by `by` done for a seat its creator plays calls that seat before it has an army: where it sits beside `by`. */
+  unarmed: (targetId: PlayerId, by: PlayerId) => string | undefined
+}
 
 function seatNames(players: readonly { id: PlayerId; name: string; automated?: boolean }[], state: BattleState): SeatNames {
-  const practice = new Set(
-    players.filter((player) => isPracticeSeat({ id: player.id, automated: !!player.automated })).map((player) => player.id),
-  )
-  const creatorSide = state.players.find((player) => player.id === players[0]?.id)?.side ?? 0
-  const seats = state.players.map((player) => ({ side: player.side, army: player.roster?.name }))
-  const named = new Map(players.map((player) => [player.id, player.name]))
-  const onBehalf = new Map<PlayerId, string>()
-  state.players.forEach((player, at) => {
-    if (!practice.has(player.id)) return
-    named.set(player.id, playedSeatName(seats, at, creatorSide))
-    if (seats[at]!.army) return
-    const place = playedSeatPlace(seats, at, creatorSide)
-    onBehalf.set(player.id, `their ${place === 'opponent' ? 'other side' : place}`)
-  })
-  return { named, onBehalf }
+  const played = playedSeatNames(players, state)
+  // Copied, because the fold goes on changing `state` after this moment.
+  const seats = state.players.map((player) => ({ id: player.id, side: player.side, army: player.roster?.name }))
+  return {
+    named: new Map([...players.map((player): [PlayerId, string] => [player.id, player.name]), ...played]),
+    unarmed: (targetId, by) => {
+      const at = seats.findIndex((seat) => seat.id === targetId)
+      const actor = seats.find((seat) => seat.id === by)
+      if (!played.has(targetId) || seats[at]?.army || !actor) return undefined
+      const place = playedSeatPlace(seats, at, actor.side)
+      return `their ${place === 'opponent' ? 'other side' : place}`
+    },
+  }
 }
 
 export function battleReport(
@@ -151,13 +152,13 @@ function describe(
   before: { round: number; phase: Phase; active: PlayerId | null },
   by: PlayerId,
   player: PlayerState | undefined,
-  { named, onBehalf }: SeatNames,
+  { named, unarmed }: SeatNames,
   deployments: ReadonlyMap<string, string>,
 ): string | null {
   const who = named.get(by) ?? 'Someone'
   // Setting the table can be done for someone else, so a line names the army it changed.
   const targetId = commandTarget(command, by)
-  const targetName = onBehalf.get(targetId) ?? named.get(targetId) ?? 'another player'
+  const targetName = unarmed(targetId, by) ?? named.get(targetId) ?? 'another player'
   const whose = targetId === by ? 'their' : `${targetName}’s`
   const forTarget = targetId === by ? '' : ` for ${targetName}`
 
