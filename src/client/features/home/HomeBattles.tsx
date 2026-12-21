@@ -48,6 +48,30 @@ export function latestBattles(finished: readonly Battle[], friends: readonly Bat
   )
 }
 
+/** How many pages of public games Home reads, at most, looking for a stranger's game for the shelf. */
+const PUBLIC_PAGES_READ = 3
+
+/** A feed as Home has read it so far; stalled while it reads, and after a failed read until a refetch succeeds. */
+export type ReadFeed = { battles: readonly Battle[]; pages: number; hasNextPage: boolean; stalled: boolean }
+
+/**
+ * Which feeds Home reads another page of, so the shelf finds a stranger's game when friends played all of the newest
+ * public ones: the public feed while every game loaded from it is a friend's, up to the cap.
+ *
+ * Both feeds run newest first ten at a time, and every friend's game is a public one, so the friends' feed reaches as
+ * deep as the public one only with as many pages. It reads one more beside each public page, up to the same cap, since
+ * a public game past the loaded friends' games could be a friend's that the shelf would call a stranger's.
+ */
+export function shelfPagesToRead(friends: ReadFeed, open: ReadFeed): { friends: boolean; open: boolean } {
+  // A failed read waits for the feed's next good refetch, so a feed that is down is not asked again and again.
+  if (friends.stalled || open.stalled) return { friends: false, open: false }
+  const friendsCaughtUp = !friends.hasNextPage || friends.pages >= open.pages
+  const tokens = new Set(friends.battles.map((battle) => battle.token))
+  const readOpen =
+    friendsCaughtUp && open.hasNextPage && open.pages < PUBLIC_PAGES_READ && open.battles.every((battle) => tokens.has(battle.token))
+  return { friends: friends.hasNextPage && (readOpen || (!friendsCaughtUp && friends.pages < PUBLIC_PAGES_READ)), open: readOpen }
+}
+
 /** The signed-in home page's one shelf of battles, each card saying whose game it is, or nothing when there are none. */
 export function HomeBattles({ battles, viewerId, action }: { battles: readonly LatestBattle[]; viewerId: string; action?: ReactNode }) {
   if (!battles.length) return null
