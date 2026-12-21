@@ -11,6 +11,7 @@ import type { SavedListCursor } from '../../core/savedLists'
 import {
   collection,
   collectionCounts,
+  collectionUnits,
   collectionProgress,
   collectionWishes,
   collectionCountsAs,
@@ -62,6 +63,7 @@ import type { DiscoverCountsFilter, RosterViewCountsFilter } from '../../core/di
 import {
   collectionCountsKey,
   collectionKey,
+  collectionUnitsKey,
   collectionProgressKey,
   collectionWishesKey,
   collectionCountsAsKey,
@@ -218,6 +220,9 @@ export const discoveredRostersQuery = (
   })
 
 export const collectionQuery = () => queryOptions({ queryKey: collectionKey(), queryFn: () => collection(), staleTime: SSR_STALE_TIME })
+/** The datasheets a collection and a wishlist can hold, by book, which change only with the snapshot. */
+export const collectionUnitsQuery = () =>
+  queryOptions({ queryKey: collectionUnitsKey(), queryFn: () => collectionUnits(), staleTime: Infinity })
 export const fieldedDatasheetsQuery = () =>
   queryOptions({ queryKey: fieldedDatasheetsKey(), queryFn: () => fieldedDatasheets(), staleTime: SSR_STALE_TIME })
 export const wishlistSuggestionsQuery = () =>

@@ -90,7 +90,7 @@ test(`saved Tankbustas count doubled fixed weapons through reload and view at 39
   await loadout.getByLabel('Busta Rokkit Launcha count', { exact: true }).last().scrollIntoViewIfNeeded()
   await screenshot(page, 'doubled-editor.png')
   await page.getByRole('button', { name: 'Back to roster', exact: true }).click()
-  await page.getByRole('button', { name: 'View', exact: true }).click()
+  await page.getByRole('button', { name: 'Read', exact: true }).click()
   await expect(card.getByRole('listitem').filter({ hasText: 'Busta Rokkit Launcha' })).toHaveText(wargear(6, 'Busta Rokkit Launcha'))
   await card.getByRole('button', { name: 'Tankbustas', exact: true }).click()
   const launchas = loadout

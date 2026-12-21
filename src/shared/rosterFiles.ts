@@ -854,6 +854,16 @@ function importTextRoster(
   const vsOnlyNames = new Map(
     holdsNoBsdataBooks(loaded) ? vsOnlyUnitsIn(loaded, faction.id).map(({ entryId, unit }) => [entryId, vsUnitName(unit)]) : [],
   )
+  // A datasheet the book offered that VS Data no longer builds at all, as one it retires, is still the book's: once the
+  // catalogue is gone it answers only to its frozen names, after every unit the picker offers, and comes in unbuilt by its
+  // saved entry ID, so the list reports it as a datasheet no longer available rather than dropping it. So does one the
+  // book held but no longer offered, as the retired Tactical Squad (`frozenBookDatasheets`). One VS Data still defines but
+  // the picker leaves out, as one it leaves unpriced, stays out as before: a VS read would build it at no points.
+  const unbuildable = new Set(
+    holdsNoBsdataBooks(loaded)
+      ? frozenBookDatasheets(faction.id).filter((id) => !vsOnlyNames.has(id) && !vsUnitIdOf(loaded, faction.id, id))
+      : [],
+  )
   // Beside BSData books, a unit only VS Data defines that the picker offers the list comes in by its `vs:` entry, read
   // only after every catalogue datasheet had its turn and only on the current rules version the server reads with the
   // frozen maps; a device, which holds none, and an earlier rules version read such a unit as unknown, as before. As in
@@ -879,7 +889,7 @@ function importTextRoster(
       ? nameOf(definition, loaded.index.definitions)
       : (frozenNames(appNames.datasheetNames, loaded, id, () => []).at(-1) ?? vsOnlyNames.get(id) ?? offeredVsNames.get(id) ?? id)
   }
-  const datasheets = [...(loaded.index.datasheets.get(faction.id) ?? []), ...vsOnlyNames.keys()].flatMap((id) =>
+  const datasheets = [...(loaded.index.datasheets.get(faction.id) ?? []), ...vsOnlyNames.keys(), ...unbuildable].flatMap((id) =>
     frozenNames(appNames.datasheetNames, loaded, id, () => {
       const definition = loaded.index.definitions.get(id)
       return definition ? [nameOf(definition, loaded.index.definitions)] : vsOnlyNames.has(id) ? [vsOnlyNames.get(id)!] : []
@@ -919,23 +929,6 @@ function importTextRoster(
     const direct = named(name)
     const found = direct.length ? direct : [...new Set(englishNames(name, translations).flatMap((english) => named(normalized(english))))]
     return found.length === 1 ? found[0] : undefined
-  }
-  // With no BSData books, a datasheet VS Data reads none of, retired or unpriced, still comes in, by the name BSData last
-  // gave it, as a pick its list reads as no longer offered; never dropped. Only a name one such datasheet alone answers to.
-  const unbuilt = holdsNoBsdataBooks(loaded)
-    ? frozenBookDatasheets(faction.id)
-        .filter((id) => !vsOnlyNames.has(id))
-        .flatMap((id) => frozenNames(appNames.datasheetNames, loaded, id, () => []).map((name) => ({ id, name: normalized(name) })))
-    : []
-  const unbuiltNamed = (name: string, ally?: string | null) => {
-    const found = new Set(
-      unbuilt
-        .filter(
-          (datasheet) => [spelled(name), `${spelled(name)} [legends]`].includes(spelled(datasheet.name)) && inBookOf(ally)(datasheet.id),
-        )
-        .map((datasheet) => datasheet.id),
-    )
-    return found.size === 1 ? [...found][0] : undefined
   }
   // A retired datasheet can keep the current one's name, hidden until it moves to Legends, as the 200-point Marneus Calgar does.
   const shownFirst = (matches: typeof datasheets) =>
@@ -1014,7 +1007,6 @@ function importTextRoster(
     const variants = named ? [] : variantNamed(listed, ally)
     const gods = named || variants.length ? [] : allegiancesOf(listed.name, ally)
     const offeredEntry = named || variants.length || gods.length ? undefined : offeredVsNamed(normalized(listed.name), ally)
-    const unbuiltEntry = named || variants.length || gods.length || offeredEntry ? undefined : unbuiltNamed(normalized(listed.name), ally)
     // A unit reads straight into VS Data where it reads one way: a list spelled in the app's names anywhere, any other
     // through the frozen per-choice map first, as today's reading reads BSData's names before the app's. Only the server
     // holds the map, so a device reads those lists through the catalogue as before.
@@ -1042,7 +1034,7 @@ function importTextRoster(
       ? { entryId: named, unit: listed }
       : variants.length === 1
         ? variants[0]!
-        : { entryId: readGod?.entryId ?? guessed ?? offeredEntry ?? unbuiltEntry ?? null, unit: listed }
+        : { entryId: readGod?.entryId ?? guessed ?? offeredEntry ?? null, unit: listed }
     if (!entryId) {
       unknown.push({
         name: label(unit, sourceIndex),
@@ -1054,9 +1046,7 @@ function importTextRoster(
     const split = joinedSplit(unit, entryId, loaded.index)
     // With no BSData books the catalogue reads nothing, so a unit whose god the list doesn't name is read by VS Data too,
     // as the god its frozen datasheet stands for.
-    const vs =
-      readGod?.vs ??
-      ((!guessed || vsOnly) && !unbuiltEntry && (app || bsData) ? vsTextPick(loaded, list, entryId, split, bsData) : undefined)
+    const vs = readGod?.vs ?? ((!guessed || vsOnly) && (app || bsData) ? vsTextPick(loaded, list, entryId, split, bsData) : undefined)
     prints.push({
       label: label(listed, sourceIndex),
       unit: split,
@@ -1074,12 +1064,11 @@ function importTextRoster(
     }
     // With no BSData books, a unit VS Data can't read has nothing else to read it: it comes in unbuilt, for the player to add
     // again, and says so; so does an offered `vs:` entry, which no catalogue tree reads.
-    if (unbuiltEntry) {
-      note(unplaced, sourceIndex, [{ name: unit.name, reason: 'this rules version no longer offers it' }])
-      return [{ entryId, catalogueId: faction.id, ...kept }]
-    }
     if (vsOnly || isVsOnlyEntry(entryId)) {
-      note(unplaced, sourceIndex, [...allegiance, { name: unit.name, reason: 'its loadout could not be read, so add it again' }])
+      const reason = unbuildable.has(entryId)
+        ? 'this datasheet is no longer available; choose a current unit'
+        : 'its loadout could not be read, so add it again'
+      note(unplaced, sourceIndex, [...allegiance, { name: unit.name, reason }])
       return [{ entryId, catalogueId: faction.id, ...kept }]
     }
     const read = textRosterPick(split, entryId, faction.id, detachmentIds, detachmentSelections, loaded, {

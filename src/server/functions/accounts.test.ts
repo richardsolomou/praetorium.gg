@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { me, onboardingProgress, signInOptions, updateOnboardingProgress, uploadCollectionPhoto } from './accounts'
+import { collectionProfile, me, onboardingProgress, signInOptions, updateOnboardingProgress, uploadCollectionPhoto } from './accounts'
 
 const mocks = vi.hoisted(() => ({
   capture: vi.fn(),
@@ -17,6 +17,7 @@ vi.mock('@tanstack/react-start/server', () => ({
 vi.mock('../rpc', () => ({ rpc: (work: () => unknown) => work(), mutationRpc: (work: () => unknown) => work() }))
 vi.mock('../playerSession', () => ({
   requireUserId: async () => 'actor',
+  currentUserId: async () => 'actor',
   currentUser: async () => ({ id: 'actor', impersonatedBy: mocks.impersonatedBy }),
 }))
 vi.mock('../rateLimit', () => ({ fixedWindowRateLimit: () => () => undefined }))
@@ -32,7 +33,19 @@ vi.mock('../photoScreening', () => ({
 vi.mock('../app', () => ({
   app: () => ({
     collectionPhotos: { upload: async () => 'private-photo-id' },
+    // As without the tree: the simulator's shelves hold only what VS Data defines, and the collection files every datasheet.
+    collectionUnitsFor: async () => [
+      { catalogueId: 'necrons', name: 'Necrons', units: [{ id: 'warriors', slug: 'necron-warriors', name: 'Necron Warriors' }] },
+    ],
+    combatUnitsFor: async () => [
+      {
+        catalogueId: 'necrons',
+        name: 'Necrons',
+        units: [{ id: 'vs-only-scarabs', slug: 'canoptek-scarab-swarms', name: 'Canoptek Scarab Swarms', vs: { pick: 'scarabs' } }],
+      },
+    ],
     repository: {
+      collectionProfile: async () => ({ entries: [{ entryId: 'warriors', models: 10 }], wishes: [{ entryId: 'warriors', wanted: 5 }] }),
       onboardingProgress: async () => ({ completedTasks: ['roster'] }),
       updateOnboardingProgress: async () => ({ completedTasks: ['roster'] }),
       usesApp: mocks.usesApp,
@@ -71,6 +84,13 @@ it('records screening probabilities without the photo or image identifier', asyn
     ['actor', 'collection_photo_uploaded', { delivery: 'direct' }],
     ['actor', 'collection_photo_screened', { outcome: 'scored', model: 'jev', miniature: 0.9 }],
   ])
+})
+
+it('files a shared collection and wishlist under their army, as the player’s own collection does', async () => {
+  type Groups = { catalogueId: string | null }[]
+  const invoke = collectionProfile as unknown as (input: { data: { userId: string } }) => Promise<{ groups: Groups; wishlist: Groups }>
+  const { groups, wishlist } = await invoke({ data: { userId: 'owner' } })
+  expect([groups, wishlist].map((filed) => filed.map((group) => group.catalogueId))).toEqual([['necrons'], ['necrons']])
 })
 
 /** What a build that still offered skipping a task does with the answer. */

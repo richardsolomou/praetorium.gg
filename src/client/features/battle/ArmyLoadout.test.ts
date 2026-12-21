@@ -248,7 +248,8 @@ describe('the picks a battle datasheet is read with', () => {
       available: sheet,
       carriers: [],
     } as never)
-    queryClient.setQueryData(combatantDatasheetQuery('necrons', 'technomancer', [], standing, 1, [], { at: undefined }).queryKey, {
+    // The fallen Wraiths are read as inactive, so none of their rules reach the Technomancer.
+    queryClient.setQueryData(combatantDatasheetQuery('necrons', 'technomancer', [], standing, 1, [0], { at: undefined }).queryKey, {
       rules: [routines],
       battleChoiceAllowances: [],
     } as never)

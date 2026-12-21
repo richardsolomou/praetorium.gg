@@ -34,6 +34,21 @@ it('keeps the connected faction index while restoring an older saved reference',
   await applyReferenceData(client, reference('old', [{ key, data: { factions: [{ id: 'necrons' }] } }]), true)
   expect(client.getQueryData(key)).toEqual(live)
 })
+it('fills the collection’s datasheets from the part a download keeps them in, so the collection opens offline', async () => {
+  const client = new QueryClient()
+  const key = ['collection-units']
+  const shelves = [
+    { catalogueId: 'necrons', name: 'Necrons', units: [{ id: 'warriors', slug: 'necron-warriors', name: 'Necron Warriors' }] },
+  ]
+  const download = reference('old', [])
+  const part = `/assets/reference-${++saved}.bin`
+  mocks.parts.set(part, [{ key, data: shelves }])
+  download.download.reference.parts['collection-units'] = part
+  // The collection page asked for them before the download was read.
+  void client.query({ queryKey: key, queryFn: () => new Promise<never>(() => undefined) }).catch(() => undefined)
+  await applyReferenceData(client, download, true)
+  expect(client.getQueryData(key)).toEqual(shelves)
+})
 it('restores an unopened reference without a network read', async () => {
   const client = new QueryClient()
   const key = ['rule-index']

@@ -26,7 +26,21 @@ import type { RosterPick } from '../../../core/roster'
  * `seek` is the model line a player pressed, renewed on every press so pressing it again scrolls back to it. `army.units`
  * is the army as the Units list shows it, with casualties pressed but not yet recorded.
  */
-export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState; seek?: { line: number; press: number } }) {
+export function ArmyLoadout({
+  army,
+  unit,
+  seek,
+  choiceRound = 0,
+  recordChoice,
+}: {
+  army: Army
+  unit: UnitState
+  seek?: { line: number; press: number }
+  /** The battle round, 0 in setup, which an army-wide pick made here is this round's use for. */
+  choiceRound?: number
+  /** Records the army's use of an army-wide pick this round, where this device plays the army while the battle runs. */
+  recordChoice?: (rule: string, option: string | null) => void
+}) {
   const built = army.roster!.built!
   const picks = normalisePicks(built.picks ?? [])
   const detachmentIds = built.detachmentIds ?? []
@@ -35,7 +49,11 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
   const { data: priced, error, isPending } = useQuery(setupPriceQuery({ ...built, detachmentIds, fielded }, picks))
   const selected = priced?.units[army.units.findIndex((candidate) => candidate.key === unit.key)]
   const standing = standingLoadoutPicks(picks, army.units, priced?.units ?? [])
-  const choiceBattle = loadoutPicksBattle(picks, army.units, priced?.units ?? [], army.roster!.fieldedAt ?? 0)
+  const choiceBattle = {
+    ...loadoutPicksBattle(picks, army.units, priced?.units ?? [], army.roster!.fieldedAt ?? 0),
+    // In a battle the army's army-wide pick is its latest use the battle recorded, never the list's.
+    armyUses: { uses: army.choiceUses, round: choiceRound, record: recordChoice },
+  }
   const matches = selected?.entryId === unit.entryId
   const scoutsFor = useMemo(
     () =>
@@ -140,23 +158,32 @@ export function standingLoadoutPicks(
   units: readonly Pick<UnitState, 'entryId' | 'destroyed'>[],
   priced: readonly { key: number; entryId: string }[],
 ): RosterPick[] {
-  const fallen = new Set(priced.flatMap(({ key, entryId }, at) => (units[at]?.destroyed && units[at].entryId === entryId ? [key] : [])))
+  const fallen = new Set(fallenPicks(units, priced))
   return standingAttachments(picks, (index) => !fallen.has(index))
 }
 
+/** The places of the list's picks whose battle units are destroyed, matched as `standingLoadoutPicks` matches them. */
+export function fallenPicks(
+  units: readonly Pick<UnitState, 'entryId' | 'destroyed'>[],
+  priced: readonly { key: number; entryId: string }[],
+) {
+  return priced.flatMap(({ key, entryId }, at) => (units[at]?.destroyed && units[at].entryId === entryId ? [key] : []))
+}
+
 /**
- * The battle the list's in-battle picks are kept in: `fieldedAt` names this fielding of the list, and each pick's
- * place gets the seqs at which its battle unit, matched as `standingLoadoutPicks` matches it, fell or stood again.
+ * The battle the list's in-battle picks are kept in: `fieldedAt` names this fielding of the list, each pick's place
+ * gets the seqs at which its battle unit, matched as `standingLoadoutPicks` matches it, fell or stood again, and
+ * `fallen` names the places destroyed now, whose rules no longer reach the units left.
  */
 export function loadoutPicksBattle(
   picks: readonly RosterPick[],
-  units: readonly Pick<UnitState, 'entryId' | 'destroyedSeqs'>[],
+  units: readonly Pick<UnitState, 'entryId' | 'destroyed' | 'destroyedSeqs'>[],
   priced: readonly { key: number; entryId: string }[],
   fieldedAt: number,
 ): ChoiceBattle {
   const changes: (readonly number[] | undefined)[] = picks.map(() => undefined)
   for (const [at, { key, entryId }] of priced.entries()) if (units[at]?.entryId === entryId) changes[key] = units[at].destroyedSeqs
-  return { fielded: picks, fielding: fieldedAt, changes }
+  return { fielded: picks, fielding: fieldedAt, changes, fallen: fallenPicks(units, priced) }
 }
 
 /**

@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 import type { missionAwardSchema } from './commands'
+import type { MissionSelectionKind } from './missionSelections'
 
 export type MissionAward = z.infer<typeof missionAwardSchema>
 
@@ -30,7 +31,13 @@ export type DueCard = {
 }
 
 type ScoringMoment = { phase: string; round: number; rounds: number; endOfBattle?: boolean }
-type ScoringCard = { key: string; name: string; category: 'primary' | 'secondary'; awards: readonly MissionAward[] }
+type ScoringCard = {
+  key: string
+  name: string
+  category: 'primary' | 'secondary'
+  awards: readonly MissionAward[]
+  selection?: MissionSelectionKind
+}
 
 function dueCard(card: ScoringCard, eligible: (award: MissionAward) => boolean): DueCard {
   const awardIndexes = card.awards.flatMap((award, index) => (eligible(award) ? [index] : []))
@@ -63,9 +70,11 @@ export function cardsDueFromTheirTurn(
   hand: readonly string[],
   endOfBattle = false,
   mode?: string,
+  ownTurnTaken = true,
 ): DueCard[] {
+  // Punishment condemns units at the start of its side's own turn, so a turn played before that side's first has none to score.
   return cards
-    .filter((card) => card.category === 'primary' || hand.includes(card.key))
+    .filter((card) => (card.category === 'primary' || hand.includes(card.key)) && (ownTurnTaken || card.selection !== 'punishment'))
     .map((card) =>
       dueCard(card, (award) => {
         if (award.trigger.timing === 'end-of-battle')

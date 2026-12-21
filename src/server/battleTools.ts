@@ -3,7 +3,6 @@ import {
   asSecondary,
   builtDetachments,
   FIXED_SECONDARIES,
-  STRATAGEM_CP_MAX,
   isKotcLimit,
   MAX_EXEMPT_CP,
   rosterlessDuel,
@@ -119,12 +118,12 @@ const attachSavedRoster = z
 const useNewOrders = z
   .object({
     kind: z.literal('use-new-orders'),
-    stratagemKey: ruleIdSchema.describe('The New Orders stratagem key from next.stratagems.'),
     secondaryKey: ruleIdSchema.describe('The active tactical secondary to replace, by key from get_my_battle.'),
-    cp: z.number().int().min(0).max(STRATAGEM_CP_MAX).optional(),
     playerId: idSchema.optional().describe(PLAYER),
   })
-  .describe('Uses New Orders to discard a tactical secondary and draw a random replacement in one action.')
+  .describe(
+    "Tactical sides, once per battle at the end of the side's own Command phase: New Orders spends 1 CP to discard an active tactical secondary and draw a random replacement in one action. next.newOrders lists the sides that can use it now.",
+  )
 
 /**
  * The commands an agent records, each with what it means. Narrower than the site's
@@ -637,12 +636,15 @@ export function battleNext(
           .filter((stratagem) => !stratagem.refusal)
           .map(({ key, name, cp, detachment }) => ({ key, name, cp, ...(detachment ? { detachment } : {}) })),
       })),
+    newOrders: view.players
+      .filter((player) => player.newOrders && !player.newOrders.refusal)
+      .map((player) => ({ playerId: player.id, name: player.name, cp: player.newOrders!.cp })),
     undoable: view.undoable,
   }
 }
 
 const BATTLE_HELP =
-  'next says what the battle expects: in setup, each step in table order with done and the command that answers it, the battlefields and secondary cards on offer, and begin.refusal until begin-battle would be accepted; in play, the round, phase, active player, a pending settlement of the previous turn, cards scoring now, the turn commands allowed now and why advance is refused, stratagems usable now per side, and the undoable seq.'
+  'next says what the battle expects: in setup, each step in table order with done and the command that answers it, the battlefields and secondary cards on offer, and begin.refusal until begin-battle would be accepted; in play, the round, phase, active player, a pending settlement of the previous turn, cards scoring now, the turn commands allowed now and why advance is refused, stratagems usable now per side, the sides that can use New Orders now, and the undoable seq.'
 
 const REPORT_PAGE = 200
 

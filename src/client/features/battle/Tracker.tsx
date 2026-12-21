@@ -61,8 +61,9 @@ import { DiscardSecondaryDialog } from './DiscardSecondaryDialog'
 import type { ReferenceCard, StratagemText } from './MissionCards'
 import { Scoreboard } from './Scoreboard'
 import { RoundSummary, useRoundSummary } from './RoundSummary'
-import { turnPrompt, type DueCard } from '../../scoring'
-import { dueForAdvance, dueFromTheirTurn, ScoringDialog, type ScoringAnswers } from './ScoringDialog'
+import { turnPrompt } from '../../scoring'
+import { dueForAdvance, dueFromTheirTurn, ScoringDialog } from './ScoringDialog'
+import { savedAnswers, type ScoringAnswers, type SheetCard, sheetAnswers } from './sheetCards'
 import { BattleCombatDialog, type BattleCombatSelection } from '../simulator/BattleCombatDialog'
 import { SidePanel } from './SidePanel'
 import { TurnControl } from './TurnControl'
@@ -188,6 +189,7 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
   const yours = table.find((side) => side.isViewer)
   const active = table.find((side) => side.isActive)
   const viewer = view.players.find((player) => player.isViewer)
+  const viewerArmy = table.flatMap((side) => side.armies).find((army) => army.playerId === viewer?.id)
   const viewerReminders = viewer?.roster?.remindersEnabled === false ? EMPTY_REMINDERS : (viewer?.roster?.reminders ?? EMPTY_REMINDERS)
   // Another battle starts with no prompts, and a reminder taken off the roster leaves the queued ones.
   const [promptsFor, setPromptsFor] = useState({ battle: view.token, reminders: viewerReminders })
@@ -400,13 +402,13 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
   // Only what the card itself says pays out at this moment, so the ask arrives with the phase that ends.
   const due = active ? dueForAdvance(view, active, awardsFor) : []
   const activeScoringMoment = view.phase === 'end' ? 'end of turn' : `end of ${view.phase} phase`
-  const scoringDraft = (side: Side, round: number, moment: string, cards: readonly DueCard[]) => {
+  const scoringDraft = (side: Side, round: number, moment: string, cards: readonly SheetCard[]) => {
     const id = JSON.stringify([view.token, side.captain.id, round, moment])
     const signature = JSON.stringify(cards.map((card) => [card.key, card.awards]))
     return {
       key: `${id}:${signature}`,
-      answers: answersFor(cards, scoringDrafts.answers(side.captain.id)),
-      onAnswersChange: (answers: ScoringAnswers) => scoringDrafts.save(side.captain.id, answers),
+      answers: sheetAnswers(cards, scoringDrafts.answers(side.captain.id)),
+      onAnswersChange: (answers: ScoringAnswers) => scoringDrafts.save(side.captain.id, savedAnswers(cards, answers)),
     }
   }
   const activeNeedsReferences = needsCardReferences(active)
@@ -462,9 +464,18 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
   const settlementRuleResults = ruleResults.filter((_, index) => ruleRequests[index]?.side === settlementSide?.index)
   const settlementNeedsReferences = needsCardReferences(settlementSide)
   const settlementRulesPending = settlementNeedsReferences && (settlementRuleResults.some((result) => result.isPending) || deckUnknown)
+  const firstSide = view.players.find((player) => player.id === view.firstPlayerId)?.side
   const owedCards =
     settlementRound !== null && settlementSide
-      ? dueFromTheirTurn(settlementRound, view.rounds, settlementSide, awardsFor, heldKeys(settlementSide), view.endOfBattle)
+      ? dueFromTheirTurn(
+          settlementRound,
+          view.rounds,
+          settlementSide,
+          awardsFor,
+          heldKeys(settlementSide),
+          view.endOfBattle,
+          settlementRound > 1 || settlementSide.index === firstSide,
+        )
       : []
   const activeScoringDraft = active ? scoringDraft(active, view.round, activeScoringMoment, due) : null
   const owedScoringDraft = settlementSide
@@ -499,7 +510,6 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
   }, [emptySettlementKey, emptySettlementReady, pending, promptMinimized, send, view.seq])
   const prompt = settlementRound !== null ? (owedCards.length ? 'owed' : null) : turnPrompt(0, needsDraw || needsDrawAcknowledgement)
 
-  const firstSide = view.players.find((player) => player.id === view.firstPlayerId)?.side
   // The reminders due as a moment of the turn begins: a round boundary's where it has any, otherwise the phase's.
   const startPrompt = (moment: ReminderDismissalContext & Pick<SeenMoment, 'turn'>, actionReminders: readonly RosterReminder[]) => {
     const context = momentOf(moment)
@@ -577,8 +587,15 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
   // The round just finished is summed up before the table is asked anything more.
   const roundSummary = useRoundSummary(view)
   const summaryOpen = Boolean(roundSummary.mark)
+  // Alerts of moments already passed, such as the end of the opponent's Fight phase, can matter before the turn is
+  // passed, so they show ahead of the prompts that follow them. Scoring in the turn also waits for this moment's alerts;
+  // the previous turn's scoring, asked as a turn begins, and the new turn's draw and choices don't.
+  const reminderReady = Boolean(reminderPrompt && !summaryOpen && !combatSelection && !(missedDraft && missedMoments.length))
+  const earlierReminder = Boolean(reminderReady && reminderPrompt && !sameMoment(reminderPrompt.context, reminderContext))
+  const reminderBeforeScoring = earlierReminder || (reminderReady && settlementRound === null)
   const activeScoringOpen = Boolean(
     !summaryOpen &&
+    !reminderBeforeScoring &&
     settlementRound === null &&
     !needsDraw &&
     !needsDrawAcknowledgement &&
@@ -588,9 +605,10 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
     active &&
     activeScoringDraft,
   )
-  const owedScoringOpen = Boolean(!summaryOpen && prompt === 'owed' && settlementSide && owedScoringDraft)
+  const owedScoringOpen = Boolean(!summaryOpen && !reminderBeforeScoring && prompt === 'owed' && settlementSide && owedScoringDraft)
   const discardOpen = Boolean(
     !summaryOpen &&
+    !reminderBeforeScoring &&
     settlementRound === null &&
     view.advanceRequested &&
     (view.scoringAcknowledged || !due.length) &&
@@ -598,8 +616,8 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
     discardable.length &&
     active,
   )
-  const drawOpen = Boolean(!summaryOpen && prompt === 'draw' && active)
-  const missionChoiceOpen = Boolean(!summaryOpen && !prompt && missionChoice)
+  const drawOpen = Boolean(!summaryOpen && !earlierReminder && prompt === 'draw' && active)
+  const missionChoiceOpen = Boolean(!summaryOpen && !earlierReminder && !prompt && missionChoice)
   // Reminders wait behind whatever the player already has open, so a decision in progress is never covered.
   const reminderShown =
     reminderPrompt &&
@@ -927,6 +945,17 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
             moment={reminderShown.moment}
             confirmLabel={reminderShown.confirmLabel}
             summarySource={(reminder) => reminderSummarySource(reminder, viewer?.roster?.built)}
+            choiceUses={
+              viewerArmy && {
+                army: viewerArmy,
+                token: view.token,
+                round: view.round,
+                // An alert left open from an earlier round would record this round's use.
+                actionable: view.status === 'playing' && reminderShown.context.round === view.round,
+                pending,
+                send,
+              }
+            }
             onDismiss={(reminders, scope) => {
               const last = reminders.length === reminderShown.reminders.length
               for (const reminder of reminders) rememberReminder(reminder.key, scope, reminderShown.context)
@@ -954,17 +983,6 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
         ) : null}
       </main>
     </BattleMinimizeContext.Provider>
-  )
-}
-
-/** Pressed answers for the cards still due, each only while the card still asks the same number of payouts. */
-function answersFor(cards: readonly DueCard[], saved: ScoringAnswers | undefined): ScoringAnswers {
-  if (!saved) return {}
-  return Object.fromEntries(
-    cards.flatMap((card) => {
-      const answer = saved[card.key]
-      return answer?.length === card.awards.length ? [[card.key, answer]] : []
-    }),
   )
 }
 

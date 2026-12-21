@@ -957,6 +957,28 @@ it('holds back an effect block Praetorium cannot read as unresolved', () => {
   })
 })
 
+// An older reader held back the whole options block on `picks` (vs-data#471); one it still can't read is held back so.
+it('keeps a pick of another rule’s options under its rule’s name, and holds back one it cannot read', () => {
+  const compacted = (to: string) => {
+    fs.rmSync(directory, { recursive: true, force: true })
+    const options = { offered: ['Doctrines'], picks: [{ rule: { kind: 'ability', id: 'space-marines.combat-doctrines' }, to }] }
+    const fields = { options }
+    writeFiles(
+      directory,
+      vsDataReleaseFiles([{ ...record, data: { facts: { format: 'vs-data-facts', version: '1', fields } } }], 'MFM 1.6', [
+        { kind: 'ability', id: 'space-marines.combat-doctrines', name: 'Combat Doctrines' },
+      ]),
+    )
+    const file = `${directory}.json`
+    compactVsDataRelease(directory, file)
+    return JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects['ability:necrons.test.phase-shift'].options
+  }
+  expect([compacted('selected-friendly'), compacted('enemy')]).toEqual([
+    { offered: ['Doctrines'], picks: [{ rule: 'Combat Doctrines', to: 'selected-friendly' }] },
+    { unresolved: 'Praetorium cannot read this options block' },
+  ])
+})
+
 // A transport's `splitsUnit` sits in the same `roster` block as `movement` and `addsUnits` (vs-data#269).
 it('keeps a roster block that splits a transported unit, with the movement beside it', () => {
   fs.rmSync(directory, { recursive: true })

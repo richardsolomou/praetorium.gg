@@ -345,6 +345,14 @@ html[data-native-app='true'] [data-native-app-content][data-immersive='true'] {
     padding-bottom: 0;
   }
 
+  /*
+   * The application's tabs are a flat 4rem: its shell already keeps the page clear of the system bars. Android's WebView
+   * still reports the navigation bar's inset, which here would leave a strip of the page showing between prompt and tabs.
+   */
+  html[data-native-app='true']:has([data-battle-prompt]) [data-slot='dialog-content'] {
+    height: calc(100dvh - 4rem);
+  }
+
   /* Battle prompts are non-modal here, so nothing else stops a swipe on one scrolling the page behind it. */
   html:has([data-battle-dialog-content]) {
     overflow: hidden;

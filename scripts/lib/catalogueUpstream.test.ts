@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { catalogueSources } from '../../src/server/catalogueSources'
 import { catalogueCompositionSchema } from '../../src/server/catalogueComposition'
 import { battlemasterCatalogue } from '../../src/server/sync'
@@ -34,6 +34,7 @@ beforeEach(() => {
     .mockImplementation((_command, args) => `${latest}\t${(args as string[]).at(-1)}`)
   vi.mocked(battlemasterCatalogue).mockReset().mockResolvedValue({ catalogs: [], revision: terrain })
 })
+afterEach(() => vi.unstubAllEnvs())
 
 it('resolves all root sources and active rules while retaining historical pins and the terrain pin', async () => {
   const before = composition()
@@ -106,4 +107,36 @@ it('refuses historical rules that inherit changing root sources', async () => {
   delete before.editions[2]!.sources.definitions
 
   await expect(resolveCatalogueUpstream(catalogueSources, before)).rejects.toThrow('retired must pin every source')
+})
+
+it('neither follows nor composes a source the build leaves out, and needs no retired rules to pin it', async () => {
+  vi.stubEnv('CATALOGUE_DISABLED_SOURCES', 'definitions')
+  // Upstream refuses every branch the left-out source reads from, so following one fails the resolve.
+  const leftOut = (url: string) => url.includes('approved/') || url === `https://github.com/${catalogueSources.definitions.repository}.git`
+  vi.mocked(execFileSync).mockImplementation((_command, args) => {
+    const values = args as string[]
+    if (values.some(leftOut)) throw new Error(`followed ${values.find(leftOut)}`)
+    return `${latest}\t${values.at(-1)}`
+  })
+  const before = composition()
+  delete before.editions[2]!.sources.definitions
+  const historical = structuredClone(before.editions[2])
+  const next = await resolveCatalogueUpstream(catalogueSources, before)
+
+  expect({
+    definitions: next.sources.definitions.revision,
+    overlays: next.composition!.overlays,
+    active: next.composition!.editions.slice(0, 2).map((entry) => [entry.sources.definitions!.revision, entry.overlays]),
+    retired: next.composition!.editions[2],
+    icons: next.sources.icons.revision,
+  }).toEqual({
+    definitions: catalogueSources.definitions.revision,
+    overlays: [],
+    active: [
+      [catalogueSources.definitions.revision, []],
+      [catalogueSources.definitions.revision, []],
+    ],
+    retired: historical,
+    icons: latest,
+  })
 })

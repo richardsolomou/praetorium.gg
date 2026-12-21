@@ -1,6 +1,6 @@
 import { nameOf } from '../../src/core/catalogue'
 import { editionDirectory, readCatalogueComposition } from '../../src/server/catalogueComposition'
-import { loadCatalogue } from '../../src/server/catalogueIndex'
+import { holdsCatalogueTree, loadCatalogue } from '../../src/server/catalogueIndex'
 import { namedByVsLoaders } from '../../src/server/legacyNames'
 import { type EntryName, frozenNameIn } from '../../src/server/vsDataPoints'
 
@@ -57,6 +57,8 @@ export function staleNames(version: string, catalogueName: EntryName, frozenName
 /** Refuses a catalogue directory any of whose rules versions names an entry VS Data's loaders name otherwise than the freeze. */
 export function checkFrozenNames(directory: string) {
   const stale = (readCatalogueComposition(directory)?.editions ?? []).flatMap((entry) => {
+    // A rules version with no BSData tree names its entries only by the frozen names, so none can differ from them.
+    if (!holdsCatalogueTree(editionDirectory(directory, entry))) return []
     const loaded = loadCatalogue(editionDirectory(directory, entry), entry.base ? undefined : entry.edition, {
       snapshotDirectory: directory,
     })
