@@ -143,6 +143,13 @@ describe('combat survivors', () => {
       expect(saves(1, 0)).toEqual([[4, 4]])
       expect(saves(0, 1)).toEqual([[4, 3]])
     })
+    it('keeps the save the profile counts on a loss given only as a count, which says nothing of who fell', () => {
+      // The even split keeps the first selection's abilities, so with the shield's listed last it would field no bearer.
+      const counted = combatAtHealth({ ...plated, carriers: plated.carriers.toReversed() }, { models: 4, startingModels: 5, damage: 0 })
+      expect(counted.sheet.profiles.find((profile) => profile.type === 'Unit')?.values.find((value) => value.name === 'Sv')?.value).toBe(
+        '3+',
+      )
+    })
   })
   it('uses an explicit valid survivor allocation', () => {
     const selected = [squad[0]!, { ...squad[1]!, models: 2, weapons: [{ name: 'Rifle', count: 2 }] }]
