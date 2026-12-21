@@ -2,16 +2,16 @@
   "format": "praetorium.catalogue-lock.v1",
   "pointer": {
     "format": "praetorium.catalogue-pointer.v1",
-    "id": "67a877bc64251ffbe8781b025c54c4caeda80b12f36341099e997800fc440b62",
-    "archiveSha256": "8bb3d08adbe00abaf6d7f3bce2069502e8fbd2e066f7b0432a9bb266dc385a09",
+    "id": "825b8f5bca9589acd7eb1416e9d2a5d1e2514b5d217991f7baa61d3bca8edb1e",
+    "archiveSha256": "c0686c701ca569bb83a3a5a686a043f51fdb0058dbbf4c6720aada482f01fca3",
     "objects": true,
-    "authoringRevision": "aac4c0bd547ab25a770a06bd1c1905605c60b58e"
+    "authoringRevision": "4de6ad6f835b44b2af5fda5a58841382e05b0b4c"
   },
   "revisions": {
-    "definitions": "305f990c4142b3e8db1842b2659056455c45c533581da87a9f992db0a6120a73",
+    "definitions": "8df0c55bcfa4d150d598e0ac929777f043f320509ef377f7b2504a8dbb22969d",
     "battlemaster": "fc3dbb6f84394375b6bd2488b95c4fb0df0afb1922c0d59a406ccceeee18325d",
     "icons": "99b7cb90655dddbd8acdef9ab40d52ae5fe61db0",
     "translations": "4dd982ca14a0ed9e7b99ce42ae03a569ab171ecb",
-    "summaries": "b907837f3a69349c1d5ec7264bfc3b0333d93fe545cd51129dcfdd18a0ef4b56"
+    "summaries": "91f18f159cc1485a4418a7a24bfea1e03033b819aa49c6c508a98f103022f037"
   }
 }
