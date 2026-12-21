@@ -142,6 +142,7 @@ export const combatantDatasheetsRead = async (args: Parameters<typeof readCombat
 }
 export const combatantDatasheets = async (args: Parameters<typeof readCombatants>[0]) => (await combatantDatasheetsRead(args)).answer
 export const combatLoadouts = read('combatLoadouts', (args) => server.combatLoadouts(args))
+export const offeredPicks = read('offeredPicks', (args) => server.offeredPicks(args))
 export const unitBattleDetails = read('unitBattleDetails', (args) => server.unitBattleDetails(args))
 export const reminderAbilities = read('reminderAbilities', (args) => server.reminderAbilities(args))
 export const detachmentRules = read('detachmentRules', (args) => server.detachmentRules(args))

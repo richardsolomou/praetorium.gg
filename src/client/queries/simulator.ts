@@ -1,6 +1,6 @@
 import { hashKey, queryOptions, type QueryKey } from '@tanstack/react-query'
 import type { RosterPick } from '../../core/roster'
-import { combatantDatasheetRead, combatantDatasheetsRead, combatLoadouts, combatUnits, recentMatchups } from '../functions'
+import { combatantDatasheetRead, combatantDatasheetsRead, combatLoadouts, combatUnits, offeredPicks, recentMatchups } from '../functions'
 import { SSR_STALE_TIME } from './shared'
 import { type Fielded, fieldedRequest } from './rosters'
 import { combatUnitsKey, recentMatchupsKey } from './queryKeys'
@@ -97,5 +97,18 @@ export const combatLoadoutsQuery = ({
     queryFn: ({ signal }) =>
       combatLoadouts({ data: { catalogueId, detachmentIds: [...detachmentIds], picks: [...picks], pickIndex }, signal }),
     enabled: Boolean(catalogueId && picks[pickIndex]),
+    staleTime: Infinity,
+  })
+
+/** The VS pick each of a side's picks is offered as where it names its unit by entry alone (`vsOfferedPicksOf`). */
+export const offeredPicksQuery = (side: {
+  catalogueId: string
+  detachmentIds: readonly string[]
+  picks: readonly { entryId: string; catalogueId?: string; models?: number }[]
+}) =>
+  queryOptions({
+    queryKey: ['offered-picks', side.catalogueId, side.detachmentIds, side.picks],
+    queryFn: ({ signal }) =>
+      offeredPicks({ data: { catalogueId: side.catalogueId, detachmentIds: [...side.detachmentIds], picks: [...side.picks] }, signal }),
     staleTime: Infinity,
   })

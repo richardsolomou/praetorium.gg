@@ -6,6 +6,8 @@ import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import native from './vsNativeUnits.json' with { type: 'json' }
 import { vsSwornIn } from './vsDataShell'
 import { isVsOnlyEntry } from './vsDataPoints'
+import type { LoadedCatalogue } from './catalogueIndex'
+import { holdsNoBsdataBooks } from './vsDataOffers'
 
 /**
  * Each rules version's datasheets the builder offers what that version's catalogue does, as the choice parity found
@@ -99,4 +101,31 @@ export function vsOfferedPickOf(
   if (!first || !definitions || !unit || !models) return first
   const sized = vsResized(definitions, { unit, models: first.models, options: first.options }, models, vsArmyOf(loaded, list.catalogueId))
   return { ...first, models: sized.models ?? first.models, options: sized.options ?? {} }
+}
+
+/**
+ * The VS pick each pick of a side no list holds is fielded as, where the catalogue holds no BSData tree to build a pick
+ * without one: a link saved before VS picks, the example matchup and a benchmark target name a unit by its entry alone.
+ * Each is the pick get_unit_options offers in the side's book and Detachments at the pick's size; null for a pick that
+ * has one, or that the tree builds.
+ */
+export function vsOfferedPicksOf(
+  loaded: LoadedCatalogue,
+  side: {
+    catalogueId: string
+    detachmentIds: readonly string[]
+    picks: readonly { entryId: string; catalogueId?: string; models?: number; vs?: VsPick }[]
+  },
+): (VsPick | null)[] {
+  const treeless = holdsNoBsdataBooks(loaded)
+  return side.picks.map((pick) =>
+    treeless && !pick.vs
+      ? (vsOfferedPickOf(
+          loaded,
+          { catalogueId: pick.catalogueId ?? side.catalogueId, detachmentIds: side.detachmentIds },
+          pick.entryId,
+          pick.models,
+        ) ?? null)
+      : null,
+  )
 }
