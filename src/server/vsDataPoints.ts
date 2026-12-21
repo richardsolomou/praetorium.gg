@@ -133,7 +133,7 @@ function constructionIn(
   )
   // The ID comes from a saved pick, so it is checked before it names a file.
   const entry: ConstructionEntry | undefined =
-    named ?? (editionId && !folded && RELEASE_LINE.test(editionId) ? { base: false, edition: { id: editionId } } : undefined)
+    named ?? (editionId && !folded && RELEASE_LINE.test(editionId) ? { edition: { id: editionId } } : undefined)
   if (!entry) return null
   const file = path.join(
     root,

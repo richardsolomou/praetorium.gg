@@ -140,10 +140,17 @@ describe.skipIf(!process.env.CI && !fs.existsSync(path.join(source, 'summaries')
 )
 
 describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData datasheet IDs', () => {
+  // Only the rules versions the snapshot offers: a retired line's construction file (`summaries.earlier`) is kept only so
+  // saved picks of it still build, and its maps are as that release left them.
+  const offeredVersion = (file: string) =>
+    file.endsWith('.construction.json') &&
+    (readCatalogueComposition(source)?.editions ?? []).some(
+      (entry) => path.basename(file, '.construction.json') === (entry.summaries ?? entry.edition.id),
+    )
   it('read every datasheet as the unit its rules version’s release aliases it on', { timeout: 180_000 }, () => {
     const disagreements = fs
       .readdirSync(path.join(source, 'summaries'))
-      .filter((file) => file.endsWith('.construction.json'))
+      .filter(offeredVersion)
       .flatMap((file) => {
         const edition = path.basename(file, '.construction.json')
         const summaries = JSON.parse(fs.readFileSync(path.join(source, 'summaries', `${edition}.json`), 'utf8')) as {
@@ -176,7 +183,7 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData d
     const base = readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id
     const wrong = fs
       .readdirSync(path.join(source, 'summaries'))
-      .filter((file) => file.endsWith('.construction.json'))
+      .filter(offeredVersion)
       .flatMap((file) => {
         const edition = path.basename(file, '.construction.json')
         const definitions = vsDataDefinitions(
@@ -202,7 +209,7 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData d
       const base = readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id
       const wrong = fs
         .readdirSync(path.join(source, 'summaries'))
-        .filter((file) => file.endsWith('.construction.json'))
+        .filter(offeredVersion)
         .flatMap((file) => {
           const edition = path.basename(file, '.construction.json')
           const definitions = vsDataDefinitions(
