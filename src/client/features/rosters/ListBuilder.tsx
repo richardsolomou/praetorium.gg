@@ -1017,6 +1017,8 @@ export function ListBuilder({
             onAttach={attach}
             onEmbark={embark}
             onChooseUnit={openPicker}
+            onReselect={pricePending ? undefined : edit.reselect}
+            canReselect={edit.canReselect}
             marks={variantCompare.marks}
           />
 

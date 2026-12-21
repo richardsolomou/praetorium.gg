@@ -6,13 +6,15 @@ Every player has their own colour, shown on their name across Praetorium and in 
 
 ## Scoring
 
-In a guided battle, ending a phase where a card scores opens a scoring prompt. Press what the board paid on each card, or **Did not score (or chose not to)**. The next player's turn waits until this is finished. **Nothing scored** answers every card you haven't touched. What you've pressed stays if you leave the battle to check a rule and come back, even without a connection, until the scoring is confirmed or undone. Every phone at the battle shows the same presses, and any of them can carry on. At the end of the fifth round, the final prompt ends with **Finish battle**.
+In a guided battle, ending a phase where a card scores opens a scoring prompt. Press what the board paid on each card, or **Did not score (or chose not to)**. The next player's turn waits until this is finished. **Nothing scored** answers every card you haven't touched. What you've pressed stays if you leave the battle to check a rule and come back, even without a connection, until the scoring is confirmed or undone. Every phone at the battle shows the same presses, and any of them can carry on. At the end of the fifth round, a primary's end-of-battle awards come after the round's cards, in their own **End of battle** card with its own **Did not score** row: they don't count towards the round's primary cap, only the battle's. The final prompt ends with **Finish battle**.
 
 Each payout shows a plain-language summary of what it asks for, beside when it scores and how many VP it pays.
 
 ![The end-of-turn scoring prompt listing the primary and two secondary cards, each with its awards and a Did not score row.](screenshot:track-a-battle-scoring "Did not score (or chose not to), under a card's awards")
 
 Tactical cards are drawn when a turn needs them, at random or by selecting exact cards. Discarding tactical cards at the end of your turn gains 1 CP; once your side has gained its extra CP for the round, the turn ends without asking, unless a card's beacon unit was destroyed.
+
+Once per battle, in your Command phase, **New Orders** beside your secondary missions spends 1 CP to discard one active tactical card and draw a new one at random. It's a step of the tactical mission sequence rather than a stratagem, so it isn't in the stratagem list.
 
 When a card asks you to pick objectives, they're named from the deployment: each player's **home**, the **centre**, an **expansion** nearer one player's zone, and a **flank** as near to both. On six-objective layouts, the centre pair is named by the side each sits on. Left and right are as seen from the zone of the player choosing.
 

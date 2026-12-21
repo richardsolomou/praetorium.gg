@@ -33,6 +33,7 @@ import { CLAIM_CP_GAINS_MAX, CP_GAIN_CONDITIONS, CP_GAIN_EVENTS, CP_GAINS_MAX, E
 import { MISSION_SELECTION_KINDS } from './missionSelections'
 import { UNIT_NICKNAME_MAX_LENGTH, UNIT_NOTE_MAX_LENGTH } from './unitNotes'
 import { PROFILE_NAME_MAX_LENGTH } from './profileName'
+import { frozenPickSchema } from './frozenPicks'
 
 const id = z.string().min(1).max(64)
 /** A Stratagem, mission card, deployment, layout or twist: VS Data's IDs run past 64 characters. */
@@ -140,6 +141,11 @@ export const rosterPickSchema = z.object({
   rulesVersion: id
     .optional()
     .describe('The earlier rules version this unit was saved in before its list moved to another; keep it as read, never set it.'),
+  // A record that no longer reads, as one a later version wrote, is dropped rather than refusing the whole list.
+  frozen: frozenPickSchema
+    .optional()
+    .catch(undefined)
+    .describe('The unit as it was last built before VS Data, for a unit to reselect; keep it as read, never set it.'),
 })
 const phase = z.enum(PHASES)
 const missed = z.object({ round: z.number().int().min(1).max(BATTLE_ROUNDS), phase, turn: id }).optional()
@@ -495,7 +501,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('use-new-orders'),
-    stratagemKey: ruleId,
+    stratagemKey: ruleId.optional(),
     secondaryKey: ruleId,
     secondary,
     cp: z.number().int().min(0).max(STRATAGEM_CP_MAX).optional(),

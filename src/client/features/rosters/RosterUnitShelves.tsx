@@ -6,7 +6,8 @@ import { currentEntryId } from '../../../core/retiredCatalogueIds'
 import { hasWarlordToggle } from '../../../core/unitChoices'
 import { joinedUnits } from '../../../core/unitLoadouts'
 import { nicknamedUnit } from '../../../core/unitNotes'
-import { ARMY_REFUSAL } from '../../../shared/vsDataLegality'
+import { type FrozenPick, servedFrozenPick } from '../../../core/frozenPicks'
+import { ARMY_REFUSAL, SAVED_CHOICE_UNAVAILABLE } from '../../../shared/vsDataLegality'
 import { AttachedUnitBlock } from './builder/AttachedUnitBlock'
 import { RosterListRow } from './builder/RosterListRow'
 import { cardEmbark, type EmbarkCard, embarkRows, NO_EMBARK } from './builder/embarkModel'
@@ -93,7 +94,9 @@ export const rosterCards = (
             },
           ]
         const error = errors?.find(forPick)
-        return error ? [unavailableCard(index, pick.key, error.entryName)] : []
+        // One kept as it was last built is priced at that, so its card shows what it held.
+        const kept = error?.message === SAVED_CHOICE_UNAVAILABLE ? servedFrozenPick(pick) : undefined
+        return error ? [unavailableCard(index, pick.key, error.entryName, kept)] : []
       })
 
 type PricedUnit = ReturnType<typeof useRosterPrice>['units'][number]
@@ -112,23 +115,48 @@ type PricedCard = {
   /** Built, but its army may not take it, as an ally its faction's rules leave out. */
   refused?: boolean
 }
-/** A saved pick the settled price could not build: named, unpriced, and only ever deleted. */
+/**
+ * A saved pick the settled price could not build: named, unpriced, and only ever deleted; or, where it was kept as last
+ * built (`kept`), shown and priced as that, to reselect.
+ */
 type UnavailableCard = Omit<PricedCard, 'unit' | 'unavailable' | 'group'> & {
   group: 'other'
-  unit: { entryId: string; name: string; points: number; wargear: []; attachment: null; enhancements: string[]; upgrades: string[] }
+  unit: {
+    entryId: string
+    name: string
+    points: number
+    modelCount?: number
+    wargear: FrozenPick['wargear']
+    attachment: null
+    enhancements: string[]
+    upgrades: string[]
+  }
   unavailable: true
+  kept: boolean
 }
 
-const unavailableCard = (index: number, key: number, name: string): UnavailableCard => ({
+const unavailableCard = (index: number, key: number, name: string, kept?: FrozenPick): UnavailableCard => ({
   index,
   key,
   name,
   group: 'other',
   warlord: false,
-  models: 0,
+  models: kept?.models ?? 0,
   joined: NO_JOINED,
-  unit: { entryId: '', name, points: 0, wargear: [], attachment: null, enhancements: [], upgrades: [] },
+  unit: kept
+    ? {
+        entryId: '',
+        name,
+        points: kept.points,
+        modelCount: kept.models,
+        wargear: kept.wargear,
+        attachment: null,
+        enhancements: kept.enhancements,
+        upgrades: kept.upgrades,
+      }
+    : { entryId: '', name, points: 0, wargear: [], attachment: null, enhancements: [], upgrades: [] },
   unavailable: true,
+  kept: Boolean(kept),
 })
 
 type RosterCard = ReturnType<typeof rosterCards>[number]
@@ -175,6 +203,8 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onAttach,
   onEmbark,
   onChooseUnit,
+  onReselect,
+  canReselect,
   marks = null,
 }: {
   cards: RosterCard[]
@@ -210,6 +240,10 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onAttach: (index: number, direction: AttachDirection, choice: AttachChoice) => void
   onEmbark: (passengerKey: number, transportKey: number | undefined) => void
   onChooseUnit: () => void
+  /** Fields a unit kept as last built afresh by VS Data, to reselect its options; absent where it can't be. */
+  onReselect?: (index: number) => void
+  /** Whether VS Data fields a datasheet afresh, as `onReselect` does. */
+  canReselect?: (entryId: string) => boolean
   /** While comparing variants: each unit's mark against the list compared with, and the units only that list has. */
   marks?: RosterMarks | null
 }) {
@@ -278,14 +312,27 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
       return (
         <UnitCard
           key={card.key}
-          unit={{ ...unit, points: undefined }}
+          unit={card.kept ? unit : { ...unit, points: undefined }}
           nickname={picks[index]?.nickname}
           note={picks[index]?.note}
           selected={false}
           onRemove={() => onRemove(index)}
           canDuplicate={false}
           duplicateLimit="This datasheet is no longer available."
-          status={<span className="text-xs text-discarded">No longer available. Choose a current unit.</span>}
+          status={
+            card.kept ? (
+              <span className="flex flex-wrap items-center gap-2 text-xs text-discarded">
+                As last built. Reselect this unit’s options.
+                {building && onReselect && canReselect?.(picks[index]?.entryId ?? '') ? (
+                  <Button variant="outline" size="xs" onClick={() => onReselect(index)}>
+                    Reselect options
+                  </Button>
+                ) : null}
+              </span>
+            ) : (
+              <span className="text-xs text-discarded">No longer available. Choose a current unit.</span>
+            )
+          }
           editable={building}
         />
       )

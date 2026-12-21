@@ -26,7 +26,7 @@ Never resend a command after an error or a lost response without reading the bat
 
 ## What to record when
 
-Use `use-new-orders` with the stratagem key and active tactical secondary key when the player wants to replace a card. Praetorium draws the replacement. If `next.settlement` is present, use its `scoringDue` for the previous turn.
+Use `use-new-orders` with the active tactical secondary key when the player wants to replace a card; `next.newOrders` lists the sides that can, once per battle in their own Command phase. Praetorium draws the replacement. If `next.settlement` is present, use its `scoringDue` for the previous turn.
 
 `next.allowed` lists the turn commands the battle accepts now, and `next.advanceRefusal` says why the phase can't end yet.
 

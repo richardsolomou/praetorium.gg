@@ -2,7 +2,8 @@
 import { act, type ComponentProps, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
-import { ARMY_REFUSAL } from '../../../shared/vsDataLegality'
+import { frozenPickKey } from '../../../core/frozenPicks'
+import { ARMY_REFUSAL, SAVED_CHOICE_UNAVAILABLE } from '../../../shared/vsDataLegality'
 import { RosterUnitShelves, rosterCards } from './RosterUnitShelves'
 
 type Units = Parameters<typeof rosterCards>[1]
@@ -64,9 +65,11 @@ async function shelves(
   held: { key: number; entryId: string; attachedTo?: number }[],
   given: typeof errors,
   layout = 'list',
+  more: Partial<ComponentProps<typeof RosterUnitShelves>> = {},
 ) {
   const onSelect = vi.fn()
   const props = {
+    ...more,
     cards: rosterCards(undefined, priced, held, given),
     arrangement: 'attached',
     layout,
@@ -142,5 +145,53 @@ it('says beside its row of the list layout that the army cannot take a unit the 
   expect(
     ['Ally', 'Own'].map((name) => host.querySelector(`[data-roster-row="${name}"]`)?.textContent?.includes('cannot be taken by this army')),
   ).toEqual([true, false])
+  await unmount()
+})
+
+// A pick saved from the catalogue that VS Data couldn't take over, kept as last built once the catalogue is gone.
+const captain = { key: 30, entryId: 'captain', choices: { weapon: 'relic-blade' } }
+const keptCaptain = {
+  ...captain,
+  frozen: {
+    key: frozenPickKey(captain),
+    rulesVersion: 'mfm-1-7',
+    capturedAt: 1,
+    name: 'Captain',
+    points: 80,
+    models: 1,
+    wargear: [{ name: 'Relic blade', count: 1 }],
+    enhancements: [],
+    upgrades: [],
+    errors: [],
+    combat: null,
+  },
+}
+const reselect = [{ entryId: 'captain', entryName: 'Captain', message: SAVED_CHOICE_UNAVAILABLE, picks: [0] }]
+
+it('draws a unit kept as last built at its kept points and models', () => {
+  const [card] = rosterCards(undefined, [], [keptCaptain], reselect)
+  expect(card).toMatchObject({
+    name: 'Captain',
+    models: 1,
+    unavailable: true,
+    unit: { points: 80, wargear: [{ name: 'Relic blade', count: 1 }] },
+  })
+})
+
+it('draws a kept unit edited since as no longer available, unpriced', () => {
+  const edited = { ...keptCaptain, choices: { weapon: 'power-fist' } }
+  expect(rosterCards(undefined, [], [edited], reselect)[0]?.unit.points).toBe(0)
+})
+
+it('offers to reselect a kept unit VS Data fields, and reselects that pick', async () => {
+  const onReselect = vi.fn()
+  const { host, unmount } = await shelves([], [keptCaptain], reselect, 'cards', {
+    onReselect,
+    canReselect: (entryId) => entryId === 'captain',
+  })
+  expect(host.querySelector('[data-unit-status]')?.textContent).toContain('Reselect this unit’s options.')
+  const button = [...host.querySelectorAll('button')].find((candidate) => candidate.textContent === 'Reselect options')
+  button?.click()
+  expect(onReselect).toHaveBeenCalledWith(0)
   await unmount()
 })
