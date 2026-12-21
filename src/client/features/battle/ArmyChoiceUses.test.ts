@@ -95,6 +95,11 @@ describe("the side panel's lines for a rule", () => {
       addable: [squad],
     }))
 
+  it("carries on a squad's pick logged while its Captain was destroyed, once he is back, on their one line", () =>
+    expect(
+      shownChoiceLines([{ ...keptOnly, members: ['0-squad', '1-captain'], picks: true }], ['0-squad'], [], [squad, captain]).lines,
+    ).toEqual([{ ...keptOnly, key: '0-squad', members: ['0-squad', '1-captain'], picks: true, removable: false }]))
+
   it('offers no member of a line that picks, so the unit a leader joined gets no second line', () =>
     expect(shownChoiceLines([{ ...keptOnly, members: ['0-squad', '1-captain'], picks: true }], [], [], [squad, captain]).addable).toEqual(
       [],

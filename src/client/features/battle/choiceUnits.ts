@@ -96,15 +96,17 @@ export function shownChoiceLines(
   units: readonly UnitState[],
 ): { lines: ShownChoiceLine[]; addable: UnitState[] } {
   const extra = [...logged, ...added]
-  // A line that only keeps options fixed, as a Captain frozen before units carried their picks shows, picks once the
-  // battle or the player adds one of its units, so For a unit still records his Strategic Acumen.
+  const member = (line: ChoiceUnitLine, keys: readonly string[]) => keys.find((each) => line.members.includes(each))
+  // An attached unit keeps one line. It carries on what the battle logged under one of its members, as a squad's pick
+  // made while its Captain was destroyed, and a line that only keeps options fixed, as a Captain frozen before units
+  // carried their picks shows, picks once the player adds one of its units, so For a unit still records his Strategic Acumen.
   const lines: ShownChoiceLine[] = own.map((line) => {
-    const key = line.picks ? undefined : extra.find((each) => line.members.includes(each))
-    return key ? { ...line, key, picks: true, removable: !logged.includes(key) } : { ...line, removable: false }
+    const key = logged.includes(line.key) ? line.key : (member(line, logged) ?? (line.picks ? line.key : member(line, added)))
+    return key ? { ...line, key, picks: true, removable: !line.picks && !logged.includes(key) } : { ...line, removable: false }
   })
   for (const key of extra) {
     const unit = units.find((candidate) => candidate.key === key)
-    if (unit && !lines.some((line) => line.key === key))
+    if (unit && !lines.some((line) => line.members.includes(key)))
       lines.push({ key, members: [key], name: unitName(unit), sources: [], picks: true, always: [], removable: !logged.includes(key) })
   }
   // A line that picks stands for every member of its attached unit, so none of them gets a second.
