@@ -496,8 +496,10 @@ export function vsReferenceDatasheet(loaded: LoadedCatalogue, catalogueId: strin
   const faction = loaded.factions.find((candidate) => candidate.id === catalogueId)
   const entryId = datasheetIdBySlug(loaded, catalogueId, slug)
   const page = vsReferenceUnitsIn(loaded, catalogueId).find((unit) => unit.entryId === entryId)
-  const sheet = faction && page ? vsSheet(loaded, catalogueId, page.entryId, page.unit, rules)?.sheet : null
-  if (!faction || !page || !sheet) return null
+  const source = faction && page ? vsSheet(loaded, catalogueId, page.entryId, page.unit, rules) : null
+  if (!faction || !page || !source) return null
+  // Its points, composition, loadout and transport too, as the compiled page has them from VS Data.
+  const sheet = canonicalSheet(loaded, faction, page.entryId, source, rules)
   const slugs = vsReferenceSlugsIn(loaded, catalogueId)
   const book = loaded.edition ? faction.id : routeSlug(factionDisplayName(faction.name))
   const routeOf = (id: string) => (slugs.has(id) ? { catalogueId: book, slug: slugs.get(id)! } : null)
