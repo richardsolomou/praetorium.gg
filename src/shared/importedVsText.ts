@@ -358,7 +358,7 @@ export function vsPrintReading(
   // A line can name two pieces in one, as a Brutalis Dreadnought's "Bolt Rifles and Brutalis Fists" or a Telemon's
   // "Dual Caestus Fists and 2 Twin Neutronium Cascade Projectors", where VS Data has each apart.
   const piecesJoined = (name: string) => {
-    const parts = name.split(/\s+and\s+|\s*,\s*/i).map((part) => {
+    const parts = name.split(/\s+(?:and|&)\s+|\s*,\s*/i).map((part) => {
       const [, count, rest = part] = part.match(/^(\d+)x?\s+(.+)$/i) ?? []
       return [pieces.get(vsKeySpelling(wargearKey(rest), keys, id)), Number(count ?? 1)] as const
     })
