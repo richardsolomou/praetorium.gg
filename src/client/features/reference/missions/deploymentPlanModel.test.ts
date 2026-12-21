@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
 import { deploymentSight, type SightInput } from '../../../../core/deploymentSight'
 import type { BaseNeed } from '../../rosters/builder/baseNeeds'
-import { autoPlace, baseOfKey, boardShift, clashes, plannedBases, type PlannedBase, sightAreas } from './deploymentPlanner'
+import { autoPlace, baseOfKey, boardShift, clashes, plannedBases, type PlannedBase, sightAreas } from './deploymentPlanModel'
 import { pointInPolygon } from './terrainGeometry'
 
 const need = (count: number | null, ...sizes: BaseNeed['sizes']): BaseNeed => ({ count, sizes, who: null })

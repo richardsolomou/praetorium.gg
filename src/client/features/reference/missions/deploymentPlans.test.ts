@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BaseNeed } from '../../rosters/builder/baseNeeds'
-import { plannedBases } from './deploymentPlanner'
+import { plannedBases } from './deploymentPlanModel'
 import { groupComplete, layoutFit, planFit, plannerGroups } from './deploymentPlans'
 import type { PlannerUnit } from './useRosterBases'
 

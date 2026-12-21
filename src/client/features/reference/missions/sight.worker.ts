@@ -1,7 +1,7 @@
 import '../../../polyfills'
 import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
 import { deploymentSight, type SightInput } from '../../../../core/deploymentSight'
-import { denseWalls, sightAreas } from './deploymentPlanner'
+import { denseWalls, sightAreas } from './deploymentPlanModel'
 
 /** One model to work sight out for: its place in the selection's models, and its base. */
 export type SightViewer = { slot: number; viewer: SightInput['viewer'] }

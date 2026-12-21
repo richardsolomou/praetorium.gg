@@ -5,7 +5,7 @@ import type { RosterPick } from '../../../../core/roster'
 import { loadoutDatasheetsQuery } from '../../../queries'
 import { useVsDataUnitLookup } from '../../../components/UnitFromVsData'
 import { basesTellModelsApart, baseNeeds, pickKinds } from '../../rosters/builder/baseNeeds'
-import { plannedBases, type PlannedBase } from './deploymentPlanner'
+import { plannedBases, type PlannedBase } from './deploymentPlanModel'
 
 /**
  * A unit of the roster to place: undefined bases while they load, null where its models can't be counted or, with
