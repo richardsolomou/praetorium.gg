@@ -35,10 +35,16 @@ export function choiceUnitsOf(
     return pick && pick.entryId === units[at]!.entryId ? combatants[pick.key] : undefined
   }
   const same = (left: string, right: string) => combatTextKey(left) === combatTextKey(right)
+  // An attachment holds only while both units stand, as the simulator fields them (`standingAttachments`): the characters a
+  // destroyed bodyguard leaves are separate units from then on (19.01.01), so each gets a line of its own.
+  const stands = (key: string | undefined) => units.some((unit) => unit.key === key && !unit.destroyed)
+  const standing = units.map((unit) =>
+    unit.attachedTo === undefined || (stands(unit.key) && stands(unit.attachedTo)) ? unit : { ...unit, attachedTo: undefined },
+  )
   return new Map(
     choices.map((choice) => {
       const rule = choice.rule.name
-      const lines = attachedUnitList(units).flatMap(({ host, joined }) => {
+      const lines = attachedUnitList(standing).flatMap(({ host, joined }) => {
         // A destroyed leader's pick and kept options leave with it, as its abilities do.
         const members = [host, ...joined].filter((member) => !member.destroyed)
         if (!members.length) return []
