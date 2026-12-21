@@ -11,6 +11,7 @@ import { ownUnitInBook, sameName as same } from './lib/bookUnits'
 import { mergeLegacyIds, writeLegacyIds } from './lib/legacyIdFiles'
 import { collisionVersions, taggedCollisions } from './lib/taggedCollisions'
 import { unitIdsIn } from '../src/shared/cataloguePicker'
+import { isReferenceDatasheet } from '../src/shared/catalogueIndex'
 
 /**
  * Adds to `catalogue/legacy-ids/` the VS Data ID of every book, Detachment, datasheet and Enhancement ID a saved roster
@@ -29,6 +30,9 @@ if (!catalogueDirectory || !releases) throw new Error('Usage: tsx scripts/freeze
  * books lists a book's units by it (`vsOnlyUnitsIn`), so the picker offers the IDs saved lists hold, and no more. Beside
  * them, `unoffered` holds each book's other datasheets that `datasheet-names.json` names, as a retired Tactical Squad, so
  * an imported list that names one still brings it in, by its frozen name, for its check to refuse (`frozenBookDatasheets`).
+ * And `pages` holds each book's datasheets the tree prints a reference page for (`isReferenceDatasheet`), so a catalogue
+ * with none still prints one at each, as a Chaos Space Marines book's own Rubric Marines, which VS Data's records file
+ * under Thousand Sons alone and can't say a book printed (`vsReferenceUnitsIn`).
  */
 if (releases === '--book-datasheets') {
   const edition = readCatalogueComposition(catalogueDirectory)?.editions.find((candidate) => candidate.base)
@@ -40,8 +44,8 @@ if (releases === '--book-datasheets') {
   // on, and one it no longer offers stays named, so a run on a catalogue without the tree, or without a book, erases none.
   const ids = z.record(z.string(), z.array(z.string()))
   const existing = fs.existsSync(path.resolve('catalogue/legacy-ids/book-datasheets.json'))
-    ? z.object({ books: ids, unoffered: ids.default({}) }).parse(legacy('book-datasheets.json'))
-    : { books: {}, unoffered: {} }
+    ? z.object({ books: ids, unoffered: ids.default({}), pages: ids.default({}) }).parse(legacy('book-datasheets.json'))
+    : { books: {}, unoffered: {}, pages: {} }
   const frozen = existing.books
   const read = loaded.factions
     // Saved lists name a base rules version's book by its own ID, without the rules version the loader prefixes.
@@ -55,19 +59,24 @@ if (releases === '--book-datasheets') {
           (entryId) => !offered.has(entryId) && named.has(entryId),
         ),
       )
-      return { id, offered: [...offered].toSorted(), unoffered: [...unoffered].toSorted() }
+      const pages = new Set([
+        ...(existing.pages[id] ?? []),
+        ...[...(loaded.index.datasheets.get(book.id) ?? [])].filter((entryId) => isReferenceDatasheet(loaded, book.id, entryId)),
+      ])
+      return { id, offered: [...offered].toSorted(), unoffered: [...unoffered].toSorted(), pages: [...pages].toSorted() }
     })
   const kept = new Set(read.map(({ id }) => id))
   const gone = Object.keys(frozen).flatMap((id) =>
-    kept.has(id) ? [] : [{ id, offered: frozen[id]!, unoffered: existing.unoffered[id] ?? [] }],
+    kept.has(id) ? [] : [{ id, offered: frozen[id]!, unoffered: existing.unoffered[id] ?? [], pages: existing.pages[id] ?? [] }],
   )
   const all = [...read, ...gone].toSorted((left, right) => (left.id < right.id ? -1 : 1))
   const books = Object.fromEntries(all.map(({ id, offered }) => [id, offered]))
   const unoffered = Object.fromEntries(all.flatMap((book) => (book.unoffered.length ? [[book.id, book.unoffered]] : [])))
+  const pages = Object.fromEntries(all.flatMap((book) => (book.pages.length ? [[book.id, book.pages]] : [])))
   const file = path.resolve('catalogue/legacy-ids/book-datasheets.json')
-  fs.writeFileSync(file, `${JSON.stringify({ format: 'praetorium.book-datasheets.v1', books, unoffered }, null, 2)}\n`)
+  fs.writeFileSync(file, `${JSON.stringify({ format: 'praetorium.book-datasheets.v1', books, unoffered, pages }, null, 2)}\n`)
   const count = (map: Record<string, readonly string[]>) => Object.values(map).flat().length
-  console.log(`${all.length} books, ${count(books)} datasheets, ${count(unoffered)} unoffered, in ${file}`)
+  console.log(`${all.length} books, ${count(books)} datasheets, ${count(unoffered)} unoffered, ${count(pages)} pages, in ${file}`)
   process.exit(0)
 }
 

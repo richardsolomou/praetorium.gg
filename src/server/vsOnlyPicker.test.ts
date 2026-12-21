@@ -3,7 +3,9 @@ import { unitsIn } from '../shared/cataloguePicker'
 import { combatUnitsFor } from '../shared/combatUnits'
 import { pickerUnitsFor } from '../shared/pickerUnits'
 import { vsCurrentOf } from '../shared/vsCurrent'
+import { isReferenceDatasheet } from '../shared/catalogueIndex'
 import { referenceFactionDatasheets } from './referenceCatalogue'
+import { vsReferenceSlugsIn } from './vsReferencePages'
 import { gladiusTaskForce, intercessorSquad, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 
 const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
@@ -124,5 +126,65 @@ describe('the simulator of a rules version read from VS Data alone', () => {
   it('leaves out a datasheet its reference page lists but no VS pick fields', () => {
     const shelf = combatUnitsFor(loaded, null).find((book) => book.catalogueId === catalogueId)
     expect(shelf?.units.map((unit) => unit.id) ?? []).not.toContain(intercessorSquad.entryId)
+  })
+})
+
+describe('the reference pages of a rules version read from VS Data alone', () => {
+  // Black Templars' two Emperor's Champion datasheets, which the frozen map reads as one unit, and Chaos Space Marines'
+  // own Rubric Marines, which it reads as the unit Thousand Sons prints under its own datasheet: the tree printed a page
+  // at each, which saved lists open by those IDs.
+  const blackTemplars = { catalogueId: '36d3-36bc-68dd-40ac', faction: 'black-templars' } as const
+  const chaos = { catalogueId: 'c8da-e875-58f7-f6d6', faction: 'chaos-space-marines' } as const
+  const thousandSons = { catalogueId: '1069-10ff-3ba9-873b', faction: 'thousand-sons' } as const
+  const champion = { unit: 'black-templars.emperors-champion', entryId: 'ce18-4cb9-c844-c869', anointed: '6026-02a5-3a68-b768' } as const
+  const rubrics = { unit: 'thousand-sons.rubric-marines', chaos: '25d1-b7e6-3f69-f764', own: '4b-186d-15aa-8749' } as const
+  const unit = (id: string, name: string, faction: string, keyword: string) => ({
+    unit: { [id]: record(name, { faction, factionKeywords: [keyword], keywords: ['INFANTRY', keyword], sizes: [1] }) },
+    model: { [`${id}.model`]: record(name, { unit: id, min: 1, max: 1, wargear: {} }) },
+  })
+  const priced = (faction: string, id: string, name: string) => ({
+    id: faction,
+    detachments: [],
+    units: [{ id, name, tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 100 }] }] }],
+  })
+  const championRecords = unit(champion.unit, 'Emperor’s Champion', blackTemplars.faction, 'BLACK TEMPLARS')
+  const rubricRecords = unit(rubrics.unit, 'Rubric Marines', thousandSons.faction, 'THOUSAND SONS')
+  // A unit of Chaos Space Marines' own, which places its book (`vsDataBook`).
+  const cultists = unit('chaos-space-marines.accursed-cultists', 'Accursed Cultists', chaos.faction, 'HERETIC ASTARTES')
+  const released = vsOnlyLoaded({
+    definitions: {
+      faction: {
+        [blackTemplars.faction]: record('Black Templars', { parent: spaceMarines.faction }),
+        [chaos.faction]: record('Heretic Astartes', { allies: [{ units: [rubrics.unit] }] }),
+        [thousandSons.faction]: record('Thousand Sons'),
+      },
+      detachment: {
+        'chaos-space-marines.test-warband': record('Test Warband', { faction: chaos.faction }),
+        'thousand-sons.test-cabal': record('Test Cabal', { faction: thousandSons.faction }),
+      },
+      unit: { ...championRecords.unit, ...rubricRecords.unit, ...cultists.unit },
+      model: { ...championRecords.model, ...rubricRecords.model, ...cultists.model },
+    },
+    factions: [
+      priced(blackTemplars.faction, champion.unit, 'Emperor’s Champion'),
+      priced(thousandSons.faction, rubrics.unit, 'Rubric Marines'),
+    ],
+  })
+  const read = { ...vsOnlyCatalogue(released), vs: vsCurrentOf(released.vsRoster!, VS_ONLY_RULES_VERSION) }
+  /** The address a book prints a datasheet's page at, or null where it prints none. */
+  const pageAt = (book: string, entryId: string) =>
+    isReferenceDatasheet(read, book, entryId) ? (vsReferenceSlugsIn(read, book).get(entryId) ?? null) : null
+
+  it('prints a page at each datasheet of a unit the book offers under two IDs, as the tree did', () => {
+    // The fixture's rules version freezes no datasheet names, so two pages of one VS name take entry-ID suffixes.
+    expect([pageAt(blackTemplars.catalogueId, champion.entryId), pageAt(blackTemplars.catalogueId, champion.anointed)]).toEqual([
+      'emperors-champion-ce18-4cb',
+      'emperors-champion-6026-02a',
+    ])
+  })
+
+  it('prints a page at a book’s own datasheet of a unit another army’s book prints, and keeps that book’s', () => {
+    expect(pageAt(chaos.catalogueId, rubrics.chaos)).toBe('rubric-marines')
+    expect(pageAt(thousandSons.catalogueId, rubrics.own)).toBe('rubric-marines')
   })
 })

@@ -38,9 +38,10 @@ export function collectionUnitsFor(loaded: LoadedCatalogue, rules: LoadedRules |
   const { factions } = factionIndexFor(loaded, rules, catalogueIds)
   return factions.map((book) => {
     const slugs = vsReferenceSlugsIn(loaded, book.id)
-    // The page the book prints for each unit, which every entry ID the book files it under opens, as god-named Soul
-    // Grinders open the one Soul Grinder page.
-    const pages = new Map(vsReferenceUnitsIn(loaded, book.id).map(({ entryId, unit }) => [unit.id, slugs.get(entryId)] as const))
+    // An entry the book prints its own page for opens that page, as Black Templars' two Emperor's Champions open theirs;
+    // any other entry ID the book files a unit under opens the first page it prints for the unit, its own entry's.
+    const pages = new Map<string, string | undefined>()
+    for (const { entryId, unit } of vsReferenceUnitsIn(loaded, book.id)) if (!pages.has(unit.id)) pages.set(unit.id, slugs.get(entryId))
     const units = (filed[book.id.slice(book.id.indexOf('~') + 1)] ?? []).flatMap((entryId) => {
       const id = loaded.vs?.saved.unit(book.id, entryId)
       const unit = id ? loaded.vs?.definitions.get('unit', id) : undefined
@@ -52,7 +53,7 @@ export function collectionUnitsFor(loaded: LoadedCatalogue, rules: LoadedRules |
         {
           id: entryId,
           // A unit the book prints no page for gets an address from its name, so its link stays stable until a page prints.
-          slug: pages.get(unit.id) ?? routeSlug(name),
+          slug: slugs.get(entryId) ?? pages.get(unit.id) ?? routeSlug(name),
           name,
           ...(appName && appName !== name ? { appName } : {}),
           ...(nonMatchedPlay ? { nonMatchedPlay } : {}),
