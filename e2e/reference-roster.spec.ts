@@ -160,8 +160,10 @@ test('Prosecutor Squad fixed weapons remain visible through resizing, reload and
 })
 
 test(`Eradicator melta profiles remain visible through reload and view`, async ({ page }) => {
-  const name = 'Eradicator Squad with Melta Rifles'
   await addFromDatasheet(page, '/factions/space-marines/datasheets/eradicator-squad-with-melta-rifles')
+  // As its source spells it: BSData's Eradicator Squad with Melta Rifles, VS Data's with melta rifles.
+  const name = (await page.getByRole('heading', { level: 1 }).first().textContent())?.trim() ?? ''
+  expect(name).toMatch(/^Eradicator Squad with melta rifles$/i)
   await createFromSetup(page, 'Assault Brethren')
   const card = page.locator(`[data-unit="${name}"]`)
   await card.getByRole('button', { name, exact: true }).click()
