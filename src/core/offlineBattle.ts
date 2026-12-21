@@ -31,10 +31,12 @@ export function visibleBattleLog(players: Players, log: readonly LoggedCommand[]
 
 /**
  * Whether a device's copy of a command is the one the log holds (`submitBattle`). A list the service fields carries what it
- * froze from its own reads, which the device's queued copy of a connected attach never has: the simulator's freeze, the
- * player's alerts as the service holds them, the saved list's waivers, and no notes on a list a referee fields. Those parts
- * never count, so a lost attach answer replays as the command it landed as; freezing the replay again instead would read
- * today's catalogue and alerts, which can drift from what the stored command froze.
+ * froze from its own reads, which the device's queued copy of a connected attach never has: the simulator's freeze and the
+ * player's alerts as the service holds them. Each side also fields the list's waivers and notes from its own copy of the
+ * saved list, and a referee's copy drops the notes on one side only, so those never count either. A lost attach answer
+ * then replays as the command it landed as, and the device takes the service's list, as the answer would have given it,
+ * while a list whose units, picks or points changed still differs. Freezing the replay again instead would read today's
+ * catalogue and alerts, which can drift from what the stored command froze.
  */
 export function sameLoggedCommand(logged: Command, replayed: Command) {
   return canonicalJson(withoutServiceFreeze(logged)) === canonicalJson(withoutServiceFreeze(replayed))

@@ -568,11 +568,25 @@ describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
       fingerprint: 'c'.repeat(64),
       recordedAt: Date.now(),
     })
+    // A copy that fields other units is another list, so the player reviews it.
+    const other = builtRoster('Necrons', ['Immortals']) as Extract<Command, { kind: 'attach-roster' }>
+    const changed = await service.submitWithWorkspace(battle.token, owner, 0, other, null, {
+      operationId,
+      fingerprint: 'd'.repeat(64),
+      recordedAt: Date.now(),
+    })
     const { log } = await operator.battleForOperator(battle.id)
-    expect({ connected: connected.result, replayed: replayed.result, applied: replayed.applied, length: log.length }).toEqual({
+    expect({
+      connected: connected.result,
+      replayed: replayed.result,
+      applied: replayed.applied,
+      changed: changed.result,
+      length: log.length,
+    }).toEqual({
       connected: { outcome: 'appended', seq: 1 },
       replayed: { outcome: 'appended', seq: 1 },
       applied: false,
+      changed: { outcome: 'stale', seq: 1 },
       length: 1,
     })
   })
