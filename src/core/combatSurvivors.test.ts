@@ -72,6 +72,19 @@ describe('combat survivors', () => {
       return combatUnitTarget(live, 'ranged').target?.groups.map((group) => [group.models, group.invulnerable])
     }
     it("leaves the survivors without a destroyed bearer's protection", () => expect(shielded(1, 0)).toEqual([[4, null]]))
+    it('refuses to guess whose bearer fell where the line of bearers spans carriers', () => {
+      const split = [
+        { ...troopers.carriers[0]!, models: 4, weapons: [{ name: 'Rifle', count: 4, profileIds: ['rifle'] }], abilities: { shield: 0 } },
+        { ...troopers.carriers[0]!, models: 1, weapons: [{ name: 'Rifle', count: 1, profileIds: ['rifle'] }] },
+      ]
+      const [bearers, others] = modelLineDrafts(split, wargear)
+      expect(
+        lineSurvivors(split, wargear, [
+          { name: bearers!.name, models: 1, alive: 0 },
+          { name: others!.name, models: 4, alive: 4 },
+        ]),
+      ).toBeUndefined()
+    })
     it('keeps the protection of a bearer still standing', () =>
       expect(shielded(0, 1)).toEqual([
         [3, null],
