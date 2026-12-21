@@ -5,7 +5,7 @@ Points, datasheets and the app itself change often. Your rosters follow the late
 - An update never deletes a roster or quietly removes a unit from it, and never swaps one unit or option for another.
 - If an update renames a unit, option or detachment, your roster moves to the new name for you.
 - If something leaves the game with no replacement, it stays in your roster and the list check marks it as no longer legal, so you decide what to do with it.
-- If Praetorium can't carry a unit's saved options over to new data, the unit stays in your roster as you last built it, with the same points, models and wargear, and is marked **Reselect this unit's options**. It keeps those points until you choose **Reselect options** and pick its options again; nothing changes it for you.
+- If Praetorium can't carry a unit's saved options over to new data, the unit stays in your roster as you last built it, with the same points, models and wargear, and is marked **Reselect this unit's options**. It keeps those points until you choose **Reselect options** and pick its options again; nothing changes it for you, moving the roster to another rules version included. You get one notification naming the lists and units kept this way; see [Notifications](/docs/notifications).
 - A roster always uses the latest rules version. When a new MFM version arrives, every roster moves to it and uses its points, as rosters moved from MFM 1.6 to MFM 1.7 on 9 December 2026. See [Rules versions](/docs/change-setup#rules-versions).
 
 ## Battles and events

@@ -13,7 +13,7 @@ import { servedLoadout, servedRoster, storedWithTranslations, withKeptTranslatio
 import { detachmentIds } from '../../core/savedRoster'
 import { LOCKED_ROSTER_MESSAGE, STALE_SAVE_MESSAGE } from '../../core/rosterLock'
 import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
-import { type FrozenPick, frozenPickKey } from '../../core/frozenPicks'
+import { withHeldRecords } from '../../core/frozenPicks'
 import { favouriteDetachmentFamily, favouriteFactionFamily, type ServedFactionId } from '../preferenceIds'
 import type { RosterAudience, RosterDiscoveryQuery } from '../../core/rosterDiscovery'
 import { UNIT_LOADOUTS_MAX, type UnitLoadout } from '../../core/unitLoadouts'
@@ -108,9 +108,11 @@ export class RosterService {
   /**
    * Each pick's record as last built (`frozen`), which only `scripts/freezeSavedPicks.ts` issues: a write never takes a
    * record from the client. A pick off VS Data gets the record stored for its own build (`frozenPickKey`) on the roster
-   * written, or, for a new roster, on the one it was copied from where the player may read it, or on their own lists of the
-   * variant group it joins. So a device that read the list before the capture or a rerun saves the roster's current record,
-   * and no client can write one with other points.
+   * written, or, for a new roster, on the one it was copied from where the player may read it, or, when the picks it copied
+   * held any, on their own lists of the variant group it joins. So a device that read the list before the capture or a
+   * rerun saves the roster's current record, and no client can write one with other points. The save's transaction gives
+   * the roster written its records again as it stores them then (`picksHoldingRecords`), so a capture landing after this
+   * read is kept.
    */
   async withIssuedRecords<Pick extends RosterPick>(
     userId: string,
@@ -127,16 +129,13 @@ export class RosterService {
         : []
       : [
           ...(copiedFromRosterId ? [(await this.rosterAccess(copiedFromRosterId, userId))?.roster] : []),
-          ...(baseRosterId ? await this.savedGroup(userId, baseRosterId) : []),
+          // A variant's picks are its device's copy of a list of the group; where that copy held no record, the group goes unread.
+          ...(baseRosterId && picks.some((pick) => pick.frozen) ? await this.savedGroup(userId, baseRosterId) : []),
         ]
-    const issued = new Map<string, FrozenPick>()
-    for (const pick of sources.flatMap((source) => source?.picks ?? []))
-      if (pick.frozen && !issued.has(pick.frozen.key)) issued.set(pick.frozen.key, pick.frozen)
-    if (!issued.size) return sent
-    return sent.map((pick) => {
-      const frozen = pick.vs ? undefined : issued.get(frozenPickKey(pick))
-      return frozen ? { ...pick, frozen } : pick
-    })
+    return withHeldRecords(
+      sent,
+      sources.flatMap((source) => source?.picks ?? []),
+    )
   }
 
   /** The player's own lists of a variant group, read in batches `rostersByIds` takes: unique ids, at most a batch each. */
