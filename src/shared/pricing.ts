@@ -80,7 +80,15 @@ import { descriptionKey } from './datacards'
 import { factionDisplayName } from './factionNames'
 import { detachmentDispositions, detachmentNamed } from './factionReferences'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
-import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn, vsShelfOf } from './cataloguePicker'
+import {
+  constructionFactsOf,
+  contextualUnitLimit,
+  detachmentsUnlocking,
+  shelfIn,
+  shelfOfNames,
+  unitIdsIn,
+  vsShelfOf,
+} from './cataloguePicker'
 import { conditionalKeywordsUnmetIn, detachmentKeywordsIn, vsKeywordsWithName, withoutUnmet } from './fieldedKeywords'
 import { boughtDetachmentIds, isDetachmentWrapperLimit, rosterDetachments } from './rosterDetachments'
 import { boughtEnhancements, unboughtEnhancementNeeds, withBoughtChoices } from './boughtEnhancements'
@@ -1263,10 +1271,11 @@ function calculateRoster(
     ? picked.map((unit) => {
         const catalogueId = catalogueOfUnit(unit)
         // A VS pick's keywords are VS Data's, given by its Detachment as the War Dogs' BATTLELINE in a Houndpack Lance;
-        // its Toughness is the datasheet's printed one either way.
+        // its Toughness is the datasheet's printed one either way, read from its VS Data unit's stat lines where no
+        // catalogue tree prints the datasheet (`constructionFactsOf`).
         const vsKeywords = vsKeywordsAt(unit.key)
         const sheet = vsKeywords
-          ? datasheetConstructionFactsIn(loaded, catalogueId, unit.entryId)
+          ? constructionFactsOf(loaded, catalogueId, unit.entryId)
           : datasheetConstructionFactsIn(loaded, catalogueId, unit.entryId, {
               selections,
               unitSelectionIndex: placeOf(unit),

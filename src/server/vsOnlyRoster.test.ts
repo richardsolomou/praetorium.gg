@@ -133,6 +133,37 @@ describe('a list of VS picks with no BSData definitions', () => {
   })
 })
 
+describe('a King of the Colosseum list with no BSData definitions', () => {
+  // The squad with the stat line VS Data prints for it, which no catalogue tree prints.
+  const released = vsOnlyLoaded({
+    definitions: {
+      'unit-profile': {
+        [`${intercessorSquad.unit}.line`]: record('Intercessor Squad', {
+          unit: intercessorSquad.unit,
+          movement: 6,
+          toughness: 4,
+          save: 3,
+          wounds: 2,
+          leadership: 6,
+          objectiveControl: 2,
+        }),
+      },
+    },
+  })
+  const lined: LoadedCatalogue = {
+    ...vsOnlyCatalogue(released),
+    // VS Data's stat lines by its own unit IDs, as the release loader indexes every unit it prices.
+    vsProfiles: vsProfilesIndex(vsRosterDefinitions(released.vsRoster!), {}, null, [], () => undefined),
+  }
+
+  it('reads a unit’s Toughness from its VS Data stat line, so the format can check it', () => {
+    const list = { ...gladiusList, limit: 600 }
+    const units = [{ entryId: intercessorSquad.entryId, vs: vsFirstPickOf(lined, list, intercessorSquad.entryId)! }]
+    const priced = calculateRosterPrice({ ...list, detachmentIds: [...list.detachmentIds], disposition: null, units }, lined, null)!
+    expect(priced.errors.map((error) => error.message)).not.toContain('cannot verify its Toughness from the synced catalogue')
+  })
+})
+
 describe('a VS pick kept in the release it was saved in', () => {
   // An earlier release fielded the squad with a Veteran Intercessor the current one no longer has, a CHARACTER model.
   const veteran = `${intercessorSquad.unit}.veteran-intercessor`

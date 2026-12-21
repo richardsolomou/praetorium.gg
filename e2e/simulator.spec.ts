@@ -17,6 +17,7 @@ import {
   expectNoPageOverflow,
   chooseOption,
   PHONE,
+  spelled,
 } from './account'
 import { downloadOfflineAppAtOnce, waitForOfflineApp } from './offline'
 import { screenshot } from './screenshots'
@@ -997,7 +998,7 @@ test('attached leaders and support contribute weapons and survive sharing', asyn
     expect((await attacker.getByLabel('Attacker models', { exact: true }).boundingBox())!.x).toBe(countPositions.get(width))
   })
   await expect(attacker.getByLabel('Attacker Overlord loadout', { exact: true })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Melee results' })).toContainText("Overlord's blade")
+  await expect(page.getByRole('region', { name: 'Melee results' })).toContainText(spelled("Overlord's blade"))
   await expect(headline).toHaveAttribute('aria-busy', 'false')
   await expect.poll(async () => Number(await headline.locator('.readout').nth(1).textContent())).toBeGreaterThan(initial)
   await chooseOption(page, 'Attacker add attached unit', 'Plasmancer')
@@ -1442,13 +1443,13 @@ test('optimized weapon profiles follow the unit through swaps and reload', async
   const outcome = await summary.locator('.readout').allTextContents()
   const swap = page.getByRole('button', { name: 'Swap attacker and defender', exact: true })
   await swap.click()
-  await expect(page.getByRole('combobox', { name: 'Defender unit', exact: true })).toContainText("Be'lakor")
+  await expect(page.getByRole('combobox', { name: 'Defender unit', exact: true })).toContainText(spelled("Be'lakor"))
   await swap.click()
   await expect(weapons).toHaveText(profiles)
   await expect(summary.locator('.readout')).toHaveText(outcome)
   await swap.click()
   await page.reload()
-  await expect(page.getByRole('combobox', { name: 'Defender unit', exact: true })).toContainText("Be'lakor")
+  await expect(page.getByRole('combobox', { name: 'Defender unit', exact: true })).toContainText(spelled("Be'lakor"))
   await expect(swap).toBeEnabled()
   await swap.click()
   await expect(melee).toContainText(/The Blade of Shadows.*sweep/i)

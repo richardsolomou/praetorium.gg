@@ -1,16 +1,11 @@
 import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { nameOf } from '../src/core/catalogue'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
+import type { RosterPick } from '../src/core/roster'
+import { addedPick, bookUnitNamed } from './lib/bookUnit'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
-
-type Pick = {
-  entryId: string
-  attachedTo?: number
-  vs?: { models: Record<string, number>; options: Record<string, Record<string, number>> }
-}
 
 describe.skipIf(!fs.existsSync(directory))('recovery read from the catalogue', () => {
   let snapshot: ReturnType<typeof sharedSnapshot>
@@ -21,23 +16,25 @@ describe.skipIf(!fs.existsSync(directory))('recovery read from the catalogue', (
     catalogueId = snapshot.catalogue.factions.find((faction) => faction.name.endsWith('Necrons'))!.id
   }, 180_000)
 
-  const entry = (name: string) =>
-    [...snapshot.catalogue.index.datasheets.get(catalogueId)!].find(
-      (id) => nameOf(snapshot.catalogue.index.definitions.get(id)!, snapshot.catalogue.index.definitions) === name,
-    )!
-  const projected = (picks: Pick[], pickIndex = 0) =>
+  const entry = (name: string) => bookUnitNamed(snapshot.catalogue, catalogueId, name).id
+  // Each unit as the builder adds it to the list, or attached to the pick at `attachedTo`.
+  const added = (name: string, attachedTo?: number) => ({
+    ...addedPick(snapshot.catalogue, { catalogueId, detachmentIds: [] }, name),
+    ...(attachedTo === undefined ? {} : { attachedTo }),
+  })
+  const projected = (picks: RosterPick[], pickIndex = 0) =>
     rosterCombatant(snapshot.catalogue, snapshot.rules, {
       catalogueId,
       detachmentIds: [],
       picks: picks.map((pick) => ({ catalogueId, ...pick })),
       pickIndex,
     })!.recovery
-  const recoveryOf = (picks: Pick[], pickIndex = 0) =>
+  const recoveryOf = (picks: RosterPick[], pickIndex = 0) =>
     projected(picks, pickIndex).rules.map(({ name, scope, active, recovery }) => ({ name, scope, active, recovery }))
   const d3 = { dice: 1, sides: 3, bonus: 0 }
 
   it('heals Necron Warriors through Reanimation Protocols and a Technomancer leading them', () => {
-    const rules = recoveryOf([{ entryId: entry('Necron Warriors') }, { entryId: entry('Technomancer'), attachedTo: 0 }])
+    const rules = recoveryOf([added('Necron Warriors'), added('Technomancer', 0)])
     expect(rules).toEqual([
       {
         name: 'Reanimation Protocols',
@@ -72,21 +69,22 @@ describe.skipIf(!fs.existsSync(directory))('recovery read from the catalogue', (
 
   it('keeps a leading Technomancer’s repair on whatever is listed first, and offers one aura from other units', () => {
     const picks = [
-      { entryId: entry('Technomancer') },
-      { entryId: entry('Necron Warriors') },
-      { entryId: entry('Technomancer'), attachedTo: 1 },
-      { entryId: entry('Canoptek Reanimator') },
-      { entryId: entry('Canoptek Reanimator') },
+      added('Technomancer'),
+      added('Necron Warriors'),
+      added('Technomancer', 1),
+      added('Canoptek Reanimator'),
+      added('Canoptek Reanimator'),
     ]
     expect(recoveryOf(picks, 1).map(({ name, scope, active }) => ({ name, scope, active }))).toEqual([
       { name: 'Reanimation Protocols', scope: 'unit', active: true },
       { name: 'Technomancer', scope: 'attached', active: true },
-      { name: 'Nanoscarab Reanimation Beam (Aura)', scope: 'nearby', active: false },
+      // By VS Data's name for it, which the catalogue printed with "(Aura)".
+      { name: 'Nanoscarab Reanimation Beam', scope: 'nearby', active: false },
     ])
   })
 
   it('lists a rule that changes the Reanimation Protocols roll as unread', () => {
-    expect(projected([{ entryId: entry('Necron Warriors') }]).unread.map((rule) => rule.name)).toContain('Their Number is Legion')
+    expect(projected([added('Necron Warriors')]).unread.map((rule) => rule.name)).toContain('Their Number is Legion')
   })
 
   it('heals a Lokhust Lord’s unit once per battle through its Resurrection Orb', () => {
@@ -108,11 +106,7 @@ describe.skipIf(!fs.existsSync(directory))('recovery read from the catalogue', (
   })
 
   it('offers a Canoptek Reanimator’s beam off for the units near it, and no other unit’s own heal', () => {
-    const rules = recoveryOf([
-      { entryId: entry('Immortals') },
-      { entryId: entry('Canoptek Reanimator') },
-      { entryId: entry('Technomancer') },
-    ])
+    const rules = recoveryOf([added('Immortals'), added('Canoptek Reanimator'), added('Technomancer')])
     expect(rules.filter((rule) => rule.scope === 'nearby')).toMatchObject([
       { active: false, recovery: [{ extra: 'Reanimation Protocols', wounds: d3, reach: { to: 'aura', withinInches: 3 } }] },
     ])
