@@ -1,3 +1,4 @@
+import { frozenPickKey } from '../core/frozenPicks'
 import type { RosterPick, VsPick } from '../core/roster'
 import { removedNamesOf, unmatchedDetachmentReason, unplacedChoiceReason } from '../shared/importMismatch'
 import { Window } from 'happy-dom'
@@ -2727,6 +2728,36 @@ describe('roster exchange import', () => {
       [],
       [`${RETIRED_DATASHEET_NAME} (entry 2)`],
     ])
+  })
+
+  it('names an entry it keeps as last built, as one to reselect, by its kept name', () => {
+    const retired = { entryId: 'retired-unit' }
+    const frozen = {
+      key: frozenPickKey(retired),
+      rulesVersion: 'mfm-1-7',
+      capturedAt: 1,
+      name: 'Canoptek Tomb Crawlers',
+      points: 50,
+      models: 2,
+      wargear: [],
+      enhancements: [],
+      upgrades: [],
+      errors: [],
+      combat: null,
+    }
+    const imported = importRosterExchange(
+      { ...exchange, picks: [...exchange.picks, { ...retired, frozen }, { entryId: 'another-retired-unit' }] },
+      loaded,
+      null,
+      'Xenos - Necrons',
+    )
+    expect(imported.unplaced.map((entry) => entry.unit)).toEqual([
+      `Canoptek Tomb Crawlers (entry ${exchange.picks.length + 1})`,
+      `A retired unit (entry ${exchange.picks.length + 2})`,
+    ])
+    // Both are kept to be replaced, so the review counts only the code's other entries as matched.
+    expect(imported.units).toHaveLength(exchange.picks.length + 2)
+    expect('toReplace' in imported && imported.toReplace).toBe(2)
   })
 
   it('drops an attachment to a position outside the list, and names it', () => {
