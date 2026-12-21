@@ -1058,9 +1058,9 @@ test('attached leaders and support contribute weapons and survive sharing', asyn
   const vsVoidscythe = leaderLoadout.locator('li[aria-label="Voidscythe"]')
   await expect(treeVoidscythe.or(vsVoidscythe).first()).toBeVisible()
   const vs = !(await treeVoidscythe.isVisible())
-  const choiceOdds = await (vs ? vsVoidscythe : leaderLoadout.locator('article').filter({ has: treeVoidscythe }))
-    .locator('[aria-label^="Melee, unit: "]')
-    .getAttribute('aria-label')
+  // `has` is read inside each article, so it names the button from the page rather than from the dialog.
+  const treeArticle = leaderLoadout.locator('article').filter({ has: page.getByRole('button', { name: 'Select Voidscythe', exact: true }) })
+  const choiceOdds = await (vs ? vsVoidscythe : treeArticle).locator('[aria-label^="Melee, unit: "]').getAttribute('aria-label')
   const predicted = choiceOdds!.match(/([\d.]+) wounds lost on average/)![1]
   // A press on a keyword inside the row is that keyword's, so the VS row is pressed on its name.
   await (vs ? vsVoidscythe.getByText('Voidscythe', { exact: true }).first() : treeVoidscythe).click()
