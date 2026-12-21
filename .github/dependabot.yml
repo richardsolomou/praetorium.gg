@@ -14,6 +14,11 @@ updates:
         update-types:
           - version-update:semver-minor
           - version-update:semver-patch
+    ignore:
+      # A react-native minor needs a new Expo SDK, which is a major Expo bump done by hand.
+      - dependency-name: react-native
+        update-types:
+          - version-update:semver-minor
     groups:
       # Better Auth's plugins pin its core version, so they must move with it; Dependabot puts a package in its first matching group.
       better-auth:
@@ -26,6 +31,18 @@ updates:
         applies-to: version-updates
         patterns:
           - '@opentelemetry/*'
+      # TanStack Start pins an exact @tanstack/react-router, so a Start patch fails typecheck without the router minor it names.
+      tanstack:
+        applies-to: version-updates
+        patterns:
+          - '@tanstack/*'
+      # Each Expo SDK release expects one react-native version, which `expo install --check` enforces in CI.
+      expo:
+        applies-to: version-updates
+        patterns:
+          - expo
+          - expo-*
+          - react-native
       patch-updates:
         applies-to: version-updates
         patterns:
