@@ -837,7 +837,7 @@ describe('a rules version read from VS Data alone', () => {
   })
 
   it('finds a datasheet by its VS Data keywords and the wargear it can take', () => {
-    expect(datasheets('tacticus')).toEqual([{ ...squad, matchReasons: [{ kind: 'keyword', value: 'TACTICUS' }] }])
+    expect(datasheets('tacticus')).toEqual([{ ...squad, matchReasons: [{ kind: 'keyword', value: 'Tacticus' }] }])
     expect(datasheets('thunder hammer')).toEqual([expect.objectContaining(squad)])
   })
 
