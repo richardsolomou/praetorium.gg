@@ -6,8 +6,10 @@ import type { CombatAnswer, CombatantSnapshot } from '../../../core/combatMatchu
 import { CombatMatchup } from './CombatMatchup'
 import { withManualModifiers, withPenalisedHitRoll } from './PhaseWeapons'
 import { combatOutcomeEvent } from './useCombatOutcome'
-import { withAttackerCommandReroll, withDefenderCommandReroll } from './matchupModifiers'
+import { matchupModifiers, withAttackerCommandReroll, withDefenderCommandReroll } from './matchupModifiers'
 import type { CombatAdjustments } from '../../../core/combatAdjustments'
+import { ignoredAdjustments } from '../../../core/combatAdjustmentEffects'
+import { combatMatchup } from '../../../core/combatMatchup'
 import { datasheetFixture } from '../../../core/datasheet.fixtures'
 
 it('records a partial estimate as a completion with its available phase', () => {
@@ -176,6 +178,48 @@ it('leaves out Sustained Hits a Torrent weapon never scores a Critical Hit for, 
   }
   expect(shooting(gunner('Torrent'))).toContain('<li>No manual overrides</li>')
   expect(shooting(gunner('-'))).toContain('<li>Manual: Sustained Hits 1 (Shooting)</li>')
+})
+
+it('says why an All Sustained Hits changes nothing where Torrent leaves out one phase and printed Sustained Hits the other, as simulate_combat does', () => {
+  const values = (entries: Record<string, string>) => Object.entries(entries).map(([name, value]) => ({ name, value }))
+  const attacker: CombatantSnapshot = {
+    ...unit,
+    sheet: datasheetFixture({
+      profiles: [
+        ...unit.sheet.profiles,
+        {
+          id: 'flamer',
+          name: 'Flamer',
+          type: 'Ranged Weapons',
+          count: 1,
+          values: values({ Range: '12"', A: '3', BS: '3+', S: '4', AP: '0', D: '1', Keywords: 'Torrent' }),
+        },
+        {
+          id: 'claws',
+          name: 'Claws',
+          type: 'Melee Weapons',
+          count: 1,
+          values: values({ Range: 'Melee', A: '3', WS: '3+', S: '4', AP: '0', D: '1', Keywords: 'Sustained Hits 1' }),
+        },
+      ],
+    }),
+    carriers: [
+      {
+        name: 'Model',
+        models: 1,
+        weapons: [
+          { name: 'Flamer', count: 1, profileIds: ['flamer'] },
+          { name: 'Claws', count: 1, profileIds: ['claws'] },
+        ],
+      },
+    ],
+  }
+  const adjustments: CombatAdjustments = { weapons: { all: { sustained: 1 } } }
+  const matchup = combatMatchup(attacker, unit, { preferences: {}, excluded: { ranged: [], melee: [] }, allocation: [] })
+  const reason =
+    'The ranged attacks all have Torrent, which hits without a roll, so none scores a Critical Hit for Sustained Hits, and the melee weapons already have equal or better Sustained Hits.'
+  expect(matchupModifiers(matchup, adjustments, matchup.request(adjustments)).noEffect('all', 'weapon', 'sustained', 1)).toBe(reason)
+  expect(ignoredAdjustments(adjustments, matchup.scenario)).toEqual([{ modifier: 'weapons.all.sustained', value: 1, reason }])
 })
 
 it('gives an attached unit one set of single-die re-rolls however many members field the rule', () => {

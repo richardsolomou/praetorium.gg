@@ -12,7 +12,7 @@ import {
   type CombatOptions,
   type CombatPhase,
 } from '../../../core/combat'
-import { onlyTorrentAttacks } from '../../../core/combatAdjustmentEffects'
+import { onlyTorrentAttacks, sustainedSplitReason } from '../../../core/combatAdjustmentEffects'
 import type { combatMatchup, CombatRequest } from '../../../core/combatMatchup'
 import type { CombatAdjustments, TargetAdjustment, WeaponAdjustment } from '../../../core/combatAdjustments'
 import { formatList, signedLabel } from '../../text'
@@ -205,9 +205,19 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
       return 'The defender already has an equal or better Feel No Pain roll.'
     if (field === 'halfRange') return 'No included weapon has Rapid Fire, Melta or Conversion.'
     if (field === 'distance') return 'Every included weapon reaches this far, and none has Rapid Fire, Melta or Conversion within it.'
-    if (field === 'sustained' && active.every(onlyTorrentAttacks))
-      return 'Every included weapon has Torrent, which hits without a roll, so none scores a Critical Hit for Sustained Hits.'
-    if (field === 'sustained') return 'The included weapons already have equal or better Sustained Hits.'
+    if (field === 'sustained') {
+      // A phase without weapons says nothing of why; one whose attacks all have Torrent never scores a Critical Hit.
+      const attacking = affected.filter((phase) => scenarios[phase]?.weapons.length)
+      const torrent = attacking.filter((phase) => onlyTorrentAttacks(scenarios[phase]!))
+      if (torrent.length && torrent.length === attacking.length)
+        return 'Every included weapon has Torrent, which hits without a roll, so none scores a Critical Hit for Sustained Hits.'
+      if (torrent.length)
+        return sustainedSplitReason(
+          torrent,
+          attacking.filter((phase) => !torrent.includes(phase)),
+        )
+      return 'The included weapons already have equal or better Sustained Hits.'
+    }
     if (field === 'lethal' || field === 'devastating' || field === 'damageReroll') return 'The included weapons already have this ability.'
     return 'The current weapon rules, target, and other modifiers give the same result with or without this choice.'
   }

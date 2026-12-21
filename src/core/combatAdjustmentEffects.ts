@@ -128,14 +128,35 @@ export function onlyTorrentAttacks(input: CombatInput) {
   return reaching.length > 0 && reaching.every((weapon) => weapon.torrent)
 }
 
-const sustainedOnTorrent = (leaf: Leaf, reached: readonly CombatPhase[], scenarios: Partial<Record<CombatPhase, CombatInput>>) =>
-  leaf.path.startsWith('weapons.') && leaf.field === 'sustained' && reached.every((phase) => onlyTorrentAttacks(scenarios[phase]!))
+/**
+ * Why Sustained Hits changes nothing where the attacks of the `torrent` phases all have Torrent and the weapons of the
+ * `printed` ones already have it as good, as an All choice reaching Torrent flamers and melee weapons printing it.
+ */
+export const sustainedSplitReason = (torrent: readonly CombatPhase[], printed: readonly CombatPhase[]) =>
+  `The ${torrent.join(' and ')} attacks all have Torrent, which hits without a roll, so none scores a Critical Hit for Sustained Hits, and the ${printed.join(' and ')} weapons already have equal or better Sustained Hits.`
+
+/**
+ * The phases a Sustained Hits choice changes nothing in, split by why: each reached phase's attacks all have Torrent, or
+ * its weapons are as they were without the choice. Undefined where it changes some phase, or the leaf is no Sustained Hits.
+ */
+function sustainedInert(
+  leaf: Leaf,
+  reached: readonly CombatPhase[],
+  scenarios: Partial<Record<CombatPhase, CombatInput>>,
+  unchangedIn: (phase: CombatPhase) => boolean,
+) {
+  if (!leaf.path.startsWith('weapons.') || leaf.field !== 'sustained') return undefined
+  const torrent = reached.filter((phase) => onlyTorrentAttacks(scenarios[phase]!))
+  const printed = reached.filter((phase) => !torrent.includes(phase))
+  return printed.every(unchangedIn) ? { torrent, printed } : undefined
+}
 
 function ignoredReason(
   leaf: Leaf,
   reached: readonly CombatPhase[],
   adjustments: CombatAdjustments,
   scenarios: Partial<Record<CombatPhase, CombatInput>>,
+  sustained: ReturnType<typeof sustainedInert>,
 ) {
   if (leaf.scope === 'all' && !ADDS.has(leaf.field)) {
     const own = (phase: CombatPhase) =>
@@ -147,8 +168,10 @@ function ignoredReason(
     if (reached.every((phase) => alreadyRerolled(scenarios[phase]!, kind)))
       return `Every attack here can already re-roll its ${kind === 'hit' ? 'Hit' : 'Wound'} roll, and a die is never re-rolled twice.`
   }
-  if (sustainedOnTorrent(leaf, reached, scenarios))
+  if (sustained?.torrent.length && !sustained.printed.length)
     return 'Every attack here has Torrent, which hits without a roll, so none scores a Critical Hit for Sustained Hits.'
+  if (sustained?.torrent.length) return sustainedSplitReason(sustained.torrent, sustained.printed)
+  if (sustained) return 'The weapons here already have equal or better Sustained Hits.'
   if (
     leaf.path.startsWith('weapons.') &&
     (leaf.field === 'damage' || leaf.field === 'attacks') &&
@@ -181,15 +204,16 @@ export function ignoredAdjustments(
     const reached = built.filter((phase) => attacking.has(phase))
     if (!reached.length)
       return [{ modifier: leaf.path, value: leaf.value, reason: `The attacker makes no ${built.join(' or ')} attacks here.` }]
-    const unchanged = leaf.without.every((other) =>
-      reached.every((phase) => JSON.stringify(scenario(phase, other)) === JSON.stringify(scenarios[phase])),
-    )
+    const unchangedIn = (phase: CombatPhase) =>
+      leaf.without.every((other) => JSON.stringify(scenario(phase, other)) === JSON.stringify(scenarios[phase]))
+    const unchanged = reached.every(unchangedIn)
+    const sustained = sustainedInert(leaf, reached, scenarios, unchangedIn)
     const rerolled =
       leaf.field === 'commandReroll' &&
       (leaf.value === 'hit' || leaf.value === 'wound') &&
       reached.every((phase) => alreadyRerolled(scenarios[phase]!, leaf.value as 'hit' | 'wound'))
-    return unchanged || rerolled || sustainedOnTorrent(leaf, reached, scenarios)
-      ? [{ modifier: leaf.path, value: leaf.value, reason: ignoredReason(leaf, reached, adjustments, scenarios) }]
+    return unchanged || rerolled || sustained
+      ? [{ modifier: leaf.path, value: leaf.value, reason: ignoredReason(leaf, reached, adjustments, scenarios, sustained) }]
       : []
   })
 }
