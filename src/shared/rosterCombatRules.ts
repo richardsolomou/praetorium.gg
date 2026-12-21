@@ -116,13 +116,21 @@ type DatasheetCombatant = NonNullable<ReturnType<typeof foughtCombatant>> & {
 }
 const datasheetReadOf = (loaded: LoadedCatalogue, combatant: ReturnType<typeof foughtCombatant>): DatasheetCombatant | null => {
   if (!combatant) return null
-  const picks = battleChoicePicksFor(combatant, loaded)
   return {
     ...readableCombatant(combatant),
     weaponAbilityRules: weaponAbilityRulesIn(loaded),
     battleChoiceAllowances: battleChoiceAllowancesFor(combatant, loaded),
-    ...(picks.length ? { battleChoicePicks: picks } : {}),
+    ...choicePicksOf(combatant, loaded),
   }
+}
+
+/**
+ * The picks a unit's own abilities give, absent where none, for every read of a combatant: the simulator's catalogue
+ * read of a list stands in for a battle's freeze, offline and before the freeze is in, so it must carry them too.
+ */
+export const choicePicksOf = (combatant: { selected: Datasheet }, loaded: Pick<LoadedCatalogue, 'index' | 'vsRoster'>) => {
+  const picks = battleChoicePicksFor(combatant, loaded)
+  return picks.length ? { battleChoicePicks: picks } : {}
 }
 
 /**
