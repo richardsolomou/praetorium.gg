@@ -74,6 +74,20 @@ const construction: VsDataConstruction = {
       'host.envoy': record('Envoy', { faction: 'host', keywords: ['INFANTRY'], sizes: [1] }),
       'host.squad': record('Squad', { faction: 'host', keywords: ['INFANTRY'], sizes: [5] }),
       'host.pack': record('Pack', { faction: 'host', keywords: ['INFANTRY'], sizes: [6] }),
+      // Fixed to two compositions, its team standing in for two troopers, as the Death Korps Grenadier Squad is.
+      'host.platoon': record('Platoon', {
+        faction: 'host',
+        keywords: ['INFANTRY'],
+        sizes: [9, 10],
+        compositions: [
+          { 'host.platoon.sergeant': { min: 1, max: 1 }, 'host.platoon.trooper': { min: 9, max: 9 } },
+          {
+            'host.platoon.sergeant': { min: 1, max: 1 },
+            'host.platoon.trooper': { min: 7, max: 7 },
+            'host.platoon.team': { min: 1, max: 1 },
+          },
+        ],
+      }),
       'titan.engine': record('Engine', { faction: 'titan', keywords: ['TITANIC'], sizes: [1] }),
       'band.boss': record('Boss', { faction: 'band', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
       'band.retinue': record('Retinue', { faction: 'band', keywords: ['INFANTRY'], sizes: [2] }),
@@ -98,6 +112,9 @@ const construction: VsDataConstruction = {
       'host.squad.trooper': record('Trooper', { unit: 'host.squad', min: 4, max: 4, wargear: {} }),
       'host.pack.hunter': record('Hunter', { unit: 'host.pack', min: 3, max: 6, wargear: {} }),
       'host.pack.hound': record('Hound', { unit: 'host.pack', min: 0, max: 3, wargear: {} }),
+      'host.platoon.sergeant': record('Sergeant', { unit: 'host.platoon', min: 1, max: 1, wargear: {} }),
+      'host.platoon.trooper': record('Trooper', { unit: 'host.platoon', min: 7, max: 9, wargear: {} }),
+      'host.platoon.team': record('Team', { unit: 'host.platoon', min: 0, max: 1, wargear: {} }),
       'titan.engine.engine': record('Engine', { unit: 'titan.engine', min: 1, max: 1, wargear: {} }),
       'band.boss.boss': record('Boss', { unit: 'band.boss', min: 1, max: 1, wargear: {} }),
       'band.retinue.master': record('Master', { unit: 'band.retinue', min: 1, max: 1, keywords: ['CHARACTER'], wargear: {} }),
@@ -231,6 +248,7 @@ const construction: VsDataConstruction = {
                 },
               ],
             },
+            { id: 'host.platoon', name: 'Platoon', tiers: [{ copies: { from: 1 }, costs: [{ models: 10, points: 110 }] }] },
           ],
         },
       ],
@@ -279,6 +297,15 @@ describe('priceVsRoster', () => {
   it('prices a unit at the row whose mix its model counts are', () => {
     const pack = { unit: 'host.pack', models: { 'host.pack.hunter': 6, 'host.pack.hound': 0 } }
     expect(priceVsRoster(definitions, roster([pack])).points).toBe(170)
+  })
+
+  it('prices each composition of a unit fixed to them at the one row its table prints', () => {
+    const platoon = (models: Record<string, number>) => priceVsRoster(definitions, roster([{ unit: 'host.platoon', models }])).units[0]
+    expect(platoon({ 'host.platoon.sergeant': 1, 'host.platoon.trooper': 9 })).toMatchObject({ points: 110, unpriced: [] })
+    expect(platoon({ 'host.platoon.sergeant': 1, 'host.platoon.trooper': 7, 'host.platoon.team': 1 })).toMatchObject({
+      points: 110,
+      unpriced: [],
+    })
   })
 })
 

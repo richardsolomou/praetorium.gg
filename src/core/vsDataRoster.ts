@@ -8,13 +8,14 @@ import type {
   OptionData,
   OptionRequirement,
   Per,
+  PointsCost,
   Requirement,
   UnitData,
   VsDataDefinitions,
   When,
 } from './vsDataConstruction'
 import type { CharacteristicChange } from './textFacts'
-import { costRowFor, freeDefaultWargear, pointsAt, type PointsRef, unitCostRows } from './vsDataPoints'
+import { circumstance, costRowFor, freeDefaultWargear, pointsAt, type PointsRef, unitCostRows } from './vsDataPoints'
 
 /**
  * A list in VS Data catalogue IDs (VS Data's `docs/roster-definitions.md`, "Saved rosters"): model counts by model ID,
@@ -434,7 +435,9 @@ export function priceVsUnit(
     return 0
   }
   const { models: total, counts, copy } = priced
-  const rows = (unitCostRows(definitions.points, unit.data.faction, unit.id, copy) ?? []).filter((row) => row.models === total)
+  const tier = unitCostRows(definitions.points, unit.data.faction, unit.id, copy) ?? []
+  const rows = tier.filter((row) => row.models === total)
+  const fixed = rows.length ? undefined : compositionCost(unit, tier, total)
   const row =
     rows.length > 1
       ? costRowFor(rows, {
@@ -456,7 +459,7 @@ export function priceVsUnit(
       ? typeof row?.points === 'number'
         ? row.points
         : (missing.push(`unit:${unit.id} at ${total} (ambiguous-size)`), 0)
-      : price({ kind: 'unit', faction: unit.data.faction, unit: unit.id, models: total, copy }, `unit:${unit.id} at ${total}`)
+      : (fixed ?? price({ kind: 'unit', faction: unit.data.faction, unit: unit.id, models: total, copy }, `unit:${unit.id} at ${total}`))
   const enhancementPoints = priced.enhancements.reduce((sum, id) => {
     const enhancement = definitions.get('enhancement', id)
     if (!enhancement) return sum
@@ -473,6 +476,19 @@ export function priceVsUnit(
     0,
   )
   return { points: unitPoints + enhancementPoints + carriedPoints, unpriced: missing }
+}
+
+/**
+ * What a unit VS Data fixes to compositions costs at a size its table prints no row for: the one row of that table, where
+ * it prints just one and that row names no army, Detachment or mix, since the table then prices the unit whichever
+ * composition it fields. The Death Korps Grenadier Squad's prints ten models, the strength of both its compositions: its
+ * Heavy Weapons Team, which VS Data counts as one model, stands in for two Grenadiers. Undefined for any other unit.
+ */
+function compositionCost(unit: Definition<'unit'>, tier: readonly PointsCost[], total: number) {
+  const [only, ...others] = tier
+  if (!unit.data.compositions?.length || !unit.data.sizes.includes(total) || !only || others.length) return undefined
+  if (only.mix || circumstance(only.composition) || typeof only.points !== 'number') return undefined
+  return only.points
 }
 
 /** VS Data's price of one `item` on the unit, by its own points row alone; 0 where it has none. */

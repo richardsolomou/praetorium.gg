@@ -4,6 +4,7 @@ import { combatUnitsFor } from '../shared/combatUnits'
 import { pickerUnitsFor } from '../shared/pickerUnits'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { isReferenceDatasheet } from '../shared/catalogueIndex'
+import { unitAddressing } from '../client/features/rosters/unitAddress'
 import { referenceFactionDatasheets } from './referenceCatalogue'
 import { vsReferenceSlugsIn } from './vsReferencePages'
 import { gladiusTaskForce, intercessorSquad, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
@@ -104,6 +105,14 @@ describe('the picker of a rules version read from VS Data alone', () => {
     expect(limitIn(gladiusTaskForce.detachmentId)).toBe(1)
   })
 
+  it('names each datasheet by the slug the tree gave it, so a roster filter saved by that slug still reads as it', () => {
+    const units = unitsIn(loaded, catalogueId, '', { nonMatchedPlay: true })
+    expect(units.find((unit) => unit.id === intercessorSquad.entryId)?.slug).toBe('intercessor-squad')
+    expect(unitAddressing(units).read({ unit: 'intercessor-squad' }).unit).toBe(intercessorSquad.entryId)
+    // The tree held no datasheet for a unit only VS Data defines, so it slugged the unit's entry ID.
+    expect(decodeURIComponent(unitAddressing(units).read({ unit: 'vs-space-marines-test-reivers' }).unit)).toBe(`vs:${reivers}`)
+  })
+
   it('prices each later copy of a datasheet its points table charges more for, with no Detachment chosen yet', () => {
     const squad = pickerUnitsFor(loaded, null, catalogueId, 'intercessor', 2000).find((unit) => unit.id === intercessorSquad.entryId)
     expect(squad).toMatchObject({ points: 85, laterCopyPoints: [95, 95, 95, 95, 95] })
@@ -175,12 +184,20 @@ describe('the reference pages of a rules version read from VS Data alone', () =>
   const pageAt = (book: string, entryId: string) =>
     isReferenceDatasheet(read, book, entryId) ? (vsReferenceSlugsIn(read, book).get(entryId) ?? null) : null
 
-  it('prints a page at each datasheet of a unit the book offers under two IDs, as the tree did', () => {
-    // The fixture's rules version freezes no datasheet names, so two pages of one VS name take entry-ID suffixes.
+  it('prints a page at each datasheet of a unit the book offers under two IDs, at the address the tree printed it', () => {
+    // One VS Data unit, which the tree printed under the two names the frozen map keeps for its datasheets.
     expect([pageAt(blackTemplars.catalogueId, champion.entryId), pageAt(blackTemplars.catalogueId, champion.anointed)]).toEqual([
-      'emperors-champion-ce18-4cb',
-      'emperors-champion-6026-02a',
+      'emperors-champion',
+      'emperors-champion-anointed',
     ])
+  })
+
+  it('names a datasheet in the picker by its page’s address, and reads an address its name once took a suffix in as it', () => {
+    const units = unitsIn(read, blackTemplars.catalogueId, '', { nonMatchedPlay: true })
+    expect(units.flatMap((each) => (each.id === champion.anointed ? [each.slug] : []))).toEqual([
+      pageAt(blackTemplars.catalogueId, champion.anointed),
+    ])
+    expect(unitAddressing(units).read({ unit: 'emperors-champion-ce18-4cb' }).unit).toBe(champion.entryId)
   })
 
   it('prints a page at a book’s own datasheet of a unit another army’s book prints, and keeps that book’s', () => {

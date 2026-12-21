@@ -1,4 +1,4 @@
-import { cachedIn, countBy, remember } from '../core/collections'
+import { cachedIn, remember } from '../core/collections'
 import {
   buildIndex,
   type Catalogue,
@@ -11,14 +11,15 @@ import {
 } from '../core/catalogue'
 import { hiddenByRules } from '../core/evaluate'
 import { routeSlug } from '../core/slug'
-import { type DatasheetPage, datasheetPageBySlug, datasheetSlugFor } from '../core/datasheetSlug'
-import { compareText } from '../core/text'
+import { bookDatasheetSlugs, datasheetPageBySlug } from '../core/datasheetSlug'
+import { compareText, plainDashes } from '../core/text'
 import { normalizedName } from '../core/name'
 import { type FactionContent, type LoadedDatacards, noDatacards } from './datacards'
 import { catalogueFactionName, factionDisplayName } from './factionNames'
 import type { VsRosterData } from './vsDataLegality'
 import { vsCurrentOf } from './vsCurrent'
-import { holdsNoBsdataBooks, recordedDetachments, vsReferenceUnitsIn } from './vsDataOffers'
+import { holdsNoBsdataBooks, recordedDetachments, vsOnlyUnitsIn, vsReferenceUnitsIn, vsUnitName } from './vsDataOffers'
+import { frozenDatasheetName } from './frozenNames'
 import type { VsLoaded } from './vsLoaded'
 import { type CatalogueEdition, editionCatalogueId } from '../core/catalogueEdition'
 import rawBookNames from '../../catalogue/legacy-ids/book-names.json' with { type: 'json' }
@@ -312,32 +313,66 @@ function referenceFactionsOf(loaded: LoadedCatalogue, categories: readonly (stri
   )
   return candidates
 }
-type DatasheetSlugs = { byEntry: Map<string, string>; pages: DatasheetPage[] }
+type DatasheetSlugs = ReturnType<typeof bookDatasheetSlugs>
 const datasheetSlugCache = new WeakMap<LoadedCatalogue, Map<string, DatasheetSlugs>>()
 /** Slugs for a whole book at once: collision detection is per book, not per entry. */
 function datasheetSlugsFor(loaded: LoadedCatalogue, catalogueId: string): DatasheetSlugs {
-  return cachedIn(datasheetSlugCache, loaded, catalogueId, () => datasheetSlugsOf(loaded, catalogueId))
+  return cachedIn(datasheetSlugCache, loaded, catalogueId, () =>
+    holdsNoBsdataBooks(loaded) ? treelessSlugsOf(loaded, catalogueId) : datasheetSlugsOf(loaded, catalogueId),
+  )
 }
 function datasheetSlugsOf(loaded: LoadedCatalogue, catalogueId: string): DatasheetSlugs {
   const ids = [...datasheetsOf(loaded.index, catalogueId)]
-  const pageIds = new Set(ids.filter((id) => isReferenceDatasheet(loaded, catalogueId, id)))
-  const nameSlugOf = (id: string) => routeSlug(nameOf(loaded.index.definitions.get(id) ?? { id }, loaded.index.definitions))
-  // A page shares its name only with other pages, so an imported copy of it cannot move its address.
-  const pageNameCounts = countBy([...pageIds], nameSlugOf)
-  const nameCounts = countBy(ids, nameSlugOf)
-  const byEntry = new Map<string, string>()
-  const pages: DatasheetPage[] = []
-  for (const id of ids) {
-    const counts = pageIds.has(id) ? pageNameCounts : nameCounts
-    const slug = datasheetSlugFor(routeSlug(loaded.index.definitions.get(id)?.name ?? id), id, (counts.get(nameSlugOf(id)) ?? 0) > 1)
-    byEntry.set(id, slug)
-    if (pageIds.has(id)) pages.push({ id, slug })
-  }
-  return { byEntry, pages }
+  return bookDatasheetSlugs(
+    ids.map((id) => ({
+      id,
+      base: routeSlug(loaded.index.definitions.get(id)?.name ?? id),
+      shares: routeSlug(nameOf(loaded.index.definitions.get(id) ?? { id }, loaded.index.definitions)),
+      page: isReferenceDatasheet(loaded, catalogueId, id),
+    })),
+  )
 }
+/**
+ * Slugs for a book of a catalogue that holds no BSData books, which no tree names: each unit the book offers
+ * (`vsOnlyUnitsIn`) goes by the name the frozen map keeps for its entry ID, as the tree slugged it, so an address a
+ * player saved still names it whatever VS Data now calls it. A unit only VS Data defines has no frozen name: one whose
+ * page the book prints goes by its VS Data name with plain hyphens, as its page prints it, and any other by its entry ID,
+ * as the tree slugged it. Its pages are those `vsReferenceUnitsIn` prints, which the server routes and search link by
+ * these slugs.
+ */
+function treelessSlugsOf(loaded: LoadedCatalogue, catalogueId: string): DatasheetSlugs {
+  const pages = new Set(vsReferenceUnitsIn(loaded, catalogueId).map(({ entryId }) => entryId))
+  return bookDatasheetSlugs(
+    vsOnlyUnitsIn(loaded, catalogueId).map(({ entryId, unit }) => ({
+      id: entryId,
+      base: routeSlug(
+        frozenDatasheetName(rulesVersionOf(loaded), entryId) ?? (pages.has(entryId) ? plainDashes(vsUnitName(unit)) : entryId),
+      ),
+      page: pages.has(entryId),
+    })),
+  )
+}
+/** The rules version a catalogue is named for, which its frozen names are read in. */
+const rulesVersionOf = (loaded: LoadedCatalogue) => loaded.edition?.id ?? loaded.servedEdition?.id
 export function datasheetSlug(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
-  return datasheetSlugsFor(loaded, catalogueId).byEntry.get(entryId) ?? routeSlug(loaded.index.definitions.get(entryId)?.name ?? entryId)
+  return (
+    datasheetSlugsFor(loaded, catalogueId).byEntry.get(entryId) ??
+    routeSlug(
+      loaded.index.definitions.get(entryId)?.name ??
+        (holdsNoBsdataBooks(loaded) ? frozenDatasheetName(rulesVersionOf(loaded), entryId) : undefined) ??
+        entryId,
+    )
+  )
 }
+const pageSlugCache = new WeakMap<LoadedCatalogue, Map<string, ReadonlyMap<string, string>>>()
+/** The page slug of each datasheet a book prints a page for, by entry ID. */
+export const datasheetPageSlugs = (loaded: LoadedCatalogue, catalogueId: string): ReadonlyMap<string, string> =>
+  cachedIn(
+    pageSlugCache,
+    loaded,
+    catalogueId,
+    () => new Map(datasheetSlugsFor(loaded, catalogueId).pages.map((page) => [page.id, page.slug])),
+  )
 /** The reference datasheet a page slug names, as `datasheetPageBySlug` resolves it. */
 export function datasheetIdBySlug(loaded: LoadedCatalogue, catalogueId: string, slug: string) {
   return datasheetPageBySlug(datasheetSlugsFor(loaded, catalogueId).pages, slug)?.id ?? null
