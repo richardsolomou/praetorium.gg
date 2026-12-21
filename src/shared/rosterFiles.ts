@@ -97,6 +97,7 @@ import {
   printedWargearNote,
   upgradeName,
   vsCharacterOf,
+  vsNamesOf,
   vsPrintReading,
   vsTextPick,
   vsTextPickLeavingOut,
@@ -1074,7 +1075,7 @@ function importTextRoster(
     const readGods =
       vsOnly && gods.length > 1
         ? gods.flatMap((godEntry) => {
-            const godSplit = joinedSplit(listed, godEntry, loaded.index)
+            const godSplit = joinedSplit(listed, godEntry, loaded.index, vsNamesOf(loaded, faction.id, godEntry))
             const vs = vsTextPick(loaded, list, godEntry, godSplit, bsData, true)
             const full =
               vs &&
@@ -1098,7 +1099,7 @@ function importTextRoster(
       return []
     }
     sourceToImported.set(sourceIndex, sourceToImported.size)
-    const split = joinedSplit(unit, entryId, loaded.index)
+    const split = joinedSplit(unit, entryId, loaded.index, vsOnly ? vsNamesOf(loaded, faction.id, entryId) : undefined)
     // With no BSData books the catalogue reads nothing, so a unit whose god the list doesn't name is read by VS Data too,
     // as the god its frozen datasheet stands for.
     const vs = readGod?.vs ?? ((!guessed || vsOnly) && readsVs ? vsTextPick(loaded, list, entryId, split, bsData, vsOnly) : undefined)
@@ -1114,15 +1115,26 @@ function importTextRoster(
         : []
     const kept = { ...(unit.nickname ? { nickname: unit.nickname } : {}), ...(unit.note ? { note: unit.note } : {}) }
     if (vs) {
-      if (allegiance.length) note(unplaced, sourceIndex, allegiance)
-      return [{ entryId, catalogueId: faction.id, vs, ...kept }]
+      const size = vsOnly ? vsSizeRefused(loaded, faction.id, entryId, vs) : []
+      // A size the datasheet no longer fields has no price of its own to check.
+      if (size.length) keptSizes.add(sourceToImported.get(sourceIndex)!)
+      if (allegiance.length || size.length) note(unplaced, sourceIndex, [...allegiance, ...size])
+      const models = size.length ? { models: Object.values(vs.models).reduce((total, n) => total + n, 0) } : {}
+      return [{ entryId, catalogueId: faction.id, vs, ...models, ...kept }]
     }
     // With no BSData books, a unit with lines VS Data does not name still reads by the rest, and says what it left out.
     const partly = vsOnly && readsVs && !unbuildable.has(entryId) ? vsTextPickLeavingOut(loaded, list, entryId, split, bsData) : undefined
     if (partly) {
       const where = { reach: importReachOf(loaded), catalogueId: faction.id, detachmentIds, names: appNames, removed }
-      note(unplaced, sourceIndex, [...allegiance, ...partly.leftOut.map((name) => ({ name, reason: unplacedChoiceReason(name, where) }))])
-      return [{ entryId, catalogueId: faction.id, vs: partly.vs, ...kept }]
+      const left = partly.leftOut.map((name) => ({ name, reason: unplacedChoiceReason(name, where) }))
+      // A lone line nothing in the catalogue answers to is the player's note, as `textRosterPick` reads one.
+      const noteAt = left.findIndex(
+        (choice) => normalized(choice.name) === normalized(unit.noteOrWargear ?? '') && choice.reason.startsWith('nothing in'),
+      )
+      const noted = noteAt < 0 ? kept : { ...kept, note: textNote([unit.noteOrWargear!, ...(kept.note ? [kept.note] : [])]) }
+      if (noteAt >= 0) left.splice(noteAt, 1)
+      if (allegiance.length || left.length) note(unplaced, sourceIndex, [...allegiance, ...left])
+      return [{ entryId, catalogueId: faction.id, vs: partly.vs, ...noted }]
     }
     // With no BSData books, a unit VS Data can't read has nothing else to read it: it comes in unbuilt, for the player to add
     // again, and says so; so does an offered `vs:` entry, which no catalogue tree reads.
@@ -1370,6 +1382,17 @@ function importedBattleSize(parsed: TextRoster, unknown: UnmatchedName[]): { lim
   return { limit: null, pointsBudget: null }
 }
 
+/** A size a VS pick fields that its VS Data datasheet does not, as four Custodian Wardens from older app data, for the list check to refuse. */
+function vsSizeRefused(loaded: LoadedCatalogue, catalogueId: string, entryId: string, vs: VsPick): UnplacedChoice[] {
+  const unit = vsUnitIdOf(loaded, catalogueId, entryId)
+  const sizes = [...new Set(unit ? (vsDefinitionsOf(loaded)?.get('unit', unit)?.data.sizes ?? []) : [])].toSorted((a, b) => a - b)
+  const models = Object.values(vs.models).reduce((total, n) => total + n, 0)
+  if (!sizes.length || sizes.includes(models)) return []
+  const [min = 0, max = 0] = [sizes[0], sizes.at(-1)]
+  const stepped = sizes.length === 2 || sizes.length !== max - min + 1
+  return [{ name: `${models} models`, reason: squadSizeReason({ min, max, models, path: [], ...(stepped ? { options: sizes } : {}) }) }]
+}
+
 function note(found: Map<number, Map<string, string>>, unit: number, choices: readonly UnplacedChoice[]) {
   const named = found.get(unit) ?? new Map<string, string>()
   for (const choice of choices) named.set(choice.name, choice.reason)
@@ -1614,16 +1637,24 @@ const groupKind = (name: string) => normalized(name).match(/^\d+(?:\s*-\s*\d+)?\
  * commas cuts in two, so neighbouring lines that join into a name the datasheet knows are read as that one. ListForge's
  * short text likewise reads a bracketed qualifier as what a counted model carries, as "4x Drakolithe (Once per battle, per token)".
  */
-function joinedSplit(unit: TextRosterUnit, entryId: string, index: LoadedCatalogue['index']): TextRosterUnit {
+function joinedSplit(
+  unit: TextRosterUnit,
+  entryId: string,
+  index: LoadedCatalogue['index'],
+  vsNamed?: (name: string) => boolean,
+): TextRosterUnit {
   const respelled = respelledNames(entryId, index)
+  // With no BSData books, the names a datasheet knows are VS Data's.
   const known = (name: string) => {
     const key = spellingKey(normalized(name))
-    return respelled.has(key) || key === GENERIC_MELEE
+    return respelled.has(key) || key === GENERIC_MELEE || !!vsNamed?.(name)
   }
+  // A line holding lines of its own is a model printed by its loadout, as a Chaos Terminator's "Chainfist and combi-bolter".
+  const holders = new Set(vsNamed ? unit.selections.flatMap((selection) => (selection.model ? [selection.model] : [])) : [])
   const selections = unit.selections.flatMap((selection) => {
     // A piece can carry its own count, as "Dual Caestus Fists and 2x Twin Neutronium Cascade Projectors".
     const pieces = selection.name.split(/,\s+|\s+and\s+/i).map((piece) => piece.match(/^(?:(\d+)x\s+)?(.+)$/)!)
-    return pieces.length > 1 && !known(selection.name) && pieces.every((piece) => known(piece[2]!))
+    return pieces.length > 1 && !holders.has(selection.name) && !known(selection.name) && pieces.every((piece) => known(piece[2]!))
       ? pieces.map((piece) => ({ ...selection, name: piece[2]!, count: selection.count * Number(piece[1] ?? 1) }))
       : [selection]
   })
@@ -1634,11 +1665,13 @@ function joinedSplit(unit: TextRosterUnit, entryId: string, index: LoadedCatalog
     const listed = before && selection.model === before.model && `${before.name}, ${selection.name}`
     // ListForge's short text cuts a model's bracketed wargear at its ampersands, which can be one option's name.
     const paired = before?.model && selection.model === before.model && `${before.name} & ${selection.name}`
+    // The official app prints a piece VS Data keeps whole, as a Techmarine's "Omnissian Power Axe and Servo-arm", a line a weapon.
+    const anded = vsNamed && before && selection.model === before.model && `${before.name} and ${selection.name}`
     // Only a line the datasheet does not know is a cut piece: a Terminator's "Power fist" stays apart from the "Combi-bolter" before it
     // although it offers a "Combi-bolter, Power fist", and a Sicarian Ruststalker's "Transonic razor and chordclaw" is what it carries.
     const name =
       before?.count === selection.count && !known(selection.name)
-        ? [qualified, listed, paired].find((candidate) => candidate && known(candidate))
+        ? [qualified, listed, paired, anded].find((candidate) => candidate && known(candidate))
         : undefined
     if (before && name) before.name = name
     else joined.push({ ...selection })

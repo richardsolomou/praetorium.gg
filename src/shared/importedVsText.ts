@@ -70,7 +70,43 @@ function piecesOf(definitions: VsDataDefinitions, unit: string, alone: boolean) 
       other === undefined || (other && other.size === bag.size && [...bag].every(([item, n]) => other.get(item) === n)) ? bag : null,
     )
   }
+  // The official app names a datasheet's one plain melee weapon "Close combat weapon", as a Prosecutor's Gun Stock.
+  if (alone && !pieces.has(GENERIC_MELEE)) {
+    const melee = new Set(
+      definitions
+        .weaponProfilesOf(unit)
+        .filter(({ data }) => data.range === 'melee' && data.wargear)
+        .map(({ data }) => data.wargear!),
+    )
+    const started = new Set(
+      definitions
+        .modelsOf(unit)
+        .flatMap((model) => Object.keys(model.data.wargear))
+        .filter((id) => melee.has(id)),
+    )
+    const [only] = started
+    if (started.size === 1 && only) {
+      const bag: Bag = new Map()
+      leaves(definitions, only, 1, bag)
+      pieces.set(GENERIC_MELEE, bag)
+    }
+  }
   return pieces
+}
+const GENERIC_MELEE = wargearKey('Close combat weapon')
+
+/**
+ * Whether a printed line names a piece of wargear or a model of a VS Data datasheet, for reading lines a list joins or
+ * cuts where no BSData book names them; undefined where VS Data holds no such datasheet.
+ */
+export function vsNamesOf(loaded: VsLoaded, catalogueId: string, entryId: string) {
+  const definitions = vsDefinitionsOf(loaded)
+  const id = definitions && vsUnitIdOf(loaded, catalogueId, entryId)
+  if (!definitions || !id) return undefined
+  const pieces = piecesOf(definitions, id, true)
+  const keys = new Set(pieces.keys())
+  const models = new Set(definitions.modelsOf(id).map((model) => same(model.name)))
+  return (name: string) => !!pieces.get(vsKeySpelling(wargearKey(name), keys, id)) || models.has(same(name))
 }
 
 const isCharacter = (keywords: readonly string[] | undefined) => keywords?.some((keyword) => keyword.toUpperCase() === 'CHARACTER')
@@ -235,6 +271,8 @@ function fewestSelections(
  */
 function impliedDelta(delta: Bag, moves: readonly Move[]): Bag | undefined {
   const implied: Bag = new Map()
+  // How many times each way is taken: one way can gain several items, as a storm shield with its thunder hammer.
+  const taken = new Map<Move, number>()
   for (const [item, n] of delta) {
     if (n <= 0) continue
     add(implied, item, n)
@@ -245,8 +283,9 @@ function impliedDelta(delta: Bag, moves: readonly Move[]): Bag | undefined {
     )
     const way = moves.find(({ change }) => (change.get(item) ?? 0) > 0)
     if (ways.size !== 1 || !way) return undefined
-    for (const [lost, m] of way.change) if (m < 0) add(implied, lost, (m * n) / way.change.get(item)!)
+    taken.set(way, Math.max(taken.get(way) ?? 0, n / way.change.get(item)!))
   }
+  for (const [way, times] of taken) for (const [lost, m] of way.change) if (m < 0) add(implied, lost, m * times)
   const changed = [...new Set([...delta.keys(), ...implied.keys()])].some((item) => (delta.get(item) ?? 0) !== (implied.get(item) ?? 0))
   return changed && [...implied].every(([item, n]) => n >= 0 || (delta.get(item) ?? 0) <= n) ? implied : undefined
 }
@@ -308,12 +347,15 @@ function alikeSpread(kinds: ReturnType<VsDataDefinitions['modelsOf']>, models: C
  * its points table charges what the list prints, else, as a catalogue tree reads one, its most numerous line, or one
  * where the official app prints it, since the app names the models of any unit of more than one.
  */
-function sizeUnnamed(loaded: VsLoaded, list: List, entryId: string, unit: TextRosterUnit) {
+function sizeUnnamed(loaded: VsLoaded, list: List, entryId: string, unit: TextRosterUnit, sizes: readonly number[]) {
   const costs = vsMfmUnit(loaded.vsPoints, list.catalogueId, entryId, list.detachmentIds)?.pricing[0]?.costs ?? []
   const priced = [...new Set(costs.filter((cost) => cost.points === unit.points).map((cost) => cost.models))]
   if (priced.length === 1) return priced[0]!
-  if (unit.defaultSize) return 0
-  return list.officialApp ? 1 : Math.max(1, ...unit.selections.map((selection) => selection.count))
+  // A list printing no size fields the datasheet's own, its smallest.
+  if (unit.defaultSize) return Math.min(...sizes)
+  // As the tree's unit builder does, a size the list never states keeps within the datasheet's own.
+  const guess = list.officialApp ? 1 : Math.max(1, ...unit.selections.map((selection) => selection.count))
+  return Math.min(Math.max(guess, Math.min(...sizes)), Math.max(...sizes))
 }
 
 /**
@@ -378,13 +420,16 @@ export function vsPrintReading(
   const allegianceNamed = (name: string) => allegiances.find(([named]) => same(name) === named || same(name).endsWith(named))?.[1]
 
   // A line can name two pieces in one, as a Brutalis Dreadnought's "Bolt Rifles and Brutalis Fists" or a Telemon's
-  // "Dual Caestus Fists and 2 Twin Neutronium Cascade Projectors", where VS Data has each apart.
+  // "Dual Caestus Fists and 2 Twin Neutronium Cascade Projectors", where VS Data has each apart. One piece alone can carry
+  // its own count too, as a Jakhal's "1 mauler chainblade" BSData names together with "7 chainblades".
   const piecesJoined = (name: string) => {
+    let counted = false
     const parts = name.split(/\s+(?:and|&)\s+|\s*,\s*/i).map((part) => {
       const [, count, rest = part] = part.match(/^(\d+)x?\s+(.+)$/i) ?? []
+      counted ||= count !== undefined
       return [pieces.get(vsKeySpelling(wargearKey(rest), keys, id)), Number(count ?? 1)] as const
     })
-    if (parts.length < 2 || !parts.every(([piece]) => piece)) return undefined
+    if ((parts.length < 2 && !counted) || !parts.every(([piece]) => piece)) return undefined
     const bag: Bag = new Map()
     for (const [piece, count] of parts) for (const [item, n] of piece!) add(bag, item, n * count)
     return bag
@@ -436,7 +481,8 @@ export function vsPrintReading(
       continue
     }
     const key = vsKeySpelling(wargearKey(selection.name), keys, id)
-    const piece = pieces.get(key) ?? (alone ? piecesJoined(selection.name) : undefined)
+    // A line holding lines of its own is a model, whatever pieces its name joins, as a "Chainfist and combi-bolter".
+    const piece = pieces.get(key) ?? (alone && !holders.has(selection.name) ? piecesJoined(selection.name) : undefined)
     if (!piece && Object.hasOwn(CARRIED, key)) {
       carried.add(key)
       add(target, key, selection.count)
@@ -515,7 +561,11 @@ export function vsPrintReading(
   const total =
     listed ||
     sized ||
-    (fixed ? kinds.reduce((sum, model) => sum + model.data.min, 0) : alone ? sizeUnnamed(loaded, list, entryId, unit) : 0)
+    (fixed
+      ? kinds.reduce((sum, model) => sum + model.data.min, 0)
+      : alone
+        ? sizeUnnamed(loaded, list, entryId, unit, datasheet.data.sizes)
+        : 0)
   const counted = total ? (fielding ?? vsModels(definitions, id, named, total)) : null
   const models = counted && alone && !fielding ? alikeSpread(kinds, counted, total) : counted
   if (!models || (fielding && Object.values(fielding).reduce((sum, n) => sum + n, 0) !== total)) return undefined
@@ -619,7 +669,11 @@ function textPick(loaded: VsLoaded, list: List, entryId: string, unit: TextRoste
   // With no tree to read it instead, a list that reads no other way and prints only what a model changed, as a Scout's
   // missile launcher without the boltguns of the Scouts beside him, reads as giving up only what its pieces replace.
   const implied = !byMap && !solved && how.alone ? impliedDelta(delta, moves) : undefined
-  const fewest = solved ?? (implied && fewestSelections(definitions, read, defaults, implied, moves, valid, under, true))
+  const retried = solved ?? (implied && fewestSelections(definitions, read, defaults, implied, moves, valid, under, true))
+  // With no tree to read it instead, a list printing a loadout VS Data's current rules refuse, as more power fists than
+  // a squad may now take, comes in as printed for the list check to refuse, where one reading gives exactly that.
+  const fewest =
+    retried ?? (!byMap && how.alone ? fewestSelections(definitions, read, defaults, delta, moves, () => true, under, true) : undefined)
   const chosen = byMap?.selections ?? fewest?.selections
   if (!chosen) return undefined
 
