@@ -111,20 +111,6 @@ export function vsOnlyUnitsIn(loaded: LoadedCatalogue, catalogueId: string): rea
 }
 
 /**
- * The units a book's reference pages print where the catalogue holds no BSData books: those it offers (`vsOnlyUnitsIn`),
- * and each Legends unit the book offered that VS Data defines but gives no points, as the Castellum Stronghold, which the
- * tree printed a page for. Only its reference reads them; the builder never offers a unit VS Data can't price.
- */
-export function vsPageUnitsIn(loaded: LoadedCatalogue, catalogueId: string): readonly VsOnlyUnit[] {
-  if (!holdsNoBsdataBooks(loaded)) return vsOnlyUnitsIn(loaded, catalogueId)
-  const byBook = remember(vsPages, loaded, () => new Map<string, readonly VsOnlyUnit[]>())
-  return remember(byBook, catalogueId, () => [
-    ...vsOnlyUnitsIn(loaded, catalogueId),
-    ...unitsWithoutBooks(loaded, catalogueId, 'unpriced legends'),
-  ])
-}
-
-/**
  * The units a book prints reference pages for where the catalogue holds no BSData books, as the compiled catalogue and
  * search both list them: each unit it offers (`vsOnlyUnitsIn`) whose page is the book's (`printsPageIn`), once, and each
  * it offers by an entry ID the base rules version's tree printed a page for in the book (`frozenBookPages`), so a list
@@ -137,7 +123,7 @@ export function vsReferenceUnitsIn(loaded: LoadedCatalogue, catalogueId: string)
   const byBook = remember(vsReferenceUnits, loaded, () => new Map<string, readonly VsOnlyUnit[]>())
   return remember(byBook, catalogueId, () => {
     const own = ({ entryId, unit }: VsOnlyUnit) => Number(loaded.vsRoster?.units[entryId] === unit.id)
-    const offered = vsPageUnitsIn(loaded, catalogueId).toSorted((left, right) => own(right) - own(left))
+    const offered = vsOnlyUnitsIn(loaded, catalogueId).toSorted((left, right) => own(right) - own(left))
     const pages = new Set(frozenBookPages(catalogueId))
     const printed = new Set([
       ...uniqueBy(
@@ -215,10 +201,9 @@ export const frozenBookDatasheets = (catalogueId: string): readonly string[] => 
 /**
  * A book's units for a catalogue that holds no BSData books: each datasheet the book offered, by the entry ID saved lists
  * hold it by, where the frozen maps read it as a unit VS Data defines, offers the book's faction and prices, so the picker
- * offers the IDs it always did, allies included; a datasheet VS Data doesn't read stays out. Read for `unpriced legends`,
- * the Legends units of those it leaves out only for want of points, which its reference alone prints (`vsPageUnitsIn`).
+ * offers the IDs it always did, allies included; a datasheet VS Data doesn't read stays out.
  */
-function unitsWithoutBooks(loaded: LoadedCatalogue, catalogueId: string, read: 'priced' | 'unpriced legends' = 'priced'): VsOnlyUnit[] {
+function unitsWithoutBooks(loaded: LoadedCatalogue, catalogueId: string): VsOnlyUnit[] {
   const data = loaded.vsRoster
   const placed = vsDataBook(data, catalogueId)
   if (!data || !placed) return []
@@ -228,26 +213,23 @@ function unitsWithoutBooks(loaded: LoadedCatalogue, catalogueId: string, read: '
   return (bookDatasheets[catalogueId.slice(catalogueId.indexOf('~') + 1)] ?? []).flatMap((entryId) => {
     const id = inBook(data.units, catalogueId, entryId)
     const unit = id ? definitions.get('unit', id) : undefined
-    const placedHere =
+    const offered =
       unit &&
       (own.has(unit.data.faction) || allied.has(unit.id)) &&
       !definitions.unavailable.has(unit.id) &&
-      definitions.modelsOf(unit.id).length
-    if (!placedHere) return []
-    const priced = Boolean(unitCostRows(definitions.points, unit.data.faction, unit.id)?.length)
-    const wanted = read === 'priced' ? priced : !priced && unit.data.legends
-    return wanted ? [{ entryId, unit }] : []
+      definitions.modelsOf(unit.id).length &&
+      unitCostRows(definitions.points, unit.data.faction, unit.id)?.length
+    return offered ? [{ entryId, unit }] : []
   })
 }
 
-/** The unit only VS Data defines that a `vs:` entry ID names in a book, or that a page only its reference prints stands for. */
+/** The unit only VS Data defines that a `vs:` entry ID names in a book. */
 export function vsOnlyUnitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
-  return vsPageUnitsIn(loaded, catalogueId).find((candidate) => candidate.entryId === entryId)?.unit
+  return vsOnlyUnitsIn(loaded, catalogueId).find((candidate) => candidate.entryId === entryId)?.unit
 }
 
 type VsOnlyUnit = { entryId: string; unit: Definition<'unit'> }
 const vsOnly = new WeakMap<LoadedCatalogue, Map<string, readonly VsOnlyUnit[]>>()
-const vsPages = new WeakMap<LoadedCatalogue, Map<string, readonly VsOnlyUnit[]>>()
 
 function vsOnlyOf(loaded: LoadedCatalogue, catalogueId: string): VsOnlyUnit[] {
   const data = loaded.vsRoster

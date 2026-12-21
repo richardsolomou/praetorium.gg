@@ -18,7 +18,7 @@ import { datasheetSlug, datasheetsOf, type LoadedCatalogue } from './catalogueIn
 import { type DatasheetSearchFields, searchDatasheetEntries } from '../core/datasheetSearch'
 import { rosterDetachments } from './rosterDetachments'
 import { vsDataDetachmentsOffering, vsRosterDefinitions } from './vsDataLegality'
-import { alliedSource, vsDataOffer, vsDataRefused, vsOnlyUnitOf, vsOnlyUnitsIn, vsPageUnitsIn, vsUnitName } from './vsDataOffers'
+import { alliedSource, vsDataOffer, vsDataRefused, vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import { vsDataCheck, vsDataChecks } from './vsDataLegality'
 import { keywordsOf, type VsRoster, vsNameLimitUnheld, vsUnitAllowance } from '../core/vsDataRoster'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
@@ -298,8 +298,7 @@ function* listUnits(
   }
   // A unit only VS Data defines has no catalogue datasheet to walk, so its shelf is read from its keywords. As above, a
   // faction page leaves allies to the builder, and a list's Detachments hide what VS Data allies only to others.
-  // A faction page also lists the Legends units VS Data gives no points, which the builder never offers (`vsPageUnitsIn`).
-  for (const { entryId: id, unit } of (included ? vsPageUnitsIn : vsOnlyUnitsIn)(loaded, catalogueId)) {
+  for (const { entryId: id, unit } of vsOnlyUnitsIn(loaded, catalogueId)) {
     const nonMatched = unit.data.legends || unit.data.crucible
     if ((nonMatched && !nonMatchedPlay) || refused.has(id)) continue
     const ally = alliedSource(loaded, catalogueId, id)
