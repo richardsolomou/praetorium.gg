@@ -138,6 +138,20 @@ export function combatUnitTarget(
 }
 
 /**
+ * A unit's defences against no opponent's rules, as a readout shows them: its phase targets where both phases' groups
+ * agree, so a held wargear's invulnerable save shows on its bearers, else the printed target. Its Feel No Pain is the
+ * phases' common one, else the printed one, as the matchup's defender readout takes it.
+ */
+export function combatUnitDefences(unit: CombatMember) {
+  const printed = combatUnitTarget(unit)
+  const [ranged, melee] = [combatUnitTarget(unit, 'ranged'), combatUnitTarget(unit, 'melee')]
+  if (!printed.target || !ranged.target || !melee.target || JSON.stringify(ranged.target.groups) !== JSON.stringify(melee.target.groups))
+    return printed
+  const feelNoPain = ranged.target.feelNoPain === melee.target.feelNoPain ? ranged.target.feelNoPain : printed.target.feelNoPain
+  return { ...ranged, target: { ...ranged.target, feelNoPain } }
+}
+
+/**
  * A member's defending effects that reach only some of its models, as a wargear's bearer's or some models' by keyword:
  * each marks the carriers it reaches, a carrier only some of whose models hold it splits in two, an effect reaching every
  * model is one of the unit's and one reaching none is left out.
