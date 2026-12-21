@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { combatAtHealth, combatSurvivors, lineSurvivors, validCombatSurvivors } from './combatSurvivors'
+import { combatUnitTarget, type CombatMember } from './combatUnit'
 import type { Datasheet } from './datasheet'
 import { datasheetFixture } from './datasheet.fixtures'
+import { modelLineDrafts } from './modelLines'
 
 const squad = [
   { name: 'Sergeant', models: 1, weapons: [{ name: 'Rifle', count: 1 }] },
@@ -34,6 +36,47 @@ describe('combat survivors', () => {
       { name: 'Gunner', models: 1, alive: 1 },
     ]
     expect(lineSurvivors(carriers, [], lines)?.map((carrier) => carrier.weapons[0]!.count)).toEqual([0, 2, 1])
+  })
+  describe('a squad whose models differ only by wargear that brings an ability', () => {
+    // Five troopers with rifles, one of whom carries a shield that is no weapon and protects its bearer alone.
+    const troopers: CombatMember = {
+      sheet: datasheetFixture({
+        keywords: ['Infantry'],
+        profiles: [
+          {
+            id: 'trooper',
+            name: 'Trooper',
+            type: 'Unit',
+            values: Object.entries({ T: '4', Sv: '7+', W: '1' }).map(([name, value]) => ({ name, value })),
+          },
+          { id: 'rifle', name: 'Rifle', type: 'Ranged Weapons', count: 5, values: [] },
+        ],
+      }),
+      models: 5,
+      rules: [{ name: 'Shield', heldBy: 'shield', effects: [{ role: 'defender', phases: ['ranged'], bearerOnly: true, invulnerable: 4 }] }],
+      carriers: [{ name: 'Trooper', models: 5, weapons: [{ name: 'Rifle', count: 5, profileIds: ['rifle'] }], abilities: { shield: 1 } }],
+    }
+    const wargear = [
+      { name: 'Rifle', count: 5 },
+      { name: 'Shield', count: 1 },
+    ]
+    // The defender's groups once the battle's line holding the shield and the other line each lose models.
+    const shielded = (bearersLost: number, othersLost: number) => {
+      const [bearers, others] = modelLineDrafts(troopers.carriers, wargear)
+      const survivors = lineSurvivors(troopers.carriers, wargear, [
+        { name: bearers!.name, models: bearers!.models, alive: bearers!.models - bearersLost },
+        { name: others!.name, models: others!.models, alive: others!.models - othersLost },
+      ])
+      const models = 5 - bearersLost - othersLost
+      const live = combatAtHealth(troopers, { models, startingModels: 5, damage: 0 }, survivors)
+      return combatUnitTarget(live, 'ranged').target?.groups.map((group) => [group.models, group.invulnerable])
+    }
+    it("leaves the survivors without a destroyed bearer's protection", () => expect(shielded(1, 0)).toEqual([[4, null]]))
+    it('keeps the protection of a bearer still standing', () =>
+      expect(shielded(0, 1)).toEqual([
+        [3, null],
+        [1, 4],
+      ]))
   })
   it('uses an explicit valid survivor allocation', () => {
     const selected = [squad[0]!, { ...squad[1]!, models: 2, weapons: [{ name: 'Rifle', count: 2 }] }]
