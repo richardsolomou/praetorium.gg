@@ -422,6 +422,7 @@ export function contextualAbilitiesIn(
       context.rosterKeywordIds,
       vsOnly ? (at) => vsHoldingAt(loaded, context, at) : undefined,
       vsOnly ? (at) => factsAt(loaded, context, at) : undefined,
+      vsOnly ? () => vsKeywordNamesAt(loaded, context) : undefined,
     ),
     // A Detachment's grant counts only where it holds outright: one under a condition is no deployment ability yet.
     ...detachmentGrants().filter(({ name }) => !removed.has(abilityKey(name))),
@@ -815,6 +816,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
             // A unit only VS picks make holds what VS Data says it does; one the catalogue builds in part reads as it did.
             vsOnly ? (at) => vsHoldingAt(loaded, context, at) : undefined,
             vsOnly ? (at) => factsAt(loaded, context, at) : undefined,
+            vsOnly ? () => vsKeywordNamesAt(loaded, context) : undefined,
           ),
           ...(vsPicked ? vsWargearGrantsOf(loaded, vsPicked) : []),
         ]
@@ -2305,7 +2307,20 @@ const leaderGrantsAt = (loaded: LoadedCatalogue, catalogueId: string, context: D
     undefined,
     vsOnlyAt(context, at) ? (place) => vsHoldingAt(loaded, context, place) : undefined,
     vsOnlyAt(context, at) ? (place) => factsAt(loaded, context, place) : undefined,
+    vsOnlyAt(context, at) ? () => vsKeywordNamesAt(loaded, context, at) : undefined,
   )
+
+/** The keywords of the VS pick at `at`, the context's unit by default, by name, its fielded models' among them (`vsCompanionOf`). */
+function vsKeywordNamesAt(
+  loaded: LoadedCatalogue,
+  context: Pick<DatasheetContext, 'unitSelectionIndex' | 'vsAtSelection' | 'vsRoster' | 'unitKeywords' | 'vsDefinitions'>,
+  at = context.unitSelectionIndex,
+) {
+  const picked = at === undefined ? undefined : context.vsAtSelection?.[at]
+  return picked
+    ? vsCompanionOf(loaded, context, picked, context.unitKeywords, context.vsDefinitions ?? vsDefinitionsOf(loaded))?.keywords
+    : undefined
+}
 
 /**
  * The grants a sheet holds no copy of already. A grant of an ability the unit holds outright, as the catalogue gives an
@@ -2345,6 +2360,8 @@ function grantedAbilitiesInAttachedUnit(
   holdingAt?: (at: number) => ReturnType<typeof vsHoldingAt>,
   /** The text facts each pick reads its profiles by (`factsAt`), where they are not the catalogue's. */
   factsOf?: (at: number) => TextFactsByKey | undefined,
+  /** The unit's keywords by name, as VS Data gives them, where the catalogue tree holds none of its categories. */
+  selectedKeywordNames?: () => readonly string[] | undefined,
 ): GrantedChip[] {
   if (unitSelectionIndex === undefined) return []
   const found = new Map<
@@ -2366,12 +2383,13 @@ function grantedAbilitiesInAttachedUnit(
   const keywordsBySelection = companionIndexes.length
     ? (rosterKeywordIds ?? keywordIdsBySelection(selections, index, { primaryCatalogueId: catalogueId }))
     : []
-  const selectedKeywords = new Set(
-    (selectedKeywordIds ?? keywordsBySelection[unitSelectionIndex] ?? []).flatMap((id) => {
-      const name = index.categories.get(id)?.name?.trim().toLowerCase()
-      return name ? [name] : []
-    }),
-  )
+  const treeKeywords = (selectedKeywordIds ?? keywordsBySelection[unitSelectionIndex] ?? []).flatMap((id) => {
+    const name = index.categories.get(id)?.name?.trim().toLowerCase()
+    return name ? [name] : []
+  })
+  // A catalogue without the BSData tree holds no categories, so a VS pick reads as a Character or an Officer by VS Data's
+  // keywords, as a leader's Bodyguard grant needs.
+  const selectedKeywords = new Set(treeKeywords.length ? treeKeywords : (selectedKeywordNames?.() ?? []))
   const character = selectedKeywords.has('character')
   const referencesAt = (at: number, keywordIdsAt: readonly string[]) => {
     const selection = selections[at]
