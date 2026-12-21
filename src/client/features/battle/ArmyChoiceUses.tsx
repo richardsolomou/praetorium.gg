@@ -46,13 +46,22 @@ export function useArmyWideChoices(
     ...combatantDatasheetsQuery({ ...read, pickIndices: picks.map((_, index) => index), inactivePicks: [] }),
     enabled: picks.length > 0,
   })
-  // Priced as the datasheet prices it, so each battle unit reads the pick it was frozen from.
+  const choices = useMemo(
+    () =>
+      uniqueBy(
+        (data ?? []).flatMap((combatant) => (combatant ? battleChoices(combatant.rules).filter(recordsArmyUses) : [])),
+        (choice) => choice.rule.name,
+      ),
+    [data],
+  )
+  // Priced as the datasheet prices it, so each battle unit reads the pick it was frozen from; only an army with a row
+  // needs it, so an army without one leaves the price to its loadouts.
   const { data: priced, error: pricedError } = useQuery({
     ...setupPriceQuery(
       { ...(built ?? UNBUILT), detachmentIds: built?.detachmentIds ?? [], fielded: { at: army.roster?.fieldedAt } },
       normalisePicks(picks),
     ),
-    enabled: picks.length > 0,
+    enabled: choices.length > 0,
   })
   // A destroyed leader no longer lends the unit it led its rules, so the units left are read again without the fallen, as
   // their datasheets read them; the rows still come from every unit, so a rule only the fallen held keeps its uses shown.
@@ -62,14 +71,6 @@ export function useArmyWideChoices(
     ...combatantDatasheetsQuery({ ...read, pickIndices: left, inactivePicks: fallen }),
     enabled: fallen.length > 0 && left.length > 0,
   })
-  const choices = useMemo(
-    () =>
-      uniqueBy(
-        (data ?? []).flatMap((combatant) => (combatant ? battleChoices(combatant.rules).filter(recordsArmyUses) : [])),
-        (choice) => choice.rule.name,
-      ),
-    [data],
-  )
   const units = useMemo(() => {
     const placed = priced?.units ?? []
     const gone = fallenPicks(army.units, placed)
