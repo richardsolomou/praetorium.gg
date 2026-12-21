@@ -1,10 +1,11 @@
 import type { Datasheet } from './datasheet'
-import { weaponPhase } from './datasheetStructure'
+import { datasheetProfileKind, weaponPhase } from './datasheetStructure'
 import { carriedCount, type CombatCarrier } from './combatLoadout'
 import { modelLineDrafts } from './modelLines'
 import { wargearKey } from './wargearNames'
 import { combatTarget } from './combatProfiles'
 import type { CombatMember } from './combatUnit'
+import { combatRuleProjected, type ActiveCombatRule } from './combatRules'
 
 export function combatAtHealth<T extends CombatMember>(
   unit: T,
@@ -23,9 +24,43 @@ export function combatAtHealth<T extends CombatMember>(
     models: health.models,
     startingModels: health.startingModels,
     damage: health.damage,
-    sheet: survivors ? combatSurvivorSheet(unit.sheet, original, survivors) : unit.sheet,
+    sheet: survivors
+      ? withoutFallenPieces(combatSurvivorSheet(unit.sheet, original, survivors), unit.rules ?? [], original, survivors)
+      : unit.sheet,
     carriers: survivors ?? [],
     allocationRequired: unit.allocationRequired || !survivors,
+  }
+}
+
+/**
+ * The sheet without the characteristics only a piece of wargear no survivor holds changed. The catalogue writes a piece
+ * such as Shieldvanes into the profile the unit's models share, so once the Tomb Blade carrying it falls the rest save as
+ * printed. A value something else changed too stays as it reads, since nothing says what it is without the piece.
+ */
+function withoutFallenPieces(
+  sheet: Datasheet,
+  rules: readonly ActiveCombatRule[],
+  original: readonly CombatCarrier[],
+  survivors: readonly CombatCarrier[],
+): Datasheet {
+  const holds = (carriers: readonly CombatCarrier[], id: string) =>
+    carriers.some((carrier) => carrier.models > 0 && (carrier.abilities?.[id] ?? 0) > 0)
+  const fallen = rules.filter((rule) => rule.heldBy && holds(original, rule.heldBy) && !holds(survivors, rule.heldBy))
+  if (!fallen.length) return sheet
+  const onlyFallen = (modifiers: readonly string[] = []) =>
+    modifiers.length > 0 && modifiers.every((source) => fallen.some((rule) => combatRuleProjected(rule, [source])))
+  return {
+    ...sheet,
+    profiles: sheet.profiles.map((profile) =>
+      datasheetProfileKind(profile.type) === 'unit'
+        ? {
+            ...profile,
+            values: profile.values.map((value) =>
+              value.baseValue !== undefined && onlyFallen(value.modifiers) ? { name: value.name, value: value.baseValue } : value,
+            ),
+          }
+        : profile,
+    ),
   }
 }
 

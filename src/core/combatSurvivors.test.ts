@@ -113,6 +113,36 @@ describe('combat survivors', () => {
           0,
         ),
       ).toBeUndefined())
+    // The catalogue writes the shield's save into the profile every trooper shares, crediting it to the shield.
+    const plated: CombatMember = {
+      ...troopers,
+      sheet: {
+        ...troopers.sheet,
+        profiles: troopers.sheet.profiles.map((profile) =>
+          profile.type === 'Unit'
+            ? {
+                ...profile,
+                values: profile.values.map((value) =>
+                  value.name === 'Sv' ? { name: 'Sv', value: '3+', baseValue: '4+', modifiers: ['Shield'] } : value,
+                ),
+              }
+            : profile,
+        ),
+      },
+      rules: [{ name: 'Shield', heldBy: 'shield', effects: [] }],
+    }
+    const saves = (bearersLost: number, othersLost: number) => {
+      const live = combatAtHealth(
+        plated,
+        { models: 5 - bearersLost - othersLost, startingModels: 5, damage: 0 },
+        survivorsOf(plated.carriers, bearersLost, othersLost),
+      )
+      return combatUnitTarget(live, 'ranged').target?.groups.map((group) => [group.models, group.save])
+    }
+    it('saves as printed once the bearer of a piece the profile counts is destroyed', () => {
+      expect(saves(1, 0)).toEqual([[4, 4]])
+      expect(saves(0, 1)).toEqual([[4, 3]])
+    })
   })
   it('uses an explicit valid survivor allocation', () => {
     const selected = [squad[0]!, { ...squad[1]!, models: 2, weapons: [{ name: 'Rifle', count: 2 }] }]
