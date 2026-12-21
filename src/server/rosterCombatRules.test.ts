@@ -869,6 +869,29 @@ describe('the recovery a unit fields between turns', () => {
       { name: 'Reanimation Protocols', standsWith: [] },
     ]))
 
+  // A rule VS Data records as returning destroyed models restores in a way no recovery reads, which the simulator names.
+  it('names a rule VS Data records as returning models as one it leaves out', () => {
+    const returns = 'At the end of your Command phase, one destroyed model of this unit returns.'
+    const restores = { entries: [{ kind: 'return', when: { phase: 'command', turn: 'own' }, to: 'unit', models: 1 }] }
+    const returning = bookWithFacts(
+      {
+        selectionEntries: [
+          {
+            id: 'squad',
+            name: 'Squad',
+            type: 'model',
+            categoryLinks: categories('Infantry'),
+            profiles: [named('squad-return', 'Reinforce', returns)],
+          },
+        ],
+      },
+      { [returns]: { restores } },
+    )
+    expect(
+      rosterCombatant(returning, null, { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'squad' }], pickIndex: 0 })?.recovery,
+    ).toEqual({ rules: [], unread: [{ name: 'Reinforce', source: 'Squad' }] })
+  })
+
   it("offers no aura to a unit without the aura's keywords", () =>
     expect(recoveryOf([{ entryId: 'outsider' }, { entryId: 'reanimator' }])).toEqual({ rules: [], unread: [] }))
 
