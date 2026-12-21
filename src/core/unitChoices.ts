@@ -95,6 +95,8 @@ export type UnitChoice = {
   addsOnly?: true
   /** The other choices each model may answer only one of with this one, as a Tempestus Scion's swap and its add-ons. */
   oneWith?: string[]
+  /** What the unit must take before a VS Data option is offered, in its reference words: "Only for a unit that takes Flamer." */
+  prerequisites?: string[]
   /** The place on the model, or the role in the squad, a VS Data option's every choice fills, as Sponsons. */
   slotLabel?: string
   /** What each choice of a VS Data option takes away from its carrier, and what each piece of it costs. */

@@ -42,6 +42,8 @@ export type LoadoutChoice = {
   addsOnly?: true
   /** The other choices each model may answer only one of with this one, as a Tempestus Scion's swap and its add-ons. */
   oneWith?: string[]
+  /** What the unit must take before this choice is offered, in its reference words: "Only for a unit that takes Flamer." */
+  prerequisites?: string[]
   /** The place on the model, or the role in the squad, every option of the choice fills, as Sponsons. */
   slotLabel?: string
   replaces?: { name: string; count: number; points: number }[]

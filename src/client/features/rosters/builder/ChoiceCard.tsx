@@ -272,6 +272,17 @@ export function ChoiceCard({
     const found = answers.flatMap((one) => optionAbilities(one, abilities))
     const shared = found.filter((ability, at) => found.findIndex((other) => other.id === ability.id) !== at)
     const sharedIds = [...new Set(shared.map((ability) => ability.id))]
+    // What the unit must hold for a choice to stay offered, as "Only for a unit that takes Terminator Armour."
+    // The header says it only when it holds for the whole box; else each group says its own above its rows.
+    const needs = (group: (typeof inside)[number]) => group.choice.prerequisites ?? []
+    const first = inside[0]
+    const boxNeeds =
+      !standing.length && first && inside.every((group) => needs(group).join('\n') === needs(first).join('\n')) ? needs(first) : []
+    const prerequisiteLine = (prerequisite: string) => (
+      <p key={prerequisite} className="px-0.5 font-rules text-2xs text-faint">
+        {prerequisite}
+      </p>
+    )
     return (
       <OneOf
         key={key}
@@ -280,11 +291,15 @@ export function ChoiceCard({
           <>
             <Cap line={line} tag={whole ? 'Whole squad' : undefined} />
             {replacedBy.length ? <p className="px-0.5 font-rules text-2xs text-faint">Replaced by {replacedBy.join(', ')}</p> : null}
+            {boxNeeds.map(prerequisiteLine)}
           </>
         }
       >
         {standing.map((one) => standingRow(one, true, sharedIds))}
         {inside.flatMap((group) => [
+          ...(!boxNeeds.length && needs(group).length
+            ? [<li key={`${group.choice.key}/needs`}>{needs(group).map(prerequisiteLine)}</li>]
+            : []),
           ...group.rows.filter((counted) => !counts(counted)).map((counted) => row(group, counted, lone, sharedIds)),
           ...(group.line ? [<li key={`${group.choice.key}/line`}>{<Cap line={group.line} />}</li>] : []),
           ...group.rows.filter(counts).map((counted) => row(group, counted, lone, sharedIds)),
@@ -452,10 +467,11 @@ export function ChoiceCard({
   }
 
   /** What a lone model holds in one place, changed from a dropdown of what may take its place. */
-  const slotRow = ({ key, held, replaces, line, label: place, offers }: WeaponSlot, menuLabel: string) => {
+  const slotRow = ({ key, held, replaces, prerequisites, line, label: place, offers }: WeaponSlot, menuLabel: string) => {
     const name = held?.name ?? 'None'
     const count = held?.count ?? 0
-    const note = replaces ? `In place of ${listed(replaces)}` : line
+    const swapped = replaces ? `In place of ${listed(replaces)}` : line
+    const note = prerequisites ? [...(swapped ? [`${swapped}.`] : []), ...prerequisites].join(' ') : swapped
     const menu = editable && offers.length > 0
     return (
       <WargearRow
