@@ -207,16 +207,17 @@ describe('battle rows', () => {
     expect(latest(markup)).toEqual(['Opponent f1', "Friend's game", 'Opponent p1', 'Public game'])
   })
 
-  it.each<[string, { pages: number; complete: boolean }, string | undefined]>([
-    ["public page two came back and friends' page two failed", { pages: 1, complete: false }, undefined],
-    ["the friends' feed has no more", { pages: 2, complete: true }, 'Opponent s1'],
-  ])("takes the public game from the public pages the friends' feed covers when %s", (_, friends, shown) => {
+  it.each<[string, number | undefined, boolean, string | undefined]>([
+    ["public page two came back and friends' page two failed", 1, true, undefined],
+    ["the friends' feed has no more", 2, false, 'Opponent s1'],
+    ["the friends' feed has not loaded", undefined, false, undefined],
+  ])("takes the public game from the public pages the friends' feed covers when %s", (_, friendsRead, friendsNext, shown) => {
     const games = (prefix: string, from: number, to: number) =>
       Array.from({ length: to - from + 1 }, (__, index) => battle(`${prefix}${from + index}`))
     // The fifteen newest public games are friends', and the first stranger's game is the sixteenth.
-    const friendsPages = [games('f', 1, 10), games('f', 11, 15)].slice(0, friends.pages)
-    const open = shelfPublicPages([games('f', 1, 10), [...games('f', 11, 15), ...games('s', 1, 5)]], friends)
-    const markup = render({ friends: friendsPages.flat(), open: open.flat() })
+    const friends = friendsRead === undefined ? undefined : { pages: [games('f', 1, 10), games('f', 11, 15)].slice(0, friendsRead) }
+    const open = shelfPublicPages([games('f', 1, 10), [...games('f', 11, 15), ...games('s', 1, 5)]], friends, friendsNext)
+    const markup = render({ friends: friends?.pages.flat() ?? [], open: open.flat() })
     const cards: readonly string[] = latest(markup) ?? []
     const at = cards.indexOf('Public game')
     expect(at === -1 ? undefined : cards[at - 1]).toBe(shown)

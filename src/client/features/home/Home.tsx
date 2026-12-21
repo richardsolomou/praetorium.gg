@@ -113,15 +113,7 @@ export function Home() {
   }, [readsOpen, readsFriends, readOpen, readFriends])
   // Only the public pages that the friends' pages read so far cover can tell a stranger's game from a friend's.
   // Signed out, the visitor's hero and tables take every public game.
-  const shelfOpen =
-    signedIn && open
-      ? {
-          pages: shelfPublicPages(open.pages, {
-            pages: friends?.pages.length ?? 0,
-            complete: Boolean(friends) && !friendsFeed.hasNextPage,
-          }),
-        }
-      : open
+  const shelfOpen = signedIn && open ? { pages: shelfPublicPages(open.pages, friends, friendsFeed.hasNextPage) } : open
   const [deleting, setDeleting] = useState<Battle | null>(null)
   // The widget waits for every list it draws from, so it never shows a partial picture as everything there is.
   const widget =
