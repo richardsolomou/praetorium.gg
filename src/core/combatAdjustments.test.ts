@@ -179,14 +179,17 @@ describe('ignoredAdjustments', () => {
   const fusion = weapon({ damage: { dice: 1, sides: 6, bonus: 0 }, woundReroll: 'failed' })
   // Builds the phases as the matchup does: weapon steps over the printed profile, the phase's re-roll over All's, and a
   // melee phase with no weapons still built with its options.
-  const scenario = (phase: CombatInput['options']['phase'], adjustments: CombatAdjustments): CombatInput => ({
-    target: target(),
-    weapons:
-      phase === 'melee'
-        ? []
-        : [adjustCombatWeapon(fusion, combineWeaponAdjustments(adjustments.weapons?.all ?? {}, adjustments.weapons?.[phase] ?? {}))],
-    options: { ...DEFAULT_COMBAT_OPTIONS, phase, ...combineAttackAdjustments(adjustments.all ?? {}, adjustments[phase] ?? {}) },
-  })
+  const shooting =
+    (printed: CombatWeapon) =>
+    (phase: CombatInput['options']['phase'], adjustments: CombatAdjustments): CombatInput => ({
+      target: target(),
+      weapons:
+        phase === 'melee'
+          ? []
+          : [adjustCombatWeapon(printed, combineWeaponAdjustments(adjustments.weapons?.all ?? {}, adjustments.weapons?.[phase] ?? {}))],
+      options: { ...DEFAULT_COMBAT_OPTIONS, phase, ...combineAttackAdjustments(adjustments.all ?? {}, adjustments[phase] ?? {}) },
+    })
+  const scenario = shooting(fusion)
   const ignored = (adjustments: CombatAdjustments) => ignoredAdjustments(adjustments, scenario).map((entry) => entry.modifier)
 
   it('reports a Command Re-roll on a roll every attack already re-rolls, and keeps one that can take a die', () => {
@@ -205,6 +208,18 @@ describe('ignoredAdjustments', () => {
 
   it('reports a modifier that reaches only a phase with no weapons', () => {
     expect(ignored({ weapons: { melee: { damage: 1 } }, melee: { hitModifier: 1 } })).toEqual(['melee.hitModifier', 'weapons.melee.damage'])
+  })
+
+  it('reports Sustained Hits on attacks that all have Torrent, which never roll a Critical Hit', () => {
+    const sustained: CombatAdjustments = { weapons: { ranged: { sustained: 1 } } }
+    expect(ignoredAdjustments(sustained, shooting(weapon({ torrent: true })))).toEqual([
+      {
+        modifier: 'weapons.ranged.sustained',
+        value: 1,
+        reason: 'Every attack here has Torrent, which hits without a roll, so none scores a Critical Hit for Sustained Hits.',
+      },
+    ])
+    expect(ignored(sustained)).toEqual([])
   })
 
   it('keeps a phase choice that undoes the All one', () => {
