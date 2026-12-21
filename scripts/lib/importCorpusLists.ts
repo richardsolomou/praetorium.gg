@@ -59,8 +59,10 @@ export function importCorpusLists(directories: readonly string[], window: { sinc
   const lists = files.map(({ listing, file }) => {
     // Why each unit that stays a catalogue pick does, as the importer reads it (`ImportFallback`).
     const fallbacks: { entryId: string; fallback: ImportFallback }[] = []
-    const imported = importRosterFile({ file }, catalogue, undefined, rules, translations, removed, importVsMaps(), (entryId, fallback) =>
-      fallbacks.push({ entryId, fallback }),
+    const imported = readOrRefused(() =>
+      importRosterFile({ file }, catalogue, undefined, rules, translations, removed, importVsMaps(), (entryId, fallback) =>
+        fallbacks.push({ entryId, fallback }),
+      ),
     )
     return {
       listing,
@@ -71,4 +73,30 @@ export function importCorpusLists(directories: readonly string[], window: { sinc
     }
   })
   return { catalogue, rules, lists }
+}
+
+/**
+ * A list the importer refuses, such as one past its entry limit, counts as unread with the refusal as its reason, so one
+ * list cannot stop the run that measures the rest.
+ */
+function readOrRefused(read: () => ReturnType<typeof importRosterFile>): ReturnType<typeof importRosterFile> {
+  try {
+    return read()
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+    return {
+      name: 'Imported list',
+      catalogueId: null,
+      catalogueName: null,
+      detachmentIds: [],
+      units: [],
+      unknown: [{ name: 'the list', reason: error.message }],
+      unplaced: [],
+      source: null,
+      format: null,
+      reportedPoints: null,
+      currentPoints: null,
+      sourceUnitCount: 0,
+    }
+  }
 }
