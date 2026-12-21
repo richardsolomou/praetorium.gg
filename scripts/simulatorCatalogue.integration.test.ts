@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { calculateCombat, DEFAULT_COMBAT_OPTIONS, type CombatOptions, type CombatPhase } from '../src/core/combat'
 import type { CombatAdjustments } from '../src/core/combatAdjustments'
@@ -24,6 +25,8 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { unitSearchKey } from './lib/referenceDatasheets'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
+/** Whether the snapshot holds BSData's catalogue tree, whose Feel No Pain rows are rules. */
+const treed = fs.existsSync(path.join(directory, 'definitions'))
 
 describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', () => {
   let snapshot: ReturnType<typeof sharedSnapshot>
@@ -408,9 +411,9 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
     const reanimator = side('Necrons', ['Canoptek Reanimator'])
     const rule = reanimator.rules.find((candidate) => candidate.name === 'Feel No Pain 4+')
     expect({
-      rule: !rule || combatRuleAppliesTo(rule, 'defender'),
+      rule: rule ? combatRuleAppliesTo(rule, 'defender') : 'unlisted',
       roll: combatUnitTarget(reanimator.snapshot, 'ranged').target?.feelNoPain,
-    }).toEqual({ rule: true, roll: 4 })
+    }).toEqual({ rule: treed ? true : 'unlisted', roll: 4 })
   })
 
   it('Deathshroud Manreaper modes count every carrier', () => {
