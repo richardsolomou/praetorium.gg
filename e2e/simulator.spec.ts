@@ -766,7 +766,11 @@ test('the simulator leads with one outcome and reveals its controls', async ({ p
     await page.getByRole('option', { name: choice, exact: true }).click()
     await expect(shield).toContainText(choice)
   }
-  await expect(defender.getByRole('switch')).toHaveCount(0)
+  // VS Data still gives the Lion No Hiding from the Watchers, the Feel No Pain against psychic attacks and mortal wounds his
+  // Fealty carries, as a switch that starts off, so the numbers above hold. The tree has no other switch either.
+  const watchers = defender.getByRole('switch', { name: 'Defender No Hiding from the Watchers', exact: true })
+  await expect(defender.locator('[role="switch"]:not([aria-label="Defender No Hiding from the Watchers"])')).toHaveCount(0)
+  if (await watchers.count()) await expect(watchers).not.toBeChecked()
   await openCombatBreakdown(page)
   await expect(page.getByRole('region', { name: 'Shooting estimate' })).toContainText('alone')
   await expect(summary).toContainText('what survives shooting')
@@ -1022,7 +1026,16 @@ test('attached leaders and support contribute weapons and survive sharing', asyn
   await expect(attacker.locator('[data-combat-member]')).toHaveCount(3)
   await expect(attacker).toContainText('7 models')
   await expect(page.getByRole('region', { name: 'Shooting results' })).toContainText('Plasmic lance')
-  await expect(attacker.getByRole('combobox', { name: 'Attacker add attached unit', exact: true })).toBeDisabled()
+  // With a leader and a Cryptek the tree takes no one else. VS Data lets the units that join a Cryptek's unit, Cryptothralls
+  // and Canoptek Tomb Crawlers, support it still, and offers nothing more.
+  const addMember = attacker.getByRole('combobox', { name: 'Attacker add attached unit', exact: true })
+  await expect(headline).toHaveAttribute('aria-busy', 'false')
+  if (await addMember.isEnabled()) {
+    await addMember.click()
+    await expect(page.getByRole('option')).toHaveText([/^Cryptothralls/, /^Canoptek Tomb Crawlers/])
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('option')).toHaveCount(0)
+  } else await expect(addMember).toBeDisabled()
   await chooseOption(page, 'Defender add attached unit', 'Captain')
   const defender = page.getByRole('region', { name: 'Defender', exact: true })
   await expect(defender.getByLabel('Defender Captain loadout', { exact: true })).toBeVisible()
