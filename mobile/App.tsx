@@ -65,6 +65,7 @@ import {
 } from './src/nativeActions'
 import { applicationNavigationScript, classifyNavigation, externalOpenStrategies, isMainFrameHttpError } from './src/navigation'
 import {
+  authSessionEnd,
   nativeAuthCompletionScript,
   nativeAuthConsumeScript,
   nativeAuthExchangeScript,
@@ -335,13 +336,11 @@ function AppShell() {
     const pending = pendingNativeAuth(request)
     try {
       await setSecureValue(PENDING_AUTH_KEY, JSON.stringify(pending))
-      const result = await WebBrowser.openAuthSessionAsync(nativeAuthStartUrl(request), NATIVE_AUTH_CALLBACK_URL)
-      if ('url' in result) await handleAuthCallback(result.url, pending)
+      const end = authSessionEnd(await WebBrowser.openAuthSessionAsync(nativeAuthStartUrl(request), NATIVE_AUTH_CALLBACK_URL))
+      if (end.kind === 'callback') await handleAuthCallback(end.url, pending)
       else {
         await deleteSecureValue(PENDING_AUTH_KEY)
-        if (result.type !== WebBrowser.WebBrowserResultType.CANCEL && result.type !== WebBrowser.WebBrowserResultType.DISMISS) {
-          alertProviderRetry()
-        }
+        if (end.kind === 'failed') alertProviderRetry()
       }
     } catch (error) {
       captureNativeException('native_auth', error)

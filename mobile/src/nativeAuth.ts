@@ -90,6 +90,18 @@ export function nativeAuthStartUrl(request: NativeAuthRequest) {
   return url.toString()
 }
 
+/** How a provider's browser session ended, as `WebBrowser.openAuthSessionAsync` reports it. */
+type AuthSessionResult = { type: string; url?: string }
+
+/**
+ * What the shell does once the provider's browser session ends: finish sign-in on the callback, drop the pending sign-in
+ * quietly when the player closed the browser, and treat anything else as a failed return to retry.
+ */
+export function authSessionEnd(result: AuthSessionResult): { kind: 'callback'; url: string } | { kind: 'closed' | 'failed' } {
+  if (result.url !== undefined) return { kind: 'callback', url: result.url }
+  return result.type === 'cancel' || result.type === 'dismiss' ? { kind: 'closed' } : { kind: 'failed' }
+}
+
 export function parseNativeAuthCallback(value: string, proof?: NativeAuthProof): NativeAuthCallback {
   try {
     const url = new URL(value)

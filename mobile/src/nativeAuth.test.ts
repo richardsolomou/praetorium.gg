@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isNativeAuthCallback, nativeAuthCallbackUrl } from '../../src/contracts/nativeAuth'
-import { nativeAuthConsumeScript, nativeAuthStartUrl, parseNativeAuthCallback, parseNativeAuthRequest } from './nativeAuth'
+import { authSessionEnd, nativeAuthConsumeScript, nativeAuthStartUrl, parseNativeAuthCallback, parseNativeAuthRequest } from './nativeAuth'
 
 describe('native authentication bridge', () => {
   const proof = { challenge: 'c'.repeat(43), verifier: 'v'.repeat(43) }
@@ -115,6 +115,25 @@ describe('native authentication bridge', () => {
     expect([isNativeAuthCallback(success), isNativeAuthCallback(failure)]).toEqual([true, true])
     expect(parseNativeAuthCallback(success, proof)).toMatchObject({ kind: 'success', id: 'i'.repeat(32), next: '/rosters' })
     expect(parseNativeAuthCallback(failure, proof)).toEqual({ kind: 'error' })
+  })
+
+  it('finishes sign-in only on the callback itself when the provider session ends', () => {
+    const failure = nativeAuthCallbackUrl(
+      { action: 'sign-in', next: '/rosters', provider: 'google', version: 3 },
+      undefined,
+      proof.challenge,
+    )
+
+    // The session ends on any address that starts with the callback, so a lookalike can come back from it.
+    expect(
+      [
+        { type: 'success', url: failure },
+        { type: 'success', url: 'praetorium://authx?token=receipt' },
+        { type: 'cancel' },
+        { type: 'dismiss' },
+        { type: 'locked' },
+      ].map(authSessionEnd),
+    ).toEqual([{ kind: 'callback', url: failure }, { kind: 'failed' }, { kind: 'closed' }, { kind: 'closed' }, { kind: 'failed' }])
   })
 
   it('acknowledges the same exchange proof after native persistence succeeds', () => {
