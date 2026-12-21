@@ -63,6 +63,8 @@ export type ReadFeed = { battles: readonly Battle[]; pages: number; hasNextPage:
  * a public game past the loaded friends' games could be a friend's that the shelf would call a stranger's.
  */
 export function shelfPagesToRead(friends: ReadFeed, open: ReadFeed): { friends: boolean; open: boolean } {
+  // A failed read waits for the feed's next refetch, so a feed that is down is not asked again on every render.
+  if (friends.stalled || open.stalled) return { friends: false, open: false }
   const friendsCaughtUp = !friends.hasNextPage || friends.pages >= open.pages
   const tokens = new Set(friends.battles.map((battle) => battle.token))
   const readOpen =
