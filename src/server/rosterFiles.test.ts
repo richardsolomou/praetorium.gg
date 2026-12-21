@@ -5,6 +5,7 @@ import { Window } from 'happy-dom'
 import { describe, expect, it } from 'vitest'
 import { buildIndex, type CatalogueFile } from '../core/catalogue'
 import { buildUnit } from '../core/roster'
+import { structuredRosterFile } from '../core/structuredRosterFile'
 import { wargearOf } from '../core/wargear'
 import {
   exportRosterFile,
@@ -3037,6 +3038,18 @@ describe('readable roster export', () => {
       omittedSelectionCount: 0,
     })
   })
+  it('writes a well-formed roster file for Tabletop Simulator with a selection for each unit', () => {
+    const file = exportRosterFile({ ...data, format: 'ros' }, loaded, { ...priced, disposition: priced.disposition ?? null }, [
+      'Disruption',
+    ])
+    const roster = new new Window().DOMParser().parseFromString(file.text, 'application/xml')
+    expect({
+      format: structuredRosterFile(file.text),
+      error: roster.querySelector('parsererror')?.textContent ?? null,
+      units: [...roster.querySelectorAll('roster > forces > force > selections > selection')].map((unit) => unit.getAttribute('entryId')),
+      leftOutOfFile: file.leftOutOfFile,
+    }).toEqual({ format: 'ros', error: null, units: data.units.map((unit) => unit.entryId), leftOutOfFile: [] })
+  })
   it('exports under rules a download from an earlier release saved without the official app’s names', () => {
     const rules = { dispositions: new Map() } as Partial<LoadedRules> as LoadedRules
     const earlier = exportRosterFile(data, loaded, { ...priced, disposition: priced.disposition ?? null }, ['Disruption'], rules)
@@ -3098,6 +3111,71 @@ describe('a readable export of an Enhancement VS Data names', () => {
   })
 })
 
+describe('a Tabletop Simulator export names the record of each description', () => {
+  // Three datasheets print one ability profile under the same ID, one of them in an allied book, as BSData copies one.
+  const protocols = {
+    id: 'protocols',
+    name: 'Protocols',
+    typeName: 'Abilities',
+    characteristics: [{ name: 'Description', $text: 'words' }],
+  }
+  const sheet = (id: string, name: string) => ({ id, name, type: 'model' as const, profiles: [protocols] })
+  const book: CatalogueFile = {
+    catalogue: { id: 'necrons', name: 'Xenos - Necrons', selectionEntries: [sheet('alpha', 'Alpha'), sheet('beta', 'Beta')] },
+  }
+  const ally: CatalogueFile = {
+    catalogue: { id: 'marines', name: 'Imperium - Space Marines', selectionEntries: [sheet('gamma', 'Gamma')] },
+  }
+  const filed: LoadedCatalogue = { ...loaded, index: buildIndex([system, book, ally], 'test-revision') }
+  const fileOf = (units: RosterPick[]) => {
+    const data = {
+      catalogueId: 'necrons',
+      detachmentIds: [],
+      disposition: null,
+      limit: 2000,
+      name: 'Records',
+      format: 'ros' as const,
+      units,
+    }
+    const priced = calculateRosterPrice(data, filed, null)!
+    const file = exportRosterFile(data, filed, { ...priced, disposition: priced.disposition ?? null }, [])
+    const roster = new new Window().DOMParser().parseFromString(file.text, 'application/xml')
+    // Every description in the file, in its order, as the browser finds the ones it swaps for summaries.
+    const described = [...roster.querySelectorAll('force > selections > selection')].flatMap((unit) =>
+      [
+        ...unit.querySelectorAll(
+          'profile[typeName="Abilities"] > characteristics > characteristic[name="Description"], rule > description',
+        ),
+      ].map((description) => ({ owner: unit.getAttribute('entryId'), id: description.closest('profile, rule')?.getAttribute('id') })),
+    )
+    return { described, records: file.descriptions?.map(({ catalogueId, owner, id }) => ({ catalogueId, owner, id })) }
+  }
+
+  it('names each unit as the owner of the profile ID it repeats, in the order the file writes them', () => {
+    const { described, records } = fileOf([{ entryId: 'alpha' }, { entryId: 'beta' }, { entryId: 'alpha' }])
+    expect({ described, records }).toEqual({
+      described: [
+        { owner: 'alpha', id: 'protocols' },
+        { owner: 'beta', id: 'protocols' },
+        { owner: 'alpha', id: 'protocols' },
+      ],
+      records: [
+        { catalogueId: 'necrons', owner: 'alpha', id: 'protocols' },
+        { catalogueId: 'necrons', owner: 'beta', id: 'protocols' },
+        { catalogueId: 'necrons', owner: 'alpha', id: 'protocols' },
+      ],
+    })
+  })
+
+  it('reads an allied unit’s description in its own book', () => {
+    const { records } = fileOf([{ entryId: 'alpha' }, { entryId: 'gamma', catalogueId: 'marines' }])
+    expect(records).toEqual([
+      { catalogueId: 'necrons', owner: 'alpha', id: 'protocols' },
+      { catalogueId: 'marines', owner: 'gamma', id: 'protocols' },
+    ])
+  })
+})
+
 describe('a Tabletop Simulator export of a unit only VS Data defines', () => {
   // The Canoptek Reanimator has no catalogue datasheet here: VS Data alone defines and prices it, as it does a new datasheet.
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
@@ -3136,7 +3214,7 @@ describe('a Tabletop Simulator export of a unit only VS Data defines', () => {
   }
   const fielded: LoadedCatalogue = { ...loaded, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-7') }
 
-  it('writes the unit from VS Data, and names a pick VS Data does not build as left out of the file', () => {
+  it('writes the unit from VS Data beside a catalogue pick the tree writes, and names no unit as left out', () => {
     const data = {
       catalogueId: 'necrons',
       detachmentIds: [],
@@ -3162,9 +3240,8 @@ describe('a Tabletop Simulator export of a unit only VS Data defines', () => {
         ['immortals', expect.any(Number)],
         [`vs:${reanimator}`, 75],
       ],
-      // The file is written from VS Data alone, so a catalogue pick, which holds no VS pick, has nothing to write it from.
-      inFile: [`vs:${reanimator}`],
-      leftOutOfFile: ['Immortals'],
+      inFile: ['immortals', `vs:${reanimator}`],
+      leftOutOfFile: [],
     })
   })
 })
