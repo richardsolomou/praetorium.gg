@@ -121,6 +121,7 @@ import {
   vsRuleCombatOf,
 } from './vsDataLegality'
 import { vsCoreAbilitiesOf } from './vsDataCoreAbilities'
+import { vsOnlySheet } from './vsOnlySheet'
 import { vsDetachmentRecord } from './detachmentRecords'
 import { reminderIn } from './textFacts'
 import { heldWargear, replacementKey, type ReplacementSource } from './heldWargear'
@@ -1952,7 +1953,10 @@ function calculateRoster(
               })
             : null
         // A VS pick's models stand on VS Data's own lines, as the simulator defends them (`onVsLines`).
-        const printed = vs ? (sheet ?? datasheetIn(loaded, catalogueId, unit.entryId)) : null
+        // A treeless book prints no datasheet of its own, so its pick reads the sheet VS Data's records make (`vsOnlySheet`).
+        const printed = vs
+          ? (sheet ?? datasheetIn(loaded, catalogueId, unit.entryId) ?? vsOnlySheet(loaded, catalogueId, unit.entryId, vs.unit))
+          : null
         const onVs =
           printed &&
           onVsLines(
