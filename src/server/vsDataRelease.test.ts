@@ -696,7 +696,13 @@ describe('the words a served option gives the reference page and the builder', (
     models: { min: 1, max: 1 },
   }
 
-  it.each([
+  it.each<{
+    limit: string
+    unitData: Record<string, unknown>
+    options: ReturnType<typeof option>[]
+    models?: { min: number; max: number }
+    words: string[]
+  }>([
     {
       limit: 'a maximum the unit’s size sets',
       unitData: { sizes: [5, 6, 7, 8, 9, 10] },
