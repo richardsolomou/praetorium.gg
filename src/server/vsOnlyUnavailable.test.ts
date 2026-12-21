@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { type FrozenPick, frozenPickKey } from '../core/frozenPicks'
 import type { RosterPick } from '../core/roster'
+import { NO_IMPORT_NAMES } from '../shared/importNames'
 import { calculateRosterPrice, calculateRosterTotals, RETIRED_DATASHEET_NAME, SAVED_DATASHEET_UNAVAILABLE } from '../shared/pricing'
+import type { LoadedRules } from '../shared/rules'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { inBook } from '../shared/vsDataPoints'
 import { gladiusList, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
@@ -211,6 +213,31 @@ describe('a saved pick nothing builds, beside the picks it joins', () => {
       entryName: 'Intercessor Squad',
       message: 'has 2 enhancements, but a unit, attached or not, can have only one',
     })
+  })
+
+  it('names a host nothing builds, holding two kept Enhancements, as its saved change names it', () => {
+    const joiner = (enhancement: string) => ({ ...unbuilt, frozen: keptAs(unbuilt, 'Captain', 80, [enhancement]), attachedTo: 0 })
+    const { errors } = priced([unbuilt, joiner('Artificer Armour'), joiner('The Honour Vehement')])
+    expect(errors).toContainEqual({
+      entryId: intercessorSquad.entryId,
+      entryName: 'Intercessor Squad',
+      message: 'has 2 enhancements, but a unit, attached or not, can have only one',
+    })
+  })
+
+  it('names a retired joiner in the attachment checks as the rules version it was saved in named it', () => {
+    // BSData's name for a stored ID VS Data does not know, which the list's checks would otherwise call a retired unit.
+    const datasheetNames = new Map([['retired-entry', ['Sagittarum Custodians']]])
+    const rules = {
+      factionKeys: new Map(),
+      detachmentReferences: new Map(),
+      detachmentDetails: new Map(),
+      importNames: { ...NO_IMPORT_NAMES, datasheetNames },
+    } as Partial<LoadedRules> as LoadedRules
+    const units = [host, { entryId: 'retired-entry', attachedTo: 0 }]
+    const { errors } = calculateRosterPrice({ ...list, units }, loaded, rules)!
+    const named = errors.filter((error) => !error.message.startsWith('this saved') && !error.message.startsWith('a saved'))
+    expect(named.map((error) => error.entryName)).toContain('Sagittarum Custodians')
   })
 })
 
