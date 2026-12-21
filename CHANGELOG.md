@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.11 (2026-12-21)
+
+### Patch Changes
+
+- cee4c48: [app] Latest battles no longer labels a friend's game as a public game when loading more of your friends' games fails.
+
 ## 0.350.10 (2026-12-21)
 
 ### Patch Changes
