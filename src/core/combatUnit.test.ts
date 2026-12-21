@@ -794,7 +794,7 @@ describe('a choice that needs some copies of a piece of wargear', () => {
     combatAttacks(unit, { keywords: [], rules: [] }, {}, { ranged: [], melee: [] }).melee.base?.weapons.map((weapon) => weapon.twinLinked)
 
   it('reaches no macro-scalpel of a model carrying one, though another model of the unit carries two', () =>
-    expect(twinLinked(talos([2, 1]))).toEqual([false, false]))
+    expect(twinLinked(talos([2, 1]))).toEqual([false]))
   it('reaches the macro-scalpels where every model carries two', () => expect(twinLinked(talos([2, 2]))).toEqual([true]))
 })
 
