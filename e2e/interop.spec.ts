@@ -250,8 +250,7 @@ test('a visitor imports the reported Salamanders detachments and keeps them afte
     ["Vulkan He'stan", 1],
     ['Apothecary', 2],
   ] as const) {
-    // VS Data spells the unit with a typographic apostrophe.
-    const cards = page.locator(`[data-unit="${leader}"], [data-unit="${leader.replace("'", '’')}"]`)
+    const cards = page.locator(`[data-unit="${leader}"]`)
     await expect(cards).toHaveCount(count)
     for (const card of await cards.all()) await expect(card).toContainText('Infernus Squad')
   }
