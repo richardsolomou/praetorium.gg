@@ -21,6 +21,7 @@ import type { Battle } from '../battles/battle'
 import { NewBattle } from '../battles/NewBattle'
 import { DeleteBattleDialog } from '../battles/DeleteBattle'
 import type { HomeRoster } from './HomeRosters'
+import { needsNextPublicPage } from './HomeBattles'
 import { ABANDONED_AFTER, HomeView, underWay } from './HomeView'
 import { homeWidget } from './homeWidget'
 import { setNativeHomeWidget } from '../../nativeBridge'
@@ -44,7 +45,8 @@ export function Home() {
   const signedIn = Boolean(me)
   const { data: mine } = useInfiniteQuery({ ...battlesQuery(), enabled: signedIn })
   const { data: friends } = useInfiniteQuery({ ...friendBattlesQuery(), enabled: signedIn })
-  const { data: open } = useInfiniteQuery(publicBattlesQuery())
+  const publicFeed = useInfiniteQuery(publicBattlesQuery())
+  const open = publicFeed.data
   const { data: homeRosters } = useQuery({ ...homeRostersQuery(), enabled: signedIn })
   const { data: sealedEvents = [] } = useQuery({ ...sealedEventsQuery(), enabled: signedIn })
   const { data: friendships } = useQuery({ ...friendshipsQuery(), enabled: signedIn })
@@ -82,6 +84,18 @@ export function Home() {
       ? [{ token, name: tournament.name, playsAt, status: ownEntryStatus(ownEntry, Boolean(revealedAt)) }]
       : [],
   )
+  // The shelf's stranger's game can sit past the first page of public games when friends played all of the newest.
+  const morePublic =
+    signedIn &&
+    !publicFeed.isFetchingNextPage &&
+    needsNextPublicPage([...battlesFrom(mine), ...battlesFrom(friends)], battlesFrom(open), {
+      pages: open?.pages.length ?? 0,
+      hasNextPage: publicFeed.hasNextPage,
+    })
+  const { fetchNextPage } = publicFeed
+  useEffect(() => {
+    if (morePublic) void fetchNextPage()
+  }, [morePublic, fetchNextPage])
   const [deleting, setDeleting] = useState<Battle | null>(null)
   // The widget waits for every list it draws from, so it never shows a partial picture as everything there is.
   const widget =

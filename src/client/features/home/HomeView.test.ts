@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { EMPTY_ONBOARDING_PROGRESS, type OnboardingTaskId } from '../../../core/onboarding'
 import type { Battle } from '../battles/battle'
+import { needsNextPublicPage, PUBLIC_PAGES_READ } from './HomeBattles'
 import type { HomeGroup, HomeTournament } from './HomeGroups'
 import type { HomeRecordData } from './HomeRecord'
 import { type HomeData, HomeView } from './HomeView'
@@ -204,6 +205,22 @@ describe('battle rows', () => {
   it("shows a friend's public game once, as the friend's", () => {
     const markup = render({ friends: [battle('f1')], open: [battle('f1'), battle('p1')] })
     expect(latest(markup)).toEqual(['Opponent f1', "Friend's game", 'Opponent p1', 'Public game'])
+  })
+
+  it.each<[string, string[], { pages: number; hasNextPage: boolean }, boolean]>([
+    ["every loaded public game is the player's or a friend's", ['m1', 'f1', 'f2'], { pages: 1, hasNextPage: true }, true],
+    ["a stranger's game is loaded", ['f1', 'p1'], { pages: 1, hasNextPage: true }, false],
+    ['the feed has no more', ['f1'], { pages: 1, hasNextPage: false }, false],
+    ['three pages are read', ['f1'], { pages: PUBLIC_PAGES_READ, hasNextPage: true }, false],
+  ])("reads the next public page for a stranger's game only when %s", (_, open, feed, reads) => {
+    const known = [battle('m1'), battle('f1'), battle('f2')]
+    expect(
+      needsNextPublicPage(
+        known,
+        open.map((token) => battle(token)),
+        feed,
+      ),
+    ).toBe(reads)
   })
 
   it('shows no score before a game starts', () => {

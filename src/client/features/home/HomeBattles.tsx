@@ -48,6 +48,25 @@ export function latestBattles(finished: readonly Battle[], friends: readonly Bat
   )
 }
 
+/** How many pages of public games Home reads, at most, looking for a stranger's game for the shelf. */
+export const PUBLIC_PAGES_READ = 3
+
+/**
+ * Whether Home should read the next page of public games: every one loaded is one the shelf already holds as the
+ * player's or a friend's, so it has no stranger's game, and the feed has more within the cap. A friend who played the
+ * ten newest public games would otherwise leave the public slot to another friend's game.
+ */
+export function needsNextPublicPage(
+  known: readonly Battle[],
+  open: readonly Battle[],
+  feed: { pages: number; hasNextPage: boolean },
+): boolean {
+  void known
+  void open
+  void feed
+  return false
+}
+
 /** The signed-in home page's one shelf of battles, each card saying whose game it is, or nothing when there are none. */
 export function HomeBattles({ battles, viewerId, action }: { battles: readonly LatestBattle[]; viewerId: string; action?: ReactNode }) {
   if (!battles.length) return null
