@@ -317,20 +317,21 @@ it('picks a weapon against the defence its own phase meets, once-per-battle defe
   expect([await fightsWith(usedIn('shooting')), await fightsWith(usedIn('fight'))]).toEqual([['Lance'], ['Flail']])
 })
 
-it("refuses a call whose attackers' weapon searches together spend more than its one work budget", async () => {
+it('refuses a call whose weapon searches and steps together spend more than its one work budget', async () => {
   const fencer = { attacker: { faction: 'test', unit: 'fencer' }, phase: 'melee' as const }
   // A fencer's search tries each of its three weapons against the squad, each trial as much work as its step: five
-  // trials' work holds one fencer's search and step, or each of two fencers' searches alone, but not both searches.
+  // trials' work holds one fencer's search and step, or each of two fencers' searches alone, but not both searches;
+  // three and a half hold one fencer's search but not its step as well.
   const trial = 372
-  budget.work = 5 * trial
+  const spending = (trials: number, attackers: (typeof fencer)[]) => {
+    budget.work = trials * trial
+    return simulateFocusFire({ attackers, defender: target })
+  }
+  const refused = { isError: true, structuredContent: { refused: [expect.stringContaining('more work than one call may spend')] } }
   try {
-    const one = await simulateFocusFire({ attackers: [fencer], defender: target })
-    expect(one).not.toHaveProperty('isError')
-    const two = await simulateFocusFire({ attackers: [fencer, fencer], defender: target })
-    expect(two).toMatchObject({
-      isError: true,
-      structuredContent: { refused: [expect.stringContaining('more work than one call may spend')] },
-    })
+    expect(await spending(5, [fencer])).not.toHaveProperty('isError')
+    expect(await spending(3.5, [fencer])).toMatchObject(refused)
+    expect(await spending(5, [fencer, fencer])).toMatchObject(refused)
   } finally {
     budget.work = undefined
   }
