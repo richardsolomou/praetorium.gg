@@ -19,6 +19,7 @@ import { servedVsDataSummaries, servedVsDataUnits } from '../servedVsData'
 import { abilitySummariesById, ruleSummaryFinder } from '../referenceSummaries'
 import { withVsDataSaves } from '../../shared/vsDataSaves'
 import { combatLoadoutSpace } from '../../shared/combatLoadouts'
+import { vsOfferedPicksOf } from '../../shared/vsDataPicks'
 import { currentUserId, forSignedIn } from '../playerSession'
 import { preparePicker } from '../rosterPicker'
 import { pickersOpened } from '../recentPickers'
@@ -31,6 +32,7 @@ import { referenceDatasheetBySlug, referenceFactionDatasheets, referenceRuleInde
 import { referenceDatasheetHome } from '../referenceApi'
 import {
   combatLoadoutSchema,
+  offeredPicksSchema,
   datasheetOfferedBySchema,
   datasheetSchema,
   freezeStatus,
@@ -216,6 +218,16 @@ export const combatLoadouts = createServerFn({ method: 'POST' })
     mutationRpc(async () => {
       const loaded = await app().catalogueFor(data.catalogueId)
       return loaded ? combatLoadoutSpace(loaded, data) : null
+    }),
+  )
+
+/** The VS pick each pick of a side no list holds is fielded as, where the catalogue holds no tree to build it without one. */
+export const offeredPicks = createServerFn({ method: 'GET' })
+  .validator(offeredPicksSchema)
+  .handler(({ data }) =>
+    rpc(async () => {
+      const loaded = await app().catalogueFor(data.catalogueId)
+      return loaded ? vsOfferedPicksOf(loaded, data) : data.picks.map(() => null)
     }),
   )
 
