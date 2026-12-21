@@ -29,6 +29,8 @@ export type RuntimeStartup = {
   canonical: ServingCatalogue
   searchIndex: GlobalSearchIndex
   combatUnits: ReturnType<typeof combatUnitsFor>
+  /** The datasheets a collection files under each book (`collectionUnits`); a runtime compiled before it lacks them. */
+  collectionUnits?: ReturnType<typeof combatUnitsFor>
 }
 type RuntimeKey = 'startup' | 'construction' | 'shells' | `${string}.canonical`
 /**

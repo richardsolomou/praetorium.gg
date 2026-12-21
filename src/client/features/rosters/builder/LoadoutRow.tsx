@@ -18,7 +18,8 @@ type Props = {
   over?: number | null
   unavailableReason: string | null
   onPreview: (entryId: string, name: string) => void
-  onApply: (picks: readonly RosterPick[]) => void
+  /** Adds the saved picks, named for the notice that adding from Read switches to Edit. */
+  onApply: (picks: readonly RosterPick[], name: string) => void
   onRename: (loadout: PickerLoadout) => void
   onDelete: (loadout: PickerLoadout) => void
 }
@@ -94,7 +95,7 @@ export const LoadoutRow = memo(function LoadoutRow({
           className="shrink-0 px-2"
           aria-label={`Add saved ${noun} ${loadout.name}`}
           disabled={!addable}
-          onClick={() => onApply(loadout.picks)}
+          onClick={() => onApply(loadout.picks, loadout.name)}
         >
           <Plus className="size-3" />
           Add

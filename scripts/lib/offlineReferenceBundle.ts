@@ -229,6 +229,7 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
     factions,
   })
   put(['combat-units'], versions.combatUnits())
+  put(['collection-units'], versions.collectionUnits())
   const referenceFactions = [...factions]
   const queued = new Set(factions.map((faction) => faction.id))
   const queueReference = (catalogueId: string) => {

@@ -39,8 +39,9 @@ type Props = {
   enabled: boolean
   catalogueId: string
   detachmentIds: readonly string[]
-  onAdd: (entryId: string) => void
-  onApplyLoadout: (picks: readonly RosterPick[]) => void
+  /** Adds a datasheet, named for the notice that adding from Read switches to Edit. */
+  onAdd: (entryId: string, name: string) => void
+  onApplyLoadout: (picks: readonly RosterPick[], name: string) => void
   /** The roster's own price request for other units, so a saved loadout shows what it would cost here. */
   priceLoadouts: (picks: readonly RosterPick[]) => ReturnType<typeof priceQuery>
   onPreview: (entryId: string, name: string) => void
@@ -478,7 +479,8 @@ type PickerRowProps = {
   unavailableReason: string | null
   onPreview: (entryId: string, name: string) => void
   onFavourite?: (entryId: string) => void
-  onAdd: (entryId: string) => void
+  /** Adds a datasheet, named for the notice that adding from Read switches to Edit. */
+  onAdd: (entryId: string, name: string) => void
 }
 
 const PickerRow = memo(function PickerRow({
@@ -560,7 +562,7 @@ const PickerRow = memo(function PickerRow({
           title="Add to roster"
           disabled={full}
           aria-describedby={full && (unavailableReason || held) ? limitId : undefined}
-          onClick={() => onAdd(unit.id)}
+          onClick={() => onAdd(unit.id, unit.name)}
         >
           <Plus className="size-3.5" />
         </Button>

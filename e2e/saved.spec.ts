@@ -528,12 +528,12 @@ test('a connected legacy shell roster follows other tabs without replacing an un
   })
   await viewer.goto(page.url())
   await expect(viewer.getByLabel('List name')).toHaveValue('Live roster')
-  await viewer.getByRole('button', { name: 'View', exact: true }).click()
+  await viewer.getByRole('button', { name: 'Read', exact: true }).click()
 
   await renameRoster(page, 'Updated live roster')
   await expect(viewer.getByLabel('List name')).toHaveValue('Updated live roster')
 
-  await viewer.getByRole('button', { name: 'Build', exact: true }).click()
+  await viewer.getByRole('button', { name: 'Edit', exact: true }).click()
   await waitForRosterSave(page, async () => {
     await add(page, 'Immortals')
   })
