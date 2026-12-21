@@ -14,6 +14,11 @@ updates:
         update-types:
           - version-update:semver-minor
           - version-update:semver-patch
+    ignore:
+      # Each Expo SDK pins one React Native minor, and the mobile validation's `expo install --check` fails on any other; an Expo SDK upgrade moves it.
+      - dependency-name: react-native
+        update-types:
+          - version-update:semver-minor
     groups:
       # Better Auth's plugins pin its core version, so they must move with it; Dependabot puts a package in its first matching group.
       better-auth:
@@ -26,6 +31,13 @@ updates:
         applies-to: version-updates
         patterns:
           - '@opentelemetry/*'
+      # TanStack Start adds `server` to router-core's route options, so a router bump without Start, or the reverse, leaves two router-core copies and breaks every server route's types.
+      tanstack-router:
+        applies-to: version-updates
+        patterns:
+          - '@tanstack/react-router'
+          - '@tanstack/react-router-ssr-query'
+          - '@tanstack/react-start'
       patch-updates:
         applies-to: version-updates
         patterns:
