@@ -12,7 +12,7 @@ import {
   type CombatOptions,
   type CombatPhase,
 } from '../../../core/combat'
-import { onlyTorrentAttacks } from '../../../core/combatAdjustmentEffects'
+import { onlyTorrentAttacks, splitSustained, sustainedMixedReason } from '../../../core/combatAdjustmentEffects'
 import type { combatMatchup, CombatRequest } from '../../../core/combatMatchup'
 import type { CombatAdjustments, TargetAdjustment, WeaponAdjustment } from '../../../core/combatAdjustments'
 import { formatList, signedLabel } from '../../text'
@@ -205,9 +205,21 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
       return 'The defender already has an equal or better Feel No Pain roll.'
     if (field === 'halfRange') return 'No included weapon has Rapid Fire, Melta or Conversion.'
     if (field === 'distance') return 'Every included weapon reaches this far, and none has Rapid Fire, Melta or Conversion within it.'
-    if (field === 'sustained' && active.every(onlyTorrentAttacks))
-      return 'Every included weapon has Torrent, which hits without a roll, so none scores a Critical Hit for Sustained Hits.'
-    if (field === 'sustained') return 'The included weapons already have equal or better Sustained Hits.'
+    if (field === 'sustained') {
+      // A phase without weapons says nothing of why; one whose attacks all have Torrent never scores a Critical Hit, and one
+      // with its own choice never takes an All one.
+      const split = splitSustained(
+        affected.filter((phase) => scenarios[phase]?.weapons.length),
+        (phase) => scope === 'all' && adjustments.weapons?.[phase]?.sustained !== undefined,
+        scenarios,
+      )
+      const mixed = sustainedMixedReason(split)
+      if (mixed) return mixed
+      if (split.torrent.length)
+        return 'Every included weapon has Torrent, which hits without a roll, so none scores a Critical Hit for Sustained Hits.'
+      if (split.replaced.length) return `The ${split.replaced.join(' and ')} choice replaces this All choice.`
+      return 'The included weapons already have equal or better Sustained Hits.'
+    }
     if (field === 'lethal' || field === 'devastating' || field === 'damageReroll') return 'The included weapons already have this ability.'
     return 'The current weapon rules, target, and other modifiers give the same result with or without this choice.'
   }
