@@ -77,6 +77,44 @@ export function carrierModelProfiles(carrier: CombatCarrier, profiles: readonly 
 export const carriedCount = (carrier: CombatCarrier, profile: Pick<StructuredDatasheetProfile, 'id' | 'name'>) =>
   carrier.weapons.reduce((sum, piece) => sum + (combatEquipmentMatches(piece, profile) ? piece.count : 0), 0)
 
+/**
+ * The VS Data wargear one model of a carrier holds, an ID once for each copy, as Devoted to Pain needs two macro-scalpels
+ * on one Talos. A weapon counts its line's copies, so one model holds that over the line's models, rounded down and at
+ * least one; a unit's own wargear (`models` 0) counts its own.
+ */
+const modelWargear = (carrier: CombatCarrier) =>
+  carrier.weapons.flatMap((weapon) =>
+    (weapon.wargear ?? []).flatMap((id) => Array<string>(Math.max(1, Math.floor(weapon.count / Math.max(1, carrier.models)))).fill(id)),
+  )
+
+/**
+ * The VS Data wargear one model of each carrier holds (`modelWargear`), which settles a rule's choice that needs some
+ * (`CombatRule.carried`).
+ */
+export const carriedWargear = (carriers: readonly CombatCarrier[]) => carriers.map(modelWargear)
+
+/** The copies of each piece, by VS Data ID, one model needs for a choice that needs some (`CombatRuleChoice.carries`). */
+export const carriesNeeded = ({
+  carries,
+  carriesCounts,
+}: {
+  carries?: readonly string[]
+  carriesCounts?: Readonly<Record<string, number>>
+}) => carries && Object.fromEntries(carries.map((id) => [id, carriesCounts?.[id] ?? 1]))
+
+/** Whether the wargear one model holds, an ID once for each copy (`carriedWargear`), has as many of each piece as needed. */
+export const carriesAll = (held: readonly string[], needed: Readonly<Record<string, number>>) =>
+  Object.entries(needed).every(([id, count]) => held.filter((piece) => piece === id).length >= count)
+
+/**
+ * Whether each model of a carrier holds as many of each piece as needed, or undefined where no carrier names its VS Data
+ * wargear, as a catalogue pick's, which leaves the choice the player's.
+ */
+export const carrierCarries = (carriers: readonly CombatCarrier[], needed: Readonly<Record<string, number>>) =>
+  carriers.some((carrier) => carrier.weapons.some((weapon) => weapon.wargear?.length))
+    ? (carrier: CombatCarrier) => carriesAll(modelWargear(carrier), needed)
+    : undefined
+
 function definitionProfiles(definition: Definition, index: CatalogueIndex): Profile[] {
   const found = new Map<string, Profile>()
   const add = (profile: Profile) => {

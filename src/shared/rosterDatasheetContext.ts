@@ -12,7 +12,6 @@ import { detachmentKeywordsIn, unmetKeywordsAt, vsKeywordsWithName, withoutUnmet
 import { rosterDetachments } from './rosterDetachments'
 import { buildPick, savedVersionOf, vsDefinitionsOf, vsListOf, vsOwnSelections, vsPickFieldedKeywordsFor } from './vsDataBuild'
 import { attachmentIndexFor } from './vsBookAttachments'
-import { isVsOnlyEntry } from './vsDataPoints'
 import { vsOnlyUnitOf } from './vsDataOffers'
 
 /**
@@ -60,9 +59,10 @@ export function rosterDatasheetSelections(
     if (!unit) return []
     // A VS pick is sized by its `vs`, so only a catalogue build can be asked for a size it does not field.
     const refused = !unit.vs && pick.models !== undefined && pick.models !== unit.size.models ? pick.models : undefined
-    // A unit only VS Data defines has no catalogue tree; it stands in the roster by its own ID, which no catalogue entry
-    // answers, so its readers take its VS pick for everything, as the simulator does (`vsOnlySheet`).
-    const selection = unit.selection ?? (unit.vs && isVsOnlyEntry(pick.entryId) ? { id: pick.entryId } : undefined)
+    // A VS pick no catalogue tree defines, as a unit only VS Data defines or any pick of a rules version with no tree,
+    // stands in the roster by its own ID, which no catalogue entry answers, so its readers take its VS pick for
+    // everything, as the simulator does (`vsOnlySheet`).
+    const selection = unit.selection ?? (unit.vs && !loaded.index.definitions.has(pick.entryId) ? { id: pick.entryId } : undefined)
     return [{ index, selection, models: unit.size.models, refused, vs: unit.vs, warlord: hasWarlordToggle(unit.toggles) }]
   })
   const trees = builtUnits.flatMap((unit) => unit.selection ?? [])
@@ -76,8 +76,8 @@ export function rosterDatasheetSelections(
     /** Each VS pick by its index in the list, as VS Data fields it: its roster unit, size, models, carriers and wargear. */
     vsUnits,
     /**
-     * Every pick that builds, by its place in the list. A pick with no catalogue tree, as a unit only VS Data defines, has
-     * no `selectionIndex`; a reader that still reads trees takes only `placedUnits`.
+     * Every pick that builds, by its place in the list. A pick that stands in `selections` by neither its tree nor its own
+     * ID has no `selectionIndex`; a reader that still reads trees takes only `placedUnits`.
      */
     unitSelections: builtUnits.map((unit) => ({
       pickIndex: unit.index,
@@ -222,7 +222,7 @@ export function rosterDatasheetContext(
   if (data.pickIndex === null) return undefined
   const roster = prepared ?? rosterDatasheetSelections(loaded, data)
   const placed = placedUnits(roster.unitSelections)
-  // A pick with no catalogue tree has no datasheet context yet.
+  // A pick with no place in the roster (`placedUnits`) has no datasheet context.
   const selected = placed.find((unit) => unit.pickIndex === data.pickIndex)
   if (!selected) return undefined
   const attached = attachedUnit(data.picks, data.pickIndex)

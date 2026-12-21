@@ -165,7 +165,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('Bondsman D
         { ...armiger!, rules: withoutDuties(armiger!) },
       ]
       const before = { table: [], units: { '0:0': JSON.stringify(fielded[0]), '1:1': JSON.stringify(fielded[1]) } }
-      expect(read(before).map((member) => member.rules)).toEqual(fielded.map((member) => member.rules))
+      expect(read(before).map((member) => member?.rules)).toEqual(fielded.map((member) => member.rules))
     })
   })
 })

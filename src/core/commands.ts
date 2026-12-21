@@ -282,6 +282,12 @@ export type FrozenArmyRules = z.infer<typeof frozenArmyRulesSchema>
 export const frozenCombatSchema = z.object({
   table: z.array(z.string().max(1_000_000)).max(100_000),
   units: z.record(z.string().max(400), z.string().max(1_000_000)),
+  /**
+   * The keys of `units` the catalogue builds no projection for, as a retired datasheet, which read as no unit. Only the
+   * backfill freezes one, where today's read has none either; an older server drops it and reads such a request from the
+   * catalogue, as it did.
+   */
+  unavailable: z.array(z.string().max(400)).max(1_000).optional(),
 })
 export type FrozenCombat = z.infer<typeof frozenCombatSchema>
 const battlePrep = z.object({
