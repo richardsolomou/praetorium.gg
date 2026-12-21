@@ -157,7 +157,7 @@ export function useBattleChoices({
         // The battle records this round's uses, and the press applies to them as on the side panel, whichever round's
         // pick the datasheet shows.
         const now = choiceUsesOf(armyUses!.uses, rule).flatMap((use) => (use.round === armyUses!.round ? [use.option] : []))
-        const change = datasheetChoiceChange(now, pickOf(choice) ?? [], options, choice.limit)
+        const change = datasheetChoiceChange(choice, now, pickOf(choice) ?? [], options)
         if (change) armyUses!.record?.(rule, change)
         return
       }

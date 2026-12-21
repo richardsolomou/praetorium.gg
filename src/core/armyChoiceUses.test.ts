@@ -89,19 +89,31 @@ describe('an army-wide pick used during the battle', () => {
 
   // The datasheet shows the latest round's picks, so a press there in a round with none yet once carried an earlier pick in.
   it('records a datasheet press against this round’s uses, whichever round’s pick it shows', () => {
+    const choice = (labels: string[], limit: number) =>
+      ({
+        rule: { name: 'Blessings' },
+        options: labels.map((label) => ({ label, effects: [] })),
+        armyWide: true,
+        limit,
+      }) as unknown as BattleChoice
+    const blessings = choice(['Martial Excellence', 'Warp Blades', 'Total Carnage'], 2)
+    const doctrines = choice(['Tactical Doctrine', 'Assault Doctrine'], 1)
     const shown = ['Martial Excellence', 'Warp Blades']
     expect([
-      datasheetChoiceChange([], shown, [...shown, 'Total Carnage'], 2),
-      datasheetChoiceChange([], shown, ['Warp Blades'], 2),
-      datasheetChoiceChange(shown, shown, [...shown, 'Total Carnage'], 2),
-      datasheetChoiceChange(shown, shown, ['Warp Blades'], 2),
-      datasheetChoiceChange(['Tactical Doctrine'], ['Tactical Doctrine'], ['Assault Doctrine'], 1),
+      datasheetChoiceChange(blessings, [], shown, [...shown, 'Total Carnage']),
+      datasheetChoiceChange(blessings, [], shown, ['Warp Blades']),
+      datasheetChoiceChange(blessings, shown, shown, [...shown, 'Total Carnage']),
+      datasheetChoiceChange(blessings, shown, shown, ['Warp Blades']),
+      datasheetChoiceChange(doctrines, ['Tactical Doctrine'], ['Tactical Doctrine'], ['Assault Doctrine']),
+      // A use stored in an older spelling is the option the control shows, so pressing it off takes it back.
+      datasheetChoiceChange(doctrines, ['TACTICAL DOCTRINE'], ['Tactical Doctrine'], []),
     ]).toEqual([
       { option: 'Total Carnage' },
       { option: 'Martial Excellence' },
       { option: 'Total Carnage', alongside: ['Warp Blades'] },
       { option: null, alongside: ['Warp Blades'] },
       { option: 'Assault Doctrine' },
+      { option: null },
     ])
   })
 

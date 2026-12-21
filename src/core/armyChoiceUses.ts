@@ -1,5 +1,5 @@
 import type { ArmyChoiceUse } from './battle'
-import type { BattleChoice } from './battleChoices'
+import { type BattleChoice, savedBattleChoice } from './battleChoices'
 
 /**
  * Whether a battle records each round's use of the choice for the army (`use-army-choice`), as Combat Doctrines: an
@@ -57,14 +57,16 @@ export function choiceUseChange(now: readonly string[], next: readonly string[])
 }
 
 /**
- * What pressing an option on a datasheet sends, where the control showed `shown` and now holds `options`: the one option
- * the press added, or else took off, pressed against this round's uses `now`, as the side panel presses it. The control
- * may show an earlier round's pick, so taking one off with nothing used this round uses it again, and adding one beside
- * it uses only the one added. Nothing changed sends nothing.
+ * What pressing an option of `choice` on a datasheet sends, where the control showed `shown` and now holds `options`: the
+ * one option the press added, or else took off, pressed against this round's uses `used`, as the side panel presses it.
+ * The control may show an earlier round's pick, so taking one off with nothing used this round uses it again, and adding
+ * one beside it uses only the one added. The uses read in the options' own spelling, as the control shows them, so an
+ * older spelling is taken back rather than used again. Nothing changed sends nothing.
  */
-export function datasheetChoiceChange(now: readonly string[], shown: readonly string[], options: readonly string[], limit: number) {
+export function datasheetChoiceChange(choice: BattleChoice, used: readonly string[], shown: readonly string[], options: readonly string[]) {
   const pressed = options.findLast((option) => !shown.includes(option)) ?? shown.find((option) => !options.includes(option))
-  return pressed === undefined ? null : choiceUseChange(now, pressedChoiceOptions(now, pressed, limit))
+  const now = savedBattleChoice(choice, used)
+  return pressed === undefined ? null : choiceUseChange(now, pressedChoiceOptions(now, pressed, choice.limit))
 }
 
 /** The units a rule was used for on their own, in the order their first use was recorded. */
