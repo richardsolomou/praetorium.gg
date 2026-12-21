@@ -183,7 +183,11 @@ describe('model lines', () => {
     ['The unit can take Holy fire and Plasma gun; Meltagun; or Plasmacyte.', ['Holy fire and Plasma gun', 'Meltagun', 'Plasmacyte']],
     ['The unit can take up to 2 of Holy fire and Plasma gun; and Plasmacyte.', ['Holy fire and Plasma gun', 'Plasmacyte']],
     ['The unit can take Twin heavy bolter in place of Twin lascannon.', []],
-  ])('read the wargear VS Data gives the unit from "%s"', (line, pieces) => expect(unitTakenWargearIn(line)).toEqual(pieces))
+    // The whole name splits still where the unit holds the pieces apart rather than one piece by that name.
+    ['The unit can take up to 2 of Holy fire and Plasma gun.', ['Holy fire', 'Plasma gun'], ['Holy fire', 'Plasma gun']],
+  ])('read the wargear VS Data gives the unit from "%s"', (line, pieces, held: string[] = []) =>
+    expect(unitTakenWargearIn(line, held)).toEqual(pieces),
+  )
 
   it('field survivors of a battle saved without a line for unit wargear', () => {
     const carriers = [{ name: 'Ophydian Destroyer', models: 3, weapons: [{ name: 'Ophydian hyperphase weapons', count: 3 }] }]
