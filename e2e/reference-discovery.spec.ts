@@ -1,5 +1,5 @@
 import { expect, test } from './test'
-import { retryUntilVisible, expectNoPageOverflow, desktopContext } from './account'
+import { retryUntilVisible, expectNoPageOverflow, desktopContext, spelled } from './account'
 import { screenshot } from './screenshots'
 
 const phone = { width: 390, height: 900 }
@@ -37,8 +37,8 @@ test('faction search explains structured matches', async ({ page }) => {
   })
   for (const viewport of [desktopContext.viewport, phone]) {
     await page.setViewportSize(viewport)
-    await expect(technomancer).toContainText('Matches Cryptek keyword · Staff of light weapon')
-    await expect(technomancer.locator('mark')).toHaveText(['Cryptek', 'Staff'])
+    await expect(technomancer).toContainText(spelled('Matches Cryptek keyword · Staff of light weapon'))
+    await expect(technomancer.locator('mark')).toHaveText([spelled('Cryptek', { exact: true }), 'Staff'])
     await screenshot(page, `reference-search-${viewport.width}.png`, { fullPage: true })
     await expectNoPageOverflow(page)
   }

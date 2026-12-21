@@ -231,13 +231,30 @@ export async function followLink(link: Locator, url: string | RegExp) {
   }).toPass({ timeout: 10_000 })
 }
 
+/** `text` as pattern source that either catalogue's spelling of it matches, for `spelled`. */
+const spellingSource = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replaceAll(/['’]/g, "['’]")
+
+/**
+ * Matches catalogue text as either catalogue spells it: anywhere in a name, at its `start`, or only whole with `exact`.
+ * VS Data writes `C’tan`, `Bloat-Drone` and `CRYPTEK` where the tree wrote `C'tan`, `Bloat-drone` and `Cryptek`.
+ */
+export function spelled(text: string, { exact = false, start = false } = {}) {
+  const source = spellingSource(text)
+  return new RegExp(exact ? `^${source}$` : start ? `^${source}` : source, 'i')
+}
+
+/** A CSS selector for an element whose `attribute` holds catalogue `value` in either catalogue's spelling. */
+export function spelledAttribute(attribute: string, value: string) {
+  const plain = value.replaceAll('’', "'")
+  return `:is([${attribute}="${plain}" i], [${attribute}="${plain.replaceAll("'", '’')}" i])`
+}
+
 /** The catalogue unit picker lists every faction's units behind one search; each option names its faction. */
 export async function chooseUnit(page: Page, side: string, faction: string, name: string) {
   const search = page.getByPlaceholder('Search units…')
   await retryUntilVisible(search, () => page.getByRole('combobox', { name: `${side} unit`, exact: true }).click())
   await search.fill(`${name} ${faction}`)
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  await page.getByRole('option', { name: new RegExp(`^${escaped}, ${faction}(?:, \\d+ pts)?$`) }).click()
+  await page.getByRole('option', { name: new RegExp(`^${spellingSource(name)}, ${faction}(?:, \\d+ pts)?$`, 'i') }).click()
   // The next pick looks for the same search box, so it must not find this one still closing.
   await expect(search).toBeHidden()
 }
@@ -345,7 +362,7 @@ export async function addUnit(page: Page, name: string) {
   await page.getByLabel('Add a unit').fill(name)
   await waitForRosterSave(page, () =>
     page
-      .getByRole('button', { name: `Add ${name}`, exact: true })
+      .getByRole('button', { name: spelled(`Add ${name}`, { exact: true }) })
       .first()
       .click(),
   )
@@ -1261,27 +1278,48 @@ export async function expectNoHorizontalOverflow(scope: Locator) {
   expect(await scope.evaluateAll(fitsBesideBleed)).toBe(true)
 }
 
-const NECRON_UNITS = { Immortals: '821d-665-499f-e895', 'Lokhust Destroyers': 'd8f0-1727-fcdd-7ee9' }
+/**
+ * A Necrons pick that carries its VS Data models beside its legacy entry ID, so it builds from VS Data on every catalogue,
+ * with or without the tree that the entry ID names.
+ */
+function necronPick(tree: RosterPick, unit: string, model: string, count = 1, warlord = false): RosterPick {
+  const id = `necrons.${unit}.${model}`
+  return { ...tree, vs: { models: { [id]: count }, options: {}, ...(warlord ? { warlord: id } : {}) } }
+}
+
+const NECRON_UNITS = {
+  Immortals: necronPick({ entryId: '821d-665-499f-e895' }, 'immortals', 'immortal', 5),
+  'Lokhust Destroyers': necronPick({ entryId: 'd8f0-1727-fcdd-7ee9' }, 'lokhust-destroyers', 'lokhust-destroyer'),
+}
+
+/** A Skorpekh Lord as the list's Warlord. */
+const SKORPEKH_LORD = necronPick(
+  { entryId: '6733-60f-2fbe-e3bd', toggles: { '6f49-3919-b28c-3c0d': 1 } },
+  'skorpekh-lord',
+  'skorpekh-lord',
+  1,
+  true,
+)
 
 /**
  * A legal 1,000-point Necrons list that spends most of its points, as Discover asks of a community roster before it shows
  * it: 935 points and no Immortals, so a test can add a squad of them, as one row, and stay inside 90% to 110% of its limit.
  */
 export async function discoverableRoster(page: Page, name: string) {
-  const warriors = { entryId: '5c25-2188-d5fe-ef0d', models: 20 }
-  const doomsdayArk = { entryId: '166f-78e9-3ef-63a0' }
+  const warriors = necronPick({ entryId: '5c25-2188-d5fe-ef0d', models: 20 }, 'necron-warriors', 'necron-warrior', 20)
+  const doomsdayArk = necronPick({ entryId: '166f-78e9-3ef-63a0' }, 'doomsday-ark', 'doomsday-ark')
   await seededRoster(page, {
     faction: 'Necrons',
     detachment: 'Awakened Dynasty',
     name,
     limit: 1000,
     picks: [
-      { entryId: '6733-60f-2fbe-e3bd', toggles: { '6f49-3919-b28c-3c0d': 1 } },
+      SKORPEKH_LORD,
       warriors,
       warriors,
       doomsdayArk,
       doomsdayArk,
-      { entryId: NECRON_UNITS['Lokhust Destroyers'], models: 3 },
+      necronPick({ entryId: 'd8f0-1727-fcdd-7ee9', models: 3 }, 'lokhust-destroyers', 'lokhust-destroyer', 3),
     ],
   })
 }
@@ -1292,13 +1330,12 @@ export async function sealableRoster(
   name: string,
   { limit, extraUnit }: { limit?: number; extraUnit?: keyof typeof NECRON_UNITS } = {},
 ) {
-  const skorpekhLord = { entryId: '6733-60f-2fbe-e3bd', toggles: { '6f49-3919-b28c-3c0d': 1 } }
   await seededRoster(page, {
     faction: 'Necrons',
     detachment: 'Cursed Legion',
     name,
     limit,
-    picks: [skorpekhLord, ...(extraUnit ? [{ entryId: NECRON_UNITS[extraUnit] }] : [])],
+    picks: [SKORPEKH_LORD, ...(extraUnit ? [NECRON_UNITS[extraUnit]] : [])],
   })
   return lastPathSegment(page.url())
 }
