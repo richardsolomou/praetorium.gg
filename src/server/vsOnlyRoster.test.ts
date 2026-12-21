@@ -135,23 +135,26 @@ describe('a list of VS picks with no BSData definitions', () => {
 
 describe('a King of the Colosseum list with no BSData definitions', () => {
   // The squad with the stat line VS Data prints for it, which no catalogue tree prints.
-  const lined = vsOnlyCatalogue(
-    vsOnlyLoaded({
-      definitions: {
-        'unit-profile': {
-          [`${intercessorSquad.unit}.line`]: record('Intercessor Squad', {
-            unit: intercessorSquad.unit,
-            movement: 6,
-            toughness: 4,
-            save: 3,
-            wounds: 2,
-            leadership: 6,
-            objectiveControl: 2,
-          }),
-        },
+  const released = vsOnlyLoaded({
+    definitions: {
+      'unit-profile': {
+        [`${intercessorSquad.unit}.line`]: record('Intercessor Squad', {
+          unit: intercessorSquad.unit,
+          movement: 6,
+          toughness: 4,
+          save: 3,
+          wounds: 2,
+          leadership: 6,
+          objectiveControl: 2,
+        }),
       },
-    }),
-  )
+    },
+  })
+  const lined: LoadedCatalogue = {
+    ...vsOnlyCatalogue(released),
+    // VS Data's stat lines by its own unit IDs, as the release loader indexes every unit it prices.
+    vsProfiles: vsProfilesIndex(vsRosterDefinitions(released.vsRoster!), {}, null, [], () => undefined),
+  }
 
   it('reads a unit’s Toughness from its VS Data stat line, so the format can check it', () => {
     const list = { ...gladiusList, limit: 600 }

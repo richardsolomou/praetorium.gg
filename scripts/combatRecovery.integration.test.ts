@@ -78,7 +78,8 @@ describe.skipIf(!fs.existsSync(directory))('recovery read from the catalogue', (
     expect(recoveryOf(picks, 1).map(({ name, scope, active }) => ({ name, scope, active }))).toEqual([
       { name: 'Reanimation Protocols', scope: 'unit', active: true },
       { name: 'Technomancer', scope: 'attached', active: true },
-      { name: 'Nanoscarab Reanimation Beam (Aura)', scope: 'nearby', active: false },
+      // By VS Data's name for it, which the catalogue printed with "(Aura)".
+      { name: 'Nanoscarab Reanimation Beam', scope: 'nearby', active: false },
     ])
   })
 

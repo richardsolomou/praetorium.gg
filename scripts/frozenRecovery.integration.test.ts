@@ -38,7 +38,7 @@ describe.skipIf(!fs.existsSync(directory))('recovery a battle froze', () => {
       const picks = standingAttachments(list.picks, (index) => !inactivePicks.includes(index))
       const live = rosterCombatants(snapshot.catalogue, snapshot.rules, { ...list, picks, pickIndices: [0], inactivePicks })
       const read = frozenCombatants(frozen, list.picks, [0], inactivePicks)
-      const aura = recoveryOf(read?.[0])?.filter((rule) => rule.name === 'Nanoscarab Reanimation Beam (Aura)')
+      const aura = recoveryOf(read?.[0])?.filter((rule) => rule.name === 'Nanoscarab Reanimation Beam')
       // The second Reanimator's copy stands in for the first's once it falls, and none is left once both have.
       expect([recoveryOf(read?.[0]), aura?.length]).toEqual([recoveryOf(live[0]), inactivePicks.length === 2 ? 0 : 1])
     },
