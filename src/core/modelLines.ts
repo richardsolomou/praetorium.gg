@@ -122,7 +122,7 @@ export function unitHeldWargearIn(words: string): string[] {
 export function unitTakenWargearIn(
   line: string,
   /** The wargear the unit holds, whose names tell a single choice from several where the words alone can't. */
-  held: readonly string[] = [],
+  held: readonly string[],
 ): string[] {
   const taken = /\bthe unit (?:can take|takes) (up to \d+ of )?(.+?)(?:\.(?:\s|$)|$)/i.exec(line)
   // A swap's piece goes to the model that gives up the other, as one model's would, so the unit holds none of it.
