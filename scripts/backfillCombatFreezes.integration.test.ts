@@ -95,12 +95,12 @@ describe.skipIf(!process.env.DATABASE_URL || !fs.existsSync(path.join(directory,
       expect(run.status).toBe(0)
     }, 120_000)
 
-    // The send stores the freeze with its `unavailable` key, or its reread would read the army from the catalogue.
-    it('freezes an army whose only pick today’s catalogue builds no unit for, as no unit, and exits 0', async () => {
+    it('exits 1 when a full send leaves an army it can’t freeze', async () => {
+      await field(TOMB_BLADES)
       await field('no such unit')
       const run = await backfill('--send')
-      expect(run.stdout).toContain('reread after the send: 1 read as before, 0 read otherwise, 0 not stored')
-      expect(run.status).toBe(0)
+      expect(run.stdout).toContain('left on the catalogue: 1 of 2 armies found, 1 not freezable and 0 not sent by this run')
+      expect(run.status).toBe(1)
     }, 120_000)
 
     it('exits 1 while an army waits on its background freeze', async () => {
