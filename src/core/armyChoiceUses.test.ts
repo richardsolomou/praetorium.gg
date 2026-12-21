@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { type Command, reduceBattle, validate } from './battle'
-import { armyChoicePick, choiceUseUnits } from './armyChoiceUses'
+import { armyChoicePick, choiceUsesAcross, choiceUseUnits, recordsArmyUses } from './armyChoiceUses'
+import type { BattleChoice } from './battleChoices'
 import { ALICE, BOB, CAROL, PLAYERS, builtRoster, log, roster, turns } from './battle.fixtures'
 import { commandSchema } from './commands'
 
@@ -52,6 +53,20 @@ describe('an army-wide pick used during the battle', () => {
     ]).toEqual(['Devastator Doctrine', ['u0'], [['Devastator Doctrine', 1, undefined]]])
   })
 
+  // A Captain and the squad he leads share one line, which reads the round's newest use of either.
+  it('reads one use a round across the units a line stands for, the newest, also once an older one is replaced', () => {
+    const both: [string, Command][] = [
+      [ALICE, use('Assault Doctrine', { unitKey: 'u0' })],
+      [ALICE, use('Devastator Doctrine', { unitKey: 'u1' })],
+    ]
+    const read = (state: ReturnType<typeof after>) =>
+      choiceUsesAcross(state.players[0]!.choiceUses, 'Combat Doctrines', ['u0', 'u1']).map(({ option, unitKey }) => [option, unitKey])
+    expect([read(after(...both)), read(after(...both, [ALICE, use('Tactical Doctrine', { unitKey: 'u0' })]))]).toEqual([
+      [['Devastator Doctrine', 'u1']],
+      [['Tactical Doctrine', 'u0']],
+    ])
+  })
+
   it('is taken back by undo', () => {
     const state = after([ALICE, use('Devastator Doctrine')], [ALICE, { kind: 'undo', target: 4 }])
     expect(uses(state)).toEqual([])
@@ -91,4 +106,21 @@ describe('an army-wide pick used during the battle', () => {
     )
     expect(state.players.map((player) => player.choiceUses.length)).toEqual([0, 0, 1])
   })
+})
+
+describe('which picks the battle records for the army', () => {
+  const doctrines = (together?: string[]) =>
+    ({
+      rule: { name: 'Combat Doctrines' },
+      options: ['Devastator Doctrine', 'Tactical Doctrine', 'Assault Doctrine'].map((label) => ({ label, effects: [] })),
+      armyWide: true,
+      limit: 1,
+      ...(together ? { together: { labels: together, source: 'Adept of the Codex' } } : {}),
+    }) as unknown as BattleChoice
+
+  it('still records the army’s pick for a unit another rule keeps one option active for', () =>
+    expect([recordsArmyUses(doctrines()), recordsArmyUses(doctrines(['Tactical Doctrine']))]).toEqual([true, true]))
+
+  it('records none where another rule keeps every option active together', () =>
+    expect(recordsArmyUses(doctrines(['Devastator Doctrine', 'Tactical Doctrine', 'Assault Doctrine']))).toBe(false))
 })
