@@ -328,12 +328,13 @@ function compactUnits(
     optionRecords.set(data.unit, [...(optionRecords.get(data.unit) ?? []), { id: record.id, data }])
   }
   const unitDataById = new Map(unitData.map(({ id, data }) => [id, data]))
-  // Each option words its limits as agents read them (`vsOptionStatements`), which the served caps alone leave out.
+  // Each option words its limits as agents read them (`vsOptionStatements`), which the served caps alone leave out, and
+  // still says each limit it shares in full, for a client older than `sharedLimits`.
   for (const [unit, records] of optionRecords) {
     const { options: statements, shared } = vsOptionStatements(definitions, unit)
     unitOf(unit).options = servedOptions(records, unitDataById.get(unit), { model, wargear }).map((option, at) => {
       const statement = statements.get(records[at]!.id)
-      return statement ? { ...option, ...statedOption(statement) } : option
+      return statement ? { ...option, ...statedOption(statement, true) } : option
     })
     if (shared.length) unitOf(unit).sharedLimits = shared
   }

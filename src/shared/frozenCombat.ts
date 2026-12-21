@@ -20,8 +20,11 @@ type FieldedRoster = { catalogueId: string; detachmentIds: string[]; picks: Rost
 /** A group past this many members, or a list past this many projections, is not frozen, which bounds the work fielding does. */
 const MOST_GROUP_MEMBERS = 4
 const MOST_PROJECTIONS = 1_000
-/** How far a freeze may go: its list's units, and how long it may take. */
-export type FreezeLimits = { picks: number; ms: number }
+/**
+ * How far a freeze may go: its list's units, how long it may take, and whether a unit with no projection freezes as none
+ * (`unavailable`) rather than refusing the list.
+ */
+export type FreezeLimits = { picks: number; ms: number; unavailable?: true }
 /**
  * Fielding's limits, an occasional click: a list past 30 units is not frozen, since its first projection reads every other
  * unit's abilities in one step no deadline can cut short, about a second at this size, and more past it; and fielding
@@ -30,6 +33,11 @@ export type FreezeLimits = { picks: number; ms: number }
 export const FIELDING_FREEZE: FreezeLimits = { picks: 30, ms: 2_000 }
 /** The background freeze's limits, after the list is fielded and off the click (`combatFreezeQueue`): no unit cap, and a minute. */
 export const BACKGROUND_FREEZE: FreezeLimits = { picks: Infinity, ms: 60_000 }
+/**
+ * The backfill's limits (`combatFreezeBackfill`): the background freeze's, with a unit no catalogue builds today, as a
+ * retired datasheet, frozen as none, since the backfill checks each unit's read against today's, which has none either.
+ */
+export const BACKFILL_FREEZE: FreezeLimits = { ...BACKGROUND_FREEZE, unavailable: true }
 
 /** Why a list takes no freeze, which fielding logs and fields the list without one. */
 export class FreezeRefused extends Error {}
@@ -100,8 +108,8 @@ const isReference = (value: unknown): value is { [REFERENCE]: number } =>
  * other units bring is marked with the picks that bring it, so a read leaves it out once they fall. `decorate` adds what
  * the server joins to a projection, as VS Data's saves.
  *
- * A freeze is whole or none: it throws `FreezeRefused` for a unit it cannot project, a group or list too large to
- * project every set of, a list past `limits.picks` units, and as soon as it passes `FROZEN_ARMY_BYTES` or takes longer than
+ * A freeze is whole or none: it throws `FreezeRefused` for a unit it cannot project, unless `limits.unavailable` freezes
+ * that unit as none, for a group with a member that could not be loaded, a group or list too large to project every set of, a list past `limits.picks` units, and as soon as it passes `FROZEN_ARMY_BYTES` or takes longer than
  * `limits.ms`, so fielding never waits on a projection it would refuse.
  */
 export function frozenCombatIn(...args: Parameters<typeof frozenCombatSteps>): FrozenCombat {
@@ -171,6 +179,7 @@ function* frozenCombatSteps(
   // A list's selections are built once for each way the battle can cut its attachments, which most sets share.
   const preparedByCut = new Map<string, ReturnType<typeof rosterDatasheetSelections>>()
   const units: FrozenCombat['units'] = {}
+  const unavailable: string[] = []
   for (const members of groups)
     for (let set = 1; set < 1 << members.length; set++) {
       const standing = members.filter((_, at) => set & (1 << at))
@@ -192,6 +201,10 @@ function* frozenCombatSteps(
           cache,
           sourcePicks: true,
         })
+        if (!projected && limits.unavailable) {
+          unavailable.push(unitKey(pickIndex, standing))
+          continue
+        }
         if (!projected) throw new FreezeRefused(`pick ${pickIndex} has no projection`)
         if (projected.attachmentErrors.some((error) => 'unloaded' in error && error.unloaded))
           throw new FreezeRefused(`pick ${pickIndex} has a member that could not be loaded`)
@@ -201,7 +214,7 @@ function* frozenCombatSteps(
         units[unitKey(pickIndex, standing)] = unit
       }
     }
-  const frozen = { table, units }
+  const frozen = { table, units, ...(unavailable.length ? { unavailable } : {}) }
   const total = frozenCombatBytes(frozen)
   if (total > FROZEN_ARMY_BYTES) throw new FreezeRefused(`the freeze takes ${total} bytes`)
   return frozen
@@ -260,15 +273,15 @@ const withFrozenWoundsRead = <T extends { selected: Datasheet; rules: CombatRule
 }
 
 /**
- * The frozen units at `pickIndices` with `inactivePicks` gone, or null where the freeze holds any of them in no such
- * set, which the caller reads from the catalogue.
+ * The frozen units at `pickIndices` with `inactivePicks` gone, null for one the freeze holds as unavailable, or null
+ * where the freeze holds any of them in no such set, which the caller reads from the catalogue.
  */
 export function frozenCombatants(
   frozen: FrozenCombat,
   picks: readonly RosterPick[],
   pickIndices: readonly number[],
   inactivePicks: readonly number[],
-): FrozenCombatant[] | null {
+): (FrozenCombatant | null)[] | null {
   const expanded = new Map<number, unknown>()
   const expand = (value: unknown): unknown => {
     if (isReference(value)) {
@@ -280,15 +293,15 @@ export function frozenCombatants(
     return Array.isArray(value) ? value.map(expand) : Object.fromEntries(Object.entries(value).map(([key, item]) => [key, expand(item)]))
   }
   const groups = groupsOf(picks)
-  const read: (FrozenCombatant | undefined)[] = pickIndices.map((pickIndex) => {
+  const unavailable = new Set(frozen.unavailable)
+  const read: (FrozenCombatant | null | undefined)[] = pickIndices.map((pickIndex) => {
     const members = groups.get(attachmentHost(picks, pickIndex)) ?? []
-    const stored =
-      frozen.units[
-        unitKey(
-          pickIndex,
-          members.filter((index) => !inactivePicks.includes(index)),
-        )
-      ]
+    const key = unitKey(
+      pickIndex,
+      members.filter((index) => !inactivePicks.includes(index)),
+    )
+    if (unavailable.has(key)) return null
+    const stored = frozen.units[key]
     if (typeof stored !== 'string') return undefined
     const combatant = structuredClone(expand(JSON.parse(stored))) as FrozenCombatant
     return {

@@ -677,10 +677,11 @@ export type Command =
   | ({ kind: 'set-painted'; painted: boolean } & OnBehalfOf)
   /**
    * The option of an army-wide pick, as a Combat Doctrine, the army used this battle round, for the whole army or, with
-   * `unitKey`, for one unit, as a Captain's Strategic Acumen gives; it replaces that round's use, and null takes it back.
-   * Never refused for a limit, as once per battle: the player checks the rule.
+   * `unitKey`, for one unit, as a Captain's Strategic Acumen gives; it replaces that round's uses, and null takes them
+   * back. `alongside` names the round's uses that stay beside it, for a rule allowing several at once, as Blessings of
+   * Khorne: the round's uses become those and the option. Never refused for a limit, as once per battle: the player checks the rule.
    */
-  | ({ kind: 'use-army-choice'; rule: string; option: string | null; unitKey?: string } & OnBehalfOf)
+  | ({ kind: 'use-army-choice'; rule: string; option: string | null; alongside?: string[]; unitKey?: string } & OnBehalfOf)
   | { kind: 'set-deployment'; patternId: string | null }
   | { kind: 'set-battlefield'; patternId: string; terrainLayoutId: string }
   /** The organizer's battlefield for a tournament table, which its players can't change. */
@@ -1728,11 +1729,12 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         return namesAnotherArmy(command, actor)
           ? refuse('unknown-unit', 'that is not one of their units')
           : refuse('unknown-unit', 'that is not one of your units')
-      const now = roundChoiceUse(state, player, command)
-      if ((now?.option ?? null) === command.option)
-        return command.option === null
-          ? refuse('use-unchanged', 'nothing was used this round to take back')
-          : refuse('use-unchanged', 'that option is already used this round')
+      const now = roundChoiceUses(state, player, command).map((use) => use.option)
+      const next = roundChoiceOptions(command)
+      if (now.length === next.length && next.every((option) => now.includes(option)))
+        return next.length
+          ? refuse('use-unchanged', 'that option is already used this round')
+          : refuse('use-unchanged', 'nothing was used this round to take back')
       return null
     }
     // The bonus is for a painted army, settled before the battle and paid as it begins.
@@ -2170,12 +2172,13 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       return
     }
     case 'use-army-choice': {
-      const now = roundChoiceUse(state, player, command)
-      player.choiceUses = player.choiceUses.filter((use) => use !== now)
-      if (command.option !== null)
+      // The round's uses move last, the command's own option newest, so the latest use recorded is read last.
+      const now = roundChoiceUses(state, player, command)
+      player.choiceUses = player.choiceUses.filter((use) => !now.includes(use))
+      for (const option of roundChoiceOptions(command))
         player.choiceUses.push({
           rule: command.rule,
-          option: command.option,
+          option,
           round: state.round,
           ...(command.unitKey === undefined ? {} : { unitKey: command.unitKey }),
         })
@@ -2423,14 +2426,15 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
   }
 }
 
-/** The army's use of the command's rule this battle round, for the whole army or for the command's unit. */
-function roundChoiceUse(
-  state: BattleState,
-  player: PlayerState,
-  command: Extract<Command, { kind: 'use-army-choice' }>,
-): ArmyChoiceUse | undefined {
-  return player.choiceUses.find((use) => use.rule === command.rule && use.unitKey === command.unitKey && use.round === state.round)
+/** The army's uses of the command's rule this battle round, for the whole army or for the command's unit. */
+function roundChoiceUses(state: BattleState, player: PlayerState, command: Extract<Command, { kind: 'use-army-choice' }>): ArmyChoiceUse[] {
+  return player.choiceUses.filter((use) => use.rule === command.rule && use.unitKey === command.unitKey && use.round === state.round)
 }
+
+/** The options a `use-army-choice` leaves used this round: those it keeps, then its own; a log written before `alongside` names one at most. */
+const roundChoiceOptions = ({ option, alongside = [] }: Extract<Command, { kind: 'use-army-choice' }>) => [
+  ...new Set([...alongside, ...(option === null ? [] : [option])]),
+]
 
 function applySecondaryScore(player: PlayerState, key: string, delta: number, round: number) {
   player.scored = { ...player.scored, [key]: (player.scored[key] ?? 0) + delta }

@@ -53,26 +53,37 @@ export function savedPickGate(directory: string) {
     const defender = { ...fielded, rules: activeCombatRules(unit.rules, {}) }
     return { name, target: combatUnitTarget(fielded).target!, keywords: unit.selected.keywords, defender }
   })
-  /** What the simulator fields of a pick in its list. */
-  const simulatorOf = async (list: List, pickIndex: number) => {
+  /**
+   * What the simulator reads of a pick in its list: its defences in each phase, with the rules it holds active as a
+   * player starts them, as the matchup takes them; its rules; and its damage against each benchmark. Its `printedTarget`,
+   * the profile alone without those rules, is a diagnostic the gate leaves out: a VS pick holds a wargear's invulnerable
+   * save as a rule where a catalogue pick also prints it.
+   */
+  const simulated = async (list: List, pickIndex: number) => {
     const unit = rosterCombatant(editions.catalogueFor(list.catalogueId)!, editions.rulesFor(list.catalogueId), { ...list, pickIndex })
     if (!unit) return null
     const fielded = { sheet: unit.selected, carriers: unit.carriers, models: unit.models }
-    const attacker = { ...fielded, rules: activeCombatRules(unit.rules, {}) }
+    const combatant = { ...fielded, rules: activeCombatRules(unit.rules, {}) }
     const damage: Record<string, string> = {}
     for (const { name, target, keywords, defender } of defenders) {
-      const preferences = await strongestWeaponPreferences(attacker, defender, searched, {}, async (requests) =>
+      const preferences = await strongestWeaponPreferences(combatant, defender, searched, {}, async (requests) =>
         requests.map((request) => resolveCombatRequest(request)),
       )
-      const attacks = combatAttacks(attacker, { keywords, rules: [] }, preferences, noExclusions())
+      const attacks = combatAttacks(combatant, { keywords, rules: [] }, preferences, noExclusions())
       for (const phase of ['ranged', 'melee'] as const) {
         const attack = attacks[phase].base
         const options = { ...DEFAULT_COMBAT_OPTIONS, phase }
         damage[`${phase} against ${name}`] = attack ? calculateCombat({ ...attack, target, options }).meanDamage.toFixed(3) : 'none'
       }
     }
-    return shown({ target: combatUnitTarget(fielded).target, rules: unit.rules.map((rule) => rule.name), damage })
+    const defences = { ranged: combatUnitTarget(combatant, 'ranged').target, melee: combatUnitTarget(combatant, 'melee').target }
+    return {
+      simulator: shown({ defences, rules: unit.rules.map((rule) => rule.name), damage }),
+      printedTarget: JSON.stringify(shown(combatUnitTarget(fielded).target)),
+    }
   }
+  /** What the simulator reads of a pick in its list, as the gate compares it. */
+  const simulatorOf = async (list: List, pickIndex: number) => (await simulated(list, pickIndex))?.simulator ?? null
   /** A list's rules version, its keys into the frozen ID maps (a retained version's first), and its VS Data Detachments. */
   const vsListOf = (list: Pick<List, 'catalogueId' | 'detachmentIds'>) => {
     const edition = editions.catalogueFor(list.catalogueId)?.edition?.id ?? base
@@ -101,6 +112,7 @@ export function savedPickGate(directory: string) {
           : new Map<string, string>()
       const specials = (names: readonly string[] | undefined) =>
         names?.map((name) => (filed.has(name) ? { name, vsDataId: filed.get(name)! } : { name }))
+      const read = await simulated(list, index)
       picks.push({
         points: unit?.points ?? null,
         // A toggle's key is its entry's ID, which a VS pick spells in VS Data's: its name and state are what a player sees.
@@ -110,7 +122,8 @@ export function savedPickGate(directory: string) {
           enhancements: specials(enhancements),
           upgrades: specials(upgrades),
         }),
-        simulator: await simulatorOf(list, index),
+        simulator: read?.simulator ?? null,
+        printedTarget: read?.printedTarget ?? null,
         ...sheetOf(rosterLoadoutDatasheets(loaded, savedPickRead(list, index)!, listRules).selected),
       })
     }

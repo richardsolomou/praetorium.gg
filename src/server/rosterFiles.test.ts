@@ -3214,7 +3214,7 @@ describe('a Tabletop Simulator export of a unit only VS Data defines', () => {
   }
   const fielded: LoadedCatalogue = { ...loaded, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-7') }
 
-  it('names the unit the file leaves out, and no unit the catalogue defines', () => {
+  it('writes the unit from VS Data beside a catalogue pick the tree writes, and names no unit as left out', () => {
     const data = {
       catalogueId: 'necrons',
       detachmentIds: [],
@@ -3240,8 +3240,8 @@ describe('a Tabletop Simulator export of a unit only VS Data defines', () => {
         ['immortals', expect.any(Number)],
         [`vs:${reanimator}`, 75],
       ],
-      inFile: ['immortals'],
-      leftOutOfFile: ['Canoptek Reanimator'],
+      inFile: ['immortals', `vs:${reanimator}`],
+      leftOutOfFile: [],
     })
   })
 })

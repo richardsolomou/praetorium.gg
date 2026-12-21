@@ -22,6 +22,28 @@ describe('the account of the battle', () => {
     )
   })
 
+  it('says which army-wide pick a player uses, the round’s others it keeps, and what they take back', () => {
+    const doctrine = (option: string | null, alongside?: string[]): Command => ({
+      kind: 'use-army-choice',
+      rule: 'Combat Doctrines',
+      option,
+      ...(alongside ? { alongside } : {}),
+    })
+    const history = log(
+      ...started(),
+      [ALICE, doctrine('Devastator Doctrine')],
+      [ALICE, doctrine('Tactical Doctrine', ['Devastator Doctrine', 'Assault Doctrine'])],
+      [ALICE, doctrine(null, ['Tactical Doctrine', 'Assault Doctrine'])],
+      [ALICE, doctrine(null)],
+    )
+    expect(text(battleReport(NAMES, history)).slice(-4)).toEqual([
+      'Alice uses Devastator Doctrine from Combat Doctrines for their army',
+      'Alice uses Tactical Doctrine from Combat Doctrines for their army, beside Devastator Doctrine and Assault Doctrine',
+      'Alice keeps only Tactical Doctrine and Assault Doctrine from Combat Doctrines this round for their army',
+      'Alice takes back this round’s Combat Doctrines for their army',
+    ])
+  })
+
   it('says how long a phase took beside the line that ends it', () => {
     const history = log(...started(), [ALICE, { kind: 'advance' }]).map((entry) => ({ ...entry, at: entry.at * 60_000 }))
     expect(battleReport(NAMES, history).at(-1)?.elapsed).toEqual({ phase: 60_000, turn: null })
