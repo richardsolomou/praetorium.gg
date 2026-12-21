@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.4 (2026-12-21)
+
+### Patch Changes
+
+- c1de7b8: [reference] A datasheet whose wargear options share one limit, such as the Canoness's single weapon choice, now says that limit once below its options instead of repeating it on each one.
+
 ## 0.350.3 (2026-12-21)
 
 ### Patch Changes
