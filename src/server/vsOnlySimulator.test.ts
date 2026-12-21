@@ -212,6 +212,13 @@ describe('the simulator on a rules version with no catalogue tree', () => {
   it('searches its loadouts: one Intercessor in five may take the Grenade Launcher, and carries it', () => {
     const space = combatLoadoutSpace(loaded, { ...list, picks: [swapped], pickIndex: 0 })
     const launcher = space?.choices.flat().find((option) => option.entry === intercessorSquad.grenadeLauncher)
+    // The search fires a swapped-in weapon by the profile its carrier names among the space's weapons, which VS Data
+    // joins to a book entry only through the catalogue tree, so here it reads them by the pick's unit.
+    const profiles = new Map(space?.weapons.map((profile) => [profile.id, profile.name]))
+    const fired = launcher?.carriers.flatMap((carrier) =>
+      carrier.weapons.flatMap((piece) => piece.profileIds ?? []).map((id) => profiles.get(id)),
+    )
+    expect([...new Set(fired)].sort()).toEqual(['Bolt Rifle', 'Chainsword', 'Grenade Launcher'])
     expect(launcher && armed(launcher.carriers)).toEqual([
       [
         'Intercessor',
