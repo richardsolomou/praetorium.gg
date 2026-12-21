@@ -15,12 +15,19 @@ updates:
           - version-update:semver-minor
           - version-update:semver-patch
     ignore:
-      # A react-native minor needs a new Expo SDK, which is a major Expo bump done by hand.
+      # Expo pins these native packages and `expo install --check` fails on any other version, so they move by hand
+      # with the Expo SDK: react-native and safe-area-context to the minor it names, webview to its exact version.
       - dependency-name: react-native
         update-types:
           - version-update:semver-minor
+      - dependency-name: react-native-safe-area-context
+        update-types:
+          - version-update:semver-minor
+      - dependency-name: react-native-webview
       # 1.7 runs PostHog's hog CLI instead of posthog-cli; the source map upload moves over in #3879.
       - dependency-name: '@posthog/rollup-plugin'
+        update-types:
+          - version-update:semver-minor
     groups:
       # Better Auth's plugins pin its core version, so they must move with it; Dependabot puts a package in its first matching group.
       # jose signs and verifies Better Auth's JWTs and Apple sign-in, so it moves with the auth review too.
@@ -47,6 +54,7 @@ updates:
           - expo
           - expo-*
           - react-native
+          - react-native-safe-area-context
       patch-updates:
         applies-to: version-updates
         patterns:
