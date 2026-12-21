@@ -1,5 +1,6 @@
 import { useQueries, type QueryClient } from '@tanstack/react-query'
 import { editionFamilyId } from '../../../core/catalogueEdition'
+import { currentRosterIds } from '../../../core/retiredCatalogueIds'
 import type { VsPick } from '../../../core/roster'
 import { offeredPicksQuery } from '../../queries'
 import type { CombatUnitIndex } from './benchmarks'
@@ -18,10 +19,13 @@ type Named = { entryId: string; catalogueId?: string; models?: number; vs?: VsPi
  */
 const offersVs = (index: CombatUnitIndex, catalogueId: string, pick: Named) => {
   if (pick.vs) return false
-  const id = pick.catalogueId ?? catalogueId
+  // The shelf lists current IDs, so a link naming a retired entry or a folded rules version is read as `offeredPicks` reads it.
+  const current = currentRosterIds({ catalogueId, detachmentIds: [], picks: [pick] })
+  const { entryId, catalogueId: allied } = current.picks[0]!
+  const id = allied ?? current.catalogueId
   const shelved =
     index.find((book) => book.catalogueId === id) ?? index.find((book) => editionFamilyId(book.catalogueId) === editionFamilyId(id))
-  return Boolean(shelved?.units.find((unit) => unit.id === pick.entryId)?.vs)
+  return Boolean(shelved?.units.find((unit) => unit.id === entryId)?.vs)
 }
 
 const asked = (picks: readonly Named[]) => picks.map(({ entryId, catalogueId, models }) => ({ entryId, catalogueId, models }))
