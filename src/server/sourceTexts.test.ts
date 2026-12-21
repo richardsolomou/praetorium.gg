@@ -8,10 +8,9 @@ import type { CatalogueComposition } from './catalogueComposition'
 import { publishedTexts, sourceTexts, textFileId, textSourcePaths, upstreamUrl } from './sourceTexts'
 import { resolvedText, textTokensIn } from '../core/sourceText'
 
-const base = {
-  ...catalogueSources,
-  definitions: { ...catalogueSources.definitions, repository: 'owner/definitions', revision: 'd'.repeat(40) },
-}
+// The BSData pin a snapshot from before the VS-only cut records, which these tests read as history.
+const definitions = { repository: 'owner/definitions', branch: 'main', revision: 'd'.repeat(40), license: null }
+const base = { ...catalogueSources, definitions }
 const fork = { repository: 'owner/fork', branch: 'codex', revision: 'f'.repeat(40), license: null }
 const composition = {
   format: 'praetorium.catalogue-composition.v1',
@@ -124,7 +123,7 @@ describe('the tokens a snapshot file publishes', () => {
     path.join(root, 'composition.json'),
     JSON.stringify({
       format: 'praetorium.catalogue-composition.v1',
-      baseSources: catalogueSources,
+      baseSources: base,
       overlays: [],
       editions: [
         {
@@ -150,7 +149,7 @@ describe('the tokens a snapshot file publishes', () => {
 
   it('names the file by its upstream address', () => {
     expect(textTokensIn(token('definitions/Necrons.json'))[0]?.file).toBe(
-      textFileId(raw(catalogueSources.definitions.repository, catalogueSources.definitions.revision, 'Necrons.json')),
+      textFileId(raw(definitions.repository, definitions.revision, 'Necrons.json')),
     )
   })
 })

@@ -5,6 +5,14 @@ import { expect, it } from 'vitest'
 import { catalogueSources } from './catalogueSources'
 import { catalogueCompositionSchema, editionMfmVersions, pricesRevisionOf, validateEditionContinuity } from './catalogueComposition'
 
+// The BSData pin compositions published before the VS-only cut record, read here as history.
+const bsdataPin = {
+  repository: 'richardsolomou/wh40k-11e',
+  branch: 'main',
+  revision: '6fd981b3da1e4079804c1224d844d12ca8ec6ced',
+  license: null,
+}
+
 const edition = {
   id: 'custodes-codex',
   name: 'Custodes codex',
@@ -19,15 +27,15 @@ const composition = () =>
     overlays: [],
     editions: [{ edition, sources: {}, overlays: [] }],
   })
-const overlay = { source: 'definitions', ...catalogueSources.definitions, files: ['Custodes.json'] }
+const overlay = { source: 'definitions', ...bsdataPin, files: ['Custodes.json'] }
 
 it('accepts the same retired Git commit fetched from upstream instead of a fork', () => {
   const previous = composition()
   previous.editions[0]!.edition.status = 'retired'
   previous.editions[0]!.edition.releases = [{ at: 1, status: 'retired' }]
-  previous.editions[0]!.sources.definitions = { ...catalogueSources.definitions, repository: 'contributor/catalogues' }
+  previous.editions[0]!.sources.definitions = { ...bsdataPin, repository: 'contributor/catalogues' }
   const next = structuredClone(previous)
-  next.editions[0]!.sources.definitions!.repository = catalogueSources.definitions.repository
+  next.editions[0]!.sources.definitions!.repository = bsdataPin.repository
 
   expect(() => validateEditionContinuity(previous, next)).not.toThrow()
 })
@@ -127,9 +135,9 @@ it.each(['released', 'retired'] as const)('keeps %s source pins unchanged when a
   const previous = composition()
   previous.editions[0]!.edition.status = status
   previous.editions[0]!.edition.releases = [{ at: 1, status }]
-  previous.editions[0]!.sources.definitions = catalogueSources.definitions
+  previous.editions[0]!.sources.definitions = bsdataPin
   const next = structuredClone(previous)
-  next.editions[0]!.sources.definitions = { ...catalogueSources.definitions, revision: 'a'.repeat(40) }
+  next.editions[0]!.sources.definitions = { ...bsdataPin, revision: 'a'.repeat(40) }
   expect(() => validateEditionContinuity(previous, next)).toThrow(
     status === 'retired' ? 'is retired; keep its published sources' : 'add a new version for source changes',
   )
@@ -144,9 +152,9 @@ it('lets a correction within the same MFM version update a released rules versio
   const previous = composition()
   previous.editions[0]!.edition.status = 'released'
   previous.editions[0]!.edition.releases = [{ at: 1, status: 'released' }]
-  previous.editions[0]!.sources.definitions = catalogueSources.definitions
+  previous.editions[0]!.sources.definitions = bsdataPin
   const next = structuredClone(previous)
-  next.editions[0]!.sources.definitions = { ...catalogueSources.definitions, revision: 'a'.repeat(40) }
+  next.editions[0]!.sources.definitions = { ...bsdataPin, revision: 'a'.repeat(40) }
   expect(() => validateEditionContinuity(previous, next, mfm('MFM 1.5', 'MFM 1.5'))).not.toThrow()
 })
 
@@ -154,9 +162,9 @@ it('needs a new rules version for a new MFM version', () => {
   const previous = composition()
   previous.editions[0]!.edition.status = 'released'
   previous.editions[0]!.edition.releases = [{ at: 1, status: 'released' }]
-  previous.editions[0]!.sources.definitions = catalogueSources.definitions
+  previous.editions[0]!.sources.definitions = bsdataPin
   const next = structuredClone(previous)
-  next.editions[0]!.sources.definitions = { ...catalogueSources.definitions, revision: 'a'.repeat(40) }
+  next.editions[0]!.sources.definitions = { ...bsdataPin, revision: 'a'.repeat(40) }
   expect(() => validateEditionContinuity(previous, next, mfm('MFM 1.5', 'MFM 1.6'))).toThrow(
     'publishes MFM 1.5; add a new version for MFM 1.6',
   )
@@ -166,9 +174,9 @@ it('keeps a retired rules version unchanged even within its MFM version', () => 
   const previous = composition()
   previous.editions[0]!.edition.status = 'retired'
   previous.editions[0]!.edition.releases = [{ at: 1, status: 'retired' }]
-  previous.editions[0]!.sources.definitions = catalogueSources.definitions
+  previous.editions[0]!.sources.definitions = bsdataPin
   const next = structuredClone(previous)
-  next.editions[0]!.sources.definitions = { ...catalogueSources.definitions, revision: 'a'.repeat(40) }
+  next.editions[0]!.sources.definitions = { ...bsdataPin, revision: 'a'.repeat(40) }
   expect(() => validateEditionContinuity(previous, next, mfm('MFM 1.4', 'MFM 1.4'))).toThrow('is retired; keep its published sources')
 })
 
@@ -186,14 +194,14 @@ it('can publish a new MFM version while retiring the unchanged original', () => 
   const previous = composition()
   previous.editions[0]!.edition.status = 'released'
   previous.editions[0]!.edition.releases = [{ at: 1, status: 'released' }]
-  previous.editions[0]!.sources.definitions = catalogueSources.definitions
+  previous.editions[0]!.sources.definitions = bsdataPin
   const next = structuredClone(previous)
   next.editions[0]!.edition.status = 'retired'
   next.editions[0]!.edition.releases.push({ at: 2, status: 'retired' })
   next.editions.push({
     ...structuredClone(previous.editions[0]!),
     edition: { ...previous.editions[0]!.edition, id: 'mfm-1-6', default: true },
-    sources: { definitions: { ...catalogueSources.definitions, revision: 'a'.repeat(40) } },
+    sources: { definitions: { ...bsdataPin, revision: 'a'.repeat(40) } },
   })
   expect(() => validateEditionContinuity(previous, next)).not.toThrow()
 })
@@ -244,7 +252,7 @@ it('accepts an immutable historical snapshot as a retained edition', () => {
 })
 
 it.each([
-  { sources: { definitions: catalogueSources.definitions }, overlays: [] },
+  { sources: { definitions: bsdataPin }, overlays: [] },
   { sources: {}, overlays: [overlay] },
 ])('refuses edits to an immutable snapshot edition', (overrides) => {
   expect(

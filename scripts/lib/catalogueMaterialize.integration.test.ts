@@ -54,8 +54,6 @@ function archive(files: Record<string, string>) {
 function downloads() {
   return vi.fn(async (url: string | URL) => {
     const target = String(url)
-    if (target.includes(`/${catalogueSources.definitions.repository}/zip/`))
-      return new Response(archive({ 'unit.json': '{"name":"Unit"}\n' }))
     if (target.includes(`/${catalogueSources.icons.repository}/zip/`)) {
       return new Response(
         archive({
@@ -93,7 +91,7 @@ it('builds from the committed pins', async () => {
   const config = sources()
   await materializeCatalogue(directory, config, { patchesDirectory: path.join(root, 'patches') })
 
-  expect(JSON.parse(fs.readFileSync(path.join(directory, 'definitions', 'unit.json'), 'utf8'))).toEqual({ name: 'Unit' })
+  expect(fs.existsSync(path.join(directory, 'definitions'))).toBe(false)
   // Summaries are compacted here, so their revision is their own rather than the pin's.
   const { summaries: summariesRevision, ...revisions } = JSON.parse(fs.readFileSync(path.join(directory, 'revision.json'), 'utf8'))
   expect([revisions, summariesRevision === config.summaries?.revision]).toEqual([
@@ -106,7 +104,7 @@ it('builds from the committed pins', async () => {
       .mock.calls.map(([url]) => (typeof url === 'string' ? url : url instanceof URL ? url.href : url.url))
       .filter((url) => url.includes('codeload.github.com')),
   ).toEqual(
-    ['definitions', 'icons', 'translations'].map((name) => {
+    ['icons', 'translations'].map((name) => {
       const source = config[name as keyof typeof config]!
       return `https://codeload.github.com/${'repository' in source ? source.repository : ''}/zip/${source.revision}`
     }),
@@ -125,7 +123,7 @@ it('omits disabled sources without fetching or retaining old files', async () =>
   const download = vi.fn()
   vi.stubGlobal('fetch', download)
   await materializeCatalogue(directory, sources(), {
-    disabled: new Set(['definitions', 'battlemaster', 'icons', 'translations', 'summaries']),
+    disabled: new Set(['battlemaster', 'icons', 'translations', 'summaries']),
     patchesDirectory: path.join(root, 'patches'),
   })
 
@@ -134,24 +132,24 @@ it('omits disabled sources without fetching or retaining old files', async () =>
 
 it('applies local corrections before activating the completed catalogue', async () => {
   const patchesDirectory = path.join(root, 'patches')
-  fs.mkdirSync(path.join(patchesDirectory, 'definitions'), { recursive: true })
+  fs.mkdirSync(path.join(patchesDirectory, 'translations'), { recursive: true })
   fs.writeFileSync(
-    path.join(patchesDirectory, 'definitions', '001-name.patch'),
-    'diff --git a/definitions/unit.json b/definitions/unit.json\n--- a/definitions/unit.json\n+++ b/definitions/unit.json\n@@ -1 +1 @@\n-{"name":"Unit"}\n+{"name":"Corrected unit"}\n',
+    path.join(patchesDirectory, 'translations', '001-name.patch'),
+    'diff --git a/translations/es.json b/translations/es.json\n--- a/translations/es.json\n+++ b/translations/es.json\n@@ -1 +1 @@\n-{"Necrons":"Necrones"}\n+{"Necrons":"Necrones corregidos"}\n',
   )
   await materializeCatalogue(directory, sources(), { patchesDirectory })
 
-  expect(JSON.parse(fs.readFileSync(path.join(directory, 'definitions', 'unit.json'), 'utf8'))).toEqual({ name: 'Corrected unit' })
+  expect(JSON.parse(fs.readFileSync(path.join(directory, 'translations', 'es.json'), 'utf8'))).toEqual({ Necrons: 'Necrones corregidos' })
 })
 
 it('preserves the previous catalogue when a correction no longer applies', async () => {
   fs.mkdirSync(directory)
   fs.writeFileSync(path.join(directory, 'previous.json'), '{"id":"previous"}')
   const patchesDirectory = path.join(root, 'patches')
-  fs.mkdirSync(path.join(patchesDirectory, 'definitions'), { recursive: true })
+  fs.mkdirSync(path.join(patchesDirectory, 'translations'), { recursive: true })
   fs.writeFileSync(
-    path.join(patchesDirectory, 'definitions', '001-stale.patch'),
-    'diff --git a/definitions/unit.json b/definitions/unit.json\n--- a/definitions/unit.json\n+++ b/definitions/unit.json\n@@ -1 +1 @@\n-{"name":"Old unit"}\n+{"name":"Corrected unit"}\n',
+    path.join(patchesDirectory, 'translations', '001-stale.patch'),
+    'diff --git a/translations/es.json b/translations/es.json\n--- a/translations/es.json\n+++ b/translations/es.json\n@@ -1 +1 @@\n-{"Necrons":"Old"}\n+{"Necrons":"Corrected"}\n',
   )
 
   await expect(materializeCatalogue(directory, sources(), { patchesDirectory })).rejects.toThrow('does not apply')
@@ -188,7 +186,7 @@ it('materializes one source separately without claiming a complete catalogue', a
 
   expect(fs.readdirSync(directory).toSorted()).toEqual(['icons', 'revision.json'])
   expect(() => packCatalogueSnapshot(directory, path.join(root, 'snapshot.zip'), path.join(root, 'current.json'))).toThrow(
-    'no definitions revision',
+    'no battlemaster revision',
   )
 })
 
@@ -218,12 +216,12 @@ it('preserves a snapshot symlink activated while sources are downloading', async
     'fetch',
     vi.fn(async () => {
       fs.symlinkSync(cache, directory)
-      return new Response(archive({ 'unit.json': '{"name":"Unit"}\n' }))
+      return new Response(archive({ 'data/es.json': '{"Necrons":"Necrones"}\n' }))
     }),
   )
 
   await expect(
-    materializeCatalogue(directory, sources(), { source: 'definitions', patchesDirectory: path.join(root, 'patches') }),
+    materializeCatalogue(directory, sources(), { source: 'translations', patchesDirectory: path.join(root, 'patches') }),
   ).rejects.toThrow('snapshot symlink')
   expect(fs.readlinkSync(directory)).toBe(cache)
 })
@@ -232,7 +230,7 @@ it('rejects an explicitly requested source that is disabled', async () => {
   const download = vi.fn()
   vi.stubGlobal('fetch', download)
 
-  await expect(materializeCatalogue(directory, sources(), { source: 'definitions', disabled: new Set(['definitions']) })).rejects.toThrow(
+  await expect(materializeCatalogue(directory, sources(), { source: 'translations', disabled: new Set(['translations']) })).rejects.toThrow(
     'is disabled',
   )
   expect(download).not.toHaveBeenCalled()

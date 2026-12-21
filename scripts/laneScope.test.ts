@@ -1,10 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, it } from 'vitest'
-import { browserSpecs, laneClosures, laneNeeded, type Selection } from './laneScope'
+import { browserSpecs, laneNeeded, type Selection } from './laneScope'
 
 const closures = new Map([
-  ['scripts/catalogueCoverage.ts', ['scripts/catalogueCoverage.ts', 'src/server/catalogueIndex.ts']],
+  ['scripts/checkVsDataCoverage.ts', ['scripts/checkVsDataCoverage.ts', 'src/server/catalogueIndex.ts']],
   ['scripts/browserTestBuild.ts', ['scripts/browserTestBuild.ts', 'scripts/lib/localStack.ts']],
   ['src/routes/rosters.tsx', ['src/routes/rosters.tsx', 'src/client/features/rosters/SavedPage.tsx']],
   [
@@ -22,7 +22,7 @@ const selection: Selection = {
 }
 
 it('skips a change to code a lane never imports', () => {
-  expect(laneNeeded('coverage', ['src/client/features/battle/setup/ReservesStep.tsx', 'CHANGELOG.md'], reached)).toBe(false)
+  expect(laneNeeded('points', ['src/client/features/battle/setup/ReservesStep.tsx', 'CHANGELOG.md'], reached)).toBe(false)
 })
 
 it('runs a lane for a change to code it imports', () => {
@@ -38,20 +38,13 @@ it.each([
   'mise.toml',
   'tsconfig.json',
   '.github/workflows/ci.yml',
-  '.github/workflows/ci-coverage.yml',
+  '.github/workflows/ci-points.yml',
   '.github/workflows/ci-e2e.yml',
   '.github/workflows/ci-browser-build.yml',
   '.github/actions/catalogue-sync/action.yml',
-])('runs the coverage lane for %s, which it reads outside its imports', (file) => {
-  expect(laneNeeded('coverage', [file], reached)).toBe(true)
+])('runs the points lane for %s, which it reads outside its imports', (file) => {
+  expect(laneNeeded('points', [file], reached)).toBe(true)
 })
-
-// Pull requests that changed these files skipped the choice lane, and main's run after the merge went red.
-it('runs the choice lane for shared code the parity script imports', async () => {
-  const reachedByChoice = new Set([...(await laneClosures('choice', path.join(import.meta.dirname, '..'))).values()].flat())
-  const changes = ['src/shared/catalogue.ts', 'src/shared/rosterCombatRules.ts', 'src/core/combatMatchup.ts']
-  expect(changes.filter((file) => !laneNeeded('choice', [file], reachedByChoice))).toEqual([])
-}, 60_000)
 
 it('runs no browser specs for a script the browser stack never imports', () => {
   expect(browserSpecs(['scripts/importCorpus.ts', 'docs/development/battles.md'], closures, selection)).toEqual([])
