@@ -74,8 +74,8 @@ describe('combat survivors', () => {
     it("leaves the survivors without a destroyed bearer's protection", () => expect(shielded(1, 0)).toEqual([[4, null]]))
     it('refuses to guess whose bearer fell where the line of bearers spans carriers', () => {
       const split = [
-        { ...troopers.carriers[0]!, models: 4, weapons: [{ name: 'Rifle', count: 4, profileIds: ['rifle'] }], abilities: { shield: 0 } },
-        { ...troopers.carriers[0]!, models: 1, weapons: [{ name: 'Rifle', count: 1, profileIds: ['rifle'] }] },
+        { name: 'Trooper', models: 4, weapons: [{ name: 'Rifle', count: 4, profileIds: ['rifle'] }] },
+        { name: 'Trooper', models: 1, weapons: [{ name: 'Rifle', count: 1, profileIds: ['rifle'] }], abilities: { shield: 1 } },
       ]
       const [bearers, others] = modelLineDrafts(split, wargear)
       expect(
