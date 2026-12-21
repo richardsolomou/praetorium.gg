@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
@@ -127,6 +128,54 @@ it('separates sourced re-rolls from explicit manual adjustments in the calculati
   expect(markup.slice(markup.indexOf('aria-label="Applied modifiers"'))).toContain(
     '<li>Attacker rules: Source re-roll</li><li>No defender rules</li><li>Re-roll wound 1s from rules</li><li>Manual: +1 to hit (All)</li>',
   )
+})
+
+it('leaves out Sustained Hits a Torrent weapon never scores a Critical Hit for, and keeps it on a weapon that rolls', () => {
+  const gunner = (keywords: string): CombatantSnapshot => ({
+    ...unit,
+    sheet: datasheetFixture({
+      profiles: [
+        ...unit.sheet.profiles,
+        {
+          id: 'gun',
+          name: 'Gun',
+          type: 'Ranged Weapons',
+          count: 1,
+          values: Object.entries({ Range: '12"', A: '3', BS: '3+', S: '4', AP: '0', D: '1', Keywords: keywords }).map(([name, value]) => ({
+            name,
+            value,
+          })),
+        },
+      ],
+    }),
+    carriers: [{ name: 'Model', models: 1, weapons: [{ name: 'Gun', count: 1, profileIds: ['gun'] }] }],
+  })
+  const shooting = (attacker: CombatantSnapshot) => {
+    // The weapon's keywords render with their summaries, which come through a query.
+    const markup = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: new QueryClient() },
+        createElement(CombatMatchup, {
+          attacker,
+          defender: unit,
+          preferences: {},
+          onPreferencesChange: () => {},
+          ...slots,
+          initialSettings: {
+            adjustments: { weapons: { ranged: { sustained: 1 } } },
+            preferences: {},
+            excluded: { ranged: [], melee: [] },
+            allocation: [],
+          },
+        }),
+      ),
+    )
+    const applied = markup.slice(markup.indexOf('aria-label="Applied modifiers"'))
+    return applied.slice(applied.indexOf('Shooting'), applied.indexOf('Melee'))
+  }
+  expect(shooting(gunner('Torrent'))).toContain('<li>No manual overrides</li>')
+  expect(shooting(gunner('-'))).toContain('<li>Manual: Sustained Hits 1 (Shooting)</li>')
 })
 
 it('gives an attached unit one set of single-die re-rolls however many members field the rule', () => {

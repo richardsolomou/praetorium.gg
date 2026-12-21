@@ -21,6 +21,7 @@ import type { Battle } from '../battles/battle'
 import { NewBattle } from '../battles/NewBattle'
 import { DeleteBattleDialog } from '../battles/DeleteBattle'
 import type { HomeRoster } from './HomeRosters'
+import { shelfPagesToRead } from './HomeBattles'
 import { ABANDONED_AFTER, HomeView, underWay } from './HomeView'
 import { homeWidget } from './homeWidget'
 import { setNativeHomeWidget } from '../../nativeBridge'
@@ -43,8 +44,10 @@ export function Home() {
   const { data: me } = useQuery(meQuery())
   const signedIn = Boolean(me)
   const { data: mine } = useInfiniteQuery({ ...battlesQuery(), enabled: signedIn })
-  const { data: friends } = useInfiniteQuery({ ...friendBattlesQuery(), enabled: signedIn })
-  const { data: open } = useInfiniteQuery(publicBattlesQuery())
+  const friendsFeed = useInfiniteQuery({ ...friendBattlesQuery(), enabled: signedIn })
+  const friends = friendsFeed.data
+  const publicFeed = useInfiniteQuery(publicBattlesQuery())
+  const open = publicFeed.data
   const { data: homeRosters } = useQuery({ ...homeRostersQuery(), enabled: signedIn })
   const { data: sealedEvents = [] } = useQuery({ ...sealedEventsQuery(), enabled: signedIn })
   const { data: friendships } = useQuery({ ...friendshipsQuery(), enabled: signedIn })
@@ -82,6 +85,32 @@ export function Home() {
       ? [{ token, name: tournament.name, playsAt, status: ownEntryStatus(ownEntry, Boolean(revealedAt)) }]
       : [],
   )
+  // The shelf's stranger's game can sit past the first page of public games when friends played all of the newest.
+  // The public feed leaves out the player's own games, so only friends' games stand between it and a stranger's.
+  const toRead = signedIn
+    ? shelfPagesToRead(
+        {
+          battles: battlesFrom(friends),
+          pages: friends?.pages.length ?? 0,
+          hasNextPage: friendsFeed.hasNextPage,
+          stalled: friendsFeed.isFetching || friendsFeed.isError,
+        },
+        {
+          battles: battlesFrom(open),
+          pages: open?.pages.length ?? 0,
+          hasNextPage: publicFeed.hasNextPage,
+          stalled: publicFeed.isFetching || publicFeed.isError,
+        },
+      )
+    : null
+  const { fetchNextPage: readOpen } = publicFeed
+  const { fetchNextPage: readFriends } = friendsFeed
+  const readsOpen = toRead?.open ?? false
+  const readsFriends = toRead?.friends ?? false
+  useEffect(() => {
+    if (readsOpen) void readOpen()
+    if (readsFriends) void readFriends()
+  }, [readsOpen, readsFriends, readOpen, readFriends])
   const [deleting, setDeleting] = useState<Battle | null>(null)
   // The widget waits for every list it draws from, so it never shows a partial picture as everything there is.
   const widget =

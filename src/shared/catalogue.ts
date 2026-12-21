@@ -83,7 +83,7 @@ import { vsCoreAbilitiesOf, vsFiringDeckOf, withVsCoreValues, withVsFiringDeck }
 import { vsShellIn } from './vsDataShell'
 import { vsDataBook, vsPickFacts, vsRecordFactsOf } from './vsDataLegality'
 import { joinsArmyByRule, vsArmyRules } from './detachmentRecords'
-import { outsideArmyFaction } from './vsDataOffers'
+import { actingArmyRules, outsideArmyFaction } from './vsDataOffers'
 import { inBook } from './vsDataPoints'
 import { unitAbilitySlug } from '../core/summaryMarkdown'
 import { vsDataRecordOfBsdata } from './vsData'
@@ -141,12 +141,13 @@ export function woundsOf(profiles: readonly { type: string; values: readonly { n
 }
 
 /** The wargear a datasheet's options say the unit has rather than a model, by `wargearKey`. */
-function unitHeldWargear(sheet: Datasheet | null, facts: TextFactsByKey | undefined) {
+function unitHeldWargear(sheet: Datasheet | null, facts: TextFactsByKey | undefined, wargear: readonly { name: string }[]) {
+  const held = wargear.map((piece) => piece.name)
   const named = (sheet?.wargearOptions ?? []).flatMap((option) =>
     readText(
       option,
       facts,
-      (words) => [...unitHeldWargearIn(words), ...unitTakenWargearIn(words)],
+      (words) => [...unitHeldWargearIn(words), ...unitTakenWargearIn(words, held)],
       (recorded) => recorded.unitHeldWargear ?? [],
     ),
   )
@@ -170,7 +171,7 @@ export function modelLinesOf(
   /** Name each line's wounds even where the sheet's lines agree, as where the catalogue's lines a unit stood on differ. */
   named = false,
 ): ModelLine[] | undefined {
-  const lines = modelLineDrafts(carriers, wargear, unitHeldWargear(sheet, facts))
+  const lines = modelLineDrafts(carriers, wargear, unitHeldWargear(sheet, facts, wargear))
   if (lines.length < 2 || lines.length > MODEL_LINES_MAX || lines.reduce((total, line) => total + line.models, 0) !== models)
     return undefined
   const profiles = sheet?.profiles.filter((profile) => profile.type.toLowerCase() === 'unit') ?? []
@@ -192,7 +193,7 @@ export function modelKindLinesOf(
   sheet: Datasheet | null,
   facts?: TextFactsByKey,
 ) {
-  const lines = modelKindLines(carriers, wargear, unitHeldWargear(sheet, facts))
+  const lines = modelKindLines(carriers, wargear, unitHeldWargear(sheet, facts, wargear))
   return lines.length && lines.reduce((total, line) => total + line.models, 0) === models ? lines : undefined
 }
 
@@ -1456,33 +1457,14 @@ function vsReleasedAbilities(
       ? [{ id: vsAbilityId(id), name, description: null, kind: 'datasheet', vsDataId: id }]
       : []
   })
-  // The army rules its datasheet prints (vs-data#359), once, as a VS-only sheet lists them (`vsOnlySheet`), but those that
-  // do nothing in the book's list (`outsideArmyFaction`), as a Chaos Space Marines book's Berzerkers' Blessings of Khorne,
-  // and those that are part of a rule the sheet prints (`partOfPrinted`).
-  const armyRules = (unit ? (vsDefinitionsOf(loaded)?.get('unit', unit)?.data.armyRules ?? []) : []).filter(
-    (id) => !outsideArmyFaction(loaded, catalogueId, vsRecordFactsOf(loaded, `ability:${id}`)) && !partOfPrinted(loaded, id, stood),
-  )
+  // The army rules its datasheet prints (vs-data#359) that act in the book's list (`actingArmyRules`), once, as a VS-only
+  // sheet lists them (`vsOnlySheet`): not a Chaos Space Marines book's Berzerkers' Blessings of Khorne.
+  const armyRules = actingArmyRules(loaded, catalogueId, (unit && vsDefinitionsOf(loaded)?.get('unit', unit)?.data.armyRules) || [], stood)
   const shared = [...new Set([...(unit ? (links.unitRules?.[unit] ?? []) : []), ...armyRules])].flatMap((id): Datasheet['abilities'] => {
     const name = addable(id)
     return name ? [{ id: vsAbilityId(id), name, description: null, kind: 'faction', vsDataId: id }] : []
   })
   return [...renamed, ...own, ...shared]
-}
-
-/**
- * Whether a rule's VS Data facts name one of the `printed` records and remind only when that record does, as Orks' War
- * Cry names Waaagh!, whose summary words it already: a sheet listing both would alert the same moment twice.
- */
-function partOfPrinted(loaded: LoadedCatalogue, id: string, printed: ReadonlySet<string>) {
-  const facts = vsRecordFactsOf(loaded, `ability:${id}`)
-  const timings = facts?.reminder?.timings ?? []
-  if (!timings.length) return false
-  const names = loaded.vsRoster?.abilities?.names ?? {}
-  return [...printed].some((record) => {
-    const named = facts?.references?.some((reference) => abilityKey(reference) === abilityKey(names[record] ?? ''))
-    const its = new Set((vsRecordFactsOf(loaded, `ability:${record}`)?.reminder?.timings ?? []).map((timing) => JSON.stringify(timing)))
-    return named && timings.every((timing) => its.has(JSON.stringify(timing)))
-  })
 }
 
 /** The rule of each weapon keyword a VS Data stat line prints that none of the catalogue's linked rules explains. */

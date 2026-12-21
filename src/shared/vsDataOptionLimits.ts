@@ -2,22 +2,12 @@ import type { RuleSummaryBlock } from '../contracts/rules'
 import type { OptionGroup, Per, VsDataDefinitions } from '../core/vsDataConstruction'
 import { optionRequirements, requirements } from '../core/vsDataRoster'
 import { servedOptions } from './vsDataServedOptions'
-import { listed, optionTakenBy } from './vsDataUnitLines'
+import { listed, numberRuns, optionTakenBy, sharedLimitLines } from './vsDataUnitLines'
 
 type SizeMaximum = { size: number; max: number }
 
 /** Sizes as a reader counts them, each run of consecutive sizes as a range: "5–7", "5, 10 or 20". */
-function sizesSaid(sizes: readonly number[]) {
-  const sorted = [...new Set(sizes)].toSorted((left, right) => left - right)
-  const runs: string[] = []
-  for (let start = 0; start < sorted.length;) {
-    let end = start
-    while (sorted[end + 1] === sorted[end]! + 1) end++
-    runs.push(end === start ? `${sorted[start]}` : `${sorted[start]}–${sorted[end]}`)
-    start = end + 1
-  }
-  return listed(runs).join('')
-}
+const sizesSaid = (sizes: readonly number[]) => listed(numberRuns(sizes)).join('')
 
 /** A maximum the unit's size sets in place of the usual one, as "(1 in a unit of 5–7 models)". */
 function bySizeSaid(rows: readonly SizeMaximum[] | undefined) {
@@ -31,8 +21,17 @@ function bySizeSaid(rows: readonly SizeMaximum[] | undefined) {
 const perSaid = (per: Per | undefined, carrier: string | undefined) =>
   !per ? '' : per === 'carrier' ? ` for each ${carrier ?? 'model'}` : ` for every ${per.models} models`
 
-/** Who takes an option where its served words would name someone else (`optionTakenBy`), and every limit on it. */
-export type OptionStatement = { taker?: string; limits: string[] }
+/**
+ * Who takes an option where its served words would name someone else (`optionTakenBy`), every limit on it but those it
+ * shares with other options, and which of the unit's shared limits (`UnitOptionStatements`) it counts towards, by place.
+ */
+export type OptionStatement = { taker?: string; limits: string[]; shares?: number[] }
+
+/**
+ * Each of a unit's options by its id (`vsOptionStatements`), and the limits several of its options share, said once for
+ * the unit rather than on each option they count, as a Canoness's one choice among all her weapons.
+ */
+export type UnitOptionStatements = { options: Map<string, OptionStatement | null>; shared: string[] }
 
 const namesIn = (definitions: VsDataDefinitions) => ({
   model: (id: string) => definitions.get('model', id)?.name ?? id,
@@ -46,16 +45,24 @@ const namesIn = (definitions: VsDataDefinitions) => ({
  */
 export function vsOptionLines(definitions: VsDataDefinitions, unitId: string): string[] {
   const records = definitions.optionsOf(unitId)
-  const statements = vsOptionStatements(definitions, unitId)
+  const { options: statements, shared } = vsOptionStatements(definitions, unitId)
   const served = servedOptions(records, undefined, namesIn(definitions))
-  return records.flatMap(({ id }, at) => {
+  const lines = records.flatMap(({ id }, at) => {
     const statement = statements.get(id)
-    return statement ? [plainText(optionTakenBy({ ...served[at]!, caps: undefined, ...statedOption(statement) }))] : []
+    return statement ? [plainText(optionTakenBy({ ...served[at]!, caps: undefined, ...statedOption(statement) }, undefined, shared))] : []
   })
+  return [...lines, ...sharedLimitLines(shared)]
 }
 
-/** What a served option carries of its statement: its taker where it has one, and its limits where it has any. */
-export const statedOption = ({ taker, limits }: OptionStatement) => ({ ...(taker ? { taker } : {}), ...(limits.length ? { limits } : {}) })
+/**
+ * What a served option carries of its statement: its taker where it has one, its limits where it has any, and the
+ * shared limits it counts towards.
+ */
+export const statedOption = ({ taker, limits, shares }: OptionStatement) => ({
+  ...(taker ? { taker } : {}),
+  ...(limits.length || shares?.length ? { limits } : {}),
+  ...(shares?.length ? { shares } : {}),
+})
 
 const plainText = (blocks: readonly RuleSummaryBlock[]) =>
   blocks
@@ -70,7 +77,7 @@ const plainText = (blocks: readonly RuleSummaryBlock[]) =>
  * model carries the option for. Null for an option with a limit these words can't say faithfully, which is never stated
  * without it.
  */
-export function vsOptionStatements(definitions: VsDataDefinitions, unitId: string): Map<string, OptionStatement | null> {
+export function vsOptionStatements(definitions: VsDataDefinitions, unitId: string): UnitOptionStatements {
   const unit = definitions.get('unit', unitId)?.data
   const records = definitions.optionsOf(unitId)
   const { model: modelName, wargear: wargearName } = namesIn(definitions)
@@ -105,10 +112,11 @@ export function vsOptionStatements(definitions: VsDataDefinitions, unitId: strin
 
   /**
    * A group's limit, as the line of its member `self` says it. Said of the choices it counts (each of a whole option's
-   * where it names none) where those are counted nowhere else; else of the options it counts, by what they offer. Null
-   * where neither says it faithfully: an option that would read as another, or a minimum beside a maximum set by size.
+   * where it names none) where those are counted nowhere else, and then `shared` where it counts several options, since
+   * that line reads alike from each of them; else of the options it counts, by what they offer. Null where neither says
+   * it faithfully: an option that would read as another, or a minimum beside a maximum set by size.
    */
-  function groupSaid(group: OptionGroup, self: string): string | null {
+  function groupSaid(group: OptionGroup, self: string): string | { shared: string } | null {
     if (group.min && group.bySize?.length) return null
     const members = group.options.flatMap((member) => {
       const option = records.find((record) => record.id === member.option)
@@ -141,9 +149,9 @@ export function vsOptionStatements(definitions: VsDataDefinitions, unitId: strin
     )
     if (named && !sharedElsewhere) {
       const names = [...weights].map(([choice, weight]) => counts(choice, weight))
-      const across = new Set(members.map(({ option }) => option.id)).size > 1 ? ', across the unit’s options' : ''
       const comma = names.some((name) => name.includes(' and ')) ? ';' : ','
-      return `${amount} ${listed(names, 'or', comma).join('')}${per}${bySizeSaid(group.bySize)}${across}.`
+      const said = `${amount} ${listed(names, 'or', comma).join('')}${per}${bySizeSaid(group.bySize)}`
+      return new Set(members.map(({ option }) => option.id)).size > 1 ? { shared: `${said}, across the unit’s options.` } : `${said}.`
     }
     const ordered = [...members.filter(({ option }) => option.id === self), ...members.filter(({ option }) => option.id !== self)]
     const parts: string[] = []
@@ -160,10 +168,17 @@ export function vsOptionStatements(definitions: VsDataDefinitions, unitId: strin
     // Each part lists choices of its own, so more than two are set apart by semicolons.
     return `${amount} of ${listed(parts, 'and', parts.length > 2 ? ';' : ',').join('')}${per && `,${per}`}${bySizeSaid(group.bySize)}.`
   }
-  const groupsOf = new Map<string, (string | null)[]>()
-  for (const group of unit?.optionGroups ?? [])
-    for (const id of new Set(group.options.map(({ option }) => option)))
-      groupsOf.set(id, [...(groupsOf.get(id) ?? []), groupSaid(group, id)])
+  // Each option's group limits: its own line, the place of a shared one among `sharedLines`, or null for one unsaid.
+  const sharedLines: string[] = []
+  const groupsOf = new Map<string, (string | number | null)[]>()
+  for (const group of unit?.optionGroups ?? []) {
+    let at: number | undefined
+    for (const id of new Set(group.options.map(({ option }) => option))) {
+      const said = groupSaid(group, id)
+      const limit = typeof said === 'object' && said ? (at ??= sharedLines.push(said.shared) - 1) : said
+      groupsOf.set(id, [...(groupsOf.get(id) ?? []), limit])
+    }
+  }
 
   const statementOf = (record: (typeof records)[number]): OptionStatement | null => {
     const { data } = record
@@ -228,7 +243,19 @@ export function vsOptionStatements(definitions: VsDataDefinitions, unitId: strin
         : data.per === 'carrier'
           ? 'Each model'
           : `For every ${data.per.models} models, the unit`
-    return { ...(taker ? { taker } : {}), limits: [...caps, ...(groups as string[]), together, ...needs].filter(Boolean) }
+    const own = groups.filter((limit) => typeof limit === 'string')
+    const shares = groups.filter((limit) => typeof limit === 'number')
+    return {
+      ...(taker ? { taker } : {}),
+      limits: [...caps, ...own, together, ...needs].filter(Boolean),
+      ...(shares.length ? { shares } : {}),
+    }
   }
-  return new Map(records.map((record) => [record.id, statementOf(record)]))
+  const statements = new Map(records.map((record) => [record.id, statementOf(record)]))
+  // A shared limit is said where an option stated points to it, numbered in the order the unit's groups list them.
+  const pointed = [...new Set([...statements.values()].flatMap((statement) => statement?.shares ?? []))].toSorted(
+    (left, right) => left - right,
+  )
+  for (const statement of statements.values()) if (statement?.shares) statement.shares = statement.shares.map((at) => pointed.indexOf(at))
+  return { options: statements, shared: pointed.map((at) => sharedLines[at]!) }
 }

@@ -645,11 +645,15 @@ describe('the abilities and wargear a datasheet lists', () => {
   })
 
   // A text many sheets share joins no one record, so its words alone would name none of the rules each sheet's record does.
+  // A row states only the rule its name leads with, whole or before a colon or a qualifier: Blastmaster references Blast.
   it('names the rules a worded ability’s own VS Data record references, but not the one its name states', () => {
     const book = bookOf({
       sharedRules: [
         { id: 'pistol', name: 'Pistol', description: 'Shoot while in Engagement Range.' },
         { id: 'damaged', name: 'Damaged', description: 'Worse while wounded.' },
+        { id: 'stealth', name: 'Stealth', description: 'Harder to hit.' },
+        { id: 'demise', name: 'Deadly Demise', description: 'Explodes when destroyed.' },
+        { id: 'blast', name: 'Blast', description: 'More attacks against big units.' },
       ],
       selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }],
     })
@@ -658,6 +662,9 @@ describe('the abilities and wargear a datasheet lists', () => {
       abilities: [
         { id: 'fort', name: 'Fortification', description: 'Its own words.', kind: 'datasheet' as const, vsDataId: 'host.fort' },
         { id: 'hurt', name: 'Damaged: 1-5 wounds remaining', description: 'Its words.', kind: 'datasheet' as const, vsDataId: 'host.hurt' },
+        { id: 'hide', name: 'Stealth', description: 'Its words.', kind: 'datasheet' as const, vsDataId: 'host.hide' },
+        { id: 'boom', name: 'Deadly Demise D3', description: 'Its words.', kind: 'datasheet' as const, vsDataId: 'host.boom' },
+        { id: 'gun', name: 'Blastmaster', description: 'Its words.', kind: 'datasheet' as const, vsDataId: 'host.gun' },
       ],
     }
     const vsRoster = {
@@ -673,10 +680,17 @@ describe('the abilities and wargear a datasheet lists', () => {
         null,
         () => undefined,
       ),
-      facts: { 'ability:host.fort': { references: ['Pistol'] }, 'ability:host.hurt': { references: ['Damaged'] } },
+      facts: {
+        'ability:host.fort': { references: ['Pistol'] },
+        'ability:host.hurt': { references: ['Damaged'] },
+        'ability:host.hide': { references: ['Stealth'] },
+        'ability:host.boom': { references: ['Deadly Demise'] },
+        'ability:host.gun': { references: ['Blast'] },
+      },
     }
     expect(describeDatasheetAbilities({ ...book, vsRoster }, 'cat', sheet, null)?.keywordRules).toEqual([
       { name: 'Pistol', description: 'Shoot while in Engagement Range.' },
+      { name: 'Blast', description: 'More attacks against big units.' },
     ])
   })
 

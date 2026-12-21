@@ -6,6 +6,7 @@ import { DEFAULT_COMBAT_OPTIONS } from './combat'
 import { combatAttackInput, combatAttacks } from './combatScenario'
 import {
   compareLoadouts,
+  compareOrders,
   compareOutcomes,
   estimateKey,
   loadoutOdds,
@@ -235,6 +236,29 @@ describe('outcome order', () => {
   })
   it('falls back to wounds when wipes and models are equal', () => {
     expect(compareOutcomes(result(0, 1, 3), result(0, 1, 2))).toBeGreaterThan(0)
+  })
+})
+
+describe('attack order', () => {
+  const order = (wipe: number, uncappedKills?: number, uncappedDamage?: number): CombatResult => ({
+    ...result(wipe, 1, 2),
+    ...(uncappedKills === undefined ? {} : { uncappedKills, uncappedDamage }),
+  })
+  it('breaks a tie on uncapped kills, then uncapped damage, after the attack itself', () => {
+    expect(compareOrders(order(1, 3, 4), order(1, 2, 9))).toBeGreaterThan(0)
+    expect(compareOrders(order(1, 2, 5), order(1, 2, 4))).toBeGreaterThan(0)
+    expect(compareOrders(order(0.5, 1, 1), order(0.4, 9, 9))).toBeGreaterThan(0)
+  })
+  it('ranks an order whose uncapped means wiping the larger target hides above one showing them', () =>
+    expect(compareOrders(order(1), order(1, 9, 9))).toBeGreaterThan(0))
+  // A search keeps the first of tied orders, so a comparison that isn't transitive picks by the order it met them in.
+  it('ranks any orders consistently, with means left out or apart by less than rounding', () => {
+    const orders = [order(1, 2, 3), order(1), order(1, 2, 2), order(1, 2, 3 + 0.6e-9), order(1, 2, 3 + 1.2e-9)]
+    const atLeast = (left: CombatResult, right: CombatResult) => compareOrders(left, right) >= 0
+    const inconsistent = orders
+      .flatMap((left) => orders.flatMap((middle) => orders.map((right) => [left, middle, right] as const)))
+      .filter(([left, middle, right]) => atLeast(left, middle) && atLeast(middle, right) && !atLeast(left, right))
+    expect(inconsistent).toEqual([])
   })
 })
 

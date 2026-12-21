@@ -1,5 +1,30 @@
 # praetorium
 
+## 0.350.4 (2026-12-21)
+
+### Patch Changes
+
+- c1de7b8: [reference] A datasheet whose wargear options share one limit, such as the Canoness's single weapon choice, now says that limit once below its options instead of repeating it on each one.
+
+## 0.350.3 (2026-12-21)
+
+### Patch Changes
+
+- f77a537: [battles] Units without an imported datasheet now gain the CP their datasheets' rules give, such as 1CP each battle round from Transhuman Strategist on a Space Marine Warlord.
+- f77a537: [rosters] Units without an imported datasheet no longer show or alert an army rule that does nothing in your army, such as Code Chivalric on an Armiger in an Adepta Sororitas list, or Orks' War Cry beside Waaagh!.
+
+## 0.350.2 (2026-12-21)
+
+### Patch Changes
+
+- 7446872: [app] In the Android app, dialogs no longer leave an empty band above their title.
+- ec35b66: [app] In the Android app, search and the round summary no longer sit a status bar's height lower than they should.
+- e7b1d21: [app] Latest battles finds a public game by someone you aren't friends with even when your friends played all of the newest public games.
+- 7faa5c1: [battles] An army you field just as the connection drops no longer waits for your review once it syncs, when Praetorium had already taken it.
+- 2dd0539: [battles] A practice battle's timeline names the side you play for yourself by its army, or as your other side before it has one, instead of "Practice Opponent".
+- 16b8474: [battles] A scoring answer you press while an earlier one is still failing to save now saves on its own, without waiting for another press.
+- e6ff20e: [simulator] Sustained Hits now shows as having no effect when every weapon it reaches has Torrent, since those weapons never score a Critical Hit.
+
 ## 0.350.1 (2026-12-21)
 
 ### Patch Changes
