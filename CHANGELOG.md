@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.8 (2026-12-21)
+
+### Patch Changes
+
+- 56eac38: [battles] A rule your army can use more than one option of at once, such as Blessings of Khorne, keeps every option you pick in a battle, on the datasheet and in its row, instead of only the last.
+
 ## 0.350.7 (2026-12-21)
 
 ### Patch Changes
