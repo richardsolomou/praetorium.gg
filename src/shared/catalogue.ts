@@ -1655,11 +1655,7 @@ function weaponAbilitiesFromDetachments(
     loaded,
   )
   const found = new Map<string, GrantedWeaponAbility>()
-  const selectedDefinitions = definitionsInSelections(
-    selections,
-    selections.map((_, index) => index),
-    loaded.index,
-  ).filter((definition) => optionIds.has(definition.id))
+  const selectedOptions = boughtOptionsIn(selections, optionIds)
   const add = (keyword: string, source: string, profileTypes: readonly string[]) =>
     found.set(`${keyword.toLowerCase()}:${profileTypes.join(',')}:${source}`, { keyword, source, profileTypes })
   const grant = (grants: readonly WeaponAbilityGrant[], source: string) => {
@@ -1669,12 +1665,14 @@ function weaponAbilitiesFromDetachments(
       add(granted.keyword, source, granted.profileTypes)
     }
   }
-  for (const definition of selectedDefinitions) {
-    const vsRules = vsDetachmentRules(loaded, listCatalogueId, definition.id)
+  for (const optionId of selectedOptions) {
+    const vsRules = vsDetachmentRules(loaded, listCatalogueId, optionId)
     if (vsRules) {
       for (const { name, facts } of vsRules) grant(facts?.weaponGrants ?? [], name)
       continue
     }
+    const definition = loaded.index.definitions.get(optionId)
+    if (!definition) continue
     const catalogueRules: { name: string; description: string }[] = []
     for (const source of definitionAndTarget(definition, loaded.index)) {
       for (const link of source.infoLinks ?? []) {
@@ -1715,12 +1713,8 @@ function invulnerableSavesWithDetachments(context: DatasheetContext, loaded: Loa
   if (unitSelectionIndex === undefined || !unit) return saves
   const listCatalogueId = context.listCatalogueId ?? catalogueId
   const optionIds = boughtOptionIds(loaded, listCatalogueId)
-  const scoped = definitionsInSelections(
-    selections,
-    selections.map((_, index) => index),
-    loaded.index,
-  ).flatMap((selected) => {
-    const rules = optionIds.has(selected.id) ? vsDetachmentRules(loaded, listCatalogueId, selected.id) : null
+  const scoped = boughtOptionsIn(selections, optionIds).flatMap((optionId) => {
+    const rules = vsDetachmentRules(loaded, listCatalogueId, optionId)
     if (!rules || rules.some(({ facts }) => facts?.invulnerableSave)) return []
     return rules.flatMap(({ name, facts }) => (facts?.invulnerableSaveFor ? [{ name, save: facts.invulnerableSaveFor }] : []))
   })
@@ -1836,13 +1830,7 @@ function abilitiesFromDetachments(
   const optionIds = boughtOptionIds(loaded, listCatalogueId)
   if (!optionIds.size) return []
   const granting = uniqueBy(
-    definitionsInSelections(
-      selections,
-      selections.map((_, index) => index),
-      loaded.index,
-    )
-      .filter((definition) => optionIds.has(definition.id))
-      .flatMap((definition) => vsDetachmentRules(loaded, listCatalogueId, definition.id) ?? []),
+    boughtOptionsIn(selections, optionIds).flatMap((optionId) => vsDetachmentRules(loaded, listCatalogueId, optionId) ?? []),
     (rule) => rule.id,
   ).flatMap(({ id, name, facts }) => {
     // A rule's keyword grants, as BATTLELINE, sit beside its ability grants (`keyword`); the unit's keywords hold those.
@@ -3174,14 +3162,9 @@ function vsShownChanges(
   })
   const listCatalogueId = context.listCatalogueId ?? catalogueId
   const optionIds = boughtOptionIds(loaded, listCatalogueId)
-  const detachments = definitionsInSelections(
-    context.selections,
-    context.selections.map((_, index) => index),
-    loaded.index,
-  ).filter((definition) => optionIds.has(definition.id))
   const army = uniqueBy(
     [
-      ...detachments.flatMap((definition) => vsDetachmentRules(loaded, listCatalogueId, definition.id) ?? []),
+      ...boughtOptionsIn(context.selections, optionIds).flatMap((optionId) => vsDetachmentRules(loaded, listCatalogueId, optionId) ?? []),
       ...vsArmyRulesReaching(loaded, context, listCatalogueId, keywords),
     ],
     (rule) => rule.id,
@@ -3772,6 +3755,21 @@ function invulnerableSavesIn(
     }
   }
   return [...found.values()]
+}
+
+/**
+ * The Detachment options (`boughtOptionIds`) the selections hold at any depth, in the order the list holds them, by the
+ * selection's own ID: a catalogue without the BSData tree has no definition for an option, so its selections are
+ * matched by ID alone.
+ */
+function boughtOptionsIn(selections: readonly Selection[], optionIds: ReadonlySet<string>): string[] {
+  const found = new Set<string>()
+  const visit = (selection: Selection) => {
+    if (optionIds.has(selection.id)) found.add(selection.id)
+    selection.selections?.forEach(visit)
+  }
+  selections.forEach(visit)
+  return [...found]
 }
 
 function definitionsInSelections(
