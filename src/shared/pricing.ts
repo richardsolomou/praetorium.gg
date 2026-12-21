@@ -125,7 +125,7 @@ import { type ImportNames, storedNames } from './importNames'
 import { nonMatchedPlayKindIn } from './catalogueUnit'
 import type { NonMatchedPlayKind } from '../core/name'
 import type { PriceInput } from '../contracts/schemas'
-import { type FrozenPick, servedFrozenPick } from '../core/frozenPicks'
+import { type FrozenPick, frozenPickKey, servedFrozenPick } from '../core/frozenPicks'
 
 /** A priced unit's Legends or Crucible mark; a matched-play one carries none. */
 const nonMatchedPlayOf = (kind: NonMatchedPlayKind | null) => (kind ? { nonMatchedPlay: kind } : {})
@@ -383,6 +383,8 @@ function unitPointsOf(
   // The VS Data unit each pick VS Data's calculation charged, as which copy and at what price, which its options then show.
   const charged = new Map<number, { pick: VsChargedPick; copy: number; points: number }>()
   let adjustment = 0
+  // Each pick nothing prices, by position, and whether it counts at its kept record's points.
+  const unpriced = new Map<number, boolean>()
   const copies = new Map<string, number>()
   // Enhancement prices are VS Data's alone: one its Detachment leaves out keeps the catalogue's price.
   const detachments = rosterDetachments(loaded, data.catalogueId, data.detachmentIds).chosen.flatMap(
@@ -403,21 +405,29 @@ function unitPointsOf(
     const own = (unit.selection && catalogued.get(unit.selection)) ?? 0
     const vsData = vsDataUnitPrice(loaded, data.catalogueId, unit.entryId, data.detachmentIds, detachments, unit, copy)
     if (vsData?.charged) charged.set(unit.key, { pick: vsData.charged, copy, points: vsData.points })
-    // A unit only VS Data defines has no catalogue price to move, where VS Data has none either.
+    // A pick built with no catalogue tree, which VS Data prices at none of its sizes, has no price to read: it counts at
+    // the points it was last built at while its kept record still matches it, else at nothing, and the list reports it
+    // either way (`UNPRICED_PICK`), so it never stands as free in a legal list.
+    if (vsData === null && !unit.selection) {
+      const saved = data.units[unit.key]
+      const kept = saved?.frozen && saved.frozen.key === frozenPickKey(saved) ? saved.frozen.points : undefined
+      unpriced.set(unit.key, kept !== undefined)
+      points.set(unit.key, own + (kept ?? 0))
+      adjustment += kept ?? 0
+      continue
+    }
     const difference =
       vsData !== null
         ? vsData.points - own
-        : !unit.selection
-          ? 0
-          : unitPointAdjustment(loaded, data.catalogueId, catalogueId, unit.entryId, unit.size.models, copy, data.detachmentIds) +
-            mfmOptionAdjustment(loaded.index, unit, pickedMfmUnit(loaded, data, unit), detachments, {
-              primaryCatalogueId: data.catalogueId,
-              mustering: true,
-            })
+        : unitPointAdjustment(loaded, data.catalogueId, catalogueId, unit.entryId, unit.size.models, copy, data.detachmentIds) +
+          mfmOptionAdjustment(loaded.index, unit, pickedMfmUnit(loaded, data, unit), detachments, {
+            primaryCatalogueId: data.catalogueId,
+            mustering: true,
+          })
     points.set(unit.key, own + difference)
     adjustment += difference
   }
-  return { points, adjustment, charged }
+  return { points, adjustment, charged, unpriced }
 }
 
 /**
@@ -540,6 +550,9 @@ function vsSpecials(loaded: LoadedCatalogue, vs: NonNullable<BuiltUnit['vs']>): 
 /** What a saved datasheet nothing names any more is called, so it never shows as its ID. */
 export const RETIRED_DATASHEET_NAME = 'A retired unit'
 
+/** What a pick VS Data builds but prices at none of its sizes is reported with, so the list it stands in is never legal. */
+export const UNPRICED_PICK = 'has no points cost in this rules version; choose a current unit or size'
+
 /** What a saved datasheet the data no longer builds is reported with; its error is matched by entry ID, never by name. */
 export const SAVED_DATASHEET_UNAVAILABLE = 'this saved datasheet is no longer available; choose a current unit'
 
@@ -577,6 +590,17 @@ function savedDatasheetName(
   return defined ? vsUnitName(defined) : RETIRED_DATASHEET_NAME
 }
 
+/**
+ * What a saved pick nothing builds is called in the list's checks, as its saved change names it (`savedSelectionErrors`):
+ * its kept record's name, else its saved datasheet's, never its ID.
+ */
+const unbuiltNameOf = (
+  loaded: LoadedCatalogue,
+  data: PriceInput,
+  names: ImportNames['datasheetNames'] | undefined,
+  saved: PriceInput['units'][number],
+) => servedFrozenPick(saved)?.name ?? savedDatasheetName(loaded, names, data.catalogueId, saved.entryId, saved.rulesVersion)
+
 /** A saved selection the data no longer offers, with the choices resetting it takes where it is a choice. */
 type SavedChange = {
   entryId: string
@@ -606,7 +630,6 @@ function savedSelectionErrors(
     const unit = byKey.get(key)
     // An unoffered datasheet is still built, so it counts towards the list's points and caps until it is replaced.
     if (!unit || !isOfferedToLists(loaded, data.catalogueId, saved.entryId)) {
-      // One the catalogue no longer builds but keeps as last built is said by its own name, as a unit to reselect.
       // One the catalogue no longer builds but keeps as last built is said by its record's name, as a unit to reselect;
       // kept copies of one name join one error, as unbuilt ones do, so every copy's card still reads from its own pick.
       const frozen = unit ? undefined : servedFrozenPick(saved)
@@ -858,7 +881,9 @@ export function calculateRosterTotals(
     { primaryCatalogueId: data.catalogueId },
     vsPicksOf(picked, vsPrices, () => false),
   )
-  const { points: unitPoints, adjustment } = unitPointsOf(loaded, costs, picked, vsPrices, selectionPointsOf(forces, evaluated))
+  const { points: unitPoints, adjustment, unpriced } = unitPointsOf(loaded, costs, picked, vsPrices, selectionPointsOf(forces, evaluated))
+  // A pick nothing prices leaves the list without a total, unless it counts at its kept record's points.
+  if ([...unpriced.values()].some((kept) => !kept)) return null
   return {
     points: evaluated.points + adjustment + frozenPointsOf(frozen),
     label:
@@ -1181,7 +1206,7 @@ function calculateRoster(
   const vsPicks = vsPicksOf(picked, vsPrices, (unit) => !placed || unheld.has(unit.key))
   const whole = evaluateForces(evaluated, loaded.index, options, vsPicks)
   const selectionPoints = selectionPointsOf(evaluated, whole)
-  const { points: unitPoints, adjustment, charged } = unitPointsOf(loaded, costs, picked, vsPrices, selectionPoints)
+  const { points: unitPoints, adjustment, charged, unpriced } = unitPointsOf(loaded, costs, picked, vsPrices, selectionPoints)
   // What choosing a size moves a VS-charged pick's charge by, for an option no priced item resolves (`optionPoints`): a
   // choice the builder sizes the unit by (a unit composition, or options that bundle their models) shows the pick's
   // charge with the option chosen, as the builder chooses it, less its charge now. The chosen option states the unit's
@@ -1361,14 +1386,18 @@ function calculateRoster(
     )
   }
   // Core rules: no unit, attached units included, has more than one enhancement, and an upgrade is one.
+  // A pick kept as last built holds the Enhancements and Upgrades its record names, which still count.
   const enhancementsPerUnitErrors = [...attachedByHost].flatMap(([host, keys]) => {
     const held = keys.reduce((total, key) => {
-      const specials = specialsByKey.get(key)
+      const specials = specialsByKey.get(key) ?? frozen.get(key)
       return total + (specials ? specials.enhancements.length + specials.upgrades.length : 0)
     }, 0)
     const unit = data.units[host]
     if (held <= 1 || !unit) return []
-    const entryName = loaded.index.definitions.get(unit.entryId)?.name ?? unit.entryId
+    const entryName =
+      loaded.index.definitions.get(unit.entryId)?.name ??
+      pickedByKey.get(host)?.name ??
+      unbuiltNameOf(loaded, data, rules?.importNames?.datasheetNames, unit)
     return [{ entryId: unit.entryId, entryName, message: `has ${held} enhancements, but a unit, attached or not, can have only one` }]
   })
 
@@ -1442,11 +1471,14 @@ function calculateRoster(
   ]
   // The list's attachment check, which the simulator reads too (`rosterAttachmentErrors`), each error said once.
   const attachmentErrorsSaidOnce = uniqueBy(
-    listAttachmentErrorsOf(loaded, data, picked, reads).map(({ position: _position, kind: _kind, ...error }) => error),
+    listAttachmentErrorsOf(loaded, data, picked, reads, rules?.importNames?.datasheetNames).map(
+      ({ position: _position, kind: _kind, ...error }) => error,
+    ),
     errorKey,
   )
   const reported = [
     ...savedChanges,
+    ...picked.flatMap((unit) => (unpriced.has(unit.key) ? [{ entryId: unit.entryId, entryName: unit.name, message: UNPRICED_PICK }] : [])),
     ...catalogueErrors.filter(
       (error) =>
         !isDetachmentWrapperLimit(error, stored.length) &&
@@ -2007,6 +2039,7 @@ function listAttachmentErrorsOf(
   data: PriceInput,
   picked: readonly PricedPick[],
   reads: Pick<ReturnType<typeof fieldedReadsOf>, 'keywordsOf' | 'ownSelectionsOf'>,
+  names?: ImportNames['datasheetNames'],
 ) {
   const pickedByKey = new Map(picked.map((unit) => [unit.key, unit]))
   const readOf = <T>(read: (unit: PricedPick) => T) =>
@@ -2020,7 +2053,8 @@ function listAttachmentErrorsOf(
     readOf(reads.ownSelectionsOf),
     readOf(reads.keywordsOf),
     data.detachmentIds,
-    readOf((unit) => unit.name),
+    // A pick nothing builds is named as its saved change names it, so no error about it reads as its ID.
+    data.units.map((saved, key) => pickedByKey.get(key)?.name ?? unbuiltNameOf(loaded, data, names, saved)),
     data.units.map((unit) => loaded.vs?.saved.unit(data.catalogueId, unit.entryId)),
   )
 }
