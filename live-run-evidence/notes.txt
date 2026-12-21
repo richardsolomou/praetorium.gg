@@ -1,0 +1,8 @@
+Worktrees lived on a case-sensitive APFS volume. On the Mac's case-insensitive disk the web build fails because main tracks both
+DeploymentPlanner.tsx and deploymentPlanner.ts (head-real-attempt1.log).
+
+Exit 143 on head-real, head-lookalike and base-lookalike is a SIGTERM sent after the journey passed, its result line printed and the
+stack stopped. The harness leaves a Valkey client open (e2e/storage.ts, stackCache), so it retries forever and never exits by itself.
+
+head-real ran commit 08fc181253930b94aef1d58813d064b79bff0fc5. The mutants are based on the later head
+7a95b4f64a5999f3880e21612c406926278e7708.
