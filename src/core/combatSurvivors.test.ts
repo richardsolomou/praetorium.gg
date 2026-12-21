@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { combatAtHealth, combatSurvivors, lineSurvivors, validCombatSurvivors } from './combatSurvivors'
+import type { CombatCarrier } from './combatLoadout'
+import { combatUnitTarget, type CombatMember } from './combatUnit'
 import type { Datasheet } from './datasheet'
 import { datasheetFixture } from './datasheet.fixtures'
+import { modelLineDrafts } from './modelLines'
 
 const squad = [
   { name: 'Sergeant', models: 1, weapons: [{ name: 'Rifle', count: 1 }] },
@@ -34,6 +37,112 @@ describe('combat survivors', () => {
       { name: 'Gunner', models: 1, alive: 1 },
     ]
     expect(lineSurvivors(carriers, [], lines)?.map((carrier) => carrier.weapons[0]!.count)).toEqual([0, 2, 1])
+  })
+  describe('a squad whose models differ only by wargear that brings an ability', () => {
+    // Five troopers with rifles, one of whom carries a shield that is no weapon and protects its bearer alone. The
+    // catalogue gives the bearer a selection of its own, listed first, as it builds Tomb Blades taking Shieldvanes.
+    const rifles = (models: number) => [{ name: 'Rifle', count: models, profileIds: ['rifle'] }]
+    const troopers: CombatMember = {
+      sheet: datasheetFixture({
+        keywords: ['Infantry'],
+        profiles: [
+          {
+            id: 'trooper',
+            name: 'Trooper',
+            type: 'Unit',
+            values: Object.entries({ T: '4', Sv: '7+', W: '1' }).map(([name, value]) => ({ name, value })),
+          },
+          { id: 'rifle', name: 'Rifle', type: 'Ranged Weapons', count: 5, values: [] },
+        ],
+      }),
+      models: 5,
+      rules: [{ name: 'Shield', heldBy: 'shield', effects: [{ role: 'defender', phases: ['ranged'], bearerOnly: true, invulnerable: 4 }] }],
+      carriers: [
+        { name: 'Trooper', models: 1, weapons: rifles(1), abilities: { shield: 1 } },
+        { name: 'Trooper', models: 4, weapons: rifles(4) },
+      ],
+    }
+    const wargear = [
+      { name: 'Rifle', count: 5 },
+      { name: 'Shield', count: 1 },
+    ]
+    // What stands once the battle's line holding the shield and the other line each lose models.
+    const survivorsOf = (carriers: readonly CombatCarrier[], bearersLost: number, othersLost: number) => {
+      const [bearers, others] = modelLineDrafts(carriers, wargear)
+      return lineSurvivors(carriers, wargear, [
+        { name: bearers!.name, models: bearers!.models, alive: bearers!.models - bearersLost },
+        { name: others!.name, models: others!.models, alive: others!.models - othersLost },
+      ])
+    }
+    // The defender's groups with those survivors.
+    const shielded = (bearersLost: number, othersLost: number) => {
+      const models = 5 - bearersLost - othersLost
+      const live = combatAtHealth(
+        troopers,
+        { models, startingModels: 5, damage: 0 },
+        survivorsOf(troopers.carriers, bearersLost, othersLost),
+      )
+      return combatUnitTarget(live, 'ranged').target?.groups.map((group) => [group.models, group.invulnerable])
+    }
+    it("leaves the survivors without a destroyed bearer's protection", () => expect(shielded(1, 0)).toEqual([[4, null]]))
+    it('keeps the protection of a bearer still standing', () =>
+      expect(shielded(0, 1)).toEqual([
+        [1, 4],
+        [3, null],
+      ]))
+    it('fields the lost bearer where the models of its line hold the same abilities', () =>
+      expect(
+        survivorsOf(
+          [
+            { name: 'Trooper', models: 1, weapons: rifles(1), abilities: { ward: 1 } },
+            { name: 'Trooper', models: 4, weapons: rifles(4), abilities: { ward: 4 } },
+          ],
+          1,
+          0,
+        )?.reduce((total, carrier) => total + carrier.models, 0),
+      ).toBe(4))
+    it('refuses to guess whose bearer fell where more models than carry the piece hold an ability the others lack', () =>
+      expect(
+        survivorsOf(
+          [
+            { name: 'Trooper', models: 1, weapons: rifles(1), abilities: { shield: 1 } },
+            { name: 'Trooper', models: 1, weapons: rifles(1), abilities: { ward: 1 } },
+            { name: 'Trooper', models: 3, weapons: rifles(3) },
+          ],
+          1,
+          0,
+        ),
+      ).toBeUndefined())
+    // The catalogue writes the shield's save into the profile every trooper shares, crediting it to the shield.
+    const plated: CombatMember = {
+      ...troopers,
+      sheet: {
+        ...troopers.sheet,
+        profiles: troopers.sheet.profiles.map((profile) =>
+          profile.type === 'Unit'
+            ? {
+                ...profile,
+                values: profile.values.map((value) =>
+                  value.name === 'Sv' ? { name: 'Sv', value: '3+', baseValue: '4+', modifiers: ['Shield'] } : value,
+                ),
+              }
+            : profile,
+        ),
+      },
+      rules: [{ name: 'Shield', heldBy: 'shield', effects: [] }],
+    }
+    const saves = (bearersLost: number, othersLost: number) => {
+      const live = combatAtHealth(
+        plated,
+        { models: 5 - bearersLost - othersLost, startingModels: 5, damage: 0 },
+        survivorsOf(plated.carriers, bearersLost, othersLost),
+      )
+      return combatUnitTarget(live, 'ranged').target?.groups.map((group) => [group.models, group.save])
+    }
+    it('saves as printed once the bearer of a piece the profile counts is destroyed', () => {
+      expect(saves(1, 0)).toEqual([[4, 4]])
+      expect(saves(0, 1)).toEqual([[4, 3]])
+    })
   })
   it('uses an explicit valid survivor allocation', () => {
     const selected = [squad[0]!, { ...squad[1]!, models: 2, weapons: [{ name: 'Rifle', count: 2 }] }]
