@@ -230,6 +230,28 @@ function fewestSelections(
 }
 
 /**
+ * A delta's gains with only the losses the one way of gaining each implies, as a missile launcher that only replaces a
+ * boltgun gives up one; undefined where a gain has more than one way, or the delta already says no more.
+ */
+function impliedDelta(delta: Bag, moves: readonly Move[]): Bag | undefined {
+  const implied: Bag = new Map()
+  for (const [item, n] of delta) {
+    if (n <= 0) continue
+    add(implied, item, n)
+    const ways = new Set(
+      moves
+        .filter(({ change }) => (change.get(item) ?? 0) > 0)
+        .map(({ change }) => JSON.stringify([...change].filter(([, m]) => m < 0).toSorted(([left], [right]) => left.localeCompare(right)))),
+    )
+    const way = moves.find(({ change }) => (change.get(item) ?? 0) > 0)
+    if (ways.size !== 1 || !way) return undefined
+    for (const [lost, m] of way.change) if (m < 0) add(implied, lost, (m * n) / way.change.get(item)!)
+  }
+  const changed = [...new Set([...delta.keys(), ...implied.keys()])].some((item) => (delta.get(item) ?? 0) !== (implied.get(item) ?? 0))
+  return changed && [...implied].every(([item, n]) => n >= 0 || (delta.get(item) ?? 0) <= n) ? implied : undefined
+}
+
+/**
  * The VS Data Enhancements of the list's Detachments a printed name names. A list spelled in BSData's names names one by
  * the catalogue option VS Data files it under (`bsDataNamed`). VS Data names an upgrade with the "(Upgrade)" the print's
  * line loses to `upgradeName`, as its "Furious Assault (Upgrade)".
@@ -593,7 +615,11 @@ function textPick(loaded: VsLoaded, list: List, entryId: string, unit: TextRoste
   // A model printed by its loadout states that wargear only through the map, so only the map reads it.
   if (mapListed && !byMap) return undefined
   if (byMap) allegiance ??= byMap.allegiance
-  const fewest = byMap ? undefined : fewestSelections(definitions, read, defaults, delta, moves, valid, under, how.alone)
+  const solved = byMap ? undefined : fewestSelections(definitions, read, defaults, delta, moves, valid, under, how.alone)
+  // With no tree to read it instead, a list that reads no other way and prints only what a model changed, as a Scout's
+  // missile launcher without the boltguns of the Scouts beside him, reads as giving up only what its pieces replace.
+  const implied = !byMap && !solved && how.alone ? impliedDelta(delta, moves) : undefined
+  const fewest = solved ?? (implied && fewestSelections(definitions, read, defaults, implied, moves, valid, under, true))
   const chosen = byMap?.selections ?? fewest?.selections
   if (!chosen) return undefined
 
