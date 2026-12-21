@@ -337,7 +337,7 @@ function AppShell() {
     try {
       await setSecureValue(PENDING_AUTH_KEY, JSON.stringify(pending))
       const end = authSessionEnd(await WebBrowser.openAuthSessionAsync(nativeAuthStartUrl(request), NATIVE_AUTH_CALLBACK_URL))
-      if (end.kind === 'callback') await handleAuthCallback(end.url, pending)
+      if (end.kind !== 'callback') await handleAuthCallback(end.url, pending)
       else {
         await deleteSecureValue(PENDING_AUTH_KEY)
         if (end.kind === 'failed') alertProviderRetry()
