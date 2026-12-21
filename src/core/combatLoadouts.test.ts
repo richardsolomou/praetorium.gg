@@ -249,6 +249,8 @@ describe('attack order', () => {
     expect(compareOrders(order(1, 2, 5), order(1, 2, 4))).toBeGreaterThan(0)
     expect(compareOrders(order(0.5, 1, 1), order(0.4, 9, 9))).toBeGreaterThan(0)
   })
+  it('ranks an order whose uncapped means wiping the larger target hides above one showing them', () =>
+    expect(compareOrders(order(1), order(1, 9, 9))).toBeGreaterThan(0))
   // A search keeps the first of tied orders, so a comparison that isn't transitive picks by the order it met them in.
   it('ranks any orders consistently, with means left out or apart by less than rounding', () => {
     const orders = [order(1, 2, 3), order(1), order(1, 2, 2), order(1, 2, 3 + 0.6e-9), order(1, 2, 3 + 1.2e-9)]
