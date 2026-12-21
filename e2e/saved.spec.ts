@@ -22,6 +22,7 @@ import {
   openLibraryShare,
   PHONE,
   startVisitorRoster,
+  spelled,
 } from './account'
 import { productOperator, productSql, userIdFor, lastPathSegment } from './storage'
 import { screenshot } from './screenshots'
@@ -173,7 +174,7 @@ test('automatic roster names are saved with edits and a player can override or r
   await renameRoster(page, '')
   await page.reload()
   await expect(name).toHaveValue('')
-  await expect(name).toHaveAttribute('placeholder', "AD 2K - C'tan")
+  await expect(name).toHaveAttribute('placeholder', spelled("AD 2K - C'tan", { exact: true }))
   await screenshot(page, 'automatic-roster-reloaded.png')
 })
 

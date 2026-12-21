@@ -1,5 +1,15 @@
 import { expect, test } from './test'
-import { waitForRosterSave, chooseRosterAction, openRosterSetup, chooseOption, isRosterSave, takeWargear, PHONE } from './account'
+import {
+  waitForRosterSave,
+  chooseRosterAction,
+  openRosterSetup,
+  chooseOption,
+  isRosterSave,
+  takeWargear,
+  PHONE,
+  spelled,
+  spelledAttribute,
+} from './account'
 import { shot, expectNoHorizontalOverflow, expectNotAttachable, openBuilder, add, arrangeByRole, attach } from './builder.harness'
 import { screenshot } from './screenshots'
 
@@ -7,7 +17,7 @@ test("Pantheon of Woe adds a C'tan shard's required enhancement", async ({ page 
   await page.setViewportSize({ width: 1600, height: 900 })
   await openBuilder(page, 'Necrons', 'Pantheon of Woe')
   await page.getByLabel('Add a unit').fill("C'tan Shard of the Deceiver")
-  const pickerRow = page.locator('[data-picker-unit="C\'tan Shard of the Deceiver"]')
+  const pickerRow = page.locator(spelledAttribute('data-picker-unit', "C'tan Shard of the Deceiver"))
   await expect(pickerRow).toContainText('375 pts')
   await shot(pickerRow, 'pantheon-picker-price.png')
   await page.setViewportSize(PHONE)
@@ -17,7 +27,7 @@ test("Pantheon of Woe adds a C'tan shard's required enhancement", async ({ page 
   await page.setViewportSize({ width: 1600, height: 900 })
   await add(page, "C'tan Shard of the Deceiver")
 
-  const card = page.locator('[data-unit="C\'tan Shard of the Deceiver"]')
+  const card = page.locator(spelledAttribute('data-unit', "C'tan Shard of the Deceiver"))
   await expect(card).toContainText('375 pts')
   await expect(card).toContainText('Enhancement')
   await expect(card).toContainText('Singularity Matrix')
@@ -25,7 +35,7 @@ test("Pantheon of Woe adds a C'tan shard's required enhancement", async ({ page 
   await shot(card, 'pantheon-forced-enhancement.png')
 
   await page
-    .getByRole('button', { name: /^C'tan Shard of the Deceiver/ })
+    .getByRole('button', { name: spelled("C'tan Shard of the Deceiver", { start: true }) })
     .first()
     .click()
   const unit = page.locator('aside[aria-label="Loadout"]')
@@ -34,7 +44,7 @@ test("Pantheon of Woe adds a C'tan shard's required enhancement", async ({ page 
   await shot(unit, 'pantheon-datasheet-abilities.png')
   // The shard reads VS Data's sheet, which prints the ability the Enhancement gives on the Enhancement's own card rather
   // than again among the unit's abilities.
-  const matrix = unit.getByRole('group', { name: "C'tan Shard of the Deceiver Enhancement" }).getByRole('article')
+  const matrix = unit.getByRole('group', { name: spelled("C'tan Shard of the Deceiver Enhancement") }).getByRole('article')
   await expect(matrix).toContainText('Singularity Matrix')
   await expect(matrix).toContainText('Lord of Deceit (Aura)')
   await shot(matrix, 'pantheon-singularity-matrix.png')

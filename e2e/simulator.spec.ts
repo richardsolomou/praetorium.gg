@@ -17,6 +17,7 @@ import {
   expectNoPageOverflow,
   chooseOption,
   PHONE,
+  spelled,
 } from './account'
 import { downloadOfflineAppAtOnce, waitForOfflineApp } from './offline'
 import { screenshot } from './screenshots'
@@ -997,7 +998,7 @@ test('attached leaders and support contribute weapons and survive sharing', asyn
     expect((await attacker.getByLabel('Attacker models', { exact: true }).boundingBox())!.x).toBe(countPositions.get(width))
   })
   await expect(attacker.getByLabel('Attacker Overlord loadout', { exact: true })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Melee results' })).toContainText("Overlord's blade")
+  await expect(page.getByRole('region', { name: 'Melee results' })).toContainText(spelled("Overlord's blade"))
   await expect(headline).toHaveAttribute('aria-busy', 'false')
   await expect.poll(async () => Number(await headline.locator('.readout').nth(1).textContent())).toBeGreaterThan(initial)
   await chooseOption(page, 'Attacker add attached unit', 'Plasmancer')

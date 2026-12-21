@@ -13,6 +13,7 @@ import {
   chooseFaction,
   visitorSetup,
   PHONE,
+  spelled,
 } from './account'
 import {
   expectNoHorizontalOverflow,
@@ -448,11 +449,11 @@ test('datasheet metadata is searchable in the picker and global search', async (
   })
   await page.getByLabel('Add a unit').fill('cryptek')
 
-  await expect(page.locator('[data-picker-unit="Technomancer"]')).toContainText('Matches Cryptek keyword')
-  await expect(page.locator('[data-picker-unit="Cryptothralls"]')).toContainText('Matches Cryptek Retinue ability')
+  await expect(page.locator('[data-picker-unit="Technomancer"]')).toContainText(spelled('Matches Cryptek keyword'))
+  await expect(page.locator('[data-picker-unit="Cryptothralls"]')).toContainText(spelled('Matches Cryptek Retinue ability'))
   await expect(page.locator('[data-picker-unit="Necron Warriors"]')).toHaveCount(0)
   await page.getByLabel('Add a unit').fill('cryptek staff')
-  await expect(page.locator('[data-picker-unit="Technomancer"]')).toContainText('Matches Cryptek keyword · Staff of light weapon')
+  await expect(page.locator('[data-picker-unit="Technomancer"]')).toContainText(spelled('Matches Cryptek keyword · Staff of light weapon'))
   expect(pickerSearchRequests).toHaveLength(0)
 
   await page.getByRole('button', { name: 'Search Praetorium' }).click()
@@ -469,7 +470,7 @@ test('datasheet metadata is searchable in the picker and global search', async (
   await page.reload()
   await page.getByRole('button', { name: 'Add units', exact: true }).click()
   await page.getByLabel('Add a unit').fill('cryptek')
-  await expect(page.locator('[data-picker-unit="Technomancer"]')).toContainText('Matches Cryptek keyword')
+  await expect(page.locator('[data-picker-unit="Technomancer"]')).toContainText(spelled('Matches Cryptek keyword'))
   await expect
     .poll(() => page.locator('[data-slot="drawer-popup"]').evaluate((element) => getComputedStyle(element).transform))
     .toBe('matrix(1, 0, 0, 1, 0, 0)')
