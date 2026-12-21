@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.350.3 (2026-12-21)
+
+### Patch Changes
+
+- f77a537: [battles] Units without an imported datasheet now gain the CP their datasheets' rules give, such as 1CP each battle round from Transhuman Strategist on a Space Marine Warlord.
+- f77a537: [rosters] Units without an imported datasheet no longer show or alert an army rule that does nothing in your army, such as Code Chivalric on an Armiger in an Adepta Sororitas list, or Orks' War Cry beside Waaagh!.
+
 ## 0.350.2 (2026-12-21)
 
 ### Patch Changes
