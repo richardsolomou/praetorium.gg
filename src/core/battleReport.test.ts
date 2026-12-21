@@ -240,6 +240,32 @@ describe('the account of the battle', () => {
     ])
   })
 
+  it('places a practice seat without an army beside whoever records the line, not beside its creator', () => {
+    const DAVE = 'dave'
+    const players = [
+      { id: ALICE, name: 'Alice' },
+      { id: BOB, name: 'Bob' },
+      { id: CAROL, name: 'Practice Opponent', automated: true },
+      { id: DAVE, name: 'Practice Opponent', automated: true },
+    ]
+    const prep = (playerId: string): Command => ({
+      kind: 'set-prep',
+      stratagems: [],
+      secondaries: [],
+      primary: { key: 'secure-asset', name: 'Secure Asset' },
+      secondaryMode: 'fixed',
+      playerId,
+    })
+    const history = log([BOB, prep(DAVE)], [ALICE, prep(DAVE)], [BOB, prep(CAROL)], [ALICE, prep(CAROL)])
+
+    expect(text(battleReport(players, history, [ALICE, BOB, CAROL, DAVE], [0, 1, 0, 1]))).toEqual([
+      'Bob took Secure Asset as the primary for their ally',
+      'Alice took Secure Asset as the primary for their second opponent',
+      'Bob took Secure Asset as the primary for their second opponent',
+      'Alice took Secure Asset as the primary for their ally',
+    ])
+  })
+
   it('uses shared side details when a teammate is named as the target', () => {
     const configure: Command = {
       kind: 'configure-battle',
