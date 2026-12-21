@@ -134,14 +134,12 @@ export const choicePicksOf = (combatant: { selected: Datasheet }, loaded: Pick<L
 }
 
 /**
- * Whether a row the catalogue built from words is a core Feel No Pain, by its typed ability or its name, starred or not,
- * which no record states (`FEEL_NO_PAIN_FACTS`). One VS Data types itself (`core-ability:`) never had words, and the
- * simulator lists none for it while the target reads its roll by its name.
+ * Whether a row is a core Feel No Pain, by its typed ability or its name, starred or not, which no record states
+ * (`FEEL_NO_PAIN_FACTS`): one the catalogue built from words, or one VS Data types itself (`core-ability:`), which never
+ * had words, as every row of a catalogue without the BSData tree is. Each is listed as the words read, for the defender.
  */
 const wordedFeelNoPain = (ability: Pick<Datasheet['abilities'][number], 'id' | 'kind' | 'name' | 'core'>) =>
-  ability.kind === 'core' &&
-  !ability.id.startsWith('core-ability:') &&
-  (ability.core?.ability === 'feel-no-pain' || /^feel\s+no\s+pain\b/.test(normalizeCombatKeyword(ability.name)))
+  ability.kind === 'core' && (ability.core?.ability === 'feel-no-pain' || /^feel\s+no\s+pain\b/.test(normalizeCombatKeyword(ability.name)))
 
 /**
  * A combatant as a device holding no source's words fields it: a rule named by its words' token takes part only where
@@ -1522,15 +1520,16 @@ function rosterCombatRules(
     // A profile the catalogue prints no words for reads the record it is on its datasheet, through its holder, as one with
     // words does (`recordedCombat`), and is left out where that record states no combat, as another unit's is.
     const held = ability.description || vsFacts ? undefined : vsHeldRuleFactsOf(loaded, ability.id, selectedPick.entryId)
-    // A Feel No Pain the catalogue prints no words for, which no record states, reads as its words did.
-    const named = ability.description || vsFacts || held?.combat || !wordedFeelNoPain(ability) ? undefined : FEEL_NO_PAIN_FACTS
+    // A Feel No Pain the catalogue prints no words for, which no record states, reads as its words did: VS Data's shared
+    // record of it names the rule but states no combat.
+    const named = ability.description || vsFacts?.combat || held?.combat || !wordedFeelNoPain(ability) ? undefined : FEEL_NO_PAIN_FACTS
     if (!ability.description && !vsFacts && !held?.combat && !named) continue
-    const grants = vsFacts
-      ? (vsFacts.abilityGrants?.grants ?? [])
-      : held
-        ? (held.abilityGrants?.grants ?? [])
-        : named
-          ? []
+    const grants = named
+      ? []
+      : vsFacts
+        ? (vsFacts.abilityGrants?.grants ?? [])
+        : held
+          ? (held.abilityGrants?.grants ?? [])
           : abilityGrantsIn(ability.description!, factsOnSheet(loaded.index.textFacts, selectedPick.entryId), ability.id).grants
     add(
       {
@@ -1561,7 +1560,7 @@ function rosterCombatRules(
       },
       { origin: 'own', attached: selectedPick.attachedTo !== undefined },
       { id: ability.id, sheet: selectedPick.entryId },
-      vsFacts ?? named,
+      named ?? vsFacts,
     )
   }
   withoutRetiredSwitches()
