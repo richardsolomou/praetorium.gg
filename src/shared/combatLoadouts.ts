@@ -17,6 +17,7 @@ import type { LoadedRules } from './rules'
 import { nextTask } from './nextTask'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsCarriersFiring, vsDataFiring } from './vsCarrierProfiles'
+import { VS_ONLY_ENTRY } from './vsDataPoints'
 
 type LoadoutRequest = {
   catalogueId: string
@@ -118,9 +119,18 @@ export function combatLoadoutSpace(loaded: LoadedCatalogue, request: LoadoutRequ
   const printed = (datasheetViewsIn(loaded, data.catalogueId, pick.entryId, context).available?.profiles ?? []).filter(isWeaponProfile)
   const catalogueCarriers = (built: BuiltUnit) =>
     built.selection ? combatCarriers(built.selection, loaded.index, { primaryCatalogueId: data.catalogueId, roster: detachments }) : []
+  // A VS pick no catalogue tree defines reads its weapon lines by its unit's own entry (`vs:<unit>`) and fires them alone,
+  // as its combatant does (`rosterCombatant`): VS Data joins a book entry to its unit only through the tree.
+  const treeless = base.vs && !loaded.index.definitions.has(pick.entryId) ? base.vs.unit.unit : undefined
+  const linesEntry = treeless ? `${VS_ONLY_ENTRY}${treeless}` : pick.entryId
   const firingOf = (built: BuiltUnit) => {
     const catalogue = vsCarriersFiring(built.vs!.carriers, printed, catalogueCarriers(base))
-    return vsDataFiring(loaded.vsProfiles, data.catalogueId, pick.entryId, catalogue, printed) ?? { weapons: [], carriers: catalogue }
+    return (
+      vsDataFiring(loaded.vsProfiles, data.catalogueId, linesEntry, catalogue, printed, Boolean(treeless)) ?? {
+        weapons: [],
+        carriers: catalogue,
+      }
+    )
   }
   // The weapons VS Data prints fire wherever it prints them, beside the catalogue's for a loadout it has none for.
   const vsWeapons = base.vs ? firingOf(base).weapons : []
