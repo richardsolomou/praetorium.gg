@@ -42,7 +42,9 @@ test(
     await expect
       .poll(async () => {
         const url = new URL((await recent.getByRole('link', { name: pairing, exact: true }).getAttribute('href')) ?? '', 'http://localhost')
-        return decodeSimulatorState(url.searchParams.get('s') ?? undefined)?.sides[0]?.pick.models
+        const pick = decodeSimulatorState(url.searchParams.get('s') ?? undefined)?.sides[0]?.pick
+        // A VS pick keeps its size as its models of each kind.
+        return pick?.vs ? Object.values(pick.vs.models).reduce((sum, count) => sum + count, 0) : pick?.models
       })
       .toBe(5)
     await expect(recent.getByRole('link')).toHaveCount(1)

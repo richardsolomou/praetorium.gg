@@ -1,4 +1,6 @@
 import { useQueries, type QueryClient } from '@tanstack/react-query'
+import { editionFamilyId } from '../../../core/catalogueEdition'
+import { currentRosterIds } from '../../../core/retiredCatalogueIds'
 import type { VsPick } from '../../../core/roster'
 import { offeredPicksQuery } from '../../queries'
 import type { CombatUnitIndex } from './benchmarks'
@@ -11,10 +13,20 @@ type Named = { entryId: string; catalogueId?: string; models?: number; vs?: VsPi
  * Whether the shelf fields a unit by VS Data while `pick` names it by its entry alone, as a link saved before VS picks,
  * the example matchup and a benchmark target do. Only a catalogue without the BSData tree offers such a pick a VS pick
  * (`vsOfferedPicksOf`), so the tree fields every other pick as it always has.
+ *
+ * A link saved before editions names a book by its bare family ID, while a catalogue without the tree shelves some books
+ * only under their edition's ID, so a pick with no exact book reads its family's.
  */
-const offersVs = (index: CombatUnitIndex, catalogueId: string, pick: Named) =>
-  !pick.vs &&
-  Boolean(index.find((book) => book.catalogueId === (pick.catalogueId ?? catalogueId))?.units.find((unit) => unit.id === pick.entryId)?.vs)
+const offersVs = (index: CombatUnitIndex, catalogueId: string, pick: Named) => {
+  if (pick.vs) return false
+  // The shelf lists current IDs, so a link naming a retired entry or a folded rules version is read as `offeredPicks` reads it.
+  const current = currentRosterIds({ catalogueId, detachmentIds: [], picks: [pick] })
+  const { entryId, catalogueId: allied } = current.picks[0]!
+  const id = allied ?? current.catalogueId
+  const shelved =
+    index.find((book) => book.catalogueId === id) ?? index.find((book) => editionFamilyId(book.catalogueId) === editionFamilyId(id))
+  return Boolean(shelved?.units.find((unit) => unit.id === entryId)?.vs)
+}
 
 const asked = (picks: readonly Named[]) => picks.map(({ entryId, catalogueId, models }) => ({ entryId, catalogueId, models }))
 
@@ -68,7 +80,7 @@ export function useOfferedSides(sides: readonly (SessionSide | null)[] | undefin
 /** A benchmark roster with each target the shelf fields by VS Data given the VS pick it is offered as. */
 export async function offeredRoster(queryClient: QueryClient, roster: CombatRoster, index: CombatUnitIndex): Promise<CombatRoster> {
   if (!roster.picks.some((pick) => offersVs(index, roster.catalogueId, pick))) return roster
-  const vs = await queryClient.fetchQuery(
+  const vs = await queryClient.query(
     offeredPicksQuery({ catalogueId: roster.catalogueId, detachmentIds: roster.detachmentIds, picks: asked(roster.picks) }),
   )
   return { ...roster, picks: roster.picks.map((pick, at) => withOffered(pick, vs[at])) }
