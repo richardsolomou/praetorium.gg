@@ -9,6 +9,7 @@ export const PUBLIC_REFERENCE_QUERIES = new Set([
   'faction',
   'faction-index',
   'combat-units',
+  'collection-units',
   'faction-datasheets',
   'game-references',
   'terrain-references',
