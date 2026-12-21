@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.1 (2026-12-21)
+
+### Patch Changes
+
+- 9a97c02: [battles] When a squad led by two characters, such as a Captain and an Apothecary, is destroyed, each character can now have its own pick line on your side of the battle.
+
 ## 0.350.0 (2026-12-21)
 
 ### Minor Changes
