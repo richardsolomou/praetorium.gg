@@ -117,23 +117,28 @@ describe('native authentication bridge', () => {
     expect(parseNativeAuthCallback(failure, proof)).toEqual({ kind: 'error' })
   })
 
-  it('finishes sign-in only on the callback itself when the provider session ends', () => {
-    const failure = nativeAuthCallbackUrl(
-      { action: 'sign-in', next: '/rosters', provider: 'google', version: 3 },
-      undefined,
-      proof.challenge,
-    )
+  const failedCallback = nativeAuthCallbackUrl(
+    { action: 'sign-in', next: '/rosters', provider: 'google', version: 3 },
+    undefined,
+    proof.challenge,
+  )
 
-    // The session ends on any address that starts with the callback, so a lookalike can come back from it.
-    expect(
-      [
-        { type: 'success', url: failure },
-        { type: 'success', url: 'praetorium://authx?token=receipt' },
-        { type: 'cancel' },
-        { type: 'dismiss' },
-        { type: 'locked' },
-      ].map(authSessionEnd),
-    ).toEqual([{ kind: 'callback', url: failure }, { kind: 'failed' }, { kind: 'closed' }, { kind: 'closed' }, { kind: 'failed' }])
+  it.each([
+    {
+      returned: 'the callback, even a failed one',
+      result: { type: 'success', url: failedCallback },
+      end: { kind: 'callback', url: failedCallback },
+    },
+    {
+      returned: 'a lookalike of the callback',
+      result: { type: 'success', url: 'praetorium://authx?token=receipt' },
+      end: { kind: 'failed' },
+    },
+    { returned: 'a cancel', result: { type: 'cancel' }, end: { kind: 'closed' } },
+    { returned: 'a dismissal', result: { type: 'dismiss' }, end: { kind: 'closed' } },
+    { returned: 'a locked browser', result: { type: 'locked' }, end: { kind: 'failed' } },
+  ] as const)('ends a provider session that returned $returned as $end.kind', ({ result, end }) => {
+    expect(authSessionEnd(result)).toEqual(end)
   })
 
   it('acknowledges the same exchange proof after native persistence succeeds', () => {

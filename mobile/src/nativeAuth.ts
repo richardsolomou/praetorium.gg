@@ -1,3 +1,4 @@
+import type { WebBrowserResultType } from 'expo-web-browser'
 import { APP_URL } from './navigation'
 import { SOCIAL_PROVIDERS, type SocialAuthProvider } from '../../src/authConfig'
 import { isNativeAuthCallback, NATIVE_AUTH_ERROR_QUERY, NATIVE_AUTH_SUCCESS_QUERY, PKCE_VALUE } from '../../src/contracts/nativeAuth'
@@ -91,13 +92,14 @@ export function nativeAuthStartUrl(request: NativeAuthRequest) {
 }
 
 /** How a provider's browser session ended, as `WebBrowser.openAuthSessionAsync` reports it. */
-type AuthSessionResult = { type: string; url?: string }
+type AuthSessionResult = { type: `${WebBrowserResultType}` | 'success'; url?: string }
 
 /**
  * What the shell does once the provider's browser session ends: finish sign-in on the callback, drop the pending sign-in
  * quietly when the player closed the browser, and treat anything else as a failed return to retry. The session can end on
- * an address that only looks like the callback, such as `praetorium://authx` (iOS ends it on any `praetorium:` address),
- * so the address is checked here and a lookalike never reaches the callback handler.
+ * an address that only looks like the callback, since iOS ends it on any `praetorium:` address and Android on any address
+ * that starts with `praetorium://auth`, such as `praetorium://authx`. So the address is checked here, and a lookalike
+ * never reaches the callback handler.
  */
 export function authSessionEnd(result: AuthSessionResult): { kind: 'callback'; url: string } | { kind: 'closed' | 'failed' } {
   if (result.url !== undefined) return isNativeAuthCallback(result.url) ? { kind: 'callback', url: result.url } : { kind: 'failed' }
