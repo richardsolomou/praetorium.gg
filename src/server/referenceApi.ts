@@ -146,8 +146,8 @@ const datasheetHomeUnavailable = () => new Response('Reference data is unavailab
 
 /**
  * The page of a unit a faction fields from another faction's catalogue, by its slug under the faction, as `list_units` cites
- * it: a chapter's Incursor Squad reads on the Space Marines page. A unit the faction doesn't field reads on the one page
- * another faction holds under that slug (`datasheetPageElsewhere`). The faction's own page where its slug differs from the
+ * it: a chapter's Incursor Squad reads on the Space Marines page. Any other slug reads on the one page another faction holds
+ * under it (`datasheetPageElsewhere`), whether or not the faction ever fielded the unit. The faction's own page where its slug differs from the
  * address, so the caller compares the two. Null when the unit has no page. Throws 503 while no snapshot can answer, so a read during a catalogue refresh is never kept as "no page".
  * Each caller checks the corpus itself and gets its own 503: a memoized refusal would hand every waiting caller the one
  * `Response`, whose body only the first could read.
