@@ -340,7 +340,7 @@ function AppShell() {
       if (end.kind === 'callback') await handleAuthCallback(end.url, pending)
       else {
         await deleteSecureValue(PENDING_AUTH_KEY)
-        if (end.kind === 'failed') alertProviderRetry()
+        if (end.kind === 'closed') alertProviderRetry()
       }
     } catch (error) {
       captureNativeException('native_auth', error)
