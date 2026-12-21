@@ -5,7 +5,6 @@ import { type AppDatabase, connect, databaseUrl } from '../src/db/database'
 import { catalogueEditionLoaders, EVERY_VERSION } from '../src/server/catalogueEditions'
 import { catalogueRevision } from '../src/server/catalogueIndex'
 import { catalogueLock } from '../src/server/catalogueSnapshot'
-import { battlePicksPin, loadedBattlePicks } from '../src/server/savedPicks'
 import { vsDataUnitsOf } from '../src/server/servedVsData'
 import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
 import { completeSteps } from '../src/shared/steps'
@@ -33,10 +32,6 @@ import { describeFailure } from './lib/rosterRewrites'
  * `--keys` keeps only the armies a file names, one key or digest a line. `--restore` puts a backup's rows back. It exits 0
  * only when it checked every army and none is left on the catalogue, a pending one included, so a clean exit is what the
  * catalogue cut waits for: a dry run that finds any, a `--limit` that holds some back and any `--keys` run exit 1.
- *
- * It plans each army from the picks its battle serves, with the pinned battle translations (`servedBattleLog`), which it
- * reads from `DATA_DIR` (`battle-picks/<sha256>.json`) or the private bucket as the server does, and refuses to plan
- * without them while one is pinned.
  *
  *   pnpm exec tsx scripts/backfillCombatFreezes.ts [catalogue directory] --copy data-dev/production-lists.ndjson.gz [--keys <file>]
  *   DATABASE_URL=… pnpm exec tsx scripts/backfillCombatFreezes.ts [catalogue directory] --send [--limit 1] [--keys <file>]
@@ -95,11 +90,8 @@ async function backfill() {
     `catalogue directory ${directory}: revision ${revision}, ${revision === catalogueRevision(catalogueLock.revisions) ? "this checkout's pin" : "not this checkout's pin"}`,
   )
   const summaries = completeSteps(vsDataSummariesSteps(directory, rules?.ruleDocuments ?? []))
-  const battleArmies = await loadedBattlePicks()
-  console.log(battlePicksPin ? `battle translations ${battlePicksPin.sha256}: loaded` : 'battle translations: none pinned')
   const rows: BackfillRows = values.copy ? await readCopyRows(path.resolve(values.copy)) : await onDatabase(readDatabaseRows)
   const sources = {
-    battleArmies,
     catalogueFor: editions.catalogueFor,
     rulesFor: editions.rulesFor,
     unitsFor: (catalogueId: string) => vsDataUnitsOf(summaries, catalogueId),
@@ -116,27 +108,24 @@ async function backfill() {
   const plan = planBackfill(rows, sources, keys)
 
   fs.mkdirSync('data-dev', { recursive: true })
-  const lines = plan.map(({ key, digest, catalogueId, units, prior, covered, outcome, bytes }) => ({
+  const lines = plan.map(({ key, digest, catalogueId, units, prior, outcome, bytes }) => ({
     key,
     digest,
     catalogueId,
     units,
     prior,
-    covered,
     outcome,
     bytes,
   }))
   fs.writeFileSync(PLAN, lines.map((line) => `${JSON.stringify(line)}\n`).join(''), { mode: 0o600, flag: 'wx' })
   console.log(`plan file: ${PLAN}`)
-  for (const { digest, catalogueId, units, prior, covered, outcome, bytes } of plan)
+  for (const { digest, catalogueId, units, prior, outcome, bytes } of plan)
     console.log(
-      `army ${digest}: ${catalogueId}, ${units} units${covered ? ', translated' : ''}, cache row ${prior}: ${outcome}${outcome === 'freeze' ? `, ${bytes} bytes` : ''}`,
+      `army ${digest}: ${catalogueId}, ${units} units, cache row ${prior}: ${outcome}${outcome === 'freeze' ? `, ${bytes} bytes` : ''}`,
     )
   const counts = new Map<string, number>()
   for (const { outcome } of plan) counts.set(outcome, (counts.get(outcome) ?? 0) + 1)
   for (const [outcome, count] of [...counts].toSorted(([left], [right]) => left.localeCompare(right))) console.log(`${outcome}: ${count}`)
-  const covered = plan.filter((army) => army.covered)
-  console.log(`covered by the battle translations: ${covered.length}; held: ${covered.filter((army) => army.outcome !== 'freeze').length}`)
   console.log(`armies: ${plan.length}; seconds: ${Math.round((Date.now() - started) / 1000)}`)
   const failures = plan.filter((army) => army.outcome.startsWith('exception'))
   if (failures.length) {

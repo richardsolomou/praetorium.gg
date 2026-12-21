@@ -4,7 +4,7 @@ import path from 'node:path'
 import type { z } from 'zod'
 import rawPin from '../shared/savedPicks.pin.json' with { type: 'json' }
 import rawBattlePin from '../shared/battlePicks.pin.json' with { type: 'json' }
-import { type BuiltRoster, fieldedPicks, type LoggedCommand, type Roster } from '../core/battle'
+import { fieldedPicks, type LoggedCommand, type Roster } from '../core/battle'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { currentRosterIds } from '../core/retiredCatalogueIds'
 import { historyList } from '../core/historyIds'
@@ -12,7 +12,6 @@ import type { RosterPick } from '../core/roster'
 import {
   battleArmyKey,
   battlePicksKey,
-  type BattlePicks,
   battlePicksSchema,
   savedPickTranslations,
   savedPicksKey,
@@ -93,19 +92,6 @@ export async function loadedSavedPicks() {
   if (!savedPicks()) await savedStore.loading()
   const loaded = savedPicks()
   if (!loaded) throw new Error(`${savedPicksKey(savedPicksPin.sha256)} did not load`)
-  return loaded
-}
-
-/**
- * The battle translations once loaded, waiting for their load, for a script that must read battles as players are served
- * them; null while none is pinned.
- */
-export async function loadedBattlePicks() {
-  if (!battleStore || !battlePicksPin) return null
-  // As in `loadedSavedPicks`: reading first starts the load the wait then reads.
-  if (!battleStore.current()) await battleStore.loading()
-  const loaded = battleStore.current()
-  if (!loaded) throw new Error(`${battlePicksKey(battlePicksPin.sha256)} did not load`)
   return loaded
 }
 
@@ -235,27 +221,14 @@ export function servedBattleLog<T extends LoggedCommand>(battleId: string, log: 
   const armies = battleStore?.current()
   if (!armies) return log
   return log.map((entry) => {
-    const built = entry.command.kind === 'attach-roster' ? entry.command.roster.built : undefined
-    const served = built && servedBuilt(armies, battleId, entry.seq, built)
-    if (!served || served === built || entry.command.kind !== 'attach-roster') return entry
-    return { ...entry, command: { ...entry.command, roster: { ...entry.command.roster, built: served } } }
+    const army = armies[battleArmyKey(battleId, entry.seq)]
+    if (!army || entry.command.kind !== 'attach-roster') return entry
+    const built = entry.command.roster.built
+    const picks = built && fieldedPicks(built)
+    if (!built?.picks || !picks) return entry
+    if (armyReadDigest(historyList({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks })) !== army.of)
+      return entry
+    const own = built.picks.map((pick, at) => (pick.vs || !army.picks[at] ? pick : { ...pick, vs: army.picks[at] }))
+    return { ...entry, command: { ...entry.command, roster: { ...entry.command.roster, built: { ...built, picks: own } } } }
   })
-}
-
-/**
- * The army command `seq` of `battleId` fielded, as `servedBattleLog` serves it from `armies`, the battle translations:
- * `built` itself where they keep none for it or it no longer reads as the gate read it.
- */
-export function servedBuilt<B extends Pick<BuiltRoster, 'catalogueId' | 'detachmentIds' | 'picks' | 'printedDefaults'>>(
-  armies: BattlePicks['armies'] | null | undefined,
-  battleId: string,
-  seq: number,
-  built: B,
-): B {
-  const army = armies?.[battleArmyKey(battleId, seq)]
-  const picks = army && fieldedPicks(built)
-  if (!army || !built.picks || !picks) return built
-  if (armyReadDigest(historyList({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks })) !== army.of)
-    return built
-  return { ...built, picks: built.picks.map((pick, at) => (pick.vs || !army.picks[at] ? pick : { ...pick, vs: army.picks[at] })) }
 }
