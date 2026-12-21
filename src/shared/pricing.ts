@@ -407,11 +407,12 @@ function unitPointsOf(
     if (vsData?.charged) charged.set(unit.key, { pick: vsData.charged, copy, points: vsData.points })
     // A pick built with no catalogue tree, which VS Data prices at none of its sizes, has no price to read: it counts at
     // the points it was last built at while its kept record still matches it, else at nothing, and the list reports it
-    // either way (`UNPRICED_PICK`), so it never stands as free in a legal list.
+    // either way (`UNPRICED_PICK`), so it never stands as free in a legal list. A catalogue with no VS Data points at all,
+    // as a device's offline copy saved without them (`constructionSource`), prices no such pick, so it reports none.
     if (vsData === null && !unit.selection) {
       const saved = data.units[unit.key]
       const kept = saved?.frozen && saved.frozen.key === frozenPickKey(saved) ? saved.frozen.points : undefined
-      unpriced.set(unit.key, kept !== undefined)
+      if (loaded.vsPoints) unpriced.set(unit.key, kept !== undefined)
       points.set(unit.key, own + (kept ?? 0))
       adjustment += kept ?? 0
       continue

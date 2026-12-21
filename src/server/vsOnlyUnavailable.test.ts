@@ -255,7 +255,7 @@ describe('a pick VS Data builds but prices at none of its sizes', () => {
       ],
     }),
   )
-  const cases = [
+  const cases: { shape: string; list: Omit<typeof list, 'catalogueId'> & { catalogueId: string }; pick: RosterPick }[] = [
     {
       shape: 'an allied unit',
       list,
