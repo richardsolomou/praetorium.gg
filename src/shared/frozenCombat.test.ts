@@ -1,10 +1,12 @@
 import { expect, it } from 'vitest'
 import { standingAttachments } from '../core/attachedUnits'
+import type { CombatFacts } from '../core/combatReading'
 import { commandSchema } from '../core/commands'
-import { bookOf, categories } from '../server/catalogue.fixtures'
+import { bookOf, categories, testVsRoster } from '../server/catalogue.fixtures'
 import { preferenceBook } from '../server/combatPreferences.fixtures'
 import { FreezeRefused, frozenCombatants, frozenCombatIn } from './frozenCombat'
 import { rosterCombatants } from './rosterCombatants'
+import type { LoadedRules } from './rules'
 import { vsRosterData } from './vsDataLegality'
 
 const roster = {
@@ -203,5 +205,84 @@ it.each([
     const frozen = logged(frozenCombatIn(book, null, houndsList))
     expect(houndsSummary(frozenCombatants(frozen!, houndsList.picks, [0], inactivePicks))).toEqual([summary])
     expect(houndsSummary(rosterCombatants(book, null, { ...houndsList, pickIndices: [0], inactivePicks }))).toEqual([summary])
+  },
+)
+
+// A Stratagem whose target is a CRYPTEK model and whose effect reaches every friendly NECRONS unit: Immortals take it only
+// while a Plasmancer stands in the list, and a Plasmancer takes it as its own target.
+const pulseBook = () => {
+  const stats = (id: string, name: string) => ({
+    id: `${id}-stats`,
+    name,
+    typeName: 'Unit',
+    characteristics: Object.entries({ T: '4', Sv: '3+', W: '2' }).map(([characteristic, $text]) => ({ name: characteristic, $text })),
+  })
+  const book = bookOf({
+    selectionEntries: [
+      {
+        id: 'immortals',
+        name: 'Immortals',
+        type: 'model',
+        categoryLinks: categories('Necrons', 'Infantry'),
+        profiles: [stats('immortals', 'Immortals')],
+      },
+      {
+        id: 'plasmancer',
+        name: 'Plasmancer',
+        type: 'model',
+        categoryLinks: categories('Necrons', 'Character', 'Cryptek'),
+        profiles: [stats('plasmancer', 'Plasmancer')],
+      },
+    ],
+  })
+  const pulse = {
+    combat: {
+      judging: {
+        target: { excluded: [], allowed: [['Cryptek']] },
+        recipient: true,
+        recipientTarget: { excluded: [], allowed: [['Necrons']] },
+      },
+      readings: {},
+      leaves: [
+        {
+          compiled: { choices: [{ label: 'Active', effects: [{ role: 'attacker', phases: ['ranged'] }] }], defaultChoice: 1 },
+          legacy: [],
+          legacyDefault: 0,
+          roles: ['attacker'],
+        },
+      ],
+    } as unknown as CombatFacts,
+  }
+  const vsRoster = testVsRoster({ definitions: {} })
+  const rules = {
+    factionKeys: new Map(),
+    byDetachment: new Map(),
+    detachmentDetails: new Map(),
+    core: [{ key: 'core.solar-pulse', name: 'Solar Pulse', cp: 1, limit: 'phase', phases: ['shooting'] }],
+    coreDetails: [],
+  } as Partial<LoadedRules> as LoadedRules
+  return { book: { ...book, vsRoster: { ...vsRoster, facts: { 'ability:core.solar-pulse': pulse } } } as typeof book, rules }
+}
+const pulseList = {
+  catalogueId: 'cat',
+  detachmentIds: [],
+  picks: [{ entryId: 'immortals' }, { entryId: 'plasmancer' }, { entryId: 'plasmancer' }],
+}
+const takesPulse = (combatant: Read | undefined | null) => Boolean(combatant?.rules.some((rule) => rule.name === 'Solar Pulse'))
+
+it.each([
+  { pickIndex: 0, inactivePicks: [], takes: true },
+  { pickIndex: 0, inactivePicks: [1], takes: true },
+  { pickIndex: 0, inactivePicks: [2], takes: true },
+  { pickIndex: 0, inactivePicks: [1, 2], takes: false },
+  { pickIndex: 1, inactivePicks: [2], takes: true },
+])(
+  'keeps a Stratagem pick $pickIndex takes through other units while one of them stands, with $inactivePicks gone',
+  ({ pickIndex, inactivePicks, takes }: { pickIndex: number; inactivePicks: number[]; takes: boolean }) => {
+    const { book, rules } = pulseBook()
+    const frozen = logged(frozenCombatIn(book, rules, pulseList))
+    const live = rosterCombatants(book, rules, { ...pulseList, pickIndices: [pickIndex], inactivePicks })
+    expect(live.map(takesPulse)).toEqual([takes])
+    expect(frozenCombatants(frozen!, pulseList.picks, [pickIndex], inactivePicks)?.map(combatRead)).toEqual(live.map(combatRead))
   },
 )
