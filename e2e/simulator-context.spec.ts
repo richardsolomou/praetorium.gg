@@ -256,36 +256,41 @@ for (const { context, companion, width, deadline } of editors) {
     const gate = await holdLoadoutReplies(page, companion ? 1 : 0, deadline)
     try {
       const button = (name: string) => loadout.getByRole('button', { name, exact: true })
-      // The roster fields both as VS picks: the Overlord's Voidscythe takes his staff's place and the Immortals' Tesla
-      // carbines are one choice for the squad. The standalone simulator fields the catalogue's units, where each weapon is selected.
-      const swap =
-        context === 'standalone'
-          ? {
+      const [taken, original] = companion ? ['Voidscythe', 'Staff of light'] : ['Tesla carbine', 'Gauss blaster']
+      const row = (name: string) => loadout.locator(`li[aria-label="${name}"]`)
+      // The roster fields both as VS picks, and so does the standalone simulator once the catalogue holds no BSData tree:
+      // the Overlord's Voidscythe takes his staff's place and the Immortals' Tesla carbines are one choice for the squad.
+      // With the tree, the standalone simulator fields the catalogue's units, where each weapon is selected.
+      await expect(
+        row(original)
+          .or(button(`Select ${original}`))
+          .first(),
+      ).toBeVisible()
+      const swap = !(await button(`Select ${original}`).isVisible())
+        ? (() => {
+            // A VS pick's weapon is a row pressed to take it, and the weapon it replaced is pressed to put it back.
+            const press = (name: string) => loadout.locator(`li[role="button"][aria-label="${name}"]`).click()
+            return {
               take: async () => {
-                await button(`Select ${companion ? 'Voidscythe' : 'Tesla carbine'}`).click()
-                await expect(button(`Select ${companion ? 'Voidscythe' : 'Tesla carbine'}`)).toHaveAttribute('aria-pressed', 'true')
+                await press(taken)
+                await expect(row(taken)).toHaveAttribute('data-taken')
               },
               undo: async () => {
-                await button(`Select ${companion ? 'Staff of light' : 'Gauss blaster'}`).click()
-                await expect(button(`Select ${companion ? 'Staff of light' : 'Gauss blaster'}`)).toHaveAttribute('aria-pressed', 'true')
+                await press(original)
+                await expect(row(taken)).not.toHaveAttribute('data-taken')
               },
             }
-          : (() => {
-              // A VS pick's weapon is a row pressed to take it, and the weapon it replaced is pressed to put it back.
-              const [taken, original] = companion ? ['Voidscythe', 'Staff of light'] : ['Tesla carbine', 'Gauss blaster']
-              const row = (name: string) => loadout.locator(`li[aria-label="${name}"]`)
-              const press = (name: string) => loadout.locator(`li[role="button"][aria-label="${name}"]`).click()
-              return {
-                take: async () => {
-                  await press(taken)
-                  await expect(row(taken)).toHaveAttribute('data-taken')
-                },
-                undo: async () => {
-                  await press(original)
-                  await expect(row(taken)).not.toHaveAttribute('data-taken')
-                },
-              }
-            })()
+          })()
+        : {
+            take: async () => {
+              await button(`Select ${taken}`).click()
+              await expect(button(`Select ${taken}`)).toHaveAttribute('aria-pressed', 'true')
+            },
+            undo: async () => {
+              await button(`Select ${original}`).click()
+              await expect(button(`Select ${original}`)).toHaveAttribute('aria-pressed', 'true')
+            },
+          }
       await swap.take()
       await gate.waitForReply()
       const alert = loadout.getByRole('alert').filter({ hasText: 'The loadout comparison took too long. Try again.' })

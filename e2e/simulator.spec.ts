@@ -46,7 +46,16 @@ test('Terminator hammer and shield loadouts survive reload', { tag: '@catalogue'
   const melee = page.getByRole('region', { name: 'Melee results' })
   const loadout = page.getByRole('dialog')
   await attacker.getByRole('button', { name: 'Loadout', exact: true }).click()
-  const hammers = 'Assault Terminator w/ Thunder Hammer & Storm Shield'
+  // The tree splits the squad into hammer and claw Terminators; VS Data counts the Terminators taking the hammer and
+  // shield in place of their claws, beside a Sergeant who keeps the claws.
+  const treeHammers = loadout.getByLabel('Assault Terminator w/ Thunder Hammer & Storm Shield count', { exact: true })
+  const vsHammers = loadout.getByLabel('Storm Shield and Thunder Hammer count', { exact: true })
+  await expect(treeHammers.or(vsHammers).first()).toBeVisible()
+  const vs = !(await treeHammers.isVisible())
+  const hammers = vs ? 'Storm Shield and Thunder Hammer' : 'Assault Terminator w/ Thunder Hammer & Storm Shield'
+  const claws = vs
+    ? { label: 'Twin Lightning Claws count', count: '2 of 4', held: 3 }
+    : { label: 'Assault Terminator w/ Twin Lightning Claws count', count: '2', held: 2 }
   const initial = Number(await loadout.getByLabel(`${hammers} count`, { exact: true }).innerText())
   expect(Number.isInteger(initial)).toBe(true)
   for (let selected = initial; selected !== 2;) {
@@ -61,14 +70,14 @@ test('Terminator hammer and shield loadouts survive reload', { tag: '@catalogue'
   })
   await loadout.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(melee.getByRole('heading', { name: '2× Thunder Hammer', exact: true })).toBeVisible()
-  await expect(melee.getByRole('heading', { name: '2× Twin Lightning Claws', exact: true })).toBeVisible()
+  await expect(melee.getByRole('heading', { name: `${claws.held}× Twin Lightning Claws`, exact: true })).toBeVisible()
   await expect(melee.getByRole('alert')).toHaveCount(0)
   await page.reload()
   await expect(melee.getByRole('heading', { name: '2× Thunder Hammer', exact: true })).toBeVisible()
   await atWidths(page, [1440, 390], async () => {
     await attacker.getByRole('button', { name: 'Loadout', exact: true }).click()
-    await expect(loadout.getByLabel('Assault Terminator w/ Twin Lightning Claws count', { exact: true })).toHaveText('2')
-    await expect(loadout.getByLabel('Assault Terminator w/ Thunder Hammer & Storm Shield count', { exact: true })).toHaveText('2')
+    await expect(loadout.getByLabel(claws.label, { exact: true })).toHaveText(claws.count)
+    await expect(loadout.getByLabel(`${hammers} count`, { exact: true })).toHaveText('2')
     await noOverflow(page)
     await loadout.getByRole('button', { name: 'Close', exact: true }).click()
   })
@@ -371,9 +380,15 @@ test('automatic shooting and melee with stable edits', async ({ page }) => {
   await page.getByRole('region', { name: 'Attacker', exact: true }).getByRole('button', { name: 'Loadout', exact: true }).click()
   const loadout = page.getByRole('dialog')
   // The grenade launcher gives the squad a second kind of model, so the sergeant's options are counted on the sergeant's card.
-  const mode = loadout.getByRole('button', { name: 'More Plasma pistol', exact: true })
+  // VS Data offers the sergeant's plasma pistol as a row pressed in place of the bolt rifle.
+  const treeMode = loadout.getByRole('button', { name: 'More Plasma pistol', exact: true })
+  const vsRow = loadout.locator('li[aria-label="Plasma Pistol"]')
+  await expect(treeMode.or(vsRow).first()).toBeVisible()
+  const vs = !(await treeMode.isVisible())
+  const mode = vs ? vsRow : treeMode
   const plasmaPistols = loadout.getByLabel('Plasma pistol count', { exact: true })
-  await expect(mode).toBeVisible()
+  const holdsPlasmaPistol = () => (vs ? expect(vsRow).toHaveAttribute('data-taken') : expect(plasmaPistols).toHaveText('1'))
+  const plasmaPistol = /Plasma pistol/i
   const heading = loadout.getByRole('heading', { name: 'Attacker · Intercessor Squad' })
   await atWidths(page, widths, async (width) => {
     await noOverflow(page)
@@ -381,16 +396,17 @@ test('automatic shooting and melee with stable edits', async ({ page }) => {
   })
 
   const loadoutCalculation = await holdCombatCalculations(page)
-  await mode.click()
+  // A press on a keyword inside the row is that keyword's, so the VS row is pressed on its name.
+  await (vs ? vsRow.getByText('Plasma Pistol', { exact: true }).first() : treeMode).click()
   await loadoutCalculation.waitForStart()
   await expect(heading).toBeVisible()
   await expect(mode).toBeVisible()
   await expect(loadout.getByText('Select a unit from the roster to see its loadout.')).toHaveCount(0)
   await loadoutCalculation.release()
-  await expect(plasmaPistols).toHaveText('1')
+  await holdsPlasmaPistol()
   await loadout.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(melee).toHaveAttribute('aria-busy', 'false')
-  await expect(shooting).toContainText('Plasma pistol')
+  await expect(shooting).toContainText(plasmaPistol)
   await expect(melee).toContainText('5× Knives and Fists')
   await atWidths(page, widths, async (width) => {
     await noOverflow(page)
@@ -403,11 +419,11 @@ test('automatic shooting and melee with stable edits', async ({ page }) => {
   await expect(page.getByLabel('Defender models', { exact: true })).toHaveText('5')
   await expect(melee).toContainText('10× Knives and Fists')
   await expect(shooting).toHaveAttribute('aria-busy', 'false')
-  await expect(shooting).not.toContainText('Plasma pistol')
+  await expect(shooting).not.toContainText(plasmaPistol)
   await expect(shooting).toContainText('10× ➤ Bolt Rifle - Focused Fire')
   await atWidths(page, [1440, 390], async () => {
     await page.getByRole('region', { name: 'Defender', exact: true }).getByRole('button', { name: 'Loadout', exact: true }).click()
-    await expect(plasmaPistols).toHaveText('1')
+    await holdsPlasmaPistol()
     await loadout.getByRole('button', { name: 'Close', exact: true }).click()
   })
   await page.getByRole('button', { name: 'Fewer attacker models' }).click()
@@ -417,7 +433,7 @@ test('automatic shooting and melee with stable edits', async ({ page }) => {
   await swap.click()
   await openCombatControls(page)
   await expect(melee).toHaveAttribute('aria-busy', 'false')
-  await expect(shooting).toContainText('Plasma pistol')
+  await expect(shooting).toContainText(plasmaPistol)
   await expect(melee).toContainText('5× Knives and Fists')
   const withMode = Number(await (await combatDamage(page, 'Shooting')).textContent())
   expect(withMode).toBeGreaterThan(0)
@@ -1155,11 +1171,19 @@ test('Optimize changes attached character equipment and preserves the whole unit
   const headline = page.getByRole('region', { name: 'Combined estimate' })
   await attacker.getByLabel('Attacker Overlord loadout', { exact: true }).click()
   const loadout = page.getByRole('dialog', { name: 'Attacker · Overlord', exact: true })
-  await loadout.getByRole('button', { name: 'Select Staff of light', exact: true }).click()
+  // The tree selects the staff; VS Data offers it as a row pressed in place of the Overlord's blade.
+  const treeStaff = loadout.getByRole('button', { name: 'Select Staff of light', exact: true })
+  const vsStaff = loadout.locator('li[aria-label="Staff of light"]')
+  await expect(treeStaff.or(vsStaff).first()).toBeVisible()
+  const vs = !(await treeStaff.isVisible())
+  // A press on a keyword inside the row is that keyword's, so the VS row is pressed on its name.
+  await (vs ? vsStaff.getByText('Staff of light', { exact: true }).first() : treeStaff).click()
+  const holdsStaff = () => (vs ? expect(vsStaff).toHaveAttribute('data-taken') : expect(treeStaff).toHaveAttribute('aria-pressed', 'true'))
+  await holdsStaff()
   await loadout.getByRole('button', { name: 'Close', exact: true }).click()
   await atWidths(page, [390], async () => {
     await attacker.getByLabel('Attacker Overlord loadout', { exact: true }).click()
-    await expect(loadout.getByRole('button', { name: 'Select Staff of light', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await holdsStaff()
     await loadout.getByRole('button', { name: 'Close', exact: true }).click()
   })
   const melee = page.getByRole('region', { name: 'Melee results' })
@@ -1314,17 +1338,29 @@ test('defender can add a squad to a standalone Captain', async ({ page }) => {
   const defender = page.getByRole('region', { name: 'Defender', exact: true })
   await defender.getByRole('button', { name: 'Loadout', exact: true }).click()
   const loadout = page.getByRole('dialog')
-  await loadout.getByRole('button', { name: 'Select Master-crafted power weapon', exact: true }).click()
+  // The tree offers the master-crafted power weapon as a choice; VS Data gives the Captain one and offers a power fist
+  // in its place. Either way the defender takes the melee weapon the Captain doesn't start with.
+  const treeChoice = loadout.getByRole('button', { name: 'Select Master-crafted power weapon', exact: true })
+  const vsSwap = loadout.getByRole('combobox', { name: 'Change Master-crafted Power Weapon', exact: true })
+  await expect(treeChoice.or(vsSwap).first()).toBeVisible()
+  const vs = !(await treeChoice.isVisible())
+  if (vs) await chooseOption(page, 'Change Master-crafted Power Weapon', /^Power Fist/)
+  else await treeChoice.click()
+  const taken = () =>
+    vs
+      ? expect(page.getByRole('dialog').getByRole('combobox', { name: 'Change Power Fist', exact: true })).toBeVisible()
+      : expect(page.getByRole('dialog').getByRole('button', { name: 'Select Master-crafted power weapon', exact: true })).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        )
+  await taken()
   await loadout.getByRole('button', { name: 'Close', exact: true }).click()
   await chooseOption(page, 'Defender add attached unit', 'Intercessor Squad')
   await expect(defender.getByRole('combobox', { name: 'Defender unit', exact: true })).toContainText('Intercessor Squad')
   await expect(defender.getByLabel('Defender Captain loadout', { exact: true })).toBeEnabled()
   await expect(defender).toContainText('6 models')
   await defender.getByLabel('Defender Captain loadout', { exact: true }).click()
-  await expect(page.getByRole('dialog').getByRole('button', { name: 'Select Master-crafted power weapon', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
+  await taken()
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
   await page.reload()
   await expect(defender.getByLabel('Defender Captain loadout', { exact: true })).toBeEnabled()
@@ -1341,10 +1377,7 @@ test('defender can add a squad to a standalone Captain', async ({ page }) => {
   await page.reload()
   await atWidths(page, [1440, 390], async () => {
     await defender.getByRole('button', { name: 'Loadout', exact: true }).click()
-    await expect(page.getByRole('dialog').getByRole('button', { name: 'Select Master-crafted power weapon', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    await taken()
     await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
   })
   await chooseOption(page, 'Defender add attached unit', 'Intercessor Squad')
