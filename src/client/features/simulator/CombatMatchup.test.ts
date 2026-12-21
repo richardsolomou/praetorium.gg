@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
@@ -150,20 +151,25 @@ it('leaves out Sustained Hits a Torrent weapon never scores a Critical Hit for, 
     carriers: [{ name: 'Model', models: 1, weapons: [{ name: 'Gun', count: 1, profileIds: ['gun'] }] }],
   })
   const shooting = (attacker: CombatantSnapshot) => {
+    // The weapon's keywords render with their summaries, which come through a query.
     const markup = renderToStaticMarkup(
-      createElement(CombatMatchup, {
-        attacker,
-        defender: unit,
-        preferences: {},
-        onPreferencesChange: () => {},
-        ...slots,
-        initialSettings: {
-          adjustments: { weapons: { ranged: { sustained: 1 } } },
+      createElement(
+        QueryClientProvider,
+        { client: new QueryClient() },
+        createElement(CombatMatchup, {
+          attacker,
+          defender: unit,
           preferences: {},
-          excluded: { ranged: [], melee: [] },
-          allocation: [],
-        },
-      }),
+          onPreferencesChange: () => {},
+          ...slots,
+          initialSettings: {
+            adjustments: { weapons: { ranged: { sustained: 1 } } },
+            preferences: {},
+            excluded: { ranged: [], melee: [] },
+            allocation: [],
+          },
+        }),
+      ),
     )
     const applied = markup.slice(markup.indexOf('aria-label="Applied modifiers"'))
     return applied.slice(applied.indexOf('Shooting'), applied.indexOf('Melee'))
