@@ -196,6 +196,12 @@ export const vsAbilityId = (ability: string) => `vs:${ability}`
 /** The id of the line a datasheet prints for the bearers, among a line's models, of an ability they hold (`vsAbilityId`). */
 export const vsBearerLineId = (lineId: string, held: string) => `${lineId}|${held}`
 
+/**
+ * What a bearer line holds (`vsBearerLineId`) for an ability whose bearers carry `copies` of the piece bringing it: the
+ * ability, with the count where more than one, so a Shas'vre with two Shield Drones stands apart from a Shas'ui with one.
+ */
+export const vsHeldCopies = (ability: string, copies = 1) => (copies > 1 ? `${ability}×${copies}` : ability)
+
 /** The sizes a unit steps between, or none where it fields every size from its smallest to its largest. */
 export function steppedSizes(sizes: readonly number[]): number[] | undefined {
   const sorted = sizes.toSorted((left, right) => left - right)

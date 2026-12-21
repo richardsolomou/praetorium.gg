@@ -9,7 +9,7 @@ import { profileBaseSize } from '../core/datasheetStructure'
 import { unitNameKey } from '../core/name'
 import { summaryBlocks, type SummaryInline } from '../core/summaryMarkdown'
 import { loadoutSheet } from '../core/combatLoadouts'
-import { vsAbilityId, vsBearerLineId, type VsBuiltUnit } from '../core/vsDataBuild'
+import { vsAbilityId, vsHeldCopies, type VsBuiltUnit } from '../core/vsDataBuild'
 import type { CoreAbility, Definition, VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsCarriedAbilities, vsHeldAbilities, vsOfferedAbilities, type VsRosterUnit, vsUnitWargear } from '../core/vsDataRoster'
 import type { LoadedCatalogue } from './catalogueIndex'
@@ -17,7 +17,7 @@ import { relationshipFor, relationshipsFor } from './catalogueRelationships'
 import { type VsDataInvulnerableSave, vsDataBaseSizeSchema } from './vsData'
 import { baseSizeOf, lineBaseText } from './vsDataBaseSizes'
 import { attachmentIndexFor } from './vsBookAttachments'
-import { vsWeaponLines } from './vsCarrierProfiles'
+import { vsSplitLineOf, vsWeaponLines } from './vsCarrierProfiles'
 import { savedVersionOf, vsDefinitionsOf } from './vsDataBuild'
 import { actingArmyRules, vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import { VS_ONLY_ENTRY } from './vsDataPoints'
@@ -433,10 +433,14 @@ export function vsOnlyCarriers(lines: UnitLines, carriers: CombatCarrier[], prof
     if (!line) return carrier
     const keywords = lines.length > 1 ? { keywords: [...(carrier.keywords ?? []), line.name] } : {}
     // A model bearing a piece its line prints a line of its own for, as a Tomb Blade's Shieldvanes, stands on that line
-    // (`withVsShownCharacteristics`).
-    const held = Object.entries(carrier.abilities ?? {}).flatMap(([ability, count]) => (count > 0 ? [ability] : []))
-    const bearing = held.map((ability) => vsBearerLineId(`vs:${line.id}`, ability)).find((id) => printed.has(id))
-    return { ...carrier, modelProfileIds: [bearing ?? `vs:${line.id}`], ...keywords }
+    // (`withVsShownCharacteristics`), the one for as many of it as it carries, as a Shas'vre's two Shield Drones, and one
+    // bearing none on the line itself, else, where the sheet no longer prints it, on the first split from it.
+    const held = Object.entries(carrier.abilities ?? {}).flatMap(([ability, count]) =>
+      count > 0 ? [vsHeldCopies(ability, carrier.copies?.[ability])] : [],
+    )
+    const own = `vs:${line.id}`
+    const bearing = printed.size ? vsSplitLineOf(own, held, [...printed], printed.has(own) ? own : undefined) : undefined
+    return { ...carrier, modelProfileIds: [bearing ?? own], ...keywords }
   })
 }
 
