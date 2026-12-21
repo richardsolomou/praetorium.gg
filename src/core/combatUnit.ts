@@ -195,7 +195,7 @@ function limitedDefences(member: CombatMember) {
       if (!fielded.length || reached.every((count, at) => count === fielded[at]!.models)) return [effect]
       // Effects limited alike, as a wargear's invulnerable save and Feel No Pain, mark the same models once.
       const bearer = effect.bearerOnly ? rule.heldBy : undefined
-      const mark = `\u0000${JSON.stringify([effect.modelKeywords, effect.excludedModelKeywords, bearer, ...(scope ? [scope.printed] : [])])}`
+      const mark = `\u0000${JSON.stringify([effect.modelKeywords, effect.excludedModelKeywords, effect.carries, bearer, ...(scope ? [scope.printed] : [])])}`
       effects.set(effect, mark)
       if (marks.has(mark)) return [effect]
       marks.set(mark, rule.name)
@@ -283,7 +283,7 @@ function withoutProjectedWounds(member: CombatMember) {
   )
   const scopes = new Map<CombatRuleEffect, WoundsScope>()
   const meaningful = (effect: CombatRuleEffect) =>
-    Object.keys(effect).some((field) => field !== 'role' && field !== 'phases' && field !== 'bearerOnly')
+    Object.keys(effect).some((field) => !['role', 'phases', 'bearerOnly', 'carries'].includes(field))
   const rules = (member.rules ?? []).map((rule): ActiveCombatRule => {
     const count = counts.get(rule)
     if (count === 'none') return rule
@@ -302,6 +302,7 @@ function withoutProjectedWounds(member: CombatMember) {
           bearerOnly: true as const,
           ...(effect.modelKeywords ? { modelKeywords: effect.modelKeywords } : {}),
           ...(effect.excludedModelKeywords ? { excludedModelKeywords: effect.excludedModelKeywords } : {}),
+          ...(effect.carries ? { carries: effect.carries } : {}),
         }
         const change = { ...scope, ...(wounds !== undefined ? { wounds } : {}), ...(unitStat?.kind === 'wounds' ? { unitStat } : {}) }
         scopes.set(change, { printed: false, reaches: (carrier) => !countedOn(rule, carrier) })

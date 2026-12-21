@@ -27,7 +27,7 @@ import {
   ruleSection,
 } from './combatRuleCompiler'
 import { datasheetCharacteristicKind, weaponPhase } from './datasheetStructure'
-import { carriedCount, type CombatCarrier } from './combatLoadout'
+import { carriedCount, carrierCarries, carriesNeeded, type CombatCarrier } from './combatLoadout'
 import { combatKeyword, combatKeywordApplies, combatKeywordKind, combatKeywordPhraseMatches } from './combatKeywords'
 
 export type CombatRule = {
@@ -148,6 +148,11 @@ export type CombatRuleEffect = {
   modelKeywords?: string[]
   /** Models with any of these keywords make their attacks without the effect. */
   excludedModelKeywords?: string[]
+  /**
+   * Only models carrying this many of each piece of wargear, by VS Data ID, make their attacks with the effect, or are
+   * defended by it, as the choice it is of needs (`CombatRuleChoice.carries`).
+   */
+  carries?: Record<string, number>
   invulnerable?: number
   save?: number
   /** Re-rolls the defender's saving throws: those of 1, or every failed one. */
@@ -480,7 +485,7 @@ export const ruleRoles = (rule: CombatRule) => rule.reading?.roles ?? combatRule
 // Outside its phase it keeps what the rule's other choices also apply, as The Emperor's Shield keeps its -1 to be wounded
 // once its 3+ invulnerable save is spent.
 export const combatRuleChoices = (rule: CombatRule): { label: string; effects: CombatRuleEffect[]; usedIn?: UsedIn }[] => {
-  const compiled = ruleChoices(rule, compiledRule(rule))
+  const compiled = ruleChoices(rule, compiledRule(rule)).map(reachingCarriers)
   if (rule.reading?.picks) {
     const choices = compiled.map(({ label, effects }) => ({ label, effects }))
     return optionPicks(choices.length).map((picked) =>
@@ -545,6 +550,15 @@ function optionPicks(count: number) {
   }
   for (let size = 2; size <= count; size++) extend(size, 0, [])
   return picks
+}
+
+/**
+ * A choice whose effects reach only the models carrying the wargear it needs (`effectModels`): its reading keeps it while
+ * any of them does, as Devoted to Pain while one Talos carries two macro-scalpels.
+ */
+function reachingCarriers(choice: CombatRuleChoice): CombatRuleChoice {
+  const carries = carriesNeeded(choice)
+  return carries ? { ...choice, effects: choice.effects.map((effect) => ({ ...effect, carries })) } : choice
 }
 
 /** The choices with the weapon abilities that change no roll, as [ASSAULT], for a datasheet that shows all a rule gives. */
@@ -1401,7 +1415,8 @@ type SizedMember = CarriedMember & { models: number }
 /**
  * How many of a carrier's models an effect reaches, or undefined where it reaches all of them: models matching one of its
  * `modelKeywords` and none of its `excludedModelKeywords`, by the unit's keywords every model has, their own or their
- * name, and for a bearer-only effect of a rule wargear gives some of the models, the models holding it.
+ * name, models carrying the wargear it `carries`, and for a bearer-only effect of a rule wargear gives some of the
+ * models, the models holding it.
  */
 export function effectModels(
   effect: CombatRuleEffect,
@@ -1410,7 +1425,8 @@ export function effectModels(
 ): ((carrier: CombatCarrier) => number) | undefined {
   const { heldBy } = rule
   const bearers = effect.bearerOnly && heldBy && member.carriers.some((carrier) => carrier.abilities?.[heldBy]) ? heldBy : undefined
-  if (!effect.modelKeywords && !effect.excludedModelKeywords && !bearers) return undefined
+  const carrying = effect.carries && carrierCarries(member.carriers, effect.carries)
+  if (!effect.modelKeywords && !effect.excludedModelKeywords && !bearers && !carrying) return undefined
   const partial = new Set((member.sheet.modelKeywords ?? []).flatMap((group) => group.keywords).map(combatTextKey))
   const shared = member.sheet.keywords.map(combatTextKey).filter((keyword) => !partial.has(keyword))
   const own = (carrier: CombatCarrier) => [
@@ -1429,6 +1445,7 @@ export function effectModels(
     const held = own(carrier)
     if (effect.modelKeywords && !matches(effect.modelKeywords, held)) return 0
     if (matches(effect.excludedModelKeywords, held)) return 0
+    if (carrying && !carrying(carrier)) return 0
     return bearers ? Math.min(carrier.models, carrier.abilities?.[bearers] ?? 0) : carrier.models
   }
 }
@@ -1449,7 +1466,7 @@ export function withModelAttacks<Member extends CarriedMember>(member: Member): 
   const scoped = (effect: CombatRuleEffect, rule: ActiveCombatRule): CombatRuleEffect[] => {
     const models = effect.role === 'attacker' ? effectModels(effect, rule, member) : undefined
     if (!models) return [effect]
-    const { modelKeywords: _modelKeywords, excludedModelKeywords: _excludedModelKeywords, ...free } = effect
+    const { modelKeywords: _modelKeywords, excludedModelKeywords: _excludedModelKeywords, carries: _carries, ...free } = effect
     const counts = carriers.map((carrier) => ({ carrier, reached: models(carrier) }))
     const total = counts.reduce((sum, { reached }) => sum + reached, 0)
     if (!total) return []
