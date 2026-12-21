@@ -94,7 +94,7 @@ import { ARTICLE, SPELLINGS } from './wargearSpellings'
 import { type ImportFallback, type ImportVsMaps, vsFixedWargearNames, withImportedVsPicks } from './importedVsPicks'
 import { type BsDataNames, printedWargearNote, upgradeName, vsCharacterOf, vsPrintReading, vsTextPick } from './importedVsText'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
-import { vsDataEnhancementOptions } from './vsDataLegality'
+import { SAVED_CHOICE_UNAVAILABLE, vsDataEnhancementOptions } from './vsDataLegality'
 import { keywordsIn } from './catalogue'
 import { withoutUpgrade } from './mfm'
 import { rosterDetachments } from './rosterDetachments'
@@ -642,14 +642,19 @@ export function importRosterExchange(exchange: RosterExchange, loaded: LoadedCat
   })
   const priced = calculateRosterPrice({ ...roster, units }, loaded, rules)
   // A kept entry the rules version cannot build is said in the review, by the name the list reports it under, so the
-  // import never reads as matching in full while it holds a unit to replace. The same error also names a datasheet that
-  // still builds but is no longer offered to lists; that one imports as it always did, so only unbuilt picks are said.
+  // import never reads as matching in full while it holds a unit to replace: an unavailable datasheet, or one the code
+  // carries a kept record of (`servedFrozenPick`), which reads as a unit to reselect. Each error also names picks that
+  // still build, as a datasheet no longer offered to lists or a choice to reselect; those import as they always did, so
+  // only unbuilt picks are said.
   const built = new Set(priced?.units.map((unit) => unit.key) ?? [])
+  // Each is kept but not matched, so the review counts it apart from the entries that matched.
+  let toReplace = 0
   for (const error of priced?.errors ?? []) {
-    if (error.message !== SAVED_DATASHEET_UNAVAILABLE) continue
+    if (error.message !== SAVED_DATASHEET_UNAVAILABLE && error.message !== SAVED_CHOICE_UNAVAILABLE) continue
     const picks: readonly number[] = ('picks' in error && Array.isArray(error.picks) && error.picks) || []
     for (const at of picks) {
       if (built.has(at)) continue
+      toReplace += 1
       unplaced.push({
         unit: `${error.entryName} (entry ${at + 1})`,
         choices: [{ name: 'its datasheet', reason: 'this rules version cannot build it, so it is kept as an unavailable unit to replace' }],
@@ -668,6 +673,8 @@ export function importRosterExchange(exchange: RosterExchange, loaded: LoadedCat
     waivedRules: exchange.waivedRules,
     optionalRules: exchange.optionalRules,
     units,
+    /** How many of `units` were kept only to be replaced, as the rules version cannot build them. */
+    toReplace,
     unknown,
     unplaced,
     source: 'praetorium' as const,

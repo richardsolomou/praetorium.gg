@@ -254,6 +254,8 @@ export function RosterImport({
   }, [draftCatalogueId, queryClient])
   const fromCode = !picked && bring.variables !== undefined && isRosterExchangeCode(bring.variables.file)
   const matchedAll = Boolean(review) && !review?.unknown.length && !review?.unplaced.length
+  // An exchange code keeps an entry the rules version cannot build, to replace, which is kept but never matched.
+  const matchedEntries = review ? review.units.length - ('toReplace' in review ? (review.toReplace ?? 0) : 0) : 0
   // Every entry can match while the prices still disagree with the export's, which is no clean import.
   const pointsDiffer = review ? importPointsMismatch(review) : false
   const reportedPoints = review ? importedReportedPoints(review) : null
@@ -376,7 +378,7 @@ export function RosterImport({
                         </p>
                       ) : null}
                       <p className={`text-xs ${matchedAll ? 'text-achieved' : 'text-dim'}`}>
-                        {review.units.length} of {review.sourceUnitCount} matched {review.units.length === 1 ? 'entry' : 'entries'}
+                        {matchedEntries} of {review.sourceUnitCount} matched {matchedEntries === 1 ? 'entry' : 'entries'}
                       </p>
                     </div>
                     {matchedAll && !pointsDiffer ? (
@@ -418,7 +420,7 @@ export function RosterImport({
                         openFeedback({
                           from: 'import',
                           kind: 'Problem',
-                          about: `A roster import that matched ${review.units.length} of ${review.sourceUnitCount} entries`,
+                          about: `A roster import that matched ${matchedEntries} of ${review.sourceUnitCount} entries`,
                           question: 'Anything we should know about this list?',
                         })
                       }
