@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.350.7 (2026-12-21)
+
+### Patch Changes
+
+- 80a1d35: [rosters] An exchange code with a unit the current rules version can't build now imports it as an unavailable unit, counted at its datasheet's points where the data has them, instead of leaving it out.
+- 0b19bca: [rosters] A unit the current rules version has no points cost for, at its size, now shows as a list problem instead of counting as free in a legal list.
+
 ## 0.350.6 (2026-12-21)
 
 ### Patch Changes
