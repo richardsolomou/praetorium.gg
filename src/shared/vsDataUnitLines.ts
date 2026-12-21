@@ -206,7 +206,19 @@ function sharesSaid(shares: readonly number[] | undefined, shared: readonly stri
   if (shared.length === 1) return [line('Counts towards the shared limit below.')]
   // Runs of three or more as ranges, since a unit can share a limit on each of a dozen weapons: "shared limits 2–17".
   const several = shares.length > 1 ? 's' : ''
-  return [line(`Counts towards shared limit${several} `, ...listed(numberRuns(shares.map((at) => at + 1), 3), 'and'), ' below.')]
+  return [
+    line(
+      `Counts towards shared limit${several} `,
+      ...listed(
+        numberRuns(
+          shares.map((at) => at + 1),
+          3,
+        ),
+        'and',
+      ),
+      ' below.',
+    ),
+  ]
 }
 
 /** The limits several of a unit's options share (`VsDataUnit['sharedLimits']`), each once, numbered where there are several. */
