@@ -889,7 +889,7 @@ html[data-native-app='true'] [data-battle-sticky-header] {
 
   /*
    * The status bar's height a full-screen dialog clears at its top; `src/client/components/Dialog.tsx` offsets its header
-   * buttons by it, and global search and the battle round summary clear it the same way.
+   * buttons by it, and global search, the battle round summary and the onboarding guide's prompts clear it the same way.
    */
   --dialog-inset-top: env(safe-area-inset-top);
 

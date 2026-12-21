@@ -345,8 +345,8 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
               } ${
                 atTop
                   ? setupPrompt
-                    ? 'top-[calc(7.5rem+env(safe-area-inset-top))]'
-                    : 'top-[calc(4rem+env(safe-area-inset-top))]'
+                    ? 'top-[calc(7.5rem+var(--dialog-inset-top))]'
+                    : 'top-[calc(4rem+var(--dialog-inset-top))]'
                   : setupPrompt
                     ? 'bottom-[calc(9rem+env(safe-area-inset-bottom))]'
                     : 'bottom-[calc(5rem+env(safe-area-inset-bottom))]'
