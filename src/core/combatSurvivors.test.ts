@@ -87,8 +87,8 @@ describe('combat survivors', () => {
     })
     it('keeps the protection of a bearer still standing', () =>
       expect(shielded(0, 1)).toEqual([
-        [3, null],
         [1, 4],
+        [3, null],
       ]))
   })
   it('uses an explicit valid survivor allocation', () => {
