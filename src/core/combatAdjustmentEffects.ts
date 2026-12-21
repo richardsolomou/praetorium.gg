@@ -128,27 +128,63 @@ export function onlyTorrentAttacks(input: CombatInput) {
   return reaching.length > 0 && reaching.every((weapon) => weapon.torrent)
 }
 
-/**
- * Why Sustained Hits changes nothing where the attacks of the `torrent` phases all have Torrent and the weapons of the
- * `printed` ones already have it as good, as an All choice reaching Torrent flamers and melee weapons printing it.
- */
-export const sustainedSplitReason = (torrent: readonly CombatPhase[], printed: readonly CombatPhase[]) =>
-  `The ${torrent.join(' and ')} attacks all have Torrent, which hits without a roll, so none scores a Critical Hit for Sustained Hits, and the ${printed.join(' and ')} weapons already have equal or better Sustained Hits.`
+/** Why Sustained Hits changes nothing in each phase it reaches, as `splitSustained` sorts them. */
+export interface SustainedSplit {
+  /** Phases whose own choice replaces an All one. */
+  replaced: CombatPhase[]
+  /** Phases whose attacks all have Torrent, which hits without a roll, so it never scores the Critical Hit Sustained Hits needs. */
+  torrent: CombatPhase[]
+  /** Phases whose weapons are as they were without the choice, as printing equal or better Sustained Hits leaves them. */
+  printed: CombatPhase[]
+}
+
+/** Sorts the phases a Sustained Hits choice reaches by why it changes nothing there, each under the first reason that holds. */
+export function splitSustained(
+  phases: readonly CombatPhase[],
+  replaced: (phase: CombatPhase) => boolean,
+  scenarios: Partial<Record<CombatPhase, CombatInput>>,
+): SustainedSplit {
+  const own = phases.filter(replaced)
+  const torrent = phases.filter((phase) => !own.includes(phase) && onlyTorrentAttacks(scenarios[phase]!))
+  return { replaced: own, torrent, printed: phases.filter((phase) => !own.includes(phase) && !torrent.includes(phase)) }
+}
 
 /**
- * The phases a Sustained Hits choice changes nothing in, split by why: each reached phase's attacks all have Torrent, or
- * its weapons are as they were without the choice. Undefined where it changes some phase, or the leaf is no Sustained Hits.
+ * Why Sustained Hits changes nothing where its phases differ in why, as an All choice reaching Torrent flamers and melee
+ * weapons printing it, or Torrent flamers and a Melee choice of its own. Undefined where every phase shares one reason,
+ * which each caller words itself.
+ */
+export function sustainedMixedReason({ replaced, torrent, printed }: SustainedSplit) {
+  const clauses = [
+    torrent.length &&
+      `the ${torrent.join(' and ')} attacks all have Torrent, which hits without a roll, so none scores a Critical Hit for Sustained Hits`,
+    replaced.length && `the ${replaced.join(' and ')} choice replaces this one`,
+    printed.length && `the ${printed.join(' and ')} weapons already have equal or better Sustained Hits`,
+  ].filter((clause): clause is string => Boolean(clause))
+  if (clauses.length < 2) return undefined
+  const reason = clauses.join(', and ')
+  return `${reason[0]!.toUpperCase()}${reason.slice(1)}.`
+}
+
+/** A leaf's own value in a phase, which replaces an All choice of the same field there. */
+const ownValue = (leaf: Leaf, adjustments: CombatAdjustments, phase: CombatPhase) =>
+  leaf.path.startsWith('weapons.') ? adjustments.weapons?.[phase]?.[leaf.field as never] : adjustments[phase]?.[leaf.field as never]
+
+/**
+ * The phases a Sustained Hits choice changes nothing in, sorted by why: a phase's own choice replaces an All one, its
+ * attacks all have Torrent, or its weapons are as they were without the choice. Undefined where it changes some phase, or
+ * the leaf is no Sustained Hits.
  */
 function sustainedInert(
   leaf: Leaf,
   reached: readonly CombatPhase[],
+  adjustments: CombatAdjustments,
   scenarios: Partial<Record<CombatPhase, CombatInput>>,
   unchangedIn: (phase: CombatPhase) => boolean,
 ) {
   if (!leaf.path.startsWith('weapons.') || leaf.field !== 'sustained') return undefined
-  const torrent = reached.filter((phase) => onlyTorrentAttacks(scenarios[phase]!))
-  const printed = reached.filter((phase) => !torrent.includes(phase))
-  return printed.every(unchangedIn) ? { torrent, printed } : undefined
+  const split = splitSustained(reached, (phase) => leaf.scope === 'all' && ownValue(leaf, adjustments, phase) !== undefined, scenarios)
+  return [...split.replaced, ...split.printed].every(unchangedIn) ? split : undefined
 }
 
 function ignoredReason(
@@ -159,19 +195,21 @@ function ignoredReason(
   sustained: ReturnType<typeof sustainedInert>,
 ) {
   if (leaf.scope === 'all' && !ADDS.has(leaf.field)) {
-    const own = (phase: CombatPhase) =>
-      leaf.path.startsWith('weapons.') ? adjustments.weapons?.[phase]?.[leaf.field as never] : adjustments[phase]?.[leaf.field as never]
-    if (reached.every((phase) => own(phase) !== undefined)) return `The ${reached.join(' and ')} choice replaces this one.`
+    if (reached.every((phase) => ownValue(leaf, adjustments, phase) !== undefined))
+      return `The ${reached.join(' and ')} choice replaces this one.`
   }
   if (leaf.field === 'commandReroll' && (leaf.value === 'hit' || leaf.value === 'wound')) {
     const kind = leaf.value
     if (reached.every((phase) => alreadyRerolled(scenarios[phase]!, kind)))
       return `Every attack here can already re-roll its ${kind === 'hit' ? 'Hit' : 'Wound'} roll, and a die is never re-rolled twice.`
   }
-  if (sustained?.torrent.length && !sustained.printed.length)
-    return 'Every attack here has Torrent, which hits without a roll, so none scores a Critical Hit for Sustained Hits.'
-  if (sustained?.torrent.length) return sustainedSplitReason(sustained.torrent, sustained.printed)
-  if (sustained) return 'The weapons here already have equal or better Sustained Hits.'
+  if (sustained) {
+    const mixed = sustainedMixedReason(sustained)
+    if (mixed) return mixed
+    if (sustained.torrent.length)
+      return 'Every attack here has Torrent, which hits without a roll, so none scores a Critical Hit for Sustained Hits.'
+    return 'The weapons here already have equal or better Sustained Hits.'
+  }
   if (
     leaf.path.startsWith('weapons.') &&
     (leaf.field === 'damage' || leaf.field === 'attacks') &&
@@ -207,7 +245,7 @@ export function ignoredAdjustments(
     const unchangedIn = (phase: CombatPhase) =>
       leaf.without.every((other) => JSON.stringify(scenario(phase, other)) === JSON.stringify(scenarios[phase]))
     const unchanged = reached.every(unchangedIn)
-    const sustained = sustainedInert(leaf, reached, scenarios, unchangedIn)
+    const sustained = sustainedInert(leaf, reached, adjustments, scenarios, unchangedIn)
     const rerolled =
       leaf.field === 'commandReroll' &&
       (leaf.value === 'hit' || leaf.value === 'wound') &&
