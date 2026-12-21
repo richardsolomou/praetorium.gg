@@ -68,7 +68,7 @@ export function useOfferedSides(sides: readonly (SessionSide | null)[] | undefin
 /** A benchmark roster with each target the shelf fields by VS Data given the VS pick it is offered as. */
 export async function offeredRoster(queryClient: QueryClient, roster: CombatRoster, index: CombatUnitIndex): Promise<CombatRoster> {
   if (!roster.picks.some((pick) => offersVs(index, roster.catalogueId, pick))) return roster
-  const vs = await queryClient.fetchQuery(
+  const vs = await queryClient.query(
     offeredPicksQuery({ catalogueId: roster.catalogueId, detachmentIds: roster.detachmentIds, picks: asked(roster.picks) }),
   )
   return { ...roster, picks: roster.picks.map((pick, at) => withOffered(pick, vs[at])) }
