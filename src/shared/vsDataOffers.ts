@@ -317,13 +317,14 @@ export function outsideArmyFaction(loaded: LoadedCatalogue, catalogueId: string,
 /**
  * The army rules a datasheet prints (`armyRules`, vs-data#359) that act in a book's list, for its BSData-backed and its
  * VS-only sheet alike: none held under another Army Faction (`outsideArmyFaction`), as Code Chivalric on an Armiger in an
- * Adepta Sororitas list, and none that is part of another rule the sheet prints (`printed`, by VS Data record) or of
- * another of these, as Orks' War Cry is of Waaagh!.
+ * Adepta Sororitas list, none the sheet already prints (`printed`, by VS Data record), and none that is part of another
+ * rule it prints or of another of these, as Orks' War Cry is of Waaagh!.
  */
 export function actingArmyRules(loaded: LoadedCatalogue, catalogueId: string, armyRules: readonly string[], printed: Iterable<string>) {
+  const shown = new Set(printed)
   const acting = armyRules.filter((id) => !outsideArmyFaction(loaded, catalogueId, vsRecordFactsOf(loaded, `ability:${id}`)))
-  const others = new Set([...printed, ...acting])
-  return acting.filter((id) => !partOfPrinted(loaded, id, others))
+  const others = new Set([...shown, ...acting])
+  return acting.filter((id) => !shown.has(id) && !partOfPrinted(loaded, id, others))
 }
 
 /**

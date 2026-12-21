@@ -20,8 +20,8 @@ import { rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatas
 import { boughtDetachmentIds } from './rosterDetachments'
 import { vsDataRecordOfBsdata } from './vsData'
 import { vsDefinitionsOf } from './vsDataBuild'
-import { actingArmyRules } from './vsDataOffers'
 import { inBook } from './vsDataPoints'
+import { vsOnlyArmyRules } from './vsOnlySheet'
 
 type GainRoster = { catalogueId: string; detachmentIds: readonly string[]; picks: readonly RosterPick[] }
 
@@ -35,11 +35,11 @@ export type PickCpGains = { gains: FrozenCpGain[]; claims: string[]; warlordArmy
  * Each pick's typed CP gains, by its place in the list: the `cpGain` of every VS Data record a pick holds. A pick holds a
  * record when its datasheet, as the list fields it, shows a rule or profile VS Data aliases to that record, or shows an
  * ability by its VS Data ID, as one a bought Detachment rule gives it outright by the record its grant links; a pick only
- * VS Data defines holds the abilities VS Data's links give it (`vsHeldAbilities`) and the army rules its datasheet prints
- * that act in the list (`actingArmyRules`), as its sheet does. Either holds a `shared.*` record VS
- * Data names its unit in, as Strategic Commander is one record for every unit with it. Words never decide it, and a pick
- * no typed link proves holds nothing. Each record freezes once a pick. A record whose `cpGain` VS Data leaves unresolved
- * (`cpGainClaim`) is held the same way, by name, for its side to claim.
+ * VS Data defines holds the abilities VS Data's links give it (`vsHeldAbilities`) and the army rules its sheet lists
+ * (`vsOnlyArmyRules`). Either holds a `shared.*` record VS Data names its unit in, as Strategic Commander is one record
+ * for every unit with it. Words never decide it, and a pick no typed link proves holds nothing. Each record freezes once
+ * a pick. A record whose `cpGain` VS Data leaves unresolved (`cpGainClaim`) is held the same way, by name, for its side to
+ * claim.
  */
 export const pickCpGains = (loaded: LoadedCatalogue, roster: GainRoster): Map<number, PickCpGains> => readCpGains(loaded, roster).found
 
@@ -68,10 +68,9 @@ function readCpGains(loaded: LoadedCatalogue, roster: GainRoster) {
     if (unit.selectionIndex === undefined || !loaded.index.definitions.has(pick.entryId)) {
       const own = unit.vs && definitions ? [...vsHeldAbilities(definitions, unit.vs.unit)] : []
       for (const id of own) held.push({ record: `ability:${id}`, name: links.names[id] ?? id })
-      // The army rules its datasheet prints that act in the list, as its sheet shows them (`vsOnlySheet`), as Transhuman
-      // Strategist; a treed sheet's are among its abilities.
-      const armyRules = (unit.vs && definitions?.get('unit', unit.vs.unit.unit)?.data.armyRules) || []
-      for (const id of actingArmyRules(loaded, pick.catalogueId ?? data.catalogueId, armyRules, [...own, ...shared]))
+      // The army rules its sheet lists (`vsOnlyArmyRules`), as Transhuman Strategist; a treed sheet's are among its abilities.
+      const definition = unit.vs && definitions?.get('unit', unit.vs.unit.unit)
+      for (const id of definition ? vsOnlyArmyRules(loaded, pick.catalogueId ?? data.catalogueId, definition, own) : [])
         held.push({ record: `ability:${id}`, name: links.names[id] ?? id, kind: 'faction' })
     } else {
       const context = rosterDatasheetContext(loaded, { ...data, pickIndex: unit.pickIndex }, prepared)
