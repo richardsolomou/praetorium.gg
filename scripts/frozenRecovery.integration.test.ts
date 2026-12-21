@@ -4,7 +4,7 @@ import { standingAttachments } from '../src/core/attachedUnits'
 import type { RosterPick } from '../src/core/roster'
 import { FIELDING_FREEZE, frozenCombatants, frozenCombatIn } from '../src/shared/frozenCombat'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
-import { bookUnitNamed } from './lib/bookUnit'
+import { addedPick } from './lib/bookUnit'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -19,7 +19,6 @@ describe.skipIf(!fs.existsSync(directory))('recovery a battle froze', () => {
     catalogueId = snapshot.catalogue.factions.find((faction) => faction.name.endsWith('Necrons'))!.id
   }, 180_000)
 
-  const entry = (name: string) => bookUnitNamed(snapshot.catalogue, catalogueId, name).id
   const recoveryOf = (combatant: { recovery: { rules: { name: string; scope: string; active: boolean }[] } } | null | undefined) =>
     combatant?.recovery.rules.map(({ name, scope, active }) => ({ name, scope, active }))
 
@@ -29,10 +28,10 @@ describe.skipIf(!fs.existsSync(directory))('recovery a battle froze', () => {
       const list = {
         catalogueId,
         detachmentIds: [],
-        picks: [entry('Necron Warriors'), entry('Canoptek Reanimator'), entry('Canoptek Reanimator')].map((entryId): RosterPick => ({
-          catalogueId,
-          entryId,
-        })),
+        // Each as the builder adds it to the list.
+        picks: ['Necron Warriors', 'Canoptek Reanimator', 'Canoptek Reanimator'].map((name): RosterPick =>
+          addedPick(snapshot.catalogue, { catalogueId, detachmentIds: [] }, name),
+        ),
       }
       // Without fielding's deadline, which a first read of the catalogue on a shared runner may pass.
       const frozen = frozenCombatIn(snapshot.catalogue, snapshot.rules, list, undefined, { ...FIELDING_FREEZE, ms: Infinity })

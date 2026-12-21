@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { referenceDatasheetBySlug } from '../src/server/referenceCatalogue'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
-import { bookUnitNamed } from './lib/bookUnit'
+import { addedPick, bookUnitNamed } from './lib/bookUnit'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -10,7 +10,6 @@ const ultramarines = '4029-9237-e8db-af55'
 
 describe.skipIf(!fs.existsSync(source))('a character whose role depends on the army', () => {
   let snapshot: ReturnType<typeof sharedSnapshot>
-  const entryOf = (name: string) => bookUnitNamed(snapshot.catalogue, ultramarines, name).id
   // The page the book prints, as the server reads it where no compiled reference is loaded.
   const sheet = (name: string) =>
     referenceDatasheetBySlug(
@@ -41,7 +40,7 @@ describe.skipIf(!fs.existsSync(source))('a character whose role depends on the a
     const combatant = rosterCombatant(snapshot.catalogue, null, {
       catalogueId: ultramarines,
       detachmentIds: [],
-      picks: [{ entryId: entryOf('Cato Sicarius') }],
+      picks: [addedPick(snapshot.catalogue, { catalogueId: ultramarines, detachmentIds: [] }, 'Cato Sicarius')],
       pickIndex: 0,
     })
     expect(combatant?.attachmentOptions.map(({ name }) => name)).toEqual(['Victrix Honour Guard'])
