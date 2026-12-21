@@ -2,7 +2,7 @@ import type { z } from 'zod'
 import type { rosterCombatantsSchema } from '../contracts/combatCalculation'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
-import { foughtCombatant, readableCombatant, rosterProjectionCache } from './rosterCombatRules'
+import { choicePicksOf, foughtCombatant, readableCombatant, rosterProjectionCache } from './rosterCombatRules'
 import { rosterDatasheetSelections } from './rosterDatasheetContext'
 import { foughtList } from './rosterDetachments'
 import type { VsDataUnits } from './vsData'
@@ -15,7 +15,7 @@ export function rosterCombatants(catalogue: LoadedCatalogue, rules: LoadedRules 
   const cache = rosterProjectionCache()
   return input.pickIndices.map((pickIndex) => {
     const combatant = foughtCombatant(catalogue, rules, { ...fought, pickIndex }, prepared, { cache })
-    return combatant && readableCombatant(combatant)
+    return combatant && { ...readableCombatant(combatant), ...choicePicksOf(combatant, catalogue) }
   })
 }
 
