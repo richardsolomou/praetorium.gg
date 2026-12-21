@@ -275,10 +275,9 @@ export function ChoiceCard({
     // What the unit must hold for a choice to stay offered, as "Only for a unit that takes Terminator Armour."
     // The header says it only when it holds for the whole box; else each group says its own above its rows.
     const needs = (group: (typeof inside)[number]) => group.choice.prerequisites ?? []
+    const first = inside[0]
     const boxNeeds =
-      !standing.length && inside.length && inside.every((group) => needs(group).join('\n') === needs(inside[0]).join('\n'))
-        ? needs(inside[0])
-        : []
+      !standing.length && first && inside.every((group) => needs(group).join('\n') === needs(first).join('\n')) ? needs(first) : []
     const prerequisiteLine = (prerequisite: string) => (
       <p key={prerequisite} className="px-0.5 font-rules text-2xs text-faint">
         {prerequisite}
