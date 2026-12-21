@@ -19,7 +19,7 @@ import { externalPlayerKey, IMPORT_SOURCES, type ImportSource } from '../../../c
 import { guestClaimRefusal, guestSessionCurrent } from '../../../core/guestSession'
 import { PROFILE_NAME_MAX_LENGTH } from '../../../core/profileName'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
-import { canonicalJson } from '../../../core/text'
+import { sameLoggedCommand } from '../../../core/offlineBattle'
 import { connectedOperationFingerprint } from '../../connectedOperation'
 import type * as schema from '../../../db/schema'
 import { battleCombatFreezes } from '../../../db/schema'
@@ -230,11 +230,12 @@ export const submitBattle = procedure(
         const connected = metadata.fingerprint === connectedOperationFingerprint(input.expectedSeq, parsed.data.kind)
         // Both read through this server's schema, so a retry a rolled-back server fingerprints without an optional field
         // the newer one stored, as `claim`, is still the command the log holds. Stored fingerprints keep their old hashes.
-        const same = canonicalJson(previous.command) === canonicalJson(parsed.data)
+        const same = sameLoggedCommand(previous.command, parsed.data)
         if (previous.by !== input.userId || !(replayed || connected || same))
           throw new SenderError('Operation ID reused for a different action')
-        // The device resolves its copy itself, so it is the command the log holds only when both came out alike. Cards it
-        // drew on its own differ from the ones the service drew, and that replay goes stale below for the player's review.
+        // The device resolves its copy itself, so it is the command the log holds only when both came out alike, beside
+        // what the service froze into a list it fielded. Cards it drew on its own differ from the ones the service drew,
+        // and that replay goes stale below for the player's review.
         if (replayed || same) return { result: { outcome: 'appended', seq: previous.seq }, log, ...appliedReport }
       }
     }
