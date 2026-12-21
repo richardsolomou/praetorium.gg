@@ -23,11 +23,13 @@ updates:
       - dependency-name: '@posthog/rollup-plugin'
     groups:
       # Better Auth's plugins pin its core version, so they must move with it; Dependabot puts a package in its first matching group.
+      # jose signs and verifies Better Auth's JWTs and Apple sign-in, so it moves with the auth review too.
       better-auth:
         applies-to: version-updates
         patterns:
           - better-auth
           - '@better-auth/*'
+          - jose
       # The experimental 0.x OpenTelemetry packages pin exact versions of the stable ones and peer on one @opentelemetry/api minor.
       opentelemetry:
         applies-to: version-updates
