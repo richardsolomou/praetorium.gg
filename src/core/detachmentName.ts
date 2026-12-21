@@ -23,3 +23,10 @@ export function detachmentNameVariants(name: string) {
   const aliases = ALIASES.filter(([, target]) => routeSlug(target) === routeSlug(canonical)).map(([alias]) => alias)
   return [...new Set([name, canonical, ...aliases])]
 }
+
+/**
+ * Whether a Detachment page's slug answers to `requested`: its own, or one an alias of its name gives, so an address under
+ * another source's spelling, as `brood-brother-auxilia` for VS Data's Brood Brothers Auxilia, still finds it.
+ */
+export const answersToDetachmentSlug = (slug: string, requested: string) =>
+  slug === requested || routeSlug(canonicalDetachmentName(slug)) === routeSlug(canonicalDetachmentName(requested))
