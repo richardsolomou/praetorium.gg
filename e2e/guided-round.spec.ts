@@ -34,7 +34,7 @@ async function claimFinalAwards(card: Locator) {
     .click()
 }
 
-// MFM 1.7 retires New Orders, so a new battle offers it nowhere; core tests cover it for battles set up before.
+// New Orders is a rule of tactical secondaries: offered beside them in the side's own Command phase, and gone after it.
 test('discard CP and carried cards survive a complete two-player round', async ({ page, browser }) => {
   test.setTimeout(180_000)
   const opponent = await (await browser.newContext(desktopContext)).newPage()
@@ -51,8 +51,10 @@ test('discard CP and carried cards survive a complete two-player round', async (
     'chapter-approved-2026-2027.take-and-hold-take-and-hold-layout-a',
   )
   await expect(advanceButton(page)).toBeEnabled()
-  await expect(side.getByRole('button', { name: /^Use New Orders/ })).toHaveCount(0)
-  for (let phase = 0; phase < 5; phase += 1) await advance(page)
+  await expect(side.getByRole('button', { name: 'New Orders · 1 CP' })).toBeEnabled()
+  await advance(page)
+  await expect(side.getByRole('button', { name: 'New Orders · 1 CP' })).toHaveCount(0)
+  for (let phase = 1; phase < 5; phase += 1) await advance(page)
   await page.getByRole('button', { name: 'Pass the turn', exact: true }).click()
   const scoring = page.getByRole('dialog', { name: /^Scoring end of turn points/ })
   await confirmScoring(scoring, 'Pass the turn')

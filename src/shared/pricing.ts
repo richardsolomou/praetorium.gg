@@ -552,7 +552,6 @@ function savedSelectionErrors(
     const unit = byKey.get(key)
     // An unoffered datasheet is still built, so it counts towards the list's points and caps until it is replaced.
     if (!unit || !isOfferedToLists(loaded, data.catalogueId, saved.entryId)) {
-      // One the catalogue no longer builds but keeps as last built is said by its own name, as a unit to reselect.
       // One the catalogue no longer builds but keeps as last built is said by its record's name, as a unit to reselect;
       // kept copies of one name join one error, as unbuilt ones do, so every copy's card still reads from its own pick.
       const frozen = unit ? undefined : servedFrozenPick(saved)

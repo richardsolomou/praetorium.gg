@@ -37,6 +37,8 @@ type Props = {
   send: SendCommand
   /** The battle whose frozen copy of this army the Roster link opens. */
   token: string
+  /** The round a running battle is in, which an army-wide pick on a datasheet records this round's use for; 0 records none. */
+  choiceRound?: number
 }
 
 type CasualtyCommand = Parameters<typeof casualtyOutcome>[1]
@@ -78,7 +80,18 @@ function usePendingCasualties(units: UnitState[], send: SendCommand) {
 }
 
 /** Show the frozen roster from the battle log in place, with current losses; either seated side can record either army’s losses. */
-export function ArmyRoster({ army, side, finished, actionable, pending, blocked = false, send, onSimulate, token }: Props) {
+export function ArmyRoster({
+  army,
+  side,
+  finished,
+  actionable,
+  pending,
+  blocked = false,
+  send,
+  onSimulate,
+  token,
+  choiceRound = 0,
+}: Props) {
   const [open, setOpen] = useState(false)
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [seek, setSeek] = useState<{ key: string; line: number; press: number } | null>(null)
@@ -258,7 +271,17 @@ export function ArmyRoster({ army, side, finished, actionable, pending, blocked 
               {/* Keyed so another unit's datasheet starts from the top. */}
               <DialogBody key={selected?.key} data-army-detail className={selected ? 'p-0' : 'max-[859px]:hidden'}>
                 {selected ? (
-                  <ArmyLoadout army={{ ...army, units }} unit={selected} seek={seek?.key === selected.key ? seek : undefined} />
+                  <ArmyLoadout
+                    army={{ ...army, units }}
+                    unit={selected}
+                    seek={seek?.key === selected.key ? seek : undefined}
+                    choiceRound={choiceRound}
+                    recordChoice={
+                      army.played && actionable && !finished && !blocked && !pending && choiceRound > 0
+                        ? (rule, option) => send({ kind: 'use-army-choice', rule, option, playerId: army.playerId })
+                        : undefined
+                    }
+                  />
                 ) : (
                   <p className="py-8 text-center text-sm text-dim">Select a unit to see its datasheet.</p>
                 )}

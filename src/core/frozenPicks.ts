@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { editionFamilyId } from './catalogueEdition'
 import { fnv1a64 } from './fnv1a64'
 import type { RosterPick } from './roster'
 import { canonicalJson } from './text'
@@ -34,7 +35,9 @@ export const frozenPickSchema = z.object({
 /**
  * A stored pick's own key: what decides how it builds (datasheet, allied book, size, choices, spreads, toggles and floor),
  * never its list, a nickname, note, attachment or transport. Spellings that build alike key alike, as `savedPickKey`'s.
- * Read it on the pick as `rosterFromRow` gives it.
+ * The allied book counts without its rules version, which a move to another version rewrites (`picksForCatalogueEdition`),
+ * so a kept pick keeps its record there; a plain book ID keys as it always did. Read it on the pick as `rosterFromRow`
+ * gives it.
  */
 export function frozenPickKey(pick: RosterPick) {
   const toggles = Object.fromEntries(Object.entries(pick.toggles ?? {}).filter(([, on]) => on))
@@ -42,7 +45,7 @@ export function frozenPickKey(pick: RosterPick) {
   return fnv1a64(
     canonicalJson({
       entryId: pick.entryId,
-      catalogueId: pick.catalogueId ?? null,
+      catalogueId: pick.catalogueId ? editionFamilyId(pick.catalogueId) : null,
       models: pick.models ?? null,
       choices: filled(pick.choices),
       spreads: filled(pick.spreads),
@@ -58,3 +61,28 @@ export function frozenPickKey(pick: RosterPick) {
  */
 export const servedFrozenPick = (pick: RosterPick): FrozenPick | undefined =>
   pick.frozen && !pick.vs && !pick.translatedVs && pick.frozen.key === frozenPickKey(pick) ? pick.frozen : undefined
+
+/**
+ * Each pick off VS Data with the record `held` stores for its own build, and no other: whatever record a pick brings is
+ * dropped. A pick on VS Data is left as it is.
+ */
+export function withHeldRecords<T extends RosterPick>(picks: readonly T[], held: readonly RosterPick[]): T[] {
+  const issued = new Map<string, FrozenPick>()
+  for (const pick of held) if (pick.frozen && !issued.has(pick.frozen.key)) issued.set(pick.frozen.key, pick.frozen)
+  return picks.map((pick) => {
+    if (pick.vs) return pick
+    const { frozen: _frozen, ...rest } = pick
+    const frozen = issued.get(frozenPickKey(pick))
+    return (frozen ? { ...rest, frozen } : rest) as T
+  })
+}
+
+/**
+ * Stored picks as a save writes them over a roster whose stored picks are `stored`, both as JSON: each pick off VS Data
+ * with the record the roster stores for its build at the moment of writing, so a capture that wrote one after the server
+ * read the roster is never overwritten. Unchanged where neither holds a record.
+ */
+export function picksHoldingRecords(picks: string, stored: string) {
+  if (!picks.includes('"frozen"') && !stored.includes('"frozen"')) return picks
+  return JSON.stringify(withHeldRecords(JSON.parse(picks) as RosterPick[], JSON.parse(stored) as RosterPick[]))
+}
