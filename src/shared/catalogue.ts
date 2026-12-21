@@ -141,12 +141,13 @@ export function woundsOf(profiles: readonly { type: string; values: readonly { n
 }
 
 /** The wargear a datasheet's options say the unit has rather than a model, by `wargearKey`. */
-function unitHeldWargear(sheet: Datasheet | null, facts: TextFactsByKey | undefined) {
+function unitHeldWargear(sheet: Datasheet | null, facts: TextFactsByKey | undefined, wargear: readonly { name: string }[]) {
+  const held = wargear.map((piece) => piece.name)
   const named = (sheet?.wargearOptions ?? []).flatMap((option) =>
     readText(
       option,
       facts,
-      (words) => [...unitHeldWargearIn(words), ...unitTakenWargearIn(words)],
+      (words) => [...unitHeldWargearIn(words), ...unitTakenWargearIn(words, held)],
       (recorded) => recorded.unitHeldWargear ?? [],
     ),
   )
@@ -170,7 +171,7 @@ export function modelLinesOf(
   /** Name each line's wounds even where the sheet's lines agree, as where the catalogue's lines a unit stood on differ. */
   named = false,
 ): ModelLine[] | undefined {
-  const lines = modelLineDrafts(carriers, wargear, unitHeldWargear(sheet, facts))
+  const lines = modelLineDrafts(carriers, wargear, unitHeldWargear(sheet, facts, wargear))
   if (lines.length < 2 || lines.length > MODEL_LINES_MAX || lines.reduce((total, line) => total + line.models, 0) !== models)
     return undefined
   const profiles = sheet?.profiles.filter((profile) => profile.type.toLowerCase() === 'unit') ?? []
@@ -192,7 +193,7 @@ export function modelKindLinesOf(
   sheet: Datasheet | null,
   facts?: TextFactsByKey,
 ) {
-  const lines = modelKindLines(carriers, wargear, unitHeldWargear(sheet, facts))
+  const lines = modelKindLines(carriers, wargear, unitHeldWargear(sheet, facts, wargear))
   return lines.length && lines.reduce((total, line) => total + line.models, 0) === models ? lines : undefined
 }
 
