@@ -51,8 +51,9 @@ export type CombatRule = {
   /** The keywords only some of the unit's models have, which `keywords` also lists. */
   partialKeywords?: readonly string[]
   /**
-   * The wargear, by VS Data ID, each line of the unit's models carries, where its VS pick fields them: a choice that needs
-   * some (`CombatRuleChoice.carries`) holds only where one line carries it all, and stays the player's where this is unknown.
+   * The wargear, by VS Data ID, each line of the unit's models carries, where its VS pick fields them, an ID once for each
+   * copy one model of the line carries: a choice that needs some (`CombatRuleChoice.carries`) holds only where one line
+   * carries it all, as many of each as it asks for, and stays the player's where this is unknown.
    */
   carried?: readonly (readonly string[])[]
   /** What the rule's words decide for this placement, recorded where a token stands for them. */
@@ -197,6 +198,8 @@ export type CombatRuleChoice = {
   units?: { keywords: string[]; excludedKeywords?: string[] }
   /** The wargear, by VS Data ID, a model of the unit carries all of for the choice to hold, as Thundercharge's two weapons. */
   carries?: string[]
+  /** How many of a piece of `carries` that model needs where more than one, as Devoted to Pain's two macro-scalpels. */
+  carriesCounts?: Record<string, number>
   /** A once-per-battle ability activated for one phase alone, as The Emperor's Shield: the simulator asks which (`usedIn`). */
   lasts?: 'phase'
 }
