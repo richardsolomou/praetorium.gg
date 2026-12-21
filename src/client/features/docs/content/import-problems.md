@@ -20,6 +20,10 @@ Simple Text imports with the datasheets' default loadouts. In ListForge, export 
 
 The faction line names a different army from the unit's, often because the export names a subfaction or the unit came from another book. Check the faction line, or add the unit in the builder.
 
+### A line says "nothing in the … catalogue is called that" or "this datasheet cannot take that enhancement"
+
+The line names wargear or an enhancement the current army data doesn't offer that unit, often because the list was built on older data. The unit comes in with the rest of its loadout. Add what's missing in the builder.
+
 ### An enhancement is "an enhancement of the … detachment"
 
 The detachment line didn't match, or names other detachments. A list with no detachment line takes the detachments its enhancements belong to. Check the detachment name in the review, then add the detachment and enhancement in the builder.

@@ -355,6 +355,18 @@ export function vsPrintReading(
   // An allegiance line names the allegiance as VS Data does, or ends with it, as a Mark of Khorne does.
   const allegianceNamed = (name: string) => allegiances.find(([named]) => same(name) === named || same(name).endsWith(named))?.[1]
 
+  // A line can name two pieces in one, as a Brutalis Dreadnought's "Bolt Rifles and Brutalis Fists" or a Telemon's
+  // "Dual Caestus Fists and 2 Twin Neutronium Cascade Projectors", where VS Data has each apart.
+  const piecesJoined = (name: string) => {
+    const parts = name.split(/\s+and\s+|\s*,\s*/i).map((part) => {
+      const [, count, rest = part] = part.match(/^(\d+)x?\s+(.+)$/i) ?? []
+      return [pieces.get(vsKeySpelling(wargearKey(rest), keys, id)), Number(count ?? 1)] as const
+    })
+    if (parts.length < 2 || !parts.every(([piece]) => piece)) return undefined
+    const bag: Bag = new Map()
+    for (const [piece, count] of parts) for (const [item, n] of piece!) add(bag, item, n * count)
+    return bag
+  }
   const named = new Map<string, number>()
   let mapListed = 0
   let loadoutListed = 0
@@ -362,6 +374,9 @@ export function vsPrintReading(
   // as a Black Templars list's "5x Initiate"; one printing wargear apart from its models states it all.
   const bare = (name: string) => alone && holders.size > 0 && !holders.has(name)
   const bareModels: [(typeof kinds)[number], number][] = []
+  // An official app export prints a model's wargear as lines of their own beneath it, as a Dishonoured's "Paired
+  // manglers": the model line those lines follow carries them, not what its model starts with.
+  let lastBare: (typeof bareModels)[number] | undefined
   // With `leaveOut`, a line naming nothing of the unit's is left out of the reading, for the import to say so.
   const leftOut: string[] = []
   const loadoutLines = new Set<string>()
@@ -393,12 +408,13 @@ export function vsPrintReading(
     const model = selection.model ? undefined : modelNamed(selection.name)
     if (model) {
       named.set(same(model.name), (named.get(same(model.name)) ?? 0) + selection.count)
-      if (bare(selection.name)) bareModels.push([model, selection.count])
+      lastBare = bare(selection.name) ? [model, selection.count] : undefined
+      if (lastBare) bareModels.push(lastBare)
       lines.push(selection)
       continue
     }
     const key = vsKeySpelling(wargearKey(selection.name), keys, id)
-    const piece = pieces.get(key)
+    const piece = pieces.get(key) ?? (alone ? piecesJoined(selection.name) : undefined)
     if (!piece && Object.hasOwn(CARRIED, key)) {
       carried.add(key)
       add(target, key, selection.count)
@@ -418,7 +434,8 @@ export function vsPrintReading(
     const called = piece || selection.model ? undefined : kindOf(selection.name)
     if (called) {
       named.set(same(called.name), (named.get(same(called.name)) ?? 0) + selection.count)
-      if (bare(selection.name)) bareModels.push([called, selection.count])
+      lastBare = bare(selection.name) ? [called, selection.count] : undefined
+      if (lastBare) bareModels.push(lastBare)
       lines.push(selection)
       continue
     }
@@ -439,8 +456,13 @@ export function vsPrintReading(
     }
     if (!piece) return undefined
     lines.push(selection)
+    if (lastBare && !selection.model) bareModels.splice(bareModels.indexOf(lastBare), 1)
+    if (!selection.model) lastBare = undefined
     const kind = selection.model ? kindOf(selection.model) : undefined
-    if (selection.model && !kind && !map && !loadoutLines.has(selection.model)) return undefined
+    // A line a parser hung beneath another piece, as a Twin Multi-melta beneath a Twin Icarus Ironhail Heavy Stubber, is
+    // a line of its own.
+    const heldByPiece = alone && !!selection.model && pieces.has(vsKeySpelling(wargearKey(selection.model), keys, id))
+    if (selection.model && !kind && !map && !loadoutLines.has(selection.model) && !heldByPiece) return undefined
     for (const [item, n] of piece) {
       add(target, item, n * selection.count)
       if (kind) add(under.get(same(kind.name)) ?? under.set(same(kind.name), new Map()).get(same(kind.name))!, item, n * selection.count)
