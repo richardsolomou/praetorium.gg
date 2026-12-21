@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.9 (2026-12-21)
+
+### Patch Changes
+
+- 1d90182: [simulator] When a battle or a loss by loadout destroys the model carrying wargear that protects only its bearer, such as a Tomb Blade's Shieldvanes, the models left no longer keep that protection.
+
 ## 0.350.8 (2026-12-21)
 
 ### Patch Changes
