@@ -125,7 +125,7 @@ import { type ImportNames, storedNames } from './importNames'
 import { nonMatchedPlayKindIn } from './catalogueUnit'
 import type { NonMatchedPlayKind } from '../core/name'
 import type { PriceInput } from '../contracts/schemas'
-import { type FrozenPick, frozenPickKey, servedFrozenPick } from '../core/frozenPicks'
+import { type FrozenPick, servedFrozenPick } from '../core/frozenPicks'
 
 /** A priced unit's Legends or Crucible mark; a matched-play one carries none. */
 const nonMatchedPlayOf = (kind: NonMatchedPlayKind | null) => (kind ? { nonMatchedPlay: kind } : {})
@@ -383,8 +383,8 @@ function unitPointsOf(
   // The VS Data unit each pick VS Data's calculation charged, as which copy and at what price, which its options then show.
   const charged = new Map<number, { pick: VsChargedPick; copy: number; points: number }>()
   let adjustment = 0
-  // Each pick nothing prices, by position, and whether it counts at its kept record's points.
-  const unpriced = new Map<number, boolean>()
+  // Each pick nothing prices, by position.
+  const unpriced = new Set<number>()
   const copies = new Map<string, number>()
   // Enhancement prices are VS Data's alone: one its Detachment leaves out keeps the catalogue's price.
   const detachments = rosterDetachments(loaded, data.catalogueId, data.detachmentIds).chosen.flatMap(
@@ -406,15 +406,13 @@ function unitPointsOf(
     const vsData = vsDataUnitPrice(loaded, data.catalogueId, unit.entryId, data.detachmentIds, detachments, unit, copy)
     if (vsData?.charged) charged.set(unit.key, { pick: vsData.charged, copy, points: vsData.points })
     // A pick built with no catalogue tree, which VS Data prices at none of its sizes, has no price to read: it counts at
-    // the points it was last built at while its kept record still matches it, else at nothing, and the list reports it
-    // either way (`UNPRICED_PICK`), so it never stands as free in a legal list. A catalogue with no VS Data points at all,
-    // as a device's offline copy saved without them (`constructionSource`), prices no such pick, so it reports none.
+    // nothing and the list reports it (`UNPRICED_PICK`), so it never stands as free in a legal list. Only a VS pick
+    // builds without the tree, and a VS pick takes no kept record (`servedFrozenPick`), whose key never says its VS size.
+    // A catalogue with no VS Data points at all, as a device's offline copy saved without them (`constructionSource`),
+    // prices no such pick, so it reports none.
     if (vsData === null && !unit.selection) {
-      const saved = data.units[unit.key]
-      const kept = saved?.frozen && saved.frozen.key === frozenPickKey(saved) ? saved.frozen.points : undefined
-      if (loaded.vsPoints) unpriced.set(unit.key, kept !== undefined)
-      points.set(unit.key, own + (kept ?? 0))
-      adjustment += kept ?? 0
+      if (loaded.vsPoints) unpriced.add(unit.key)
+      points.set(unit.key, 0)
       continue
     }
     const difference =
@@ -475,9 +473,10 @@ function unbuiltPointsOf(
     const sizes = [...new Set(table?.pricing.flatMap((tier) => tier.costs.flatMap((cost) => (cost.addon ? [] : [cost.models]))))].toSorted(
       (left, right) => left - right,
     )
-    // A VS pick saves its size as its models, a catalogue pick as its count.
+    // A VS pick saves its size as its models, a catalogue pick as its count. A pick with both, as a translated pick
+    // keeps the count it was saved with before VS Data, reads its models (`RosterPick.vs`).
     const vsModels = saved.vs && Object.values(saved.vs.models).reduce((sum, count) => sum + count, 0)
-    const wanted = saved.models ?? (vsModels || undefined) ?? sizes[0]
+    const wanted = (vsModels || undefined) ?? saved.models ?? sizes[0]
     if (wanted === undefined) return
     const nearest = sizes.length ? sizes.reduce((best, size) => (Math.abs(size - wanted) < Math.abs(best - wanted) ? size : best)) : wanted
     total += priceAt(wanted) ?? (nearest === wanted ? null : priceAt(nearest)) ?? 0
@@ -883,8 +882,8 @@ export function calculateRosterTotals(
     vsPicksOf(picked, vsPrices, () => false),
   )
   const { points: unitPoints, adjustment, unpriced } = unitPointsOf(loaded, costs, picked, vsPrices, selectionPointsOf(forces, evaluated))
-  // A pick nothing prices leaves the list without a total, unless it counts at its kept record's points.
-  if ([...unpriced.values()].some((kept) => !kept)) return null
+  // A pick nothing prices leaves the list without a total.
+  if (unpriced.size) return null
   return {
     points: evaluated.points + adjustment + frozenPointsOf(frozen),
     label:
