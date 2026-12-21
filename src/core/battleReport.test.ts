@@ -215,6 +215,31 @@ describe('the account of the battle', () => {
     expect(text(battleReport(NAMES, history))).toContain('Alice records that Bob concedes')
   })
 
+  it('names a seat its creator plays by the army it has at that moment, never by the account behind it', () => {
+    const practice = [
+      { id: ALICE, name: 'Alice' },
+      { id: BOB, name: 'Practice Opponent', automated: true },
+    ]
+    const prep: Command = {
+      kind: 'set-prep',
+      stratagems: [
+        { key: 's1', name: 'Grenade', cp: 1, limit: 'turn' },
+        { key: 's2', name: 'Smokescreen', cp: 1, limit: 'phase' },
+      ],
+      secondaries: [],
+      primary: { key: 'secure-asset', name: 'Secure Asset' },
+      secondaryMode: 'fixed',
+      playerId: BOB,
+    }
+    const history = log([ALICE, prep], [ALICE, { ...roster('Tyranids'), playerId: BOB } as Command], [ALICE, prep])
+
+    expect(text(battleReport(practice, history))).toEqual([
+      'Alice took Secure Asset as the primary, 2 stratagems for their other side',
+      'Alice brought Tyranids for their other side',
+      'Alice took Secure Asset as the primary, 2 stratagems for Tyranids',
+    ])
+  })
+
   it('uses shared side details when a teammate is named as the target', () => {
     const configure: Command = {
       kind: 'configure-battle',
