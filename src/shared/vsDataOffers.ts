@@ -7,7 +7,7 @@ import { unitCostRows } from '../core/vsDataPoints'
 import { ARMY_REFUSAL, vsDataBook, vsDataChecks, vsDataWithoutDetachments, vsRecordFactsOf } from './vsDataLegality'
 import { abilityKey } from './vsDataAbilities'
 import { inBook, isVsOnlyEntry } from './vsDataPoints'
-import { compareText } from '../core/text'
+import { compareText, plainDashes } from '../core/text'
 import type { VsCurrent } from './vsCurrent'
 import rawBookDatasheets from '../../catalogue/legacy-ids/book-datasheets.json' with { type: 'json' }
 
@@ -383,7 +383,9 @@ export function recordedDetachments(loaded: Pick<LoadedCatalogue, 'detachments'>
       return [
         {
           id,
-          name: listed?.name ?? detachment.name,
+          // With plain hyphens, as a VS Data sheet's name prints (`vsSheet`): VS Data writes Grav‑Assault Force with a
+          // non-breaking one, which search, a copied name and a link's name read as another word.
+          name: listed?.name ?? plainDashes(detachment.name),
           disposition: disposition ? disposition.slice(disposition.lastIndexOf('.') + 1) : (listed?.disposition ?? null),
         },
       ]

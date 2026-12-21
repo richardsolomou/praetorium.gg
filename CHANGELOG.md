@@ -1,5 +1,21 @@
 # praetorium
 
+## 0.350.18 (2026-12-21)
+
+### Patch Changes
+
+- 1b11cd1: [rosters] A unit with no catalogue datasheet now shows the Enhancement its Detachment gives it, as a C'tan's in Pantheon of Woe or an Assassin's in Veiled Blade Elimination Force.
+- 8d457a8: [reference] Saved links to a few datasheets and Detachments whose names or factions changed still open their page, and Grav-Assault Force prints with a plain hyphen.
+- 7b4a7b9: [rosters] The loadout of a unit with no catalogue datasheet now links its full datasheet and shows its keywords, the characteristics its wargear changes, and the weapon abilities its list gives it.
+
+## 0.350.17 (2026-12-21)
+
+### Patch Changes
+
+- f92cf01: [battles] Captains and similar units now get their own doctrine line.
+- 0e5b642: [rosters] Imperial Agents lists can now add the Legends Deathwatch Terminator Squad and the Fortis, Indomitor, Proteus and Spectrus Kill Teams.
+- 0e5b642: [simulator] The Trojan Support Vehicle now heals with its Support Vehicle ability.
+
 ## 0.350.16 (2026-12-21)
 
 ### Patch Changes

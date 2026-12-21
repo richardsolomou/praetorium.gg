@@ -278,7 +278,10 @@ export const datasheetBySlug = createServerFn({ method: 'GET' })
     }),
   )
 
-/** Where a faction's address for a unit leads when another faction's catalogue holds its page; null when it has no page. */
+/**
+ * Where a faction's address for a unit leads when another faction's catalogue holds its page, or when the faction doesn't
+ * field it and one other page holds that slug (`referenceDatasheetHome`); null when it has no page.
+ */
 export const datasheetHome = createServerFn({ method: 'GET' })
   .validator(datasheetSlugSchema)
   .handler(({ data }) => snapshotRpc(() => referenceDatasheetHome(data.catalogueId, data.slug)))

@@ -191,6 +191,22 @@ export function factionDatasheets(
 }
 
 /**
+ * The page another faction holds under `slug`, at the rules version `factionId` reads, for any unit that faction doesn't
+ * field: VS Data files Hell Talon under Chaos Space Marines alone, where BSData gave every Chaos army a page of it, so a
+ * Death Guard address for it still finds it. Any faction's address for that slug finds the same page, as VS Data records
+ * no faction relation that ties Death Guard to Chaos Space Marines; the address can only mean that page. Null unless
+ * exactly one page answers.
+ */
+export function datasheetPageElsewhere(corpus: ReferenceCorpus, factionId: string, slug: string, currentCatalogueIds: ReadonlySet<string>) {
+  const sameVersion = sameRulesVersion(factionId, currentCatalogueIds)
+  const pages = versionRecords(corpus, factionId).datasheets.filter(
+    (sheet) => sheet.catalogueId !== factionId && sameVersion(sheet.catalogueId) && datasheetRoute(sheet).slug === slug,
+  )
+  // Copies filed under several factions that all read on one page count as that page.
+  return new Set(pages.map((sheet) => datasheetCitation(corpus, sheet).url)).size === 1 ? pages[0]! : null
+}
+
+/**
  * The copies filed under the book that owns an entry: the catalogue's that defines it, else, in a catalogue with no BSData
  * books, the books the frozen book map files under the VS Data faction of the unit the entry stands for.
  */

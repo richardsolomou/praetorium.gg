@@ -1465,12 +1465,21 @@ it('keeps each Enhancement’s eligibility from its rule facts, under its Detach
           facts: { format: 'vs-data-facts', version: '1', fields: { enhancement: { type: 'model', points: 10, eligibility } } },
         },
       },
+      // The roster definition alone says the Detachment gives it on its own, as Pantheon of Woe gives a C'tan its Enhancement.
+      {
+        kind: 'enhancement',
+        id: 'necrons.test.relic',
+        name: 'Relic',
+        aliases: [],
+        category: 'rosters',
+        data: { formatVersion: 2, detachment: 'necrons.test', automatic: true, eligibility },
+      },
     ]),
   )
   const file = `${directory}.construction.json`
   writeVsDataConstruction(directory, file)
   expect(vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))).definitions.enhancement).toEqual({
-    'necrons.test.relic': { name: 'Relic', data: { type: 'model', points: 10, eligibility, detachment: 'necrons.test' } },
+    'necrons.test.relic': { name: 'Relic', data: { type: 'model', points: 10, eligibility, automatic: true, detachment: 'necrons.test' } },
   })
 })
 
