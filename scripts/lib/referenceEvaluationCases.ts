@@ -127,8 +127,8 @@ const referenceEvaluationFixtures: readonly Fixture[] = [
     kinds: ['terrain'],
   },
   {
-    // A Legends datasheet, which VS Data summarizes no ability of.
-    name: 'missing description remains explicit',
+    // A Legends datasheet's ability, found by its section ID alone.
+    name: 'Legends ability by section ID',
     expectedDocumentId: 'datasheet:astra-militarum:iron-hand-straken-legends',
     expectedSectionId: 'ability-vs:astra-militarum.iron-hand-straken.cold-steel-and-courage',
     query: { kind: 'section-id' },
