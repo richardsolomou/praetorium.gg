@@ -36,8 +36,7 @@ import { describeFailure } from './lib/rosterRewrites'
  *
  * It plans each army from the picks its battle serves, with the pinned battle translations (`servedBattleLog`), which it
  * reads from `DATA_DIR` (`battle-picks/<sha256>.json`) or the private bucket as the server does, and refuses to plan
- * without them while one is pinned. `--without-battle-translations` plans from the stored picks, for a database whose battles
- * no published translation names, such as a test or local stack's; a production run never takes it.
+ * without them while one is pinned.
  *
  *   pnpm exec tsx scripts/backfillCombatFreezes.ts [catalogue directory] --copy data-dev/production-lists.ndjson.gz [--keys <file>]
  *   DATABASE_URL=… pnpm exec tsx scripts/backfillCombatFreezes.ts [catalogue directory] --send [--limit 1] [--keys <file>]
@@ -50,7 +49,6 @@ const { values, positionals } = parseArgs({
     send: { type: 'boolean' },
     limit: { type: 'string' },
     restore: { type: 'string' },
-    'without-battle-translations': { type: 'boolean' },
   },
   allowPositionals: true,
 })
@@ -97,14 +95,8 @@ async function backfill() {
     `catalogue directory ${directory}: revision ${revision}, ${revision === catalogueRevision(catalogueLock.revisions) ? "this checkout's pin" : "not this checkout's pin"}`,
   )
   const summaries = completeSteps(vsDataSummariesSteps(directory, rules?.ruleDocuments ?? []))
-  const battleArmies = values['without-battle-translations'] ? null : await loadedBattlePicks()
-  console.log(
-    values['without-battle-translations']
-      ? 'battle translations: left out by --without-battle-translations'
-      : battlePicksPin
-        ? `battle translations ${battlePicksPin.sha256}: loaded`
-        : 'battle translations: none pinned',
-  )
+  const battleArmies = await loadedBattlePicks()
+  console.log(battlePicksPin ? `battle translations ${battlePicksPin.sha256}: loaded` : 'battle translations: none pinned')
   const rows: BackfillRows = values.copy ? await readCopyRows(path.resolve(values.copy)) : await onDatabase(readDatabaseRows)
   const sources = {
     battleArmies,

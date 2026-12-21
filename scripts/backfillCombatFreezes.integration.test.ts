@@ -76,8 +76,7 @@ describe.skipIf(!process.env.DATABASE_URL || !fs.existsSync(path.join(directory,
       new Promise<{ status: number; stdout: string }>((resolve, reject) =>
         execFile(
           process.execPath,
-          // A test database's battles are in no published battle translation.
-          ['--import', import.meta.resolve('tsx'), script, directory, '--without-battle-translations', ...args],
+          ['--import', import.meta.resolve('tsx'), script, directory, ...args],
           { cwd, env: { ...process.env, DATABASE_URL: fresh.url } },
           (error, stdout, stderr) => {
             if (error && typeof error.code !== 'number') reject(error)
