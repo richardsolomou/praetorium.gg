@@ -63,7 +63,9 @@ function readCpGains(loaded: LoadedCatalogue, roster: GainRoster) {
     const held: { record: string; name: string; kind?: string }[] = []
     const vsUnit = unit.vs?.unit.unit ?? inBook(loaded.vsRoster?.units, pick.catalogueId ?? data.catalogueId, pick.entryId)
     const shared = (vsUnit && links.shared?.[vsUnit]) || []
-    if (unit.selectionIndex === undefined) {
+    // A pick with no catalogue tree, as a unit only VS Data defines, holds what its VS build gives it: a `vs:` entry's
+    // stand-in selection walks no datasheet.
+    if (unit.selectionIndex === undefined || !loaded.index.definitions.has(pick.entryId)) {
       const own = unit.vs && definitions ? [...vsHeldAbilities(definitions, unit.vs.unit)] : []
       for (const id of own) held.push({ record: `ability:${id}`, name: links.names[id] ?? id })
       // The army rules its datasheet prints that act in the list, as its sheet shows them (`vsOnlySheet`), as Transhuman
