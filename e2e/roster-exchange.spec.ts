@@ -198,7 +198,7 @@ Exported with New Recruit v36.50, Data Version: v27
 test('a roster too long for a QR code still offers its exchange code', async ({ browser }) => {
   const page = await (await browser.newContext(phone)).newPage()
   await signUp(page, 'Exchange long')
-  // Forty distinct datasheets with explicit choices make a code longer than one QR code holds.
+  // Forty distinct datasheets, each with a custom name that compresses poorly, make a code longer than one QR code holds.
   const units = (
     'Imotekh the Stormlord|Orikan the Diviner|Illuminor Szeras|Trazyn the Infinite|Royal Warden|Skorpekh Lord|Lokhust Lord|' +
     'Catacomb Command Barge|Overlord|Technomancer|Psychomancer|Chronomancer|Plasmancer|Necron Warriors|Immortals|' +
@@ -207,7 +207,7 @@ test('a roster too long for a QR code still offers its exchange code', async ({ 
     'Annihilation Barge|Doomsday Ark|Lokhust Destroyers|Lokhust Heavy Destroyers|Canoptek Doomstalker|Ghost Ark|Night Scythe|' +
     'Doom Scythe|Obelisk|Tesseract Vault|Monolith'
   ).split('|')
-  const text = `Long army (999 Points)\n\nNecrons\nAwakened Dynasty\nForce Disposition: Take and Hold\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${units.map((unit) => `${unit} (10 Points)\n\n`).join('')}Exported with Praetorium.gg vtest\n`
+  const text = `Long army (999 Points)\n\nNecrons\nAwakened Dynasty\nForce Disposition: Take and Hold\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${units.map((unit) => `${unit} (10 Points)\n  • Custom name: ${crypto.randomUUID()}\n\n`).join('')}Exported with Praetorium.gg vtest\n`
   const dialog = await openImport(page)
   await dialog.getByLabel('Roster text').fill(text)
   await dialog.getByRole('button', { name: 'Import pasted roster', exact: true }).click()
