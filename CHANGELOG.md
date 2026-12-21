@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.14 (2026-12-21)
+
+### Patch Changes
+
+- b562993: [simulator] In a battle, a Stratagem a unit can use only while another unit is in the army, as Solar Pulse needs a Cryptek, is no longer offered once every such unit has fallen.
+
 ## 0.350.13 (2026-12-21)
 
 ### Patch Changes
