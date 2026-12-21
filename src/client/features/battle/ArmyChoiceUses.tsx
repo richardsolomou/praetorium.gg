@@ -4,14 +4,13 @@ import { Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { type BattleChoice, battleChipLabels, battleChoices } from '../../../core/battleChoices'
+import { type BattleChoice, battleChipLabels, battleChoices, savedBattleChoice } from '../../../core/battleChoices'
 import {
   type ChoiceUseChange,
-  choiceUseChange,
   choiceUsesAcross,
   choiceUsesOf,
   choiceUseUnits,
-  pressedChoiceOptions,
+  pressedChoiceChange,
   recordsArmyUses,
 } from '../../../core/armyChoiceUses'
 import type { ArmyChoiceUse } from '../../../core/battle'
@@ -155,7 +154,8 @@ export function ArmyChoiceUseChips({
             </span>
           )
         if (!pickable) return null
-        const rounds = uses.filter((use) => use.option === label).map((use) => use.round)
+        // A use saved under an older spelling is this option, so its chip reads pressed and a press takes it back.
+        const rounds = uses.filter((use) => savedBattleChoice(choice, [use.option])[0] === label).map((use) => use.round)
         const now = rounds.includes(round)
         return (
           <Button
@@ -166,7 +166,7 @@ export function ArmyChoiceUseChips({
             aria-label={optionLabel(name ?? label, rounds)}
             disabled={disabled}
             className={cn(pressedClass, 'gap-1.5')}
-            onClick={() => onPick(choiceUseChange(used, pressedChoiceOptions(used, label, choice.limit)))}
+            onClick={() => onPick(pressedChoiceChange(choice, used, label))}
           >
             <span className={now ? undefined : 'text-bone'}>{short.get(label)}</span>
             {rounds.length ? <span className="text-[0.6875rem] opacity-75">{rounds.map((at) => `R${at}`).join(' ')}</span> : null}

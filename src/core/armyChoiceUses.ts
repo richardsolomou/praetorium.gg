@@ -57,16 +57,23 @@ export function choiceUseChange(now: readonly string[], next: readonly string[])
 }
 
 /**
+ * What pressing `option` of `choice` sends where this round's uses are `used`. The uses read in the options' own
+ * spelling, as the controls show them, so a use saved under an older spelling is taken back rather than used again.
+ */
+export function pressedChoiceChange(choice: BattleChoice, used: readonly string[], option: string): ChoiceUseChange {
+  const now = savedBattleChoice(choice, used)
+  return choiceUseChange(now, pressedChoiceOptions(now, option, choice.limit))
+}
+
+/**
  * What pressing an option of `choice` on a datasheet sends, where the control showed `shown` and now holds `options`: the
  * one option the press added, or else took off, pressed against this round's uses `used`, as the side panel presses it.
  * The control may show an earlier round's pick, so taking one off with nothing used this round uses it again, and adding
- * one beside it uses only the one added. The uses read in the options' own spelling, as the control shows them, so an
- * older spelling is taken back rather than used again. Nothing changed sends nothing.
+ * one beside it uses only the one added. Nothing changed sends nothing.
  */
 export function datasheetChoiceChange(choice: BattleChoice, used: readonly string[], shown: readonly string[], options: readonly string[]) {
   const pressed = options.findLast((option) => !shown.includes(option)) ?? shown.find((option) => !options.includes(option))
-  const now = savedBattleChoice(choice, used)
-  return pressed === undefined ? null : choiceUseChange(now, pressedChoiceOptions(now, pressed, choice.limit))
+  return pressed === undefined ? null : pressedChoiceChange(choice, used, pressed)
 }
 
 /** The units a rule was used for on their own, in the order their first use was recorded. */
