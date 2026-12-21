@@ -1810,6 +1810,23 @@ describe('a datasheet VS Data gives a role only in some armies', () => {
       'must be attached to a Bodyguard unit',
     ])
   })
+
+  it('leads beside a retired ID of that unit the tree no longer defines, as a served index names it', () => {
+    const retired = {
+      ...index,
+      attachments: {
+        cato: {
+          targets: [],
+          conditional: [
+            { kind: 'support' as const, targets: ['Victrix Honour Guard'], requires: [['calgar', 'retired-calgar']] },
+            { kind: 'leader' as const, targets: ['Victrix Honour Guard'], excludes: ['calgar', 'retired-calgar'] },
+          ],
+          named: ['Victrix Honour Guard'],
+        },
+      },
+    }
+    expect(attachmentErrors([{ entryId: 'cato' }, { entryId: 'retired-calgar' }], retired)).toEqual([])
+  })
 })
 
 it("takes VS Data's role over the catalogue's", () => {
