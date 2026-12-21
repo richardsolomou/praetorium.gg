@@ -6,7 +6,8 @@ import { combatUnitTarget, combatUnitSequenceError, type CombatMember } from './
 import { attachedProfilePrefix, combatAttacks } from './combatScenario'
 import { namespaceCarriers, namespaceSheet } from './combatLoadouts'
 import { combatMatchup, noExclusions, resolveCombatRequest } from './combatMatchup'
-import { combatRuleChoices, combatRuleHasAppliedSharedDefence, withModelAttacks, type CombatRule } from './combatRules'
+import { activeCombatRules, combatRuleChoices, combatRuleHasAppliedSharedDefence, withModelAttacks, type CombatRule } from './combatRules'
+import { carriedWargear, type CombatCarrier } from './combatLoadout'
 import type { Datasheet } from './datasheet'
 import { normalizeCombatKeyword } from './combatKeywords'
 import { datasheetFixture } from './datasheet.fixtures'
@@ -714,6 +715,87 @@ describe('an effect for some models in a unit', () => {
     const groups = combatUnitTarget({ ...unit, models: 10, carriers: [carrier] }, 'ranged').target?.groups
     expect(groups?.reduce((total, group) => total + (group.feelNoPain === 5 ? group.models : 0), 0)).toBe(2)
   })
+})
+
+// Devoted to Pain gives Twin-linked to the macro-scalpels of a Talos that carries two of them (vs-data#331).
+describe('a choice that needs some copies of a piece of wargear', () => {
+  const scalpel = 'drukhari.talos.macro-scalpel'
+  const talos = (scalpels: readonly number[]): CombatMember => {
+    const carriers: CombatCarrier[] = scalpels.map((held) => ({
+      name: 'Talos',
+      models: 1,
+      modelProfileIds: ['Talos:model'],
+      weapons: [
+        { name: 'Macro-scalpel', count: held, profileIds: ['Talos:scalpel'], wargear: [scalpel] },
+        ...(held < 2 ? [{ name: 'Chain-flails', count: 1, profileIds: ['Talos:flails'], wargear: ['drukhari.talos.chain-flails'] }] : []),
+      ],
+    }))
+    const melee = (id: string, name: string, count: number) => ({
+      id,
+      name,
+      type: 'Melee Weapons',
+      count,
+      values: Object.entries({ A: '4', WS: '3+', S: '7', AP: '-2', D: '2' }).map(([characteristic, value]) => ({
+        name: characteristic,
+        value,
+      })),
+    })
+    const sheet = datasheetFixture({
+      id: 'Talos',
+      name: 'Talos',
+      slug: 'talos',
+      keywords: ['Monster'],
+      profiles: [
+        {
+          id: 'Talos:model',
+          name: 'Talos',
+          type: 'Unit',
+          values: [
+            { name: 'T', value: '9' },
+            { name: 'Sv', value: '3+' },
+            { name: 'W', value: '7' },
+          ],
+        },
+        melee(
+          'Talos:scalpel',
+          'Macro-scalpel',
+          scalpels.reduce((total, held) => total + held, 0),
+        ),
+        ...(scalpels.some((held) => held < 2) ? [melee('Talos:flails', 'Chain-flails', 1)] : []),
+      ],
+    })
+    const rule: CombatRule = {
+      id: 'unit:vs:drukhari.talos.devoted-to-pain',
+      name: 'Devoted to Pain',
+      source: 'Talos',
+      description: '',
+      scope: 'unit',
+      carried: carriedWargear(carriers),
+      reading: {
+        compiled: {
+          choices: [
+            {
+              label: 'Carries 2 × Macro-scalpel',
+              effects: [{ role: 'attacker', phases: ['melee'], weapon: 'Macro-scalpel', keyword: 'Twin-linked' }],
+              carries: [scalpel],
+              carriesCounts: { [scalpel]: 2 },
+            },
+          ],
+          defaultChoice: 1,
+        },
+        legacy: [],
+        legacyDefault: 0,
+        roles: ['attacker'],
+      },
+    }
+    return { sheet, models: scalpels.length, carriers, rules: activeCombatRules([rule], {}) }
+  }
+  const twinLinked = (unit: CombatMember) =>
+    combatAttacks(unit, { keywords: [], rules: [] }, {}, { ranged: [], melee: [] }).melee.base?.weapons.map((weapon) => weapon.twinLinked)
+
+  it('reaches no macro-scalpel of a model carrying one, though another model of the unit carries two', () =>
+    expect(twinLinked(talos([2, 1]))).toEqual([false, false]))
+  it('reaches the macro-scalpels where every model carries two', () => expect(twinLinked(talos([2, 2]))).toEqual([true]))
 })
 
 describe('a shield’s Wounds in the line the catalogue prints for its bearers', () => {
