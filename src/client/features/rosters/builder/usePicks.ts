@@ -438,12 +438,18 @@ export function pickEditor(
     limits?: ReadonlyMap<string, number | null>
     /** What a datasheet the builder fields by VS Data starts as when added. */
     firstPicks?: ReadonlyMap<string, VsPick>
+    /**
+     * `units` are an earlier price's, kept while the picks reprice: one built from the catalogue may stand for a pick that
+     * has since taken a `vs` VS Data reads, as a reselect writes, so a loadout edit then keeps the pick's `vs`.
+     */
+    repricing?: boolean
   },
   allocateKey: () => number,
 ) {
+  const loadoutEdit = context.repricing ? editedPick : editedLoadout
   const editAt = (index: number, edit: (pick: KeyedPick) => KeyedPick, edited = editedPick) =>
     setPicks((current) => current.map((pick, at) => (at === index ? edited(pick, context.units[at], edit) : pick)))
-  const editLoadoutAt = (index: number, edit: (pick: KeyedPick) => KeyedPick) => editAt(index, edit, editedLoadout)
+  const editLoadoutAt = (index: number, edit: (pick: KeyedPick) => KeyedPick) => editAt(index, edit, loadoutEdit)
 
   /** Keys only move forward, so history cannot mistake a replacement for a deleted unit. */
   const insert = (choose: (picks: readonly KeyedPick[]) => { pick: RosterPick; after?: number } | null) => {
@@ -615,7 +621,7 @@ export function pickEditor(
       setPicks((current) =>
         current.map((held, at) => {
           const unit = context.units[at]
-          return (at === index ? editedLoadout : editedPick)(held, unit, (pick) => {
+          return (at === index ? loadoutEdit : editedPick)(held, unit, (pick) => {
             if (editsVs(pick, unit)) {
               if (at === index) return withWarlord(pick, unit, key, enabled)
               return name === 'Warlord' && enabled && pick.vs.warlord ? withWarlord(pick, unit, pick.vs.warlord, false) : pick
