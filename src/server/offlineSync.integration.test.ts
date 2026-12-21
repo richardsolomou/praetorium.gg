@@ -509,6 +509,73 @@ describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
       preps: [owner, opponent],
     })
   })
+  it('acknowledges the queued replay of a connected army attach whose answer was lost', async () => {
+    const operator = store()
+    const service = new PraetoriumService(
+      new ProductRepository(new AccountRepository(fresh.database), operator),
+      () => Date.now(),
+      () => 0,
+    )
+    const [owner, opponent] = [randomUUID(), randomUUID()]
+    const now = new Date()
+    await fresh.database
+      .insert(user)
+      .values(
+        [owner, opponent].map((id) => ({ id, name: id, email: `${id}@example.com`, emailVerified: true, createdAt: now, updatedAt: now })),
+      )
+    const { battle } = await operator.createBattle({
+      id: randomUUID(),
+      token: randomUUID(),
+      userId: owner,
+      opponentIds: [opponent],
+      now: Date.now(),
+    })
+    // The device's copy of the list, fielded from what it saved and without what only the service freezes.
+    const army = builtRoster('Necrons', ['Warriors']) as Extract<Command, { kind: 'attach-roster' }>
+    const onDevice: Command = {
+      ...army,
+      roster: {
+        ...army.roster,
+        reminders: [],
+        built: { ...army.roster.built!, units: army.roster.built!.units.map((unit) => ({ ...unit, note: 'Hold the left flank' })) },
+      },
+    }
+    // The service fields it connected with what it froze from its own reads: the simulator's freeze, the player's alerts as
+    // it holds them, the saved list's waivers and, for a referee's list, no notes. The answer never reaches the device.
+    const fielded: Command = {
+      ...army,
+      roster: {
+        ...army.roster,
+        frozenCombat: { table: [], units: { u0: '{}' } },
+        reminders: [
+          {
+            key: 'reanimation',
+            ability: 'Reanimation Protocols',
+            description: 'Reanimate',
+            unit: { index: 0, name: 'Warriors' },
+            timings: [{ moment: 'phase-start', phase: 'command', turn: 'your-turn' }],
+          },
+        ],
+        remindersEnabled: false,
+        built: { ...army.roster.built!, waivedRules: ['warlord'] },
+      },
+    }
+    const operationId = randomUUID()
+    const connected = await service.submitWithWorkspace(battle.token, owner, 0, fielded, null, undefined, true, operationId)
+    // So the device queued its own copy under the same ID, and replays it once the player is back.
+    const replayed = await service.submitWithWorkspace(battle.token, owner, 0, onDevice, null, {
+      operationId,
+      fingerprint: 'c'.repeat(64),
+      recordedAt: Date.now(),
+    })
+    const { log } = await operator.battleForOperator(battle.id)
+    expect({ connected: connected.result, replayed: replayed.result, applied: replayed.applied, length: log.length }).toEqual({
+      connected: { outcome: 'appended', seq: 1 },
+      replayed: { outcome: 'appended', seq: 1 },
+      applied: false,
+      length: 1,
+    })
+  })
   it('does not rebase an offline battle command onto an opponent’s newer turn', async () => {
     const operator = store()
     const owner = randomUUID()
