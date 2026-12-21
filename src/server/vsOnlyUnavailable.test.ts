@@ -54,6 +54,8 @@ describe('a saved pick VS Data cannot build, with no BSData definitions', () => 
       vs: { models: { 'space-marines.intercessor-squad.retired-marine': 10 }, options: {} },
     }
     expect(priced([retired]).points).toBe(170)
+    // A translated pick keeps the count it was saved with before VS Data, which its models replace.
+    expect(priced([{ ...retired, models: 5 }]).points).toBe(170)
   })
 
   it('counts each unbuilt copy as VS Data numbers it, by the unit its saved IDs stand for', () => {
@@ -274,14 +276,12 @@ describe('a pick VS Data builds but prices at none of its sizes', () => {
     expect(calculateRosterTotals({ ...own, units: [pick] }, unpriced, null)).toBeNull()
   })
 
-  it.each(cases)('counts at its kept points while its record matches it, as $shape', ({ list: own, pick }) => {
+  it.each(cases)('counts at nothing beside a kept record, which never says its VS size, as $shape', ({ list: own, pick }) => {
+    // The record's key reads the pick's datasheet and saved count, never its VS models, so it matches a resized pick too.
     const kept = { ...pick, frozen: keptAs(pick, 'Kept', 85) }
     const price = calculateRosterPrice({ ...own, units: [kept] }, unpriced, null)!
-    expect([price.points, price.units.map((unit) => unit.points)]).toEqual([85, [85]])
+    expect([price.points, price.units.map((unit) => unit.points)]).toEqual([0, [0]])
     expect(price.errors.map((error) => error.message)).toContainEqual(expect.stringMatching(/no points cost/))
-    expect(calculateRosterTotals({ ...own, units: [kept] }, unpriced, null)?.points).toBe(85)
-    // A record kept from another build of it is stale, so the pick counts at nothing again.
-    const stale = { ...pick, models: 3, frozen: keptAs(pick, 'Kept', 85) }
-    expect(calculateRosterPrice({ ...own, units: [stale] }, unpriced, null)!.points).toBe(0)
+    expect(calculateRosterTotals({ ...own, units: [kept] }, unpriced, null)).toBeNull()
   })
 })
