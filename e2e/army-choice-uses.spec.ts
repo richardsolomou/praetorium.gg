@@ -3,6 +3,7 @@ import { addUnit, desktopContext, playerPanel, retryUntilVisible, seededRoster, 
 
 const ARMY = 'Combat Doctrines for the army'
 const CAPTAIN = 'Combat Doctrines for Captain'
+const SQUAD = 'Combat Doctrines for Intercessor Squad'
 
 /** An option's chip in a group of the side panel's row, as a screen reader names it: the option, then any rounds it was used in. */
 const chip = (row: Locator, group: string, option: string) =>
@@ -24,8 +25,9 @@ async function datasheet(page: Page, roster: string, unit: string) {
 
 /**
  * Combat Doctrines is an army-wide pick a battle records round by round: the player's side panel records, replaces and
- * takes back this round's use, a unit gets its own line, the opponent reads the same uses without changing them, and a
- * datasheet shows the army's latest use in place of any pick the list keeps.
+ * takes back this round's use, a Captain's Strategic Acumen gives it its own line, another unit gets one through For a
+ * unit, the opponent reads the same uses without changing them, and a datasheet shows the army's latest use in place of
+ * any pick the list keeps.
  */
 test('a player records each round of an army-wide pick and the opponent reads it', async ({ browser }) => {
   const alice = await (await browser.newContext(desktopContext)).newPage()
@@ -57,12 +59,16 @@ test('a player records each round of an army-wide pick and the opponent reads it
   await devastator.click()
   await expect(devastator).toHaveAccessibleName('Devastator Doctrine, used in round 1')
 
-  // A unit's line can be removed until it holds a use; after that the battle keeps it.
+  // The Captain's Strategic Acumen gives it a line of its own from the start, which the player can't remove.
+  await expect(row.getByRole('group', { name: CAPTAIN, exact: true })).toBeVisible()
+  await expect(row.getByRole('button', { name: "Remove Captain's Combat Doctrines" })).toHaveCount(0)
+
+  // A line the player adds can be removed until it holds a use; after that the battle keeps it.
   await row.getByRole('button', { name: 'For a unit' }).click()
-  await alice.getByRole('menuitem', { name: 'Captain', exact: true }).click()
-  const remove = row.getByRole('button', { name: "Remove Captain's Combat Doctrines" })
+  await alice.getByRole('menuitem', { name: 'Intercessor Squad', exact: true }).click()
+  const remove = row.getByRole('button', { name: "Remove Intercessor Squad's Combat Doctrines" })
   await expect(remove).toBeVisible()
-  const assault = chip(row, CAPTAIN, 'Assault')
+  const assault = chip(row, SQUAD, 'Assault')
   await assault.click()
   await expect(assault).toHaveAccessibleName('Assault Doctrine, used in round 1')
   await expect(remove).toHaveCount(0)
@@ -75,7 +81,8 @@ test('a player records each round of an army-wide pick and the opponent reads it
   await expect(theirs).toHaveAccessibleName('Devastator Doctrine, used in round 1')
   await expect(theirs).toHaveAttribute('aria-pressed', 'true')
   await expect(theirs).toBeDisabled()
-  await expect(chip(read, CAPTAIN, 'Assault')).toHaveAccessibleName('Assault Doctrine, used in round 1')
+  await expect(chip(read, SQUAD, 'Assault')).toHaveAccessibleName('Assault Doctrine, used in round 1')
+  await expect(chip(read, SQUAD, 'Assault')).toBeDisabled()
   await expect(chip(read, CAPTAIN, 'Assault')).toBeDisabled()
   await expect(read.getByRole('button', { name: 'For a unit' })).toHaveCount(0)
 

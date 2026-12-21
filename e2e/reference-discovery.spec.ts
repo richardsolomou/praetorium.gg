@@ -1,28 +1,51 @@
 import { expect, test } from './test'
 import { retryUntilVisible, expectNoPageOverflow, desktopContext } from './account'
 import { screenshot } from './screenshots'
+import { canonicalDetachmentName } from '../src/core/detachmentName'
 
 const phone = { width: 390, height: 900 }
 
+// VS Data spells it Brood Brothers Auxilia and BSData Brood Brother Auxilia: an address under either finds it.
 test('the prepared reference API includes Brood Brother Auxilia', { tag: '@catalogue' }, async ({ page, request }) => {
   const response = await request.get('/api/reference/v1/detachments/genestealer-cults/brood-brother-auxilia')
   expect(response.status()).toBe(200)
   const { data } = await response.json()
-  expect({ name: data.name, rules: data.rules.length, stratagems: data.stratagems.length, enhancements: data.enhancements.length }).toEqual(
-    {
-      name: 'Brood Brother Auxilia',
-      rules: 2,
-      stratagems: 6,
-      enhancements: 4,
-    },
-  )
+  expect({
+    name: canonicalDetachmentName(data.name),
+    rules: data.rules.length,
+    stratagems: data.stratagems.length,
+    enhancements: data.enhancements.length,
+  }).toEqual({
+    name: 'Brood Brothers Auxilia',
+    rules: 2,
+    stratagems: 6,
+    enhancements: 4,
+  })
   await page.goto('/factions/genestealer-cults/detachments/brood-brother-auxilia')
   for (const viewport of [desktopContext.viewport, phone]) {
     await page.setViewportSize(viewport)
-    await expect(page.getByRole('heading', { level: 1, name: 'Brood Brother Auxilia', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: data.name, exact: true })).toBeVisible()
     await expectNoPageOverflow(page)
     await screenshot(page, `prepared-detachment-${viewport.width}.png`, { fullPage: true })
   }
+})
+
+// Addresses either catalogue gave keep opening a page: a unit VS Data files under one faction alone, a faction's second
+// copy of a unit that took an id suffix, and a Detachment VS Data spells as two words.
+test('old reference addresses open their page', { tag: '@catalogue' }, async ({ page }) => {
+  for (const [address, heading] of [
+    ['/factions/death-guard/datasheets/hell-talon-legends', 'Hell Talon [Legends]'],
+    ['/factions/salamanders/datasheets/watch-captain-artemis', 'Watch Captain Artemis'],
+  ]) {
+    const response = await page.goto(address)
+    expect(response?.status()).toBe(200)
+    await expect(page.getByRole('heading', { level: 1, name: heading, exact: true })).toBeVisible()
+  }
+  const response = await page.goto('/factions/adeptus-mechanicus/detachments/haloscreed-battleclade')
+  expect(response?.status()).toBe(200)
+  const heading = page.getByRole('heading', { level: 1 }).first()
+  await expect(heading).toBeVisible()
+  expect(canonicalDetachmentName((await heading.textContent())?.trim() ?? '')).toBe('Haloscreed Battle Clade')
 })
 
 test('faction search explains structured matches', async ({ page }) => {

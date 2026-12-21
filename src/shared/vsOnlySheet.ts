@@ -86,8 +86,17 @@ export function vsOnlyJoiners(loaded: LoadedCatalogue, catalogueId: string, name
   const records = attachmentIndexFor(loaded, catalogueId).attachments ?? {}
   return vsOnlyUnitsIn(loaded, catalogueId).flatMap(({ entryId, unit }) => {
     const record = records[entryId]
-    if (!record || !(record.named.some((host) => unitNameKey(host) === wanted) || (unnamed && joinsUnnamed(record)))) return []
-    return [{ kind: roleOf(record), name: vsUnitName(unit), entryId, route: vsOnlyRoute(loaded, catalogueId, entryId, unit) }]
+    if (!record) return []
+    // Once in each role it joins the host in, as Cato Sicarius both leads and supports Victrix Honour Guard.
+    const hosts = record.named.filter((host) => unitNameKey(host) === wanted)
+    const roles = hosts.length
+      ? [...new Set(hosts.flatMap((host) => rolesWith(record, host)))]
+      : unnamed && joinsUnnamed(record)
+        ? [roleOf(record)]
+        : []
+    if (!roles.length) return []
+    const route = vsOnlyRoute(loaded, catalogueId, entryId, unit)
+    return roles.map((kind) => ({ kind, name: vsUnitName(unit), entryId, route }))
   })
 }
 
@@ -99,6 +108,16 @@ function vsOnlyRoute(loaded: LoadedCatalogue, catalogueId: string, entryId: stri
   const ownFaction = (id: string) => vsArmyOf(loaded, id) === unit.data.faction
   const book = ownFaction(catalogueId) ? catalogueId : loaded.factions.find((faction) => ownFaction(faction.id))?.id
   return referenceDatasheetRoute(loaded, vsUnitName(unit), book ? { catalogueId: book, entryId } : undefined)
+}
+
+/**
+ * The roles a record gives its unit with a host it names: the record's own where it names the host outright or none of
+ * its entries does, and the role of each entry naming the host, so a host named both ways takes both, as Cato Sicarius
+ * leads Victrix Honour Guard and, in some armies, supports them.
+ */
+function rolesWith(record: VsAttachment, target: string): Attachment['kind'][] {
+  const roles = new Set((record.conditional ?? []).flatMap((entry) => (entry.targets?.includes(target) ? [entry.kind] : [])))
+  return [...new Set([...(record.targets.includes(target) || !roles.size ? [roleOf(record)] : []), ...roles])]
 }
 
 /**
@@ -115,12 +134,6 @@ function vsOnlyHosts(loaded: LoadedCatalogue, catalogueId: string, entryId: stri
     return related.entryId ? related : { ...related, entryId: vsOnlyEntryNamed(loaded, catalogueId, target) ?? null }
   }
   const conditional = record.conditional ?? []
-  // A host the record names outright takes the record's role, and one an entry names the entry's too, so a host named
-  // both ways shows in both.
-  const rolesOf = (target: string) => {
-    const roles = new Set(conditional.flatMap((entry) => (entry.targets?.includes(target) ? [entry.kind] : [])))
-    return [...new Set([...(record.targets.includes(target) || !roles.size ? [roleOf(record)] : []), ...roles])]
-  }
   // Each word of a keyword capitalised, as "Jump Pack units".
   const titled = (keyword: string) =>
     keyword
@@ -134,7 +147,7 @@ function vsOnlyHosts(loaded: LoadedCatalogue, catalogueId: string, entryId: stri
       : [],
   )
   return uniqueBy(
-    [...record.named.flatMap((target) => rolesOf(target).map((kind) => host(target, kind))), ...byKeywords],
+    [...record.named.flatMap((target) => rolesWith(record, target).map((kind) => host(target, kind))), ...byKeywords],
     (related) => `${related.kind}:${unitNameKey(related.name)}`,
   )
 }

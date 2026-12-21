@@ -18,49 +18,48 @@ const enhancement = (name: string) => `${gladiusTaskForce.id}.${name}`
 const [adept, armour, laurels] = [enhancement('adept-of-the-codex'), enhancement('artificer-armour'), enhancement('laurels-of-triumph')]
 
 /** The seed with a Captain in Gravis Armour and three of the Gladius Task Force's Enhancements, priced as the release prices them. */
-const loaded = vsOnlyCatalogue(
-  vsOnlyLoaded({
-    definitions: {
-      unit: {
-        [captain]: record('Captain in Gravis Armour', {
-          faction: spaceMarines.faction,
-          coreAbilities: [],
-          factionKeywords: ['ADEPTUS ASTARTES'],
-          keywords: ['CHARACTER', 'IMPERIUM', 'INFANTRY', 'GRAVIS', 'ADEPTUS ASTARTES', 'CAPTAIN'],
-          sizes: [1],
-        }),
-      },
-      model: { [`${captain}.captain`]: record('Captain in Gravis Armour', { unit: captain, min: 1, max: 1, wargear: {} }) },
-      enhancement: Object.fromEntries(
-        [
-          [adept, 'Adept of the Codex', { keywords: ['CAPTAIN'] }],
-          [armour, 'Artificer Armour', { factionKeywords: ['ADEPTUS ASTARTES'] }],
-          [laurels, 'Laurels of Triumph', { keywords: ['CHARACTER'] }],
-        ].map(([id, name, admits]) => [
-          id,
-          record(name as string, { detachment: gladiusTaskForce.id, type: 'model', eligibility: { anyOf: [admits] } }),
-        ]),
-      ),
+const captainRecords = {
+  definitions: {
+    unit: {
+      [captain]: record('Captain in Gravis Armour', {
+        faction: spaceMarines.faction,
+        coreAbilities: [],
+        factionKeywords: ['ADEPTUS ASTARTES'],
+        keywords: ['CHARACTER', 'IMPERIUM', 'INFANTRY', 'GRAVIS', 'ADEPTUS ASTARTES', 'CAPTAIN'],
+        sizes: [1],
+      }),
     },
-    factions: [
-      {
-        id: spaceMarines.faction,
-        detachments: [
-          {
-            id: gladiusTaskForce.id,
-            dp: 3,
-            enhancements: [
-              { id: adept, points: 20 },
-              { id: armour, points: 15 },
-              { id: laurels, points: 20 },
-            ],
-          },
-        ],
-        units: [{ id: captain, name: 'Captain in Gravis Armour', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 90 }] }] }],
-      },
-    ],
-  }),
-)
+    model: { [`${captain}.captain`]: record('Captain in Gravis Armour', { unit: captain, min: 1, max: 1, wargear: {} }) },
+    enhancement: Object.fromEntries(
+      [
+        [adept, 'Adept of the Codex', { keywords: ['CAPTAIN'] }],
+        [armour, 'Artificer Armour', { factionKeywords: ['ADEPTUS ASTARTES'] }],
+        [laurels, 'Laurels of Triumph', { keywords: ['CHARACTER'] }],
+      ].map(([id, name, admits]) => [
+        id,
+        record(name as string, { detachment: gladiusTaskForce.id, type: 'model', eligibility: { anyOf: [admits] } }),
+      ]),
+    ),
+  },
+  factions: [
+    {
+      id: spaceMarines.faction,
+      detachments: [
+        {
+          id: gladiusTaskForce.id,
+          dp: 3,
+          enhancements: [
+            { id: adept, points: 20 },
+            { id: armour, points: 15 },
+            { id: laurels, points: 20 },
+          ],
+        },
+      ],
+      units: [{ id: captain, name: 'Captain in Gravis Armour', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 90 }] }] }],
+    },
+  ],
+} satisfies Parameters<typeof vsOnlyLoaded>[0]
+const loaded = vsOnlyCatalogue(vsOnlyLoaded(captainRecords))
 
 /** The saved datasheet entry the frozen maps read as the Captain. */
 const captainEntry = '152d-fdb1-dfcd-2251'
@@ -130,6 +129,92 @@ describe('a list of VS picks with no BSData definitions', () => {
       'not-a-detachment',
     ])
     expect(problems).toContain('Intercessor Squad: fields 5 or 10 models, has 7')
+  })
+})
+
+it('names the Enhancement a Detachment gives a pick with no tree on its own, on its card, without pricing it again', () => {
+  // As Pantheon of Woe gives each C'tan Shard of the Deceiver its Singularity Matrix, whatever its bearer rules say.
+  const standard = enhancement('chapter-standard')
+  const automatic = { detachment: gladiusTaskForce.id, type: 'model', outsideLimit: true, automatic: true }
+  const given = vsOnlyCatalogue(
+    vsOnlyLoaded({
+      ...captainRecords,
+      definitions: {
+        ...captainRecords.definitions,
+        detachment: {
+          [gladiusTaskForce.id]: record('Gladius Task Force', { faction: spaceMarines.faction, enhancements: [adept, standard] }),
+        },
+        enhancement: {
+          ...captainRecords.definitions.enhancement,
+          [standard]: record('Chapter Standard', { ...automatic, eligibility: { anyOf: [{ keywords: ['CAPTAIN'] }] } }),
+        },
+      },
+      factions: [
+        {
+          ...captainRecords.factions[0]!,
+          detachments: [
+            {
+              ...captainRecords.factions[0]!.detachments[0]!,
+              enhancements: [
+                { id: adept, points: 20 },
+                { id: standard, points: 15 },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+  )
+  const list = { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null }
+  const units = [
+    { entryId: captainEntry, vs: { ...vsFirstPickOf(given, list, captainEntry)!, ...warlord } },
+    { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(given, list, intercessorSquad.entryId)! },
+  ]
+  const priced = calculateRosterPrice({ ...list, units }, given, null)!
+  const [captainCard, squadCard] = priced.units
+  expect({
+    points: captainCard!.points,
+    enhancements: captainCard!.enhancements,
+    fixed: captainCard!.fixedEnhancements?.map(({ name, points, detachment, vsDataId }) => ({ name, points, detachment, vsDataId })),
+    squad: squadCard!.enhancements,
+    problems: priced.errors.map((error) => error.message),
+  }).toEqual({
+    points: 90,
+    enhancements: ['Chapter Standard'],
+    fixed: [{ name: 'Chapter Standard', points: 15, detachment: gladiusTaskForce.detachmentId, vsDataId: standard }],
+    squad: [],
+    problems: [],
+  })
+})
+
+describe('a King of the Colosseum list with no BSData definitions', () => {
+  // The squad with the stat line VS Data prints for it, which no catalogue tree prints.
+  const released = vsOnlyLoaded({
+    definitions: {
+      'unit-profile': {
+        [`${intercessorSquad.unit}.line`]: record('Intercessor Squad', {
+          unit: intercessorSquad.unit,
+          movement: 6,
+          toughness: 4,
+          save: 3,
+          wounds: 2,
+          leadership: 6,
+          objectiveControl: 2,
+        }),
+      },
+    },
+  })
+  const lined: LoadedCatalogue = {
+    ...vsOnlyCatalogue(released),
+    // VS Data's stat lines by its own unit IDs, as the release loader indexes every unit it prices.
+    vsProfiles: vsProfilesIndex(vsRosterDefinitions(released.vsRoster!), {}, null, [], () => undefined),
+  }
+
+  it('reads a unit’s Toughness from its VS Data stat line, so the format can check it', () => {
+    const list = { ...gladiusList, limit: 600 }
+    const units = [{ entryId: intercessorSquad.entryId, vs: vsFirstPickOf(lined, list, intercessorSquad.entryId)! }]
+    const priced = calculateRosterPrice({ ...list, detachmentIds: [...list.detachmentIds], disposition: null, units }, lined, null)!
+    expect(priced.errors.map((error) => error.message)).not.toContain('cannot verify its Toughness from the synced catalogue')
   })
 })
 

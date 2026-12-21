@@ -5,7 +5,7 @@ import type { RosterPick } from '../src/core/roster'
 import { priceVsRoster } from '../src/core/vsDataRoster'
 import { hasWarlordToggle } from '../src/core/unitChoices'
 import { datasheetsOf, type LoadedCatalogue } from '../src/shared/catalogueIndex'
-import { calculateRosterPrice } from '../src/shared/pricing'
+import { calculateRosterPrice, SAVED_DATASHEET_UNAVAILABLE } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsDefinitionsOf } from '../src/shared/vsDataBuild'
 import { isOfferedDatasheetIn } from '../src/shared/catalogueUnit'
@@ -445,5 +445,33 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('the bases a 
       [9, ['32mm'], 'Boy ×9'],
       [1, ['40mm'], 'Nob'],
     ])
+  })
+})
+
+// An allied pick saved under a retired rules version names its book with that version's prefix in a list of the bare
+// book, and its datasheet only that version's key maps (`retiredUnitKeys`). It holds no tree build, so it runs on a
+// VS-only catalogue too.
+describe.skipIf(!fs.existsSync(directory))('a pick of a retired version’s datasheet in its own book', () => {
+  const custodes = '1f19-6509-d906-ca10'
+
+  it.each([
+    ['5874-5546-e4b2-4724', 'adeptus-custodes.aquilon-terminators-with-solarite-power-gauntlets', 'aquilon-custodians'],
+    ['15e2-1903-8d94-f574', 'adeptus-custodes.venatari-with-verutum-lances', 'venatari'],
+  ])('builds and prices %s as its current unit', (entryId, unit, model) => {
+    const { catalogue: loaded, rules } = sharedSnapshot(directory)
+    const priced = calculateRosterPrice(
+      {
+        catalogueId: custodes,
+        detachmentIds: [loaded.detachments.get(custodes)!.options[0]!.id],
+        disposition: null,
+        limit: 2000,
+        units: [{ entryId, catalogueId: `marine-points-1013~${custodes}`, vs: { models: { [`${unit}.${model}`]: 3 }, options: {} } }],
+      },
+      loaded,
+      rules,
+    )!
+    expect(priced.units[0]?.vs?.unit.id).toBe(unit)
+    expect(priced.units[0]?.points).toBeGreaterThan(0)
+    expect(priced.errors.map((error) => error.message)).not.toContain(SAVED_DATASHEET_UNAVAILABLE)
   })
 })

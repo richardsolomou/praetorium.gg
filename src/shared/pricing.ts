@@ -29,7 +29,8 @@ import {
 import { type ModelKind, modelKindsOf, modelRowSources, choiceOptionWargear, ownChoiceOptionWargear } from '../core/modelKinds'
 import { type LabelUnit, rosterLabel } from '../core/rosterLabel'
 import { buildUnit, type BuiltUnit, fieldsSavedChoice, resolveUnitChoice } from '../core/roster'
-import { countedEnhancements } from '../core/vsDataRoster'
+import { countedEnhancements, holdsAutomatically } from '../core/vsDataRoster'
+import { pointsAt } from '../core/vsDataPoints'
 import { type UnavailableSelection, unavailableRosterSelections } from '../core/rosterSelections'
 import { isRosterToggle } from '../core/definitions'
 import { type ChoiceOptions, hasWarlordToggle, isUnitCompositionChoice, type UnitChoice, unitChoices } from '../core/unitChoices'
@@ -79,8 +80,16 @@ import { cardName } from './cardName'
 import { descriptionKey } from './datacards'
 import { factionDisplayName } from './factionNames'
 import { detachmentDispositions, detachmentNamed } from './factionReferences'
-import type { VsDataDefinitions } from '../core/vsDataConstruction'
-import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn, vsShelfOf } from './cataloguePicker'
+import type { Definition, VsDataDefinitions } from '../core/vsDataConstruction'
+import {
+  constructionFactsOf,
+  contextualUnitLimit,
+  detachmentsUnlocking,
+  shelfIn,
+  shelfOfNames,
+  unitIdsIn,
+  vsShelfOf,
+} from './cataloguePicker'
 import { conditionalKeywordsUnmetIn, detachmentKeywordsIn, vsKeywordsWithName, withoutUnmet } from './fieldedKeywords'
 import { boughtDetachmentIds, isDetachmentWrapperLimit, rosterDetachments } from './rosterDetachments'
 import { boughtEnhancements, unboughtEnhancementNeeds, withBoughtChoices } from './boughtEnhancements'
@@ -117,7 +126,7 @@ import { reminderIn } from './textFacts'
 import { heldWargear, replacementKey, type ReplacementSource } from './heldWargear'
 import { isCatalogueSelfContradiction, kotcViolations, warlordCountProblem } from './formatRestrictions'
 import { vsDataRefusedUnits, vsDataUnofferedAllies, vsUnitName } from './vsDataOffers'
-import { inBook, isVsOnlyEntry, vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
+import { inBook, isVsOnlyEntry, pickBookOf, vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
@@ -537,13 +546,19 @@ const vsDefinitionsIn = (loaded: LoadedCatalogue, vs: NonNullable<BuiltUnit['vs'
   vsDefinitionsOf((vs.rulesVersion && savedVersionOf(loaded, vs.rulesVersion)) || loaded)
 
 /** A VS pick's Enhancement or Upgrade, as VS Data names the one it takes. */
-function vsSpecials(loaded: LoadedCatalogue, vs: NonNullable<BuiltUnit['vs']>): ReturnType<typeof selectedSpecials> {
+function vsSpecials(
+  loaded: LoadedCatalogue,
+  vs: NonNullable<BuiltUnit['vs']>,
+  automatic: readonly Definition<'enhancement'>[] = [],
+): ReturnType<typeof selectedSpecials> {
   const enhancement = vs.unit.enhancement ? vsDefinitionsIn(loaded, vs)?.get('enhancement', vs.unit.enhancement) : undefined
-  const names = enhancement ? [enhancement.name] : []
+  // One its Detachment gives it on its own is named beside the one it takes, but is no choice the list prices.
+  const held = uniqueBy([...(enhancement ? [enhancement] : []), ...automatic], (candidate) => candidate.id)
+  const named = (upgrade: boolean) => held.filter((candidate) => (candidate.data.type === 'upgrade') === upgrade).map(({ name }) => name)
   return {
-    enhancements: enhancement?.data.type === 'upgrade' ? [] : names,
-    upgrades: enhancement?.data.type === 'upgrade' ? names.map(withoutUpgrade) : [],
-    specialSelections: new Set(names.map(routeSlug)),
+    enhancements: named(false),
+    upgrades: named(true).map(withoutUpgrade),
+    specialSelections: new Set(held.map(({ name }) => routeSlug(name))),
   }
 }
 
@@ -629,7 +644,7 @@ function savedSelectionErrors(
   return data.units.flatMap((saved, key): SavedChange[] => {
     const unit = byKey.get(key)
     // An unoffered datasheet is still built, so it counts towards the list's points and caps until it is replaced.
-    if (!unit || !isOfferedToLists(loaded, data.catalogueId, saved.entryId)) {
+    if (!unit || !isOfferedToLists(loaded, pickBookOf(data.catalogueId, saved.catalogueId), saved.entryId)) {
       // One the catalogue no longer builds but keeps as last built is said by its record's name, as a unit to reselect;
       // kept copies of one name join one error, as unbuilt ones do, so every copy's card still reads from its own pick.
       const frozen = unit ? undefined : servedFrozenPick(saved)
@@ -1098,6 +1113,24 @@ function calculateRoster(
     })
     return filed.length === 1 ? filed[0] : undefined
   }
+  // The Enhancements a chosen Detachment gives a VS pick on its own (`holdsAutomatically`), as Pantheon of Woe gives each
+  // C'tan Shard of the Deceiver its Singularity Matrix, with the Detachment that gives each.
+  const automaticEnhancements = (vs: NonNullable<BuiltUnit['vs']>) => {
+    const definitions = vsDefinitionsIn(loaded, vs)
+    if (!definitions) return []
+    return chosen.flatMap((option) => {
+      const vsDataId = loaded.vsRoster?.detachments[option.id]
+      const detachment = vsDataId ? definitions.get('detachment', vsDataId) : undefined
+      if (!detachment) return []
+      return (detachment.data.enhancements ?? []).flatMap((id) => {
+        const enhancement = definitions.get('enhancement', id)
+        if (!enhancement || !holdsAutomatically(definitions, enhancement, vs.unit.unit)) return []
+        const ref = { kind: 'enhancement' as const, faction: detachment.data.faction, detachment: detachment.id, enhancement: id }
+        const price = pointsAt(definitions.points, ref)
+        return [{ enhancement, detachment: option.id, points: price.ok ? price.points : 0 }]
+      })
+    })
+  }
   const battleSizes = battleSizesOf(loaded)
   const budget = detachmentPointBudget(data.limit, battleSizes)
   const spent = purchased.reduce((total, option) => total + (option.points ?? 0), 0)
@@ -1263,10 +1296,11 @@ function calculateRoster(
     ? picked.map((unit) => {
         const catalogueId = catalogueOfUnit(unit)
         // A VS pick's keywords are VS Data's, given by its Detachment as the War Dogs' BATTLELINE in a Houndpack Lance;
-        // its Toughness is the datasheet's printed one either way.
+        // its Toughness is the datasheet's printed one either way, read from its VS Data unit's stat lines where no
+        // catalogue tree prints the datasheet (`constructionFactsOf`).
         const vsKeywords = vsKeywordsAt(unit.key)
         const sheet = vsKeywords
-          ? datasheetConstructionFactsIn(loaded, catalogueId, unit.entryId)
+          ? constructionFactsOf(loaded, catalogueId, unit.entryId)
           : datasheetConstructionFactsIn(loaded, catalogueId, unit.entryId, {
               selections,
               unitSelectionIndex: placeOf(unit),
@@ -1312,11 +1346,15 @@ function calculateRoster(
   const specialsByKey = new Map(
     picked.map((unit) => [
       unit.key,
-      // VS Data records no Enhancement a Detachment requires, as Pantheon of Woe's Singularity Matrix on the C'tan Shard of
-      // the Deceiver, so a VS pick taking none of its own still shows the one its catalogue tree is forced to take. Goes
-      // once a reader of richardsolomou/vs-data#232's required Enhancements lands.
+      // A VS pick taking none of its own still shows the one its catalogue tree is forced to take, as Pantheon of Woe's
+      // Singularity Matrix on the C'tan Shard of the Deceiver; one with no tree names those VS Data's Detachments give it
+      // on their own (`automaticEnhancements`).
       unit.vs && (unit.vs.unit.enhancement || !unit.selection)
-        ? vsSpecials(loaded, unit.vs)
+        ? vsSpecials(
+            loaded,
+            unit.vs,
+            automaticEnhancements(unit.vs).map(({ enhancement }) => enhancement),
+          )
         : selectedSpecials(unit.choices, heldEnhancements(unit), upgradeOptionOf(unit)),
     ]),
   )
@@ -1328,7 +1366,11 @@ function calculateRoster(
     const specials = specialsByKey.get(unit.key)!
     if (unit.vs && (unit.vs.unit.enhancement || !unit.selection)) {
       const vsDataId = unit.vs.unit.enhancement
-      return vsDataId ? [{ name: specials.enhancements[0] ?? specials.upgrades[0] ?? vsDataId, vsDataId }] : []
+      const automatic = automaticEnhancements(unit.vs).map(({ enhancement }) => ({ name: enhancement.name, vsDataId: enhancement.id }))
+      // `vsSpecials` names the one it takes first among its kind.
+      const upgrade = vsDataId && vsDefinitionsIn(loaded, unit.vs)?.get('enhancement', vsDataId)?.data.type === 'upgrade'
+      const own = vsDataId ? [{ name: (upgrade ? specials.upgrades : specials.enhancements)[0] ?? vsDataId, vsDataId }] : []
+      return uniqueBy([...own, ...automatic], (record) => record.vsDataId)
     }
     if (!byVsDataId || !anyFiled) return specials.specialSelections.size ? null : []
     const upgradeOption = upgradeOptionOf(unit)
@@ -1814,10 +1856,33 @@ function calculateRoster(
         node.selections?.forEach(walk)
       }
       if (unforced.length && unit.selection) walk(unit.selection)
-      // One the tree holds no entry for, as a VS pick's Enhancement the choices left out, is no Detachment's to give.
+      // One the tree holds no entry for, as a VS pick's Enhancement the choices left out, is no Detachment's to give, unless
+      // VS Data's Detachment gives it on its own, as a pick with no tree holds Pantheon of Woe's Singularity Matrix.
+      const automatic = unforced.length && unit.vs && !unit.selection ? automaticEnhancements(unit.vs) : []
       const fixedEnhancements = unforced.flatMap((name) => {
         const entryId = treeEntries.get(cardName(name))
         const entry = entryId ? loaded.index.definitions.get(entryId) : undefined
+        const given = automatic.find(({ enhancement }) => cardName(enhancement.name) === cardName(name))
+        if (given) {
+          const description = findEnhancementDescription(enhancementDescriptions, chosen, name)
+          const { enhancement, detachment, points: price } = given
+          return [
+            {
+              id: enhancement.id,
+              name,
+              // Shown at VS Data's price, as a tree's forced entry shows its cost, never added to the unit's.
+              points: price,
+              description,
+              keywordRules: rulesReferencedIn(
+                loaded,
+                [description],
+                [description ? undefined : vsRecordFactsOf(loaded, `ability:${enhancement.id}`)],
+              ),
+              detachment,
+              vsDataId: enhancement.id,
+            },
+          ]
+        }
         if (!entryId || !entry) return []
         const cost = targetOf(entry, loaded.index.definitions).costs?.find((value) => value.typeId === loaded.index.pointsTypeId)
         const filed = vsDataEnhancement(entryId)

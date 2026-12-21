@@ -13,4 +13,9 @@ describe('merging classes in a dark-only app', () => {
   it('lets a caller hover replace a dark hover default', () => {
     expect(cn('hover:bg-muted dark:hover:bg-input/50', 'hover:bg-raised')).toBe('hover:bg-raised')
   })
+
+  it('keeps a line height that a later font size leaves alone, as Tailwind v4 does', () => {
+    expect(cn('leading-none', 'text-xl @md:text-[1.375rem]')).toBe('leading-none text-xl @md:text-[1.375rem]')
+    expect(cn('leading-none', 'text-xl/7')).toBe('text-xl/7')
+  })
 })

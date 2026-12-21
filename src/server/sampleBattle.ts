@@ -17,9 +17,20 @@ import { isPracticeSeat, mayQuickStartPractice } from '../core/newBattle'
 import { captureBattleCommand } from './battleTelemetry'
 import { captureMutation } from './mutationTelemetry'
 
+/** VS Data picks of a unit's models and no wargear changes, keyed `<faction>.<unit>.<model>`. */
+function vsModels(faction: string) {
+  return (unit: string, models: Record<string, number>) => ({
+    models: Object.fromEntries(Object.entries(models).map(([model, count]) => [`${faction}.${unit}.${model}`, count])),
+    options: {},
+  })
+}
+const sm = vsModels('space-marines')
+const nid = vsModels('tyranids')
+
 /**
- * The two sample armies, named by catalogue entry IDs only: the catalogue the server loads prices and describes them,
- * so no rules text or catalogue copy lives here.
+ * The two sample armies, named by IDs only: the catalogue the server loads prices and describes them, so no rules text or
+ * catalogue copy lives here. Each pick carries its VS Data models beside the legacy entry ID, so it builds from VS Data
+ * whether or not the loaded catalogue still has its tree.
  */
 const SAMPLE_ARMIES = [
   {
@@ -30,15 +41,22 @@ const SAMPLE_ARMIES = [
     disposition: 'priority-assets',
     limit: 1000,
     picks: [
-      { entryId: '91e3-a419-8c58-98f5', toggles: { 'a89c-b01e-ffab-8ebb': 1 } },
-      { entryId: '9770-3a56-619e-f390', attachedTo: 3 },
-      { entryId: 'cd69-af58-774-d387', attachedTo: 4 },
-      { entryId: '85b1-eb9a-17a6-e5be' },
-      { entryId: 'c432-5254-8a25-6c8a' },
-      { entryId: '4c8-e877-566b-a1ee' },
-      { entryId: 'fcb6-80ca-22a-4771' },
-      { entryId: 'efc9-2aff-c5b-6790' },
-      { entryId: '13d8-1933-472c-80ed' },
+      {
+        entryId: '91e3-a419-8c58-98f5',
+        toggles: { 'a89c-b01e-ffab-8ebb': 1 },
+        vs: { models: { 'space-marines.captain.captain': 1 }, options: {}, warlord: 'space-marines.captain.captain' },
+      },
+      { entryId: '9770-3a56-619e-f390', attachedTo: 3, vs: sm('lieutenant', { lieutenant: 1 }) },
+      { entryId: 'cd69-af58-774-d387', attachedTo: 4, vs: sm('ancient', { ancient: 1 }) },
+      { entryId: '85b1-eb9a-17a6-e5be', vs: sm('intercessor-squad', { intercessor: 4, 'intercessor-sergeant': 1 }) },
+      {
+        entryId: 'c432-5254-8a25-6c8a',
+        vs: sm('assault-intercessor-squad', { 'assault-intercessor': 4, 'assault-intercessor-sergeant': 1 }),
+      },
+      { entryId: '4c8-e877-566b-a1ee', vs: sm('hellblaster-squad', { hellblaster: 4, 'hellblaster-sergeant': 1 }) },
+      { entryId: 'fcb6-80ca-22a-4771', vs: sm('redemptor-dreadnought', { 'redemptor-dreadnought': 1 }) },
+      { entryId: 'efc9-2aff-c5b-6790', vs: sm('rhino', { rhino: 1 }) },
+      { entryId: '13d8-1933-472c-80ed', vs: sm('terminator-squad', { terminator: 4, 'terminator-sergeant': 1 }) },
     ],
   },
   {
@@ -49,17 +67,21 @@ const SAMPLE_ARMIES = [
     disposition: 'take-and-hold',
     limit: 1000,
     picks: [
-      { entryId: 'd160-2a74-7d96-5e9f', toggles: { 'a2d3-5a18-5a14-26ac': 1 } },
-      { entryId: '16f9-9c76-2e0e-dc49' },
-      { entryId: '16f9-9c76-2e0e-dc49' },
-      { entryId: '210a-cb5f-b323-6cbb' },
-      { entryId: 'b2fd-5fa7-ea48-c851' },
-      { entryId: '53a9-7a08-b3dd-1547' },
-      { entryId: 'fe7f-7bff-cc64-ef7' },
-      { entryId: 'b25f-20ce-a25a-1642' },
-      { entryId: 'bb17-5e67-f80d-1479' },
-      { entryId: 'b6ef-5582-5c2c-c917' },
-      { entryId: '2022-800a-5f81-59c3' },
+      {
+        entryId: 'd160-2a74-7d96-5e9f',
+        toggles: { 'a2d3-5a18-5a14-26ac': 1 },
+        vs: { models: { 'tyranids.hive-tyrant.hive-tyrant': 1 }, options: {}, warlord: 'tyranids.hive-tyrant.hive-tyrant' },
+      },
+      { entryId: '16f9-9c76-2e0e-dc49', vs: nid('termagants', { termagant: 10 }) },
+      { entryId: '16f9-9c76-2e0e-dc49', vs: nid('termagants', { termagant: 10 }) },
+      { entryId: '210a-cb5f-b323-6cbb', vs: nid('hormagaunts', { hormagaunt: 10 }) },
+      { entryId: 'b2fd-5fa7-ea48-c851', vs: nid('genestealers', { genestealer: 5 }) },
+      { entryId: '53a9-7a08-b3dd-1547', vs: nid('exocrine', { exocrine: 1 }) },
+      { entryId: 'fe7f-7bff-cc64-ef7', vs: nid('zoanthropes', { neurothrope: 1, zoanthrope: 2 }) },
+      { entryId: 'b25f-20ce-a25a-1642', vs: nid('venomthropes', { venomthrope: 3 }) },
+      { entryId: 'bb17-5e67-f80d-1479', vs: nid('psychophage', { psychophage: 1 }) },
+      { entryId: 'b6ef-5582-5c2c-c917', vs: nid('biovores', { biovore: 1 }) },
+      { entryId: '2022-800a-5f81-59c3', vs: nid('barbgaunts', { barbgaunt: 5 }) },
     ],
   },
 ] as const

@@ -1,6 +1,9 @@
 import { compileCanonicalCatalogueFromSnapshot, loadCanonicalCatalogue } from '../src/server/canonicalCatalogue'
+import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { referenceCorpusFor } from '../src/server/referenceCorpus'
 import { evaluateReference } from '../src/server/referenceEvaluation'
+import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
+import { completeSteps } from '../src/shared/steps'
 import { referenceEvaluationCases } from './lib/referenceEvaluationCases'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
 import { loadSnapshotWithRules } from './lib/catalogueSnapshotLoad'
@@ -18,7 +21,21 @@ const BASELINE = {
 const directory = catalogueDataDirectory()
 const { catalogue, rules } = loadSnapshotWithRules(directory)
 const canonical = loadCanonicalCatalogue(directory) ?? compileCanonicalCatalogueFromSnapshot(catalogue, rules, directory)
-const corpus = referenceCorpusFor({ canonicalCatalogue: () => canonical, catalogue: () => catalogue, rules: () => rules })
+// The corpus as the server builds it (`activeReferenceCorpus`): with each faction's army rules, and the VS Data summaries
+// its rules read as, since a sheet read from VS Data alone prints no words of its own.
+const factions = catalogueEditionLoaders(
+  directory,
+  () => catalogue,
+  () => rules,
+).factions()?.factions
+const summaries = completeSteps(vsDataSummariesSteps(directory, canonical.ruleDocuments))
+const corpus = referenceCorpusFor({
+  canonicalCatalogue: () => canonical,
+  catalogue: () => catalogue,
+  rules: () => rules,
+  factions,
+  summaries,
+})
 if (!corpus) throw new Error('reference evaluation could not build the active corpus')
 
 const metrics = evaluateReference(corpus, referenceEvaluationCases(corpus))
