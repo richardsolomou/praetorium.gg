@@ -162,7 +162,11 @@ function UnitLikeBuilder({
     placeholderData: keepPreviousData,
   })
   const priced = price.data?.units ?? []
-  const edit = pickEditor(picks.setPicks, { catalogueId, units: priced, limits, firstPicks }, picks.allocateKey)
+  const edit = pickEditor(
+    picks.setPicks,
+    { catalogueId, units: priced, limits, firstPicks, repricing: price.isPlaceholderData },
+    picks.allocateKey,
+  )
 
   // Each member as it is now and as it was added, which says what the player changed.
   const partnerPick = picks.positioned[1]
