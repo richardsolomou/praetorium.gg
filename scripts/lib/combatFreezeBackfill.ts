@@ -5,6 +5,7 @@ import { createGunzip } from 'node:zlib'
 import { eq, like, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { standingAttachments } from '../../src/core/attachedUnits'
+import { uniqueBy } from '../../src/core/collections'
 import { fieldedPicks, type Command } from '../../src/core/battle'
 import { commandSchema, frozenCombatSchema, type FrozenCombat } from '../../src/core/commands'
 import { historyList } from '../../src/core/historyIds'
@@ -14,7 +15,7 @@ import type { AppDatabase } from '../../src/db/database'
 import { battleCombatFreezes, commands } from '../../src/db/schema'
 import { callProduct } from '../../src/server/product/dispatch'
 import type { LoadedCatalogue } from '../../src/shared/catalogueIndex'
-import { asFrozenRead, BACKGROUND_FREEZE, FreezeRefused, frozenCombatants, frozenCombatIn } from '../../src/shared/frozenCombat'
+import { asFrozenRead, BACKFILL_FREEZE, FreezeRefused, frozenCombatants, frozenCombatIn } from '../../src/shared/frozenCombat'
 import { FROZEN_ARMY_BYTES, FROZEN_BATTLE_BYTES, frozenCombatBytes, loggedFrozenBytes } from '../../src/shared/frozenCombatBudget'
 import { servedRosterCombatants } from '../../src/shared/rosterCombatants'
 import type { LoadedRules } from '../../src/shared/rules'
@@ -100,12 +101,14 @@ function candidates(rows: BackfillRows) {
 type Built = NonNullable<Extract<Command, { kind: 'attach-roster' }>['roster']['built']>
 
 /**
- * Each read a battle's simulator can ask of the army: every unit at full strength, and with each unit fallen, its
- * attachments cut as the battle cuts them (`standingAttachments`).
+ * Each read a battle's simulator can ask of the army: every unit at full strength, with each unit fallen, and each unit
+ * alone, every other one fallen, so a rule only other units bring, through any of them, is read once none stands; each
+ * with its attachments cut as the battle cuts them (`standingAttachments`).
  */
 function variants(count: number) {
   const indices = Array.from({ length: count }, (_, index) => index)
-  return [[], ...indices.map((index) => [index])].map((inactivePicks) => ({
+  const alone = indices.map((index) => indices.filter((other) => other !== index))
+  return uniqueBy([[], ...indices.map((index) => [index]), ...alone], (inactivePicks) => inactivePicks.join()).map((inactivePicks) => ({
     inactivePicks,
     pickIndices: indices.filter((index) => !inactivePicks.includes(index)),
   }))
@@ -123,15 +126,17 @@ const simulated = <T extends object>(combatant: T) => {
 /** A hash of each read the frozen army gives, as `fieldedCombat` and `frozenCombatants` read the stored freeze. */
 function frozenReads(frozen: FrozenCombat, picks: readonly RosterPick[]) {
   return variants(picks.length).map(({ pickIndices, inactivePicks }) =>
-    pickIndices.length ? readHash(frozenCombatants(frozen, picks, pickIndices, inactivePicks)?.map(simulated)) : readHash([]),
+    pickIndices.length
+      ? readHash(frozenCombatants(frozen, picks, pickIndices, inactivePicks)?.map((combatant) => combatant && simulated(combatant)))
+      : readHash([]),
   )
 }
 
 /**
  * What the backfill would freeze of one army: on the catalogue its battle's simulator reads it from today, as that read
  * asks (`historyList`, since a battle's army is a fielded list), with VS Data's saves joined, the background freeze's
- * limits and no unit cap. It is kept only where every read of the freeze, read back as the cache returns it, gives what
- * the catalogue read gives today.
+ * limits and no unit cap, and a unit today's catalogue builds none of frozen as none. It is kept only where every read of
+ * the freeze, read back as the cache returns it, gives what the catalogue read gives today, unit by unit.
  */
 function planArmy(battleId: string, seq: number, built: Built, sources: BackfillSources) {
   // The fold plays, and the simulator asks with, the picks as fielded (`fieldedPicks`), which the freeze is grouped by.
@@ -145,7 +150,7 @@ function planArmy(battleId: string, seq: number, built: Built, sources: Backfill
   let frozen: FrozenCombat
   try {
     const list = { catalogueId: read.catalogueId, detachmentIds: [...read.detachmentIds], picks: read.picks ?? [] }
-    frozen = frozenCombatIn(catalogue, rules, list, (combatant) => withVsDataSaves(combatant, units), BACKGROUND_FREEZE)
+    frozen = frozenCombatIn(catalogue, rules, list, (combatant) => withVsDataSaves(combatant, units), BACKFILL_FREEZE)
   } catch (error) {
     if (error instanceof FreezeRefused) return { ...base, outcome: `not frozen: ${error.message}` as const }
     throw error
@@ -164,7 +169,7 @@ function planArmy(battleId: string, seq: number, built: Built, sources: Backfill
       inactivePicks,
     }
     const combatants = servedRosterCombatants(catalogue, rules, units, request)
-    return readHash(combatants.some((combatant) => !combatant) ? null : combatants.map((combatant) => simulated(asFrozenRead(combatant!))))
+    return readHash(combatants.map((combatant) => combatant && simulated(asFrozenRead(combatant))))
   })
   const reads = frozenReads(readBack, stored)
   const outcome = reads.every((hash, at) => hash === live[at]) ? ('freeze' as const) : ('reads otherwise' as const)

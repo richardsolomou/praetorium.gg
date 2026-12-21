@@ -121,7 +121,7 @@ describe('judging a rule in its place in a roster', () => {
   it('keeps a support stratagem off a unit while nothing in the roster can be its source', () =>
     expect(judgedCombatRule(pulse, immortals)).toBeNull())
   it('applies a support stratagem to its eligible recipient once the roster holds its source', () =>
-    expect(judgedCombatRule(pulse, { ...immortals, supportKeywords: [['Necrons', 'Cryptek']] })?.scope).toBe('stratagem'))
+    expect(judgedCombatRule(pulse, { ...immortals, supportKeywords: [{ keywords: ['Necrons', 'Cryptek'] }] })?.scope).toBe('stratagem'))
   it('reads another unit’s aura as reaching this unit nearby', () =>
     expect(
       judgedCombatRule(
