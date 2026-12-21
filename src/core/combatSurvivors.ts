@@ -83,17 +83,49 @@ export function lineSurvivors(
       left -= taken
     }
   })
+  const bearers = bearersLeft(carriers, drafts, lines)
+  if (!bearers) return undefined
   const alive = lines.reduce((total, line) => total + line.alive, 0)
   const survivors = carriers.map((carrier, at) => {
     if (carrier.unitWide) return alive ? carrier : { ...carrier, weapons: carrier.weapons.map((weapon) => ({ ...weapon, count: 0 })) }
     const models = standing[at]!
+    const left = bearers[at]
     return {
       ...carrier,
       models,
       weapons: carrier.weapons.map((weapon) => ({ ...weapon, count: (weapon.count / carrier.models) * models })),
+      ...(carrier.abilities && left !== undefined
+        ? {
+            abilities: Object.fromEntries(
+              Object.entries(carrier.abilities).map(([id, held]) => [id, held < carrier.models ? Math.min(held, left) : held]),
+            ),
+          }
+        : {}),
     }
   })
   return validCombatSurvivors(carriers, survivors, alive) ? survivors : undefined
+}
+
+/**
+ * How many bearers still stand on each carrier whose bearers of a piece no weapon is have a line of their own
+ * (`bearersApart`), as a shield one trooper carries; undefined for any other carrier, or for all where a line of bearers
+ * that lost models spans several carriers holding abilities, since nothing says whose bearers fell. An ability a
+ * carrier's models hold on fewer than all of them is that piece's, so survivors keep it only on the bearers left.
+ */
+function bearersLeft(
+  carriers: readonly CombatCarrier[],
+  drafts: ReturnType<typeof modelLineDrafts>,
+  lines: readonly { models: number; alive: number }[],
+): (number | undefined)[] | undefined {
+  const left: (number | undefined)[] = carriers.map(() => undefined)
+  for (const [at, draft] of drafts.entries()) {
+    const weapons = new Set(draft.carriers.flatMap((index) => carriers[index]!.weapons.map((weapon) => wargearKey(weapon.name))))
+    if (draft.wargear.every((piece) => weapons.has(wargearKey(piece.name)))) continue
+    const { models, alive } = lines[at]!
+    if (draft.carriers.length === 1) left[draft.carriers[0]!] = (left[draft.carriers[0]!] ?? 0) + alive
+    else if (alive < models && draft.carriers.some((index) => carriers[index]!.abilities)) return undefined
+  }
+  return left
 }
 
 export function validCombatSurvivors(original: readonly CombatCarrier[], survivors: readonly CombatCarrier[], models: number) {

@@ -1406,7 +1406,11 @@ export function effectModels(
   member: CarriedMember,
 ): ((carrier: CombatCarrier) => number) | undefined {
   const { heldBy } = rule
-  const bearers = effect.bearerOnly && heldBy && member.carriers.some((carrier) => carrier.abilities?.[heldBy]) ? heldBy : undefined
+  // A carrier recording the ability with no holder left, as survivors of its destroyed bearers, still says who holds it.
+  const bearers =
+    effect.bearerOnly && heldBy && member.carriers.some((carrier) => carrier.abilities && Object.hasOwn(carrier.abilities, heldBy))
+      ? heldBy
+      : undefined
   if (!effect.modelKeywords && !effect.excludedModelKeywords && !bearers) return undefined
   const partial = new Set((member.sheet.modelKeywords ?? []).flatMap((group) => group.keywords).map(combatTextKey))
   const shared = member.sheet.keywords.map(combatTextKey).filter((keyword) => !partial.has(keyword))
