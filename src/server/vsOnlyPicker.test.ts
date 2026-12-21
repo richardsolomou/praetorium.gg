@@ -176,13 +176,15 @@ describe('the reference pages of a rules version read from VS Data alone', () =>
     isReferenceDatasheet(read, book, entryId) ? (vsReferenceSlugsIn(read, book).get(entryId) ?? null) : null
 
   it('prints a page at each datasheet of a unit the book offers under two IDs, as the tree did', () => {
-    const addresses = [pageAt(blackTemplars.catalogueId, champion.entryId), pageAt(blackTemplars.catalogueId, champion.anointed)]
-    expect(addresses).not.toContain(null)
-    expect(new Set(addresses).size).toBe(2)
+    // The fixture's rules version freezes no datasheet names, so two pages of one VS name take entry-ID suffixes.
+    expect([pageAt(blackTemplars.catalogueId, champion.entryId), pageAt(blackTemplars.catalogueId, champion.anointed)]).toEqual([
+      'emperors-champion-ce18-4cb',
+      'emperors-champion-6026-02a',
+    ])
   })
 
   it('prints a page at a book’s own datasheet of a unit another army’s book prints, and keeps that book’s', () => {
-    expect(pageAt(chaos.catalogueId, rubrics.chaos)).not.toBeNull()
-    expect(pageAt(thousandSons.catalogueId, rubrics.own)).not.toBeNull()
+    expect(pageAt(chaos.catalogueId, rubrics.chaos)).toBe('rubric-marines')
+    expect(pageAt(thousandSons.catalogueId, rubrics.own)).toBe('rubric-marines')
   })
 })
