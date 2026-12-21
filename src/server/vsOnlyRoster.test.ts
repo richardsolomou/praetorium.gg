@@ -832,3 +832,87 @@ describe('the army rules a VS-only sheet prints', () => {
       alerts: [reminderKey({ kind: 'faction', name: 'Waaagh!' })],
     }))
 })
+
+describe('a unit only VS Data defines, in a book with no tree', () => {
+  const stats = { movement: 6, toughness: 3, save: 4, wounds: 1, leadership: 7, objectiveControl: 1 }
+  const priced = (unit: string, name: string, points: number) => ({
+    id: spaceMarines.faction,
+    detachments: [],
+    units: [{ id: unit, name, tiers: [{ copies: { from: 1 }, costs: [{ models: 5, points }] }] }],
+  })
+  const catalogueOf = (released: ReturnType<typeof vsOnlyLoaded>): LoadedCatalogue => ({
+    ...vsOnlyCatalogue(released),
+    vsProfiles: vsProfilesIndex(vsRosterDefinitions(released.vsRoster!), {}, null, [], () => undefined),
+  })
+  const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [...gladiusList.detachmentIds] }
+
+  it('names the wounds of each model line where its stat lines differ, as a battle tracks a Tempestor Prime among Scions', () => {
+    const command = 'space-marines.vs-only-command-squad'
+    const read = catalogueOf(
+      vsOnlyLoaded({
+        definitions: {
+          unit: {
+            [command]: record('Test Command Squad', {
+              faction: spaceMarines.faction,
+              coreAbilities: [],
+              keywords: ['INFANTRY'],
+              sizes: [5],
+            }),
+          },
+          model: {
+            [`${command}.prime`]: record('Test Prime', { unit: command, min: 1, max: 1, wargear: {} }),
+            [`${command}.scion`]: record('Test Scion', { unit: command, min: 4, max: 4, wargear: {} }),
+          },
+          'unit-profile': {
+            [`${command}.prime`]: record('Test Prime', { unit: command, models: [`${command}.prime`], ...stats, wounds: 3 }),
+            [`${command}.scion`]: record('Test Scion', { unit: command, models: [`${command}.scion`], ...stats }),
+          },
+        },
+        factions: [priced(command, 'Test Command Squad', 60)],
+      }),
+    )
+    const units = [{ entryId: `vs:${command}`, vs: vsFirstPickOf(read, list, `vs:${command}`)! }]
+    const roster = calculateRosterPrice(
+      { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null, units },
+      read,
+      null,
+    )!
+    expect(roster.units[0]?.modelLines?.map(({ name, models, wounds }) => [name, models, wounds])).toEqual([
+      ['Test Prime', 1, 3],
+      ['Test Scion', 4, 1],
+    ])
+  })
+
+  it('prints a record of its own that stands for a core ability it types among its core abilities, as a Plasmancer’s Support', () => {
+    // A record a sheet printed apart, beside the attachments that name the units it joins, would be left out.
+    const cryptek = 'space-marines.vs-only-cryptek'
+    const released = vsOnlyLoaded({
+      definitions: {
+        unit: {
+          [cryptek]: record('Test Cryptek', {
+            faction: spaceMarines.faction,
+            coreAbilities: [{ ability: 'support' }],
+            keywords: ['INFANTRY'],
+            sizes: [1],
+            abilities: [`${cryptek}.support`],
+          }),
+        },
+        model: { [`${cryptek}.model`]: record('Test Cryptek', { unit: cryptek, min: 1, max: 1, wargear: {} }) },
+        'unit-profile': { [`${cryptek}.line`]: record('Test Cryptek', { unit: cryptek, ...stats }) },
+      },
+      factions: [priced(cryptek, 'Test Cryptek', 50)],
+    })
+    const catalogue = catalogueOf(released)
+    const links = catalogue.vsRoster!.abilities ?? { records: { byId: {}, bySheet: {} }, names: {} }
+    // VS Data names the record as the core ability it stands for.
+    const read: LoadedCatalogue = {
+      ...catalogue,
+      vsRoster: { ...catalogue.vsRoster!, abilities: { ...links, names: { ...links.names, [`${cryptek}.support`]: 'Support' } } },
+    }
+    const picks = [{ entryId: `vs:${cryptek}`, vs: vsFirstPickOf(read, list, `vs:${cryptek}`)! }]
+    const sheets = rosterLoadoutDatasheets(read, savedPickRead({ ...list, picks }, 0)!, null)
+    const support = (sheet: { abilities: { name: string; kind: string; vsDataId?: string }[] } | null | undefined) =>
+      (sheet?.abilities ?? []).filter(({ name }) => name === 'Support').map(({ kind, vsDataId }) => `${kind}: ${vsDataId}`)
+    expect([support(sheets.selected), support(sheets.available)]).toEqual([[`core: ${cryptek}.support`], [`core: ${cryptek}.support`]])
+  })
+})

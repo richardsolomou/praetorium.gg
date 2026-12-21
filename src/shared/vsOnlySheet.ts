@@ -230,12 +230,20 @@ function vsUnitSheet(
   const held = [...new Set([...vsHeldAbilities(definitions, picked), ...(offered ? carried : [])])].filter(
     (id) => id !== picked.enhancement,
   )
-  // A core ability a record of the unit's own also stands for, as a Ministorum Priest's Support, is read by that record.
+  // A core ability a record of the unit's own also stands for, as a Ministorum Priest's Support, is read by that record,
+  // which the sheet prints as that core ability (`heldKind`).
   const recorded = new Set(held.map((id) => (names[id] ?? id).toLowerCase()))
+  const typedCore = new Set<string>()
   const core = (unit.data.coreAbilities ?? []).flatMap((typed): Datasheet['abilities'] => {
     const name = !typed.models && coreName(typed)
+    if (name) typedCore.add(name.toLowerCase())
     return name && !recorded.has(name.toLowerCase()) ? [{ id: `core-ability:${typed.ability}`, name, description: null, kind: 'core' }] : []
   })
+  // A held record is wargear's where wargear brings it, and a core ability where it stands for one the unit types, as a
+  // Plasmancer's Support: a treed sheet prints that among its core abilities, and a record printed with the unit's own
+  // would be left out beside the attachments that name the units it joins.
+  const heldKind = (id: string): AbilityKind =>
+    carried.has(id) ? 'wargear' : typedCore.has(nameOf(id).toLowerCase()) ? 'core' : 'datasheet'
   // The shared rules VS Data gives the unit (`unitRules`), as Strategic Commander, which a treed sheet prints among its
   // faction abilities (`vsReleasedAbilities`); one that is a core ability, as Super-heavy Walker on a Knight, among its core
   // abilities, once. The unit's own typing or record of it wins, as for its typed core abilities: a typing for some of
@@ -272,7 +280,7 @@ function vsUnitSheet(
       ...core,
       ...shared,
       ...armyRules,
-      ...held.map((id) => ability(id, carried.has(id) ? 'wargear' : 'datasheet')),
+      ...held.map((id) => ability(id, heldKind(id))),
       // A Damaged VS Data types with no record of the unit's own to read it by.
       ...(damaged && !held.some(isDamaged)
         ? [{ id: 'core-ability:damaged', name: damaged, description: null, kind: 'datasheet' as const }]
