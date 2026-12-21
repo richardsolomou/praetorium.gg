@@ -74,8 +74,46 @@ export function inBook<T>(
 ): T | undefined {
   const get = (key: string) => (held instanceof Map ? held.get(key) : (held as Readonly<Record<string, T | null>> | undefined)?.[key])
   const scoped = get(bookKey(catalogueId, entryId))
-  return (scoped === undefined ? get(entryId) : scoped) ?? undefined
+  if (scoped !== undefined) return scoped ?? undefined
+  const plain = get(entryId)
+  // A book named with a rules version's prefix reads, last, the datasheets only that version's keys map (`retiredUnitKeys`).
+  return (plain === undefined && catalogueId.includes('~') ? get(`${catalogueId}/${entryId}`) : plain) ?? undefined
 }
+
+/**
+ * The units a list of a book named with another rules version's prefix (`<version>~<book>`) holds by a datasheet that
+ * only that version's keys map (`<version>~<datasheet>`), none plainly or by book: each keyed as the list names the
+ * book with the datasheet (`<version>~<book>/<datasheet>`), for every book of the unit's faction, which `inBook` reads
+ * only where nothing else reads the datasheet. A list of the Adeptus Custodes saved under a retired version keeps its
+ * Aquilon Custodians, a datasheet the current codex replaced. A unit `definitions` doesn't define or offers none is
+ * left out.
+ */
+export function retiredUnitKeys(
+  definitions: VsDataDefinitions,
+  map: Readonly<Record<string, string>>,
+  edition: string | null,
+  books: Readonly<Record<string, string>>,
+) {
+  const held = new Set([...idsIn(map, edition).keys()].map(datasheetOf))
+  const keys: (readonly [key: string, saved: string])[] = []
+  for (const [key, saved] of Object.entries(map)) {
+    const version = key.slice(0, Math.max(key.indexOf('~'), 0))
+    const entryId = key.slice(version.length + 1)
+    if (!version || version === edition || entryId.includes('/') || held.has(entryId)) continue
+    const faction = vsUnitFaction(definitions, saved)
+    if (faction)
+      for (const [book, owner] of Object.entries(books)) if (owner === faction) keys.push([`${version}~${book}/${entryId}`, saved])
+  }
+  return keys
+}
+
+/**
+ * The book a list of `catalogueId` reads a pick of its own book by: the pick's own `catalogueId` where it names that
+ * book with a rules version's prefix, which reads every datasheet as the bare book does save the ones only that
+ * version's keys map (`retiredUnitKeys`); the list's otherwise.
+ */
+export const pickBookOf = (catalogueId: string, own: string | undefined) =>
+  own && own.slice(own.indexOf('~') + 1) === catalogueId.slice(catalogueId.indexOf('~') + 1) ? own : catalogueId
 
 /** The key `idsIn` keys a datasheet's unit under for the book `catalogueId` alone, which `inBook` reads first. */
 export const bookKey = (catalogueId: string, entryId: string) => `${catalogueId.slice(catalogueId.indexOf('~') + 1)}/${entryId}`
@@ -104,6 +142,9 @@ export function vsPointsIndex(
     const found = unitPrice(entryId, saved)
     if (found || entryId.includes('/')) units[entryId] = found
   }
+  const books = Object.fromEntries(idsIn(ids.books, edition))
+  for (const [key, saved] of retiredUnitKeys(definitions, ids.units, edition, books))
+    units[key] = vsUnitPrice(definitions, definitions.current(saved))
   const enhancementIds = [...idsIn(ids.enhancements, edition)]
   const detachments: VsPointsIndex['detachments'] = {}
   for (const [optionId, id] of idsIn(ids.detachments, edition)) {
@@ -142,7 +183,13 @@ export function vsPointsIndex(
       .all('faction')
       .map((faction) => [faction.id, { name: faction.name, ...(faction.data.parent ? { parent: faction.data.parent } : {}) }]),
   )
-  return { books: Object.fromEntries(idsIn(ids.books, edition)), factions, units, detachments }
+  return { books, factions, units, detachments }
+}
+
+/** The faction of the unit `saved` reads as now (`current`), where the release defines and offers it. */
+function vsUnitFaction(definitions: VsDataDefinitions, saved: string) {
+  const id = definitions.current(saved)
+  return definitions.unavailable.has(id) ? undefined : definitions.get('unit', id)?.data.faction
 }
 
 /**

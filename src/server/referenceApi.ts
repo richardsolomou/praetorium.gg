@@ -23,6 +23,7 @@ import {
 } from './referenceSearch'
 import {
   datasheetCitation,
+  datasheetPageElsewhere,
   factionDatasheets,
   factionDetachmentNames,
   missionMatchup,
@@ -37,6 +38,7 @@ import {
 } from './referenceService'
 import { VS_DATA_ATTRIBUTION } from '../shared/vsData'
 import { currentRulePage } from '../core/legacyRuleIds'
+import { answersToDetachmentSlug } from '../core/detachmentName'
 import { ifNoneMatch } from './ifNoneMatch'
 import { fixedWindowRateLimit } from './rateLimit'
 import { catalogueEditionId } from '../core/catalogueEdition'
@@ -144,8 +146,9 @@ const datasheetHomeUnavailable = () => new Response('Reference data is unavailab
 
 /**
  * The page of a unit a faction fields from another faction's catalogue, by its slug under the faction, as `list_units` cites
- * it: a chapter's Incursor Squad reads on the Space Marines page. Null when the faction fields no such unit or the unit has
- * no page elsewhere. Throws 503 while no snapshot can answer, so a read during a catalogue refresh is never kept as "no page".
+ * it: a chapter's Incursor Squad reads on the Space Marines page. Any other slug reads on the one page another faction holds
+ * under it (`datasheetPageElsewhere`), whether or not the faction ever fielded the unit. The faction's own page where its slug differs from the
+ * address, so the caller compares the two. Null when the unit has no page. Throws 503 while no snapshot can answer, so a read during a catalogue refresh is never kept as "no page".
  * Each caller checks the corpus itself and gets its own 503: a memoized refusal would hand every waiting caller the one
  * `Response`, whose body only the first could read.
  */
@@ -184,8 +187,14 @@ async function datasheetHomeIn(corpus: ReferenceCorpus, catalogueId: string, slu
   const loaded = await app().catalogueFor(catalogueId)
   if (!loaded) return null
   const unit = datasheetPageBySlug(unitsIn(loaded, catalogueId, '', { nonMatchedPlay: true }), slug)
-  const sheet = unit && factionDatasheets(corpus, loaded, catalogueId, await currentFactionIds()).get(unit.id)
-  return sheet && sheet.catalogueId !== catalogueId ? datasheetCitation(corpus, sheet).url : null
+  const current = await currentFactionIds()
+  // A unit the faction no longer fields, as one whose copy VS Data files under another faction alone.
+  const sheet = unit
+    ? factionDatasheets(corpus, loaded, catalogueId, current).get(unit.id)
+    : datasheetPageElsewhere(corpus, catalogueId, slug, current)
+  // Its own page too, where the page's name took an id suffix the address lacks: Salamanders print two Watch Captain
+  // Artemis pages, Deathwatch's and Agents of the Imperium's, and the address opens the one the faction fields.
+  return sheet ? datasheetCitation(corpus, sheet).url : null
 }
 
 /** The structured record behind a reference id, with the corpus it came from; null while no snapshot can answer. */
@@ -351,9 +360,11 @@ export const referenceDetachmentResponse = rateLimited(
   async (request: Request, catalogueId: string, slug: string, version: ReferenceApiVersion = 2) => {
     const corpus = await corpusOrProblem(catalogueId, 'detachment not found')
     if (corpus instanceof Response) return corpus
-    const data = versionRecords(corpus, catalogueId).detachments.find(
-      (detachment) => detachment.slug === slug && (detachment.catalogueId === catalogueId || detachment.factionSlug === catalogueId),
+    const offered = versionRecords(corpus, catalogueId).detachments.filter(
+      (detachment) => detachment.catalogueId === catalogueId || detachment.factionSlug === catalogueId,
     )
+    const data =
+      offered.find((detachment) => detachment.slug === slug) ?? offered.find((detachment) => answersToDetachmentSlug(detachment.slug, slug))
     if (!data) return problem('detachment not found', 404)
     const document = corpus.byId.get(`detachment:${data.factionSlug}:${data.slug}`)
     return recordResponse(request, corpus, document, version, {

@@ -354,7 +354,11 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
     snapshot,
     /** Undefined while another loadout's options are still being built. */
     loadoutSpace: loadoutContext && !loadouts.isPlaceholderData ? loadouts.data : undefined,
-    edit: pickEditor(picks.setPicks, { catalogueId, units: price.data?.units ?? [] }, picks.allocateKey),
+    edit: pickEditor(
+      picks.setPicks,
+      { catalogueId, units: price.data?.units ?? [], repricing: price.isPlaceholderData },
+      picks.allocateKey,
+    ),
     selectRosterUnit,
     removeMember: (index: number) => {
       if (roster || !ready) return

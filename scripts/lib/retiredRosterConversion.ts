@@ -25,7 +25,7 @@ import type { LoadedCatalogue } from '../../src/shared/catalogueIndex'
 import type { calculateRosterPrice, savedRosterPriceInput } from '../../src/shared/pricing'
 import { rosterDetachments } from '../../src/shared/rosterDetachments'
 import type { Selections } from '../../src/shared/vsDataSolver'
-import { ids, translate } from './savedPickTranslation'
+import { ids, listErrorsOf, translate } from './savedPickTranslation'
 import { z } from 'zod'
 
 type Price = NonNullable<ReturnType<typeof calculateRosterPrice>>
@@ -176,6 +176,7 @@ export function carriedDefaults(stored: StoredList, before: Price, { definitions
     faction: keyed(ids.books, book) ?? '',
     detachments: stored.detachmentIds.flatMap((id) => keyed(ids.detachments, id) ?? []),
     loadout: false,
+    listErrors: listErrorsOf(before.errors),
   }
   const battleSize = (definitions: VsDataDefinitions) =>
     definitions.all('battle-size').find((size) => size.data.points === stored.limit)?.id

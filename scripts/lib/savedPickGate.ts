@@ -16,7 +16,7 @@ import { rosterLoadoutDatasheets, savedPickRead } from '../../src/shared/rosterR
 import { vsUnitIdOf } from '../../src/shared/vsDataBuild'
 import { loadSnapshot } from './catalogueSnapshotLoad'
 import { sheetOf, shown } from './savedPickMigration'
-import { ids, translate, vsDefinitionsIn } from './savedPickTranslation'
+import { ids, listErrorsOf, translate, vsDefinitionsIn } from './savedPickTranslation'
 import { specialOf } from './vsDataRosters'
 
 /** Every choice left open, for the weapon search to settle, as every screen reads it. */
@@ -147,6 +147,7 @@ export function savedPickGate(directory: string) {
       ...[battleSizeSelection(loaded.index, list.limit)].flatMap((selection) => (selection ? [selection] : [])),
       ...rosterDetachments(loaded, list.catalogueId, list.detachmentIds).selections,
     ]
+    const listErrors = listErrorsOf(price?.errors ?? [])
     return at.map((index) => {
       const priced = price?.units.find((entry) => entry.key === index)
       if (!definitions || !priced) return { outcome: 'unmatched', reason: 'not priced', vs: undefined }
@@ -163,6 +164,7 @@ export function savedPickGate(directory: string) {
         pick: list.picks[index]!,
         priced,
         loadout: false,
+        listErrors,
       })
     })
   }
