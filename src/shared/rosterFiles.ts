@@ -1,6 +1,5 @@
 import { countBy, groupBy, remember } from '../core/collections'
 import { version } from '../../package.json'
-import rawBookDatasheets from '../../catalogue/legacy-ids/book-datasheets.json' with { type: 'json' }
 import { admitsHost, referenceAttachmentOf, type Attachment, type HostRole } from '../core/attach'
 import { vsDecidesUnitHost } from './vsAttachmentView'
 import { attachmentRows } from '../core/attachmentRows'
@@ -101,14 +100,11 @@ import { withoutUpgrade } from './mfm'
 import { rosterDetachments } from './rosterDetachments'
 import { importRosterSchema, type ExportRosterInput, type ImportRosterInput } from '../contracts/schemas'
 import { calculateRosterExportPrice, calculateRosterPrice, rosterAttachmentErrors, unavailablePriceSelections } from './pricing'
-import { alliedSource, holdsNoBsdataBooks, vsDataRefused, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
+import { alliedSource, frozenBookDatasheets, holdsNoBsdataBooks, vsDataRefused, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import { isVsUnoffered } from './vsDataPicks'
 import type { LoadedRules } from './rules'
 import type { RosterExchange } from '../core/rosterExchange'
 import type { RosterPick, VsPick } from '../core/roster'
-
-/** Each book's datasheet entry IDs as the base rules version's catalogue offered them, frozen (`freezeRosterIds.ts`). */
-const frozenBookDatasheets = (rawBookDatasheets as { books: Record<string, readonly string[]> }).books
 
 type DetachmentOption = LoadedCatalogue['detachments'] extends ReadonlyMap<string, { options: readonly (infer Option)[] }> ? Option : never
 const reaches = new WeakMap<LoadedCatalogue, ImportReach<DetachmentOption>>()
@@ -860,13 +856,12 @@ function importTextRoster(
   )
   // A datasheet the book offered that VS Data no longer builds at all, as one it retires, is still the book's: once the
   // catalogue is gone it answers only to its frozen names, after every unit the picker offers, and comes in unbuilt by its
-  // saved entry ID, so the list reports it as a datasheet no longer available rather than dropping it. One VS Data still
-  // defines but the picker leaves out, as one it leaves unpriced, stays out as before: a VS read would build it at no points.
+  // saved entry ID, so the list reports it as a datasheet no longer available rather than dropping it. So does one the
+  // book held but no longer offered, as the retired Tactical Squad (`frozenBookDatasheets`). One VS Data still defines but
+  // the picker leaves out, as one it leaves unpriced, stays out as before: a VS read would build it at no points.
   const unbuildable = new Set(
     holdsNoBsdataBooks(loaded)
-      ? (frozenBookDatasheets[faction.id.slice(faction.id.indexOf('~') + 1)] ?? []).filter(
-          (id) => !vsOnlyNames.has(id) && !vsUnitIdOf(loaded, faction.id, id),
-        )
+      ? frozenBookDatasheets(faction.id).filter((id) => !vsOnlyNames.has(id) && !vsUnitIdOf(loaded, faction.id, id))
       : [],
   )
   // Beside BSData books, a unit only VS Data defines that the picker offers the list comes in by its `vs:` entry, read

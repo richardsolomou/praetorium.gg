@@ -18,7 +18,7 @@ import { type FactionContent, type LoadedDatacards, noDatacards } from './dataca
 import { catalogueFactionName, factionDisplayName } from './factionNames'
 import type { VsRosterData } from './vsDataLegality'
 import { vsCurrentOf } from './vsCurrent'
-import { recordedDetachments } from './vsDataOffers'
+import { holdsNoBsdataBooks, recordedDetachments, vsReferenceUnitsIn } from './vsDataOffers'
 import type { VsLoaded } from './vsLoaded'
 import { type CatalogueEdition, editionCatalogueId } from '../core/catalogueEdition'
 import rawBookNames from '../../catalogue/legacy-ids/book-names.json' with { type: 'json' }
@@ -270,9 +270,11 @@ export const datasheetsOf = (index: CatalogueIndex, catalogueId: string) => inde
  *
  * An army can offer allied units from another faction. Reference pages, global
  * search, and the simulator use the written Faction category or the defining
- * book as their canonical home. The roster picker deliberately keeps all offers.
+ * book as their canonical home. The roster picker deliberately keeps all offers. A catalogue that holds no BSData books
+ * prints a unit's page where VS Data's records place it (`vsReferenceUnitsIn`).
  */
 export function isReferenceDatasheet(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+  if (holdsNoBsdataBooks(loaded)) return vsReferenceUnitsIn(loaded, catalogueId).some((unit) => unit.entryId === entryId)
   if (!datasheetsOf(loaded.index, catalogueId).has(entryId)) return false
   if (!loaded.index.definitions.has(entryId)) return false
   const factions = entryFactions(loaded, entryId)

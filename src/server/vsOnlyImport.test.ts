@@ -67,6 +67,41 @@ describe('a list imported with no BSData definitions', () => {
     })
   })
 
+  it('brings in a datasheet VS Data cannot build as a pick its list reads as unavailable, by its frozen name', () => {
+    // Retired by MFM 1.7, which no release since defines; and one the book offers that the release doesn't build.
+    const tactical = '453-8d3-1fbd-293e'
+    const walls = '52a0-2f07-647b-30d0'
+    const list = file.replace(
+      footer,
+      `OTHER DATASHEETS
+
+Tactical Squad (140 Points)
+  • 1x Tactical Sergeant
+  • 9x Tactical Marine
+
+Imperial Fortress Walls (160 Points)
+  • 1x Imperial Fortress Walls
+
+${footer}`,
+    )
+    const imported = importRosterFile({ file: list }, loaded, undefined, rules)
+    expect(imported.units.map((unit) => [unit.entryId, Boolean(unit.vs)])).toEqual([
+      [intercessorSquad.entryId, true],
+      [tactical, false],
+      [walls, false],
+    ])
+    expect(imported.unknown).toEqual([])
+    const priced = calculateRosterPrice(
+      { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null, units: imported.units },
+      loaded,
+      rules,
+    )!
+    expect(priced.errors.filter((error) => error.message === SAVED_DATASHEET_UNAVAILABLE).map((error) => error.entryName)).toEqual([
+      'Tactical Squad',
+      'Imperial Fortress Walls [Legends]',
+    ])
+  })
+
   it('keeps a datasheet the book offered that VS Data cannot build, unbuilt, for the list to report by its frozen name', () => {
     // The seed release defines no Hellblaster Squad, as VS Data retires some datasheets a book offered.
     const hellblasters = '4c8-e877-566b-a1ee'
