@@ -61,10 +61,9 @@ export function needsNextPublicPage(
   open: readonly Battle[],
   feed: { pages: number; hasNextPage: boolean },
 ): boolean {
-  void known
-  void open
-  void feed
-  return false
+  if (!feed.hasNextPage || feed.pages >= PUBLIC_PAGES_READ) return false
+  const tokens = new Set(known.map((battle) => battle.token))
+  return open.every((battle) => tokens.has(battle.token))
 }
 
 /** The signed-in home page's one shelf of battles, each card saying whose game it is, or nothing when there are none. */
