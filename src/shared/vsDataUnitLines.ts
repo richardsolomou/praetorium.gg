@@ -227,12 +227,14 @@ export const sharedLimitLines = (shared: readonly string[] = []) =>
 
 /**
  * The unit's options with each shared limit said again on every option it counts, for a surface that shows one option
- * at a time, as the builder's wargear rows, where a pointer to the unit's list would point to nothing.
+ * at a time, as the builder's wargear rows, where a pointer to the unit's list would point to nothing. A release already
+ * says them in place on each option (`statedOption`); one compacted before it did gets them after its own limits.
  */
 export const optionsWithSharedLimits = (unit: Pick<VsDataUnit, 'options' | 'sharedLimits'>) =>
-  unit.options.map(({ shares, ...option }) =>
-    shares?.length ? { ...option, limits: [...(option.limits ?? []), ...shares.flatMap((at) => unit.sharedLimits?.[at] ?? [])] } : option,
-  )
+  unit.options.map(({ shares, ...option }) => {
+    const missing = (shares ?? []).flatMap((at) => unit.sharedLimits?.[at] ?? []).filter((limit) => !option.limits?.includes(limit))
+    return missing.length ? { ...option, limits: [...(option.limits ?? []), ...missing] } : option
+  })
 
 /** `unitOption` said of `who`, where the option reaches fewer models than its carrier names, as one of them alone. */
 export function optionTakenBy(
@@ -253,8 +255,14 @@ export function optionTakenBy(
     ...listed(counted(via.replaces), 'and'),
   ])
   const instead = option.replaces?.length ? [' in place of ', ...listed(counted(option.replaces), 'and'), ...routes] : []
+  // A release says each shared limit in full on its options too, for clients older than `sharedLimits`; given the unit's
+  // `shared`, it is said once below the options instead, and the option points to it.
+  const repeated = new Set(shared && option.shares?.map((at) => shared[at]))
   const limits =
-    (option.limits && [...option.limits.map((limit) => line(limit)), ...sharesSaid(option.shares, shared)]) ??
+    (option.limits && [
+      ...option.limits.filter((limit) => !repeated.has(limit)).map((limit) => line(limit)),
+      ...sharesSaid(option.shares, shared),
+    ]) ??
     (option.caps ?? []).map((cap) =>
       line(
         `At most ${cap.max} `,

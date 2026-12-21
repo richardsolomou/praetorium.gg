@@ -25,9 +25,10 @@ const perSaid = (per: Per | undefined, carrier: string | undefined) =>
  * Who takes an option where its served words would name someone else (`optionTakenBy`), every limit on it but those it
  * shares with other options, and which of the unit's shared limits (`UnitOptionStatements`) it counts towards, by place.
  * Its `prerequisites` are those of its limits that name what the unit must take before it is offered, as "Only for a unit
- * that takes Flamer.", for a surface that shows them apart.
+ * that takes Flamer.", for a surface that shows them apart. Its `inPlace` limits, given where it shares any, are all of
+ * them with each shared one said in full where it falls, as releases served them before `sharedLimits`.
  */
-export type OptionStatement = { taker?: string; limits: string[]; shares?: number[]; prerequisites?: string[] }
+export type OptionStatement = { taker?: string; limits: string[]; shares?: number[]; inPlace?: string[]; prerequisites?: string[] }
 
 /**
  * Each of a unit's options by its id (`vsOptionStatements`), and the limits several of its options share, said once for
@@ -58,11 +59,13 @@ export function vsOptionLines(definitions: VsDataDefinitions, unitId: string): s
 
 /**
  * What a served option carries of its statement: its taker where it has one, its limits where it has any, and the
- * shared limits it counts towards.
+ * shared limits it counts towards. Served in a release (`inPlace`), its limits still say each shared one in full where
+ * it falls, since a client built before `sharedLimits` drops that field and `shares` and shows only `limits`, and an old
+ * bundle lives on in the app's WebView and in tabs left open; `optionTakenBy` says those once instead.
  */
-export const statedOption = ({ taker, limits, shares }: OptionStatement) => ({
+export const statedOption = ({ taker, limits, shares, inPlace }: OptionStatement, served = false) => ({
   ...(taker ? { taker } : {}),
-  ...(limits.length || shares?.length ? { limits } : {}),
+  ...(limits.length || shares?.length ? { limits: served && inPlace ? inPlace : limits } : {}),
   ...(shares?.length ? { shares } : {}),
 })
 
@@ -248,10 +251,11 @@ export function vsOptionStatements(definitions: VsDataDefinitions, unitId: strin
           : `For every ${data.per.models} models, the unit`
     const own = groups.filter((limit) => typeof limit === 'string')
     const shares = groups.filter((limit) => typeof limit === 'number')
+    const inPlace = groups.map((limit) => (typeof limit === 'number' ? sharedLines[limit]! : limit!))
     return {
       ...(taker ? { taker } : {}),
       limits: [...caps, ...own, together, ...prerequisites, ...needs].filter(Boolean),
-      ...(shares.length ? { shares } : {}),
+      ...(shares.length ? { shares, inPlace: [...caps, ...inPlace, together, ...prerequisites, ...needs].filter(Boolean) } : {}),
       ...(prerequisites.length ? { prerequisites } : {}),
     }
   }

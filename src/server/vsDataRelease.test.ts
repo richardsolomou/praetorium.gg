@@ -655,7 +655,7 @@ describe('the words a served option gives the reference page and the builder', (
         roster('unit', unit, { faction: 'host', keywords: [], ...unitData }),
         roster('model', `${unit}.trooper`, { unit, ...models, wargear: { [`${unit}.bolter`]: 1 } }, 'Trooper'),
         ...options,
-        ...wargear('Bolter', 'Flamer', 'Melta', 'Banner'),
+        ...wargear('Bolter', 'Flamer', 'Melta', 'Banner', 'Plasma', 'Pistol'),
       ]),
     )
     const file = `${directory}.json`
@@ -766,6 +766,44 @@ describe('the words a served option gives the reference page and the builder', (
       'Each Trooper can take Banner. At most 1 Flamer, Melta or Banner, across the unit’s options.',
       'Each Trooper can take Flamer in place of Bolter. At most 1 Flamer or Melta, across the unit’s options. At most 1 Flamer, Melta or Banner, across the unit’s options.',
       'Each Trooper can take Melta in place of Bolter. At most 1 Flamer or Melta, across the unit’s options. At most 1 Flamer, Melta or Banner, across the unit’s options.',
+    ])
+  })
+
+  it('still says each shared limit on its options to a client older than sharedLimits, whose schema drops it', () => {
+    const { options } = servedUnit(canoness.unitData, canoness.options, canoness.models)
+    expect(options.map(({ shares: _dropped, ...offered }) => plain(unitOption(offered)))).toEqual([
+      'Each Trooper can take Banner. At most 1 Flamer, Melta or Banner, across the unit’s options.',
+      'Each Trooper can take Flamer in place of Bolter. At most 1 Flamer or Melta, across the unit’s options. At most 1 Flamer, Melta or Banner, across the unit’s options.',
+      'Each Trooper can take Melta in place of Bolter. At most 1 Flamer or Melta, across the unit’s options. At most 1 Flamer, Melta or Banner, across the unit’s options.',
+    ])
+  })
+
+  it('numbers the shared limits from the first a stated option points to, past one only unstated options share', () => {
+    // Plasma and Pistol have a maximum the unit's size sets, which has no words, so the group listed first goes unsaid.
+    const bySize = { bySize: [{ size: 1, min: 0, max: 1 }] }
+    const served = servedUnit(
+      {
+        ...canoness.unitData,
+        optionGroups: [
+          { max: 1, options: [{ option: `${unit}.plasma` }, { option: `${unit}.pistol` }] },
+          ...canoness.unitData.optionGroups,
+        ],
+      },
+      [
+        ...canoness.options,
+        option('plasma', { choices: [`${unit}.plasma`], ...bySize }),
+        option('pistol', { choices: [`${unit}.pistol`], ...bySize }),
+      ],
+      canoness.models,
+    )
+    expect(served.sharedLimits).toEqual([
+      'At most 1 Flamer or Melta, across the unit’s options.',
+      'At most 1 Flamer, Melta or Banner, across the unit’s options.',
+    ])
+    expect(served.options.filter(({ shares }) => shares).map((offered) => plain(unitOption(offered, served.sharedLimits)))).toEqual([
+      'Each Trooper can take Banner. Counts towards shared limit 2 below.',
+      'Each Trooper can take Flamer in place of Bolter. Counts towards shared limits 1 and 2 below.',
+      'Each Trooper can take Melta in place of Bolter. Counts towards shared limits 1 and 2 below.',
     ])
   })
 })
