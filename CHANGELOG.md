@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.21 (2026-12-21)
+
+### Patch Changes
+
+- c7343ea: [rosters] On a rules version without the catalogue tree, a Plasmancer's or Psychomancer's datasheet shows Support among its core abilities again, and a battle tracks wounds for each model of a unit whose models differ, such as a Tempestor Prime in a Militarum Tempestus Command Squad.
+
 ## 0.350.20 (2026-12-21)
 
 ### Patch Changes
