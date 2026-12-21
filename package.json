@@ -82,7 +82,7 @@
     "fflate": "0.8.3",
     "http-proxy": "1.18.1",
     "idb-keyval": "6.3.0",
-    "ioredis": "6.1.1",
+    "ioredis": "6.2.0",
     "jose": "^6.2.19",
     "lucide-react": "^1.91.0",
     "mdast-util-from-markdown": "2.1.0",
