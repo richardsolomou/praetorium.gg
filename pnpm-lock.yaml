@@ -359,8 +359,8 @@ importers:
         specifier: 0.20.3
         version: 0.20.3
       '@posthog/rollup-plugin':
-        specifier: 1.8.1
-        version: 1.8.1(rollup@4.63.2)
+        specifier: 1.6.4
+        version: 1.6.4(rollup@4.63.2)
       '@tailwindcss/vite':
         specifier: 4.3.5
         version: 4.3.5(vite@8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
@@ -2519,6 +2519,11 @@ packages:
   '@posthog/browser-common@0.16.15':
     resolution: {integrity: sha512-9YrdLom/iJe2Ly/HUYnHUwXp9PX2hISZym31PoscXAqrqDWgyTJi7tqH1Ghisq9E0oH3j3/STtx934JLhiLy6A==}
 
+  '@posthog/cli@0.19.4':
+    resolution: {integrity: sha512-wDS1yNMfKYEVpWJNX0DVdmQA9//zQV6+I7Eq2NcgRL30g2TKzN/wAzob0iAI/ysibcON7D6o/LtBxfh+8JTGDw==}
+    engines: {node: '>=14.14', npm: '>=6'}
+    hasBin: true
+
   '@posthog/cli@0.20.3':
     resolution: {integrity: sha512-95i9mV3/JJWZNO/ax89J6tbxvQC9b64JKS5W9TaUDOuyxd3onbYuaR9gRd7DGM5nRRfxHeK+0yqBsy4jR37DBg==}
     engines: {node: '>=14.14', npm: '>=6'}
@@ -2530,50 +2535,6 @@ packages:
 
   '@posthog/core@1.74.1':
     resolution: {integrity: sha512-OTUJvP0UNvIKsrdlbKDswik6oH9AyyCKGbfekdvgqMrEcxrQ3NlAJopP2zyS6rfOLbE6ct8C4GNgRGVx1Dg2Fw==}
-
-  '@posthog/hog-darwin-arm64@1.3.0':
-    resolution: {integrity: sha512-9odqCBi/mVogZzyBHOnD/Pd/8iYKdiRYteGBsG0ojIssGiJCzPSOoSLQ2F1unFVgn6JCuIzdqA+pxfRqwU1kuw==}
-    cpu: [arm64]
-    os: [darwin]
-
-  '@posthog/hog-darwin-x64@1.3.0':
-    resolution: {integrity: sha512-W2ABIeblkDmjpFdpCogDs2ymI7VwYIsTIi4G86bIm7QURqMkv1CBBQgpTz6R0Mv86eBbl0cPaiM8ibmgvcsJNQ==}
-    cpu: [x64]
-    os: [darwin]
-
-  '@posthog/hog-linux-arm64-musl@1.3.0':
-    resolution: {integrity: sha512-n0LAmSvnRVhDDtcu5AZiQF0a2rY7FgVpKMjO67+njINHCYk/bC4FcpFegt9oM0PJq3l2dkCLdENE9b6nZozUng==}
-    cpu: [arm64]
-    os: [linux]
-    libc: [musl]
-
-  '@posthog/hog-linux-arm64@1.3.0':
-    resolution: {integrity: sha512-HkUL0NUOyIGd/ocCZDb78aw5AA932jaeLTbHsShbm7/oVXf23yW9szFGHsFhqsBA5U3MYJce7O9kh0iBFH+cuA==}
-    cpu: [arm64]
-    os: [linux]
-    libc: [glibc]
-
-  '@posthog/hog-linux-x64-musl@1.3.0':
-    resolution: {integrity: sha512-Cr+wXtiyyGLWkIMHAJC/02YOoscLw0lF/hkqidqdgXvngam8tbUtrZl9irWCHLFTj7FCPAFDqD2NQuiK6sPUAA==}
-    cpu: [x64]
-    os: [linux]
-    libc: [musl]
-
-  '@posthog/hog-linux-x64@1.3.0':
-    resolution: {integrity: sha512-/vPsfTrQxSZPqemsEoaeVnQzEWLjTYuaddlbwG+o94gOYk0UzpP4urYJXnjvSEVMLNA2OlVbOfRq6lG2PN9mjA==}
-    cpu: [x64]
-    os: [linux]
-    libc: [glibc]
-
-  '@posthog/hog-windows-arm64@1.3.0':
-    resolution: {integrity: sha512-GuqoB5x6MAkih/CJufNZuU+LaQypyQeJoDcW+Z0uhKKXFNC4ox+UfI4Ozu3R1aMoEK1D/FUzXTXHEbNBUqSfNA==}
-    cpu: [arm64]
-    os: [win32]
-
-  '@posthog/hog-windows-x64@1.3.0':
-    resolution: {integrity: sha512-42fKniuQGx9o0KfSSeUe+Xi0G7r1Qua8AwhBOqmV3Au9abEfjf4Cy0Iq6R0bpas3ThoG/RtPoCNLTcb40FOV/Q==}
-    cpu: [x64]
-    os: [win32]
 
   '@posthog/mcp@1.16.2':
     resolution: {integrity: sha512-xj4ZCIfD0jEqGeMoQQbNG1tBzLzLXXlzyoowQlBFzN21jE/2HDoo9iWa/koZLepJQwWlrXcfoRAxjCWmDZn5fg==}
@@ -2588,9 +2549,8 @@ packages:
       '@modelcontextprotocol/server':
         optional: true
 
-  '@posthog/plugin-utils@2.2.1':
-    resolution: {integrity: sha512-bWLDfZr+epfl9xYOmYehCqP+r7enD/IcMmL2vpnGRfpX3Q9mBi9Zsp9SzTrhRAKWOHHV6gh3CfrtCvTMQOV7jA==}
-    engines: {node: '>=22.22.0'}
+  '@posthog/plugin-utils@2.0.1':
+    resolution: {integrity: sha512-ZiQfUcgY65EjF2vkqL4Aau6sx0aqvSWoXaGSGu9Solnmv6e6VRjQbAU0SCKbxpJxcEsCJof9vmvnrFTQIEOUAQ==}
 
   '@posthog/react-native-plugin@2.13.3':
     resolution: {integrity: sha512-ke4Ac1NaRkrJ398F/lHTTkmI7TzaJQq/fyCT9xA/y4P7g5k1cVnOGQsOm8EL1k8qFBowJ4I4V0Sp4vQ6M05/aA==}
@@ -2608,9 +2568,8 @@ packages:
       '@types/react':
         optional: true
 
-  '@posthog/rollup-plugin@1.8.1':
-    resolution: {integrity: sha512-l3y4b8vAtSRTnDsFwmbbomk2k+8Tp8J8weMZ1/f7JxE51PNb+yTz7CTU4MZJvd49+2/bspwL6qIGUDjussNmDg==}
-    engines: {node: '>=22.22.0'}
+  '@posthog/rollup-plugin@1.6.4':
+    resolution: {integrity: sha512-T2BnNw9wqodg+Xx75Aq7Nm0wtHanvD4amlc1KJnJ/oTE76bN3okl+Cwm30WvoGSVFnrzumDYF2lrsJejplCmgw==}
     peerDependencies:
       rollup: '>= 4.0.0'
 
@@ -5588,11 +5547,6 @@ packages:
   hex-rgb@4.3.0:
     resolution: {integrity: sha512-Ox1pJVrDCyGHMG9CFg1tmrRUMRPRsAWYc/PinY0XzJU4K7y7vjNoLKIQ7BR5UJMCxNN8EM1MNDmHWA/B3aZUuw==}
     engines: {node: '>=6'}
-
-  hog@1.3.0:
-    resolution: {integrity: sha512-o+qTBif2X4yePhQLR9yXcLD+WKjwW8nxhLka4VNQEAcrUJwikiLH/YyrUnegjqH+9Gv4nc5s50LR5y6p2JkPEw==}
-    engines: {node: '>=18'}
-    hasBin: true
 
   hono@4.13.18:
     resolution: {integrity: sha512-H9q/E1XizaWstJxUW881dmLxEj+t/TrGGnyxINkm4+sK0qUwsMtFdo2BWI9Vs3cIS19MU6b6iCijoUoEf4f3DA==}
@@ -9409,6 +9363,10 @@ snapshots:
     transitivePeerDependencies:
       - preact-render-to-string
 
+  '@posthog/cli@0.19.4':
+    dependencies:
+      detect-libc: 2.1.2
+
   '@posthog/cli@0.20.3':
     dependencies:
       detect-libc: 2.1.2
@@ -9421,30 +9379,6 @@ snapshots:
     dependencies:
       '@posthog/types': 1.430.2
 
-  '@posthog/hog-darwin-arm64@1.3.0':
-    optional: true
-
-  '@posthog/hog-darwin-x64@1.3.0':
-    optional: true
-
-  '@posthog/hog-linux-arm64-musl@1.3.0':
-    optional: true
-
-  '@posthog/hog-linux-arm64@1.3.0':
-    optional: true
-
-  '@posthog/hog-linux-x64-musl@1.3.0':
-    optional: true
-
-  '@posthog/hog-linux-x64@1.3.0':
-    optional: true
-
-  '@posthog/hog-windows-arm64@1.3.0':
-    optional: true
-
-  '@posthog/hog-windows-x64@1.3.0':
-    optional: true
-
   '@posthog/mcp@1.16.2(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(posthog-node@6.13.2(@opentelemetry/api@1.10.0))':
     dependencies:
       '@posthog/core': 1.74.1
@@ -9452,10 +9386,9 @@ snapshots:
     optionalDependencies:
       '@modelcontextprotocol/sdk': 1.32.2(supports-color@8.1.1)(zod@4.6.7)
 
-  '@posthog/plugin-utils@2.2.1':
+  '@posthog/plugin-utils@2.0.1':
     dependencies:
       cross-spawn: 7.1.1
-      hog: 1.3.0
 
   '@posthog/react-native-plugin@2.13.3(react-native@0.88.2(@babel/core@7.29.7(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(react@19.3.1)':
     dependencies:
@@ -9469,10 +9402,10 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.3
 
-  '@posthog/rollup-plugin@1.8.1(rollup@4.63.2)':
+  '@posthog/rollup-plugin@1.6.4(rollup@4.63.2)':
     dependencies:
-      '@posthog/plugin-utils': 2.2.1
-      hog: 1.3.0
+      '@posthog/cli': 0.19.4
+      '@posthog/plugin-utils': 2.0.1
       magic-string: 0.30.21
       rollup: 4.63.2
 
@@ -12385,17 +12318,6 @@ snapshots:
       hermes-estree: 0.36.1
 
   hex-rgb@4.3.0: {}
-
-  hog@1.3.0:
-    optionalDependencies:
-      '@posthog/hog-darwin-arm64': 1.3.0
-      '@posthog/hog-darwin-x64': 1.3.0
-      '@posthog/hog-linux-arm64': 1.3.0
-      '@posthog/hog-linux-arm64-musl': 1.3.0
-      '@posthog/hog-linux-x64': 1.3.0
-      '@posthog/hog-linux-x64-musl': 1.3.0
-      '@posthog/hog-windows-arm64': 1.3.0
-      '@posthog/hog-windows-x64': 1.3.0
 
   hono@4.13.18: {}
 

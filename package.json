@@ -110,7 +110,7 @@
     "@faker-js/faker": "^10.6.0",
     "@playwright/test": "1.66.0",
     "@posthog/cli": "0.20.3",
-    "@posthog/rollup-plugin": "1.8.1",
+    "@posthog/rollup-plugin": "1.6.4",
     "@tailwindcss/vite": "4.3.5",
     "@types/canvas-confetti": "^1.9.0",
     "@types/http-proxy": "1.17.17",
