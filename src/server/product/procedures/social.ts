@@ -228,11 +228,14 @@ export const submitBattle = procedure(
         // A connected command the device queued again after losing its answer replays under its own fingerprint, so it
         // matches the connected one by the sequence it was sent at and its kind.
         const connected = metadata.fingerprint === connectedOperationFingerprint(input.expectedSeq, parsed.data.kind)
-        if (previous.by !== input.userId || !(replayed || connected)) throw new SenderError('Operation ID reused for a different action')
+        // Both read through this server's schema, so a retry a rolled-back server fingerprints without an optional field
+        // the newer one stored, as `claim`, is still the command the log holds. Stored fingerprints keep their old hashes.
+        const same = canonicalJson(previous.command) === canonicalJson(parsed.data)
+        if (previous.by !== input.userId || !(replayed || connected || same))
+          throw new SenderError('Operation ID reused for a different action')
         // The device resolves its copy itself, so it is the command the log holds only when both came out alike. Cards it
         // drew on its own differ from the ones the service drew, and that replay goes stale below for the player's review.
-        if (replayed || canonicalJson(previous.command) === canonicalJson(parsed.data))
-          return { result: { outcome: 'appended', seq: previous.seq }, log, ...appliedReport }
+        if (replayed || same) return { result: { outcome: 'appended', seq: previous.seq }, log, ...appliedReport }
       }
     }
     if (input.expectedSeq !== state.seq) return { result: { outcome: 'stale', seq: state.seq }, log, ...appliedReport }
