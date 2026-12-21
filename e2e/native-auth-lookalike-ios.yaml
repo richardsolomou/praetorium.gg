@@ -1,0 +1,20 @@
+appId: gg.praetorium
+---
+# LIVE-RUN ONLY (#3742): the provider session ends on praetorium://authx, a lookalike of the callback.
+- extendedWaitUntil:
+    visible: Welcome back
+    timeout: 30000
+- tapOn: Continue with Google
+- tapOn:
+    text: Continue
+    optional: true
+- extendedWaitUntil:
+    visible: Sign-in did not finish
+    timeout: 30000
+- takeScreenshot: native-auth-lookalike-alert
+- tapOn: OK
+- extendedWaitUntil:
+    visible: Welcome back
+    timeout: 30000
+- assertNotVisible: Account menu for Native Auth Simulator
+- takeScreenshot: native-auth-lookalike-after
