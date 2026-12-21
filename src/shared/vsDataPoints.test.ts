@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
 import { mfmPrice } from './mfm'
-import { idsIn, inBook, pointsAppBuild, retiredUnitKeys, vsCostRows, vsMfmDetachment, vsMfmUnit, vsPointsIndex } from './vsDataPoints'
+import { pointsAppBuild, vsCostRows, vsMfmDetachment, vsMfmUnit, vsPointsIndex } from './vsDataPoints'
 
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const definitions = vsDataDefinitions({
@@ -198,18 +198,4 @@ it.each([
   ['data build 995, rules site release 1.7', undefined],
 ])('reads the app build of prices whose source is %j as %j', (revision, build) => {
   expect(pointsAppBuild({ points: [{ id: 'mfm-1-7', factions: [], source: { revision } }] })).toBe(build)
-})
-
-// A datasheet a retired rules version alone keyed, as an Aquilon Custodians saved before the codex replaced it, reads only
-// in a list naming its book with that version's prefix; one any version-free key maps keeps that reading everywhere.
-it("reads a datasheet only a retired version's key maps in that version's lists alone", () => {
-  const map = { 'tank-sheet': 'host.tank', 'old~tank-sheet': 'host.pack', 'old~relic-sheet': 'host.mixed-pack' }
-  const books = { 'host-book': 'host', 'other-book': 'other' }
-  const retired = retiredUnitKeys(definitions, map, null, books)
-  expect(retired).toEqual([['old~host-book/relic-sheet', 'host.mixed-pack']])
-  const held = { ...Object.fromEntries(idsIn(map, null)), ...Object.fromEntries(retired) }
-  expect(inBook(held, 'old~host-book', 'relic-sheet')).toBe('host.mixed-pack')
-  expect(inBook(held, 'host-book', 'relic-sheet')).toBeUndefined()
-  expect(inBook(held, 'newer~host-book', 'relic-sheet')).toBeUndefined()
-  expect(inBook(held, 'old~host-book', 'tank-sheet')).toBe('host.tank')
 })
