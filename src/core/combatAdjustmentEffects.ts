@@ -138,11 +138,14 @@ export interface SustainedSplit {
   printed: CombatPhase[]
 }
 
-/** Sorts the phases a Sustained Hits choice reaches by why it changes nothing there, each under the first reason that holds. */
+/**
+ * Sorts the phases a Sustained Hits choice reaches, each of which has attacks in `scenarios`, by why it changes nothing
+ * there, each under the first reason that holds.
+ */
 export function splitSustained(
   phases: readonly CombatPhase[],
   replaced: (phase: CombatPhase) => boolean,
-  scenarios: Partial<Record<CombatPhase, CombatInput>>,
+  scenarios: Partial<Record<CombatPhase, CombatInput | null>>,
 ): SustainedSplit {
   const own = phases.filter(replaced)
   const torrent = phases.filter((phase) => !own.includes(phase) && onlyTorrentAttacks(scenarios[phase]!))
