@@ -158,7 +158,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
         <DialogContent
           fit
           showCloseButton={false}
-          className="top-[calc(env(safe-area-inset-top)+0.5rem)] translate-y-0 sm:top-[12vh] sm:max-w-2xl"
+          className="top-[calc(var(--dialog-inset-top)+0.5rem)] translate-y-0 sm:top-[12vh] sm:max-w-2xl"
         >
           <DialogTitle className="sr-only">Search Praetorium</DialogTitle>
           <DialogDescription className="sr-only">

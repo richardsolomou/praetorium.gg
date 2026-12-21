@@ -125,7 +125,7 @@ function SummaryScreen({ mark, view, sides: table, onClose }: Omit<Props, 'mark'
               'radial-gradient(ellipse 70% 90% at 0% 20%, color-mix(in srgb, var(--color-side-a) 20%, transparent), transparent 70%), radial-gradient(ellipse 70% 90% at 100% 20%, color-mix(in srgb, var(--color-side-b) 20%, transparent), transparent 70%)',
           }}
         />
-        <div className="relative mx-auto flex min-h-full w-full max-w-5xl flex-col transition-transform duration-320 ease-(--ease-settle) group-data-ending-style/summary:translate-y-2 group-data-ending-style/summary:duration-160 group-data-ending-style/summary:ease-in group-data-starting-style/summary:translate-y-4 motion-reduce:transition-none justify-center gap-6 px-4 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(9rem+env(safe-area-inset-bottom))] min-[860px]:pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:gap-10 sm:px-8">
+        <div className="relative mx-auto flex min-h-full w-full max-w-5xl flex-col transition-transform duration-320 ease-(--ease-settle) group-data-ending-style/summary:translate-y-2 group-data-ending-style/summary:duration-160 group-data-ending-style/summary:ease-in group-data-starting-style/summary:translate-y-4 motion-reduce:transition-none justify-center gap-6 px-4 pt-[calc(1.5rem+var(--dialog-inset-top))] pb-[calc(9rem+env(safe-area-inset-bottom))] min-[860px]:pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:gap-10 sm:px-8">
           <header className="text-center">
             {finished ? <p className="text-sm font-medium text-dim">Battle over</p> : null}
             <DialogPrimitive.Title className="mt-1 text-3xl leading-none font-bold text-balance break-words sm:text-5xl">
