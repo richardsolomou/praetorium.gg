@@ -61,17 +61,63 @@ describe('combat survivors', () => {
       { name: 'Shield', count: 1 },
     ]
     // The defender's groups once the battle's line holding the shield and the other line each lose models.
-    const shielded = (bearersLost: number, othersLost: number) => {
-      const [bearers, others] = modelLineDrafts(troopers.carriers, wargear)
-      const survivors = lineSurvivors(troopers.carriers, wargear, [
+    const shielded = (bearersLost: number, othersLost: number, member = troopers, pieces = wargear) => {
+      const [bearers, others] = modelLineDrafts(member.carriers, pieces)
+      const survivors = lineSurvivors(member.carriers, pieces, [
         { name: bearers!.name, models: bearers!.models, alive: bearers!.models - bearersLost },
         { name: others!.name, models: others!.models, alive: others!.models - othersLost },
       ])
       const models = 5 - bearersLost - othersLost
-      const live = combatAtHealth(troopers, { models, startingModels: 5, damage: 0 }, survivors)
+      const live = combatAtHealth(member, { models, startingModels: 5, damage: 0 }, survivors)
       return combatUnitTarget(live, 'ranged').target?.groups.map((group) => [group.models, group.invulnerable])
     }
+    // A ward that protects only the models holding it, recorded on the carriers apart from the shield.
+    const warded = (carriers: CombatMember['carriers']): CombatMember => ({
+      ...troopers,
+      rules: [
+        ...troopers.rules!,
+        { name: 'Ward', heldBy: 'ward', effects: [{ role: 'defender', phases: ['ranged'], bearerOnly: true, invulnerable: 5 }] },
+      ],
+      carriers,
+    })
     it("leaves the survivors without a destroyed bearer's protection", () => expect(shielded(1, 0)).toEqual([[4, null]]))
+    it('keeps another ability fewer models hold than carry the piece when its bearer falls', () =>
+      expect(
+        shielded(
+          1,
+          0,
+          warded([
+            {
+              name: 'Trooper',
+              models: 5,
+              weapons: [{ name: 'Rifle', count: 5, profileIds: ['rifle'] }],
+              abilities: { shield: 1, ward: 2 },
+            },
+          ]),
+        ),
+      ).toEqual([
+        [2, 5],
+        [2, null],
+      ]))
+    it('fields the lost bearer where the line of bearers spans carriers whose models hold the same abilities', () => {
+      const alike = [
+        { name: 'Trooper', models: 4, weapons: [{ name: 'Rifle', count: 4, profileIds: ['rifle'] }], abilities: { ward: 4 } },
+        { name: 'Trooper', models: 1, weapons: [{ name: 'Rifle', count: 1, profileIds: ['rifle'] }], abilities: { ward: 1 } },
+      ]
+      const pieces = [
+        { name: 'Rifle', count: 5 },
+        { name: 'Icon', count: 1 },
+      ]
+      const [bearers, others] = modelLineDrafts(alike, pieces)
+      const survivors = lineSurvivors(alike, pieces, [
+        { name: bearers!.name, models: 1, alive: 0 },
+        { name: others!.name, models: 4, alive: 4 },
+      ])
+      expect(survivors?.map((carrier) => [carrier.models, carrier.abilities])).toEqual([
+        [4, { ward: 4 }],
+        [0, { ward: 1 }],
+      ])
+    })
     it('refuses to guess whose bearer fell where the line of bearers spans carriers', () => {
       const split = [
         { name: 'Trooper', models: 4, weapons: [{ name: 'Rifle', count: 4, profileIds: ['rifle'] }] },

@@ -89,15 +89,18 @@ export function lineSurvivors(
   const survivors = carriers.map((carrier, at) => {
     if (carrier.unitWide) return alive ? carrier : { ...carrier, weapons: carrier.weapons.map((weapon) => ({ ...weapon, count: 0 })) }
     const models = standing[at]!
-    const left = bearers[at]
+    const piece = bearers[at]
     return {
       ...carrier,
       models,
       weapons: carrier.weapons.map((weapon) => ({ ...weapon, count: (weapon.count / carrier.models) * models })),
-      ...(carrier.abilities && left !== undefined
+      ...(carrier.abilities && piece
         ? {
             abilities: Object.fromEntries(
-              Object.entries(carrier.abilities).map(([id, held]) => [id, held < carrier.models ? Math.min(held, left) : held]),
+              Object.entries(carrier.abilities).map(([id, held]) => [
+                id,
+                held === piece.bearers && held < carrier.models ? Math.min(held, piece.left) : held,
+              ]),
             ),
           }
         : {}),
@@ -107,25 +110,32 @@ export function lineSurvivors(
 }
 
 /**
- * How many bearers still stand on each carrier whose bearers of a piece no weapon is have a line of their own
- * (`bearersApart`), as a shield one trooper carries; undefined for any other carrier, or for all where a line of bearers
- * that lost models spans several carriers holding abilities, since nothing says whose bearers fell. An ability a
- * carrier's models hold on fewer than all of them is that piece's, so survivors keep it only on the bearers left.
+ * How many models carry, and still stand with, the piece no weapon is on each carrier whose bearers of it have a line of
+ * their own (`bearersApart`), as a shield one trooper carries; undefined for any other carrier. An ability as many of the
+ * carrier's models hold as carry that piece, and fewer than all, is the piece's, so survivors keep it only on the bearers
+ * left. Undefined for all where a line of bearers that lost models spans carriers whose models hold different abilities,
+ * since nothing says whose bearers fell.
  */
 function bearersLeft(
   carriers: readonly CombatCarrier[],
   drafts: ReturnType<typeof modelLineDrafts>,
   lines: readonly { models: number; alive: number }[],
-): (number | undefined)[] | undefined {
-  const left: (number | undefined)[] = carriers.map(() => undefined)
+): ({ bearers: number; left: number } | undefined)[] | undefined {
+  const pieces: ({ bearers: number; left: number } | undefined)[] = carriers.map(() => undefined)
   for (const [at, draft] of drafts.entries()) {
     const weapons = new Set(draft.carriers.flatMap((index) => carriers[index]!.weapons.map((weapon) => wargearKey(weapon.name))))
     if (draft.wargear.every((piece) => weapons.has(wargearKey(piece.name)))) continue
     const { models, alive } = lines[at]!
-    if (draft.carriers.length === 1) left[draft.carriers[0]!] = (left[draft.carriers[0]!] ?? 0) + alive
-    else if (alive < models && draft.carriers.some((index) => carriers[index]!.abilities)) return undefined
+    if (draft.carriers.length === 1) pieces[draft.carriers[0]!] = { bearers: models, left: alive }
+    else if (alive < models && !abilitiesAlike(draft.carriers.map((index) => carriers[index]!))) return undefined
   }
-  return left
+  return pieces
+}
+
+/** Whether every model of these carriers holds the same abilities, so whichever of them falls, the same ones are left. */
+function abilitiesAlike(carriers: readonly CombatCarrier[]) {
+  const ids = new Set(carriers.flatMap((carrier) => Object.keys(carrier.abilities ?? {})))
+  return [...ids].every((id) => carriers.every((carrier) => (carrier.abilities?.[id] ?? 0) >= carrier.models))
 }
 
 export function validCombatSurvivors(original: readonly CombatCarrier[], survivors: readonly CombatCarrier[], models: number) {
