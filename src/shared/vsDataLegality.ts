@@ -17,7 +17,7 @@ import { remember } from '../core/collections'
 import { migratedDatasheetIds } from '../core/retiredCatalogueIds'
 import type { VsAttachment } from '../core/attach'
 import { vsAttachmentHosts, vsAttachmentsIndex } from './vsDataAttachments'
-import { datasheetOf, idsIn, inBook, VS_ONLY_ENTRY, type VsDataIds } from './vsDataPoints'
+import { datasheetOf, idsIn, inBook, retiredUnitKeys, VS_ONLY_ENTRY, type VsDataIds } from './vsDataPoints'
 
 /**
  * A rules version's VS Data roster definitions, and the IDs its saved lists hold read as VS Data's: each
@@ -172,6 +172,8 @@ export function vsRosterData(
   }
   const books = Object.fromEntries(idsIn(ids.books, edition))
   alliedUnits(definitions, units, books)
+  // A datasheet only another rules version's keys map, which no name of this one stands for, as a codex replaced.
+  for (const [key, saved] of retiredUnitKeys(definitions, ids.units, edition, books)) units[key] = definitions.current(saved)
   return {
     construction,
     books,
