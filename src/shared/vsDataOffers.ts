@@ -112,8 +112,8 @@ export function vsOnlyUnitsIn(loaded: LoadedCatalogue, catalogueId: string): rea
 
 /**
  * The units a book's reference pages print where the catalogue holds no BSData books: those it offers (`vsOnlyUnitsIn`),
- * and each Legends unit the book offered that VS Data defines but gives no points, as the Castellum Stronghold, which the
- * tree printed a page for. Only its reference reads them; the builder never offers a unit VS Data can't price.
+ * and each Legends unit the book offered that VS Data defines but gives no points, such as the Castellum Stronghold, which
+ * the tree printed a page for. Only its reference reads them; the builder never offers a unit VS Data can't price.
  */
 export function vsPageUnitsIn(loaded: LoadedCatalogue, catalogueId: string): readonly VsOnlyUnit[] {
   if (!holdsNoBsdataBooks(loaded)) return vsOnlyUnitsIn(loaded, catalogueId)
