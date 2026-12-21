@@ -218,7 +218,11 @@ describe('the simulator on a rules version with no catalogue tree', () => {
     const fired = launcher?.carriers.flatMap((carrier) =>
       carrier.weapons.flatMap((piece) => piece.profileIds ?? []).map((id) => profiles.get(id)),
     )
-    expect([...new Set(fired)].sort()).toEqual(['Bolt Rifle', 'Chainsword', 'Grenade Launcher'])
+    expect([...new Set(fired)].toSorted((left, right) => String(left).localeCompare(String(right)))).toEqual([
+      'Bolt Rifle',
+      'Chainsword',
+      'Grenade Launcher',
+    ])
     expect(launcher && armed(launcher.carriers)).toEqual([
       [
         'Intercessor',
