@@ -272,6 +272,8 @@ export function ChoiceCard({
     const found = answers.flatMap((one) => optionAbilities(one, abilities))
     const shared = found.filter((ability, at) => found.findIndex((other) => other.id === ability.id) !== at)
     const sharedIds = [...new Set(shared.map((ability) => ability.id))]
+    // What the unit must hold for this box to stay offered, as "Only for a unit that takes Terminator Armour."
+    const prerequisites = [...new Set(inside.flatMap(({ choice }) => choice.prerequisites ?? []))]
     return (
       <OneOf
         key={key}
@@ -280,6 +282,11 @@ export function ChoiceCard({
           <>
             <Cap line={line} tag={whole ? 'Whole squad' : undefined} />
             {replacedBy.length ? <p className="px-0.5 font-rules text-2xs text-faint">Replaced by {replacedBy.join(', ')}</p> : null}
+            {prerequisites.map((prerequisite) => (
+              <p key={prerequisite} className="px-0.5 font-rules text-2xs text-faint">
+                {prerequisite}
+              </p>
+            ))}
           </>
         }
       >
@@ -452,10 +459,11 @@ export function ChoiceCard({
   }
 
   /** What a lone model holds in one place, changed from a dropdown of what may take its place. */
-  const slotRow = ({ key, held, replaces, line, label: place, offers }: WeaponSlot, menuLabel: string) => {
+  const slotRow = ({ key, held, replaces, prerequisites, line, label: place, offers }: WeaponSlot, menuLabel: string) => {
     const name = held?.name ?? 'None'
     const count = held?.count ?? 0
-    const note = replaces ? `In place of ${listed(replaces)}` : line
+    const swapped = replaces ? `In place of ${listed(replaces)}` : line
+    const note = prerequisites ? [...(swapped ? [`${swapped}.`] : []), ...prerequisites].join(' ') : swapped
     const menu = editable && offers.length > 0
     return (
       <WargearRow

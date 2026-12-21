@@ -24,8 +24,10 @@ const perSaid = (per: Per | undefined, carrier: string | undefined) =>
 /**
  * Who takes an option where its served words would name someone else (`optionTakenBy`), every limit on it but those it
  * shares with other options, and which of the unit's shared limits (`UnitOptionStatements`) it counts towards, by place.
+ * Its `prerequisites` are those of its limits that name what the unit must take before it is offered, as "Only for a unit
+ * that takes Flamer.", for a surface that shows them apart.
  */
-export type OptionStatement = { taker?: string; limits: string[]; shares?: number[] }
+export type OptionStatement = { taker?: string; limits: string[]; shares?: number[]; prerequisites?: string[] }
 
 /**
  * Each of a unit's options by its id (`vsOptionStatements`), and the limits several of its options share, said once for
@@ -219,12 +221,13 @@ export function vsOptionStatements(definitions: VsDataDefinitions, unitId: strin
     const elsewhere = (choice: string, option: string) =>
       records.some(({ id, data: other }) => id !== option && other.choices.includes(choice)) ||
       definitions.modelsOf(unitId).some((model) => (model.data.wargear[choice] ?? 0) > 0)
-    const needs: string[] = []
+    const prerequisites: string[] = []
     for (const { option, choices } of optionRequirements(data)) {
       const from = choices.some((choice) => elsewhere(choice, option)) ? referenceOf(option) : ''
       if (from === null) return null
-      needs.push(`Only for a unit that takes ${wargearSaid(choices)}${from && ` from ${from}`}.`)
+      prerequisites.push(`Only for a unit that takes ${wargearSaid(choices)}${from && ` from ${from}`}.`)
     }
+    const needs: string[] = []
     // The army the unit is taken in, by its factions' names: "Only in Black Templars armies.", which no faction's
     // initial vowel turns into "an".
     const armies = (ids: readonly string[]) => listed(ids.map((id) => definitions.get('faction', id)?.name ?? id)).join('')
@@ -247,8 +250,9 @@ export function vsOptionStatements(definitions: VsDataDefinitions, unitId: strin
     const shares = groups.filter((limit) => typeof limit === 'number')
     return {
       ...(taker ? { taker } : {}),
-      limits: [...caps, ...own, together, ...needs].filter(Boolean),
+      limits: [...caps, ...own, together, ...prerequisites, ...needs].filter(Boolean),
       ...(shares.length ? { shares } : {}),
+      ...(prerequisites.length ? { prerequisites } : {}),
     }
   }
   const statements = new Map(records.map((record) => [record.id, statementOf(record)]))
