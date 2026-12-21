@@ -1160,8 +1160,10 @@ test('a player can enter through the roster library and browse the product', asy
   await screenshot(page, 'datasheet.png', { fullPage: true })
   await page.goto('/factions/necrons/datasheets/ghost-ark')
   await expect(page.getByRole('heading', { name: 'Repair Barge' })).toBeVisible()
-  // The transport rule has no summary, and its wording is never shown, so it leaves no empty section.
-  await expect(page.getByRole('heading', { name: 'Transport', exact: true })).toHaveCount(0)
+  // VS Data types the Ghost Ark's capacity, so its Transport card states it in the app's words, never the rule's own.
+  await expect(
+    page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Transport', exact: true }) }),
+  ).toContainText('Holds up to 10 NECRON WARRIORS models, plus a single NECRONS INFANTRY CHARACTER model.')
   await screenshot(page, 'transport-datasheet.png', { fullPage: true })
   await page.setViewportSize(PHONE)
   await screenshot(page, 'transport-datasheet-phone.png', { fullPage: true })
