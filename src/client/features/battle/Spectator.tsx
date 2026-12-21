@@ -24,6 +24,7 @@ import { reportPlayers } from './Report'
 import { BattleEvents } from './BattleEvents'
 import { BattleCombatDialog, type BattleCombatSelection } from '../simulator/BattleCombatDialog'
 import { ArmyRoster } from './ArmyRoster'
+import { ArmyChoiceUses } from './ArmyChoiceUses'
 import { PrimaryMission, type ReferenceCard, SecondaryMissions } from './MissionCards'
 import { Scoreboard } from './Scoreboard'
 import { RoundSummary, useRoundSummary } from './RoundSummary'
@@ -397,6 +398,20 @@ function SpectatorSide({
           <SecondaryMissions {...cardProps} />
         </>
       )}
+      {view.status === 'setup'
+        ? null
+        : side.armies.map((army) => (
+            <ArmyChoiceUses
+              key={army.playerId}
+              army={army}
+              token={view.token}
+              round={view.round}
+              actionable={false}
+              pending={false}
+              send={ignoreCommand}
+              named={side.armies.length > 1}
+            />
+          ))}
       {side.stratagems.some((stratagem) => stratagem.uses > 0) ? (
         <div>
           <h3 className="text-base font-semibold text-bone">Stratagems used</h3>

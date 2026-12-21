@@ -53,6 +53,7 @@ export function Stepper({
   const countClass = `readout ${touch ? 'h-11 w-10' : 'h-6 w-8'} rounded-md border border-runner text-sm transition-colors outline-none hover:bg-input/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50`
   const stepper = (
     <span
+      data-stepper
       className={`relative grid shrink-0 items-center gap-1 ${touch ? 'grid-cols-[2.75rem_2.5rem_2.75rem]' : 'grid-cols-[1.5rem_2rem_1.5rem]'}`}
     >
       <CountButton label={`Fewer ${label}`} decrease repeat touch={touch} onClick={onRemove} />

@@ -132,6 +132,9 @@ export const datasheetOfferedBy = createServerFn({ method: 'GET' })
 
 export const combatUnits = createServerFn({ method: 'GET' }).handler(() => snapshotRpc(async () => app().combatUnitsFor()))
 
+/** The datasheets a collection and a wishlist can hold, by book, which the simulator's shelves stop holding without a tree. */
+export const collectionUnits = createServerFn({ method: 'GET' }).handler(() => snapshotRpc(async () => app().collectionUnitsFor()))
+
 export const factionDatasheets = createServerFn({ method: 'GET' })
   .validator(unitsSchema)
   .handler(({ data }) =>

@@ -495,10 +495,10 @@ test('the roster workspace preserves picker and read-only state', async ({ page 
   await page.reload()
   await waitForRosterSave(page, () => page.getByRole('button', { name: 'Add Immortals', exact: true }).first().click())
 
-  await page.getByRole('button', { name: 'View', exact: true }).click()
+  await page.getByRole('button', { name: 'Read', exact: true }).click()
   await page.reload()
-  await expect(page.getByRole('button', { name: 'View', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  // The owner keeps the picker while viewing the roster without its card or loadout controls.
+  await expect(page.getByRole('button', { name: 'Read', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  // The owner keeps the picker while reading the roster without its card or loadout controls.
   await expect(page.getByLabel('Add a unit')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add Immortals', exact: true }).first()).toBeVisible()
   await page
@@ -529,10 +529,25 @@ test('the roster workspace preserves picker and read-only state', async ({ page 
 
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.locator('[data-unit="Immortals"]').getByRole('button', { name: 'Immortals', exact: true }).click()
-  await page.getByRole('button', { name: 'Build', exact: true }).click()
+  // Read shows the model count without its stepper; the pencil beside it opens Edit on the same unit, at the stepper.
+  await loadout.getByRole('button', { name: 'Change how many models Immortals fields', exact: true }).click()
+  await expect(page.getByRole('group', { name: 'Roster mode' }).getByRole('button', { name: 'Edit', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.getByLabel('Immortals models', { exact: true })).toBeFocused()
   await expect(page.getByLabel('Add a unit')).toBeVisible()
   await expect(page.getByRole('button', { name: /Unit actions for Immortals/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /More models in Immortals/ })).toBeVisible()
+
+  // The pencil on the Loadout heading opens Edit at the first wargear choice; the Immortals choose between weapon cards.
+  await page.getByRole('group', { name: 'Roster mode' }).getByRole('button', { name: 'Read', exact: true }).click()
+  await loadout.getByRole('button', { name: 'Choose Immortals wargear', exact: true }).click()
+  await expect(page.getByRole('group', { name: 'Roster mode' }).getByRole('button', { name: 'Edit', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(loadout.locator('[data-onboarding="roster-loadout"] li[role="button"]:focus')).toHaveCount(1)
 })
 
 test('the compact roster offers card actions for every unit in an attachment', async ({ page }) => {

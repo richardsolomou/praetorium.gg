@@ -9,7 +9,8 @@ import { overProductionSsh } from './productionCopy'
 /**
  * The product tables that hold players' lists and units, by the names the copy's readers know them: saved rosters, battle
  * commands (lists fielded into a battle), sealed entries and saved unit loadouts, plus each sealed event's ID and reveal
- * time alone, so a reader can tell an entry still sealed from one whose event was revealed.
+ * time alone, so a reader can tell an entry still sealed from one whose event was revealed, and each battle freeze cache
+ * row's status and size alone. A table with no rows still writes its product, so a reader can tell it from an older copy.
  */
 const KEPT = {
   rosters: 'rosters',
@@ -17,9 +18,14 @@ const KEPT = {
   sealed_event_entries: 'sealedEventEntries',
   unit_loadouts: 'unitLoadouts',
   sealed_events: 'sealedEvents',
+  battle_combat_freezes: 'battleCombatFreezes',
 }
 /** The columns kept of a table the copy reads only in part; every other table is kept whole. */
-const COLUMNS: Partial<Record<keyof typeof KEPT, string>> = { sealed_events: 'id, revealed_at' }
+const COLUMNS: Partial<Record<keyof typeof KEPT, string>> = {
+  sealed_events: 'id, revealed_at',
+  // A freeze's status and size, not the freeze, which only `backfillCombatFreezes.ts` reads, and only these.
+  battle_combat_freezes: 'key, battle_id, roster_seq, status, coalesce(octet_length(body), 0) AS body_bytes',
+}
 const PAGE = 1_000
 
 const camel = (name: string) => name.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())
@@ -50,8 +56,10 @@ try {
     let table: keyof typeof KEPT | undefined
     let capturedAt: string | undefined
     let page: Record<string, unknown>[] = []
-    const flush = () => {
-      const line = table && page.length ? `${JSON.stringify({ product: KEPT[table], rows: page })}\n` : ''
+    let written = false
+    const flush = (last = false) => {
+      const line = table && (page.length || (last && !written)) ? `${JSON.stringify({ product: KEPT[table], rows: page })}\n` : ''
+      if (line) written = true
       page = []
       return line
     }
@@ -60,14 +68,15 @@ try {
       const value = JSON.parse(line) as Record<string, unknown>
       if (Object.keys(value).length === 1 && 'capturedAt' in value) capturedAt = new Date(value.capturedAt as string).toISOString()
       else if (Object.keys(value).length === 1 && 'table' in value) {
-        yield flush()
+        yield flush(true)
         table = value.table as keyof typeof KEPT
+        written = false
       } else {
         page.push(Object.fromEntries(Object.entries(value).map(([key, field]) => [camel(key), field])))
         if (page.length === PAGE) yield flush()
       }
     }
-    yield flush()
+    yield flush(true)
     if (!capturedAt) throw new Error('The production copy ended early')
     yield `${JSON.stringify({ end: capturedAt, capturedAt })}\n`
   }

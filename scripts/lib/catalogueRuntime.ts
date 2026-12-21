@@ -64,6 +64,7 @@ export function writeCatalogueRuntime(directory: string, output: string) {
       canonical,
       searchIndex: versions.searchIndex(),
       combatUnits: versions.combatUnits(),
+      collectionUnits: versions.collectionUnits(),
     })
     write('construction', constructionTable(versions.constructionSummaries()))
     const decided = (loaded: LoadedCatalogue) => {

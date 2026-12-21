@@ -927,3 +927,56 @@ describe('a saved pick the price could not build', () => {
     expect(settledWarlord(picks, unitsByPick([lord], picks.length), true)?.index).toBe(1)
   })
 })
+
+describe('reselecting a unit kept as last built', () => {
+  const first = { models: { captain: 1 }, options: {} }
+  const kept: KeyedPick = {
+    key: 3,
+    entryId: 'captain',
+    catalogueId: 'imperium',
+    choices: { weapon: 'relic-blade' },
+    toggles: { warlord: 1 },
+    nickname: 'Brother Tor',
+    note: 'Lead the line',
+    attachedTo: 0,
+    frozen: {
+      key: '0123456789abcdef',
+      rulesVersion: 'mfm-1-7',
+      capturedAt: 1,
+      name: 'Captain',
+      points: 80,
+      models: 1,
+      wargear: [],
+      enhancements: [],
+      upgrades: [],
+      errors: [],
+      combat: null,
+    },
+  }
+
+  it('fields it afresh by VS Data, keeping its place, name, note and the unit it joins', () => {
+    const { edit, picks } = editor([{ key: 0, entryId: 'squad' }, kept], {
+      catalogueId: 'imperium',
+      units: [],
+      firstPicks: new Map([['captain', first]]),
+    })
+    expect(edit.canReselect('captain')).toBe(true)
+    edit.reselect(1)
+    expect(picks()[1]).toEqual({
+      key: 3,
+      entryId: 'captain',
+      catalogueId: 'imperium',
+      attachedTo: 0,
+      nickname: 'Brother Tor',
+      note: 'Lead the line',
+      vs: first,
+    })
+  })
+
+  it('leaves a unit VS Data does not field as it is', () => {
+    const { edit, picks } = editor([kept], { catalogueId: 'imperium', units: [], firstPicks: new Map() })
+    expect(edit.canReselect('captain')).toBe(false)
+    edit.reselect(0)
+    expect(picks()[0]).toBe(kept)
+  })
+})

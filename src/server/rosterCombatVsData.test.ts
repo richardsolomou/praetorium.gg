@@ -4,11 +4,21 @@ import { rosterCombatant } from '../shared/rosterCombatRules'
 import type { LoadedRules } from '../shared/rules'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
-import { vsRosterData, vsRosterDefinitions } from '../shared/vsDataLegality'
+import { type VsRosterData, vsRosterDefinitions } from '../shared/vsDataLegality'
 import { vsProfilesIndex } from '../shared/vsDataProfiles'
-import { bookOf, bookWithFacts, categories } from './catalogue.fixtures'
+import { bookOf, bookWithFacts, categories, testVsRoster, vsRecord as record } from './catalogue.fixtures'
 
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+// A book whose VS picks of the datasheets `units` maps fight on the stat lines `vsRoster` prints, each named `name`.
+const fieldedOn = (book: object, vsRoster: VsRosterData, units: Record<string, string>, name: string) =>
+  ({
+    ...book,
+    vsRoster,
+    vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
+    vsProfiles: vsProfilesIndex(vsRosterDefinitions(vsRoster), units, null, [], () => name),
+  }) as unknown as LoadedCatalogue
+// The unit a list of one VS pick of `entryId`, taking `options`, fields.
+const vsFielded = (loaded: LoadedCatalogue, entryId: string, options = {}) =>
+  rosterCombatant(loaded, null, { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId, vs: { models: {}, options } }], pickIndex: 0 })!
 const ability = (id: string, name: string, text: string) => ({
   id,
   name,
@@ -47,12 +57,8 @@ describe("a catalogue datasheet's VS pick that VS Data prints stat lines for", (
   )
   const units = { sentinel: 'host.sentinel' }
   const gear = (name: string, rule: string) => record(name, { rules: [`host.sentinel.${rule}`] })
-  const vsRoster = vsRosterData(
+  const vsRoster = testVsRoster(
     {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'test' },
-      unavailable: [],
-      points: [],
       definitions: {
         faction: { host: record('Host', {}) },
         unit: {
@@ -101,12 +107,11 @@ describe("a catalogue datasheet's VS pick that VS Data prints stat lines for", (
         },
       },
     },
-    { books: { cat: 'host' }, detachments: {}, units, enhancements: {} },
-    null,
+    { books: { cat: 'host' }, units },
     () => 'Sentinel',
   )
   const loaded = {
-    ...book,
+    ...fieldedOn(book, vsRoster, units, 'Sentinel'),
     vsRoster: {
       ...vsRoster,
       facts: {
@@ -125,18 +130,9 @@ describe("a catalogue datasheet's VS pick that VS Data prints stat lines for", (
         },
       },
     },
-    vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
-    vsProfiles: vsProfilesIndex(vsRosterDefinitions(vsRoster), units, null, [], () => 'Sentinel'),
   } as unknown as LoadedCatalogue
   const fielded = (taken?: string) =>
-    rosterCombatant(loaded, null, {
-      catalogueId: 'cat',
-      detachmentIds: [],
-      picks: [
-        { entryId: 'sentinel', vs: { models: {}, options: taken ? { 'host.sentinel.gear': { [`host.sentinel.${taken}`]: 1 } } : {} } },
-      ],
-      pickIndex: 0,
-    })!
+    vsFielded(loaded, 'sentinel', taken ? { 'host.sentinel.gear': { [`host.sentinel.${taken}`]: 1 } } : {})
 
   it('fights on the lines VS Data prints, each model on its own line, with the keyword its wargear gives the unit once', () => {
     const sentinel = fielded()
@@ -181,17 +177,11 @@ describe('an army rule that fights only by the abilities and keywords it grants'
     'host.chosen': grants({ grants: { abilities: [fightsFirst, { ...stealth, picked: { count: 1 } }] } }),
   }
   const ids = Object.keys(facts)
-  const vsRoster = vsRosterData(
+  const vsRoster = testVsRoster(
     {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'test' },
-      unavailable: [],
-      points: [],
       definitions: { faction: { host: record('Host', { armyRules: ids }) } },
     },
-    { books: { cat: 'host' }, detachments: {}, units: {}, enhancements: {} },
-    null,
-    () => undefined,
+    { books: { cat: 'host' } },
   )
   const book = bookOf({
     selectionEntries: [
@@ -264,12 +254,8 @@ describe("a catalogue datasheet's VS pick that VS Data prints no lines for", () 
     ],
   })
   const units = { warden: 'host.warden' }
-  const vsRoster = vsRosterData(
+  const vsRoster = testVsRoster(
     {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'test' },
-      unavailable: [],
-      points: [],
       definitions: {
         faction: { host: record('Host', {}) },
         unit: { 'host.warden': record('Warden', { faction: 'host', keywords: ['INFANTRY'], sizes: [1] }) },
@@ -288,24 +274,13 @@ describe("a catalogue datasheet's VS pick that VS Data prints no lines for", () 
         },
       },
     },
-    { books: { cat: 'host' }, detachments: {}, units, enhancements: {} },
-    null,
+    { books: { cat: 'host' }, units },
     () => 'Warden',
   )
-  const loaded = {
-    ...book,
-    vsRoster,
-    vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
-    vsProfiles: vsProfilesIndex(vsRosterDefinitions(vsRoster), units, null, [], () => 'Warden'),
-  } as unknown as LoadedCatalogue
+  const loaded = fieldedOn(book, vsRoster, units, 'Warden')
 
   it('fires the profiles the catalogue prints of each weapon VS Data arms it with, one only a choice gives among them', () => {
-    const warden = rosterCombatant(loaded, null, {
-      catalogueId: 'cat',
-      detachmentIds: [],
-      picks: [{ entryId: 'warden', vs: { models: {}, options: {} } }],
-      pickIndex: 0,
-    })!
+    const warden = vsFielded(loaded, 'warden')
     expect([
       warden.selected.profiles.map((profile) => profile.id),
       warden.carriers.map((carrier) => carrier.weapons.map((held) => [held.name, held.profileIds])),
@@ -371,12 +346,8 @@ describe("a VS pick's weapon VS Data prints no line for, which the default loado
     ],
   })
   const units = { keeper: 'host.keeper' }
-  const vsRoster = vsRosterData(
+  const vsRoster = testVsRoster(
     {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'test' },
-      unavailable: [],
-      points: [],
       definitions: {
         faction: { host: record('Host', {}) },
         unit: { 'host.keeper': record('Keeper', { faction: 'host', keywords: ['INFANTRY'], sizes: [1] }) },
@@ -404,24 +375,13 @@ describe("a VS pick's weapon VS Data prints no line for, which the default loado
         },
       },
     },
-    { books: { cat: 'host' }, detachments: {}, units, enhancements: {} },
-    null,
+    { books: { cat: 'host' }, units },
     () => 'Keeper',
   )
-  const loaded = {
-    ...book,
-    vsRoster,
-    vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
-    vsProfiles: vsProfilesIndex(vsRosterDefinitions(vsRoster), units, null, [], () => 'Keeper'),
-  } as unknown as LoadedCatalogue
+  const loaded = fieldedOn(book, vsRoster, units, 'Keeper')
 
   it("fires the datasheet's profile of it with the note its entry makes", () => {
-    const keeper = rosterCombatant(loaded, null, {
-      catalogueId: 'cat',
-      detachmentIds: [],
-      picks: [{ entryId: 'keeper', vs: { models: {}, options: {} } }],
-      pickIndex: 0,
-    })!
+    const keeper = vsFielded(loaded, 'keeper')
     const pistol = keeper.carriers.flatMap((carrier) => carrier.weapons).find((held) => held.name === 'Pistol')
     expect(pistol?.profileIds?.map((id) => keeper.selected.profiles.find((profile) => profile.id === id)?.name)).toEqual([
       'Pistol (Cold Fervour)',

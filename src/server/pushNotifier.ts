@@ -96,10 +96,15 @@ export function pushNotifier(repository: PushRepository, senders: { app: PushSen
     ])
   }
 
+  /** Delivers the notices, settling once every push is handed over; a failure is reported, never thrown. */
+  const send = (notices: readonly IdentifiedNotice[]) =>
+    deliver(notices).catch((error: unknown) => reportServerFailure({ event: 'push_notice_failed', error }, 'warn'))
+
   return {
     notify(notices: readonly IdentifiedNotice[]) {
-      void deliver(notices).catch((error: unknown) => reportServerFailure({ event: 'push_notice_failed', error }, 'warn'))
+      void send(notices)
     },
+    send,
   }
 }
 
@@ -113,22 +118,40 @@ export function storingNotifier(
   push: { notify: (notices: readonly IdentifiedNotice[]) => void },
   clock = Date.now,
 ): Notifier {
-  async function store(notices: readonly Notice[]) {
-    const subjects = await subjectNames(repository, notices)
-    return repository.storeNotices(
-      notices.map((notice, index) => ({ ...notice, subjectName: subjects[index] })),
-      clock(),
-    )
-  }
-
   return {
     notify(notices) {
-      void store(notices)
+      void storeNamed(repository, notices, clock())
         .catch((error: unknown) => {
           reportServerFailure({ event: 'notice_store_failed', error }, 'warn')
           return []
         })
         .then((ids) => push.notify(notices.map((notice, index) => ({ ...notice, noticeIds: ids[index] }))))
     },
+  }
+}
+
+/** Keeps notices in their recipients' lists with their sealed event's or group's name as it is now; each one's ids by recipient. */
+async function storeNamed(repository: Pick<ProductRepository, 'storeNotices'> & NamingRepository, notices: readonly Notice[], now: number) {
+  const subjects = await subjectNames(repository, notices)
+  return repository.storeNotices(
+    notices.map((notice, index) => ({ ...notice, subjectName: subjects[index] })),
+    now,
+  )
+}
+
+/**
+ * Keeps and pushes notices as `storingNotifier` does, for a one-off run that waits for both (`scripts/frozenPickNotices.ts`):
+ * a notice that fails to store throws rather than being pushed, so a run stops before anyone hears of it without it being
+ * kept. Answers how many notices were kept for a recipient.
+ */
+export function storeThenPush(
+  repository: Pick<ProductRepository, 'storeNotices'> & NamingRepository,
+  push: { send: (notices: readonly IdentifiedNotice[]) => Promise<void> },
+  clock = Date.now,
+) {
+  return async (notices: readonly Notice[]) => {
+    const ids = await storeNamed(repository, notices, clock())
+    await push.send(notices.map((notice, index) => ({ ...notice, noticeIds: ids[index] })))
+    return ids.filter((byRecipient) => Object.keys(byRecipient).length).length
   }
 }
