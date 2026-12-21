@@ -79,8 +79,7 @@ export function shelfPagesToRead(friends: ReadFeed, open: ReadFeed): { friends: 
  * stranger's; all of them are safe once the friends' feed has no more.
  */
 export function shelfPublicPages<Page>(open: readonly Page[], friends: { pages: number; complete: boolean }): Page[] {
-  void friends
-  return [...open]
+  return friends.complete ? [...open] : open.slice(0, friends.pages)
 }
 
 /** The signed-in home page's one shelf of battles, each card saying whose game it is, or nothing when there are none. */
