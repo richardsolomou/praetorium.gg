@@ -273,7 +273,7 @@ export function referenceOpenApi(request: Request, version: ReferenceApiVersion)
             wargearOptions: {
               ...stringArray(),
               description:
-                'Each wargear option with its limits, in Praetorium’s words from VS Data where it records the unit’s options; empty where no source states one in words it can publish.',
+                'Each wargear option with its limits, in Praetorium’s words from VS Data where it records the unit’s options; empty where no source states one in words it can publish. A limit several options share is said once, after the options, as a line starting “Shared limit” (numbered where there are several), and each option in it says which it counts towards.',
             },
             wargearGroups: {
               type: 'array',
