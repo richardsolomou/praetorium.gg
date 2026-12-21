@@ -94,12 +94,18 @@ import { ARTICLE, SPELLINGS } from './wargearSpellings'
 import { type ImportFallback, type ImportVsMaps, vsFixedWargearNames, withImportedVsPicks } from './importedVsPicks'
 import { type BsDataNames, printedWargearNote, upgradeName, vsCharacterOf, vsPrintReading, vsTextPick } from './importedVsText'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
-import { vsDataEnhancementOptions } from './vsDataLegality'
+import { SAVED_CHOICE_UNAVAILABLE, vsDataEnhancementOptions } from './vsDataLegality'
 import { keywordsIn } from './catalogue'
 import { withoutUpgrade } from './mfm'
 import { rosterDetachments } from './rosterDetachments'
 import { importRosterSchema, type ExportRosterInput, type ImportRosterInput } from '../contracts/schemas'
-import { calculateRosterExportPrice, calculateRosterPrice, rosterAttachmentErrors, unavailablePriceSelections } from './pricing'
+import {
+  calculateRosterExportPrice,
+  calculateRosterPrice,
+  rosterAttachmentErrors,
+  SAVED_DATASHEET_UNAVAILABLE,
+  unavailablePriceSelections,
+} from './pricing'
 import { alliedSource, frozenBookDatasheets, holdsNoBsdataBooks, vsDataRefused, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import { isVsUnoffered } from './vsDataPicks'
 import type { LoadedRules } from './rules'
@@ -606,8 +612,8 @@ function asBuilt<T extends RosterPick>(
 /**
  * An exchange code's roster, checked against the rules version it names.
  *
- * Entries and detachments that version no longer resolves are left out with a reason,
- * and attachments to a left-out entry are dropped, so the review accounts for each one.
+ * Detachments that version no longer offers are left out with a reason. Every entry is kept, one it cannot build too,
+ * which the review names to replace; only an attachment to a position outside the list is dropped, with a reason.
  */
 export function importRosterExchange(exchange: RosterExchange, loaded: LoadedCatalogue, rules: LoadedRules | null, factionName: string) {
   const unknown: UnmatchedName[] = []
@@ -618,30 +624,43 @@ export function importRosterExchange(exchange: RosterExchange, loaded: LoadedCat
     return false
   })
   const roster = { ...exchange, detachmentIds, units: exchange.picks }
-  const resolved = new Set(calculateRosterPrice(roster, loaded, rules)?.units.map((unit) => unit.key) ?? [])
   const name = (pick: RosterPick, at: number) =>
     loaded.index.definitions.has(pick.entryId)
       ? `${datasheetName(loaded, exchange.catalogueId, pick.entryId) ?? pick.entryId} (entry ${at + 1})`
       : `Entry ${at + 1}`
-  const kept = exchange.picks.flatMap((pick, at) => {
-    if (resolved.has(at)) return [{ pick, at }]
-    unknown.push({ name: name(pick, at), reason: 'this datasheet is not in the selected rules version' })
-    return []
-  })
-  const position = new Map(kept.map(({ at }, next) => [at, next]))
+  // Every entry is kept, as one the rules version cannot build too: the list reports it as unavailable, by its saved name
+  // and at its VS Data price, rather than the import quietly dropping it and what it pays for.
   const unplaced: UnplacedChoices[] = []
-  const units = kept.map(({ pick, at }) => {
+  const units = exchange.picks.map((pick, at) => {
     const { attachedTo, ...rest } = pick
-    if (attachedTo === undefined) return rest
-    const host = position.get(attachedTo)
-    if (host !== undefined) return { ...rest, attachedTo: host }
+    if (attachedTo === undefined || exchange.picks[attachedTo]) return pick
     unplaced.push({
       unit: name(pick, at),
-      choices: [{ name: `Attached to entry ${attachedTo + 1}`, reason: 'that entry is not imported' }],
+      choices: [{ name: `Attached to entry ${attachedTo + 1}`, reason: 'that entry is not in the list' }],
     })
     return rest
   })
   const priced = calculateRosterPrice({ ...roster, units }, loaded, rules)
+  // A kept entry the rules version cannot build is said in the review, by the name the list reports it under, so the
+  // import never reads as matching in full while it holds a unit to replace: an unavailable datasheet, or one the code
+  // carries a kept record of (`servedFrozenPick`), which reads as a unit to reselect. Each error also names picks that
+  // still build, as a datasheet no longer offered to lists or a choice to reselect; those import as they always did, so
+  // only unbuilt picks are said.
+  const built = new Set(priced?.units.map((unit) => unit.key) ?? [])
+  // Each is kept but not matched, so the review counts it apart from the entries that matched.
+  let toReplace = 0
+  for (const error of priced?.errors ?? []) {
+    if (error.message !== SAVED_DATASHEET_UNAVAILABLE && error.message !== SAVED_CHOICE_UNAVAILABLE) continue
+    const picks: readonly number[] = ('picks' in error && Array.isArray(error.picks) && error.picks) || []
+    for (const at of picks) {
+      if (built.has(at)) continue
+      toReplace += 1
+      unplaced.push({
+        unit: `${error.entryName} (entry ${at + 1})`,
+        choices: [{ name: 'its datasheet', reason: 'this rules version cannot build it, so it is kept as an unavailable unit to replace' }],
+      })
+    }
+  }
   return {
     name: exchange.name,
     catalogueId: exchange.catalogueId,
@@ -654,6 +673,8 @@ export function importRosterExchange(exchange: RosterExchange, loaded: LoadedCat
     waivedRules: exchange.waivedRules,
     optionalRules: exchange.optionalRules,
     units,
+    /** How many of `units` were kept only to be replaced, as the rules version cannot build them. */
+    toReplace,
     unknown,
     unplaced,
     source: 'praetorium' as const,

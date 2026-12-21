@@ -57,6 +57,7 @@ Battlemaster serves only its latest catalogue. Once it moves off `battlemaster.r
 
 - `evaluate.ts` reports unsupported semantics in `unhandled` and fails closed on unreadable conditions. Ability prose never applies benefits.
 - `pointsBudget` changes only the points limit and strategic reserve limit.
+- Never drop a saved pick nothing builds, on import either. `savedSelectionErrors` reports it unavailable by its saved name, and the total still counts it at VS Data's price for its saved size, else the nearest size VS Data prices (`unbuiltPointsOf`). Only its choices go unpriced.
 - Never hide a shortfall `just points` reports, or lower a count in `catalogue/vs-data-coverage.json` to pass it.
 
 ## Tournament lists
