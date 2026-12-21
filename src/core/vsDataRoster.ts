@@ -394,6 +394,27 @@ export function enhancementAdmits(
   return (eligibility.requiredWargear ?? []).every((name) => names.has(name.toLowerCase()))
 }
 
+/**
+ * Whether a unit holds an `automatic` Enhancement of a Detachment its list takes, as each C'tan Shard of the Deceiver holds
+ * Pantheon of Woe's Singularity Matrix: the Detachment gives it, so only the keywords its eligibility names decide, never
+ * the bearer rules `enhancementAdmits` holds a chosen one to (the Shard is an EPIC HERO).
+ */
+export function holdsAutomatically(definitions: VsDataDefinitions, enhancement: Definition<'enhancement'>, unitId: string): boolean {
+  const unit = definitions.get('unit', unitId)
+  if (!enhancement.data.automatic || !unit) return false
+  const held = upper([
+    ...(unit.data.keywords ?? []),
+    ...(unit.data.factionKeywords ?? []),
+    ...definitions.modelsOf(unitId).flatMap((model) => model.data.keywords ?? []),
+  ])
+  return enhancement.data.eligibility.anyOf.some(
+    (entry) =>
+      (!entry.unit || entry.unit.id === unitId) &&
+      holdsAll(held, upper(entry.keywords ?? [])) &&
+      holdsAll(held, upper(entry.factionKeywords ?? [])),
+  )
+}
+
 /** The names a cost row may give the roster's army by: its faction's and its parent's, as named and as their IDs read. */
 function armiesOf(definitions: VsDataDefinitions, faction: string) {
   const parent = definitions.get('faction', faction)?.data.parent
