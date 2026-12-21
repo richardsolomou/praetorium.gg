@@ -979,7 +979,7 @@ async function orkLoadoutVariants(page: Page) {
   await add(page, 'Nobz')
   await add(page, 'Boyz')
   const mode = page.getByRole('group', { name: 'Roster mode' })
-  await expect(mode.getByRole('button', { name: 'View', exact: true })).toHaveAttribute('aria-pressed', 'false')
+  await expect(mode.getByRole('button', { name: 'Read', exact: true })).toHaveAttribute('aria-pressed', 'false')
   await expectNoPageOverflow(page)
   await expectNoHorizontalOverflow(page.locator('[data-slot="roster-units"]'))
 
@@ -1084,7 +1084,7 @@ async function orkLoadoutVariants(page: Page) {
   await press('Kombi-skorcha and Kustom Choppa')
   await expect(boyz).toContainText('Kustom Choppa')
   await expect(boyz).toContainText('Kombi-skorcha')
-  await page.getByRole('button', { name: 'View', exact: true }).click()
+  await page.getByRole('button', { name: 'Read', exact: true }).click()
   const melee = loadout.locator('section').filter({ has: page.locator(':scope > p', { hasText: /^Melee/ }) })
   const ranged = loadout.locator('section').filter({ has: page.locator(':scope > p', { hasText: /^Ranged$/ }) })
   // The Boyz read VS Data's sheet, whose line keeps the weapon's name where the catalogue renamed it for War Horde.
@@ -1132,15 +1132,16 @@ test('Plague Marine variants share a model card', async ({ page }) => {
 test('Ork loadout variants share compact model cards', async ({ page }) => {
   await signUp(page, 'Richard')
   await orkLoadoutVariants(page)
-  // The pass ends in View, which the reader's next roster keeps, here on a phone.
+  // The pass ends in Read, which the reader's next roster keeps, here on a phone. Adding a unit there is building the
+  // list, so it switches to Edit and says so.
   await page.setViewportSize(PHONE)
   await seededRoster(page, { faction: 'Orks', detachment: 'War Horde' })
   await add(page, 'Nobz')
+  await expect(page.getByText('Switched to Edit to add Nobz', { exact: true })).toBeVisible()
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
-  await expect(page.getByRole('group', { name: 'Roster mode' }).getByRole('button', { name: 'View', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
+  const mode = page.getByRole('group', { name: 'Roster mode' })
+  await expect(mode.getByRole('button', { name: 'Edit', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await mode.getByRole('button', { name: 'Read', exact: true }).click()
   await expectNoPageOverflow(page)
   await expectNoHorizontalOverflow(page.locator('[data-slot="roster-units"]'))
   await page.locator('[data-unit="Nobz"]').getByRole('button', { name: /^Nobz/ }).click()

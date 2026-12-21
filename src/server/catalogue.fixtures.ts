@@ -11,14 +11,15 @@ import { buildIndex, type Catalogue, type CatalogueFile, type Modifier, nameOf, 
 import { nonMatchedPlayKind } from '../core/name'
 import { textToken } from '../core/sourceText'
 import { factsKey, holderFactsKey, type TextFacts } from '../core/textFacts'
-import type { Definition, DefinitionKind, VsDataDefinitions } from '../core/vsDataConstruction'
+import type { Definition, DefinitionKind, VsDataConstruction, VsDataDefinitions } from '../core/vsDataConstruction'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { datasheetIn } from '../shared/catalogue'
 import { characteristicNamesOf, detachmentsOf, factionsIn, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { unitsIn } from '../shared/cataloguePicker'
 import type { DatasheetDetails, FactionContent, LoadedDatacards } from '../shared/datacards'
 import { type VsCurrent, vsCurrentOf } from '../shared/vsCurrent'
-import type { VsRosterData } from '../shared/vsDataLegality'
+import { type VsRosterData, vsRosterData } from '../shared/vsDataLegality'
+import type { VsDataIds } from '../shared/vsDataPoints'
 
 export const PTS = 'cost-pts'
 
@@ -123,6 +124,25 @@ export const onRoster = <T extends object, R extends VsRosterData>(loaded: T, vs
   vsRoster,
   vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion ?? 'test'),
 })
+
+/** A VS Data record as a release's definitions file it. */
+export const vsRecord = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+
+/**
+ * A test release of VS Data holding the `definitions` of `construction`, which reads the books, Detachments, units and
+ * Enhancements `ids` maps by their VS Data IDs, and names each mapped datasheet by `datasheetName`.
+ */
+export const testVsRoster = (
+  construction: Pick<VsDataConstruction, 'definitions'> & Partial<VsDataConstruction>,
+  ids: Partial<VsDataIds> = {},
+  datasheetName: (id: string) => string | undefined = () => undefined,
+) =>
+  vsRosterData(
+    { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], ...construction },
+    { books: {}, detachments: {}, units: {}, enhancements: {}, ...ids },
+    null,
+    datasheetName,
+  )
 
 const FIXTURE_FACTION = 'fixture'
 const FACTION_PREFIX = 'Faction: '

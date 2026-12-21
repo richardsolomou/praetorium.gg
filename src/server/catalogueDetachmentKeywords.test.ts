@@ -6,22 +6,17 @@ import { rosterCombatant } from '../shared/rosterCombatRules'
 import { rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
-import { vsRosterData } from '../shared/vsDataLegality'
-import { shelfOf } from './catalogue.fixtures'
+import { shelfOf, testVsRoster, vsRecord as record } from './catalogue.fixtures'
 
 // A Detachment rule that gives the units it names a keyword the catalogue's datasheets don't hold, as Abhuman Auxiliaries
 // gives Ratlings ABHUMAN, read by the rule's VS Data ID. Book 1's Forge gives it too, which a list of this book can only
 // store, never buy.
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const abhuman = (recipients: string[]) =>
   textFactsOfVsData({ grants: { keywords: [{ keyword: 'ABHUMAN', recipientKeywords: recipients, to: 'unit' }] } })
 const vsRoster = {
-  ...vsRosterData(
+  ...testVsRoster(
     {
-      release: 'test',
       rulesVersion: { edition: '11th', update: 'MFM 1.6' },
-      unavailable: [],
-      points: [],
       definitions: {
         faction: { host: record('Host', {}), other: record('Other', {}) },
         unit: {
@@ -45,9 +40,7 @@ const vsRoster = {
       books: { cat: 'host', 'cat-1': 'other' },
       detachments: { auxiliaries: 'host.auxiliaries', plain: 'host.plain', forge: 'other.forge' },
       units: { ratlings: 'host.ratlings', bullgryns: 'host.bullgryns', ogryns: 'host.ogryns' },
-      enhancements: {},
     },
-    null,
     (id) => ({ ratlings: 'Ratlings', bullgryns: 'Bullgryns', ogryns: 'Ogryns' })[id],
   ),
   facts: {

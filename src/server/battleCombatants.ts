@@ -3,8 +3,7 @@ import type { rosterCombatantsSchema } from '../contracts/combatCalculation'
 import type { RosterPick } from '../core/roster'
 import { fieldedOrCurrentIds } from '../contracts/schemas'
 import { frozenCombatants } from '../shared/frozenCombat'
-import { rosterCombatants } from '../shared/rosterCombatants'
-import { withVsDataSaves } from '../shared/vsDataSaves'
+import { servedRosterCombatants } from '../shared/rosterCombatants'
 import { app } from './app'
 import { servedVsDataUnits } from './servedVsData'
 
@@ -48,6 +47,5 @@ export async function battleCombatants(userId: string | null, data: z.infer<type
   const loaded = await app().catalogueFor(data.catalogueId)
   if (!loaded) return { combatants: data.pickIndices.map(() => null), ...pending }
   const units = await servedVsDataUnits(data.catalogueId)
-  const combatants = rosterCombatants(loaded, await app().rulesFor(data.catalogueId), data)
-  return { combatants: combatants.map((combatant) => combatant && withVsDataSaves(combatant, units)), ...pending }
+  return { combatants: servedRosterCombatants(loaded, await app().rulesFor(data.catalogueId), units, data), ...pending }
 }

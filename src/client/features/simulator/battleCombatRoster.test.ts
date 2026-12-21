@@ -54,9 +54,10 @@ describe('battle combat rosters', () => {
     value.units[1] = unit(1, 'squad', { destroyed: true, alive: 0 })
     expect(battleCombatRoster(value)!.picks[2]!.attachedTo).toBeUndefined()
   })
-  it('excludes units in reserves and their buffs', () => {
+  it('excludes units in strategic reserves and their buffs, keeping units in deep strike', () => {
     const value = player()
-    value.units[2]!.formation = 'deep-strike'
+    value.units[1]!.formation = 'deep-strike'
+    value.units[2]!.formation = 'strategic-reserves'
     expect(battleCombatRoster(value)!.battle?.units.map((member) => member.available)).toEqual([false, true, false])
   })
   it('brings destroyed units back at full strength once the battle is over', () =>

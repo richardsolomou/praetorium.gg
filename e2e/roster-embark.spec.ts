@@ -97,7 +97,7 @@ test('custom names distinguish embarked squads and attached units on a phone', a
 
   await page.reload()
   await cards(page)
-  await page.getByRole('button', { name: 'View', exact: true }).click()
+  await page.getByRole('button', { name: 'Read', exact: true }).click()
   await expect(rhino).toContainText(`EmbarkedAlpha · ${SQUAD} #1 + Commander · Captain`)
   await expectNoHorizontalOverflow(rhino)
   await shot(rhino, 'roster-embark-custom-transport-phone.png')
@@ -176,12 +176,12 @@ test('an attached unit is joined and embarked from its outline, not its cards', 
   await expect(rhino.getByRole('button', { name: 'Disembark', exact: true })).toHaveCount(1)
   await shot(led, `roster-embark-outline.png`)
 
-  await page.getByRole('button', { name: 'View', exact: true }).click()
+  await page.getByRole('button', { name: 'Read', exact: true }).click()
   await expect(bar).toContainText('Unit embarked inRhino')
   await expect(bar.getByRole('button')).toHaveCount(0)
   await expect(inside.filter({ hasText: 'Embarked in' })).toHaveCount(0)
   await shot(led, `roster-embark-outline-view.png`)
-  await page.getByRole('button', { name: 'Build', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
 
   await waitForRosterSave(page, () => bar.getByRole('button', { name: 'Remove', exact: true }).click(), 'embarkedIn')
   await expect(bar).not.toContainText('Unit embarked in')

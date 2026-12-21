@@ -185,7 +185,7 @@ export const adminCollectionPhotos = createServerFn({ method: 'GET' })
 
 /** Names each photo's datasheet and faction, as the collection names one the current rules no longer have. */
 async function withDatasheetNames<Photo extends { entryId: string }>(photos: Photo[]) {
-  const sheets = collectionDatasheets(await app().combatUnitsFor())
+  const sheets = collectionDatasheets(await app().collectionUnitsFor())
   return photos.map((photo) => {
     const sheet = sheets.get(photo.entryId)
     return {

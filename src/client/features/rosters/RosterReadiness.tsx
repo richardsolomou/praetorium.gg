@@ -9,7 +9,7 @@ import {
   collectionCountsAsQuery,
   collectionProgressQuery,
   collectionWishesQuery,
-  combatUnitsQuery,
+  collectionUnitsQuery,
 } from '../../queries'
 import { useCollectionWantedMutation } from '../../useCollection'
 import { useHydrated } from '../../useClientValue'
@@ -41,7 +41,7 @@ export function RosterReadiness({
   const wanted = useCollectionWantedMutation()
   const linked = Object.keys(countsAs.data ?? {}).length > 0
   // Only borrowed models need names from outside the roster.
-  const sheets = useQuery({ ...combatUnitsQuery(), enabled: linked, select: collectionDatasheets })
+  const sheets = useQuery({ ...collectionUnitsQuery(), enabled: linked, select: collectionDatasheets })
   // A launch from saved state has these before the server's page does, so the section waits for hydration.
   const hydrated = useHydrated()
   if (!hydrated || !counts.data || !progress.data || !wishes.data || !countsAs.data) return null

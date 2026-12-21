@@ -86,6 +86,15 @@ export const savedPicksBytes = savedStore.bytesOf
 /** The saved-list translations once loaded, else none while they load (`translationStore`). */
 export const savedPicks = savedStore.current
 
+/** The saved-list translations, waiting for their load, for a script that must serve lists as players see them. */
+export async function loadedSavedPicks() {
+  // As in `savedPicksForWrite`: reading first starts the load the wait then reads.
+  if (!savedPicks()) await savedStore.loading()
+  const loaded = savedPicks()
+  if (!loaded) throw new Error(`${savedPicksKey(savedPicksPin.sha256)} did not load`)
+  return loaded
+}
+
 /** The translations a record saved (or last changed) at `savedAt` may take: none for one saved after the copy they read. */
 const savedPicksFor = (savedAt: number) => (translatesSavedAt(savedPicksPin.copiedAt, savedAt) ? savedPicks() : undefined)
 

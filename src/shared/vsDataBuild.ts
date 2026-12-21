@@ -43,10 +43,13 @@ export function vsUnitIdOf(loaded: VsLoaded, catalogueId: string, entryId: strin
 /**
  * What a VS pick holds of its own, read from VS Data rather than a catalogue tree: its size, the attachment claims of the
  * rules it holds (`vsHeldAbilities`), as an upgrade that replaces or limits who it may join, and the wargear it carries.
+ * With no catalogue tree the release that built the pick answers for it, so a list on a rules version with no tree
+ * judges its attachments as one with a tree does.
  */
 export function vsOwnSelections(loaded: LoadedCatalogue, entryId: string, vs: VsBuiltUnit): OwnSelections | undefined {
   // A unit only VS Data defines, held as `vs:<unit>`, has no catalogue datasheet; its own selections are its VS pick's alone.
-  if (!loaded.index.definitions.has(entryId) && !isVsOnlyEntry(entryId)) return undefined
+  // Beside a tree, a pick of an entry the tree no longer defines keeps the tree's reading, which holds nothing of its own.
+  if (loaded.index.definitions.size && !loaded.index.definitions.has(entryId) && !isVsOnlyEntry(entryId)) return undefined
   const version = (vs.rulesVersion && savedVersionOf(loaded, vs.rulesVersion)) || loaded
   const definitions = vsDefinitionsOf(version)
   if (!definitions) return undefined

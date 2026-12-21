@@ -8,6 +8,7 @@ import { referenceRead } from './offline/runtime'
 import {
   catalogueChangesKey,
   combatUnitsKey,
+  collectionUnitsKey,
   friendBattlesKey,
   sealedEventBattlesKey,
   meKey,
@@ -193,6 +194,12 @@ export const notificationSettings = () => cachedRead(notificationSettingsKey(), 
 export const me = (args?: Parameters<typeof server.me>[0]) => cachedRead(meKey(), () => server.me(args))
 
 export const combatUnits = () => referenceRead(combatUnitsKey(), () => server.combatUnits())
+/**
+ * The datasheets a collection can hold. A download saved before they had their own list holds the simulator's shelves,
+ * which held every one of them while the service read a BSData tree, so it reads those.
+ */
+export const collectionUnits = () =>
+  referenceRead(collectionUnitsKey(), () => server.collectionUnits(), undefined, undefined, combatUnitsKey())
 
 /** `perspective` is whose seat a result is read from when it is not the device owner's, as on a profile. */
 const filteredBattles = <T extends Parameters<typeof matchesBattle>[0] & { lastActivity: number }>(

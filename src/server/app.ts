@@ -105,11 +105,14 @@ export type App = {
   catalogueRemovals: () => RemovedNames
   /** The simulator's all-factions picker, prepared once for the active snapshot. */
   combatUnits: () => ReturnType<typeof combatUnitsFor>
+  /** The datasheets a collection and a wishlist can hold, by book (`collectionUnitsFor`), read once for the snapshot. */
+  collectionUnits: () => ReturnType<typeof combatUnitsFor>
   /** The pinned VS Data releases this catalogue serves, read once. */
   vsDataSummaries: () => Promise<VsDataSummaries | null>
   /** Which catalogue directory's loaders the catalogue fields read, replaced with them by a refresh. */
   catalogueGeneration: object
   combatUnitsFor: () => Promise<ReturnType<typeof combatUnitsFor>>
+  collectionUnitsFor: () => Promise<ReturnType<typeof combatUnitsFor>>
   factionIndexFor: () => Promise<ReturnType<typeof factionIndexFor> | null>
   factionsFor: () => Promise<ReturnType<typeof factionsFor> | null>
   factionFor: (catalogueId: string) => Promise<ReturnType<typeof factionsFor>['factions'][number] | null>
@@ -408,6 +411,7 @@ function catalogueLoaders(directory: string) {
     removals: memoize(() => removedNamesOf(loadCatalogueHistory(directory) ?? [])),
     translations: memoize(() => loadCatalogueTranslations(directory)),
     combatUnits: memoize(() => editions.combatUnits()),
+    collectionUnits: memoize(() => editions.collectionUnits()),
     searchIndex: memoize(() => editions.searchIndex()),
   }
 }
@@ -428,6 +432,7 @@ function catalogueReads(getInstance: () => App, loaded: ReturnType<typeof catalo
     },
     catalogueHistoryFor: async () => getInstance().catalogueHistory(),
     combatUnitsFor: async () => getInstance().combatUnits(),
+    collectionUnitsFor: async () => getInstance().collectionUnits(),
     factionIndexFor: async () => {
       const data = editions.factions()
       return data
@@ -473,6 +478,7 @@ const catalogueFields = (getInstance: () => App, loaded: ReturnType<typeof catal
   catalogueRemovals: loaded.removals,
   catalogueTranslations: loaded.translations,
   combatUnits: loaded.combatUnits,
+  collectionUnits: loaded.collectionUnits,
   vsDataSummaries: loaded.vsDataSummaries,
   construction: loaded.construction,
   servingEditions: loaded.servingEditions,

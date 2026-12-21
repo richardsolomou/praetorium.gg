@@ -102,6 +102,54 @@ ${footer}`,
     ])
   })
 
+  it('keeps a datasheet the book offered that VS Data cannot build, unbuilt, for the list to report by its frozen name', () => {
+    // The seed release defines no Hellblaster Squad, as VS Data retires some datasheets a book offered.
+    const hellblasters = '4c8-e877-566b-a1ee'
+    const withHellblasters = file.replace(footer, `OTHER DATASHEETS\n\nHellblaster Squad (110 Points)\n  • 5x Hellblaster\n\n${footer}`)
+    const imported = importRosterFile({ file: withHellblasters }, loaded, undefined, rules)
+    const priced = calculateRosterPrice(
+      { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null, units: imported.units },
+      loaded,
+      rules,
+    )
+    const reason = 'this datasheet is no longer available; choose a current unit'
+    expect({
+      units: imported.units.map((unit) => [unit.entryId, Boolean(unit.vs)]),
+      unknown: imported.unknown,
+      unplaced: imported.unplaced,
+      errors: priced?.errors,
+    }).toEqual({
+      units: [
+        [intercessorSquad.entryId, true],
+        [hellblasters, false],
+      ],
+      unknown: [],
+      unplaced: [{ unit: 'Hellblaster Squad', choices: [{ name: 'Hellblaster Squad', reason }] }],
+      errors: [{ entryId: hellblasters, entryName: 'Hellblaster Squad', message: SAVED_DATASHEET_UNAVAILABLE, picks: [1] }],
+    })
+  })
+
+  it('leaves out a book datasheet VS Data defines but leaves unpriced, as it did before', () => {
+    // A VS read would build it at no points, so it stays the unknown name it was before the unbuilt pool.
+    const squad = 'space-marines.hellblaster-squad'
+    const unpriced = vsOnlyCatalogue(
+      vsOnlyLoaded({
+        definitions: {
+          unit: {
+            [squad]: record('Hellblaster Squad', { faction: 'space-marines', keywords: ['INFANTRY', 'HELLBLASTER SQUAD'], sizes: [5] }),
+          },
+          model: { [`${squad}.hellblaster`]: record('Hellblaster', { unit: squad, min: 5, max: 5, wargear: {} }) },
+        },
+      }),
+    )
+    const withHellblasters = file.replace(footer, `OTHER DATASHEETS\n\nHellblaster Squad (110 Points)\n  • 5x Hellblaster\n\n${footer}`)
+    const imported = importRosterFile({ file: withHellblasters }, unpriced, undefined, rules)
+    expect({ units: imported.units.map((unit) => unit.entryId), unknown: imported.unknown }).toEqual({
+      units: [intercessorSquad.entryId],
+      unknown: [{ name: 'Hellblaster Squad', reason: 'no Space Marines datasheet is called that' }],
+    })
+  })
+
   describe('a Soul Grinder whose list names no god', () => {
     // The release's Soul Grinder: one datasheet for the four gods, each god taking its own weapon.
     const grinder = 'chaos-daemons.soul-grinder'

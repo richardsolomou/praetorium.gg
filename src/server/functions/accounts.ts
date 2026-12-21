@@ -493,7 +493,7 @@ export const collectionProfile = createServerFn({ method: 'GET' })
     rpc(async () => {
       const profileCollection = await app().repository.collectionProfile(data.userId, await currentUserId())
       if (!profileCollection) return null
-      const factions = await app().combatUnitsFor()
+      const factions = await app().collectionUnitsFor()
       return {
         ...profileCollection,
         groups: groupCollection(profileCollection.entries, factions),
