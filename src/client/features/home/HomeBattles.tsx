@@ -63,10 +63,11 @@ export type ReadFeed = { battles: readonly Battle[]; pages: number; hasNextPage:
  * a public game past the loaded friends' games could be a friend's that the shelf would call a stranger's.
  */
 export function shelfPagesToRead(friends: ReadFeed, open: ReadFeed): { friends: boolean; open: boolean } {
-  void friends
-  void open
-  void PUBLIC_PAGES_READ
-  return { friends: false, open: false }
+  const friendsCaughtUp = !friends.hasNextPage || friends.pages >= open.pages
+  const tokens = new Set(friends.battles.map((battle) => battle.token))
+  const readOpen =
+    friendsCaughtUp && open.hasNextPage && open.pages < PUBLIC_PAGES_READ && open.battles.every((battle) => tokens.has(battle.token))
+  return { friends: friends.hasNextPage && (readOpen || (!friendsCaughtUp && friends.pages < PUBLIC_PAGES_READ)), open: readOpen }
 }
 
 /** The signed-in home page's one shelf of battles, each card saying whose game it is, or nothing when there are none. */
