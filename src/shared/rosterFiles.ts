@@ -92,7 +92,15 @@ import {
 import { DISPOSITIONS, type LoadedCatalogue } from './catalogueIndex'
 import { ARTICLE, SPELLINGS } from './wargearSpellings'
 import { type ImportFallback, type ImportVsMaps, vsFixedWargearNames, withImportedVsPicks } from './importedVsPicks'
-import { type BsDataNames, printedWargearNote, upgradeName, vsCharacterOf, vsPrintReading, vsTextPick } from './importedVsText'
+import {
+  type BsDataNames,
+  printedWargearNote,
+  upgradeName,
+  vsCharacterOf,
+  vsPrintReading,
+  vsTextPick,
+  vsTextPickLeavingOut,
+} from './importedVsText'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { SAVED_CHOICE_UNAVAILABLE, vsDataEnhancementOptions } from './vsDataLegality'
 import { keywordsIn } from './catalogue'
@@ -553,7 +561,7 @@ function withPrintNotes(
     if (!unit || !print) continue
     const { points } = print.unit
     const found = [
-      print.read ? printedWargearNote(loaded, list, print.unit, pick, print.read.bsData) : undefined,
+      print.read ? printedWargearNote(loaded, list, print.unit, pick, print.read.bsData, holdsNoBsdataBooks(loaded)) : undefined,
       pointsCurrent && points !== undefined && points !== unit.points && !unchecked(pick.entryId)
         ? { name: `${points} points`, reason: `it came in at ${unit.points} points` }
         : undefined,
@@ -1037,18 +1045,18 @@ function importTextRoster(
     // With no BSData books nothing else reads a list, so on a device, which holds no map, one spelled in BSData's names
     // reads by VS Data's names and the reviewed spellings, as the app's names do.
     const readsVs = app || Boolean(bsData) || vsOnly
-    const list = { catalogueId: faction.id, detachmentIds }
+    const list = { catalogueId: faction.id, detachmentIds, officialApp: spellings.officialApp }
     // With no BSData books, a unit whose god the list doesn't name is read as each god's datasheet; the one god under which
     // its printed wargear reads in full is the god it is. Where none or several do, it comes in as the first god's.
     const readGods =
       vsOnly && gods.length > 1
         ? gods.flatMap((godEntry) => {
             const godSplit = joinedSplit(listed, godEntry, loaded.index)
-            const vs = vsTextPick(loaded, list, godEntry, godSplit, bsData)
+            const vs = vsTextPick(loaded, list, godEntry, godSplit, bsData, true)
             const full =
               vs &&
-              vsPrintReading(loaded, list, godEntry, godSplit, bsData)?.printsWargear &&
-              !printedWargearNote(loaded, list, godSplit, { entryId: godEntry, vs }, bsData)
+              vsPrintReading(loaded, list, godEntry, godSplit, bsData, undefined, { alone: true })?.printsWargear &&
+              !printedWargearNote(loaded, list, godSplit, { entryId: godEntry, vs }, bsData, true)
             return full ? [{ entryId: godEntry, vs }] : []
           })
         : []
@@ -1070,7 +1078,7 @@ function importTextRoster(
     const split = joinedSplit(unit, entryId, loaded.index)
     // With no BSData books the catalogue reads nothing, so a unit whose god the list doesn't name is read by VS Data too,
     // as the god its frozen datasheet stands for.
-    const vs = readGod?.vs ?? ((!guessed || vsOnly) && readsVs ? vsTextPick(loaded, list, entryId, split, bsData) : undefined)
+    const vs = readGod?.vs ?? ((!guessed || vsOnly) && readsVs ? vsTextPick(loaded, list, entryId, split, bsData, vsOnly) : undefined)
     prints.push({
       label: label(listed, sourceIndex),
       unit: split,
@@ -1085,6 +1093,13 @@ function importTextRoster(
     if (vs) {
       if (allegiance.length) note(unplaced, sourceIndex, allegiance)
       return [{ entryId, catalogueId: faction.id, vs, ...kept }]
+    }
+    // With no BSData books, a unit with lines VS Data does not name still reads by the rest, and says what it left out.
+    const partly = vsOnly && readsVs && !unbuildable.has(entryId) ? vsTextPickLeavingOut(loaded, list, entryId, split, bsData) : undefined
+    if (partly) {
+      const where = { reach: importReachOf(loaded), catalogueId: faction.id, detachmentIds, names: appNames, removed }
+      note(unplaced, sourceIndex, [...allegiance, ...partly.leftOut.map((name) => ({ name, reason: unplacedChoiceReason(name, where) }))])
+      return [{ entryId, catalogueId: faction.id, vs: partly.vs, ...kept }]
     }
     // With no BSData books, a unit VS Data can't read has nothing else to read it: it comes in unbuilt, for the player to add
     // again, and says so; so does an offered `vs:` entry, which no catalogue tree reads.
