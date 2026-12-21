@@ -24,16 +24,12 @@ export function combatAtHealth<T extends CombatMember>(
     models: health.models,
     startingModels: health.startingModels,
     damage: health.damage,
-    sheet: survivors ? survivorSheet(unit, original, survivors, allocation !== undefined) : unit.sheet,
+    sheet: survivors
+      ? withoutFallenPieces(combatSurvivorSheet(unit.sheet, original, survivors), unit.rules ?? [], original, survivors)
+      : unit.sheet,
     carriers: survivors ?? [],
     allocationRequired: unit.allocationRequired || !survivors,
   }
-}
-
-/** Only survivors a battle's lines name say which pieces fell; `combatSurvivors`' even split doesn't. */
-const survivorSheet = (unit: CombatMember, original: readonly CombatCarrier[], survivors: readonly CombatCarrier[], named: boolean) => {
-  const sheet = combatSurvivorSheet(unit.sheet, original, survivors)
-  return named ? withoutFallenPieces(sheet, unit.rules ?? [], original, survivors) : sheet
 }
 
 /**
