@@ -1,3 +1,5 @@
+import { capitalised } from './text'
+
 import type { BattleView } from './battleView'
 
 export type NewBattlePlayers = { opponentId?: string; opponentIds?: string[]; allyId?: string }
@@ -52,15 +54,21 @@ export function mayQuickStartPractice(view: BattleView) {
   )
 }
 
+type PlayedSeats = readonly { side: number; army: string | null | undefined }[]
+
+/** Where a seat its creator plays sits beside them, which names it until it has an army. */
+export function playedSeatPlace(seats: PlayedSeats, at: number, creatorSide: number) {
+  const seat = seats[at]!
+  if (seat.side === creatorSide) return 'ally'
+  return seats.findIndex((other) => other.side === seat.side) === at ? 'opponent' : 'second opponent'
+}
+
 /**
  * What a battle calls a seat its creator plays for themselves: the army it brings, or where it sits beside them
  * until it has one. The automated account behind it is nobody anyone plays against, so its own name never shows.
  */
-export function playedSeatName(seats: readonly { side: number; army: string | null | undefined }[], at: number, creatorSide: number) {
-  const seat = seats[at]!
-  if (seat.army) return seat.army
-  if (seat.side === creatorSide) return 'Ally'
-  return seats.findIndex((other) => other.side === seat.side) === at ? 'Opponent' : 'Second opponent'
+export function playedSeatName(seats: PlayedSeats, at: number, creatorSide: number) {
+  return seats[at]!.army || capitalised(playedSeatPlace(seats, at, creatorSide))
 }
 
 export function newBattleSeats(input?: string | NewBattlePlayers) {

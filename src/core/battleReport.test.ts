@@ -104,7 +104,7 @@ describe('the account of the battle', () => {
     })
     expect([opening(...armies, begin), opening(...armies, chosen, begin)]).toEqual([
       { attackerId: null, begins: 'The battle begins, Alice taking the first turn; both sides gain 1 CP' },
-      { attackerId: BOB, begins: 'The battle begins, Bob attacking and Alice taking the first turn; both sides gain 1 CP' },
+      { attackerId: BOB, begins: 'The battle begins, Necrons attacking and Alice taking the first turn; both sides gain 1 CP' },
     ])
   })
 

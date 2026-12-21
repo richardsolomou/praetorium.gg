@@ -26,6 +26,7 @@ import {
   pointsSize,
   transportLabel,
 } from './battle'
+import { isPracticeSeat, playedSeatName, playedSeatPlace } from './newBattle'
 import { capitalised } from './text'
 
 /** One thing that happened, in the words a player would use about it. */
@@ -49,6 +50,31 @@ type BattleReportReferences = {
   deployments: readonly { id: string; name: string }[]
 }
 
+/**
+ * What each line calls each seat: a player by name, and a seat its creator plays by the army it has at that moment
+ * (`playedSeatName`), never by the automated account behind it. `onBehalf` is what a line done for such a seat calls it
+ * before it has an army, from the side of the creator who plays it.
+ */
+type SeatNames = { named: Map<PlayerId, string>; onBehalf: Map<PlayerId, string> }
+
+function seatNames(players: readonly { id: PlayerId; name: string; automated?: boolean }[], state: BattleState): SeatNames {
+  const practice = new Set(
+    players.filter((player) => isPracticeSeat({ id: player.id, automated: !!player.automated })).map((player) => player.id),
+  )
+  const creatorSide = state.players.find((player) => player.id === players[0]?.id)?.side ?? 0
+  const seats = state.players.map((player) => ({ side: player.side, army: player.roster?.name }))
+  const named = new Map(players.map((player) => [player.id, player.name]))
+  const onBehalf = new Map<PlayerId, string>()
+  state.players.forEach((player, at) => {
+    if (!practice.has(player.id)) return
+    named.set(player.id, playedSeatName(seats, at, creatorSide))
+    if (seats[at]!.army) return
+    const place = playedSeatPlace(seats, at, creatorSide)
+    onBehalf.set(player.id, `their ${place === 'opponent' ? 'other side' : place}`)
+  })
+  return { named, onBehalf }
+}
+
 export function battleReport(
   /** Each seat, `automated` where its creator plays it, which the fold reads as the live battle does. */
   players: readonly { id: PlayerId; name: string; automated?: boolean }[],
@@ -57,7 +83,6 @@ export function battleReport(
   playerSides?: readonly number[],
   references?: BattleReportReferences | null,
 ): ReportEntry[] {
-  const named = new Map(players.map((player) => [player.id, player.name]))
   const deployments = new Map(references?.deployments.map((deployment) => [deployment.id, deployment.name]))
   const state = emptyBattle(
     playerIds,
@@ -67,11 +92,15 @@ export function battleReport(
   const entries: ReportEntry[] = []
   const elapsed = advanceTimes(playerIds, log, playerSides)
   let returned: { entry: ReportEntry; targetId: PlayerId; by: PlayerId } | null = null
+  let current = seatNames(players, state)
 
   for (const { entry, before, army } of replay(state, log)) {
-    const described = describe(entry.command, state, before, entry.by, army, named, deployments)
+    // A line names each seat as it stood when the command was given, so the list a command brings names nobody before it.
+    const names = current
+    current = seatNames(players, state)
+    const described = describe(entry.command, state, before, entry.by, army, names, deployments)
     if (!described) continue
-    const missed = 'missed' in entry.command && entry.command.missed ? missedLabel(entry.command.missed, named) : undefined
+    const missed = 'missed' in entry.command && entry.command.missed ? missedLabel(entry.command.missed, names.named) : undefined
     const text = missed ? `${described}${missed}` : described
     const targetId = commandTarget(entry.command, entry.by)
     const stratagem = usedStratagem(entry.command, army)
@@ -122,14 +151,15 @@ function describe(
   before: { round: number; phase: Phase; active: PlayerId | null },
   by: PlayerId,
   player: PlayerState | undefined,
-  named: Map<PlayerId, string>,
+  { named, onBehalf }: SeatNames,
   deployments: ReadonlyMap<string, string>,
 ): string | null {
   const who = named.get(by) ?? 'Someone'
   // Setting the table can be done for someone else, so a line names the army it changed.
   const targetId = commandTarget(command, by)
-  const whose = targetId === by ? 'their' : `${named.get(targetId) ?? 'another player'}’s`
-  const forTarget = targetId === by ? '' : ` for ${named.get(targetId) ?? 'another player'}`
+  const targetName = onBehalf.get(targetId) ?? named.get(targetId) ?? 'another player'
+  const whose = targetId === by ? 'their' : `${targetName}’s`
+  const forTarget = targetId === by ? '' : ` for ${targetName}`
 
   switch (command.kind) {
     case 'configure-battle':
