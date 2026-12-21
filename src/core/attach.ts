@@ -1153,13 +1153,12 @@ export function listAttachmentErrors(
   /** Each unit's VS Data unit, by position, as the list's book names it (`AttachmentParty.vsUnit`). */
   unitIds: readonly (string | undefined)[] = [],
 ): ListAttachmentError[] {
-  const errors: ListAttachmentError[] = []
   const army = armyIds(
     units.map((unit) => unit.entryId),
     index,
     detachmentIds,
   )
-  const parties = units.map((unit, position): AttachmentParty & { definition?: Definition } => {
+  const parties = units.map((unit, position): ListParty => {
     const definition = index.definitions.get(unit.entryId)
     // A unit no catalogue datasheet stands for, as one only VS Data defines (`vs:<unit>`), reads its VS Data record and its
     // own selections alone, its held Enhancement's hosts included (`attachmentIndexFor` keys its record so).
@@ -1173,44 +1172,60 @@ export function listAttachmentErrors(
       attachment: inArmy(party.attachment, army, keywords[position], carriedNamesOf(selections[position], index)),
     }
   })
-  const occupants = new Map<number, typeof parties>()
-  units.forEach((unit, position) => {
-    const { definition, name, attachment } = parties[position]!
-    const error = (message: string, kind: ListAttachmentError['kind'] = 'link') =>
-      errors.push({ entryId: unit.entryId, entryName: name, message, position, kind })
-    if (unit.attachedTo === undefined) {
-      // Core rules: each Support unit in a roster must be attached to a Bodyguard unit; a Leader may stand alone. A unit
-      // that joins another as part of it and finds none to join takes no part in the battle, which leaves the list legal.
-      // A unit whose hosts VS Data names must be attached only as a Support unit.
-      const required =
-        !attachment?.joins &&
-        ((definition && !vsAttachmentOf(definition, index)?.named.length ? attachmentRequirement(definition, index) : null) ??
-          (attachment?.kind === 'support' ? 'must be attached to a Bodyguard unit' : null))
-      if (required) error(required, 'unattached')
-      return
-    }
-    if (unit.attachedTo === position) {
-      error('cannot be attached to itself')
-      return
-    }
-    const host = parties[unit.attachedTo]
-    if (!host) {
-      error('names a missing attachment target')
-      return
-    }
-    if (!attachment) {
-      error('cannot be attached to another unit')
-      return
-    }
-    const joiner = { ...parties[position]!, attachment }
-    const already = occupants.get(unit.attachedTo) ?? []
-    const companions = parties.filter((_, at) => at !== position && units[at]!.attachedTo === unit.attachedTo)
-    const refusals = attachmentRefusals(joiner, host, already, companions)
-    for (const refusal of refusals) error(errorMessage(refusal, roleOn(attachment, host), host.name, index))
-    if (refusals.some((refusal) => refusal.rule === 'full' || refusal.rule === 'category' || refusal.rule === 'exclusive')) return
-    occupants.set(unit.attachedTo, [...already, joiner])
+  const occupants = new Map<number, ListParty[]>()
+  return units.flatMap((unit, position) => {
+    const said = (kind: ListAttachmentError['kind']) => (message: string) => ({
+      entryId: unit.entryId,
+      entryName: parties[position]!.name,
+      message,
+      position,
+      kind,
+    })
+    if (unit.attachedTo === undefined) return unattachedErrors(parties[position]!, index).map(said('unattached'))
+    return linkErrors(position, unit.attachedTo, units, parties, occupants, index).map(said('link'))
   })
-  return errors
+}
+
+/** A unit of a list as its attachment check reads it, with the datasheet it is when a catalogue one stands for it. */
+type ListParty = AttachmentParty & { definition?: Definition }
+
+/**
+ * Why a unit the list attaches to none may not stand alone. Core rules: each Support unit in a roster must be attached to
+ * a Bodyguard unit; a Leader may stand alone. A unit that joins another as part of it and finds none to join takes no
+ * part in the battle, which leaves the list legal. A unit whose hosts VS Data names must be attached only as a Support unit.
+ */
+function unattachedErrors({ definition, attachment }: ListParty, index: CatalogueIndex): string[] {
+  const required =
+    !attachment?.joins &&
+    ((definition && !vsAttachmentOf(definition, index)?.named.length ? attachmentRequirement(definition, index) : null) ??
+      (attachment?.kind === 'support' ? 'must be attached to a Bodyguard unit' : null))
+  return required ? [required] : []
+}
+
+/**
+ * Why the unit at `position` may not join the unit at `attachedTo`, as the list attaches it. A unit no refusal shuts out
+ * of its host takes its place among `occupants`, beside which the units listed after it are judged.
+ */
+function linkErrors(
+  position: number,
+  attachedTo: number,
+  units: readonly { attachedTo?: number }[],
+  parties: readonly ListParty[],
+  occupants: Map<number, ListParty[]>,
+  index: CatalogueIndex,
+): string[] {
+  if (attachedTo === position) return ['cannot be attached to itself']
+  const host = parties[attachedTo]
+  if (!host) return ['names a missing attachment target']
+  const { attachment } = parties[position]!
+  if (!attachment) return ['cannot be attached to another unit']
+  const joiner = { ...parties[position]!, attachment }
+  const already = occupants.get(attachedTo) ?? []
+  const companions = parties.filter((_, at) => at !== position && units[at]!.attachedTo === attachedTo)
+  const refusals = attachmentRefusals(joiner, host, already, companions)
+  if (!refusals.some((refusal) => refusal.rule === 'full' || refusal.rule === 'category' || refusal.rule === 'exclusive'))
+    occupants.set(attachedTo, [...already, joiner])
+  return refusals.map((refusal) => errorMessage(refusal, roleOn(attachment, host), host.name, index))
 }
 
 /**
@@ -1331,7 +1346,10 @@ export function armyIds(entryIds: readonly string[], index: CatalogueIndex, deta
     ...detachmentIds,
     ...entryIds.flatMap((id) => {
       const definition = index.definitions.get(id)
-      if (!definition) return []
+      // Without the tree, every VS pick has no definition and is in the army by its ID, which VS Data's conditions name:
+      // Cato Sicarius supports beside Marneus Calgar either way. With it, a unit the tree doesn't define, such as a
+      // retired datasheet the list no longer builds, stays out, though a served index's conditions can name its old ID.
+      if (!definition) return index.definitions.size ? [] : [id]
       const target = targetOf(definition, index.definitions)
       return [
         definition.id,

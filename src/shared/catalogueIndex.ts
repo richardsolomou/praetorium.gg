@@ -117,8 +117,11 @@ export function vsOnlyBooks(vsRoster: VsRosterData): Pick<LoadedCatalogue, 'fact
   return { factions: factions.toSorted((left, right) => compareText(left.name, right.name)), detachments }
 }
 
-/** The one thing a catalogue's index needs with no tree: the points cost type it prices in. */
-const TREELESS_FILES: readonly CatalogueFile[] = [
+/**
+ * The one thing a catalogue's index needs with no tree: the points cost type it prices in. A download of a rules version
+ * with no tree carries these as its files, so a device builds the same index the service does.
+ */
+export const TREELESS_FILES: readonly CatalogueFile[] = [
   { gameSystem: { id: 'vs-only', name: 'VS only', costTypes: [{ id: 'pts', name: 'pts' }] } },
 ]
 
@@ -144,9 +147,13 @@ export function treelessCatalogue(loaded: VsLoaded, revision: string): LoadedCat
       references: faction.references.map((reference) => ({ ...reference, id: own(reference.id) })),
     })),
     detachments: new Map([...catalogue.detachments].map(([id, options]) => [own(id), options])),
-    ...(vsRoster?.rulesVersion ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) } : {}),
+    // A download whose roster data predates its construction is refused before it is built (`OutdatedDownload`).
+    ...(vsRoster?.construction && vsRoster.rulesVersion ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) } : {}),
   }
 }
+
+/** Whether a rules version's files hold no book, as a download of one with no tree carries (`TREELESS_FILES`). */
+export const holdsNoBook = (files: readonly CatalogueFile[]) => !files.some((file) => file.catalogue)
 
 const bookIdSets = new WeakMap<LoadedCatalogue, ReadonlySet<string>>()
 /**

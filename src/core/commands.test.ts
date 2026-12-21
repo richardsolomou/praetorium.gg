@@ -106,6 +106,11 @@ describe('command schema', () => {
     expect(commandSchema.safeParse(command).success).toBe(true)
   })
 
+  it('reads New Orders without a stratagem key, as the mission rule is stored', () => {
+    const command = { kind: 'use-new-orders', secondaryKey: 'a', secondary: { key: 'b', name: 'Bring It Down' } }
+    expect(commandSchema.parse(JSON.parse(JSON.stringify(command)))).toMatchObject(command)
+  })
+
   it('keeps the transport key on an embarked formation command', () => {
     const command = { kind: 'set-unit-formation', unitKey: 'squad', formation: 'embarked', transportKey: 'rhino' }
     expect(commandSchema.parse(command)).toEqual(command)

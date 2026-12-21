@@ -24,7 +24,7 @@ import {
   collectionProgressQuery,
   collectionQuery,
   collectionWishesQuery,
-  combatUnitsQuery,
+  collectionUnitsQuery,
   factionIndexQuery,
   fieldedDatasheetsQuery,
   meQuery,
@@ -66,7 +66,7 @@ export function CollectionPage() {
   const fielded = useQuery({ ...fieldedDatasheetsQuery(), enabled: Boolean(me) })
   const yours = useQuery({ ...ownRosterSuggestionsQuery(), enabled: Boolean(me) })
   const popular = useQuery({ ...wishlistSuggestionsQuery(), enabled: Boolean(me) })
-  const units = useQuery(combatUnitsQuery())
+  const units = useQuery(collectionUnitsQuery())
   const hidden = useHiddenDatasheetSources()
   const factions = useQuery(factionIndexQuery())
   const { mutate: setOwned } = useCollectionMutation()
@@ -166,7 +166,8 @@ export function CollectionPage() {
     advanceOnboarding('collection', 'collection-add', 'collection-counts')
   }
   const wish = (entryId: string) => void want.mutateAsync({ entryId, wanted: 1 }).catch(() => undefined)
-  // A unit only VS Data defines (`vs`) is the simulator's alone; a collection holds datasheets.
+  // A unit only VS Data defines (`vs`) is the simulator's alone; a collection holds datasheets. A download saved before the
+  // collection had its own list still reads the simulator's shelves, which hold them (`collectionUnits`).
   const pickable = (leaveOut: (entryId: string) => boolean) =>
     (units.data ?? []).map((book) => ({ ...book, units: book.units.filter((unit) => !unit.vs && !leaveOut(unit.id)) }))
 

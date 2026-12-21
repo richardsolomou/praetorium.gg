@@ -40,6 +40,58 @@ describe('notice messages', () => {
     ).toEqual({ title: 'Points update', body: '3 of your lists changed: A (+10 pts), B (−5 pts), and 1 more.', path: '/rosters' })
   })
 
+  it('names the units one list keeps as last built and opens that list', () => {
+    expect(
+      noticeMessage(
+        {
+          kind: 'roster-units-to-reselect',
+          actorId: '',
+          rosters: [
+            {
+              id: 'a',
+              name: 'Strike',
+              units: [
+                { name: 'Captain', count: 1 },
+                { name: 'Hellblasters', count: 2 },
+              ],
+              count: 3,
+            },
+          ],
+          count: 1,
+        },
+        {},
+      ),
+    ).toEqual({
+      title: 'Units to reselect',
+      body: 'Strike keeps 3 units as last built, at the same points: Captain and Hellblasters ×2. They’re marked to reselect their options.',
+      path: '/rosters/a',
+    })
+  })
+
+  it('counts the units and lists past the ones it names and opens the library', () => {
+    const roster = (id: string, units: string[], count: number) => ({
+      id,
+      name: id,
+      units: units.map((name) => ({ name, count: 1 })),
+      count,
+    })
+    expect(
+      noticeMessage(
+        {
+          kind: 'roster-units-to-reselect',
+          actorId: '',
+          rosters: [roster('A', ['Captain', 'Lieutenant', 'Librarian'], 5), roster('B', ['Chaplain'], 1)],
+          count: 3,
+        },
+        {},
+      ),
+    ).toEqual({
+      title: 'Units to reselect',
+      body: '3 of your lists keep units as last built, at the same points: A (Captain, Lieutenant, Librarian and 2 more), B (Chaplain), and 1 more. They’re marked to reselect their options.',
+      path: '/rosters',
+    })
+  })
+
   it('links a new battle to its page', () => {
     expect(noticeMessage({ kind: 'battle-created', actorId: 'alice', battleToken: 'abc', sealedEvent: false }, { actor: 'Alice' })).toEqual(
       { title: 'New battle', body: 'Alice started a battle with you.', path: '/battles/abc' },

@@ -8,7 +8,11 @@ import { restoreReferenceText, shareReferenceText } from './sharedReferenceText'
 export type OfflineConstructionSource = {
   edition?: CatalogueEdition
   datacardExcludedCatalogueIds?: string[]
-  version: 1
+  /**
+   * 2 marks a rules version downloaded with no tree (`TREELESS_FILES`). A release before it reads such a part with no
+   * Detachments for a book a rules version names as its own, so it refuses the part and asks the service.
+   */
+  version: 1 | 2
   revision: string
   files: CatalogueFile[]
   /**
@@ -139,7 +143,7 @@ export const MAX_REFERENCE_PART_BYTES = 5_000_000
 export const MAX_CONSTRUCTION_PART_BYTES = 48_000_000
 const MAX_PARTS = 2_000
 
-const OWN_PARTS = new Set(['faction', 'combat-units', 'reference-changes', 'import-translations'])
+const OWN_PARTS = new Set(['faction', 'combat-units', 'collection-units', 'reference-changes', 'import-translations'])
 
 /** The part holding a reference query, or null for the core most pages read. */
 export function referencePart(key: readonly unknown[]): string | null {
@@ -289,7 +293,7 @@ export function isConstructionData(construction: OfflineConstructionData): boole
 
 function isConstructionSource(data: OfflineConstructionSource) {
   return (
-    data?.version === 1 &&
+    (data?.version === 1 || data?.version === 2) &&
     typeof data.revision === 'string' &&
     data.revision.length > 0 &&
     Array.isArray(data.files) &&

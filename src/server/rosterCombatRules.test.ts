@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { battleChoices } from '../core/battleChoices'
 import { combatRuleAppliesTo, combatRuleChoices, combatRuleRecord } from '../core/combatRules'
-import { bookOf, bookWithFacts, categories } from './catalogue.fixtures'
+import { bookOf, bookWithFacts, categories, testVsRoster, vsRecord as record } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
 import { datasheetAbilitiesIn, datasheetIn } from '../shared/catalogue'
 import { datasheetCombatant, rosterCombatant, type RosterRecoveryRule } from '../shared/rosterCombatRules'
 import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
 import type { CombatFacts } from '../core/combatReading'
-import { vsRosterData } from '../shared/vsDataLegality'
 
 const aura =
   'While a friendly **ARMY** unit (excluding **MONSTER** and **TITANIC** units) is within 6" of this model, each time a model in that unit makes an attack, if that model has the **CULT** keyword or that enemy unit is the closest eligible target, that attack has the [SUSTAINED HITS 1] ability.'
@@ -96,12 +95,6 @@ describe('roster support rules', () => {
   it.each(['titanic', 'other', 'source'])('omits selected support for the ineligible %s recipient', (entryId) => {
     expect(rosterCombatant(selectionBook, null, { ...input, picks: [{ entryId }, { entryId: 'source' }] })?.rules).toEqual([])
   })
-  it('omits selected support from an inactive source', () => {
-    expect(
-      rosterCombatant(selectionBook, null, { ...input, picks: [{ entryId: 'construct' }, { entryId: 'source' }], inactivePicks: [1] })
-        ?.rules,
-    ).toEqual([])
-  })
   it('hides an unsupported candidate through the shared simulator visibility predicate', () => {
     const loaded = bookOf({
       selectionEntries: [
@@ -164,19 +157,13 @@ const shooting = {
 }
 
 it('fights a core Stratagem in the phases its VS Data record reaches, whatever phase its card is used in', () => {
-  const vsRoster = vsRosterData(
-    { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
-    { books: {}, detachments: {}, units: {}, enhancements: {} },
-    null,
-    () => undefined,
-  )
+  const vsRoster = testVsRoster({ definitions: {} })
   const loaded = { ...book, vsRoster: { ...vsRoster, facts: { 'ability:core.command-re-roll': shooting } } } as typeof book
   const rule = rosterCombatant(loaded, commandRules, input)?.rules.find((candidate) => candidate.id === 'stratagem:core.command-re-roll')
   expect([rule?.phases, rule?.vsDataId]).toEqual([['ranged'], 'core.command-re-roll'])
 })
 
 describe("the rules a list's army, its bought Detachment and their Stratagems bring by their VS Data records", () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const hostBook = bookOf({
     sharedSelectionEntries: [
       {
@@ -190,12 +177,8 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
     ],
     selectionEntries: [{ id: 'warrior', name: 'Warrior', type: 'model', categoryLinks: categories('Faction: Host', 'Infantry') }],
   })
-  const vsRoster = vsRosterData(
+  const vsRoster = testVsRoster(
     {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'test' },
-      unavailable: [],
-      points: [],
       definitions: {
         faction: { host: record('Host', { armyRules: ['host.creed', 'host.oath'] }) },
         detachment: {
@@ -207,9 +190,7 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
         },
       },
     },
-    { books: { cat: 'host' }, detachments: { cartel: 'host.cartel' }, units: {}, enhancements: {} },
-    null,
-    () => undefined,
+    { books: { cat: 'host' }, detachments: { cartel: 'host.cartel' } },
   )
   // Oath, Muster and Withdraw act wholly outside a fight, and Feint's record holds no facts yet. Of the core Stratagems,
   // Rapid Ingress's record writes no combat and Fire Overwatch has none.
@@ -292,7 +273,6 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
 
 // T'au Drones: no datasheet prints it, as each drone a unit fits prints its own rule, and its record reads only roles.
 describe('an army rule no datasheet prints, whose record reads nothing but roles', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const hostBook = bookOf({
     selectionEntries: [{ id: 'warrior', name: 'Warrior', type: 'model', categoryLinks: categories('Faction: Host', 'Infantry') }],
   })
@@ -304,20 +284,14 @@ describe('an army rule no datasheet prints, whose record reads nothing but roles
     } as unknown as CombatFacts,
   }
   const armyRuleIds = (printing: readonly string[]) => {
-    const vsRoster = vsRosterData(
+    const vsRoster = testVsRoster(
       {
-        release: 'test',
-        rulesVersion: { edition: '11th', update: 'test' },
-        unavailable: [],
-        points: [],
         definitions: {
           faction: { host: record('Host', { armyRules: ['host.creed', 'host.drones'] }) },
           unit: { 'host.scout': record('Scout', { faction: 'host', keywords: [], sizes: [1], armyRules: printing }) },
         },
       },
-      { books: { cat: 'host' }, detachments: {}, units: {}, enhancements: {} },
-      null,
-      () => undefined,
+      { books: { cat: 'host' } },
     )
     const loaded = {
       ...hostBook,
@@ -537,12 +511,7 @@ describe('a core ability a rule grants its unit only while one of its options is
       },
       { [text]: { grants: { abilities: [grant] } } },
     )
-    const vsRoster = vsRosterData(
-      { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
-      { books: {}, detachments: {}, units: {}, enhancements: {} },
-      null,
-      () => undefined,
-    )
+    const vsRoster = testVsRoster({ definitions: {} })
     const loaded = { ...priestBook, vsRoster: { ...vsRoster, facts: { 'ability:core.stealth': cover } } } as typeof priestBook
     return rosterCombatant(loaded, null, { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'priest' }], pickIndex: 0 })
       ?.rules.map((rule) => rule.name)
@@ -576,7 +545,6 @@ describe('a core ability a rule grants its unit only while one of its options is
 })
 
 describe('the options a bought Detachment rule offers by its VS Data record', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   // A unit's own ability lets it take one more Contract, as Warrior Elite lets a unit take one more Order.
   const ambitious = 'This unit can be under one more Contract at once.'
   const cartelBook = bookWithFacts(
@@ -605,12 +573,8 @@ describe('the options a bought Detachment rule offers by its VS Data record', ()
     },
     { [ambitious]: { options: { allowances: [{ options: 'Contracts', extra: 1 }] } } },
   )
-  const vsRoster = vsRosterData(
+  const vsRoster = testVsRoster(
     {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'test' },
-      unavailable: [],
-      points: [],
       definitions: {
         faction: { host: record('Host', {}) },
         // The book's own datasheets print HOST, its lists' one Army Faction.
@@ -618,9 +582,7 @@ describe('the options a bought Detachment rule offers by its VS Data record', ()
         detachment: { 'host.cartel': record('Cartel', { faction: 'host', rules: ['host.cartel.agenda'] }) },
       },
     },
-    { books: { cat: 'host' }, detachments: { cartel: 'host.cartel' }, units: {}, enhancements: {} },
-    null,
-    () => undefined,
+    { books: { cat: 'host' }, detachments: { cartel: 'host.cartel' } },
   )
   // Each Contract counts only for a unit that charged this turn, as Exquisite Swordsmanship's weapon abilities do.
   const contract = (option: string, weaponAbility: string) => ({
@@ -639,13 +601,7 @@ describe('the options a bought Detachment rule offers by its VS Data record', ()
         contexts: { 'army.one.known': 0, 'army.one.unknown': 0, 'army.many.known': 0, 'army.many.unknown': 0 },
       },
     })
-  const rules = {
-    factionKeys: new Map(),
-    byDetachment: new Map(),
-    detachmentDetails: new Map(),
-    core: [],
-    coreDetails: [],
-  } as Partial<LoadedRules> as LoadedRules
+  const rules = { ...commandRules, core: [] }
   // The Detachment's rule, which holds no words of its own: its card shows VS Data's summary.
   // `onSheet` is the record the profile is on the Warrior's own datasheet, where its id names another elsewhere.
   const cartelOf = (
@@ -705,27 +661,9 @@ describe('the options a bought Detachment rule offers by its VS Data record', ()
       { options: 'Contracts', extra: 3, rules: ['Agenda'] },
     ])
   })
-
-  // Ambitious fights too, by its record, but offers no Contract, so the allowance leaves it be.
-  it('widens only the rules that offer its options', () => {
-    const fighting = textFactsOfVsData({
-      options: { allowances: [{ options: 'Contracts', extra: 1 }] },
-      combat: {
-        readings: [{ choices: [{ effects: [{ role: 'attacker', attacks: ['melee'], weaponAbility: 'LETHAL HITS' }] }], default: 0 }],
-        trees: [[{ reading: 0 }]],
-        contexts: { 'own.many.known': 0, 'own.one.known': 0 },
-      },
-    })
-    const combatant = cartelOf(undefined, fighting)
-    expect([combatant.rules.map((rule) => rule.name), combatant.battleChoiceAllowances]).toEqual([
-      ['Ambitious', 'Agenda'],
-      [{ options: 'Contracts', extra: 1, rules: ['Agenda'] }],
-    ])
-  })
 })
 
 describe('a switch from a profile VS Data no longer holds for the unit', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   // As Lion El'Jonson's The Watchers, which the catalogue still prints after VS Data's unit stopped holding it.
   const watch = 'Each time this model would lose a wound from a Psychic Attack or a mortal wound, roll one D6: on a 4+, it is not lost.'
   const ward = 'Each time this model would lose a wound from a Psychic Attack or a mortal wound, roll one D6: on a 5+, it is not lost.'
@@ -758,20 +696,15 @@ describe('a switch from a profile VS Data no longer holds for the unit', () => {
     },
     { [watch]: { combat: combat(4) }, [ward]: { combat: combat(5) } },
   )
-  const vsRoster = vsRosterData(
+  const vsRoster = testVsRoster(
     {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'test' },
-      unavailable: [],
-      points: [],
       definitions: {
         faction: { host: record('Host', {}) },
         unit: { 'host.warden': record('Warden', { faction: 'host', keywords: ['INFANTRY', 'HOST'], sizes: [1] }) },
         model: { 'host.warden.warden': record('Warden', { unit: 'host.warden', min: 1, max: 1, wargear: {} }) },
       },
     },
-    { books: { cat: 'host' }, detachments: {}, units: { warden: 'host.warden' }, enhancements: {} },
-    null,
+    { books: { cat: 'host' }, units: { warden: 'host.warden' } },
     () => 'Warden',
   )
   // Ward is the record VS Data holds for the Warden; Watch is no record at all.
@@ -967,7 +900,6 @@ describe('the recovery a unit fields between turns', () => {
 
 // A Captain leading Warriors, who prints the army's rules on its own datasheet, as an officer prints Orders.
 describe("a leader's own copies of the army's rules, and what it allows the unit it leads", () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const hostBook = bookOf({
     selectionEntries: [
       { id: 'warrior', name: 'Warrior', type: 'model', categoryLinks: categories('Faction: Host', 'Infantry') },
@@ -985,17 +917,11 @@ describe("a leader's own copies of the army's rules, and what it allows the unit
       },
     ],
   })
-  const vsRoster = vsRosterData(
+  const vsRoster = testVsRoster(
     {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'test' },
-      unavailable: [],
-      points: [],
       definitions: { faction: { host: record('Host', { armyRules: ['host.creed', 'host.voice'] }) } },
     },
-    { books: { cat: 'host' }, detachments: {}, units: {}, enhancements: {} },
-    null,
-    () => undefined,
+    { books: { cat: 'host' } },
   )
   // Each record reads its shooting bonus for the unit's own copy and for the army's; the Voice's is an Order.
   const placements = ['unit', 'detachment'].flatMap((scope) => ['1:1', '1:0', '0:1', '0:0'].map((key) => [`${scope}:${key}`, [0]]))

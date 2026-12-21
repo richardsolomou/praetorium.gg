@@ -171,9 +171,9 @@ describe('missed stratagems', () => {
     expect(refusal(armed(...turns(6, ALICE)), { kind: 'use-stratagem', key: 'smoke', missed: at(1, 'movement') })).toBeNull()
   })
 
-  it('refuse New Orders, which draws a replacement card', () => {
+  it("refuse New Orders' old card, which only the mission rule spends", () => {
     expect(refusal(armed(...turns(1, ALICE)), { kind: 'use-stratagem', key: 'new-orders', missed: at(1, 'command') })?.code).toBe(
-      'missed-unsupported',
+      'new-orders-own-action',
     )
   })
 

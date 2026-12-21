@@ -13,6 +13,8 @@ import { useMissionSummary } from '../../ruleSummaries'
 import { MISSION_ACTION_REMINDER_PREFIX } from '../../missionActionReminders'
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
 import { DropdownMenuItem } from '../../components/Menu'
+import { ReminderChoiceUses } from './ArmyChoiceUses'
+import type { ComponentProps } from 'react'
 
 export function ReminderDialog({
   reminders,
@@ -21,6 +23,7 @@ export function ReminderDialog({
   summarySource,
   onDismiss,
   onDone,
+  choiceUses,
 }: {
   reminders: readonly RosterReminder[]
   moment: string
@@ -28,6 +31,8 @@ export function ReminderDialog({
   summarySource: (reminder: RosterReminder) => ReminderSummarySource
   onDismiss: (reminders: readonly RosterReminder[], scope: ReminderDismissalScope) => void
   onDone: () => void
+  /** The viewer's army, whose use of an alert's army-wide pick, as this round's Combat Doctrine, is recorded under it. */
+  choiceUses?: Omit<ComponentProps<typeof ReminderChoiceUses>, 'rule'>
 }) {
   const groups = groupedReminders(reminders)
   return (
@@ -54,6 +59,7 @@ export function ReminderDialog({
                 ) : (
                   <ReminderRule reminder={reminder} source={summarySource(reminder)} />
                 )}
+                {choiceUses ? <ReminderChoiceUses {...choiceUses} rule={reminder.ability} /> : null}
               </article>
             ))}
           </div>

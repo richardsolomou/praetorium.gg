@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   capture: vi.fn(),
   syncRoster: vi.fn(),
   roster: vi.fn(),
+  rosterService: { withIssuedRecords: async (_userId: string, picks: unknown[]) => picks },
   player: { id: 'actor', impersonatedBy: null as string | null },
 }))
 

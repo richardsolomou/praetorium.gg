@@ -1,5 +1,5 @@
 import { Calculator, Camera, Crown, Ellipsis, FoldVertical, NotebookPen, Plus } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { Datasheet } from '../../../contracts/catalogue'
@@ -9,6 +9,7 @@ import type { FrozenRoster } from './ListBuilder'
 import type { useRosterEdits } from './useRosterEdits'
 import type { useRosterPrice } from './useRosterPrice'
 import { UnitSizeStepper } from './builder/UnitSizeStepper'
+import { EditPencil } from './builder/EditPencil'
 import { BaseSizes, type PickBases } from './builder/BaseSizes'
 import { ModelPhotosLink, modelPhotosUrl } from '../../components/ModelPhotosLink'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -29,6 +30,9 @@ type LoadoutUnit = ReturnType<typeof useRosterPrice>['units'][number]
 /**
  * The loadout pane's header actions: adding a previewed datasheet, or the selected
  * unit's Warlord, points, and model count, then combat and the full datasheet.
+ *
+ * Read draws no stepper, so a list the player can edit offers a pencil beside the count that switches to Edit, where
+ * the stepper takes the focus; and Add to list stays, since adding switches to Edit too.
  */
 export function LoadoutPaneActions({
   preview,
@@ -42,6 +46,7 @@ export function LoadoutPaneActions({
   selected,
   requiredWarlord,
   edit,
+  onEdit,
 }: {
   preview: { entryId: string } | null
   building: boolean
@@ -56,7 +61,17 @@ export function LoadoutPaneActions({
   selected: number | null
   requiredWarlord?: { name: string }
   edit: ReturnType<typeof useRosterEdits>['edit']
+  /** Switches the list from Read to Edit; given only while the player reads a list they can edit. */
+  onEdit?: () => void
 }) {
+  // The pencil leaves with Read, so the stepper Edit draws in its place takes the focus.
+  const stepper = useRef<HTMLSpanElement>(null)
+  const focusStepper = useRef(false)
+  useEffect(() => {
+    if (!building || !focusStepper.current) return
+    focusStepper.current = false
+    stepper.current?.querySelector<HTMLElement>(`[aria-label$=" models"]`)?.focus()
+  }, [building])
   const warlord = unit?.toggles.find((toggle) => toggle.name === 'Warlord')
   const models = frozenUnit?.models ?? unit?.size.models ?? 0
   const bases =
@@ -65,7 +80,7 @@ export function LoadoutPaneActions({
       : null
   return (
     <>
-      {preview && building ? (
+      {preview && (building || onEdit) ? (
         <Button size="sm" className="px-2" disabled={!canAdd} aria-describedby={limitMessageId} onClick={() => onAdd(preview.entryId)}>
           <Plus className="size-3" />
           Add to list
@@ -97,16 +112,30 @@ export function LoadoutPaneActions({
           ) : null}
           {/* A frozen list costs what it was fielded at, whatever its datasheet is priced at now. */}
           {unit.size.resizable && building ? (
-            <UnitSizeStepper
-              name={unit.name}
-              size={unit.size}
-              onResize={(step) => selected !== null && edit.resize(selected, step)}
-              bases={bases}
-            />
+            <span ref={stepper} className="inline-flex">
+              <UnitSizeStepper
+                name={unit.name}
+                size={unit.size}
+                onResize={(step) => selected !== null && edit.resize(selected, step)}
+                bases={bases}
+              />
+            </span>
           ) : (
-            <BaseSizes needs={bases} models={models}>
-              <span className="text-sm text-dim">{countLabel(models, 'model')}</span>
-            </BaseSizes>
+            <span className="inline-flex items-center gap-1">
+              <BaseSizes needs={bases} models={models}>
+                <span className="text-sm text-dim">{countLabel(models, 'model')}</span>
+              </BaseSizes>
+              {unit.size.resizable && onEdit ? (
+                <EditPencil
+                  label={`Change how many models ${unit.name} fields`}
+                  tooltip="Change the model count in Edit"
+                  onClick={() => {
+                    focusStepper.current = true
+                    onEdit()
+                  }}
+                />
+              ) : null}
+            </span>
           )}
         </span>
       ) : frozenUnit ? (

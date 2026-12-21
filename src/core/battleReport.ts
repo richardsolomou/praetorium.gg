@@ -15,6 +15,7 @@ import {
   type BattleMoment,
   type BattleState,
   type Command,
+  NEW_ORDERS,
   commandTarget,
   emptyBattle,
   type LoggedCommand,
@@ -108,6 +109,8 @@ export function battleReport(
 }
 
 function usedStratagem(command: Command, player: PlayerState | undefined) {
+  // The mission rule names no card of the pool, so its use is tagged as the rule itself.
+  if (command.kind === 'use-new-orders' && command.stratagemKey === undefined) return { key: NEW_ORDERS.key, name: NEW_ORDERS.name }
   const key = command.kind === 'use-stratagem' ? command.key : command.kind === 'use-new-orders' ? command.stratagemKey : null
   const name = player?.stratagems.find((candidate) => candidate.key === key)?.name
   return key && name ? { key, name } : null
@@ -200,6 +203,14 @@ function describe(
       }
       if (command.formation === 'battlefield') return `${who} sets up ${whose} ${unit} on the battlefield`
       return `${who} places ${whose} ${unit} in ${titled(command.formation)}`
+    }
+    case 'use-army-choice': {
+      const unit =
+        command.unitKey === undefined ? null : (player?.units.find((candidate) => candidate.key === command.unitKey)?.name ?? 'a unit')
+      const usedBy = unit ? `${whose} ${unit}` : `${whose} army`
+      return command.option === null
+        ? `${who} takes back this round’s ${command.rule} for ${usedBy}`
+        : `${who} uses ${command.option} from ${command.rule} for ${usedBy}`
     }
     case 'set-painted':
       return command.painted ? `${who} marks ${whose} army battle ready` : `${who} removes the battle ready bonus from ${whose} army`

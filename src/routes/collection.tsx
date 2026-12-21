@@ -8,7 +8,7 @@ import {
   collectionQuery,
   collectionWishesQuery,
   collectionCountsAsQuery,
-  combatUnitsQuery,
+  collectionUnitsQuery,
   factionIndexQuery,
   fieldedDatasheetsQuery,
   meQuery,
@@ -31,7 +31,7 @@ export const Route = createFileRoute('/collection')({
       // Suggestions are optional; a failed read leaves them out instead of failing the page.
       context.queryClient.query({ ...fieldedDatasheetsQuery(), staleTime: 'static' }).catch(() => []),
       context.queryClient.query({ ...ownRosterSuggestionsQuery(), staleTime: 'static' }).catch(() => []),
-      context.queryClient.query({ ...combatUnitsQuery(), staleTime: 'static' }),
+      context.queryClient.query({ ...collectionUnitsQuery(), staleTime: 'static' }),
       context.queryClient.query({ ...factionIndexQuery(), staleTime: 'static' }),
     ])
   },

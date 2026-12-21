@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type Command, commandRefusal, reduceBattle, validate } from './battle'
+import { type Command, type Stratagem, commandRefusal, reduceBattle, validate } from './battle'
 import { battleView } from './battleView'
 import { battleReport } from './battleReport'
 import { ALICE, BOB, CAROL, NAMES, PLAYERS, log, roster, started, turns, text } from './battle.fixtures'
@@ -7,7 +7,8 @@ import { ALICE, BOB, CAROL, NAMES, PLAYERS, log, roster, started, turns, text } 
 describe('stratagems', () => {
   const STRAT = { key: 's1', name: 'Grenade', cp: 1, limit: 'turn' as const }
   const NEW_ORDERS = {
-    key: 'new-orders',
+    // An older pool's card, keyed apart from the rule, so the shared limit is matched by name.
+    key: 'chapter-approved.new-orders',
     name: 'New Orders',
     cp: 1,
     limit: 'phase' as const,
@@ -279,7 +280,96 @@ describe('stratagems', () => {
       secondary: card,
     }
 
-    expect(validate(state, ALICE, command)).toBe('choose an active secondary mission')
+    expect(validate(state, ALICE, command)).toBe('no secondary mission is active')
+  })
+
+  describe('New Orders as the tactical mission rule', () => {
+    const cards = [
+      { key: 'a', name: 'Behind Enemy Lines' },
+      { key: 'b', name: 'Bring It Down' },
+      { key: 'c', name: 'Area Denial' },
+      { key: 'd', name: 'Storm Hostile Objective' },
+    ]
+    const dealt = (stratagems: Stratagem[], ...after: [string, Command][]) =>
+      log(
+        ...started(),
+        [ALICE, { kind: 'set-prep', stratagems, primary: null, secondaryMode: 'tactical', secondaries: [], secondaryDeck: cards }],
+        [ALICE, { kind: 'adjust-cp', delta: 3 }],
+        [ALICE, { kind: 'draw-secondaries', secondaries: cards.slice(0, 2) }],
+        [ALICE, { kind: 'acknowledge-draw' }],
+        ...after,
+      )
+    const replace = (
+      secondaryKey: string,
+      secondary: (typeof cards)[number],
+      stratagemKey?: string,
+    ): Extract<Command, { kind: 'use-new-orders' }> => ({
+      kind: 'use-new-orders',
+      secondaryKey,
+      secondary,
+      ...(stratagemKey ? { stratagemKey } : {}),
+    })
+
+    it('replaces a card once per battle for a side whose pool has no New Orders card', () => {
+      const used = reduceBattle(PLAYERS, dealt([], [ALICE, replace('a', cards[2]!)]))
+      expect(alice(used)).toMatchObject({ cpSpent: 1, secondaryStatus: { a: 'discarded', b: 'active', c: 'active' } })
+      expect(validate(used, ALICE, replace('b', cards[3]!))).toBe('New Orders has been used this battle')
+    })
+
+    it('counts a use of the old New Orders card against the rule', () => {
+      const state = reduceBattle(PLAYERS, dealt([NEW_ORDERS], [ALICE, replace('a', cards[2]!, NEW_ORDERS.key)]))
+      expect(validate(state, ALICE, replace('b', cards[3]!))).toBe('New Orders has been used this battle')
+    })
+
+    it('folds a battle that used the old per-phase card twice exactly as it was played', () => {
+      const state = reduceBattle(
+        PLAYERS,
+        dealt([NEW_ORDERS], [ALICE, replace('a', cards[2]!, NEW_ORDERS.key)], [ALICE, replace('b', cards[3]!, NEW_ORDERS.key)]),
+      )
+      expect(alice(state)).toMatchObject({
+        cpSpent: 2,
+        secondaryStatus: { a: 'discarded', b: 'discarded', c: 'active', d: 'active' },
+      })
+      expect(alice(state)?.uses.map((use) => use.key)).toEqual([NEW_ORDERS.key, NEW_ORDERS.key])
+    })
+
+    it('refuses New Orders outside the side’s own Command phase or without tactical secondaries', () => {
+      expect(validate(reduceBattle(PLAYERS, dealt([], ...turns(1, ALICE))), ALICE, replace('a', cards[2]!))).toBe(
+        'New Orders cannot be used in this phase',
+      )
+      expect(validate(reduceBattle(PLAYERS, dealt([], ...turns(6, ALICE))), ALICE, replace('a', cards[2]!))).toBe(
+        'New Orders is used on your turn',
+      )
+      const fixed = reduceBattle(
+        PLAYERS,
+        log(...started(), [
+          ALICE,
+          { kind: 'set-prep', stratagems: [], primary: null, secondaryMode: 'fixed', secondaries: cards.slice(0, 2) },
+        ]),
+      )
+      expect(validate(fixed, ALICE, replace('a', cards[2]!))).toBe('New Orders requires tactical secondary missions')
+    })
+
+    it('keeps the old card in the pool, refused as a stratagem, and offers the rule in its place', () => {
+      const view = battleView({ token: 'abc' }, NAMES, reduceBattle(PLAYERS, dealt([NEW_ORDERS, STRAT])), ALICE)
+      const player = view.players.find((candidate) => candidate.id === ALICE)
+      expect(player?.stratagems.map((stratagem) => [stratagem.key, stratagem.refusal])).toEqual([
+        [NEW_ORDERS.key, 'New Orders is used on a tactical secondary mission'],
+        [STRAT.key, null],
+      ])
+      expect(player?.newOrders).toEqual({ cp: 1, refusal: null })
+    })
+
+    it('charges the rule its fixed 1 CP', () => {
+      const state = reduceBattle(PLAYERS, dealt([]))
+      expect(validate(state, ALICE, { ...replace('a', cards[2]!), cp: 0 })).toBe('New Orders costs 1 CP')
+    })
+
+    it('refuses spending New Orders as a plain stratagem', () => {
+      expect(validate(reduceBattle(PLAYERS, dealt([NEW_ORDERS])), ALICE, { kind: 'use-stratagem', key: NEW_ORDERS.key })).toBe(
+        'New Orders is used on a tactical secondary mission',
+      )
+    })
   })
 
   it('belong to the player who wrote them down', () => {
