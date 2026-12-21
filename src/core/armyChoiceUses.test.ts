@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { type Command, reduceBattle, validate } from './battle'
-import { armyChoicePick, choiceUsesAcross, choiceUseUnits, recordsArmyUses } from './armyChoiceUses'
+import { armyChoicePicks, choiceUsesAcross, choiceUseUnits, recordsArmyUses } from './armyChoiceUses'
 import type { BattleChoice } from './battleChoices'
 import { ALICE, BOB, CAROL, PLAYERS, builtRoster, log, roster, turns } from './battle.fixtures'
 import { commandSchema } from './commands'
@@ -22,12 +22,12 @@ const uses = (state: ReturnType<typeof after>) => state.players[0]!.choiceUses.m
 describe('an army-wide pick used during the battle', () => {
   it('keeps each round’s use, and the latest for the army is its pick', () => {
     const state = after([ALICE, use('Devastator Doctrine')], ...turns(6, ALICE), ...turns(6, BOB), [ALICE, use('Tactical Doctrine')])
-    expect([uses(state), armyChoicePick(state.players[0]!.choiceUses, 'Combat Doctrines')]).toEqual([
+    expect([uses(state), armyChoicePicks(state.players[0]!.choiceUses, 'Combat Doctrines')]).toEqual([
       [
         ['Devastator Doctrine', 1, undefined],
         ['Tactical Doctrine', 2, undefined],
       ],
-      'Tactical Doctrine',
+      ['Tactical Doctrine'],
     ])
   })
 
@@ -47,10 +47,10 @@ describe('an army-wide pick used during the battle', () => {
       [ALICE, builtRoster('Ultramarines', ['Intercessors', 'Captain'])],
     )
     expect([
-      armyChoicePick(state.players[0]!.choiceUses, 'Combat Doctrines'),
+      armyChoicePicks(state.players[0]!.choiceUses, 'Combat Doctrines'),
       choiceUseUnits(state.players[0]!.choiceUses, 'Combat Doctrines'),
       uses(corrected),
-    ]).toEqual(['Devastator Doctrine', ['u0'], [['Devastator Doctrine', 1, undefined]]])
+    ]).toEqual([['Devastator Doctrine'], ['u0'], [['Devastator Doctrine', 1, undefined]]])
   })
 
   // A Captain and the squad he leads share one line, which reads the round's newest use of either.
@@ -64,6 +64,26 @@ describe('an army-wide pick used during the battle', () => {
     expect([read(after(...both)), read(after(...both, [ALICE, use('Tactical Doctrine', { unitKey: 'u0' })]))]).toEqual([
       [['Devastator Doctrine', 'u1']],
       [['Tactical Doctrine', 'u0']],
+    ])
+  })
+
+  // A rule allowing two at once, as Blessings of Khorne, sends the round's other use alongside; before, the second replaced the first.
+  it('keeps an option used beside this round’s other, through the stored JSON, and takes one back while keeping the other', () => {
+    const stored = (command: Command) => commandSchema.parse(JSON.parse(JSON.stringify(command)))
+    const both: [string, Command][] = [
+      [ALICE, use('Devastator Doctrine')],
+      [
+        ALICE,
+        stored({ kind: 'use-army-choice', rule: 'Combat Doctrines', option: 'Tactical Doctrine', alongside: ['Devastator Doctrine'] }),
+      ],
+    ]
+    const kept = stored({ kind: 'use-army-choice', rule: 'Combat Doctrines', option: null, alongside: ['Tactical Doctrine'] })
+    expect([uses(after(...both)), uses(after(...both, [ALICE, kept]))]).toEqual([
+      [
+        ['Devastator Doctrine', 1, undefined],
+        ['Tactical Doctrine', 1, undefined],
+      ],
+      [['Tactical Doctrine', 1, undefined]],
     ])
   })
 

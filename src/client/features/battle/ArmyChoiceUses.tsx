@@ -5,7 +5,15 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { type BattleChoice, battleChipLabels, battleChoices } from '../../../core/battleChoices'
-import { choiceUsesAcross, choiceUsesOf, choiceUseUnits, recordsArmyUses } from '../../../core/armyChoiceUses'
+import {
+  type ChoiceUseChange,
+  choiceUseChange,
+  choiceUsesAcross,
+  choiceUsesOf,
+  choiceUseUnits,
+  pressedChoiceOptions,
+  recordsArmyUses,
+} from '../../../core/armyChoiceUses'
 import type { ArmyChoiceUse } from '../../../core/battle'
 import { combatTextKey } from '../../../core/combatRuleCompiler'
 import { uniqueBy } from '../../../core/collections'
@@ -95,13 +103,14 @@ const LOAD_FAILED = 'The army-wide picks could not be loaded. Try again shortly.
 const optionLabel = (name: string, rounds: readonly number[]) =>
   rounds.length ? `${name}, used in round${rounds.length > 1 ? 's' : ''} ${rounds.join(', ')}` : name
 
-/** Records one use of a rule's option this round for the army, or with `unitKey` for one unit; null takes it back. */
-const recorder = (army: Army, send: SendCommand) => (rule: string, option: string | null, unitKey?: string) =>
-  send({ kind: 'use-army-choice', rule, option, ...(unitKey === undefined ? {} : { unitKey }), playerId: army.playerId })
+/** Records a change to a rule's uses this round for the army, or with `unitKey` for one unit. */
+const recorder = (army: Army, send: SendCommand) => (rule: string, change: ChoiceUseChange, unitKey?: string) =>
+  send({ kind: 'use-army-choice', rule, ...change, ...(unitKey === undefined ? {} : { unitKey }), playerId: army.playerId })
 
 /**
- * One rule's options, each marked with the rounds it was used in; the one used this round reads pressed. Pressing another
- * replaces this round's use and pressing it again takes it back, as the rule allows one a round.
+ * One rule's options, each marked with the rounds it was used in; those used this round read pressed. Pressing another
+ * uses it beside them, replacing the oldest past the rule's limit, as one a round for Combat Doctrines, and pressing a
+ * used one takes it back.
  */
 export function ArmyChoiceUseChips({
   choice,
@@ -119,7 +128,7 @@ export function ArmyChoiceUseChips({
   uses: readonly ArmyChoiceUse[]
   round: number
   disabled: boolean
-  onPick: (option: string | null) => void
+  onPick: (change: ChoiceUseChange) => void
   /** What the group of options is for, as "Combat Doctrines for the army". */
   groupLabel: string
   className?: string
@@ -130,6 +139,7 @@ export function ArmyChoiceUseChips({
 }) {
   const short = battleChipLabels(choice.rule.name, choice.options)
   const fixed = (label: string) => always.some((kept) => combatTextKey(kept) === combatTextKey(label))
+  const used = uses.flatMap((use) => (use.round === round ? [use.option] : []))
   return (
     <fieldset aria-label={groupLabel} className={cn('m-0 flex min-w-0 flex-wrap gap-1.5 border-0 p-0', className)}>
       {choice.options.map(({ label, name }) => {
@@ -156,7 +166,7 @@ export function ArmyChoiceUseChips({
             aria-label={optionLabel(name ?? label, rounds)}
             disabled={disabled}
             className={cn(pressedClass, 'gap-1.5')}
-            onClick={() => onPick(now ? null : label)}
+            onClick={() => onPick(choiceUseChange(used, pressedChoiceOptions(used, label, choice.limit)))}
           >
             <span className={now ? undefined : 'text-bone'}>{short.get(label)}</span>
             {rounds.length ? <span className="text-[0.6875rem] opacity-75">{rounds.map((at) => `R${at}`).join(' ')}</span> : null}
@@ -232,7 +242,7 @@ export function ArmyChoiceUses({ army, token, round, actionable, pending, send, 
                 round={round}
                 disabled={!actionable || pending}
                 groupLabel={`${rule} for ${named ? `${army.playerName}'s army` : 'the army'}`}
-                onPick={(option) => record(rule, option)}
+                onPick={(change) => record(rule, change)}
               />
             </div>
             {lines.map((line) => (
@@ -260,10 +270,10 @@ export function ArmyChoiceUses({ army, token, round, actionable, pending, send, 
                   groupLabel={`${rule} for ${line.name}`}
                   always={line.always}
                   pickable={line.picks}
-                  // This round's use is replaced or taken back under the unit it was recorded for.
-                  onPick={(option) => {
+                  // This round's uses change under the unit they were recorded for.
+                  onPick={(change) => {
                     const now = choiceUsesAcross(army.choiceUses, rule, line.keys).find((use) => use.round === round)
-                    record(rule, option, now?.unitKey ?? line.key)
+                    record(rule, change, now?.unitKey ?? line.key)
                   }}
                 />
               </div>
@@ -291,7 +301,7 @@ export function ReminderChoiceUses({ army, token, round, rule, actionable, pendi
       disabled={!actionable || pending}
       groupLabel={`${rule} for the army`}
       className="mt-3"
-      onPick={(option) => record(rule, option)}
+      onPick={(change) => record(rule, change)}
     />
   )
 }

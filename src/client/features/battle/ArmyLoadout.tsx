@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import type { UnitState } from '../../../core/battle'
+import type { ChoiceUseChange } from '../../../core/armyChoiceUses'
 import type { Army } from '../../sides'
 import { setupPriceQuery } from '../../queries'
 import { Loadout } from '../rosters/builder/Loadout'
@@ -39,7 +40,7 @@ export function ArmyLoadout({
   /** The battle round, 0 in setup, which an army-wide pick made here is this round's use for. */
   choiceRound?: number
   /** Records the army's use of an army-wide pick this round, where this device plays the army while the battle runs. */
-  recordChoice?: (rule: string, option: string | null) => void
+  recordChoice?: (rule: string, change: ChoiceUseChange) => void
 }) {
   const built = army.roster!.built!
   const picks = normalisePicks(built.picks ?? [])

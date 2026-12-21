@@ -26,7 +26,7 @@ import {
   pointsSize,
   transportLabel,
 } from './battle'
-import { capitalised } from './text'
+import { capitalised, formatList } from './text'
 
 /** One thing that happened, in the words a player would use about it. */
 export type ReportEntry = {
@@ -208,9 +208,12 @@ function describe(
       const unit =
         command.unitKey === undefined ? null : (player?.units.find((candidate) => candidate.key === command.unitKey)?.name ?? 'a unit')
       const usedBy = unit ? `${whose} ${unit}` : `${whose} army`
-      return command.option === null
-        ? `${who} takes back this round’s ${command.rule} for ${usedBy}`
-        : `${who} uses ${command.option} from ${command.rule} for ${usedBy}`
+      const kept = command.alongside ?? []
+      if (command.option !== null)
+        return `${who} uses ${command.option} from ${command.rule} for ${usedBy}${kept.length ? `, beside ${formatList(kept)}` : ''}`
+      return kept.length
+        ? `${who} keeps only ${formatList(kept)} from ${command.rule} this round for ${usedBy}`
+        : `${who} takes back this round’s ${command.rule} for ${usedBy}`
     }
     case 'set-painted':
       return command.painted ? `${who} marks ${whose} army battle ready` : `${who} removes the battle ready bonus from ${whose} army`
