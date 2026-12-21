@@ -30,6 +30,24 @@ test('the prepared reference API includes Brood Brother Auxilia', { tag: '@catal
   }
 })
 
+// Addresses either catalogue gave keep opening a page: a unit VS Data files under one faction alone, a faction's second
+// copy of a unit that took an id suffix, and a Detachment VS Data spells as two words.
+test('old reference addresses open their page', { tag: '@catalogue' }, async ({ page }) => {
+  for (const [address, heading] of [
+    ['/factions/death-guard/datasheets/hell-talon-legends', 'Hell Talon [Legends]'],
+    ['/factions/salamanders/datasheets/watch-captain-artemis', 'Watch Captain Artemis'],
+  ]) {
+    const response = await page.goto(address)
+    expect(response?.status()).toBe(200)
+    await expect(page.getByRole('heading', { level: 1, name: heading, exact: true })).toBeVisible()
+  }
+  const response = await page.goto('/factions/adeptus-mechanicus/detachments/haloscreed-battleclade')
+  expect(response?.status()).toBe(200)
+  const heading = page.getByRole('heading', { level: 1 }).first()
+  await expect(heading).toBeVisible()
+  expect(canonicalDetachmentName((await heading.textContent())?.trim() ?? '')).toBe('Haloscreed Battle Clade')
+})
+
 test('faction search explains structured matches', async ({ page }) => {
   await page.setViewportSize(desktopContext.viewport)
   await page.goto('/factions/necrons/datasheets')
