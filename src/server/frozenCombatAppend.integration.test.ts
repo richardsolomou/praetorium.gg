@@ -98,11 +98,11 @@ describe.skipIf(!process.env.DATABASE_URL)('frozen armies a battle log holds', (
 
     it('weighs a cached freeze with the log’s, both ways, within the battle’s budget', async () => {
       const { operator, battleId, creatorId, opponentId } = await battle()
-      await operator.submit({ battleId, userId: creatorId, expectedSeq: 0, command: fielded('Frozen', 350), now: Date.now() })
+      await operator.submit({ battleId, userId: creatorId, expectedSeq: 0, command: fielded('Frozen', 390), now: Date.now() })
       await operator.submit({ battleId, userId: opponentId, expectedSeq: 1, command: unfrozen('Bare'), now: Date.now() })
       expect(await operator.storeCombatFreeze(battleId, 2, frozenOf(300))).toBe('stored')
       // A third freeze, in the log this time, would take the two past the battle's 1,024 KB with the cached one.
-      await operator.submit({ battleId, userId: creatorId, expectedSeq: 2, command: fielded('Replacement', 350), now: Date.now() })
+      await operator.submit({ battleId, userId: creatorId, expectedSeq: 2, command: fielded('Replacement', 390), now: Date.now() })
       expect(await frozenKept(operator, battleId)).toEqual([true, false, false])
     })
 

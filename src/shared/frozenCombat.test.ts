@@ -51,7 +51,7 @@ it.each([{ inactivePicks: [] }, { inactivePicks: [1] }, { inactivePicks: [2] }, 
 
 it('fields the characters left once their bodyguard falls as units of their own', () => {
   const frozen = logged(frozenCombatIn(preferenceBook(true), null, roster))
-  expect(frozenCombatants(frozen!, roster.picks, [1, 2], [0])?.map((combatant) => combatant.companions.length)).toEqual([0, 0])
+  expect(frozenCombatants(frozen!, roster.picks, [1, 2], [0])?.map((combatant) => combatant?.companions.length)).toEqual([0, 0])
 })
 
 it('freezes nothing of a list it can’t project whole', () => {
