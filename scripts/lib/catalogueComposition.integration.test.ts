@@ -48,15 +48,21 @@ const materialize = (manifest: object) =>
     patchesDirectory: path.join(root, 'patches'),
   })
 
+// Base editions can't overlay or replace sources at all (the schema refuses it), so these cases use a second version.
 // Overlays and per-version source replacements only ever replaced BSData files, which no snapshot holds any more, so
 // building without them would quietly drop the correction they carried.
 it.each([
   ['a root overlay', { overlays: [{ source: 'definitions', ...bsdata, files: ['Custodes.json'] }] }],
   [
     'a rules version overlay',
-    { editions: [{ ...edition('current', true), overlays: [{ source: 'definitions', ...bsdata, files: ['Custodes.json'] }] }] },
+    {
+      editions: [
+        edition('current', true),
+        { ...edition('codex'), overlays: [{ source: 'definitions', ...bsdata, files: ['Custodes.json'] }] },
+      ],
+    },
   ],
-  ['a rules version source', { editions: [{ ...edition('current', true), sources: { definitions: bsdata } }] }],
+  ['a rules version source', { editions: [edition('current', true), { ...edition('codex'), sources: { definitions: bsdata } }] }],
 ])('refuses a composition that names the BSData tree in %s, keeping the previous catalogue', async (_case, manifest) => {
   await expect(materialize(manifest)).rejects.toThrow('composition names the retired BSData source')
   expect(fs.readdirSync(directory)).toEqual(['previous.json'])

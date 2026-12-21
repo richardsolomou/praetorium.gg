@@ -135,11 +135,13 @@ it('applies local corrections before activating the completed catalogue', async 
   fs.mkdirSync(path.join(patchesDirectory, 'translations'), { recursive: true })
   fs.writeFileSync(
     path.join(patchesDirectory, 'translations', '001-name.patch'),
-    'diff --git a/translations/es.json b/translations/es.json\n--- a/translations/es.json\n+++ b/translations/es.json\n@@ -1 +1 @@\n-{"Necrons":"Necrones"}\n+{"Necrons":"Necrones corregidos"}\n',
+    'diff --git a/translations/data/es.json b/translations/data/es.json\n--- a/translations/data/es.json\n+++ b/translations/data/es.json\n@@ -1 +1 @@\n-{"Necrons":"Necrones"}\n+{"Necrons":"Necrones corregidos"}\n',
   )
   await materializeCatalogue(directory, sources(), { patchesDirectory })
 
-  expect(JSON.parse(fs.readFileSync(path.join(directory, 'translations', 'es.json'), 'utf8'))).toEqual({ Necrons: 'Necrones corregidos' })
+  expect(JSON.parse(fs.readFileSync(path.join(directory, 'translations', 'data', 'es.json'), 'utf8'))).toEqual({
+    Necrons: 'Necrones corregidos',
+  })
 })
 
 it('preserves the previous catalogue when a correction no longer applies', async () => {
@@ -149,7 +151,7 @@ it('preserves the previous catalogue when a correction no longer applies', async
   fs.mkdirSync(path.join(patchesDirectory, 'translations'), { recursive: true })
   fs.writeFileSync(
     path.join(patchesDirectory, 'translations', '001-stale.patch'),
-    'diff --git a/translations/es.json b/translations/es.json\n--- a/translations/es.json\n+++ b/translations/es.json\n@@ -1 +1 @@\n-{"Necrons":"Old"}\n+{"Necrons":"Corrected"}\n',
+    'diff --git a/translations/data/es.json b/translations/data/es.json\n--- a/translations/data/es.json\n+++ b/translations/data/es.json\n@@ -1 +1 @@\n-{"Necrons":"Old"}\n+{"Necrons":"Corrected"}\n',
   )
 
   await expect(materializeCatalogue(directory, sources(), { patchesDirectory })).rejects.toThrow('does not apply')
