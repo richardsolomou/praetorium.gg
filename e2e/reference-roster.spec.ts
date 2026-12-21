@@ -5,10 +5,14 @@ import { screenshot } from './screenshots'
 
 const DATASHEET = '/factions/necrons/datasheets/imotekh-the-stormlord'
 
+/** Opens a datasheet and starts a roster from it, giving the unit's name as its page heading prints it. */
 async function addFromDatasheet(page: Page, datasheet = DATASHEET) {
   await page.goto(datasheet)
   await page.waitForLoadState('networkidle')
+  // Read before the setup dialog opens, which hides the page behind it.
+  const name = (await page.getByRole('heading', { level: 1 }).first().textContent())?.trim() ?? ''
   await page.getByRole('button', { name: 'Add to roster', exact: true }).click()
+  return name
 }
 
 /** Finishes the roster setup a datasheet's Add to roster opened, on a detachment and Take and Hold. */
@@ -160,9 +164,8 @@ test('Prosecutor Squad fixed weapons remain visible through resizing, reload and
 })
 
 test(`Eradicator melta profiles remain visible through reload and view`, async ({ page }) => {
-  await addFromDatasheet(page, '/factions/space-marines/datasheets/eradicator-squad-with-melta-rifles')
   // As its source spells it: BSData's Eradicator Squad with Melta Rifles, VS Data's with melta rifles.
-  const name = (await page.getByRole('heading', { level: 1 }).first().textContent())?.trim() ?? ''
+  const name = await addFromDatasheet(page, '/factions/space-marines/datasheets/eradicator-squad-with-melta-rifles')
   expect(name).toMatch(/^Eradicator Squad with melta rifles$/i)
   await createFromSetup(page, 'Assault Brethren')
   const card = page.locator(`[data-unit="${name}"]`)
