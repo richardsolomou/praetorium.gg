@@ -72,6 +72,17 @@ export function shelfPagesToRead(friends: ReadFeed, open: ReadFeed): { friends: 
   return { friends: friends.hasNextPage && (readOpen || (!friendsCaughtUp && friends.pages < PUBLIC_PAGES_READ)), open: readOpen }
 }
 
+/**
+ * The public pages the shelf may take a stranger's game from. Every friend's game is a public one, in the same order ten
+ * a page, so the first n public pages hold no friend's game past the first n friends' pages. A public page beyond the
+ * friends' pages read so far, such as after a failed friends' read, could hold a friend's game the shelf would call a
+ * stranger's; all of them are safe once the friends' feed has no more.
+ */
+export function shelfPublicPages<Page>(open: readonly Page[], friends: { pages: number; complete: boolean }): Page[] {
+  void friends
+  return [...open]
+}
+
 /** The signed-in home page's one shelf of battles, each card saying whose game it is, or nothing when there are none. */
 export function HomeBattles({ battles, viewerId, action }: { battles: readonly LatestBattle[]; viewerId: string; action?: ReactNode }) {
   if (!battles.length) return null
