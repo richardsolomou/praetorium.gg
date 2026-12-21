@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.12 (2026-12-21)
+
+### Patch Changes
+
+- 4d1ae63: [reference] An app or browser tab opened before an update keeps showing each wargear limit that several options share, instead of losing it until a reload.
+
 ## 0.350.11 (2026-12-21)
 
 ### Patch Changes
