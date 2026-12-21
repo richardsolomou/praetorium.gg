@@ -178,6 +178,41 @@ it('serves a datasheet ability VS Data keys the summary of its record, with no p
   })
 })
 
+// A sheet read from VS Data alone prints a core ability under the record it is (`core-ability:<id>`), with no words of its
+// own: it reads that record, as its chip does, on the page, in the corpus and in an MCP answer. One VS Data doesn't
+// summarize still says it has no description.
+it('serves a core ability a sheet keys by its VS Data record the summary of that record', () => {
+  const { summaries } = snapshot([{ kind: 'core-ability', id: 'deep-strike', aliases: [], summary: 'Arrives from reserves.' }])
+  const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
+  loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
+  const compiled = compileCanonicalCatalogue(loaded, { definitions: 'one' })
+  const core = (id: string, name: string): CanonicalDatasheet['abilities'][number] => ({ id, name, description: null, kind: 'core' })
+  const sheet = {
+    ...compiled.datasheets[0]!,
+    abilities: [core('core-ability:deep-strike', 'Deep Strike'), core('core-ability:hover', 'Hover')],
+  }
+  const corpus = referenceCorpusFor({
+    canonicalCatalogue: () => ({ ...compiled, datasheets: [sheet] }),
+    catalogue: () => null,
+    rules: () => null,
+    summaries,
+  })!
+  const sections = corpus.documents
+    .find((document) => document.kind === 'datasheet')!
+    .sections.filter((section) => section.id.startsWith('ability-'))
+  const answer = datasheetWithSummaries(ruleSummaryFinder(summaries), sheet).abilities
+  expect({
+    corpus: sections.map((section) => [section.text, section.ruleSummary?.text ?? null]),
+    answer: answer.map((ability) => (ability as { ruleSummary?: { text: string } | null }).ruleSummary?.text ?? null),
+  }).toEqual({
+    corpus: [
+      ['', 'Arrives from reserves.'],
+      ['Description unavailable.', null],
+    ],
+    answer: ['Arrives from reserves.', null],
+  })
+})
+
 // A keyword rule's name reads as one VS Data record, as its chip reads it (`useKeywordSummary`): "Anti-Infantry 4+" is
 // Anti, which no name a datasheet ability takes ("anti-infantry") would find.
 it('serves a keyword rule the summary of the record its name reads as, as its chip does', () => {
