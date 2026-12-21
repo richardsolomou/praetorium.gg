@@ -406,6 +406,11 @@ it('reads an Order allowance that holds only while leading', () => {
   expect(facts.battleChoiceAllowances).toEqual([{ options: 'Orders', limit: 2, leading: true }])
 })
 
+it('reads the rules whose options a rule gives a unit its own pick of', () =>
+  expect(textFactsOfVsData({ options: { picks: [{ rule: 'Combat Doctrines', to: 'unit' }] } }).choicePicks).toEqual([
+    { rule: 'Combat Doctrines', to: 'unit' },
+  ]))
+
 it('rolls mortal wounds once per point of Toughness where VS Data says so', () => {
   const mortals = {
     timing: 'before',

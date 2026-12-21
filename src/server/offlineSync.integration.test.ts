@@ -7,7 +7,9 @@ import { DEFAULT_PLAYER_DEFAULTS, type PlayerDefaults } from '../core/playerDefa
 import { builtRoster } from '../core/battle.fixtures'
 import type { Command } from '../core/battle'
 import { z } from 'zod'
+import { eq } from 'drizzle-orm'
 import { user } from '../db/authSchema'
+import { commands } from '../db/schema'
 import { AccountRepository } from './accountRepository'
 import { ProductRepository } from './productRepository'
 import { PraetoriumService } from './service'
@@ -40,6 +42,21 @@ describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
   })
   const fingerprint = 'a'.repeat(64)
   const LARGER_GAMES: PlayerDefaults = { rosterVisibility: 'public', battleSize: 3000 }
+  /** A battle the two have fielded lists for and begun, and the length of its log. */
+  const begunBattle = async (operator: ProductOperator, owner: string, opponent: string) => {
+    const battleId = randomUUID()
+    const now = Date.now()
+    await operator.createBattle({ id: battleId, token: randomUUID(), userId: owner, opponentIds: [opponent], now })
+    for (const [by, command] of [
+      [owner, builtRoster('Ultramarines', ['Intercessors'])],
+      [opponent, builtRoster('Death Guard', ['Plague Marines'])],
+      [owner, { kind: 'begin-battle', firstPlayerId: opponent }],
+    ] as [string, Command][]) {
+      const expectedSeq = (await operator.battleForOperator(battleId)).log.length
+      expect((await operator.submit({ battleId, userId: by, expectedSeq, command, now })).result.outcome).toBe('appended')
+    }
+    return { battleId, begun: (await operator.battleForOperator(battleId)).log.length }
+  }
 
   it('reports one newly applied transaction across concurrent saved-action retries', async () => {
     const operator = store()
@@ -327,18 +344,8 @@ describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
     const operator = store()
     const owner = randomUUID()
     const opponent = randomUUID()
-    const battleId = randomUUID()
     const now = Date.now()
-    await operator.createBattle({ id: battleId, token: randomUUID(), userId: owner, opponentIds: [opponent], now })
-    for (const [by, command] of [
-      [owner, builtRoster('Ultramarines', ['Intercessors'])],
-      [opponent, builtRoster('Death Guard', ['Plague Marines'])],
-      [owner, { kind: 'begin-battle', firstPlayerId: opponent }],
-    ] as [string, Command][]) {
-      const expectedSeq = (await operator.battleForOperator(battleId)).log.length
-      expect((await operator.submit({ battleId, userId: by, expectedSeq, command, now })).result.outcome).toBe('appended')
-    }
-    const begun = (await operator.battleForOperator(battleId)).log.length
+    const { battleId, begun } = await begunBattle(operator, owner, opponent)
     const input = {
       battleId,
       userId: owner,
@@ -363,12 +370,48 @@ describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
       applied: [true, false],
       appended: [{ seq: begun + 1, by: owner, command: { kind: 'adjust-cp', delta: 2, exempt: true }, operationId: input.operationId }],
     })
-    await expect(operator.submit({ ...input, fingerprint: 'b'.repeat(64) })).rejects.toThrow('Operation ID reused')
     // A new offline gain that arrives without its fingerprint is refused before it appends, rather than stored unmatchable.
     await expect(operator.submit({ ...input, expectedSeq: begun + 1, operationId: randomUUID(), fingerprint: undefined })).rejects.toThrow(
       'Invalid battle command',
     )
     expect((await operator.battleForOperator(battleId)).log).toEqual(log)
+  })
+  it('acknowledges a retry that a rolled-back server parses without an optional field the newer one stored', async () => {
+    const operator = store()
+    const [owner, opponent] = [randomUUID(), randomUUID()]
+    const now = Date.now()
+    const { battleId, begun } = await begunBattle(operator, owner, opponent)
+    const input = {
+      battleId,
+      userId: owner,
+      expectedSeq: begun,
+      command: { kind: 'adjust-cp' as const, delta: 1 },
+      now,
+      operationId: randomUUID(),
+      fingerprint,
+      recordedAt: now,
+    }
+    await operator.submit(input)
+    // A newer release stored the command with an optional field this server's schema strips, as `claim` was to the release
+    // before it, and fingerprinted the input with that field in it. Its acknowledgement was lost, and production rolled back.
+    const key = JSON.stringify([battleId, begun + 1])
+    const [row] = await fresh.database.select().from(commands).where(eq(commands.key, key))
+    await fresh.database
+      .update(commands)
+      .set({ body: JSON.stringify({ ...JSON.parse(row!.body), claimedRule: 'Rule a later release knows' }) })
+      .where(eq(commands.key, key))
+    // So this server's schema strips the field from the device's retry too, and fingerprints what is left.
+    const retry = await operator.submit({ ...input, fingerprint: 'b'.repeat(64) })
+    const { log } = await operator.battleForOperator(battleId)
+    expect({ retry: retry.result, applied: retry.applied, length: log.length }).toEqual({
+      retry: { outcome: 'appended', seq: begun + 1 },
+      applied: false,
+      length: begun + 1,
+    })
+    // An operation ID the device reuses for another command is still refused.
+    await expect(operator.submit({ ...input, command: { kind: 'adjust-cp', delta: 2 }, fingerprint: 'c'.repeat(64) })).rejects.toThrow(
+      'Operation ID reused',
+    )
   })
   it('reports one new application across concurrent battle-command retries', async () => {
     const operator = store()
@@ -464,6 +507,87 @@ describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
       diverged: { outcome: 'stale', seq: 3 },
       competing: { outcome: 'stale', seq: 4 },
       preps: [owner, opponent],
+    })
+  })
+  it('acknowledges the queued replay of a connected army attach whose answer was lost', async () => {
+    const operator = store()
+    const service = new PraetoriumService(
+      new ProductRepository(new AccountRepository(fresh.database), operator),
+      () => Date.now(),
+      () => 0,
+    )
+    const [owner, opponent] = [randomUUID(), randomUUID()]
+    const now = new Date()
+    await fresh.database
+      .insert(user)
+      .values(
+        [owner, opponent].map((id) => ({ id, name: id, email: `${id}@example.com`, emailVerified: true, createdAt: now, updatedAt: now })),
+      )
+    const { battle } = await operator.createBattle({
+      id: randomUUID(),
+      token: randomUUID(),
+      userId: owner,
+      opponentIds: [opponent],
+      now: Date.now(),
+    })
+    // The device's copy of the list, fielded from what it saved and without what only the service freezes.
+    const army = builtRoster('Necrons', ['Warriors']) as Extract<Command, { kind: 'attach-roster' }>
+    const onDevice: Command = {
+      ...army,
+      roster: {
+        ...army.roster,
+        reminders: [],
+        built: { ...army.roster.built!, units: army.roster.built!.units.map((unit) => ({ ...unit, note: 'Hold the left flank' })) },
+      },
+    }
+    // The service fields it connected with what it froze from its own reads: the simulator's freeze, the player's alerts as
+    // it holds them, the saved list's waivers and, for a referee's list, no notes. The answer never reaches the device.
+    const fielded: Command = {
+      ...army,
+      roster: {
+        ...army.roster,
+        frozenCombat: { table: [], units: { u0: '{}' } },
+        reminders: [
+          {
+            key: 'reanimation',
+            ability: 'Reanimation Protocols',
+            description: 'Reanimate',
+            unit: { index: 0, name: 'Warriors' },
+            timings: [{ moment: 'phase-start', phase: 'command', turn: 'your-turn' }],
+          },
+        ],
+        remindersEnabled: false,
+        built: { ...army.roster.built!, waivedRules: ['warlord'] },
+      },
+    }
+    const operationId = randomUUID()
+    const connected = await service.submitWithWorkspace(battle.token, owner, 0, fielded, null, undefined, true, operationId)
+    // So the device queued its own copy under the same ID, and replays it once the player is back.
+    const replayed = await service.submitWithWorkspace(battle.token, owner, 0, onDevice, null, {
+      operationId,
+      fingerprint: 'c'.repeat(64),
+      recordedAt: Date.now(),
+    })
+    // A copy that fields other units is another list, so the player reviews it.
+    const other = builtRoster('Necrons', ['Immortals']) as Extract<Command, { kind: 'attach-roster' }>
+    const changed = await service.submitWithWorkspace(battle.token, owner, 0, other, null, {
+      operationId,
+      fingerprint: 'd'.repeat(64),
+      recordedAt: Date.now(),
+    })
+    const { log } = await operator.battleForOperator(battle.id)
+    expect({
+      connected: connected.result,
+      replayed: replayed.result,
+      applied: replayed.applied,
+      changed: changed.result,
+      length: log.length,
+    }).toEqual({
+      connected: { outcome: 'appended', seq: 1 },
+      replayed: { outcome: 'appended', seq: 1 },
+      applied: false,
+      changed: { outcome: 'stale', seq: 1 },
+      length: 1,
     })
   })
   it('does not rebase an offline battle command onto an opponent’s newer turn', async () => {

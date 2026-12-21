@@ -1,5 +1,37 @@
 # praetorium
 
+## 0.350.1 (2026-12-21)
+
+### Patch Changes
+
+- 9a97c02: [battles] When a squad led by two characters, such as a Captain and an Apothecary, is destroyed, each character can now have its own pick line on your side of the battle.
+
+## 0.350.0 (2026-12-21)
+
+### Minor Changes
+
+- edf337c: [battles] Units that pick an army-wide option for themselves, such as a Captain with Strategic Acumen, get their own line on your side of the battle, and options another rule always keeps active for a unit show as Always.
+
+## 0.349.3 (2026-12-21)
+
+### Patch Changes
+
+- 66d6645: [rosters] In a King of the Colosseum list, the unit picker now holds every unit to the format's copy limits and leaves out Epic Heroes and units with Toughness above 9, including units only the newer rules data defines.
+
+## 0.349.2 (2026-12-21)
+
+### Patch Changes
+
+- f59bf78: [rosters] Saved lists and loadouts that still held units in an older format now open with most of those units on the current datasheets.
+
+## 0.349.1 (2026-12-21)
+
+### Patch Changes
+
+- 9e673c0: [rosters] Adding a unit while reading a roster now switches it to Edit, so you can set the unit's model count and wargear straight away.
+- 9e673c0: [rosters] While reading a roster, a pencil beside a unit's model count, or beside its loadout when it has wargear to choose, switches to Edit so you can change them.
+- 9e673c0: [rosters] The roster's Build and View switch now reads Edit and Read, with a pencil and an eye; on a phone it shows just the pencil and the eye.
+
 ## 0.349.0 (2026-12-21)
 
 ### Minor Changes

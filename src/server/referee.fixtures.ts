@@ -4,8 +4,7 @@
  */
 import { type Command, type LoggedCommand, reduceBattle, validate } from '../core/battle'
 import { builtRoster } from '../core/battle.fixtures'
-import { battleFoldArgs } from '../core/offlineBattle'
-import { canonicalJson } from '../core/text'
+import { battleFoldArgs, sameLoggedCommand } from '../core/offlineBattle'
 import { battleSyncSchema } from './product/procedures'
 import { connectedOperationFingerprint } from './connectedOperation'
 import type { RepositoryPort } from './productRepository'
@@ -104,9 +103,10 @@ export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, 
       if (held) {
         const stored = fingerprints.get(held.operationId!)
         const connected = stored === connectedOperationFingerprint(input.expectedSeq, input.command.kind)
-        if (held.by !== input.userId || !(stored === fingerprint || connected))
+        const same = sameLoggedCommand(held.command, input.command)
+        if (held.by !== input.userId || !(stored === fingerprint || connected || same))
           throw new Error('Operation ID reused for a different action')
-        if (stored === fingerprint || canonicalJson(held.command) === canonicalJson(input.command))
+        if (stored === fingerprint || same)
           return { result: { outcome: 'appended', seq: held.seq }, log: structuredClone(history.log), applied: false }
       }
       if (input.expectedSeq !== state.seq)

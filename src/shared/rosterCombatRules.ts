@@ -16,7 +16,7 @@ import { abilityRecordFacts, vsHeldRuleFactsOf, vsRecordFactsOf, type VsRuleKey 
 import { actsOutsideCombat, FEEL_NO_PAIN_FACTS, recordedPhases, UNREAD_COMBAT, withUnreadPlacements } from './vsDataEffects'
 import { COMBAT_PHASES } from '../core/combat'
 import { titleCaseAbility } from './catalogueAbilityGrants'
-import { abilityGrantsIn, allowancesIn, combatFactsIn, offeredOptionsOf } from './textFacts'
+import { abilityGrantsIn, allowancesIn, choicePicksIn, combatFactsIn, offeredOptionsOf } from './textFacts'
 import { recordedCombatText, type CombatFacts } from '../core/combatReading'
 import {
   type CombatRule,
@@ -27,7 +27,7 @@ import {
   judgedCombatRule,
   woundsRemainingRange,
 } from '../core/combatRules'
-import { allowancesWhile, type BattleChoiceAllowance } from '../core/battleChoices'
+import { allowancesWhile, type BattleChoiceAllowance, type BattleChoicePick } from '../core/battleChoices'
 import { datasheetCharacteristicKind, datasheetProfileKind, weaponPhase } from '../core/datasheetStructure'
 import type { RosterPick } from '../core/roster'
 import {
@@ -111,13 +111,27 @@ export function foughtDatasheetCombatant(...[loaded, ...rest]: Parameters<typeof
 type DatasheetCombatant = NonNullable<ReturnType<typeof foughtCombatant>> & {
   weaponAbilityRules?: ReturnType<typeof rulesNamed>
   battleChoiceAllowances: BattleChoiceAllowance[]
+  /** Absent where none: a device's frozen answer from before it was read holds none either. */
+  battleChoicePicks?: BattleChoicePick[]
 }
-const datasheetReadOf = (loaded: LoadedCatalogue, combatant: ReturnType<typeof foughtCombatant>): DatasheetCombatant | null =>
-  combatant && {
+const datasheetReadOf = (loaded: LoadedCatalogue, combatant: ReturnType<typeof foughtCombatant>): DatasheetCombatant | null => {
+  if (!combatant) return null
+  return {
     ...readableCombatant(combatant),
     weaponAbilityRules: weaponAbilityRulesIn(loaded),
     battleChoiceAllowances: battleChoiceAllowancesFor(combatant, loaded),
+    ...choicePicksOf(combatant, loaded),
   }
+}
+
+/**
+ * The picks a unit's own abilities give, absent where none, for every read of a combatant: the simulator's catalogue
+ * read of a list stands in for a battle's freeze, offline and before the freeze is in, so it must carry them too.
+ */
+export const choicePicksOf = (combatant: { selected: Datasheet }, loaded: Pick<LoadedCatalogue, 'index' | 'vsRoster'>) => {
+  const picks = battleChoicePicksFor(combatant, loaded)
+  return picks.length ? { battleChoicePicks: picks } : {}
+}
 
 /**
  * Whether a row the catalogue built from words is a core Feel No Pain, by its typed ability or its name, starred or not,
@@ -172,6 +186,28 @@ function battleChoiceAllowancesFor(
     ...allowance,
     rules: offered.filter((rule) => rule.options.includes(allowance.options.toLowerCase())).map((rule) => rule.name),
   }))
+}
+
+/**
+ * The picks of another rule's options that the unit's own abilities and enhancements give, each with the one giving it,
+ * read as `battleChoiceAllowancesFor` reads allowances. Only the unit's own: a leader's pick for its unit is the attached
+ * unit's one pick, so each member's combatant holding it would read as several.
+ */
+function battleChoicePicksFor(combatant: { selected: Datasheet }, loaded: Pick<LoadedCatalogue, 'index' | 'vsRoster'>): BattleChoicePick[] {
+  const sheet = combatant.selected
+  const facts = factsOnSheet(loaded.index.textFacts, sheet.id)
+  return uniqueBy(
+    [...sheet.abilities, ...(sheet.enhancements ?? [])].flatMap((ability) => {
+      const recorded = abilityRecordFacts(loaded, ability, sheet.id)
+      const picks = recorded
+        ? (recorded.choicePicks ?? [])
+        : ability.description
+          ? choicePicksIn(ability.description, facts, ability.id)
+          : []
+      return picks.map((pick) => ({ ...pick, source: ability.name }))
+    }),
+    (pick) => JSON.stringify(pick),
+  )
 }
 
 /**

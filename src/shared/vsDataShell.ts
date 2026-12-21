@@ -219,6 +219,15 @@ export const vsSwornIn = (vsRoster: VsRosterWithShell | undefined, entryId: stri
 /** A loaded catalogue's roster definitions, which carry its shell where its rules version has one. */
 const rosterOf = (loaded: LoadedCatalogue): VsRosterWithShell | undefined => loaded.vsRoster
 
+/**
+ * Whether a loaded catalogue can hold a shell at all: one with no catalogue tree (`treelessCatalogue`), as once BSData is
+ * gone, defines no catalogue option for a VS Data choice to stand for, so it holds none and decides none, and VS Data
+ * alone builds, prices and checks every VS pick. The release loader still files the shell (`vsRosterDefinitionsIn`),
+ * since it can't tell whether a tree loads beside it; it goes unread here. A tree that defines entries but offers no book
+ * datasheet still holds shells, so this reads the definitions rather than the books (`holdsNoBsdataBooks`).
+ */
+const holdsShells = (loaded: LoadedCatalogue) => loaded.index.definitions.size > 0
+
 /** Each loaded catalogue's decisions, keyed on its roster definitions, which a copy of the catalogue keeps. */
 const kept = new WeakMap<VsRosterWithShell, Map<string, boolean>>()
 
@@ -241,6 +250,7 @@ export const vsShellIn = (loaded: LoadedCatalogue, catalogueId: string, entryId:
   decidedShell(loaded, vsShellKeyIn(rosterOf(loaded), catalogueId, entryId))
 
 function decidedShell(loaded: LoadedCatalogue, key: string) {
+  if (!holdsShells(loaded)) return undefined
   const vsRoster = rosterOf(loaded)
   const shell = vsRoster?.shell?.[key]
   if (!shell || !vsRoster?.partialShell?.[key]) return shell
@@ -261,22 +271,30 @@ export const vsShellDecided = (loaded: LoadedCatalogue): Record<string, boolean>
 export function seedVsShellDecisions(loaded: LoadedCatalogue, decided: Record<string, boolean>) {
   const vsRoster = rosterOf(loaded)
   const partial = vsRoster?.partialShell
-  if (!partial) return
+  if (!partial || !holdsShells(loaded)) return
   const memo = remember(kept, vsRoster, () => new Map<string, boolean>())
   for (const [key, holds] of Object.entries(decided)) if (partial[key] && !memo.has(key)) memo.set(key, holds)
 }
 
 /** Reads every partly unmatched entry's shell a step at a time, so no later read has to decide one. */
 export function* vsShellDecisions(loaded: LoadedCatalogue): Steps<void> {
+  if (!holdsShells(loaded)) return
   for (const key of Object.keys(rosterOf(loaded)?.partialShell ?? {})) {
     decidedShell(loaded, key)
     yield
   }
 }
 
-/** A loaded catalogue's roster definitions with every partly unmatched entry decided, keeping only the shells it keeps. */
+/**
+ * A loaded catalogue's roster definitions with every partly unmatched entry decided, keeping only the shells it keeps; one
+ * with no catalogue tree keeps none.
+ */
 export function vsDecidedRoster(loaded: LoadedCatalogue): VsRosterWithShell | undefined {
   const vsRoster = rosterOf(loaded)
+  if (vsRoster && !holdsShells(loaded)) {
+    const { partialShell: _partial, shell: _shell, groups: _groups, ...rest } = vsRoster
+    return rest
+  }
   if (!vsRoster?.partialShell) return vsRoster
   const { partialShell: _partial, shell = {}, ...rest } = vsRoster
   return {

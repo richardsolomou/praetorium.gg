@@ -1,5 +1,5 @@
 import type { AttachmentClaim } from './attach'
-import type { StatedAllowance } from './battleChoices'
+import type { ChoicePick, StatedAllowance } from './battleChoices'
 import type { CombatFacts } from './combatReading'
 import type { RecoveryReading } from './combatRecovery'
 import type { ReminderSuggestion } from './reminders'
@@ -162,6 +162,12 @@ export type TextFacts = {
   /** What the text allows a unit's battle choices, as a second Order, and the options it offers by their plural, as Orders. */
   battleChoiceAllowances?: StatedAllowance[]
   offeredOptions?: string[]
+  /**
+   * The rules, by name, whose options the text gives a unit its own pick of beside its army's, as a Captain's Strategic
+   * Acumen gives one of Combat Doctrines: to the rule's unit, with any unit its bearer leads, or to one friendly unit it
+   * selects, as Master Tactician does.
+   */
+  choicePicks?: ChoicePick[]
   /** Wargear the text says the unit has rather than one of its models, as a Plasmacyte, which marks out no model as its bearer. */
   unitHeldWargear?: string[]
   /** The wounds and models the text restores between attacks, or that it restores them in a way no reader types yet. */

@@ -30,7 +30,10 @@ export type BattleChoice = {
   armyWide: boolean
   /** The keyword a unit gains when the player selects it, as Halo Override; only selected units have the army's pick. */
   selected?: string
-  /** The options another of the unit's rules always keeps active together, as Cognitive Reinforcement does, and that rule. */
+  /**
+   * The options another of the unit's rules always keeps active, together as Cognitive Reinforcement does or one alone as
+   * Adept of the Codex does, and that rule.
+   */
   together?: { labels: string[]; source: string }
   /** How many options the unit can be in at once: one, or more where other rules allow it, as some officers and Warrior Elite do for Orders. */
   limit: number
@@ -47,6 +50,14 @@ type Allowance = { options: string } & ({ limit: number } | { extra: number } | 
 export type StatedAllowance = Allowance & { leading?: true }
 /** An allowance with the rules it widens, by name: those whose facts say they offer its options. */
 export type BattleChoiceAllowance = Allowance & { rules: string[] }
+
+/**
+ * A rule's own pick, for a unit, of another rule's options beside its army's, named as the other rule is: for the rule's
+ * own unit, with any unit its bearer leads, or for one friendly unit the rule selects.
+ */
+export type ChoicePick = { rule: string; to: 'unit' | 'selected-friendly' }
+/** A pick as a unit holds it, with the ability or Enhancement that gives it, as Strategic Acumen. */
+export type BattleChoicePick = ChoicePick & { source: string }
 
 /** The allowances these texts state for the unit's choices; a leader's only while `attached`. */
 export const allowancesWhile = (stated: readonly StatedAllowance[], attached: boolean): Allowance[] =>
@@ -93,9 +104,11 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
     }
     // Options worded as conditions, as a bonus that grows if the unit charged, are the player's to check rather than to pick.
     if (chosen.some(({ label }) => /^If /i.test(label))) return []
+    // One option another rule keeps always active, as Adept of the Codex keeps Tactical Doctrine, is fixed as several are;
+    // offered only when a condition is met, one option is already offered on its own.
     const together = activators.flatMap((activator) => {
       const labels = chosen.flatMap(({ label }) => (activator.names.includes(combatTextKey(label)) ? [label] : []))
-      return labels.length > 1 ? [{ ...activator, labels }] : []
+      return labels.length > (activator.always ? 0 : 1) ? [{ ...activator, labels }] : []
     })
     const always = together.find((activator) => activator.always)
     const allowed = allowances.filter((allowance) => allowance.rules.includes(rule.name))
@@ -256,17 +269,18 @@ export function savedBattleChoice({ options }: BattleChoice, saved: readonly str
   return saved.map((label) => options.find((option) => combatTextKey(option.label) === combatTextKey(label))?.label ?? label)
 }
 
-/** How options another rule makes active together read, as "Both · Cognitive Reinforcement". */
+/** How options another rule makes active together read, as "Both · Cognitive Reinforcement", or the one it keeps active. */
 export const togetherLabel = ({ labels, source }: NonNullable<BattleChoice['together']>) =>
-  `${labels.length === 2 ? 'Both' : 'All'} · ${source}`
+  `${labels.length === 1 ? labels[0] : labels.length === 2 ? 'Both' : 'All'} · ${source}`
 
 const battleChoiceEffects = (options: BattleChoice['options'], labels: readonly string[]) =>
   options.flatMap((option) => (labels.includes(option.label) ? option.effects : []))
 
 /** The effects a unit has from a choice, given the options the player picked. */
 export function battleChoiceActive({ options, together, limit, also }: BattleChoice, picked: readonly string[]) {
-  if (together) return battleChoiceEffects(options, together.labels)
   const kept = picked.slice(-limit)
+  // Another rule keeps its options active on top of the pick, as Adept of the Codex keeps Tactical Doctrine beside the army's.
+  if (together) return battleChoiceEffects(options, [...together.labels, ...kept.filter((label) => !together.labels.includes(label))])
   const labels = also && kept.length && !kept.includes(also) ? [...kept, also] : kept
   return labels.length ? battleChoiceEffects(options, labels) : undefined
 }
