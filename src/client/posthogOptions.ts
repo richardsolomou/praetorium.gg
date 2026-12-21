@@ -24,10 +24,10 @@ export function postHogOptions(environment: PostHogEnvironment, hostname: string
     ...MetricsExtensions,
     ...SessionReplayExtensions,
     ...TracingExtensions,
-  } satisfies SlimPostHogConfig['__extensionClasses']
+  } satisfies SlimPostHogConfig['extensionClasses']
   return {
     // Vite resolves the SDK to slim, whose extension types have separate private members from the default SDK types.
-    __extensionClasses: extensions as unknown as PostHogConfig['__extensionClasses'],
+    extensionClasses: extensions as unknown as PostHogConfig['extensionClasses'],
     api_host: ingestPath,
     ui_host: environment.uiHost,
     defaults: '2026-05-30',

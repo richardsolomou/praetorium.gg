@@ -1,5 +1,12 @@
 import { clsx, type ClassValue } from 'clsx'
-import { twMerge } from 'tailwind-merge'
+import { extendTailwindMerge } from 'tailwind-merge'
+
+/**
+ * Tailwind v4 lets a `leading-*` class win over a later font size without a `/` line height, as in
+ * `leading-none text-xl`. tailwind-merge 3.7.2 went back to dropping the `leading-*` class there until its next
+ * major, so this opts into the v4 rule it documents, and the merged classes match the CSS.
+ */
+const twMerge = extendTailwindMerge({ override: { conflictingClassGroups: { 'font-size': [] } } })
 
 /** Every render of every control merges the same few class lists, so each answer is kept rather than worked out again. */
 const merged = new Map<string, string>()
