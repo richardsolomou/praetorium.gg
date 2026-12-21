@@ -51,7 +51,7 @@ export function latestBattles(finished: readonly Battle[], friends: readonly Bat
 /** How many pages of public games Home reads, at most, looking for a stranger's game for the shelf. */
 const PUBLIC_PAGES_READ = 3
 
-/** A feed as Home has read it so far; stalled while it reads a next page, or after that read failed. */
+/** A feed as Home has read it so far; stalled while it reads, and after a failed read until a refetch succeeds. */
 export type ReadFeed = { battles: readonly Battle[]; pages: number; hasNextPage: boolean; stalled: boolean }
 
 /**
@@ -63,7 +63,7 @@ export type ReadFeed = { battles: readonly Battle[]; pages: number; hasNextPage:
  * a public game past the loaded friends' games could be a friend's that the shelf would call a stranger's.
  */
 export function shelfPagesToRead(friends: ReadFeed, open: ReadFeed): { friends: boolean; open: boolean } {
-  // A failed read waits for the feed's next refetch, so a feed that is down is not asked again on every render.
+  // A failed read waits for the feed's next good refetch, so a feed that is down is not asked again and again.
   if (friends.stalled || open.stalled) return { friends: false, open: false }
   const friendsCaughtUp = !friends.hasNextPage || friends.pages >= open.pages
   const tokens = new Set(friends.battles.map((battle) => battle.token))

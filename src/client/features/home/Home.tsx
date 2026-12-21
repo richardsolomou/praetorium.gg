@@ -93,13 +93,13 @@ export function Home() {
           battles: battlesFrom(friends),
           pages: friends?.pages.length ?? 0,
           hasNextPage: friendsFeed.hasNextPage,
-          stalled: friendsFeed.isFetchingNextPage || friendsFeed.isFetchNextPageError,
+          stalled: friendsFeed.isFetching || friendsFeed.isError,
         },
         {
           battles: battlesFrom(open),
           pages: open?.pages.length ?? 0,
           hasNextPage: publicFeed.hasNextPage,
-          stalled: publicFeed.isFetchingNextPage || publicFeed.isFetchNextPageError,
+          stalled: publicFeed.isFetching || publicFeed.isError,
         },
       )
     : null
