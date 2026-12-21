@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.349.2 (2026-12-21)
+
+### Patch Changes
+
+- f59bf78: [rosters] Saved lists and loadouts that still held units in an older format now open with most of those units on the current datasheets.
+
 ## 0.349.1 (2026-12-21)
 
 ### Patch Changes
