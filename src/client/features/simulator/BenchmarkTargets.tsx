@@ -54,6 +54,7 @@ export function BenchmarkTargets({
               </div>
               <BenchmarkModelCounter
                 target={target}
+                index={index}
                 label={label}
                 disabled={disabled}
                 onChange={(models) => onChange(targets.map((entry, at) => (at === position ? { ...entry, models } : entry)))}
@@ -134,16 +135,22 @@ export function BenchmarkTargets({
 
 function BenchmarkModelCounter({
   target,
+  index,
   label,
   disabled,
   onChange,
 }: {
   target: BenchmarkTarget
+  index: CombatUnitIndex
   label: string
   disabled: boolean
   onChange: (models: number) => void
 }) {
-  const defaults = useQuery(combatantDatasheetQuery(target.catalogueId, target.entryId, [], [{ entryId: target.entryId }], 0))
+  // A unit the shelf fields by VS Data starts as its first VS pick, which a target naming it by entry alone can't build.
+  const vs = index.find((book) => book.catalogueId === target.catalogueId)?.units.find((unit) => unit.id === target.entryId)?.vs
+  const defaults = useQuery(
+    combatantDatasheetQuery(target.catalogueId, target.entryId, [], [{ entryId: target.entryId, ...(vs ? { vs } : {}) }], 0),
+  )
   return (
     <div className="flex items-center justify-between gap-2">
       <p className="text-xs text-dim">Models</p>
