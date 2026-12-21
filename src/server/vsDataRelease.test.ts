@@ -1135,6 +1135,11 @@ it('reads mortal wounds for the unit a typed When names, and wargear a model car
   const file = `${directory}.json`
   compactVsDataRelease(directory, file)
   const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8'))
+  // A reader before them holds back each block as `{ unresolved: 'Praetorium cannot read this combat block' }`.
+  expect([effects['ability:drukhari.test.field'].combat.unresolved, effects['ability:drukhari.test.blades'].combat.unresolved]).toEqual([
+    undefined,
+    undefined,
+  ])
   expect(effects['ability:drukhari.test.field'].combat.readings[0].choices[0].effects[0].mortalWounds).toEqual(mortalWounds)
   const choices = textFactsOfVsData(effects['ability:drukhari.test.blades']).combat?.leaves[0]?.compiled?.choices
   expect(choices?.map(({ label, carries, carriesCounts }) => ({ label, carries, carriesCounts }))).toEqual([
