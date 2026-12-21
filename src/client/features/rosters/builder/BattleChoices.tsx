@@ -26,7 +26,13 @@ import { useStableValue } from '../../../useStableValue'
 import { useBattleChoicePicks } from './battleChoicePicks'
 import { type PicksBattle, unitPicksOf, withUnitPicks } from '../../../../core/battleChoicePicks'
 import type { ArmyChoiceUse } from '../../../../core/battle'
-import { armyChoicePicks, type ChoiceUseChange, choiceUseChange, choiceUsesOf, recordsArmyUses } from '../../../../core/armyChoiceUses'
+import {
+  armyChoicePicks,
+  type ChoiceUseChange,
+  choiceUsesOf,
+  datasheetChoiceChange,
+  recordsArmyUses,
+} from '../../../../core/armyChoiceUses'
 
 function useCombatantDatasheet({
   enabled,
@@ -148,12 +154,11 @@ export function useBattleChoices({
       const choice = choices.find((candidate) => candidate.rule.name === rule)
       if (!choice) return
       if (logged(choice)) {
-        // The battle records this round's uses: past the limit the newest replaces the oldest, and clearing an option takes
-        // it back. The shown pick may be an earlier round's, so clearing it with nothing used this round uses it again instead.
+        // The battle records this round's uses, and the press applies to them as on the side panel, whichever round's
+        // pick the datasheet shows.
         const now = choiceUsesOf(armyUses!.uses, rule).flatMap((use) => (use.round === armyUses!.round ? [use.option] : []))
-        const kept = options.slice(-choice.limit)
-        const next = kept.length || now.length ? kept : armyChoicePicks(armyUses!.uses, rule).slice(-choice.limit)
-        if (next.length !== now.length || next.some((option) => !now.includes(option))) armyUses!.record?.(rule, choiceUseChange(now, next))
+        const change = datasheetChoiceChange(now, pickOf(choice) ?? [], options, choice.limit)
+        if (change) armyUses!.record?.(rule, change)
         return
       }
       const army = { ...stored.picks.army }

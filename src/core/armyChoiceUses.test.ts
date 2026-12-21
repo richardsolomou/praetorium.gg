@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { type Command, reduceBattle, validate } from './battle'
-import { armyChoicePicks, choiceUsesAcross, choiceUseUnits, recordsArmyUses } from './armyChoiceUses'
+import { armyChoicePicks, choiceUsesAcross, choiceUseUnits, datasheetChoiceChange, recordsArmyUses } from './armyChoiceUses'
 import type { BattleChoice } from './battleChoices'
 import { ALICE, BOB, CAROL, PLAYERS, builtRoster, log, roster, turns } from './battle.fixtures'
 import { commandSchema } from './commands'
@@ -84,6 +84,24 @@ describe('an army-wide pick used during the battle', () => {
         ['Tactical Doctrine', 1, undefined],
       ],
       [['Tactical Doctrine', 1, undefined]],
+    ])
+  })
+
+  // The datasheet shows the latest round's picks, so a press there in a round with none yet once carried an earlier pick in.
+  it('records a datasheet press against this round’s uses, whichever round’s pick it shows', () => {
+    const shown = ['Martial Excellence', 'Warp Blades']
+    expect([
+      datasheetChoiceChange([], shown, [...shown, 'Total Carnage'], 2),
+      datasheetChoiceChange([], shown, ['Warp Blades'], 2),
+      datasheetChoiceChange(shown, shown, [...shown, 'Total Carnage'], 2),
+      datasheetChoiceChange(shown, shown, ['Warp Blades'], 2),
+      datasheetChoiceChange(['Tactical Doctrine'], ['Tactical Doctrine'], ['Assault Doctrine'], 1),
+    ]).toEqual([
+      { option: 'Total Carnage' },
+      { option: 'Martial Excellence' },
+      { option: 'Total Carnage', alongside: ['Warp Blades'] },
+      { option: null, alongside: ['Warp Blades'] },
+      { option: 'Assault Doctrine' },
     ])
   })
 

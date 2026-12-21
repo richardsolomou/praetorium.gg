@@ -56,6 +56,17 @@ export function choiceUseChange(now: readonly string[], next: readonly string[])
   return alongside.length ? { option, alongside } : { option }
 }
 
+/**
+ * What pressing an option on a datasheet sends, where the control showed `shown` and now holds `options`: the one option
+ * the press added, or else took off, pressed against this round's uses `now`, as the side panel presses it. The control
+ * may show an earlier round's pick, so taking one off with nothing used this round uses it again, and adding one beside
+ * it uses only the one added. Nothing changed sends nothing.
+ */
+export function datasheetChoiceChange(now: readonly string[], shown: readonly string[], options: readonly string[], limit: number) {
+  const pressed = options.findLast((option) => !shown.includes(option)) ?? shown.find((option) => !options.includes(option))
+  return pressed === undefined ? null : choiceUseChange(now, pressedChoiceOptions(now, pressed, limit))
+}
+
 /** The units a rule was used for on their own, in the order their first use was recorded. */
 export const choiceUseUnits = (uses: readonly ArmyChoiceUse[], rule: string): string[] => [
   ...new Set(uses.flatMap((use) => (use.rule === rule && use.unitKey !== undefined ? [use.unitKey] : []))),
