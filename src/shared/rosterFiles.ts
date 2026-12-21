@@ -129,22 +129,45 @@ const reaches = new WeakMap<LoadedCatalogue, ImportReach<DetachmentOption>>()
  * loaded books (`bookNameIn`).
  */
 export const importReachOf = (loaded: LoadedCatalogue): ImportReach<DetachmentOption> =>
-  remember(reaches, loaded, () => ({
-    ...(loaded.edition ? { edition: loaded.edition } : {}),
-    factions: loaded.factions,
-    detachments: loaded.detachments,
-    ...(loaded.vsRoster ? { vsRoster: loaded.vsRoster } : {}),
-    datasheets: loaded.index.datasheets,
-    entriesOf: (catalogueId) => {
-      const ids: string[] = []
-      eachDefinition(loaded.index.datasheets.get(catalogueId) ?? [], loaded.index, (definition) => ids.push(definition.id))
-      return ids
-    },
-    catalogueName: (id) => {
-      const definition = loaded.index.definitions.get(id)
-      return definition ? nameOf(definition, loaded.index.definitions) : bookNameIn(loaded, id)
-    },
-  }))
+  remember(reaches, loaded, () => {
+    const vs = holdsNoBsdataBooks(loaded) ? vsReach(loaded) : undefined
+    return {
+      ...(loaded.edition ? { edition: loaded.edition } : {}),
+      factions: loaded.factions,
+      detachments: loaded.detachments,
+      ...(loaded.vsRoster ? { vsRoster: loaded.vsRoster } : {}),
+      datasheets: vs?.datasheets ?? loaded.index.datasheets,
+      entriesOf: (catalogueId) => {
+        if (vs) return [...(vs.datasheets.get(catalogueId) ?? [])]
+        const ids: string[] = []
+        eachDefinition(loaded.index.datasheets.get(catalogueId) ?? [], loaded.index, (definition) => ids.push(definition.id))
+        return ids
+      },
+      catalogueName: (id) => {
+        const definition = loaded.index.definitions.get(id)
+        return definition ? nameOf(definition, loaded.index.definitions) : (vs?.names.get(id) ?? bookNameIn(loaded, id))
+      },
+    }
+  })
+
+/**
+ * Where no BSData books are loaded, each book reaches the units VS Data offers in it, allies included, as a chapter's
+ * Deathwatch Terminator Squad is among the catalogue's datasheets: a list stating Space Marines whose Roboute Guilliman
+ * only Ultramarines offers still reads as Ultramarines.
+ */
+function vsReach(loaded: LoadedCatalogue) {
+  const datasheets = new Map<string, string[]>()
+  const names = new Map<string, string>()
+  for (const { id: catalogueId } of loaded.factions) {
+    const offered = vsOnlyUnitsIn(loaded, catalogueId)
+    datasheets.set(
+      catalogueId,
+      offered.map(({ entryId }) => entryId),
+    )
+    for (const { entryId, unit } of offered) if (!names.has(entryId)) names.set(entryId, unit.name)
+  }
+  return { datasheets, names }
+}
 
 /** Which tool or layout wrote an imported text, as `roster_imported` and `roster_import_failed` report it. */
 export type RosterTextFormat =
