@@ -1,5 +1,5 @@
 import type { ArmyChoiceUse } from './battle'
-import type { BattleChoice } from './battleChoices'
+import { type BattleChoice, savedBattleChoice } from './battleChoices'
 
 /**
  * Whether a battle records each round's use of the choice for the army (`use-army-choice`), as Combat Doctrines: an
@@ -13,9 +13,15 @@ export const recordsArmyUses = (choice: BattleChoice) =>
   choice.options.length > 1 &&
   choice.options.some(({ label }) => !choice.together?.labels.includes(label))
 
-/** The army's pick of a rule as the battle stands: the option its latest use for the whole army named. */
-export const armyChoicePick = (uses: readonly ArmyChoiceUse[], rule: string): string | undefined =>
-  uses.findLast((use) => use.rule === rule && use.unitKey === undefined)?.option
+/**
+ * The army's pick of a rule as the battle stands: the options its uses for the whole army named in the round of its
+ * latest, oldest first, as a rule such as Blessings of Khorne allows more than one at once.
+ */
+export const armyChoicePicks = (uses: readonly ArmyChoiceUse[], rule: string): string[] => {
+  const army = choiceUsesOf(uses, rule)
+  const round = army.at(-1)?.round
+  return army.flatMap((use) => (use.round === round ? [use.option] : []))
+}
 
 /** A rule's uses for the whole army, or, with `unitKey`, for that one unit. */
 export const choiceUsesOf = (uses: readonly ArmyChoiceUse[], rule: string, unitKey?: string) =>
@@ -23,11 +29,51 @@ export const choiceUsesOf = (uses: readonly ArmyChoiceUse[], rule: string, unitK
 
 /**
  * A rule's uses across the units one line stands for, as an attached unit whose squad recorded its own while its leader
- * was destroyed: one a round, the newest, as the battle keeps one a round for each unit and moves a replaced use last.
+ * was destroyed: each round's of the unit that recorded the newest, as the battle moves a round's uses last when they change.
  */
 export const choiceUsesAcross = (uses: readonly ArmyChoiceUse[], rule: string, unitKeys: readonly string[]) => {
   const each = uses.filter((use) => use.rule === rule && use.unitKey !== undefined && unitKeys.includes(use.unitKey))
-  return each.filter((use, at) => !each.slice(at + 1).some((later) => later.round === use.round))
+  return each.filter((use) => use.unitKey === each.findLast((later) => later.round === use.round)!.unitKey)
+}
+
+/**
+ * The options used this round once the player presses one: pressing a used one takes it back, and another is used beside
+ * the round's others, the oldest giving way past the rule's limit, so a rule allowing one replaces it.
+ */
+export const pressedChoiceOptions = (now: readonly string[], option: string, limit: number): string[] =>
+  now.includes(option) ? now.filter((used) => used !== option) : [...now, option].slice(-limit)
+
+/** A `use-army-choice`'s option and the round's others it keeps beside it. */
+export type ChoiceUseChange = { option: string | null; alongside?: string[] }
+
+/**
+ * What a `use-army-choice` sends to leave this round's options `next` where `now` are used: the option it adds, or none
+ * to take one back, beside the ones it keeps. A rule allowing one sends no `alongside`, as every use did before it.
+ */
+export function choiceUseChange(now: readonly string[], next: readonly string[]): ChoiceUseChange {
+  const option = next.findLast((candidate) => !now.includes(candidate)) ?? null
+  const alongside = next.filter((kept) => kept !== option)
+  return alongside.length ? { option, alongside } : { option }
+}
+
+/**
+ * What pressing `option` of `choice` sends where this round's uses are `used`. The uses read in the options' own
+ * spelling, as the controls show them, so a use saved under an older spelling is taken back rather than used again.
+ */
+export function pressedChoiceChange(choice: BattleChoice, used: readonly string[], option: string): ChoiceUseChange {
+  const now = savedBattleChoice(choice, used)
+  return choiceUseChange(now, pressedChoiceOptions(now, option, choice.limit))
+}
+
+/**
+ * What pressing an option of `choice` on a datasheet sends, where the control showed `shown` and now holds `options`: the
+ * one option the press added, or else took off, pressed against this round's uses `used`, as the side panel presses it.
+ * The control may show an earlier round's pick, so taking one off with nothing used this round uses it again, and adding
+ * one beside it uses only the one added. Nothing changed sends nothing.
+ */
+export function datasheetChoiceChange(choice: BattleChoice, used: readonly string[], shown: readonly string[], options: readonly string[]) {
+  const pressed = options.findLast((option) => !shown.includes(option)) ?? shown.find((option) => !options.includes(option))
+  return pressed === undefined ? null : pressedChoiceChange(choice, used, pressed)
 }
 
 /** The units a rule was used for on their own, in the order their first use was recorded. */

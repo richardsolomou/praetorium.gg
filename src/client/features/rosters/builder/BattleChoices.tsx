@@ -26,7 +26,13 @@ import { useStableValue } from '../../../useStableValue'
 import { useBattleChoicePicks } from './battleChoicePicks'
 import { type PicksBattle, unitPicksOf, withUnitPicks } from '../../../../core/battleChoicePicks'
 import type { ArmyChoiceUse } from '../../../../core/battle'
-import { armyChoicePick, choiceUsesOf, recordsArmyUses } from '../../../../core/armyChoiceUses'
+import {
+  armyChoicePicks,
+  type ChoiceUseChange,
+  choiceUsesOf,
+  datasheetChoiceChange,
+  recordsArmyUses,
+} from '../../../../core/armyChoiceUses'
 
 function useCombatantDatasheet({
   enabled,
@@ -64,7 +70,7 @@ function useCombatantDatasheet({
 export type ChoiceBattle = PicksBattle & {
   fielded: readonly RosterPick[]
   fallen: readonly number[]
-  armyUses?: { uses: readonly ArmyChoiceUse[]; round: number; record?: (rule: string, option: string | null) => void }
+  armyUses?: { uses: readonly ArmyChoiceUse[]; round: number; record?: (rule: string, change: ChoiceUseChange) => void }
 }
 
 /**
@@ -111,10 +117,8 @@ export function useBattleChoices({
   const armyUses = battle?.armyUses
   const logged = (choice: BattleChoice) => Boolean(armyUses) && recordsArmyUses(choice)
   const pickOf = (choice: BattleChoice) => {
-    if (logged(choice)) {
-      const option = armyChoicePick(armyUses!.uses, choice.rule.name)
-      return option === undefined ? undefined : savedBattleChoice(choice, [option])
-    }
+    // A rule allowing more than one at once, as Blessings of Khorne, keeps up to its limit of the round's options.
+    if (logged(choice)) return savedBattleChoice(choice, armyChoicePicks(armyUses!.uses, choice.rule.name).slice(-choice.limit))
     // Only the units a player selected for a rule such as Noospheric Transference have the army's pick.
     const saved =
       choice.selected && !unitPick(choice)?.length ? undefined : choice.armyWide ? stored.picks.army[choice.rule.name] : unitPick(choice)
@@ -150,11 +154,11 @@ export function useBattleChoices({
       const choice = choices.find((candidate) => candidate.rule.name === rule)
       if (!choice) return
       if (logged(choice)) {
-        // The battle records this round's use: a newer option replaces it, and clearing the pick takes it back. The shown
-        // pick may be an earlier round's, so pressing it with nothing used this round uses it again instead.
-        const now = choiceUsesOf(armyUses!.uses, rule).find((use) => use.round === armyUses!.round)?.option ?? null
-        const next = options.at(-1) ?? (now === null ? (armyChoicePick(armyUses!.uses, rule) ?? null) : null)
-        if (next !== now) armyUses!.record?.(rule, next)
+        // The battle records this round's uses, and the press applies to them as on the side panel, whichever round's
+        // pick the datasheet shows.
+        const now = choiceUsesOf(armyUses!.uses, rule).flatMap((use) => (use.round === armyUses!.round ? [use.option] : []))
+        const change = datasheetChoiceChange(choice, now, pickOf(choice) ?? [], options)
+        if (change) armyUses!.record?.(rule, change)
         return
       }
       const army = { ...stored.picks.army }
