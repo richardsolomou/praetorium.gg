@@ -272,8 +272,18 @@ export function ChoiceCard({
     const found = answers.flatMap((one) => optionAbilities(one, abilities))
     const shared = found.filter((ability, at) => found.findIndex((other) => other.id === ability.id) !== at)
     const sharedIds = [...new Set(shared.map((ability) => ability.id))]
-    // What the unit must hold for this box to stay offered, as "Only for a unit that takes Terminator Armour."
-    const prerequisites = [...new Set(inside.flatMap(({ choice }) => choice.prerequisites ?? []))]
+    // What the unit must hold for a choice to stay offered, as "Only for a unit that takes Terminator Armour."
+    // The header says it only when it holds for the whole box; else each group says its own above its rows.
+    const needs = (group: (typeof inside)[number]) => group.choice.prerequisites ?? []
+    const boxNeeds =
+      !standing.length && inside.length && inside.every((group) => needs(group).join('\n') === needs(inside[0]).join('\n'))
+        ? needs(inside[0])
+        : []
+    const prerequisiteLine = (prerequisite: string) => (
+      <p key={prerequisite} className="px-0.5 font-rules text-2xs text-faint">
+        {prerequisite}
+      </p>
+    )
     return (
       <OneOf
         key={key}
@@ -282,16 +292,15 @@ export function ChoiceCard({
           <>
             <Cap line={line} tag={whole ? 'Whole squad' : undefined} />
             {replacedBy.length ? <p className="px-0.5 font-rules text-2xs text-faint">Replaced by {replacedBy.join(', ')}</p> : null}
-            {prerequisites.map((prerequisite) => (
-              <p key={prerequisite} className="px-0.5 font-rules text-2xs text-faint">
-                {prerequisite}
-              </p>
-            ))}
+            {boxNeeds.map(prerequisiteLine)}
           </>
         }
       >
         {standing.map((one) => standingRow(one, true, sharedIds))}
         {inside.flatMap((group) => [
+          ...(!boxNeeds.length && needs(group).length
+            ? [<li key={`${group.choice.key}/needs`}>{needs(group).map(prerequisiteLine)}</li>]
+            : []),
           ...group.rows.filter((counted) => !counts(counted)).map((counted) => row(group, counted, lone, sharedIds)),
           ...(group.line ? [<li key={`${group.choice.key}/line`}>{<Cap line={group.line} />}</li>] : []),
           ...group.rows.filter(counts).map((counted) => row(group, counted, lone, sharedIds)),
