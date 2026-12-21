@@ -181,7 +181,13 @@ type Unit = {
   pick: RosterPick
   priced: PricedUnit
   loadout: boolean
+  /** What the pick's list, as the builder prices it today, reports, each error as `listErrorsOf` says it. */
+  listErrors: ReadonlySet<string>
 }
+
+/** A priced list's errors, each as `<entry name> <message>`, the way `catalogueUnitErrors` says a unit's own. */
+export const listErrorsOf = (errors: readonly { entryName: string; message: string }[]) =>
+  new Set(errors.map((error) => `${error.entryName} ${error.message}`))
 
 /**
  * One saved pick translated whole, with the `VsPick` it stands for where it is translated: the unit Praetorium builds is
@@ -201,6 +207,7 @@ export function translate({
   pick,
   priced,
   loadout,
+  listErrors,
 }: Unit): Outcome {
   const retained = catalogueId.includes('~')
   const key = (keys: Record<string, string>, id: string) => (retained ? keys[`${edition}~${id}`] : undefined) ?? keys[id]
@@ -233,7 +240,10 @@ export function translate({
   })
   if (!built) return { outcome: 'unmatched', reason: 'no-build' }
   // A unit today's checks refuse keeps that verdict on BSData: VS Data accepting its translation would change what was saved.
-  const refused = catalogueUnitErrors(loaded.index, roster, catalogueId, built.selection)
+  // The unit is checked beside only its battle size and Detachments, so an error the rest of its list settles (the Warlord
+  // another unit holds, the characters a Houndpack Lance counts) or that the list as priced never raises refuses nothing:
+  // the list reads it as legal, and its translation must pass VS Data's checker as well.
+  const refused = catalogueUnitErrors(loaded.index, roster, catalogueId, built.selection).filter((error) => listErrors.has(error))
   if (refused.length) return { outcome: 'unmatched', reason: 'refused-today', detail: { catalogue: refused } }
   // The marks and Enhancements a unit holds are its allegiance and Enhancement, never wargear.
   const allegiances = new Map(
@@ -433,7 +443,7 @@ export function translate({
     const count = (kinds: Map<string, Bag>, kind: string, item: string) => kinds.get(kind)?.get(item) ?? 0
     const placed = (kinds: Map<string, Bag>, entries: readonly [string, string][]) =>
       entries.every(([kind, item]) => count(kinds, kind, item) >= count(bs, kind, item))
-    const each = kept.map((selections) => vsByKind(definitions, unit, models, joined(defaults, selections)))
+    let each = kept.map((selections) => vsByKind(definitions, unit, models, joined(defaults, selections)))
     // Ties go to the selections that put each item they disagree on where the BSData unit's models carry it.
     if (kept.length > 1) {
       const entries = new Set(
@@ -442,7 +452,10 @@ export function translate({
       const disputed = [...entries]
         .map((entry) => entry.split('\u0000') as [string, string])
         .filter(([kind, item]) => kind && new Set(each.map((kinds) => count(kinds, kind, item))).size > 1)
-      kept = kept.filter((_, at) => placed(each[at]!, disputed))
+      // `each` stays beside `kept`, answer for answer, so the carrier guess weighs only what the answers left still dispute.
+      const placedHere = each.map((kinds) => placed(kinds, disputed))
+      kept = kept.filter((_, at) => placedHere[at])
+      each = each.filter((_, at) => placedHere[at])
       reason = kept.length === 1 ? 'tie-placed' : kept.length ? 'tie-placed-alike' : 'tie-placed-elsewhere'
       const alike = kept.length > 1 ? alikeFirst(definitions, unit, models, defaults, kept) : undefined
       if (alike) {
