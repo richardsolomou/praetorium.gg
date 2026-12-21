@@ -12,13 +12,14 @@ import { loadoutSheet } from '../core/combatLoadouts'
 import { vsAbilityId, vsHeldCopies, type VsBuiltUnit } from '../core/vsDataBuild'
 import type { CoreAbility, Definition, VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsCarriedAbilities, vsHeldAbilities, vsOfferedAbilities, type VsRosterUnit, vsUnitWargear } from '../core/vsDataRoster'
-import type { LoadedCatalogue } from './catalogueIndex'
+import { referenceDatasheetRoute, type LoadedCatalogue } from './catalogueIndex'
 import { relationshipFor, relationshipsFor } from './catalogueRelationships'
 import { type VsDataInvulnerableSave, vsDataBaseSizeSchema } from './vsData'
 import { baseSizeOf, lineBaseText } from './vsDataBaseSizes'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { vsSplitLineOf, vsWeaponLines } from './vsCarrierProfiles'
 import { savedVersionOf, vsDefinitionsOf } from './vsDataBuild'
+import { vsArmyOf } from './vsDataPicks'
 import { actingArmyRules, vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import { VS_ONLY_ENTRY } from './vsDataPoints'
 import { vsRosterDefinitions } from './vsDataLegality'
@@ -86,8 +87,18 @@ export function vsOnlyJoiners(loaded: LoadedCatalogue, catalogueId: string, name
   return vsOnlyUnitsIn(loaded, catalogueId).flatMap(({ entryId, unit }) => {
     const record = records[entryId]
     if (!record || !(record.named.some((host) => unitNameKey(host) === wanted) || (unnamed && joinsUnnamed(record)))) return []
-    return [{ kind: roleOf(record), name: vsUnitName(unit), entryId, route: null }]
+    return [{ kind: roleOf(record), name: vsUnitName(unit), entryId, route: vsOnlyRoute(loaded, catalogueId, entryId, unit) }]
   })
+}
+
+/**
+ * The reference page of a unit only VS Data defines, as a joiner names it: in the book of its own faction, as a Captain
+ * in Terminator Armour a Dark Angels list takes prints in Space Marines'.
+ */
+function vsOnlyRoute(loaded: LoadedCatalogue, catalogueId: string, entryId: string, unit: Definition<'unit'>) {
+  const ownFaction = (id: string) => vsArmyOf(loaded, id) === unit.data.faction
+  const book = ownFaction(catalogueId) ? catalogueId : loaded.factions.find((faction) => ownFaction(faction.id))?.id
+  return referenceDatasheetRoute(loaded, vsUnitName(unit), book ? { catalogueId: book, entryId } : undefined)
 }
 
 /**
