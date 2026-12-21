@@ -100,6 +100,13 @@ describe('the model lines a battle names casualties by', () => {
       expect(modelLinesOf(troopers, wargear, 5, sheet)).toBeUndefined()
     })
 
+    // Without a semicolon, the "and" of one choice's name reads like the "and" between two choices.
+    it('are nothing where the unit takes up to 2 of one choice with "and" in its name', () => {
+      const bundle = [{ name: 'Holy fire and Plasma gun', count: 1 }]
+      const sheet = datasheetFixture({ wargearOptions: ['The unit can take up to 2 of Holy fire and Plasma gun.'] })
+      expect(modelLinesOf(troopers, bundle, 5, sheet)).toBeUndefined()
+    })
+
     // A VS pick reads a card only by the VS Data records its IDs join, which hold no wargear a unit has, never by the
     // facts recorded for the card's words; a catalogue pick keeps reading those until M3 migrates it.
     it('read the card’s recorded words for a catalogue pick, but not for a VS pick', () => {
