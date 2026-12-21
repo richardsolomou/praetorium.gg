@@ -1624,7 +1624,12 @@ function calculateRoster(
       ),
     ),
   )
-  const unreset = (note: string) => !resetNotes.has(note)
+  // A book read from VS Data alone holds its Detachments in the tree under no wrapper and by their saved IDs, which no
+  // catalogue entry defines (`vsOnlyBooks`); VS Data's checker reads them, so the tree's unknown-selection notes for
+  // them say nothing.
+  const treeless = loaded.detachments.get(data.catalogueId)?.wrapperId === ''
+  const treelessNotes = new Set(treeless ? ['', ...stored.map((option) => option.id)].map(unknownSelectionNote) : [])
+  const unreset = (note: string) => !resetNotes.has(note) && !treelessNotes.has(note)
   return {
     kind: 'full' as const,
     unitLimits: data.includeUnitLimits
