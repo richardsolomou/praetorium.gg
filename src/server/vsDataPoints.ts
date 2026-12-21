@@ -67,7 +67,7 @@ export function vsProfilesIn(
   const definitions = vsDataDefinitions(found.construction)
   const edition = found.entry.base ? null : found.entry.edition.id
   return {
-    ...vsProfilesIndex(definitions, ids.units, edition, glossary, nameOf),
+    ...vsProfilesIndex(definitions, ids.units, edition, glossary, nameOf, Object.fromEntries(idsIn(ids.books, edition))),
     transports: vsTransportsIndex(definitions, ids.units, edition),
   }
 }

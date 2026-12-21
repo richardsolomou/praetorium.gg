@@ -1,5 +1,23 @@
 # praetorium
 
+## 0.350.16 (2026-12-21)
+
+### Patch Changes
+
+- 28d98fa: [rosters] Aquilon Custodians and Venatari Custodians saved in an Adeptus Custodes list of an earlier rules version read as their current units again instead of as no longer available.
+
+## 0.350.15 (2026-12-21)
+
+### Patch Changes
+
+- 5b8ed09: [assistant] Agents and reference search now get the summary of a datasheet's core abilities, such as Deep Strike or Feel No Pain, wherever its page shows one, instead of reading that no description is available.
+- 5b8ed09: [reference] A Detachment's page and its reference answer open under either spelling of its name, so a saved link to Brood Brother Auxilia still finds Brood Brothers Auxilia.
+- ed0f2b4: [rosters] A King of the Colosseum list no longer says it cannot verify a unit's Toughness when only VS Data prints that unit's stat line.
+- ca282b4: [rosters] An imported list whose Legionaries leave out which model carries the Chaos icon now gives it to the Aspiring Champion even when the Champion's two weapon choices could be read either way round.
+- 1ef36f9: [rosters] A wargear change made to a unit while your device still held older rules, such as offline, now stays on the list once the newer rules load, instead of switching back to the wargear saved before.
+- 3fa307a: [reference] A unit only VS Data defines now shows on a datasheet among both its leaders and its supporters when the army decides which of the two roles it takes.
+- 79fdf04: [simulator] Necron Warriors added from VS Data now list Their Number is Legion among the rules the simulator doesn't calculate, as any rule that changes how a unit's own healing works now is, instead of leaving it out.
+
 ## 0.350.14 (2026-12-21)
 
 ### Patch Changes
