@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { fitsBesideBleed, seededRoster, signUp, waitForRosterSave, type Army } from './account'
+import { fitsBesideBleed, seededRoster, signUp, waitForRosterSave, type Army, spelled } from './account'
 import { screenshot } from './screenshots'
 
 /** The narrowest window that opens a unit beside the roster rather than over it: `roster-split` in styles.css. */
@@ -60,7 +60,7 @@ export async function openBuilder(page: Page, faction: Army = 'Necrons', detachm
 export async function add(page: Page, name: string) {
   await page.getByLabel('Add a unit').fill(name)
   await page
-    .getByRole('button', { name: `Add ${name}`, exact: true })
+    .getByRole('button', { name: spelled(`Add ${name}`, { exact: true }) })
     .first()
     .click()
 }

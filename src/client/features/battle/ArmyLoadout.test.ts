@@ -97,7 +97,7 @@ describe('a fielded unit whose wargear fills a named place', () => {
       selected: sheet,
       available: sheet,
       carriers: [],
-    } as never)
+    })
 
     const markup = renderToStaticMarkup(
       createElement(
@@ -247,7 +247,7 @@ describe('the picks a battle datasheet is read with', () => {
       selected: sheet,
       available: sheet,
       carriers: [],
-    } as never)
+    })
     // The fallen Wraiths are read as inactive, so none of their rules reach the Technomancer.
     queryClient.setQueryData(combatantDatasheetQuery('necrons', 'technomancer', [], standing, 1, [0], { at: undefined }).queryKey, {
       rules: [routines],
@@ -258,7 +258,7 @@ describe('the picks a battle datasheet is read with', () => {
       army: {},
       lineUp: 'wraiths,technomancer',
       units: { '0:Routines': ['Strike Routine'] },
-    } as never)
+    })
 
     const markup = renderToStaticMarkup(
       createElement(

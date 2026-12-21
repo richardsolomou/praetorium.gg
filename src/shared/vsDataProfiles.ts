@@ -7,7 +7,7 @@ import { combatInteger } from '../core/combatProfiles'
 import { splitWeaponKeywords } from '../core/ruleReference'
 import { modelsNamed, same, words } from './vsDataModelNames'
 import { SPELLINGS } from './wargearSpellings'
-import { datasheetOf, idsIn, inBook, isVsOnlyEntry, VS_ONLY_ENTRY } from './vsDataPoints'
+import { datasheetOf, idsIn, inBook, isVsOnlyEntry, retiredUnitKeys, VS_ONLY_ENTRY } from './vsDataPoints'
 import { unitCostRows } from '../core/vsDataPoints'
 import type { PrintedTransport } from '../core/transport'
 
@@ -231,7 +231,8 @@ export const readsVsUnit = (datasheetName: string, unit: { data: { legends?: boo
  * The rules version's VS Data stat lines for every datasheet the frozen units map joins to a unit VS Data has, and for
  * every unit VS Data defines and prices by its own `vs:` entry ID, with weapon keywords spelled by `glossary`
  * (`spelledKeyword`). A unit VS Data marks unavailable has none; battles read a
- * Legends or Crucible datasheet's only through it (`battleFromDatasheet`).
+ * Legends or Crucible datasheet's only through it (`battleFromDatasheet`). A datasheet only another rules version's keys
+ * map is held for each of `books` its unit's faction is (`retiredUnitKeys`).
  */
 export function vsProfilesIndex(
   definitions: VsDataDefinitions,
@@ -239,6 +240,7 @@ export function vsProfilesIndex(
   edition: string | null,
   glossary: readonly string[],
   nameOf: (entryId: string) => string | undefined,
+  books: Readonly<Record<string, string>> = {},
 ): VsProfilesIndex {
   const named = (kind: 'model' | 'wargear', id: string) => definitions.get(kind, id)?.name
   const lines: VsProfilesIndex['lines'] = {}
@@ -316,6 +318,12 @@ export function vsProfilesIndex(
       // line stands for, as a Legends variant VS Data prints as one.
       if (kind || definition?.data.legends) battleFromDatasheet[entryId] = true
     } else if (entryId.includes('/')) joined[entryId] = null
+  }
+  // A datasheet no name of this rules version stands for reads as the unit its own version's key maps it to.
+  for (const [key, saved] of retiredUnitKeys(definitions, units, edition, books)) {
+    const unit = definitions.current(saved)
+    const found = lines[unit] ?? linesOf(unit)
+    if (found.unit.length || found.weapons.length) [joined[key], lines[unit]] = [unit, found]
   }
   // A unit no datasheet stands for is fielded by its own ID (`VS_ONLY_ENTRY`), whose lines `vsUnitOf` reads as VS Data
   // prints them, a Legends unit's too, since no printed datasheet stands for it.

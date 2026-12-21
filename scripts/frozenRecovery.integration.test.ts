@@ -1,10 +1,10 @@
 import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { standingAttachments } from '../src/core/attachedUnits'
-import { nameOf } from '../src/core/catalogue'
 import type { RosterPick } from '../src/core/roster'
 import { FIELDING_FREEZE, frozenCombatants, frozenCombatIn } from '../src/shared/frozenCombat'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
+import { addedPick } from './lib/bookUnit'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -19,10 +19,6 @@ describe.skipIf(!fs.existsSync(directory))('recovery a battle froze', () => {
     catalogueId = snapshot.catalogue.factions.find((faction) => faction.name.endsWith('Necrons'))!.id
   }, 180_000)
 
-  const entry = (name: string) =>
-    [...snapshot.catalogue.index.datasheets.get(catalogueId)!].find(
-      (id) => nameOf(snapshot.catalogue.index.definitions.get(id)!, snapshot.catalogue.index.definitions) === name,
-    )!
   const recoveryOf = (combatant: { recovery: { rules: { name: string; scope: string; active: boolean }[] } } | null | undefined) =>
     combatant?.recovery.rules.map(({ name, scope, active }) => ({ name, scope, active }))
 
@@ -32,17 +28,17 @@ describe.skipIf(!fs.existsSync(directory))('recovery a battle froze', () => {
       const list = {
         catalogueId,
         detachmentIds: [],
-        picks: [entry('Necron Warriors'), entry('Canoptek Reanimator'), entry('Canoptek Reanimator')].map((entryId): RosterPick => ({
-          catalogueId,
-          entryId,
-        })),
+        // Each as the builder adds it to the list.
+        picks: ['Necron Warriors', 'Canoptek Reanimator', 'Canoptek Reanimator'].map((name): RosterPick =>
+          addedPick(snapshot.catalogue, { catalogueId, detachmentIds: [] }, name),
+        ),
       }
       // Without fielding's deadline, which a first read of the catalogue on a shared runner may pass.
       const frozen = frozenCombatIn(snapshot.catalogue, snapshot.rules, list, undefined, { ...FIELDING_FREEZE, ms: Infinity })
       const picks = standingAttachments(list.picks, (index) => !inactivePicks.includes(index))
       const live = rosterCombatants(snapshot.catalogue, snapshot.rules, { ...list, picks, pickIndices: [0], inactivePicks })
       const read = frozenCombatants(frozen, list.picks, [0], inactivePicks)
-      const aura = recoveryOf(read?.[0])?.filter((rule) => rule.name === 'Nanoscarab Reanimation Beam (Aura)')
+      const aura = recoveryOf(read?.[0])?.filter((rule) => rule.name === 'Nanoscarab Reanimation Beam')
       // The second Reanimator's copy stands in for the first's once it falls, and none is left once both have.
       expect([recoveryOf(read?.[0]), aura?.length]).toEqual([recoveryOf(live[0]), inactivePicks.length === 2 ? 0 : 1])
     },

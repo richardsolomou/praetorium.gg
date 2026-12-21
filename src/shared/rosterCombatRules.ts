@@ -1238,9 +1238,14 @@ function rosterRecovery(
   ]
   const rules: (RosterRecoveryRule & { pickIndex: number })[] = []
   const unread: RosterRecovery['unread'] = []
+  // A unit's own VS rule that types no heal but names another rule, kept until the rules it heals by are known.
+  const referring: { name: string; source: string; references: string[] }[] = []
   for (const holder of holders)
     for (const ability of holder.abilities) {
-      // A VS sheet's rule prints no words (`vsOnlySheet`), so it heals by its VS Data record's `heals` alone.
+      const own = holder.scope !== 'nearby'
+      // A VS sheet's rule prints no words (`vsOnlySheet`), so it heals by its VS Data record's `heals` alone, and one that
+      // returns destroyed models is unread, as those words read.
+      const record = !ability.description && ability.vsDataId ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) : undefined
       const reading = namedRecovery(
         loaded,
         ability.description
@@ -1251,12 +1256,12 @@ function rosterRecovery(
               (facts) => facts.recovery ?? null,
               ability.id,
             )
-          : ability.vsDataId
-            ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`)?.recovery
-            : null,
+          : (record?.recovery ?? (record?.modelReturns ? { unread: true } : null)),
       )
-      if (!reading) continue
-      const own = holder.scope !== 'nearby'
+      if (!reading) {
+        if (own && record?.references?.length) referring.push({ name: ability.name, source: holder.name, references: record.references })
+        continue
+      }
       if ('unread' in reading) {
         if (own) unread.push({ name: ability.name, source: holder.name })
         continue
@@ -1269,6 +1274,10 @@ function rosterRecovery(
       if (recovery.length)
         rules.push({ name: ability.name, source: holder.name, pickIndex: holder.pickIndex, scope: holder.scope, active: own, recovery })
     }
+  // A VS rule naming one the unit heals by changes how it heals, as Their Number is Legion changes the Necron Warriors'
+  // Reanimation Protocols roll, in a way its record types no field for: unread, as its words are on a catalogue sheet.
+  const healsBy = new Set(rules.filter((rule) => rule.scope !== 'nearby').map((rule) => rule.name))
+  for (const { references, ...rule } of referring) if (references.some((name) => healsBy.has(name))) unread.push(rule)
   // A rule every member holds, as the army's rule, is the unit's alone, and an aura several units bring applies once
   // (22.01). A once-per-battle heal is a use of each member that brings one.
   const keyOf = (rule: (typeof rules)[number]) =>

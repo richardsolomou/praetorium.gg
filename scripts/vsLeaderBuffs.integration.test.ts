@@ -192,16 +192,17 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what a lea
     expect([saves(read(1).rules), saves(read(0).companions[0]!.rules)]).toEqual([['Invulnerable save 4+'], ['Invulnerable save 4+']])
   })
 
-  it('shows on a VS unit’s sheet in its list the abilities its VS leader grants it', () => {
+  // Ahriman grants Cabal of Sorcerers, which the pinned MFM 1.7 release also gives Rubric Marines as their own army
+  // rule, so the sheet shows it once, as theirs, beside the Mortal Sorcery the leader's aura grants.
+  it('shows on a VS unit’s sheet in its list the abilities its VS leader grants it, once where the unit has them too', () => {
     const ahriman = led(/Thousand Sons/, 'Rubric Marines', 'Ahriman')
     const data = { ...ahriman, entryId: ahriman.picks[0]!.entryId, pickIndex: 0 }
     const sheet = rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), false, rules)
-    expect(
-      sheet?.abilities
-        .filter((ability) => ability.id.startsWith('granted:'))
-        .map((ability) => ability.name)
-        .toSorted(),
-    ).toEqual(['Cabal of Sorcerers', 'Mortal Sorcery'])
+    const named = (name: string) => sheet?.abilities.filter((ability) => ability.name === name).map((ability) => ability.id)
+    expect([named('Cabal of Sorcerers'), named('Mortal Sorcery')?.map((id) => id.startsWith('granted:'))]).toEqual([
+      ['vs:thousand-sons.cabal-of-sorcerers'],
+      [true],
+    ])
   })
 
   // Since VS Data v0.1.14 these leaders' rules name the Core Stealth record they grant; the simulator fought with the

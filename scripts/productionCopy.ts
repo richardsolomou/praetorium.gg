@@ -13,8 +13,12 @@ import { isEntryPoint } from './lib/entryPoint.ts'
 import { runningLocalDevPreview } from './localDevPreview'
 import { PREVIEW_PASSWORD } from './seedPreview'
 
-/** Tables whose rows are secrets: sessions, sign-in credentials and tokens, two-factor secrets, signing keys and OAuth clients. */
-const SECRET_TABLES = [
+/**
+ * Tables whose rows are secrets: sessions, sign-in credentials and tokens, two-factor secrets, signing keys and OAuth
+ * clients. Then the tables whose rows point at those, as the MCP grants, since the restore adds foreign keys once the
+ * data is in and fails on a row whose reference stayed behind.
+ */
+export const LEFT_OUT_TABLES = [
   'session',
   'account',
   'verification',
@@ -28,6 +32,8 @@ const SECRET_TABLES = [
   'oauthClientResource',
   'oauthClientAssertion',
   'oauthResource',
+  'mcpClientUse',
+  'mcpAuthorizationConsent',
 ]
 
 /**
@@ -185,7 +191,7 @@ async function productionCopyMain() {
   const file = path.resolve('data-dev', `production-copy-${randomUUID()}.dump`)
   await mkdir(path.dirname(file), { recursive: true })
   try {
-    await overProductionSsh('dump', JSON.stringify(SECRET_TABLES), file)
+    await overProductionSsh('dump', JSON.stringify(LEFT_OUT_TABLES), file)
     await loadProductionCopy(file)
   } finally {
     await rm(file, { force: true })
