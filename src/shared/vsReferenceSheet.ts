@@ -7,10 +7,13 @@ import { datasheetProfileKind, invulnerableSaveOf, withInvulnerableColumn } from
 import type { InvulnerableSave } from '../core/vsDataConstruction'
 import { splitWeaponKeywords } from '../core/ruleReference'
 import { compareText, plainDashes } from '../core/text'
-import { modelOnlyKeywords } from './catalogue'
+import { modelOnlyKeywords, withVsLeaderGrants } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { vsWeaponLineProfile } from './vsCarrierProfiles'
 import { readsVsUnit } from './vsDataProfiles'
+import { rosterDatasheetContext } from './rosterDatasheetContext'
+import { holdsNoBsdataBooks } from './vsDataOffers'
+import { vsFirstPickOf } from './vsDataPicks'
 import { inBook } from './vsDataPoints'
 import { vsUnitLineProfile } from './vsOnlySheet'
 
@@ -131,7 +134,8 @@ const lacksColumn = (profile: Datasheet['profiles'][number]) =>
  * stat line as a Unit profile (`vsUnitLineProfile`), then each weapon line (`vsWeaponLineProfile`) by its name. Null
  * where the profiles index joins the datasheet to no unit with a stat line, as a Legends datasheet mapped to its current
  * namesake (`readsVsUnit`), or where a line lacks a characteristic VS Data records a gap in, as the Deathstrike missile's
- * Range; the sheet keeps the catalogue's, which prints every one.
+ * Range; the sheet keeps the catalogue's, which prints every one. With no BSData books there is no catalogue line to keep,
+ * so the page prints VS Data's lines with the gap left out, rather than no weapons at all.
  */
 export function vsReferenceProfilesOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): Datasheet['profiles'] | null {
   return cachedIn(profilesCache, loaded, `${catalogueId}:${entryId}`, () => {
@@ -145,7 +149,9 @@ export function vsReferenceProfilesOf(loaded: LoadedCatalogue, catalogueId: stri
     // VS Data writes some names with a non-breaking hyphen or an en dash, as Caladius Grav‑Tank, which search and a
     // copied name would miss; they print with a plain hyphen, as the page's keywords do.
     const profiles = [...lines.unit.map((line) => withLimitedSaves(vsUnitLineProfile(definitions, line), line.saves)), ...weapons]
-    return profiles.some(lacksColumn) ? null : profiles.map((profile) => ({ ...profile, name: plainDashes(profile.name) }))
+    return profiles.some(lacksColumn) && !holdsNoBsdataBooks(loaded)
+      ? null
+      : profiles.map((profile) => ({ ...profile, name: plainDashes(profile.name) }))
   })
 }
 
@@ -177,4 +183,17 @@ export function withVsReferenceProfiles<Sheet extends Pick<Datasheet, 'profiles'
   const read = vsReferenceProfilesOf(loaded, catalogueId, entryId)
   if (!read) return sheet
   return { ...sheet, profiles: [...read, ...sheet.profiles.filter((profile) => !LINE_KINDS.has(datasheetProfileKind(profile.type)))] }
+}
+
+/**
+ * The reference datasheet of a unit no catalogue tree prints (`vsReferenceUnitSheet`) with the abilities its own rules
+ * give it, as its loadout in a list shows them (`withVsLeaderGrants`): read as the pick the builder adds of it, alone in a
+ * list of its book with no Detachment, so a Daemon Prince of Nurgle's Death Guard Defenders gives its starred Lone
+ * Operative and Gaunt's Ghosts' Tanith Camo-cloaks their Benefit of Cover, as a catalogue datasheet's page shows them.
+ */
+export function withVsOwnGrants(loaded: LoadedCatalogue, catalogueId: string, entryId: string, sheet: Datasheet): Datasheet {
+  const list = { catalogueId, detachmentIds: [] }
+  const vs = vsFirstPickOf(loaded, list, entryId)
+  const context = vs && rosterDatasheetContext(loaded, { ...list, picks: [{ entryId, vs }], pickIndex: 0 })
+  return context ? withVsLeaderGrants(loaded, catalogueId, context, sheet) : sheet
 }

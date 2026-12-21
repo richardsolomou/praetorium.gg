@@ -20,7 +20,13 @@ import type { RuleDocument } from '../contracts/rules'
 import { datasheetIn, vsCompositionOf, vsModelCountOf } from '../shared/catalogue'
 import { vsLoadoutOf, vsWargearOptionsOf } from '../shared/vsDataLoadout'
 import { vsDatasheetTransportLinesOf, vsDecidesJoining, vsPrintsTransportRule } from '../shared/vsDatasheetReference'
-import { vsReferenceKeywordsOf, vsReferenceProfilesOf, withVsReferenceKeywords, withVsReferenceProfiles } from '../shared/vsReferenceSheet'
+import {
+  vsReferenceKeywordsOf,
+  vsReferenceProfilesOf,
+  withVsOwnGrants,
+  withVsReferenceKeywords,
+  withVsReferenceProfiles,
+} from '../shared/vsReferenceSheet'
 import { vsReferenceUnitSheet } from '../shared/vsOnlySheet'
 import { holdsNoBsdataBooks, vsReferenceUnitsIn } from '../shared/vsDataOffers'
 import { hasTextTokens, publishedFacts } from '../core/sourceText'
@@ -469,7 +475,11 @@ function vsSheet(
   const unitSheet = vsReferenceUnitSheet(loaded, catalogueId, entryId, unit)
   // Its name prints with plain hyphens, as its profiles' do (`vsReferenceProfilesOf`), for VS Data writes some names with a
   // non-breaking one, as Caladius Grav‑Tank, which search and a copied name would miss.
-  const sheet = unitSheet && { ...unitSheet, name: plainDashes(unitSheet.name), ...vsModelCountOf(loaded, catalogueId, entryId) }
+  const sheet = unitSheet && {
+    ...withVsOwnGrants(loaded, catalogueId, entryId, unitSheet),
+    name: plainDashes(unitSheet.name),
+    ...vsModelCountOf(loaded, catalogueId, entryId),
+  }
   const described = describeDatasheetAbilities(
     loaded,
     catalogueId,
