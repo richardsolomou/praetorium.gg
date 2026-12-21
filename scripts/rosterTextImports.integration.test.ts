@@ -196,12 +196,6 @@ Warboss - Warlord (100 pts)
       'Cultist Mob (50 points)\n  • 1x Cultist Champion\n    • 1x Autopistol\n      1x Brutal assault weapon\n  • 9x Chaos Cultist\n    • 9x Autopistol\n      9x Brutal assault weapon',
     ],
     [
-      'a faction prefix',
-      'World Eaters',
-      'Berzerker Warband',
-      'Chaos Terminators (170 points)\n  • 1x World Eaters Terminator Champion\n    • 1x Paired accursed weapons\n  • 4x World Eaters Terminator\n    • 4x Combi-bolter\n      4x Power fist',
-    ],
-    [
       "the unit's last word left off",
       'Adepta Sororitas',
       'Hallowed Martyrs',
@@ -269,6 +263,44 @@ Warboss - Warlord (100 pts)
     ],
   ])('reads an official-app model named by %s', (_shape, faction, detachment, unit) => {
     expect(summary(official(faction, detachment, unit)).mismatches).toEqual([])
+  })
+
+  it('reads an official-app model named by a faction prefix, and a loadout the current rules refuse as printed', () => {
+    const file = official(
+      'World Eaters',
+      'Berzerker Warband',
+      'Chaos Terminators (170 points)\n  • 1x World Eaters Terminator Champion\n    • 1x Paired accursed weapons\n  • 4x World Eaters Terminator\n    • 4x Combi-bolter\n      4x Power fist',
+    )
+    if (!unreadWithoutTree) return expect(summary(file).mismatches).toEqual([])
+    // VS Data's current rules take fewer power fists in the squad, so with no BSData books it comes in as printed, noted.
+    expect(summary(file).mismatches).toEqual([
+      {
+        unit: 'Chaos Terminators',
+        choices: [
+          { name: 'Loadout', reason: 'the current rules refuse it as read; it came in as the list prints it, to check in the builder' },
+        ],
+      },
+    ])
+    expect(imported(file).units[0]?.vs?.options).toMatchObject({
+      'world-eaters.chaos-terminators.world-eaters-terminator-accursed-weapon': { 'world-eaters.chaos-terminators.power-fist': 4 },
+    })
+  })
+
+  it('brings in a unit with a line the catalogue no longer names, and names that line', () => {
+    const file = official(
+      'Adeptus Custodes',
+      'Lions of the Emperor',
+      'Prosecutors (55 points)\n  • 1x Prosecutor Sister Superior\n    • 1x Boltgun\n      1x Close combat weapon\n      1x Warp-blade of Ages\n  • 4x Prosecutor\n    • 4x Boltgun\n      4x Close combat weapon',
+    )
+    expect(imported(file)).toMatchObject({
+      unplaced: [
+        {
+          unit: 'Prosecutors',
+          choices: [{ name: 'Warp-blade of Ages', reason: 'nothing in the Adeptus Custodes catalogue is called that' }],
+        },
+      ],
+      units: [{ models: 5 }],
+    })
   })
 
   it('gives each of two characters the enhancement of that name from a different detachment', () => {
@@ -856,6 +888,15 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
     expect(result.unplaced).toEqual([])
     expect(result.units[0]!.vs?.enhancement).toBe('space-marines.assault-brethren.furious-assault-upgrade')
     expect(wargear(file, 'Terminator Squad')).toContain('10x chainfist')
+  })
+
+  // A Chaos Lord's allegiance can be Tzeentch, which the Enhancement's name ends with; it is still the Enhancement.
+  it('names an official-app Enhancement ending with a god’s name as the Enhancement, not the god', () => {
+    const file = `List (2000 points)\n\nChaos Space Marines\nPactbound Zealots (3 Detachment Points)\nPurge the Foe\nStrike Force (2000 points)\n\nCHARACTERS\n\nChaos Lord (110 points)\n  • Warlord\n  • Enhancements: Eye of Tzeentch\n`
+    expect(imported(file).unplaced.flatMap((unit) => unit.choices)).toContainEqual({
+      name: 'Eye of Tzeentch',
+      reason: 'this datasheet cannot take that enhancement',
+    })
   })
 
   // The points check reads an export against prices copied unchanged from its app build; the current rules version's may
@@ -1737,6 +1778,14 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       'Technoarcheologist [75 pts]\n  Enhancement: TL-4ø9 (+30 pts)\n  Kill priority: anything with a lascannon',
     )
     expect(imported(file)).toMatchObject({ unplaced: [], units: [{ note: 'Kill priority: anything with a lascannon' }] })
+  })
+
+  // VS Data files Lascannons under other Space Marines datasheets, so the line names wargear this datasheet lacks, not a note.
+  it('names a lone 40k.app line that names wargear the datasheet does not offer', () => {
+    const file = fortyKAppUnit('Adeptus Astartes · Gladius Task Force', 'Intercessors [80 pts] (5 models)\n  Lascannon')
+    expect(summary(file).mismatches).toEqual([
+      { unit: 'Intercessors', choices: [{ name: 'Lascannon', reason: 'this datasheet does not offer it' }] },
+    ])
   })
 
   it('reads a 40k.app unit without a model count as one model', () => {

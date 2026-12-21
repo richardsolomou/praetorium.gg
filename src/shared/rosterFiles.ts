@@ -96,6 +96,7 @@ import {
   type BsDataNames,
   printedWargearNote,
   upgradeName,
+  vsArmyWargearNamed,
   vsCharacterOf,
   vsNamesOf,
   vsPrintReading,
@@ -116,7 +117,9 @@ import {
   unavailablePriceSelections,
 } from './pricing'
 import { alliedSource, frozenBookDatasheets, holdsNoBsdataBooks, vsDataRefused, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
-import { isVsUnoffered } from './vsDataPicks'
+import { isVsUnoffered, vsArmyOf } from './vsDataPicks'
+import { vsUnitProblems } from '../core/vsDataUnit'
+import { vsUnderMinimum } from '../core/vsDataRoster'
 import type { LoadedRules } from './rules'
 import type { RosterExchange } from '../core/rosterExchange'
 import type { RosterPick, VsPick } from '../core/roster'
@@ -1114,27 +1117,41 @@ function importTextRoster(
         ? [{ name: 'Allegiance', reason: `the list names no god, so it came in as ${datasheetNameOf(guessed)}` }]
         : []
     const kept = { ...(unit.nickname ? { nickname: unit.nickname } : {}), ...(unit.note ? { note: unit.note } : {}) }
-    if (vs) {
-      const size = vsOnly ? vsSizeRefused(loaded, faction.id, entryId, vs) : []
-      // A size the datasheet no longer fields has no price of its own to check.
+    // With no BSData books, a size or loadout the datasheet no longer takes comes in as the list prints it, noted, for
+    // the list check to refuse; a size it no longer fields has no price of its own to check.
+    const asPrinted = (pick: VsPick) => {
+      const size = vsOnly ? vsSizeRefused(loaded, faction.id, entryId, pick) : []
       if (size.length) keptSizes.add(sourceToImported.get(sourceIndex)!)
-      if (allegiance.length || size.length) note(unplaced, sourceIndex, [...allegiance, ...size])
-      const models = size.length ? { models: Object.values(vs.models).reduce((total, n) => total + n, 0) } : {}
+      return {
+        refused: [...size, ...(vsOnly ? vsLoadoutRefused(loaded, faction.id, entryId, pick) : [])],
+        models: size.length ? { models: Object.values(pick.models).reduce((total, n) => total + n, 0) } : {},
+      }
+    }
+    if (vs) {
+      const { refused, models } = asPrinted(vs)
+      if (allegiance.length || refused.length) note(unplaced, sourceIndex, [...allegiance, ...refused])
       return [{ entryId, catalogueId: faction.id, vs, ...models, ...kept }]
     }
     // With no BSData books, a unit with lines VS Data does not name still reads by the rest, and says what it left out.
     const partly = vsOnly && readsVs && !unbuildable.has(entryId) ? vsTextPickLeavingOut(loaded, list, entryId, split, bsData) : undefined
     if (partly) {
       const where = { reach: importReachOf(loaded), catalogueId: faction.id, detachmentIds, names: appNames, removed }
-      const left = partly.leftOut.map((name) => ({ name, reason: unplacedChoiceReason(name, where) }))
+      // VS Data's reach names its datasheets, not their wargear, so a weapon another of the army's datasheets takes is one
+      // this datasheet doesn't offer, as the tree says, not a name nothing answers to.
+      const left = partly.leftOut.map((name) => {
+        const reason = unplacedChoiceReason(name, where)
+        const offeredElsewhere = reason.startsWith('nothing in') && vsArmyWargearNamed(loaded, faction.id, name)
+        return { name, reason: offeredElsewhere ? 'this datasheet does not offer it' : reason }
+      })
       // A lone line nothing in the catalogue answers to is the player's note, as `textRosterPick` reads one.
       const noteAt = left.findIndex(
         (choice) => normalized(choice.name) === normalized(unit.noteOrWargear ?? '') && choice.reason.startsWith('nothing in'),
       )
       const noted = noteAt < 0 ? kept : { ...kept, note: textNote([unit.noteOrWargear!, ...(kept.note ? [kept.note] : [])]) }
       if (noteAt >= 0) left.splice(noteAt, 1)
-      if (allegiance.length || left.length) note(unplaced, sourceIndex, [...allegiance, ...left])
-      return [{ entryId, catalogueId: faction.id, vs: partly.vs, ...noted }]
+      const { refused, models } = asPrinted(partly.vs)
+      if (allegiance.length || left.length || refused.length) note(unplaced, sourceIndex, [...allegiance, ...left, ...refused])
+      return [{ entryId, catalogueId: faction.id, vs: partly.vs, ...models, ...noted }]
     }
     // With no BSData books, a unit VS Data can't read has nothing else to read it: it comes in unbuilt, for the player to add
     // again, and says so; so does an offered `vs:` entry, which no catalogue tree reads.
@@ -1391,6 +1408,17 @@ function vsSizeRefused(loaded: LoadedCatalogue, catalogueId: string, entryId: st
   const [min = 0, max = 0] = [sizes[0], sizes.at(-1)]
   const stepped = sizes.length === 2 || sizes.length !== max - min + 1
   return [{ name: `${models} models`, reason: squadSizeReason({ min, max, models, path: [], ...(stepped ? { options: sizes } : {}) }) }]
+}
+
+/** A loadout VS Data's checker refuses a VS pick, as more power fists than a squad may now take, for the list check to refuse. */
+function vsLoadoutRefused(loaded: LoadedCatalogue, catalogueId: string, entryId: string, vs: VsPick): UnplacedChoice[] {
+  const definitions = vsDefinitionsOf(loaded)
+  const unit = vsUnitIdOf(loaded, catalogueId, entryId)
+  if (!definitions || !unit) return []
+  const problems = vsUnitProblems(definitions, { unit, models: vs.models, options: vs.options }, vsArmyOf(loaded, catalogueId) ?? '')
+  return problems.some((problem) => problem.code.startsWith('option-') && !vsUnderMinimum(problem))
+    ? [{ name: 'Loadout', reason: 'the current rules refuse it as read; it came in as the list prints it, to check in the builder' }]
+    : []
 }
 
 function note(found: Map<number, Map<string, string>>, unit: number, choices: readonly UnplacedChoice[]) {

@@ -207,8 +207,7 @@ test('a roster too long for a QR code still offers its exchange code', async ({ 
     'Annihilation Barge|Doomsday Ark|Lokhust Destroyers|Lokhust Heavy Destroyers|Canoptek Doomstalker|Ghost Ark|Night Scythe|' +
     'Doom Scythe|Obelisk|Tesseract Vault|Monolith'
   ).split('|')
-  const nickname = (at: number) => Array.from({ length: 5 }, (_, k) => (((at + 1) * 2654435761 * (k + 3)) % 2 ** 31).toString(36)).join(' ')
-  const text = `Long army (999 Points)\n\nNecrons\nAwakened Dynasty\nForce Disposition: Take and Hold\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${units.map((unit, at) => `${unit} (10 Points)\n  • Custom name: ${nickname(at)}\n\n`).join('')}Exported with Praetorium.gg vtest\n`
+  const text = `Long army (999 Points)\n\nNecrons\nAwakened Dynasty\nForce Disposition: Take and Hold\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${units.map((unit) => `${unit} (10 Points)\n  • Custom name: ${crypto.randomUUID()}\n\n`).join('')}Exported with Praetorium.gg vtest\n`
   const dialog = await openImport(page)
   await dialog.getByLabel('Roster text').fill(text)
   await dialog.getByRole('button', { name: 'Import pasted roster', exact: true }).click()

@@ -76,14 +76,14 @@ export function importCorpusLists(directories: readonly string[], window: { sinc
 }
 
 /**
- * A list the importer refuses, such as one past its entry limit, counts as unread with the refusal as its reason, so one
- * list cannot stop the run that measures the rest.
+ * A list the importer refuses for being past its entry limit counts as unread with the refusal as its reason, so one
+ * list cannot stop the run that measures the rest; any other error, as a reading bug, still stops it.
  */
 function readOrRefused(read: () => ReturnType<typeof importRosterFile>): ReturnType<typeof importRosterFile> {
   try {
     return read()
   } catch (error) {
-    if (!(error instanceof Error)) throw error
+    if (!(error instanceof Error) || !/^An imported roster can contain at most \d+ entries\.$/.test(error.message)) throw error
     return {
       name: 'Imported list',
       catalogueId: null,

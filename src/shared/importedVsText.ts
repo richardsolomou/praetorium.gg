@@ -109,6 +109,18 @@ export function vsNamesOf(loaded: VsLoaded, catalogueId: string, entryId: string
   return (name: string) => !!pieces.get(vsKeySpelling(wargearKey(name), keys, id)) || models.has(same(name))
 }
 
+/** Whether `name` names wargear VS Data files under any datasheet of the list's army, as a weapon another unit takes. */
+export function vsArmyWargearNamed(loaded: VsLoaded, catalogueId: string, name: string) {
+  const army = vsArmyOf(loaded, catalogueId)
+  const key = wargearKey(name)
+  return Boolean(
+    army &&
+    vsDefinitionsOf(loaded)
+      ?.all('wargear')
+      .some((wargear) => wargear.id.startsWith(`${army}.`) && wargearKey(wargear.name) === key),
+  )
+}
+
 const isCharacter = (keywords: readonly string[] | undefined) => keywords?.some((keyword) => keyword.toUpperCase() === 'CHARACTER')
 
 /**
@@ -457,8 +469,8 @@ export function vsPrintReading(
   for (const selection of unit.selections) {
     const [, special] = selection.name.match(ENHANCEMENT_LINE) ?? []
     // A Detachment's keyword the app prints as an Enhancement, as a Houndpack Lance's "Character", is the allegiance VS
-    // Data gives it as.
-    const keyword = special && alone ? allegianceNamed(special) : undefined
+    // Data gives it as: by its whole name, since an Enhancement can end with a god's, as an Eye of Tzeentch does.
+    const keyword = special && alone ? allegiances.find(([god]) => same(special) === god)?.[1] : undefined
     if (keyword) {
       if (allegiance && allegiance !== keyword) return undefined
       allegiance = keyword
@@ -483,7 +495,8 @@ export function vsPrintReading(
     const key = vsKeySpelling(wargearKey(selection.name), keys, id)
     // A line holding lines of its own is a model, whatever pieces its name joins, as a "Chainfist and combi-bolter".
     const piece = pieces.get(key) ?? (alone && !holders.has(selection.name) ? piecesJoined(selection.name) : undefined)
-    if (!piece && Object.hasOwn(CARRIED, key)) {
+    // With `leaveOut`, a carried weapon whose carrier the unit doesn't hold names nothing of the unit's, so is left out.
+    if (!piece && Object.hasOwn(CARRIED, key) && (!leaveOut || keys.has(CARRIED[key]!))) {
       carried.add(key)
       add(target, key, selection.count)
       continue
@@ -671,7 +684,8 @@ function textPick(loaded: VsLoaded, list: List, entryId: string, unit: TextRoste
   const implied = !byMap && !solved && how.alone ? impliedDelta(delta, moves) : undefined
   const retried = solved ?? (implied && fewestSelections(definitions, read, defaults, implied, moves, valid, under, true))
   // With no tree to read it instead, a list printing a loadout VS Data's current rules refuse, as more power fists than
-  // a squad may now take, comes in as printed for the list check to refuse, where one reading gives exactly that.
+  // a squad may now take, comes in as printed for the list check to refuse, where one reading gives exactly that; so does
+  // one whose readings the rules accept tie, as a Harlequin Troupe's, which the player places in the builder instead.
   const fewest =
     retried ?? (!byMap && how.alone ? fewestSelections(definitions, read, defaults, delta, moves, () => true, under, true) : undefined)
   const chosen = byMap?.selections ?? fewest?.selections
