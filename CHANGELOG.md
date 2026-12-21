@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.350.17 (2026-12-21)
+
+### Patch Changes
+
+- f92cf01: [battles] Captains and similar units now get their own doctrine line.
+- 0e5b642: [rosters] Imperial Agents lists can now add the Legends Deathwatch Terminator Squad and the Fortis, Indomitor, Proteus and Spectrus Kill Teams.
+- 0e5b642: [simulator] The Trojan Support Vehicle now heals with its Support Vehicle ability.
+
 ## 0.350.16 (2026-12-21)
 
 ### Patch Changes
