@@ -47,6 +47,8 @@ const name = z.string().min(1).max(ROSTER_NAME_MAX_LENGTH)
 export const MODEL_LINES_MAX = 20
 /** The pieces one line of a unit's models by kind can carry. */
 const KIND_LINE_PIECES_MAX = 50
+/** The other options one use of an army-wide pick can name as still used that round: more than any rule offers. */
+export const ARMY_CHOICE_ALONGSIDE_MAX = 12
 const modelLine = z
   .number()
   .int()
@@ -490,7 +492,15 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('pick-unit-grant'), unitKey: id, rule: name, picked: z.boolean(), playerId: id.optional() }),
   z.object({ kind: z.literal('set-painted'), painted: z.boolean(), playerId: id.optional() }),
-  z.object({ kind: z.literal('use-army-choice'), rule: name, option: name.nullable(), unitKey: id.optional(), playerId: id.optional() }),
+  z.object({
+    kind: z.literal('use-army-choice'),
+    rule: name,
+    option: name.nullable(),
+    // The options used this round that stay used beside it, for a rule that allows more than one at once.
+    alongside: z.array(name).min(1).max(ARMY_CHOICE_ALONGSIDE_MAX).optional(),
+    unitKey: id.optional(),
+    playerId: id.optional(),
+  }),
   z.object({ kind: z.literal('wound-unit'), unitKey: id, delta: z.number().int(), line: modelLine, playerId: id.optional() }),
   z.object({ kind: z.literal('damage-unit'), unitKey: id, delta: z.number().int(), line: modelLine, playerId: id.optional() }),
   z.object({ kind: z.literal('set-deployment'), patternId: ruleId.nullable() }),

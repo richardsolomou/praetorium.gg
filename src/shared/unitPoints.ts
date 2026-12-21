@@ -2,7 +2,7 @@ import { joinKey } from '../core/text'
 import { cachedIn } from '../core/collections'
 import { evaluate } from '../core/evaluate'
 import { normalizedNameVariants } from '../core/name'
-import { buildUnit, catalogueTreeOf } from '../core/roster'
+import { buildUnit } from '../core/roster'
 import { isResizable } from '../core/unitSize'
 import type { Datasheet } from '../core/datasheet'
 import type { LoadedCatalogue } from './catalogueIndex'
@@ -303,6 +303,12 @@ function vsItemOptionPoints(
   return priced.length ? priced.reduce((total, price) => total + price, 0) : undefined
 }
 
+/**
+ * The wargear a priced pick carries, read from its catalogue tree where it was built from one. A pick with none, as a saved
+ * pick nothing builds priced at its datasheet's size alone, carries nothing VS Data prices on top of its unit.
+ */
+const carriedPieces = (index: LoadedCatalogue['index'], unit: PricedPick) => (unit.selection ? wargearOf(unit.selection, index) : [])
+
 /** The Enhancement and upgrade options a catalogue pick takes, each as many times as it takes it. */
 const specialsOf = (unit: PricedPick) =>
   unit.choices
@@ -338,7 +344,7 @@ function currentVsUnitPoints(
   const specialNames = new Set(specials.map(({ option }) => wargearKey(withoutUpgrade(option.name))))
   const items = pricedItems(pick)
   const carried = new Map<string, number>()
-  for (const piece of wargearOf(catalogueTreeOf(unit), loaded.index)) {
+  for (const piece of carriedPieces(loaded.index, unit)) {
     const item = specialNames.has(wargearKey(piece.name)) ? undefined : itemNamed(items, piece.name)
     if (item) carried.set(item, (carried.get(item) ?? 0) + piece.count)
   }
@@ -366,7 +372,7 @@ function indexedVsUnitPoints(
     points: (specialPoints(detachments, option.name) ?? option.points) * option.count,
   }))
   const specialNames = new Set(specials.map((special) => wargearKey(withoutUpgrade(special.name))))
-  const items = wargearOf(catalogueTreeOf(unit), loaded.index)
+  const items = carriedPieces(loaded.index, unit)
     .filter((piece) => !specialNames.has(wargearKey(piece.name)))
     .reduce((total, piece) => {
       const row = mfmWargearRow(priced, piece.name)
@@ -387,7 +393,7 @@ export function mfmOptionAdjustment(
     .flatMap((choice) =>
       choiceOptionsForPricing(choice).flatMap((option) => {
         if (option.count <= option.min) return []
-        const pieces = ownChoiceOptionWargear(unit.choices, choice.key, option.id, catalogueTreeOf(unit), index, options)
+        const pieces = unit.selection ? ownChoiceOptionWargear(unit.choices, choice.key, option.id, unit.selection, index, options) : []
         const price = mfmOptionPoints(detachments, mfmUnit, choice.name, option.name, pieces, option.count)
         return price === null ? [] : [(price - option.points) * (option.count - option.min)]
       }),

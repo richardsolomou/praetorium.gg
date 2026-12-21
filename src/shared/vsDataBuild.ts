@@ -1,7 +1,7 @@
 import type { OwnSelections } from '../core/attach'
 import type { BattleSize } from '../core/battleFormat'
 import { buildUnit, type BuiltUnit, buildVsUnit, type RosterPick } from '../core/roster'
-import { type ChoiceOptions, vsUnitChoices, vsUnitToggles } from '../core/unitChoices'
+import { type ChoiceOptions, type UnitChoice, vsUnitChoices, vsUnitToggles } from '../core/unitChoices'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { steppedSizes, type VsBuiltUnit } from '../core/vsDataBuild'
 import {
@@ -20,6 +20,7 @@ import type { VsLoaded } from './vsLoaded'
 import { type BoughtEnhancements, boughtEnhancements, withBoughtChoices } from './boughtEnhancements'
 import { boughtDetachmentIds } from './rosterDetachments'
 import { type VsRosterData, vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
+import { vsOptionStatements } from './vsDataOptionLimits'
 import { inBook, isVsOnlyEntry } from './vsDataPoints'
 import { keywordName } from '../core/text'
 
@@ -199,11 +200,23 @@ function builtVsPick(
     // A Warlord a datasheet must be, as Angron must, is VS Data's too (`warlord: 'required'`), so its toggle says so.
     return {
       ...built,
-      choices: vsUnitChoices(definitions, built.vs.unit, roster),
+      choices: withPrerequisites(definitions, unit, vsUnitChoices(definitions, built.vs.unit, roster)),
       toggles: vsUnitToggles(definitions, built.vs.unit, roster),
     }
   }
   return undefined
+}
+
+/**
+ * Each option's choice with what the unit must take before it is offered, as the reference page words it
+ * (`vsOptionStatements`), so the builder says why it appeared and what putting the other choice down would take away.
+ */
+function withPrerequisites(definitions: VsDataDefinitions, unit: string, choices: UnitChoice[]): UnitChoice[] {
+  const { options } = vsOptionStatements(definitions, unit)
+  return choices.map((choice) => {
+    const prerequisites = options.get(choice.key)?.prerequisites
+    return prerequisites ? { ...choice, prerequisites } : choice
+  })
 }
 
 /** The sizes VS Data steps a datasheet's unit between, where it fields some but not all between its smallest and largest. */

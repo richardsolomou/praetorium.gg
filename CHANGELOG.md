@@ -1,5 +1,88 @@
 # praetorium
 
+## 0.350.13 (2026-12-21)
+
+### Patch Changes
+
+- 46a8158: [simulator] Sustained Hits for both phases that changes nothing, because one phase's weapons all have Torrent and the other's already have Sustained Hits or take their own choice, now says which applies where, and `simulate_combat` lists it as ignored.
+- a05f9dd: [simulator] A loss given only as a number of models no longer drops a save that wargear such as a Shield generator writes into a unit's profile, since a count doesn't say whether its bearer fell.
+- 50af952: [rosters] The Tabletop Simulator file now holds units only VS Data defines.
+
+## 0.350.12 (2026-12-21)
+
+### Patch Changes
+
+- 4d1ae63: [reference] An app or browser tab opened before an update keeps showing each wargear limit that several options share, instead of losing it until a reload.
+
+## 0.350.11 (2026-12-21)
+
+### Patch Changes
+
+- cee4c48: [app] Latest battles no longer labels a friend's game as a public game when loading more of your friends' games fails.
+
+## 0.350.10 (2026-12-21)
+
+### Patch Changes
+
+- e75cdd4: [simulator] The attacker's defences in the simulator now show the invulnerable save its wargear gives it, such as a Shield Generator's 4+.
+
+## 0.350.9 (2026-12-21)
+
+### Patch Changes
+
+- 1d90182: [simulator] When a battle or a loss by loadout destroys the model carrying wargear that protects only its bearer, such as a Tomb Blade's Shieldvanes, the models left no longer keep that protection.
+
+## 0.350.8 (2026-12-21)
+
+### Patch Changes
+
+- 56eac38: [battles] A rule your army can use more than one option of at once, such as Blessings of Khorne, keeps every option you pick in a battle, on the datasheet and in its row, instead of only the last.
+
+## 0.350.7 (2026-12-21)
+
+### Patch Changes
+
+- 80a1d35: [rosters] An exchange code with a unit the current rules version can't build now imports it as an unavailable unit, counted at its datasheet's points where the data has them, instead of leaving it out.
+- 0b19bca: [rosters] A unit the current rules version has no points cost for, at its size, now shows as a list problem instead of counting as free in a legal list.
+
+## 0.350.6 (2026-12-21)
+
+### Patch Changes
+
+- 61968f2: [rosters] A unit whose models carry different numbers of the same wargear now counts each model's own, so a Broadside whose Shas'ui takes one Shield Drone and whose Shas'vre takes two shows 9 and 10 Wounds on lines of their own, on its datasheet and in the combat simulator.
+
+## 0.350.5 (2026-12-21)
+
+### Patch Changes
+
+- 4654cc2: [app] In the Android app, the guide's prompts at the top of the screen no longer sit a status bar's height lower than they should.
+- f44c000: [rosters] A wargear choice offered only because the unit took another one, such as a Terminator's Assault cannon that needs a Chainfist, now says so on its card in the list builder.
+
+## 0.350.4 (2026-12-21)
+
+### Patch Changes
+
+- c1de7b8: [reference] A datasheet whose wargear options share one limit, such as the Canoness's single weapon choice, now says that limit once below its options instead of repeating it on each one.
+
+## 0.350.3 (2026-12-21)
+
+### Patch Changes
+
+- f77a537: [battles] Units without an imported datasheet now gain the CP their datasheets' rules give, such as 1CP each battle round from Transhuman Strategist on a Space Marine Warlord.
+- f77a537: [rosters] Units without an imported datasheet no longer show or alert an army rule that does nothing in your army, such as Code Chivalric on an Armiger in an Adepta Sororitas list, or Orks' War Cry beside Waaagh!.
+
+## 0.350.2 (2026-12-21)
+
+### Patch Changes
+
+- 7446872: [app] In the Android app, dialogs no longer leave an empty band above their title.
+- ec35b66: [app] In the Android app, search and the round summary no longer sit a status bar's height lower than they should.
+- e7b1d21: [app] Latest battles finds a public game by someone you aren't friends with even when your friends played all of the newest public games.
+- 7faa5c1: [battles] An army you field just as the connection drops no longer waits for your review once it syncs, when Praetorium had already taken it.
+- 2dd0539: [battles] A practice battle's timeline names the side you play for yourself by its army, or as your other side before it has one, instead of "Practice Opponent".
+- 16b8474: [battles] A scoring answer you press while an earlier one is still failing to save now saves on its own, without waiting for another press.
+- e6ff20e: [simulator] Sustained Hits now shows as having no effect when every weapon it reaches has Torrent, since those weapons never score a Critical Hit.
+
 ## 0.350.1 (2026-12-21)
 
 ### Patch Changes

@@ -651,3 +651,99 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     expect(fieldedOf(treed, ['datasheet:tree-damaged', 'datasheet:tree-damaged-other'])).toEqual([])
   })
 })
+
+describe('the army rules a VS-only sheet prints', () => {
+  const stats = { movement: 6, toughness: 4, save: 3, wounds: 2, leadership: 6, objectiveControl: 2 }
+  const sororitas = { catalogueId: 'b39e-4401-8f3e-fdf7', faction: 'adepta-sororitas' } as const
+  const orks = { catalogueId: 'a55f-b7b3-6c65-a05f', faction: 'orks' } as const
+  const knights = 'imperial-knights'
+  // A Battle Sister of the Sororitas book's own, an Armiger its faction record offers as an ally, and an Ork Boy.
+  const sister = `${sororitas.faction}.test-sister`
+  const armiger = `${knights}.test-armiger`
+  const boy = `${orks.faction}.test-boy`
+  const [chivalric, waaagh, warCry] = [`${knights}.code-chivalric`, `${orks.faction}.waaagh`, `${orks.faction}.war-cry`]
+  const unit = (id: string, name: string, keyword: string, armyRules: string[] = []) => ({
+    id,
+    name,
+    unit: record(name, {
+      faction: id.slice(0, id.indexOf('.')),
+      coreAbilities: [],
+      factionKeywords: [keyword],
+      keywords: ['INFANTRY', keyword],
+      sizes: [1],
+      armyRules,
+    }),
+  })
+  const units = [
+    unit(sister, 'Test Sister', 'ADEPTA SORORITAS'),
+    unit(armiger, 'Test Armiger', 'IMPERIAL KNIGHTS', [chivalric]),
+    unit(boy, 'Test Boy', 'ORKS', [waaagh, warCry]),
+  ]
+  const released = vsOnlyLoaded({
+    definitions: {
+      faction: {
+        [sororitas.faction]: record('Adepta Sororitas', { allies: [{ units: [armiger] }] }),
+        [knights]: record('Imperial Knights'),
+        [orks.faction]: record('Orks'),
+      },
+      // A Detachment of each book's own, so VS Data places it and knows the Army Factions its lists can take.
+      detachment: {
+        [`${sororitas.faction}.test-host`]: record('Test Host', { faction: sororitas.faction }),
+        [`${orks.faction}.test-horde`]: record('Test Horde', { faction: orks.faction }),
+      },
+      unit: Object.fromEntries(units.map(({ id, unit: defined }) => [id, defined])),
+      model: Object.fromEntries(units.map(({ id, name }) => [`${id}.model`, record(name, { unit: id, min: 1, max: 1, wargear: {} })])),
+      'unit-profile': Object.fromEntries(units.map(({ id, name }) => [`${id}.line`, record(name, { unit: id, ...stats })])),
+    },
+    factions: units.map(({ id, name }) => ({
+      id: id.slice(0, id.indexOf('.')),
+      detachments: [],
+      units: [{ id, name, tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 50 }] }] }],
+    })),
+  })
+  const catalogue = vsOnlyCatalogue(released)
+  // As VS Data publishes them: Code Chivalric holds only with IMPERIAL KNIGHTS as the Army Faction, and War Cry names
+  // Waaagh!, which reminds at the same moment.
+  const command = { at: 'phase-start', phase: 'command', turn: 'any' }
+  const read: LoadedCatalogue = {
+    ...catalogue,
+    vsRoster: {
+      ...catalogue.vsRoster!,
+      facts: {
+        [`ability:${chivalric}`]: textFactsOfVsData({
+          armyFaction: 'IMPERIAL KNIGHTS',
+          reminder: { timings: [{ at: 'turn-end', turn: 'opponent' }] },
+        }),
+        [`ability:${waaagh}`]: textFactsOfVsData({ reminder: { timings: [command] }, references: ['Command Phase'] }),
+        [`ability:${warCry}`]: textFactsOfVsData({ reminder: { timings: [command] }, references: ['Waaagh!', 'Command Phase'] }),
+      },
+      abilities: {
+        records: { byId: {}, bySheet: {} },
+        names: { [chivalric]: 'Code Chivalric', [waaagh]: 'Waaagh!', [warCry]: 'War Cry' },
+      },
+    },
+  }
+  /** The army rules the sheet of a book's list of `entryId` alone prints, and the alerts it offers of them. */
+  const armyRulesOf = (catalogueId: string, entryId: string) => {
+    const roster = {
+      catalogueId,
+      detachmentIds: [],
+      picks: [{ entryId, vs: vsFirstPickOf(read, { catalogueId, detachmentIds: [] }, entryId)! }],
+    }
+    const sheet = rosterLoadoutDatasheets(read, savedPickRead(roster, 0)!, null).selected
+    const alerts = datasheetReminderAbilities(read, null, roster).flatMap(([, keys]) => keys)
+    return {
+      printed: sheet?.abilities.flatMap(({ name, kind }) => (kind === 'faction' ? [name] : [])),
+      alerts: alerts.filter((key) => key.startsWith('faction:')),
+    }
+  }
+
+  it('prints no army rule held under another Army Faction, as an Armiger’s Code Chivalric in an Adepta Sororitas list', () =>
+    expect(armyRulesOf(sororitas.catalogueId, `vs:${armiger}`)).toEqual({ printed: [], alerts: [] }))
+
+  it('prints no army rule that is part of another it prints, as Orks’ War Cry of Waaagh!', () =>
+    expect(armyRulesOf(orks.catalogueId, `vs:${boy}`)).toEqual({
+      printed: ['Waaagh!'],
+      alerts: [reminderKey({ kind: 'faction', name: 'Waaagh!' })],
+    }))
+})

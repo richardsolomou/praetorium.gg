@@ -8,7 +8,8 @@ import { checkVsDataRelease, compactVsDataRelease, vsDataReleaseErrors, writeVsD
 import { vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
 import { vsDataRecordOfBsdata, vsDataSummariesSchema, vsDataUnitSchema } from '../shared/vsData'
 import { actsOutsideCombat, textFactsOfVsData, vsDataEffectsPath } from '../shared/vsDataEffects'
-import { unitOption } from '../shared/vsDataUnitLines'
+import type { RuleSummaryBlock } from '../contracts/rules'
+import { optionsWithSharedLimits, unitOption } from '../shared/vsDataUnitLines'
 
 const record = { kind: 'ability', id: 'necrons.test.phase-shift', aliases: [], summary: 'Move one unit.' }
 let directory: string
@@ -644,8 +645,8 @@ describe('the words a served option gives the reference page and the builder', (
   const option = (id: string, data: Record<string, unknown>) =>
     roster('roster-option', `${unit}.${id}`, { unit, carrier: `${unit}.trooper`, per: 'carrier', choose: { min: 0, max: 1 }, ...data })
   const wargear = (...names: string[]) => names.map((name) => roster('wargear', `${unit}.${name.toLowerCase()}`, {}, name))
-  /** Each of the unit's options as `unitOption` words it from the compacted release, one plain string each. */
-  function optionWords(unitData: Record<string, unknown>, options: ReturnType<typeof option>[], models = { min: 5, max: 10 }) {
+  /** The unit as the server serves it once the release is compacted. */
+  function servedUnit(unitData: Record<string, unknown>, options: ReturnType<typeof option>[], models = { min: 5, max: 10 }) {
     fs.rmSync(directory, { recursive: true })
     writeFiles(
       directory,
@@ -654,7 +655,7 @@ describe('the words a served option gives the reference page and the builder', (
         roster('unit', unit, { faction: 'host', keywords: [], ...unitData }),
         roster('model', `${unit}.trooper`, { unit, ...models, wargear: { [`${unit}.bolter`]: 1 } }, 'Trooper'),
         ...options,
-        ...wargear('Bolter', 'Flamer', 'Melta', 'Banner'),
+        ...wargear('Bolter', 'Flamer', 'Melta', 'Banner', 'Plasma', 'Pistol'),
       ]),
     )
     const file = `${directory}.json`
@@ -662,16 +663,46 @@ describe('the words a served option gives the reference page and the builder', (
     // Read through the schema the server parses the snapshot with, so a field it drops loses its words here too.
     const served = vsDataUnitSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')).units[unit])
     fs.rmSync(file)
-    return served.options.map((offered) =>
-      unitOption(offered)
-        .flatMap((block) => ('paragraph' in block ? [block.paragraph] : block.items))
-        .map((runs) => runs.map((run) => run.text).join(''))
-        .join(' '),
-    )
+    return served
+  }
+  const plain = (blocks: RuleSummaryBlock[]) =>
+    blocks
+      .flatMap((block) => ('paragraph' in block ? [block.paragraph] : block.items))
+      .map((runs) => runs.map((run) => run.text).join(''))
+      .join(' ')
+  /**
+   * Each of the unit's options as `unitOption` words it from the compacted release, one plain string each, then each limit
+   * the unit's options share, which it says once.
+   */
+  function optionWords(unitData: Record<string, unknown>, options: ReturnType<typeof option>[], models?: { min: number; max: number }) {
+    const served = servedUnit(unitData, options, models)
+    return [...served.options.map((offered) => plain(unitOption(offered, served.sharedLimits))), ...(served.sharedLimits ?? [])]
   }
   const flamer = { choices: [`${unit}.flamer`], replaces: { [`${unit}.bolter`]: 1 } }
+  // As a Canoness's: one choice of her pistols, and one of every weapon she can take.
+  const canoness = {
+    unitData: {
+      sizes: [1],
+      optionGroups: [
+        { max: 1, options: [{ option: `${unit}.flamer` }, { option: `${unit}.melta` }] },
+        { max: 1, options: [{ option: `${unit}.flamer` }, { option: `${unit}.melta` }, { option: `${unit}.banner` }] },
+      ],
+    },
+    options: [
+      option('flamer', flamer),
+      option('melta', { choices: [`${unit}.melta`], replaces: { [`${unit}.bolter`]: 1 } }),
+      option('banner', { choices: [`${unit}.banner`] }),
+    ],
+    models: { min: 1, max: 1 },
+  }
 
-  it.each([
+  it.each<{
+    limit: string
+    unitData: Record<string, unknown>
+    options: ReturnType<typeof option>[]
+    models?: { min: number; max: number }
+    words: string[]
+  }>([
     {
       limit: 'a maximum the unit’s size sets',
       unitData: { sizes: [5, 6, 7, 8, 9, 10] },
@@ -703,8 +734,20 @@ describe('the words a served option gives the reference page and the builder', (
       unitData: { sizes: [5, 10], optionGroups: [{ max: 1, options: [{ option: `${unit}.flamer` }, { option: `${unit}.banner` }] }] },
       options: [option('flamer', flamer), option('banner', { choices: [`${unit}.banner`] })],
       words: [
-        'Each Trooper can take Banner. At most 1 Flamer or Banner, across the unit’s options.',
-        'Each Trooper can take Flamer in place of Bolter. At most 1 Flamer or Banner, across the unit’s options.',
+        'Each Trooper can take Banner. Counts towards the shared limit below.',
+        'Each Trooper can take Flamer in place of Bolter. Counts towards the shared limit below.',
+        'At most 1 Flamer or Banner, across the unit’s options.',
+      ],
+    },
+    {
+      limit: 'two one-of groups that overlap across several options',
+      ...canoness,
+      words: [
+        'Each Trooper can take Banner. Counts towards shared limit 2 below.',
+        'Each Trooper can take Flamer in place of Bolter. Counts towards shared limits 1 and 2 below.',
+        'Each Trooper can take Melta in place of Bolter. Counts towards shared limits 1 and 2 below.',
+        'At most 1 Flamer or Melta, across the unit’s options.',
+        'At most 1 Flamer, Melta or Banner, across the unit’s options.',
       ],
     },
     {
@@ -713,8 +756,55 @@ describe('the words a served option gives the reference page and the builder', (
       options: [option('banner', { choices: [`${unit}.banner`], per: undefined })],
       words: ['One Trooper can take Banner.'],
     },
-  ])('says $limit', ({ unitData, options, words }) => {
-    expect(optionWords(unitData, options)).toEqual(words)
+  ])('says $limit', ({ unitData, options, models, words }) => {
+    expect(optionWords(unitData, options, models)).toEqual(words)
+  })
+
+  it('says each shared limit in full on a builder row, which shows its option alone', () => {
+    const served = servedUnit(canoness.unitData, canoness.options, canoness.models)
+    expect(optionsWithSharedLimits(served).map((offered) => plain(unitOption(offered)))).toEqual([
+      'Each Trooper can take Banner. At most 1 Flamer, Melta or Banner, across the unit’s options.',
+      'Each Trooper can take Flamer in place of Bolter. At most 1 Flamer or Melta, across the unit’s options. At most 1 Flamer, Melta or Banner, across the unit’s options.',
+      'Each Trooper can take Melta in place of Bolter. At most 1 Flamer or Melta, across the unit’s options. At most 1 Flamer, Melta or Banner, across the unit’s options.',
+    ])
+  })
+
+  it('still says each shared limit on its options to a client older than sharedLimits, whose schema drops it', () => {
+    const { options } = servedUnit(canoness.unitData, canoness.options, canoness.models)
+    expect(options.map(({ shares: _dropped, ...offered }) => plain(unitOption(offered)))).toEqual([
+      'Each Trooper can take Banner. At most 1 Flamer, Melta or Banner, across the unit’s options.',
+      'Each Trooper can take Flamer in place of Bolter. At most 1 Flamer or Melta, across the unit’s options. At most 1 Flamer, Melta or Banner, across the unit’s options.',
+      'Each Trooper can take Melta in place of Bolter. At most 1 Flamer or Melta, across the unit’s options. At most 1 Flamer, Melta or Banner, across the unit’s options.',
+    ])
+  })
+
+  it('numbers the shared limits from the first a stated option points to, past one only unstated options share', () => {
+    // Plasma and Pistol have a maximum the unit's size sets, which has no words, so the group listed first goes unsaid.
+    const bySize = { bySize: [{ size: 1, min: 0, max: 1 }] }
+    const served = servedUnit(
+      {
+        ...canoness.unitData,
+        optionGroups: [
+          { max: 1, options: [{ option: `${unit}.plasma` }, { option: `${unit}.pistol` }] },
+          ...canoness.unitData.optionGroups,
+        ],
+      },
+      [
+        ...canoness.options,
+        option('plasma', { choices: [`${unit}.plasma`], ...bySize }),
+        option('pistol', { choices: [`${unit}.pistol`], ...bySize }),
+      ],
+      canoness.models,
+    )
+    expect(served.sharedLimits).toEqual([
+      'At most 1 Flamer or Melta, across the unit’s options.',
+      'At most 1 Flamer, Melta or Banner, across the unit’s options.',
+    ])
+    expect(served.options.filter(({ shares }) => shares).map((offered) => plain(unitOption(offered, served.sharedLimits)))).toEqual([
+      'Each Trooper can take Banner. Counts towards shared limit 2 below.',
+      'Each Trooper can take Flamer in place of Bolter. Counts towards shared limits 1 and 2 below.',
+      'Each Trooper can take Melta in place of Bolter. Counts towards shared limits 1 and 2 below.',
+    ])
   })
 })
 
@@ -1091,6 +1181,112 @@ it('reads moving over every model and terrain, and a Battle-shock test for the u
     unresolved,
     unresolved,
   ])
+})
+
+// VS Data facts v1 grew by two optional fields (vs-data#383, vs-data#331), which a reader before them holds back.
+it('reads mortal wounds for the unit a typed When names, and wargear a model carries more than one of', () => {
+  fs.rmSync(directory, { recursive: true })
+  const combatOf = (conditions: unknown[], effect: Record<string, unknown>) => ({
+    readings: [
+      { choices: [{ conditions, effects: [{ role: 'attacker', attacks: ['melee'], ...effect }] }], default: 0, roles: ['attacker'] },
+    ],
+    trees: [[{ reading: 0 }]],
+    contexts: { 'own.one.known': 0 },
+  })
+  const mortalWounds = {
+    timing: 'outside-attacks',
+    rolls: 1,
+    perModel: true,
+    to: 'triggering',
+    outcomes: [{ min: 6, max: 6, damage: { dice: 0, sides: 6, bonus: 1 } }],
+  }
+  const blade = 'drukhari.test.blade'
+  const withFields = (id: string, fields: Record<string, unknown>) => ({
+    ...record,
+    id: `drukhari.test.${id}`,
+    data: { facts: { format: 'vs-data-facts', version: '1', fields } },
+  })
+  writeFiles(
+    directory,
+    vsDataReleaseFiles(
+      [
+        withFields('field', {
+          stratagem: { limit: 'phase', when: { at: 'phase', after: 'enemy-declared-charge' }, target: { unresolved: 'Not typed.' } },
+          combat: combatOf([], { mortalWounds }),
+        }),
+        withFields('blades', {
+          combat: combatOf([{ kind: 'carries', wargear: [blade], count: 2 }], { characteristic: { name: 'attacks', add: 1 } }),
+        }),
+      ],
+      undefined,
+      [{ kind: 'wargear', id: blade, name: 'Blade' }],
+    ),
+  )
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8'))
+  // A reader before them holds back each block as `{ unresolved: 'Praetorium cannot read this combat block' }`.
+  expect([effects['ability:drukhari.test.field'].combat.unresolved, effects['ability:drukhari.test.blades'].combat.unresolved]).toEqual([
+    undefined,
+    undefined,
+  ])
+  expect(effects['ability:drukhari.test.field'].combat.readings[0].choices[0].effects[0].mortalWounds).toEqual(mortalWounds)
+  const choices = textFactsOfVsData(effects['ability:drukhari.test.blades']).combat?.leaves[0]?.compiled?.choices
+  expect(choices?.map(({ label, carries, carriesCounts }) => ({ label, carries, carriesCounts }))).toEqual([
+    { label: 'Carries 2 × Blade', carries: [blade], carriesCounts: { [blade]: 2 } },
+  ])
+})
+
+// The simulator drops mortal wounds outside the attacks before it reads `to`, so one in the attacks would lose its unit.
+it('holds back mortal wounds for the unit a typed When names in the attacks', () => {
+  fs.rmSync(directory, { recursive: true })
+  const fields = (timing: string) => ({
+    stratagem: { limit: 'phase', when: { at: 'phase', after: 'enemy-declared-charge' }, target: { unresolved: 'Not typed.' } },
+    combat: {
+      readings: [
+        {
+          choices: [
+            {
+              conditions: [],
+              effects: [
+                {
+                  role: 'attacker',
+                  attacks: ['melee'],
+                  mortalWounds: {
+                    timing,
+                    rolls: 1,
+                    to: 'triggering',
+                    outcomes: [{ min: 6, max: 6, damage: { dice: 0, sides: 6, bonus: 1 } }],
+                  },
+                },
+              ],
+            },
+          ],
+          default: 0,
+          roles: ['attacker'],
+        },
+      ],
+      trees: [[{ reading: 0 }]],
+      contexts: { 'own.one.known': 0 },
+    },
+  })
+  const timings = ['before', 'after']
+  writeFiles(
+    directory,
+    vsDataReleaseFiles(
+      timings.map((timing) => ({
+        ...record,
+        id: `drukhari.test.${timing}`,
+        data: { facts: { format: 'vs-data-facts', version: '1', fields: fields(timing) } },
+      })),
+    ),
+  )
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8'))
+  expect(timings.map((timing) => effects[`ability:drukhari.test.${timing}`].combat.unresolved)).toEqual(
+    timings.map(() => 'Praetorium cannot read this combat block'),
+  )
 })
 
 // A rule may act in a fight through a field Praetorium does not know, so compaction keeps a marker of it beside the

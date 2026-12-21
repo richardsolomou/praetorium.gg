@@ -73,9 +73,10 @@ export function combatReadingFor(facts: CombatFacts | null, rule: CombatRule): C
 function forUnit(reading: CombatReading, { keywords, carried }: Pick<CombatRule, 'keywords' | 'carried'>): CombatReading {
   const own = keywords?.map(combatTextKey)
   const matches = (selector: string) => combatKeywordPhraseMatches(combatTextKey(selector), own ?? [])
-  const holds = ({ units, carries }: CombatRuleChoice) =>
+  const copies = (line: readonly string[], id: string) => line.filter((held) => held === id).length
+  const holds = ({ units, carries, carriesCounts }: CombatRuleChoice) =>
     (!units || !own || (units.keywords.some(matches) && !(units.excludedKeywords ?? []).some(matches))) &&
-    (!carries || !carried || carried.some((line) => carries.every((id) => line.includes(id))))
+    (!carries || !carried || carried.some((line) => carries.every((id) => copies(line, id) >= (carriesCounts?.[id] ?? 1))))
   const kept = (compiled: NonNullable<CombatReading['compiled']>) => {
     const choices = compiled.choices.filter(holds)
     if (choices.length === compiled.choices.length) return compiled

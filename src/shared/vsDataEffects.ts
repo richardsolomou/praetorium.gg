@@ -105,7 +105,13 @@ const effectSchema = z.strictObject({
       sacrifice: z.int().min(1).optional(),
       outcomes: z.array(z.strictObject({ min: z.int().min(1).max(6), max: z.int().min(1).max(6), damage: diceSchema })).min(1),
       max: z.int().min(1).optional(),
+      /**
+       * The unit a Stratagem's typed When names takes them, and `perModel` counts its models, as Grav-inhibitor Field's
+       * charging unit (vs-data#383). VS Data gives it only outside the attacks, which the simulator leaves to the rule's words.
+       */
+      to: z.literal('triggering').optional(),
     })
+    .refine((wounds) => !wounds.to || wounds.timing === 'outside-attacks')
     .optional(),
   damageReroll: z.enum(['ones', 'any']).optional(),
   damageReduction: z.int().min(1).optional(),
@@ -163,12 +169,14 @@ const conditionSchema = z.union([
   z.strictObject({ kind: z.literal('stated'), label: z.string().min(1).optional() }),
   z.strictObject({ kind: z.enum(['enemy-status', 'own-status']), status: keyword }),
   /**
-   * The model with the rule carries every piece of `wargear`, by VS Data ID (vs-data#331), as Thundercharge needs the
-   * Knight Destrier's chainsword and spear; `names` are theirs, which compaction adds for a label (`withWargearNames`).
+   * The model with the rule carries every piece of `wargear`, by VS Data ID (vs-data#331), `count` of each where more
+   * than one, as Thundercharge needs the Knight Destrier's chainsword and spear and Devoted to Pain a Talos's two
+   * macro-scalpels; `names` are theirs, which compaction adds for a label (`withWargearNames`).
    */
   z.strictObject({
     kind: z.literal('carries'),
     wargear: z.array(z.string().min(1)).min(1),
+    count: z.int().min(2).optional(),
     names: z.array(z.string().min(1)).optional(),
   }),
 ])
@@ -951,7 +959,7 @@ function conditionLabel(condition: VsDataCondition): string {
     case 'own-status':
       return `This unit is ${condition.status.toLowerCase()}`
     case 'carries': {
-      const names = condition.names ?? condition.wargear
+      const names = (condition.names ?? condition.wargear).map((name) => (condition.count ? `${condition.count} × ${name}` : name))
       return `Carries ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}`
     }
     case 'option':
@@ -1007,7 +1015,7 @@ function effectOf(effect: VsDataEffect): CombatRuleEffect | null {
     ...(characteristic ? { characteristic: (({ name, ...change }) => ({ kind: name, ...change }))(characteristic) } : {}),
     ...(mortalWounds
       ? {
-          mortalWounds: (({ max, timing, ...wounds }) => ({
+          mortalWounds: (({ max, timing, to: _to, ...wounds }) => ({
             ...wounds,
             timing: timing as 'before' | 'after',
             ...(max ? { limit: max } : {}),
@@ -1022,7 +1030,12 @@ function choiceOf(choice: z.infer<typeof choiceSchema>): CombatRuleChoice {
   const units = choice.conditions.find(
     (condition): condition is Extract<typeof condition, { kind: 'for-models' | 'for-units' }> => condition.kind === 'for-units',
   )
-  const carries = choice.conditions.flatMap((condition) => (condition.kind === 'carries' ? condition.wargear : []))
+  const carried = choice.conditions.filter((condition) => condition.kind === 'carries')
+  const carries = carried.flatMap((condition) => condition.wargear)
+  // How many of a piece a model needs where more than one, the most any condition asks for.
+  const counts = new Map<string, number>()
+  for (const { wargear, count } of carried) if (count) for (const id of wargear) counts.set(id, Math.max(count, counts.get(id) ?? 0))
+  const carriesCounts = counts.size ? Object.fromEntries(counts) : undefined
   return {
     label: label || 'Active',
     effects: choice.effects.flatMap((effect) => effectOf(effect) ?? []),
@@ -1034,6 +1047,7 @@ function choiceOf(choice: z.infer<typeof choiceSchema>): CombatRuleChoice {
       ? { units: { keywords: units.keywords, ...(units.excludedKeywords ? { excludedKeywords: units.excludedKeywords } : {}) } }
       : {}),
     ...(carries.length ? { carries: [...new Set(carries)] } : {}),
+    ...(carriesCounts ? { carriesCounts } : {}),
   }
 }
 

@@ -1,3 +1,4 @@
+import { frozenPickKey } from '../core/frozenPicks'
 import type { RosterPick, VsPick } from '../core/roster'
 import { removedNamesOf, unmatchedDetachmentReason, unplacedChoiceReason } from '../shared/importMismatch'
 import { Window } from 'happy-dom'
@@ -29,7 +30,7 @@ import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { ImportFallback, ImportVsMaps } from '../shared/importedVsPicks'
 import type { LoadedRules } from '../shared/rules'
 import { importNamesOf, NO_IMPORT_NAMES, type ImportNames } from '../shared/importNames'
-import { calculateRosterExportPrice, calculateRosterPrice } from '../shared/pricing'
+import { calculateRosterExportPrice, calculateRosterPrice, RETIRED_DATASHEET_NAME } from '../shared/pricing'
 import { shelfOf, points as costOf } from './catalogue.fixtures'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { vsRosterData } from '../shared/vsDataLegality'
@@ -2719,39 +2720,52 @@ describe('roster exchange import', () => {
     )
   })
 
-  it('names an entry the rules version cannot resolve and leaves it out', () => {
-    const imported = importRosterExchange(
-      { ...exchange, picks: [{ entryId: 'retired-unit' }, ...exchange.picks] },
-      loaded,
-      null,
-      'Xenos - Necrons',
-    )
-    expect([imported.unknown, imported.units.length]).toEqual([
-      [{ name: 'Entry 1', reason: 'this datasheet is not in the selected rules version' }],
-      3,
+  it('keeps an entry the rules version cannot build, with its attachment, and names it in the review to replace', () => {
+    const picks = [{ entryId: 'lord', attachedTo: 1 }, { entryId: 'retired-unit' }, ...exchange.picks.slice(1)]
+    const imported = importRosterExchange({ ...exchange, picks }, loaded, null, 'Xenos - Necrons')
+    expect([imported.units, imported.unknown, imported.unplaced.map((entry) => entry.unit)]).toEqual([
+      picks,
+      [],
+      [`${RETIRED_DATASHEET_NAME} (entry 2)`],
     ])
   })
 
-  it('moves attachments with the entries that remain', () => {
+  it('names an entry it keeps as last built, as one to reselect, by its kept name', () => {
+    const retired = { entryId: 'retired-unit' }
+    const frozen = {
+      key: frozenPickKey(retired),
+      rulesVersion: 'mfm-1-7',
+      capturedAt: 1,
+      name: 'Canoptek Tomb Crawlers',
+      points: 50,
+      models: 2,
+      wargear: [],
+      enhancements: [],
+      upgrades: [],
+      errors: [],
+      combat: null,
+    }
     const imported = importRosterExchange(
-      { ...exchange, picks: [{ entryId: 'retired-unit' }, { entryId: 'lord', attachedTo: 2 }, { entryId: 'immortals' }] },
+      { ...exchange, picks: [...exchange.picks, { ...retired, frozen }, { entryId: 'another-retired-unit' }] },
       loaded,
       null,
       'Xenos - Necrons',
     )
-    expect(imported.units[0]).toEqual({ entryId: 'lord', attachedTo: 1 })
+    expect(imported.unplaced.map((entry) => entry.unit)).toEqual([
+      `Canoptek Tomb Crawlers (entry ${exchange.picks.length + 1})`,
+      `A retired unit (entry ${exchange.picks.length + 2})`,
+    ])
+    // Both are kept to be replaced, so the review counts only the code's other entries as matched.
+    expect(imported.units).toHaveLength(exchange.picks.length + 2)
+    expect('toReplace' in imported && imported.toReplace).toBe(2)
   })
 
-  it('reports an attachment to an entry that is left out', () => {
-    const imported = importRosterExchange(
-      { ...exchange, picks: [{ entryId: 'lord', attachedTo: 1 }, { entryId: 'retired-unit' }] },
-      loaded,
-      null,
-      'Xenos - Necrons',
-    )
-    expect([imported.units, imported.unplaced]).toEqual([
-      [{ entryId: 'lord' }],
-      [{ unit: 'Lokhust Lord (entry 1)', choices: [{ name: 'Attached to entry 2', reason: 'that entry is not imported' }] }],
+  it('drops an attachment to a position outside the list, and names it', () => {
+    const picks = [{ entryId: 'lord', attachedTo: 9 }, ...exchange.picks.slice(1)]
+    const imported = importRosterExchange({ ...exchange, picks }, loaded, null, 'Xenos - Necrons')
+    expect([imported.units[0], imported.unplaced]).toEqual([
+      { entryId: 'lord' },
+      [{ unit: 'Lokhust Lord (entry 1)', choices: [{ name: 'Attached to entry 10', reason: 'that entry is not in the list' }] }],
     ])
   })
 
@@ -3200,7 +3214,7 @@ describe('a Tabletop Simulator export of a unit only VS Data defines', () => {
   }
   const fielded: LoadedCatalogue = { ...loaded, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-7') }
 
-  it('names the unit the file leaves out, and no unit the catalogue defines', () => {
+  it('writes the unit from VS Data beside a catalogue pick the tree writes, and names no unit as left out', () => {
     const data = {
       catalogueId: 'necrons',
       detachmentIds: [],
@@ -3226,8 +3240,8 @@ describe('a Tabletop Simulator export of a unit only VS Data defines', () => {
         ['immortals', expect.any(Number)],
         [`vs:${reanimator}`, 75],
       ],
-      inFile: ['immortals'],
-      leftOutOfFile: ['Canoptek Reanimator'],
+      inFile: ['immortals', `vs:${reanimator}`],
+      leftOutOfFile: [],
     })
   })
 })

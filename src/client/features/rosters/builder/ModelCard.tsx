@@ -209,13 +209,14 @@ export function ModelCard({
           )
           // Where the steppers contradict VS Data's wording, the row says what its own steppers offer instead.
           const fallback = consistent.length || !matched.length ? null : catalogueInstruction(row, model, choices)
-          const instructions = [...consistent.map(unitOption), ...(fallback ? [[{ paragraph: [{ text: fallback }] }]] : [])].filter(
-            (instruction) => {
-              if (statedInstructions.has(blocksText(instruction))) return false
-              statedInstructions.add(blocksText(instruction))
-              return true
-            },
-          )
+          const instructions = [
+            ...consistent.map((offered) => unitOption(offered)),
+            ...(fallback ? [[{ paragraph: [{ text: fallback }] }]] : []),
+          ].filter((instruction) => {
+            if (statedInstructions.has(blocksText(instruction))) return false
+            statedInstructions.add(blocksText(instruction))
+            return true
+          })
           return (
             <WargearRow
               key={`${row.choiceKey}/${row.optionId}/${entry.name}`}
