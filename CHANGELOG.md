@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.350.5 (2026-12-21)
+
+### Patch Changes
+
+- 4654cc2: [app] In the Android app, the guide's prompts at the top of the screen no longer sit a status bar's height lower than they should.
+- f44c000: [rosters] A wargear choice offered only because the unit took another one, such as a Terminator's Assault cannon that needs a Chainfist, now says so on its card in the list builder.
+
 ## 0.350.4 (2026-12-21)
 
 ### Patch Changes
