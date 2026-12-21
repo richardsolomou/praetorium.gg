@@ -18,8 +18,9 @@ const GUESSED_CARRIERS: Readonly<Record<string, 'leader' | 'trooper'>> = {
 
 /**
  * Of tied answers (`kept`, with what each puts on each kind of model in `each`) that differ only in which kind carries
- * one item no model holds in `held`, the one placing it on the unit's reviewed carrier, with the guess to record.
- * Undefined for a unit not reviewed, where the answers differ otherwise, or where no one answer does so.
+ * one item no model holds in `held`, the one placing it on the unit's reviewed carrier, with the guess to record; answers
+ * placing it there that arm every kind alike besides count as one. Undefined for a unit not reviewed, where the answers
+ * differ otherwise, or where none, or several armed apart, place it there.
  */
 export function carrierGuess(
   definitions: VsDataDefinitions,

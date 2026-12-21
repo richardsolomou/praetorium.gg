@@ -181,13 +181,19 @@ type Unit = {
   pick: RosterPick
   priced: PricedUnit
   loadout: boolean
-  /** What the pick's list, as the builder prices it today, reports, each error as `listErrorsOf` says it. */
+  /** The rules the pick's list, as the builder prices it today, breaks, as `listErrorsOf` reads them. */
   listErrors: ReadonlySet<string>
 }
 
-/** A priced list's errors, each as `<entry name> <message>`, the way `catalogueUnitErrors` says a unit's own. */
+/**
+ * The rule an error as `<entry name> <message>` breaks, without its numbers: a unit checked alone counts a list-wide rule
+ * (the Characters a Houndpack Lance needs) differently from its list, and a limit can scale with what the rest holds.
+ */
+const ruleOf = (error: string) => error.replace(/(needs at least|allows at most) [\d.]+, has [\d.]+$/, '$1')
+
+/** The rules a priced list's errors break, each as `ruleOf` reads it. */
 export const listErrorsOf = (errors: readonly { entryName: string; message: string }[]) =>
-  new Set(errors.map((error) => `${error.entryName} ${error.message}`))
+  new Set(errors.map((error) => ruleOf(`${error.entryName} ${error.message}`)))
 
 /**
  * One saved pick translated whole, with the `VsPick` it stands for where it is translated: the unit Praetorium builds is
@@ -240,10 +246,10 @@ export function translate({
   })
   if (!built) return { outcome: 'unmatched', reason: 'no-build' }
   // A unit today's checks refuse keeps that verdict on BSData: VS Data accepting its translation would change what was saved.
-  // The unit is checked beside only its battle size and Detachments, so an error the rest of its list settles (the Warlord
-  // another unit holds, the characters a Houndpack Lance counts) or that the list as priced never raises refuses nothing:
-  // the list reads it as legal, and its translation must pass VS Data's checker as well.
-  const refused = catalogueUnitErrors(loaded.index, roster, catalogueId, built.selection).filter((error) => listErrors.has(error))
+  // The unit is checked beside only its battle size and Detachments, so an error breaking a rule the list as priced keeps
+  // (the Warlord another unit holds, the Characters a Houndpack Lance counts) refuses nothing: the list reads it as legal,
+  // and its translation must pass VS Data's checker as well. A rule the list breaks too refuses it, whatever either counts.
+  const refused = catalogueUnitErrors(loaded.index, roster, catalogueId, built.selection).filter((error) => listErrors.has(ruleOf(error)))
   if (refused.length) return { outcome: 'unmatched', reason: 'refused-today', detail: { catalogue: refused } }
   // The marks and Enhancements a unit holds are its allegiance and Enhancement, never wargear.
   const allegiances = new Map(

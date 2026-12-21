@@ -162,7 +162,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))(
     // Three War Dog Stalkers in a Houndpack Lance, one of them the Warlord: checked alone, each falls short of the three
     // Characters the Lance needs and two lack a Warlord, but the list holds all three and the Warlord, so it reads as legal
     // and each Stalker translates.
-    it('translates a unit whose own errors the rest of its list settles', () => {
+    it('translates a unit whose own errors the rest of its list settles, never one whose list breaks the same rule', () => {
       const stalker = (option: string, warlord: number) => ({
         entryId: '6974-5c30-1291-f54d',
         models: 1,
@@ -183,6 +183,13 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))(
       expect(translations.map(({ outcome, reason }) => [outcome, reason])).toEqual(
         Array.from({ length: 3 }, () => ['translated', 'fewest']),
       )
+      // With two, the list still breaks the Lance's rule, though it counts two Characters where each Stalker alone counts one.
+      const short = translated(
+        '46d8-abc8-ef3a-9f85',
+        ['8a80-e529-a86f-84b5', '6cb5-45cf-c626-fa86'],
+        [stalker('433a-6769-0b68-fef3', 0), stalker('64b1-051f-daf5-e148', 1)],
+      )
+      expect(short.map(({ outcome, reason }) => [outcome, reason])).toEqual(Array.from({ length: 2 }, () => ['unmatched', 'refused-today']))
     })
 
     // Five Tempestus Scions with two meltaguns, where the squad allows one: the list itself is illegal, so the pick keeps
@@ -216,6 +223,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))(
         [{ entryId: '70ac-ee9a-7ee4-b58a', floor: true }],
       )
       expect([translation!.outcome, translation!.reason]).toEqual(['translated', 'fewest'])
+      // VS Data's default loadout, which arms every model, the Hesyr too, with a concussion gauntlet.
+      expect(translation!.vs?.options).toEqual({})
     })
   },
 )
