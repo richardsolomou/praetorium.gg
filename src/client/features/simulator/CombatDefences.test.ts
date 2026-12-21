@@ -33,7 +33,9 @@ const commander = (shield: readonly CombatPhase[]): CombatantSnapshot => ({
 
 /** The invulnerable save the readout shows of a unit without an opponent's rules, as it shows the attacker's. */
 const invulnerableShown = (unit: CombatantSnapshot) =>
-  /data-characteristic="InSv"[^>]*><p[^>]*>InSv<\/p><p[^>]*>([^<]*)</.exec(renderToStaticMarkup(createElement(CombatDefences, { unit })))?.[1]
+  /data-characteristic="InSv"[^>]*><p[^>]*>InSv<\/p><p[^>]*>([^<]*)</.exec(
+    renderToStaticMarkup(createElement(CombatDefences, { unit })),
+  )?.[1]
 
 it.each([
   ['the save its held wargear gives in both phases', ['ranged', 'melee'] as const, '4+'],
