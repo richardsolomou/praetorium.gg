@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { type BattleChoice, battleChipLabels, battleChoices } from '../../../core/battleChoices'
-import { choiceUsesOf, choiceUseUnits, recordsArmyUses } from '../../../core/armyChoiceUses'
+import { choiceUsesAcross, choiceUsesOf, choiceUseUnits, recordsArmyUses } from '../../../core/armyChoiceUses'
 import type { ArmyChoiceUse } from '../../../core/battle'
 import { combatTextKey } from '../../../core/combatRuleCompiler'
 import { uniqueBy } from '../../../core/collections'
@@ -47,7 +47,7 @@ export function useArmyWideChoices(
     enabled: picks.length > 0,
   })
   // Priced as the datasheet prices it, so each battle unit reads the pick it was frozen from.
-  const { data: priced } = useQuery({
+  const { data: priced, error: pricedError } = useQuery({
     ...setupPriceQuery(
       { ...(built ?? UNBUILT), detachmentIds: built?.detachmentIds ?? [], fielded: { at: army.roster?.fieldedAt } },
       normalisePicks(picks),
@@ -58,7 +58,7 @@ export function useArmyWideChoices(
   // their datasheets read them; the rows still come from every unit, so a rule only the fallen held keeps its uses shown.
   const fallen = fallenPicks(army.units, priced?.units ?? [])
   const left = picks.flatMap((_, index) => (fallen.includes(index) ? [] : [index]))
-  const { data: standing } = useQuery({
+  const { data: standing, error: standingError } = useQuery({
     ...combatantDatasheetsQuery({ ...read, pickIndices: left, inactivePicks: fallen }),
     enabled: fallen.length > 0 && left.length > 0,
   })
@@ -79,7 +79,9 @@ export function useArmyWideChoices(
     )
     return choiceUnitsOf(choices, army.units, placed, combatants)
   }, [choices, army.units, priced, data, standing])
-  return { choices, units, failed: Boolean(error) && !(error instanceof RetiredRulesVersion) }
+  // Without the pricing or the units left, the lines would vanish or keep a fallen leader's options, so either says so too.
+  const failure = error ?? pricedError ?? (fallen.length && left.length ? standingError : null)
+  return { choices, units, failed: Boolean(failure) && !(failure instanceof RetiredRulesVersion) }
 }
 
 const UNBUILT = { catalogueId: '', disposition: null, limit: 0 }
@@ -251,13 +253,17 @@ export function ArmyChoiceUses({ army, token, round, actionable, pending, send, 
                 </p>
                 <ArmyChoiceUseChips
                   choice={choice}
-                  uses={choiceUsesOf(army.choiceUses, rule, line.key)}
+                  uses={choiceUsesAcross(army.choiceUses, rule, line.keys)}
                   round={round}
                   disabled={!actionable || pending}
                   groupLabel={`${rule} for ${line.name}`}
                   always={line.always}
                   pickable={line.picks}
-                  onPick={(option) => record(rule, option, line.key)}
+                  // This round's use is replaced or taken back under the unit it was recorded for.
+                  onPick={(option) => {
+                    const now = choiceUsesAcross(army.choiceUses, rule, line.keys).find((use) => use.round === round)
+                    record(rule, option, now?.unitKey ?? line.key)
+                  }}
                 />
               </div>
             ))}

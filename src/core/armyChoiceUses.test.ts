@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { type Command, reduceBattle, validate } from './battle'
-import { armyChoicePick, choiceUseUnits, recordsArmyUses } from './armyChoiceUses'
+import { armyChoicePick, choiceUsesAcross, choiceUseUnits, recordsArmyUses } from './armyChoiceUses'
 import type { BattleChoice } from './battleChoices'
 import { ALICE, BOB, CAROL, PLAYERS, builtRoster, log, roster, turns } from './battle.fixtures'
 import { commandSchema } from './commands'
@@ -51,6 +51,20 @@ describe('an army-wide pick used during the battle', () => {
       choiceUseUnits(state.players[0]!.choiceUses, 'Combat Doctrines'),
       uses(corrected),
     ]).toEqual(['Devastator Doctrine', ['u0'], [['Devastator Doctrine', 1, undefined]]])
+  })
+
+  // A Captain and the squad he leads share one line, which reads the round's newest use of either.
+  it('reads one use a round across the units a line stands for, the newest, also once an older one is replaced', () => {
+    const both: [string, Command][] = [
+      [ALICE, use('Assault Doctrine', { unitKey: 'u0' })],
+      [ALICE, use('Devastator Doctrine', { unitKey: 'u1' })],
+    ]
+    const read = (state: ReturnType<typeof after>) =>
+      choiceUsesAcross(state.players[0]!.choiceUses, 'Combat Doctrines', ['u0', 'u1']).map(({ option, unitKey }) => [option, unitKey])
+    expect([read(after(...both)), read(after(...both, [ALICE, use('Tactical Doctrine', { unitKey: 'u0' })]))]).toEqual([
+      [['Devastator Doctrine', 'u1']],
+      [['Tactical Doctrine', 'u0']],
+    ])
   })
 
   it('is taken back by undo', () => {

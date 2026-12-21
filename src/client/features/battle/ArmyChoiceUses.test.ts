@@ -66,12 +66,15 @@ describe("a battle's lines for units that pick an army-wide option on their own"
       choiceUnitsOf(choices, [squad, captain], [priced[0]!, { key: 1, entryId: 'lieutenant' }], combatants).get('Battle Stances')!.lines,
     ).toEqual([]))
 
-  it('names the abilities that pick for a selected unit, as Master Tactician does', () =>
+  it('names the abilities that pick for a selected unit, as Master Tactician does, while the unit holding them stands', () =>
     expect(
-      choiceUnitsOf(choices, [squad], priced, [
-        { rules: [doctrines], battleChoicePicks: [{ rule: 'Battle Stances', to: 'selected-friendly', source: 'Master Tactician' }] },
-      ]).get('Battle Stances')!.selecting,
-    ).toEqual(['Master Tactician']))
+      [squad, { ...squad, destroyed: true }].map(
+        (holder) =>
+          choiceUnitsOf(choices, [holder], priced, [
+            { rules: [doctrines], battleChoicePicks: [{ rule: 'Battle Stances', to: 'selected-friendly', source: 'Master Tactician' }] },
+          ]).get('Battle Stances')!.selecting,
+      ),
+    ).toEqual([['Master Tactician'], []]))
 })
 
 describe("the side panel's lines for a rule", () => {
@@ -91,14 +94,15 @@ describe("the side panel's lines for a rule", () => {
 
   it('lets that line pick once the unit is added, instead of giving the unit a second line', () =>
     expect(shownChoiceLines([keptOnly], [], ['1-captain'], [squad, lone])).toEqual({
-      lines: [{ ...keptOnly, picks: true, removable: true }],
+      lines: [{ ...keptOnly, keys: ['1-captain'], picks: true, removable: true }],
       addable: [squad],
     }))
 
-  it("carries on a squad's pick logged while its Captain was destroyed, once he is back, on their one line", () =>
+  it("shows a squad's pick logged while its Captain was destroyed on their one line, once he is back", () =>
     expect(
-      shownChoiceLines([{ ...keptOnly, members: ['0-squad', '1-captain'], picks: true }], ['0-squad'], [], [squad, captain]).lines,
-    ).toEqual([{ ...keptOnly, key: '0-squad', members: ['0-squad', '1-captain'], picks: true, removable: false }]))
+      shownChoiceLines([{ ...keptOnly, members: ['0-squad', '1-captain'], picks: true }], ['1-captain', '0-squad'], [], [squad, captain])
+        .lines,
+    ).toEqual([{ ...keptOnly, members: ['0-squad', '1-captain'], keys: ['1-captain', '0-squad'], picks: true, removable: false }]))
 
   it('offers no member of a line that picks, so the unit a leader joined gets no second line', () =>
     expect(shownChoiceLines([{ ...keptOnly, members: ['0-squad', '1-captain'], picks: true }], [], [], [squad, captain]).addable).toEqual(

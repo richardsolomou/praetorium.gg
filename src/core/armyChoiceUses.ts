@@ -21,6 +21,15 @@ export const armyChoicePick = (uses: readonly ArmyChoiceUse[], rule: string): st
 export const choiceUsesOf = (uses: readonly ArmyChoiceUse[], rule: string, unitKey?: string) =>
   uses.filter((use) => use.rule === rule && use.unitKey === unitKey)
 
+/**
+ * A rule's uses across the units one line stands for, as an attached unit whose squad recorded its own while its leader
+ * was destroyed: one a round, the newest, as the battle keeps one a round for each unit and moves a replaced use last.
+ */
+export const choiceUsesAcross = (uses: readonly ArmyChoiceUse[], rule: string, unitKeys: readonly string[]) => {
+  const each = uses.filter((use) => use.rule === rule && use.unitKey !== undefined && unitKeys.includes(use.unitKey))
+  return each.filter((use, at) => !each.slice(at + 1).some((later) => later.round === use.round))
+}
+
 /** The units a rule was used for on their own, in the order their first use was recorded. */
 export const choiceUseUnits = (uses: readonly ArmyChoiceUse[], rule: string): string[] => [
   ...new Set(uses.flatMap((use) => (use.rule === rule && use.unitKey !== undefined ? [use.unitKey] : []))),

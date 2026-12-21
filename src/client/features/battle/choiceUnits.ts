@@ -69,9 +69,10 @@ export function choiceUnitsOf(
           },
         ]
       })
+      // Read from the standing units, as the lines are, so a destroyed Marneus Calgar no longer offers Master Tactician.
       const selecting = uniqueBy(
-        combatants.flatMap((combatant) =>
-          (combatant?.battleChoicePicks ?? []).flatMap((pick) =>
+        units.flatMap((unit) =>
+          (unit.destroyed ? [] : (combatantOf(unit.key)?.battleChoicePicks ?? [])).flatMap((pick) =>
             pick.to === 'selected-friendly' && same(pick.rule, rule) ? [pick.source] : [],
           ),
         ),
@@ -82,8 +83,11 @@ export function choiceUnitsOf(
   )
 }
 
-/** A line as the side panel shows it: `removable` for one the player added that has no use yet. */
-export type ShownChoiceLine = ChoiceUnitLine & { removable: boolean }
+/**
+ * A line as the side panel shows it: `keys` the units whose logged uses it shows, its own first, which it records under
+ * (`choiceUsesAcross`); `removable` for one the player added that has no use yet.
+ */
+export type ShownChoiceLine = ChoiceUnitLine & { keys: string[]; removable: boolean }
 
 /**
  * A rule's lines as the side panel shows them: each unit's own line, then those the battle (`logged`) or the player
@@ -97,17 +101,28 @@ export function shownChoiceLines(
 ): { lines: ShownChoiceLine[]; addable: UnitState[] } {
   const extra = [...logged, ...added]
   const member = (line: ChoiceUnitLine, keys: readonly string[]) => keys.find((each) => line.members.includes(each))
-  // An attached unit keeps one line. It carries on what the battle logged under one of its members, as a squad's pick
-  // made while its Captain was destroyed, and a line that only keeps options fixed, as a Captain frozen before units
+  // An attached unit keeps one line. It shows what the battle logged under any of its members, as a squad's pick made
+  // while its Captain was destroyed, and a line that only keeps options fixed, as a Captain frozen before units
   // carried their picks shows, picks once the player adds one of its units, so For a unit still records his Strategic Acumen.
   const lines: ShownChoiceLine[] = own.map((line) => {
-    const key = logged.includes(line.key) ? line.key : (member(line, logged) ?? (line.picks ? line.key : member(line, added)))
-    return key ? { ...line, key, picks: true, removable: !line.picks && !logged.includes(key) } : { ...line, removable: false }
+    const key = line.picks ? line.key : (member(line, logged) ?? member(line, added))
+    if (!key) return { ...line, keys: [line.key], removable: false }
+    const keys = [key, ...logged.filter((each) => each !== key && line.members.includes(each))]
+    return { ...line, key, keys, picks: true, removable: !line.picks && !keys.some((each) => logged.includes(each)) }
   })
   for (const key of extra) {
     const unit = units.find((candidate) => candidate.key === key)
     if (unit && !lines.some((line) => line.members.includes(key)))
-      lines.push({ key, members: [key], name: unitName(unit), sources: [], picks: true, always: [], removable: !logged.includes(key) })
+      lines.push({
+        key,
+        keys: [key],
+        members: [key],
+        name: unitName(unit),
+        sources: [],
+        picks: true,
+        always: [],
+        removable: !logged.includes(key),
+      })
   }
   // A line that picks stands for every member of its attached unit, so none of them gets a second.
   const addable = units.filter((unit) => !unit.destroyed && !lines.some((line) => line.picks && line.members.includes(unit.key)))
