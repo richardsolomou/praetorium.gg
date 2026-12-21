@@ -41,7 +41,7 @@ export const choiceUsesAcross = (uses: readonly ArmyChoiceUse[], rule: string, u
  * the round's others, the oldest giving way past the rule's limit, so a rule allowing one replaces it.
  */
 export const pressedChoiceOptions = (now: readonly string[], option: string, limit: number): string[] =>
-  now.includes(option) ? now.filter((used) => used !== option) : [...now, option].slice(-Math.max(1, limit))
+  now.includes(option) ? now.filter((used) => used !== option) : [...now, option].slice(-limit)
 
 /** A `use-army-choice`'s option and the round's others it keeps beside it. */
 export type ChoiceUseChange = { option: string | null; alongside?: string[] }

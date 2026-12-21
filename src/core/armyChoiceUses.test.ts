@@ -36,7 +36,8 @@ describe('an army-wide pick used during the battle', () => {
       uses(after([ALICE, use('Devastator Doctrine')], [ALICE, use('Tactical Doctrine')])),
       // The take-back goes through the stored JSON, so a schema that stops accepting a null option fails here.
       uses(after([ALICE, use('Devastator Doctrine')], [ALICE, commandSchema.parse(JSON.parse(JSON.stringify(use(null))))])),
-    ]).toEqual([[['Tactical Doctrine', 1, undefined]], []])
+      validate(after([ALICE, use('Devastator Doctrine')]), ALICE, use('Tactical Doctrine')),
+    ]).toEqual([[['Tactical Doctrine', 1, undefined]], [], null])
   })
 
   it('keeps a unit’s own use apart from the army’s, and drops it when the list is corrected', () => {
@@ -61,9 +62,18 @@ describe('an army-wide pick used during the battle', () => {
     ]
     const read = (state: ReturnType<typeof after>) =>
       choiceUsesAcross(state.players[0]!.choiceUses, 'Combat Doctrines', ['u0', 'u1']).map(({ option, unitKey }) => [option, unitKey])
-    expect([read(after(...both)), read(after(...both, [ALICE, use('Tactical Doctrine', { unitKey: 'u0' })]))]).toEqual([
+    expect([
+      read(after(...both)),
+      read(after(...both, [ALICE, use('Tactical Doctrine', { unitKey: 'u0' })])),
+      // A later round's use by the other unit leaves this round's newest as it was.
+      read(after(...both, ...turns(6, ALICE), ...turns(6, BOB), [ALICE, use('Tactical Doctrine', { unitKey: 'u0' })])),
+    ]).toEqual([
       [['Devastator Doctrine', 'u1']],
       [['Tactical Doctrine', 'u0']],
+      [
+        ['Devastator Doctrine', 'u1'],
+        ['Tactical Doctrine', 'u0'],
+      ],
     ])
   })
 
@@ -78,12 +88,19 @@ describe('an army-wide pick used during the battle', () => {
       ],
     ]
     const kept = stored({ kind: 'use-army-choice', rule: 'Combat Doctrines', option: null, alongside: ['Tactical Doctrine'] })
-    expect([uses(after(...both)), uses(after(...both, [ALICE, kept]))]).toEqual([
+    expect([
+      uses(after(...both)),
+      uses(after(...both, [ALICE, kept])),
+      validate(after(...both), ALICE, kept),
+      validate(after(...both), ALICE, both[1]![1]),
+    ]).toEqual([
       [
         ['Devastator Doctrine', 1, undefined],
         ['Tactical Doctrine', 1, undefined],
       ],
       [['Tactical Doctrine', 1, undefined]],
+      null,
+      'that option is already used this round',
     ])
   })
 

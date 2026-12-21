@@ -32,14 +32,14 @@ describe('the account of the battle', () => {
     const history = log(
       ...started(),
       [ALICE, doctrine('Devastator Doctrine')],
-      [ALICE, doctrine('Tactical Doctrine', ['Devastator Doctrine'])],
-      [ALICE, doctrine(null, ['Tactical Doctrine'])],
+      [ALICE, doctrine('Tactical Doctrine', ['Devastator Doctrine', 'Assault Doctrine'])],
+      [ALICE, doctrine(null, ['Tactical Doctrine', 'Assault Doctrine'])],
       [ALICE, doctrine(null)],
     )
     expect(text(battleReport(NAMES, history)).slice(-4)).toEqual([
       'Alice uses Devastator Doctrine from Combat Doctrines for their army',
-      'Alice uses Tactical Doctrine from Combat Doctrines for their army, beside Devastator Doctrine',
-      'Alice keeps only Tactical Doctrine from Combat Doctrines this round for their army',
+      'Alice uses Tactical Doctrine from Combat Doctrines for their army, beside Devastator Doctrine and Assault Doctrine',
+      'Alice keeps only Tactical Doctrine and Assault Doctrine from Combat Doctrines this round for their army',
       'Alice takes back this round’s Combat Doctrines for their army',
     ])
   })
