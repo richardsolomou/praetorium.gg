@@ -56,6 +56,29 @@ describe("a battle's lines for units that pick an army-wide option on their own"
   it("drops a destroyed leader's pick from the unit it led", () =>
     expect(choiceUnitsOf(choices, [squad, { ...captain, destroyed: true }], priced, combatants).get('Battle Stances')!.lines).toEqual([]))
 
+  it('gives each character a destroyed bodyguard leaves a line of its own, as they are separate units from then on', () => {
+    const apothecary = unit('2-apothecary', 'Apothecary', { attachedTo: '0-squad' })
+    const lines = choiceUnitsOf(
+      choices,
+      [{ ...squad, destroyed: true }, captain, apothecary],
+      [...priced, { key: 2, entryId: 'apothecary' }],
+      [...combatants, { rules: [doctrines] }],
+    ).get('Battle Stances')!.lines
+    expect(lines).toEqual([
+      {
+        key: '1-captain',
+        members: ['1-captain'],
+        name: 'Captain',
+        sources: ['Tactical Acumen', 'Steady'],
+        picks: true,
+        always: ['Hold Stance'],
+      },
+    ])
+    expect(shownChoiceLines(lines, [], [], [{ ...squad, destroyed: true }, captain, apothecary]).addable.map((each) => each.key)).toEqual([
+      '2-apothecary',
+    ])
+  })
+
   it('gives no line where the frozen units hold no picks, as in a battle fielded before they did', () =>
     expect(
       choiceUnitsOf(choices, [squad, captain], priced, [{ rules: [doctrines] }, { rules: [doctrines] }]).get('Battle Stances')!.lines,
