@@ -238,7 +238,7 @@ export function Loadout({
   const sheet = useMemo(() => battleSheet(sheets?.selected), [battleSheet, sheets?.selected])
   const vsUnit = useVsDataUnit(catalogueId, unit?.entryId ?? '', Boolean(unit?.entryId))
   // A wargear row shows one option, so it says each limit the option shares in full rather than pointing to the unit's list.
-  const unitOptions = useMemo(() => vsUnit && optionsWithSharedLimits(vsUnit), [vsUnit])
+  const unitOptions = useMemo(() => (vsUnit ? optionsWithSharedLimits(vsUnit) : undefined), [vsUnit])
   // A placeholder's carriers are the pick's before its last change, as while a resized pick's datasheet loads.
   usePickBases(
     onBases,
