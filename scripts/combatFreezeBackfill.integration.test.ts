@@ -72,7 +72,7 @@ describe.skipIf(!process.env.DATABASE_URL)('the combat freeze backfill', () => {
       service,
     }
     vi.mocked(app).mockReturnValue(instance as never)
-    const sources = { battleArmies: null, catalogueFor: () => fieldedBook, rulesFor: () => null, unitsFor: () => null }
+    const sources = { catalogueFor: () => fieldedBook, rulesFor: () => null, unitsFor: () => null }
 
     /** A battle whose army is fielded without a freeze, which the append marks pending in the freeze cache. */
     const field = async () => {
