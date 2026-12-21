@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.349.1 (2026-12-21)
+
+### Patch Changes
+
+- 9e673c0: [rosters] Adding a unit while reading a roster now switches it to Edit, so you can set the unit's model count and wargear straight away.
+- 9e673c0: [rosters] While reading a roster, a pencil beside a unit's model count, or beside its loadout when it has wargear to choose, switches to Edit so you can change them.
+- 9e673c0: [rosters] The roster's Build and View switch now reads Edit and Read, with a pencil and an eye; on a phone it shows just the pencil and the eye.
+
 ## 0.349.0 (2026-12-21)
 
 ### Minor Changes
