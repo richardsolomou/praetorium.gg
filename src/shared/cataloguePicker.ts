@@ -18,7 +18,7 @@ import { datasheetSlug, datasheetsOf, type LoadedCatalogue } from './catalogueIn
 import { type DatasheetSearchFields, searchDatasheetEntries } from '../core/datasheetSearch'
 import { rosterDetachments } from './rosterDetachments'
 import { vsDataDetachmentsOffering, vsRosterDefinitions } from './vsDataLegality'
-import { alliedSource, vsDataOffer, vsDataRefused, vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
+import { alliedSource, vsDataOffer, vsDataRefused, vsOnlyUnitOf, vsOnlyUnitsIn, vsPageUnitsIn, vsUnitName } from './vsDataOffers'
 import { vsDataCheck, vsDataChecks } from './vsDataLegality'
 import { keywordsOf, type VsRoster, vsNameLimitUnheld, vsUnitAllowance } from '../core/vsDataRoster'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
@@ -298,7 +298,8 @@ function* listUnits(
   }
   // A unit only VS Data defines has no catalogue datasheet to walk, so its shelf is read from its keywords. As above, a
   // faction page leaves allies to the builder, and a list's Detachments hide what VS Data allies only to others.
-  for (const { entryId: id, unit } of vsOnlyUnitsIn(loaded, catalogueId)) {
+  // A faction page also lists the Legends units VS Data gives no points, which the builder never offers (`vsPageUnitsIn`).
+  for (const { entryId: id, unit } of (included ? vsPageUnitsIn : vsOnlyUnitsIn)(loaded, catalogueId)) {
     const nonMatched = unit.data.legends || unit.data.crucible
     if ((nonMatched && !nonMatchedPlay) || refused.has(id)) continue
     const ally = alliedSource(loaded, catalogueId, id)
@@ -469,7 +470,8 @@ export function contextualUnitLimit(
   if (!vs && !entry) return { limit: 0, unlockedBy: null }
   const allowance = vs ?? rosterAllowance(entry!, loaded.index, { primaryCatalogueId: catalogueId, mustering: true, roster })
   if (!isKotcLimit(battleSize)) return allowance
-  const listed = listedUnitFacts(loaded, catalogueId, entryId, roster)
+  // A datasheet with no tree is read by its VS Data unit in the list, as the picker reads it (`constructionFactsOf`).
+  const listed = listedUnitFacts(loaded, catalogueId, entryId, roster) ?? constructionFactsOf(loaded, catalogueId, entryId, checked)
   const limit = minimumLimit(
     allowance.limit,
     listed ? formatDatasheetLimit(battleSize, kotcDatasheetRepeatable(listed.keywords), waivedRules) : null,

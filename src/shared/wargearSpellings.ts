@@ -12,6 +12,7 @@ export const SPELLINGS: Record<string, string | string[]> = {
   agonizer: 'agoniser',
   'astartes-chainblade': 'astartes-chainsword',
   'astartes-chainsword': 'chainsword',
+  'astartes-grenade-launcher': 'grenade-launcher',
   'astraeus-las-ripper': 'astareus-las-ripper',
   'axe-morkai': 'axe-of-morkai',
   'befouled-fangs-and-claws': 'befouled-claws-and-fangs',
@@ -121,6 +122,8 @@ function vsSpellingsOf(bsdataKey: string, unit?: string) {
 /** Reviewed weapons BSData lists beside the wargear that carries them, where VS Data files the weapon as a profile of its carrier: weapon → carrier, both as `wargearKey`s. */
 export const CARRIED: Record<string, string> = {
   'drone-burst-cannon': 'recon-drone',
+  // The app prints a Captain in Gravis Armour's boltstorm gauntlet's melee profile as a Power fist.
+  'power-fist': 'boltstorm-gauntlet',
   'twin-pulse-blaster': 'mv15-gun-drone',
 }
 

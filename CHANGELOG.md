@@ -1,5 +1,20 @@
 # praetorium
 
+## 0.350.19 (2026-12-21)
+
+### Patch Changes
+
+- b4ed8f9: [rosters] On VS Data alone, an imported unit whose loadout or size the current rules refuse comes in as the list prints it, with a note to check it in the builder.
+- 5a76b5b: [rosters] On VS Data alone, an imported list reads far more units with their wargear, and a unit with a line or Enhancement that no longer fits comes in with the rest and names what it left out, instead of coming in empty.
+
+## 0.350.18 (2026-12-21)
+
+### Patch Changes
+
+- 1b11cd1: [rosters] A unit with no catalogue datasheet now shows the Enhancement its Detachment gives it, as a C'tan's in Pantheon of Woe or an Assassin's in Veiled Blade Elimination Force.
+- 8d457a8: [reference] Saved links to a few datasheets and Detachments whose names or factions changed still open their page, and Grav-Assault Force prints with a plain hyphen.
+- 7b4a7b9: [rosters] The loadout of a unit with no catalogue datasheet now links its full datasheet and shows its keywords, the characteristics its wargear changes, and the weapon abilities its list gives it.
+
 ## 0.350.17 (2026-12-21)
 
 ### Patch Changes

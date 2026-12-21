@@ -1238,25 +1238,22 @@ function rosterRecovery(
   ]
   const rules: (RosterRecoveryRule & { pickIndex: number })[] = []
   const unread: RosterRecovery['unread'] = []
+  // A rule VS Data records as returning destroyed models (`restores`) restores between turns in a way no recovery reads,
+  // whether its words or its record alone are read.
+  const recordedRecovery = (facts: TextFacts | undefined): RecoveryReading | null =>
+    facts?.recovery ?? (facts?.modelReturns ? { unread: true } : null)
   // A unit's own VS rule that types no heal but names another rule, kept until the rules it heals by are known.
   const referring: { name: string; source: string; references: string[] }[] = []
   for (const holder of holders)
     for (const ability of holder.abilities) {
       const own = holder.scope !== 'nearby'
-      // A VS sheet's rule prints no words (`vsOnlySheet`), so it heals by its VS Data record's `heals` alone, and one that
-      // returns destroyed models is unread, as those words read.
+      // A VS sheet's rule prints no words (`vsOnlySheet`), so it heals by its VS Data record alone.
       const record = !ability.description && ability.vsDataId ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) : undefined
       const reading = namedRecovery(
         loaded,
         ability.description
-          ? readText(
-              ability.description,
-              factsOnSheet(loaded.index.textFacts, holder.sheet),
-              recoveryIn,
-              (facts) => facts.recovery ?? null,
-              ability.id,
-            )
-          : (record?.recovery ?? (record?.modelReturns ? { unread: true } : null)),
+          ? readText(ability.description, factsOnSheet(loaded.index.textFacts, holder.sheet), recoveryIn, recordedRecovery, ability.id)
+          : recordedRecovery(record),
       )
       if (!reading) {
         if (own && record?.references?.length) referring.push({ name: ability.name, source: holder.name, references: record.references })

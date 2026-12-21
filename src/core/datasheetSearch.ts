@@ -1,4 +1,5 @@
 import { distance } from 'fastest-levenshtein'
+import { printedKeyword } from './printedKeyword'
 import { foldedText } from './text'
 import { wargearKey } from './wargearNames'
 import { uniqueBy, remember } from './collections'
@@ -104,7 +105,10 @@ export function matchDatasheet(query: string, fields: DatasheetSearchFields): Da
     ...METADATA.flatMap(({ field, kind, weight }) =>
       fields[field].flatMap((value) => {
         const match = fieldMatch(wanted, value)
-        return match ? [{ ...match, reason: { kind, value }, weight }] : []
+        // A keyword reads as a datasheet prints it, so VS Data's capitals, CRYPTEK and LETHAL HITS, read as the
+        // catalogue's Cryptek and Lethal Hits; one in mixed case keeps its spelling (`printedKeyword`).
+        const shown = kind === 'keyword' || kind === 'weapon keyword' ? printedKeyword(value) : value
+        return match ? [{ ...match, reason: { kind, value: shown }, weight }] : []
       }),
     ),
     ...descriptions.flatMap(({ name, text }) => {

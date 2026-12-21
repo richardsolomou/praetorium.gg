@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { withEnhancementBearers } from '../shared/detachmentRecords'
 import { detachmentReference } from '../shared/detachmentReference'
 import { factionsFor } from '../shared/factionReferences'
+import { isReferenceDatasheet } from '../shared/catalogueIndex'
+import { unitIdsIn } from '../shared/cataloguePicker'
 import type { LoadedRules } from '../shared/rules'
 import { gladiusTaskForce, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 
@@ -77,6 +79,44 @@ describe('the faction and Detachment pages of a rules version read from VS Data 
       enhancements: [{ name: 'Artificer Armour', points: 15, vsDataId: armour, bearer: 'a CHARACTER that is not an EPIC HERO' }],
       attribution: 'Rules data from VS Data',
     })
+  })
+
+  it("counts the datasheets a book's datasheets page lists, which the tree no longer holds", () => {
+    const factions = factionsFor(vsOnlyCatalogue(), rules).factions
+    expect(factions.find((faction) => faction.id === spaceMarines.catalogueId)?.references[0]?.datasheets).toBe(1)
+  })
+
+  it('prints a Legends unit VS Data gives no points where the tree printed it, and never offers it to a list', () => {
+    // The Castellum Stronghold, an ally the Space Marines book offered under its own entry ID, as the frozen maps say.
+    const fortress = { entryId: 'e137-53d3-833-4389', unit: 'unaligned-forces.castellum-stronghold' }
+    const withFortress = vsOnlyCatalogue(
+      vsOnlyLoaded({
+        definitions: {
+          faction: {
+            [spaceMarines.faction]: record('Adeptus Astartes', { allies: [{ units: [fortress.unit] }] }),
+            'unaligned-forces': record('Unaligned Forces'),
+          },
+          unit: {
+            [fortress.unit]: record('Castellum Stronghold', {
+              faction: 'unaligned-forces',
+              legends: true,
+              coreAbilities: [],
+              factionKeywords: ['UNALIGNED FORCES'],
+              keywords: ['FORTIFICATION', 'CASTELLUM STRONGHOLD'],
+              sizes: [1],
+            }),
+          },
+          model: {
+            [`${fortress.unit}.castellum-stronghold`]: record('Castellum Stronghold', { unit: fortress.unit, min: 1, max: 1, wargear: {} }),
+          },
+        },
+      }),
+    )
+    const page = factionsFor(withFortress, rules).factions.find((faction) => faction.id === spaceMarines.catalogueId)
+    expect(page?.references[0]?.datasheets).toBe(2)
+    expect(isReferenceDatasheet(withFortress, spaceMarines.catalogueId, fortress.entryId)).toBe(true)
+    const offered = unitIdsIn(withFortress, spaceMarines.catalogueId, { nonMatchedPlay: true })
+    expect(offered.filter((entryId) => entryId === fortress.entryId)).toEqual([])
   })
 
   it('says who may take each Enhancement of a Detachment the reference serves agents', () => {

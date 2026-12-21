@@ -1630,7 +1630,14 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(statChanges.length ? { statChanges } : {}),
     ...(blockOf(blocks, 'upgradesWeapon') ? { linkedWeapon: true } : {}),
     ...(givenWeapon ? { givenWeapon: { weapon: givenWeapon.weapon, profile: givenWeapon.profiles[0] } } : {}),
-    ...(heals ? { recovery: recoveryOfHeals(heals) } : {}),
+    // A heal or model return VS Data holds back (vs-data#445) restores in a way the simulator leaves out, which it names
+    // rather than drop; `unreadEffects` already keeps the rule listed. A model return it types stays `modelReturns`
+    // alone, so a rule that only returns models still acts outside a fight (`actsOutsideCombat`).
+    ...(heals
+      ? { recovery: recoveryOfHeals(heals) }
+      : isUnresolvedBlock(blocks.heals) || isUnresolvedBlock(blocks.restores)
+        ? { recovery: { unread: true as const } }
+        : {}),
     ...(restores ? { modelReturns: true } : {}),
     ...(coreStratagems ? { coreStratagemChanges: true } : {}),
     ...(reminder
