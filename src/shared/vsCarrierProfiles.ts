@@ -336,7 +336,8 @@ export function vsWeaponLines(
  * A model no line is named for stands on a line the sheet splits from one several models share, as the Bullgryn's is
  * its Bone 'ead's too: on the line split off for a piece it bears, as many of it as it carries, else on the one line
  * split from, which it shares with whoever bears none. The sheet prints no such line where every model bears a piece
- * (`withVsShownCharacteristics`), as a Shas'ui with one Shield Drone beside a Shas'vre with two.
+ * (`withVsShownCharacteristics`), as a Shas'ui with one Shield Drone beside a Shas'vre with two, so a model that bears
+ * none of it there stands on the lines split from it (`vsSplitLineOf`).
  */
 export function vsCarriersOnBearerLines(
   carriers: readonly CombatCarrier[],
@@ -361,9 +362,39 @@ export function vsCarriersOnBearerLines(
     const bearer = added ?? lines.find((line) => held.some((ability) => printed.get(ability)?.has(line.id)))
     if (bearer) return { ...carrier, modelProfileIds: [bearer.id] }
     if (own.length || bases.length !== 1) return carrier
-    const apart = lines.find((line) => borne.some((ability) => line.id === vsBearerLineId(bases[0]!, ability)))
-    const base = apart?.id ?? (byId.has(bases[0]!) ? bases[0]! : undefined)
+    const base = vsSplitLineOf(bases[0]!, borne, [...byId], byId.has(bases[0]!) ? bases[0] : undefined)
     return base ? { ...carrier, modelProfileIds: [base] } : carrier
+  })
+}
+
+/**
+ * The line a carrier holding `held` (`vsHeldCopies`) stands on among those split from the line `lineId` (`vsBearerLineId`):
+ * the one for what it holds, else `unsplit`. A sheet that no longer prints the line itself, since every model of it bears
+ * some count of a piece (`withVsShownCharacteristics`), leaves the first line split from it, the fewest copies of that
+ * piece, for a carrier its build holds none on: a Shas'ui whose Shield Drone `vsBuiltUnit` stacked on the other Shas'ui
+ * once one swapped a weapon, though the sheet counts each with one.
+ */
+export function vsSplitLineOf(lineId: string, held: readonly string[], ids: readonly string[], unsplit?: string) {
+  const split = ids.filter((id) => id.startsWith(`${lineId}|`))
+  return split.find((id) => held.some((ability) => id === vsBearerLineId(lineId, ability))) ?? unsplit ?? split[0]
+}
+
+/**
+ * Carriers standing on a line the shown sheet no longer prints (`withVsShownCharacteristics`), each moved to the line
+ * split from it for what it holds (`vsSplitLineOf`), as the builder's loadout places a VS pick's on its lines before the
+ * sheet splits them for a Shas'ui with one Shield Drone and a Shas'vre with two.
+ */
+export function vsCarriersOnShownLines(carriers: readonly CombatCarrier[], profiles: readonly Datasheet['profiles'][number][]) {
+  const ids = profiles.filter((profile) => profile.type === 'Unit').map((profile) => profile.id)
+  const shown = new Set(ids)
+  return carriers.map((carrier) => {
+    const [at, ...more] = carrier.modelProfileIds ?? []
+    if (at === undefined || more.length || shown.has(at)) return carrier
+    const held = Object.entries(carrier.abilities ?? {}).flatMap(([ability, count]) =>
+      count > 0 ? [vsHeldCopies(ability, carrier.copies?.[ability])] : [],
+    )
+    const line = vsSplitLineOf(at, held, ids)
+    return line ? { ...carrier, modelProfileIds: [line] } : carrier
   })
 }
 

@@ -2716,6 +2716,16 @@ describe('the stat line a VS pick’s bearers of different counts of a piece sha
         'wounds',
       ),
     ).toBe(19))
+
+  it('stands each model of the builder’s loadout on the line its count prints, the line they share printed for none', () => {
+    const data = { catalogueId: 'cat', entryId: 'suits', detachmentIds: [], picks: [pick(1, 2)], pickIndex: 0 }
+    const views = rosterLoadoutDatasheets(loaded, data, null)
+    const named = new Map(views.selected?.profiles.map((profile) => [profile.id, profile.name]))
+    expect(views.carriers.map((carrier) => [carrier.name, carrier.modelProfileIds?.map((id) => named.get(id))])).toEqual([
+      ['Broadside Shas’ui', ['Broadside Battlesuits (Shield Drone)']],
+      ['Broadside Shas’vre', ['Broadside Battlesuits (2× Shield Drone)']],
+    ])
+  })
 })
 
 describe('a catalogue pick’s shield bearer on the line the catalogue prints for it', () => {

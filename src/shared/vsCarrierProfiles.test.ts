@@ -5,7 +5,7 @@ import { hunterTargets } from '../core/wargearNames'
 import { combatUnitTarget, type CombatMember } from '../core/combatUnit'
 import { combatSurvivors } from '../core/combatSurvivors'
 import { datasheetFixture } from '../core/datasheet.fixtures'
-import { vsBearerLineId, vsBuiltUnit } from '../core/vsDataBuild'
+import { vsBearerLineId, vsBuiltUnit, vsHeldCopies } from '../core/vsDataBuild'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
 import { vsAbilityBearers } from '../core/vsDataRoster'
 import {
@@ -547,6 +547,25 @@ describe('a VS pick whose wargear changes the characteristics of some of a line�
       { models: 2, toughness: 5, save: 3, wounds: 4 },
       { models: 1, toughness: 5, save: 3, wounds: 5 },
     ])
+  })
+
+  it('stands a model its build gave none of the piece on the fewest copies’ line where its line’s models each bear some', () => {
+    // The sheet prints no "Suits" line: its Shas'ui bear one drone each and its Shas'vre two, though the build stacked the
+    // Shas'ui's both on one of them.
+    const profiles = [
+      line(vsBearerLineId('suits', 'vs:drone'), 'Suits (Shield Drone)', stats('5')),
+      line(vsBearerLineId('suits', vsHeldCopies('vs:drone', 2)), 'Suits (2× Shield Drone)', stats('6')),
+    ]
+    const placed = vsCarriersOnBearerLines(
+      [
+        { name: 'Broadside Shas’ui', models: 1, weapons: [], abilities: { 'vs:drone': 1 } },
+        { name: 'Broadside Shas’ui', models: 1, weapons: [] },
+        { name: 'Broadside Shas’vre', models: 1, weapons: [], abilities: { 'vs:drone': 1 }, copies: { 'vs:drone': 2 } },
+      ],
+      profiles,
+      new Map(),
+    )
+    expect(placed.map((carrier) => carrier.modelProfileIds)).toEqual([[profiles[0]!.id], [profiles[0]!.id], [profiles[1]!.id]])
   })
 })
 
