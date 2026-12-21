@@ -887,7 +887,10 @@ html[data-native-app='true'] [data-battle-sticky-header] {
   /* The fixed phone header's height, which sticky bars and anchor targets clear; the desktop rail sits beside the page instead. */
   --app-header: 3rem;
 
-  /* The status bar's height a full-screen dialog clears at its top; `src/client/components/Dialog.tsx` offsets its header buttons by it too. */
+  /*
+   * The status bar's height a full-screen dialog clears at its top; `src/client/components/Dialog.tsx` offsets its header
+   * buttons by it, and global search and the battle round summary clear it the same way.
+   */
   --dialog-inset-top: env(safe-area-inset-top);
 
   /* Phone toasts rise from the foot, above the tab bar and any bar pinned over it, so they never cover the state at the top. */
