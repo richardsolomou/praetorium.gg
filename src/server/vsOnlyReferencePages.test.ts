@@ -79,6 +79,11 @@ describe('the faction and Detachment pages of a rules version read from VS Data 
     })
   })
 
+  it("counts the datasheets a book's datasheets page lists, which the tree no longer holds", () => {
+    const factions = factionsFor(vsOnlyCatalogue(), rules).factions
+    expect(factions.find((faction) => faction.id === spaceMarines.catalogueId)?.references[0]?.datasheets).toBe(1)
+  })
+
   it('says who may take each Enhancement of a Detachment the reference serves agents', () => {
     const detachment = { catalogueId: spaceMarines.catalogueId, enhancements: [{ vsDataId: armour }] }
     expect(withEnhancementBearers(loaded, detachment).enhancements).toEqual([
