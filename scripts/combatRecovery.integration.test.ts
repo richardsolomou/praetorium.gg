@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { nameOf } from '../src/core/catalogue'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
+import { bookUnitNamed } from './lib/bookUnit'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -21,10 +21,7 @@ describe.skipIf(!fs.existsSync(directory))('recovery read from the catalogue', (
     catalogueId = snapshot.catalogue.factions.find((faction) => faction.name.endsWith('Necrons'))!.id
   }, 180_000)
 
-  const entry = (name: string) =>
-    [...snapshot.catalogue.index.datasheets.get(catalogueId)!].find(
-      (id) => nameOf(snapshot.catalogue.index.definitions.get(id)!, snapshot.catalogue.index.definitions) === name,
-    )!
+  const entry = (name: string) => bookUnitNamed(snapshot.catalogue, catalogueId, name).id
   const projected = (picks: Pick[], pickIndex = 0) =>
     rosterCombatant(snapshot.catalogue, snapshot.rules, {
       catalogueId,

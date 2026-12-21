@@ -1,10 +1,10 @@
 import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { standingAttachments } from '../src/core/attachedUnits'
-import { nameOf } from '../src/core/catalogue'
 import type { RosterPick } from '../src/core/roster'
 import { FIELDING_FREEZE, frozenCombatants, frozenCombatIn } from '../src/shared/frozenCombat'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
+import { bookUnitNamed } from './lib/bookUnit'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -19,10 +19,7 @@ describe.skipIf(!fs.existsSync(directory))('recovery a battle froze', () => {
     catalogueId = snapshot.catalogue.factions.find((faction) => faction.name.endsWith('Necrons'))!.id
   }, 180_000)
 
-  const entry = (name: string) =>
-    [...snapshot.catalogue.index.datasheets.get(catalogueId)!].find(
-      (id) => nameOf(snapshot.catalogue.index.definitions.get(id)!, snapshot.catalogue.index.definitions) === name,
-    )!
+  const entry = (name: string) => bookUnitNamed(snapshot.catalogue, catalogueId, name).id
   const recoveryOf = (combatant: { recovery: { rules: { name: string; scope: string; active: boolean }[] } } | null | undefined) =>
     combatant?.recovery.rules.map(({ name, scope, active }) => ({ name, scope, active }))
 

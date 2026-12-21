@@ -25,7 +25,7 @@ import { vsReferenceUnitSheet } from '../shared/vsOnlySheet'
 import { holdsNoBsdataBooks, vsReferenceUnitsIn } from '../shared/vsDataOffers'
 import { hasTextTokens, publishedFacts } from '../core/sourceText'
 import { catalogueDirectory, loadCatalogue } from './catalogueIndex'
-import { datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
+import { datasheetIdBySlug, datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
 import { detachmentReference } from '../shared/detachmentReference'
@@ -483,6 +483,35 @@ function vsSheet(
     vsProfiles: true,
     vsKeywords: true,
     definitionsPoints: null,
+  }
+}
+
+/**
+ * The reference datasheet a page slug names in a book of a catalogue that holds no BSData books, read from VS Data alone
+ * (`vsSheet`), with its page address and its relationships linked to the book's other pages, as the compiled reference
+ * routes them (`withVsRoutes`): what the page serves where no compiled reference is loaded. Null where the book prints no
+ * page by that slug.
+ */
+export function vsReferenceDatasheet(loaded: LoadedCatalogue, catalogueId: string, slug: string, rules: LoadedRules | null) {
+  const faction = loaded.factions.find((candidate) => candidate.id === catalogueId)
+  const entryId = datasheetIdBySlug(loaded, catalogueId, slug)
+  const page = vsReferenceUnitsIn(loaded, catalogueId).find((unit) => unit.entryId === entryId)
+  const sheet = faction && page ? vsSheet(loaded, catalogueId, page.entryId, page.unit, rules)?.sheet : null
+  if (!faction || !page || !sheet) return null
+  const slugs = vsReferenceSlugsIn(loaded, catalogueId)
+  const book = loaded.edition ? faction.id : routeSlug(factionDisplayName(faction.name))
+  const routeOf = (id: string) => (slugs.has(id) ? { catalogueId: book, slug: slugs.get(id)! } : null)
+  const linked = (relationships: Datasheet['attachments']) =>
+    relationships.map((relationship) =>
+      relationship.route || !relationship.entryId ? relationship : { ...relationship, route: routeOf(relationship.entryId) },
+    )
+  return {
+    ...sheet,
+    slug: slugs.get(page.entryId) ?? slug,
+    referenceRoute: routeOf(page.entryId),
+    attachments: linked(sheet.attachments),
+    leaders: linked(sheet.leaders),
+    supporters: linked(sheet.supporters),
   }
 }
 
