@@ -19,6 +19,10 @@ updates:
       - dependency-name: react-native
         update-types:
           - version-update:semver-minor
+      # From 1.7 the plugin uploads source maps with the `hog` CLI and its own credentials; #3878 moves the release build to it.
+      - dependency-name: '@posthog/rollup-plugin'
+        versions:
+          - '>=1.7.0'
     groups:
       # Better Auth's plugins pin its core version, so they must move with it; Dependabot puts a package in its first matching group.
       better-auth:
