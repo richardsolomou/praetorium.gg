@@ -24,7 +24,7 @@ diff --git a/definitions/Aeldari - Aeldari Library.json b/definitions/Aeldari - 
 diff --git a/definitions/Leagues of Votann.json b/definitions/Leagues of Votann.json
 --- a/definitions/Leagues of Votann.json
 +++ b/definitions/Leagues of Votann.json
-@@ -6776,7 +6776,7 @@
+@@ -6776,35 +6776,9 @@
                      "name": "Concussion gauntlet",
                      "id": "4af9-1fdc-54b3-617a",
                      "collective": false,
@@ -32,11 +32,18 @@ diff --git a/definitions/Leagues of Votann.json b/definitions/Leagues of Votann.
 +                    "hidden": false,
                      "import": true,
                      "type": "upgrade",
-                     "constraints": [
-@@ -6791,18 +6791,6 @@
-                         "shared": true,
-                         "type": "min",
-                         "value": 0
+-                    "constraints": [
+-                      {
+-                        "id": "d7eb-fe07-d167-9a06-min",
+-                        "automatic": true,
+-                        "field": "selections",
+-                        "includeChildForces": false,
+-                        "includeChildSelections": false,
+-                        "percentValue": false,
+-                        "scope": "parent",
+-                        "shared": true,
+-                        "type": "min",
+-                        "value": 0
 -                      },
 -                      {
 -                        "id": "d7eb-fe07-d167-9a06-max",
@@ -49,6 +56,8 @@ diff --git a/definitions/Leagues of Votann.json b/definitions/Leagues of Votann.
 -                        "shared": true,
 -                        "type": "max",
 -                        "value": 0
-                       }
-                     ],
+-                      }
+-                    ],
                      "costs": [{"name": "pts", "typeId": "51b2-306e-1021-d207", "value": 0}],
+                     "entryLinks": [
+                       {"name": "Weapon Modifications", "id": "dbed-a8a9-0465-338c", "hidden": false, "import": true, "targetId": "f9da-852a-d7f0-92e9", "type": "selectionEntryGroup"}

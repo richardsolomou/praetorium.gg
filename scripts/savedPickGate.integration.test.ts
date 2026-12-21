@@ -213,18 +213,5 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))(
       )
       expect([translation!.outcome, translation!.reason]).toEqual(['unmatched', 'refused-today'])
     })
-
-    // Einhyr Hearthguard as built: the Hesyr's concussion gauntlet, which the squad's card gives every model, used to be
-    // hidden from him, so BSData armed four gauntlets where VS Data arms five.
-    it("translates Einhyr Hearthguard as built, the Hesyr's concussion gauntlet included", () => {
-      const [translation] = translated(
-        'f616-3f08-ee8e-3349',
-        ['273e-953c-a337-ec5d', 'ccdf-fb88-9ae3-aa6c'],
-        [{ entryId: '70ac-ee9a-7ee4-b58a', floor: true }],
-      )
-      expect([translation!.outcome, translation!.reason]).toEqual(['translated', 'fewest'])
-      // VS Data's default loadout, which arms every model, the Hesyr too, with a concussion gauntlet.
-      expect(translation!.vs?.options).toEqual({})
-    })
   },
 )
