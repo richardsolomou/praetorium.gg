@@ -235,8 +235,9 @@ export async function followLink(link: Locator, url: string | RegExp) {
 const spellingSource = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replaceAll(/['’]/g, "['’]")
 
 /**
- * Matches catalogue text as either catalogue spells it: anywhere in a name, at its `start`, or only whole with `exact`.
- * VS Data writes `C’tan`, `Bloat-Drone` and `CRYPTEK` where the tree wrote `C'tan`, `Bloat-drone` and `Cryptek`.
+ * Matches a catalogue name as either catalogue spells it: anywhere in a name, at its `start`, or only whole with `exact`.
+ * VS Data writes `C’tan` and `Bloat-Drone` where the tree wrote `C'tan` and `Bloat-drone`. Keep UI copy, such as a
+ * keyword in a match explanation, out of it: players should keep seeing that as they do today.
  */
 export function spelled(text: string, { exact = false, start = false } = {}) {
   const source = spellingSource(text)
