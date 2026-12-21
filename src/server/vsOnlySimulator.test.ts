@@ -6,6 +6,7 @@ import { combatAttacks } from '../core/combatScenario'
 import { combatUnitTarget } from '../core/combatUnit'
 import type { RosterPick } from '../core/roster'
 import { combatLoadoutSpace } from '../shared/combatLoadouts'
+import { combatUnitsFor } from '../shared/combatUnits'
 import { datasheetReminderAbilities } from '../shared/reminderAbilities'
 import { rosterCombatant } from '../shared/rosterCombatRules'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
@@ -253,6 +254,12 @@ describe('the simulator on a rules version with no catalogue tree', () => {
         ],
       ],
     ])
+  })
+
+  it('offers the squad in the unit search, as it is first added to a list', () => {
+    const shelf = combatUnitsFor(loaded, null).find((book) => book.catalogueId === list.catalogueId)
+    const searched = shelf?.units.find((unit) => unit.id === intercessorSquad.entryId)
+    expect([Boolean(searched?.vs), searched?.vs]).toEqual([true, vsFirstPickOf(loaded, list, intercessorSquad.entryId)])
   })
 
   it('names the alert its rule can be given, by the VS Data record its sheet prints', () => {
