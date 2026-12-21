@@ -79,6 +79,22 @@ describe("a battle's lines for units that pick an army-wide option on their own"
     ])
   })
 
+  it('cuts a chain where its middle unit falls, so a Loyal Protector and the bodyguard its Command Squad led stand apart', () => {
+    const units = [
+      squad,
+      unit('1-command', 'Command Squad', { attachedTo: '0-squad', destroyed: true }),
+      unit('2-protector', 'Protector', { attachedTo: '1-command' }),
+    ]
+    const lines = choiceUnitsOf(
+      choices,
+      units,
+      [priced[0]!, { key: 1, entryId: 'command' }, { key: 2, entryId: 'protector' }],
+      [{ rules: [doctrines] }, { rules: [doctrines] }, { rules: [doctrines], battleChoicePicks: [ownPick] }],
+    ).get('Battle Stances')!.lines
+    expect(lines.map(({ members }) => members)).toEqual([['2-protector']])
+    expect(shownChoiceLines(lines, [], [], units).addable.map((each) => each.key)).toEqual(['0-squad'])
+  })
+
   it('gives no line where the frozen units hold no picks, as in a battle fielded before they did', () =>
     expect(
       choiceUnitsOf(choices, [squad, captain], priced, [{ rules: [doctrines] }, { rules: [doctrines] }]).get('Battle Stances')!.lines,
