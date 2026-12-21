@@ -11,9 +11,11 @@ import { datasheetAbilitiesIn } from '../shared/catalogue'
 import { rosterDatasheetContext, rosterDatasheetSelections } from '../shared/rosterDatasheetContext'
 import { textFactsOfVsData, vsDataEffectsPath } from '../shared/vsDataEffects'
 import { vsRosterData } from '../shared/vsDataLegality'
+import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { bsdataRecordsIn } from './bsdataRecords'
 import { ability, bookOf, onRoster } from './catalogue.fixtures'
 import { vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
+import { gladiusList, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 import { compactVsDataRelease } from './vsDataRelease'
 
 /** A `cpGain` block for every moment VS Data spells, as its release publishes them, by the profile that holds each. */
@@ -151,6 +153,61 @@ it('freezes every typed CP gain a pick holds through its attach-roster, and noth
     { ability: 'Volley Command', timing: { moment: 'phase-end', phase: 'shooting', turn: 'opponent-turn' } },
   ])
   expect(warrior?.cpGains).toBeUndefined()
+})
+
+// As a VS-only Space Marine Captain's datasheet prints Transhuman Strategist, an army rule VS Data lists among the unit's
+// rules (`armyRules`) and not among its own abilities.
+it('freezes the CP gain of an army rule a unit only VS Data defines prints, as its sheet shows it', () => {
+  const captain = 'space-marines.test-captain'
+  const strategist = 'space-marines.transhuman-strategist'
+  const definition = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const loaded = vsOnlyCatalogue(
+    vsOnlyLoaded({
+      definitions: {
+        unit: {
+          [captain]: definition('Test Captain', {
+            faction: spaceMarines.faction,
+            coreAbilities: [],
+            factionKeywords: ['ADEPTUS ASTARTES'],
+            keywords: ['CHARACTER', 'INFANTRY', 'ADEPTUS ASTARTES'],
+            sizes: [1],
+            armyRules: [strategist],
+          }),
+        },
+        model: { [`${captain}.captain`]: definition('Test Captain', { unit: captain, min: 1, max: 1, wargear: {} }) },
+      },
+      factions: [
+        {
+          id: spaceMarines.faction,
+          detachments: [],
+          units: [{ id: captain, name: 'Test Captain', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 80 }] }] }],
+        },
+      ],
+      rules: [rule(strategist, 'Transhuman Strategist', { cpGain: blocks.transhuman!.cpGain })],
+    }),
+  )
+  const entryId = `vs:${captain}`
+  const vs = { ...vsFirstPickOf(loaded, gladiusList, entryId)!, warlord: `${captain}.captain` }
+  const fielded: Roster = {
+    name: 'Marines',
+    text: 'Test Captain',
+    built: {
+      catalogueId: spaceMarines.catalogueId,
+      revision: 'rev',
+      limit: 2000,
+      detachment: null,
+      disposition: null,
+      detachmentIds: [...gladiusList.detachmentIds],
+      picks: [{ entryId, vs }],
+      printedDefaults: true,
+      units: [{ key: '0-captain', entryId, name: 'Test Captain', points: 80, models: 1 }],
+    },
+  }
+  // Stored and read back as the log keeps it.
+  const command = commandSchema.parse(JSON.parse(JSON.stringify({ kind: 'attach-roster', roster: withFrozenCpGains(fielded, loaded) })))
+  expect(reduceBattle(['alice'], [{ seq: 1, by: 'alice', at: 0, command }]).players[0]!.units[0]?.cpGains).toEqual([
+    { ability: 'Transhuman Strategist', timing: { moment: 'round-start', phase: null, turn: 'either' }, condition: 'warlord' },
+  ])
 })
 
 it('freezes a Detachment rule’s CP gain on an event by its ID, which its side claims by name within the round’s 1 CP', () => {

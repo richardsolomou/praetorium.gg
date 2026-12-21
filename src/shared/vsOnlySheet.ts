@@ -19,7 +19,7 @@ import { baseSizeOf, lineBaseText } from './vsDataBaseSizes'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { vsWeaponLines } from './vsCarrierProfiles'
 import { savedVersionOf, vsDefinitionsOf } from './vsDataBuild'
-import { vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
+import { actingArmyRules, vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import { VS_ONLY_ENTRY } from './vsDataPoints'
 import { vsRosterDefinitions } from './vsDataLegality'
 import { unreadableKeyword, vsProfilesIndex, vsUnitOf, type VsProfilesIndex } from './vsDataProfiles'
@@ -159,6 +159,16 @@ export function vsOnlySheet(
 }
 
 /**
+ * The army rules a VS-only unit's datasheet prints (vs-data#359) that act in the book's list (`actingArmyRules`) beside
+ * the records it holds (`held`) and the shared rules VS Data gives it (`unitRules`): what its sheet lists among its faction
+ * abilities, and what its CP gains read (`pickCpGains`). Not an Armiger's Code Chivalric in an Adepta Sororitas list.
+ */
+export function vsOnlyArmyRules(loaded: LoadedCatalogue, catalogueId: string, unit: Definition<'unit'>, held: readonly string[]) {
+  const unitRules = loaded.vsRoster?.abilities?.unitRules?.[unit.id] ?? []
+  return actingArmyRules(loaded, catalogueId, unit.data.armyRules ?? [], [...held, ...unitRules])
+}
+
+/**
  * The reference datasheet of a unit VS Data defines, as a book offers it under `entryId`, which no catalogue tree prints:
  * the sheet `vsOnlySheet` prints for the unit on its stat lines, with every ability its records and the wargear it is
  * offered bring. Null where VS Data holds no definitions.
@@ -228,10 +238,8 @@ function vsUnitSheet(
     const typed = unit.data.coreAbilities?.some((each) => each.ability === rule)
     return typed || recorded.has(name.toLowerCase()) ? [] : [{ id: `core-ability:${rule}`, name, description: null, kind: 'core' }]
   })
-  // The army rules its datasheet prints (vs-data#359), among its faction abilities as a treed sheet prints them, once.
-  const armyRules = (unit.data.armyRules ?? []).flatMap((id) =>
-    held.includes(id) || unitRules.includes(id) ? [] : [ability(id, 'faction')],
-  )
+  // Its army rules among its faction abilities as a treed sheet prints them, once (`vsOnlyArmyRules`).
+  const armyRules = vsOnlyArmyRules(loaded, catalogueId, unit, held).map((id) => ability(id, 'faction'))
   // Its transport's Firing Deck, which VS Data types on the transport profile rather than among its core abilities.
   const firingDeck = definitions.get('transport-profile', unit.id)?.data.firingDeck
   if (firingDeck && !recorded.has(`firing deck ${firingDeck}`)) {
