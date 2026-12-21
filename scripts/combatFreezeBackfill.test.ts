@@ -2,16 +2,22 @@ import { expect, it } from 'vitest'
 import type { Command } from '../src/core/battle'
 import { builtRoster } from '../src/core/battle.fixtures'
 import { frozenCombatSchema } from '../src/core/commands'
+import { historyList } from '../src/core/historyIds'
 import type { RosterPick } from '../src/core/roster'
+import { battleArmyKey } from '../src/core/savedPicks'
+import { bookOf, onRoster, vsRecord as record } from '../src/server/catalogue.fixtures'
 import { preferenceBook } from '../src/server/combatPreferences.fixtures'
+import { armyReadDigest } from '../src/server/savedPicks'
+import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { frozenCombatants } from '../src/shared/frozenCombat'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
+import { vsRosterData } from '../src/shared/vsDataLegality'
 import { type BackfillCacheRow, planBackfill } from './lib/combatFreezeBackfill'
 
 // A squad led by a leader and a support character, fielded before battles froze what the simulator reads of them.
 const picks: RosterPick[] = [{ entryId: 'squad' }, { entryId: 'leader', attachedTo: 0 }, { entryId: 'support', attachedTo: 0 }]
 const book = preferenceBook(true)
-const sources = { catalogueFor: () => book, rulesFor: () => null, unitsFor: () => null }
+const sources = { battleArmies: null, catalogueFor: () => book, rulesFor: () => null, unitsFor: () => null }
 const battleId = 'battle'
 
 /** A battle whose army is fielded at seq 1 without a freeze, beside the freeze cache rows `freezes`. */
@@ -51,4 +57,45 @@ it('freezes the units an army still fields beside one today’s catalogue builds
   expect(names(live)).toEqual(['Squad', null])
   // A server from before keeps only the table and units, so it reads the request from the catalogue, as before.
   expect(frozenCombatants({ table: frozen.table, units: frozen.units }, retired, [0, 3], [])).toBeNull()
+})
+
+it('freezes an army the battle translations cover as its battle serves it, its picks read as VS picks', () => {
+  // A squad VS Data defines, so its VS pick reads as VS Data's unit where its catalogue pick reads the datasheet.
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        unit: { 'host.squad': record('Squad', { faction: 'host', keywords: ['INFANTRY'], sizes: [5] }) },
+        model: { 'host.squad.trooper': record('Trooper', { unit: 'host.squad', min: 5, max: 5, wargear: {} }) },
+      },
+    },
+    { books: { cat: 'host' }, detachments: {}, units: { squad: 'host.squad' }, enhancements: {} },
+    null,
+    () => 'Squad',
+  )
+  const loaded = onRoster(
+    bookOf({ selectionEntries: [{ id: 'squad', name: 'Squad', type: 'unit' }] }),
+    vsRoster,
+  ) as unknown as LoadedCatalogue
+  const squad: RosterPick[] = [{ entryId: 'squad' }]
+  const of = armyReadDigest(historyList({ catalogueId: 'cat', detachmentIds: [], picks: squad }))
+  const battleArmies = { [battleArmyKey(battleId, 1)]: { of, picks: { 0: { models: { 'host.squad.trooper': 5 }, options: {} } } } }
+  const [army] = planBackfill(rowsOf(squad), { battleArmies, catalogueFor: () => loaded, rulesFor: () => null, unitsFor: () => null })
+  const catalogueRead = rosterCombatants(loaded, null, {
+    catalogueId: 'cat',
+    detachmentIds: [],
+    picks: squad,
+    pickIndices: [0],
+    inactivePicks: [],
+  })
+  expect({
+    outcome: army?.outcome,
+    covered: army?.covered,
+    frozen: frozenCombatants(frozenCombatSchema.parse(JSON.parse(army?.body ?? '{}')), squad, [0], [])?.map((unit) => unit?.vsOnly),
+    catalogue: catalogueRead.map((unit) => unit?.vsOnly),
+  }).toEqual({ outcome: 'freeze', covered: true, frozen: [true], catalogue: [false] })
 })
