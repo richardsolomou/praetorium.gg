@@ -231,6 +231,20 @@ function editedPick<T extends RosterPick>(pick: T, unit: Pick<SizedUnit, 'vs'> |
   return next === held ? pick : next
 }
 
+/**
+ * A pick after the player edits its loadout. One whose `vs` its unit's VS Data here can't read (`vsPickIn`), as a device
+ * holding a download older than the VS Data the pick was saved in, is built and edited as its catalogue choices, so the
+ * edit saves without that `vs`: kept beside the edited choices, it is what VS Data that does read it builds, and the edit
+ * would be lost there. Without it the pick reads as its catalogue choices everywhere, as one saved before VS Data does.
+ */
+function editedLoadout<T extends RosterPick>(pick: T, unit: Pick<SizedUnit, 'vs'> | undefined, edit: (pick: T) => T): T {
+  if (!unit || unit.vs || !(pick.vs || pick.translatedVs)) return editedPick(pick, unit, edit)
+  const { vs: _unread, ...rest } = withoutTranslation(pick)
+  const held = rest as T
+  const next = edit(held)
+  return next === held ? pick : next
+}
+
 /** A pick holding its Warlord toggle, keyed `key`, or giving it up; a VS pick names the model the toggle is keyed by. */
 export function withWarlord<T extends RosterPick>(pick: T, unit: Pick<SizedUnit, 'vs'> | undefined, key: string, held: boolean): T {
   return editedPick(pick, unit, (own) => {
@@ -427,8 +441,9 @@ export function pickEditor(
   },
   allocateKey: () => number,
 ) {
-  const editAt = (index: number, edit: (pick: KeyedPick) => KeyedPick) =>
-    setPicks((current) => current.map((pick, at) => (at === index ? editedPick(pick, context.units[at], edit) : pick)))
+  const editAt = (index: number, edit: (pick: KeyedPick) => KeyedPick, edited = editedPick) =>
+    setPicks((current) => current.map((pick, at) => (at === index ? edited(pick, context.units[at], edit) : pick)))
+  const editLoadoutAt = (index: number, edit: (pick: KeyedPick) => KeyedPick) => editAt(index, edit, editedLoadout)
 
   /** Keys only move forward, so history cannot mistake a replacement for a deleted unit. */
   const insert = (choose: (picks: readonly KeyedPick[]) => { pick: RosterPick; after?: number } | null) => {
@@ -505,7 +520,7 @@ export function pickEditor(
       }),
 
     resize: (index: number, step: (models: number) => number) =>
-      editAt(index, (pick) => {
+      editLoadoutAt(index, (pick) => {
         const unit = context.units[index]
         if (editsVs(pick, unit))
           return vsEdited(pick, unit?.vs, (definitions, picked, _vs, army) => {
@@ -550,7 +565,7 @@ export function pickEditor(
       }),
 
     choose: (index: number, key: string, optionId: string) =>
-      editAt(index, (pick) => {
+      editLoadoutAt(index, (pick) => {
         if (editsVs(pick, context.units[index])) {
           const vs = pick.vs
           if (key === VS_ENHANCEMENT || key === VS_UPGRADE) {
@@ -578,7 +593,7 @@ export function pickEditor(
 
     /** How many of each option a group holds, leaving the unit's other groups alone. */
     spread: (index: number, key: string, update: SpreadUpdate) =>
-      editAt(index, (pick) => {
+      editLoadoutAt(index, (pick) => {
         const unit = context.units[index]
         if (editsVs(pick, unit)) return vsSpread(pick, unit, key, update)
         const current = pressedCounts(unit?.choices.find((choice) => choice.key === key) ?? { options: [] }, pick.spreads?.[key])
@@ -600,7 +615,7 @@ export function pickEditor(
       setPicks((current) =>
         current.map((held, at) => {
           const unit = context.units[at]
-          return editedPick(held, unit, (pick) => {
+          return (at === index ? editedLoadout : editedPick)(held, unit, (pick) => {
             if (editsVs(pick, unit)) {
               if (at === index) return withWarlord(pick, unit, key, enabled)
               return name === 'Warlord' && enabled && pick.vs.warlord ? withWarlord(pick, unit, pick.vs.warlord, false) : pick
