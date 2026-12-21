@@ -526,6 +526,12 @@ const allowanceSchema = z
 const optionsSchema = z.strictObject({
   offered: z.array(z.string().min(1)).min(1).optional(),
   allowances: z.array(allowanceSchema).min(1).optional(),
+  // The rules whose options this one gives a unit its own pick of (vs-data#471), each named as compaction names a
+  // reference, and who has the pick: the rule's unit, with any unit its bearer leads, or one friendly unit it selects.
+  picks: z
+    .array(z.strictObject({ rule: z.string().min(1), to: z.enum(['unit', 'selected-friendly']) }))
+    .min(1)
+    .optional(),
 })
 const orUnresolved = <T extends z.ZodType>(schema: T) => z.union([unresolvedSchema, schema])
 /**
@@ -1657,6 +1663,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
           })),
         }
       : {}),
+    ...(options?.picks ? { choicePicks: options.picks } : {}),
     ...(references ? { references } : {}),
     ...(statesNoCombat ? { noCombat: true } : {}),
     ...(fightBlocks.length ? { fightBlocks } : {}),

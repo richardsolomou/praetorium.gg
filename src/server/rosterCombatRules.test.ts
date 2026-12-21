@@ -5,6 +5,8 @@ import { bookOf, bookWithFacts, categories, testVsRoster, vsRecord as record } f
 import type { LoadedRules } from '../shared/rules'
 import { datasheetAbilitiesIn, datasheetIn } from '../shared/catalogue'
 import { datasheetCombatant, rosterCombatant, type RosterRecoveryRule } from '../shared/rosterCombatRules'
+import { rosterCombatants } from '../shared/rosterCombatants'
+import { frozenCombatants, frozenCombatIn } from '../shared/frozenCombat'
 import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
 import type { CombatFacts } from '../core/combatReading'
@@ -913,6 +915,7 @@ describe("a leader's own copies of the army's rules, and what it allows the unit
           profile('Creed', 'Each time a model in this unit makes a ranged attack, it fights by the Creed.'),
           profile('Voice', 'In your Command phase, this model can issue one Order.'),
           profile('Inspiring', 'While this model is leading a unit, that unit can be under one more Contract at once.'),
+          profile('Acumen', 'In your Command phase, this unit can pick its own Combat Doctrine.'),
         ],
       },
     ],
@@ -936,10 +939,12 @@ describe("a leader's own copies of the army's rules, and what it allows the unit
         'ability:host.creed': read({ target: null }),
         'ability:host.voice': read({ target: null, orders: { target: null } }),
         'ability:host.inspiring': textFactsOfVsData({ options: { allowances: [{ options: 'Contracts', extra: 1, whileLeading: true }] } }),
+        // Strategic Acumen as VS Data records it: the Captain's unit picks its own Combat Doctrine beside the army's.
+        'ability:host.acumen': textFactsOfVsData({ options: { picks: [{ rule: 'Combat Doctrines', to: 'unit' }] } }),
       },
       abilities: {
         records: {
-          byId: { Inspiring: 'ability:host.inspiring' },
+          byId: { Inspiring: 'ability:host.inspiring', Acumen: 'ability:host.acumen' },
           bySheet: { 'captain/Creed': 'ability:host.creed', 'captain/Voice': 'ability:host.voice' },
         },
         names: { 'host.creed': 'Creed', 'host.voice': 'Voice' },
@@ -975,4 +980,27 @@ describe("a leader's own copies of the army's rules, and what it allows the unit
       fielded([{ entryId: 'warrior' }, { entryId: 'captain', attachedTo: 0 }]).battleChoiceAllowances,
       fielded([{ entryId: 'captain' }]).battleChoiceAllowances,
     ]).toEqual([[{ options: 'Contracts', extra: 1, rules: [] }], []]))
+
+  const led = [{ entryId: 'warrior' }, { entryId: 'captain', attachedTo: 0 }]
+  const acumen = [{ rule: 'Combat Doctrines', to: 'unit', source: 'Acumen' }]
+  const picksAt = (picks: { entryId: string; attachedTo?: number }[], pickIndex: number) =>
+    datasheetCombatant(loaded, commandRules, { catalogueId: 'cat', detachmentIds: [], picks, pickIndex })!.battleChoicePicks
+
+  // The unit he leads reads none, or a battle would count the attached unit's one pick twice.
+  it("gives the Captain's own pick on his datasheet, alone or leading, and none on the unit he leads", () =>
+    expect([picksAt([{ entryId: 'captain' }], 0), picksAt(led, 1), picksAt(led, 0)]).toEqual([acumen, acumen, undefined]))
+
+  // A battle reads its army from the catalogue offline and until its freeze is in, so both reads must carry the pick.
+  it('carries the pick through the catalogue read of a list and through a freeze', () => {
+    const fielding = { catalogueId: 'cat', detachmentIds: [], picks: led }
+    expect([
+      rosterCombatants(loaded, commandRules, { ...fielding, pickIndices: [0, 1], inactivePicks: [] }).map(
+        (unit) => unit?.battleChoicePicks,
+      ),
+      frozenCombatants(frozenCombatIn(loaded, commandRules, fielding), led, [0, 1], [])!.map((unit) => unit.battleChoicePicks),
+    ]).toEqual([
+      [undefined, acumen],
+      [undefined, acumen],
+    ])
+  })
 })
