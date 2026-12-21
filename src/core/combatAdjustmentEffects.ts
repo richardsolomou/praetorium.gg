@@ -119,6 +119,18 @@ function alreadyRerolled(input: CombatInput, kind: 'hit' | 'wound') {
     })
 }
 
+/**
+ * Whether every attack that reaches the target has Torrent, which hits without a roll, so it never scores the Critical Hit
+ * that Sustained Hits needs.
+ */
+export function onlyTorrentAttacks(input: CombatInput) {
+  const reaching = input.weapons.filter((weapon) => inRange(weapon, input.options))
+  return reaching.length > 0 && reaching.every((weapon) => weapon.torrent)
+}
+
+const sustainedOnTorrent = (leaf: Leaf, reached: readonly CombatPhase[], scenarios: Partial<Record<CombatPhase, CombatInput>>) =>
+  leaf.path.startsWith('weapons.') && leaf.field === 'sustained' && reached.every((phase) => onlyTorrentAttacks(scenarios[phase]!))
+
 function ignoredReason(
   leaf: Leaf,
   reached: readonly CombatPhase[],
@@ -135,6 +147,8 @@ function ignoredReason(
     if (reached.every((phase) => alreadyRerolled(scenarios[phase]!, kind)))
       return `Every attack here can already re-roll its ${kind === 'hit' ? 'Hit' : 'Wound'} roll, and a die is never re-rolled twice.`
   }
+  if (sustainedOnTorrent(leaf, reached, scenarios))
+    return 'Every attack here has Torrent, which hits without a roll, so none scores a Critical Hit for Sustained Hits.'
   if (
     leaf.path.startsWith('weapons.') &&
     (leaf.field === 'damage' || leaf.field === 'attacks') &&
@@ -174,7 +188,7 @@ export function ignoredAdjustments(
       leaf.field === 'commandReroll' &&
       (leaf.value === 'hit' || leaf.value === 'wound') &&
       reached.every((phase) => alreadyRerolled(scenarios[phase]!, leaf.value as 'hit' | 'wound'))
-    return unchanged || rerolled
+    return unchanged || rerolled || sustainedOnTorrent(leaf, reached, scenarios)
       ? [{ modifier: leaf.path, value: leaf.value, reason: ignoredReason(leaf, reached, adjustments, scenarios) }]
       : []
   })

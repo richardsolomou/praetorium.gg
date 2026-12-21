@@ -12,6 +12,7 @@ import {
   type CombatOptions,
   type CombatPhase,
 } from '../../../core/combat'
+import { onlyTorrentAttacks } from '../../../core/combatAdjustmentEffects'
 import type { combatMatchup, CombatRequest } from '../../../core/combatMatchup'
 import type { CombatAdjustments, TargetAdjustment, WeaponAdjustment } from '../../../core/combatAdjustments'
 import { formatList, signedLabel } from '../../text'
@@ -137,6 +138,7 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
         return rollAdjustmentMatters(current, next, ['hitModifier', 'skill', 'cover', 'heavy'].includes(field) ? 'hit' : 'wound')
       if (field === 'ap' || field === 'save' || field === 'invulnerable') return saveAdjustmentMatters(current, next)
       if (field === 'halfRange' || field === 'distance') return rangeReach(current) !== rangeReach(next)
+      if (field === 'sustained' && onlyTorrentAttacks(current) && onlyTorrentAttacks(next)) return false
       return JSON.stringify(current) !== JSON.stringify(next)
     })
   }
@@ -203,6 +205,8 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
       return 'The defender already has an equal or better Feel No Pain roll.'
     if (field === 'halfRange') return 'No included weapon has Rapid Fire, Melta or Conversion.'
     if (field === 'distance') return 'Every included weapon reaches this far, and none has Rapid Fire, Melta or Conversion within it.'
+    if (field === 'sustained' && active.every(onlyTorrentAttacks))
+      return 'Every included weapon has Torrent, which hits without a roll, so none scores a Critical Hit for Sustained Hits.'
     if (field === 'sustained') return 'The included weapons already have equal or better Sustained Hits.'
     if (field === 'lethal' || field === 'devastating' || field === 'damageReroll') return 'The included weapons already have this ability.'
     return 'The current weapon rules, target, and other modifiers give the same result with or without this choice.'
