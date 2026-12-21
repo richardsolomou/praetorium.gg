@@ -107,6 +107,7 @@ describe('an army-wide pick used during the battle', () => {
       datasheetChoiceChange(doctrines, ['Tactical Doctrine'], ['Tactical Doctrine'], ['Assault Doctrine']),
       // A use stored in an older spelling is the option the control shows, so pressing it off takes it back.
       datasheetChoiceChange(doctrines, ['TACTICAL DOCTRINE'], ['Tactical Doctrine'], []),
+      datasheetChoiceChange(blessings, shown, shown, shown),
     ]).toEqual([
       { option: 'Total Carnage' },
       { option: 'Martial Excellence' },
@@ -114,6 +115,7 @@ describe('an army-wide pick used during the battle', () => {
       { option: null, alongside: ['Warp Blades'] },
       { option: 'Assault Doctrine' },
       { option: null },
+      null,
     ])
   })
 
@@ -131,10 +133,18 @@ describe('an army-wide pick used during the battle', () => {
     const state = after([ALICE, use('Devastator Doctrine')])
     expect([
       validate(state, ALICE, use('Devastator Doctrine')),
+      // A command naming its own option among those it keeps uses that option once.
+      validate(state, ALICE, {
+        kind: 'use-army-choice',
+        rule: 'Combat Doctrines',
+        option: 'Devastator Doctrine',
+        alongside: ['Devastator Doctrine'],
+      }),
       validate(state, ALICE, use(null, { unitKey: 'u0' })),
       validate(state, ALICE, use('Assault Doctrine', { unitKey: 'nobody' })),
       validate(reduceBattle(PLAYERS, log(...opening().slice(0, 2))), ALICE, use('Devastator Doctrine')),
     ]).toEqual([
+      'that option is already used this round',
       'that option is already used this round',
       'nothing was used this round to take back',
       'that is not one of your units',

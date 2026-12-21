@@ -48,7 +48,7 @@ export const MODEL_LINES_MAX = 20
 /** The pieces one line of a unit's models by kind can carry. */
 const KIND_LINE_PIECES_MAX = 50
 /** The other options one use of an army-wide pick can name as still used that round: more than any rule offers. */
-const ARMY_CHOICE_ALONGSIDE_MAX = 12
+export const ARMY_CHOICE_ALONGSIDE_MAX = 12
 const modelLine = z
   .number()
   .int()
