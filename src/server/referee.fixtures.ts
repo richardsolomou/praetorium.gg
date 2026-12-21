@@ -104,9 +104,10 @@ export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, 
       if (held) {
         const stored = fingerprints.get(held.operationId!)
         const connected = stored === connectedOperationFingerprint(input.expectedSeq, input.command.kind)
-        if (held.by !== input.userId || !(stored === fingerprint || connected))
+        const same = canonicalJson(held.command) === canonicalJson(input.command)
+        if (held.by !== input.userId || !(stored === fingerprint || connected || same))
           throw new Error('Operation ID reused for a different action')
-        if (stored === fingerprint || canonicalJson(held.command) === canonicalJson(input.command))
+        if (stored === fingerprint || same)
           return { result: { outcome: 'appended', seq: held.seq }, log: structuredClone(history.log), applied: false }
       }
       if (input.expectedSeq !== state.seq)
