@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.10 (2026-12-21)
+
+### Patch Changes
+
+- e75cdd4: [simulator] The attacker's defences in the simulator now show the invulnerable save its wargear gives it, such as a Shield Generator's 4+.
+
 ## 0.350.9 (2026-12-21)
 
 ### Patch Changes
