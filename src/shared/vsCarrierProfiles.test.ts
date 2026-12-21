@@ -18,6 +18,7 @@ import {
   withBearerLines,
 } from './vsCarrierProfiles'
 import type { VsProfilesIndex } from './vsDataProfiles'
+import { vsOnlyCarriers } from './vsOnlySheet'
 
 const profile = (id: string, name: string) => ({ id, name, type: 'Melee Weapons', values: [] })
 const carrying = (...names: string[]): CombatCarrier[] => [{ name: 'Model', models: 1, weapons: names.map((name) => ({ name, count: 1 })) }]
@@ -566,6 +567,37 @@ describe('a VS pick whose wargear changes the characteristics of some of a line�
       new Map(),
     )
     expect(placed.map((carrier) => carrier.modelProfileIds)).toEqual([[profiles[0]!.id], [profiles[0]!.id], [profiles[1]!.id]])
+  })
+
+  it('keeps a model of another line on its own line where every model of the shared one bears some of the piece', () => {
+    // The sheet prints no "Suits" line, its Shas'ui bearing one drone and its Shas'vre two, beside a "Pilot" line whose
+    // Gunner no line is named for: the Gunner stands on the Pilot line, not on the Suits' drone line.
+    const profiles = [
+      line(vsBearerLineId('vs:suits', 'vs:drone'), 'Suits (Shield Drone)', stats('5')),
+      line(vsBearerLineId('vs:suits', vsHeldCopies('vs:drone', 2)), 'Suits (2× Shield Drone)', stats('6')),
+      line('vs:pilot', 'Pilot', stats('4')),
+    ]
+    type Line = VsProfilesIndex['lines'][string]['unit'][number]
+    const unitLine = (id: string, modelIds: string[]): Line => ({
+      id,
+      name: id === 'suits' ? 'Suits' : 'Pilot',
+      modelIds,
+      values: {},
+      saves: [],
+    })
+    const twoLines: CombatCarrier[] = [
+      { name: 'Broadside Shas’ui', model: 'ui', models: 1, weapons: [], abilities: { 'vs:drone': 1 } },
+      { name: 'Pilot Gunner', model: 'gunner', models: 1, weapons: [] },
+    ]
+    const placed = vsOnlyCarriers(
+      [unitLine('suits', ['ui', 'vre']), unitLine('pilot', ['gunner'])],
+      vsCarriersOnBearerLines(twoLines, profiles, new Map()),
+      profiles,
+    )
+    expect(placed.map(({ modelProfileIds, keywords }) => [modelProfileIds, keywords])).toEqual([
+      [[profiles[0]!.id], ['Suits']],
+      [['vs:pilot'], ['Pilot']],
+    ])
   })
 })
 

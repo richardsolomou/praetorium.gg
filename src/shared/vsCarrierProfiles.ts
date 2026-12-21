@@ -362,7 +362,12 @@ export function vsCarriersOnBearerLines(
     const bearer = added ?? lines.find((line) => held.some((ability) => printed.get(ability)?.has(line.id)))
     if (bearer) return { ...carrier, modelProfileIds: [bearer.id] }
     if (own.length || bases.length !== 1) return carrier
-    const base = vsSplitLineOf(bases[0]!, borne, [...byId], byId.has(bases[0]!) ? bases[0] : undefined)
+    const from = bases[0]!
+    const unsplit = byId.has(from) ? from : undefined
+    // With the line split from gone, a carrier no line is named for may be a model of another line the sheet prints, so it
+    // stands on the lines split from it only where they are all the sheet prints; else `vsOnlyCarriers` places it by model.
+    if (!unsplit && !lines.every((line) => line.id.startsWith(`${from}|`))) return carrier
+    const base = vsSplitLineOf(from, borne, [...byId], unsplit)
     return base ? { ...carrier, modelProfileIds: [base] } : carrier
   })
 }
