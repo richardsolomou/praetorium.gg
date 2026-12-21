@@ -1,5 +1,23 @@
 # praetorium
 
+## 0.350.12 (2026-12-21)
+
+### Patch Changes
+
+- 4d1ae63: [reference] An app or browser tab opened before an update keeps showing each wargear limit that several options share, instead of losing it until a reload.
+
+## 0.350.11 (2026-12-21)
+
+### Patch Changes
+
+- cee4c48: [app] Latest battles no longer labels a friend's game as a public game when loading more of your friends' games fails.
+
+## 0.350.10 (2026-12-21)
+
+### Patch Changes
+
+- e75cdd4: [simulator] The attacker's defences in the simulator now show the invulnerable save its wargear gives it, such as a Shield Generator's 4+.
+
 ## 0.350.9 (2026-12-21)
 
 ### Patch Changes

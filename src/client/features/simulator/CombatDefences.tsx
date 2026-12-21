@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { ArrowUp } from 'lucide-react'
 import { ProfileGrid } from '../../components/DatasheetProfiles'
 import { combatGroupProtection, type CombatInput, type CombatTargetGroup } from '../../../core/combat'
-import { combatUnitTarget } from '../../../core/combatUnit'
+import { combatUnitDefences } from '../../../core/combatUnit'
 import type { CombatantSnapshot } from '../../../core/combatMatchup'
 
 export const CombatDefences = memo(function CombatDefences({
@@ -17,7 +17,7 @@ export const CombatDefences = memo(function CombatDefences({
   configured?: { target: CombatInput['target']; labels: readonly string[] }
   onAllocateEarlier?: (index: number) => void
 }) {
-  const printed = configured ?? (unit ? combatUnitTarget(unit) : null)
+  const printed = configured ?? (unit ? combatUnitDefences(unit) : null)
   const target = printed?.target ?? null
   const fnp = feelNoPain === undefined ? target?.feelNoPain : feelNoPain
   const groups = target?.groups ?? []

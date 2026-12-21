@@ -157,6 +157,10 @@ async function migrate() {
         'migrated whose ability words change: picks',
         [...kept.keys()].filter((at) => after.picks[at]!.words !== before.picks[at]!.words).length,
       )
+      count(
+        'migrated whose printed target changes, their phase defences alike: picks',
+        [...kept.keys()].filter((at) => after.picks[at]!.printedTarget !== before.picks[at]!.printedTarget).length,
+      )
       count('migrated: rosters')
       const migrated = migratedPicks(row.picks, kept)
       const reread = rosterFromRow({ ...row, picks: migrated })

@@ -331,7 +331,10 @@ export const vsDataUnitSchema = z.object({
        * release compacted before they were kept, and for an option whose limits those words can't say faithfully.
        */
       limits: z.array(z.string()).optional(),
-      /** The places among the unit's `sharedLimits` of each limit it counts towards with other options. */
+      /**
+       * The places among the unit's `sharedLimits` of each limit it counts towards with other options. `limits` still says
+       * each of those in full, for a client built before `sharedLimits`; one that reads them says them once instead.
+       */
       shares: z.array(z.number().int()).optional(),
     }),
   ),
