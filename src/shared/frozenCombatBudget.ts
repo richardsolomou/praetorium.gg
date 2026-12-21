@@ -1,8 +1,12 @@
 import type { FrozenCombat } from '../core/commands'
 
-/** What a battle's log may hold of frozen armies, serialized: one army's freeze, and every army's in one battle. */
+/**
+ * What a battle's log may hold of frozen armies, serialized: one army's freeze, and every army's in one battle. A battle's
+ * budget counts every attachment its log fielded, since a replay frame reads the one it shows, so a battle whose lists were
+ * corrected several times holds a few large armies' freezes.
+ */
 export const FROZEN_ARMY_BYTES = 400 * 1024
-export const FROZEN_BATTLE_BYTES = 800 * 1024
+export const FROZEN_BATTLE_BYTES = 1024 * 1024
 export const frozenCombatBytes = (frozen: FrozenCombat | undefined) =>
   frozen ? new TextEncoder().encode(JSON.stringify(frozen)).length : 0
 

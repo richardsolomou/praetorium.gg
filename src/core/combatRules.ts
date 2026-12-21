@@ -101,8 +101,11 @@ export type CombatRuleJudge = {
   keywords: readonly string[]
   /** The keywords of the unit and the units attached to it, which a stratagem's target names. */
   unitKeywords: readonly string[]
-  /** The keywords of each unit in the roster that could be a stratagem's source. */
-  supportKeywords: readonly (readonly string[])[]
+  /**
+   * The keywords of each unit in the roster that could be a stratagem's source, with the pick of each other unit where a
+   * freeze marks what they bring (`CombatRule['sourcePicks']`).
+   */
+  supportKeywords: readonly { keywords: readonly string[]; pick?: number }[]
 }
 export type CombatRuleEffect = {
   role: 'attacker' | 'defender'
@@ -780,13 +783,17 @@ export function judgedCombatRule(
     else return null
   }
   const judged = read({ ...rule, scope, keywords: judge.keywords, ...(judge.origin === 'own' ? { own: true as const } : {}) })
-  const eligible =
-    combatTargetAdmits(judging.target, scope === 'stratagem' ? judge.unitKeywords : judge.keywords) ||
-    (scope === 'stratagem' &&
-      judging.recipient !== undefined &&
-      combatTargetAdmits(judging.recipientTarget ?? null, judge.keywords) &&
-      judge.supportKeywords.some((keywords) => combatTargetAdmits(judging.target, keywords)))
-  return combatRuleIsRelevant(judged) && eligible ? judged : null
+  if (!combatRuleIsRelevant(judged)) return null
+  if (combatTargetAdmits(judging.target, scope === 'stratagem' ? judge.unitKeywords : judge.keywords)) return judged
+  // A stratagem whose target is another unit and whose eligible recipient this one is, as Solar Pulse's CRYPTEK target
+  // reaches Immortals, holds while any unit it can target stands: marked with them where none is this unit itself.
+  const sources =
+    scope === 'stratagem' && judging.recipient !== undefined && combatTargetAdmits(judging.recipientTarget ?? null, judge.keywords)
+      ? judge.supportKeywords.filter(({ keywords }) => combatTargetAdmits(judging.target, keywords))
+      : []
+  if (!sources.length) return null
+  const picks = sources.map(({ pick }) => pick)
+  return picks.every((pick) => pick !== undefined) ? { ...judged, sourcePicks: picks } : judged
 }
 
 function combatRuleIsRelevant(rule: CombatRule) {

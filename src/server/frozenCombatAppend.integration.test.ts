@@ -34,10 +34,10 @@ describe.skipIf(!process.env.DATABASE_URL)('frozen armies a battle log holds', (
     const { operator, battleId, creatorId, opponentId } = await battle()
     for (const [seq, [by, command]] of (
       [
-        [creatorId, fielded('First', 300)],
-        [opponentId, fielded('Enemy', 300)],
+        [creatorId, fielded('First', 350)],
+        [opponentId, fielded('Enemy', 350)],
         // The opener's list replaced, as its own seat or its referee replaces it.
-        [creatorId, fielded('Replacement', 300)],
+        [creatorId, fielded('Replacement', 350)],
       ] as [string, Command][]
     ).entries())
       expect((await operator.submit({ battleId, userId: by, expectedSeq: seq, command, now: Date.now() })).result.outcome).toBe('appended')
@@ -56,10 +56,10 @@ describe.skipIf(!process.env.DATABASE_URL)('frozen armies a battle log holds', (
         ...(sync ? { operationId: randomUUID(), fingerprint: 'a'.repeat(64), recordedAt: sync.recordedAt } : {}),
       })
     const offlineAt = Date.now() - 60_000
-    await send(creatorId, 0, fielded('First', 300))
-    await send(creatorId, 1, fielded('Corrected', 300))
+    await send(creatorId, 0, fielded('First', 350))
+    await send(creatorId, 1, fielded('Corrected', 350))
     // Fielded offline before the correction, it lands after it, beside both of the opener's freezes.
-    expect((await send(opponentId, 2, fielded('Enemy', 300), { recordedAt: offlineAt })).result.outcome).toBe('appended')
+    expect((await send(opponentId, 2, fielded('Enemy', 350), { recordedAt: offlineAt })).result.outcome).toBe('appended')
     expect(await frozenKept(operator, battleId)).toEqual([true, true, false])
   })
 
@@ -98,11 +98,11 @@ describe.skipIf(!process.env.DATABASE_URL)('frozen armies a battle log holds', (
 
     it('weighs a cached freeze with the log’s, both ways, within the battle’s budget', async () => {
       const { operator, battleId, creatorId, opponentId } = await battle()
-      await operator.submit({ battleId, userId: creatorId, expectedSeq: 0, command: fielded('Frozen', 300), now: Date.now() })
+      await operator.submit({ battleId, userId: creatorId, expectedSeq: 0, command: fielded('Frozen', 390), now: Date.now() })
       await operator.submit({ battleId, userId: opponentId, expectedSeq: 1, command: unfrozen('Bare'), now: Date.now() })
       expect(await operator.storeCombatFreeze(battleId, 2, frozenOf(300))).toBe('stored')
-      // A third freeze, in the log this time, would take the two past the battle's 800 KB with the cached one.
-      await operator.submit({ battleId, userId: creatorId, expectedSeq: 2, command: fielded('Replacement', 300), now: Date.now() })
+      // A third freeze, in the log this time, would take the two past the battle's 1,024 KB with the cached one.
+      await operator.submit({ battleId, userId: creatorId, expectedSeq: 2, command: fielded('Replacement', 390), now: Date.now() })
       expect(await frozenKept(operator, battleId)).toEqual([true, false, false])
     })
 
