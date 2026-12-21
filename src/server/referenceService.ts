@@ -191,9 +191,11 @@ export function factionDatasheets(
 }
 
 /**
- * The page another faction holds under `slug`, at the rules version `factionId` reads, for a unit that faction no longer
- * fields: VS Data files Hell Talon under Chaos Space Marines alone, where BSData gave every Chaos army a page of it, so a
- * Death Guard address for it still finds it. Null unless exactly one page answers.
+ * The page another faction holds under `slug`, at the rules version `factionId` reads, for any unit that faction doesn't
+ * field: VS Data files Hell Talon under Chaos Space Marines alone, where BSData gave every Chaos army a page of it, so a
+ * Death Guard address for it still finds it. Any faction's address for that slug finds the same page, as VS Data records
+ * no faction relation that ties Death Guard to Chaos Space Marines; the address can only mean that page. Null unless
+ * exactly one page answers.
  */
 export function datasheetPageElsewhere(corpus: ReferenceCorpus, factionId: string, slug: string, currentCatalogueIds: ReadonlySet<string>) {
   const sameVersion = sameRulesVersion(factionId, currentCatalogueIds)
