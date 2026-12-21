@@ -8,7 +8,8 @@ import { checkVsDataRelease, compactVsDataRelease, vsDataReleaseErrors, writeVsD
 import { vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
 import { vsDataRecordOfBsdata, vsDataSummariesSchema, vsDataUnitSchema } from '../shared/vsData'
 import { actsOutsideCombat, textFactsOfVsData, vsDataEffectsPath } from '../shared/vsDataEffects'
-import { unitOption } from '../shared/vsDataUnitLines'
+import type { RuleSummaryBlock } from '../contracts/rules'
+import { optionsWithSharedLimits, unitOption } from '../shared/vsDataUnitLines'
 
 const record = { kind: 'ability', id: 'necrons.test.phase-shift', aliases: [], summary: 'Move one unit.' }
 let directory: string
@@ -644,8 +645,8 @@ describe('the words a served option gives the reference page and the builder', (
   const option = (id: string, data: Record<string, unknown>) =>
     roster('roster-option', `${unit}.${id}`, { unit, carrier: `${unit}.trooper`, per: 'carrier', choose: { min: 0, max: 1 }, ...data })
   const wargear = (...names: string[]) => names.map((name) => roster('wargear', `${unit}.${name.toLowerCase()}`, {}, name))
-  /** Each of the unit's options as `unitOption` words it from the compacted release, one plain string each. */
-  function optionWords(unitData: Record<string, unknown>, options: ReturnType<typeof option>[], models = { min: 5, max: 10 }) {
+  /** The unit as the server serves it once the release is compacted. */
+  function servedUnit(unitData: Record<string, unknown>, options: ReturnType<typeof option>[], models = { min: 5, max: 10 }) {
     fs.rmSync(directory, { recursive: true })
     writeFiles(
       directory,
@@ -662,16 +663,46 @@ describe('the words a served option gives the reference page and the builder', (
     // Read through the schema the server parses the snapshot with, so a field it drops loses its words here too.
     const served = vsDataUnitSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')).units[unit])
     fs.rmSync(file)
-    return served.options.map((offered) =>
-      unitOption(offered)
-        .flatMap((block) => ('paragraph' in block ? [block.paragraph] : block.items))
-        .map((runs) => runs.map((run) => run.text).join(''))
-        .join(' '),
-    )
+    return served
+  }
+  const plain = (blocks: RuleSummaryBlock[]) =>
+    blocks
+      .flatMap((block) => ('paragraph' in block ? [block.paragraph] : block.items))
+      .map((runs) => runs.map((run) => run.text).join(''))
+      .join(' ')
+  /**
+   * Each of the unit's options as `unitOption` words it from the compacted release, one plain string each, then each limit
+   * the unit's options share, which it says once.
+   */
+  function optionWords(unitData: Record<string, unknown>, options: ReturnType<typeof option>[], models?: { min: number; max: number }) {
+    const served = servedUnit(unitData, options, models)
+    return [...served.options.map((offered) => plain(unitOption(offered, served.sharedLimits))), ...(served.sharedLimits ?? [])]
   }
   const flamer = { choices: [`${unit}.flamer`], replaces: { [`${unit}.bolter`]: 1 } }
+  // As a Canoness's: one choice of her pistols, and one of every weapon she can take.
+  const canoness = {
+    unitData: {
+      sizes: [1],
+      optionGroups: [
+        { max: 1, options: [{ option: `${unit}.flamer` }, { option: `${unit}.melta` }] },
+        { max: 1, options: [{ option: `${unit}.flamer` }, { option: `${unit}.melta` }, { option: `${unit}.banner` }] },
+      ],
+    },
+    options: [
+      option('flamer', flamer),
+      option('melta', { choices: [`${unit}.melta`], replaces: { [`${unit}.bolter`]: 1 } }),
+      option('banner', { choices: [`${unit}.banner`] }),
+    ],
+    models: { min: 1, max: 1 },
+  }
 
-  it.each([
+  it.each<{
+    limit: string
+    unitData: Record<string, unknown>
+    options: ReturnType<typeof option>[]
+    models?: { min: number; max: number }
+    words: string[]
+  }>([
     {
       limit: 'a maximum the unit’s size sets',
       unitData: { sizes: [5, 6, 7, 8, 9, 10] },
@@ -703,8 +734,20 @@ describe('the words a served option gives the reference page and the builder', (
       unitData: { sizes: [5, 10], optionGroups: [{ max: 1, options: [{ option: `${unit}.flamer` }, { option: `${unit}.banner` }] }] },
       options: [option('flamer', flamer), option('banner', { choices: [`${unit}.banner`] })],
       words: [
-        'Each Trooper can take Banner. At most 1 Flamer or Banner, across the unit’s options.',
-        'Each Trooper can take Flamer in place of Bolter. At most 1 Flamer or Banner, across the unit’s options.',
+        'Each Trooper can take Banner. Counts towards the shared limit below.',
+        'Each Trooper can take Flamer in place of Bolter. Counts towards the shared limit below.',
+        'At most 1 Flamer or Banner, across the unit’s options.',
+      ],
+    },
+    {
+      limit: 'two one-of groups that overlap across several options',
+      ...canoness,
+      words: [
+        'Each Trooper can take Banner. Counts towards shared limit 2 below.',
+        'Each Trooper can take Flamer in place of Bolter. Counts towards shared limits 1 and 2 below.',
+        'Each Trooper can take Melta in place of Bolter. Counts towards shared limits 1 and 2 below.',
+        'At most 1 Flamer or Melta, across the unit’s options.',
+        'At most 1 Flamer, Melta or Banner, across the unit’s options.',
       ],
     },
     {
@@ -713,8 +756,17 @@ describe('the words a served option gives the reference page and the builder', (
       options: [option('banner', { choices: [`${unit}.banner`], per: undefined })],
       words: ['One Trooper can take Banner.'],
     },
-  ])('says $limit', ({ unitData, options, words }) => {
-    expect(optionWords(unitData, options)).toEqual(words)
+  ])('says $limit', ({ unitData, options, models, words }) => {
+    expect(optionWords(unitData, options, models)).toEqual(words)
+  })
+
+  it('says each shared limit in full on a builder row, which shows its option alone', () => {
+    const served = servedUnit(canoness.unitData, canoness.options, canoness.models)
+    expect(optionsWithSharedLimits(served).map((offered) => plain(unitOption(offered)))).toEqual([
+      'Each Trooper can take Banner. At most 1 Flamer, Melta or Banner, across the unit’s options.',
+      'Each Trooper can take Flamer in place of Bolter. At most 1 Flamer or Melta, across the unit’s options. At most 1 Flamer, Melta or Banner, across the unit’s options.',
+      'Each Trooper can take Melta in place of Bolter. At most 1 Flamer or Melta, across the unit’s options. At most 1 Flamer, Melta or Banner, across the unit’s options.',
+    ])
   })
 })
 
