@@ -145,9 +145,21 @@ describe("a catalogue datasheet's VS pick that VS Data prints stat lines for", (
 
   it("reads the printed rules VS Data gives no reading of, its own where it gives one, and those a choice gives while it's taken", () => {
     expect([fielded(), fielded('banner'), fielded('laurel')].map((sentinel) => sentinel.rules.map((rule) => rule.id))).toEqual([
-      ['unit:sentinel-hunter', 'unit:vs:host.sentinel.resolve', 'unit:sentinel-precision'],
-      ['unit:sentinel-hunter', 'unit:vs:host.sentinel.resolve', 'unit:vs:host.sentinel.zealot', 'unit:sentinel-precision'],
-      ['unit:sentinel-hunter', 'unit:vs:host.sentinel.resolve', 'unit:vs:host.sentinel.veteran', 'unit:sentinel-precision'],
+      ['unit:sentinel-hunter', 'unit:vs:host.sentinel.resolve', 'unit:vs:host.sentinel.explosives', 'unit:sentinel-precision'],
+      [
+        'unit:sentinel-hunter',
+        'unit:vs:host.sentinel.resolve',
+        'unit:vs:host.sentinel.explosives',
+        'unit:vs:host.sentinel.zealot',
+        'unit:sentinel-precision',
+      ],
+      [
+        'unit:sentinel-hunter',
+        'unit:vs:host.sentinel.resolve',
+        'unit:vs:host.sentinel.explosives',
+        'unit:vs:host.sentinel.veteran',
+        'unit:sentinel-precision',
+      ],
     ])
   })
 })
