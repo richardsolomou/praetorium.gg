@@ -1,5 +1,14 @@
 # praetorium
 
+## 0.350.27 (2026-12-22)
+
+### Patch Changes
+
+- c57ed1c: [rosters] Importing a list now reads a weapon it names in another number, such as a Knight's "Icarus autocannons" for its Twin Icarus autocannon.
+- 5a0f548: [rosters] A SUPREME COMMANDER kept from an earlier rules version that holds the Warlord is no longer told it must be the Warlord.
+- 44e6347: [rosters] A unit whose saved wargear is no longer offered now keeps its Warlord, Enhancement and allegiance until you choose its options again.
+- 8bea1fd: [rosters] Beside a Warlord your Detachment requires, a SUPREME COMMANDER now still shows that it must be the Warlord, as the list's problems already said.
+
 ## 0.350.26 (2026-12-22)
 
 ### Patch Changes
