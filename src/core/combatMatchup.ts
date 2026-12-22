@@ -15,7 +15,6 @@ import {
   type CombatWorkBudget,
 } from './combat'
 import { uniqueBy } from './collections'
-import { recoverBetweenTurns, type CombatRecovery } from './combatRecovery'
 import { adjustCombatTarget, combineAttackAdjustments, combineWeaponAdjustments, type CombatAdjustments } from './combatAdjustments'
 import { compareOrders, compareOutcomes, EXHAUSTIVE_SEQUENCE, insertions, permutations, type LoadoutSides } from './combatLoadouts'
 import { SHOOTING_TYPE_KEY, type CombatWeaponChoice } from './combatProfiles'
@@ -42,12 +41,6 @@ export type CombatRequest = Record<CombatPhase, CombatInput | null> & {
    */
   sequence?: { ranged: CombatInput; melee: CombatInput; meleeAfterLosses?: CombatAfterLosses[] }
   /**
-   * Two of the attacker's turns, each its `phases` in order, with the defender's `recovery` resolving between them, as
-   * `recoverBetweenTurns` takes it; `rangedAfterLosses` are the second turn's shooting once the first destroys members.
-   * Such a request is answered with the two turns alone.
-   */
-  sustained?: { phases: CombatPhase[]; recovery: CombatRecovery[]; rangedAfterLosses?: CombatAfterLosses[] }
-  /**
    * Several attackers' attacks on one defender in order, each against what the earlier ones leave, as
    * `calculateCombatSteps` takes them (`focusFireSteps`). Such a request is answered with them alone.
    */
@@ -56,7 +49,6 @@ export type CombatRequest = Record<CombatPhase, CombatInput | null> & {
 type CombatPhaseAnswer = { result?: CombatResult; error?: string } | null
 export type CombatAnswer = Record<CombatPhase, CombatPhaseAnswer> & {
   combined?: CombatPhaseAnswer
-  sustained?: CombatPhaseAnswer
   steps?: ReturnType<typeof calculateCombatSteps>
 }
 
@@ -95,11 +87,6 @@ export function combatMatchup(attacker: CombatantSnapshot | null, defender: Comb
     /** The matchup as a shoot-then-fight sequence applies its rules (`ruleInSequence`), where a rule is used in one phase. */
     sequenced: sequenced && { ...sequenced.matchup, afterLosses: sequenced.afterLosses },
     request,
-    /** Both phases, and two turns of `phases` with the defender's `recovery` between them (`CombatRequest['sustained']`). */
-    sustainedRequest: (adjustments: CombatAdjustments, phases: CombatPhase[], recovery: CombatRecovery[]): CombatRequest => {
-      const rangedAfterLosses = afterLossesIn('ranged', adjustments)
-      return { ...request(adjustments), sustained: { phases, recovery, ...(rangedAfterLosses.length ? { rangedAfterLosses } : {}) } }
-    },
   }
 }
 
@@ -587,31 +574,8 @@ const resolved = (calculate: () => CombatResult) => {
   }
 }
 
-/**
- * Two of the attacker's turns, each its phases in order, with the defender's recovery resolving between them. Each turn's
- * later phases, and the second turn's first, attack what survives as a combined phase does, so a defender the sequence
- * cannot represent (`sequenceError`) is refused, as a combined phase refuses it.
- */
-function sustainedAnswer(request: CombatRequest, sustained: NonNullable<CombatRequest['sustained']>, maxWork?: number | CombatWorkBudget) {
-  if (request.sequenceError) return { error: request.sequenceError }
-  const turn = sustained.phases.map((phase) => request[phase])
-  if (!turn.length || turn.some((input) => !input)) return { error: 'This attacker has no attacks for every phase of its turn.' }
-  const inputs = [...turn, ...turn] as CombatInput[]
-  const phases = [...sustained.phases, ...sustained.phases]
-  const afterLosses = phases.map((phase, at) =>
-    at === 0 ? undefined : phase === 'ranged' ? sustained.rangedAfterLosses : request.meleeAfterLosses,
-  )
-  const target = inputs[0]!.target
-  const between = phases.map((_, at) =>
-    at === sustained.phases.length ? (lost: number[]) => recoverBetweenTurns(target, lost, sustained.recovery).lost : undefined,
-  )
-  return resolved(() => calculateCombatSequence(inputs, maxWork, afterLosses, { uncapped: false, between }))
-}
-
 /** Each requested phase alone, then shooting carried into melee when both resolve and the sequence is supported. */
 export function resolveCombatRequest(request: CombatRequest, maxWork?: number | CombatWorkBudget): CombatAnswer {
-  // A request for two turns is answered with them alone, so it pays for no single phase it does not read.
-  if (request.sustained) return { ranged: null, melee: null, sustained: sustainedAnswer(request, request.sustained, maxWork) }
   if (request.steps)
     return { ranged: null, melee: null, steps: calculateCombatSteps(request.steps.inputs, maxWork, request.steps.afterLosses) }
   const answer: CombatAnswer = {
