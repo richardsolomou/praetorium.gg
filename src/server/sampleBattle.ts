@@ -25,7 +25,7 @@ function vsModels(faction: string) {
   })
 }
 const sm = vsModels('space-marines')
-const nid = vsModels('tyranids')
+const nec = vsModels('necrons')
 
 /**
  * The two sample armies, named by IDs only: the catalogue the server loads prices and describes them, so no rules text or
@@ -59,29 +59,25 @@ const SAMPLE_ARMIES = [
       { entryId: '13d8-1933-472c-80ed', vs: sm('terminator-squad', { terminator: 4, 'terminator-sergeant': 1 }) },
     ],
   },
+  // PROTOTYPE (unit cheat sheet): a Necron list with Immortals in the Tyranids' place, for real phase and buff data.
   {
-    id: 'sample-tyranids',
-    name: 'Tyranids',
-    catalogueId: 'b984-7317-81cc-20f',
-    detachmentIds: ['4cd9-313f-cd9b-c85a'],
+    id: 'sample-necrons',
+    name: 'Necrons',
+    catalogueId: 'b654-a18a-ea1-3bf2',
+    detachmentIds: ['9ebf-2bbd-6059-1d40'],
     disposition: 'take-and-hold',
     limit: 1000,
     picks: [
       {
-        entryId: 'd160-2a74-7d96-5e9f',
-        toggles: { 'a2d3-5a18-5a14-26ac': 1 },
-        vs: { models: { 'tyranids.hive-tyrant.hive-tyrant': 1 }, options: {}, warlord: 'tyranids.hive-tyrant.hive-tyrant' },
+        entryId: '6733-60f-2fbe-e3bd',
+        toggles: { '6f49-3919-b28c-3c0d': 1 },
+        vs: { models: { 'necrons.skorpekh-lord.skorpekh-lord': 1 }, options: {}, warlord: 'necrons.skorpekh-lord.skorpekh-lord' },
       },
-      { entryId: '16f9-9c76-2e0e-dc49', vs: nid('termagants', { termagant: 10 }) },
-      { entryId: '16f9-9c76-2e0e-dc49', vs: nid('termagants', { termagant: 10 }) },
-      { entryId: '210a-cb5f-b323-6cbb', vs: nid('hormagaunts', { hormagaunt: 10 }) },
-      { entryId: 'b2fd-5fa7-ea48-c851', vs: nid('genestealers', { genestealer: 5 }) },
-      { entryId: '53a9-7a08-b3dd-1547', vs: nid('exocrine', { exocrine: 1 }) },
-      { entryId: 'fe7f-7bff-cc64-ef7', vs: nid('zoanthropes', { neurothrope: 1, zoanthrope: 2 }) },
-      { entryId: 'b25f-20ce-a25a-1642', vs: nid('venomthropes', { venomthrope: 3 }) },
-      { entryId: 'bb17-5e67-f80d-1479', vs: nid('psychophage', { psychophage: 1 }) },
-      { entryId: 'b6ef-5582-5c2c-c917', vs: nid('biovores', { biovore: 1 }) },
-      { entryId: '2022-800a-5f81-59c3', vs: nid('barbgaunts', { barbgaunt: 5 }) },
+      { entryId: '821d-665-499f-e895', vs: nec('immortals', { immortal: 5 }) },
+      { entryId: '821d-665-499f-e895', vs: nec('immortals', { immortal: 5 }) },
+      { entryId: '5c25-2188-d5fe-ef0d', models: 20, vs: nec('necron-warriors', { 'necron-warrior': 20 }) },
+      { entryId: '166f-78e9-3ef-63a0', vs: nec('doomsday-ark', { 'doomsday-ark': 1 }) },
+      { entryId: 'd8f0-1727-fcdd-7ee9', models: 3, vs: nec('lokhust-destroyers', { 'lokhust-destroyer': 3 }) },
     ],
   },
 ] as const
@@ -93,7 +89,7 @@ const SAMPLE = {
   battle: { id: SAMPLE_BATTLE_TOKEN, token: SAMPLE_BATTLE_TOKEN, createdAt: Date.UTC(2026, 0, 1, 18) },
   players: [
     { id: VISITOR, name: 'Space Marines', side: 0, automated: false },
-    { id: OPPONENT, name: 'Tyranids', side: 1, automated: true },
+    { id: OPPONENT, name: 'Necrons', side: 1, automated: true },
   ],
 }
 type Log = LoggedCommand[]

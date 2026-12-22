@@ -68,6 +68,8 @@ import { BattleCombatDialog, type BattleCombatSelection } from '../simulator/Bat
 import { SidePanel } from './SidePanel'
 import { TurnControl } from './TurnControl'
 import { StratagemDialog } from './StratagemDialog'
+import { PrototypeSwitcher } from '../../components/PrototypeSwitcher'
+import { CHEAT_VARIANTS } from './UnitCheatSheet.prototype'
 import { primaryUnapplied, TwistName } from './MissionTwist'
 import { reportPlayers } from './Report'
 import { BattleEvents } from './BattleEvents'
@@ -657,6 +659,8 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
     <BattleMinimizeContext.Provider value={registerMinimized}>
       {/* Its phone gutter is named, so the side panels' rules can run out over it to the screen's edges. */}
       <main data-battle-tracker className="w-full space-y-3 px-3 pb-32 [--gutter:--spacing(3)] lg:pb-8">
+        {/* PROTOTYPE (unit cheat sheet): the dev-only variant bar. */}
+        <PrototypeSwitcher variants={CHEAT_VARIANTS} />
         {combatSelection ? <BattleCombatDialog view={view} selection={combatSelection} onClose={() => setCombatSelection(null)} /> : null}
         {missedDraft && missedMoments.length ? (
           <MissedActionDialog

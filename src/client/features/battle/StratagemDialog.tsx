@@ -8,6 +8,8 @@ import { GainCp } from './SidePanel'
 import { Stratagems } from './Stratagems'
 import { tint } from './battleTints'
 import type { SendCommand } from './useCommand'
+import { usePrototypeVariant } from '../../components/PrototypeSwitcher'
+import { CHEAT_VARIANTS, VariantAToggle, VariantBSection } from './UnitCheatSheet.prototype'
 
 /**
  * A side's command points beside the phase button on a phone, opening what it can spend them on now. Spending CP is the
@@ -36,6 +38,19 @@ export function StratagemDialog({
   const [chosen, setChosen] = useState<number | null>(null)
   const side = sides.find((each) => each.index === chosen) ?? opened
   const colours = tint(side.index)
+  // PROTOTYPE (unit cheat sheet): `?variant=A|B|C`.
+  const variant = usePrototypeVariant(CHEAT_VARIANTS.map((each) => each.key))
+  const list = (
+    <Stratagems
+      side={side}
+      phase={view.phase}
+      coreKeys={coreKeys(side)}
+      pending={pending}
+      send={send}
+      writtenFor={(key) => writtenFor(side, key)}
+      onRecordMissed={onRecordMissed && ((key) => onRecordMissed(side, key))}
+    />
+  )
   return (
     <Dialog onOpenChange={(open) => open && setChosen(null)}>
       <DialogTrigger
@@ -61,15 +76,8 @@ export function StratagemDialog({
         </DialogHeader>
         <DialogBody className="gap-3">
           {side.stratagems.length ? null : <p className="text-sm text-dim">This army has no stratagems to play.</p>}
-          <Stratagems
-            side={side}
-            phase={view.phase}
-            coreKeys={coreKeys(side)}
-            pending={pending}
-            send={send}
-            writtenFor={(key) => writtenFor(side, key)}
-            onRecordMissed={onRecordMissed && ((key) => onRecordMissed(side, key))}
-          />
+          {variant === 'A' ? <VariantAToggle view={view} side={side} stratagems={list} /> : list}
+          {variant === 'B' ? <VariantBSection view={view} side={side} /> : null}
         </DialogBody>
         {sides.length > 1 ? (
           <div className="shrink-0 border-t border-edge p-3">
