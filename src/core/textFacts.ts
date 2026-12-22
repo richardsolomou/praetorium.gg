@@ -1,7 +1,6 @@
 import type { AttachmentClaim } from './attach'
 import type { ChoicePick, StatedAllowance } from './battleChoices'
 import type { CombatFacts } from './combatReading'
-import type { RecoveryReading } from './combatRecovery'
 import type { ReminderSuggestion } from './reminders'
 import type { FrozenCpGain, FrozenEventCpGain } from './abilityCp'
 import type { CoreAbility, WeaponProfileData } from './vsDataConstruction'
@@ -170,8 +169,6 @@ export type TextFacts = {
   choicePicks?: ChoicePick[]
   /** Wargear the text says the unit has rather than one of its models, as a Plasmacyte, which marks out no model as its bearer. */
   unitHeldWargear?: string[]
-  /** The wounds and models the text restores between attacks, or that it restores them in a way no reader types yet. */
-  recovery?: RecoveryReading
   /** Set where VS Data's `restores` brings destroyed models back, which happens outside attacks. */
   modelReturns?: true
   /**

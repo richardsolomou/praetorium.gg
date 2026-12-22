@@ -12,7 +12,6 @@ const sharedSnapshotSuites = [
   'bondsmanDuties',
   'bridgeheadStrike',
   'cardLimits',
-  'combatRecovery',
   'detachmentKeywords',
   'detachmentNames',
   'exclusiveDetachments',
