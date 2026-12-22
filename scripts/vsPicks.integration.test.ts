@@ -10,7 +10,6 @@ import { vsDefinitionsOf } from '../src/shared/vsDataBuild'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { rosterDatasheet, rosterLoadoutDatasheets } from '../src/shared/rosterReads'
-import { rosterDatasheetContext } from '../src/shared/rosterDatasheetContext'
 import { isWeaponProfile } from '../src/core/combatLoadouts'
 import type { Datasheet } from '../src/contracts/catalogue'
 import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
@@ -211,10 +210,7 @@ describe.skipIf(!holdsVsData(directory))('a pick fielded by VS Data IDs', () => 
     const shownFor = (faction: string, entryId: string, vs: RosterPick['vs']) => {
       const catalogueId = loaded.factions.find((each) => each.name.endsWith(faction))!.id
       const data = { catalogueId, entryId, detachmentIds: [], picks: [{ entryId, vs }], pickIndex: 0 }
-      return [
-        rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), false, rules),
-        rosterLoadoutDatasheets(loaded, data, rules).selected,
-      ]
+      return [rosterDatasheet(loaded, data, false, rules), rosterLoadoutDatasheets(loaded, data, rules).selected]
     }
 
     it('prints the weapons it gives on its datasheet', () => {

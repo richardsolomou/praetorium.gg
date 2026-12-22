@@ -12,6 +12,15 @@ appId: gg.praetorium
 - tapOn: Rosters
 - assertVisible: 'EDITED NATIVE ARMY OFFLINE.*'
 - takeScreenshot: native-edit-after-renderer-recovery
+# The sync banner appears ten seconds into unsynced work and, without WebKit scroll anchoring, shifts the list under a tap.
+- extendedWaitUntil:
+    visible: '.*change.*waiting to sync'
+    timeout: 30000
+# More reopens on the rule it was left on; a second tap inside More returns to the More screen.
+- tapOn: More
+- extendedWaitUntil:
+    visible: 03. Moving
+    timeout: 10000
 - tapOn: More
 - tapOn:
     text: '(?i)^Rules Core rules.*'

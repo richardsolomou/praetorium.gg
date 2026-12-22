@@ -1,6 +1,5 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { targetOf } from '../../src/core/catalogue'
 import { vsDataConstructionSchema, vsDataDefinitions } from '../../src/core/vsDataConstruction'
 import { editionDirectory, readCatalogueComposition } from '../../src/server/catalogueComposition'
 import { loadCatalogue } from '../../src/server/catalogueIndex'
@@ -10,8 +9,8 @@ import rawDatasheetNames from '../../catalogue/legacy-ids/datasheet-names.json' 
 const frozenNames: Record<string, string[] | undefined> = rawDatasheetNames.names
 
 /**
- * Every rules version of a catalogue snapshot as `taggedCollisions` reads it: a datasheet's name from the version's
- * catalogue, else as `datasheet-names.json` froze it, and a unit ID through its release's replacements, as lists read it.
+ * Every rules version of a catalogue snapshot as `taggedCollisions` reads it: a datasheet's name as
+ * `datasheet-names.json` froze it, and a unit ID through its release's replacements, as lists read it.
  * It reads more than lists do (unit IDs no release defines), so it can only refuse a collision no list reads, never admit
  * one.
  */
@@ -20,21 +19,13 @@ export function collisionVersions(directory: string) {
   if (!composition) throw new Error(`${directory} has no catalogue composition`)
   return composition.editions.map((entry) => {
     const version = entry.base ? null : entry.edition.id
-    const index = loadCatalogue(editionDirectory(directory, entry), entry.edition)?.index
-    if (!index) throw new Error(`${entry.edition.id} has no catalogue`)
+    if (!loadCatalogue(editionDirectory(directory, entry), entry.edition)) throw new Error(`${entry.edition.id} has no catalogue`)
     const file = path.join(directory, 'summaries', `${entry.summaries ?? entry.edition.id}.construction.json`)
     if (!fs.existsSync(file)) throw new Error(`${entry.edition.id} has no construction file`)
     const definitions = vsDataDefinitions(vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))))
     return {
       version,
-      // Not `nameOf`, which falls back to the ID: a datasheet named nowhere in the catalogue reads its frozen name.
-      name: (datasheet: string) => {
-        const definition = index.definitions.get(datasheet)
-        return (
-          (definition && (definition.name ?? targetOf(definition, index.definitions).name)) ??
-          (frozenNames[`${version}~${datasheet}`] ?? frozenNames[datasheet])?.join(' ')
-        )
-      },
+      name: (datasheet: string) => (frozenNames[`${version}~${datasheet}`] ?? frozenNames[datasheet])?.join(' '),
       current: (unit: string) => definitions.current(unit),
     }
   })

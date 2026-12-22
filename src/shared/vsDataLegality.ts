@@ -139,13 +139,9 @@ export const abilityRecordFacts = (
  * entry for states no combat block. A rule known by no record, or in a rules version holding no facts to check its record
  * against, as the retired Custodes codex, reads its words.
  */
-export function vsRuleCombatOf(
-  loaded: { vsRoster?: VsRosterData; index: { textFacts?: TextFactsByKey } },
-  key: VsRuleKey | undefined,
-  text: string,
-) {
+export function vsRuleCombatOf(loaded: { vsRoster?: VsRosterData }, key: VsRuleKey | undefined, text: string) {
   const facts = loaded.vsRoster?.facts
-  return heldRecordCombat(key && facts ? (facts[key] ?? NO_COMBAT_BLOCK) : undefined, combatFactsIn(text, loaded.index.textFacts))
+  return heldRecordCombat(key && facts ? (facts[key] ?? NO_COMBAT_BLOCK) : undefined, combatFactsIn(text, undefined))
 }
 const NO_COMBAT_BLOCK: TextFacts = {}
 

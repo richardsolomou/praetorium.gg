@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
 import { rosterDatasheet, rosterLoadoutDatasheets, savedPickRead } from '../shared/rosterReads'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { intercessorSquad, spaceMarines, vsOnlyCatalogue } from './vsOnly.fixtures'
@@ -21,7 +20,7 @@ describe('the builder’s sheets of a unit no catalogue tree prints', () => {
   it('reads a picker preview, which holds no VS pick, as the pick the builder adds', () => {
     // The picker's datasheet panel asks with no pick of the list in place.
     const data = { ...list, entryId, picks: [], pickIndex: null }
-    expect(rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), false, null)).toMatchObject({
+    expect(rosterDatasheet(loaded, data, false, null)).toMatchObject({
       name: 'Intercessor Squad',
     })
   })

@@ -1,7 +1,7 @@
 import { Stepper } from '../../components/Stepper'
 import { Button } from '@/components/ui/button'
 import { DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
-import { modelCountChoices } from '../../../core/unitSize'
+import { modelCountChoices } from '../../../core/unitShape'
 import type { Command } from '../../../core/battle'
 import type { BattleView } from '../../../core/battleView'
 import { alternatives, appliesInMode, awardLimit, awardTotal, counted, type MissionAward, payoutJoin } from '../../missionText'

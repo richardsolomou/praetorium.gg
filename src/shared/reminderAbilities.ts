@@ -4,13 +4,12 @@ import { abilitySummaryRecords } from './abilitySummaryRecords'
 import { routeSlug } from '../core/slug'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { pickCpGains } from './abilityCpGains'
-import { datasheetAbilitiesIn, datasheetIn, vsDetachmentRules } from './catalogue'
-import { describeDatasheetAbilities, describedAbilityKind, detachmentUpgradeNames } from './datasheetDescriptions'
+import { vsDetachmentRules } from './catalogue'
 import { detachmentReference } from './detachmentReference'
 import { boughtDetachmentIds } from './rosterDetachments'
 import type { LoadedRules } from './rules'
 import { rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
-import { readsOwnVsSheet, rosterLoadoutDatasheets } from './rosterReads'
+import { rosterLoadoutDatasheets } from './rosterReads'
 
 type ReminderRoster = { catalogueId: string; detachmentIds: readonly string[]; picks: readonly RosterPick[] }
 type FieldedUnit = {
@@ -31,7 +30,7 @@ function pickSheets(loaded: LoadedCatalogue, roster: ReminderRoster) {
   return prepared.unitSelections.flatMap(({ pickIndex }) => {
     const context = rosterDatasheetContext(loaded, { ...data, pickIndex }, prepared)
     const pick = data.picks[pickIndex]
-    return context && pick ? [{ pickIndex, catalogueId: pick.catalogueId ?? data.catalogueId, entryId: pick.entryId, context }] : []
+    return context && pick ? [{ pickIndex, catalogueId: pick.catalogueId ?? data.catalogueId, entryId: pick.entryId }] : []
   })
 }
 
@@ -53,18 +52,15 @@ function heldReminderAbilities(
   rules: LoadedRules | null,
   roster: ReminderRoster,
 ): [number, Map<string, string | undefined>][] {
-  const upgradeNames = detachmentUpgradeNames(loaded, roster.catalogueId, rules)
   const recordOf = abilitySummaryRecords(loaded, rules, roster)
   const ownRosterOf = ownRosterOnce(loaded, roster)
-  return pickSheets(loaded, roster).flatMap(({ pickIndex, catalogueId, entryId, context }) => {
-    const own = ownVsSheet(loaded, rules, roster, { pickIndex, catalogueId, entryId }, ownRosterOf)
-    const sheet = own ?? datasheetAbilitiesIn(loaded, catalogueId, entryId, context)
+  return pickSheets(loaded, roster).flatMap(({ pickIndex, catalogueId, entryId }) => {
+    const sheet = ownVsSheet(loaded, rules, roster, { pickIndex, catalogueId, entryId }, ownRosterOf)
     if (!sheet) return []
     const held = new Map<string, string | undefined>()
     for (const ability of sheet.abilities) {
-      const described = own ? ability : { ...ability, kind: describedAbilityKind(ability, upgradeNames) }
-      const record = recordOf(described, { entryId, catalogueId })
-      for (const key of alertKeysOf(described)) held.set(key, held.get(key) ?? record)
+      const record = recordOf(ability, { entryId, catalogueId })
+      for (const key of alertKeysOf(ability)) held.set(key, held.get(key) ?? record)
     }
     return [[pickIndex, held]]
   })
@@ -84,10 +80,7 @@ function ownRosterOnce(loaded: LoadedCatalogue, roster: ReminderRoster) {
     ))
 }
 
-/**
- * The sheet a pick that reads its VS build alone (`readsOwnVsSheet`) shows in its loadout, whose abilities its alerts are
- * set on; null for any other pick, whose alerts are keyed by its catalogue tree.
- */
+/** The sheet a pick shows in its loadout, whose abilities its alerts are set on; null for one VS Data builds nothing for. */
 function ownVsSheet(
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
@@ -95,7 +88,6 @@ function ownVsSheet(
   pick: { pickIndex: number; catalogueId: string; entryId: string },
   ownRosterOf: () => ReturnType<typeof rosterDatasheetSelections>,
 ) {
-  if (!readsOwnVsSheet(loaded, { ...pick, picks: roster.picks })) return null
   const data = {
     catalogueId: pick.catalogueId,
     ...(pick.catalogueId === roster.catalogueId ? {} : { listCatalogueId: roster.catalogueId }),
@@ -150,13 +142,10 @@ function currentDescriptions(
     if (subject.description) descriptions.set(reminderKey(subject), subject.description)
   }
   const ownRosterOf = ownRosterOnce(loaded, roster)
-  for (const { pickIndex, catalogueId, entryId, context } of pickSheets(loaded, roster)) {
+  for (const { pickIndex, catalogueId, entryId } of pickSheets(loaded, roster)) {
     const own = ownVsSheet(loaded, rules, roster, { pickIndex, catalogueId, entryId }, ownRosterOf)
-    if (own) {
-      for (const ability of own.abilities)
-        if (ability.description) for (const key of alertKeysOf(ability)) descriptions.set(key, ability.description)
-    } else
-      describeDatasheetAbilities(loaded, catalogueId, datasheetIn(loaded, catalogueId, entryId, context), rules)?.abilities.forEach(add)
+    for (const ability of own?.abilities ?? [])
+      if (ability.description) for (const key of alertKeysOf(ability)) descriptions.set(key, ability.description)
   }
   for (const { id, cards } of detachments) cards.forEach((rule) => add(detachmentRuleSubject(id, rule)))
   for (const { choices, fixedEnhancements = [] } of units) {

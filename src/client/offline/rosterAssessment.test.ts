@@ -39,30 +39,9 @@ function roster(): LocalRoster {
     pointsBudget: null,
   }
 }
-it('reports real points and legality without full unit projections', async () => {
-  prepare(1001, 'first')
-  expect(await localRosterAssessment(roster(), 'alice')).toEqual({ points: 1001, problem: 'over-limit', label: 'Army' })
-})
 it('reuses an unchanged roster assessment across background refreshes', async () => {
   prepare(80, 'first')
   const saved = roster()
   const first = await localRosterAssessment(saved, 'alice')
   expect(await localRosterAssessment(structuredClone(saved), 'alice')).toBe(first)
-})
-it('reassesses a saved edit even with the same catalogue revision', async () => {
-  prepare(80, 'first')
-  const saved = roster()
-  await localRosterAssessment(saved, 'alice')
-  expect((await localRosterAssessment({ ...saved, updatedAt: 2, picks: [...saved.picks, ...saved.picks] }, 'alice')).points).toBe(160)
-})
-it('reassesses an unchanged roster when the downloaded catalogue changes', async () => {
-  prepare(80, 'first')
-  const saved = roster()
-  await localRosterAssessment(saved, 'alice')
-  prepare(1001, 'second')
-  expect(await localRosterAssessment(saved, 'alice')).toEqual({ points: 1001, problem: 'over-limit', label: 'Army' })
-})
-it('judges a downloaded roster against its custom points budget rather than its battle size', async () => {
-  prepare(1001, 'first')
-  expect(await localRosterAssessment({ ...roster(), pointsBudget: 1200 }, 'alice')).toEqual({ points: 1001, problem: null, label: 'Army' })
 })

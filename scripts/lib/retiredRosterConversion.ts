@@ -1,12 +1,10 @@
 import rawDetachments from '../../catalogue/legacy-ids/detachments.json' with { type: 'json' }
 import rawEnhancements from '../../catalogue/legacy-ids/enhancements.json' with { type: 'json' }
-import type { CatalogueIndex } from '../../src/core/catalogue'
 import { catalogueEditionId } from '../../src/core/catalogueEdition'
-import { battleSizeSelection } from '../../src/core/evaluate'
 import { legacyIdsSchema } from '../../src/core/legacyIds'
 import { currentCatalogueFamilyId } from '../../src/core/retiredCatalogueIds'
 import { loadoutPicks } from '../../src/core/rosterCopies'
-import type { RosterPick, VsPick } from '../../src/core/roster'
+import type { RosterPick } from '../../src/core/roster'
 import {
   type LoadoutConversions,
   loadoutConversionsSchema,
@@ -18,14 +16,13 @@ import { picksAfterSetupChange } from '../../src/core/rosterSetup'
 import { type SavedPickTranslations, withVsLoadout } from '../../src/core/savedPicks'
 import { hasWarlordToggle } from '../../src/core/unitChoices'
 import { type UnitLoadout, unitLoadoutSchema } from '../../src/core/unitLoadouts'
-import type { Counts, VsDataDefinitions } from '../../src/core/vsDataConstruction'
+import { type Counts, vsDataConstructionSchema, vsDataDefinitions, type VsDataDefinitions } from '../../src/core/vsDataConstruction'
 import type { AppDatabase } from '../../src/db/database'
 import { callProduct } from '../../src/server/product/dispatch'
-import type { LoadedCatalogue } from '../../src/shared/catalogueIndex'
 import type { calculateRosterPrice, savedRosterPriceInput } from '../../src/shared/pricing'
-import { rosterDetachments } from '../../src/shared/rosterDetachments'
 import type { Selections } from '../../src/shared/vsDataSolver'
-import { ids, listErrorsOf, translate } from './savedPickTranslation'
+import fs from 'node:fs'
+import path from 'node:path'
 import { z } from 'zod'
 
 type Price = NonNullable<ReturnType<typeof calculateRosterPrice>>
@@ -128,63 +125,44 @@ function wargearIds(definitions: VsDataDefinitions, unit: string, models: Counts
   return JSON.stringify([...held].filter(([, n]) => n !== 0).toSorted(([a], [b]) => a.localeCompare(b)))
 }
 
-/**
- * Whether an item the unit was built with is still one an option of the current datasheet offers, from the translator's
- * `changes` (each `<item> +<n>` the pick holds beyond the defaults, with the options that give it). An item the datasheet
- * no longer has at all, as a renamed weapon, leaves nothing to choose; an outcome without `changes` cannot tell, so counts.
- */
-function stillOffered(detail: Record<string, unknown> | undefined) {
-  const changes = detail?.changes as Record<string, readonly string[]> | undefined
-  return !changes || Object.entries(changes).some(([change, options]) => / \+\d+$/.test(change) && options.length > 0)
+/** Each rules version's VS Data definitions in a catalogue directory, or null where it holds no release for one. */
+export function vsDefinitionsIn(directory: string) {
+  const definitionsByEdition = new Map<string, VsDataDefinitions | null>()
+  return (edition: string) => {
+    if (!definitionsByEdition.has(edition)) {
+      const file = path.join(directory, 'summaries', `${edition}.construction.json`)
+      definitionsByEdition.set(
+        edition,
+        fs.existsSync(file) ? vsDataDefinitions(vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')))) : null,
+      )
+    }
+    return definitionsByEdition.get(edition)!
+  }
 }
 
 export type DefaultCarry = {
-  /** Each rules version's VS Data definitions, and the current version with its catalogue. */
+  /** Each rules version's VS Data definitions. */
   definitionsOf: (edition: string) => VsDataDefinitions | null
-  base: { edition: string; index: CatalogueIndex }
-  /** The retired rules version's catalogue the list is built in. */
-  loaded: LoadedCatalogue
+  /** The current rules version. */
+  baseEdition: string
 }
 
 /**
  * A pick that stored no choice fields its rules version's default loadout, which the current rules may have changed. Where
- * the VS Data loadout it is read as gives other wargear on the current rules, it keeps the wargear it was built with when
- * the saved-pick translator matches that once, and VS Data's checker accepts it, on the current rules, its index then in
- * `carried`; otherwise, where something it held is still offered, its index is in `changed`, for the player to choose
- * again. `underChoices` are picks that stored a choice on such a unit.
+ * the VS Data loadout it holds gives other wargear on the current rules, its index is in `changed`, for the player to choose
+ * again; with no catalogue tree to rebuild the wargear it was built with, none is carried. `underChoices` are picks that stored a choice on such a unit. A pick with no VS Data
+ * loadout has nothing to compare.
  */
-export function carriedDefaults(stored: StoredList, before: Price, { definitionsOf, base, loaded }: DefaultCarry) {
+export function carriedDefaults(stored: StoredList, before: Price, { definitionsOf, baseEdition }: DefaultCarry) {
   const edition = catalogueEditionId(stored.catalogueId)!
   const old = definitionsOf(edition)
-  const current = definitionsOf(base.edition)
-  const picks = [...stored.picks]
+  const current = definitionsOf(baseEdition)
   const changed: number[] = []
-  const carried: number[] = []
   const underChoices: number[] = []
-  if (!old || !current) return { picks, changed, carried, underChoices }
-  const book = stored.catalogueId.slice(stored.catalogueId.indexOf('~') + 1)
-  const keyed = (map: Record<string, string>, id: string) => map[`${edition}~${id}`] ?? map[id]
-  const list = {
-    base,
-    loaded,
-    catalogueId: stored.catalogueId,
-    edition,
-    roster: [
-      ...[battleSizeSelection(loaded.index, stored.limit)].flatMap((selection) => (selection ? [selection] : [])),
-      ...rosterDetachments(loaded, stored.catalogueId, stored.detachmentIds).selections,
-    ],
-    faction: keyed(ids.books, book) ?? '',
-    detachments: stored.detachmentIds.flatMap((id) => keyed(ids.detachments, id) ?? []),
-    loadout: false,
-    listErrors: listErrorsOf(before.errors),
-  }
-  const battleSize = (definitions: VsDataDefinitions) =>
-    definitions.all('battle-size').find((size) => size.data.points === stored.limit)?.id
+  if (!old || !current) return { changed, underChoices }
   for (const priced of before.units) {
     const pick = stored.picks[priced.key]!
-    const { vs: _vs, ...catalogued } = pick
-    const reading: VsPick | undefined =
-      pick.vs ?? translate({ ...list, definitions: old, battleSize: battleSize(old), pick: catalogued, priced }).vs
+    const reading = pick.vs
     const unit = reading && old.get('model', Object.keys(reading.models)[0] ?? '')?.data.unit
     if (!reading || !unit) continue
     const options = reading.options ?? {}
@@ -193,15 +171,9 @@ export function carriedDefaults(stored: StoredList, before: Price, { definitions
       underChoices.push(priced.key)
       continue
     }
-    const held = translate({ ...list, definitions: current, battleSize: battleSize(current), pick: catalogued, priced })
-    if (held.outcome === 'translated' && held.vs) {
-      if (wargearIds(current, unit, held.vs.models, held.vs.options ?? {}) !== wargearIds(current, unit, reading.models, options)) {
-        picks[priced.key] = { ...pick, vs: { ...reading, models: held.vs.models, options: held.vs.options } }
-        carried.push(priced.key)
-      }
-    } else if (stillOffered(held.detail)) changed.push(priced.key)
+    changed.push(priced.key)
   }
-  return { picks, changed, carried, underChoices }
+  return { changed, underChoices }
 }
 
 const warlordOf = (price: Price) => price.units.find((unit) => hasWarlordToggle(unit.toggles))
@@ -247,18 +219,14 @@ function withWarlord(pick: RosterPick, before: PricedUnit | undefined, unit: Pri
  * One stored list on a retired rules version moved to the current one. It keeps its faction, Detachments, Warlord and
  * force disposition where the current rules still offer them, and any pick that ends unavailable keeps exactly what was
  * stored, so the player can see and choose again what the move could not carry. `price` prices a list on whichever rules
- * version its book ID names. `defaults` are `carriedDefaults`' for this list: the move starts from its picks, while the
- * record's before reads the list as stored.
+ * version its book ID names. `defaults` are `carriedDefaults`' for this list. The record keeps its `carried` field, empty
+ * now nothing rebuilds a default loadout to carry.
  */
 export function convertRetiredList<T extends StoredList>(
   stored: T,
   price: (list: StoredList) => Price | null,
   detachmentsOffered: (catalogueId: string) => readonly string[],
-  defaults: { picks: readonly RosterPick[]; changed: readonly number[]; carried: readonly number[] } = {
-    picks: stored.picks,
-    changed: [],
-    carried: [],
-  },
+  defaults: { changed: readonly number[] } = { changed: [] },
 ) {
   const edition = catalogueEditionId(stored.catalogueId)
   if (!edition) throw new Error('Only a list on a retired rules version converts')
@@ -270,7 +238,7 @@ export function convertRetiredList<T extends StoredList>(
   const borrowedDetachmentId = stored.borrowedDetachmentId ? currentDetachmentOn(edition, stored.borrowedDetachmentId, offered) : null
   const beforeUnits = stored.picks.map((_pick, index) => before.units.find((unit) => unit.key === index))
   // The Detachments compare as the current ones they became, so a renamed ID does not strip the Enhancements under it.
-  const moved = picksAfterSetupChange(defaults.picks, beforeUnits, { ...stored, detachmentIds }, { catalogueId, detachmentIds })
+  const moved = picksAfterSetupChange(stored.picks, beforeUnits, { ...stored, detachmentIds }, { catalogueId, detachmentIds })
   const first = { ...stored, catalogueId, detachmentIds, borrowedDetachmentId, picks: moved }
   const firstPrice = price(first)
   if (!firstPrice) throw new Error('The current rules could not price the converted list')
@@ -337,7 +305,7 @@ export function convertRetiredList<T extends StoredList>(
         ? [{ pick: index, ...unitNamed(was), models: now.size.models, before: was.points, after: now.points }]
         : []
     }),
-    carried: atPicks(defaults.carried),
+    carried: [],
   }
   return { list: converted, record, unavailable: [...unavailable.keys()] }
 }

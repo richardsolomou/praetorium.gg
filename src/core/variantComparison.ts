@@ -2,7 +2,7 @@ import { uniqueBy } from './collections'
 import { unmatchedUnits } from './rosterDifferences'
 import { canonicalJson, compareText } from './text'
 import { UNIT_GROUPS, type UnitGroup } from './unitGroups'
-import type { Wargear } from './wargear'
+import type { Wargear } from './wargearNames'
 
 /** One unit a list fields, named as a player reads it. */
 export type ComparedUnit = {

@@ -1,5 +1,6 @@
 import { hashKey } from '@tanstack/react-query'
 import type { RosterPick } from '../../../../core/roster'
+import { normalisePicks } from '../rosterPicks'
 
 export const samePriceContext = (previous: readonly unknown[] | undefined, current: readonly unknown[]) =>
   previous !== undefined && hashKey(previous.slice(0, -1)) === hashKey(current.slice(0, -1))
@@ -40,6 +41,19 @@ export function survivingUnits(previous: unknown, current: readonly RosterPick[]
   }
   return kept
 }
+
+/** The pick each place's kept unit was priced from, as `survivingUnits` keeps them; undefined past the kept run. */
+export function pricedPicksOf(previous: readonly RosterPick[], current: readonly RosterPick[]): (RosterPick | undefined)[] {
+  const kept = survivingUnits(previous, current) ?? []
+  return current.map((_, place) => {
+    const at = kept[place]
+    return at === undefined ? undefined : previous[at]
+  })
+}
+
+/** Whether `pick`, as the builder holds it, is the pick a unit was priced from (`pricedPicksOf`), wherever it now sits. */
+export const pricedAs = (priced: RosterPick | undefined, pick: RosterPick) =>
+  priced !== undefined && sameLoadout(priced, normalisePicks([pick])[0]!)
 
 /**
  * The old priced units the kept picks stand for, each keyed by its pick's place now, or the old units themselves when no

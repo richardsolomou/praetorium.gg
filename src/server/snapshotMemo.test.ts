@@ -4,7 +4,7 @@ import { memoUntilSnapshotChanges } from './snapshotMemo'
 
 vi.mock('./app', () => ({ app: vi.fn() }))
 
-const revision = (value: string) => vi.mocked(app).mockReturnValue({ catalogue: () => ({ index: { revision: value } }) } as never)
+const revision = (value: string) => vi.mocked(app).mockReturnValue({ catalogue: () => ({ revision: value }) } as never)
 
 beforeEach(() => {
   delete process.env.CATALOGUE_SNAPSHOT_ID

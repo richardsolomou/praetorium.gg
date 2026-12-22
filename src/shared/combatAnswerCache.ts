@@ -3,7 +3,7 @@ import type { CombatAnswer, CombatRequest } from '../core/combatMatchup'
 
 /** An answer whose phases all calculated, the only kind worth keeping, since a failure may not recur. */
 export const completeAnswer = (answer: CombatAnswer) =>
-  ![answer.ranged, answer.melee, answer.combined, answer.sustained].some((phase) => phase?.error) && !answer.steps?.failed
+  ![answer.ranged, answer.melee, answer.combined].some((phase) => phase?.error) && !answer.steps?.failed
 
 export class CombatAnswerCache extends BoundedCache<CombatRequest, CombatAnswer> {
   constructor(maxBytes: number, maxEntries = 2048) {
