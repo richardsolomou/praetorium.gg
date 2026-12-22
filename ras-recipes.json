@@ -168,7 +168,7 @@
         "scripts/posthogSourceMaps.ts uploads symbol sets named `praetorium-web` at the commit (`GITHUB_SHA`), which error tracking matches releases by.",
         "scripts/posthogSourceMaps.ts deletes the plugin's `augmentChunkHash`, so the random symbol-set chunk ids stay out of asset file names and unchanged code keeps its URL across releases; publishWebAssets keeps the first stored copy, whose chunk id was uploaded with its own release.",
         "scripts/posthogSourceMaps.ts returns the client plugin alone, with no worker instance: every web worker is imported `?worker&inline`, so no worker file exists to map, and the ids a worker build injects would rename its parent chunk on every build. scripts/lib/offlineAppPlugin.ts strips the injected ids from the rebundled offline app for the same reason.",
-        "Dockerfile.node keeps its own upload: the BuildKit secret is `posthog_api_key` (from the `POSTHOG_API_KEY` Actions secret), it retries the build and a `posthog-cli sourcemap upload` of `.output/public`, and deletes every remaining map.",
+        "Dockerfile.node keeps its own upload: the BuildKit secret is `posthog_api_key` (from the `POSTHOG_API_KEY` Actions secret), it retries the build and a `hog error-tracking upload` of `.output/public`, and deletes every remaining map.",
         "Vite's `telemetry` chunk group keeps posthog-js and the PostHog packages in their own chunk.",
         "`postHogOptions` adds `ConversationsExtensions` for the support panel. The app's feedback form sends survey events directly.",
         "src/client/posthog.tsx has no `captureRenderError`: the router's `defaultOnCatch` is `reportRouteError` in src/client/routeErrors.ts.",

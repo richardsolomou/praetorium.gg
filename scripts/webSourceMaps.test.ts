@@ -9,7 +9,7 @@ import applicationConfig from '../vite.config'
 
 const dockerfile = readFileSync(new URL('../Dockerfile.node', import.meta.url), 'utf8')
 const uploadCommand = dockerfile
-  .split('--mount=type=secret,id=posthog_api_key,env=POSTHOG_CLI_API_KEY \\\n')[1]!
+  .split('--mount=type=secret,id=posthog_api_key,env=HOG_PERSONAL_API_KEY \\\n')[1]!
   .split('\n# Resolve sharp')[0]!
   .replaceAll('\\\n', ' ')
 const directories: string[] = []
@@ -41,9 +41,9 @@ function imageBuild(environment: Record<string, string>, buildExitCode = 37, upl
 
 const uploadEnvironment = {
   POSTHOG_UPLOAD_SOURCEMAPS: 'true',
-  POSTHOG_CLI_API_KEY: 'test-personal-key',
-  POSTHOG_CLI_HOST: 'https://us.posthog.com',
-  POSTHOG_CLI_PROJECT_ID: '548119',
+  HOG_PERSONAL_API_KEY: 'test-personal-key',
+  HOG_HOST: 'https://us.posthog.com',
+  HOG_PROJECT_ID: '548119',
   GITHUB_SHA: 'test-revision',
 }
 
@@ -61,7 +61,7 @@ test('instruments the client environment alone, leaving inlined workers untouche
   }).toEqual({ client: true, server: false, workers: undefined })
 })
 
-test.each(['POSTHOG_CLI_API_KEY', 'POSTHOG_CLI_HOST', 'POSTHOG_CLI_PROJECT_ID', 'GITHUB_SHA'])(
+test.each(['HOG_PERSONAL_API_KEY', 'HOG_HOST', 'HOG_PROJECT_ID', 'GITHUB_SHA'])(
   'stops an upload-enabled image build when %s is missing',
   (variable) => {
     const { result } = imageBuild({ ...uploadEnvironment, [variable]: '' })
