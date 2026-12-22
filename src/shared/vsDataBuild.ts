@@ -2,7 +2,7 @@ import type { OwnSelections } from '../core/attach'
 import type { BattleSize } from '../core/battleFormat'
 import type { Selection } from '../core/evaluate'
 import { buildUnit, type BuiltUnit, buildVsUnit, type RosterPick } from '../core/roster'
-import { type ChoiceOptions, type UnitChoice, vsUnitChoices, vsUnitToggles } from '../core/unitChoices'
+import { type ChoiceOptions, type UnitChoice, vsFirstPick, vsUnitChoices, vsUnitToggles } from '../core/unitChoices'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { steppedSizes, type VsBuiltUnit } from '../core/vsDataBuild'
 import {
@@ -125,6 +125,8 @@ export function buildPick(loaded: LoadedCatalogue, held: RosterPick, list: PickL
       floor: pick.floor,
     })
   const plain = offeredOnly(build(pick.models), bought, loaded.vsRoster)
+  if (!plain && held.vs && !held.rulesVersion && !loaded.index.definitions.has(held.entryId))
+    return firstVsPickBuilt(loaded, held, list, context, bought)
   // BSData can size a unit by ranges whose sum spans sizes VS Data never fields, as 1-2 Nobz and 9-18 Boyz reach 15.
   const sizes = vsSizesOf(loaded, list.unitCatalogueId ?? list.catalogueId, pick.entryId)
   if (!plain || !sizes || plain.size.options || plain.size.min > sizes[0]! || plain.size.max < sizes.at(-1)!) return plain
@@ -132,6 +134,28 @@ export function buildPick(loaded: LoadedCatalogue, held: RosterPick, list: PickL
   const nearest = sizes.reduce((best, size) => (Math.abs(size - wanted) < Math.abs(best - wanted) ? size : best))
   const built = nearest === wanted ? plain : (offeredOnly(build(nearest), bought, loaded.vsRoster) ?? plain)
   return { ...built, size: { ...built.size, min: sizes[0]!, max: sizes.at(-1)!, options: sizes } }
+}
+
+/**
+ * A VS pick this release no longer holds, as one holding retired wargear, whose datasheet no catalogue tree builds, as
+ * none does where the snapshot holds no tree: built as its datasheet's first VS pick, as the catalogue's default stands in
+ * for it where a tree builds it, so it still counts and pricing asks the player to reselect its options
+ * (`selectionProblems`).
+ */
+function firstVsPickBuilt(
+  loaded: LoadedCatalogue,
+  held: RosterPick,
+  list: PickList,
+  context: ChoiceOptions,
+  bought: BoughtEnhancements | null,
+): BuiltUnit | null {
+  const unit = vsUnitIdOf(loaded, list.unitCatalogueId ?? pickBookOf(list.catalogueId, held.catalogueId), held.entryId)
+  const definitions = unit ? vsDefinitionsOf(loaded) : null
+  if (!unit || !definitions) return null
+  const { faction, detachments } = vsListOf(loaded, list.catalogueId, list.detachmentIds)
+  const first = vsFirstPick(definitions, unit, { roster: { faction: faction ?? '', detachments } })
+  const { unit: _unit, size: _size, models = {}, options = {}, ...rest } = first
+  return builtVsPick(loaded, { ...held, vs: { models, options, ...rest } }, list, context, bought) ?? null
 }
 
 /** A catalogue-built unit offering no Enhancement or Upgrade its list doesn't buy, so what it offers is what it keeps. */
