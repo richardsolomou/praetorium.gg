@@ -13,7 +13,7 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const KOTC = 600
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('keywords a detachment grants', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('keywords a detachment grants', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
   const book = (faction: string, detachment: string, unit: string) => {

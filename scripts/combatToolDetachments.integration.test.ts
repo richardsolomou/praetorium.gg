@@ -48,7 +48,7 @@ type Optimized = {
 }
 
 // Sanguinary Guard in a Blood Angels list, which takes Assault Brethren's Furious Assault upgrade, as the live run fielded them.
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the Detachments and upgrades a simulated side fields', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('the Detachments and upgrades a simulated side fields', () => {
   let angels: string
   let guard: RosterPick
   let detachmentIdOf: (name: string) => string

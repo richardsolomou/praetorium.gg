@@ -11,7 +11,7 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Titan army holding a Detachment', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('a Titan army holding a Detachment', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
   const book = (name: string) => [...loaded.index.catalogues.values()].find((catalogue) => catalogue.name === name)!.id

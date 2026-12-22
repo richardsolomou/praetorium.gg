@@ -11,7 +11,7 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const boltgun = 'chaos-space-marines.legionaries.legionary-boltgun'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('Legionaries added to a list', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('Legionaries added to a list', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 

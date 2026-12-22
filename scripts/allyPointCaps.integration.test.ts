@@ -17,7 +17,7 @@ const assaultBrethren = '549e-86b2-b786-c802'
 // Ambull, Bastion, Firestorm Redoubt, Fortress of Redemption and Guardian Drone, over 500 points.
 const fortifications = ['60d8-7d2-71d-6e4a', '89f2-5111-a9c4-6016', '578b-5072-a0d5-ba2', 'ecf6-b23e-96d9-2d16', 'da3c-7385-5909-abd5']
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('daemons in a Chaos Space Marines army', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('daemons in a Chaos Space Marines army', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 
@@ -38,7 +38,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('daemons in
   })
 })
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('Unaligned Forces in a list VS Data places', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('Unaligned Forces in a list VS Data places', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 

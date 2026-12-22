@@ -15,7 +15,7 @@ const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
  * Why an imported catalogue pick stays one rather than coming in as a VS pick, as the corpus tools count it: each case a
  * shape the import corpus holds, built here from the catalogue's IDs alone.
  */
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an imported pick that stays a catalogue pick', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('an imported pick that stays a catalogue pick', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 

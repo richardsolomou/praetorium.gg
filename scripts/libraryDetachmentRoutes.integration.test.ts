@@ -6,7 +6,7 @@ import { factionsFor } from '../src/shared/factionReferences'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-it.skipIf(!fs.existsSync(path.join(directory, 'definitions')))(
+it.skipIf(!fs.existsSync(path.join(directory, 'summaries')))(
   'links a detachment defined in a library to the faction that publishes its page',
   () => {
     const loaded = sharedSnapshot(directory).catalogue

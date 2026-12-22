@@ -12,7 +12,7 @@ const terminators = '13d8-1933-472c-80ed'
 const captain = '91e3-a419-8c58-98f5'
 const squad = 'space-marines.terminator-squad'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fielded by VS Data IDs is checked by VS Data', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('a pick fielded by VS Data IDs is checked by VS Data', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
   let list: { catalogueId: string; detachmentIds: string[] }

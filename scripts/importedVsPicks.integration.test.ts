@@ -28,7 +28,7 @@ Terminator Squad (380 Points)
      ◦ 8x Storm bolter
 `
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an imported unit the builder adds by VS Data', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('an imported unit the builder adds by VS Data', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
   const imported = (maps?: ReturnType<typeof importVsMaps>) =>

@@ -10,7 +10,7 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
 /** Each datasheet's default loadout as the official app prints it, which the default patches in `catalogue/patches/definitions` correct. */
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('default loadouts the app prints', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('default loadouts the app prints', () => {
   let loaded: LoadedCatalogue
 
   beforeAll(() => {

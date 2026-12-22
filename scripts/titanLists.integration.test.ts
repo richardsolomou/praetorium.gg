@@ -10,7 +10,7 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Titan army, which takes no Detachment', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('a Titan army, which takes no Detachment', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
   beforeAll(() => {

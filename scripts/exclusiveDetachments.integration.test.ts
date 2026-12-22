@@ -7,7 +7,7 @@ import { exclusiveDetachments } from '../src/shared/rosterDetachments'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('detachments sharing a group', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('detachments sharing a group', () => {
   let loaded: LoadedCatalogue
   const book = (name: string) => [...loaded.index.catalogues.values()].find((catalogue) => catalogue.name === name)!.id
   const necrons = () => book('Xenos - Necrons')

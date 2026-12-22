@@ -15,7 +15,7 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
 // A Tomb Blade's Shadowloom gives its bearer Stealth, which holds only where every model in the unit has it (#2617).
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an ability wargear gives its bearer', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('an ability wargear gives its bearer', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
   let catalogueId: string

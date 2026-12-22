@@ -114,7 +114,7 @@ const storedRow: Pick<
 
 const sizesOf = (points: LegendsPoints) => (typeof points === 'number' ? [points] : points)
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit only VS Data defines', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('a unit only VS Data defines', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 

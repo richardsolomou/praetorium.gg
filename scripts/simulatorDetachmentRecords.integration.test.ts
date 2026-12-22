@@ -14,7 +14,7 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
 // The simulator reads a book's army rules, and its bought Detachments' rules and Stratagems, from VS Data's records.
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the rules a simulated list fights with', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('the rules a simulated list fights with', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
   const book = (name: string) => [...loaded.index.catalogues.values()].find((catalogue) => catalogue.name === name)!.id

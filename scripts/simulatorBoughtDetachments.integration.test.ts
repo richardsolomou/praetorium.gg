@@ -12,7 +12,7 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
 // A simulated unit fights under the Detachments its list buys, never one the list only holds.
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the Detachments a simulated list fights under', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('the Detachments a simulated list fights under', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
   const book = (name: string) => [...loaded.index.catalogues.values()].find((catalogue) => catalogue.name === name)!.id

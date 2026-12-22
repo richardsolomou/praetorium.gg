@@ -11,7 +11,7 @@ const spaceMarines = 'e0af-67df-9d63-8fb7'
 const gladiusTaskForce = 'd2dc-693e-b491-b16d'
 const librarian = 'b62e-cd23-d338-8142'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the Enhancements a catalogue unit is offered', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('the Enhancements a catalogue unit is offered', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 

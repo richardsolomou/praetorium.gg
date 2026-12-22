@@ -16,7 +16,7 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const scionWarlord = '13ae-9951-4da9-9837/1999-fec0-869b-8e2/264d-bd86-d12-3bf1'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('Bridgehead Strike with a Tempestor Prime Warlord', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('Bridgehead Strike with a Tempestor Prime Warlord', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
   let militarum: string

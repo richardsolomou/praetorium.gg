@@ -16,7 +16,7 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what a leader brings the unit it leads', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('what a leader brings the unit it leads', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules
 

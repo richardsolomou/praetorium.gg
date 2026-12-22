@@ -14,7 +14,7 @@ const emperorsChampion = 'ce18-4cb9-c844-c869'
 const ultramarines = '4029-9237-e8db-af55'
 const marneusCalgar = '984d-c25b-86dd-9970'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the Emperor’s Champion fielded by VS Data', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('the Emperor’s Champion fielded by VS Data', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 
@@ -32,7 +32,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the Empero
   })
 })
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('Marneus Calgar fielded by VS Data', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('Marneus Calgar fielded by VS Data', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 

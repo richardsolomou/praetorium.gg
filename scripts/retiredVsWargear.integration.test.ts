@@ -14,7 +14,7 @@ const ghostkeel = '9004-87fb-677b-6859'
 const fusionCollider = 'tau-empire.ghostkeel-battlesuit.ghostkeel-battlesuit-fusion-collider'
 const reselect = 'a saved choice is no longer available; reselect this unit’s options'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a VS pick whose saved wargear VS Data has retired', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('a VS pick whose saved wargear VS Data has retired', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
   let list: { catalogueId: string; detachmentIds: string[] }

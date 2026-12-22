@@ -15,7 +15,7 @@ const tau = 'd81a-61dd-6d27-a3ce'
 const advancedAcquisitionCadre = '4417-6fdc-a5d9-cdf7'
 const pathfinderTeam = 'c62a-bda5-844c-e8c6'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('deployment abilities of VS picks', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('deployment abilities of VS picks', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 

@@ -8,7 +8,7 @@ import { acceptsOf, settle } from './lib/savedPickMigration'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))(
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))(
   'the saved-pick gate, reading each pick as the migration and the simulator read it',
   () => {
     let gate: ReturnType<typeof savedPickGate>

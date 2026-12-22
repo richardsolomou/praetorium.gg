@@ -42,7 +42,7 @@ const isDuty = (rule: CombatRule) => duties.has(dutyOf(rule))
 
 // A Bondsman Knight's Duty reaches another ARMIGER unit of its army, never the Knight itself, so each Duty shows on the
 // Armigers of the Knight's list, off until the player chooses it.
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('Bondsman Duties', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('Bondsman Duties', () => {
   let snapshot: ReturnType<typeof sharedSnapshot>
 
   beforeAll(() => {

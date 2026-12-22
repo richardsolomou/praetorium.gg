@@ -17,7 +17,7 @@ const nullMaidenVigil = 'd3ee-47e1-4540-dfe5'
 const inquisitorCoteaz = '8ae-eb96-e978-195a'
 const prosecutorSquad = '71c0-19d8-f88b-c89'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('attachments of VS picks', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('attachments of VS picks', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 

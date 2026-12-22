@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { RosterPick } from '../src/core/roster'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
@@ -7,10 +5,11 @@ import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { holdsVsData, unitNamed } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the wounds a VS pick’s wargear gives its bearers', () => {
+describe.skipIf(!holdsVsData(directory))('the wounds a VS pick’s wargear gives its bearers', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules
 
@@ -19,13 +18,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the wounds
   })
 
   it('gives a sergeant who takes a storm shield its wound, as it does the Terminators who take one', () => {
-    const catalogueId = [...loaded.index.datasheets.keys()].find((id) =>
-      (loaded.index.catalogues.get(id)?.name ?? '').endsWith('Dark Angels'),
-    )!
+    const catalogueId = loaded.factions.find((faction) => faction.name.endsWith('Dark Angels'))!.id
     const list = { catalogueId, detachmentIds: [loaded.detachments.get(catalogueId)!.options[0]!.id] }
-    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
-      (id) => loaded.index.definitions.get(id)?.name === 'Terminator Assault Squad',
-    )!
+    const entryId = unitNamed(loaded, catalogueId, 'Terminator Assault Squad')
     const shield = 'space-marines.terminator-assault-squad.storm-shield-and-thunder-hammer'
     const picks: RosterPick[] = [
       {

@@ -28,7 +28,7 @@ vi.mock('../src/server/servedVsData', async (importOriginal) => ({
 
 type Options = { structuredContent: { units: { name: string; transport?: string }[] } }
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what the agent tools say of transport capacity', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('what the agent tools say of transport capacity', () => {
   let embarked: (passenger: string) => Promise<string[]>
 
   beforeAll(() => {

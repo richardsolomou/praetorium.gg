@@ -32,7 +32,7 @@ type Answer = {
 }
 
 // Cold Fervour reads Active on Destroyers and its stated condition on other Necrons, so no one number chooses it.
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the keyword-dependent rules compare_rosters chooses', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('the keyword-dependent rules compare_rosters chooses', () => {
   let input: (rules: Input['attackerRules']) => Input
   let rule: string
   // Through the tool itself, so its published input schema takes each choice too.

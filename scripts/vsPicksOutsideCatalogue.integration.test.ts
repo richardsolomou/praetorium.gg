@@ -14,7 +14,7 @@ const chaplain = 'dfb5-f763-308d-e0d9'
 const librarian = 'b62e-cd23-d338-8142'
 const ancient = 'cd69-af58-774-d387'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a list of VS picks alone', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('a list of VS picks alone', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 

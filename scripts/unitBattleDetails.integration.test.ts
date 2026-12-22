@@ -14,7 +14,7 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-const read = fs.existsSync(path.join(directory, 'definitions')) ? sharedSnapshot(directory).catalogue : null
+const read = fs.existsSync(path.join(directory, 'summaries')) ? sharedSnapshot(directory).catalogue : null
 
 let paired: {
   catalogueId: string

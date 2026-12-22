@@ -10,7 +10,7 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
 /** Wargear limits the unit cards print, from the limit patches in `catalogue/patches/definitions` and the upstream caps they rely on. */
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('wargear limits the cards print', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('wargear limits the cards print', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 

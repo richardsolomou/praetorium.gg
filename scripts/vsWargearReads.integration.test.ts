@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { RosterPick } from '../src/core/roster'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
@@ -8,12 +6,13 @@ import { rosterLoadoutDatasheets } from '../src/shared/rosterReads'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { holdsVsData, unitNamed } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
 // What a VS pick's wargear gives it where a read takes its catalogue tree at its default loadout: VS Data's choices, not
 // the tree's, decide it (#141).
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the wargear a VS pick takes', () => {
+describe.skipIf(!holdsVsData(directory))('the wargear a VS pick takes', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules
 
@@ -23,9 +22,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the wargea
 
   /** A list of one VS pick of `unit` from the book named `book`, taking `choice` for `option`. */
   const taking = (book: string, unit: string, option: string, choice: string, detachment = false) => {
-    const catalogueId = [...loaded.index.datasheets.keys()].find((id) => loaded.index.catalogues.get(id)?.name?.endsWith(book))!
+    const catalogueId = loaded.factions.find((faction) => faction.name.endsWith(book))!.id
     const list = { catalogueId, detachmentIds: detachment ? [loaded.detachments.get(catalogueId)!.options[0]!.id] : [] }
-    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find((id) => loaded.index.definitions.get(id)?.name === unit)!
+    const entryId = unitNamed(loaded, catalogueId, unit)
     const first = vsFirstPickOf(loaded, list, entryId)!
     const picks: RosterPick[] = [{ entryId, vs: { ...first, options: { ...first.options, [option]: { [choice]: 1 } } } }]
     return { ...list, entryId, picks, pickIndex: 0 }

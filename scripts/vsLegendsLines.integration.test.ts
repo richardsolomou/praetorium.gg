@@ -13,7 +13,7 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
 // Legends datasheets print VS Data's stat lines, which Slice 1 checked against the Legends PDFs, and battles read them.
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Legends datasheet’s stat lines', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('a Legends datasheet’s stat lines', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules
 

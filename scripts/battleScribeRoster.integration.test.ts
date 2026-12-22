@@ -13,7 +13,7 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a list as a BattleScribe roster file', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('a list as a BattleScribe roster file', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
   let marines: string

@@ -46,7 +46,7 @@ const fielded = async (attacker: Side) => (await simulateCombat({ attacker, defe
 // Null Nodules, which Crusher Stampede's base rules version retires, as BSData still files it.
 const NULL_NODULES = 'a871-eedb-51f1-d830'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the enhancements the agent tools offer and take', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('the enhancements the agent tools offer and take', () => {
   let catalogue: LoadedCatalogue
   let rules: LoadedRules
   const bookOf = (name: string) => [...catalogue.index.catalogues.values()].find((book) => book.name === name)!.id

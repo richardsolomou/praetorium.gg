@@ -11,7 +11,7 @@ const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const necrons = 'b654-a18a-ea1-3bf2'
 
 /** A battle's lines of models, which split off a model only for wargear a model carries, never for what the unit has. */
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('model lines for wargear', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('model lines for wargear', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 

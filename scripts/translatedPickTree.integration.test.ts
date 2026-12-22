@@ -13,7 +13,7 @@ const wraithknight = '9049-3d27-e0d4-924b'
 const leftArm = 'cf1d-2009-4d08-c00a/1603-a55a-1b30-74f4'
 const heavyWraithcannon = '45fe-f9a6-a991-a2d1'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a saved pick read through its translation', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('a saved pick read through its translation', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 

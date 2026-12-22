@@ -13,7 +13,7 @@ const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const deathGuard = '5108-f98-63c2-53cb'
 const plagueMarines = '7ff5-9b50-8c58-b32e'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a catalogue pick saved fuller than it builds', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('a catalogue pick saved fuller than it builds', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 

@@ -14,7 +14,7 @@ const cawl = { entryId: 'cb05-4e43-6776-3c51', warlord: 'c097-c2fe-be86-de31' }
 const thulia = { entryId: '69bd-aee7-d0fc-e9ec', warlord: 'fbc0-2e23-5b31-1991', vs: 'adeptus-mechanicus.thulia-ghuld.thulia-ghuld' }
 
 // Both are SUPREME COMMANDERs, who must be the Warlord only while no SUPREME COMMANDER is.
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('two SUPREME COMMANDERs', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('two SUPREME COMMANDERs', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 
