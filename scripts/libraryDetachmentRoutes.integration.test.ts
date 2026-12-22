@@ -1,12 +1,11 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { expect, it } from 'vitest'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { factionsFor } from '../src/shared/factionReferences'
+import { holdsVsData } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-it.skipIf(!fs.existsSync(path.join(directory, 'summaries')))(
+it.skipIf(!holdsVsData(directory))(
   'links a detachment defined in a library to the faction that publishes its page',
   () => {
     const loaded = sharedSnapshot(directory).catalogue

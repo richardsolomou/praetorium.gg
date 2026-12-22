@@ -1,11 +1,10 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { holdsVsData } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const blackTemplars = '36d3-36bc-68dd-40ac'
@@ -14,7 +13,7 @@ const emperorsChampion = 'ce18-4cb9-c844-c869'
 const ultramarines = '4029-9237-e8db-af55'
 const marneusCalgar = '984d-c25b-86dd-9970'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('the Emperor’s Champion fielded by VS Data', () => {
+describe.skipIf(!holdsVsData(directory))('the Emperor’s Champion fielded by VS Data', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 
@@ -32,7 +31,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('the Emperor�
   })
 })
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('Marneus Calgar fielded by VS Data', () => {
+describe.skipIf(!holdsVsData(directory))('Marneus Calgar fielded by VS Data', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 

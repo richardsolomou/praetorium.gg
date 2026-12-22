@@ -17,6 +17,7 @@ import type { CombatCarrier } from '../src/core/combatLoadout'
 import { vsSpelledWargear, withImportedVsPicks } from '../src/shared/importedVsPicks'
 import { importVsMaps } from '../src/server/importVsMaps'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { holdsVsData } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const treed = fs.existsSync(path.join(directory, 'definitions'))
@@ -114,7 +115,7 @@ const storedRow: Pick<
 
 const sizesOf = (points: LegendsPoints) => (typeof points === 'number' ? [points] : points)
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('a unit only VS Data defines', () => {
+describe.skipIf(!holdsVsData(directory))('a unit only VS Data defines', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 

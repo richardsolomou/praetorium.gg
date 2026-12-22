@@ -1,18 +1,17 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { holdsVsData } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const spaceMarines = 'e0af-67df-9d63-8fb7'
 const gladiusTaskForce = 'd2dc-693e-b491-b16d'
 const chaplain = 'dfb5-f763-308d-e0d9'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('a VS pick with no catalogue entry', () => {
+describe.skipIf(!holdsVsData(directory))('a VS pick with no catalogue entry', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 

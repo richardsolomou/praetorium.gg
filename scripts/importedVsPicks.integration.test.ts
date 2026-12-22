@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { importVsMaps } from '../src/server/importVsMaps'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
@@ -7,6 +5,7 @@ import { calculateRosterPrice } from '../src/shared/pricing'
 import { importRosterFile } from '../src/shared/rosterFiles'
 import type { LoadedRules } from '../src/shared/rules'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { holdsVsData } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const squad = 'space-marines.terminator-squad'
@@ -28,7 +27,7 @@ Terminator Squad (380 Points)
      ◦ 8x Storm bolter
 `
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('an imported unit the builder adds by VS Data', () => {
+describe.skipIf(!holdsVsData(directory))('an imported unit the builder adds by VS Data', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
   const imported = (maps?: ReturnType<typeof importVsMaps>) =>

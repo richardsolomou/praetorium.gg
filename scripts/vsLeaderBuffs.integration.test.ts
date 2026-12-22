@@ -1,8 +1,7 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { activeCombatRules, combatRuleKey, combatRuleOptions, combatRuleProfiles, type CombatRule } from '../src/core/combatRules'
 import type { RosterPick } from '../src/core/roster'
+import { pickCpGains } from '../src/shared/abilityCpGains'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { defaultSnapshot } from '../src/shared/combatSnapshots'
@@ -10,11 +9,11 @@ import type { LoadedRules } from '../src/shared/rules'
 import { vsOnlyUnitsIn, vsUnitName } from '../src/shared/vsDataOffers'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
-import { pickSheet } from './lib/vsSnapshotPicks'
+import { holdsVsData, pickSheet } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('what a leader brings the unit it leads', () => {
+describe.skipIf(!holdsVsData(directory))('what a leader brings the unit it leads', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules
 
@@ -96,14 +95,19 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('what a leade
     ]).toEqual([[5], [], true])
   })
 
-  // Mortal Sorcery (Aura), printed on the Exalted Sorcerer and the Rubric Marines alike, grants the led unit Mortal Sorcery;
-  // its chip names that record, so it shows the rule's text.
-  it('gives the chip of an ability a pair’s own rule grants the record its grant names', () => {
+  // Mortal Sorcery (Aura), printed on the Exalted Sorcerer and the Rubric Marines alike, grants the led unit Mortal Sorcery,
+  // and so does the Detachment's Infernal Pacts, both linking the aura's record: the chip holds that record for its text,
+  // and the record gains no CP, so the led unit gains none from it.
+  it('gives the chip of an ability a pair’s own rule grants the record its grant names, and no CP gain', () => {
     const sorcerer = led(/Thousand Sons/, 'Rubric Marines', 'Exalted Sorcerer', { detachment: 'Changehost of Deceit' })
     const chip = pickSheet(loaded, rules, { ...sorcerer, pickIndex: 0 })?.abilities.find(
       (ability) => ability.id.startsWith('granted:') && ability.name === 'Mortal Sorcery',
     )
-    expect(chip?.grantRecord ?? chip?.grantStatedIn).toBe('thousand-sons.changehost-of-deceit.mortal-sorcery-aura')
+    expect({ grantRecord: chip?.grantRecord, grantStatedIn: chip?.grantStatedIn, gains: pickCpGains(loaded, sorcerer).get(0) }).toEqual({
+      grantRecord: 'thousand-sons.changehost-of-deceit.mortal-sorcery-aura',
+      grantStatedIn: undefined,
+      gains: undefined,
+    })
   })
 
   // A VS pick fights from VS Data's lines, which print a save that holds only against some attacks as a rule.
