@@ -141,7 +141,7 @@ export function buildPick(loaded: LoadedCatalogue, held: RosterPick, list: PickL
  * A VS pick this release no longer holds, as one holding retired wargear, whose datasheet no catalogue tree builds, as
  * none does where the snapshot holds no tree: built as its datasheet's first VS pick, as the catalogue's default stands in
  * for it where a tree builds it, so it still counts and pricing asks the player to reselect its options
- * (`selectionProblems`).
+ * (`selectionProblems`). Its Warlord, Enhancement and allegiance stay where this release still holds them.
  */
 function firstVsPickBuilt(
   loaded: LoadedCatalogue,
@@ -154,13 +154,21 @@ function firstVsPickBuilt(
   const definitions = unit ? vsDefinitionsOf(loaded) : null
   if (!unit || !definitions) return null
   const { faction, detachments } = vsListOf(loaded, list.catalogueId, list.detachmentIds)
-  const first = vsFirstPick(definitions, unit, { roster: { faction: faction ?? '', detachments } })
+  const pick = held.vs!
+  // Its allegiance stands where the unit still offers it, with the wargear that allegiance requires (`vsFirstPick`).
+  const first = vsFirstPick(definitions, unit, { roster: { faction: faction ?? '', detachments } }, pick.allegiance)
   // At the size it was saved at, so the list still counts it at its saved points: its models where it holds any, else the
   // count a translated pick kept from before VS Data, as an unbuilt pick is priced (`unbuiltPointsOf`).
-  const saved = Object.values(held.vs!.models).reduce((total, count) => total + count, 0) || held.models
+  const saved = Object.values(pick.models).reduce((total, count) => total + count, 0) || held.models
   const sized = saved ? vsResized(definitions, { unit, models: first.models, options: first.options }, saved, faction) : first
   const { unit: _unit, size: _size, models = {}, options = {}, ...rest } = { ...first, ...sized }
-  return builtVsPick(loaded, { ...held, vs: { models, options, ...rest } }, list, context, bought) ?? null
+  // Only its wargear is reselected: its Warlord and Enhancement stand where this release still holds them, as `vsPickIn`
+  // reads them, so the list keeps its Warlord and what it paid for.
+  const kept = {
+    ...(pick.warlord && definitions.get('model', pick.warlord)?.data.unit === unit ? { warlord: pick.warlord } : {}),
+    ...(pick.enhancement && definitions.get('enhancement', pick.enhancement) ? { enhancement: pick.enhancement } : {}),
+  }
+  return builtVsPick(loaded, { ...held, vs: { models, options, ...rest, ...kept } }, list, context, bought) ?? null
 }
 
 /** A catalogue-built unit offering no Enhancement or Upgrade its list doesn't buy, so what it offers is what it keeps. */
