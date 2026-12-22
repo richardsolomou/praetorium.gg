@@ -827,7 +827,6 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
             vsOnly ? (at) => vsHoldingAt(loaded, context, at) : undefined,
             vsOnly ? (at) => factsAt(loaded, context, at) : undefined,
             vsOnly ? () => vsKeywordNamesAt(loaded, context) : undefined,
-            vsOnly ? (at) => vsReferencesAt(loaded, context, at) : undefined,
           ),
           ...(vsPicked ? vsWargearGrantsOf(loaded, vsPicked) : []),
         ]
