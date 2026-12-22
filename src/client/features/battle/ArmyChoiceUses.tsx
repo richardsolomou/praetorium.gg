@@ -4,18 +4,17 @@ import { Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { type BattleChoice, battleChipLabels, battleChoices, savedBattleChoice } from '../../../core/battleChoices'
+import { type BattleChoice, battleChipLabels, savedBattleChoice } from '../../../core/battleChoices'
 import {
+  armyWideChoices,
   type ChoiceUseChange,
   choiceUsesAcross,
   choiceUsesOf,
   choiceUseUnits,
   pressedChoiceChange,
-  recordsArmyUses,
 } from '../../../core/armyChoiceUses'
 import type { ArmyChoiceUse } from '../../../core/battle'
 import { combatTextKey } from '../../../core/combatRuleCompiler'
-import { uniqueBy } from '../../../core/collections'
 import { storedBattleToken } from '../../../contracts/battles'
 import { DropdownMenuItem } from '../../components/Menu'
 import { Problem } from '../../components/Problem'
@@ -53,14 +52,7 @@ export function useArmyWideChoices(
     ...combatantDatasheetsQuery({ ...read, pickIndices: picks.map((_, index) => index), inactivePicks: [] }),
     enabled: picks.length > 0,
   })
-  const choices = useMemo(
-    () =>
-      uniqueBy(
-        (data ?? []).flatMap((combatant) => (combatant ? battleChoices(combatant.rules).filter(recordsArmyUses) : [])),
-        (choice) => choice.rule.name,
-      ),
-    [data],
-  )
+  const choices = useMemo(() => armyWideChoices(data ?? []), [data])
   // Priced as the datasheet prices it, so each battle unit reads the pick it was frozen from; only an army with a row
   // needs it, so an army without one leaves the price to its loadouts.
   const { data: priced, error: pricedError } = useQuery({

@@ -9,7 +9,7 @@ import type { LoadedRules } from '../src/shared/rules'
 import { vsDefinitionsOf, vsUnitIdOf } from '../src/shared/vsDataBuild'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
-import { bookNamed, holdsVsData, unitNamed } from './lib/vsSnapshotPicks'
+import { bookNamed, firstPick, holdsVsData, pickSheet, unitNamed } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
@@ -234,6 +234,35 @@ describe.skipIf(!holdsVsData(directory))('the lines a VS pick’s bearers of a p
     expect(
       linesOf('Adeptus Astartes - Space Marines', 'Terminator Assault Squad', stormShields('terminator-sergeant', 'terminator')),
     ).toMatchObject({ target: ['3: Sv 2+, W 3, InSv 4+', '2: Sv 2+, W 4, InSv 4+'] }))
+
+  // VS Data prints one line for the Shas'vre and the Shas'ui the pick fields none of, so the drone is the line's every model's.
+  it.each([
+    [1, 9],
+    [2, 10],
+  ])('prints %i Shield Drones’ Wounds on a lone Broadside Shas’vre’s sheet', (drones, wounds) => {
+    const broadside = 'tau-empire.broadside-battlesuits'
+    const options = { [`${broadside}.broadside-shasvre-wargear`]: { [`${broadside}.shield-drone`]: drones } }
+    const catalogueId = bookNamed(loaded, "Xenos - T'au Empire")
+    const pick = firstPick(loaded, { catalogueId, detachmentIds: [] }, unitNamed(loaded, catalogueId, 'Broadside Battlesuits'))
+    const picks = [{ ...pick, vs: { ...pick.vs!, options } }]
+    expect(shown(pickSheet(loaded, rules, { catalogueId, detachmentIds: [], picks, pickIndex: 0 })?.profiles)).toEqual([
+      `Broadside Battlesuits: M 5", Sv 2+, W ${wounds}`,
+    ])
+    expect(linesOf('au Empire', 'Broadside Battlesuits', options).target).toEqual([`1: Sv 2+, W ${wounds}`])
+  })
+
+  // The Shas'ui's weapon swap splits them before they take the drones, which go one to each as the sheet counts them.
+  it('defends each Shas’ui with the Shield Drone the sheet gives it once one swaps its rail rifle', () => {
+    const broadside = 'tau-empire.broadside-battlesuits'
+    const options = {
+      [`${broadside}.broadside-shasui-heavy-rail-rifle`]: { [`${broadside}.high-yield-missile-pods`]: 1 },
+      [`${broadside}.broadside-shasui-wargear`]: { [`${broadside}.shield-drone`]: 2 },
+    }
+    expect(linesOf('au Empire', 'Broadside Battlesuits', options, { [`${broadside}.broadside-shasui`]: 2 })).toMatchObject({
+      combat: ['Broadside Battlesuits: M 5", Sv 2+, W 8', 'Broadside Battlesuits (Shield Drone): M 5", Sv 2+, W 9'],
+      target: ['1: Sv 2+, W 8', '2: Sv 2+, W 9'],
+    })
+  })
 
   it.each([
     ['Fireknife', ''],

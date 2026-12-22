@@ -1,18 +1,16 @@
 import type { ChangeSource } from '../../src/core/catalogueChanges'
 import { compileCanonicalCatalogueFromSnapshot, snapshotRules } from '../../src/server/canonicalCatalogue'
 import { holdsCatalogueTree, loadCatalogue } from '../../src/server/catalogueIndex'
-import { datasheetsOf } from '../../src/shared/catalogueIndex'
 import fs from 'node:fs'
 import path from 'node:path'
 import { isSnapshotSourceName, type SnapshotSourceName } from '../../src/server/catalogueSources'
 import { readCatalogueComposition } from '../../src/server/catalogueComposition'
 import { type CatalogueEdition, editionLabel } from '../../src/core/catalogueEdition'
 import { factionsFor } from '../../src/shared/factionReferences'
-import { holdsNoBsdataBooks, vsOnlyUnitsIn } from '../../src/shared/vsDataOffers'
+import { vsOnlyUnitsIn } from '../../src/shared/vsDataOffers'
 
 /**
- * The sources a change source compiles from where the snapshot holds the catalogue tree, whose datasheets it offers
- * (`datasheetsOf`). One with no tree compiles from VS Data's release alone (`TREELESS_HISTORY_SOURCE_NAMES`).
+ * The sources a change source compiles from where the snapshot holds the catalogue tree. One with no tree compiles from VS Data's release alone (`TREELESS_HISTORY_SOURCE_NAMES`).
  */
 export const HISTORY_SOURCE_NAMES = ['definitions'] as const satisfies readonly SnapshotSourceName[]
 const TREELESS_HISTORY_SOURCE_NAMES = ['summaries'] as const satisfies readonly SnapshotSourceName[]
@@ -80,11 +78,8 @@ function compiledEditionChangeSource(
   const rules = snapshotRules(directory, catalogue)
   const canonical = compileCanonicalCatalogueFromSnapshot(catalogue, rules, directory)
   const publishedIds = new Set(canonical.datasheets.map((sheet) => sheet.id))
-  // With no tree, a book offers the units VS Data reads its frozen datasheets as, allies included, as the picker does.
-  const offered = (catalogueId: string) =>
-    holdsNoBsdataBooks(catalogue)
-      ? vsOnlyUnitsIn(catalogue, catalogueId).map(({ entryId }) => entryId)
-      : [...datasheetsOf(catalogue.index, catalogueId)]
+  // A book offers the units VS Data reads its frozen datasheets as, allies included, as the picker does.
+  const offered = (catalogueId: string) => vsOnlyUnitsIn(catalogue, catalogueId).map(({ entryId }) => entryId)
   const offers = catalogue.factions.flatMap((faction) =>
     offered(faction.id)
       .filter((id) => publishedIds.has(id))

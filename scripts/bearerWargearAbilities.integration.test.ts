@@ -4,7 +4,6 @@ import type { RosterPick } from '../src/core/roster'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
-import { rosterDatasheetContext } from '../src/shared/rosterDatasheetContext'
 import { rosterDatasheet, rosterLoadoutDatasheets } from '../src/shared/rosterReads'
 import type { LoadedRules } from '../src/shared/rules'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
@@ -130,7 +129,7 @@ describe.skipIf(!holdsVsData(directory))('an ability wargear gives its bearer', 
       abilities?.filter((ability) => ability.name === 'Relic Shield').length
     const pick = { ...list, entryId: captain, pickIndex: 0 }
     const sheet = rosterLoadoutDatasheets(loaded, pick, rules).selected
-    const unitSheet = rosterDatasheet(loaded, pick, () => rosterDatasheetContext(loaded, pick), false, rules)
+    const unitSheet = rosterDatasheet(loaded, pick, false, rules)
     const combatant = rosterCombatants(loaded, rules, { ...list, pickIndices: [0], inactivePicks: [] })[0]!
     const shown = unitSheet?.abilities.find((ability) => ability.name === 'Relic Shield')
     const savedOn = combatant.selected.abilities.filter((ability) => ability.name === 'Relic Shield').map((ability) => reminderKey(ability))
@@ -160,7 +159,7 @@ describe.skipIf(!holdsVsData(directory))('an ability wargear gives its bearer', 
         picks: [{ entryId: unitId, vs }],
       }
       const pick = { ...list, entryId: unitId, pickIndex: 0 }
-      const sheet = rosterDatasheet(loaded, pick, () => rosterDatasheetContext(loaded, pick), false, rules)!
+      const sheet = rosterDatasheet(loaded, pick, false, rules)!
       return {
         core: sheet.abilities.filter((ability) => ability.kind === 'core').map((ability) => ability.name),
         keywords: (sheet.grantedKeywords ?? []).map(({ keyword }) => keyword),

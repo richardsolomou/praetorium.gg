@@ -1,18 +1,10 @@
 import fs from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import {
-  constructionFilesForEdition,
-  constructionPart,
-  encodeOfflinePart,
-  referenceParts,
-  sharedEdition,
-  unofferedFactionQueries,
-} from './offlineReferenceBundle'
-import type { CatalogueFile } from '../../src/core/catalogue'
+import { constructionPart, encodeOfflinePart, referenceParts, sharedEdition, unofferedFactionQueries } from './offlineReferenceBundle'
 import { catalogueEditionSchema, editionCatalogueId } from '../../src/core/catalogueEdition'
 import type { RosterPick } from '../../src/core/roster'
-import { decodeReferencePart, isConstructionData, joinSlices } from '../../src/contracts/offlineReference'
+import { decodeReferencePart, isConstructionData, joinSlices, TREELESS_FILES } from '../../src/contracts/offlineReference'
 import { buildConstruction, constructionSource, loadConstructionData } from '../../src/client/offline/constructionSource'
 import { packRuntimeData } from '../../src/contracts/runtimeData'
 import { bookOf } from '../../src/server/catalogue.fixtures'
@@ -25,29 +17,6 @@ import { vsFirstPickOf } from '../../src/shared/vsDataPicks'
 import { detachmentReference } from '../../src/shared/detachmentReference'
 import type { LoadedRules } from '../../src/shared/rules'
 import { offlineRoster } from '../../src/client/offline/offlineRoster.fixtures'
-
-const edition = catalogueEditionSchema.parse({
-  id: 'preview',
-  name: 'Preview',
-  status: 'preview',
-  catalogueIds: ['army'],
-  releases: [{ at: 1, status: 'preview' }],
-})
-const files: CatalogueFile[] = [
-  { catalogue: { id: 'army', name: 'Army', gameSystemId: 'system', catalogueLinks: [{ targetId: 'allies' }] } },
-  { catalogue: { id: 'allies', name: 'Allies', catalogueLinks: [{ targetId: 'library' }] } },
-  { catalogue: { id: 'library', name: 'Library', library: true, catalogueLinks: [{ targetId: 'army' }] } },
-  { gameSystem: { id: 'system', name: 'System' } },
-  { catalogue: { id: 'unrelated', name: 'Unrelated' } },
-]
-
-it('includes the selected army, transitive imports and system without unrelated armies', () => {
-  expect(constructionFilesForEdition(files, edition)).toEqual(files.slice(0, 4))
-})
-
-it('keeps the complete base construction catalogue', () => {
-  expect(constructionFilesForEdition(files)).toEqual(files)
-})
 
 it('holds the Detachment details of a faction no offered faction carries under its plain ID, as the service answers them', () => {
   const loaded = bookOf({
@@ -108,14 +77,6 @@ it('holds the Detachment details of a faction no offered faction carries under i
   ])
 })
 
-it('refuses a version whose transitive import is missing', () => {
-  expect(() =>
-    constructionFilesForEdition(
-      files.filter((file) => file.catalogue?.id !== 'library'),
-      edition,
-    ),
-  ).toThrow('missing catalogue library')
-})
 it('uses the published Unix gzip header on every build platform', () => {
   expect(encodeOfflinePart([]).compressed[9]).toBe(3)
 })
@@ -153,6 +114,21 @@ it('publishes a rules version’s units too big for one part as numbered parts a
   expect(JSON.stringify(joinSlices(read))).toBe(JSON.stringify(answer))
   expect(referenceParts('faction', [{ key: ['faction', 'necrons'], data: {} }]).map(([name]) => name)).toEqual(['faction'])
 })
+
+const edition = catalogueEditionSchema.parse({
+  id: 'preview',
+  name: 'Preview',
+  status: 'preview',
+  catalogueIds: ['army'],
+  releases: [{ at: 1, status: 'preview' }],
+})
+const files: Record<string, unknown>[] = [
+  { catalogue: { id: 'army', name: 'Army', gameSystemId: 'system', catalogueLinks: [{ targetId: 'allies' }] } },
+  { catalogue: { id: 'allies', name: 'Allies', catalogueLinks: [{ targetId: 'library' }] } },
+  { catalogue: { id: 'library', name: 'Library', library: true, catalogueLinks: [{ targetId: 'army' }] } },
+  { gameSystem: { id: 'system', name: 'System' } },
+  { catalogue: { id: 'unrelated', name: 'Unrelated' } },
+]
 
 it('restores another rules version’s construction data from its own part and the current rules’ parts', async () => {
   const description = 'Each model in this unit is equipped with a boltgun and close combat weapon. '.repeat(10)
@@ -260,6 +236,27 @@ describe('a rules version with no BSData tree', () => {
         onCaptain: { points: 265, problems: ['Captain in Gravis Armour: cannot be attached to Captain in Gravis Armour'] },
       })
       expect(answers(device)).toEqual(answers(served))
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true })
+    }
+  })
+
+  it('reads a download saved with BSData’s tree from VS Data alone, as the service reads its snapshot', () => {
+    const directory = vsOnlySnapshot()
+    try {
+      const served = loadCatalogue(directory)!
+      // As a download published before the catalogue went carries it: the tree's book beside the same VS Data.
+      const book = {
+        id: spaceMarines.catalogueId,
+        name: 'Imperium - Adeptus Astartes',
+        selectionEntries: [{ id: 'squad', name: 'Squad', type: 'unit' as const }],
+      }
+      const saved = { ...constructionPart(served, rules), version: 1 as const, files: [...TREELESS_FILES, { catalogue: book }] }
+      const device = buildConstruction(saved).catalogue
+      expect({ factions: device.factions, detachments: [...device.detachments] }).toEqual({
+        factions: served.factions,
+        detachments: [...served.detachments],
+      })
     } finally {
       fs.rmSync(directory, { recursive: true, force: true })
     }

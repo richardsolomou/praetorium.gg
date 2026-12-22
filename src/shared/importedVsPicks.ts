@@ -1,6 +1,6 @@
 import { remember } from '../core/collections'
 import { type LegacyOptions, legacyOptionSelections } from '../core/legacyIds'
-import type { buildUnit, RosterPick, VsPick } from '../core/roster'
+import type { RosterPick, VsPick } from '../core/roster'
 import { builtPickSelections } from '../core/rosterSelections'
 import { hasWarlordToggle } from '../core/unitChoices'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
@@ -164,17 +164,6 @@ export function vsWarlordOf(loaded: VsLoaded, catalogueId: string, entryId: stri
 }
 
 /**
- * A datasheet as the catalogue builds it: with the entry alone, its first fielding, which a BSData pick's choices are read
- * against; with a size, choices and context, a pick, whose tree says how many copies a one-option choice is made for.
- */
-export type Fielding = (
-  entryId: string,
-  models?: number,
-  choices?: Parameters<typeof buildUnit>[3],
-  context?: Parameters<typeof buildUnit>[4],
-) => ReturnType<typeof buildUnit>
-
-/**
  * Why an imported catalogue pick stays one rather than coming in as a VS pick, for the corpus tools to count:
  * `no-vs-data` where the import has no VS Data or frozen maps to read it by, `unbuilt` where pricing builds no unit of it,
  * `not-native` where the builder doesn't add its datasheet by VS Data, `unmapped` where the frozen per-choice map has no
@@ -203,7 +192,6 @@ export type ImportFallback = (typeof IMPORT_FALLBACKS)[number]
  */
 function translation<T extends RosterPick>(
   loaded: VsLoaded,
-  fielding: Fielding,
   definitions: VsDataDefinitions,
   maps: ImportVsMaps,
   list: List,
@@ -214,20 +202,12 @@ function translation<T extends RosterPick>(
   if (!id || !isVsNative(loaded, id)) return { fallback: 'not-native' }
   const entry = inBook(maps.options, list.catalogueId, pick.entryId)
   if (!entry || entry.unit !== id) return { fallback: 'unmapped' }
-  const first = fielding(pick.entryId)
   // An Enhancement or upgrade is read through the Enhancement map below, never the per-choice map.
   const special = new Set(unit.choices.flatMap((choice) => (choice.kind ? [choice.key] : [])))
   const choices = pick.choices && Object.fromEntries(Object.entries(pick.choices).filter(([key]) => !special.has(key)))
   // A group saved fuller than the build fields, as one a specialist since joined, is read as the build fields it.
-  const read = legacyOptionSelections(
-    entry,
-    builtPickSelections({ ...pick, choices }, unit),
-    (key, option) => first?.choices.find((choice) => choice.key === key)?.options.find((held) => held.id === option)?.count ?? 0,
-    unit.choices,
-    // A priced unit keeps no tree, so the pick is built again at its size for one, which also says what it left behind.
-    fielding(pick.entryId, unit.size.models, pick.choices, { spreads: pick.spreads, toggles: pick.toggles, floor: pick.floor }) ??
-      undefined,
-  )
+  // With no catalogue tree there is no first fielding to read a group's held options against, so none is held.
+  const read = legacyOptionSelections(entry, builtPickSelections({ ...pick, choices }, unit), () => 0, unit.choices)
   const models = read && vsModels(definitions, id, kindsOf(unit), unit.size.models)
   if (!read || !models) return { fallback: 'unread' }
   const options: VsPick['options'] = {}
@@ -286,7 +266,6 @@ export function withImportedVsPicks<T extends RosterPick>(
   picks: (T & { vs?: VsPick })[],
   list: List,
   loaded: VsLoaded,
-  fielding: Fielding,
   maps: ImportVsMaps,
   priced: Price,
   price: (units: readonly RosterPick[]) => Price | null,
@@ -320,7 +299,7 @@ export function withImportedVsPicks<T extends RosterPick>(
       tell(key, 'size')
       return pick
     }
-    const read = translation(loaded, fielding, definitions, maps, list, pick, unit)
+    const read = translation(loaded, definitions, maps, list, pick, unit)
     if ('pick' in read) return read.pick
     tell(key, read.fallback)
     return pick

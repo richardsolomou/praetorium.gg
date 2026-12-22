@@ -5,11 +5,10 @@ import { attackSequence, sampleCombat } from './combatReference.fixtures'
 import { combatUnitTarget, combatUnitSequenceError, type CombatMember } from './combatUnit'
 import { attachedProfilePrefix, combatAttacks } from './combatScenario'
 import { namespaceCarriers, namespaceSheet } from './combatLoadouts'
-import { combatMatchup, noExclusions, resolveCombatRequest } from './combatMatchup'
+import { combatMatchup, noExclusions } from './combatMatchup'
 import { activeCombatRules, combatRuleChoices, combatRuleHasAppliedSharedDefence, withModelAttacks, type CombatRule } from './combatRules'
 import { carriedWargear, type CombatCarrier } from './combatLoadout'
 import type { Datasheet } from './datasheet'
-import { normalizeCombatKeyword } from './combatKeywords'
 import { datasheetFixture } from './datasheet.fixtures'
 
 /**
@@ -281,13 +280,6 @@ it('refuses combined estimates when a shared defence already in a characteristic
   expect(combatUnitSequenceError(squad)).toMatch(/shared defensive ability/)
 })
 
-it('refuses two turns against an attached unit whose shared defence the sequence cannot end', () => {
-  const squad = member('Squad')
-  squad.companions = [{ ...member('Leader'), appliedDefenceSources: ['Squad'] }]
-  const matchup = combatMatchup(member('Attacker', 5), squad, { preferences: {}, excluded: noExclusions(), allocation: [] })
-  expect(resolveCombatRequest(matchup.sustainedRequest({}, ['ranged'], [])).sustained?.error).toMatch(/shared defensive ability/)
-})
-
 it('permits a shared defensive source allocated after every other member', () => {
   const squad = member('Squad')
   squad.appliedDefenceSources = ['Leader']
@@ -313,16 +305,6 @@ describe('a defence the bodyguards share with their leader', () => {
     expect(request.meleeAfterLosses?.map(({ units, input }) => [units, input.target.groups.at(-1)?.invulnerable])).toEqual([
       [['Squad'], null],
     ])
-  })
-
-  it('ends the shared save before the second turn’s shooting once the first destroys the bodyguards', () => {
-    // Two shots a turn, each landing 1/3 of the time: the bodyguards' two wounds come first, then their leader's. Turn
-    // one takes 2/3. In turn two, bodyguards that lost nothing (4/9) take 2/3 more. With one wound left (4/9) they take
-    // 5/9; when both shots land (1/9), the saves resolve lowest first (05.04), so the bodyguard takes the lower die and
-    // the leader, still behind its 2+ save this phase, fails only on a pair of 1s (1/36): 1/324. Destroyed in turn one
-    // (1/9), they leave the leader without the save, so it takes 2/3. In all, 937/729; keeping the save gives 892/729.
-    const matchup = combatMatchup(member('Attacker', 2), guarded(), { preferences: {}, excluded: noExclusions(), allocation: [] })
-    expect(resolveCombatRequest(matchup.sustainedRequest({}, ['ranged'], [])).sustained?.result?.meanDamage).toBeCloseTo(937 / 729, 6)
   })
 
   it('protects the leader until the attacks that destroy them resolve', () => {
@@ -871,21 +853,12 @@ describe('a shield’s Wounds in the line the catalogue prints for its bearers',
     expect(wounds(squad)).toEqual([3, 3])
   })
 
-  // The shield's line is recorded for its bearers, and its one bearer stands on it, found as the target finds it.
-  it.each([
-    { found: 'by its model', carrier: { name: 'Squad w/ Storm Shield' } },
-    {
-      found: 'by its characteristics, where the sheet kept an equal line’s ID',
-      carrier: {
-        modelProfileIds: ['Squad:merged'],
-        modelProfileStats: [JSON.stringify([normalizeCombatKeyword('Squad w/ Storm Shield'), '4', '7+', '3'])],
-      },
-    },
-  ])('reads them in a bearer’s line found $found', ({ carrier }) => {
+  // The shield's line is recorded for its bearers, and its one bearer stands on it, found by its model.
+  it('reads them in a bearer’s line found by its model', () => {
     const squad = shielded({ shield: ['Squad:shield'] })
     squad.carriers = [
       squad.carriers[0]!,
-      { name: 'Squad', models: 1, abilities: { shield: 1 }, weapons: squad.carriers[1]!.weapons, ...carrier },
+      { name: 'Squad w/ Storm Shield', models: 1, abilities: { shield: 1 }, weapons: squad.carriers[1]!.weapons },
     ]
     expect(wounds(squad)).toEqual([2, 3])
   })

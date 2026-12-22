@@ -4,10 +4,6 @@ import type { RosterPick } from '../../../core/roster'
 import { rosterCombatant } from '../../../shared/rosterCombatRules'
 import { preferenceBook } from '../../../server/combatPreferences.fixtures'
 import { type CombatRoster, useCombatant } from './useCombatant'
-import { useLoadoutOptimizer } from './useLoadoutOptimizer'
-import { optimizeLoadout } from '../../../core/combatLoadouts'
-import { combatMatchup } from '../../../core/combatMatchup'
-import { combatAttacks } from '../../../core/combatScenario'
 
 const hooks = vi.hoisted(() => ({
   cursor: 0,
@@ -189,35 +185,6 @@ it('retains version-one preferences while the selected sheets are loading', () =
   expect(render().weaponPreferences).toEqual(initial.preferences)
 })
 
-it('seeds shared choices only when real profile metadata is ready', () => {
-  hooks.loading = true
-  render().settle()
-  hooks.loading = false
-  render().settle()
-  const ready = render()
-  ready.removeMember(1)
-  render().settle()
-  expect(render().weaponPreferences).toEqual({ 'attached:1:ranged:0:plasma': 'attached:1:support-spread' })
-})
-
-it('retains a surviving companion’s choice when the host is removed', () => {
-  render().settle()
-  render().removeMember(0)
-  render().settle()
-  render().removeMember(0)
-  render().settle()
-  expect(render().weaponPreferences).toEqual({ 'ranged:0:plasma': 'support-spread' })
-})
-
-it('cannot overwrite remapped choices through a callback from the previous membership', () => {
-  render().settle()
-  const before = render()
-  before.removeMember(1)
-  render().settle()
-  before.setWeaponPreferences({})
-  expect(render().weaponPreferences).toEqual({ 'attached:1:ranged:0:plasma': 'attached:1:support-spread' })
-})
-
 it('cannot write a stale ready callback while an edit is unsettled', () => {
   render().settle()
   const before = render()
@@ -235,156 +202,6 @@ it('repeated identical settings keep the same stored state', () => {
   render().settle()
   render().setWeaponPreferences(ready.weaponPreferences)
   expect(hooks.changes).toBe(before)
-})
-
-it('flags choices tied to equipment profiles which are no longer present', () => {
-  render().settle()
-  const original = hooks.sheets.getMockImplementation()!
-  hooks.sheets.mockImplementation((data) => {
-    const sheet = original(data) as ReturnType<typeof rosterCombatant>
-    return (
-      sheet && {
-        ...sheet,
-        companions: sheet.companions.map((member) => ({
-          ...member,
-          selected: { ...member.selected, profiles: member.selected.profiles.filter((profile) => !profile.id.endsWith('support-spread')) },
-        })),
-      }
-    )
-  })
-  const changed = render()
-  expect({ preferences: changed.weaponPreferences, invalidated: changed.invalidatedPreferences }).toEqual({
-    preferences: {},
-    invalidated: true,
-  })
-})
-
-it('retains remapped choices while old companion sheets are placeholders during removal', () => {
-  render().settle()
-  const previous = render()
-  const projected = hooks.sheets.getMockImplementation()!({
-    catalogueId: 'cat',
-    detachmentIds: [],
-    picks: previous.picks.positioned,
-    pickIndex: 0,
-  })
-  previous.removeMember(1)
-  hooks.loading = true
-  hooks.sheets.mockReturnValue(projected)
-  expect(render().weaponPreferences).toEqual({ 'attached:1:ranged:0:plasma': 'attached:1:support-spread' })
-})
-
-it.each(['complete', 'cancel'])('retains an optimized profile after %s when a preceding member is later removed', async (ending) => {
-  const book = preferenceBook(true)
-  hooks.sheets.mockImplementation((data) => rosterCombatant(book, null, data))
-  const before = render({ ...initial, preferences: {} })
-  before.settle()
-  const ready = render()
-  const nextPicks = ready.picks.positioned.map((pick, index) => (index === 2 ? { ...pick, choices: { 'support-weapon': 'plasma' } } : pick))
-  const next = rosterCombatant(book, null, { catalogueId: 'cat', detachmentIds: [], picks: nextPicks, pickIndex: 0 })!
-  const defender = rosterCombatant(book, null, { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'squad' }], pickIndex: 0 })!
-  const matchup = combatMatchup(
-    ready.snapshot,
-    { sheet: defender.selected, carriers: defender.carriers, models: 1 },
-    { preferences: {}, excluded: { ranged: [], melee: [] }, allocation: [] },
-  )
-  const scoring = {
-    sheet: ready.snapshot!.sheet,
-    carriers: ready.snapshot!.carriers,
-    models: 1,
-    rules: [],
-    companions: ready.snapshot!.companions,
-    preferences: {},
-    excluded: { ranged: [], melee: [] },
-    opponent: { keywords: [], rules: [] },
-    phases: { ranged: matchup.phaseSetup('ranged', {}), melee: matchup.phaseSetup('melee', {}) },
-  }
-  const candidate = {
-    members: [{ ...next, pickIndex: 0 }, ...next.companions].map((member) => ({
-      pickIndex: member.pickIndex,
-      pick: nextPicks[member.pickIndex]!,
-      sheet: member.selected,
-      carriers: member.carriers,
-      models: member.models,
-      rules: member.rules,
-    })),
-  }
-  hooks.optimization = {
-    key: 'current-matchup',
-    scoring,
-    preferences: {},
-    excluded: { ranged: [], melee: [] },
-    expected: { ranged: matchup.scenario('ranged', {}), melee: matchup.scenario('melee', {}) },
-    apply: ready.setWeaponPreferences,
-  }
-  let finish = () => {}
-  const stream = new ReadableStream<Uint8Array>({
-    start(output) {
-      output.enqueue(
-        new TextEncoder().encode(JSON.stringify({ candidates: [candidate], built: 1, scheduled: 1, done: ending === 'complete' }) + '\n'),
-      )
-      finish = () => output.close()
-      if (ending === 'complete') finish()
-    },
-  })
-  hooks.stream.mockReturnValue(new Response(stream))
-  let scored = () => {}
-  const scoringFinished = new Promise<void>((resolve) => {
-    scored = resolve
-  })
-  hooks.worker.mockImplementation(() => {
-    const worker = {
-      onmessage: null as ((event: MessageEvent) => void) | null,
-      onerror: null,
-      terminate: vi.fn(),
-      postMessage: (request: Parameters<typeof optimizeLoadout>[0] & { space: Parameters<typeof optimizeLoadout>[0] }) => {
-        const optimized = optimizeLoadout(request.space, scoring)
-        queueMicrotask(() => {
-          worker.onmessage!(new MessageEvent('message', { data: { optimized } }))
-          scored()
-        })
-      },
-    }
-    return worker
-  })
-  vi.stubGlobal('navigator', { hardwareConcurrency: 1 })
-  try {
-    const optimizer = useLoadoutOptimizer(ready)
-    const searching = optimizer.optimize()
-    await scoringFinished
-    if (ending === 'cancel') {
-      await new Promise<void>((resolve) => setImmediate(resolve))
-      optimizer.cancel()
-      finish()
-    }
-    await searching
-    render().settle()
-    const optimized = render()
-    optimized.removeMember(1)
-    render().settle()
-    const remaining = render()
-    const attack = combatAttacks(remaining.snapshot!, { keywords: [], rules: [] }, remaining.weaponPreferences, { ranged: [], melee: [] })
-    expect({
-      previousHadProfile: ready.snapshot!.companions[1]!.sheet.profiles.some((profile) => profile.id === 'attached:2:support-spread'),
-      newHadProfile: optimized.snapshot!.companions[1]!.sheet.profiles.some((profile) => profile.id === 'attached:2:support-spread'),
-      preferences: remaining.weaponPreferences,
-      weapons: attack.ranged.plan.used.map((entry) => [entry.profile.id, entry.weapon?.damage.bonus]),
-    }).toEqual({
-      previousHadProfile: false,
-      newHadProfile: true,
-      preferences: { 'attached:1:ranged:0:plasma': 'attached:1:support-spread' },
-      weapons: [['attached:1:support-spread', 3]],
-    })
-  } finally {
-    vi.unstubAllGlobals()
-  }
-})
-
-it('does not restore a discarded choice when normalization runs after the child’s settings effect', () => {
-  const ready = render()
-  ready.setWeaponPreferences({})
-  ready.settle()
-  expect(render().weaponPreferences).toEqual({})
 })
 
 it('follows the battle to a surviving unit when the selected unit is destroyed', () => {

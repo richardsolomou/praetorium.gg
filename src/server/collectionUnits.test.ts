@@ -47,8 +47,16 @@ it('holds a datasheet under the entry ID a collection saved it by on a catalogue
     slug: page?.slug,
     points: 85,
   })
-  // A unit only VS Data defines is the simulator's alone, as it is with a tree.
-  expect([...sheets.keys()].filter((id) => id.startsWith('vs:'))).toEqual([])
+})
+
+it('files a unit VS Data adds after the frozen entries, under its VS Data ID, keeping the frozen ones first', () => {
+  const shelf = collectionUnitsFor(withBunker(), null).find(({ catalogueId }) => catalogueId === spaceMarines.catalogueId)
+
+  const ids = shelf?.units.map(({ id }) => id) ?? []
+
+  expect(ids).toContain(intercessorSquad.entryId)
+  expect(ids.at(-1)).toBe(`vs:${bunker}`)
+  expect(shelf?.units.at(-1)).toMatchObject({ name: 'Storm Bunker', points: 90 })
 })
 
 it('reads a saved collection and wishlist on a catalogue with no tree under their army, keeping every entry and count', () => {

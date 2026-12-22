@@ -16,10 +16,8 @@ import {
 import { loadSnapshot } from './catalogueSnapshotLoad'
 import { replaceDirectory } from '../../src/server/replaceDirectory'
 import { remember } from '../../src/core/collections'
-import { bookIdsOf, type LoadedCatalogue } from '../../src/shared/catalogueIndex'
+import { bookIdsOf } from '../../src/shared/catalogueIndex'
 import type { ConstructionSummaries } from '../../src/shared/pickerUnits'
-import { completeSteps } from '../../src/shared/steps'
-import { vsShellDecided, vsShellDecisions } from '../../src/shared/vsDataShell'
 
 export function writeCatalogueRuntime(directory: string, output: string) {
   const { catalogue, rules } = loadSnapshot(directory)
@@ -67,18 +65,10 @@ export function writeCatalogueRuntime(directory: string, output: string) {
       collectionUnits: versions.collectionUnits(),
     })
     write('construction', constructionTable(versions.constructionSummaries()))
-    const decided = (loaded: LoadedCatalogue) => {
-      completeSteps(vsShellDecisions(loaded))
-      return vsShellDecided(loaded)
-    }
+    // No catalogue decides a shell any more, so every record is empty; a release from before still reads it.
     write('shells', {
-      base: decided(catalogue),
-      editions: Object.fromEntries(
-        (readCatalogueComposition(directory)?.editions ?? []).map(({ edition }) => [
-          edition.id,
-          decided(versions.catalogueFor(editionCatalogueId(edition.id, edition.catalogueIds[0]!))!),
-        ]),
-      ),
+      base: {},
+      editions: Object.fromEntries((readCatalogueComposition(directory)?.editions ?? []).map(({ edition }) => [edition.id, {}])),
     } satisfies RuntimeShells)
     for (const { edition } of readCatalogueComposition(directory)?.editions ?? []) {
       const id = editionCatalogueId(edition.id, edition.catalogueIds[0]!)

@@ -25,15 +25,12 @@ import { remember } from '../core/collections'
 import { compiledGlobalSearchIndex } from './globalSearch'
 import { combatUnitsFor } from '../shared/combatUnits'
 import { collectionShelvesOf, collectionUnitsFor } from './collectionUnits'
-import { holdsNoBsdataBooks } from '../shared/vsDataOffers'
-import type { CatalogueRuntime, RuntimeShells, RuntimeStartup } from './catalogueRuntime'
+import type { CatalogueRuntime, RuntimeStartup } from './catalogueRuntime'
 import { type ConstructionSummaries, constructionSummaries, pickerConstruction, seedConstructionSummaries } from '../shared/pickerUnits'
 import { unitSummaries } from '../shared/cataloguePicker'
 import { completeSteps, type Steps, type Stepwise, stepThrough, stepwise } from '../shared/steps'
-import { seedVsShellDecisions, vsShellDecisions } from '../shared/vsDataShell'
 import { vsDataSummariesSteps } from './vsDataSummaries'
 import { attachmentIndexFor } from '../shared/vsBookAttachments'
-import { relationshipIndex } from '../shared/catalogueRelationships'
 
 /**
  * How many rules versions that are not the default stay loaded at once, and how long one stays after its last read.
@@ -78,8 +75,6 @@ export function catalogueEditionLoaders(
   const startup = () => (prepared ??= runtime!.read('startup'))
   let summaries: Map<string, ConstructionSummaries> | undefined
   const preparedSummaries = () => (summaries ??= runtime!.read('construction'))
-  let shells: RuntimeShells | undefined
-  const preparedShells = () => (shells ??= runtime!.read('shells'))
   // Read per key and never held whole, so reading one version's package keeps no other version's reference alive.
   const packagedCanonical = (key: string) => loadEditionCanonicalCatalogue(directory, key)
   let factions: ReturnType<typeof factionsFor> | null | undefined
@@ -92,10 +87,6 @@ export function catalogueEditionLoaders(
     const target = editionDirectory(directory, configuration)
     const catalogue = yield* loadCatalogueSteps(target, configuration.edition, { snapshotDirectory: directory })
     if (!catalogue) throw new Error(`edition ${editionId} has no catalogue data`)
-    // The base edition's own catalogue carries the shell too, so its partly matched datasheets are read ahead here, from
-    // the runtime's decisions where it carries them.
-    if (runtime) seedVsShellDecisions(catalogue, preparedShells().editions[editionId] ?? {})
-    yield* vsShellDecisions(catalogue)
     const rules = yield* loadRulesSteps(target, {
       battlemasterDirectory: path.join(directory, 'battlemaster'),
       iconDirectory: path.join(directory, 'icons'),
@@ -372,12 +363,10 @@ export function catalogueEditionLoaders(
     }
     for (const [catalogue, , id] of books) yield* stepThrough(unitSummaries(catalogue, id, { factionCards: true, nonMatchedPlay: true }))
     for (const [catalogue, , id] of books) yield* pickerConstruction(catalogue, id)
-    // A list's first price, and its book's datasheet pages, read the book's attachment and relationship indexes, which
-    // take up to a second to build; built here, no request holds the others while it builds one.
+    // A list's first price, and its book's datasheet pages, read the book's attachment index, which takes up to a
+    // second to build; built here, no request holds the others while it builds one.
     for (const [catalogue, , id] of books) {
       attachmentIndexFor(catalogue, id)
-      yield
-      relationshipIndex(catalogue, id)
       yield
     }
   }
@@ -688,7 +677,6 @@ export function catalogueEditionLoaders(
       const loaded = base()
       if (!loaded) return []
       const editions = defaultEditions()
-      if (![loaded, ...editions.map(({ catalogue }) => catalogue)].some(holdsNoBsdataBooks)) return collectionShelvesOf(combatUnits())
       const ids = defaults()
       return [{ catalogue: loaded, rules: baseRules() }, ...editions].flatMap(({ catalogue, rules }) =>
         collectionUnitsFor(catalogue, rules, ids),

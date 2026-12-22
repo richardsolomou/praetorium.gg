@@ -1,9 +1,19 @@
 import type { RuntimeData } from './runtimeData'
 import type { TextFacts, VsRecordFacts } from '../core/textFacts'
-import type { CatalogueFile } from '../core/catalogue'
 import { catalogueEditionSchema, type CatalogueEdition } from '../core/catalogueEdition'
 import { catalogueReferencePolicySchema } from '../core/catalogueReferencePolicy'
 import { restoreReferenceText, shareReferenceText } from './sharedReferenceText'
+
+/** A BSData source file as a download carries it; only a release from before the tree went reads one. */
+type CatalogueFile = Record<string, unknown>
+
+/**
+ * The files every download carries: a game system defining only the points cost type. A release from before the tree went
+ * builds its index from them, so a device on one reads the same empty tree the service did.
+ */
+export const TREELESS_FILES: readonly CatalogueFile[] = [
+  { gameSystem: { id: 'vs-only', name: 'VS only', costTypes: [{ id: 'pts', name: 'pts' }] } },
+]
 
 export type OfflineConstructionSource = {
   edition?: CatalogueEdition

@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { type Command, reduceBattle, validate } from './battle'
-import { armyChoicePicks, choiceUsesAcross, choiceUseUnits, datasheetChoiceChange, recordsArmyUses } from './armyChoiceUses'
+import {
+  armyChoicePicks,
+  armyWideChoices,
+  choiceUsesAcross,
+  choiceUseUnits,
+  datasheetChoiceChange,
+  recordsArmyUses,
+} from './armyChoiceUses'
 import type { BattleChoice } from './battleChoices'
+import type { CombatRule } from './combatRules'
 import { ALICE, BOB, CAROL, PLAYERS, builtRoster, log, roster, turns } from './battle.fixtures'
 import { commandSchema } from './commands'
 
@@ -200,4 +208,42 @@ describe('which picks the battle records for the army', () => {
 
   it('records none where another rule keeps every option active together', () =>
     expect(recordsArmyUses(doctrines(['Devastator Doctrine', 'Tactical Doctrine', 'Assault Doctrine']))).toBe(false))
+
+  // Transcendent Cogitation activates both Doctrina Imperatives for one unit it targets, so only those units hold it.
+  it('offers the army no option a Stratagem one of its units holds makes active together, whichever unit comes first', () => {
+    const stances: CombatRule = {
+      id: 'army:stances',
+      name: 'Battle Stances',
+      source: 'Army rule',
+      scope: 'unit',
+      description:
+        'At the start of the battle round, you can select one of the Battle Stances below. Until the end of the battle round, that Battle Stance is active for your army, and all units from your army that have the Battle Stances ability gain the relevant abilities shown below.\n\n### HOLD STANCE\n\n■ Ranged weapons equipped by models in this unit have the **[HEAVY]** ability.\n\n### ADVANCE STANCE\n\n■ Add 1 to the Toughness characteristic of models in this unit.',
+    }
+    const bothStances: CombatRule = {
+      id: 'stratagem:both-stances',
+      name: 'Both Stances',
+      source: 'Stratagem',
+      scope: 'stratagem',
+      description: '',
+      reading: {
+        compiled: {
+          choices: [
+            { label: 'Active', effects: [{ role: 'attacker', phases: ['ranged', 'melee'], activates: ['Hold Stance', 'Advance Stance'] }] },
+          ],
+          defaultChoice: 0,
+        },
+        legacy: [],
+        legacyDefault: 0,
+        roles: ['attacker'],
+      },
+    }
+    const labels = (units: { rules: CombatRule[] }[]) =>
+      armyWideChoices(units).map(({ rule, options }) => [rule.name, options.map(({ label }) => label)])
+    const target = { rules: [stances, bothStances] }
+    const other = { rules: [stances] }
+    expect([labels([target, other]), labels([other, target])]).toEqual([
+      [['Battle Stances', ['Hold Stance', 'Advance Stance']]],
+      [['Battle Stances', ['Hold Stance', 'Advance Stance']]],
+    ])
+  })
 })

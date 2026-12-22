@@ -30,10 +30,9 @@ describe.skipIf(!holdsVsData(directory))('attachments of VS picks', () => {
       { entryId: host, vs: vsFirstPickOf(loaded, list, host) },
       { entryId: joiner, vs: enhancement ? { ...joinerPick, enhancement } : joinerPick, attachedTo: 0 },
     ]
-    const name = loaded.index.definitions.get(joiner)?.name
-    return calculateRosterPrice({ ...list, disposition: null, limit: 2000, units }, loaded, rules)!.errors.flatMap((error) =>
-      error.entryName === name ? [error.message] : [],
-    )
+    const priced = calculateRosterPrice({ ...list, disposition: null, limit: 2000, units }, loaded, rules)!
+    const name = priced.units[1]?.name
+    return priced.errors.flatMap((error) => (error.entryName === name ? [error.message] : []))
   }
 
   it('lets the Enhancement a VS pick takes unlock a host, as Murdermind does for a Chronomancer', () => {

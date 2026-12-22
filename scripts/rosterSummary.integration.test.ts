@@ -4,7 +4,7 @@ import type { PriceInput } from '../src/contracts/schemas'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
-import { referenceEntryNamed } from './lib/referenceDatasheets'
+import { referenceEntryNamed } from './lib/bookDatasheets'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
