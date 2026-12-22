@@ -5,6 +5,7 @@ import { emptyLocalState, type LocalState } from '../../contracts/localState'
 import { SyncEngine } from '../../client/offline/syncEngine'
 import { ANNA, begun } from '../referee.fixtures'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
+import { sealedEventRosterFixture } from '../sealedEventRoster.fixtures'
 
 const mocks = vi.hoisted(() => ({
   user: { id: 'actor', impersonatedBy: null as string | null },
@@ -395,5 +396,22 @@ it('acknowledges an accepted command after a rules update without replaying its 
     outcome: 'applied',
     workspace: { serverSeq: 2 },
     version: 2,
+  })
+})
+
+it('rejects an over-points captured roster even when its submitted snapshot claims cheaper units', async () => {
+  // The fixture's Captain prices at 90 points; the list allows 80.
+  const { saved, catalogue, rules } = sealedEventRosterFixture('released')
+  mocks.catalogue.mockReturnValue(catalogue)
+  mocks.catalogueFor.mockResolvedValue(catalogue)
+  mocks.ownRoster.mockResolvedValue({ id: saved.id })
+  mocks.rules.mockReturnValue(rules)
+  const data = input()
+  data.catalogueRevision = catalogue.revision
+  data.command.roster.built!.revision = catalogue.revision
+  const capturedRoster = { ...saved, limit: 80 }
+  expect({ result: await invoke({ data: { ...data, capturedRoster } }), writes: mocks.submitWithWorkspace.mock.calls.length }).toEqual({
+    result: { outcome: 'refused', message: 'roster has 90 points, over its 80-point limit' },
+    writes: 0,
   })
 })

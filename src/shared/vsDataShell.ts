@@ -211,13 +211,6 @@ export const vsSwornIn = (vsRoster: VsRosterWithShell | undefined, entryId: stri
 /** A loaded catalogue's roster definitions, which carry its shell where its rules version has one. */
 const rosterOf = (loaded: LoadedCatalogue): VsRosterWithShell | undefined => loaded.vsRoster
 
-/**
- * Whether each partly unmatched entry's shell holds, by key: none, as no catalogue tree loads for a VS Data choice to
- * stand for, so VS Data alone builds, prices and checks every VS pick. The compiled runtime still files the empty record
- * (`shells`), which a release from before reads.
- */
-export const vsShellDecided = (): Record<string, boolean> => ({})
-
 /** A loaded catalogue's roster definitions without the shell, which no catalogue tree loads beside to read. */
 export function vsDecidedRoster(loaded: LoadedCatalogue): VsRosterWithShell | undefined {
   const vsRoster = rosterOf(loaded)
