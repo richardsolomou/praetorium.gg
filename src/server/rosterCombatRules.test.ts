@@ -4,7 +4,9 @@ import { bookOf, categories } from './catalogue.fixtures'
 import { gladiusList, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 import { rosterCombatant } from '../shared/rosterCombatRules'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
+import { vsRosterDefinitions } from '../shared/vsDataLegality'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
+import { vsProfilesIndex } from '../shared/vsDataProfiles'
 
 const aura =
   'While a friendly **ARMY** unit (excluding **MONSTER** and **TITANIC** units) is within 6" of this model, each time a model in that unit makes an attack, if that model has the **CULT** keyword or that enemy unit is the closest eligible target, that attack has the [SUSTAINED HITS 1] ability.'
@@ -58,6 +60,18 @@ describe("a unit's own VS Data records without a reading", () => {
         }),
       },
       model: { [`${scout}.scout`]: definition('Test Scout', { unit: scout, min: 1, max: 1, wargear: {} }) },
+      // A unit VS Data prints no stat line for fields no sheet, so the simulator projects nothing for it.
+      'unit-profile': {
+        [`${scout}.line`]: definition('Test Scout', {
+          unit: scout,
+          movement: 6,
+          toughness: 4,
+          save: 3,
+          wounds: 2,
+          leadership: 6,
+          objectiveControl: 1,
+        }),
+      },
     },
     factions: [
       {
@@ -68,7 +82,7 @@ describe("a unit's own VS Data records without a reading", () => {
     ],
   })
   const vsRoster = released.vsRoster!
-  const loaded = vsOnlyCatalogue({
+  const catalogue = vsOnlyCatalogue({
     ...released,
     vsRoster: {
       ...vsRoster,
@@ -84,6 +98,11 @@ describe("a unit's own VS Data records without a reading", () => {
       },
     },
   })
+  // VS Data's stat lines by its own unit IDs, as the release loader indexes every unit it prices.
+  const loaded = {
+    ...catalogue,
+    vsProfiles: vsProfilesIndex(vsRosterDefinitions(catalogue.vsRoster!), {}, null, [], () => undefined),
+  }
   const entryId = `vs:${scout}`
   const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [...gladiusList.detachmentIds] }
 
