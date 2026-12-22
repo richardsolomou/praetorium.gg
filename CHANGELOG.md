@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.31 (2026-12-22)
+
+### Patch Changes
+
+- dab2b27: [battles] A setup choice that another device's change kept from saving now says so, instead of quietly going back.
+
 ## 0.350.30 (2026-12-22)
 
 ### Patch Changes
