@@ -37,3 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           pnpm catalogue:points
+      # A device refuses an offline download of a released base this file doesn't name, and a pin can retire a unit it holds.
+      - name: Require vsNativeUnits.json to match the base's VS Data release
+        if: steps.scope.outputs.needed == 'true'
+        run: pnpm exec tsx scripts/vsNativeUnits.ts --check
