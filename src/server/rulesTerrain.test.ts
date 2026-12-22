@@ -141,16 +141,16 @@ it('measures a rotated footprint corner from the nearest board edges', () => {
   ])
 })
 
-it('locates both ends of a tilted straight edge', () => {
+it('measures a tilted footprint from the corners that sit on the inch grid, as the printed maps do', () => {
   const file = path.join(directory, 'layouts', `${id}.json`)
   const value = JSON.parse(fs.readFileSync(file, 'utf8'))
   value.terrain[0].footprint.rotationDeg = 30
   value.terrain[0].outline.points.push({ x: 0, y: 3 })
   fs.writeFileSync(file, JSON.stringify(value))
   expect(battlemasterGeometry(directory, id)?.areas[0]?.measurements).toEqual([
-    { from: { x: 60, y: 13.902 }, to: { x: 34.83, y: 13.902 } },
-    { from: { x: 34.83, y: 0 }, to: { x: 34.83, y: 13.902 } },
-    { from: { x: 30.5, y: 0 }, to: { x: 30.5, y: 16.402 } },
+    { from: { x: 60, y: 19 }, to: { x: 32, y: 19 } },
+    { from: { x: 32, y: 0 }, to: { x: 32, y: 19 } },
+    { from: { x: 36.33, y: 0 }, to: { x: 36.33, y: 16.5 } },
   ])
 })
 
