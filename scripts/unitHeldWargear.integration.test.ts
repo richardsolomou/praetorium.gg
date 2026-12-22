@@ -1,17 +1,15 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { buildUnit } from '../src/core/roster'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { bookNamed, firstPick, holdsVsData, unitNamed } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const necrons = 'b654-a18a-ea1-3bf2'
 
 /** A battle's lines of models, which split off a model only for wargear a model carries, never for what the unit has. */
-describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('model lines for wargear', () => {
+describe.skipIf(!holdsVsData(directory))('model lines for wargear', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 
@@ -19,28 +17,19 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('model lines 
     ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
   })
 
-  /** The lines a unit of this datasheet is fielded with, holding one of the named option where given. */
-  const linesOf = (name: string, option?: string) => {
-    const faction = loaded.factions.find((candidate) =>
-      [...(loaded.index.datasheets.get(candidate.id) ?? [])].some((id) => loaded.index.definitions.get(id)?.name === name),
-    )!
-    const entryId = [...loaded.index.datasheets.get(faction.id)!].find((id) => loaded.index.definitions.get(id)?.name === name)!
-    const unit = buildUnit(entryId, loaded.index, undefined, {}, { primaryCatalogueId: faction.id })!
-    const choice = option ? unit.choices.find((candidate) => candidate.options.some((held) => held.name === option)) : undefined
-    const spreads = choice ? { [choice.key]: { [choice.options.find((held) => held.name === option)!.id]: 1 } } : undefined
-    const price = calculateRosterPrice(
-      { catalogueId: faction.id, detachmentIds: [], disposition: null, limit: 3000, units: [{ entryId, ...(spreads ? { spreads } : {}) }] },
+  // A Chaos Icon is the Possessed's to carry, so the model carrying it stands on its own line.
+  it('splits off the Possessed carrying a Chaos Icon', () => {
+    const catalogueId = bookNamed(loaded, 'Chaos - Chaos Space Marines')
+    const possessed = firstPick(loaded, { catalogueId, detachmentIds: [] }, unitNamed(loaded, catalogueId, 'Possessed'), {
+      options: { 'chaos-space-marines.possessed.possessed-wargear': { 'chaos-space-marines.possessed.chaos-icon': 1 } },
+    })
+    const lines = calculateRosterPrice(
+      { catalogueId, detachmentIds: [], disposition: null, limit: 3000, units: [possessed] },
       loaded,
       rules,
-    )
-    return price!.units[0]!.modelLines?.map((line) => line.name)
-  }
-
-  it.each(['Ophydian Destroyers', 'Skorpekh Destroyers'])('counts the %s with their Plasmacyte as one line of models', (name) =>
-    expect(linesOf(name, 'Plasmacyte')).toBeUndefined(),
-  )
-
-  it('splits off the Possessed carrying a Chaos icon', () => expect(linesOf('Possessed', 'Chaos icon')).toContain('Chaos icon'))
+    )!.units[0]!.modelLines
+    expect(lines?.find((line) => line.wargear.some((piece) => piece.name === 'Chaos Icon'))?.models).toBe(1)
+  })
 
   // VS Data names no carrier for a Plasmacyte, which the unit has for every three of its Destroyers.
   it.each([

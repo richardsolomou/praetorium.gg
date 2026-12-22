@@ -1,26 +1,23 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { nameOf } from '../src/core/catalogue'
-import type { RosterPick } from '../src/core/roster'
+import type { RosterPick, VsPick } from '../src/core/roster'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import { exportRosterFile, importRosterFile } from '../src/shared/rosterFiles'
-import { rosterDatasheet } from '../src/shared/rosterReads'
-import { rosterDatasheetContext } from '../src/shared/rosterDatasheetContext'
 import type { LoadedRules } from '../src/shared/rules'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { bookNamed, firstPick, holdsVsData, pickSheet, unitNamed } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('wargear chosen for several models', () => {
+describe.skipIf(!holdsVsData(directory))('wargear chosen for several models', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
-  const faction = (name: string) => loaded.factions.find((candidate) => candidate.name === name)!.id
-  const datasheet = (catalogueId: string, name: string) =>
-    [...loaded.index.datasheets.get(catalogueId)!].find(
-      (id) => nameOf(loaded.index.definitions.get(id)!, loaded.index.definitions) === name,
-    )!
+  /** The named unit as the builder first adds it, holding `options` on top. */
+  const unitOf = (book: string, name: string, options: VsPick['options'] = {}) => {
+    const catalogueId = bookNamed(loaded, book)
+    const pick = firstPick(loaded, { catalogueId, detachmentIds: [] }, unitNamed(loaded, catalogueId, name))
+    return { catalogueId, pick: { ...pick, vs: { ...pick.vs!, options: { ...pick.vs!.options, ...options } } } }
+  }
   const priced = (catalogueId: string, pick: RosterPick) =>
     calculateRosterPrice({ catalogueId, detachmentIds: [], disposition: null, limit: 2000, units: [pick] }, loaded, rules)!
 
@@ -29,43 +26,29 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('wargear chos
   })
 
   it('charges a storm shield once for every Deathwatch Terminator holding one', () => {
-    const catalogueId = faction('Imperium - Adeptus Astartes - Deathwatch')
-    const pick = {
-      entryId: datasheet(catalogueId, 'Deathwatch Terminator Squad'),
-      catalogueId,
-      models: 5,
-      spreads: { '50fb-8de8-f1cf-86b3/45fa-9a7-8352-362e/b0bb-4681-d665-438d': { 'f831-6dfb-6b1b-8112': 4 } },
-    }
+    const squad = 'deathwatch.deathwatch-terminator-squad'
+    const { catalogueId, pick } = unitOf('Imperium - Adeptus Astartes - Deathwatch', 'Deathwatch Terminator Squad', {
+      [`${squad}.deathwatch-terminator-power-fist-and-storm-bolter`]: { [`${squad}.storm-shield-and-thunder-hammer`]: 4 },
+    })
     expect(priced(catalogueId, pick).points).toBe(230)
   })
 
-  // The two Tomb Crawlers are model entries of one name, each with his own gauss reaper, so their two lines match.
+  // VS Data fields the two Tomb Crawlers as one kind of model, each with his own twin gauss reaper, so one line counts both.
   it('prints the twin gauss reaper of each Tomb Crawler', () => {
-    const catalogueId = faction('Xenos - Necrons')
-    const entryId = datasheet(catalogueId, 'Canoptek Tomb Crawlers')
-    const data = { catalogueId, entryId, detachmentIds: [], picks: [{ entryId }], pickIndex: 0 }
-    const sheet = rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), false, rules)
-    expect(sheet?.profiles.flatMap((profile) => (profile.name === 'Twin gauss reaper' ? [profile.count] : []))).toEqual([1, 1])
+    const { catalogueId, pick } = unitOf('Xenos - Necrons', 'Canoptek Tomb Crawlers')
+    const sheet = pickSheet(loaded, rules, { catalogueId, detachmentIds: [], picks: [pick], pickIndex: 0 })
+    expect(sheet?.profiles.flatMap((profile) => (/^twin gauss reaper$/i.test(profile.name) ? [profile.count] : []))).toEqual([2])
   })
 
   describe('a Terminator Squad with a cyclone missile launcher', () => {
-    const cyclone = () => {
-      const catalogueId = faction('Imperium - Adeptus Astartes - Space Marines')
-      return {
-        catalogueId,
-        pick: {
-          entryId: datasheet(catalogueId, 'Terminator Squad'),
-          catalogueId,
-          models: 5,
-          choices: { '7f44-894b-1c97-a2dc/b3c5-2c6-4592-ba51/a21c-8de-72a4-92': '3bbd-5600-dd34-3e86' },
-        },
-      }
-    }
+    const cyclone = () =>
+      unitOf('Imperium - Adeptus Astartes - Space Marines', 'Terminator Squad', {
+        'space-marines.terminator-squad.terminator-wargear': { 'space-marines.terminator-squad.cyclone-missile-launcher': 1 },
+      })
 
-    it('keeps the cyclone when the squad is also told how many of each Terminator it has', () => {
+    it('pays for the cyclone beside the squad’s models', () => {
       const { catalogueId, pick } = cyclone()
-      const spreads = { '7f44-894b-1c97-a2dc': { '2-e9c0-140-a1ef': 3, 'b3c5-2c6-4592-ba51': 1 } }
-      expect(priced(catalogueId, { ...pick, spreads }).points).toBe(200)
+      expect(priced(catalogueId, pick).points).toBe(200)
     })
 
     it('keeps the cyclone through its own text export', () => {
