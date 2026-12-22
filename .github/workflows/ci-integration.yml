@@ -26,10 +26,10 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        # scripts/lib/localServices.ts pins the images; a GHCR copy needs the token, and a source reference no login.
+        # GHCR copies of the images scripts/lib/localServices.ts pins.
         image: ${{ fromJSON(inputs.service-images).postgres }}
         credentials:
-          username: ${{ startsWith(fromJSON(inputs.service-images).postgres, 'ghcr.io/') && github.actor || '' }}
+          username: ${{ github.actor }}
           password: ${{ github.token }}
         env:
           POSTGRES_PASSWORD: ci
@@ -38,7 +38,7 @@ jobs:
       valkey:
         image: ${{ fromJSON(inputs.service-images).valkey }}
         credentials:
-          username: ${{ startsWith(fromJSON(inputs.service-images).valkey, 'ghcr.io/') && github.actor || '' }}
+          username: ${{ github.actor }}
           password: ${{ github.token }}
         ports: ['6379:6379']
         options: --health-cmd "valkey-cli ping" --health-interval 2s --health-timeout 5s --health-retries 20

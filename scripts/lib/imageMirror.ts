@@ -13,6 +13,15 @@ export function mirroredImage(reference: string, mirror: string) {
   return `${mirror}/${name}@${imageDigest(reference)}`
 }
 
+/**
+ * Where to copy a pinned image from, in order. Public ECR's copies of Docker Hub images answer a multi-platform copy with
+ * 429s, so Google's Docker Hub mirror goes first; a digest names the same bytes in any registry that has it.
+ */
+export function copySources(reference: string) {
+  const ecr = /^public\.ecr\.aws\/(?:docker\/)?(.+)$/.exec(reference)?.[1]
+  return ecr ? [`mirror.gcr.io/${ecr}`, reference] : [reference]
+}
+
 /** Every image a Dockerfile's FROM lines name, leaving out earlier stages. */
 export function baseImages(dockerfile: string) {
   const stages = new Set<string>()

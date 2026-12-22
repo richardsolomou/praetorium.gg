@@ -5,13 +5,14 @@
 //   node scripts/mirrorImages.ts services                  sets the `images` output: the local stack's images, as copies
 //   node scripts/mirrorImages.ts dockerfile <from> <to>    writes <from> to <to> with each pinned base image as its copy
 //
-// IMAGE_MIRROR names the GHCR prefix, and Docker must be signed in to it. An image the mirror can't serve keeps its source
-// reference, so a GHCR failure leaves the pull as it was. Runs with Node's own type stripping, before dependencies install.
+// IMAGE_MIRROR names the GHCR prefix, and Docker must be signed in to it. A service image the mirror can't serve fails the
+// command, since workflow services can't sign in to GHCR for one image and not another; a base image the mirror can't serve
+// keeps its source reference, so the build pulls as it did before. Runs with Node's own type stripping, before installs.
 import { execFile } from 'node:child_process'
 import { appendFile, readFile, writeFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
-import { baseImages, imageDigest, mirroredImage } from './lib/imageMirror.ts'
+import { baseImages, copySources, imageDigest, mirroredImage } from './lib/imageMirror.ts'
 import { serviceImages } from './lib/localServices.ts'
 
 const execute = promisify(execFile)
@@ -24,31 +25,35 @@ const present = (reference: string) =>
     () => false,
   )
 
-/** The reference to pull for `source`: its GHCR copy, copied now if missing, or `source` itself if that fails. */
-async function served(source: string) {
+/** The reference to pull for `source`: its GHCR copy, copied now if missing, or with `fallBack`, `source` if that fails. */
+async function served(source: string, fallBack: boolean) {
   const copy = mirroredImage(source, mirror!)
   if (await present(copy)) return copy
   // A tag per digest keeps every copy a pinned reference still names, and imagetools copies a lone source byte for byte.
   const tag = `${copy.replace(/@.*/, '')}:${imageDigest(source).replace(':', '-')}`
-  for (const wait of [0, 15_000, 60_000]) {
+  const attempts = copySources(source).flatMap((from) => [0, 30_000].map((wait) => ({ from, wait })))
+  for (const { from, wait } of attempts) {
     await delay(wait)
     try {
-      await execute('docker', ['buildx', 'imagetools', 'create', '--tag', tag, source], { maxBuffer: 16_000_000 })
+      await execute('docker', ['buildx', 'imagetools', 'create', '--tag', tag, from], { maxBuffer: 16_000_000 })
       if (await present(copy)) {
-        console.error(`Copied ${source} to ${tag}`)
+        console.error(`Copied ${from} to ${tag}`)
         return copy
       }
     } catch (error) {
-      console.error(`Copying ${source} to ${tag} failed: ${(error as { stderr?: string }).stderr?.trim() || String(error)}`)
+      // imagetools logs a line per blob; the last line says why it stopped.
+      const reason = (error as { stderr?: string }).stderr?.trim().split('\n').at(-1) || String(error)
+      console.error(`Copying ${from} to ${tag} failed: ${reason}`)
     }
   }
+  if (!fallBack) throw new Error(`GHCR has no copy of ${source}, and copying it failed`)
   console.error(`::warning::GHCR has no copy of ${source}, so it is pulled from its source`)
   return source
 }
 
 const [command, ...paths] = process.argv.slice(2)
 if (command === 'services') {
-  const entries = await Promise.all(Object.entries(serviceImages).map(async ([name, source]) => [name, await served(source)]))
+  const entries = await Promise.all(Object.entries(serviceImages).map(async ([name, source]) => [name, await served(source, false)]))
   const images = JSON.stringify(Object.fromEntries(entries))
   console.error(`Service images: ${images}`)
   if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, `images=${images}\n`)
@@ -61,7 +66,7 @@ if (command === 'services') {
       console.error(`::warning::${from} names ${image} without a digest, so it is pulled from its source`)
       continue
     }
-    const pulled = await served(image)
+    const pulled = await served(image, true)
     console.error(`${image} -> ${pulled}`)
     dockerfile = dockerfile.replaceAll(image, pulled)
   }
