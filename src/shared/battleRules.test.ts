@@ -442,7 +442,11 @@ it('shows the caps of the pack a battle is played under beside its totals, and t
     missions: new Map([
       ['pack|purge|purge', { ...rules.missions.get('reconnaissance|reconnaissance')!, gameCap: 40, secondaryGameCap: 35, packId: 'pack' }],
     ]),
-    detachmentPacks: [{ id: 'patrol', name: 'Patrol', roundCap: 15, gameCap: 30, secondaryGameCap: 25, primaries: [] }],
+    // A pack VS Data leaves a cap of `unresolved` compiles it to null, as a download from before the field omits it.
+    detachmentPacks: [
+      { id: 'patrol', name: 'Patrol', roundCap: 15, gameCap: 30, secondaryGameCap: 25, primaries: [] },
+      { id: 'unstated', name: 'Unstated', roundCap: null, gameCap: 30, primaries: [] },
+    ],
     primaries: [],
     secondaries: [],
   } as unknown as LoadedRules
@@ -459,9 +463,10 @@ it('shows the caps of the pack a battle is played under beside its totals, and t
     const players = NAMES.map((player, side) => ({ ...player, side, automated: false }))
     return workspaceScreen({ battle: { id: 'battle', token: 'token', createdAt: 0 }, players, log: history }, ALICE, loaded).view.guides
   }
-  expect([guides('pack'), guides('patrol'), guides(null), guides('pack', true)]).toEqual([
+  expect([guides('pack'), guides('patrol'), guides('unstated'), guides(null), guides('pack', true)]).toEqual([
     { primary: 40, secondary: 35 },
     { primary: 30, secondary: 25 },
+    { primary: 30, secondary: 40 },
     { primary: 50, secondary: 40 },
     { primary: 50, secondary: 40 },
   ])
