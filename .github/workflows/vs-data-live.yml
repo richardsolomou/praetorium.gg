@@ -5,7 +5,8 @@ name: VS Data live
 # merges it once its snapshot is pinned, no VS Data coverage count falls and a passed `verdicts` run on its head
 # (`vs-data-verdicts.yml`) satisfies the required `approval` check (`vs-data-pin.yml`). It posts no review: a failed
 # verdict, a fallen coverage count or a branch that changes more than the pin leaves the PR open with a comment for the
-# owner, who approves it with a review carrying the pins' digest. Unset it to pin by hand; the rollback runbook is in
+# owner, who approves it with a review carrying the pins' digest. A newer release above a pin's MAJOR gets an issue
+# asking the owner to pin it by hand. Unset it to pin by hand; the rollback runbook is in
 # docs/development/catalogue-data.md.
 on:
   # Every three hours, since each pin moves main and makes every open catalogue PR rebase and rebuild its snapshot.
@@ -31,13 +32,14 @@ jobs:
     if: vars.VS_DATA_LIVE == 'true' || (github.event_name == 'workflow_dispatch' && inputs.dry_run_branch != '')
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # For `github.token`, which reads verdicts, reruns a stale `approval` run and comments for the owner. Opening and
+    # For `github.token`, which reads verdicts, reruns a stale `approval` run and asks the owner. Opening and
     # merging the pin take the personal token, so its PR runs the snapshot build and the required checks, and its merge
     # releases.
     permissions:
       actions: write
       checks: read
       contents: read
+      issues: write
       pull-requests: write
     env:
       DRY_RUN_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run_branch || '' }}
@@ -66,7 +68,14 @@ jobs:
             exit 0
           fi
           base="$(git rev-parse HEAD:catalogue) $(git hash-object catalogue.json)"
-          moved="$(pnpm exec tsx scripts/updateVsDataPins.ts)"
+          moved="$(pnpm exec tsx scripts/updateVsDataPins.ts --held "$RUNNER_TEMP/held")"
+          if [[ -s "$RUNNER_TEMP/held" ]]; then
+            {
+              echo "held<<EOF"
+              cat "$RUNNER_TEMP/held"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+          fi
           [ -n "$moved" ] || { echo "Every pin is VS Data's newest release within its MAJOR"; exit 0; }
           pnpm exec oxfmt --write catalogue/sources.json
           # Named by main's catalogue and snapshot pin too, so once either moves, a fresh PR replaces one that now conflicts.
@@ -204,7 +213,8 @@ jobs:
             exit "$status"
           fi
       - name: Ask the owner
-        if: steps.head.outputs.escalate || steps.coverage.outputs.escalate
+        # Even when catalogue-sync or the coverage check then failed, so a failed verdict still reaches the owner.
+        if: ${{ !cancelled() && (steps.head.outputs.escalate || steps.coverage.outputs.escalate) }}
         env:
           HEAD_SHA: ${{ steps.open.outputs.head }}
           OWNER: ${{ github.repository_owner }}
@@ -254,3 +264,23 @@ jobs:
           else
             GH_TOKEN="$PIN_TOKEN" gh pr merge "$PR" --auto --merge --match-head-commit "$HEAD_SHA"
           fi
+      - name: Ask the owner to pin a new MAJOR
+        # Last and even after a failed step, so it never holds back a pin within the MAJOR and always runs.
+        if: ${{ !cancelled() && steps.pins.outputs.held }}
+        env:
+          HELD: ${{ steps.pins.outputs.held }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          repository="$(jq -r .summaries.repository "$RUNNER_TEMP/main/catalogue/sources.json")"
+          while read -r pinned tag; do
+            # One issue per held release, open or closed, so the owner is asked once even when they close it unpinned.
+            title="Pin VS Data's $tag by hand"
+            asked="$(gh issue list --state all --search "\"$tag\" in:title" --limit 100 --json title | jq --arg title "$title" 'any(.[]; .title == $title)')"
+            if [[ "$asked" == true ]]; then
+              echo "The owner was already asked to pin $tag"
+              continue
+            fi
+            body="$(printf "@%s VS Data published [%s](https://github.com/%s/releases/tag/%s), a new MAJOR above the pinned %s. A MAJOR release is one a reader must change code to read, so VS Data live stays within %s's MAJOR until a person reads the release notes, changes the reader where needed and pins %s by hand.\n\nSee [VS Data pins](https://github.com/%s/blob/main/docs/development/catalogue-data.md#vs-data-pins).\n" "$OWNER" "$tag" "$repository" "$tag" "$pinned" "$pinned" "$tag" "$GITHUB_REPOSITORY")"
+            gh issue create --title "$title" --body "$body"
+          done <<< "$HELD"
