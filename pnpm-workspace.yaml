@@ -12,6 +12,7 @@ minimumReleaseAgeExclude:
   # PostHog is a trusted publisher whose SDK fixes should land the day they ship.
   - 'posthog-*'
   - '@posthog/*'
+  - hog
 minimumReleaseAge: 10080
 packageExtensions:
   # The Expo config plugin's compiled tooling requires @babel/runtime 7 subpaths without declaring it.

@@ -24,10 +24,6 @@ updates:
         update-types:
           - version-update:semver-minor
       - dependency-name: react-native-webview
-      # 1.7 runs PostHog's hog CLI instead of posthog-cli; the source map upload moves over in #3879.
-      - dependency-name: '@posthog/rollup-plugin'
-        update-types:
-          - version-update:semver-minor
     groups:
       # Better Auth's plugins pin its core version, so they must move with it; Dependabot puts a package in its first matching group.
       # jose signs and verifies Better Auth's JWTs and Apple sign-in, so it moves with the auth review too.

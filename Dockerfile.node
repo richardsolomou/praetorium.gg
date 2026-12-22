@@ -16,18 +16,18 @@ ARG VITE_POSTHOG_PROJECT_TOKEN
 ENV CATALOGUE_RUNTIME_FETCH=true
 ARG GITHUB_SHA
 ARG POSTHOG_UPLOAD_SOURCEMAPS=false
-ARG POSTHOG_CLI_HOST
-ARG POSTHOG_CLI_PROJECT_ID
+ARG HOG_HOST
+ARG HOG_PROJECT_ID
 RUN --mount=type=cache,target=/root/.cache/praetorium/runtime \
-    --mount=type=secret,id=posthog_api_key,env=POSTHOG_CLI_API_KEY \
+    --mount=type=secret,id=posthog_api_key,env=HOG_PERSONAL_API_KEY \
     set -eu; \
     if [ "$POSTHOG_UPLOAD_SOURCEMAPS" = true ]; then \
-      : "${POSTHOG_CLI_API_KEY:?PostHog source-map upload credential is required}" \
-        "${POSTHOG_CLI_HOST:?PostHog host is required}" \
-        "${POSTHOG_CLI_PROJECT_ID:?PostHog project is required}" \
+      : "${HOG_PERSONAL_API_KEY:?PostHog source-map upload credential is required}" \
+        "${HOG_HOST:?PostHog host is required}" \
+        "${HOG_PROJECT_ID:?PostHog project is required}" \
         "${GITHUB_SHA:?Release revision is required}"; \
     fi; \
-    export POSTHOG_CLI_DRY_RUN=false; \
+    export HOG_DRY_RUN=false; \
     uploading() { \
       if [ "$POSTHOG_UPLOAD_SOURCEMAPS" != true ]; then "$@"; return; fi; \
       attempt=1; \
@@ -38,11 +38,9 @@ RUN --mount=type=cache,target=/root/.cache/praetorium/runtime \
         sleep 15; \
       done; \
     }; \
+    # The build's PostHog plugin uploads every client chunk and fails the build when an upload fails, so a dropped
+    # connection reruns the build. The maps left after it belong to workers, which carry no chunk id to upload under.
     uploading pnpm build; \
-    if [ "$POSTHOG_UPLOAD_SOURCEMAPS" = true ]; then \
-      uploading pnpm exec posthog-cli sourcemap upload \
-        --directory .output/public --release-name praetorium-web --release-version "$GITHUB_SHA" --release-mode symbol-set; \
-    fi; \
     find .output/public -type f -name '*.map' -delete; \
     rm -rf node_modules
 # Resolve sharp from the target platform's production dependencies.

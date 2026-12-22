@@ -9,7 +9,7 @@ import applicationConfig from '../vite.config'
 
 const dockerfile = readFileSync(new URL('../Dockerfile.node', import.meta.url), 'utf8')
 const uploadCommand = dockerfile
-  .split('--mount=type=secret,id=posthog_api_key,env=POSTHOG_CLI_API_KEY \\\n')[1]!
+  .split('--mount=type=secret,id=posthog_api_key,env=HOG_PERSONAL_API_KEY \\\n')[1]!
   .split('\n# Resolve sharp')[0]!
   .replaceAll('\\\n', ' ')
 const directories: string[] = []
@@ -19,7 +19,8 @@ afterEach(() => {
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true })
 })
 
-function imageBuild(environment: Record<string, string>, buildExitCode = 37, uploadAttemptsToFail = 99) {
+// The fake `pnpm build` fails, as a build whose upload dropped its connection does, until its last failing attempt.
+function imageBuild(environment: Record<string, string>, buildAttemptsToFail = 99) {
   const directory = mkdtempSync(path.join(tmpdir(), 'praetorium-source-maps-test-'))
   directories.push(directory)
   mkdirSync(path.join(directory, '.output/public/assets'), { recursive: true })
@@ -27,7 +28,7 @@ function imageBuild(environment: Record<string, string>, buildExitCode = 37, upl
   writeFileSync(map, '{}')
   writeFileSync(
     path.join(directory, 'pnpm'),
-    `#!/bin/sh\nif [ "$1" = build ]; then exit ${buildExitCode}; fi\necho x >> attempts; [ "$(wc -l < attempts)" -ge ${uploadAttemptsToFail + 1} ] && exit 0\nexit 37\n`,
+    `#!/bin/sh\necho "$@" >> calls\n[ "$(wc -l < calls)" -gt ${buildAttemptsToFail} ] && exit 0\nexit 37\n`,
     { mode: 0o755 },
   )
   writeFileSync(path.join(directory, 'sleep'), '#!/bin/sh\n', { mode: 0o755 })
@@ -36,14 +37,15 @@ function imageBuild(environment: Record<string, string>, buildExitCode = 37, upl
     env: { PATH: `${directory}:${process.env.PATH}`, ...environment },
     encoding: 'utf8',
   })
-  return { result, map }
+  const calls = existsSync(path.join(directory, 'calls')) ? readFileSync(path.join(directory, 'calls'), 'utf8') : ''
+  return { result, map, calls: calls.split('\n').filter(Boolean) }
 }
 
 const uploadEnvironment = {
   POSTHOG_UPLOAD_SOURCEMAPS: 'true',
-  POSTHOG_CLI_API_KEY: 'test-personal-key',
-  POSTHOG_CLI_HOST: 'https://us.posthog.com',
-  POSTHOG_CLI_PROJECT_ID: '548119',
+  HOG_PERSONAL_API_KEY: 'test-personal-key',
+  HOG_HOST: 'https://us.posthog.com',
+  HOG_PROJECT_ID: '548119',
   GITHUB_SHA: 'test-revision',
 }
 
@@ -61,7 +63,7 @@ test('instruments the client environment alone, leaving inlined workers untouche
   }).toEqual({ client: true, server: false, workers: undefined })
 })
 
-test.each(['POSTHOG_CLI_API_KEY', 'POSTHOG_CLI_HOST', 'POSTHOG_CLI_PROJECT_ID', 'GITHUB_SHA'])(
+test.each(['HOG_PERSONAL_API_KEY', 'HOG_HOST', 'HOG_PROJECT_ID', 'GITHUB_SHA'])(
   'stops an upload-enabled image build when %s is missing',
   (variable) => {
     const { result } = imageBuild({ ...uploadEnvironment, [variable]: '' })
@@ -73,28 +75,34 @@ test.each(['POSTHOG_CLI_API_KEY', 'POSTHOG_CLI_HOST', 'POSTHOG_CLI_PROJECT_ID', 
   },
 )
 
-test('stops publication when the browser build fails before source-map cleanup', () => {
-  const { result, map } = imageBuild(uploadEnvironment)
+test('stops publication when the uploading build keeps failing, before source-map cleanup', () => {
+  const { result, map, calls } = imageBuild(uploadEnvironment)
 
-  expect({ status: result.status, mapRetained: existsSync(map) }).toEqual({ status: 37, mapRetained: true })
+  expect({ status: result.status, mapRetained: existsSync(map), calls }).toEqual({
+    status: 37,
+    mapRetained: true,
+    calls: ['build', 'build', 'build'],
+  })
 })
 
-test('stops publication when the worker upload fails after the browser build succeeds', () => {
-  const { result, map } = imageBuild(uploadEnvironment, 0)
+test('publishes when the uploading build succeeds after a dropped connection', () => {
+  const { result, map, calls } = imageBuild(uploadEnvironment, 1)
 
-  expect({ status: result.status, mapRetained: existsSync(map) }).toEqual({ status: 37, mapRetained: true })
-})
-
-test('publishes when an upload succeeds after a dropped connection', () => {
-  const { result, map } = imageBuild(uploadEnvironment, 0, 1)
-
-  expect({ status: result.status, mapRetained: existsSync(map) }).toEqual({ status: 0, mapRetained: false })
+  expect({ status: result.status, mapRetained: existsSync(map), calls }).toEqual({
+    status: 0,
+    mapRetained: false,
+    calls: ['build', 'build'],
+  })
 })
 
 test('removes served source maps from preview images without upload credentials', () => {
-  const { result, map } = imageBuild({ POSTHOG_UPLOAD_SOURCEMAPS: 'false' }, 0)
+  const { result, map, calls } = imageBuild({ POSTHOG_UPLOAD_SOURCEMAPS: 'false' }, 0)
 
-  expect({ status: result.status, mapRetained: existsSync(map) }).toEqual({ status: 0, mapRetained: false })
+  expect({ status: result.status, mapRetained: existsSync(map), calls }).toEqual({
+    status: 0,
+    mapRetained: false,
+    calls: ['build'],
+  })
 })
 
 test('keeps content-hashed chunk URLs when only their injected PostHog IDs change', async () => {
