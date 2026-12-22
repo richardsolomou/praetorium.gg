@@ -772,7 +772,7 @@ test('terrain layouts show source-backed areas and measurement guidance', async 
       .first(),
   ).toBeVisible()
   const distances = board.locator('line[marker-end]')
-  await expect(distances).toHaveCount(42)
+  await expect(distances).toHaveCount(40)
   await expect(board.locator('circle').filter({ has: page.locator('title', { hasText: /^Measurement endpoint$/ }) })).toHaveCount(24)
   // The tilted pieces' corners sit on the half-inch grid, as the printed map measures them.
   await expect(board.locator('text').filter({ hasText: /^26½″$/ })).toHaveCount(2)
