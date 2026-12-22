@@ -290,6 +290,18 @@ it("names each step's weapon keywords the calculation leaves out, as simulate_co
   expect(answer.steps.map((step) => step.notModelled)).toEqual([undefined, alone.shooting.notModelled])
 })
 
+it('keeps the ignored modifiers and keyword effects of the full simulate_combat answer in a brief one', async () => {
+  type Warned = { ignoredModifiers: unknown[]; shooting: { notModelled: string[] } }
+  const pair = { attacker: side(whaler), defender: target, modifiers: { melee: { charged: true } } }
+  const full = (await simulateCombat(pair)).structuredContent as Warned
+  const brief = (await simulateCombat({ ...pair, brief: true })).structuredContent as Warned
+
+  expect(full.ignoredModifiers).toHaveLength(1)
+  expect(brief.ignoredModifiers).toEqual(full.ignoredModifiers)
+  expect(full.shooting.notModelled).toHaveLength(1)
+  expect(brief.shooting.notModelled).toEqual(full.shooting.notModelled)
+})
+
 it('refuses shooting after the fight and a Command Re-roll spent twice in a phase', async () => {
   const out = await simulateFocusFire({
     attackers: [

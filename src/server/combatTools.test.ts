@@ -134,11 +134,11 @@ describe('the rules of a unit', () => {
 
 it('still names what a brief answer leaves out, without the wargear or the simulator link', async () => {
   const brief = (await simulateCombat({ attacker: squad, defender: squad, brief: true })).structuredContent as {
-    attacker: { units: object[]; notCalculated: string[] }
+    attacker: { units: object[]; notCalculated: { name: string; unrecorded?: true }[] }
   }
   expect(brief.attacker.units).toEqual([expect.objectContaining({ name: 'Intercessor Squad', loadout: 'default' })])
   expect(brief.attacker.units[0]).not.toHaveProperty('wargear')
-  expect(brief.attacker.notCalculated).toContain('Vigil')
+  expect(brief.attacker.notCalculated).toContainEqual({ name: 'Vigil', unrecorded: true })
   expect(brief).not.toHaveProperty('simulatorUrl')
 })
 
