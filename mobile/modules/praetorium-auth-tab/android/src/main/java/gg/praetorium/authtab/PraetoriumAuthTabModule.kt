@@ -3,7 +3,6 @@ package gg.praetorium.authtab
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.auth.AuthTabIntent
 import androidx.browser.customtabs.CustomTabsClient
 import androidx.lifecycle.Lifecycle
@@ -19,7 +18,6 @@ import expo.modules.kotlin.modules.ModuleDefinition
  * offers password sign-in instead.
  */
 class PraetoriumAuthTabModule : Module() {
-  private var launches = 0
   private var open: ActivityResultLauncher<android.content.Intent>? = null
 
   override fun definition() = ModuleDefinition {
@@ -38,7 +36,6 @@ class PraetoriumAuthTabModule : Module() {
         promise.reject("ERR_AUTH_TAB_BUSY", "An Auth Tab is already open", null)
         return@AsyncFunction
       }
-      launches += 1
       var settled = false
       lateinit var destroyed: LifecycleEventObserver
       // Settles the call once, and frees the module for the next tap.
@@ -53,7 +50,7 @@ class PraetoriumAuthTabModule : Module() {
       // The registry's own register, unlike a lifecycle owner's, works after the activity has started. Auth Tab's own
       // result contract can't be built outside its library, so this reads the result it wraps: the returned address is
       // the result intent's data.
-      val launcher = activity.activityResultRegistry.register("praetorium-auth-tab-$launches", ActivityResultContracts.StartActivityForResult()) { result ->
+      val launcher = activity.activityResultRegistry.registerAuthTabLaunch { result ->
         val returned: Uri? = result.data?.data
         settle {
           when {

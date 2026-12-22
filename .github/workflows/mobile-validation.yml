@@ -118,6 +118,9 @@ jobs:
           java-version: '17'
       - name: Generate the Android project
         run: pnpm --dir mobile exec expo prebuild --clean --platform android --no-install
+      - name: Test the native modules
+        working-directory: mobile/android
+        run: ./gradlew :praetorium-auth-tab:testDebugUnitTest --no-daemon
       - name: Build the release bundle
         working-directory: mobile/android
         run: ./gradlew :app:bundleRelease --no-daemon

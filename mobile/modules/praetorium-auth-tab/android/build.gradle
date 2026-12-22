@@ -19,4 +19,8 @@ dependencies {
   implementation "androidx.browser:browser:1.9.0"
   // The activity result registry the Auth Tab launches through; Gradle resolves the app's newer copy when it has one.
   implementation "androidx.activity:activity:1.9.3"
+
+  // Robolectric gives the registry a real saved-state Bundle, so a test can restore it as a restarted app does.
+  testImplementation "junit:junit:4.13.2"
+  testImplementation "org.robolectric:robolectric:4.16.1"
 }
