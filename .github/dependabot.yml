@@ -70,7 +70,9 @@ updates:
     cooldown:
       default-days: 7
     ignore:
-      - dependency-name: node
+      # Dependabot names a Docker image by its repository path without the registry host, so Dockerfile.node's
+      # public.ecr.aws/docker/library/node is `docker/library/node`, not `node`.
+      - dependency-name: docker/library/node
         update-types:
           - version-update:semver-major
   - package-ecosystem: github-actions
