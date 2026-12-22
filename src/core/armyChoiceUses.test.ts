@@ -198,6 +198,14 @@ describe('an army-wide pick used during the battle', () => {
       unitChoicePicks(card, army, read(state, 'u1')),
       unitChoicePicks(card, army, read(state, 'u0')),
     ]).toEqual([['Hold Stance'], ['Hold Stance'], ['Both · Both Stances']])
+    // The army's Hold Stance shows unpressed on that card, so pressing it there must not take it back for the army.
+    const holding = read(state, 'u0')
+    const again = unitChoicePress(card, army, holding, unitChoicePicks(card, army, holding), ['Hold Stance'])!
+    const pressed = after(held, [ALICE, stance(press.change, press.unitKey)], [ALICE, stance(again.change, again.unitKey)])
+    expect([armyChoicePicks(pressed.players[0]!.choiceUses, rule), unitChoicePicks(card, army, read(pressed, 'u0'))]).toEqual([
+      ['Hold Stance'],
+      ['Hold Stance'],
+    ])
   })
 
   it('is taken back by undo', () => {
