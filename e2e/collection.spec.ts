@@ -670,7 +670,7 @@ test('imports a reviewed collection file without overwriting saved counts unless
     'Necrons,Necron Warriors,20,10,5,',
     'Necrons,Overlord,3,,,',
     ',Rhino,1,,,',
-    ',Squiggoth,1,,,',
+    ',Mekboy Junka,1,,,',
     'Necrons,Necron Warriors,5,,,',
     'Necrons,Immortals,5,6,,',
     'Necrons,Skorpekh Destroyers,,,,3',
@@ -679,7 +679,7 @@ test('imports a reviewed collection file without overwriting saved counts unless
   await page.locator('input[type=file]').setInputFiles(csv(file))
   await expect(review.locator('[data-import-summary]')).toHaveText('3 recognised · 1 to choose · 3 skipped')
   await expect(review.locator('[data-import-row="Overlord"]')).toContainText('Differs')
-  await expect(review.locator('[data-import-row="Squiggoth"]')).toContainText('No current datasheet has this name.')
+  await expect(review.locator('[data-import-row="Mekboy Junka"]')).toContainText('No current datasheet has this name.')
   await review.getByRole('combobox', { name: /Which Rhino/ }).selectOption({ label: 'Rhino (Space Marines)' })
   await review.getByRole('button', { name: 'Import', exact: true }).click()
   await expect(review.locator('output')).toHaveText('Imported: 3 added, 0 replaced, 1 kept as saved.')
