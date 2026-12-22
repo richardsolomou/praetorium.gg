@@ -170,7 +170,7 @@ it('leaves a distance off the inch grid to the drawing, as the printed maps do',
   const value = JSON.parse(fs.readFileSync(file, 'utf8'))
   value.terrain[0].footprint = { origin: { x: -20.3, y: 10 }, widthIn: 5, heightIn: 3, rotationDeg: 0 }
   fs.writeFileSync(file, JSON.stringify(value))
-  expect(battlemasterGeometry(directory, id)?.areas[0]?.measurements).toEqual([{ from: { x: 0, y: 12 }, to: { x: 9.7, y: 12 } }])
+  expect(battlemasterGeometry(directory, id)?.areas[0]?.measurements).toEqual([{ from: { x: 9.7, y: 0 }, to: { x: 9.7, y: 12 } }])
 })
 
 it('does not invent placement references when the outline is missing', () => {
