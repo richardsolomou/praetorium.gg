@@ -45,6 +45,37 @@ it('says why a roster choice did not stick when setup changed underneath it', as
   expect(setProblem).toHaveBeenLastCalledWith('The setup changed while that was saving. Choose the roster again.')
 })
 
+describe('a setup choice another device moved past', () => {
+  const stale = (view: object) => {
+    writeAppSnapshot.mockResolvedValue(undefined)
+    submit.mockResolvedValueOnce({ result: { outcome: 'stale' }, screen: { kind: 'battle', view: { status: 'setup', seq: 1, ...view } } })
+  }
+  const press = (command: object) => ({ command: command as never, basedOn: 0 })
+  const attacker = (attackerId: string) => press({ kind: 'set-attacker', attackerId })
+
+  it('says it did not stick when the new screen shows another choice', async () => {
+    stale({ attackerId: 'bob' })
+    const setProblem = vi.fn()
+    await drain({ setProblem, queued: { current: [attacker('alice')] } })
+    expect(setProblem).toHaveBeenLastCalledWith('The setup changed while that was saving. Make that choice again.')
+  })
+
+  it('says nothing when the other device made the same choice', async () => {
+    stale({ attackerId: 'alice' })
+    const setProblem = vi.fn()
+    await drain({ setProblem, queued: { current: [attacker('alice')] } })
+    expect(setProblem).toHaveBeenLastCalledWith(null)
+  })
+
+  it('says so for a choice queued behind it that is dropped with it', async () => {
+    stale({ attackerId: 'alice', deploymentId: 'dawn', settings: { terrainLayoutId: 'a' } })
+    const setProblem = vi.fn()
+    const battlefield = press({ kind: 'set-battlefield', patternId: 'dusk', terrainLayoutId: 'b' })
+    await drain({ setProblem, queued: { current: [attacker('alice'), battlefield] } })
+    expect(setProblem).toHaveBeenLastCalledWith('The setup changed while that was saving. Make that choice again.')
+  })
+})
+
 describe('the command queue after a failed command', () => {
   it('drops a tap built from the same screen as a failed tap', () => {
     const tap = queued(4)
