@@ -38,7 +38,7 @@ jobs:
           postgres-id: ${{ vars.DOKPLOY_PRODUCTION_POSTGRES_ID }}
           bucket: ${{ env.BUCKET }}
           # Retention below prunes with the destination's key.
-          export-credentials: 'true'
+          keep-credentials: 'true'
       - name: Restore the newest dump and read private rows
         env:
           CONTAINER: ${{ job.services.postgres.id }}
@@ -46,11 +46,17 @@ jobs:
           KEY: ${{ steps.backup.outputs.key }}
         run: |
           set -euo pipefail
-          gunzip -c "$DUMP" | docker exec -i "$CONTAINER" pg_restore -U postgres -d praetorium --no-owner --no-acl --exit-on-error
+          sql() { docker exec "$CONTAINER" psql -U postgres -d praetorium -Atc "$1"; }
+          # A failed COPY's error quotes the row it stopped at, in the server's log too, which the job prints when it
+          # stops the service; the run log is public, so neither side logs it.
+          sql "ALTER SYSTEM SET log_min_messages = panic" > /dev/null
+          sql "ALTER SYSTEM SET log_min_error_statement = panic" > /dev/null
+          sql "SELECT pg_reload_conf()" > /dev/null
+          gunzip -c "$DUMP" | docker exec -i "$CONTAINER" pg_restore -U postgres -d praetorium --no-owner --no-acl --exit-on-error 2> /dev/null ||
+            { echo "::error::The newest dump could not be restored"; exit 1; }
           # The run log is public, so it says only whether each table has rows, never how many.
-          has_rows() { docker exec "$CONTAINER" psql -U postgres -d praetorium -Atc "SELECT EXISTS (SELECT 1 FROM $1)"; }
           for table in '"user"' account rosters battles commands; do
-            rows="$(has_rows "$table")"
+            rows="$(sql "SELECT EXISTS (SELECT 1 FROM $table)")"
             [[ "$rows" == t ]] || { echo "::error::The restored $table table is empty"; exit 1; }
             echo "Restored $table: not empty"
           done
@@ -59,9 +65,16 @@ jobs:
       - name: Apply backup retention
         env:
           KEYS: ${{ steps.backup.outputs.keys }}
+          CREDENTIALS: ${{ steps.backup.outputs.credentials }}
         run: |
           set -euo pipefail
           pnpm exec tsx scripts/databaseBackupRetention.ts < "$KEYS" > "$RUNNER_TEMP/prunable"
+          # The destination's key, which can delete backups, reaches this step alone.
+          set -a
+          # shellcheck disable=SC1090
+          source "$CREDENTIALS"
+          set +a
+          rm "$CREDENTIALS"
           while read -r key; do
             aws s3 rm "s3://$BUCKET/$key" --endpoint-url "$ENDPOINT" --only-show-errors
             echo "Pruned $key"

@@ -55,6 +55,7 @@ export async function writeListCopy(rows: string, file: string) {
     let capturedAt: string | undefined
     let page: Record<string, unknown>[] = []
     let written = false
+    const seen = new Set<string>()
     const flush = (last = false) => {
       const line = table && (page.length || (last && !written)) ? `${JSON.stringify({ product: KEPT[table], rows: page })}\n` : ''
       if (line) written = true
@@ -68,6 +69,7 @@ export async function writeListCopy(rows: string, file: string) {
       else if (Object.keys(value).length === 1 && 'table' in value) {
         yield flush(true)
         table = value.table as keyof typeof KEPT
+        seen.add(table)
         written = false
       } else {
         page.push(Object.fromEntries(Object.entries(value).map(([key, field]) => [camel(key), field])))
@@ -75,7 +77,8 @@ export async function writeListCopy(rows: string, file: string) {
       }
     }
     yield flush(true)
-    if (!capturedAt) throw new Error('The production copy ended early')
+    // Output cut short at a line break parses cleanly, so a copy missing a table would pass as one with fewer lists.
+    if (!capturedAt || keptTables().some((kept) => !seen.has(kept))) throw new Error('The production copy ended early')
     yield `${JSON.stringify({ end: capturedAt, capturedAt })}\n`
   }
   await pipeline(records, createGzip(), createWriteStream(file, { mode: 0o600 }))
