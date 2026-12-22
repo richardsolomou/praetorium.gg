@@ -155,7 +155,7 @@ describe.skipIf(!process.env.DATABASE_URL)('not-legal list notices', () => {
     await list('dave', 'dave-list', 'Shelved', [leader, fullSquad(2)])
     await list('erin', 'erin-list', 'Edited', [leader, fullSquad(2)])
     await list('frank', 'frank-list', 'Kept', [leader, fullSquad(2), kept])
-    await list('gina', 'gina-list', 'Leaderless', [fullSquad(2)])
+    await list('gina', 'gina-list', 'Overloaded', [leader, fullSquad(3)])
 
     const recorded = await legalLists(fresh.database, priced(before))
     expect(recorded.legal.map((mark) => mark.id).toSorted()).toEqual([
