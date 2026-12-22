@@ -384,13 +384,15 @@ export function contextualAbilitiesIn(
   const detachmentGrants = () => detachmentDeploymentGrantsIn(loaded, catalogueId, context, context.unitKeywords)
   const distinct = (abilities: readonly GrantedAbility[]) => uniqueBy(abilities, (ability) => JSON.stringify([ability.name, ability.core]))
   const root = loaded.index.definitions.get(entryId)
-  if (!root) return distinct(detachmentGrants())
   const selected =
     context.unitSelectionIndex === undefined
       ? defaultSelection(entryId, loaded.index, { primaryCatalogueId: catalogueId })
       : context.selections[context.unitSelectionIndex]
-  const definitions = selected ? definitionsInSelections([selected], [0], loaded.index) : []
-  const intrinsic = definitionAndTarget(root, loaded.index)
+  // A VS pick with no catalogue entry, as every pick is where the snapshot holds no BSData tree, has no tree to walk for
+  // its own rules: it holds only what it is granted, by VS Data's records at the place it stands in by its own ID
+  // (`rosterSelectionOf`), as a leader's rule grants its bodyguard, and by its Detachments.
+  const definitions = root && selected ? definitionsInSelections([selected], [0], loaded.index) : []
+  const intrinsic = root ? definitionAndTarget(root, loaded.index) : []
   const linkedIn = (selections: readonly Selection[]) =>
     intrinsic.flatMap((definition) => linkedAbilityNames(definition, loaded.index, catalogueId, selections))
   const linked = linkedIn(context.selections)
@@ -406,7 +408,7 @@ export function contextualAbilitiesIn(
         .filter((definition) => ownRules || !intrinsic.some((own) => own.id === definition.id))
         .flatMap((definition) =>
           definitionAndTarget(definition, loaded.index).flatMap((source) =>
-            abilityProfileNames(source, loaded.index, root.absentAbilities, selected?.id ?? entryId),
+            abilityProfileNames(source, loaded.index, root?.absentAbilities, selected?.id ?? entryId),
           ),
         ),
     ]
@@ -507,20 +509,14 @@ export function offeredPicksIn(
   loaded: LoadedCatalogue,
   catalogueId: string,
   entryId: string,
-  context: Pick<DatasheetContext, 'selections' | 'unitSelectionIndex' | 'vsAtSelection' | 'vsUnit'>,
+  context: Pick<DatasheetContext, 'selections' | 'unitSelectionIndex' | 'vsAtSelection'>,
 ): { rule: string; grant: PickedGrant }[] {
   const root = loaded.index.definitions.get(entryId)
   const at = context.unitSelectionIndex
-  // A VS pick with no catalogue entry, as every pick is where the snapshot holds no BSData tree, has no profiles to walk:
-  // it offers what the abilities its VS Data unit holds offer alone.
-  if (!root)
-    return context.vsUnit
-      ? (vsHoldingAt(loaded, { selections: [], vsAtSelection: { 0: context.vsUnit } }, 0)?.held() ?? []).flatMap(({ name, facts }) =>
-          (facts?.pickedGrants ?? []).map((grant) => ({ rule: name, grant })),
-        )
-      : []
   const selected = at === undefined ? defaultSelection(entryId, loaded.index, { primaryCatalogueId: catalogueId }) : context.selections[at]
-  const definitions = [root, ...(selected ? definitionsInSelections([selected], [0], loaded.index) : [])]
+  // A VS pick with no catalogue entry, as every pick is where the snapshot holds no BSData tree, has no profiles to walk:
+  // it offers what the abilities it holds offer alone, at the place it stands in by its own ID (`rosterSelectionOf`).
+  const definitions = root ? [root, ...(selected ? definitionsInSelections([selected], [0], loaded.index) : [])] : []
   // A VS pick offers what the abilities it holds offer: a profile standing for one it doesn't hold offers nothing.
   const holding = at === undefined ? null : vsHoldingAt(loaded, context, at)
   const pickFacts = factsAt(loaded, context, at)
@@ -530,7 +526,7 @@ export function offeredPicksIn(
   }
   for (const definition of definitions)
     for (const source of definitionAndTarget(definition, loaded.index))
-      for (const profile of abilityProfilesOf(source, loaded.index, root.absentAbilities)) {
+      for (const profile of abilityProfilesOf(source, loaded.index, root?.absentAbilities)) {
         if (holding && !holding.counts(profile.id, profile.name)) continue
         // A profile standing for an ability the pick holds offers what that ability's record states, under its own name.
         const stands = holding?.standsFor(profile.id)

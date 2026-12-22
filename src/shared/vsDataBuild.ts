@@ -1,5 +1,6 @@
 import type { OwnSelections } from '../core/attach'
 import type { BattleSize } from '../core/battleFormat'
+import type { Selection } from '../core/evaluate'
 import { buildUnit, type BuiltUnit, buildVsUnit, type RosterPick } from '../core/roster'
 import { type ChoiceOptions, type UnitChoice, vsUnitChoices, vsUnitToggles } from '../core/unitChoices'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
@@ -87,6 +88,18 @@ export function vsListOf(loaded: LoadedCatalogue, catalogueId: string, detachmen
  * and the book the pick's own entry ID is mapped in (`unitCatalogueId`), an allied pick's own, else the list's.
  */
 type PickList = { catalogueId: string; detachmentIds: readonly string[]; unitCatalogueId?: string }
+
+/**
+ * Where a built pick stands in its roster's selections: by its catalogue tree, or, for a VS pick no catalogue tree defines,
+ * as a unit only VS Data defines or any pick of a rules version with no tree, by its own ID, which no catalogue entry
+ * answers, so its readers take its VS pick for everything, as the simulator does (`vsOnlySheet`). The sheet
+ * (`rosterDatasheetSelections`) and pricing both place a pick by it, so they read its abilities alike.
+ */
+export const rosterSelectionOf = (
+  loaded: Pick<LoadedCatalogue, 'index'>,
+  entryId: string,
+  built: Pick<BuiltUnit, 'selection' | 'vs'>,
+): Selection | undefined => built.selection ?? (built.vs && !loaded.index.definitions.has(entryId) ? { id: entryId } : undefined)
 
 /**
  * One pick built the way its roster builds it: a VS pick by VS Data's definitions beside the catalogue's tree of it

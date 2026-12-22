@@ -42,6 +42,7 @@ import { isOfferedToLists, vsArmyOf, vsFirstPickOf } from './vsDataPicks'
 import {
   battleSizesOf,
   buildPick,
+  rosterSelectionOf,
   savedVersionOf,
   vsDefinitionsOf,
   vsOwnSelections,
@@ -1201,7 +1202,15 @@ function calculateRoster(
   // Pricing is a roster being mustered, which is what a datasheet's force-scoped rules ask about.
   const options = { primaryCatalogueId: data.catalogueId, mustering: true }
   const forces = [...forceSelections.values()]
-  const selections = forces.flat()
+  // A pick with no catalogue tree stands in no force, but its readers place it where its sheet does (`rosterSelectionOf`),
+  // so its abilities, grants and battle-setup picks read at that place, as the sheet reads them.
+  const standIns = new Map(
+    picked.flatMap((unit) => {
+      const standIn = unit.selection ? undefined : rosterSelectionOf(loaded, unit.entryId, unit)
+      return standIn ? [[unit, standIn] as const] : []
+    }),
+  )
+  const selections = [...forces.flat(), ...standIns.values()]
   // The fielded reads a list's attachments ask about, which the simulator's check shares (`rosterAttachmentErrors`).
   const reads = fieldedReadsOf(loaded, data, picked, selections)
   const { selectionIndex, rosterKeywordsFor, vsKeywordsAt, ownSelectionsOf, fieldedNamesOf } = reads
@@ -1210,8 +1219,11 @@ function calculateRoster(
   const keywordMatrixFor = (catalogueId: string) => rosterKeywordsFor(catalogueId).map(({ keywords }) => keywords)
   const keywordsFor = (catalogueId: string, at: number) => rosterKeywordsFor(catalogueId)[at]?.keywords ?? []
   const catalogueOfUnit = (unit: (typeof picked)[number]) => unitCatalogueId(data, unit)
-  // Where a pick's catalogue tree stands in the roster's selections, which a tree-less pick has no place in.
-  const placeOf = (unit: (typeof picked)[number]) => (unit.selection ? selectionIndex.get(unit.selection) : undefined)
+  // Where a pick stands in the roster's selections: its catalogue tree, or a tree-less VS pick's stand-in.
+  const placeOf = (unit: (typeof picked)[number]) => {
+    const selection = unit.selection ?? standIns.get(unit)
+    return selection ? selectionIndex.get(selection) : undefined
+  }
   // Model kinds are the dear part of a unit's projection, and the price reads them
   // twice: once to find units the catalogue composes itself, and once to draw each
   // unit's card. Project each built unit once and keep the result with it.
@@ -1598,8 +1610,6 @@ function calculateRoster(
           (attachedByHost.get(attachmentHost(data.units, unit.key)) ?? []).every((key) => pickedByKey.get(key)?.vs)
             ? { vsAtSelection: { [placeOf(unit)!]: unit.vs.unit } }
             : {}),
-          // One with no catalogue tree, as every pick where the snapshot holds none, offers by its VS Data unit alone.
-          ...(unit.vs && placeOf(unit) === undefined ? { vsUnit: unit.vs.unit } : {}),
         }),
         ...(heldRecordsByKey.get(unit.key) ?? []).flatMap(({ name, vsDataId }) =>
           (specialFacts(vsDataId)?.pickedGrants ?? []).map((grant) => ({ rule: name, grant })),
