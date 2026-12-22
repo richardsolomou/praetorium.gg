@@ -1,0 +1,100 @@
+name: Newest production backup
+description: >-
+  Download the newest dump of the production database from its Dokploy backup destination, refusing one older than 13
+  hours. The caller restores it and checks its own tables. Nothing here prints a count or a row.
+inputs:
+  dokploy-url:
+    description: The Dokploy instance that holds the backup destination.
+    required: true
+  dokploy-api-key:
+    description: A Dokploy key that can read the backup destination and the database service.
+    required: true
+  postgres-id:
+    description: The Dokploy ID of the production Postgres service.
+    required: true
+  bucket:
+    description: The bucket of the backup destination.
+    required: false
+    default: praetorium-private
+  export-credentials:
+    description: >-
+      'true' leaves the destination's key and endpoint in the job's environment (ENDPOINT, AWS_*), for a caller that
+      prunes backups. Otherwise no later step gets them.
+    required: false
+    default: 'false'
+outputs:
+  dump:
+    description: The downloaded dump, gzipped `pg_dump -Fc` output.
+    value: ${{ steps.newest.outputs.dump }}
+  key:
+    description: The dump's key in the bucket.
+    value: ${{ steps.newest.outputs.key }}
+  keys:
+    description: A file listing every key under the service's backups, one per line, for retention.
+    value: ${{ steps.newest.outputs.keys }}
+runs:
+  using: composite
+  steps:
+    # The destination's own key, so no repository secret reaches the backups.
+    - name: Read the backup destination and the database service
+      id: destination
+      shell: bash
+      env:
+        DOKPLOY_URL: ${{ inputs.dokploy-url }}
+        DOKPLOY_API_KEY: ${{ inputs.dokploy-api-key }}
+        POSTGRES_ID: ${{ inputs.postgres-id }}
+        BUCKET: ${{ inputs.bucket }}
+        EXPORT: ${{ inputs.export-credentials }}
+      run: |
+        set -euo pipefail
+        api() { curl --fail --silent --show-error --max-time 30 --header "x-api-key: $DOKPLOY_API_KEY" "${DOKPLOY_URL%/}/api/$1"; }
+        destination="$(api destination.all | jq -er --arg bucket "$BUCKET" '[.[] | select(.bucket == $bucket)] | select(length == 1) | .[0]')"
+        access_key="$(jq -er '.accessKey | select(length > 0)' <<< "$destination")"
+        secret_key="$(jq -er '.secretAccessKey | select(length > 0)' <<< "$destination")"
+        echo "::add-mask::$access_key"
+        echo "::add-mask::$secret_key"
+        endpoint="$(jq -er '.endpoint | select(test("^https://[0-9a-f]{32}[.]r2[.]cloudflarestorage[.]com/?$"))' <<< "$destination")"
+        region="$(jq -er '.region | select(length > 0)' <<< "$destination")"
+        service="$(api "postgres.one?postgresId=$POSTGRES_ID" | jq -er '.appName | select(test("^[a-z0-9-]+$"))')"
+        # Steps of a composite action share no environment of their own, so the next one reads these from a private file.
+        install -m 600 /dev/null "$RUNNER_TEMP/backup-destination"
+        {
+          echo "ENDPOINT=$endpoint"
+          echo "AWS_ACCESS_KEY_ID=$access_key"
+          echo "AWS_SECRET_ACCESS_KEY=$secret_key"
+          echo "AWS_DEFAULT_REGION=$region"
+        } > "$RUNNER_TEMP/backup-destination"
+        echo "service=$service" >> "$GITHUB_OUTPUT"
+        if [[ "$EXPORT" == true ]]; then cat "$RUNNER_TEMP/backup-destination" >> "$GITHUB_ENV"; fi
+    - name: Download the newest dump
+      id: newest
+      shell: bash
+      env:
+        BUCKET: ${{ inputs.bucket }}
+        SERVICE: ${{ steps.destination.outputs.service }}
+      run: |
+        set -euo pipefail
+        set -a
+        # shellcheck disable=SC1091
+        source "$RUNNER_TEMP/backup-destination"
+        set +a
+        rm "$RUNNER_TEMP/backup-destination"
+        aws s3api list-objects-v2 --bucket "$BUCKET" --prefix "$SERVICE/backups/" --endpoint-url "$ENDPOINT" \
+          --query 'Contents[].Key' --output json | jq -r '.[]?' > "$RUNNER_TEMP/backup-keys"
+        newest="$(grep -E '/praetorium-[0-9T-]+Z[.]sql[.]gz$' "$RUNNER_TEMP/backup-keys" | sort | tail -n 1 || true)"
+        if [[ -z "$newest" ]]; then
+          echo "::error::No database dump in the backup destination"
+          exit 1
+        fi
+        stamp="$(sed -E 's#.*/praetorium-([0-9-]{10})T([0-9]{2})-([0-9]{2})-([0-9]{2})-[0-9]{3}Z[.]sql[.]gz#\1T\2:\3:\4Z#' <<< "$newest")"
+        # Dokploy dumps every 6 hours, so an older newest dump means the backups stopped.
+        if (( $(date -u +%s) - $(date -u -d "$stamp" +%s) > 13 * 3600 )); then
+          echo "::error::The newest dump is more than 13 hours old"
+          exit 1
+        fi
+        aws s3 cp "s3://$BUCKET/$newest" "$RUNNER_TEMP/backup.sql.gz" --endpoint-url "$ENDPOINT" --only-show-errors
+        {
+          echo "dump=$RUNNER_TEMP/backup.sql.gz"
+          echo "key=$newest"
+          echo "keys=$RUNNER_TEMP/backup-keys"
+        } >> "$GITHUB_OUTPUT"
