@@ -48,11 +48,48 @@ jobs:
       runtime: ${{ needs.changes.outputs.runtime == 'true' }}
     secrets: inherit
 
-  integration-lane:
+  # Public ECR and Docker Hub refuse anonymous pulls once GitHub's shared runner addresses use up their quota, so the
+  # integration and browser tests pull their service images from GHCR copies of the same digests, which this job makes.
+  # It runs only beside those lanes, so a registry outage can't fail a change that pulls no image.
+  service-images:
     needs: changes
+    if: needs.changes.outputs.runtime == 'true' && needs.changes.outputs.draft != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      images: ${{ steps.mirror.outputs.images }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: mirror
+        env:
+          IMAGE_MIRROR: ghcr.io/${{ github.repository }}-mirror
+        run: |
+          node scripts/mirrorImages.ts services
+          # A Dependabot bump of the Node base image is copied here, before the deploy that builds on it.
+          node scripts/mirrorImages.ts dockerfile Dockerfile.node "$RUNNER_TEMP/Dockerfile.node"
+
+  integration-lane:
+    needs: [changes, service-images]
+    # Runs when service-images skipped too, so the lane's skipped checks still report; `ready` catches a failed copy.
+    if: ${{ !failure() && !cancelled() }}
     uses: ./.github/workflows/ci-integration.yml
+    permissions:
+      contents: read
+      packages: read
     with:
       runtime: ${{ needs.changes.outputs.runtime == 'true' && needs.changes.outputs.draft != 'true' }}
+      service-images: ${{ needs.service-images.outputs.images }}
     secrets: inherit
 
   build-lane:
@@ -72,13 +109,17 @@ jobs:
     secrets: inherit
 
   e2e-lane:
-    needs: browser-build
+    needs: [browser-build, service-images]
     if: needs.browser-build.outputs.needed == 'true'
     uses: ./.github/workflows/ci-e2e.yml
+    permissions:
+      contents: read
+      packages: read
     with:
       node-version: ${{ needs.browser-build.outputs.node-version }}
       runner-count: ${{ needs.browser-build.outputs.runner-count }}
       runners: ${{ needs.browser-build.outputs.runners }}
+      service-images: ${{ needs.service-images.outputs.images }}
     secrets: inherit
 
   points-lane:
@@ -92,7 +133,7 @@ jobs:
     # A skipped job passes a required check, so this one needs every lane and fails on a draft: whatever a draft's run
     # skipped, the PR can't merge until the run that marking it ready starts has passed.
     if: always()
-    needs: [changes, static-lane, unit-lane, integration-lane, build-lane, browser-build, e2e-lane, points-lane]
+    needs: [changes, service-images, static-lane, unit-lane, integration-lane, build-lane, browser-build, e2e-lane, points-lane]
     runs-on: ubuntu-latest
     steps:
       - name: Require a PR that is ready for review

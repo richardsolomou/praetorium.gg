@@ -12,9 +12,14 @@ on:
       runners:
         type: string
         required: true
+      service-images:
+        description: JSON of the stack's images to pull, from ci.yml's service-images job
+        type: string
+        required: true
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   e2e-shard:
@@ -49,10 +54,21 @@ jobs:
           name: e2e-shards
           path: ${{ runner.temp }}/e2e-shards
       - uses: ./.github/actions/verify-browser-build
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # scripts/lib/localServices.ts starts these through SERVICE_IMAGES; pulling them first shows where they came from.
+      - name: Pull the service images
+        env:
+          SERVICE_IMAGES: ${{ inputs.service-images }}
+        run: jq -r '.[]' <<< "$SERVICE_IMAGES" | xargs -n 1 docker pull --quiet
       # The stack starts its own Postgres, Centrifugo and Valkey containers, so each shard has its own database.
       - name: Run the E2E shard
         env:
           E2E_SHARD: ${{ matrix.runner }}
+          SERVICE_IMAGES: ${{ inputs.service-images }}
           PLAYWRIGHT_STARTUP_REPORT: e2e-startup-${{ matrix.runner }}.json
         run: |
           PLAYWRIGHT_OUTPUT_DIR="test-results-$E2E_SHARD" \

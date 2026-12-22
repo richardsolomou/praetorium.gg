@@ -171,6 +171,18 @@ jobs:
           platforms: arm64
           # Docker Hub refuses CI runners' anonymous pulls once they hit its rate limit; Google's mirror serves the same image.
           image: mirror.gcr.io/tonistiigi/binfmt:latest
+      # Public ECR refuses anonymous pulls once GitHub's shared runner addresses use up their quota, so BuildKit pulls
+      # Dockerfile.node's base image from a GHCR copy of the same digest. The checkout keeps the public reference for Dependabot.
+      # A rollback to a revision without the script, or without a pinned digest, builds its Dockerfile.node as it is.
+      - name: Pull the base image from GHCR
+        env:
+          IMAGE_MIRROR: ghcr.io/${{ github.repository }}-mirror
+        run: |
+          if [[ -f scripts/mirrorImages.ts ]]; then
+            node scripts/mirrorImages.ts dockerfile Dockerfile.node "$RUNNER_TEMP/Dockerfile.node"
+          else
+            cp Dockerfile.node "$RUNNER_TEMP/Dockerfile.node"
+          fi
       - name: Build and publish Node image
         id: image
         uses: richardsolomou/ras-stack/actions/publish-production-image@v1
@@ -181,7 +193,7 @@ jobs:
           sha: ${{ inputs.revision || github.sha }}
           release-tag: ${{ inputs.environment }}
           token: ${{ github.token }}
-          dockerfile: Dockerfile.node
+          dockerfile: ${{ runner.temp }}/Dockerfile.node
           # POSTHOG_CLI_HOST and POSTHOG_CLI_PROJECT_ID are the names revisions before the move to hog require, so a
           # rollback dispatched from main still builds them; this revision's Dockerfile.node reads only the HOG_ names.
           build-args: |
