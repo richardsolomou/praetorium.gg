@@ -62,6 +62,7 @@ const construction: VsDataConstruction = {
         abilities: ['host.rider.charge'],
       }),
       'host.hero': record('Hero', { faction: 'host', keywords: ['CHARACTER', 'EPIC HERO', 'INFANTRY'], sizes: [1] }),
+      'host.lord': record('Lord', { faction: 'host', keywords: ['CHARACTER', 'EPIC HERO', 'INFANTRY'], sizes: [1] }),
       'host.rider': record('Rider', {
         faction: 'host',
         keywords: ['INFANTRY', 'CHARACTER'],
@@ -104,6 +105,7 @@ const construction: VsDataConstruction = {
       }),
       'host.captain.captain': record('Captain', { unit: 'host.captain', min: 1, max: 1, wargear: { 'host.captain.shield': 1 } }),
       'host.hero.hero': record('Hero', { unit: 'host.hero', min: 1, max: 1, wargear: {} }),
+      'host.lord.lord': record('Lord', { unit: 'host.lord', min: 1, max: 1, wargear: {}, warlord: 'required' }),
       'host.rider.rider': record('Rider', { unit: 'host.rider', min: 1, max: 1, wargear: {} }),
       'host.oracle.oracle': record('Oracle', { unit: 'host.oracle', min: 1, max: 1, wargear: {}, warlord: false }),
       'host.agent.agent': record('Agent', { unit: 'host.agent', min: 1, max: 1, wargear: {} }),
@@ -382,6 +384,15 @@ describe('checkVsRoster', () => {
 
   it('refuses the Warlord to a model its datasheet keeps from the role', () => {
     expect(codes([{ unit: 'host.oracle', warlord: 'host.oracle.oracle' }])).toEqual(['warlord-ineligible'])
+  })
+
+  // A SUPREME COMMANDER must be the Warlord, unless another one is.
+  it('needs a model that must be the Warlord to hold it beside a Warlord who need not', () => {
+    const lord = { unit: 'host.lord', models: { 'host.lord.lord': 1 } }
+    const required = (units: VsRoster['units']) => codes(units).filter((code) => code === 'warlord-required')
+    expect(required([lord, { unit: 'host.hero', warlord: 'host.hero.hero' }])).toEqual(['warlord-required'])
+    expect(required([{ ...lord, warlord: 'host.lord.lord' }, { unit: 'host.hero' }])).toEqual([])
+    expect(required([{ ...lord, warlord: 'host.lord.lord' }, lord])).toEqual([])
   })
 
   it('gives the Warlord to such a model where a Detachment grants it', () => {
