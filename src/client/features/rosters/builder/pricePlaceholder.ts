@@ -65,7 +65,7 @@ export function withPricedFrom<T extends object>(price: T, previous: unknown, ke
  * While a kept price stands in for the list, the pick each of its units was priced from, by place (`withPricedFrom`); a
  * price kept without them names none, so every pick counts as changed since.
  */
-export function pricedFrom(price: object | undefined, repricing: boolean): readonly unknown[] | undefined {
+export function pricedFrom(price: object | null | undefined, repricing: boolean): readonly unknown[] | undefined {
   if (!repricing) return undefined
   return price && 'pricedFrom' in price && Array.isArray(price.pricedFrom) ? price.pricedFrom : []
 }
