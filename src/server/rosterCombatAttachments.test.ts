@@ -42,7 +42,7 @@ const released = vsOnlyLoaded(
 )
 // A core Stratagem reads its VS Data record, as a Detachment's does; this one admits a CHARACTER unit alone.
 const epicChallenge: { combat: CombatFacts } = {
-  combat: { judging: { target: { allowed: [['CHARACTER']], excluded: [] } }, readings: {}, leaves: [] } as unknown as CombatFacts,
+  combat: { judging: { target: { allowed: [['CHARACTER']], excluded: [] } }, readings: {}, leaves: [] },
 }
 const loaded = vsOnlyProfiled({ ...released, vsRoster: { ...released.vsRoster!, facts: { 'ability:core.epic-challenge': epicChallenge } } })
 const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [] as string[] }

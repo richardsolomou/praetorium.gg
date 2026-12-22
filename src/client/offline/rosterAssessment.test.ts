@@ -1,5 +1,12 @@
 import { expect, it, vi } from 'vitest'
-import { intercessorSquad, spaceMarines, squadPricedAt, vsOnlyCatalogue, vsOnlyLoaded } from '../../server/vsOnly.fixtures'
+import {
+  gladiusTaskForce,
+  intercessorSquad,
+  spaceMarines,
+  squadPricedAt,
+  vsOnlyCatalogue,
+  vsOnlyLoaded,
+} from '../../server/vsOnly.fixtures'
 import { saveRosterSchema } from '../../contracts/schemas'
 import { vsFirstPickOf } from '../../shared/vsDataPicks'
 import { localRosterAssessment } from './rosterAssessment'
@@ -7,7 +14,7 @@ import type { LocalRoster } from './localRuntime'
 
 const mocks = vi.hoisted(() => ({ construction: vi.fn() }))
 vi.mock('./construction', () => ({ localConstruction: mocks.construction }))
-const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [] }
+const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [gladiusTaskForce.detachmentId] }
 /** The downloaded rules `revision`, which price a squad of five Intercessors at `cost`. */
 function prepare(cost: number, revision: string) {
   const catalogue = vsOnlyCatalogue(vsOnlyLoaded(squadPricedAt(cost)), revision)

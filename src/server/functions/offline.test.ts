@@ -8,7 +8,15 @@ import type { BattleWorkspace } from '../../contracts/battleWorkspace'
 import { sealedEventRosterFixture } from '../sealedEventRoster.fixtures'
 import { saveRosterSchema } from '../../contracts/schemas'
 import { vsFirstPickOf } from '../../shared/vsDataPicks'
-import { intercessorSquad, spaceMarines, squadCommandAlert, squadCommandRecords, vsOnlyLoaded, vsOnlyProfiled } from '../vsOnly.fixtures'
+import {
+  gladiusTaskForce,
+  intercessorSquad,
+  spaceMarines,
+  squadCommandAlert,
+  squadCommandRecords,
+  vsOnlyLoaded,
+  vsOnlyProfiled,
+} from '../vsOnly.fixtures'
 
 const mocks = vi.hoisted(() => ({
   user: { id: 'actor', impersonatedBy: null as string | null },
@@ -430,7 +438,7 @@ it('fields the syncing player’s alert on the captured roster’s unit holding 
   const data = input()
   data.catalogueRevision = catalogue.revision
   data.command.roster.built!.revision = catalogue.revision
-  const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [] }
+  const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [gladiusTaskForce.detachmentId] }
   const capturedRoster = {
     ...saveRosterSchema.parse({
       name: 'Army',

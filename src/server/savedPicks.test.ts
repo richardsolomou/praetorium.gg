@@ -30,6 +30,8 @@ const fixture = vi.hoisted(() => ({
   replacement: { entryId: '287a-5c60-5a7e-80a8' } as RosterPick,
   text: '',
   battleText: '',
+  // Whether the composition a snapshot ships is read, as the sealed-event fixture's loader reads its own, or this file's.
+  shippedComposition: false,
 }))
 
 vi.mock('../shared/savedPicks.pin.json', async () => {
@@ -62,10 +64,14 @@ vi.mock('../shared/battlePicks.pin.json', async () => {
 })
 vi.mock('./app', () => ({ app: vi.fn() }))
 // A plain book ID reads on the base rules version, which these tests name `codex`, while its translations key in `older`.
-vi.mock('./catalogueComposition', async (original) => ({
-  ...(await original<typeof import('./catalogueComposition')>()),
-  readCatalogueComposition: () => ({ editions: [{ base: true, edition: { id: 'codex' } }] }),
-}))
+vi.mock('./catalogueComposition', async (original) => {
+  const actual = await original<typeof import('./catalogueComposition')>()
+  return {
+    ...actual,
+    readCatalogueComposition: (directory: string) =>
+      fixture.shippedComposition ? actual.readCatalogueComposition(directory) : { editions: [{ base: true, edition: { id: 'codex' } }] },
+  }
+})
 
 const copiedAt = Date.parse(fixture.copiedAt)
 const before = copiedAt - 1
@@ -129,8 +135,19 @@ const service = (updatedAt: number) =>
     () => 0,
   )
 /** The app fielding `roster-1` as stored, its picks `picks`, through the roster service, on the sealed-event fixture's rules. */
+let sealedEvent: ReturnType<typeof sealedEventRosterFixture> | undefined
+/** The sealed-event fixture, whose snapshot its loader reads on the composition it ships rather than this file's. */
+const sealedEventRules = () => {
+  if (sealedEvent) return sealedEvent
+  fixture.shippedComposition = true
+  try {
+    return (sealedEvent = sealedEventRosterFixture('released'))
+  } finally {
+    fixture.shippedComposition = false
+  }
+}
 const fielding = (picks: RosterPick[]) => {
-  const { catalogue, rules } = sealedEventRosterFixture('released')
+  const { catalogue, rules } = sealedEventRules()
   const stored = { ...row(before), picks: JSON.stringify(picks), waivedRules: JSON.stringify(['warlord']) }
   vi.mocked(app).mockReturnValue({
     repository: { abilityRemindersByUser: async () => [] },

@@ -368,8 +368,12 @@ export const gravisCaptainPoints = {
  */
 export function ledSquadReleases(): { fielded: LoadedCatalogue; later: LoadedCatalogue } {
   const priced: VsOnlyRecords = { factions: [{ id: spaceMarines.faction, detachments: [], units: [gravisCaptainPoints] }] }
+  // A gun is renamed by its wargear record and its profile alike, which name it in different reads.
   const renamed = (records: VsOnlyRecords, id: string, name: string): VsOnlyRecords => ({
-    definitions: { 'weapon-profile': { [id]: { ...records.definitions!['weapon-profile']![id]!, name } } },
+    definitions: {
+      wargear: { [id]: record(name) },
+      'weapon-profile': { [id]: { ...records.definitions!['weapon-profile']![id]!, name } },
+    },
   })
   const released = (...more: VsOnlyRecords[]) => vsOnlyLoaded(joinedRecords(squadProfileRecords, gravisCaptainRecords, priced, ...more))
   return {

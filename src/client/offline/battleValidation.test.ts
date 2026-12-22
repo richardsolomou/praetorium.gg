@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
+  gladiusTaskForce,
   intercessorSquad,
   spaceMarines,
   squadCommandAlert,
@@ -85,7 +86,7 @@ const workspace: BattleWorkspace = {
   serverNow: 0,
 }
 
-const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [] }
+const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [gladiusTaskForce.detachmentId] }
 /** A squad of five Intercessors as a saved list holds it. */
 const squad = { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(vsOnlyLoaded(), list, intercessorSquad.entryId)! }
 

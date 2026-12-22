@@ -7,6 +7,7 @@ import type { AbilityReminder } from '../core/reminders'
 import { fieldedSealedList, rosterForUse } from './rosterUsage'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import {
+  gladiusTaskForce,
   intercessorSquad,
   spaceMarines,
   squadCommandAlert,
@@ -131,7 +132,7 @@ it('allows a roster over its battle size within a larger custom budget', () => {
   expect(rosterUseError({ ...priced, points: 2_400 }, { limit: 2_000, pointsBudget: 2_500 })).toBeNull()
 })
 
-const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [] }
+const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [gladiusTaskForce.detachmentId] }
 /** A saved list of a squad of five Intercessors, whose own rule a player can set an alert on. */
 const lentRoster = {
   id: 'roster',

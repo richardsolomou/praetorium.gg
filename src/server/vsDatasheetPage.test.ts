@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { compileCanonicalCatalogue } from './canonicalCatalogue'
-import { intercessorSquad, spaceMarines, vsOnlyLoaded, vsOnlyProfiled } from './vsOnly.fixtures'
+import { vsRosterDefinitions } from '../shared/vsDataLegality'
+import { vsProfilesIndex } from '../shared/vsDataProfiles'
+import { frozenNameIn, legacyUnitIds } from './vsDataPoints'
+import { intercessorSquad, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyLoaded, vsOnlyProfiled } from './vsOnly.fixtures'
 
 // A datasheet page of a rules version VS Data alone defines prints its stat and weapon lines, keywords, wargear options and
 // what a transport carries from the unit's VS Data records.
@@ -81,13 +84,21 @@ const released = vsOnlyLoaded({
     },
   ],
 })
-const loaded = vsOnlyProfiled({
+const profiled = vsOnlyProfiled({
   ...released,
   vsRoster: {
     ...released.vsRoster!,
     abilities: { records: { byId: {}, bySheet: {} }, names: { [`${rhino.unit}.transport`]: 'Transport' } },
   },
 })
+// A page reads its lines by the saved datasheet ID, which the release loader joins to its VS Data unit (`vsProfilesIn`).
+const loaded = {
+  ...profiled,
+  vsProfiles: {
+    ...profiled.vsProfiles!,
+    ...vsProfilesIndex(vsRosterDefinitions(profiled.vsRoster!), legacyUnitIds, null, [], frozenNameIn(VS_ONLY_RULES_VERSION)),
+  },
+}
 // Read in each test, so a mutation run attributes what it reaches to that test.
 const page = (entryId: string) => compileCanonicalCatalogue(loaded, {}).datasheets.find((sheet) => sheet.id === entryId)
 
@@ -109,7 +120,18 @@ describe('a datasheet page read from VS Data alone', () => {
   it("prints its VS Data unit's keywords and its models', faction keywords marked and those only some models hold apart", () => {
     const sheet = page(intercessorSquad.entryId)
     expect([sheet?.keywords, sheet?.modelKeywords]).toEqual([
-      ['Battleline', 'Explosives', 'Faction: Adeptus Astartes', 'Grenades', 'Imperium', 'Infantry', 'Intercessor Squad', 'Tacticus'],
+      // Every model's keywords print among the sheet's, and those only some models hold are named apart too.
+      [
+        'Battleline',
+        'Character',
+        'Explosives',
+        'Faction: Adeptus Astartes',
+        'Grenades',
+        'Imperium',
+        'Infantry',
+        'Intercessor Squad',
+        'Tacticus',
+      ],
       [{ models: ['Intercessor Sergeant'], keywords: ['Character'] }],
     ])
   })
