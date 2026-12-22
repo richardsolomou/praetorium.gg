@@ -945,12 +945,15 @@ function importTextRoster(
       ? nameOf(definition, loaded.index.definitions)
       : (frozenNames(appNames.datasheetNames, loaded, id, () => []).at(-1) ?? vsOnlyNames.get(id) ?? offeredVsNames.get(id) ?? id)
   }
-  const datasheets = [...(loaded.index.datasheets.get(faction.id) ?? []), ...vsOnlyNames.keys(), ...unbuildable].flatMap((id) =>
-    frozenNames(appNames.datasheetNames, loaded, id, () => {
+  const datasheets = [...(loaded.index.datasheets.get(faction.id) ?? []), ...vsOnlyNames.keys(), ...unbuildable].flatMap((id) => {
+    const own = () => {
       const definition = loaded.index.definitions.get(id)
       return definition ? [nameOf(definition, loaded.index.definitions)] : vsOnlyNames.has(id) ? [vsOnlyNames.get(id)!] : []
-    }).map((name) => ({ id, name: normalized(name) })),
-  )
+    }
+    const frozen = frozenNames(appNames.datasheetNames, loaded, id, own)
+    // A unit only VS Data defines, by its `vs:` entry, has no name BSData froze, so it answers to VS Data's.
+    return (frozen.length || !isVsOnlyEntry(id) ? frozen : own()).map((name) => ({ id, name: normalized(name) }))
+  })
   // A datasheet another app names in the plural, as BattleBase's "Myphitic Blight-haulers", is still the one datasheet it can be;
   // one it names without the catalogue's "[Legends]" mark, as 40k.app's "Whirlwind", is the Legends datasheet.
   // A list can also name it after its faction, as 40k.app's "Chaos Warhound Titan" is a Chaos army's "Warhound Titan".

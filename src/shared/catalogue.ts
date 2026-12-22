@@ -425,6 +425,7 @@ export function contextualAbilitiesIn(
       vsOnly ? (at) => vsHoldingAt(loaded, context, at) : undefined,
       vsOnly ? (at) => factsAt(loaded, context, at) : undefined,
       vsOnly ? () => vsKeywordNamesAt(loaded, context) : undefined,
+      vsOnly ? (at) => vsReferencesAt(loaded, context, at) : undefined,
     ),
     // A Detachment's grant counts only where it holds outright: one under a condition is no deployment ability yet.
     ...detachmentGrants().filter(({ name }) => !removed.has(abilityKey(name))),
@@ -820,6 +821,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
             vsOnly ? (at) => vsHoldingAt(loaded, context, at) : undefined,
             vsOnly ? (at) => factsAt(loaded, context, at) : undefined,
             vsOnly ? () => vsKeywordNamesAt(loaded, context) : undefined,
+            vsOnly ? (at) => vsReferencesAt(loaded, context, at) : undefined,
           ),
           ...(vsPicked ? vsWargearGrantsOf(loaded, vsPicked) : []),
         ]
@@ -2311,7 +2313,22 @@ const leaderGrantsAt = (loaded: LoadedCatalogue, catalogueId: string, context: D
     vsOnlyAt(context, at) ? (place) => vsHoldingAt(loaded, context, place) : undefined,
     vsOnlyAt(context, at) ? (place) => factsAt(loaded, context, place) : undefined,
     vsOnlyAt(context, at) ? () => vsKeywordNamesAt(loaded, context, at) : undefined,
+    vsOnlyAt(context, at) ? (place) => vsReferencesAt(loaded, context, place) : undefined,
   )
+
+/**
+ * What a grant naming the unit its rule's bearer is attached to finds the VS pick at `at` by: its name and the keywords
+ * VS Data prints for it and its fielded models (`vsCompanionOf`), as Lord of the Host's EMPEROR'S CHILDREN BATTLELINE.
+ */
+function vsReferencesAt(
+  loaded: LoadedCatalogue,
+  context: Pick<DatasheetContext, 'vsAtSelection' | 'vsRoster' | 'vsDefinitions'>,
+  at: number,
+): string[] {
+  const picked = context.vsAtSelection?.[at]
+  const companion = picked && vsCompanionOf(loaded, context, picked, undefined, context.vsDefinitions ?? vsDefinitionsOf(loaded))
+  return companion ? [...companion.names, ...companion.keywords] : []
+}
 
 /** The keywords of the VS pick at `at`, the context's unit by default, by name, its fielded models' among them (`vsCompanionOf`). */
 function vsKeywordNamesAt(
@@ -2365,6 +2382,8 @@ function grantedAbilitiesInAttachedUnit(
   factsOf?: (at: number) => TextFactsByKey | undefined,
   /** The unit's keywords by name, as VS Data gives them, where the catalogue tree holds none of its categories. */
   selectedKeywordNames?: () => readonly string[] | undefined,
+  /** What a grant naming the unit at a place finds it by where no catalogue tree defines it (`vsReferencesAt`). */
+  vsReferencesOf?: (at: number) => readonly string[],
 ): GrantedChip[] {
   if (unitSelectionIndex === undefined) return []
   const found = new Map<
@@ -2404,6 +2423,8 @@ function grantedAbilitiesInAttachedUnit(
       const name = index.categories.get(id)?.name
       return name ? [withoutFactionPrefix(name)] : []
     })
+    // A pick no catalogue tree defines, as every pick where the snapshot holds none, is found by VS Data's name and keywords.
+    if (!definition && !categories.length) return [...new Set(vsReferencesOf?.(at) ?? [])]
     const abilities = selection
       ? definitionsInSelections([selection], [0], index).flatMap((selected) =>
           definitionAndTarget(selected, index).flatMap((source) => [

@@ -3,6 +3,7 @@ import { armyIds, attachmentPartyOf, carriedNamesOf, inArmy, listAttachmentError
 import { attachmentHost } from '../core/attachedUnits'
 import { routeSlug } from '../core/slug'
 import { joinKey } from '../core/text'
+import { vsPickIn } from '../core/vsPickUpgrade'
 import { canonicalDetachmentName } from '../core/detachmentName'
 import {
   borrowedDispositionError,
@@ -782,8 +783,12 @@ function selectionProblems(data: PriceInput, picked: ReturnType<typeof rosterFor
   // in another rules version is left to that version's release, which a device's main thread cannot read.
   const lost = data.units.flatMap((pick, pickIndex) => {
     const unit = byKey.get(pickIndex)
-    if (!pick.vs || !unit || unit.vs || pick.rulesVersion) return []
-    if (!vsDefinitionsOf(loaded) || !vsUnitIdOf(loaded, data.catalogueId, pick.entryId)) return []
+    if (!pick.vs || !unit || pick.rulesVersion) return []
+    const definitions = vsDefinitionsOf(loaded)
+    const vsUnit = definitions && vsUnitIdOf(loaded, data.catalogueId, pick.entryId)
+    if (!definitions || !vsUnit) return []
+    // Where no catalogue tree builds its datasheet, it stands as its first VS pick instead (`buildPick`).
+    if (unit.vs && vsPickIn(definitions, vsUnit, pick.vs)) return []
     const vs = vsFirstPickOf(loaded, data, pick.entryId)
     return [{ pickIndex, entryId: pick.entryId, kind: 'vs' as const, ...(vs ? { vs } : {}) }]
   })
