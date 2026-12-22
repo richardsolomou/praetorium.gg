@@ -34,7 +34,7 @@ import { ArmyLoadout } from './ArmyLoadout'
 import { CARD_NAME, CARD_NAME_LINK, tint } from './battleTints'
 import { stratagemVisibleNow } from './stratagemVisibility'
 import { survivingUnits } from './threats'
-import { type CheatAbility, type CheatUnit, cheatSheet, nowAndAlways, type Projection, tagCounts } from './unitCheatSheet.prototype'
+import { type CheatAbility, type CheatUnit, cheatSheet, mergeSame, nowAndAlways, type Projection, tagCounts } from './unitCheatSheet.prototype'
 
 export const CHEAT_VARIANTS = [
   { key: 'A', name: 'Units tab' },
@@ -103,9 +103,10 @@ function SummaryText({ ability, catalogueId, clamp = 'line-clamp-2' }: { ability
 const BADGE = {
   attacker: 'border-achieved/40 bg-achieved/10 text-achieved',
   defender: 'border-discarded/40 bg-discarded/10 text-discarded',
+  penalty: 'border-edge bg-raised text-dim',
 } as const
 
-/** A compiled effect as a small badge: green where the unit attacks with it, amber where it defends with it. */
+/** A compiled effect as a small badge: green where the unit attacks with it, amber where it defends with it, muted where it holds the unit back. */
 function EffectBadge({ effect, className }: { effect: CheatAbility['effects'][number]; className?: string }) {
   return (
     <span className={cn('inline-block rounded-sm border px-1.5 text-2xs leading-5 font-medium', BADGE[effect.role], className)}>
@@ -146,6 +147,7 @@ function UnitName({ cheat, unit, open, className }: { cheat: ArmyCheat; unit: Ch
   return unit.unitKey ? (
     <button type="button" className={cn('text-left', CARD_NAME, CARD_NAME_LINK, className)} onClick={() => open(cheat.army, unit.unitKey!)}>
       {unit.name}
+      {(unit.count ?? 1) > 1 ? <span className="readout text-dim"> ×{unit.count}</span> : null}
     </button>
   ) : (
     <span className={cn(CARD_NAME, 'text-dim', className)}>{unit.name}</span>
@@ -230,7 +232,8 @@ export function VariantAToggle({ view, side, stratagems, heading }: { view: Batt
   const { lists, units, alwaysAbilities } = sideLists(cheats, view.phase, ownTurnOf(side))
   return (
     <Tabs value={tab} onValueChange={(next) => setTab(String(next))} className="flex flex-col gap-2" data-unit-cheat="A">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      {heading ? <div className="flex min-h-9 items-center gap-x-2">{heading}</div> : null}
+      <div className="flex items-center gap-x-2">
         <TabsList className="grid grid-cols-2">
           <TabsTrigger value="stratagems" className="gap-1.5 px-3">
             Stratagems <span className="readout text-xs text-faint">{playableNow(side, view.phase)}</span>
@@ -239,7 +242,6 @@ export function VariantAToggle({ view, side, stratagems, heading }: { view: Batt
             Units <span className="readout text-xs text-faint">{units}</span>
           </TabsTrigger>
         </TabsList>
-        {heading}
       </div>
       <TabsContent value="stratagems" keepMounted>
         {stratagems}
@@ -281,11 +283,12 @@ function AbilityChip({ cheat, ability, unit, side, onOpenSheet }: { cheat: ArmyC
         onClick={() => setOpen(true)}
         title={ability.name}
         className={cn(
-          'max-w-full truncate rounded-sm border px-1.5 text-left text-xs leading-6 font-medium hover:brightness-125 pointer-coarse:leading-8',
+          'max-w-full rounded-sm border px-1.5 py-0.5 text-left text-xs leading-5 font-medium hover:brightness-125 pointer-coarse:py-1.5',
           effect ? BADGE[effect.role] : 'border-edge bg-raised text-bone',
         )}
       >
-        {effect ? ability.effects.map((each) => each.text).join(' · ') : ability.name}
+        {/* The usage limit lives in the summary; the chip keeps the name short. */}
+        {effect ? ability.effects.map((each) => each.text).join(' · ') : ability.name.replace(/\s*\(Once per [^)]*\)$/i, '')}
       </button>
       <BattlePromptDialog open={open} onOpenChange={setOpen} minimizedLabel={ability.name} resumeLabel="Return to ability">
         <BattleDialogContent size="sm" className={tint(side.index).border}>
@@ -359,10 +362,10 @@ export function VariantBSection({ view, side }: { view: BattleView; side: Side }
         <span className="readout text-xs text-faint">{units}</span>
       </h3>
       <Loading cheats={cheats} />
-      {lists.map(({ cheat, now }) => (now.length ? <ChipRows key={cheat.army.playerId} cheat={cheat} units={now} side={side} sheet={sheet} /> : null))}
+      {lists.map(({ cheat, now }) => (now.length ? <ChipRows key={cheat.army.playerId} cheat={cheat} units={mergeSame(now)} side={side} sheet={sheet} /> : null))}
       {!units && !cheats.some((cheat) => cheat.loading) ? <p className="ml-3 text-sm text-dim">{nothing(side, view.phase)}</p> : null}
       <AlwaysOn count={alwaysAbilities}>
-        {lists.map(({ cheat, always }) => (always.length ? <ChipRows key={cheat.army.playerId} cheat={cheat} units={always} side={side} sheet={sheet} /> : null))}
+        {lists.map(({ cheat, always }) => (always.length ? <ChipRows key={cheat.army.playerId} cheat={cheat} units={mergeSame(always)} side={side} sheet={sheet} /> : null))}
       </AlwaysOn>
       {sheet.dialog}
     </section>

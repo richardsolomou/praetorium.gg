@@ -27,8 +27,8 @@ export type CheatAbility = {
   windows: Window[]
   /** Where the phase came from, for the report. */
   tagged: 'reminder' | 'combat' | 'both' | 'none'
-  /** Written from the compiled effect, by role. */
-  effects: { role: CombatRuleEffect['role']; text: string }[]
+  /** Written from the compiled effect, by role; `penalty` where it worsens the unit's own rolls or characteristics. */
+  effects: { role: CombatRuleEffect['role'] | 'penalty'; text: string }[]
   /** For its VS Data summary. */
   summary: { owner: string; abilityId?: string; vsDataId?: string; name: string }
 }
@@ -39,6 +39,8 @@ export type CheatUnit = {
   /** The unit whose datasheet a press opens; null for the army's rules. */
   unitKey: string | null
   abilities: CheatAbility[]
+  /** How many identical units this row stands for. */
+  count?: number
 }
 
 const SHORT: Partial<Record<string, string>> = {
@@ -108,7 +110,7 @@ export function effectText(effect: CombatRuleEffect): string | null {
   if (effect.damageReroll === 'ones') parts.push('Re-roll Damage rolls of 1')
   if (effect.damageReroll === 'any') parts.push('Re-roll Damage rolls')
   if (effect.targetSaveModifier) parts.push(`${signed(effect.targetSaveModifier)} to the target's saves`)
-  if (effect.mortalWounds) parts.push('Mortal wounds')
+  // A bare "Mortal wounds" says nothing useful: leave it out so the ability's name stands instead.
   if (effect.unitStat) {
     const label = SHORT[effect.unitStat.kind] ?? effect.unitStat.kind
     if (effect.unitStat.set !== undefined) parts.push(`${label} ${effect.unitStat.set}`)
@@ -125,19 +127,51 @@ export function effectText(effect: CombatRuleEffect): string | null {
   return `${scope.length ? `${scope.join(', ')}: ` : ''}${parts.join(', ')}${against}${by}`
 }
 
-/** A compiled rule's choices as lines: the first as it stands, the others with the condition the compiler labels them by. */
+/** Whether an effect makes the unit's own attacks or characteristics worse, as a Damaged profile's −1 to Hit. */
+function isPenalty(effect: CombatRuleEffect) {
+  if (effect.role !== 'attacker') return false
+  const options = effect.options ?? {}
+  if ((options.hitModifier ?? 0) < 0 || (options.woundModifier ?? 0) < 0) return true
+  const add = effect.characteristic?.add
+  if (typeof add === 'number') return effect.characteristic!.kind === 'armour-penetration' ? add > 0 : add < 0
+  return (effect.unitStat?.add ?? 0) < 0
+}
+
+/** PROTOTYPE: a compiler condition as a few words; placeholders are dropped. */
+const CONDITIONS: [RegExp, string | null][] = [
+  [/condition the rule states/i, null],
+  [/^active$/i, null],
+  [/objective marker/i, 'near objective'],
+  [/closest eligible target/i, 'closest target'],
+  [/remained stationary/i, 'if stationary'],
+  [/charged/i, 'after charging'],
+  [/below (its )?starting strength/i, 'below strength'],
+  [/below half[- ]strength/i, 'below half'],
+]
+function shortCondition(label: string) {
+  const parts = label.split(' · ').flatMap((part) => {
+    const known = CONDITIONS.find(([pattern]) => pattern.test(part))
+    if (known) return known[1] ? [known[1]] : []
+    return [part.replace(/^(Target is (the )?|Target |While |If )/i, '').toLocaleLowerCase()]
+  })
+  return [...new Set(parts)].join(', ')
+}
+
+/** A compiled rule's choices as lines: the first as it stands, the others with a short condition. */
 export function ruleEffectLines(rule: CombatRule): CheatAbility['effects'] {
   const choices = combatRuleChoices(rule)
   const lines = new Map<string, CheatAbility['effects'][number]>()
   choices.forEach((choice, at) => {
-    const byRole = new Map<CombatRuleEffect['role'], string[]>()
+    const byRole = new Map<CheatAbility['effects'][number]['role'], string[]>()
     for (const effect of choice.effects) {
       const text = effectText(effect)
-      if (text) byRole.set(effect.role, [...(byRole.get(effect.role) ?? []), text])
+      const role = isPenalty(effect) ? 'penalty' : effect.role
+      if (text) byRole.set(role, [...(byRole.get(role) ?? []), text])
     }
     for (const [role, texts] of byRole) {
       const text = [...new Set(texts)].join(', ')
-      const label = choices.length > 1 && at > 0 ? `${text} (${choice.label})` : text
+      const condition = choices.length > 1 && at > 0 ? shortCondition(choice.label) : ''
+      const label = condition ? `${text} ${condition}` : text
       if (![...lines.values()].some((line) => line.text === label)) lines.set(`${role}:${label}`, { role, text: label })
     }
   })
@@ -184,6 +218,19 @@ export const windowNow = (window: Window, phase: Phase, ownTurn: boolean) =>
   window.phase === phase && (window.turn === 'either' || (window.turn === 'your-turn') === ownTurn)
 
 const ARMY_KINDS = new Set(['faction', 'detachment'])
+
+/**
+ * PROTOTYPE: phases for abilities nothing structured tags yet, by name. Production would record these as reminder
+ * timings from VS Data facts.
+ */
+const NAMED_WINDOWS: [string, Window[]][] = [
+  ['deep-strike', [{ phase: 'movement', turn: 'your-turn' }]],
+  ['teleport-homer', [{ phase: 'movement', turn: 'your-turn' }]],
+  ['veiling-smoke', [{ phase: 'shooting', turn: 'opponent-turn' }]],
+  // A choice made in the Command phase that then buffs attacks.
+  ['command-protocols', [{ phase: 'command', turn: 'your-turn' }]],
+]
+const namedWindows = (name: string) => NAMED_WINDOWS.find(([slug]) => routeSlug(name).startsWith(slug))?.[1] ?? []
 
 /** One entry per ability name, as an attached unit holds a leader's rule once as an ability and once as a rule. */
 function add(target: Map<string, CheatAbility>, entry: CheatAbility) {
@@ -232,7 +279,7 @@ export function cheatSheet(
           key: `${ability.kind}:${routeSlug(ability.name)}`,
           name: ability.name,
           kind: ability.kind,
-          windows: merged([...fromReminder, ...fromCombat]),
+          windows: merged([...fromReminder, ...fromCombat, ...namedWindows(ability.name)]),
           tagged: fromReminder.length && fromCombat.length ? 'both' : fromReminder.length ? 'reminder' : fromCombat.length ? 'combat' : 'none',
           effects: rule ? ruleEffectLines(rule) : [],
           summary: {
@@ -253,7 +300,7 @@ export function cheatSheet(
           key: `rule:${routeSlug(rule.name)}`,
           name: rule.name,
           kind: rule.scope === 'detachment' ? 'detachment' : 'rule',
-          windows: merged(combatWindows(rule)),
+          windows: merged([...combatWindows(rule), ...namedWindows(rule.name)]),
           tagged: 'combat',
           effects,
           summary: { owner, name: rule.name, ...((rule.summaryVsDataId ?? rule.vsDataId) ? { vsDataId: rule.summaryVsDataId ?? rule.vsDataId } : {}) },
@@ -277,6 +324,25 @@ export function nowAndAlways(units: readonly CheatUnit[], phase: Phase, ownTurn:
     return abilities.length ? [{ ...unit, abilities }] : []
   })
   return { now, always }
+}
+
+/** Units of one name whose rows read the same, as one row with a count: "Immortals ×2". */
+export function mergeSame(units: readonly CheatUnit[]): CheatUnit[] {
+  const out: CheatUnit[] = []
+  const signature = (unit: CheatUnit) =>
+    JSON.stringify([unit.name, unit.abilities.map((ability) => [ability.key, ability.effects.map((effect) => effect.text)])])
+  const seen = new Map<string, CheatUnit>()
+  for (const unit of units) {
+    const kept = seen.get(signature(unit))
+    if (kept && kept.unitKey) {
+      kept.count = (kept.count ?? 1) + 1
+      continue
+    }
+    const copy = { ...unit, count: 1 }
+    seen.set(signature(unit), copy)
+    out.push(copy)
+  }
+  return out
 }
 
 /** Counts for the report: abilities by where their phase came from. */
