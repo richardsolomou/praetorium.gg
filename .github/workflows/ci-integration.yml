@@ -7,9 +7,14 @@ on:
         description: Whether the change needs the runtime checks
         type: boolean
         required: true
+      service-images:
+        description: JSON of the postgres and valkey images to pull, from ci.yml's service-images job
+        type: string
+        required: true
 
 permissions:
   contents: read
+  packages: read
 
 # A pull request runs only the suites its changes reach through imports; vitest.integration.config.ts lists what reruns them all.
 env:
@@ -21,13 +26,20 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+        # scripts/lib/localServices.ts pins the images; a GHCR copy needs the token, and a source reference no login.
+        image: ${{ fromJSON(inputs.service-images).postgres }}
+        credentials:
+          username: ${{ startsWith(fromJSON(inputs.service-images).postgres, 'ghcr.io/') && github.actor || '' }}
+          password: ${{ github.token }}
         env:
           POSTGRES_PASSWORD: ci
         ports: ['5432:5432']
         options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
       valkey:
-        image: public.ecr.aws/valkey/valkey:9.2.1-alpine@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
+        image: ${{ fromJSON(inputs.service-images).valkey }}
+        credentials:
+          username: ${{ startsWith(fromJSON(inputs.service-images).valkey, 'ghcr.io/') && github.actor || '' }}
+          password: ${{ github.token }}
         ports: ['6379:6379']
         options: --health-cmd "valkey-cli ping" --health-interval 2s --health-timeout 5s --health-retries 20
     steps:

@@ -3,13 +3,16 @@ import { promisify } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
 import { centrifugoEnvironment, centrifugoImage, centrifugoPort } from '../realtime.ts'
 import { valkeyArguments, valkeyImage, valkeyPort } from '../valkey.ts'
+import { servedImages } from './imageMirror.ts'
 
 // Docker Hub throttles anonymous pulls from shared CI runners, so the stack pulls the same digests from mirrors without
 // that limit. Dokploy keeps the Docker Hub references in realtime.ts and valkey.ts; Centrifugo has no copy on public ECR.
-const POSTGRES_IMAGE =
-  'public.ecr.aws/docker/library/postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f'
-const CENTRIFUGO_IMAGE = `mirror.gcr.io/${centrifugoImage}`
-const VALKEY_IMAGE = `public.ecr.aws/${valkeyImage}`
+// CI's `SERVICE_IMAGES` swaps in GHCR copies of the same digests, made by scripts/mirrorImages.ts.
+export const serviceImages = {
+  postgres: 'public.ecr.aws/docker/library/postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f',
+  centrifugo: `mirror.gcr.io/${centrifugoImage}`,
+  valkey: `public.ecr.aws/${valkeyImage}`,
+}
 const execute = promisify(execFile)
 
 /** Labels every container and volume a stack starts, so teardown finds them by the directory that owns them. */
@@ -82,6 +85,7 @@ export async function startServices(services: LocalServices, signal: AbortSignal
 
 async function runServices(services: LocalServices, signal: AbortSignal) {
   const [postgres, centrifugo, valkey] = containers(services)
+  const images = servedImages(serviceImages, process.env.SERVICE_IMAGES)
   const label = ['--label', `${STACK_LABEL}=${services.owner}`]
   if (services.volume) await docker(['volume', 'create', ...label, services.volume], signal)
   await docker(
@@ -98,7 +102,7 @@ async function runServices(services: LocalServices, signal: AbortSignal) {
       '--env',
       'POSTGRES_DB=praetorium',
       ...(services.volume ? ['--volume', `${services.volume}:/var/lib/postgresql`] : ['--tmpfs', '/var/lib/postgresql']),
-      POSTGRES_IMAGE,
+      images.postgres,
     ],
     signal,
   )
@@ -115,7 +119,7 @@ async function runServices(services: LocalServices, signal: AbortSignal) {
         '--env',
         `${name}=${value}`,
       ]),
-      CENTRIFUGO_IMAGE,
+      images.centrifugo,
       'centrifugo',
     ],
     signal,
@@ -129,7 +133,7 @@ async function runServices(services: LocalServices, signal: AbortSignal) {
       ...label,
       '--publish',
       `127.0.0.1:${services.valkeyPort}:${valkeyPort}`,
-      VALKEY_IMAGE,
+      images.valkey,
       ...valkeyArguments(),
     ],
     signal,
