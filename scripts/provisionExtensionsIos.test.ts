@@ -39,17 +39,13 @@ function setup() {
   const bundleId = {
     attributes: { identifier: app.bundleIdentifier },
     getBundleIdCapabilitiesAsync: async () => remoteCapabilities.map((type) => ({ isType: (other: string) => other === type })),
-    updateBundleIdCapabilityAsync: vi.fn(async (request: { capabilityType: string; option: string }[]) => {
-      for (const { capabilityType, option } of request) {
-        if (option === 'ON') remoteCapabilities.push(capabilityType)
-        else remoteCapabilities.splice(remoteCapabilities.indexOf(capabilityType), 1)
-      }
-    }),
   }
   const api = {
     IosDistributionType: { AppStore: 'APP_STORE' },
     CapabilityMapping: [appGroups, appAttest],
-    CapabilityTypeOption: { ON: 'ON', OFF: 'OFF' },
+    enableCapabilityAsync: vi.fn(async (_bundleId: unknown, capabilityType: string) => {
+      remoteCapabilities.push(capabilityType)
+    }),
     findBundleIdAsync: async () => bundleId,
     parseProvisioningProfile: (data: string) => ({ Entitlements: JSON.parse(data) }),
     getBuildCredentialsAsync: vi.fn(async (_ctx: unknown, { bundleIdentifier }: { bundleIdentifier: string }) =>
@@ -139,8 +135,7 @@ test('surfaces an EAS write failure so a partial setup cannot be reported as rea
 test('names the portal step and keeps the old profile when Apple refuses App Attest', async () => {
   const { ctx, app, target, api, stored } = setup()
   target.entitlements = { ...target.entitlements, [appAttest.entitlement]: 'production' }
-  const bundleId = await api.findBundleIdAsync()
-  bundleId.updateBundleIdCapabilityAsync.mockRejectedValue(new Error('Forbidden'))
+  api.enableCapabilityAsync.mockRejectedValue(new Error('Forbidden'))
   await expect(provisionTargetIos(ctx, app, target, api)).rejects.toThrow(
     'Apple refused to enable App Attest for gg.praetorium.watch: Forbidden\nEnable it on the identifier in Certificates, Identifiers & Profiles',
   )

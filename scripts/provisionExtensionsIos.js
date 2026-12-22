@@ -1,4 +1,5 @@
-import { existsSync, realpathSync } from 'node:fs'
+import { createPrivateKey, sign } from 'node:crypto'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { delimiter, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -36,9 +37,7 @@ async function enableCapabilitiesAsync(bundleId, capabilities, api) {
   if (!missing.length) return
   const names = missing.map(({ name }) => name).join(', ')
   try {
-    await bundleId.updateBundleIdCapabilityAsync(
-      missing.map(({ capability }) => ({ capabilityType: capability, option: api.CapabilityTypeOption.ON })),
-    )
+    for (const { capability } of missing) await api.enableCapabilityAsync(bundleId, capability)
   } catch (error) {
     throw new Error(
       `Apple refused to enable ${names} for ${bundleId.attributes.identifier}: ${error.message}\nEnable it on the identifier in Certificates, Identifiers & Profiles, then rerun provisioning.`,
@@ -54,6 +53,31 @@ async function isProfileCurrentAsync(ctx, target, app, credentials, capabilities
   if (!(await api.validateProvisioningProfileAsync(ctx, target, app, credentials))) return false
   const granted = api.parseProvisioningProfile(credentials.provisioningProfile.provisioningProfile).Entitlements ?? {}
   return capabilities.every(({ entitlement }) => entitlement in granted)
+}
+
+// apple-utils sends the developer portal's PATCH shape for capability changes, which the App Store Connect API
+// refuses with an API key, so this posts the API's own create request with a key-signed token.
+async function enableCapabilityWithKeyAsync(bundleId, capabilityType) {
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const now = Math.floor(Date.now() / 1000)
+  const unsigned = `${encode({ alg: 'ES256', kid: process.env.EXPO_ASC_KEY_ID, typ: 'JWT' })}.${encode({ iss: process.env.EXPO_ASC_ISSUER_ID, iat: now, exp: now + 600, aud: 'appstoreconnect-v1' })}`
+  const key = createPrivateKey(readFileSync(process.env.EXPO_ASC_API_KEY_PATH))
+  const signature = sign('sha256', Buffer.from(unsigned), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url')
+  const response = await fetch('https://api.appstoreconnect.apple.com/v1/bundleIdCapabilities', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${unsigned}.${signature}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      data: {
+        type: 'bundleIdCapabilities',
+        attributes: { capabilityType },
+        relationships: { bundleId: { data: { type: 'bundleIds', id: bundleId.id } } },
+      },
+    }),
+  })
+  if (!response.ok) {
+    const { errors = [] } = await response.json().catch(() => ({}))
+    throw new Error(`${response.status} ${errors.map(({ detail, title }) => detail ?? title).join('; ')}`.trim())
+  }
 }
 
 async function main() {
@@ -78,7 +102,7 @@ async function main() {
   const { createGraphqlClient } = load('commandUtils/context/contextUtils/createGraphqlClient')
   const { getOwnerAccountForProjectIdAsync } = load('project/projectUtils')
   const { CredentialsContext } = load('credentials/context')
-  const { BundleId, CapabilityTypeOption } = requireEas('@expo/apple-utils')
+  const { BundleId } = requireEas('@expo/apple-utils')
   const { CapabilityMapping } = load('credentials/ios/appstore/capabilityList')
   const { getRequestContext } = load('credentials/ios/appstore/authenticate')
   const { parse } = load('credentials/ios/utils/provisioningProfile')
@@ -110,7 +134,7 @@ async function main() {
         ...load('credentials/ios/validators/validateProvisioningProfile'),
         ...load('graphql/generated'),
         CapabilityMapping,
-        CapabilityTypeOption,
+        enableCapabilityAsync: enableCapabilityWithKeyAsync,
         findBundleIdAsync: (authCtx, identifier) => BundleId.findAsync(getRequestContext(authCtx), { identifier }),
         parseProvisioningProfile: parse,
       },
