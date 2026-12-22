@@ -65,11 +65,12 @@ jobs:
           fi
           aws s3 cp "s3://$BUCKET/$newest" "$RUNNER_TEMP/dump.sql.gz" --endpoint-url "$ENDPOINT" --only-show-errors
           gunzip -c "$RUNNER_TEMP/dump.sql.gz" | docker exec -i "$CONTAINER" pg_restore -U postgres -d praetorium --no-owner --no-acl --exit-on-error
-          read_count() { docker exec "$CONTAINER" psql -U postgres -d praetorium -Atc "SELECT count(*) FROM $1"; }
+          # The run log is public, so it says only whether each table has rows, never how many.
+          has_rows() { docker exec "$CONTAINER" psql -U postgres -d praetorium -Atc "SELECT EXISTS (SELECT 1 FROM $1)"; }
           for table in '"user"' account rosters battles commands; do
-            count="$(read_count "$table")"
-            (( count > 0 )) || { echo "::error::The restored $table table is empty"; exit 1; }
-            echo "Restored $table: $count rows"
+            rows="$(has_rows "$table")"
+            [[ "$rows" == t ]] || { echo "::error::The restored $table table is empty"; exit 1; }
+            echo "Restored $table: not empty"
           done
           echo "Read back $newest"
       - uses: richardsolomou/ras-stack/actions/setup-js@v1
