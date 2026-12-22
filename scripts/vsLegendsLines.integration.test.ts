@@ -16,7 +16,7 @@ describe.skipIf(!holdsVsData(directory))('a Legends datasheet’s stat lines', (
   let rules: LoadedRules
 
   beforeAll(() => {
-    ;({ catalogue: loaded, rules } = sharedSnapshot(directory) as { catalogue: LoadedCatalogue; rules: LoadedRules })
+    ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
   })
 
   const valueOf = (

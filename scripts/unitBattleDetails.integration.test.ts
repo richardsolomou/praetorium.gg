@@ -197,7 +197,7 @@ it.skipIf(!read)(
       const decks = sheet.abilities.filter(({ name }) => /^firing deck \d+$/i.test(name.trim()))
       return decks.length === 1 && decks[0]!.name.trim() === `Firing Deck ${deck}`
         ? []
-        : [`${sheet.name}: ${decks.map(({ name }) => name.trim())}, not ${deck}`]
+        : [`${sheet.name}: ${decks.map(({ name }) => name.trim()).join(', ')}, not ${deck}`]
     })
     expect(sheets.length).toBeGreaterThan(0)
     // VS Data's records print Firing Deck 6 on the Doomhammer and 15 on the Fortress of Redemption, where their transport

@@ -28,7 +28,7 @@ describe.skipIf(!holdsVsData(directory))('wargear limits the cards print', () =>
     const sized = { ...first, vs: { ...first.vs!, models: { ...first.vs!.models, [model]: models } } }
     const choice = buildPick(loaded, sized, list, {})!.choices.find((candidate) => candidate.options.some((held) => held.name === option))!
     const optionId = choice.options.find((held) => held.name === option)!.id
-    const pick = { ...sized, vs: { ...sized.vs!, options: { [choice.key]: { [optionId]: count } } } }
+    const pick = { ...sized, vs: { ...sized.vs, options: { [choice.key]: { [optionId]: count } } } }
     const price = calculateRosterPrice({ ...list, disposition: null, limit: 3000, units: [pick] }, loaded, rules)
     // The list's own errors, as having no Detachment, are not the unit's.
     return price!.errors.filter((error) => error.entryId === pick.entryId).map((error) => error.message)
