@@ -3332,6 +3332,76 @@ describe('a unit that must be the Warlord beside a Warlord with no catalogue tre
   })
 })
 
+// A pick holding wargear the release retired, whose datasheet has no catalogue tree, comes back as its datasheet's first VS
+// pick to reselect, keeping the Warlord and Enhancement the release still holds (`firstVsPickBuilt`).
+describe('a VS pick rebuilt with no catalogue tree', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const tier = (points: number) => [{ copies: { from: 1 }, costs: [{ models: 1, points }] }]
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [
+        {
+          id: 'test',
+          factions: [
+            {
+              id: 'host',
+              detachments: [{ id: 'host.court', dp: 1, enhancements: [{ id: 'host.court.crown', points: 20 }] }],
+              units: [{ id: 'host.lord', name: 'Lord', tiers: tier(80) }],
+            },
+          ],
+        },
+      ],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        detachment: { 'host.court': record('Court', { faction: 'host' }) },
+        unit: { 'host.lord': record('Lord', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }) },
+        model: { 'host.lord.lord': record('Lord', { unit: 'host.lord', min: 1, max: 1, keywords: ['CHARACTER'], wargear: {} }) },
+        enhancement: {
+          'host.court.crown': record('Crown', {
+            detachment: 'host.court',
+            type: 'model',
+            eligibility: { anyOf: [{ keywords: ['CHARACTER'] }] },
+          }),
+        },
+      },
+    },
+    { books: { cat: 'host' }, detachments: { court: 'host.court' }, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+
+  it('keeps its Warlord and Enhancement', () => {
+    const priced = calculateRosterPrice(
+      {
+        catalogueId: 'cat',
+        detachmentIds: ['court'],
+        disposition: null,
+        limit: 2_000,
+        units: [
+          {
+            entryId: 'vs:host.lord',
+            vs: {
+              models: { 'host.lord.lord': 1 },
+              options: { 'host.lord.retired': { 'host.lord.axe': 1 } },
+              warlord: 'host.lord.lord',
+              enhancement: 'host.court.crown',
+            },
+          },
+        ],
+      },
+      { ...bookOf({ selectionEntries: [] }), vsRoster },
+      rulesWithout,
+    )!
+    expect({
+      warlord: priced.units[0]?.toggles.filter((toggle) => toggle.name === 'Warlord').map((toggle) => toggle.selected),
+      enhancements: priced.units[0]?.enhancements,
+    }).toEqual({ warlord: [true], enhancements: ['Crown'] })
+  })
+})
+
 describe('an option price a catalogue pick shows on the current rules version', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const unsettled = { unresolved: 'not yet priced' }
