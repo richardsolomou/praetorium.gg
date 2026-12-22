@@ -97,11 +97,15 @@ jobs:
             [[ "$table" =~ ^[a-z_]+$ ]] || { echo "::error::Unexpected table name"; exit 1; }
             restore+=(--table "$table")
           done
-          # A failed COPY's error quotes the row it stopped at, so it stays out of the log.
+          sql() { docker exec "$CONTAINER" psql -U postgres -d praetorium -Atc "$1"; }
+          # A failed COPY's or query's error quotes the row it stopped at, in the server's log too, which the job prints
+          # when it stops the service, so the server logs no errors and the client's go to /dev/null.
+          sql "ALTER SYSTEM SET log_min_messages = panic" > /dev/null
+          sql "ALTER SYSTEM SET log_min_error_statement = panic" > /dev/null
+          sql "SELECT pg_reload_conf()" > /dev/null
           gunzip -c "$DUMP" | docker exec -i "$CONTAINER" pg_restore -U postgres -d praetorium --no-owner --no-acl --exit-on-error "${restore[@]}" 2> /dev/null ||
             { echo "::error::The list tables could not be restored"; exit 1; }
           rm "$DUMP"
-          sql() { docker exec "$CONTAINER" psql -U postgres -d praetorium -Atc "$1"; }
           for table in "${tables[@]}"; do
             [[ "$(sql "SELECT to_regclass('public.$table') IS NOT NULL")" == t ]] || { echo "::error::The backup has no $table table"; exit 1; }
           done
@@ -111,7 +115,8 @@ jobs:
           done
           install -m 600 /dev/null "$RUNNER_TEMP/rows"
           pnpm exec tsx scripts/fetchProductionCopy.ts --query |
-            docker exec -i "$CONTAINER" psql -U postgres -d praetorium -qAt -v ON_ERROR_STOP=1 > "$RUNNER_TEMP/rows"
+            docker exec -i "$CONTAINER" psql -U postgres -d praetorium -qAt -v ON_ERROR_STOP=1 > "$RUNNER_TEMP/rows" 2> /dev/null ||
+            { echo "::error::The list tables could not be read"; exit 1; }
           # Its errors could quote a row, so they stay out of the log.
           pnpm exec tsx scripts/fetchProductionCopy.ts "$RUNNER_TEMP/production-lists.ndjson.gz" --rows "$RUNNER_TEMP/rows" > /dev/null 2>&1 ||
             { echo "::error::The list copy could not be written"; exit 1; }

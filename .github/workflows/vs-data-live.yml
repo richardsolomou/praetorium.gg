@@ -9,7 +9,7 @@ on:
   # Every three hours, since each pin moves main and makes every open catalogue PR rebase and rebuild its snapshot.
   schedule:
     - cron: '0 */3 * * *'
-  # catalogue-publish.yml also dispatches it once it pins a pin PR's snapshot, rather than leaving it to the next scheduled run.
+  # vs-data-verdicts.yml also dispatches it once it records a pin PR's verdict, rather than leaving it to the next scheduled run.
   workflow_dispatch:
 
 concurrency:
