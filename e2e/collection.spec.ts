@@ -895,17 +895,24 @@ test('an army suggests unowned datasheets from the player’s rosters, then thos
   const fromDiscover = necrons
     .getByRole('list', { name: 'From public rosters: suggested Necrons datasheets', exact: true })
     .locator(suggestion)
-  // An army shows six suggestions until asked for the rest. Discover's rows arrive after the player's own, and the button
-  // that shows the rest appears only once there are more than six, so it can be missing when the first rows show: press it
-  // whenever it is there until `row` is listed.
+  const fold = necrons.locator('[data-army-fold] h3 button')
+  // Lists `row` in the army's fold, reading the fold afresh on each pass and pressing whatever is closed, until it shows:
+  // - The fold can close under the test: after a reload the server draws it closed and hydration restores it open, so a
+  //   press read against the server's state closes it, and putting the first datasheet on the shelf closes it too.
+  // - An army shows six suggestions until asked for the rest, and Discover's rows arrive after the player's own, so the
+  //   button that shows the rest can appear only after the first rows do.
+  // Each press gets a short timeout, as a press on a fold that is closing would otherwise wait out the test.
   const showUntil = (row: Locator, timeout: number) =>
     expect(async () => {
+      if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click({ timeout: 1_000 })
       const more = necrons.getByRole('button', { name: /^Show \d+ more suggestions?$/ })
-      if (await more.isVisible()) await more.click()
+      if (await more.isVisible()) await more.click({ timeout: 1_000 })
       await expect(row).toBeVisible({ timeout: 1_000 })
+      // A closing fold keeps its rows until its transition ends, so the row alone does not prove the fold stays open.
+      await expect(fold).toHaveAttribute('aria-expanded', 'true', { timeout: 1_000 })
     }).toPass({ timeout })
   // With nothing of the army on the shelf or wanted, its suggestions start open.
-  await expect(necrons.locator('[data-army-fold] h3 button')).toHaveAttribute('aria-expanded', 'true')
+  await expect(fold).toHaveAttribute('aria-expanded', 'true')
   // Discover's lists are read once a minute for every reader, so the publisher's list can take that long to count.
   await expect(async () => {
     await page.reload()
@@ -920,14 +927,7 @@ test('an army suggests unowned datasheets from the player’s rosters, then thos
   ).toContainText('In your roster')
   // Lokhust Destroyers stay suggested throughout, so the open fold proves Immortals left it rather than the fold closing.
   const other = page.locator('[data-suggestion="Lokhust Destroyers"]')
-  const fold = necrons.locator('[data-army-fold] h3 button')
-  const openFold = async () => {
-    // After a reload the server draws the fold closed and hydration restores it open, so a press read against the server's
-    // state can close it again: press until a row shows.
-    await retryUntilVisible(necrons.locator('[data-suggestion]').first(), () => fold.click())
-    // Lokhust Destroyers is Discover's suggestion, so it lists once Discover's rows arrive and the rest are shown.
-    await showUntil(other, 15_000)
-  }
+  const openFold = () => showUntil(other, 15_000)
   await addDatasheet(page, 'Immortals', 'Necrons')
   await openFold()
   await expect(suggestion).toHaveCount(0)
