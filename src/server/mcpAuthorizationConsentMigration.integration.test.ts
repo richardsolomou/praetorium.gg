@@ -99,6 +99,13 @@ const seeds: [string, Seed][] = [
     },
   ],
   [
+    'no consent when the newest one made by then has lost its MCP scope, though an older one holds it',
+    {
+      consents: { older: { at: -2 * hour }, unscoped: { at: -hour, scopes: ['offline_access'] } },
+      authorizations: [{ tokens: [{ at: 0 }], boundTo: null }],
+    },
+  ],
+  [
     'no consent when the newest one made by then covers another resource, though an older one covers its own',
     {
       consents: { older: { at: -2 * hour }, moved: { at: -hour, resources: [elsewhere] } },
@@ -200,7 +207,8 @@ it.each(seeds)('binds an earlier MCP authorization to %s', async (name, seed) =>
   const { codes, names } = seeded.get(name)!
   const rows = await local.database.$client<{ authorizationCodeId: string; consentId: string }[]>`
     select "authorizationCodeId", "consentId" from "mcpAuthorizationConsent" where "authorizationCodeId" in ${local.database.$client(codes)}`
-  const bound = new Map(rows.map((row) => [row.authorizationCodeId, names.get(row.consentId)]))
+  // A consent from another case shows as itself, so a binding across cases can't pass as no binding.
+  const bound = new Map(rows.map((row) => [row.authorizationCodeId, names.get(row.consentId) ?? `another case's consent ${row.consentId}`]))
 
   expect(codes.map((code) => bound.get(code) ?? null)).toEqual(seed.authorizations.map(({ boundTo }) => boundTo))
 })
