@@ -11,7 +11,7 @@
 
 import { countLabel, plainQuotes, plainDashes } from '../core/text'
 import { cachedIn, remember } from '../core/collections'
-import type { UnitSize } from '../core/unitSize'
+import type { UnitSize } from '../core/unitShape'
 import { cardName } from './cardName'
 import type { VsRosterData } from './vsDataLegality'
 import { factionDisplayName } from './factionNames'

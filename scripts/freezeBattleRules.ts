@@ -81,7 +81,7 @@ const unplaced = new Set<string>()
 // The loaders alone, not the app, whose start sends reminders and notices from whatever database it is pointed at.
 const snapshot = loadSnapshot(path.resolve(directory))
 // A directory built from no pin, such as a live catalogue, adds its own revision.
-const directoryRevision = snapshot.catalogue.index.revision
+const directoryRevision = snapshot.catalogue.revision
 if (!served.has(directoryRevision)) served.set(directoryRevision, directoryBase)
 console.log(
   `catalogue directory ${path.resolve(directory)}: revision ${directoryRevision}, ${directoryRevision === catalogueRevision(catalogueLock.revisions) ? "this checkout's pin" : "not this checkout's pin"}; ${history.length} history entries; ${served.size} revisions placed`,

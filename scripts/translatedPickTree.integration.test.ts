@@ -34,7 +34,7 @@ describe.skipIf(!holdsVsData(directory))('a saved pick read through its translat
   // VS Data arms a VS pick, so the catalogue choices a translation kept beside its `vs` arm none of its tree.
   it('builds a Wraithknight from its VS Data choices alone, whatever catalogue choices it kept', () => {
     const fresh = { entryId: wraithknight, vs }
-    expect(buildPick(loaded, translated, list, {})!.selection).toEqual(buildPick(loaded, fresh, list, {})!.selection)
+    expect(buildPick(loaded, translated, list, {})!.vs).toEqual(buildPick(loaded, fresh, list, {})!.vs)
   })
 
   // Its kept catalogue choices change nothing it fights with, down to the order it lists its weapons in.

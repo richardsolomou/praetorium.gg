@@ -8,7 +8,7 @@ import type { DiscoverCountsFilter } from '../../../core/discoverCounts'
 import { ALONE, isLoadout, parseUnitLike, unitLikeText, type Fielded, type UnitLike } from '../../../core/fieldedUnits'
 import { routeSlug } from '../../../core/slug'
 import { countLabel } from '../../../core/text'
-import { modelCountChoices } from '../../../core/unitSize'
+import { modelCountChoices } from '../../../core/unitShape'
 import { wargearKey } from '../../../core/wargearNames'
 import {
   Dialog,

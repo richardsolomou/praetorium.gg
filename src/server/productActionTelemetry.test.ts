@@ -167,7 +167,7 @@ const cases: Case[] = [
       token: sealedEvent.token,
       rosterId: seal.saved.id,
       capturedRoster: saveRosterSchema.parse(seal.saved),
-      catalogueRevision: seal.catalogue.index.revision,
+      catalogueRevision: seal.catalogue.revision,
     },
     result: { format: '2v2', requiredLimit: 1000 },
     events: [['sealed_event_roster_submitted', { format: '2v2', required_limit: 1000 }]],

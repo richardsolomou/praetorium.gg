@@ -2,14 +2,14 @@ import { expect, it } from 'vitest'
 import { packRuntimeData } from '../../contracts/runtimeData'
 import { buildConstruction } from './constructionSource'
 import { rosterSnapshot } from '../../core/rosterSnapshot'
-import type { LoadedCatalogue } from '../../shared/catalogueIndex'
+import { TREELESS_FILES } from '../../contracts/offlineReference'
+import { treelessCatalogue, type LoadedCatalogue } from '../../shared/catalogueIndex'
 import { calculateRosterPrice } from '../../shared/pricing'
 import { unitBattleDetailsIn } from '../../shared/unitBattleDetails'
 import { vsCurrentOf } from '../../shared/vsCurrent'
 import { vsTransportsIndex } from '../../shared/vsDataAttachments'
 import { vsRosterData, vsRosterDefinitions } from '../../shared/vsDataLegality'
 import { vsProfilesIndex } from '../../shared/vsDataProfiles'
-import { bookOf, system } from '../../server/catalogue.fixtures'
 
 // A unit only VS Data defines, shaped as the pinned release's Orks Squiggoth is: a Legends TRANSPORT whose record links no
 // Transport ability, with an 18-wound profile and a capacity of 10, or 6 with its kannon.
@@ -69,15 +69,13 @@ const vsProfiles = {
   ...vsProfilesIndex(vsRosterDefinitions(vsRoster), {}, null, [], () => undefined),
   transports: vsTransportsIndex(vsRosterDefinitions(vsRoster), {}, null),
 }
-const online = { ...bookOf({}), vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-7'), vsProfiles } as unknown as LoadedCatalogue
+const online = { ...treelessCatalogue({ vsRoster, vsProfiles }, 'test'), vs: vsCurrentOf(vsRoster, 'mfm-1-7') }
 // The same data as a device downloads and builds it for an offline battle (`localConstruction`).
-const empty = { factions: new Map(), detachmentRules: new Map(), enhancements: new Map(), armyRules: new Map() }
 const offline = buildConstruction(
   {
-    version: 1,
+    version: 2,
     revision: 'test',
-    files: [system, { catalogue: { id: 'cat', name: 'Test catalogue' } }],
-    datacards: packRuntimeData({ ...empty, constructionDetachments: new Map() }),
+    files: [...TREELESS_FILES],
     mfm: null,
     rules: packRuntimeData({}),
     vsRoster: packRuntimeData(vsRoster),

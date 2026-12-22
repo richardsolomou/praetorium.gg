@@ -33,7 +33,6 @@ import {
   combatRuleSelections,
   type CombatRule,
 } from '../core/combatRules'
-import { admitsHost, attachmentOf } from '../core/attach'
 import { unquotedLabel } from '../core/combatReading'
 import { combatUnitKeywords, type CombatMember } from '../core/combatUnit'
 import type { RosterPick } from '../core/roster'
@@ -78,7 +77,6 @@ import { publishedRevisions, type ReferenceCorpus } from './referenceCorpus'
 import { datasheetCitation, factionDatasheets, factionUnits, referenceFaction } from './referenceService'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
-import { placedUnits, rosterDatasheetSelections } from '../shared/rosterDatasheetContext'
 import { calculateRosterPrice } from '../shared/pricing'
 
 /**
@@ -343,21 +341,12 @@ const pickName = (
   pick: Pick<RosterPick, 'catalogueId' | 'entryId'>,
 ) => variantUnitName(loaded, rules, pick.catalogueId ?? catalogueId, pick.entryId)
 
-/** Each attached unit joins the main unit, or else the first attached unit before it that can take it, as a Loyal Protector joins a Command Squad. */
-function joinedPicks(loaded: LoadedCatalogue, catalogueId: string, detachmentIds: string[], picks: readonly RosterPick[]): RosterPick[] {
-  const built = rosterDatasheetSelections(loaded, { catalogueId, detachmentIds, picks: [...picks] })
-  const admits = (member: number, host: number) => {
-    const definition = loaded.index.definitions.get(picks[member]!.entryId)
-    const unit = placedUnits(built.unitSelections).find((candidate) => candidate.pickIndex === member)
-    const attachment = definition && attachmentOf(definition, loaded.index, unit && built.selections[unit.selectionIndex])
-    const hostName = loaded.index.definitions.get(picks[host]!.entryId)?.name ?? picks[host]!.entryId
-    return Boolean(attachment && admitsHost(attachment, hostName))
-  }
-  return picks.map((pick, at) =>
-    at && pick.attachedTo !== undefined
-      ? { ...pick, attachedTo: [...picks.keys()].slice(0, at).find((host) => admits(at, host)) ?? 0 }
-      : pick,
-  )
+/**
+ * Each attached unit joins the main unit. No attached unit before it is read as able to take it, as a Loyal Protector a
+ * Command Squad: that read the catalogue tree's attachments, which no VS pick has.
+ */
+function joinedPicks(picks: readonly RosterPick[]): RosterPick[] {
+  return picks.map((pick, at) => (at && pick.attachedTo !== undefined ? { ...pick, attachedTo: 0 } : pick))
 }
 
 const sidePrice = (loaded: LoadedCatalogue, rules: LoadedRules | null, catalogueId: string, detachmentIds: string[], units: RosterPick[]) =>
@@ -660,14 +649,10 @@ async function namedFielding(corpus: ReferenceCorpus, side: SideInput, catalogue
   const [loaded, rules] = await Promise.all([catalogues.catalogueFor(catalogueId), catalogues.rulesFor(catalogueId)])
   if (!loaded) throw new CombatRefusal([REFERENCE_UNAVAILABLE], 'unavailable')
   const detachmentIds = sideDetachmentIds(loaded, catalogueId, side)
-  // A unit named at its default loadout that no catalogue tree builds, as every unit where the snapshot holds none, is
-  // fielded by the pick by VS Data IDs get_unit_options offers for it (`offeredVsPick`), as the builder adds it.
-  const named = picks.map((pick) =>
-    fieldedByDefault(pick) && !loaded.index.definitions.has(pick.entryId)
-      ? (offeredVsPick(loaded, catalogueId, detachmentIds, pick) ?? pick)
-      : pick,
-  )
-  const joined = joinedPicks(loaded, catalogueId, detachmentIds, named)
+  // A unit named at its default loadout is fielded by the pick by VS Data IDs get_unit_options offers for it
+  // (`offeredVsPick`), as the builder adds it.
+  const named = picks.map((pick) => (fieldedByDefault(pick) ? (offeredVsPick(loaded, catalogueId, detachmentIds, pick) ?? pick) : pick))
+  const joined = joinedPicks(named)
   refuseIllegalLoadouts(loaded, rules, catalogueId, detachmentIds, joined)
   const enhancements = [side.enhancement, ...others.map((member) => member.enhancement)]
   return {
@@ -686,19 +671,10 @@ async function namedFielding(corpus: ReferenceCorpus, side: SideInput, catalogue
 }
 
 /**
- * Refuses a saved unit and its attached units where the list no longer fields them as saved: a size its rules move, as
- * check_roster reports it, or wargear `refuseIllegalLoadouts` refuses, checked among those units alone so a long list
- * prices each of them once.
+ * Refuses a saved unit and its attached units where the list no longer fields them as saved: wargear
+ * `refuseIllegalLoadouts` refuses, checked among those units alone so a long list prices each of them once.
  */
-function refuseSavedLoadouts({ loaded, rules, catalogueId, detachmentIds, picks, members, sheets }: SideFielding) {
-  // Every built unit, a unit only VS Data defines among them, which has no catalogue tree to place.
-  const built = rosterDatasheetSelections(loaded, { catalogueId, detachmentIds, picks }).unitSelections
-  const sizes = members.flatMap((index) => {
-    const moved = built.find((unit) => unit.pickIndex === index)?.refusedModels
-    const unitName = sheets.get(index)?.name ?? pickName(loaded, rules, catalogueId, picks[index]!)
-    return moved === undefined ? [] : [`Entry ${index + 1}, ${unitName}, cannot field ${moved} models; check_roster says why.`]
-  })
-  if (sizes.length) throw new CombatRefusal(sizes)
+function refuseSavedLoadouts({ loaded, rules, catalogueId, detachmentIds, picks, members }: SideFielding) {
   // Renumbered among the fielded units, each still attached to its own host.
   const fielded = members.map((index) => {
     const { attachedTo, embarkedIn: _embarkedIn, ...pick } = picks[index]!

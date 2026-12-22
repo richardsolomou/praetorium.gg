@@ -1,18 +1,16 @@
 import path from 'node:path'
 import { MISSION_SUMMARIES, RULE_OUTLINE, RULE_SUMMARIES } from '../../src/contracts/rules'
 import { publishedSearchIndex } from '../../src/server/globalSearch'
-import { downloadedDefinitionFacts } from '../../src/server/definitionTexts'
-import { downloadedTextFacts, offlineSummaries } from '../../src/contracts/offlineReference'
+import { downloadedTextFacts, offlineSummaries, TREELESS_FILES } from '../../src/contracts/offlineReference'
 import { hash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { writeFile } from 'node:fs/promises'
-import type { CatalogueFile } from '../../src/core/catalogue'
 import { packRuntimeData, type RuntimeData } from '../../src/contracts/runtimeData'
 import { shareRuntimeData } from '../../src/contracts/sharedRuntimeData'
 import { referenceCatalogue } from '../../src/server/canonicalCatalogue'
 import { detachmentsOffering } from '../../src/shared/factionReferences'
 import { detachmentReference } from '../../src/shared/detachmentReference'
-import { TREELESS_FILES, type LoadedCatalogue } from '../../src/shared/catalogueIndex'
+import type { LoadedCatalogue } from '../../src/shared/catalogueIndex'
 import type { LoadedRules } from '../../src/shared/rules'
 import {
   referenceDatasheetBySlug,
@@ -22,7 +20,7 @@ import {
 } from '../../src/server/referenceCatalogue'
 import { gameReferencesFor } from '../../src/shared/gameReferences'
 import { readCatalogueComposition } from '../../src/server/catalogueComposition'
-import { editionCatalogueId, type CatalogueEdition } from '../../src/core/catalogueEdition'
+import { editionCatalogueId } from '../../src/core/catalogueEdition'
 import { catalogueEditionLoaders } from '../../src/server/catalogueEditions'
 import { routeSlug } from '../../src/core/slug'
 import { groupBy } from '../../src/core/collections'
@@ -53,19 +51,6 @@ import { vsDecidedRoster } from '../../src/shared/vsDataShell'
 import { noDatacards } from '../../src/shared/datacards'
 import type { CatalogueRuntime } from '../../src/server/catalogueRuntime'
 
-export function constructionFilesForEdition(files: CatalogueFile[], edition?: CatalogueEdition): CatalogueFile[] {
-  if (!edition) return files
-  const byId = new Map(files.map((file) => [(file.catalogue ?? file.gameSystem)!.id, file]))
-  const required = new Set(edition.catalogueIds)
-  for (const id of required) {
-    const file = byId.get(id)
-    if (!file) throw new Error(`Offline construction is missing catalogue ${id}`)
-    if (file.catalogue?.gameSystemId) required.add(file.catalogue.gameSystemId)
-    for (const link of file.catalogue?.catalogueLinks ?? []) required.add(link.targetId)
-  }
-  return files.filter((file) => required.has((file.catalogue ?? file.gameSystem)!.id))
-}
-
 /** Gzips one part of the offline download, named by its content, refusing one a device should not decode at once. */
 export function encodeOfflinePart(value: unknown, limit = MAX_REFERENCE_PART_BYTES, name = 'An offline part') {
   const json = Buffer.from(encodeReferencePart(value))
@@ -90,14 +75,15 @@ export function referenceParts(name: string, entries: ReferenceQuery[]): [string
 
 /** An edition's construction data with what it shares with the current rules replaced by references to it. */
 export function sharedEdition(source: OfflineConstructionSource, base: OfflineConstructionSource): OfflineConstructionSource {
-  const ids = base.files.map((file) => (file.catalogue ?? file.gameSystem)!.id)
+  const idOf = (file: (typeof source.files)[number]) => ((file.catalogue ?? file.gameSystem) as { id: string }).id
+  const ids = base.files.map(idOf)
   return {
     ...source,
     files: source.files.map((file) => {
-      const index = ids.indexOf((file.catalogue ?? file.gameSystem)!.id)
+      const index = ids.indexOf(idOf(file))
       return (
         index < 0 ? file : shareRuntimeData(file as unknown as RuntimeData, base.files[index] as unknown as RuntimeData, [String(index)])
-      ) as CatalogueFile
+      ) as (typeof source.files)[number]
     }),
     definitionFacts: shareRuntimeData(source.definitionFacts!, base.definitionFacts!),
     ...(source.datacards && base.datacards ? { datacards: shareRuntimeData(source.datacards, base.datacards) } : {}),
@@ -150,29 +136,20 @@ export function unofferedFactionQueries<F extends { id: string; detachments: rea
 }
 
 /**
- * A rules version's construction data as a device downloads it: its BSData files where its snapshot has the tree, and
- * otherwise only the points cost type (`TREELESS_FILES`), which a device builds from VS Data alone as the service does.
- * That one is version 2 of the format, which a release from before refuses, asking the service for its lists, as it
- * would build no Detachments for a book the rules version names as its own (`mfm-1-7~<book>`).
+ * A rules version's construction data as a device downloads it, which a device builds from VS Data alone as the service
+ * does: its files are only the points cost type (`TREELESS_FILES`). That is version 2 of the format, which a release from
+ * before refuses, asking the service for its lists, as it would build no Detachments for a book the rules version names
+ * as its own (`mfm-1-7~<book>`).
  */
 export function constructionPart(selectedCatalogue: LoadedCatalogue, selectedRules: LoadedRules): OfflineConstructionSource {
-  const tree = selectedCatalogue.definitions?.files
   return {
-    version: tree ? 1 : 2,
-    revision: selectedCatalogue.index.revision,
+    version: 2,
+    revision: selectedCatalogue.revision,
     ...(selectedCatalogue.edition ? { edition: selectedCatalogue.edition } : {}),
-    ...(selectedCatalogue.datacardExcludedCatalogueIds
-      ? {
-          datacardExcludedCatalogueIds: [...selectedCatalogue.datacardExcludedCatalogueIds].map((id) => id.split('~').at(-1)!),
-        }
-      : {}),
-    files: tree
-      ? constructionFilesForEdition(
-          tree.toSorted((left, right) => (path.basename(left.path) < path.basename(right.path) ? -1 : 1)).map(({ file }) => file),
-          selectedCatalogue.edition,
-        )
-      : [...TREELESS_FILES],
-    definitionFacts: packRuntimeData(downloadedTextFacts(downloadedDefinitionFacts(selectedCatalogue))),
+    files: [...TREELESS_FILES],
+    // No rules text is downloaded any more, so no text's facts are; the part stays, empty, as a tab on an earlier release
+    // may read it.
+    definitionFacts: packRuntimeData(downloadedTextFacts(new Map())),
     // No catalogue reads a card any more; the empty part stays, as a tab on a release from before requires one.
     datacards: packRuntimeData(noDatacards()),
     ...(selectedCatalogue.keywords ? { keywords: [...selectedCatalogue.keywords] } : {}),
@@ -287,16 +264,13 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
     if (Object.keys(answer.records).length) put(['rule-summary-records', file], answer)
   }
   // Pasted army text in another language is read on the device too, so the names it may state travel with the download:
-  // every name BSData gave an entry of the current rules version, frozen, which New Recruit's translations are keyed by,
-  // and the catalogue's for one added since. Translated descriptions stay behind, as do entries BSData names with a
+  // every name BSData gave an entry of the current rules version, frozen, which New Recruit's translations are keyed by.
+  // Translated descriptions stay behind, as do entries BSData names with a
   // notice of several sentences, and an earlier rules version's names, which would take the part past its size limit.
   const stateable = new Set([
     ...[legacyImportIds.datasheetNames, legacyImportIds.detachmentNames, legacyImportIds.entryNames]
       .flatMap((frozen) => [...frozen].flatMap(([key, names]) => (key.includes('~') ? [] : names)))
       .filter((name) => !/[.!?]\s/.test(name)),
-    ...[...catalogue.index.definitions.values()].flatMap((definition) =>
-      definition.name && !/[.!?]\s/.test(definition.name) ? [definition.name] : [],
-    ),
     ...[...catalogue.detachments.values()].flatMap((detachments) => detachments.options.map((option) => option.name)),
     ...catalogue.factions.map((faction) => faction.name.split(' - ').at(-1)!),
     ...(rules.dispositions?.values() ?? []),
@@ -358,7 +332,7 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
     const selectedCatalogue = versions.catalogueFor(id)
     const selectedRules = versions.rulesFor(id)
     if (!selectedCatalogue || !selectedRules) throw new Error(`Offline construction data is unavailable for ${id}`)
-    if (current) baseEditions.push({ base: true, version: 1, edition, revision: selectedCatalogue.index.revision })
+    if (current) baseEditions.push({ base: true, version: 1, edition, revision: selectedCatalogue.revision })
     else
       editions[edition.id] = await write(
         'construction',

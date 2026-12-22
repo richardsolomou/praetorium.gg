@@ -88,7 +88,7 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
       const vsFacts = vsRules?.find(sameRule)?.facts ?? (rule.vsDataId ? vsRecordFactsOf(loaded, `ability:${rule.vsDataId}`) : undefined)
       // A record the Detachment's rules miss can still hold its rule under another Army Faction.
       if (outside.some(sameRule) || outsideArmyFaction(loaded, catalogueId, vsFacts)) return { ...rule, reminder: { timings: [] } }
-      const reminder = reminderSuggestionOf(loaded, null, vsFacts)
+      const reminder = reminderSuggestionOf(null, vsFacts)
       return reminder ? { ...rule, reminder } : rule
     }),
     enhancements,
@@ -103,15 +103,9 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
         ...stratagems.map(({ id }) => id),
       ].flatMap((recordId) => (recordId ? (vsRecordFactsOf(loaded, `ability:${recordId}`)?.references ?? []) : [])),
     ]),
-    // Everything its page lists is VS Data's, by its record or its rules version's release (`loadRules`), and no card's; the
-    // Detachment itself is BSData's option only where the book is one of BSData's.
-    attribution: [
-      ...(detail || record ? [VS_DATA_ATTRIBUTION] : []),
-      ...(loaded.index.catalogues.has(catalogueId) ? [BSDATA_ATTRIBUTION] : []),
-    ].join('. '),
+    // Everything its page lists is VS Data's, by its record or its rules version's release (`loadRules`), and no card's.
+    attribution: detail || record ? VS_DATA_ATTRIBUTION : '',
   }
 }
-
-const BSDATA_ATTRIBUTION = 'Catalogue data from BSData/wh40k-11e'
 
 const vsDataIdOf = (vsDataId: string | undefined): { vsDataId?: string } => (vsDataId ? { vsDataId } : {})

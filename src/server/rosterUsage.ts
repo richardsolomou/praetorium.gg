@@ -195,7 +195,7 @@ async function freezeFieldedArmy(battleId: string, seq: number, command: Command
     })
   }
   const catalogue = await catalogueFor(built.catalogueId)
-  if (catalogue?.index.revision !== built.revision) return putOff('the served catalogue is not the one the list was fielded on')
+  if (catalogue?.revision !== built.revision) return putOff('the served catalogue is not the one the list was fielded on')
   const [rules, summaries] = await Promise.all([rulesFor(built.catalogueId), vsDataSummaries()])
   const frozen = await frozenCombatOf(built, catalogue, rules, 'background', summaries)
   if (app().catalogueGeneration !== catalogueGeneration) return putOff('the catalogue refreshed mid-freeze')

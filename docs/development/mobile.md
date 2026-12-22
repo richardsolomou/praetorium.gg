@@ -52,4 +52,4 @@
 
 - Before pushing native-shell, dependency, or configuration changes, run `just e2e-native-auth-ios`; set `NATIVE_AUTH_SIMULATOR_UDID` when several simulators are booted.
 - Run `just e2e-native-guest-draft-ios` after changing callback delivery, WebView storage, or the visitor draft.
-- Simulators do not prove SecureStore, real providers, verified links, or push delivery; use the [physical-device gate](mobile-release.md#physical-device-gate).
+- Simulators do not prove SecureStore, real providers, verified links, push tokens, or push delivery; use the [physical-device gate](mobile-release.md#physical-device-gate). The simulator journeys register a fixed push token, since a simulator's push service may never issue one.

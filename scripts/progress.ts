@@ -446,17 +446,7 @@ const CANONICAL = ['src/server/canonicalCatalogue.ts', 'src/core/sourceText.ts']
  * the rules-version folds (`src/core/editionMigrations.ts`).
  */
 const ROOTS: Record<Source, string[]> = {
-  bsdata: [
-    'src/core/catalogue.ts',
-    'src/core/evaluate.ts',
-    'src/core/expand.ts',
-    'src/shared/catalogueIndex.ts',
-    'src/shared/catalogue.ts',
-    'src/server/bsdataRecords.ts',
-    'src/server/definitionTexts.ts',
-    ...CANONICAL,
-    ...PIPELINE,
-  ],
+  bsdata: ['src/shared/catalogueIndex.ts', 'src/shared/catalogue.ts', 'src/server/bsdataRecords.ts', ...CANONICAL, ...PIPELINE],
   gdc: ['src/shared/datacards.ts', 'src/shared/datasheetJoin.ts', ...CANONICAL, ...PIPELINE],
   mfm: ['src/shared/mfm.ts', 'src/shared/unitPoints.ts', ...PIPELINE],
 }

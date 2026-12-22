@@ -19,17 +19,10 @@ describe.skipIf(!holdsVsData(directory))('a VS pick with no catalogue entry', ()
     ;({ catalogue: loaded, rules } = loadSnapshot(directory))
   })
 
-  // A unit only VS Data defines, as a Chaplain whose catalogue entry is taken away.
-  const withoutEntry = (entryId: string): LoadedCatalogue => {
-    const definitions = new Map(loaded.index.definitions)
-    definitions.delete(entryId)
-    return { ...loaded, index: { ...loaded.index, definitions } }
-  }
-
   it('is priced by VS Data rather than dropped from the list', () => {
     const list = { catalogueId: spaceMarines, detachmentIds: [gladiusTaskForce] }
     const units = [{ entryId: chaplain, vs: vsFirstPickOf(loaded, list, chaplain) }]
-    const price = calculateRosterPrice({ ...list, disposition: null, limit: 2000, units }, withoutEntry(chaplain), rules)!
+    const price = calculateRosterPrice({ ...list, disposition: null, limit: 2000, units }, loaded, rules)!
     expect(price.units.map((unit) => [unit.name, unit.points])).toEqual([['Chaplain', 60]])
   })
 })

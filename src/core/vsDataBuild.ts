@@ -1,5 +1,5 @@
 import type { CombatCarrier } from './combatLoadout'
-import type { ModelKind } from './modelKinds'
+import type { ModelKind } from './unitShape'
 import { vsModelKinds } from './unitChoices'
 import type { VsPick } from './roster'
 import type { Counts, VsDataDefinitions } from './vsDataConstruction'

@@ -32,31 +32,6 @@ export function sourceTexts(upstream: string): SourceTexts {
 // Encoded from the digest's leading bytes rather than sliced from its hex, which would keep the whole hex string alive.
 export const textHash = (raw: string) => hash('sha256', raw, 'buffer').toString('hex', 0, TEXT_HASH_LENGTH / 2)
 
-const SNAPSHOT_FILE = /(?:^|\/)((?:editions\/[^/]+\/)?(?:definitions|points|datacards)\/.+)$/
-
-/**
- * Tokens for the strings of a file the server reads from a snapshot, wherever that
- * snapshot is unpacked: the token names the file by its path within the snapshot.
- */
-export const publishedTexts = (file: string): SourceTexts => {
-  const normalized = file.split(path.sep).join('/')
-  const relative = SNAPSHOT_FILE.exec(normalized)?.[1]
-  if (!relative) return sourceTexts(normalized)
-  const root = normalized.slice(0, normalized.length - relative.length)
-  return sourceTexts(upstreamOf(root)(relative) ?? relative)
-}
-
-/** Each snapshot root's addresses, read once: every file a parser reads asks. */
-const roots = new Map<string, (file: string) => string | null>()
-function upstreamOf(root: string) {
-  return remember(roots, root, () => {
-    const composition = fs.existsSync(path.join(root, 'composition.json')) ? readCatalogueComposition(root) : null
-    const retained = retainedSnapshots(root)
-    const answered = new Map<string, string | null>()
-    return (file: string) => remember(answered, file, () => upstreamUrl(file, composition, retained))
-  })
-}
-
 type Origin = { repository: string; revision: string }
 const SOURCE = /^(?:editions\/([^/]+)\/)?(definitions)\/(.+)$/
 
@@ -113,26 +88,6 @@ export const retainedSnapshots =
       composition: fs.existsSync(path.join(directory, 'composition.json')) ? readCatalogueComposition(directory) : null,
     }
   }
-
-/**
- * Each JSON file of the text sources one rules version's copy holds, the root's when `edition` is null, with the
- * token ID its strings are published under: a rules version kept whole from an older snapshot has files no upstream
- * address names, which its tokens name by their place in the snapshot instead.
- */
-export function editionTextFiles(root: string, edition: string | null) {
-  const found: { id: string; path: string; source: TextSource }[] = []
-  const prefix = edition ? `editions/${edition}/` : ''
-  const visit = (directory: string, source: TextSource) => {
-    for (const entry of fs.readdirSync(path.join(root, directory), { withFileTypes: true })) {
-      const file = `${directory}/${entry.name}`
-      if (entry.isDirectory()) visit(file, source)
-      else if (entry.name.endsWith('.json'))
-        found.push({ id: textFileId(upstreamOf(root)(file) ?? file), path: path.join(root, file), source })
-    }
-  }
-  if (fs.existsSync(path.join(root, prefix, 'definitions'))) visit(`${prefix}definitions`, 'bsdata')
-  return found
-}
 
 /** Each JSON file of the text sources a snapshot holds, at the root and in every rules version, with where it lives upstream. */
 export function textSourcePaths(root: string, composition: CatalogueComposition | null) {

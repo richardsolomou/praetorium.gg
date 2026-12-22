@@ -4,7 +4,7 @@ import { app } from './app'
 const memo = new RecentlyUsed<string, Promise<unknown>>(300)
 let memoRevision: string | undefined
 
-export const snapshotRevision = () => process.env.CATALOGUE_SNAPSHOT_ID ?? app().catalogue()?.index.revision
+export const snapshotRevision = () => process.env.CATALOGUE_SNAPSHOT_ID ?? app().catalogue()?.revision
 
 /**
  * One computed answer per input for every reader until the catalogue snapshot changes.

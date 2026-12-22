@@ -17,6 +17,7 @@ const sharedSnapshotSuites = [
   'exclusiveDetachments',
   'libraryDetachmentRoutes',
   'marineDetachments',
+  'offeredPicks',
   'perModelWargear',
   'replacedTextSummaries',
   'rosterMigrations',

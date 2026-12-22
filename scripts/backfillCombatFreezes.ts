@@ -92,7 +92,7 @@ async function backfill() {
     null,
     EVERY_VERSION,
   )
-  const revision = catalogue.index.revision
+  const revision = catalogue.revision
   console.log(
     `catalogue directory ${directory}: revision ${revision}, ${revision === catalogueRevision(catalogueLock.revisions) ? "this checkout's pin" : "not this checkout's pin"}`,
   )

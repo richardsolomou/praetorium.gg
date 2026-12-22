@@ -1,4 +1,4 @@
-import type { EvaluationError } from '../core/evaluate'
+import type { EvaluationError } from '../core/roster'
 import { groupBy } from '../core/collections'
 import { enforces, formatDatasheetLimit, kotcDatasheetRepeatable, kotcUnitExclusions } from '../core/battle'
 import { KOTC_ENHANCEMENTS } from '../core/battleFormat'

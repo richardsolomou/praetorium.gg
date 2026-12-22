@@ -414,15 +414,6 @@ describe("a record found by its ability's VS Data summary", () => {
     attribution: ['Catalogue source'],
   }))
   const summarized: ReferenceCorpus = { ...corpus, documents: pages, byId: new Map(pages.map((page) => [page.id, page])) }
-  const angels = pages.find((page) => page.faction === 'Dark Angels')!
-
-  it("points at the ability's section of the book whose record says it, with that summary", () => {
-    const { results } = searchReference(summarized, { query: 're-roll wound rolls' }, index)
-    expect(results.map(({ id, faction, url, section }) => ({ id, faction, url, section: section.url }))).toEqual([
-      { id: angels.id, faction: 'Dark Angels', url: angels.url, section: `${angels.url}#ability-battle-oath` },
-    ])
-    expect(results[0]?.section.ruleSummary?.text).toBe('Re-roll wound rolls against the chosen target.')
-  })
   it('keeps to the faction and kinds asked for', () => {
     expect(searchReference(summarized, { query: 're-roll wound rolls', faction: 'Space Marines' }, index).results).toEqual([])
     expect(searchReference(summarized, { query: 're-roll wound rolls', kinds: ['detachment'] }, index).results).toEqual([])
