@@ -271,6 +271,13 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
     const feint = read.find((rule) => rule.name === 'Feint')
     expect([feint?.phases, combatRuleRecord([read], {}).unsupported.includes('Feint')]).toEqual([['ranged', 'melee'], true])
   })
+
+  it('marks Feint, whose record holds no facts, as unrecorded, and none of the rules VS Data records', () =>
+    expect(
+      fought()
+        .filter((rule) => rule.unrecorded)
+        .map((rule) => rule.name),
+    ).toEqual(['Feint']))
 })
 
 // T'au Drones: no datasheet prints it, as each drone a unit fits prints its own rule, and its record reads only roles.

@@ -1431,10 +1431,16 @@ function rosterCombatRules(
     const recorded = vsFacts ? vsFacts.combat : recordedCombat(rule.description, holder)
     // A token or VS Data ability without combat facts does something unknown, which the simulator lists as not calculated.
     if (recorded === undefined && (vsFacts || hasTextTokens(rule.description))) {
-      candidates.push({ ...placed, keywords: sheet.keywords })
+      candidates.push({ ...placed, keywords: sheet.keywords, unrecorded: true })
       return
     }
-    const judged = judgedCombatRule(placed, placement, recorded === undefined ? undefined : recordedCombatText(recorded))
+    // A record VS Data never wrote, or wrote no combat for, reads as `UNREAD_COMBAT` itself; a record stating effects
+    // elsewhere holds back only its unread placements (`withUnreadPlacements`), so it is no data gap.
+    const judged = judgedCombatRule(
+      recorded === UNREAD_COMBAT ? { ...placed, unrecorded: true } : placed,
+      placement,
+      recorded === undefined ? undefined : recordedCombatText(recorded),
+    )
     if (judged) candidates.push(namedForItsRange(judged))
   }
   // The unit's own copy of a record, by identity alone: its VS Data id where it has one, else the record VS Data's aliases
