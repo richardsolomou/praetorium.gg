@@ -20,7 +20,7 @@ const mirror = process.env.IMAGE_MIRROR
 if (!mirror) throw new Error('IMAGE_MIRROR must name the GHCR prefix, such as ghcr.io/owner/repository-mirror')
 
 const present = (reference: string) =>
-  execute('docker', ['buildx', 'imagetools', 'inspect', '--raw', reference]).then(
+  execute('docker', ['buildx', 'imagetools', 'inspect', '--raw', reference], { timeout: 60_000 }).then(
     () => true,
     () => false,
   )
@@ -35,7 +35,7 @@ async function served(source: string, fallBack: boolean) {
   for (const { from, wait } of attempts) {
     await delay(wait)
     try {
-      await execute('docker', ['buildx', 'imagetools', 'create', '--tag', tag, from], { maxBuffer: 16_000_000 })
+      await execute('docker', ['buildx', 'imagetools', 'create', '--tag', tag, from], { maxBuffer: 16_000_000, timeout: 300_000 })
       if (await present(copy)) {
         console.error(`Copied ${from} to ${tag}`)
         return copy

@@ -50,8 +50,12 @@ jobs:
 
   # Public ECR and Docker Hub refuse anonymous pulls once GitHub's shared runner addresses use up their quota, so the
   # integration and browser tests pull their service images from GHCR copies of the same digests, which this job makes.
+  # It runs only beside those lanes, so a registry outage can't fail a change that pulls no image.
   service-images:
+    needs: changes
+    if: needs.changes.outputs.runtime == 'true' && needs.changes.outputs.draft != 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       packages: write
@@ -77,6 +81,8 @@ jobs:
 
   integration-lane:
     needs: [changes, service-images]
+    # Runs when service-images skipped too, so the lane's skipped checks still report; `ready` catches a failed copy.
+    if: ${{ !failure() && !cancelled() }}
     uses: ./.github/workflows/ci-integration.yml
     permissions:
       contents: read
