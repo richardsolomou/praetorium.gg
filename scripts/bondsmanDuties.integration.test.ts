@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { commandSchema, type FrozenCombat } from '../src/core/commands'
 import { activeCombatRules, combatRuleChoices, combatRuleKey, combatRuleNotCalculated, type CombatRule } from '../src/core/combatRules'
@@ -8,6 +6,7 @@ import { FIELDING_FREEZE, frozenCombatants, frozenCombatIn, type FrozenCombatant
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { holdsVsData } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const knights = '25dd-7aa0-6bf4-f2d5'
@@ -21,7 +20,7 @@ const unit = {
   helverin: 'f36e-db42-6153-920a',
   warglaive: '7d6e-b355-910c-aec4',
 }
-// Each Duty by its profile: the Defender's prints the Warden's name, so only the profile tells the two apart.
+// Each Duty by its profile: BSData's Defender's Duty prints the Warden's name, so only the profile tells the two apart.
 const duty = {
   crusader: '11c1-4782-61b6-4b98',
   paladin: '813e-e1e-3766-c3f8',
@@ -32,6 +31,8 @@ const duty = {
 const vsDuty: Record<string, string> = {
   'imperial-knights.knight-crusader.crusaders-duty': duty.crusader,
   'imperial-knights.knight-paladin.paladins-duty': duty.paladin,
+  'imperial-knights.knight-warden.wardens-duty': duty.warden,
+  'imperial-knights.knight-defender.defenders-duty': duty.defender,
 }
 const duties = new Set(Object.values(duty))
 const dutyOf = (rule: CombatRule) => {
@@ -42,7 +43,7 @@ const isDuty = (rule: CombatRule) => duties.has(dutyOf(rule))
 
 // A Bondsman Knight's Duty reaches another ARMIGER unit of its army, never the Knight itself, so each Duty shows on the
 // Armigers of the Knight's list, off until the player chooses it.
-describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('Bondsman Duties', () => {
+describe.skipIf(!holdsVsData(directory))('Bondsman Duties', () => {
   let snapshot: ReturnType<typeof sharedSnapshot>
 
   beforeAll(() => {
@@ -50,7 +51,6 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('Bondsman Dut
   }, 180_000)
 
   type Build = (entryId: string) => RosterPick
-  const catalogue: Build = (entryId) => ({ entryId })
   const vs: Build = (entryId) => ({ entryId, vs: vsFirstPickOf(snapshot.catalogue, list, entryId)! })
   // A saved VS reference the release no longer holds, which the catalogue builds instead.
   const retired: Build = (entryId) => ({ entryId, vs: { models: { 'imperial-knights.retired.retired': 1 }, options: {} } })
@@ -64,10 +64,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('Bondsman Dut
       .sort(([a], [b]) => a!.localeCompare(b!))
 
   it.each([
-    { population: 'catalogue picks', knight: catalogue, armiger: catalogue },
     { population: 'VS picks', knight: vs, armiger: vs },
     { population: 'retired VS references', knight: retired, armiger: retired },
-    { population: 'a catalogue Knight beside a VS Armiger', knight: catalogue, armiger: vs },
     { population: 'a VS Knight beside a retired VS Armiger', knight: vs, armiger: retired },
   ])('reaches only the Armiger, among $population', ({ knight, armiger }) => {
     const picks = [knight(unit.crusader), knight(unit.paladin), knight(unit.castellan), armiger(unit.helverin)]
@@ -83,7 +81,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('Bondsman Dut
   })
 
   it('stays off on the Armiger until chosen, then gives it the Knight’s bonus', () => {
-    const rules = rulesOf([catalogue(unit.crusader), catalogue(unit.paladin), catalogue(unit.helverin)], 2)
+    const rules = rulesOf([vs(unit.crusader), vs(unit.paladin), vs(unit.helverin)], 2)
     const chosen = (profile: string) => rules.find((rule) => dutyOf(rule) === profile)!
     const applied = (profile: string) =>
       activeCombatRules(rules, { [combatRuleKey(chosen(profile))]: 1 }).find((rule) => rule.name === chosen(profile).name)?.effects
@@ -98,12 +96,12 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('Bondsman Dut
   })
 
   it('reaches no Armiger whose list holds no Bondsman Knight', () => {
-    const picks = [catalogue(unit.helverin), vs(unit.warglaive)]
+    const picks = [vs(unit.helverin), vs(unit.warglaive)]
     expect(picks.map((_, pickIndex) => dutiesOf(rulesOf(picks, pickIndex)))).toEqual([[], []])
   })
 
-  it('keeps the Defender’s Duty apart from the Warden’s, though both print the Warden’s name', () => {
-    const picks = [catalogue(unit.defender), catalogue(unit.warden), catalogue(unit.helverin)]
+  it('keeps the Defender’s Duty apart from the Warden’s', () => {
+    const picks = [vs(unit.defender), vs(unit.warden), vs(unit.helverin)]
     const rules = rulesOf(picks, 2)
     const read = (profile: string) => {
       const rule = rules.find((candidate) => dutyOf(candidate) === profile)
@@ -124,15 +122,16 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('Bondsman Dut
   })
 
   describe('in a battle', () => {
-    const picks = [catalogue(unit.crusader), catalogue(unit.helverin)]
+    // Built once the snapshot is loaded.
+    const picks = () => [vs(unit.crusader), vs(unit.helverin)]
     /** The freeze as a battle's log holds it, read back through the command that fields the army. */
     const logged = (frozen: FrozenCombat) => {
       const command = commandSchema.parse({ kind: 'attach-roster', roster: { name: 'Army', text: 'Knights', frozenCombat: frozen } })
       return command.kind === 'attach-roster' ? command.roster.frozenCombat! : frozen
     }
-    const read = (frozen: FrozenCombat) => frozenCombatants(logged(frozen), picks, [0, 1], [])!
+    const read = (frozen: FrozenCombat) => frozenCombatants(logged(frozen), picks(), [0, 1], [])!
     const fresh = () =>
-      frozenCombatIn(snapshot.catalogue, snapshot.rules, { ...list, picks }, undefined, { ...FIELDING_FREEZE, ms: Infinity })
+      frozenCombatIn(snapshot.catalogue, snapshot.rules, { ...list, picks: picks() }, undefined, { ...FIELDING_FREEZE, ms: Infinity })
 
     it('freezes the Duty on the Armiger, off until chosen', () => {
       const [knight, armiger] = read(fresh())
