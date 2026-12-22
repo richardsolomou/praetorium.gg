@@ -217,7 +217,6 @@ for await (const line of lines) {
       const nameOf = (index: number) => before.units.find((unit) => unit.key === index)?.name ?? 'unpriced'
       // The record names none of these where the retired rules could not; the count keeps each apart by its stored entry ID.
       const labelOf = (unit: { pick: number; name?: string }) => unit.name ?? stored.picks[unit.pick]?.entryId ?? nameOf(unit.pick)
-      for (const unit of record.carried) count(`default loadout carried: ${labelOf(unit)}`)
       for (const unit of record.repick.wargear) count(`default loadout changed, to re-pick: ${labelOf(unit)}`)
       for (const index of carry.underChoices) count(`default loadout changed under a stored choice: ${nameOf(index)}`)
       if (record.pointsBefore !== record.pointsAfter) count('lists whose points change')

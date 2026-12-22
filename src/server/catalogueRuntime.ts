@@ -46,8 +46,8 @@ export type RuntimeCanonical =
     })
   | CanonicalCatalogue
 /**
- * Whether each partly matched VS Data datasheet's shell holds (`vsShellDecided`), for the base catalogue and for each rules
- * version, by its ID: a load that takes them skips seconds of deciding.
+ * The base catalogue's and each rules version's shell record, by ID. It is empty now that no catalogue decides a shell,
+ * and still written because a release from before reads it.
  */
 export type RuntimeShells = { base: Record<string, boolean>; editions: Record<string, Record<string, boolean>> }
 /** Each book's construction summaries as indexes into one table of the distinct rows. */
