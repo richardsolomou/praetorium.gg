@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { packRuntimeData } from '../../contracts/runtimeData'
 import type { ConstructionWorkerAnswer, ConstructionWorkerRequest } from './construction.worker'
 import { offlineRoster } from './offlineRoster.fixtures'
+import { TREELESS_FILES } from '../../shared/catalogueIndex'
 
 const mocks = vi.hoisted(() => ({
   part: vi.fn(),
@@ -60,10 +61,9 @@ const source = { id: 'download', parts: { catalogue: '/catalogue', rules: '/rule
 const PARTS: Record<string, unknown> = {
   // Its roster data carries the release's construction, marking its exact copies, as every current download's does.
   '/catalogue': {
-    version: 1,
+    version: 2,
     revision: 'base',
-    files: [],
-    datacards: {},
+    files: [...TREELESS_FILES],
     mfm: null,
     vsRoster: { construction: { definitions: { unit: { u: { name: 'U', data: { exact: true } } } } } },
     editions: [],
@@ -158,14 +158,13 @@ it('reports how long a rules version took to load and build, once per cold build
   // The real source selection and builder, over a catalogue they can build. Reading each of the two parts and the build
   // each move the clock on, so only a timing that spans all three reads 4.4 s.
   const actual = await vi.importActual<typeof import('./constructionSource')>('./constructionSource')
-  const files = [{ gameSystem: { id: 'gs', name: 'Test', costTypes: [{ id: 'pts', name: 'pts' }] } }]
   let clock = 1000
   vi.spyOn(performance, 'now').mockImplementation(() => clock)
   const decode = mocks.part.getMockImplementation()!
   mocks.part.mockImplementation(async (asset: string, limit: number) => {
     clock += 1000
     const decoded = await decode(asset, limit)
-    return asset === source.parts.catalogue ? { ...decoded, files, vsRoster: packRuntimeData(offlineRoster()) } : decoded
+    return asset === source.parts.catalogue ? { ...decoded, vsRoster: packRuntimeData(offlineRoster()) } : decoded
   })
   mocks.source.mockImplementation(actual.constructionSource)
   mocks.build.mockImplementation(

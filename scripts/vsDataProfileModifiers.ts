@@ -186,12 +186,15 @@ for (const file of files) {
 const CLASSES = ['crusade', 'enhancement', 'detachment', 'wargear', 'unit', 'other'] as const
 type SourceClass = (typeof CLASSES)[number]
 const detachmentIds = new Set<string>()
-for (const options of catalogue.detachments.values())
-  for (const option of options.options) {
-    detachmentIds.add(option.id)
-    const definition = index.definitions.get(option.id)
-    if (definition && 'targetId' in definition) detachmentIds.add(definition.targetId)
+// The tree's Detachments: the choices under each book's `Detachment` entry, and what each choice links to.
+type Choices = { selectionEntryGroups?: { selectionEntries?: { id: string }[]; entryLinks?: { id: string; targetId: string }[] }[] }
+for (const definition of index.definitions.values()) {
+  if (definition.name !== 'Detachment') continue
+  for (const group of (definition as Choices).selectionEntryGroups ?? []) {
+    for (const option of group.selectionEntries ?? []) detachmentIds.add(option.id)
+    for (const link of group.entryLinks ?? []) detachmentIds.add(link.id).add(link.targetId)
   }
+}
 const enhancementCost = [...index.costTypes.values()].find((type) => type.name === 'Enhancements')?.id
 /** Crusade and Boarding Actions content, which VS Data does not cover, by the names of its groups or entries. */
 const CRUSADE =

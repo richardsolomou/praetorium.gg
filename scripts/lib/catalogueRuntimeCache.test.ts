@@ -2,11 +2,24 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { system } from '../../src/server/catalogue.fixtures'
 import { readCatalogueRuntime } from '../../src/server/catalogueRuntime'
 import { writeCatalogueRuntime } from './catalogueRuntime'
 import { prepareCatalogueRuntime, runtimeCacheKey, type RuntimeStore } from './catalogueRuntimeCache'
 import { installRuntimeArchive } from './catalogueRuntimeDistribution'
+
+// A release that defines no book, so the snapshot compiles to an empty runtime: these tests read only how one is stored.
+vi.mock('../../src/server/vsDataPoints', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/server/vsDataPoints')>()
+  const { vsRosterData } = await import('../../src/shared/vsDataLegality')
+  const roster = () =>
+    vsRosterData(
+      { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
+      { books: {}, detachments: {}, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    )
+  return { ...original, vsRosterDefinitionsIn: () => ({ ...roster(), rulesVersion: 'test' }) }
+})
 
 let directory: string
 let cacheRoot: string
@@ -17,9 +30,7 @@ beforeEach(() => {
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-runtime-cache-'))
   cacheRoot = path.join(directory, 'cache')
   output = path.join(directory, 'output', 'catalogue-runtime')
-  fs.mkdirSync(path.join(directory, 'definitions'))
-  fs.writeFileSync(path.join(directory, 'definitions', 'system.json'), JSON.stringify(system))
-  fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ definitions: 'authored-test' }))
+  fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ summaries: 'authored-test' }))
   vi.clearAllMocks()
 })
 afterEach(() => fs.rmSync(directory, { recursive: true, force: true }))
@@ -40,7 +51,7 @@ it('compiles the runtime once and restores it for the next build', async () => {
 
 it('compiles again after the snapshot changes', async () => {
   await prepareCatalogueRuntime(directory, output, cacheRoot, key(), compile, offline)
-  fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ definitions: 'changed' }))
+  fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ summaries: 'changed' }))
   const result = await prepareCatalogueRuntime(directory, output, cacheRoot, key(), compile, offline)
   expect({ result, compiled: compile.mock.calls.length }).toEqual({ result: 'compiled', compiled: 2 })
 })
