@@ -59,6 +59,14 @@ export function useScoringDrafts(view: BattleView) {
   }
   const timer = useRef<number | undefined>(undefined)
   const sending = useRef(false)
+  // A send that settles after the battle closed must not arm a retry nothing clears; its press stays stored for the next visit.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   const flush = useCallback(
     async function flush() {
@@ -88,7 +96,7 @@ export function useScoringDrafts(view: BattleView) {
       }
       // A press while this was on its way is still to send, even when this one failed: the flush its own timer or a
       // resume started gave way to this one.
-      if (readStoredValue(key) !== settled) {
+      if (mounted.current && readStoredValue(key) !== settled) {
         window.clearTimeout(timer.current)
         timer.current = window.setTimeout(() => void flush(), SAVE_DELAY_MS)
       }
