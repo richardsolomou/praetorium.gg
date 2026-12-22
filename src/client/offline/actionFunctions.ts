@@ -543,7 +543,7 @@ export async function submitSealedEventRoster(
   if (!waivedWarlordRules(snapshot).length && !sealedEventWarlordValid(snapshot)) throw new Error(sealedEventWarlordRefusal(snapshot))
   await defer(
     'submitSealedEventRoster',
-    { ...args.data, capturedRoster: roster, catalogueRevision: construction.catalogue.index.revision },
+    { ...args.data, capturedRoster: roster, catalogueRevision: construction.catalogue.revision },
     `sealed-event:${args.data.token}`,
     undefined,
     { dependencies: [`roster:${args.data.rosterId}`] },

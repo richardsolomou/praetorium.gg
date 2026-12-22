@@ -13,14 +13,6 @@ describe('the books that offer a datasheet', () => {
     { selectionEntries: [{ id: 'other', name: 'Other Squad', type: 'unit', costs: points(80) }] },
   )
 
-  it('are the ones whose picker lists it', () => {
-    expect(booksOffering(shelf, 'squad', ['cat', 'cat-1'])).toEqual(['cat'])
-  })
-
-  it('include the book of a Legends datasheet, whose page adds it like any other', () => {
-    expect(booksOffering(shelf, 'old', ['cat', 'cat-1'])).toEqual(['cat'])
-  })
-
   it('exclude a book the catalogue does not hold', () => {
     expect(booksOffering(shelf, 'squad', ['retired'])).toEqual([])
   })

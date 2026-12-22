@@ -1,21 +1,10 @@
 import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
-import {
-  listForgeDetailed,
-  listForgeWtc,
-  listForgeAllies,
-  listForgePiranhas,
-  listForgeWtcKeyword,
-  warmind,
-  warmindListForge,
-  warmindWtc,
-  warmindOfficial,
-} from '../src/core/rosterText.fixtures'
+import { listForgeDetailed, listForgePiranhas } from '../src/core/rosterText.fixtures'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { custodesFortyKApp, custodesOfficial } from '../src/core/rosterText.custodes.fixture'
 import { astraMilitarumNewRecruit, kriegGermanOfficial } from '../src/core/rosterText.krieg.fixture'
 import { necronsOfficial } from '../src/core/rosterText.necrons.fixture'
-import { blackTemplarsNewRecruit } from '../src/core/rosterText.blackTemplars.fixture'
 import { chaosSpaceMarinesNewRecruit } from '../src/core/rosterText.chaosSpaceMarines.fixture'
 import { bloodAngelsOfficial } from '../src/core/rosterText.bloodAngels.fixture'
 import { salamandersNewRecruitAppHeader, salamandersOfficial } from '../src/core/rosterText.salamanders.fixture'
@@ -23,7 +12,6 @@ import { spaceWolvesFortyKApp, spaceWolvesFortyKAppGrouped, spaceWolvesOfficial 
 import { agentsFortyKApp } from '../src/core/rosterText.agents.fixture'
 import { spaceMarinesFortyKAppMarkdown } from '../src/core/rosterText.spaceMarines.fixture'
 import { whiteScarsOfficialFlattened } from '../src/core/rosterText.whiteScars.fixture'
-import { nameOf, resolve } from '../src/core/catalogue'
 import type { LoadedRules } from '../src/shared/rules'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import { importRosterFile } from '../src/shared/rosterFiles'
@@ -31,7 +19,6 @@ import { importVsMaps } from '../src/server/importVsMaps'
 import { vsSpelledWargear } from '../src/shared/importedVsPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { remember } from '../src/core/collections'
-import { holdsNoBsdataBooks } from '../src/shared/vsDataOffers'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 // Lists VS Data does not read yet without a catalogue tree beside it: a squad printing no model lines, drones placed by
@@ -57,45 +44,6 @@ describe.skipIf(!fs.existsSync(source))('genuine exports from other army builder
       points: `${result.currentPoints} for ${result.reportedPoints}`,
     }
   }
-
-  it.each([
-    [
-      'blackTemplarsNewRecruit',
-      blackTemplarsNewRecruit,
-      'roster-file',
-      'Imperium - Adeptus Astartes - Black Templars',
-      3,
-      '16 of 16',
-      5,
-      '2015 for 2000',
-    ],
-    ['listForgeDetailed', listForgeDetailed, 'listforge', 'Xenos - Drukhari', 2, '6 of 6', 2, '480 for 510'],
-    ['listForgeWtc', listForgeWtc, 'listforge-wtc', 'Xenos - Drukhari', 2, '6 of 6', 2, '480 for 510'],
-    ['listForgeAllies', listForgeAllies, 'listforge', 'Imperium - Grey Knights', 1, '2 of 2', 0, '275 for 285'],
-    ['listForgePiranhas', listForgePiranhas, 'listforge', "Xenos - T'au Empire", 2, '1 of 1', 0, '65 for 65'],
-    ['listForgeWtcKeyword', listForgeWtcKeyword, 'listforge-wtc', 'Chaos - Chaos Daemons', 1, '2 of 2', 0, '675 for 685'],
-    ['warmind', warmind, 'warmind', 'Xenos - Drukhari', 2, '6 of 6', 2, '480 for 510'],
-    // Warmind's ListForge and tournament texts do not say who leads whom.
-    ['warmindListForge', warmindListForge, 'listforge', 'Xenos - Drukhari', 2, '4 of 4', 0, '340 for 350'],
-    ['warmindWtc', warmindWtc, 'wtc', 'Xenos - Drukhari', 2, '4 of 4', 0, '340 for 350'],
-    ['warmindOfficial', warmindOfficial, 'roster-file', 'Xenos - Drukhari', 2, '4 of 4', 1, '340 for 350'],
-  ] as const)(
-    'imports %s with every unit, detachment and attachment',
-    (name, file, format, faction, detachments, units, attached, points) => {
-      // VS Data's current rules moved Periapt of Torments to Spectacle of Spite, so read by VS Data alone the Succubus
-      // keeps its unit and names the Enhancement it left out.
-      const mismatches =
-        holdsNoBsdataBooks(catalogue) && ['listForgeDetailed', 'listForgeWtc', 'warmind'].includes(name)
-          ? [
-              {
-                unit: 'Succubus',
-                choices: [{ name: 'Periapt of Torments', reason: 'an enhancement of the Spectacle of Spite detachment' }],
-              },
-            ]
-          : []
-      expect(summary(file)).toEqual({ format, faction, detachments, units, attached, mismatches, points })
-    },
-  )
 
   it('imports the plasma pistol of a Vanguard Veteran listed in the standard model group', () => {
     const file = `Jump squad (185 points)
@@ -319,14 +267,6 @@ Warboss - Warlord (100 pts)
     expect(priced(file)?.errors).toEqual([])
   })
 
-  it('reads a datasheet sharing its name with a hidden older one as the one the app offers', () => {
-    const file = official('Ultramarines', 'Gladius Task Force', 'Marneus Calgar (180 points)\n  • 1x Gauntlets of Ultramar')
-    const [calgar] = imported(file).units
-    // With no BSData books, the datasheet is the one VS Data offers.
-    if (holdsNoBsdataBooks(catalogue)) expect(Object.keys(calgar!.vs!.models)).toEqual(['space-marines.marneus-calgar.marneus-calgar'])
-    else expect(resolve(catalogue.index.definitions.get(calgar!.entryId)!, catalogue.index).hidden).toBeFalsy()
-  })
-
   it('reads an upgrade older official-app data qualifies as "(Upgarde)"', () => {
     const file = official(
       'Dark Angels',
@@ -529,45 +469,6 @@ Tempestus Aquilons (95 Points)
 
   it.each(Object.entries(tempestus))('places every %s specialist', (_name, file) => {
     expect(summary(file).mismatches).toEqual([])
-  })
-
-  // A list naming each Terminator variant apart already places their wargear; the squad's group must not reread it.
-  it('keeps a plain Terminator when the list names the squad variants apart', () => {
-    const file = `Grey Knights
-Augurium Task Force (1 Detachment Point)
-Strike Force (2,000 Points)
-
-OTHER DATASHEETS
-
-Grey Knights Terminator Squad (185 Points)
-• 1x Terminator Justicar
-◦ 1x Storm bolter
-◦ 1x Nemesis force weapon
-• 1x Terminator
-◦ 1x Storm bolter
-◦ 1x Nemesis force weapon
-• 2x Terminator w/ heavy weapon
-◦ 1x Psilencer
-◦ 2x Nemesis force weapon
-◦ 1x Incinerator
-• 1x Terminator w/ narthecium
-◦ 1x Narthecium
-◦ 1x Nemesis force weapon
-`
-    const [unit] = imported(file).units
-    // VS Data keeps one kind of Terminator, whatever each carries.
-    if (holdsNoBsdataBooks(catalogue)) {
-      expect(unit!.vs?.models).toEqual({
-        'imperial-agents.grey-knights-terminator-squad.grey-knights-terminators': 4,
-        'imperial-agents.grey-knights-terminator-squad.terminator-justicar': 1,
-      })
-      return
-    }
-    const { definitions } = catalogue.index
-    const fielded = Object.values(unit!.spreads ?? {}).flatMap((spread) =>
-      Object.entries(spread).flatMap(([id, count]) => (count > 0 ? [`${count}x ${nameOf(definitions.get(id)!, definitions)}`] : [])),
-    )
-    expect(fielded).toContain('1x Terminator')
   })
 
   // The datasheet opens its eviscerator models one per five Berzerkers, each taking a Berzerker's place.
@@ -985,30 +886,6 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
     })
   })
 
-  it('reads no size from model lines where one names no model of the datasheet', () => {
-    const file = officialApp(
-      'Space Marines',
-      `Devastator Squad (120 Points)
-  • 1x Devastator Sergeant
-     ◦ 1x Close combat weapon
-     ◦ 1x Plasma pistol
-     ◦ 1x Power fist
-  • 4x Devastator
-     ◦ 4x Bolt pistol
-     ◦ 4x Close combat weapon
-     ◦ 4x Plasma cannon`,
-    )
-    // VS Data's current rules no longer field a Devastator Squad.
-    if (holdsNoBsdataBooks(catalogue))
-      expect(onServer(file).unplaced).toEqual([
-        {
-          unit: 'Devastator Squad',
-          choices: [{ name: 'Devastator Squad', reason: 'this datasheet is no longer available; choose a current unit' }],
-        },
-      ])
-    else expect(onServer(file).units[0]!.models).toBe(5)
-  })
-
   it('imports the one Piranha an export prints without model lines at its 65 points', () => {
     const file = officialApp(
       "T'au Empire",
@@ -1413,67 +1290,6 @@ Exported from 40k.app, view the full list here:`
     expect(wargear(file, 'Deathwatch Terminator Squad')).toContain('4x power fist')
   })
 
-  // The app prints its datasheet cards' names, as "Dainal Komelius" for the catalogue's "Dainal Kornelius" and the French "Frimeurs".
-  it.each([
-    [
-      'a model the card spells differently',
-      `Wardens (135 Points)
-
-Space Marines
-Ultramarines
-Assault Brethren (1 Detachment Points)
-Take and Hold
-Strike Force (2,000 Points)
-
-OTHER DATASHEETS
-
-Wardens of Ultramar (135 Points)
-  • 1x Veteran Sergeant Metaurus
-     ◦ 1x Heavy Bolt Pistol
-     ◦ 1x Master-crafted Power Weapon
-  • 1x Ancient Gadriel
-     ◦ 1x Bolt Rifle
-     ◦ 1x Ceramite Fists
-  • 1x Gaius Silva
-     ◦ 1x Archeotech Laspistol
-     ◦ 1x Power Weapon
-  • 1x Dainal Komelius
-     ◦ 1x Astropathic Blast
-     ◦ 1x Force Stave
-  • 1x Aemelia Minervas
-     ◦ 1x Archeotech Laspistol
-     ◦ 1x Power Weapon
-  • 1x Lucia Vestha
-     ◦ 1x Archeotech Laspistol
-     ◦ 1x Ultramarian Combat Weapons
-
-Exported with App Version: v2.8.1 (1), Data Version: v995`,
-      'Wardens of Ultramar',
-    ],
-    [
-      'a datasheet the card names in French',
-      `Test (230 Points)
-
-Orks
-War Horde (1 Points de Détachement)
-Force de Frappe (2 000 Points)
-
-AUTRES FICHES TECHNIQUES
-
-Frimeurs (110 Points)
-
-Exported with App Version: v2.8.1 (1), Data Version: v995`,
-      'Flash Gitz',
-    ],
-  ])('reads %s', (_case, file, datasheet) => {
-    const result = imported(file)
-    const { definitions } = catalogue.index
-    const names = holdsNoBsdataBooks(catalogue)
-      ? priced(file)!.units.map((unit) => unit.name)
-      : result.units.map((unit) => nameOf(definitions.get(unit.entryId)!, definitions))
-    expect([names, result.unplaced]).toEqual([[datasheet], []])
-  })
-
   // Only the card's composition names the leaders, and only another faction's card names the detachment.
   it.skipIf(unreadWithoutTree)('reads the models and detachments a French export names as the cards print them', () => {
     const file = `Loups (585 Points)
@@ -1791,23 +1607,6 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
   it('reads a 40k.app unit without a model count as one model', () => {
     const file = fortyKAppUnit('Asuryani · Windrider Host', 'War Walkers [80 pts]\n  War Walker feet / 2× Scatter laser')
     expect(imported(file).units.map((unit) => unit.models)).toEqual([1])
-  })
-
-  it('imports the reported official-app Space Wolves roster without checking the points of its older build', () => {
-    // VS Data's current rules give Wolf-Touched only to INFANTRY, so read by VS Data alone the Captain on Bike keeps
-    // its unit and names the Enhancement it left out, and its points.
-    const vsOnly = holdsNoBsdataBooks(catalogue)
-    expect(summary(spaceWolvesOfficial)).toEqual({
-      format: 'roster-file',
-      faction: 'Imperium - Adeptus Astartes - Space Wolves',
-      detachments: 3,
-      units: '15 of 15',
-      attached: 3,
-      mismatches: vsOnly
-        ? [{ unit: 'Captain on Bike', choices: [{ name: 'Wolf-Touched', reason: 'this datasheet cannot take that enhancement' }] }]
-        : [],
-      points: vsOnly ? '2220 for 2000' : '2245 for 2000',
-    })
   })
 
   // The official app writes "Chainsword" where the catalogue writes "Astartes Chainsword".

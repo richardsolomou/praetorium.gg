@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { vsTransport } from '../core/transport'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
-import { calculateRosterPrice } from '../shared/pricing'
 import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
 import { attachmentIndexFor } from '../shared/vsBookAttachments'
 import { vsCurrentOf } from '../shared/vsCurrent'
@@ -88,7 +87,7 @@ const shelf = shelfOf(
 const definitions = vsRosterDefinitions(vsRoster)
 const loaded = {
   ...shelf,
-  index: { ...shelf.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
+  attachments: vsRoster.attachments,
   vsRoster: {
     ...vsRoster,
     abilities: { records: {}, names: { 'host.corvus.transport': 'Transport', 'other.corvus.transport': 'Transport' } },
@@ -105,37 +104,10 @@ describe("a datasheet another army's book defines, as this book's list reads it"
     expect(unitBattleDetailsIn(loaded, 'cat', ['corvus'])[0]?.transportCapacity).toEqual(vsTransport(hostCapacity))
   })
 
-  it("shows the attachment on its card that the list's check reads, though the pick names the other book", () => {
-    const price = calculateRosterPrice(
-      {
-        catalogueId: 'cat',
-        detachmentIds: [],
-        disposition: null,
-        waivedRules: ['warlord'],
-        limit: 2000,
-        units: [
-          { entryId: 'squad', vs: { models: { 'host.squad.model': 1 }, options: {} } },
-          { entryId: 'priest', catalogueId: 'cat-1', attachedTo: 0 },
-        ],
-      },
-      loaded,
-      null,
-    )
-    expect({
-      card: [price?.units[1]?.attachment?.kind, price?.units[1]?.attachment?.targets],
-      check: (price?.errors ?? []).filter((error) => error.message.startsWith('cannot')).map((error) => error.message),
-    }).toEqual({ card: ['leader', ['Squad']], check: [] })
-  })
-
   it("reads the book's own records for its ID as the index holds it, prefixed or bare, and the served ones for a book it doesn't hold", () => {
-    // The same books as a rules version's files name them, `mfm-1-7~cat`, as an index built from them holds them.
-    const prefixed = shelfOf(
-      { id: 'mfm-1-7~cat', selectionEntries: [{ id: 'squad', name: 'Squad', type: 'unit' }] },
-      { id: 'mfm-1-7~cat-1', selectionEntries: [{ id: 'priest', name: 'Priest', type: 'model', categoryLinks: categories('Character') }] },
-    )
     const versioned = {
       ...loaded,
-      index: { ...prefixed.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
+      attachments: vsRoster.attachments,
     }
     const priestIn = (catalogueId: string) => attachmentIndexFor(versioned, catalogueId).attachments?.priest?.kind
     expect([priestIn('mfm-1-7~cat'), priestIn('cat'), priestIn('made-up')]).toEqual(['leader', 'leader', 'support'])

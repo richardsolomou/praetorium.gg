@@ -4,10 +4,7 @@ import { vsTransport } from '../core/transport'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { calculateRosterExportPrice, calculateRosterPrice } from '../shared/pricing'
 import { sealedTextFacts } from '../shared/rosterFiles'
-import { rosterCombatant } from '../shared/rosterCombatRules'
-import { datasheetIn } from '../shared/catalogue'
-import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
-import { rosterDatasheet, rosterLoadoutDatasheets } from '../shared/rosterReads'
+import { rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
@@ -155,7 +152,7 @@ const selectionEntries = [
 const shelfOf = (book: ReturnType<typeof bookOf>, facts: Record<string, unknown> = {}, names: Record<string, string> = {}) =>
   ({
     ...book,
-    index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
+    attachments: vsRoster.attachments,
     vsRoster: {
       ...vsRoster,
       abilities: { records: {}, names: { 'host.rhino.transport': 'Transport', ...names } },
@@ -310,30 +307,6 @@ describe("a VS-only unit's attachments, as a list checks them", () => {
     ])
   })
 
-  it('names VS-only units in the simulator as the list does', () => {
-    // The simulator checks a fielded unit's attachments as pricing does, with the names the list gives its units.
-    const guard = { entryId: 'guard', vs: { models: { 'host.guard.model': 1 }, options: {} } }
-    const fielded = rosterCombatant(loaded, null, {
-      catalogueId: 'cat',
-      detachmentIds: [],
-      picks: [guard, picked('host.lord', 0), picked('host.second-lord', 0)],
-      pickIndex: 0,
-    })
-    expect((fielded?.attachmentErrors ?? []).map((error) => error.message).filter((message) => message.startsWith('cannot'))).toEqual([
-      'cannot lead Guard, which is already led by Lord',
-    ])
-  })
-
-  // A battle reads the threat of a unit only VS picks make from its rules, and one the catalogue builds in part from its sheet.
-  it('fields a unit as VS-only only where it and every unit attached to it are VS picks', () => {
-    const vsOnly = (guard: RosterPick) =>
-      rosterCombatant(loaded, null, { catalogueId: 'cat', detachmentIds: [], picks: [guard, picked('host.lord', 0)], pickIndex: 0 })?.vsOnly
-    expect([vsOnly({ entryId: 'guard', vs: { models: { 'host.guard.model': 1 }, options: {} } }), vsOnly({ entryId: 'guard' })]).toEqual([
-      true,
-      false,
-    ])
-  })
-
   it('prints each host in the role its record gives it in some armies, a host it joins by keywords, and who it leads beside', () => {
     const sheet = (unit: string) =>
       rosterLoadoutDatasheets(
@@ -364,17 +337,4 @@ it("keeps a VS-only transport's capacity and Transport ability for a battle, rea
       transportAbility: 'host.rhino.transport',
     },
   ])
-})
-
-it("keeps a treed VS pick's printed page on its panel's sheet, which its keywords and full datasheet link read", () => {
-  const data = {
-    catalogueId: 'cat',
-    entryId: 'guard',
-    detachmentIds: [],
-    picks: [{ entryId: 'guard', vs: { models: { 'host.guard.model': 1 }, options: {} } }],
-    pickIndex: 0,
-  }
-  const sheet = rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), false, null)
-  expect([sheet?.vsUnitId, sheet?.referenceRoute]).toEqual(['host.guard', datasheetIn(loaded, 'cat', 'guard')?.referenceRoute])
-  expect(sheet?.referenceRoute).not.toBeNull()
 })

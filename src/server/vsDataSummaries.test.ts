@@ -10,7 +10,7 @@ import { RULE_SUMMARIES, type RuleDocument } from '../contracts/rules'
 import { abilitySummaryIn } from '../shared/vsDataAbilities'
 import { summaryPlainText } from '../shared/ruleSummaries'
 import { ruleSummaryFinder } from './referenceSummaries'
-import { abilityAliases, type VsDataSummaries, vsDataSummariesSteps, withholdCopiedSummaries } from './vsDataSummaries'
+import { abilityAliases, type VsDataSummaries, vsDataSummariesSteps } from './vsDataSummaries'
 
 // The BSData pin compositions published before the VS-only cut record, read here as history.
 const bsdataPin = {
@@ -20,7 +20,6 @@ const bsdataPin = {
   license: null,
 }
 
-const effect = 'Until the end of the phase, each time a model in your unit makes an attack, add 1 to the Hit roll.'
 const directories: string[] = []
 
 const record = (summary: string) => ({
@@ -43,7 +42,7 @@ const codex = {
 }
 const folded = 'mfm-1-7'
 
-/** A snapshot of the base rules and the Custodes codex, each printing the effect in BSData's words, with a release per summary given. */
+/** A snapshot of the base rules and the Custodes codex, with a release per summary given. */
 function snapshot(
   releases: { update: string; summary: string; data?: Record<string, unknown> }[],
   others: Parameters<typeof vsDataReleaseFiles>[0] = [],
@@ -58,8 +57,6 @@ function snapshot(
   const base = composition.editions.filter((entry) => 'base' in entry && entry.base)
   writeFiles(directory, [
     ['composition.json', JSON.stringify({ ...composition, editions: [...base, readsBase ? { ...codex, summaries: folded } : codex] })],
-    ['definitions/necrons.json', JSON.stringify({ profiles: [{ characteristics: [effect] }] })],
-    ['editions/codex/definitions/necrons.json', JSON.stringify({ profiles: [{ characteristics: [effect] }] })],
   ])
   fs.mkdirSync(path.join(directory, 'summaries'))
   releases.forEach(({ update, summary, data }, at) => {
@@ -71,7 +68,6 @@ function snapshot(
     )
     compactVsDataRelease(unpacked, path.join(directory, 'summaries', `${edition}.json`))
   })
-  withholdCopiedSummaries(directory)
   return completeSteps(vsDataSummariesSteps(directory, documents))
 }
 
@@ -81,11 +77,6 @@ const servedIn = (summaries: VsDataSummaries | null, edition: string | null = nu
 
 afterEach(() => {
   for (const directory of directories.splice(0)) fs.rmSync(directory, { recursive: true, force: true })
-})
-
-it('withholds a summary that repeats a sentence of BSData’s words', () => {
-  const summaries = snapshot([{ update: 'MFM 1.7', summary: `Use this in your Shooting phase. ${effect}` }])
-  expect(servedIn(summaries)).toBeNull()
 })
 
 it('reads a rules version VS Data folded into another with that one’s release', () => {

@@ -1,5 +1,4 @@
 import { expect, it } from 'vitest'
-import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { bcpArmyRoster } from './bcpImport'
 
 const loaded = {
@@ -8,7 +7,7 @@ const loaded = {
     { id: 'sm', name: 'Imperium - Space Marines', references: [] },
     { id: 'csm', name: 'Chaos - Chaos Space Marines', references: [] },
   ],
-  index: { revision: 'rev' } as LoadedCatalogue['index'],
+  revision: 'rev',
 }
 
 it('fields a faction the catalogue holds as that army, on its base rules version, at the event’s size', () => {

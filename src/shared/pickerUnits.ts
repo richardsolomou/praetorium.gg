@@ -1,14 +1,11 @@
 import { cachedIn, remember } from '../core/collections'
 import { attachmentPartyOf } from '../core/attach'
-import type { Selection } from '../core/evaluate'
-import { defaultSelection } from '../core/expand'
 import type { PickerUnit, UnitSummary } from '../contracts/catalogue'
 import { searchDatasheetEntries } from '../core/datasheetSearch'
-import { detachmentUnitFacts, searchFieldsOf, seedUnitSummaries, type UnitListOptions, unitSummaries, unitsIn } from './cataloguePicker'
+import { searchFieldsOf, seedUnitSummaries, type UnitListOptions, unitSummaries, unitsIn } from './cataloguePicker'
 import { factionDisplayName } from './factionNames'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { conditionalKeywordsUnmetIn, detachmentKeywordsIn, withoutUnmet } from './fieldedKeywords'
-import { rosterDetachments } from './rosterDetachments'
 import type { LoadedRules } from './rules'
 import { type Steps, stepThrough } from './steps'
 import { isOfferedToLists } from './vsDataPicks'
@@ -21,34 +18,28 @@ const attachmentCache = new WeakMap<
 
 function pickerAttachments(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   return cachedIn(attachmentCache, loaded, `${catalogueId}:${entryId}`, () => {
-    const definition = loaded.index.definitions.get(entryId)
-    // Read as a list of this book reads it (`attachmentIndexFor`), a unit only VS Data defines by its record alone.
-    const index = attachmentIndexFor(loaded, catalogueId)
+    // Read as a list of this book reads it (`attachmentIndexFor`), by its VS Data record alone.
+    const party = attachmentPartyOf(entryId, attachmentIndexFor(loaded, catalogueId))
     // Its VS Data unit, as the book names it, so a host name standing for another unit doesn't admit it (`hostUnits`).
     const vsUnit = loaded.vs?.saved.unit(catalogueId, entryId)
-    const party = definition
-      ? attachmentPartyOf(definition, index, defaultSelection(entryId, loaded.index, { primaryCatalogueId: catalogueId }) ?? undefined)
-      : attachmentPartyOf({ id: entryId }, index)
     return { ...party, ...(vsUnit ? { vsUnit } : {}) }
   })
 }
 
 /**
  * Search reads the keywords the chosen detachments grant, as Abhuman Auxiliaries makes Ratlings ABHUMAN: those their rules'
- * VS Data records give (`given`) beside the catalogue's walk of them. It leaves out those a datasheet's VS Data unit grants
+ * VS Data records give (`given`). It leaves out those a datasheet's VS Data unit grants
  * only under conditions the list doesn't meet (`unmet`), as Shadow Legion's SHADOW LEGION.
  */
 function pickerSearchFields(
   loaded: LoadedCatalogue,
   catalogueId: string,
   entryId: string,
-  detachments: readonly Selection[],
   unmet: ReadonlySet<string> = new Set(),
   given: (names: string[]) => string[] = (names) => names,
 ) {
   const fields = searchFieldsOf(loaded, catalogueId, entryId)
-  const granted = detachmentUnitFacts(loaded, catalogueId, entryId, detachments)?.keywords
-  const keywords = fields && given(withoutUnmet(granted ? [...new Set([...fields.keywords, ...granted])] : fields.keywords, unmet))
+  const keywords = fields && given(withoutUnmet(fields.keywords, unmet))
   return fields && keywords && keywords !== fields.keywords ? { ...fields, keywords } : fields
 }
 
@@ -62,15 +53,12 @@ export function pickerUnitsFor(
   detachmentIds: readonly string[] = [],
 ): PickerUnit[] {
   const names = rules?.factionNames
-  const detachments = rosterDetachments(loaded, catalogueId, detachmentIds).selections
   // The picker reads no list's units, so a keyword granted with a Warlord may yet be met and stays searchable.
   const unmetIn = conditionalKeywordsUnmetIn(loaded, { catalogueId, detachmentIds }, [], { warlordUnread: true })
   const given = detachmentKeywordsIn(loaded, { catalogueId, detachmentIds })
   const searched = new Map<string, ReturnType<typeof pickerSearchFields>>()
   const searchFor = (entryId: string) =>
-    remember(searched, entryId, () =>
-      pickerSearchFields(loaded, catalogueId, entryId, detachments, unmetIn({ entryId, catalogueId }), given),
-    )
+    remember(searched, entryId, () => pickerSearchFields(loaded, catalogueId, entryId, unmetIn({ entryId, catalogueId }), given))
   const listed = unitSummaries(loaded, catalogueId, { battleSize, waivedRules, detachmentIds, nonMatchedPlay: true }).get()
   // A query matches the keywords the list leaves a datasheet (`searchFor`).
   const units = searchDatasheetEntries(listed, query.trim().toLowerCase(), (unit) => {
@@ -124,10 +112,9 @@ export function* pickerSteps(
   detachmentIds: readonly string[] = [],
 ): Steps<void> {
   const units = yield* stepThrough(unitSummaries(loaded, catalogueId, { battleSize, waivedRules, detachmentIds, nonMatchedPlay: true }))
-  const detachments = rosterDetachments(loaded, catalogueId, detachmentIds).selections
   for (const unit of units) {
     pickerAttachments(loaded, catalogueId, unit.id)
-    pickerSearchFields(loaded, catalogueId, unit.id, detachments)
+    pickerSearchFields(loaded, catalogueId, unit.id)
     yield
   }
 }

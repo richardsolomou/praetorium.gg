@@ -2,7 +2,6 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, it, vi } from 'vitest'
-import type { CatalogueIndex } from '../core/catalogue'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import {
   fieldedDatasheets,
@@ -281,18 +280,9 @@ it("reads the last finished import's lists while a newer revision's import is pa
 })
 
 const loadedCatalogue = (revision: string): LoadedCatalogue => ({
-  index: { revision, definitions: new Map(), pointsTypeId: 'pts' } as unknown as CatalogueIndex,
-  characteristicNames: new Map(),
-  datacards: {
-    factions: new Map(),
-    detachmentRules: new Map(),
-    enhancements: new Map(),
-    armyRules: new Map(),
-    constructionDetachments: new Map(),
-  },
+  revision,
   factions: [],
   detachments: new Map(),
-  factionContents: new Map(),
 })
 
 it('serves an older verdict shape as a stand-in until the current shape finishes importing', async () => {
@@ -398,13 +388,7 @@ it('serves verdicts imported under BSData on a catalogue read from VS Data alone
       },
     }),
   )
-  // Naming reads VS Data and the frozen names alone, never a BSData definition, even for a key with no frozen name.
-  const definitions = Object.assign(new Map(), {
-    get: (entryId: string) => {
-      throw new Error(`read the BSData definition of ${entryId}`)
-    },
-  })
-  const catalogue: LoadedCatalogue = { ...vsOnly, index: { ...vsOnly.index, definitions } }
+  const catalogue: LoadedCatalogue = vsOnly
   const verdictOf = (catalogueId: string, datasheets: string[]) => {
     const { id: _, placing: __, record: ___, event: ____, ...verdict } = list('', catalogueId, datasheets)
     return verdict
@@ -421,7 +405,7 @@ it('serves verdicts imported under BSData on a catalogue read from VS Data alone
   await fs.writeFile(
     path.join(directory, 'verdicts.json'),
     JSON.stringify({
-      revision: catalogue.index.revision,
+      revision: catalogue.revision,
       lists: {
         // Marneus Calgar on the early MFM 1.5 Ultramarines book, which folds into the current one.
         [calgarList]: verdictOf('legacy-profiles~a603-5039-f08d-e841', ['profile-unit-a603-5039-f08d-e841-5302-e1f9-0338-76f9']),

@@ -2,18 +2,22 @@ import argparse
 import concurrent.futures
 import gzip
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import tempfile
+import zipfile
+import zlib
 
 
 ROOT = Path(__file__).resolve().parent.parent
 # Snapshots carry the source files, rules text included, so they are kept where only Praetorium reads them.
 BUCKET = "praetorium-catalogue"
 OBJECT_WORKERS = 16
+MAX_OBJECT_BYTES = 64 * 1024 * 1024
 
 
 def sha256(file):
@@ -42,8 +46,12 @@ def validate_release(directory):
     return pointer, manifest
 
 
+def error_code(error):
+    return getattr(error, "response", {}).get("Error", {}).get("Code")
+
+
 def missing(error):
-    return getattr(error, "response", {}).get("Error", {}).get("Code") in {"404", "NoSuchKey", "NotFound"}
+    return error_code(error) in {"404", "NoSuchKey", "NotFound"}
 
 
 def r2_client(endpoint):
@@ -53,20 +61,33 @@ def r2_client(endpoint):
     return boto3.client("s3", endpoint_url=endpoint, config=Config(max_pool_connections=OBJECT_WORKERS))
 
 
+def content_sha256(stream):
+    """The sha256 of what a catalogue object holds, as a client checks it after download."""
+    hash = hashlib.sha256()
+    size = 0
+    while chunk := stream.read(64 * 1024):
+        size += len(chunk)
+        if size > MAX_OBJECT_BYTES:
+            raise ValueError("object exceeds size limit")
+        hash.update(chunk)
+    return hash.hexdigest()
+
+
+def gunzipped_sha256(content):
+    try:
+        with gzip.GzipFile(fileobj=io.BytesIO(content)) as stream:
+            return content_sha256(stream)
+    except (OSError, EOFError, zlib.error):
+        return None
+
+
 def publish_object(client, bucket, objects, digest):
     if not re.fullmatch(r"[a-f0-9]{64}", digest):
         raise ValueError("invalid object hash")
     file = objects / f"{digest}.gz"
-    hash = hashlib.sha256()
-    size = 0
     with gzip.open(file, "rb") as stream:
-        while chunk := stream.read(64 * 1024):
-            size += len(chunk)
-            if size > 64 * 1024 * 1024:
-                raise ValueError("object exceeds size limit")
-            hash.update(chunk)
-    if hash.hexdigest() != digest:
-        raise ValueError("object checksum does not match")
+        if content_sha256(stream) != digest:
+            raise ValueError("object checksum does not match")
     key = f"catalogue/objects/{digest}.gz"
     content = file.read_bytes()
     try:
@@ -75,17 +96,42 @@ def publish_object(client, bucket, objects, digest):
         if not missing(error):
             raise
         stored = None
-    if stored:
-        # A single-part upload's ETag is the MD5 of its bytes; anything else is read back.
-        etag = stored["ETag"].strip('"')
-        if "-" not in etag:
-            if stored["ContentLength"] != len(content) or etag != hashlib.md5(content).hexdigest():
+    if stored is None:
+        try:
+            # Conditional, so a publication that stored this object since the check above keeps its bytes.
+            client.put_object(Bucket=bucket, Key=key, Body=content, ContentType="application/octet-stream", CacheControl="public, max-age=31536000, immutable", IfNoneMatch="*")
+        except Exception as error:
+            if error_code(error) != "PreconditionFailed":
+                raise
+        else:
+            if client.get_object(Bucket=bucket, Key=key)["Body"].read() != content:
                 raise ValueError(f"stored artifact differs: {key}")
             return
-    else:
-        client.put_object(Bucket=bucket, Key=key, Body=content, ContentType="application/octet-stream", CacheControl="public, max-age=31536000, immutable")
-    if client.get_object(Bucket=bucket, Key=key)["Body"].read() != content:
+    # A single-part upload's ETag is the MD5 of its bytes.
+    elif "-" not in (etag := stored["ETag"].strip('"')) and stored["ContentLength"] == len(content) and etag == hashlib.md5(content).hexdigest():
+        return
+    # Another compressor can store the same content as other bytes, so the stored object is checked as clients check it.
+    stored_content = client.get_object(Bucket=bucket, Key=key)["Body"].read()
+    if len(stored_content) > MAX_OBJECT_BYTES or gunzipped_sha256(stored_content) != digest:
         raise ValueError(f"stored artifact differs: {key}")
+
+
+def holds_snapshot(archive, manifest):
+    """Whether a snapshot archive holds this manifest and exactly the objects it names, however it was compressed."""
+    expected = {"manifest.json"} | {f"objects/{digest}" for digest in json.loads(manifest)["files"].values()}
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive)) as stored:
+            names = stored.namelist()
+            if len(names) != len(expected) or set(names) != expected or stored.read("manifest.json") != manifest:
+                return False
+            for name in names:
+                if name.startswith("objects/"):
+                    with stored.open(name) as stream:
+                        if content_sha256(stream) != name.removeprefix("objects/"):
+                            return False
+    except (zipfile.BadZipFile, OSError, EOFError, zlib.error):
+        return False
+    return True
 
 
 class Storage:
@@ -107,12 +153,19 @@ class Storage:
         stored.unlink()
         return content
 
-    def immutable(self, file, key, content_type):
-        present = self.s3("s3api", "head-object", "--bucket", BUCKET, "--key", key, check=False)
-        if present.returncode:
-            self.s3("s3", "cp", str(file), f"s3://{BUCKET}/{key}", "--content-type", content_type, "--cache-control", "public, max-age=31536000, immutable", "--only-show-errors")
-        if self.read(key) != file.read_bytes():
+    def immutable(self, file, key, content_type, equivalent=lambda stored: False):
+        """Stores the file under a key that never changes, or keeps what an earlier publication stored when it is `equivalent`.
+
+        The put stores only where the key holds nothing, which R2 checks in the write itself, so of two publications of one
+        snapshot at once the second keeps the first one's archive and release instead of replacing one of them."""
+        upload = self.s3("s3api", "put-object", "--bucket", BUCKET, "--key", key, "--body", str(file), "--content-type", content_type, "--cache-control", "public, max-age=31536000, immutable", "--if-none-match", "*", check=False)
+        uploaded = upload.returncode == 0
+        if not uploaded and "(PreconditionFailed)" not in upload.stderr:
+            upload.check_returncode()
+        stored = self.read(key)
+        if stored != file.read_bytes() and (uploaded or stored is None or not equivalent(stored)):
             raise ValueError(f"stored artifact differs: {key}")
+        return stored
 
     def mutable(self, content, key):
         file = self.temporary / f"upload-{hashlib.sha256(key.encode()).hexdigest()}"
@@ -127,9 +180,22 @@ def publish(directory, objects, client=None):
     snapshot_id = pointer["id"]
     with tempfile.TemporaryDirectory(prefix="catalogue-publish-") as temporary:
         storage = Storage(Path(temporary))
-        storage.immutable(directory / "snapshot.zip", f"catalogue/snapshots/{snapshot_id}.zip", "application/zip")
+        manifest_bytes = (directory / "manifest.json").read_bytes()
+        # A rebuild under another compressor packs the same manifest into other bytes; the release keeps pointing at the
+        # archive stored first, as clients check the archive they download against the release's archiveSha256.
+        archive = storage.immutable(directory / "snapshot.zip", f"catalogue/snapshots/{snapshot_id}.zip", "application/zip", lambda stored: holds_snapshot(stored, manifest_bytes))
         storage.immutable(directory / "manifest.json", f"catalogue/manifests/{snapshot_id}.json", "application/json")
-        storage.immutable(directory / "release.json", f"catalogue/releases/{snapshot_id}.json", "application/json")
+        archive_sha256 = hashlib.sha256(archive).hexdigest()
+        stored_pointer = {**pointer, "archiveSha256": archive_sha256}
+        release = directory / "release.json"
+        if archive_sha256 != pointer["archiveSha256"]:
+            # This build's release names its own archive, so the release stored names the archive kept instead. An earlier
+            # publication that stopped before its release leaves none, and this one stores it.
+            release = Path(temporary) / "release.json"
+            release.write_bytes((directory / "release.json").read_bytes().replace(pointer["archiveSha256"].encode(), archive_sha256.encode()))
+            if json.loads(release.read_bytes()) != stored_pointer:
+                raise ValueError("release could not name the stored archive")
+        storage.immutable(release, f"catalogue/releases/{snapshot_id}.json", "application/json", lambda stored: json.loads(stored) == stored_pointer)
         if pointer.get("objects"):
             client = client or r2_client(storage.endpoint)
             with concurrent.futures.ThreadPoolExecutor(max_workers=OBJECT_WORKERS) as pool:

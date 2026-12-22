@@ -109,24 +109,3 @@ const CATALOGUE_FACTION_NAMES = new Map([
 ])
 
 export const catalogueFactionName = (name: string) => CATALOGUE_FACTION_NAMES.get(name.trim().toLowerCase()) ?? name
-
-/**
- * The Game Datacards files a book can read, nearest first: its own, then those of the
- * books it is a supplement to. The catalogue names the Ultramarines book "Imperium -
- * Adeptus Astartes - Ultramarines", and the Adeptus Astartes cards are the ones its
- * datasheets print. The files answer to every name a faction goes by, so no alias
- * table is needed here.
- */
-export function factionContentsOf(loaded: LoadedCatalogue, catalogueName: string) {
-  return catalogueName
-    .split(' - ')
-    .toReversed()
-    .flatMap((segment) => {
-      if (segment.toLowerCase() === 'library') return []
-      const slug = routeSlug(editionlessCatalogueName(segment))
-      return loaded.factionContents.get(slug) ?? []
-    })
-}
-
-/** The file a book reads its army rules from: the nearest one that exists. */
-export const factionContentOf = (loaded: LoadedCatalogue, catalogueName: string) => factionContentsOf(loaded, catalogueName)[0]

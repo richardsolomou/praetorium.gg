@@ -1,17 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { sealedEventRosterFixture } from './sealedEventRoster.fixtures'
 import { app } from './app'
-import { ability, bookOf, points, shelfOf } from './catalogue.fixtures'
+import { ability, bookOf, points } from './catalogue.fixtures'
 import { rosterUseError, rosterUseProblem } from '../core/rosterLegality'
-import { rosterForUse, fieldedSealedList, freezeFieldedLater, withCurrentAlliedBooks } from './rosterUsage'
-import { builtRoster } from '../core/battle.fixtures'
-import type { Command, Roster } from '../core/battle'
-import { parseRosterSnapshot } from '../core/commands'
-import { sealedRosterText } from '../core/sealedEventRosterBundle'
-import { importRosterFile } from '../shared/rosterFiles'
-import type { RepositoryPort } from './productRepository'
-import { PraetoriumService } from './service'
-import { preferenceBook } from './combatPreferences.fixtures'
+import { rosterForUse } from './rosterUsage'
 import { vsRosterData } from '../shared/vsDataLegality'
 
 vi.mock('./app', () => ({ app: vi.fn() }))
@@ -118,69 +110,6 @@ it('does not snapshot a roster when the rules source is unavailable', async () =
   await expect(rosterForUse('player', 'roster')).rejects.toMatchObject({ status: 409 })
 })
 
-it('snapshots an over-points saved roster when its points limit is waived', async () => {
-  const saved = {
-    id: 'roster',
-    name: 'Test roster',
-    catalogueId: 'cat',
-    detachmentIds: [],
-    disposition: null,
-    limit: 1_000,
-    picks: [{ entryId: 'squad' }],
-    waivedRules: ['warlord', 'points-limit'],
-  }
-  vi.mocked(app).mockReturnValue({
-    repository: { abilityRemindersByUser: async () => [] },
-    service: {
-      rosterService: { usableRoster: vi.fn().mockResolvedValue({ roster: saved, lentBy: null }) },
-    },
-    catalogueFor: async () => bookOf({ selectionEntries: [{ id: 'squad', name: 'Squad', type: 'model', costs: points(1_080) }] }),
-    rulesFor: async () => ({
-      factionKeys: new Map(),
-      detachmentReferences: new Map(),
-      detachmentDetails: new Map(),
-    }),
-  } as never)
-
-  const { snapshot } = await rosterForUse('player', 'roster')
-  expect({ points: snapshot.text.split('\n')[0], waivedRules: snapshot.built?.waivedRules }).toEqual({
-    points: '1080 / 1000 pts',
-    waivedRules: ['warlord', 'points-limit'],
-  })
-})
-
-it('seals a roster over its own points limit, which its event checks instead', async () => {
-  vi.mocked(app).mockReturnValue({
-    repository: { abilityRemindersByUser: async () => [] },
-    service: {
-      rosterService: {
-        usableRoster: vi.fn().mockResolvedValue({
-          roster: {
-            id: 'roster',
-            name: 'Test roster',
-            catalogueId: 'cat',
-            detachmentIds: [],
-            disposition: null,
-            limit: 1_000,
-            picks: [{ entryId: 'squad' }],
-            waivedRules: ['warlord'],
-          },
-          lentBy: null,
-        }),
-      },
-    },
-    catalogueFor: async () => bookOf({ selectionEntries: [{ id: 'squad', name: 'Squad', type: 'model', costs: points(1_010) }] }),
-    rulesFor: async () => ({
-      factionKeys: new Map(),
-      detachmentReferences: new Map(),
-      detachmentDetails: new Map(),
-    }),
-  } as never)
-
-  const { snapshot } = await rosterForUse('player', 'roster', { sealing: true })
-  expect(snapshot.text.split('\n')[0]).toBe('1010 / 1000 pts')
-})
-
 it('rejects a roster over its custom points budget though within its battle size', () => {
   expect(rosterUseError({ ...priced, points: 1_505 }, { limit: 2_000, pointsBudget: 1_500 })).toBe(
     'roster has 1505 points, over its 1500-point limit',
@@ -227,18 +156,6 @@ function lentFrom(lentBy: { id: string; name: string } | null, settings: Record<
   } as never)
 }
 
-it('names the friend who lent a roster in the battle snapshot', async () => {
-  lentFrom({ id: 'owner', name: 'Owner' })
-  const { snapshot } = await rosterForUse('borrower', 'roster', { lent: true })
-  expect(snapshot.lentBy).toEqual({ id: 'owner', name: 'Owner' })
-})
-
-it('leaves the lender off a snapshot of an owned roster', async () => {
-  lentFrom(null)
-  const { snapshot } = await rosterForUse('owner', 'roster', { lent: true })
-  expect(snapshot).not.toHaveProperty('lentBy')
-})
-
 it('refuses a lent roster where only owned rosters may be used', async () => {
   lentFrom({ id: 'owner', name: 'Owner' })
   const message = await rosterForUse('borrower', 'roster').catch((response: Response) => response.text())
@@ -251,207 +168,6 @@ it('refuses a roster that is neither owned nor lent', async () => {
     service: { rosterService: { usableRoster: vi.fn().mockResolvedValue(null) } },
   } as never)
   await expect(rosterForUse('stranger', 'roster', { lent: true })).rejects.toMatchObject({ status: 403 })
-})
-
-it('freezes the fielding player’s alert on each unit holding its ability', async () => {
-  lentFrom(null, { owner: [alert] })
-  const { snapshot } = await rosterForUse('owner', 'roster', { lent: true })
-  expect(snapshot.reminders?.map((reminder) => reminder.unit)).toEqual([{ index: 0, name: 'Squad' }])
-})
-
-it('fields a borrower’s own alerts rather than the lender’s', async () => {
-  const timed = (turn: string) => ({ ...alert, timings: [{ ...alert.timings[0]!, turn }] })
-  lentFrom({ id: 'owner', name: 'Owner' }, { owner: [timed('opponent-turn')], borrower: [timed('your-turn')] })
-  const { snapshot } = await rosterForUse('borrower', 'roster', { lent: true })
-  expect(snapshot.reminders?.map((reminder) => reminder.timings[0]?.turn)).toEqual(['your-turn'])
-})
-
-it('seals a list without its player’s alerts', async () => {
-  lentFrom(null, { owner: [alert] })
-  const { snapshot } = await rosterForUse('owner', 'roster', { sealing: true })
-  expect(snapshot.reminders).toEqual([])
-})
-
-it('fields alerts set after a list was sealed', async () => {
-  lentFrom(null)
-  const { snapshot: sealed } = await rosterForUse('owner', 'roster', { sealing: true })
-  lentFrom(null, { owner: [alert] })
-  const fielded = await fieldedSealedList(sealed, 'owner')
-  expect(fielded.reminders?.map((reminder) => reminder.unit)).toEqual([{ index: 0, name: 'Squad' }])
-})
-
-/** A model carrying one gun, as a squad's sergeant or troopers do. */
-const gun = (id: string, name: string) => ({
-  id,
-  name,
-  type: 'upgrade' as const,
-  profiles: [{ id: `${id}-profile`, name, typeName: 'Ranged Weapons', characteristics: [{ name: 'A', $text: '1' }] }],
-  constraints: [{ id: `${id}-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' }],
-})
-const model = (id: string, name: string, count: number, weapon: ReturnType<typeof gun>) => ({
-  id,
-  name,
-  type: 'model' as const,
-  constraints: [{ id: `${id}-min`, type: 'min' as const, value: count, field: 'selections', scope: 'parent' }],
-  selectionEntries: [weapon],
-})
-
-it('fields model lines onto a list sealed without them', async () => {
-  vi.mocked(app).mockReturnValue({
-    repository: { abilityRemindersByUser: async () => [] },
-    service: { rosterService: { usableRoster: async () => ({ roster: lentRoster, lentBy: null }) } },
-    catalogueFor: async () =>
-      bookOf({
-        selectionEntries: [
-          {
-            id: 'squad',
-            name: 'Squad',
-            type: 'unit',
-            costs: points(100),
-            selectionEntries: [
-              model('sergeant', 'Sergeant', 1, gun('pistol', 'Pistol')),
-              model('trooper', 'Trooper', 4, gun('rifle', 'Rifle')),
-            ],
-          },
-        ],
-      }),
-    rulesFor: async () => ({
-      factionKeys: new Map(),
-      detachmentReferences: new Map(),
-      detachmentDetails: new Map(),
-    }),
-  } as never)
-  const { snapshot } = await rosterForUse('owner', 'roster', { sealing: true })
-  const sealed = { ...snapshot, built: { ...snapshot.built!, units: snapshot.built!.units.map(({ modelLines: _lines, ...unit }) => unit) } }
-  const fielded = await fieldedSealedList(sealed, 'owner')
-  expect(fielded.built?.units[0]?.modelLines?.map((line) => line.name)).toEqual(['Sergeant', 'Trooper'])
-})
-
-describe('a sealed list copied as readable text', () => {
-  // The army's own book links two others, and the second lends an Agent named as one of the army's own.
-  const shelf = shelfOf(
-    {
-      selectionEntries: [
-        {
-          id: 'captain',
-          name: 'Captain',
-          type: 'unit',
-          costs: points(50),
-          profiles: [
-            {
-              id: 'captain-leader',
-              name: 'Leader',
-              typeName: 'Abilities',
-              characteristics: [{ name: 'Description', $text: 'This model can be attached to the following units:\n■ Squad' }],
-            },
-          ],
-        },
-        {
-          id: 'squad',
-          name: 'Squad',
-          type: 'unit',
-          costs: points(100),
-          selectionEntries: [
-            model('sergeant', 'Sergeant', 1, gun('pistol', 'Pistol')),
-            model('trooper', 'Trooper', 4, gun('rifle', 'Rifle')),
-          ],
-        },
-      ],
-      catalogueLinks: [
-        { targetId: 'cat-1', importRootEntries: true },
-        { targetId: 'cat-2', importRootEntries: true },
-      ],
-    },
-    { selectionEntries: [{ id: 'own-agent', name: 'Agent', type: 'unit', costs: points(20) }] },
-    { selectionEntries: [{ id: 'allied-agent', name: 'Agent', type: 'unit', costs: points(30) }] },
-  )
-  const saved = {
-    id: 'roster',
-    name: 'Sealed',
-    catalogueId: 'cat',
-    detachmentIds: [],
-    disposition: null,
-    limit: 1_000,
-    picks: [{ entryId: 'captain', attachedTo: 1 }, { entryId: 'squad' }, { entryId: 'allied-agent' }],
-    waivedRules: ['warlord'],
-  }
-  const sealing = () => {
-    vi.mocked(app).mockReturnValue({
-      repository: { abilityRemindersByUser: async () => [] },
-      service: { rosterService: { usableRoster: async () => ({ roster: saved, lentBy: null }) } },
-      catalogueFor: async () => shelf,
-      rulesFor: async () => ({ factionKeys: new Map(), detachmentReferences: new Map(), detachmentDetails: new Map() }),
-    } as never)
-  }
-  /** A list as an event stores it: frozen for sealing and read back through the stored command's schema. */
-  const sealedList = async () => {
-    sealing()
-    const { snapshot } = await rosterForUse('owner', 'roster', { sealing: true })
-    return parseRosterSnapshot(JSON.stringify(snapshot))
-  }
-  const copied = (roster: Roster) =>
-    importRosterFile({ file: sealedRosterText(roster, 'Test catalogue', () => undefined, 'test') }, shelf).units
-
-  it('freezes what its copy writes, which reads back into the list it was sealed from', async () => {
-    const sealed = await sealedList()
-    expect(sealed.built?.units).toEqual([
-      expect.objectContaining({ name: 'Captain', attachedTo: '1-squad', joinRole: 'leader', alliedFaction: null }),
-      expect.objectContaining({
-        name: 'Squad',
-        alliedFaction: null,
-        kindLines: [expect.objectContaining({ name: 'Sergeant', models: 1 }), expect.objectContaining({ name: 'Trooper', models: 4 })],
-      }),
-      expect.objectContaining({ name: 'Agent', alliedFaction: 'Book 2' }),
-    ])
-    const units = copied(sealed)
-    const squad = units.findIndex((unit) => unit.entryId === 'squad')
-    expect(units).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ entryId: 'captain', attachedTo: squad }),
-        expect.objectContaining({ entryId: 'allied-agent' }),
-      ]),
-    )
-  })
-
-  it('freezes none of it into a list a battle fields', async () => {
-    sealing()
-    const { snapshot } = await rosterForUse('owner', 'roster')
-    for (const unit of snapshot.built!.units) {
-      expect(unit).not.toHaveProperty('joinRole')
-      expect(unit).not.toHaveProperty('alliedFaction')
-      expect(unit).not.toHaveProperty('kindLines')
-    }
-  })
-
-  it('reveals a list sealed before books were frozen with the book the current rules give each unit', async () => {
-    const sealed = await sealedList()
-    const legacy: Roster = {
-      ...sealed,
-      built: { ...sealed.built!, units: sealed.built!.units.map(({ alliedFaction: _book, ...unit }) => unit) },
-    }
-    // Read as written, the allied Agent would come back as the army's own.
-    expect(copied(legacy).map((unit) => unit.entryId)).not.toContain('allied-agent')
-    const sealedRosters = vi
-      .fn()
-      .mockResolvedValue({ revealedAt: 1, rosters: [{ userId: 'ada', snapshot: JSON.stringify(legacy), submittedAt: null }] })
-    // Through the app's service, handed the lookup as the app hands it.
-    const repository = { sealedRosters } as Partial<RepositoryPort> as RepositoryPort
-    const none = undefined
-    const service = new PraetoriumService(
-      repository,
-      () => 1,
-      () => 0,
-      none,
-      none,
-      none,
-      none,
-      none,
-      none,
-      withCurrentAlliedBooks,
-    )
-    const [revealed] = await service.sealedEventService.revealedSealedEventRosters('tournament')
-    expect(copied(revealed!.roster!).map((unit) => unit.entryId)).toContain('allied-agent')
-  })
 })
 
 describe('the wounds a battle freezes for a VS pick', () => {
@@ -752,60 +468,6 @@ describe('the wounds a battle freezes for a VS pick', () => {
     return (await rosterForUse('owner', 'roster')).snapshot.built!.units
   }
 
-  it('freezes each Captain at the wounds its own shield gives', async () => {
-    const units = await fielding([
-      { entryId: 'captain', vs: { models: { 'host.captain.captain': 1 }, options: {} } },
-      {
-        entryId: 'captain',
-        vs: { models: { 'host.captain.captain': 1 }, options: { 'host.captain.shield-swap': { 'host.captain.storm-shield': 1 } } },
-      },
-    ])
-    expect(units.map((unit) => unit.wounds)).toEqual([6, 5])
-  })
-
-  it('keeps a squad at its printed wounds where its lines cannot each name theirs', async () => {
-    const units = await fielding([
-      {
-        entryId: 'terminators',
-        vs: {
-          models: { 'host.terminators.sergeant': 1, 'host.terminators.terminator': 4 },
-          options: { 'host.terminators.shield-swap': { [storm]: 4 } },
-        },
-      },
-    ])
-    expect(units[0]?.wounds).toBe(3)
-  })
-
-  it('freezes the wounds of the models a pick fields, whatever else its sheet prints', async () => {
-    const units = await fielding([{ entryId: 'broadsides', vs: { models: { 'host.broadsides.broadside': 1 }, options: {} } }])
-    expect(units[0]?.wounds).toBe(9)
-  })
-
-  it('adds no model lines to a list sealed at other wounds than its sheet now gives', async () => {
-    await fielding([{ entryId: 'guards', vs: { models: { 'host.guards.sergeant': 1, 'host.guards.guard': 2 }, options: {} } }])
-    const { snapshot } = await rosterForUse('owner', 'roster', { sealing: true })
-    // As a list sealed before its wargear's wounds were frozen, and before model lines, kept it.
-    const sealed = {
-      ...snapshot,
-      built: { ...snapshot.built!, units: snapshot.built!.units.map(({ modelLines: _lines, ...unit }) => ({ ...unit, wounds: 2 })) },
-    }
-    const fielded = await fieldedSealedList(sealed, 'owner')
-    expect(fielded.built?.units[0]?.modelLines).toBeUndefined()
-  })
-
-  it('freezes a storm shield’s bearer at the wounds its own line shows', async () => {
-    const units = await fielding([
-      {
-        entryId: 'wardens',
-        vs: {
-          models: { 'host.wardens.sergeant': 1, 'host.wardens.terminator': 4 },
-          options: { 'host.wardens.shield-swap': { [ward]: 1 } },
-        },
-      },
-    ])
-    expect(units[0]?.modelLines?.find((line) => line.wargear.some((piece) => piece.name === 'Storm Shield'))?.wounds).toBe(4)
-  })
-
   it('freezes each line of a squad VS Data names otherwise at the wounds VS Data’s lines give it', async () => {
     const shelf = {
       ...catalogue,
@@ -840,75 +502,8 @@ describe('the wounds a battle freezes for a VS pick', () => {
     ])
   })
 
-  it('keeps naming each line’s wounds where the catalogue’s lines name them, though VS Data prints one', async () => {
-    const units = await fielding([
-      { entryId: 'packs', vs: { models: { 'host.packs.leader': 1, 'host.packs.terminator': 4 }, options: {} } },
-    ])
-    expect(units[0]?.modelLines?.map((line) => line.wounds)).toEqual([3, 3])
-  })
-
   it('freezes a unit holding wargear of its own at the wounds every model shares', async () => {
     const units = await fielding([{ entryId: 'teams', vs: { models: { 'host.teams.sergeant': 1, 'host.teams.trooper': 2 }, options: {} } }])
     expect(units[0]?.wounds).toBe(2)
-  })
-})
-
-describe('the background freeze of a list fielded without one', () => {
-  it('puts off a list its catalogue can’t freeze now, refuses one it never can, and goes on past a failing one', async () => {
-    const book = preferenceBook(true)
-    const fielded = (seq: number, revision: string, picks: { entryId: string }[]) => {
-      const command = builtRoster(`Army ${seq}`, ['Squad']) as Extract<Command, { kind: 'attach-roster' }>
-      const built = { ...command.roster.built!, revision, detachmentIds: [], picks, printedDefaults: true }
-      return { seq, by: 'player', at: 0, command: { ...command, roster: { ...command.roster, built } } }
-    }
-    const log = [
-      // Frozen while a catalogue refresh lands.
-      fielded(1, book.index.revision, [{ entryId: 'squad' }]),
-      // Fielded on another revision than this worker serves, as another replica can mid-deploy.
-      fielded(2, 'older', [{ entryId: 'squad' }]),
-      // A list the catalogue can't project whole.
-      fielded(3, book.index.revision, [{ entryId: 'missing' }]),
-      // One whose store fails.
-      fielded(4, book.index.revision, [{ entryId: 'squad' }]),
-    ]
-    const repository = {
-      pendingCombatFreezes: vi.fn(async () =>
-        [2, 3, 4, 1].map((seq) => ({ key: JSON.stringify(['battle', seq]), battleId: 'battle', rosterSeq: seq })),
-      ),
-      battlesByIds: async () => [{ log }],
-      storeCombatFreeze: vi.fn(async (_battleId: string, seq: number) => {
-        if (seq === 4) throw new Error('the database went away')
-        return 'stored'
-      }),
-      refuseCombatFreeze: vi.fn(async () => {}),
-      deferCombatFreeze: vi.fn(async (_battleId: string, _seq: number, _now: number) => 'deferred'),
-    }
-    let rulesReads = 0
-    const current = {
-      catalogueGeneration: {},
-      catalogueFor: async () => book,
-      // A catalogue refresh replaces the instance's reads while the last list's rules load.
-      rulesFor: async () => {
-        if (++rulesReads === 3) vi.mocked(app).mockReturnValue({ ...current, catalogueGeneration: {} } as never)
-        return null
-      },
-      vsDataSummaries: async () => null,
-      repository,
-    }
-    vi.mocked(app).mockReturnValue(current as never)
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    await freezeFieldedLater('battle')
-    expect({
-      putOff: repository.deferCombatFreeze.mock.calls.map(([battleId, seq]) => [battleId, seq]),
-      refused: repository.refuseCombatFreeze.mock.calls,
-      stored: repository.storeCombatFreeze.mock.calls.map(([battleId, seq]) => [battleId, seq]),
-    }).toEqual({
-      putOff: [
-        ['battle', 2],
-        ['battle', 1],
-      ],
-      refused: [['battle', 3]],
-      stored: [['battle', 4]],
-    })
   })
 })

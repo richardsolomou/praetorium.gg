@@ -1,13 +1,11 @@
 import { vsDataWithoutDetachments, vsRosterDefinitions } from './vsDataLegality'
 import { battleSizesOf } from './vsDataBuild'
 import type { BattleSize } from '../core/battleFormat'
-import { holdsNoBsdataBooks, offeredDetachments } from './vsDataOffers'
+import { offeredDetachments } from './vsDataOffers'
 import { canonicalDetachmentName } from '../core/detachmentName'
 import type { StandingFaction } from '../core/standings'
-import { targetOf } from '../core/catalogue'
-import { listedDatasheets, unitIdsIn } from './cataloguePicker'
+import { unitIdsIn } from './cataloguePicker'
 import { routeSlug } from '../core/slug'
-import { detachmentCatalogueDetail } from './catalogueDescriptions'
 import { isReferenceDatasheet, type LoadedCatalogue } from './catalogueIndex'
 import { factionDisplayName, vsFactionOf } from './factionNames'
 import { frozenBookNames } from './importNames'
@@ -41,23 +39,7 @@ export function isReferenceDetachment(
   if (record !== undefined)
     return record !== null && record.data.faction === loaded.vsRoster!.books[faction.id.slice(faction.id.indexOf('~') + 1)]
   const rulesId = rulesFaction(rules, routeSlug(faction.name))
-  if (!detachmentNamed(rules?.detachmentReferences.get(rulesId), detachment.name)) return false
-
-  // Some catalogue chapters repeat the generic detachment options. When the
-  // catalogue that defines and offers that option also names it in the rules
-  // source, it is its canonical reference home. A chapter-only detachment stays
-  // put: its physical definition can still live in an imported parent catalogue.
-  const ownerId = loaded.index.catalogueOf.get(detachment.id)
-  const owner = loaded.factions.find((candidate) => candidate.id === ownerId)
-  if (!owner || owner.id === faction.id) return true
-  if (
-    !loaded.detachments
-      .get(owner.id)
-      ?.options.some((candidate) => joinKey(canonicalDetachmentName(candidate.name)) === joinKey(canonicalDetachmentName(detachment.name)))
-  )
-    return true
-  const ownerRulesId = rulesFaction(rules, routeSlug(owner.name))
-  return !detachmentNamed(rules?.detachmentReferences.get(ownerRulesId), detachment.name)
+  return detachmentNamed(rules?.detachmentReferences.get(rulesId), detachment.name)
 }
 
 function referenceDetachmentRoute(
@@ -72,21 +54,11 @@ function referenceDetachmentRoute(
       slug: routeSlug(detachment.name),
     }
   }
-  const ownerId = loaded.index.catalogueOf.get(detachment.id)
-  const owner = loaded.factions.find((candidate) => candidate.id === ownerId)
-  const definition = loaded.index.definitions.get(detachment.id)
-  const targetId = definition ? targetOf(definition, loaded.index.definitions).id : detachment.id
-  // A detachment defined in a library rather than a faction, such as Titanicus Traitoris's Blood Legion from the
-  // Daemons library, is published by whichever faction offers the same entry with a reference page.
-  const published = (owner ? [owner] : loaded.factions).flatMap((publisher) =>
+  // A detachment another faction publishes, such as Titanicus Traitoris's Blood Legion, is published by whichever faction
+  // offers the same entry with a reference page.
+  const published = loaded.factions.flatMap((publisher) =>
     (loaded.detachments.get(publisher.id)?.options ?? [])
-      .filter((option) => {
-        const entry = loaded.index.definitions.get(option.id)
-        return (
-          (entry ? targetOf(entry, loaded.index.definitions).id : option.id) === targetId &&
-          isReferenceDetachment(loaded, rules, publisher, option)
-        )
-      })
+      .filter((option) => option.id === detachment.id && isReferenceDetachment(loaded, rules, publisher, option))
       .map((option) => ({ publisher, option })),
   )
   if (published.length !== 1) return null
@@ -104,11 +76,8 @@ function factionSummary(loaded: LoadedCatalogue, rules: LoadedRules | null | und
   const rulesName = loaded.edition ? null : loaded.servedEdition?.name
   const detachments = offeredDetachments(loaded, faction.id)
   const referenceDetachments = detachments.filter((detachment) => isReferenceDetachment(loaded, rules, faction, detachment))
-  // With no BSData books the tree lists nothing, so count the VS Data units the book's datasheets page lists
-  // (`referenceFactionDatasheets`).
-  const listed = holdsNoBsdataBooks(loaded)
-    ? unitIdsIn(loaded, faction.id, { factionCards: true, nonMatchedPlay: true })
-    : listedDatasheets(loaded, faction.id, { factionCards: true, nonMatchedPlay: true }).map(({ id }) => id)
+  // Count the VS Data units the book's datasheets page lists (`referenceFactionDatasheets`).
+  const listed = unitIdsIn(loaded, faction.id, { factionCards: true, nonMatchedPlay: true })
   const datasheets = listed.filter((id) => isReferenceDatasheet(loaded, faction.id, id)).length
   return {
     summary: {
@@ -197,7 +166,7 @@ function battleSizesIndexOf(loaded: LoadedCatalogue): { battleSizes?: Record<str
 
 function buildFactionIndex(loaded: LoadedCatalogue, rules: LoadedRules | null | undefined, catalogueIds?: ReadonlySet<string>) {
   return {
-    revision: loaded.index.revision,
+    revision: loaded.revision,
     ...battleSizesIndexOf(loaded),
     factions: loaded.factions
       .filter((faction) => !catalogueIds || catalogueIds.has(faction.id))
@@ -207,7 +176,7 @@ function buildFactionIndex(loaded: LoadedCatalogue, rules: LoadedRules | null | 
 
 function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | undefined, catalogueIds?: ReadonlySet<string>) {
   return {
-    revision: loaded.index.revision,
+    revision: loaded.revision,
     factions: loaded.factions
       .filter((faction) => !catalogueIds || catalogueIds.has(faction.id))
       .map((faction) => {
@@ -229,7 +198,6 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
             const record = currentDetachmentRecord(loaded, detachment.id)
             const card = detachmentNamed(rules?.detachmentReferences?.get(rulesId), detachment.name)
             const detail = detachmentNamed(rules?.detachmentDetails?.get(rulesId), detachment.name)
-            const forced = detachmentCatalogueDetail(loaded, faction.id, detachment.id, [])?.forcedEnhancements ?? []
             const points = vsMfmDetachment(loaded.vsPoints, detachment.id)?.dp ?? null
             // Counted as the Detachment's page lists them: its VS Data record's rows, each with the card that prints it.
             const listed = withVsDetachmentRecord(
@@ -256,7 +224,7 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
               reference: (record === undefined ? card : record)
                 ? {
                     points,
-                    enhancements: new Set([...listed.enhancements, ...forced].map((entry) => enhancementKey(entry.name))).size,
+                    enhancements: new Set(listed.enhancements.map((entry) => enhancementKey(entry.name))).size,
                     upgrades: listed.upgrades.length,
                     stratagems: listed.stratagems.length,
                     dispositions: dispositions.map((disposition) => rules?.dispositions?.get(disposition) ?? disposition),

@@ -90,14 +90,6 @@ it('returns an automatically titled roster without a name, so saving it back kee
   expect(response.result.structuredContent.roster.name).toBe('')
 })
 
-it('names each unit of a saved roster with its points, so an assistant need not resolve catalogue ids', async () => {
-  shelf.value = bookOf({ selectionEntries: [{ id: 'overlord', name: 'Overlord', type: 'model', costs: points(85) }] })
-  ownRoster.mockResolvedValueOnce({ ...roster, id: 'roster-1', name: 'My army', catalogueId: 'cat', picks: [{ entryId: 'overlord' }] })
-  const response = await call('player-1', 'get_my_roster', { id: 'roster-1' })
-  shelf.value = null
-  expect(response.result.structuredContent.summary).toMatchObject({ points: 85, units: [{ name: 'Overlord', points: 85, entry: 1 }] })
-})
-
 it('links a saved roster to its page so the assistant can share it', async () => {
   saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', updatedAt: 1 })
   const response = await call('player-1', 'save_roster', roster)

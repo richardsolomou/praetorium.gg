@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { saveRosterSchema } from '../src/contracts/schemas'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
@@ -11,16 +9,13 @@ import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { vsUnitIdOf } from '../src/shared/vsDataBuild'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
 import { combatUnitsFor } from '../src/shared/combatUnits'
-import { buildUnit, type RosterPick } from '../src/core/roster'
+import { type RosterPick } from '../src/core/roster'
 import type { Datasheet } from '../src/contracts/catalogue'
 import type { CombatCarrier } from '../src/core/combatLoadout'
-import { vsSpelledWargear, withImportedVsPicks } from '../src/shared/importedVsPicks'
-import { importVsMaps } from '../src/server/importVsMaps'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { holdsVsData } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
-const treed = fs.existsSync(path.join(directory, 'definitions'))
 
 /** A unit's VS Data points, or each size's for a unit of one or two models. */
 type LegendsPoints = number | readonly [one: number, two: number]
@@ -195,71 +190,6 @@ describe.skipIf(!holdsVsData(directory))('a unit only VS Data defines', () => {
         )
       },
       60_000,
-    )
-
-    // A list saved before the builder fielded the Deimos Predator by VS Data holds its catalogue choices and no `vs`, and
-    // reopens as that catalogue pick; enrolling the unit only lets the import's translation read it as a VS pick, so a
-    // swapped turret and sponsons must come through that translation and back out of a stored row unchanged. The
-    // translation builds the catalogue pick from the BSData tree, so this runs only on a snapshot that still holds one.
-    it.skipIf(!treed)(
-      'reads a stored catalogue pick of a hidden datasheet with swapped weapons as a VS pick of the same loadout',
-      { timeout: 60_000 },
-      () => {
-        const list = listOf('Imperium - Adeptus Astartes - Space Marines')
-        const deimos = 'space-marines.deimos-predator'
-        const legacy: RosterPick = {
-          entryId: '569e-478f-3778-555b',
-          choices: {
-            // A Conversion Beam Cannon for the Plasma Destroyer, and 2 Lascannons in the sponsons.
-            '16e4-cf54-8e7b-e1bf/3791-a268-a833-74d0': '9e4-58a3-4c93-fb7',
-            '16e4-cf54-8e7b-e1bf/7038-b6e4-3613-f04b': '698f-e165-4eec-6a80',
-          },
-        }
-        const stored = reopen(list, [legacy]).picks
-        const price = (units: readonly RosterPick[]) =>
-          calculateRosterPrice({ ...list, disposition: null, limit: 2000, units: [...units] }, loaded, rules)
-        const legacyPrice = price(stored)!
-        const [converted] = withImportedVsPicks(
-          stored,
-          list,
-          loaded,
-          (entryId) => buildUnit(entryId, loaded.index),
-          importVsMaps(),
-          legacyPrice,
-          price,
-        )
-        const reopened = reopen(list, converted ? [converted] : []).picks
-        const vsPrice = price(reopened)
-        const spelled = (priced: typeof vsPrice, pick: RosterPick | undefined) =>
-          priced?.units[0] && pick ? vsSpelledWargear(loaded, list.catalogueId, priced.units[0], pick, undefined) : []
-        const rendered = spelled(vsPrice, reopened[0])
-        expect([
-          stored,
-          converted?.choices,
-          converted?.vs,
-          reopened,
-          vsPrice?.builtAsSaved,
-          vsPrice?.units[0]?.points,
-          rendered.filter((piece) => /conversion-beam-cannon|plasma-destroyer/.test(piece)),
-          rendered,
-        ]).toEqual([
-          [legacy],
-          // The translation drops only Enhancement and upgrade choices, so the ordinary wargear choices stay.
-          legacy.choices,
-          {
-            models: { [`${deimos}.deimos-predator`]: 1 },
-            options: {
-              [`${deimos}.deimos-predator-plasma-destroyer`]: { [`${deimos}.conversion-beam-cannon`]: 1 },
-              [`${deimos}.deimos-predator-wargear`]: { [`${deimos}.2-lascannon`]: 1 },
-            },
-          },
-          [converted],
-          true,
-          115,
-          ['1x conversion-beam-cannon'],
-          spelled(legacyPrice, stored[0]),
-        ])
-      },
     )
   })
 
