@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.350.34 (2026-12-22)
+
+### Patch Changes
+
+- 758f186: [simulator] Wargear several models of a unit take, such as two Shas'ui's Shield Drones, goes one to each model in the simulator and in battles once one of them swaps a weapon, as the datasheet counts it.
+- e72cc36: [assistant] When the simulator can't calculate a rule because Praetorium's rules data has no record of what it does yet, assistants now say it's a data gap rather than a rule the simulator can't handle.
+
 ## 0.350.33 (2026-12-22)
 
 ### Patch Changes
