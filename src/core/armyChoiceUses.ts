@@ -109,6 +109,9 @@ const unitRoundUses = ({ uses, round, unitKeys }: UnitChoiceUses, rule: string) 
 const armyOffers = (army: BattleChoice | undefined, option: string) =>
   army?.options.some(({ label }) => combatTextKey(label) === combatTextKey(option)) ?? false
 
+/** Whether the unit used an option of the rule this round the army's row lacks, as the Both a Stratagem gives it. */
+const holdsUnitOnly = (army: BattleChoice | undefined, own: readonly ArmyChoiceUse[]) => own.some(({ option }) => !armyOffers(army, option))
+
 /**
  * The options a unit's datasheet shows used for a rule the battle records: the army's latest pick, unless the unit used
  * an option this round the army's row lacks, as the Both Transcendent Cogitation gives the one unit it targets; then the
@@ -116,16 +119,17 @@ const armyOffers = (army: BattleChoice | undefined, option: string) =>
  * the side panel's line for it.
  */
 export function unitChoicePicks(choice: BattleChoice, army: BattleChoice | undefined, battle: UnitChoiceUses): string[] {
-  const own = unitRoundUses(battle, choice.rule.name).map((use) => use.option)
-  const unitOnly = own.some((option) => !armyOffers(army, option))
-  return savedBattleChoice(choice, (unitOnly ? own : armyChoicePicks(battle.uses, choice.rule.name)).slice(-choice.limit))
+  const own = unitRoundUses(battle, choice.rule.name)
+  const picks = holdsUnitOnly(army, own) ? own.map((use) => use.option) : armyChoicePicks(battle.uses, choice.rule.name)
+  return savedBattleChoice(choice, picks.slice(-choice.limit))
 }
 
 /**
  * What pressing an option of `choice` on a unit's datasheet records, where the control showed `shown` and now holds
  * `options`, as `datasheetChoiceChange` reads the press: an option the army's row lacks, as a Stratagem's Both, only the
- * unit it targets uses, so it changes the unit's own uses this round, under the unit that recorded them; any other
- * changes the army's uses this round.
+ * unit it targets uses, so it changes the unit's own uses this round, under the unit that recorded them. So does any press
+ * while the card shows such a use: the card then hides the army's uses, so pressing one of them there would otherwise
+ * take it back for the whole army. Any other press changes the army's uses this round.
  */
 export function unitChoicePress(
   choice: BattleChoice,
@@ -139,7 +143,7 @@ export function unitChoicePress(
   if (pressed === undefined) return null
   const own = unitRoundUses(battle, rule)
   const unitKey = own.at(-1)?.unitKey ?? battle.unitKeys[0]
-  if (unitKey !== undefined && !armyOffers(army, pressed)) {
+  if (unitKey !== undefined && (!armyOffers(army, pressed) || holdsUnitOnly(army, own))) {
     const used = own.map((use) => use.option)
     return { change: pressedChoiceChange(choice, used, pressed), unitKey }
   }
