@@ -1793,6 +1793,31 @@ it('keeps a pack’s battle rounds, battle ready bonus and each primary’s Deta
   expect(() => compacted({ battleReady: { vp: 5 } })).toThrow('pays 5 VP battle ready')
 })
 
+it('compacts core rules that print the CP, Fixed Missions and New Orders battles play, or none, refusing others', () => {
+  const compacted = (id: string, fields?: Record<string, unknown>) => {
+    fs.rmSync(directory, { recursive: true, force: true })
+    const facts = fields && { facts: { format: 'vs-data-facts', version: '1', fields } }
+    writeFiles(directory, vsDataReleaseFiles([record, { kind: 'core-rule', id, aliases: [], summary: 'A core rule.', data: facts }]))
+    const file = `${directory}.json`
+    compactVsDataRelease(directory, file)
+    fs.rmSync(file)
+  }
+  const swap = { cp: 1, perBattle: 1, phase: 'command', at: 'phase-end', discard: 1, draw: 1 }
+  const tactical = 'chapter-approved.tactical-secondary-missions'
+  for (const [id, fields] of [
+    ['gain-core-cp', undefined],
+    ['gain-core-cp', { coreCp: { cp: 1 } }],
+    ['chapter-approved.select-secondary-missions', { secondaryChoice: { fixed: 2 } }],
+    [tactical, { tacticalSwap: swap }],
+  ] as const)
+    expect(() => compacted(id, fields)).not.toThrow()
+  expect(() => compacted('gain-core-cp', { coreCp: { cp: 2 } })).toThrow('gains 2 CP a Command phase; battles gain 1')
+  expect(() => compacted('chapter-approved.select-secondary-missions', { secondaryChoice: { fixed: 3 } })).toThrow('picks 3 Fixed Missions')
+  expect(() => compacted(tactical, { tacticalSwap: { ...swap, cp: 2 } })).toThrow('swaps a tactical mission for 2 CP')
+  expect(() => compacted(tactical, { tacticalSwap: { ...swap, perBattle: 2 } })).toThrow('1 CP 2 a battle')
+  expect(() => compacted(tactical, { tacticalSwap: { ...swap, draw: 2 } })).toThrow('discarding 1 for 2')
+})
+
 it('joins the separate objective setup to its pack and layout when compacting a release', () => {
   const layouts = ['test-layout-a', 'test-layout-b'].map((id) => ({ id, name: id, deployments: [], aliases: [] }))
   const first = { home: ['attacker'], expansion: ['defender'], central: 2, page: '4' }
