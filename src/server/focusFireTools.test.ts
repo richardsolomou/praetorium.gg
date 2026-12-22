@@ -224,6 +224,19 @@ it('gives one attacker the result simulate_combat gives its phase', async () => 
   })
 })
 
+it('gives a brief simulate_combat answer the odds of the full one', async () => {
+  type Phases = Record<'shooting' | 'melee' | 'shootingThenMelee', Record<string, unknown>>
+  const pair = { attacker: squad, defender: target }
+  const full = (await simulateCombat(pair)).structuredContent as Phases
+  const brief = (await simulateCombat({ ...pair, brief: true })).structuredContent as Phases
+
+  for (const phase of ['shooting', 'melee', 'shootingThenMelee'] as const) {
+    const { status, expectedModelsDestroyed, expectedWoundsLost, destroyedChance } = full[phase]
+    expect(status).toBe('estimated')
+    expect(brief[phase]).toEqual({ status, expectedModelsDestroyed, expectedWoundsLost, destroyedChance })
+  }
+})
+
 // The exact joint distribution: a later attacker meets every state the earlier one can leave, not its average.
 it('carries the defender between attackers as simulate_combat carries shooting into melee', async () => {
   const combined = (await simulateCombat({ attacker: squad, defender: target })).structuredContent as {

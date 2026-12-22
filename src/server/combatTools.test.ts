@@ -132,20 +132,13 @@ describe('the rules of a unit', () => {
   })
 })
 
-it('keeps the odds and what they leave out in a brief answer, without the choices, wargear or link', async () => {
-  const pair = { attacker: squad, defender: squad }
-  const full = (await simulateCombat(pair)).structuredContent as Record<string, Record<string, unknown>>
-  const brief = (await simulateCombat({ ...pair, brief: true })).structuredContent as Record<string, Record<string, unknown>>
-
-  for (const phase of ['shooting', 'melee', 'shootingThenMelee']) {
-    const { status, expectedModelsDestroyed, expectedWoundsLost, destroyedChance } = full[phase]!
-    expect(status).toBe('estimated')
-    expect(brief[phase]).toEqual({ status, expectedModelsDestroyed, expectedWoundsLost, destroyedChance })
+it('still names what a brief answer leaves out, without the wargear or the simulator link', async () => {
+  const brief = (await simulateCombat({ attacker: squad, defender: squad, brief: true })).structuredContent as {
+    attacker: { units: object[]; notCalculated: string[] }
   }
-  expect(brief.attacker).toEqual({
-    units: [{ name: 'Intercessor Squad', models: 5, loadout: 'default' }],
-    notCalculated: expect.arrayContaining(['Vigil']),
-  })
+  expect(brief.attacker.units).toEqual([expect.objectContaining({ name: 'Intercessor Squad', loadout: 'default' })])
+  expect(brief.attacker.units[0]).not.toHaveProperty('wargear')
+  expect(brief.attacker.notCalculated).toContain('Vigil')
   expect(brief).not.toHaveProperty('simulatorUrl')
 })
 
