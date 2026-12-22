@@ -1068,7 +1068,7 @@ describe('the invulnerable saves a VS pick’s list gives it on its builder shee
   /** The InSv each Unit line of the pick's sheet prints as the builder reads it in its list (`rosterDatasheet`). */
   const savesOf = (pick: RosterPick) => {
     const data = { catalogueId: 'cat', entryId: pick.entryId, detachmentIds: ['swarm'], picks: [pick], pickIndex: 0 }
-    return rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), false, null)
+    return rosterDatasheet(loaded, data, false, null)
       ?.profiles.filter((profile) => profile.type === 'Unit')
       .map((profile) => [profile.name, profile.values.find((value) => value.name === 'InSv') ?? null])
   }
@@ -1148,7 +1148,7 @@ describe('the stat line a VS pick’s bearers of different counts of a piece sha
   /** The Wounds each Unit line of the pick's sheet prints as the builder reads it in its list (`rosterDatasheet`). */
   const woundsOf = (onShasui: number, onShasvre: number) => {
     const data = { catalogueId: 'cat', entryId: 'suits', detachmentIds: [], picks: [pick(onShasui, onShasvre)], pickIndex: 0 }
-    return rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), false, null)
+    return rosterDatasheet(loaded, data, false, null)
       ?.profiles.filter((profile) => profile.type === 'Unit')
       .map((profile) => [profile.name, profile.values.find((value) => value.name === 'W')?.value])
   }

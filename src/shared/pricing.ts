@@ -56,7 +56,7 @@ import type { PickedGrant } from '../core/textFacts'
 import { describedEnhancements } from './catalogueDescriptions'
 import { cardName } from './cardName'
 import { descriptionKey } from './datacards'
-import { factionDisplayName } from './factionNames'
+import { bookNameIn, factionDisplayName, frozenBookName } from './factionNames'
 import { detachmentDispositions, detachmentNamed } from './factionReferences'
 import type { Definition, VsDataDefinitions } from '../core/vsDataConstruction'
 import { constructionFactsOf, contextualUnitLimit, detachmentsUnlocking, shelfOfNames, unitIdsIn, vsShelfOf } from './cataloguePicker'
@@ -614,13 +614,13 @@ export function unavailablePriceSelections(data: PriceInput, loaded: LoadedCatal
   return selectionProblems(data, rosterForces(loaded, data, selections).picked, loaded)
 }
 
-/**
- * A list's faction as its label and rules read it. Every catalogue is read from VS Data alone, whose index names no book
- * (`treelessCatalogue`), so it is read from an empty name.
- */
-const catalogueNameOf = () => ''
-const factionNameOf = (rules: Pick<LoadedRules, 'factionNames'> | null | undefined) =>
-  factionDisplayName(catalogueNameOf(), rules?.factionNames)
+// A book's name as its rules version serves it, else as BSData last named it (`frozenBookName`), which names a book with no
+// datasheets too, as the catalogue's tree did: the served books leave such a book out, and its Detachment's card
+// dispositions are found by that name.
+const bookNameOf = (loaded: LoadedCatalogue, catalogueId: string) => bookNameIn(loaded, catalogueId) ?? frozenBookName(catalogueId) ?? ''
+
+const factionNameOf = (loaded: LoadedCatalogue, catalogueId: string, rules: Pick<LoadedRules, 'factionNames'> | null | undefined) =>
+  factionDisplayName(bookNameOf(loaded, catalogueId), rules?.factionNames)
 
 /**
  * A list's total and display name. Saved names need no new label; legacy unnamed
@@ -648,7 +648,7 @@ export function calculateRosterTotals(
     label:
       storedName ||
       rosterLabel({
-        factionName: factionNameOf(loadedRules),
+        factionName: factionNameOf(loaded, data.catalogueId, loadedRules),
         detachmentNames: chosen.map((option) => option.name),
         limit: data.limit,
         units: labelUnitsOf(picked, unitPoints),
@@ -715,8 +715,9 @@ function calculateRoster(
   // the roster when units are expanded.
   const { chosen: stored, selections: detachmentSelection } = rosterDetachments(loaded, data.catalogueId, data.detachmentIds)
   const chosen = stored.filter((option) => costs.detachmentIds.includes(option.id))
-  const factionName = factionNameOf(rules)
-  const rulesId = rulesFaction(rules, routeSlug(catalogueNameOf()))
+  const factionSlug = routeSlug(bookNameOf(loaded, data.catalogueId))
+  const factionName = factionNameOf(loaded, data.catalogueId, rules)
+  const rulesId = rulesFaction(rules, factionSlug)
   const references = rules?.detachmentReferences.get(rulesId)
   const details = rules?.detachmentDetails.get(rulesId)
   const detailFor = (option: (typeof chosen)[number]) => detachmentNamed(details, option.name)

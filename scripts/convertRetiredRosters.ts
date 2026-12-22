@@ -16,6 +16,7 @@ import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { rosterFromRow } from '../src/server/rosterPersistence'
 import rawPin from '../src/shared/savedPicks.pin.json' with { type: 'json' }
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
+import { bookNameIn, frozenBookName } from '../src/shared/factionNames'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { u64 } from './lib/productionRosters'
 import { connect, databaseUrl } from '../src/db/database'
@@ -206,7 +207,8 @@ for await (const line of lines) {
       if (record.dispositionBefore !== record.dispositionAfter)
         count(`force disposition: ${record.dispositionBefore ?? 'none'} → ${record.dispositionAfter ?? 'none'}`)
       for (const detachment of record.repick.detachments) count(`Detachment to re-pick: ${detachment.name ?? detachment.id}`)
-      const book = editions.catalogueFor(list.catalogueId)?.index.catalogues.get(list.catalogueId)?.name ?? 'unnamed book'
+      const loadedBook = editions.catalogueFor(list.catalogueId)
+      const book = (loadedBook && bookNameIn(loadedBook, list.catalogueId)) ?? frozenBookName(list.catalogueId) ?? 'unnamed book'
       for (const [at, id] of list.detachmentIds.entries())
         if (id !== stored.detachmentIds[at] && !record.repick.detachments.some((detachment) => detachment.id === id))
           count(`Detachment carried in ${book}: ${vsDetachmentOf(id) ?? id}`)

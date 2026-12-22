@@ -4,7 +4,6 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { RosterPick } from '../src/core/roster'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
-import { rosterDatasheetContext } from '../src/shared/rosterDatasheetContext'
 import { rosterDatasheet } from '../src/shared/rosterReads'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsOnlyUnitsIn, vsUnitName } from '../src/shared/vsDataOffers'
@@ -37,7 +36,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('what the abi
     const fulgrim = listOf("Emperor's Children", ['Fulgrim'])
     // The builder's panel, which reads a pick with no catalogue entry from VS Data alone.
     const data = { ...fulgrim, entryId: fulgrim.picks[0]!.entryId, pickIndex: 0 }
-    const sheet = rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), false, rules)
+    const sheet = rosterDatasheet(loaded, data, false, rules)
     // Daemonic Speed grants it only while that option is chosen, so its chip is starred and says so.
     expect(
       sheet?.abilities

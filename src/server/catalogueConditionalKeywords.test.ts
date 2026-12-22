@@ -3,7 +3,6 @@ import type { RosterPick } from '../core/roster'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { pickerUnitsFor } from '../shared/pickerUnits'
 import { calculateRosterPrice } from '../shared/pricing'
-import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
 import { rosterDatasheet, rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { vsRosterData } from '../shared/vsDataLegality'
@@ -203,7 +202,7 @@ describe('a catalogue pick holding a keyword its VS Data unit grants only condit
         { entryId: 'legionaries', catalogueId: 'cat-1' },
       ]
       const data = { catalogueId: 'cat', listCatalogueId: 'cat-1', entryId: 'bloodletters', detachmentIds, picks, pickIndex: 0 }
-      return rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), false, null)?.keywords.includes('Shadow Legion')
+      return rosterDatasheet(loaded, data, false, null)?.keywords.includes('Shadow Legion')
     }
     expect([datasheetShows(['shadow-legion']), datasheetShows(['warband'])]).toEqual([true, false])
   })
