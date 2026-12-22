@@ -70,7 +70,8 @@ jobs:
       dependabot-environment: ''
     secrets:
       DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
-      DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+      # Previews hold a key that reaches only the staging project; the full key is a main-only secret.
+      DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_PREVIEW_API_KEY }}
       DOKPLOY_ENVIRONMENT_ID: ${{ secrets.DOKPLOY_ENVIRONMENT_ID }}
       PREVIEW_REGISTRY_USERNAME: ${{ github.repository_owner }}
       PREVIEW_REGISTRY_PASSWORD: ${{ secrets.GHCR_PULL_TOKEN }}

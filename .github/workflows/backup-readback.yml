@@ -11,6 +11,8 @@ permissions:
 
 jobs:
   postgres:
+    # The Dokploy key is a main-only secret, so only main's copy of this workflow can read it.
+    environment: main-only
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
