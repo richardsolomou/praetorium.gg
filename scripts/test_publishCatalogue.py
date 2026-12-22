@@ -17,11 +17,17 @@ class MissingObject(Exception):
     response = {"Error": {"Code": "404"}}
 
 
+class PreconditionFailed(Exception):
+    response = {"Error": {"Code": "PreconditionFailed"}}
+
+
 class FakeR2:
     def __init__(self):
         self.objects = {}
         self.etags = {}
         self.calls = []
+        # Runs before the first write, as another publication of the same snapshot can.
+        self.before_put = lambda: None
 
     def head_object(self, Bucket, Key):
         self.calls.append(("head", Key))
@@ -29,8 +35,12 @@ class FakeR2:
             raise MissingObject()
         return {"ETag": f'"{self.etags.get(Key) or hashlib.md5(self.objects[Key]).hexdigest()}"', "ContentLength": len(self.objects[Key])}
 
-    def put_object(self, Bucket, Key, Body, ContentType, CacheControl):
+    def put_object(self, Bucket, Key, Body, ContentType, CacheControl, IfNoneMatch=None):
         self.calls.append(("put", Key))
+        self.before_put()
+        self.before_put = lambda: None
+        if IfNoneMatch == "*" and Key in self.objects:
+            raise PreconditionFailed()
         self.objects[Key] = Body
 
     def get_object(self, Bucket, Key):
@@ -46,6 +56,7 @@ class PublisherTests(unittest.TestCase):
         self.storage = {}
         self.calls = []
         self.corrupt_r2 = False
+        self.before_write = lambda key: None
         (self.directory / "snapshot.zip").write_bytes(b"snapshot.zip")
         manifest = {"sources": ["definitions"], "files": {}}
         (self.directory / "manifest.json").write_text(json.dumps(manifest))
@@ -99,10 +110,8 @@ class PublisherTests(unittest.TestCase):
         self.calls.append(args)
         status = 0
         output = ""
-        if args[:3] == ("aws", "s3api", "head-object"):
-            key = args[args.index("--key") + 1]
-            status = 0 if "s3://praetorium-catalogue/" + key in self.storage else 1
-        elif args[:3] == ("aws", "s3", "cp"):
+        error = ""
+        if args[:3] == ("aws", "s3", "cp"):
             source, target = args[3:5]
             if source.startswith("s3://"):
                 if source not in self.storage:
@@ -110,10 +119,19 @@ class PublisherTests(unittest.TestCase):
                 else:
                     Path(target).write_bytes(b"wrong" if self.corrupt_r2 else self.storage[source])
             else:
+                self.before_write(target)
                 self.storage[target] = Path(source).read_bytes()
+        elif args[:3] == ("aws", "s3api", "put-object"):
+            target = "s3://praetorium-catalogue/" + args[args.index("--key") + 1]
+            self.before_write(target)
+            if "--if-none-match" in args and args[args.index("--if-none-match") + 1] == "*" and target in self.storage:
+                status = 254
+                error = "An error occurred (PreconditionFailed) when calling the PutObject operation: At least one of the pre-conditions you specified did not hold"
+            else:
+                self.storage[target] = Path(args[args.index("--body") + 1]).read_bytes()
         if status and check:
             raise subprocess.CalledProcessError(status, args)
-        return subprocess.CompletedProcess(args, status, output, "")
+        return subprocess.CompletedProcess(args, status, output, error)
 
     def test_publication_leaves_no_public_copy(self):
         with patch.object(publish, "run", self.command):
@@ -258,6 +276,43 @@ class PublisherTests(unittest.TestCase):
         self.publish_rebuilt_snapshot(archive, stored_release=None)
         release = json.loads(self.storage[f"s3://praetorium-catalogue/catalogue/releases/{self.pointer['id']}.json"])
         self.assertEqual(release, {**self.pointer, "archiveSha256": hashlib.sha256(archive).hexdigest()})
+
+    def test_concurrent_publication_stores_an_archive_and_release_from_one_build(self):
+        self.add_object(b"book")
+        (self.directory / "snapshot.zip").write_bytes(self.pack_snapshot(zipfile.ZIP_DEFLATED))
+        self.pointer["archiveSha256"] = publish.sha256(self.directory / "snapshot.zip")
+        (self.directory / "release.json").write_text(json.dumps(self.pointer))
+        archive_key = f"s3://praetorium-catalogue/catalogue/snapshots/{self.pointer['id']}.zip"
+        release_key = f"s3://praetorium-catalogue/catalogue/releases/{self.pointer['id']}.json"
+        other = self.pack_snapshot(zipfile.ZIP_STORED)
+
+        def other_build_publishes(key):
+            # Another build of this snapshot stores its archive and its release while this publication is under way.
+            if key == archive_key and key not in self.storage:
+                self.storage[archive_key] = other
+                self.storage[release_key] = json.dumps({**self.pointer, "archiveSha256": hashlib.sha256(other).hexdigest()}).encode()
+
+        self.before_write = other_build_publishes
+        r2 = FakeR2()
+        try:
+            with patch.object(publish, "run", self.command):
+                publish.publish(self.directory, self.directory, client=r2)
+            failure = None
+        except ValueError as error:
+            failure = error
+        self.assertEqual(json.loads(self.storage[release_key])["archiveSha256"], hashlib.sha256(self.storage[archive_key]).hexdigest())
+        self.assertEqual(self.storage[archive_key], other)
+        self.assertIsNone(failure)
+
+    def test_concurrent_object_upload_keeps_the_first_stored(self):
+        key = self.add_object(b"book")
+        r2 = FakeR2()
+        other = gzip.compress(b"book", mtime=1)
+        r2.before_put = lambda: r2.objects.setdefault(key, other)
+        with patch.object(publish, "run", self.command):
+            publish.publish(self.directory, self.directory, client=r2)
+        self.assertEqual(r2.objects[key], other)
+
 
 if __name__ == "__main__":
     unittest.main()
