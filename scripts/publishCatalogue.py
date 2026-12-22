@@ -172,15 +172,17 @@ def publish(directory, objects, client=None):
         # archive stored first, as clients check the archive they download against the release's archiveSha256.
         archive = storage.immutable(directory / "snapshot.zip", f"catalogue/snapshots/{snapshot_id}.zip", "application/zip", lambda stored: holds_snapshot(stored, manifest_bytes))
         storage.immutable(directory / "manifest.json", f"catalogue/manifests/{snapshot_id}.json", "application/json")
-        release_key = f"catalogue/releases/{snapshot_id}.json"
-        stored_pointer = {**pointer, "archiveSha256": hashlib.sha256(archive).hexdigest()}
-        if stored_pointer == pointer:
-            storage.immutable(directory / "release.json", release_key, "application/json")
-        else:
-            # This build's release names its own archive, so it is never stored beside the one kept.
-            stored = storage.read(release_key)
-            if stored is None or json.loads(stored) != stored_pointer:
-                raise ValueError(f"stored artifact differs: {release_key}")
+        archive_sha256 = hashlib.sha256(archive).hexdigest()
+        stored_pointer = {**pointer, "archiveSha256": archive_sha256}
+        release = directory / "release.json"
+        if archive_sha256 != pointer["archiveSha256"]:
+            # This build's release names its own archive, so the release stored names the archive kept instead. An earlier
+            # publication that stopped before its release leaves none, and this one stores it.
+            release = Path(temporary) / "release.json"
+            release.write_bytes((directory / "release.json").read_bytes().replace(pointer["archiveSha256"].encode(), archive_sha256.encode()))
+            if json.loads(release.read_bytes()) != stored_pointer:
+                raise ValueError("release could not name the stored archive")
+        storage.immutable(release, f"catalogue/releases/{snapshot_id}.json", "application/json", lambda stored: json.loads(stored) == stored_pointer)
         if pointer.get("objects"):
             client = client or r2_client(storage.endpoint)
             with concurrent.futures.ThreadPoolExecutor(max_workers=OBJECT_WORKERS) as pool:
