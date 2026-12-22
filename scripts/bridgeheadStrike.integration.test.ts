@@ -1,42 +1,35 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { joinableUnits } from '../src/core/attachmentOptions'
 import { fieldedUnits, startingEmbarkRefusals } from '../src/core/battle'
 import { frozenUnits } from '../src/core/rosterSnapshot'
-import { nameOf } from '../src/core/catalogue'
 import type { RosterPick } from '../src/core/roster'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
-import { unitBattleDetailsIn } from '../src/shared/catalogue'
+import { unitBattleDetailsIn } from '../src/shared/unitBattleDetails'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import type { LoadedRules } from '../src/shared/rules'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { bookNamed, firstPick, holdsVsData, unitNamed } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
-const scionWarlord = '13ae-9951-4da9-9837/1999-fec0-869b-8e2/264d-bd86-d12-3bf1'
+const tempestorPrime = 'astra-militarum.militarum-tempestus-command-squad.tempestor-prime'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('Bridgehead Strike with a Tempestor Prime Warlord', () => {
+describe.skipIf(!holdsVsData(directory))('Bridgehead Strike with a Tempestor Prime Warlord', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
   let militarum: string
-  const datasheet = (catalogueId: string, name: string) =>
-    [...loaded.index.datasheets.get(catalogueId)!].find(
-      (id) => nameOf(loaded.index.definitions.get(id)!, loaded.index.definitions) === name,
-    )!
   const roster = (warlord: boolean) => {
-    const agents = loaded.factions.find((faction) => faction.name === 'Imperium - Agents of the Imperium')!.id
-    const units: RosterPick[] = [
-      {
-        entryId: datasheet(militarum, 'Militarum Tempestus Command Squad'),
-        ...(warlord ? { toggles: { [scionWarlord]: 1 } } : {}),
-      },
-      { entryId: datasheet(militarum, 'Tempestus Scions') },
-      { entryId: datasheet(agents, 'Inquisitor Coteaz'), catalogueId: agents, attachedTo: 1 },
-      { entryId: datasheet(militarum, 'Chimera') },
-    ]
+    const agents = bookNamed(loaded, 'Imperium - Agents of the Imperium')
     const detachmentIds = [loaded.detachments.get(militarum)!.options.find((option) => option.name === 'Bridgehead Strike')!.id]
-    return { catalogueId: militarum, detachmentIds, units }
+    const list = { catalogueId: militarum, detachmentIds }
+    const pick = (catalogueId: string, name: string, vs = {}) => firstPick(loaded, list, unitNamed(loaded, catalogueId, name), vs)
+    const units: RosterPick[] = [
+      pick(militarum, 'Militarum Tempestus Command Squad', warlord ? { warlord: tempestorPrime } : {}),
+      pick(militarum, 'Tempestus Scions'),
+      { ...pick(agents, 'Inquisitor Coteaz'), catalogueId: agents, attachedTo: 1 },
+      pick(militarum, 'Chimera'),
+    ]
+    return { ...list, units }
   }
   const priced = (warlord: boolean) => calculateRosterPrice({ ...roster(warlord), disposition: null, limit: 2000 }, loaded, rules)!
   const simulated = (warlord: boolean) => {
@@ -46,7 +39,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('Bridgehead
 
   beforeAll(() => {
     ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
-    militarum = loaded.factions.find((faction) => faction.name === 'Imperium - Astra Militarum')!.id
+    militarum = bookNamed(loaded, 'Imperium - Astra Militarum')
   })
 
   it('shelves Tempestus Scions as Battleline', () => {

@@ -211,6 +211,30 @@ it('refuses to compose a rules version no pinned VS Data release describes', asy
   ).rejects.toThrow('rules version mfm-preview has no pinned VS Data release')
 })
 
+// Saved picks holding an earlier release's VS IDs still build from its construction file (`constructionIn`), while nothing
+// lists or offers a rules version no build composes.
+it('keeps an earlier release of a rules version no longer offered as its line’s construction file alone', async () => {
+  const retired = ustar(vsDataReleaseFiles([{ kind: 'ability', id: 'test.older', aliases: [], summary: 'Older.' }], 'MFM 1.5'))
+  const asset = 'summaries-rules-mfm-1-5.tar'
+  const served = downloads()
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string | URL) => (String(url).endsWith(`/${asset}`) ? new Response(retired.archive) : served(url))),
+  )
+  const config = sources()
+  const pinned = {
+    ...config,
+    summaries: { ...config.summaries, earlier: [{ release: 'rules-mfm-1-5-v0.1.30', asset, revision: retired.revision }] },
+  }
+
+  await materializeCatalogue(directory, pinned, { source: 'summaries', patchesDirectory: path.join(root, 'patches') })
+
+  const files = fs.readdirSync(path.join(directory, 'summaries'))
+  expect(files).toContain('mfm-1-5.construction.json')
+  expect(files).not.toContain('mfm-1-5.json')
+  expect(files).toContain('mfm-1-7.json')
+})
+
 it('preserves a snapshot symlink activated while sources are downloading', async () => {
   const cache = path.join(root, 'cache')
   fs.mkdirSync(cache)

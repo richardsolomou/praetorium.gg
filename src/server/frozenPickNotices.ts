@@ -8,7 +8,7 @@ import { notices, rosters } from '../db/schema'
 import { productValue } from './product/procedures/social'
 import { rosterFromRow } from './rosterPersistence'
 
-type StoredRoster = ReturnType<typeof rosterFromRow>
+export type StoredRoster = ReturnType<typeof rosterFromRow>
 
 /** What a run reads beside the database, and what it sends through; without `send` it is a dry run. */
 export type FrozenPickNoticeRun = {
@@ -32,7 +32,7 @@ const OWNERS_PER_BATCH = 100
 const KIND = 'roster-units-to-reselect'
 
 /** A list's units that read from their kept record: kept for their own build, which the data no longer builds. */
-function keptUnitsOf(roster: StoredRoster, built: ReadonlySet<number>) {
+export function keptUnitsOf(roster: StoredRoster, built: ReadonlySet<number>) {
   return roster.picks.flatMap((pick, key) => {
     const kept = built.has(key) ? undefined : servedFrozenPick(pick)
     return kept ? [kept.name] : []
@@ -55,12 +55,18 @@ function noticeOf(userId: string, lists: readonly { id: string; name: string; un
   return { ...subject, actorId: '', recipientIds: [userId] }
 }
 
-/** Each active list holding a kept record, after `after` by ID. A text match finds them, as nothing else marks them. */
-async function rosterPage(database: AppDatabase, after: string) {
+/** Each active list, after `after` by ID, with `picksLike` only those whose picks match it. */
+async function rosterPage(database: AppDatabase, after: string, picksLike?: string) {
   const rows = await database
     .select()
     .from(rosters)
-    .where(and(gt(rosters.id, after), or(isNull(rosters.archived), eq(rosters.archived, false)), like(rosters.picks, '%"frozen"%')))
+    .where(
+      and(
+        gt(rosters.id, after),
+        or(isNull(rosters.archived), eq(rosters.archived, false)),
+        picksLike === undefined ? undefined : like(rosters.picks, picksLike),
+      ),
+    )
     .orderBy(asc(rosters.id))
     .limit(ROSTERS_PER_PAGE)
   return rows.map((row) => ({
@@ -70,17 +76,55 @@ async function rosterPage(database: AppDatabase, after: string) {
   }))
 }
 
-/** The owners who already hold this notice, read or not, so a rerun tells nobody twice. */
-async function alreadyTold(database: AppDatabase, userIds: readonly string[]) {
+/** Every active list in pages, with `picksLike` only those whose picks match it; archived lists send no notice. */
+export async function* activeRosters(database: AppDatabase, picksLike?: string) {
+  let after: string | null = ''
+  while (after !== null) {
+    const page = await rosterPage(database, after, picksLike)
+    yield* page
+    after = page.length === ROSTERS_PER_PAGE ? page.at(-1)!.id : null
+  }
+}
+
+/** The owners who already hold a notice of this kind, read or not, so a rerun tells nobody twice. */
+async function alreadyTold(database: AppDatabase, userIds: readonly string[], kind: Notice['kind']) {
   const told = new Set<string>()
   for (const part of chunks(userIds, 1_000)) {
     const rows = await database
       .select({ userId: notices.userId, notice: notices.notice })
       .from(notices)
-      .where(and(inArray(notices.userId, part), like(notices.notice, `%${KIND}%`)))
-    for (const row of rows) if ((JSON.parse(row.notice) as { kind?: unknown }).kind === KIND) told.add(row.userId)
+      .where(and(inArray(notices.userId, part), like(notices.notice, `%${kind}%`)))
+    for (const row of rows) if ((JSON.parse(row.notice) as { kind?: unknown }).kind === kind) told.add(row.userId)
   }
   return told
+}
+
+/**
+ * Tells each owner of `held` lists who doesn't hold a `kind` notice yet, one notice an owner in ID order, at most
+ * `run.limit` of them. Without `run.send` it only counts; it sends in batches and checks `run.stop` before each.
+ */
+export async function tellOwnersOnce<List extends { userId: string }>(
+  database: AppDatabase,
+  run: Pick<FrozenPickNoticeRun, 'send' | 'limit' | 'stop'>,
+  kind: Notice['kind'],
+  held: readonly List[],
+  noticeFor: (userId: string, lists: readonly List[]) => Notice,
+) {
+  const owners = groupBy(held, (list) => list.userId)
+  const told = await alreadyTold(database, [...owners.keys()], kind)
+  const due = [...owners]
+    .filter(([userId]) => !told.has(userId))
+    .toSorted(([a], [b]) => a.localeCompare(b))
+    .slice(0, run.limit)
+    .map(([userId, lists]) => noticeFor(userId, lists))
+  const counts = { owners: owners.size, alreadyTold: told.size, due: due.length, sent: 0, stopped: undefined as string | undefined }
+  if (!run.send) return counts
+  for (const batch of chunks(due, OWNERS_PER_BATCH)) {
+    counts.stopped = run.stop?.()
+    if (counts.stopped) break
+    counts.sent += await run.send(batch)
+  }
+  return counts
 }
 
 /**
@@ -90,44 +134,23 @@ async function alreadyTold(database: AppDatabase, userIds: readonly string[]) {
  * that could tell them again. Without `send` it only counts. It sends in batches and checks `stop` before each.
  */
 export async function frozenPickNotices(database: AppDatabase, run: FrozenPickNoticeRun) {
-  const counts = { lists: 0, units: 0, unpriced: 0, owners: 0, alreadyTold: 0, due: 0, sent: 0, stopped: undefined as string | undefined }
+  const counts = { lists: 0, units: 0, unpriced: 0 }
   const held: { userId: string; id: string; name: string; units: string[] }[] = []
-  let after: string | null = ''
-  while (after !== null) {
-    const page = await rosterPage(database, after)
-    for (const { userId, roster: stored } of page) {
-      const roster = await run.serve(stored)
-      if (!roster.picks.some((pick) => servedFrozenPick(pick))) continue
-      // Priced as the editor prices a served list (`cachedServedRosterPrice`).
-      const price = run.price({ ...roster, picks: roster.picks.map(withHeldVs) })
-      if (!price) {
-        counts.unpriced++
-        continue
-      }
-      const units = keptUnitsOf(roster, new Set(price.units.map((unit) => unit.key)))
-      if (!units.length) continue
-      held.push({ userId, id: roster.id, name: roster.name, units })
-      counts.lists++
-      counts.units += units.length
+  // A text match finds the lists holding a kept record, as nothing else marks them.
+  for await (const { userId, roster: stored } of activeRosters(database, '%"frozen"%')) {
+    const roster = await run.serve(stored)
+    if (!roster.picks.some((pick) => servedFrozenPick(pick))) continue
+    // Priced as the editor prices a served list (`cachedServedRosterPrice`).
+    const price = run.price({ ...roster, picks: roster.picks.map(withHeldVs) })
+    if (!price) {
+      counts.unpriced++
+      continue
     }
-    after = page.length === ROSTERS_PER_PAGE ? page.at(-1)!.id : null
+    const units = keptUnitsOf(roster, new Set(price.units.map((unit) => unit.key)))
+    if (!units.length) continue
+    held.push({ userId, id: roster.id, name: roster.name, units })
+    counts.lists++
+    counts.units += units.length
   }
-
-  const owners = groupBy(held, (list) => list.userId)
-  counts.owners = owners.size
-  const told = await alreadyTold(database, [...owners.keys()])
-  counts.alreadyTold = told.size
-  const due = [...owners]
-    .filter(([userId]) => !told.has(userId))
-    .toSorted(([a], [b]) => a.localeCompare(b))
-    .slice(0, run.limit)
-    .map(([userId, lists]) => noticeOf(userId, lists))
-  counts.due = due.length
-  if (!run.send) return counts
-  for (const batch of chunks(due, OWNERS_PER_BATCH)) {
-    counts.stopped = run.stop?.()
-    if (counts.stopped) break
-    counts.sent += await run.send(batch)
-  }
-  return counts
+  return { ...counts, ...(await tellOwnersOnce(database, run, KIND, held, noticeOf)) }
 }
