@@ -789,11 +789,13 @@ function selectionProblems(data: PriceInput, picked: ReturnType<typeof rosterFor
     const unit = byKey.get(pickIndex)
     if (!pick.vs || !unit || pick.rulesVersion) return []
     const definitions = vsDefinitionsOf(loaded)
-    const vsUnit = definitions && vsUnitIdOf(loaded, data.catalogueId, pick.entryId)
+    // In the book the builder read it in (`buildPick`), as a pick saved under a rules version's prefix of its book.
+    const book = { catalogueId: pickBookOf(data.catalogueId, pick.catalogueId), detachmentIds: data.detachmentIds }
+    const vsUnit = definitions && vsUnitIdOf(loaded, book.catalogueId, pick.entryId)
     if (!definitions || !vsUnit) return []
     // Where no catalogue tree builds its datasheet, it stands as its first VS pick instead (`buildPick`).
     if (unit.vs && vsPickIn(definitions, vsUnit, pick.vs)) return []
-    const vs = vsFirstPickOf(loaded, data, pick.entryId)
+    const vs = vsFirstPickOf(loaded, book, pick.entryId) ?? vsFirstPickOf(loaded, data, pick.entryId)
     return [{ pickIndex, entryId: pick.entryId, kind: 'vs' as const, ...(vs ? { vs } : {}) }]
   })
   const found = [

@@ -71,4 +71,20 @@ describe.skipIf(!fs.existsSync(directory))('saved picks of a retired release lin
     expect(errors(custodes, pick)).toEqual([])
     expect(errors(custodes, onTheBase(pick))).toContain(SAVED_CHOICE_UNAVAILABLE)
   })
+
+  // A pick filed under the line's prefix of its book but no rules version builds on the base, where its lance option
+  // is retired: it asks to reselect in the book it is built in, rather than standing silently as the first loadout.
+  it('asks to reselect a base pick filed under a retired line’s book', () => {
+    const custodes = '1f19-6509-d906-ca10'
+    const unit = 'adeptus-custodes.venatari-with-verutum-lances'
+    const pick = {
+      entryId: '15e2-1903-8d94-f574',
+      catalogueId: `marine-points-1013~${custodes}`,
+      vs: {
+        models: { [`${unit}.venatari`]: 3 },
+        options: { [`${unit}.venatari-custodian-venatari-lance`]: { [`${unit}.kinetic-destroyer-and-tarsis-buckler`]: 3 } },
+      },
+    } satisfies RosterPick
+    expect(errors(custodes, pick)).toContain(SAVED_CHOICE_UNAVAILABLE)
+  })
 })
