@@ -54,6 +54,11 @@ describe.skipIf(!holdsVsData(directory))('keywords a detachment grants', () => {
     expect(picker('Xenos - Orks', 'Runt Swarm', 'Gretchin').group).toBe('battleline')
   })
 
+  // War Dogs turn BATTLELINE through their own datasheet's conditional keyword, not a Detachment rule's grant.
+  it('shelves War Dogs under Battleline in a Houndpack Lance picker', () => {
+    expect(picker('Chaos - Chaos Knights', 'Houndpack Lance', 'War Dog Brigand').group).toBe('battleline')
+  })
+
   it('offers two Gretchin to a Runt Swarm King of the Colosseum list', () => {
     expect(picker('Xenos - Orks', 'Runt Swarm', 'Gretchin', KOTC).limit).toBe(2)
   })
