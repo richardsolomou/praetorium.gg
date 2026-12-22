@@ -75,7 +75,7 @@ export function battlebaseContext(battle: BattlebaseBattle, catalogue: ImportCat
 function army(battle: BattlebaseBattle, creator: boolean, { loaded, rules, factions, names }: ImportCatalogue): ImportedArmy {
   const ids = battlebaseArmy(battle, creator)
   const limit = battlebaseLimit(battle)
-  const revision = loaded.index.revision
+  const revision = loaded.revision
   let parsed: ReturnType<typeof battlebaseRosterSchema.safeParse> | null = null
   try {
     parsed = ids.roster ? battlebaseRosterSchema.safeParse(JSON.parse(ids.roster)) : null

@@ -1,4 +1,4 @@
-import { type ModelKind, modelFixedCount, modelRowPieceCount, modelRowPieces, modelRowCount, modelRowSources } from '../core/modelKinds'
+import { type ModelKind, modelFixedCount, modelRowPieceCount, modelRowPieces, modelRowCount, modelRowSources } from '../core/unitShape'
 import { isUnitCompositionChoice } from '../core/unitChoices'
 import { wargearKey } from '../core/wargearNames'
 

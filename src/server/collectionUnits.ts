@@ -6,7 +6,7 @@ import { combatUnitsFor } from '../shared/combatUnits'
 import { factionIndexFor } from '../shared/factionReferences'
 import type { LoadedRules } from '../shared/rules'
 import { vsFrozenDatasheetName } from '../shared/vsDataNames'
-import { holdsNoBsdataBooks, vsReferenceUnitsIn, vsUnitName } from '../shared/vsDataOffers'
+import { vsReferenceUnitsIn, vsUnitName } from '../shared/vsDataOffers'
 import { legacyImportIds } from './legacyNames'
 import { frozenNameIn } from './vsDataPoints'
 import { vsReferenceSlugsIn } from './vsReferencePages'
@@ -25,15 +25,11 @@ type Shelves = ReturnType<typeof combatUnitsFor>
 
 /**
  * The datasheets a collection and a wishlist can hold, by book, as `collectionDatasheets` reads them: each under the entry
- * ID players saved it by. With a BSData tree these are the simulator's shelves without the units only VS Data defines, as
- * they always were. A catalogue that holds no BSData books has no datasheet on those shelves that a VS pick doesn't field,
- * so each book's are the ones the tree filed under it (`scripts/freezeCollectionDatasheets.ts`), as VS Data still reads
- * them there, named as the tree named them and linked to the page the book prints for their unit. A saved entry keeps its
- * book, name and counts whichever the snapshot holds, and one VS Data no longer reads is a datasheet from earlier rules
- * with or without the tree.
+ * ID players saved it by. Each book's are the ones the BSData tree filed under it, frozen before the tree was retired,
+ * as VS Data still reads them there, named as the tree named them and linked to the page the book prints for their unit.
+ * A saved entry keeps its book, name and counts, and one VS Data no longer reads is a datasheet from earlier rules.
  */
 export function collectionUnitsFor(loaded: LoadedCatalogue, rules: LoadedRules | null, catalogueIds?: ReadonlySet<string>): Shelves {
-  if (!holdsNoBsdataBooks(loaded)) return collectionShelvesOf(combatUnitsFor(loaded, rules, catalogueIds))
   const frozenName = frozenNameIn(loaded.edition?.id ?? loaded.servedEdition?.id)
   const { factions } = factionIndexFor(loaded, rules, catalogueIds)
   return factions.map((book) => {

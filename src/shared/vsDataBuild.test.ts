@@ -285,23 +285,6 @@ describe('a VS pick holding an Enhancement a catalogue association asks about', 
   })
 })
 
-describe('a roster unit asked for a size', () => {
-  const fielded = (pick: RosterPick) =>
-    rosterDatasheetSelections({ index, vsRoster, detachments: new Map() } as unknown as LoadedCatalogue, {
-      catalogueId: 'bs-host',
-      detachmentIds: [],
-      picks: [pick],
-    }).unitSelections[0]
-
-  it('does not refuse a VS pick its saved catalogue size disagrees with', () =>
-    expect(
-      fielded({ entryId: 'bs-mob', models: 10, vs: { models: { 'host.mob.grunt': 20 }, options: {} } })?.refusedModels,
-    ).toBeUndefined())
-
-  it('refuses a size its catalogue build does not field', () =>
-    expect(fielded({ entryId: 'bs-mob', models: 15, vs: { models: { 'host.mob.ghost': 15 }, options: {} } })?.refusedModels).toBe(15))
-})
-
 describe('a roster unit only VS Data defines', () => {
   const beasts = vsRosterData(
     {

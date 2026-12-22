@@ -38,7 +38,7 @@ export function bcpArmyRoster(
     text: name,
     built: {
       catalogueId: book.id,
-      revision: loaded.index.revision,
+      revision: loaded.revision,
       limit,
       detachment: null,
       detachments: [],

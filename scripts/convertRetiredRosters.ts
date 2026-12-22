@@ -19,10 +19,10 @@ import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/prici
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { u64 } from './lib/productionRosters'
 import { connect, databaseUrl } from '../src/db/database'
-import { vsDefinitionsIn } from './lib/savedPickTranslation'
 import { unavailablePickBreached, unavailablePickOn } from './lib/rosterIdRewrite'
 import {
   carriedDefaults,
+  vsDefinitionsIn,
   convertedLoadout,
   convertRetiredList,
   type RosterConversions,
@@ -170,8 +170,7 @@ for await (const line of lines) {
       const before = price(stored)!
       const carry = carriedDefaults(stored, before, {
         definitionsOf,
-        base: { edition: baseEdition, index: catalogue.index },
-        loaded: editions.catalogueFor(stored.catalogueId)!,
+        baseEdition,
       })
       const converted = convertRetiredList(stored, price, detachmentsOffered, carry)
       const { record, unavailable } = converted

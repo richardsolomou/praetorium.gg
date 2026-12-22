@@ -1,17 +1,16 @@
 import path from 'node:path'
 import { MISSION_SUMMARIES, RULE_OUTLINE, RULE_SUMMARIES } from '../../src/contracts/rules'
 import { publishedSearchIndex } from '../../src/server/globalSearch'
-import { downloadedTextFacts, offlineSummaries } from '../../src/contracts/offlineReference'
+import { downloadedTextFacts, offlineSummaries, TREELESS_FILES } from '../../src/contracts/offlineReference'
 import { hash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { writeFile } from 'node:fs/promises'
-import type { CatalogueFile } from '../../src/core/catalogue'
 import { packRuntimeData, type RuntimeData } from '../../src/contracts/runtimeData'
 import { shareRuntimeData } from '../../src/contracts/sharedRuntimeData'
 import { referenceCatalogue } from '../../src/server/canonicalCatalogue'
 import { detachmentsOffering } from '../../src/shared/factionReferences'
 import { detachmentReference } from '../../src/shared/detachmentReference'
-import { TREELESS_FILES, type LoadedCatalogue } from '../../src/shared/catalogueIndex'
+import type { LoadedCatalogue } from '../../src/shared/catalogueIndex'
 import type { LoadedRules } from '../../src/shared/rules'
 import {
   referenceDatasheetBySlug,
@@ -83,7 +82,7 @@ export function sharedEdition(source: OfflineConstructionSource, base: OfflineCo
       const index = ids.indexOf((file.catalogue ?? file.gameSystem)!.id)
       return (
         index < 0 ? file : shareRuntimeData(file as unknown as RuntimeData, base.files[index] as unknown as RuntimeData, [String(index)])
-      ) as CatalogueFile
+      ) as (typeof source.files)[number]
     }),
     definitionFacts: shareRuntimeData(source.definitionFacts!, base.definitionFacts!),
     ...(source.datacards && base.datacards ? { datacards: shareRuntimeData(source.datacards, base.datacards) } : {}),
@@ -144,7 +143,7 @@ export function unofferedFactionQueries<F extends { id: string; detachments: rea
 export function constructionPart(selectedCatalogue: LoadedCatalogue, selectedRules: LoadedRules): OfflineConstructionSource {
   return {
     version: 2,
-    revision: selectedCatalogue.index.revision,
+    revision: selectedCatalogue.revision,
     ...(selectedCatalogue.edition ? { edition: selectedCatalogue.edition } : {}),
     files: [...TREELESS_FILES],
     // No rules text is downloaded any more, so no text's facts are; the part stays, empty, as a tab on an earlier release
@@ -335,7 +334,7 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
     const selectedCatalogue = versions.catalogueFor(id)
     const selectedRules = versions.rulesFor(id)
     if (!selectedCatalogue || !selectedRules) throw new Error(`Offline construction data is unavailable for ${id}`)
-    if (current) baseEditions.push({ base: true, version: 1, edition, revision: selectedCatalogue.index.revision })
+    if (current) baseEditions.push({ base: true, version: 1, edition, revision: selectedCatalogue.revision })
     else
       editions[edition.id] = await write(
         'construction',

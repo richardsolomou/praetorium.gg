@@ -2,6 +2,9 @@ import { routeSlug } from './slug'
 import { remember } from './collections'
 import { printedKeyword } from './printedKeyword'
 
+/** A piece of wargear a unit carries, by name, with how many of it. */
+export type Wargear = { name: string; count: number }
+
 /** Whether two names describe the same piece of wargear, including a named mode or aura. */
 export function sameWargear(one: string, other: string) {
   return wargearKey(one) === wargearKey(other)

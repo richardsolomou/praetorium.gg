@@ -4,7 +4,6 @@ import type { RosterPick, VsPick } from '../../src/core/roster'
 import { vsReferenceDatasheet } from '../../src/server/canonicalCatalogue'
 import { holdsRetiredCatalogueTree } from '../../src/server/catalogueSnapshot'
 import { datasheetSlug, type LoadedCatalogue } from '../../src/shared/catalogueIndex'
-import { rosterDatasheetContext } from '../../src/shared/rosterDatasheetContext'
 import { rosterDatasheet } from '../../src/shared/rosterReads'
 import type { LoadedRules } from '../../src/shared/rules'
 import { vsOnlyUnitsIn, vsUnitName } from '../../src/shared/vsDataOffers'
@@ -53,5 +52,5 @@ export function pickSheet(
   data: { catalogueId: string; detachmentIds: string[]; picks: RosterPick[]; pickIndex: number },
 ) {
   const read = { ...data, entryId: data.picks[data.pickIndex]!.entryId }
-  return rosterDatasheet(loaded, read, () => rosterDatasheetContext(loaded, read), false, rules)
+  return rosterDatasheet(loaded, read, false, rules)
 }

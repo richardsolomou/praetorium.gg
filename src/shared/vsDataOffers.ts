@@ -1,5 +1,4 @@
 import { remember, uniqueBy } from '../core/collections'
-import { nameOf } from '../core/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { Definition } from '../core/vsDataConstruction'
 import type { TextFacts } from '../core/textFacts'
@@ -54,10 +53,8 @@ function offerOf(loaded: LoadedCatalogue, catalogueId: string): VsDataOffer | nu
   const allies = new Map<string, string | null>()
   const units = new Map<string, string>()
   const vsOnly = new Map(vsOnlyUnitsIn(loaded, catalogueId).map(({ entryId, unit }) => [entryId, vsUnitName(unit)]))
-  for (const entryId of [...(loaded.index.datasheets.get(catalogueId) ?? []), ...vsOnly.keys()]) {
-    const entry = loaded.index.definitions.get(entryId)
-    const name = entry ? nameOf(entry, loaded.index.definitions) : vsOnly.get(entryId)
-    const id = name && vsDataChecks(data, catalogueId, { entryId, name })
+  for (const [entryId, name] of vsOnly) {
+    const id = vsDataChecks(data, catalogueId, { entryId, name })
     const faction = id ? definitions.get('unit', id)?.data.faction : undefined
     if (!id || !faction) continue
     units.set(entryId, id)
@@ -65,11 +62,9 @@ function offerOf(loaded: LoadedCatalogue, catalogueId: string): VsDataOffer | nu
     if (!ownUnit && !allied.has(id)) refused.add(entryId)
     else allies.set(entryId, own.has(faction) ? null : bookOf(loaded, faction))
   }
-  // The record's ally entries are the whole of what the current rules version allies: a datasheet the catalogue borrows
-  // that VS Data's checks leave to it, as a Crucible daemon a Legion's god-locked entries leave out, is refused instead.
-  const borrowed = [...(loaded.index.alliedDatasheets.get(catalogueId)?.keys() ?? [])]
-  const unofferedAllies = new Set(borrowed.filter((entryId) => !units.has(entryId)))
-  for (const entryId of unofferedAllies) refused.add(entryId)
+  // The record's ally entries are the whole of what the current rules version allies; with no catalogue tree, no book
+  // borrows a datasheet they leave out.
+  const unofferedAllies = new Set<string>()
   const alliedOrder = new Map<string, number>()
   for (const unit of (record.allies ?? []).flatMap((ally) => ally.units)) {
     const faction = definitions.get('unit', unit)?.data.faction
@@ -97,16 +92,13 @@ export const vsUnitName = (unit: Definition<'unit'>) =>
 /**
  * The units VS Data defines and prices for a book's own faction that no catalogue datasheet stands for, and the allies
  * its faction record names that none of the book's datasheets reads as, each by the `vs:` entry
- * ID a list holds it by; none where VS Data cannot place the book. A catalogue that holds no BSData books has no datasheet
- * for any unit, so there every unit the book offers comes first, by its frozen entry ID (`unitsWithoutBooks`).
+ * ID a list holds it by; none where VS Data cannot place the book. No catalogue holds a datasheet for any unit, so every
+ * unit the book offers comes first, by its frozen entry ID (`unitsWithoutBooks`).
  */
 export function vsOnlyUnitsIn(loaded: LoadedCatalogue, catalogueId: string): readonly VsOnlyUnit[] {
   const byBook = remember(vsOnly, loaded, () => new Map<string, readonly VsOnlyUnit[]>())
   if (!byBook.has(catalogueId))
-    byBook.set(catalogueId, [
-      ...(holdsNoBsdataBooks(loaded) ? unitsWithoutBooks(loaded, catalogueId) : []),
-      ...vsOnlyOf(loaded, catalogueId),
-    ])
+    byBook.set(catalogueId, [...unitsWithoutBooks(loaded, catalogueId), ...vsOnlyOf(loaded, catalogueId)])
   return byBook.get(catalogueId)!
 }
 
@@ -116,7 +108,6 @@ export function vsOnlyUnitsIn(loaded: LoadedCatalogue, catalogueId: string): rea
  * the tree printed a page for. Only its reference reads them; the builder never offers a unit VS Data can't price.
  */
 export function vsPageUnitsIn(loaded: LoadedCatalogue, catalogueId: string): readonly VsOnlyUnit[] {
-  if (!holdsNoBsdataBooks(loaded)) return vsOnlyUnitsIn(loaded, catalogueId)
   const byBook = remember(vsPages, loaded, () => new Map<string, readonly VsOnlyUnit[]>())
   return remember(byBook, catalogueId, () => [
     ...vsOnlyUnitsIn(loaded, catalogueId),
@@ -186,9 +177,6 @@ function printsPageIn(loaded: LoadedCatalogue, catalogueId: string, unit: Defini
   return unit.data.faction === book?.faction || ![...books.values()].some((each) => each.faction === unit.data.faction)
 }
 
-/** Whether a catalogue holds no BSData books, as once the catalogue is gone, so its books' units are VS Data's alone. */
-export const holdsNoBsdataBooks = (loaded: Pick<LoadedCatalogue, 'index'>) => !loaded.index.datasheets.size
-
 /** Each book's datasheet entry IDs as the base rules version's catalogue offered them and printed pages for, frozen (`freezeRosterIds.ts`). */
 const {
   books: bookDatasheets,
@@ -257,10 +245,8 @@ function vsOnlyOf(loaded: LoadedCatalogue, catalogueId: string): VsOnlyUnit[] {
   // An ally the faction record names that none of the book's datasheets reads as is offered
   // under its own ID in the book, as `vsRosterData` keys every ally; one a datasheet reads as is offered by that datasheet.
   const scoped = `${catalogueId.slice(catalogueId.indexOf('~') + 1)}/`
-  // With no BSData books, the book's datasheets are its frozen ones, which `unitsWithoutBooks` already offers.
-  const datasheets = holdsNoBsdataBooks(loaded)
-    ? (bookDatasheets[catalogueId.slice(catalogueId.indexOf('~') + 1)] ?? [])
-    : [...(loaded.index.datasheets.get(catalogueId) ?? [])]
+  // The book's datasheets are its frozen ones, which `unitsWithoutBooks` already offers.
+  const datasheets = bookDatasheets[catalogueId.slice(catalogueId.indexOf('~') + 1)] ?? []
   const read = new Set(datasheets.flatMap((entryId) => inBook(data.units, catalogueId, entryId) ?? []))
   const allied = new Set((record.allies ?? []).flatMap((ally) => ally.units).filter((unit) => !read.has(unit)))
   return Object.entries(data.units).flatMap(([key, id]) => {
@@ -285,14 +271,10 @@ function bookOf(loaded: LoadedCatalogue, faction: string) {
 
 /**
  * The book an allied datasheet of a book's list is borrowed from, or undefined for one of its own: allied where VS Data
- * files it under another faction, and named by the book of that faction; one VS Data doesn't place is named as the
- * catalogue names its source.
+ * files it under another faction, and named by the book of that faction; one VS Data doesn't place has none.
  */
 export function alliedSource(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
-  const catalogue = loaded.index.alliedDatasheets.get(catalogueId)?.get(entryId)?.name
-  const placed = vsDataOffer(loaded, catalogueId)?.allies
-  if (!placed?.has(entryId)) return catalogue
-  return placed.get(entryId) ?? undefined
+  return vsDataOffer(loaded, catalogueId)?.allies.get(entryId) ?? undefined
 }
 
 /** A Faction keyword as records and datasheets spell it alike: TITANICUS TRAITORIS, thousand-sons, T’AU EMPIRE. */

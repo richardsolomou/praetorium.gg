@@ -140,12 +140,12 @@ export const abilityRecordFacts = (
  * against, as the retired Custodes codex, reads its words.
  */
 export function vsRuleCombatOf(
-  loaded: { vsRoster?: VsRosterData; index: { textFacts?: TextFactsByKey } },
+  loaded: { vsRoster?: VsRosterData },
   key: VsRuleKey | undefined,
   text: string,
 ) {
   const facts = loaded.vsRoster?.facts
-  return heldRecordCombat(key && facts ? (facts[key] ?? NO_COMBAT_BLOCK) : undefined, combatFactsIn(text, loaded.index.textFacts))
+  return heldRecordCombat(key && facts ? (facts[key] ?? NO_COMBAT_BLOCK) : undefined, combatFactsIn(text, undefined))
 }
 const NO_COMBAT_BLOCK: TextFacts = {}
 

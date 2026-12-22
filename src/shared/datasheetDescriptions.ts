@@ -3,7 +3,8 @@ import { suggestReminderTimings, suggestReminderWhileDestroyed, type ReminderSug
 import { routeSlug } from '../core/slug'
 import { ruleReferenceMatches, splitWeaponKeywords } from '../core/ruleReference'
 import { keywordRulesNamed, rulesNamed, rulesReferencedIn } from './catalogueRules'
-import { datasheetIn, referenceAbilitiesIn, unitRecordNamed, vsDataAbilityIdOf } from './catalogue'
+import { unitRecordNamed, vsDataAbilityIdOf } from './catalogue'
+import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
 import { joinKey } from '../core/text'
@@ -33,13 +34,12 @@ export function detachmentUpgradeNames(loaded: LoadedCatalogue, catalogueId: str
  * suggests anything. The alert editor reads only this, never a rule's words.
  */
 export function reminderSuggestionOf(
-  loaded: Pick<LoadedCatalogue, 'index'>,
   description: string | null,
   vsFacts?: TextFacts,
 ): ReminderSuggestion | undefined {
   if (vsFacts?.reminder) return vsFacts.reminder
   if (description === null) return undefined
-  return readText<ReminderSuggestion | undefined>(description, loaded.index.textFacts, ownWordsReminder, (found) => found.reminder)
+  return readText<ReminderSuggestion | undefined>(description, undefined, ownWordsReminder, (found) => found.reminder)
 }
 
 function ownWordsReminder(words: string): ReminderSuggestion | undefined {
@@ -99,13 +99,12 @@ export const describedAbilityKind = <Kind extends string>(ability: { kind: Kind;
 export function describeDatasheetAbilities(
   loaded: LoadedCatalogue,
   catalogueId: string,
-  sheet: ReturnType<typeof datasheetIn>,
+  sheet: Datasheet | null,
   loadedRules: LoadedRules | null | undefined,
-  options: { reference?: boolean } = {},
 ) {
   if (!sheet) return null
   const upgradeNames = detachmentUpgradeNames(loaded, catalogueId, loadedRules)
-  const sourceAbilities = options.reference ? referenceAbilitiesIn(loaded, catalogueId, sheet.id) : sheet.abilities
+  const sourceAbilities = sheet.abilities
   // A faction ability shows where VS Data lists it for the book, once: one VS Data gives the unit by its record
   // (`vsReleasedAbilities`), as Strategic Commander, is its own, and one the sheet also prints as a rule of that name, as
   // a Traitor Enforcer's Dark Pacts, is that rule.
@@ -130,7 +129,7 @@ export function describeDatasheetAbilities(
       [vsFacts, grantedRecordFacts(loaded, ability.grantRecord), coreRuleFacts(loaded, ability), statedFacts(loaded, ability)].find(
         (facts) => facts?.reminder,
       ) ?? vsFacts
-    const reminder = reminderSuggestionOf(loaded, description, recorded)
+    const reminder = reminderSuggestionOf(description, recorded)
     return {
       ...ability,
       name: withoutUpgrade(ability.name),
@@ -199,7 +198,7 @@ export function describeDatasheetAbilities(
  * Every keyword the weapons on this sheet carry, printed or added: a modifier appends
  * to the characteristic rather than announcing what it added, so the whole line is read.
  */
-const weaponKeywords = (profiles: NonNullable<ReturnType<typeof datasheetIn>>['profiles']) =>
+const weaponKeywords = (profiles: Datasheet['profiles']) =>
   profiles.flatMap((profile) => profile.values.flatMap((value) => (value.name === 'Keywords' ? splitWeaponKeywords(value.value) : [])))
 
 /**

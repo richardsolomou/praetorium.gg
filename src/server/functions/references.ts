@@ -12,7 +12,6 @@ import { gameReferencesFor } from '../../shared/gameReferences'
 import { type GlobalSearchResult, searchEverything } from '../globalSearch'
 import { mutationRpc, rpc } from '../rpc'
 import { OWN_SEARCH_BATTLES, ownSearchLists, type OwnSearchData } from '../../core/referenceSearch'
-import { rosterDatasheetContext } from '../../shared/rosterDatasheetContext'
 import { datasheetCombatant, weaponAbilityRulesIn } from '../../shared/rosterCombatRules'
 import { frozenBattleCombatants } from '../battleCombatants'
 import { servedVsDataSummaries, servedVsDataUnits } from '../servedVsData'
@@ -152,7 +151,7 @@ export const factionDatasheets = createServerFn({ method: 'GET' })
 async function readDatasheet(data: z.output<typeof datasheetSchema>) {
   const loaded = await app().catalogueFor(data.catalogueId)
   if (!loaded) return null
-  return rosterDatasheet(loaded, data, () => rosterDatasheetContext(loaded, data), data.everyWeapon, await app().rulesFor(data.catalogueId))
+  return rosterDatasheet(loaded, data, data.everyWeapon, await app().rulesFor(data.catalogueId))
 }
 
 export const datasheet = createServerFn({ method: 'GET' })

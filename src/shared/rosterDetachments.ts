@@ -1,4 +1,4 @@
-import type { EvaluationError, Selection } from '../core/evaluate'
+import type { EvaluationError, Selection } from '../core/roster'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { vsDataBook } from './vsDataLegality'
 import { offeredDetachmentIds } from './vsDataOffers'
