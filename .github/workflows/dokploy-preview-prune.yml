@@ -22,8 +22,9 @@ jobs:
       subdomain-prefix: pr
       port: 3000
       deploy-script: scripts/dokployPreview.ts
+      # The Dokploy key is a main-only secret; the schedule runs on main.
+      deploy-environment: main-only
     secrets:
       DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
-      DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
       DOKPLOY_ENVIRONMENT_ID: ${{ secrets.DOKPLOY_ENVIRONMENT_ID }}
       PREVIEW_APP_SECRETS: ${{ format('{{"DOKPLOY_STAGING_POSTGRES_ID":"{0}"}}', vars.DOKPLOY_STAGING_POSTGRES_ID) }}
