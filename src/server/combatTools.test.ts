@@ -506,8 +506,8 @@ describe('the rules of a unit', () => {
     ).attacker
   const rules = async () => (await sentinel()).rules
 
-  it('reports a rule published as a token with no effect recorded as not calculated', async () => {
-    expect((await sentinel()).notCalculated.map((rule) => rule.name)).toContain('Card Rule')
+  it('reports a rule published as a token with no effect recorded as not calculated, marked as unrecorded', async () => {
+    expect((await sentinel()).notCalculated.find((rule) => rule.name === 'Card Rule')).toMatchObject({ unrecorded: true })
   })
 
   it('withholds a choice label that quotes the rule', async () => {
