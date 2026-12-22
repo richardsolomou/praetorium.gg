@@ -58,7 +58,7 @@ test('assigns the iPhone certificate to the new Watch App Store profile', async 
 })
 
 test('preserves an existing valid Watch profile on a repeated run', async () => {
-  const { ctx, app, target, api } = setup()
+  const { ctx, app, target, api, credentials } = setup()
   api.getBuildCredentialsAsync.mockReset().mockResolvedValue(credentials)
   await provisionTargetIos(ctx, app, target, api)
   expect(api.CreateProvisioningProfile).not.toHaveBeenCalled()
@@ -119,4 +119,15 @@ test('surfaces an EAS write failure so a partial setup cannot be reported as rea
   const { ctx, app, target, api } = setup()
   api.assignBuildCredentialsAsync.mockRejectedValue(new Error('EAS write failed'))
   await expect(provisionTargetIos(ctx, app, target, api)).rejects.toThrow('EAS write failed')
+})
+
+test('names the portal step and keeps the old profile when Apple refuses App Attest', async () => {
+  const { ctx, app, target, api } = setup()
+  target.entitlements = { ...target.entitlements, [appAttest.entitlement]: 'production' }
+  const bundleId = await api.findBundleIdAsync()
+  bundleId.updateBundleIdCapabilityAsync.mockRejectedValue(new Error('Forbidden'))
+  await expect(provisionTargetIos(ctx, app, target, api)).rejects.toThrow(
+    'Apple refused to enable App Attest for gg.praetorium.watch: Forbidden\nEnable it on the identifier in Certificates, Identifiers & Profiles',
+  )
+  expect(api.assignBuildCredentialsAsync).not.toHaveBeenCalled()
 })
