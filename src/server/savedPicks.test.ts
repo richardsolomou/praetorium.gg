@@ -9,6 +9,7 @@ import { lockedRosterRefusal, storedRosterContent } from '../core/rosterLock'
 import { SAVED_DATASHEET_UNAVAILABLE } from '../shared/pricing'
 import { app } from './app'
 import { sealedEventRosterFixture } from './sealedEventRoster.fixtures'
+import { gladiusTaskForce } from './vsOnly.fixtures'
 import { rosterFromRow, rosterRow } from './rosterPersistence'
 import { rosterForUse } from './rosterUsage'
 import { battlePicksPin, savedPicks, servedBattleLog, servedLoadout, servedRoster, servedSealedRoster } from './savedPicks'
@@ -148,7 +149,13 @@ const sealedEventRules = () => {
 }
 const fielding = (picks: RosterPick[]) => {
   const { catalogue, rules } = sealedEventRules()
-  const stored = { ...row(before), picks: JSON.stringify(picks), waivedRules: JSON.stringify(['warlord']) }
+  // It buys the Detachment VS Data's checker asks every army but King of the Colosseum's for.
+  const stored = {
+    ...row(before),
+    detachmentId: JSON.stringify([gladiusTaskForce.detachmentId]),
+    picks: JSON.stringify(picks),
+    waivedRules: JSON.stringify(['warlord']),
+  }
   vi.mocked(app).mockReturnValue({
     repository: { abilityRemindersByUser: async () => [] },
     service: {
