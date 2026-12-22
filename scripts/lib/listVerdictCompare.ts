@@ -43,8 +43,10 @@ export function compareVerdicts(before: Verdicts, after: Verdicts) {
 }
 
 /**
- * The `--gate` verdict: it fails when any list changes at all. Its lines name only the changes it found, never a count,
- * an edition or an error, so it can print to a public CI log.
+ * The `--gate` verdict: it fails when any list changes its verdict, points or errors, is priced on one side only, or
+ * comes or goes, and when there are no lists. A list priced on another edition with the same points and errors passes:
+ * the edition only names the errors. Its lines name only the changes it found, never a count, an edition or an error, so
+ * it can print to a public CI log.
  */
 export function verdictGate(before: Verdicts, after: Verdicts) {
   // An edition ID such as `10th` carries digits, so every errors-change label collapses into one.
