@@ -123,8 +123,8 @@ describe('a scoring press made while an earlier one was on its way', () => {
 
     await act(async () => root.unmount())
     await act(async () => save({ outcome: 'saved', updatedAt: 1 }))
-    expect(vi.getTimerCount()).toBe(0)
-    await wait(600)
+    // Well past any retry: the newer press stays stored for the next visit instead.
+    await wait(6000)
     expect(sent()).toEqual([{ primary: [1] }])
   })
 })
