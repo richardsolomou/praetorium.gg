@@ -145,15 +145,19 @@ export function compareFrozen(beforeFile: FrozenFile, afterFile: FrozenFile): Fr
   return counts
 }
 
-/** The comparison's fields that count lists changed, each of which a gate requires to be zero. */
-const CHANGE_FIELDS = ['missing', 'added', 'built', 'unbuilt', ...FROZEN_FIELDS] as const
+/** The comparison's totals rather than changes; every other count names lists that changed, which a gate requires to be zero. */
+const TOTALS = new Set(['lists', 'same'])
 
 /**
- * The `--gate` verdict: it fails when any list changes at all, when a field goes unchecked, or when there are no lists.
- * Its lines name only the failing fields, never a count, so it can print to a public CI log.
+ * The `--gate` verdict: it fails when any list is dropped, added, priced on one side only or freezes another value of any
+ * field, when a field goes unchecked, or when there are no lists. Its lines name only the failing fields, never a count, so
+ * it can print to a public CI log.
  */
 export function frozenGate(counts: FrozenComparison) {
-  const failing: string[] = CHANGE_FIELDS.filter((field) => (counts[field] ?? 0) > 0)
+  // Read from the counts, not a list of names, so a count added to the comparison fails the gate too.
+  const failing = Object.entries(counts).flatMap(([field, count]) =>
+    typeof count === 'number' && !TOTALS.has(field) && count > 0 ? [field] : [],
+  )
   if (counts.unchecked.length) failing.push(`unchecked: ${counts.unchecked.join(', ')}`)
   if (!counts.lists) failing.push('no saved lists')
   return failing.length
