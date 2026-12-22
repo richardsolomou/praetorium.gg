@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.30 (2026-12-22)
+
+### Patch Changes
+
+- 6bbef7f: [rosters] A core or faction ability that something else in the list gives a unit, such as Scouts from an enhancement, shows in blue on the unit's datasheet.
+
 ## 0.350.29 (2026-12-22)
 
 ### Patch Changes
