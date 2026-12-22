@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { approvalLine, approves, pinDigest, summaryPinsOf } from './vsDataPin'
+import { type CheckRun, approvalLine, approvalOf, approves, pinDigest, summaryPinsOf, verdictOn } from './vsDataPin'
 
 const pin = (version: string, revision = 'a'.repeat(64)) => ({
   release: `rules-mfm-1-6-v${version}`,
@@ -33,4 +33,40 @@ it('takes only a standing review from someone who can push, naming these exact p
   expect(approves([{ ...review, state: 'DISMISSED' }], digest)).toBe(false)
   expect(approves([{ ...review, state: 'PENDING' }], digest)).toBe(false)
   expect(approves([review], digestOf(sources(pin('1.0.1'))))).toBe(false)
+})
+
+const HEAD = 'c'.repeat(40)
+const verdict = (run: Partial<CheckRun> = {}): CheckRun => ({
+  id: 1,
+  name: 'verdicts',
+  head_sha: HEAD,
+  status: 'completed',
+  conclusion: 'success',
+  app: { slug: 'github-actions' },
+  ...run,
+})
+
+it('approves a pin move by a review naming its digest, or by a passed verdict on the head commit alone', () => {
+  const digest = digestOf(sources())
+  const review = { body: approvalLine(digest), state: 'COMMENTED', authorCanPushToRepository: true }
+  expect(approvalOf([review], [], digest, HEAD)).toBe('review')
+  expect(approvalOf([review], [], digest, undefined)).toBe('review')
+  expect(approvalOf([], [verdict()], digest, HEAD)).toBe('verdict')
+  expect(approvalOf([], [verdict({ head_sha: 'd'.repeat(40) })], digest, HEAD)).toBeNull()
+  expect(approvalOf([], [verdict()], digest, undefined)).toBeNull()
+  expect(approvalOf([], [], digest, HEAD)).toBeNull()
+})
+
+it.each([
+  ['none recorded', [], 'none'],
+  ['recorded by another app', [verdict({ app: { slug: 'some-app' } })], 'none'],
+  ['under another name', [verdict({ name: 'verdicts-preview' })], 'none'],
+  ['still running', [verdict({ status: 'in_progress', conclusion: null })], 'pending'],
+  ['failed', [verdict({ conclusion: 'failure' })], 'failure'],
+  ['cancelled', [verdict({ conclusion: 'cancelled' })], 'failure'],
+  ['neutral', [verdict({ conclusion: 'neutral' })], 'failure'],
+  ['failed after an earlier pass', [verdict(), verdict({ id: 2, conclusion: 'failure' })], 'failure'],
+  ['passed after an earlier failure', [verdict({ id: 2 }), verdict({ conclusion: 'failure' })], 'success'],
+] satisfies [string, CheckRun[], string][])('reads the head verdict %s', (_, runs, expected) => {
+  expect(verdictOn(runs, HEAD)).toBe(expected)
 })
