@@ -14,7 +14,7 @@ import { compileCanonicalCatalogue } from './canonicalCatalogue'
 import { prepareCatalogueRuntime } from '../../scripts/lib/catalogueRuntimeCache'
 import { isFull } from './referenceLookups'
 import { referenceCorpusFor, versionRecords } from './referenceCorpus'
-import { spaceMarines, vsOnlySnapshot } from './vsOnly.fixtures'
+import { intercessorSquad, spaceMarines, vsOnlySnapshot } from './vsOnly.fixtures'
 
 /** The fixture release every rules version reads (`vsOnlySnapshot`), written once for the file. */
 const release = vi.hoisted(() => ({ directory: '' }))
@@ -322,21 +322,21 @@ it('lists factions, references, search and combat pickers from the compiled runt
   ]).toEqual([4, 4, 1, 1])
 })
 
+/** A compiled shelf of the book, as `collectionUnitsFor` files the datasheets a collection holds. */
+const compiledShelf = (name: string) => [
+  { catalogueId: book, name: 'Adeptus Astartes', units: [{ id: intercessorSquad.entryId, slug: 'intercessor-squad', name, points: 85 }] },
+]
+
 it('serves the collection from the compiled runtime without loading the catalogue', () => {
   withEditions()
-  const startup = compiledStartup()
-  const renamed = startup.collectionUnits!.map((shelf) => ({
-    ...shelf,
-    units: shelf.units.map((unit) => ({ ...unit, name: `Compiled ${unit.name}` })),
-  }))
-  replaceRuntimeFile('startup', JSON.stringify({ ...startup, collectionUnits: renamed }))
+  replaceRuntimeFile('startup', JSON.stringify({ ...compiledStartup(), collectionUnits: compiledShelf('Compiled Intercessor Squad') }))
   expect(unitNames(compiledOnly().collectionUnits())).toEqual(['Compiled Intercessor Squad'])
 })
 
 it('fills the collection from the shelves of a runtime compiled before it carried one, without loading the catalogue', () => {
   withEditions()
   // A runtime compiled before it carried the collection held its datasheets in its shelves, as its snapshot's tree filed them.
-  const { collectionUnits, ...older } = compiledStartup()
-  replaceRuntimeFile('startup', JSON.stringify({ ...older, combatUnits: collectionUnits }))
+  const { collectionUnits: _collectionUnits, ...older } = compiledStartup()
+  replaceRuntimeFile('startup', JSON.stringify({ ...older, combatUnits: compiledShelf('Intercessor Squad') }))
   expect(unitNames(compiledOnly().collectionUnits())).toEqual(['Intercessor Squad'])
 })

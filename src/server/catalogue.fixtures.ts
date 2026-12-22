@@ -7,19 +7,8 @@
  */
 
 import { createHash } from 'node:crypto'
-import {
-  buildIndex,
-  type Catalogue,
-  type CatalogueFile,
-  type CatalogueIndex,
-  type Definition as TreeDefinition,
-  importsOf,
-  type Modifier,
-  nameOf,
-  targetOf,
-} from '../core/catalogue'
-import { hiddenByRules } from '../core/evaluate'
-import { routeSlug } from '../core/slug'
+import { archivedDetachments } from '../../scripts/lib/archivedSnapshot'
+import { buildIndex, type Catalogue, type CatalogueFile, type CatalogueIndex, type Modifier, nameOf, targetOf } from '../core/catalogue'
 import { compareText } from '../core/text'
 import { nonMatchedPlayKind } from '../core/name'
 import { textToken } from '../core/sourceText'
@@ -27,7 +16,7 @@ import { factsKey, holderFactsKey, type TextFacts } from '../core/textFacts'
 import type { Definition, DefinitionKind, VsDataConstruction, VsDataDefinitions } from '../core/vsDataConstruction'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { datasheetIn } from '../shared/catalogue'
-import { DISPOSITIONS, type LoadedCatalogue } from '../shared/catalogueIndex'
+import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { unitsIn } from '../shared/cataloguePicker'
 import { type VsCurrent, vsCurrentOf } from '../shared/vsCurrent'
 import { type VsRosterData, vsRosterData } from '../shared/vsDataLegality'
@@ -109,7 +98,7 @@ function shelfWithFacts(facts: ReadonlyMap<string, TextFacts>, ...catalogues: Pa
     catalogue: { id: at ? `cat-${at}` : 'cat', name: at ? `Book ${at}` : 'Test catalogue', ...catalogue },
   }))
   const index = buildIndex([system, ...files], 'test-revision', facts.size ? facts : undefined)
-  const detachments = detachmentsOf(files, index)
+  const detachments = archivedDetachments(files, index)
   const loaded: LoadedCatalogue = {
     index,
     characteristicNames: characteristicNamesOf([system, ...files]),
@@ -156,51 +145,6 @@ function factionsIn(index: CatalogueIndex, detachments: ReadonlyMap<string, Deta
     }))
     .toSorted((left, right) => compareText(left.name, right.name))
 }
-
-/** Each book's Detachments, in the wrapper a list selects them through: its own, else those of the first book it imports. */
-function detachmentsOf(files: readonly CatalogueFile[], index: CatalogueIndex): Map<string, DetachmentOptions> {
-  const books = new Map<string, Catalogue>()
-  for (const file of files) if (file.catalogue) books.set(file.catalogue.id, file.catalogue)
-  const found = new Map<string, DetachmentOptions>()
-  for (const book of books.values()) {
-    if (book.library) continue
-    for (const source of [book, ...importsOf(book, books, index.definitions)]) {
-      const wrapper = wrapperIn(source, index)
-      if (!wrapper) continue
-      const options = wrapper.options
-        .filter((option) => !option.hidden && !hiddenByRules(option, index, { primaryCatalogueId: book.id }))
-        .map((option) => ({ id: option.id, name: nameOf(option, index.definitions), disposition: dispositionOf(option, index) }))
-        .toSorted((left, right) => compareText(left.name, right.name))
-      if (!options.length) continue
-      found.set(book.id, { wrapperId: wrapper.wrapperId, groupId: wrapper.groupId, options })
-      break
-    }
-  }
-  return found
-}
-
-function wrapperIn(book: Catalogue, index: CatalogueIndex) {
-  const roots: TreeDefinition[] = [...(book.selectionEntries ?? []), ...(book.sharedSelectionEntries ?? []), ...(book.entryLinks ?? [])]
-  for (const wrapper of roots) {
-    const target = targetOf(wrapper, index.definitions)
-    if (target.type !== 'upgrade') continue
-    if (!nameOf(wrapper, index.definitions).toLowerCase().startsWith('detachment')) continue
-    for (const group of [
-      ...(target.selectionEntryGroups ?? []),
-      ...(target.entryLinks ?? []).filter((link) => link.type === 'selectionEntryGroup'),
-    ]) {
-      const inside = targetOf(group, index.definitions)
-      const options = [...(inside.selectionEntries ?? []), ...(inside.entryLinks ?? [])]
-      if (options.length) return { wrapperId: wrapper.id, groupId: group.id, options }
-    }
-  }
-  return null
-}
-
-const dispositionOf = (option: TreeDefinition, index: CatalogueIndex) =>
-  [...(option.categoryLinks ?? []), ...(targetOf(option, index.definitions).categoryLinks ?? [])]
-    .map((link) => routeSlug(link.name ?? ''))
-    .find((slug) => DISPOSITIONS.has(slug)) ?? null
 
 /**
  * A shelf that reads a VS Data roster, as the service loads one: `vs` is the roster's own (`vsCurrentOf`), so only the

@@ -333,6 +333,8 @@ it('keeps exports on the server, which records them, while the device could answ
 it("judges a list's attachments and the place each unit takes in the unit it joins as the server does", () => {
   // A Chronomancer leads by its record, and Murdermind's fact names the Destroyers' Support role, which the device reads
   // from the facts its download holds, as the server reads them from its release.
+  // A book the frozen book map names (Necrons), as a catalogue offers only those (`vsOnlyBooks`).
+  const book = 'b654-a18a-ea1-3bf2'
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const units: Record<string, [string, string[]]> = {
     'host.lord': ['Lord', ['CHARACTER', 'INFANTRY']],
@@ -370,7 +372,7 @@ it("judges a list's attachments and the place each unit takes in the unit it joi
         },
       },
     },
-    { books: { cat: 'host' }, detachments: { 'cursed-legion': 'host.cursed-legion' }, units: {}, enhancements: {} },
+    { books: { [book]: 'host' }, detachments: { 'cursed-legion': 'host.cursed-legion' }, units: {}, enhancements: {} },
     null,
     () => undefined,
   )
@@ -388,7 +390,7 @@ it("judges a list's attachments and the place each unit takes in the unit it joi
     id: 'mfm-1-6',
     name: 'mfm-1-6',
     status: 'released',
-    catalogueIds: ['cat'],
+    catalogueIds: [book],
     releases: [{ at: 1, status: 'released' }],
   })
   const { catalogue: device } = buildConstruction(saved, { ...saved, editions: [{ base: true, version: 1, revision: 'base', edition }] })
@@ -407,7 +409,7 @@ it("judges a list's attachments and the place each unit takes in the unit it joi
   const verdicts = (loaded: LoadedCatalogue) =>
     lists.map((picks) => {
       const priced = calculateRosterPrice(
-        { catalogueId: 'cat', detachmentIds: ['cursed-legion'], disposition: null, waivedRules: ['warlord'], limit: 2000, units: picks },
+        { catalogueId: book, detachmentIds: ['cursed-legion'], disposition: null, waivedRules: ['warlord'], limit: 2000, units: picks },
         loaded,
         null,
       )
