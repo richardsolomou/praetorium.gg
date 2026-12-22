@@ -25,7 +25,7 @@ const browserInputs = [/^(?:src|e2e|public|drizzle|plugin\/skills)\//, /^CHANGEL
 
 const lanes = {
   points: {
-    entries: () => ['scripts/checkVsDataCoverage.ts', 'scripts/vsNativeUnits.ts'],
+    entries: () => ['scripts/checkVsDataCoverage.ts', 'scripts/vsNativeUnits.ts', 'scripts/definedEntries.ts'],
     inputs: [catalogueData, /^src\/shared\/vsNativeUnits\.json$/],
   },
   e2e: {

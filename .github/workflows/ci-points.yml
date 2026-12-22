@@ -41,3 +41,7 @@ jobs:
       - name: Require vsNativeUnits.json to match the base's VS Data release
         if: steps.scope.outputs.needed == 'true'
         run: pnpm exec tsx scripts/vsNativeUnits.ts --check
+      # A base whose list leaves out an entry its release defines reads that datasheet as no VS Data unit.
+      - name: Require defined-entries.json to list what the base's VS Data release defines
+        if: steps.scope.outputs.needed == 'true'
+        run: pnpm exec tsx scripts/definedEntries.ts --check
