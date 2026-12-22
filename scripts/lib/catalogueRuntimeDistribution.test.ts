@@ -3,7 +3,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { system } from '../../src/server/catalogue.fixtures'
 import { readCatalogueRuntime } from '../../src/server/catalogueRuntime'
 import { writeCanonicalCatalogue } from '../../src/server/canonicalCatalogue'
 import { writeCatalogueRuntime } from './catalogueRuntime'
@@ -17,6 +16,20 @@ import {
   storeHasArchive,
 } from './catalogueRuntimeDistribution'
 
+// A release that defines no book, so the snapshot compiles to an empty runtime: these tests read only how one is stored.
+vi.mock('../../src/server/vsDataPoints', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/server/vsDataPoints')>()
+  const { vsRosterData } = await import('../../src/shared/vsDataLegality')
+  const roster = () =>
+    vsRosterData(
+      { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
+      { books: {}, detachments: {}, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    )
+  return { ...original, vsRosterDefinitionsIn: () => ({ ...roster(), rulesVersion: 'test' }) }
+})
+
 let root: string
 let source: string
 let prepared: string
@@ -26,9 +39,8 @@ beforeEach(() => {
   source = path.join(root, 'source')
   prepared = path.join(root, 'prepared')
   archive = path.join(root, 'runtime.zip')
-  fs.mkdirSync(path.join(source, 'definitions'), { recursive: true })
-  fs.writeFileSync(path.join(source, 'definitions/system.json'), JSON.stringify(system))
-  fs.writeFileSync(path.join(source, 'revision.json'), JSON.stringify({ definitions: 'authored' }))
+  fs.mkdirSync(source, { recursive: true })
+  fs.writeFileSync(path.join(source, 'revision.json'), JSON.stringify({ summaries: 'authored' }))
   writeCatalogueRuntime(source, prepared)
   packCatalogueRuntime(source, prepared, archive)
 })
@@ -71,7 +83,7 @@ it('asks the store for the archive named by the key', async () => {
 
 it('rejects an archive prepared for another snapshot', async () => {
   vi.stubGlobal('fetch', async () => new Response(fs.readFileSync(archive)))
-  fs.writeFileSync(path.join(source, 'revision.json'), JSON.stringify({ definitions: 'changed' }))
+  fs.writeFileSync(path.join(source, 'revision.json'), JSON.stringify({ summaries: 'changed' }))
   expect(await downloadRuntime(source, path.join(root, 'installed'), 'key', 'https://store.test/by-key')).toBe(false)
 })
 

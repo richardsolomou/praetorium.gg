@@ -16,7 +16,7 @@ import {
   type ModelKind,
   type ModelRow,
   type ModelRowSource,
-} from '../../../../core/modelKinds'
+} from '../../../../core/unitShape'
 import { sameWargear, wargearBaseName, wargearKey } from '../../../../core/wargearNames'
 import { bsdataSpellings } from '../../../../shared/wargearSpellings'
 

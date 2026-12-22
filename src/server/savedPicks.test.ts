@@ -6,10 +6,7 @@ import { saveRosterSchema } from '../contracts/schemas'
 import type { LoggedCommand, Roster } from '../core/battle'
 import type { RosterPick } from '../core/roster'
 import { lockedRosterRefusal, storedRosterContent } from '../core/rosterLock'
-import { app } from './app'
-import { sealedEventRosterFixture } from './sealedEventRoster.fixtures'
 import { rosterFromRow, rosterRow } from './rosterPersistence'
-import { rosterForUse } from './rosterUsage'
 import { battlePicksPin, savedPicks, servedBattleLog, servedLoadout, servedRoster, servedSealedRoster } from './savedPicks'
 import { RosterService } from './services/rosterService'
 import { SealedEventService } from './services/sealedEventService'
@@ -125,15 +122,6 @@ const service = (updatedAt: number) =>
     } as unknown as RepositoryPort,
     () => 0,
   )
-const fielding = () => {
-  const { catalogue, rules } = sealedEventRosterFixture('released')
-  vi.mocked(app).mockReturnValue({
-    repository: { abilityRemindersByUser: async () => [] },
-    service: { rosterService: service(before) },
-    catalogueFor: async () => catalogue,
-    rulesFor: async () => rules,
-  } as never)
-}
 
 beforeAll(async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'saved-picks-'))
@@ -217,18 +205,6 @@ it('lets a locked roster saved back as it was served through the lock', async ()
   // As a sync stores it: parsed as a save, then written as a row.
   const saved = storedRosterContent({ ...rosterRow(saveRosterSchema.parse(served)), automaticName: served.automaticName })
   expect(lockedRosterRefusal({ ...storedRosterContent(row(before)), locked: true }, saved)).toBeNull()
-})
-
-it('fields a saved roster in battle as it is stored', async () => {
-  fielding()
-  const { snapshot } = await rosterForUse('user-1', 'roster-1')
-  expect(snapshot.built?.picks?.map((pick) => pick.translatedVs ?? pick.vs)).toEqual([undefined])
-})
-
-it('seals a saved roster as it is stored', async () => {
-  fielding()
-  const { snapshot } = await rosterForUse('user-1', 'roster-1', { sealing: true })
-  expect(snapshot.built?.picks?.map((pick) => pick.translatedVs ?? pick.vs)).toEqual([undefined])
 })
 
 describe('a write to a list saved before the copy', () => {

@@ -1,6 +1,5 @@
 import rawBookNames from '../../catalogue/legacy-ids/book-names.json' with { type: 'json' }
 import rawBooks from '../../catalogue/legacy-ids/books.json' with { type: 'json' }
-import { nameOf } from '../core/catalogue'
 import { remember } from '../core/collections'
 import { legacyIdsSchema } from '../core/legacyIds'
 import type { LoadedCatalogue } from './catalogueIndex'
@@ -63,16 +62,11 @@ function namesSharedBy(loaded: LoadedCatalogue, nameOfDatasheet: (entryId: strin
 /**
  * The VS Data unit names that differently named datasheets read as: one Soul Grinder for BSData's four god-named ones, or
  * a Legends datasheet VS Data names as the current one. Each datasheet is named as BSData last named it, from the frozen
- * names where they are given for the current rules version and hold it, else from the catalogue.
+ * names where they are given for the current rules version and hold it; one with no frozen name is left out.
  */
 function sharedNames(loaded: LoadedCatalogue, given?: FrozenDatasheetNames) {
   const frozen = isEarlier(loaded) ? undefined : given
-  const nameOfDatasheet = (entryId: string) => {
-    const named = frozen?.get(entryId)?.at(-1)
-    if (named) return named
-    const definition = loaded.index.definitions.get(entryId)
-    return definition && nameOf(definition, loaded.index.definitions)
-  }
+  const nameOfDatasheet = (entryId: string) => frozen?.get(entryId)?.at(-1)
   const cache = frozen?.size ? remember(frozenSharedNamesOf, frozen, () => new WeakMap()) : sharedNamesOf
   return remember(cache, loaded, () => namesSharedBy(loaded, nameOfDatasheet))
 }
@@ -105,11 +99,9 @@ export function vsFrozenDatasheetName(loaded: LoadedCatalogue, catalogueId: stri
   return shared.has(normalized(name)) ? undefined : name
 }
 
-/** A datasheet's English name: VS Data's, else the catalogue's. */
-export function datasheetName(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
-  const definition = loaded.index.definitions.get(entryId)
-  return vsDatasheetName(loaded, catalogueId, entryId) ?? (definition ? nameOf(definition, loaded.index.definitions) : undefined)
-}
+/** A datasheet's English name: VS Data's. */
+export const datasheetName = (loaded: LoadedCatalogue, catalogueId: string, entryId: string) =>
+  vsDatasheetName(loaded, catalogueId, entryId)
 
 export function vsDetachmentName(loaded: LoadedCatalogue, detachmentId: string) {
   const id = loaded.vsRoster?.detachments[detachmentId]

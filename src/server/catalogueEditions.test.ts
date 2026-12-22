@@ -145,28 +145,6 @@ function versions(catalogueIds: string[], promoted = false, runtime: CatalogueRu
   )
 }
 
-it('resolves inherited detachment destinations without offering support books as selectable codexes', () => {
-  // The rules name the shared Detachment under the parent alone, so that is its reference home.
-  mocks.rules = {
-    factionKeys: new Map(),
-    factionNames: new Map(),
-    factionIcons: new Map(),
-    detachmentReferences: new Map([
-      ['marines', new Map([['shared-detachment', { enhancements: 0, upgrades: 0, stratagems: 0, points: null, dispositions: [] }]])],
-    ]),
-    detachmentDetails: new Map(),
-    dispositions: new Map(),
-  } as Partial<LoadedRules> as LoadedRules
-  const loaded = versions(['child'])
-  const selected = loaded.factions()!.factions.find((faction) => faction.id === 'codex~child')!
-  const destination = selected.detachments[0]!.referenceRoute!.catalogueId
-  expect({
-    destination,
-    referenced: loaded.factionFor(destination)?.id,
-    selectable: loaded.factions()!.factions.some((faction) => faction.id === 'codex~parent'),
-  }).toEqual({ destination: 'codex~parent', referenced: 'codex~parent', selectable: false })
-})
-
 it('refuses exact support reads from unregistered codexes', () => {
   expect(versions(['child']).factionFor('missing~parent')).toBeNull()
 })

@@ -23,7 +23,7 @@ it.each(['preview', 'released', 'retired'] as const)('submits a queued %s sealed
     token: 'tournament',
     rosterId: saved.id,
     capturedRoster: saveRosterSchema.parse(saved),
-    catalogueRevision: catalogue.index.revision,
+    catalogueRevision: catalogue.revision,
   })
   expect(submit).toHaveBeenCalledWith(
     'tournament',
@@ -60,7 +60,7 @@ it('seals a roster a device captured before its alerts moved to the account', as
     token: 'tournament',
     rosterId: saved.id,
     capturedRoster: saveRosterSchema.parse({ ...saved, prep: { ...prep, reminders: [reminder] } }),
-    catalogueRevision: catalogue.index.revision,
+    catalogueRevision: catalogue.revision,
   })
   expect(submit).toHaveBeenCalled()
 })

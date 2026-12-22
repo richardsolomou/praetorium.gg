@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { buildIndex, type Catalogue, type CatalogueFile } from '../core/catalogue'
+import type { FixtureBook as Catalogue } from './catalogue.fixtures'
 import { unitsIn } from '../shared/cataloguePicker'
-import { detachmentsOf } from '../shared/catalogueIndex'
-import { calculateRosterPrice, calculateRosterTotals } from '../shared/pricing'
+import { calculateRosterPrice } from '../shared/pricing'
 import { boughtDetachmentIds } from '../shared/rosterDetachments'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { vsDataErrors, vsRosterData } from '../shared/vsDataLegality'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
-import { offeredDetachments, vsDataRefusedUnits, vsUnitName } from '../shared/vsDataOffers'
+import { offeredDetachments, vsUnitName } from '../shared/vsDataOffers'
 import type { RosterPick } from '../core/roster'
-import { categories, onRoster, points, shelfOf, system } from './catalogue.fixtures'
+import { categories, onRoster, points, shelfOf } from './catalogue.fixtures'
 
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const unitIn = (faction: string) => ({ faction, keywords: ['INFANTRY'], sizes: [1] })
@@ -151,14 +150,6 @@ describe('the units a book offers under VS Data', () => {
       ]),
     ).toContainEqual({ entryId: 'relic', entryName: 'Relic [Legends]', message: 'cannot be taken by this army' })
   })
-
-  it('offers a Legends datasheet an ally entry for its faction leaves out where no army’s entry names it', () => {
-    expect(unitsIn(loaded, 'cat', '', { nonMatchedPlay: true }).map((unit) => unit.name)).toContain('Ghost [Legends]')
-  })
-
-  it('offers an ally entry’s datasheet as allied', () => {
-    expect(offered.find((unit) => unit.name === 'Friend')?.allied).toBe(true)
-  })
 })
 
 describe('the Detachments a book offers under VS Data', () => {
@@ -196,11 +187,6 @@ describe('the Detachments a book offers under VS Data', () => {
     ])
   })
 
-  it('names a Titan list by its book, not by a Detachment it holds but does not buy', () => {
-    const list = { catalogueId: 'cat-2', detachmentIds: ['storm'], disposition: null, limit: 2000, units: [] }
-    expect(calculateRosterTotals(list, loaded, null)?.label).toBe('Book 2 2K')
-  })
-
   it('buys only the Detachments a current book offers, never another book’s', () => {
     expect(boughtDetachmentIds(loaded, 'cat', ['guard', 'storm'])).toEqual(['guard'])
   })
@@ -215,27 +201,11 @@ describe('the Detachments a book offers under VS Data', () => {
       { id: 'wall', name: 'Wall', disposition: 'purge-the-foe' },
     ])
   })
-
-  it('gives a Detachment the force disposition VS Data gives it', () => {
-    const file: CatalogueFile = { catalogue: { id: 'cat', name: 'Test catalogue', ...book } }
-    const index = buildIndex([system, file], 'test-revision')
-    expect(
-      detachmentsOf([system, file], index, vsRoster)
-        .get('cat')
-        ?.options.find((option) => option.id === 'guard')?.disposition,
-    ).toBe('take-and-hold')
-  })
 })
 
 describe('the units a list with a Detachment may take under VS Data', () => {
   it('leaves out a datasheet the Detachment excludes', () => {
     expect(unitsIn(loaded, 'cat', '', { detachmentIds: ['guard'] }).map((unit) => unit.name)).not.toContain('Mob')
-  })
-
-  it('refuses a held datasheet the Detachment excludes', () => {
-    expect(vsDataRefusedUnits(loaded, { catalogueId: 'cat', detachmentIds: ['guard'] }, [{ entryId: 'mob', name: 'Mob' }])).toEqual([
-      { entryId: 'mob', entryName: 'Mob', message: 'cannot be taken by this army' },
-    ])
   })
 })
 
@@ -333,17 +303,6 @@ describe('the allies a current book offers under VS Data', () => {
     { name: 'Alpha', catalogueLinks: [{ targetId: 'cat-2', importRootEntries: true }] },
   )
   const current = { ...shelf, vsRoster: allied, vs: vsCurrentOf(allied, 'test') }
-  const listed = (from: typeof shelf) => unitsIn(from, 'cat', '', { nonMatchedPlay: true }).map((unit) => [unit.name, unit.alliedFaction])
-
-  it('lists allies in the order the faction record lists them, named by the book of the faction each is filed under', () => {
-    expect(listed(current)).toEqual([
-      ['Mob', null],
-      ['Priest', null],
-      ['Lancer', 'Alpha'],
-      ['Priest', 'Alpha'],
-      ['Brute', 'Beta'],
-    ])
-  })
 
   it('offers and prices an ally the record names whose datasheet the book reads as a unit of its own', () => {
     const list = { catalogueId: 'cat', detachmentIds: ['guard'] }
@@ -358,31 +317,6 @@ describe('the allies a current book offers under VS Data', () => {
       price.units.map((unit) => [unit.name, unit.points]),
       price.errors.filter((error) => error.entryId === entryId).map((error) => error.message),
     ]).toEqual(['Alpha', [['Priest', 40]], []])
-  })
-
-  it('refuses a held allied datasheet the record’s ally entries leave out', () => {
-    const errors = calculateRosterPrice(
-      { catalogueId: 'cat', detachmentIds: ['guard'], disposition: null, limit: 2000, units: [{ entryId: 'charioteer' }] },
-      current,
-      null,
-    )!.errors.map((error) => `${error.entryName}: ${error.message}`)
-    expect(errors).toContain('Charioteer [Crucible]: cannot be taken by this army')
-  })
-
-  it('builds a saved ally held by its own ID where a datasheet of the book now reads as it, and offers it once', () => {
-    const direct = alliedWith(true)
-    const reading = { ...shelf, vsRoster: direct, vs: vsCurrentOf(direct, 'test') }
-    const list = { catalogueId: 'cat', detachmentIds: ['guard'] }
-    const entryId = 'vs:alpha.priest'
-    const price = calculateRosterPrice(
-      { ...list, disposition: null, limit: 2000, units: [{ entryId, vs: vsFirstPickOf(reading, list, entryId) }] },
-      reading,
-      null,
-    )!
-    expect([
-      unitsIn(reading, 'cat', '').flatMap((unit) => (unit.name === 'Priest' ? [[unit.id, unit.alliedFaction]] : [])),
-      price.units.map((unit) => [unit.name, unit.points]),
-    ]).toEqual([[['priest', 'Alpha']], [['Priest', 40]]])
   })
 })
 

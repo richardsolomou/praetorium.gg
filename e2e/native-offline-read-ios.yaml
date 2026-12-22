@@ -62,6 +62,14 @@ appId: gg.praetorium
 - extendedWaitUntil:
     visible: IMMORTALS
     timeout: 30000
+# The keywords follow the weapons and abilities, which a phone draws after the first paint, so this also proves the
+# whole sheet opened offline.
+- scrollUntilVisible:
+    element:
+      text: 'Faction: Necrons'
+    direction: DOWN
+    centerElement: true
+    timeout: 30000
 - assertVisible: 'Faction: Necrons'
 - assertVisible: More
 - takeScreenshot: native-reference-offline

@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.35 (2026-12-22)
+
+### Patch Changes
+
+- c195f15: [rosters] The Legends Fortis, Indomitor, Proteus and Spectrus Kill Teams and the Deathwatch Terminator Squad can be added to a list again, in the Imperial Agents book and as Imperium allies.
+
 ## 0.350.34 (2026-12-22)
 
 ### Patch Changes

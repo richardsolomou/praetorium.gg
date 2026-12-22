@@ -1,41 +1,23 @@
 import { type PrintedTransport, vsTransport } from '../core/transport'
-import { unitBattleDetailsIn as catalogueBattleDetailsIn } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsUnitOf } from './vsDataProfiles'
-import { isVsOnlyEntry } from './vsDataPoints'
 
 type VsDetails = { wounds: number | null; transportCapacity?: PrintedTransport; transportAbility?: string }
-/** What a battle freezes of a fielded datasheet, from VS Data or the catalogue. */
+/** What a battle freezes of a fielded datasheet, from VS Data. */
 type BattleDetails = {
   entryId: string
   wounds?: number
-  transportRule?: string
   transportAbility?: string
   transportCapacity?: PrintedTransport
 }
 
 /**
- * The VS Data unit a fielded datasheet is: by the roster's book's own key first, as a datasheet another book defines and
- * this one shares (a Deathwatch Corvus Blackstar) is this book's unit; then by its defining book's key where it has one;
- * and a unit only VS Data defines, held as `vs:<unit>`, by its own ID.
+ * The VS Data unit a fielded datasheet is: by the roster's book's key in the profiles index, else by the unit the book
+ * reads the entry as, as the profiles index keys only the units a catalogue tree's datasheets joined.
  */
-function fieldedVsUnitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
-  const rosterKey = `${catalogueId.slice(catalogueId.indexOf('~') + 1)}/${entryId}`
-  if (loaded.vsProfiles && rosterKey in loaded.vsProfiles.units) return vsUnitOf(loaded.vsProfiles, catalogueId, entryId)
-  const owner = loaded.index.catalogueOf.get(entryId) ?? catalogueId
-  return (
-    vsUnitOf(loaded.vsProfiles, owner, entryId) ??
-    vsUnitOf(loaded.vsProfiles, catalogueId, entryId) ??
-    (vsAlone(loaded, entryId) ? vsUnitIdOf(loaded, catalogueId, entryId) : undefined)
-  )
-}
-
-/**
- * Whether VS Data alone defines the fielded datasheet: a unit held as `vs:<unit>`, or any unit once the snapshot holds no
- * catalogue tree, where the profiles index keys only the units the tree's datasheets joined and a Legends unit is in none.
- */
-const vsAlone = (loaded: LoadedCatalogue, entryId: string) => isVsOnlyEntry(entryId) || !loaded.index.definitions.size
+const fieldedVsUnitOf = (loaded: LoadedCatalogue, catalogueId: string, entryId: string) =>
+  vsUnitOf(loaded.vsProfiles, catalogueId, entryId) ?? vsUnitIdOf(loaded, catalogueId, entryId)
 
 /** What the VS Data unit `unit` carries, from its transport profile, its wargear and models named as VS Data names them. */
 function transportOf(loaded: LoadedCatalogue, unit: string): PrintedTransport | undefined {
@@ -58,14 +40,13 @@ function transportAbilityOf(loaded: LoadedCatalogue, unit: string) {
 /**
  * A fielded datasheet's details from VS Data: every model's wounds on its unit's stat lines, null where they differ, and a
  * transport's typed capacity and the Transport ability whose summary stands for its rule; undefined where VS Data prints
- * no stat lines for it, or it is a catalogue datasheet's transport VS Data has no capacity for, whose catalogue reading
- * then stands.
+ * no stat lines for it.
  */
 function vsDetailsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): VsDetails | undefined {
   const unit = fieldedVsUnitOf(loaded, catalogueId, entryId)
   const lines = unit ? loaded.vsProfiles?.lines[unit] : undefined
-  // A unit only VS Data defines has no catalogue datasheet the loader joins stat lines to, so its own profiles stand.
-  const vsOnly = unit && !lines?.unit.length && vsAlone(loaded, entryId) ? vsDefinitionsOf(loaded)?.unitProfilesOf(unit) : undefined
+  // A unit with no catalogue datasheet the loader joined stat lines to takes its own profiles.
+  const vsOnly = unit && !lines?.unit.length ? vsDefinitionsOf(loaded)?.unitProfilesOf(unit) : undefined
   const woundsRead = lines?.unit.length
     ? lines.unit.map((line) => Number.parseInt(line.values.wounds ?? '', 10))
     : (vsOnly ?? []).map((profile) => profile.data.wounds ?? 0)
@@ -78,8 +59,6 @@ function vsDetailsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: stri
   const transportCapacity = transportOf(loaded, unit) ?? loaded.vsProfiles?.transports?.[entryId]
   const transportAbility = transportAbilityOf(loaded, unit)
   if (transportCapacity && transportAbility) return { ...details, transportCapacity, transportAbility }
-  // A catalogue datasheet's transport VS Data has no capacity for keeps the catalogue's reading.
-  if (!transportCapacity && !vsAlone(loaded, entryId)) return undefined
   // A transport whose record links no Transport ability, as the Squiggoth's doesn't, freezes VS Data's wounds and
   // capacity, which the embark checks read, without the ability's summary: no printed card stands in for it.
   return { ...details, ...(transportCapacity ? { transportCapacity } : {}) }
@@ -87,17 +66,11 @@ function vsDetailsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: stri
 
 /**
  * What a battle keeps of each fielded datasheet: its wounds, and a transport's capacity and rule, from VS Data where it
- * prints them, and the catalogue datasheet's details otherwise.
+ * prints them.
  */
 export function unitBattleDetailsIn(loaded: LoadedCatalogue, catalogueId: string, entryIds: readonly string[]): BattleDetails[] {
-  const unique = [...new Set(entryIds)]
-  const read = new Map(unique.map((entryId) => [entryId, vsDetailsOf(loaded, catalogueId, entryId)]))
-  const fromCatalogue = unique.filter((entryId) => read.get(entryId) === undefined)
-  const catalogue = new Map(catalogueBattleDetailsIn(loaded, catalogueId, fromCatalogue).map((details) => [details.entryId, details]))
-  return unique.flatMap((entryId) => {
-    const held = catalogue.get(entryId)
-    if (held) return [held]
-    const details = read.get(entryId)
+  return [...new Set(entryIds)].flatMap((entryId) => {
+    const details = vsDetailsOf(loaded, catalogueId, entryId)
     if (!details) return []
     const { wounds, ...transport } = details
     return [{ entryId, ...(wounds === null ? {} : { wounds }), ...transport }]

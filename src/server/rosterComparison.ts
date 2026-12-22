@@ -199,13 +199,6 @@ async function tableUnits(roster: Roster): Promise<TableUnit[] | 'unknown' | nul
       entries: [pickIndex + 1, ...projection.companions.map((member) => member.pickIndex + 1)],
       models: members.reduce((total, member) => total + member.models, 0),
     }
-    if (projection.refusedModels !== undefined)
-      return {
-        ...unit,
-        snapshot: null,
-        rules: [],
-        error: `This unit cannot field ${projection.refusedModels} models; use a legal unit size.`,
-      }
     const memberRules = members.flatMap((member) => member.rules)
     const field = (choices: RuleChoices) => ({
       ...combatantSnapshot(projection, combatRuleSelections(memberRules, choices)),

@@ -104,7 +104,7 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
     vi.mocked(app).mockReturnValue({
       repository,
       service,
-      catalogue: () => ({ factions: [{ id: 'sm', name: 'Imperium - Space Marines', references: [] }], index: { revision: 'rev' } }),
+      catalogue: () => ({ factions: [{ id: 'sm', name: 'Imperium - Space Marines', references: [] }], revision: 'rev' }),
       catalogueTranslations: () => new Map(),
     } as unknown as ReturnType<typeof app>)
   })

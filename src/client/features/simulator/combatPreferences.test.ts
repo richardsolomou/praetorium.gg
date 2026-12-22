@@ -1,9 +1,5 @@
 import { expect, it } from 'vitest'
-import { restoreWeaponPreferences, storeWeaponPreferences, invalidWeaponChoices, type PreferenceMember } from './combatPreferences'
-import { preferenceBook } from '../../../server/combatPreferences.fixtures'
-import { rosterCombatant } from '../../../shared/rosterCombatRules'
-import { combatAttacks } from '../../../core/combatScenario'
-import type { RosterPick } from '../../../core/roster'
+import { restoreWeaponPreferences, storeWeaponPreferences, type PreferenceMember } from './combatPreferences'
 
 const members: PreferenceMember[] = [
   { identity: 'book:0:squad', pickIndex: 0, profileIds: ['rifle-focused', 'rifle-spread'] },
@@ -80,39 +76,6 @@ it('keeps a different saved unit’s preferences when the current unit’s choic
   expect(restoreWeaponPreferences(next, members)).toEqual(preferences)
 })
 
-it('uses the retained nondefault profile in the authoritative attack after removing a preceding member', () => {
-  const book = preferenceBook()
-  const project = (picks: RosterPick[], keys: number[]) => {
-    const result = rosterCombatant(book, null, { catalogueId: 'cat', detachmentIds: [], picks, pickIndex: 0 })!
-    const projected = [{ ...result, pickIndex: 0 }, ...result.companions]
-    return {
-      members: projected.map((member) => ({
-        identity: `cat:${keys[member.pickIndex]}:${picks[member.pickIndex]!.entryId}`,
-        pickIndex: member.pickIndex,
-        profileIds: member.selected.profiles.map((profile) => profile.id),
-      })),
-      attacker: {
-        sheet: result.selected,
-        carriers: result.carriers,
-        models: 1,
-        companions: result.companions.map((member) => ({ sheet: member.selected, carriers: member.carriers, models: member.models })),
-      },
-    }
-  }
-  const previous = project([{ entryId: 'squad' }, { entryId: 'leader', attachedTo: 0 }, { entryId: 'support', attachedTo: 0 }], [0, 1, 2])
-  const opponent = { keywords: [], rules: [] }
-  const excluded = { ranged: [], melee: [] }
-  const choices = combatAttacks(previous.attacker, opponent, {}, excluded).ranged.plan.choices
-  const selected = choices.find((choice) => choice.options.some((option) => option.value === 'attached:2:support-spread'))!
-  const stored = storeWeaponPreferences({}, previous.members, { [selected.key]: 'attached:2:support-spread' })
-  const next = project([{ entryId: 'squad' }, { entryId: 'support', attachedTo: 0 }], [0, 2])
-  const attack = combatAttacks(next.attacker, opponent, restoreWeaponPreferences(stored, next.members), excluded)
-  expect({
-    errors: attack.ranged.plan.errors,
-    weapons: attack.ranged.plan.used.map((entry) => [entry.profile.id, entry.weapon?.damage.bonus]),
-  }).toEqual({ errors: [], weapons: [['attached:1:support-spread', 3]] })
-})
-
 it('discards only choices tied to profiles removed by an equipment edit', () => {
   const stored = storeWeaponPreferences({}, members, preferences)
   const changed = [...members.slice(0, 2), { ...members[2]!, profileIds: ['attached:2:plasma-focused'] }]
@@ -127,40 +90,4 @@ it('retains surviving profile and literal choices when another profile is remove
   const stored = storeWeaponPreferences({}, members, chosen)
   const changed = [...members.slice(0, 2), { ...members[2]!, profileIds: ['attached:2:plasma-focused'] }]
   expect(restoreWeaponPreferences(stored, changed)).toEqual(chosen)
-})
-
-it('rejects an unavailable option from the actual weapon choice without clearing latent choices', () => {
-  const result = rosterCombatant(preferenceBook(), null, {
-    catalogueId: 'cat',
-    detachmentIds: [],
-    picks: [{ entryId: 'support' }],
-    pickIndex: 0,
-  })!
-  const plan = combatAttacks(
-    { sheet: result.selected, carriers: result.carriers, models: 1 },
-    { keywords: [], rules: [] },
-    {},
-    { ranged: [], melee: [] },
-  ).ranged.plan
-  const choice = plan.choices.find((entry) => entry.options.some((option) => option.value === 'support-spread'))!
-  expect(
-    invalidWeaponChoices({ [choice.key]: 'removed-profile', 'ranged:ability:latent-profile:sustained': 'Sustained Hits 2' }, plan.choices),
-  ).toEqual([choice.key])
-})
-
-it('accepts a valid nondefault option from the actual weapon choice', () => {
-  const result = rosterCombatant(preferenceBook(), null, {
-    catalogueId: 'cat',
-    detachmentIds: [],
-    picks: [{ entryId: 'support' }],
-    pickIndex: 0,
-  })!
-  const plan = combatAttacks(
-    { sheet: result.selected, carriers: result.carriers, models: 1 },
-    { keywords: [], rules: [] },
-    {},
-    { ranged: [], melee: [] },
-  ).ranged.plan
-  const choice = plan.choices.find((entry) => entry.options.some((option) => option.value === 'support-spread'))!
-  expect(invalidWeaponChoices({ [choice.key]: 'support-spread' }, plan.choices)).toEqual([])
 })

@@ -1,34 +1,14 @@
 import { joinKey } from '../core/text'
 import { cachedIn } from '../core/collections'
-import { evaluate } from '../core/evaluate'
 import { normalizedNameVariants } from '../core/name'
-import { buildUnit } from '../core/roster'
-import { isResizable } from '../core/unitSize'
-import type { Datasheet } from '../core/datasheet'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { ownChoiceOptionWargear } from '../core/modelKinds'
-import type { Selection } from '../core/evaluate'
-import type { ChoiceOptions, UnitChoice } from '../core/unitChoices'
-import { inBook, vsCostRows, type vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
+import type { UnitChoice } from '../core/unitChoices'
+import { inBook, type vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
 import { type VsRosterData, vsRosterDefinitions } from './vsDataLegality'
 import type { Definition, VsDataDefinitions } from '../core/vsDataConstruction'
 import { priceVsUnit } from '../core/vsDataRoster'
 import { pointsAt, unitWargearItems } from '../core/vsDataPoints'
-import { rosterDetachments } from './rosterDetachments'
-import { isWargearEntry, wargearOf } from '../core/wargear'
-import { sameWargear, wargearKey } from '../core/wargearNames'
-import {
-  mfmCopyLabel,
-  mfmCostRows,
-  mfmEnhancementPoints,
-  mfmWargearRow,
-  withoutUpgrade,
-  mfmPrice,
-  type MfmUnit,
-  mfmWargearOptionPoints,
-} from './mfm'
-
-const cache = new WeakMap<LoadedCatalogue, Map<string, number>>()
+import { mfmEnhancementPoints, mfmPrice, type MfmUnit, mfmWargearOptionPoints } from './mfm'
 
 const mfmUnits = new WeakMap<LoadedCatalogue, Map<string, MfmUnit | null>>()
 
@@ -45,76 +25,6 @@ export const mfmUnitFor = (
   cachedIn(mfmUnits, loaded, `${primaryCatalogueId}:${entryId}:${detachments.join(',')}`, () =>
     vsMfmUnit(loaded.vsPoints, primaryCatalogueId, entryId, detachments),
   )
-
-/** Whether VS Data prices this datasheet, rather than its catalogue. */
-export const vsDataPriced = (loaded: LoadedCatalogue, catalogueId: string, entryId: string) =>
-  Boolean(inBook(loaded.vsPoints?.units, catalogueId, entryId))
-
-/**
- * A datasheet's cost rows from VS Data: its rows for other armies and Detachments, labelled, beside the one its own list
- * pays, else its price in the field manual's shape; none where VS Data prices it not.
- */
-export function vsSheetCosts(loaded: LoadedCatalogue, catalogueId: string, entryId: string): Datasheet['costs'] {
-  const unit = mfmUnitFor(loaded, catalogueId, entryId)
-  if (!unit) return []
-  const rows = vsCostRows(loaded.vsPoints, catalogueId, entryId)
-  return rows ? rows.map((row) => (row.copies ? { ...row, copies: mfmCopyLabel(row.copies) } : row)) : mfmCostRows(unit)
-}
-
-/**
- * Replace the catalogue's default price with VS Data's current row, keeping evaluated choice and context costs.
- * Without `models`, the default unit is priced at its own size: a datasheet built without a model count can differ from
- * one built at that size, and a list price must compare against the unit it lists.
- */
-export function unitPointAdjustment(
-  loaded: LoadedCatalogue,
-  primaryCatalogueId: string,
-  catalogueId: string,
-  entryId: string,
-  models?: number,
-  copy = 1,
-  detachments: readonly string[] = [],
-) {
-  return cachedIn(cache, loaded, JSON.stringify([primaryCatalogueId, catalogueId, entryId, models ?? null, copy, detachments]), () =>
-    computeUnitPointAdjustment(loaded, primaryCatalogueId, catalogueId, entryId, models, copy, detachments),
-  )
-}
-
-function computeUnitPointAdjustment(
-  loaded: LoadedCatalogue,
-  primaryCatalogueId: string,
-  catalogueId: string,
-  entryId: string,
-  requestedModels: number | undefined,
-  copy: number,
-  detachments: readonly string[],
-) {
-  const unit = mfmUnitFor(loaded, primaryCatalogueId, entryId, detachments)
-  // VS Data prices a unit in the list's Detachments, so its price replaces the catalogue's there, Detachment upgrades the
-  // catalogue adds to the unit included.
-  const roster = vsDataPriced(loaded, primaryCatalogueId, entryId)
-    ? rosterDetachments(loaded, primaryCatalogueId, detachments).selections
-    : []
-  // The Munitorum's price is for the unit at its floor; a default that costs more is charged on top, as the app does.
-  const built = buildUnit(entryId, loaded.index, requestedModels, undefined, {
-    primaryCatalogueId,
-    mustering: true,
-    floor: true,
-    roster,
-  })
-  if (!built) return 0
-  const models = requestedModels ?? built.size.models
-  const fixed = !isResizable(built.size)
-  const price = unit && (mfmPrice(unit, models, copy) ?? (fixed ? mfmPrice(unit, 1, copy) : null))
-  if (price === null || price === undefined) return 0
-  const comparableCopies = Math.min(copy, 6)
-  const evaluated = evaluate([...roster, ...Array.from({ length: comparableCopies }, () => built.selection)], loaded.index, {
-    primaryCatalogueId,
-    mustering: true,
-  })
-  const cataloguePrice = evaluated.selectionPoints[0]?.[roster.length + comparableCopies - 1]
-  return !evaluated.unhandled.length && cataloguePrice !== undefined ? price - cataloguePrice : 0
-}
 
 type MfmDetachment = NonNullable<ReturnType<typeof vsMfmDetachment>>
 
@@ -140,12 +50,12 @@ export function mfmOptionPoints(
   )
 }
 
-type PricedPick = { choices: readonly UnitChoice[]; selection?: Selection; size: { models: number } }
+type PricedPick = { choices: readonly UnitChoice[]; size: { models: number } }
 
 /**
  * A datasheet's price as VS Data gives it, for a datasheet VS Data prices: the cost row for its size and copy in the
  * list, every priced item it carries, by default or by choice, and the Enhancements and upgrades it takes. Null for a
- * datasheet or size VS Data does not price, which keeps its catalogue's points (`unitPointAdjustment`).
+ * datasheet or size VS Data does not price.
  *
  * The current rules version prices it by VS Data's one calculation (`currentVsUnitPoints`). An earlier one, and the
  * conversion of lists saved in one, read its VS Data prices in the field manual's shape until its lists convert, as
@@ -182,7 +92,7 @@ export function vsDataUnitPrice(
     return points === null ? null : { points }
   }
   const charged = currentVsPick(loaded, primaryCatalogueId, entryId)
-  const points = charged ? currentVsUnitPoints(loaded, charged, request) : null
+  const points = charged ? currentVsUnitPoints(charged, request) : null
   return charged && points !== null ? { points, charged } : null
 }
 
@@ -197,7 +107,6 @@ export function vsDataUnitPrice(
  * prices it, so the catalogue's price stands.
  */
 export function optionPoints(
-  index: LoadedCatalogue['index'],
   charged: VsChargedPick | undefined,
   detachmentIds: readonly string[],
   detachments: readonly MfmDetachment[],
@@ -211,7 +120,7 @@ export function optionPoints(
   if (!charged) return mfmOptionPoints(detachments, mfmUnit, choiceName, option.name, pieces, selectedCount)
   if (/enhancement|upgrade/i.test(choiceName))
     return filedEnhancement(charged, detachmentIds, option.id)?.points ?? specialPoints(detachments, option.name)
-  return vsItemOptionPoints(charged, index, option, pieces, selectedCount || 1) ?? marginal()
+  return vsItemOptionPoints(charged, pieces, selectedCount || 1) ?? marginal()
 }
 
 type PriceRequest = {
@@ -278,36 +187,19 @@ function itemPrice(pick: CurrentVsPick, items: readonly { id: string; name: stri
 
 /**
  * An item option's price shown for one of `selectedCount` taken, as the charge adds it (`currentVsUnitPoints`): each
- * piece it holds that VS Data prices on the unit, matched by name as the charge carries it, and the option under its own
- * name where it is itself a piece of wargear (`isWargearEntry`). Undefined where no piece it holds has a
+ * piece it holds that VS Data prices on the unit, matched by name as the charge carries it. Undefined where no piece it holds has a
  * VS Data price, as a model, a unit size or an item VS Data doesn't price, which the charge moves, if at all, by more
  * than an item: `optionPoints` shows those at their marginal charge. An item the option only grants in its rules text
  * is never read, as the charge never reads it.
  */
-function vsItemOptionPoints(
-  pick: CurrentVsPick,
-  index: LoadedCatalogue['index'],
-  option: { id: string; name: string },
-  pieces: readonly { name: string; count: number }[],
-  selectedCount: number,
-) {
-  // The option is a piece itself where the catalogue counts it as one, beside what it holds, as a described blade holding
-  // a resurrection orb is; a piece it holds under its own name is that piece once.
-  const own = isWargearEntry(index.definitions.get(option.id), index) && !pieces.some((piece) => sameWargear(piece.name, option.name))
-  const held = own ? [{ name: option.name, count: selectedCount }, ...pieces] : pieces
+function vsItemOptionPoints(pick: CurrentVsPick, pieces: readonly { name: string; count: number }[], selectedCount: number) {
   const items = pricedItems(pick)
-  const priced = held.flatMap((piece) => {
+  const priced = pieces.flatMap((piece) => {
     const price = itemPrice(pick, items, piece.name)
     return price === null ? [] : [(price * piece.count) / selectedCount]
   })
   return priced.length ? priced.reduce((total, price) => total + price, 0) : undefined
 }
-
-/**
- * The wargear a priced pick carries, read from its catalogue tree where it was built from one. A pick with none, as a saved
- * pick nothing builds priced at its datasheet's size alone, carries nothing VS Data prices on top of its unit.
- */
-const carriedPieces = (index: LoadedCatalogue['index'], unit: PricedPick) => (unit.selection ? wargearOf(unit.selection, index) : [])
 
 /** The Enhancement and upgrade options a catalogue pick takes, each as many times as it takes it. */
 const specialsOf = (unit: PricedPick) =>
@@ -324,15 +216,10 @@ function itemNamed(items: readonly { id: string; name: string }[], name: string)
 
 /**
  * A catalogue pick on the current rules version, read into VS Data IDs and priced by `priceVsUnit`, as a VS pick is: by
- * its size alone, so a size VS Data prices by its mix of models stays unpriced; each priced item its catalogue tree
- * carries, matched to VS Data's by name; and each Enhancement or upgrade by its filed record (`filedEnhancement`). Any
- * other keeps the price it is listed at.
+ * its size alone, so a size VS Data prices by its mix of models stays unpriced, and each Enhancement or upgrade by its
+ * filed record (`filedEnhancement`). Any other keeps the price it is listed at.
  */
-function currentVsUnitPoints(
-  loaded: LoadedCatalogue,
-  pick: CurrentVsPick,
-  { primaryCatalogueId, detachmentIds, detachments, unit, copy }: PriceRequest,
-) {
+function currentVsUnitPoints(pick: CurrentVsPick, { primaryCatalogueId, detachmentIds, detachments, unit, copy }: PriceRequest) {
   const { data, definitions } = pick
   const specials = specialsOf(unit).map((option) => ({ option, enhancement: filedEnhancement(pick, detachmentIds, option.id)?.id }))
   const enhancements = specials.flatMap(({ option, enhancement }) =>
@@ -341,20 +228,13 @@ function currentVsUnitPoints(
   const listed = specials
     .filter(({ enhancement }) => !enhancement)
     .reduce((total, { option }) => total + (specialPoints(detachments, option.name) ?? option.points) * option.count, 0)
-  const specialNames = new Set(specials.map(({ option }) => wargearKey(withoutUpgrade(option.name))))
-  const items = pricedItems(pick)
-  const carried = new Map<string, number>()
-  for (const piece of carriedPieces(loaded.index, unit)) {
-    const item = specialNames.has(wargearKey(piece.name)) ? undefined : itemNamed(items, piece.name)
-    if (item) carried.set(item, (carried.get(item) ?? 0) + piece.count)
-  }
   const priced = priceVsUnit(
     definitions,
     {
       faction: data.books[primaryCatalogueId.slice(primaryCatalogueId.indexOf('~') + 1)] ?? '',
       detachments: detachmentIds.flatMap((detachment) => data.detachments[detachment] ?? []),
     },
-    { unit: pick.unit.id, models: unit.size.models, copy, enhancements, carried },
+    { unit: pick.unit.id, models: unit.size.models, copy, enhancements, carried: new Map() },
   )
   return priced.unpriced.length ? null : priced.points + listed
 }
@@ -371,30 +251,20 @@ function indexedVsUnitPoints(
     name: option.name,
     points: (specialPoints(detachments, option.name) ?? option.points) * option.count,
   }))
-  const specialNames = new Set(specials.map((special) => wargearKey(withoutUpgrade(special.name))))
-  const items = carriedPieces(loaded.index, unit)
-    .filter((piece) => !specialNames.has(wargearKey(piece.name)))
-    .reduce((total, piece) => {
-      const row = mfmWargearRow(priced, piece.name)
-      return total + (row ? row.points * Math.max(0, piece.count - (row.free ?? 0)) : 0)
-    }, 0)
-  return base + items + specials.reduce((total, special) => total + special.points, 0)
+  return base + specials.reduce((total, special) => total + special.points, 0)
 }
 
 /** What VS Data's option prices, in the field manual's shape, add to or take off a built unit's catalogue ones. */
 export function mfmOptionAdjustment(
-  index: LoadedCatalogue['index'],
-  unit: { choices: readonly UnitChoice[]; selection?: Selection },
+  unit: { choices: readonly UnitChoice[] },
   mfmUnit: MfmUnit | null,
   detachments: readonly MfmDetachment[],
-  options: ChoiceOptions,
 ) {
   return unit.choices
     .flatMap((choice) =>
       choiceOptionsForPricing(choice).flatMap((option) => {
         if (option.count <= option.min) return []
-        const pieces = unit.selection ? ownChoiceOptionWargear(unit.choices, choice.key, option.id, unit.selection, index, options) : []
-        const price = mfmOptionPoints(detachments, mfmUnit, choice.name, option.name, pieces, option.count)
+        const price = mfmOptionPoints(detachments, mfmUnit, choice.name, option.name, [], option.count)
         return price === null ? [] : [(price - option.points) * (option.count - option.min)]
       }),
     )

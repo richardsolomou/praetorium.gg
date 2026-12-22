@@ -85,8 +85,6 @@ export async function runRosterCombat({
       try {
         if (!data) throw new Error('This unit could not be loaded under the roster’s selected rules.')
         if ('error' in data) throw new Error(data.error)
-        if (data.refusedModels !== undefined)
-          throw new Error(`This unit cannot field ${data.refusedModels} models under its selected rules. Use a legal model count.`)
         return {
           rosterIndex,
           pickIndex,

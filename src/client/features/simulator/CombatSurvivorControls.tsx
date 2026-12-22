@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { combatSurvivorWeaponBounds, validCombatSurvivors } from '../../../core/combatSurvivors'
 import type { CombatCarrier } from '../../../core/combatLoadout'
-import { modelCountChoices } from '../../../core/unitSize'
+import { modelCountChoices } from '../../../core/unitShape'
 import { Stepper } from '../../components/Stepper'
 
 export function CombatSurvivorControls({

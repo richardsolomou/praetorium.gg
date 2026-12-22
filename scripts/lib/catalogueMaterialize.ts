@@ -19,7 +19,6 @@ import { applyPatches } from './cataloguePatches'
 import { type CatalogueComposition, readCatalogueComposition } from '../../src/server/catalogueComposition'
 import { checkVsDataRelease, compactVsDataRelease, retiredVsDataLine, writeVsDataConstruction } from '../../src/server/vsDataRelease'
 import { replaceDirectory } from '../../src/server/replaceDirectory'
-import { withholdCopiedSummaries } from '../../src/server/vsDataSummaries'
 import { composeCatalogue } from './catalogueComposition'
 
 const root = path.resolve(import.meta.dirname, '..', '..')
@@ -114,9 +113,7 @@ async function materializeSummaries(
   }
   // Every rules version reads VS Data, so a build offers none without the release its roster loads from (`constructionIn`:
   // a base version's `summaries` where it names one, any other's own). It builds one `defined-entries.json` lists nothing
-  // for yet, as `scripts/freezeImportNames.ts` lists a version's entries from a snapshot that already composes it. Until
-  // then CI's frozen-names test fails the change, so it never reaches main, and its preview reads no datasheet of that
-  // version as a VS Data unit.
+  // for yet, and its preview reads no datasheet of that version as a VS Data unit until that file lists its entries.
   for (const entry of (composition ?? configured)?.editions ?? []) {
     const release = entry.base ? (entry.summaries ?? entry.edition.id) : entry.edition.id
     if (!fs.existsSync(path.join(target, `${release}.construction.json`)))
@@ -181,16 +178,9 @@ export async function materializeCatalogue(directory: string, sources = catalogu
     if (options.composition) {
       // Overlays only ever named a retired source, which composeCatalogue refuses, so one source composes none.
       const composition = options.source ? { ...options.composition, overlays: [], editions: [] } : options.composition
-      const omitted = options.source
-        ? new Set<SnapshotSourceName>([...disabled, ...SNAPSHOT_SOURCE_NAMES.filter((name) => name !== options.source)])
-        : disabled
       await composeCatalogue(staged, sources, composition, patches, options.report, options.retainedDirectory)
       for (const name of selected.filter((source) => source === 'icons' || source === 'battlemaster'))
         applyPatches(staged, path.join(patches, name), name)
-      // Read once here, beside every source file, rather than by each server that serves the summaries.
-      if (!omitted.has('summaries'))
-        for (const withheld of withholdCopiedSummaries(staged))
-          options.report?.(`summary withheld for repeating a source's words: ${withheld}`)
     }
     fs.rmSync(path.join(staged, '.git'), { recursive: true })
     checkOutput()

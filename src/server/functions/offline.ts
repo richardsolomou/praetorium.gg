@@ -186,7 +186,7 @@ export const syncBattleCommand = createServerFn({ method: 'POST' })
         if (!replay) {
           const catalogue = snapshot.catalogue()
           if (!catalogue || !rules) throw new Response('Army and game rules are unavailable. Try syncing again later.', { status: 503 })
-          if (catalogue.index.revision !== data.catalogueRevision)
+          if (catalogue.revision !== data.catalogueRevision)
             return unsynced(
               player.id,
               'battle-command',
@@ -217,7 +217,7 @@ export const syncBattleCommand = createServerFn({ method: 'POST' })
           // A device that predates custom budgets captured none; the saved roster's own budget applies.
           const draft = { ...captured, pointsBudget: captured.pointsBudget === undefined ? owned.pointsBudget : captured.pointsBudget }
           const { catalogue, rules: rosterRules } = await snapshot.forRequest(draft.catalogueId)
-          if (!catalogue || !rosterRules || catalogue.index.revision !== command.roster.built.revision)
+          if (!catalogue || !rosterRules || catalogue.revision !== command.roster.built.revision)
             return unsynced(
               player.id,
               'battle-command',
