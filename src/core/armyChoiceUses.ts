@@ -17,11 +17,13 @@ export const recordsArmyUses = (choice: BattleChoice) =>
 
 /**
  * The army's row of picks it records uses of, read across every unit it fielded, as not every unit holds its army's
- * rules: a Rhino has no Tyrannical Motivation. A unit read as none, as one whose datasheet failed, adds nothing.
+ * rules: a Rhino has no Tyrannical Motivation. A unit read as none, as one whose datasheet failed, adds nothing. Each
+ * unit is read without its Stratagems: one that makes options active together, as Transcendent Cogitation makes both
+ * Doctrina Imperatives, is used on one unit it targets, so its option stays on that unit's datasheet.
  */
 export const armyWideChoices = (units: readonly ({ rules: readonly CombatRule[] } | null | undefined)[]): BattleChoice[] =>
   uniqueBy(
-    units.flatMap((unit) => (unit ? battleChoices(unit.rules).filter(recordsArmyUses) : [])),
+    units.flatMap((unit) => (unit ? battleChoices(unit.rules.filter((rule) => rule.scope !== 'stratagem')).filter(recordsArmyUses) : [])),
     (choice) => choice.rule.name,
   )
 
