@@ -283,6 +283,43 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
     ).toEqual(['Feint']))
 })
 
+// The records VS Data gives a Scout of its own: Vigil's writes no combat block and Watch has none yet, both gaps in the
+// data; Ambush's holds its combat block back and March's says it takes no part in a fight, so neither is.
+describe("a unit's own VS Data records without a reading", () => {
+  const names = { 'host.vigil': 'Vigil', 'host.watch': 'Watch', 'host.ambush': 'Ambush', 'host.march': 'March' }
+  const scoutBook = bookOf({
+    selectionEntries: [{ id: 'scout', name: 'Scout', type: 'model', categoryLinks: categories('Faction: Host') }],
+  })
+  const vsRoster = testVsRoster(
+    { definitions: { faction: { host: record('Host', {}) }, unit: { 'host.scout': record('Scout', { faction: 'host', sizes: [1] }) } } },
+    { books: { cat: 'host' }, units: { scout: 'host.scout' } },
+    () => 'Scout',
+  )
+  const loaded = {
+    ...scoutBook,
+    vsRoster: {
+      ...vsRoster,
+      facts: {
+        'ability:host.vigil': textFactsOfVsData({}),
+        'ability:host.ambush': textFactsOfVsData({ combat: { unresolved: 'Not read yet.' } }),
+        'ability:host.march': textFactsOfVsData({ combat: null }),
+      },
+      abilities: { records: { byId: {}, bySheet: {} }, names, unitRules: { 'host.scout': Object.keys(names) } },
+    },
+  } as typeof scoutBook
+
+  it('lists each gap as not calculated and unrecorded, as the army rule of that record is', () =>
+    expect(
+      rosterCombatant(loaded, null, { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'scout' }], pickIndex: 0 })!
+        .rules.filter((rule) => combatRuleRecord([[rule]], {}).unsupported.length)
+        .map(({ name, unrecorded }) => [name, Boolean(unrecorded)]),
+    ).toEqual([
+      ['Vigil', true],
+      ['Watch', true],
+      ['Ambush', false],
+    ]))
+})
+
 // T'au Drones: no datasheet prints it, as each drone a unit fits prints its own rule, and its record reads only roles.
 describe('an army rule no datasheet prints, whose record reads nothing but roles', () => {
   const hostBook = bookOf({

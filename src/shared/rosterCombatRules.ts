@@ -1377,6 +1377,19 @@ function rosterNeighbours(
  */
 const UNRECORDED_COMBAT: CombatFacts = { ...UNREAD_COMBAT }
 
+/**
+ * A unit's own VS Data ability by its record, told apart as the army's rules are: one VS Data never wrote, or wrote no
+ * combat block for, reads `UNRECORDED_COMBAT`, so it is listed as not calculated, as a data gap, rather than dropped. A
+ * record VS Data says takes no part (`noCombat`), or whose facts place it outside a fight (`actsOutsideCombat`), keeps
+ * its `combat: null` and stays out; one whose block VS Data holds back reads `UNREAD_COMBAT`, recorded, so no gap.
+ */
+const ownRecordFacts = (facts: TextFacts | undefined): TextFacts =>
+  !facts
+    ? { combat: UNRECORDED_COMBAT }
+    : !facts.combat && !facts.noCombat && !actsOutsideCombat(facts)
+      ? { ...facts, combat: UNRECORDED_COMBAT }
+      : facts
+
 function rosterCombatRules(
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
@@ -1542,9 +1555,8 @@ function rosterCombatRules(
       ability.core?.ability ??
       (ability.kind === 'core' && ability.id.startsWith('core-ability:') ? ability.id.slice('core-ability:'.length) : undefined)
     const typedCore = !ability.vsDataId && !ability.description && core ? vsRecordFactsOf(loaded, `ability:core.${core}`) : undefined
-    const vsFacts = ability.vsDataId
-      ? (vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) ?? {})
-      : (typedCore ?? (ability.description ? undefined : namedRecordFacts(ability)))
+    const stated = ability.vsDataId ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) : undefined
+    const vsFacts = ability.vsDataId ? (stated ?? {}) : (typedCore ?? (ability.description ? undefined : namedRecordFacts(ability)))
     // A profile the catalogue prints no words for reads the record it is on its datasheet, through its holder, as one with
     // words does (`recordedCombat`), and is left out where that record states no combat, as another unit's is.
     const held = ability.description || vsFacts ? undefined : vsHeldRuleFactsOf(loaded, ability.id, selectedPick.entryId)
@@ -1588,7 +1600,7 @@ function rosterCombatRules(
       },
       { origin: 'own', attached: selectedPick.attachedTo !== undefined },
       { id: ability.id, sheet: selectedPick.entryId },
-      named ?? vsFacts,
+      named ?? (ability.vsDataId ? ownRecordFacts(stated) : vsFacts),
     )
   }
   withoutRetiredSwitches()
