@@ -759,7 +759,7 @@ const playedCoreRuleFactsSchema = z.object({
   }),
 })
 /** New Orders as `NEW_ORDERS` plays it, in the terms of VS Data's `tacticalSwap`: once a battle, one card for one. */
-const NEW_ORDERS_PLAYED = { cp: NEW_ORDERS.cp, perBattle: 1, phase: NEW_ORDERS.phases.join(), discard: 1, draw: 1 }
+const NEW_ORDERS_PLAYED = { cp: NEW_ORDERS.cp, perBattle: 1, phase: NEW_ORDERS.phases?.join() ?? '', discard: 1, draw: 1 }
 const swapOf = (swap: typeof NEW_ORDERS_PLAYED) =>
   `${swap.cp} CP ${swap.perBattle} a battle in the ${swap.phase} phase, discarding ${swap.discard} for ${swap.draw}`
 
