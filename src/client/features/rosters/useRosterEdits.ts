@@ -41,7 +41,19 @@ export function useRosterEdits({
   held,
   allocateKey,
   catalogueId,
-  price: { priced, units, pickUnits, pricePending, priceLoading, priceFailed, priceRequest, unitLimits, limitUnlocks, firstPicks },
+  price: {
+    priced,
+    units,
+    pickUnits,
+    pricePending,
+    pricedPicks,
+    priceLoading,
+    priceFailed,
+    priceRequest,
+    unitLimits,
+    limitUnlocks,
+    firstPicks,
+  },
   frozen,
   building,
   editable,
@@ -67,8 +79,19 @@ export function useRosterEdits({
   setSelected: (index: number | null) => void
 }) {
   const edit = useMemo(
-    () => pickEditor(setPicks, { catalogueId, units: pickUnits, limits: pricePending ? undefined : unitLimits, firstPicks }, allocateKey),
-    [allocateKey, catalogueId, firstPicks, pickUnits, pricePending, setPicks, unitLimits],
+    () =>
+      pickEditor(
+        setPicks,
+        {
+          catalogueId,
+          units: pickUnits,
+          limits: pricePending ? undefined : unitLimits,
+          firstPicks,
+          repricing: pricedPicks ?? pricePending,
+        },
+        allocateKey,
+      ),
+    [allocateKey, catalogueId, firstPicks, pickUnits, pricePending, pricedPicks, setPicks, unitLimits],
   )
   const carried = units.some(canTransport)
   const { data: battleDetails, isPlaceholderData: battleDetailsPending } = useQuery({

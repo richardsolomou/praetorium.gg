@@ -20,25 +20,13 @@ const everything = [
   /^\.github\/(?:workflows\/ci(?:-[a-z0-9-]+)?\.yml|actions\/)/,
 ]
 const catalogueData = /^catalogue(?:\.json|\/)/
-// The revisions the coverage lane compares, which it runs from disk.
-const comparisonRevisions = /^scripts\/ciComparisonRevisions\.sh$/
 // The browser stack reads these by path or through tools other than the bundler: route files, styles, the database module, migrations, bundled skills.
 const browserInputs = [/^(?:src|e2e|public|drizzle|plugin\/skills)\//, /^CHANGELOG\.md$/, catalogueData]
 
 const lanes = {
-  coverage: {
-    entries: () => ['scripts/catalogueCoverage.ts', 'scripts/parallelCatalogueCoverage.ts', 'scripts/compareCatalogueCoverage.ts'],
-    inputs: [catalogueData, comparisonRevisions],
-  },
   points: {
-    entries: () => ['scripts/checkDescriptions.ts', 'scripts/checkRestrictions.ts', 'scripts/checkVsDataCoverage.ts'],
+    entries: () => ['scripts/checkVsDataCoverage.ts'],
     inputs: [catalogueData],
-  },
-  // The points lane's check that `src/shared/vsNativeUnits.json` is what the choice parity enrols, for each edition
-  // `progress.ts editions` lists. It reads the snapshot the pin names, the legacy ids and the enrolled file from disk.
-  choice: {
-    entries: () => ['scripts/vsDataChoiceParity.ts', 'scripts/progress.ts'],
-    inputs: [catalogueData, /^src\/shared\/vsNativeUnits\.json$/],
   },
   e2e: {
     // Every application file is an entry, since only some are reached through imports, plus what the build and the test stack run.

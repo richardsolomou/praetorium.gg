@@ -1,12 +1,4 @@
 {
-  "definitions": {
-    "repository": "richardsolomou/wh40k-11e",
-    "branch": "main",
-    "license": null,
-    "description": "Community catalogues for Warhammer 40,000 11th edition. JSON, one file per faction.",
-    "revision": "6fd981b3da1e4079804c1224d844d12ca8ec6ced",
-    "attribution": "Community catalogue data from BSData."
-  },
   "icons": {
     "repository": "Certseeds/wh40k-icon",
     "branch": "master",
@@ -77,13 +69,24 @@
   },
   "summaries": {
     "repository": "richardsolomou/vs-data",
-    "release": "rules-mfm-1-7-v0.1.32",
-    "asset": "vs-data-mfm-1-7-rule-summaries-v0.1.32.tar",
+    "release": "rules-mfm-1-7-v0.1.36",
+    "asset": "vs-data-mfm-1-7-rule-summaries-v0.1.36.tar",
     "license": "MIT",
     "licenseUrl": "https://github.com/richardsolomou/vs-data/blob/main/LICENSE",
     "attribution": "Rules summaries from VS Data",
     "description": "Original plain-language summaries of the rules of each rules version, each citing the official sources it was checked against.",
-    "revision": "c5fa9a3ace1b78f533a590c46911a9e120d694c36e3ec99fa1812184e1705fe5",
-    "earlier": []
+    "revision": "042c29e18fb7505de18084c578aa86bd61ad34eeee487f4b4e1d925b11aaa0d2",
+    "earlier": [
+      {
+        "release": "rules-legacy-rosters-v0.12.27",
+        "asset": "vs-data-legacy-rosters-rule-summaries-v0.12.27.tar",
+        "revision": "fef429fe4b238d5057159780cb1e4f26b8204930762e082028284a131936d323"
+      },
+      {
+        "release": "rules-marine-points-1013-v0.12.27",
+        "asset": "vs-data-marine-points-1013-rule-summaries-v0.12.27.tar",
+        "revision": "f70eb1d5166e4a34e504f3d533b4c1c718f9b11344857d64e2bc14936ccf3f03"
+      }
+    ]
   }
 }

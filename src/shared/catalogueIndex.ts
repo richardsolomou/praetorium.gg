@@ -18,7 +18,7 @@ import { type FactionContent, type LoadedDatacards, noDatacards } from './dataca
 import { catalogueFactionName, factionDisplayName } from './factionNames'
 import type { VsRosterData } from './vsDataLegality'
 import { vsCurrentOf } from './vsCurrent'
-import { holdsNoBsdataBooks, recordedDetachments, vsOnlyUnitsIn, vsReferenceUnitsIn, vsUnitName } from './vsDataOffers'
+import { holdsNoBsdataBooks, recordedDetachments, vsPageUnitsIn, vsReferenceUnitsIn, vsUnitName } from './vsDataOffers'
 import { frozenDatasheetName } from './frozenNames'
 import type { VsLoaded } from './vsLoaded'
 import { type CatalogueEdition, editionCatalogueId } from '../core/catalogueEdition'
@@ -57,11 +57,6 @@ export type DefinitionTexts = {
   token: (raw: string) => string | null
   /** Every rules text the definitions hold, by `textKey`, whose facts a device downloads. */
   keys: () => Iterable<string>
-  /**
-   * Whether a text's words restore wounds or models, by `textKey`, so a rule VS Data types no heal for is reported as
-   * healing the simulator leaves out rather than as none. TODO(vs-data#391): drop once VS Data types every heal.
-   */
-  restores: (key: string) => boolean
   /** The rules and profiles that hold a text, by `textKey`: each by its id and name, the entries it sits within and its catalogue. */
   holders?: (key: string) => readonly { id: string; name: string; within: readonly string[]; catalogue?: string }[]
   /** The whole texts a rule or profile prints, by `textKey` as they are shown, and every entry it sits within, by its id. */
@@ -334,7 +329,7 @@ function datasheetSlugsOf(loaded: LoadedCatalogue, catalogueId: string): Datashe
 }
 /**
  * Slugs for a book of a catalogue that holds no BSData books, which no tree names: each unit the book offers
- * (`vsOnlyUnitsIn`) goes by the name the frozen map keeps for its entry ID, as the tree slugged it, so an address a
+ * (`vsPageUnitsIn`) goes by the name the frozen map keeps for its entry ID, as the tree slugged it, so an address a
  * player saved still names it whatever VS Data now calls it. A unit only VS Data defines has no frozen name: one whose
  * page the book prints goes by its VS Data name with plain hyphens, as its page prints it, and any other by its entry ID,
  * as the tree slugged it. Its pages are those `vsReferenceUnitsIn` prints, which the server routes and search link by
@@ -343,7 +338,7 @@ function datasheetSlugsOf(loaded: LoadedCatalogue, catalogueId: string): Datashe
 function treelessSlugsOf(loaded: LoadedCatalogue, catalogueId: string): DatasheetSlugs {
   const pages = new Set(vsReferenceUnitsIn(loaded, catalogueId).map(({ entryId }) => entryId))
   return bookDatasheetSlugs(
-    vsOnlyUnitsIn(loaded, catalogueId).map(({ entryId, unit }) => ({
+    vsPageUnitsIn(loaded, catalogueId).map(({ entryId, unit }) => ({
       id: entryId,
       base: routeSlug(
         frozenDatasheetName(rulesVersionOf(loaded), entryId) ?? (pages.has(entryId) ? plainDashes(vsUnitName(unit)) : entryId),
@@ -379,14 +374,17 @@ export function datasheetIdBySlug(loaded: LoadedCatalogue, catalogueId: string, 
 }
 /** Prefer the datasheet's own reference page; imported entries fall back to an unambiguous named match. */
 export function referenceDatasheetRoute(loaded: LoadedCatalogue, name: string, preferred?: { catalogueId: string; entryId: string }) {
-  const preferredFaction = preferred ? loaded.factions.find((candidate) => candidate.id === preferred.catalogueId) : undefined
-  if (preferred && preferredFaction && isReferenceDatasheet(loaded, preferred.catalogueId, preferred.entryId)) {
-    return {
-      catalogueId: loaded.edition ? preferredFaction.id : routeSlug(factionDisplayName(preferredFaction.name)),
-      slug: datasheetSlug(loaded, preferred.catalogueId, preferred.entryId),
-    }
+  const own = preferred && ownReferenceRoute(loaded, preferred.catalogueId, preferred.entryId)
+  return own ?? cachedIn(referenceDatasheetRouteCache, loaded, name, () => namedDatasheetRoute(loaded, name))
+}
+/** The address of the page a book prints for one of its datasheets (`isReferenceDatasheet`), with no named fallback. */
+export function ownReferenceRoute(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+  const faction = loaded.factions.find((candidate) => candidate.id === catalogueId)
+  if (!faction || !isReferenceDatasheet(loaded, catalogueId, entryId)) return null
+  return {
+    catalogueId: loaded.edition ? faction.id : routeSlug(factionDisplayName(faction.name)),
+    slug: datasheetSlug(loaded, catalogueId, entryId),
   }
-  return cachedIn(referenceDatasheetRouteCache, loaded, name, () => namedDatasheetRoute(loaded, name))
 }
 function namedDatasheetRoute(loaded: LoadedCatalogue, name: string) {
   const matches = (datasheetsByName(loaded).get(normalizedName(name)) ?? []).flatMap(({ catalogueId, entryId, faction }) =>

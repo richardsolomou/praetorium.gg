@@ -1,28 +1,24 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
-import { datasheetIn } from '../src/shared/catalogue'
-import { rosterDatasheetContext } from '../src/shared/rosterDatasheetContext'
-import { vsFirstPickOf } from '../src/shared/vsDataPicks'
+import type { LoadedRules } from '../src/shared/rules'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { firstPick, holdsVsData, pickSheet, unitNamed } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const tau = 'd81a-61dd-6d27-a3ce'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a VS pick’s own ability the catalogue prints under an option', () => {
+describe.skipIf(!holdsVsData(directory))('a VS pick’s own ability the catalogue prints under an option', () => {
   let loaded: LoadedCatalogue
+  let rules: LoadedRules | null
 
   beforeAll(() => {
-    ;({ catalogue: loaded } = loadSnapshot(directory))
+    ;({ catalogue: loaded, rules } = loadSnapshot(directory))
   })
 
   it('shows on its datasheet as one of the datasheet’s abilities', () => {
-    const entryId = [...loaded.index.datasheets.get(tau)!].find((id) => loaded.index.definitions.get(id)?.name === 'Tidewall Shieldline')!
+    const entryId = unitNamed(loaded, tau, 'Tidewall Shieldline')
     const list = { catalogueId: tau, detachmentIds: [loaded.detachments.get(tau)!.options[0]!.id] }
-    const picks = [{ entryId, vs: vsFirstPickOf(loaded, list, entryId) }]
-    const context = rosterDatasheetContext(loaded, { ...list, picks, pickIndex: 0 })
-    const sheet = datasheetIn(loaded, tau, entryId, context)
+    const sheet = pickSheet(loaded, rules, { ...list, picks: [firstPick(loaded, list, entryId)], pickIndex: 0 })
     expect(sheet?.abilities.find((ability) => ability.name === 'Tidewall Defence Platform')?.kind).toBe('datasheet')
   })
 })

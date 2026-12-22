@@ -681,6 +681,40 @@ describe('the keywords a Detachment rule grants', () => {
   })
 })
 
+// A VS pick read in its saved rules version is checked by its datasheet, its Warlord toggle keyed by the model holding it:
+// here a SUPREME COMMANDER whose unit's first Character is its herald.
+describe('a Warlord a unit checked by its datasheet holds', () => {
+  const court = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        // VS Data checks a book only where its faction has a Detachment (`vsDataBook`).
+        detachment: { 'host.court': record('Court', { faction: 'host' }) },
+        unit: { 'host.throne': record('Throne', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [2] }) },
+        model: {
+          'host.throne.herald': record('Herald', { unit: 'host.throne', min: 1, max: 1, keywords: ['CHARACTER'], wargear: {} }),
+          'host.throne.king': record('King', { unit: 'host.throne', min: 1, max: 1, wargear: {}, warlord: 'required' }),
+        },
+      },
+    },
+    { books: { 'bs-host': 'host' }, detachments: {}, units: { 'bs-throne': 'host.throne' }, enhancements: {} },
+    null,
+    () => 'Throne',
+  )
+  const bound = (warlord: string) =>
+    vsDataErrors(court, { catalogueId: 'bs-host', detachmentIds: [], limit: 1000 }, [
+      unit({ entryId: 'bs-throne', size: { models: 2, min: 2, max: 2 }, toggles: [{ key: warlord, name: 'Warlord', selected: true }] }),
+    ])?.filter((error) => error.message.endsWith('must be the warlord'))
+
+  it('is the model its toggle names, so a SUPREME COMMANDER holding it is not told to', () => {
+    expect(bound('host.throne.king')).toEqual([])
+  })
+})
+
 // A Detachment card or an Enhancement option the rules know by its VS Data ID reads its combat by that record, as a
 // datasheet's rule does (`heldRecordCombat`): words it prints alike with another record never bring that record's calculation.
 describe('vsRuleCombatOf', () => {

@@ -1,11 +1,10 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { holdsVsData } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const drukhari = '38de-521f-1ce0-44a0'
@@ -15,7 +14,7 @@ const tau = 'd81a-61dd-6d27-a3ce'
 const advancedAcquisitionCadre = '4417-6fdc-a5d9-cdf7'
 const pathfinderTeam = 'c62a-bda5-844c-e8c6'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('deployment abilities of VS picks', () => {
+describe.skipIf(!holdsVsData(directory))('deployment abilities of VS picks', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 

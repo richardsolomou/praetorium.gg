@@ -12,6 +12,8 @@ import {
   takeWargear,
   chooseBattleSize,
   PHONE,
+  spelled,
+  spelledAttribute,
 } from './account'
 import { expectWorkSynced } from './storage'
 import {
@@ -208,7 +210,7 @@ test('the filters narrow the book to what is worth taking', async ({ browser, pa
   await page.getByRole('button', { name: 'Add Immortals', exact: true }).click()
 
   await page.getByLabel('Add a unit').fill('Deceiver')
-  const ctan = page.getByRole('button', { name: "Add C'tan Shard of the Deceiver", exact: true })
+  const ctan = page.getByRole('button', { name: spelled("Add C'tan Shard of the Deceiver", { exact: true }) })
   await expect(ctan).toBeVisible()
   // Points fit goes on where something still fits, so a search it would empty cannot grey it first.
   await page.getByLabel('Add a unit').fill('Immortals')
@@ -540,30 +542,32 @@ test('a smaller desktop moves the picker into a drawer without losing unit detai
   await expect(picker).toBeVisible()
 
   await picker.getByLabel('Add a unit').fill('Deceiver')
-  const name = picker.getByText("C'tan Shard of the Deceiver", { exact: true })
+  const name = picker.getByText(spelled("C'tan Shard of the Deceiver", { exact: true }))
   await expect(name).toBeVisible()
   expect(await name.evaluate((element) => getComputedStyle(element).whiteSpace)).toBe('normal')
 
-  await picker.getByRole('button', { name: "Add C'tan Shard of the Deceiver", exact: true }).click()
+  await picker.getByRole('button', { name: spelled("Add C'tan Shard of the Deceiver", { exact: true }) }).click()
   await picker.getByRole('button', { name: 'Close' }).click()
-  const card = page.locator('[data-unit="C\'tan Shard of the Deceiver"]')
+  const card = page.locator(spelledAttribute('data-unit', "C'tan Shard of the Deceiver"))
   await expect
     .poll(async () => {
-      const cardName = await card.getByText("C'tan Shard of the Deceiver", { exact: true }).boundingBox()
+      const cardName = await card.getByText(spelled("C'tan Shard of the Deceiver", { exact: true })).boundingBox()
       const configuredWargear = await card.getByText(/^Cosmic insanity/).boundingBox()
       return Boolean(cardName && configuredWargear && configuredWargear.y >= cardName.y + cardName.height)
     })
     .toBe(true)
   expect(
-    await card.getByText("C'tan Shard of the Deceiver", { exact: true }).evaluate((element) => getComputedStyle(element).whiteSpace),
+    await card
+      .getByText(spelled("C'tan Shard of the Deceiver", { exact: true }))
+      .evaluate((element) => getComputedStyle(element).whiteSpace),
   ).toBe('normal')
   expect(await card.getByText(/^Cosmic insanity/).evaluate((element) => getComputedStyle(element).whiteSpace)).toBe('normal')
   await page
-    .locator('[data-unit="C\'tan Shard of the Deceiver"]')
-    .getByRole('button', { name: /^C'tan Shard of the Deceiver/ })
+    .locator(spelledAttribute('data-unit', "C'tan Shard of the Deceiver"))
+    .getByRole('button', { name: spelled("C'tan Shard of the Deceiver", { start: true }) })
     .click()
   await expect(loadout.locator('[data-slot="full-datasheet-link"]')).toBeVisible()
-  await expect(loadout.getByRole('heading', { name: "C'tan Shard of the Deceiver" })).toBeVisible()
+  await expect(loadout.getByRole('heading', { name: spelled("C'tan Shard of the Deceiver") })).toBeVisible()
   await expect(loadout.getByText('330 pts')).toBeVisible()
   await expect(loadout.getByText('Monster', { exact: true })).toBeVisible()
   await expect(loadout.getByText('Invulnerable save', { exact: true })).toBeVisible()

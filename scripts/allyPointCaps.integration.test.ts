@@ -1,10 +1,9 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { firstPick, holdsVsData } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const chaosSpaceMarines = 'c8da-e875-58f7-f6d6'
@@ -17,7 +16,7 @@ const assaultBrethren = '549e-86b2-b786-c802'
 // Ambull, Bastion, Firestorm Redoubt, Fortress of Redemption and Guardian Drone, over 500 points.
 const fortifications = ['60d8-7d2-71d-6e4a', '89f2-5111-a9c4-6016', '578b-5072-a0d5-ba2', 'ecf6-b23e-96d9-2d16', 'da3c-7385-5909-abd5']
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('daemons in a Chaos Space Marines army', () => {
+describe.skipIf(!holdsVsData(directory))('daemons in a Chaos Space Marines army', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 
@@ -26,19 +25,18 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('daemons in
   })
 
   it('is refused by VS Data’s own points limit on the daemons', () => {
-    const units = [chaosLord, bloodletters, bloodletters, bloodletters, bloodletters, daemonicCharioteer].map((entryId) => ({ entryId }))
-    const { errors } = calculateRosterPrice(
-      { catalogueId: chaosSpaceMarines, detachmentIds: [renegadeWarband], disposition: null, limit: 2000, units },
-      loaded,
-      rules,
-    )!
+    const list = { catalogueId: chaosSpaceMarines, detachmentIds: [renegadeWarband] }
+    const units = [chaosLord, bloodletters, bloodletters, bloodletters, bloodletters, daemonicCharioteer].map((entryId) =>
+      firstPick(loaded, list, entryId),
+    )
+    const { errors } = calculateRosterPrice({ ...list, disposition: null, limit: 2000, units }, loaded, rules)!
     expect(errors.flatMap((error) => (/points/.test(error.message) ? [`${error.entryName}: ${error.message}`] : []))).toEqual([
       expect.stringMatching(/^Army: allied Legiones Daemonica units cost at most 500 points, cost \d+$/),
     ])
   })
 })
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('Unaligned Forces in a list VS Data places', () => {
+describe.skipIf(!holdsVsData(directory))('Unaligned Forces in a list VS Data places', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 
@@ -47,14 +45,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('Unaligned 
   })
 
   it('reports VS Data’s points limit in place of the catalogue’s cap', () => {
+    const list = { catalogueId: ultramarines, detachmentIds: [assaultBrethren] }
     const { errors } = calculateRosterPrice(
-      {
-        catalogueId: ultramarines,
-        detachmentIds: [assaultBrethren],
-        disposition: null,
-        limit: 2000,
-        units: fortifications.map((entryId) => ({ entryId })),
-      },
+      { ...list, disposition: null, limit: 2000, units: fortifications.map((entryId) => firstPick(loaded, list, entryId)) },
       loaded,
       rules,
     )!

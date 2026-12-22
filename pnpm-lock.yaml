@@ -170,6 +170,7 @@ overrides:
   node-forge@<1.4.4: ^1.4.4
   cross-spawn@<7.1.1: ^7.1.1
   semver@>=6.0.0 <6.3.2: ^6.3.2
+  plist@<5.0.1: ^5.0.1
 
 packageExtensionsChecksum: sha256-6c58zEPnz0/E5hbPuzPLG/3mMxI2Rn//Sgi7e+54Z6s=
 
@@ -280,8 +281,8 @@ importers:
         specifier: 6.3.0
         version: 6.3.0
       ioredis:
-        specifier: 6.1.1
-        version: 6.1.1(supports-color@8.1.1)
+        specifier: 6.2.0
+        version: 6.2.0(supports-color@8.1.1)
       jose:
         specifier: ^6.2.19
         version: 6.2.19
@@ -5608,8 +5609,8 @@ packages:
   invariant@2.2.4:
     resolution: {integrity: sha512-phJfQVBuaJM5raOpJjSfkiD6BpbCE4Ns//LaXl6wGYtUBY83nWS6Rf9tXm2e8VaK60JEjYldbPif/A2B1C2gNA==}
 
-  ioredis@6.1.1:
-    resolution: {integrity: sha512-aLLXoW/hhTysX3B2DFhVRZSaJ2J58xWDh7Z96Eyvph8sYQI7TBTzQ2emR7dqdHO+2+JpfVJut5zaXHYFJQRhVQ==}
+  ioredis@6.2.0:
+    resolution: {integrity: sha512-83CkI1bvtxX/Cw02kXUpLe4vrc5UX1N4q3iQawwXTiM2/+G0zSzkvUrTxn8fW4dCuWe5yDOd/HoYfmGLtk4Nfg==}
     engines: {node: '>=20.0.0'}
 
   ip-address@10.7.6:
@@ -6445,9 +6446,9 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
-  plist@3.1.1:
-    resolution: {integrity: sha512-ZIfcLJC+7E7FBFnDxm9MPmt7D+DidyQ26lewieO75AdhA2ayMtsJSES0iWzqJQbcVRSrTufQoy0DR94xHue0oA==}
-    engines: {node: '>=10.4.0'}
+  plist@5.2.1:
+    resolution: {integrity: sha512-16UDfJ4jONJdA8I7uRp4V4xiMerSL2phRgTS333BrabbWCxdvkYftvwNRV5oZjBeg+eg+yW+4izLHj1xILOXew==}
+    engines: {node: '>=18'}
 
   pngjs@3.4.0:
     resolution: {integrity: sha512-NCrCHhWmnQklfH4MtJMRjZ2a8c80qXeMlQMv2uVp9ISJMTt562SbGd6n2oq0PaPgKm7Z6pL9E2UlLIhC+SHL3w==}
@@ -12376,7 +12377,7 @@ snapshots:
     dependencies:
       loose-envify: 1.4.0
 
-  ioredis@6.1.1(supports-color@8.1.1):
+  ioredis@6.2.0(supports-color@8.1.1):
     dependencies:
       '@ioredis/commands': 2.4.0
       debug: 4.4.3(supports-color@8.1.1)
@@ -13587,10 +13588,9 @@ snapshots:
     dependencies:
       playwright-core: 1.66.0
 
-  plist@3.1.1:
+  plist@5.2.1:
     dependencies:
       '@xmldom/xmldom': 0.9.12
-      base64-js: 1.5.1
       xmlbuilder: 15.1.1
 
   pngjs@3.4.0: {}
@@ -14160,7 +14160,7 @@ snapshots:
     dependencies:
       bplist-creator: 0.1.0
       bplist-parser: 0.3.1
-      plist: 3.1.1
+      plist: 5.2.1
 
   sisteransi@1.0.5: {}
 

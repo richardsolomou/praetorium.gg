@@ -20,12 +20,18 @@ import type { RuleDocument } from '../contracts/rules'
 import { datasheetIn, vsCompositionOf, vsModelCountOf } from '../shared/catalogue'
 import { vsLoadoutOf, vsWargearOptionsOf } from '../shared/vsDataLoadout'
 import { vsDatasheetTransportLinesOf, vsDecidesJoining, vsPrintsTransportRule } from '../shared/vsDatasheetReference'
-import { vsReferenceKeywordsOf, vsReferenceProfilesOf, withVsReferenceKeywords, withVsReferenceProfiles } from '../shared/vsReferenceSheet'
+import {
+  vsReferenceKeywordsOf,
+  vsReferenceProfilesOf,
+  withVsOwnGrants,
+  withVsReferenceKeywords,
+  withVsReferenceProfiles,
+} from '../shared/vsReferenceSheet'
 import { vsReferenceUnitSheet } from '../shared/vsOnlySheet'
 import { holdsNoBsdataBooks, vsReferenceUnitsIn } from '../shared/vsDataOffers'
 import { hasTextTokens, publishedFacts } from '../core/sourceText'
 import { catalogueDirectory, loadCatalogue } from './catalogueIndex'
-import { datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
+import { datasheetIdBySlug, datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
 import { detachmentReference } from '../shared/detachmentReference'
@@ -42,7 +48,7 @@ import { vsCostRows } from '../shared/vsDataPoints'
 import { costConditions } from '../core/datasheet'
 
 export const CANONICAL_CATALOGUE_FORMAT = 'praetorium.canonical-catalogue.v1' as const
-export const CANONICAL_CATALOGUE_COMPILER_VERSION = 89 as const
+export const CANONICAL_CATALOGUE_COMPILER_VERSION = 90 as const
 
 const characteristicSchema = z.object({
   name: z.string(),
@@ -280,6 +286,7 @@ const canonicalCatalogueSchema = z.object({
     z.literal(86),
     z.literal(87),
     z.literal(88),
+    z.literal(89),
     z.literal(CANONICAL_CATALOGUE_COMPILER_VERSION),
   ]),
   revisions: z.record(z.string(), z.string()),
@@ -469,7 +476,11 @@ function vsSheet(
   const unitSheet = vsReferenceUnitSheet(loaded, catalogueId, entryId, unit)
   // Its name prints with plain hyphens, as its profiles' do (`vsReferenceProfilesOf`), for VS Data writes some names with a
   // non-breaking one, as Caladius Grav‑Tank, which search and a copied name would miss.
-  const sheet = unitSheet && { ...unitSheet, name: plainDashes(unitSheet.name), ...vsModelCountOf(loaded, catalogueId, entryId) }
+  const sheet = unitSheet && {
+    ...withVsOwnGrants(loaded, catalogueId, entryId, unitSheet),
+    name: plainDashes(unitSheet.name),
+    ...vsModelCountOf(loaded, catalogueId, entryId),
+  }
   const described = describeDatasheetAbilities(
     loaded,
     catalogueId,
@@ -483,6 +494,37 @@ function vsSheet(
     vsProfiles: true,
     vsKeywords: true,
     definitionsPoints: null,
+  }
+}
+
+/**
+ * The reference datasheet a page slug names in a book of a catalogue that holds no BSData books, read from VS Data alone
+ * (`vsSheet`), with its page address and its relationships linked to the book's other pages, as the compiled reference
+ * routes them (`withVsRoutes`): what the page serves where no compiled reference is loaded. Null where the book prints no
+ * page by that slug.
+ */
+export function vsReferenceDatasheet(loaded: LoadedCatalogue, catalogueId: string, slug: string, rules: LoadedRules | null) {
+  const faction = loaded.factions.find((candidate) => candidate.id === catalogueId)
+  const entryId = datasheetIdBySlug(loaded, catalogueId, slug)
+  const page = vsReferenceUnitsIn(loaded, catalogueId).find((unit) => unit.entryId === entryId)
+  const source = faction && page ? vsSheet(loaded, catalogueId, page.entryId, page.unit, rules) : null
+  if (!faction || !page || !source) return null
+  // Its points, composition, loadout and transport too, as the compiled page has them from VS Data.
+  const sheet = canonicalSheet(loaded, faction, page.entryId, source, rules)
+  const slugs = vsReferenceSlugsIn(loaded, catalogueId)
+  const book = loaded.edition ? faction.id : routeSlug(factionDisplayName(faction.name))
+  const routeOf = (id: string) => (slugs.has(id) ? { catalogueId: book, slug: slugs.get(id)! } : null)
+  const linked = (relationships: Datasheet['attachments']) =>
+    relationships.map((relationship) =>
+      relationship.route || !relationship.entryId ? relationship : { ...relationship, route: routeOf(relationship.entryId) },
+    )
+  return {
+    ...sheet,
+    slug: slugs.get(page.entryId) ?? slug,
+    referenceRoute: routeOf(page.entryId),
+    attachments: linked(sheet.attachments),
+    leaders: linked(sheet.leaders),
+    supporters: linked(sheet.supporters),
   }
 }
 

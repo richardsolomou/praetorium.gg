@@ -182,7 +182,7 @@ describe('the picker of a catalogue with no BSData definitions', () => {
     )
     expect(found(searched, 'test vigil')).toEqual([{ id: entryId, matchReasons: [{ kind: 'ability', value: 'Test Vigil' }] }])
     expect(found(searched, 'bolt rifle')).toEqual([{ id: entryId, matchReasons: [{ kind: 'weapon', value: 'Bolt Rifle' }] }])
-    expect(found(searched, 'heavy')).toEqual([{ id: entryId, matchReasons: [{ kind: 'weapon keyword', value: 'HEAVY' }] }])
+    expect(found(searched, 'heavy')).toEqual([{ id: entryId, matchReasons: [{ kind: 'weapon keyword', value: 'Heavy' }] }])
     expect(found(searched, 'thunder hammer')).toEqual([{ id: entryId, matchReasons: [{ kind: 'wargear', value: 'Thunder Hammer' }] }])
   })
 })

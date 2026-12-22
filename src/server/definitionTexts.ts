@@ -1,7 +1,6 @@
 import type { CatalogueFile } from '../core/catalogue'
 import { datasheetCharacteristicKind, datasheetProfileKind, weaponShaped } from '../core/datasheetStructure'
 import { textKey, textTokensIn } from '../core/sourceText'
-import { restoresIn } from '../core/combatRecovery'
 import { heldFactsKey, holderFactsKey, sheetHolderFactsKey } from '../core/textFacts'
 import { remember } from '../core/collections'
 import { paragraphsOf } from '../shared/datacards'
@@ -35,8 +34,6 @@ type Node = Record<string, unknown>
 export function definitionTexts(files: readonly { file: CatalogueFile; path: string }[]): DefinitionTexts {
   const tokens = new Map<string, string>()
   const keys = new Set<string>()
-  // TODO(vs-data#391): the texts whose words restore wounds or models, which VS Data types no heal for yet.
-  const restoring = new Set<string>()
   const holders = new Map<string, TextHolder[]>()
   // Each rule or profile's whole texts, as it prints them rather than a paragraph of one, and every entry it sits within.
   const holderTexts = new Map<string, { texts: Set<string>; within: Set<string> }>()
@@ -45,11 +42,7 @@ export function definitionTexts(files: readonly { file: CatalogueFile; path: str
     if (!tokens.has(raw)) tokens.set(raw, token)
     if (!rules) return
     const key = textKey(textTokensIn(tokens.get(raw)!)[0]!)
-    // A text's words are read once, the first time a holder prints it.
-    if (!keys.has(key)) {
-      keys.add(key)
-      if (restoresIn(raw)) restoring.add(key)
-    }
+    keys.add(key)
     if (holder && !holders.get(key)?.some((held) => held.id === holder.id)) remember(holders, key, () => []).push(holder)
     if (holder && whole) {
       const held = remember(holderTexts, holder.id, () => ({ texts: new Set<string>(), within: new Set<string>() }))
@@ -82,7 +75,6 @@ export function definitionTexts(files: readonly { file: CatalogueFile; path: str
     files: tokenized,
     token,
     keys: () => keys,
-    restores: (key) => restoring.has(key),
     holders: (key) => holders.get(key) ?? [],
     held: (id) => {
       const held = holderTexts.get(id)

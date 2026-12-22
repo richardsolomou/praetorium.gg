@@ -4,7 +4,6 @@ import path from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import composition from '../../catalogue/composition.json' with { type: 'json' }
 import { completeSteps } from '../shared/steps'
-import { catalogueSources } from './catalogueSources'
 import { vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
 import { checkVsDataRelease, compactVsDataRelease } from './vsDataRelease'
 import { RULE_SUMMARIES, type RuleDocument } from '../contracts/rules'
@@ -12,6 +11,14 @@ import { abilitySummaryIn } from '../shared/vsDataAbilities'
 import { summaryPlainText } from '../shared/ruleSummaries'
 import { ruleSummaryFinder } from './referenceSummaries'
 import { abilityAliases, type VsDataSummaries, vsDataSummariesSteps, withholdCopiedSummaries } from './vsDataSummaries'
+
+// The BSData pin compositions published before the VS-only cut record, read here as history.
+const bsdataPin = {
+  repository: 'richardsolomou/wh40k-11e',
+  branch: 'main',
+  revision: '6fd981b3da1e4079804c1224d844d12ca8ec6ced',
+  license: null,
+}
 
 const effect = 'Until the end of the phase, each time a model in your unit makes an attack, add 1 to the Hit roll.'
 const directories: string[] = []
@@ -31,7 +38,7 @@ const codex = {
     catalogueIds: ['1f19-6509-d906-ca10'],
     releases: [{ at: 1, status: 'retired' }],
   },
-  sources: { definitions: { ...catalogueSources.definitions, revision: '0'.repeat(40) } },
+  sources: { definitions: { ...bsdataPin, revision: '0'.repeat(40) } },
   overlays: [],
 }
 const folded = 'mfm-1-7'

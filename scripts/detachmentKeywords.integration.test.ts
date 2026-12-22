@@ -1,7 +1,4 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { nameOf } from '../src/core/catalogue'
 import { searchDatasheetEntries } from '../src/core/datasheetSearch'
 import { frozenUnits } from '../src/core/rosterSnapshot'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
@@ -9,20 +6,18 @@ import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { bookNamed, firstPick, holdsVsData, unitNamed } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const KOTC = 600
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('keywords a detachment grants', () => {
+describe.skipIf(!holdsVsData(directory))('keywords a detachment grants', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
   const book = (faction: string, detachment: string, unit: string) => {
-    const catalogueId = loaded.factions.find((candidate) => candidate.name === faction)!.id
+    const catalogueId = bookNamed(loaded, faction)
     const detachmentId = loaded.detachments.get(catalogueId)!.options.find((option) => option.name === detachment)!.id
-    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
-      (id) => nameOf(loaded.index.definitions.get(id)!, loaded.index.definitions) === unit,
-    )!
-    return { catalogueId, detachmentIds: [detachmentId], entryId }
+    return { catalogueId, detachmentIds: [detachmentId], entryId: unitNamed(loaded, catalogueId, unit) }
   }
   const picker = (faction: string, detachment: string, unit: string, limit = 2000) => {
     const { catalogueId, detachmentIds, entryId } = book(faction, detachment, unit)
@@ -31,7 +26,14 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('keywords a
   const priced = (faction: string, detachment: string, unit: string, limit = 2000) => {
     const { catalogueId, detachmentIds, entryId } = book(faction, detachment, unit)
     return calculateRosterPrice(
-      { catalogueId, detachmentIds, units: [{ entryId }], disposition: null, limit, includeUnitLimits: true },
+      {
+        catalogueId,
+        detachmentIds,
+        units: [firstPick(loaded, { catalogueId, detachmentIds }, entryId)],
+        disposition: null,
+        limit,
+        includeUnitLimits: true,
+      },
       loaded,
       rules,
     )!
@@ -52,6 +54,11 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('keywords a
     expect(picker('Xenos - Orks', 'Runt Swarm', 'Gretchin').group).toBe('battleline')
   })
 
+  // War Dogs turn BATTLELINE through their own datasheet's conditional keyword, not a Detachment rule's grant.
+  it('shelves War Dogs under Battleline in a Houndpack Lance picker', () => {
+    expect(picker('Chaos - Chaos Knights', 'Houndpack Lance', 'War Dog Brigand').group).toBe('battleline')
+  })
+
   it('offers two Gretchin to a Runt Swarm King of the Colosseum list', () => {
     expect(picker('Xenos - Orks', 'Runt Swarm', 'Gretchin', KOTC).limit).toBe(2)
   })
@@ -62,8 +69,12 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('keywords a
   })
 
   it('freezes Abhuman onto Ratlings fielded from Abhuman Auxiliaries', () => {
-    const { entryId } = book('Imperium - Astra Militarum', 'Abhuman Auxiliaries', 'Ratlings')
-    const units = frozenUnits([{ entryId }], priced('Imperium - Astra Militarum', 'Abhuman Auxiliaries', 'Ratlings').units, [])
+    const { catalogueId, detachmentIds, entryId } = book('Imperium - Astra Militarum', 'Abhuman Auxiliaries', 'Ratlings')
+    const units = frozenUnits(
+      [firstPick(loaded, { catalogueId, detachmentIds }, entryId)],
+      priced('Imperium - Astra Militarum', 'Abhuman Auxiliaries', 'Ratlings').units,
+      [],
+    )
     expect(units[0]?.keywords).toContain('Abhuman')
   })
 })

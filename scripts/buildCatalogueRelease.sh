@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The release block both catalogue workflows run on a packed snapshot: verify it, compile the runtime the server serves,
 # write the offline bundle, and check the runtime projects every source record. catalogue.yml runs it on the snapshot it
-# publishes; catalogue-vs-only.yml on the staged VS-only one, which nothing publishes.
+# publishes.
 #
 # Usage: scripts/buildCatalogueRelease.sh <build dir>
 # Runs from the repository root with the calling job's catalogue environment: CATALOGUE_DIR, CATALOGUE_SNAPSHOT_FILE,

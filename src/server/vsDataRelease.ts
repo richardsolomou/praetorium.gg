@@ -202,6 +202,23 @@ export function checkVsDataRelease(directory: string, editions: readonly { id: s
   return edition
 }
 
+/**
+ * The retired release line a pinned earlier VS Data release, once verified, is kept for: one describing an MFM no rules
+ * version here plays any more, named by its tag (`rules-<line>-v<version>`), whose construction file alone keeps the
+ * saved picks holding its VS IDs readable. Null where a rules version plays the release, which `checkVsDataRelease`
+ * then matches; a release no tag names, or whose line a rules version names, is refused as that refuses it.
+ */
+export function retiredVsDataLine(directory: string, editions: readonly { id: string; name: string }[], release: string) {
+  const errors = vsDataReleaseErrors(directory)
+  if (errors.length) throw new Error(`VS Data release failed verification:\n${errors.join('\n')}`)
+  const { rulesVersion } = readVsDataManifest(directory)!
+  if (vsDataEdition(rulesVersion, editions)) return null
+  const line = /^rules-([a-z0-9]+(?:-[a-z0-9]+)*)-v\d+\.\d+\.\d+$/.exec(release)?.[1]
+  if (!line || editions.some((edition) => edition.id === line))
+    throw new Error(`VS Data release describes ${describe(rulesVersion)}, which no rules version plays`)
+  return line
+}
+
 /** A Stratagem record's typed facts, or none for any other record; the limit is read only from versioned facts. */
 function stratagemOf(
   { kind, id, data }: z.infer<typeof recordSchema>,
@@ -983,9 +1000,11 @@ function vsDataConstructionOf(directory: string): VsDataConstruction {
     const record = enhancementRecordSchema.safeParse(raw)
     if (!record.success || record.data.rulesVersion.update !== manifest.rulesVersion.update) continue
     const { detachment, facts } = record.data.data
+    // Only the roster definition says a Detachment gives the Enhancement on its own (`automatic`); its rule facts don't.
+    const automatic = definitions.enhancement?.[record.data.id]?.data.automatic === true
     ;(definitions.enhancement ??= {})[record.data.id] = {
       name: names.get(`ability:${record.data.id}`) ?? record.data.id,
-      data: { ...facts.fields.enhancement, detachment: detachment.id },
+      data: { ...facts.fields.enhancement, ...(automatic ? { automatic } : {}), detachment: detachment.id },
     }
   }
   // A piece of wargear gives the rules its record names and every current unit ability that names it, the one set VS

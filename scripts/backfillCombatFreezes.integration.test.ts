@@ -23,7 +23,7 @@ const TOMB_BLADES = '77cf-f4ac-7e36-6464'
 // The catalogue cut waits for a clean exit of `scripts/backfillCombatFreezes.ts`, so every run that leaves an army reading
 // the catalogue, or checks only some of them, must exit 1. Each case runs the script as the owner does, against its own
 // database, and reads the summary line too: a crash also exits 1.
-describe.skipIf(!process.env.DATABASE_URL || !fs.existsSync(path.join(directory, 'definitions')))(
+describe.skipIf(!process.env.DATABASE_URL || !fs.existsSync(path.join(directory, 'summaries')))(
   'the combat freeze backfill’s exit status',
   () => {
     let fresh: Awaited<ReturnType<typeof freshDatabase>>

@@ -394,6 +394,27 @@ export function enhancementAdmits(
   return (eligibility.requiredWargear ?? []).every((name) => names.has(name.toLowerCase()))
 }
 
+/**
+ * Whether a unit holds an `automatic` Enhancement of a Detachment its list takes, as each C'tan Shard of the Deceiver holds
+ * Pantheon of Woe's Singularity Matrix: the Detachment gives it, so only the keywords its eligibility names decide, never
+ * the bearer rules `enhancementAdmits` holds a chosen one to (the Shard is an EPIC HERO).
+ */
+export function holdsAutomatically(definitions: VsDataDefinitions, enhancement: Definition<'enhancement'>, unitId: string): boolean {
+  const unit = definitions.get('unit', unitId)
+  if (!enhancement.data.automatic || !unit) return false
+  const held = upper([
+    ...(unit.data.keywords ?? []),
+    ...(unit.data.factionKeywords ?? []),
+    ...definitions.modelsOf(unitId).flatMap((model) => model.data.keywords ?? []),
+  ])
+  return enhancement.data.eligibility.anyOf.some(
+    (entry) =>
+      (!entry.unit || entry.unit.id === unitId) &&
+      holdsAll(held, upper(entry.keywords ?? [])) &&
+      holdsAll(held, upper(entry.factionKeywords ?? [])),
+  )
+}
+
 /** The names a cost row may give the roster's army by: its faction's and its parent's, as named and as their IDs read. */
 function armiesOf(definitions: VsDataDefinitions, faction: string) {
   const parent = definitions.get('faction', faction)?.data.parent
@@ -896,6 +917,13 @@ const boundAbilities = new WeakMap<VsDataDefinitions, Map<string, ReadonlySet<st
 const unitWargear = new WeakMap<VsDataDefinitions, Map<string, ReadonlySet<string>>>()
 
 /**
+ * Whether a model must be the Warlord by its own rule, as a SUPREME COMMANDER is. Only such a Warlord frees another of its
+ * kind from the role: one a Detachment requires does not, so the Warlord toggle (`pricing.ts`) and `checkVsRoster` agree.
+ */
+export const leadsByOwnRule = (definitions: VsDataDefinitions, model: string) =>
+  definitions.get('model', model)?.data.warlord === 'required'
+
+/**
  * Every reason the roster is not legal under these definitions, in roster order: VS Data's `checkRoster`
  * (`src/roster-definitions/roster.ts`), with Enhancement eligibility read from each Enhancement's rule facts. The
  * points limit and the Detachment points budget are format rules a roster may waive, so `battleFormat.ts` checks them.
@@ -1100,5 +1128,17 @@ export function checkVsRoster(definitions: VsDataDefinitions, roster: VsRoster, 
   if (warlords === 0)
     for (const required of requiredWarlords)
       rosterProblem('warlord-required', `${required.name} needs one of ${required.models.map((m) => `model:${m}`).join(', ')} as warlord`)
+  // A model that must be the Warlord, as a SUPREME COMMANDER, is it unless another such model already is.
+  const mustLead = (picked: VsRosterUnit) =>
+    definitions
+      .modelsOf(picked.unit)
+      .filter((model) => model.data.warlord === 'required' && (modelCounts(definitions, picked).get(model.id) ?? 0) > 0)
+  const holder = roster.units.find((unit) => unit.warlord !== undefined)
+  if (holder && !leadsByOwnRule(definitions, holder.warlord!))
+    roster.units.forEach((picked, at) => {
+      if (current('unit', picked.unit, at))
+        for (const model of mustLead(picked))
+          problems.push({ code: 'warlord-required', unit: at, message: `model:${model.id} must be the warlord` })
+    })
   return problems
 }

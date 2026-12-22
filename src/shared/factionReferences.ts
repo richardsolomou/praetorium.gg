@@ -1,11 +1,11 @@
 import { vsDataWithoutDetachments, vsRosterDefinitions } from './vsDataLegality'
 import { battleSizesOf } from './vsDataBuild'
 import type { BattleSize } from '../core/battleFormat'
-import { offeredDetachments } from './vsDataOffers'
+import { holdsNoBsdataBooks, offeredDetachments } from './vsDataOffers'
 import { canonicalDetachmentName } from '../core/detachmentName'
 import type { StandingFaction } from '../core/standings'
 import { targetOf } from '../core/catalogue'
-import { listedDatasheets } from './cataloguePicker'
+import { listedDatasheets, unitIdsIn } from './cataloguePicker'
 import { routeSlug } from '../core/slug'
 import { detachmentCatalogueDetail } from './catalogueDescriptions'
 import { isReferenceDatasheet, type LoadedCatalogue } from './catalogueIndex'
@@ -104,9 +104,12 @@ function factionSummary(loaded: LoadedCatalogue, rules: LoadedRules | null | und
   const rulesName = loaded.edition ? null : loaded.servedEdition?.name
   const detachments = offeredDetachments(loaded, faction.id)
   const referenceDetachments = detachments.filter((detachment) => isReferenceDetachment(loaded, rules, faction, detachment))
-  const datasheets = listedDatasheets(loaded, faction.id, { factionCards: true, nonMatchedPlay: true }).filter(({ id }) =>
-    isReferenceDatasheet(loaded, faction.id, id),
-  ).length
+  // With no BSData books the tree lists nothing, so count the VS Data units the book's datasheets page lists
+  // (`referenceFactionDatasheets`).
+  const listed = holdsNoBsdataBooks(loaded)
+    ? unitIdsIn(loaded, faction.id, { factionCards: true, nonMatchedPlay: true })
+    : listedDatasheets(loaded, faction.id, { factionCards: true, nonMatchedPlay: true }).map(({ id }) => id)
+  const datasheets = listed.filter((id) => isReferenceDatasheet(loaded, faction.id, id)).length
   return {
     summary: {
       id: faction.id,

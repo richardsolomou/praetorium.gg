@@ -12,6 +12,7 @@ export const SPELLINGS: Record<string, string | string[]> = {
   agonizer: 'agoniser',
   'astartes-chainblade': 'astartes-chainsword',
   'astartes-chainsword': 'chainsword',
+  'astartes-grenade-launcher': 'grenade-launcher',
   'astraeus-las-ripper': 'astareus-las-ripper',
   'axe-morkai': 'axe-of-morkai',
   'befouled-fangs-and-claws': 'befouled-claws-and-fangs',
@@ -121,6 +122,8 @@ function vsSpellingsOf(bsdataKey: string, unit?: string) {
 /** Reviewed weapons BSData lists beside the wargear that carries them, where VS Data files the weapon as a profile of its carrier: weapon → carrier, both as `wargearKey`s. */
 export const CARRIED: Record<string, string> = {
   'drone-burst-cannon': 'recon-drone',
+  // The app prints a Captain in Gravis Armour's boltstorm gauntlet's melee profile as a Power fist.
+  'power-fist': 'boltstorm-gauntlet',
   'twin-pulse-blaster': 'mv15-gun-drone',
 }
 
@@ -181,6 +184,18 @@ export const vsSpelling = (name: string, vsKeys: ReadonlySet<string>, unit?: str
 export function vsKeySpelling(bsdataKey: string, vsKeys: ReadonlySet<string>, unit?: string) {
   const key = bsdataKey.replace(ARTICLE, '')
   return vsKeys.has(key) ? key : (vsSpellingsOf(key, unit).find((spelling) => vsKeys.has(spelling)) ?? key)
+}
+
+/**
+ * A printed wargear key as VS Data spells it where the two differ only in number, as a list's "Icarus autocannons" is a
+ * Knight's one "Twin Icarus autocannon": its singular, a plural read as the twin of one, or its plural. Undefined where
+ * none of these is among `vsKeys`, or more than one is, as a unit holding both a heavy bolter and a twin heavy bolter.
+ */
+export function vsNumberSpelling(key: string, vsKeys: ReadonlySet<string>): string | undefined {
+  const one = key.endsWith('s') ? key.slice(0, -1) : undefined
+  const spellings = one ? [one, ...(one.startsWith('twin-') ? [] : [`twin-${one}`])] : [`${key}s`]
+  const held = spellings.filter((spelling) => vsKeys.has(spelling))
+  return held.length === 1 ? held[0] : undefined
 }
 
 /** A VS Data weapon's key, which `vsSpelledKey` matches a BSData weapon against; each source prints articles the other omits. */

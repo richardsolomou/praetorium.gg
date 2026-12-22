@@ -3,6 +3,7 @@ import { armyIds, attachmentPartyOf, carriedNamesOf, inArmy, listAttachmentError
 import { attachmentHost } from '../core/attachedUnits'
 import { routeSlug } from '../core/slug'
 import { joinKey } from '../core/text'
+import { vsPickIn } from '../core/vsPickUpgrade'
 import { canonicalDetachmentName } from '../core/detachmentName'
 import {
   borrowedDispositionError,
@@ -29,7 +30,8 @@ import {
 import { type ModelKind, modelKindsOf, modelRowSources, choiceOptionWargear, ownChoiceOptionWargear } from '../core/modelKinds'
 import { type LabelUnit, rosterLabel } from '../core/rosterLabel'
 import { buildUnit, type BuiltUnit, fieldsSavedChoice, resolveUnitChoice } from '../core/roster'
-import { countedEnhancements } from '../core/vsDataRoster'
+import { countedEnhancements, holdsAutomatically, leadsByOwnRule } from '../core/vsDataRoster'
+import { pointsAt } from '../core/vsDataPoints'
 import { type UnavailableSelection, unavailableRosterSelections } from '../core/rosterSelections'
 import { isRosterToggle } from '../core/definitions'
 import { type ChoiceOptions, hasWarlordToggle, isUnitCompositionChoice, type UnitChoice, unitChoices } from '../core/unitChoices'
@@ -41,6 +43,7 @@ import { isOfferedToLists, vsArmyOf, vsFirstPickOf } from './vsDataPicks'
 import {
   battleSizesOf,
   buildPick,
+  rosterSelectionOf,
   savedVersionOf,
   vsDefinitionsOf,
   vsOwnSelections,
@@ -77,10 +80,18 @@ import type { PickedGrant } from '../core/textFacts'
 import { describedEnhancements } from './catalogueDescriptions'
 import { cardName } from './cardName'
 import { descriptionKey } from './datacards'
-import { factionDisplayName } from './factionNames'
+import { bookNameIn, factionDisplayName } from './factionNames'
 import { detachmentDispositions, detachmentNamed } from './factionReferences'
-import type { VsDataDefinitions } from '../core/vsDataConstruction'
-import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn, vsShelfOf } from './cataloguePicker'
+import type { Definition, VsDataDefinitions } from '../core/vsDataConstruction'
+import {
+  constructionFactsOf,
+  contextualUnitLimit,
+  detachmentsUnlocking,
+  shelfIn,
+  shelfOfNames,
+  unitIdsIn,
+  vsShelfOf,
+} from './cataloguePicker'
 import { conditionalKeywordsUnmetIn, detachmentKeywordsIn, vsKeywordsWithName, withoutUnmet } from './fieldedKeywords'
 import { boughtDetachmentIds, isDetachmentWrapperLimit, rosterDetachments } from './rosterDetachments'
 import { boughtEnhancements, unboughtEnhancementNeeds, withBoughtChoices } from './boughtEnhancements'
@@ -112,12 +123,13 @@ import {
   vsRuleCombatOf,
 } from './vsDataLegality'
 import { vsCoreAbilitiesOf } from './vsDataCoreAbilities'
+import { vsOnlySheet } from './vsOnlySheet'
 import { vsDetachmentRecord } from './detachmentRecords'
 import { reminderIn } from './textFacts'
 import { heldWargear, replacementKey, type ReplacementSource } from './heldWargear'
 import { isCatalogueSelfContradiction, kotcViolations, warlordCountProblem } from './formatRestrictions'
 import { vsDataRefusedUnits, vsDataUnofferedAllies, vsUnitName } from './vsDataOffers'
-import { inBook, isVsOnlyEntry, vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
+import { inBook, isVsOnlyEntry, pickBookOf, vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
@@ -183,7 +195,17 @@ function rosterForces(
   const warlords = picked.filter((unit) => hasWarlordToggle(unit.toggles))
   for (const unit of picked) {
     if (!unit.toggles.some((toggle) => toggle.name === 'Warlord' && toggle.required && !toggle.selected)) continue
-    const others = warlords.filter((other) => other !== unit)
+    // Only a Warlord who must hold it too frees this one, as one of two SUPREME COMMANDERs: beside any other Warlord this
+    // one still must be it. A catalogue tree reads that from the roster itself; a VS pick only hears `warlordElsewhere`.
+    // A VS pick's toggle is keyed by its Warlord's model, which frees this one only if it must lead by its own rule, as
+    // `checkVsRoster` reads it, not because a Detachment requires it.
+    const frees = (other: (typeof picked)[number]) => {
+      const definitions = other.vs && vsDefinitionsIn(loaded, other.vs)
+      return other.toggles.some(
+        (toggle) => toggle.name === 'Warlord' && toggle.required && (!definitions || leadsByOwnRule(definitions, toggle.key)),
+      )
+    }
+    const others = warlords.filter((other) => other !== unit && frees(other))
     if (!others.length) continue
     // A Warlord with no catalogue tree, as a unit only VS Data defines, reaches a VS pick's toggle but not the tree's roster.
     const context = {
@@ -537,13 +559,19 @@ const vsDefinitionsIn = (loaded: LoadedCatalogue, vs: NonNullable<BuiltUnit['vs'
   vsDefinitionsOf((vs.rulesVersion && savedVersionOf(loaded, vs.rulesVersion)) || loaded)
 
 /** A VS pick's Enhancement or Upgrade, as VS Data names the one it takes. */
-function vsSpecials(loaded: LoadedCatalogue, vs: NonNullable<BuiltUnit['vs']>): ReturnType<typeof selectedSpecials> {
+function vsSpecials(
+  loaded: LoadedCatalogue,
+  vs: NonNullable<BuiltUnit['vs']>,
+  automatic: readonly Definition<'enhancement'>[] = [],
+): ReturnType<typeof selectedSpecials> {
   const enhancement = vs.unit.enhancement ? vsDefinitionsIn(loaded, vs)?.get('enhancement', vs.unit.enhancement) : undefined
-  const names = enhancement ? [enhancement.name] : []
+  // One its Detachment gives it on its own is named beside the one it takes, but is no choice the list prices.
+  const held = uniqueBy([...(enhancement ? [enhancement] : []), ...automatic], (candidate) => candidate.id)
+  const named = (upgrade: boolean) => held.filter((candidate) => (candidate.data.type === 'upgrade') === upgrade).map(({ name }) => name)
   return {
-    enhancements: enhancement?.data.type === 'upgrade' ? [] : names,
-    upgrades: enhancement?.data.type === 'upgrade' ? names.map(withoutUpgrade) : [],
-    specialSelections: new Set(names.map(routeSlug)),
+    enhancements: named(false),
+    upgrades: named(true).map(withoutUpgrade),
+    specialSelections: new Set(held.map(({ name }) => routeSlug(name))),
   }
 }
 
@@ -629,7 +657,7 @@ function savedSelectionErrors(
   return data.units.flatMap((saved, key): SavedChange[] => {
     const unit = byKey.get(key)
     // An unoffered datasheet is still built, so it counts towards the list's points and caps until it is replaced.
-    if (!unit || !isOfferedToLists(loaded, data.catalogueId, saved.entryId)) {
+    if (!unit || !isOfferedToLists(loaded, pickBookOf(data.catalogueId, saved.catalogueId), saved.entryId)) {
       // One the catalogue no longer builds but keeps as last built is said by its record's name, as a unit to reselect;
       // kept copies of one name join one error, as unbuilt ones do, so every copy's card still reads from its own pick.
       const frozen = unit ? undefined : servedFrozenPick(saved)
@@ -765,9 +793,15 @@ function selectionProblems(data: PriceInput, picked: ReturnType<typeof rosterFor
   // in another rules version is left to that version's release, which a device's main thread cannot read.
   const lost = data.units.flatMap((pick, pickIndex) => {
     const unit = byKey.get(pickIndex)
-    if (!pick.vs || !unit || unit.vs || pick.rulesVersion) return []
-    if (!vsDefinitionsOf(loaded) || !vsUnitIdOf(loaded, data.catalogueId, pick.entryId)) return []
-    const vs = vsFirstPickOf(loaded, data, pick.entryId)
+    if (!pick.vs || !unit || pick.rulesVersion) return []
+    const definitions = vsDefinitionsOf(loaded)
+    // In the book the builder read it in (`buildPick`), as a pick saved under a rules version's prefix of its book.
+    const book = { catalogueId: pickBookOf(data.catalogueId, pick.catalogueId), detachmentIds: data.detachmentIds }
+    const vsUnit = definitions && vsUnitIdOf(loaded, book.catalogueId, pick.entryId)
+    if (!definitions || !vsUnit) return []
+    // Where no catalogue tree builds its datasheet, it stands as its first VS pick instead (`buildPick`).
+    if (unit.vs && vsPickIn(definitions, vsUnit, pick.vs)) return []
+    const vs = vsFirstPickOf(loaded, book, pick.entryId) ?? vsFirstPickOf(loaded, data, pick.entryId)
     return [{ pickIndex, entryId: pick.entryId, kind: 'vs' as const, ...(vs ? { vs } : {}) }]
   })
   const found = [
@@ -853,8 +887,13 @@ export function unavailablePriceSelections(data: PriceInput, loaded: LoadedCatal
   return selectionProblems(data, rosterForces(loaded, data, selections).picked, loaded)
 }
 
+// A book's name as the catalogue's tree indexes it, which names a book with no datasheets too, else as its rules version
+// serves it, since a catalogue with no tree indexes no book.
+const bookNameOf = (loaded: LoadedCatalogue, catalogueId: string) =>
+  loaded.index.catalogues.get(catalogueId)?.name ?? bookNameIn(loaded, catalogueId) ?? ''
+
 const factionNameOf = (loaded: LoadedCatalogue, catalogueId: string, rules: Pick<LoadedRules, 'factionNames'> | null | undefined) =>
-  factionDisplayName(loaded.index.catalogues.get(catalogueId)?.name ?? '', rules?.factionNames)
+  factionDisplayName(bookNameOf(loaded, catalogueId), rules?.factionNames)
 
 /**
  * A list's total and display name. Saved names need no new label; legacy unnamed
@@ -973,7 +1012,7 @@ function calculateRoster(
   // the roster when units are expanded.
   const { chosen: stored, selections: detachmentSelection } = rosterDetachments(loaded, data.catalogueId, data.detachmentIds)
   const chosen = stored.filter((option) => costs.detachmentIds.includes(option.id))
-  const factionSlug = routeSlug(loaded.index.catalogues.get(data.catalogueId)?.name ?? '')
+  const factionSlug = routeSlug(bookNameOf(loaded, data.catalogueId))
   const factionName = factionNameOf(loaded, data.catalogueId, rules)
   const rulesId = rulesFaction(rules, factionSlug)
   const references = rules?.detachmentReferences.get(rulesId)
@@ -1098,6 +1137,24 @@ function calculateRoster(
     })
     return filed.length === 1 ? filed[0] : undefined
   }
+  // The Enhancements a chosen Detachment gives a VS pick on its own (`holdsAutomatically`), as Pantheon of Woe gives each
+  // C'tan Shard of the Deceiver its Singularity Matrix, with the Detachment that gives each.
+  const automaticEnhancements = (vs: NonNullable<BuiltUnit['vs']>) => {
+    const definitions = vsDefinitionsIn(loaded, vs)
+    if (!definitions) return []
+    return chosen.flatMap((option) => {
+      const vsDataId = loaded.vsRoster?.detachments[option.id]
+      const detachment = vsDataId ? definitions.get('detachment', vsDataId) : undefined
+      if (!detachment) return []
+      return (detachment.data.enhancements ?? []).flatMap((id) => {
+        const enhancement = definitions.get('enhancement', id)
+        if (!enhancement || !holdsAutomatically(definitions, enhancement, vs.unit.unit)) return []
+        const ref = { kind: 'enhancement' as const, faction: detachment.data.faction, detachment: detachment.id, enhancement: id }
+        const price = pointsAt(definitions.points, ref)
+        return [{ enhancement, detachment: option.id, points: price.ok ? price.points : 0 }]
+      })
+    })
+  }
   const battleSizes = battleSizesOf(loaded)
   const budget = detachmentPointBudget(data.limit, battleSizes)
   const spent = purchased.reduce((total, option) => total + (option.points ?? 0), 0)
@@ -1167,7 +1224,15 @@ function calculateRoster(
   // Pricing is a roster being mustered, which is what a datasheet's force-scoped rules ask about.
   const options = { primaryCatalogueId: data.catalogueId, mustering: true }
   const forces = [...forceSelections.values()]
-  const selections = forces.flat()
+  // A pick with no catalogue tree stands in no force, but its readers place it where its sheet does (`rosterSelectionOf`),
+  // so its abilities, grants and battle-setup picks read at that place, as the sheet reads them.
+  const standIns = new Map(
+    picked.flatMap((unit) => {
+      const standIn = unit.selection ? undefined : rosterSelectionOf(loaded, unit.entryId, unit)
+      return standIn ? [[unit, standIn] as const] : []
+    }),
+  )
+  const selections = [...forces.flat(), ...standIns.values()]
   // The fielded reads a list's attachments ask about, which the simulator's check shares (`rosterAttachmentErrors`).
   const reads = fieldedReadsOf(loaded, data, picked, selections)
   const { selectionIndex, rosterKeywordsFor, vsKeywordsAt, ownSelectionsOf, fieldedNamesOf } = reads
@@ -1176,8 +1241,11 @@ function calculateRoster(
   const keywordMatrixFor = (catalogueId: string) => rosterKeywordsFor(catalogueId).map(({ keywords }) => keywords)
   const keywordsFor = (catalogueId: string, at: number) => rosterKeywordsFor(catalogueId)[at]?.keywords ?? []
   const catalogueOfUnit = (unit: (typeof picked)[number]) => unitCatalogueId(data, unit)
-  // Where a pick's catalogue tree stands in the roster's selections, which a tree-less pick has no place in.
-  const placeOf = (unit: (typeof picked)[number]) => (unit.selection ? selectionIndex.get(unit.selection) : undefined)
+  // Where a pick stands in the roster's selections: its catalogue tree, or a tree-less VS pick's stand-in.
+  const placeOf = (unit: (typeof picked)[number]) => {
+    const selection = unit.selection ?? standIns.get(unit)
+    return selection ? selectionIndex.get(selection) : undefined
+  }
   // Model kinds are the dear part of a unit's projection, and the price reads them
   // twice: once to find units the catalogue composes itself, and once to draw each
   // unit's card. Project each built unit once and keep the result with it.
@@ -1263,10 +1331,11 @@ function calculateRoster(
     ? picked.map((unit) => {
         const catalogueId = catalogueOfUnit(unit)
         // A VS pick's keywords are VS Data's, given by its Detachment as the War Dogs' BATTLELINE in a Houndpack Lance;
-        // its Toughness is the datasheet's printed one either way.
+        // its Toughness is the datasheet's printed one either way, read from its VS Data unit's stat lines where no
+        // catalogue tree prints the datasheet (`constructionFactsOf`).
         const vsKeywords = vsKeywordsAt(unit.key)
         const sheet = vsKeywords
-          ? datasheetConstructionFactsIn(loaded, catalogueId, unit.entryId)
+          ? constructionFactsOf(loaded, catalogueId, unit.entryId)
           : datasheetConstructionFactsIn(loaded, catalogueId, unit.entryId, {
               selections,
               unitSelectionIndex: placeOf(unit),
@@ -1312,11 +1381,15 @@ function calculateRoster(
   const specialsByKey = new Map(
     picked.map((unit) => [
       unit.key,
-      // VS Data records no Enhancement a Detachment requires, as Pantheon of Woe's Singularity Matrix on the C'tan Shard of
-      // the Deceiver, so a VS pick taking none of its own still shows the one its catalogue tree is forced to take. Goes
-      // once a reader of richardsolomou/vs-data#232's required Enhancements lands.
+      // A VS pick taking none of its own still shows the one its catalogue tree is forced to take, as Pantheon of Woe's
+      // Singularity Matrix on the C'tan Shard of the Deceiver; one with no tree names those VS Data's Detachments give it
+      // on their own (`automaticEnhancements`).
       unit.vs && (unit.vs.unit.enhancement || !unit.selection)
-        ? vsSpecials(loaded, unit.vs)
+        ? vsSpecials(
+            loaded,
+            unit.vs,
+            automaticEnhancements(unit.vs).map(({ enhancement }) => enhancement),
+          )
         : selectedSpecials(unit.choices, heldEnhancements(unit), upgradeOptionOf(unit)),
     ]),
   )
@@ -1328,7 +1401,11 @@ function calculateRoster(
     const specials = specialsByKey.get(unit.key)!
     if (unit.vs && (unit.vs.unit.enhancement || !unit.selection)) {
       const vsDataId = unit.vs.unit.enhancement
-      return vsDataId ? [{ name: specials.enhancements[0] ?? specials.upgrades[0] ?? vsDataId, vsDataId }] : []
+      const automatic = automaticEnhancements(unit.vs).map(({ enhancement }) => ({ name: enhancement.name, vsDataId: enhancement.id }))
+      // `vsSpecials` names the one it takes first among its kind.
+      const upgrade = vsDataId && vsDefinitionsIn(loaded, unit.vs)?.get('enhancement', vsDataId)?.data.type === 'upgrade'
+      const own = vsDataId ? [{ name: (upgrade ? specials.upgrades : specials.enhancements)[0] ?? vsDataId, vsDataId }] : []
+      return uniqueBy([...own, ...automatic], (record) => record.vsDataId)
     }
     if (!byVsDataId || !anyFiled) return specials.specialSelections.size ? null : []
     const upgradeOption = upgradeOptionOf(unit)
@@ -1582,7 +1659,12 @@ function calculateRoster(
       ),
     ),
   )
-  const unreset = (note: string) => !resetNotes.has(note)
+  // A book read from VS Data alone holds its Detachments in the tree under no wrapper and by their saved IDs, which no
+  // catalogue entry defines (`vsOnlyBooks`); VS Data's checker reads them, so the tree's unknown-selection notes for
+  // them say nothing.
+  const treeless = loaded.detachments.get(data.catalogueId)?.wrapperId === ''
+  const treelessNotes = new Set(treeless ? ['', ...stored.map((option) => option.id)].map(unknownSelectionNote) : [])
+  const unreset = (note: string) => !resetNotes.has(note) && !treelessNotes.has(note)
   return {
     kind: 'full' as const,
     unitLimits: data.includeUnitLimits
@@ -1814,10 +1896,33 @@ function calculateRoster(
         node.selections?.forEach(walk)
       }
       if (unforced.length && unit.selection) walk(unit.selection)
-      // One the tree holds no entry for, as a VS pick's Enhancement the choices left out, is no Detachment's to give.
+      // One the tree holds no entry for, as a VS pick's Enhancement the choices left out, is no Detachment's to give, unless
+      // VS Data's Detachment gives it on its own, as a pick with no tree holds Pantheon of Woe's Singularity Matrix.
+      const automatic = unforced.length && unit.vs && !unit.selection ? automaticEnhancements(unit.vs) : []
       const fixedEnhancements = unforced.flatMap((name) => {
         const entryId = treeEntries.get(cardName(name))
         const entry = entryId ? loaded.index.definitions.get(entryId) : undefined
+        const given = automatic.find(({ enhancement }) => cardName(enhancement.name) === cardName(name))
+        if (given) {
+          const description = findEnhancementDescription(enhancementDescriptions, chosen, name)
+          const { enhancement, detachment, points: price } = given
+          return [
+            {
+              id: enhancement.id,
+              name,
+              // Shown at VS Data's price, as a tree's forced entry shows its cost, never added to the unit's.
+              points: price,
+              description,
+              keywordRules: rulesReferencedIn(
+                loaded,
+                [description],
+                [description ? undefined : vsRecordFactsOf(loaded, `ability:${enhancement.id}`)],
+              ),
+              detachment,
+              vsDataId: enhancement.id,
+            },
+          ]
+        }
         if (!entryId || !entry) return []
         const cost = targetOf(entry, loaded.index.definitions).costs?.find((value) => value.typeId === loaded.index.pointsTypeId)
         const filed = vsDataEnhancement(entryId)
@@ -1882,7 +1987,10 @@ function calculateRoster(
               })
             : null
         // A VS pick's models stand on VS Data's own lines, as the simulator defends them (`onVsLines`).
-        const printed = vs ? (sheet ?? datasheetIn(loaded, catalogueId, unit.entryId)) : null
+        // A treeless book prints no datasheet of its own, so its pick reads the sheet VS Data's records make (`vsOnlySheet`).
+        const printed = vs
+          ? (sheet ?? datasheetIn(loaded, catalogueId, unit.entryId) ?? vsOnlySheet(loaded, catalogueId, unit.entryId, vs.unit))
+          : null
         const onVs =
           printed &&
           onVsLines(

@@ -3,7 +3,7 @@ import { calculateRosterAssessment, calculateRosterPrice, calculateRosterTotals 
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { bookOf, onRoster, points, PTS, shelfOf } from './catalogue.fixtures'
-import { gladiusList, intercessorSquad, vsOnlyCatalogue } from './vsOnly.fixtures'
+import { gladiusList, gladiusTaskForce, intercessorSquad, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 import type { LoadedRules } from '../shared/rules'
 import type { PriceInput } from '../contracts/schemas'
 
@@ -112,6 +112,11 @@ describe("a list's total and fallback name", () => {
 
   it('names a list without a Detachment by its faction', () => {
     expect(calculateRosterTotals(list([], []), necrons(), null)?.label).toBe('Test catalogue 1K')
+  })
+
+  it('names a list without a Detachment by its faction when the catalogue holds no tree', () => {
+    const input = { ...gladiusList, detachmentIds: [], disposition: null, units: [] }
+    expect(calculateRosterTotals(input, vsOnlyCatalogue(), null)?.label).toBe('Space Marines 2K')
   })
 
   it('names the faction as the rules call it', () => {
@@ -311,5 +316,66 @@ describe('a saved VS pick pricing builds by the catalogue instead', () => {
       false,
       [{ pickIndex: 0, entryId: 'mob', kind: 'vs', vs: vsFirstPickOf(loaded, listOf({ entryId: 'mob' }), 'mob') }],
     ])
+  })
+})
+
+// A pick holding wargear the release retired, whose datasheet has no catalogue tree, comes back as its datasheet's first VS
+// pick to reselect, keeping the Warlord and Enhancement the release still holds (`firstVsPickBuilt`).
+describe('a VS pick rebuilt with no catalogue tree', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const lord = 'space-marines.test-lord'
+  const crown = `${gladiusTaskForce.id}.crown`
+  const loaded = vsOnlyCatalogue(
+    vsOnlyLoaded({
+      definitions: {
+        unit: {
+          [lord]: record('Lord', {
+            faction: 'space-marines',
+            coreAbilities: [],
+            factionKeywords: ['ADEPTUS ASTARTES'],
+            keywords: ['CHARACTER', 'INFANTRY', 'IMPERIUM'],
+            sizes: [1],
+          }),
+        },
+        model: { [`${lord}.lord`]: record('Lord', { unit: lord, min: 1, max: 1, keywords: ['CHARACTER'], wargear: {} }) },
+        enhancement: {
+          [crown]: record('Crown', {
+            detachment: gladiusTaskForce.id,
+            type: 'model',
+            eligibility: { anyOf: [{ keywords: ['CHARACTER'] }] },
+          }),
+        },
+      },
+      factions: [
+        {
+          id: 'space-marines',
+          detachments: [{ id: gladiusTaskForce.id, dp: 3, enhancements: [{ id: crown, points: 20 }] }],
+          units: [{ id: lord, name: 'Lord', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 80 }] }] }],
+        },
+      ] as never,
+    }),
+  )
+
+  it('keeps its Warlord and Enhancement while it asks to reselect its wargear', () => {
+    const vs = {
+      models: { [`${lord}.lord`]: 1 },
+      options: { [`${lord}.retired`]: { [`${lord}.axe`]: 1 } },
+      warlord: `${lord}.lord`,
+      enhancement: crown,
+    }
+    const price = calculateRosterPrice(
+      { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null, units: [{ entryId: `vs:${lord}`, vs }] },
+      loaded,
+      null,
+    )!
+    expect({
+      warlord: price.units[0]?.toggles.filter((toggle) => toggle.name === 'Warlord').map((toggle) => toggle.selected),
+      enhancements: price.units[0]?.enhancements,
+      errors: price.errors.map((error) => error.message),
+    }).toEqual({
+      warlord: [true],
+      enhancements: ['Crown'],
+      errors: ['a saved choice is no longer available; reselect this unit’s options'],
+    })
   })
 })

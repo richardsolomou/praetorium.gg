@@ -9,10 +9,6 @@ on:
       revision:
         required: true
         type: string
-    outputs:
-      stale:
-        description: "'true' when the live catalogue refresh was refused because the frozen names are stale"
-        value: ${{ jobs.catalogue.outputs.stale }}
   workflow_dispatch:
     inputs:
       environment:
@@ -44,9 +40,6 @@ jobs:
         catalogue: [live, pinned]
     # The replica compiles its own catalogue without it, so a failure here never fails the deploy.
     continue-on-error: true
-    # Only the live leg writes it; an empty output from the pinned leg doesn't override it.
-    outputs:
-      stale: ${{ steps.prepare.outputs.stale }}
     environment: main-only
     runs-on: ubuntu-latest
     permissions:

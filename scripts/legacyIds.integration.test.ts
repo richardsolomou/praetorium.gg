@@ -18,9 +18,7 @@ import { idsIn } from '../src/shared/vsDataPoints'
 import { ownUnitInBook } from './lib/bookUnits'
 import { collisionVersions, taggedCollisions } from './lib/taggedCollisions'
 import { readVsDataRelease } from '../src/server/vsDataSummaries'
-import { definedEntries, legacyImportIds, namedByVsLoaders } from '../src/server/legacyNames'
-import { frozenNameIn } from '../src/server/vsDataPoints'
-import { nameOf } from '../src/core/catalogue'
+import { definedEntries, legacyImportIds } from '../src/server/legacyNames'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -142,10 +140,17 @@ describe.skipIf(!process.env.CI && !fs.existsSync(path.join(source, 'summaries')
 )
 
 describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData datasheet IDs', () => {
+  // Only the rules versions the snapshot offers: a retired line's construction file (`summaries.earlier`) is kept only so
+  // saved picks of it still build, and its maps are as that release left them.
+  const offeredVersion = (file: string) =>
+    file.endsWith('.construction.json') &&
+    (readCatalogueComposition(source)?.editions ?? []).some(
+      (entry) => path.basename(file, '.construction.json') === (entry.summaries ?? entry.edition.id),
+    )
   it('read every datasheet as the unit its rules version’s release aliases it on', { timeout: 180_000 }, () => {
     const disagreements = fs
       .readdirSync(path.join(source, 'summaries'))
-      .filter((file) => file.endsWith('.construction.json'))
+      .filter(offeredVersion)
       .flatMap((file) => {
         const edition = path.basename(file, '.construction.json')
         const summaries = JSON.parse(fs.readFileSync(path.join(source, 'summaries', `${edition}.json`), 'utf8')) as {
@@ -178,7 +183,7 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData d
     const base = readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id
     const wrong = fs
       .readdirSync(path.join(source, 'summaries'))
-      .filter((file) => file.endsWith('.construction.json'))
+      .filter(offeredVersion)
       .flatMap((file) => {
         const edition = path.basename(file, '.construction.json')
         const definitions = vsDataDefinitions(
@@ -204,7 +209,7 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData d
       const base = readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id
       const wrong = fs
         .readdirSync(path.join(source, 'summaries'))
-        .filter((file) => file.endsWith('.construction.json'))
+        .filter(offeredVersion)
         .flatMap((file) => {
           const edition = path.basename(file, '.construction.json')
           const definitions = vsDataDefinitions(
@@ -354,38 +359,6 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen VS Data 
 })
 
 describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData names', () => {
-  // Imports read a book, datasheet or Detachment only by the names frozen for its ID (`scripts/freezeImportNames.ts`).
-  it('name every book, datasheet and Detachment of the current rules version', { timeout: 180_000 }, () => {
-    const { catalogue } = sharedSnapshot(source)
-    const unnamed = [
-      ...[...catalogue.index.catalogues.keys()].filter((id) => !legacyImportIds.bookNames.has(id)),
-      ...catalogue.factions.flatMap(({ id }) =>
-        [...(catalogue.index.datasheets.get(id) ?? [])].filter((entry) => !legacyImportIds.datasheetNames.has(entry)),
-      ),
-      ...[...catalogue.detachments.values()].flatMap(({ options }) =>
-        options.filter((option) => !legacyImportIds.detachmentNames.has(option.id)).map((option) => option.id),
-      ),
-    ]
-    expect([...new Set(unnamed)]).toEqual([])
-  })
-
-  it('list every datasheet and Enhancement option of the current rules version VS Data names', { timeout: 180_000 }, () => {
-    const { catalogue } = sharedSnapshot(source)
-    const base = readCatalogueComposition(source)?.editions.find((entry) => entry.base)?.edition.id ?? ''
-    const listed = [...(definedEntries.get(base) ?? [])]
-    expect(listed).toEqual([...namedByVsLoaders].filter((id) => catalogue.index.definitions.has(id)).toSorted())
-  })
-
-  // Enhancement prices and attachment hosts match by these names, so a rename the freeze hasn't caught breaks them unseen.
-  it('spell every listed entry of the current rules version as its catalogue does', { timeout: 180_000 }, () => {
-    const { catalogue } = sharedSnapshot(source)
-    const base = readCatalogueComposition(source)?.editions.find((entry) => entry.base)?.edition.id
-    const name = frozenNameIn(base)
-    const { definitions } = catalogue.index
-    const respelled = [...(definedEntries.get(base ?? '') ?? [])].filter((id) => name(id) !== nameOf(definitions.get(id)!, definitions))
-    expect(respelled, 'refreeze with `pnpm exec tsx scripts/freezeImportNames.ts <catalogue directory>`').toEqual([])
-  })
-
   // A New Recruit share link names every entry by its ID, read only through the frozen names, so one a catalogue patch adds
   // reads as unknown there until it is frozen.
   it('name every entry of the current rules version', { timeout: 180_000 }, () => {

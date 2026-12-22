@@ -1,7 +1,7 @@
 import type { Datasheet } from '../contracts/catalogue'
 import type { RosterPick } from '../core/roster'
 import type { VsBuiltUnit } from '../core/vsDataBuild'
-import type { LoadedCatalogue } from './catalogueIndex'
+import { type LoadedCatalogue, ownReferenceRoute } from './catalogueIndex'
 import type { LoadedRules } from './rules'
 import { attachmentOfUntreedPick, placedUnits, rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
 import {
@@ -21,6 +21,7 @@ import { detachmentKeywordsIn, fieldedSheet, keywordKey, unmetKeywordsAt, withKe
 import { vsDefinitionsOf, vsPickFieldedKeywordsFor, vsPickSheetKeywords } from './vsDataBuild'
 import { vsOnlyLoadout, vsReleaseOf } from './vsOnlySheet'
 import { vsCarriersOnShownLines } from './vsCarrierProfiles'
+import { vsFirstPickOf } from './vsDataPicks'
 
 type ListData = {
   catalogueId: string
@@ -129,11 +130,12 @@ export function rosterDatasheet(
   everyWeapon: boolean,
   rules: LoadedRules | null,
 ): ReturnType<typeof describeDatasheetAbilities> {
-  const { picks, pickIndex } = data
   // A VS pick's sheet in its list is its loadout read's: every weapon it may take, or those it carries. Its list is built
   // once, in each pick's own book as that read builds it, which also says whether it stands in the list (`placedUnits`),
-  // as its list context would; any other pick reads its tree in its list context (`listContext`).
-  if (picks && isVsPick(data, pickIndex)) {
+  // as its list context would; any other pick reads its tree in its list context (`listContext`). A datasheet with no
+  // tree is read as the VS pick the builder adds (`untreedPreview`), as one the picker previews.
+  const { picks, pickIndex } = isVsPick(data, data.pickIndex) ? data : (untreedPreview(loaded, data) ?? data)
+  if (picks && isVsPick({ picks }, pickIndex)) {
     const list = { ...data, detachmentIds: data.detachmentIds ?? [], picks, pickIndex: pickIndex! }
     const ownRoster = rosterDatasheetSelections(loaded, list, { picksInOwnBook: true })
     if (placedUnits(ownRoster.unitSelections).some((unit) => unit.pickIndex === pickIndex)) {
@@ -142,6 +144,29 @@ export function rosterDatasheet(
     }
   }
   return listedDatasheet(loaded, data, listContext(), everyWeapon, rules)
+}
+
+/**
+ * The list a datasheet no catalogue tree defines is read in where its pick holds no VS build, as a unit the picker
+ * previews: with its pick as the builder adds it (`vsFirstPickOf`), in its place in the list, else alone. None for a
+ * datasheet with a tree, or one VS Data fields no pick for.
+ */
+function untreedPreview(
+  loaded: LoadedCatalogue,
+  data: Pick<
+    Parameters<typeof rosterDatasheet>[1],
+    'catalogueId' | 'listCatalogueId' | 'entryId' | 'detachmentIds' | 'picks' | 'pickIndex'
+  >,
+): { picks: RosterPick[]; pickIndex: number } | null {
+  if (loaded.index.definitions.has(data.entryId)) return null
+  const vs = vsFirstPickOf(loaded, { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds ?? [] }, data.entryId)
+  if (!vs) return null
+  const { picks = [], pickIndex } = data
+  const at = pickIndex ?? -1
+  if (picks[at]?.entryId === data.entryId)
+    return { picks: picks.map((pick, index) => (index === at ? { ...pick, vs } : pick)), pickIndex: at }
+  const ally = data.listCatalogueId && data.listCatalogueId !== data.catalogueId ? { catalogueId: data.catalogueId } : {}
+  return { picks: [{ entryId: data.entryId, ...ally, vs }], pickIndex: 0 }
 }
 
 /** A pick's sheet read from its catalogue tree in its list (`context`), or its entry's datasheet alone with none. */
@@ -290,12 +315,13 @@ function vsOwnViews(
     vsDefinitions: vsDefinitionsOf(vsReleaseOf(loaded, vs)) ?? undefined,
     ...(data.listCatalogueId ? { listCatalogueId: data.listCatalogueId } : {}),
   }
-  // A pick a catalogue tree stands for keeps its printed datasheet's page, which the panel's keywords and its full
-  // datasheet link read, and its lines take what its wargear and the rules it stands with change, as the simulator
-  // fields it (`withVsShownCharacteristics`), as a Tomb Blade's Shieldvanes, and its weapons and abilities what its list
-  // gives them (`withVsListGrants`), as a Detachment's Assault.
+  // A pick keeps the page its book prints for it, which the panel's keywords and its full datasheet link read: its printed
+  // datasheet's, else, with no tree, the one VS Data alone prints (`ownReferenceRoute`). Its lines take what its wargear
+  // and the rules it stands with change, as the simulator fields it (`withVsShownCharacteristics`), as a Tomb Blade's
+  // Shieldvanes, and its weapons and abilities what its list gives them (`withVsListGrants`), as a Detachment's Assault.
   const printed = datasheetIn(loaded, data.catalogueId, data.entryId)
-  const placedContext = printed ? rosterDatasheetContext(loaded, data, roster) : undefined
+  const page = printed ?? untreedPage(loaded, data.catalogueId, data.entryId)
+  const placedContext = rosterDatasheetContext(loaded, data, roster)
   const placed = placedContext ? { ...placedContext, ...context } : undefined
   const shown = (sheet: Datasheet) =>
     placed
@@ -319,7 +345,7 @@ function vsOwnViews(
     alertKeys(
       shown({
         ...withDetachmentGrants(loaded, data.catalogueId, context, sheet),
-        ...(printed ? { slug: printed.slug, referenceRoute: printed.referenceRoute } : {}),
+        ...(page ? { slug: page.slug, referenceRoute: page.referenceRoute } : {}),
       }),
     )
   const selected = granted(read.selected)
@@ -328,6 +354,12 @@ function vsOwnViews(
     carriers: vsCarriersOnShownLines(read.carriers, selected.profiles),
     ...fieldedSheets(loaded, data, roster, { selected, available: granted(read.available) }),
   }
+}
+
+/** The page a book prints for a datasheet no catalogue tree defines, from VS Data alone (`ownReferenceRoute`); none where it prints none. */
+function untreedPage(loaded: LoadedCatalogue, catalogueId: string, entryId: string): Pick<Datasheet, 'slug' | 'referenceRoute'> | null {
+  const referenceRoute = ownReferenceRoute(loaded, catalogueId, entryId)
+  return referenceRoute && { slug: referenceRoute.slug, referenceRoute }
 }
 
 /**

@@ -42,11 +42,11 @@ const referenceEvaluationFixtures: readonly Fixture[] = [
   },
   {
     name: 'datasheet ability name',
-    expectedDocumentId: 'datasheet:adepta-sororitas:battle-sisters-squad',
-    expectedSectionId: 'ability-f4b9-855b-cce7-f501',
+    expectedDocumentId: 'datasheet:grey-knights:strike-squad',
+    expectedSectionId: 'ability-vs:grey-knights.strike-squad.sanctifying-ritual',
     query: { kind: 'section-title' },
     kinds: ['datasheet'],
-    faction: 'Adepta Sororitas',
+    faction: 'Grey Knights',
   },
   {
     name: 'plural weapon name',
@@ -60,8 +60,9 @@ const referenceEvaluationFixtures: readonly Fixture[] = [
     name: 'referenced keyword name',
     expectedDocumentId: 'datasheet:adepta-sororitas:battle-sisters-squad',
     expectedSectionId: 'keyword-rules',
-    // Every datasheet has a section titled "Keyword rules", so its title alone ties them all; these are keyword names it lists.
-    query: { kind: 'document-title-and-section-text', start: 3, words: 3 },
+    // Every datasheet has a section titled "Keyword rules", so its title alone ties them all; these are keyword names it
+    // lists, more than any one of its weapons has, whose profile would answer as well.
+    query: { kind: 'document-title-and-section-text', start: 3, words: 6 },
     kinds: ['datasheet'],
     faction: 'Adepta Sororitas',
   },
@@ -82,12 +83,13 @@ const referenceEvaluationFixtures: readonly Fixture[] = [
     faction: 'Adepta Sororitas',
   },
   {
+    // Agents of the Imperium prints an ability of the same title.
     name: 'ambiguous ability stays inside its faction',
-    expectedDocumentId: 'datasheet:grey-knights:strike-squad',
-    expectedSectionId: 'ability-2f18-cd5-2ec-a1d2',
+    expectedDocumentId: 'datasheet:adepta-sororitas:battle-sisters-squad',
+    expectedSectionId: 'ability-vs:adepta-sororitas.battle-sisters-squad.defenders-of-the-faith',
     query: { kind: 'section-title' },
     kinds: ['datasheet'],
-    faction: 'Grey Knights',
+    faction: 'Adepta Sororitas',
   },
   {
     name: 'force disposition mission matrix',
@@ -125,12 +127,13 @@ const referenceEvaluationFixtures: readonly Fixture[] = [
     kinds: ['terrain'],
   },
   {
-    name: 'missing description remains explicit',
-    expectedDocumentId: 'datasheet:tau-empire:broadside-battlesuits',
-    expectedSectionId: 'ability-granted:45a8-1aaa-cff6-938b',
+    // A Legends datasheet's ability, found by its section ID alone.
+    name: 'Legends ability by section ID',
+    expectedDocumentId: 'datasheet:astra-militarum:iron-hand-straken-legends',
+    expectedSectionId: 'ability-vs:astra-militarum.iron-hand-straken.cold-steel-and-courage',
     query: { kind: 'section-id' },
     kinds: ['datasheet'],
-    faction: "T'au Empire",
+    faction: 'Astra Militarum',
   },
   {
     name: 'datasheet points',

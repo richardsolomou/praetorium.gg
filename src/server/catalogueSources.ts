@@ -45,7 +45,6 @@ const releaseSourceSchema = releasePinSchema.extend({
 })
 
 export const catalogueSourcesSchema = z.object({
-  definitions: repositorySourceSchema,
   icons: repositorySourceSchema.extend({
     icons: z
       .record(z.string().regex(/^[a-z0-9-]+$/), z.string())
@@ -57,11 +56,18 @@ export const catalogueSourcesSchema = z.object({
   summaries: releaseSourceSchema.optional(),
 })
 
-const SOURCE_NAMES = ['definitions'] as const
-export type SourceName = (typeof SOURCE_NAMES)[number]
-export const SNAPSHOT_SOURCE_NAMES = [...SOURCE_NAMES, 'battlemaster', 'icons', 'translations', 'summaries'] as const
-/** Sources earlier published snapshots carry; they are read as history and never materialized again. */
-const RETIRED_SOURCE_NAMES = ['rules', 'marineCodex', 'points', 'datacards'] as const
+/**
+ * The sources a published snapshot's composition records (`baseSources`): those configured now, and the BSData
+ * `definitions` pin a snapshot from before the catalogue was built from VS Data alone carries, read as history.
+ */
+export const publishedSourcesSchema = catalogueSourcesSchema.extend({ definitions: repositorySourceSchema.optional() })
+
+export const SNAPSHOT_SOURCE_NAMES = ['battlemaster', 'icons', 'translations', 'summaries'] as const
+/**
+ * Sources earlier published snapshots carry; they are read as history and never materialized again. `definitions` is
+ * the BSData catalogue tree, which the rollback pin and every snapshot before it still hold.
+ */
+export const RETIRED_SOURCE_NAMES = ['definitions', 'rules', 'marineCodex', 'points', 'datacards'] as const
 export type SnapshotSourceName = (typeof SNAPSHOT_SOURCE_NAMES)[number] | (typeof RETIRED_SOURCE_NAMES)[number]
 
 export function isSnapshotSourceName(value: string): value is SnapshotSourceName {
@@ -87,6 +93,7 @@ export const readRevisions = (directory: string, historical = false) =>
   revisionsOf(JSON.parse(fs.readFileSync(path.join(directory, 'revision.json'), 'utf8')), historical)
 
 export type CatalogueSourceConfig = z.infer<typeof catalogueSourcesSchema>
+export type PublishedCatalogueSources = z.infer<typeof publishedSourcesSchema>
 export type BattlemasterSource = CatalogueSourceConfig['battlemaster']
 export type ReleaseSource = z.infer<typeof releaseSourceSchema>
 export { releasesOf } from './releasePins.ts'

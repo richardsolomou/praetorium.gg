@@ -134,14 +134,12 @@ export const choicePicksOf = (combatant: { selected: Datasheet }, loaded: Pick<L
 }
 
 /**
- * Whether a row the catalogue built from words is a core Feel No Pain, by its typed ability or its name, starred or not,
- * which no record states (`FEEL_NO_PAIN_FACTS`). One VS Data types itself (`core-ability:`) never had words, and the
- * simulator lists none for it while the target reads its roll by its name.
+ * Whether a row is a core Feel No Pain, by its typed ability or its name, starred or not, which no record states
+ * (`FEEL_NO_PAIN_FACTS`): one the catalogue built from words, or one VS Data types itself (`core-ability:`), which never
+ * had words, as every row of a catalogue without the BSData tree is. Each is listed as the words read, for the defender.
  */
 const wordedFeelNoPain = (ability: Pick<Datasheet['abilities'][number], 'id' | 'kind' | 'name' | 'core'>) =>
-  ability.kind === 'core' &&
-  !ability.id.startsWith('core-ability:') &&
-  (ability.core?.ability === 'feel-no-pain' || /^feel\s+no\s+pain\b/.test(normalizeCombatKeyword(ability.name)))
+  ability.kind === 'core' && (ability.core?.ability === 'feel-no-pain' || /^feel\s+no\s+pain\b/.test(normalizeCombatKeyword(ability.name)))
 
 /**
  * A combatant as a device holding no source's words fields it: a rule named by its words' token takes part only where
@@ -416,11 +414,27 @@ function asPrinted(
   }
   const abilities = printedAbilities(fielded.sheet.abilities, printed, unread, fights, decided, givenUp)
   const shown = (printed?.profiles ?? []).filter(isWeaponProfile)
-  // A datasheet that prints no weapon at all fills in nothing. One whose default loadout prints none still fills from
-  // every weapon it can print, as a Crucible Flawless Champion's melee choices take the Precision the model gives them.
-  if (!shown.length && !every.length) return inPrintedOrder({ ...fielded, sheet: { ...fielded.sheet, abilities } }, order)
-  const shownById = new Map(shown.map((profile) => [profile.id, profile]))
   const ownById = new Map(fielded.sheet.profiles.filter(isWeaponProfile).map((profile) => [profile.id, profile]))
+  // A line VS Data prints for an ability in brackets, as a Crucible Sentinel Commander's "Power fist (Martial Zealot)",
+  // fires only while the model holds that ability, where VS Data's links decide it: VS Data gives the weapon the line
+  // whichever of its abilities a choice leaves the model.
+  const linedFires = (id: string) => {
+    const ability = ownById.get(id)?.name.match(/\(([^)]+)\)\s*$/)?.[1]
+    return !ability || !decided({ name: ability }) || fielded.sheet.abilities.some((held) => sameAbility(held.name, ability))
+  }
+  // A datasheet that prints no weapon at all, as none does with no catalogue tree, fills in nothing, but still fires a
+  // bracketed ability's line only while the model holds it. One whose default loadout prints none still fills from every
+  // weapon it can print, as a Crucible Flawless Champion's melee choices take the Precision the model gives them.
+  if (!shown.length && !every.length) {
+    const carriers = fielded.carriers.map((carrier) => ({
+      ...carrier,
+      weapons: carrier.weapons.map((weapon) =>
+        weapon.profileIds ? { ...weapon, profileIds: weapon.profileIds.filter(linedFires) } : weapon,
+      ),
+    }))
+    return inPrintedOrder({ ...fielded, carriers, sheet: { ...fielded.sheet, abilities } }, order)
+  }
+  const shownById = new Map(shown.map((profile) => [profile.id, profile]))
   // Each model with the catalogue's model of its name, the one of them that carries the same weapons where a choice splits
   // them, as a Devastator Centurion who swaps his bolters for a missile launcher; else the one that carries the same
   // weapons, else the same weapons but those VS Data prints no line for, as a Corsair Voidscarred's Faolchú; else the
@@ -489,18 +503,11 @@ function asPrinted(
     const printedAlike = shown.filter(alike)
     return printedAlike.length ? printedAlike : every.filter(alike)
   }
-  // A line VS Data prints for an ability in brackets, as a Crucible Sentinel Commander's "Power fist (Martial Zealot)",
-  // fires only while the model holds that ability, where VS Data's links decide it: VS Data gives the weapon the line
-  // whichever of its abilities a choice leaves the model.
-  const fires = (id: string) => {
-    const ability = ownById.get(id)?.name.match(/\(([^)]+)\)\s*$/)?.[1]
-    return !ability || !decided({ name: ability }) || fielded.sheet.abilities.some((held) => sameAbility(held.name, ability))
-  }
   // Each of VS Data's lines with the profile it prints as, for each model that carries it.
   const asShown = new Map<string, SheetProfile[]>()
   const modes = fielded.carriers.map((carrier) =>
     carrier.weapons.map((weapon) => {
-      const ours = (weapon.profileIds ?? []).filter(fires).flatMap((id) => ownById.get(id) ?? [])
+      const ours = (weapon.profileIds ?? []).filter(linedFires).flatMap((id) => ownById.get(id) ?? [])
       const theirs = printedOf(carrier, weapon)
       const paired = sameModes(ours, theirs)
       for (const [line, profile] of paired) asShown.set(line.id, [...(asShown.get(line.id) ?? []), profile])
@@ -540,7 +547,7 @@ function asPrinted(
       const { ours, theirs, paired } = modes[at]![step]!
       // #184: a weapon VS Data prints no line for fires the datasheet's profiles of it.
       if (!weapon.profileIds?.some((id) => ownById.has(id))) return theirs.length ? { ...weapon, profileIds: theirs.map(add) } : weapon
-      const profileIds = weapon.profileIds.filter(fires).map((id) => {
+      const profileIds = weapon.profileIds.filter(linedFires).map((id) => {
         const line = ownById.get(id)
         const profile = line && paired.get(line)
         // #184: a model the datasheet prints its own profile of a weapon for, as a Stormboyz Nob's Slugga without the
@@ -1238,25 +1245,27 @@ function rosterRecovery(
   ]
   const rules: (RosterRecoveryRule & { pickIndex: number })[] = []
   const unread: RosterRecovery['unread'] = []
+  // A rule VS Data records as returning destroyed models (`restores`) restores between turns in a way no recovery reads,
+  // whether its words or its record alone are read.
+  const recordedRecovery = (facts: TextFacts | undefined): RecoveryReading | null =>
+    facts?.recovery ?? (facts?.modelReturns ? { unread: true } : null)
+  // A unit's own VS rule that types no heal but names another rule, kept until the rules it heals by are known.
+  const referring: { name: string; source: string; references: string[] }[] = []
   for (const holder of holders)
     for (const ability of holder.abilities) {
-      // A VS sheet's rule prints no words (`vsOnlySheet`), so it heals by its VS Data record's `heals` alone.
+      const own = holder.scope !== 'nearby'
+      // A VS sheet's rule prints no words (`vsOnlySheet`), so it heals by its VS Data record alone.
+      const record = !ability.description && ability.vsDataId ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) : undefined
       const reading = namedRecovery(
         loaded,
         ability.description
-          ? readText(
-              ability.description,
-              factsOnSheet(loaded.index.textFacts, holder.sheet),
-              recoveryIn,
-              (facts) => facts.recovery ?? null,
-              ability.id,
-            )
-          : ability.vsDataId
-            ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`)?.recovery
-            : null,
+          ? readText(ability.description, factsOnSheet(loaded.index.textFacts, holder.sheet), recoveryIn, recordedRecovery, ability.id)
+          : recordedRecovery(record),
       )
-      if (!reading) continue
-      const own = holder.scope !== 'nearby'
+      if (!reading) {
+        if (own && record?.references?.length) referring.push({ name: ability.name, source: holder.name, references: record.references })
+        continue
+      }
       if ('unread' in reading) {
         if (own) unread.push({ name: ability.name, source: holder.name })
         continue
@@ -1269,6 +1278,10 @@ function rosterRecovery(
       if (recovery.length)
         rules.push({ name: ability.name, source: holder.name, pickIndex: holder.pickIndex, scope: holder.scope, active: own, recovery })
     }
+  // A VS rule naming one the unit heals by changes how it heals, as Their Number is Legion changes the Necron Warriors'
+  // Reanimation Protocols roll, in a way its record types no field for: unread, as its words are on a catalogue sheet.
+  const healsBy = new Set(rules.filter((rule) => rule.scope !== 'nearby').map((rule) => rule.name))
+  for (const { references, ...rule } of referring) if (references.some((name) => healsBy.has(name))) unread.push(rule)
   // A rule every member holds, as the army's rule, is the unit's alone, and an aura several units bring applies once
   // (22.01). A once-per-battle heal is a use of each member that brings one.
   const keyOf = (rule: (typeof rules)[number]) =>
@@ -1522,15 +1535,16 @@ function rosterCombatRules(
     // A profile the catalogue prints no words for reads the record it is on its datasheet, through its holder, as one with
     // words does (`recordedCombat`), and is left out where that record states no combat, as another unit's is.
     const held = ability.description || vsFacts ? undefined : vsHeldRuleFactsOf(loaded, ability.id, selectedPick.entryId)
-    // A Feel No Pain the catalogue prints no words for, which no record states, reads as its words did.
-    const named = ability.description || vsFacts || held?.combat || !wordedFeelNoPain(ability) ? undefined : FEEL_NO_PAIN_FACTS
+    // A Feel No Pain the catalogue prints no words for, which no record states, reads as its words did: VS Data's shared
+    // record of it names the rule but states no combat.
+    const named = ability.description || vsFacts?.combat || held?.combat || !wordedFeelNoPain(ability) ? undefined : FEEL_NO_PAIN_FACTS
     if (!ability.description && !vsFacts && !held?.combat && !named) continue
-    const grants = vsFacts
-      ? (vsFacts.abilityGrants?.grants ?? [])
-      : held
-        ? (held.abilityGrants?.grants ?? [])
-        : named
-          ? []
+    const grants = named
+      ? []
+      : vsFacts
+        ? (vsFacts.abilityGrants?.grants ?? [])
+        : held
+          ? (held.abilityGrants?.grants ?? [])
           : abilityGrantsIn(ability.description!, factsOnSheet(loaded.index.textFacts, selectedPick.entryId), ability.id).grants
     add(
       {
@@ -1561,7 +1575,7 @@ function rosterCombatRules(
       },
       { origin: 'own', attached: selectedPick.attachedTo !== undefined },
       { id: ability.id, sheet: selectedPick.entryId },
-      vsFacts ?? named,
+      named ?? vsFacts,
     )
   }
   withoutRetiredSwitches()

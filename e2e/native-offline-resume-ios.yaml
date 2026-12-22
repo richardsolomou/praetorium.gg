@@ -9,6 +9,11 @@ appId: gg.praetorium
 - takeScreenshot: native-reference-reconnected
 - assertNotVisible: Refresh now
 - tapOn: Praetorium home
+# Home refetches on foreground. Scrolling first can pass the roster under its old name; the battles count is the
+# signal here, and the separate rosters query usually lands with it.
+- extendedWaitUntil:
+    visible: '(?i)in progress 2'
+    timeout: 30000
 - scrollUntilVisible:
     element:
       text: '(?i)Updated native army.*'
@@ -18,6 +23,7 @@ appId: gg.praetorium
 - tapOn: Rosters
 - assertVisible: 'UPDATED NATIVE ARMY.*'
 - tapOn: Battles
-- assertVisible: YOUR BATTLES
+- assertVisible: Mine
+- assertVisible: '(?i)in progress.*'
 - assertVisible: '^2$'
 - takeScreenshot: native-battles-updated

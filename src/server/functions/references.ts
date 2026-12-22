@@ -19,6 +19,7 @@ import { servedVsDataSummaries, servedVsDataUnits } from '../servedVsData'
 import { abilitySummariesById, ruleSummaryFinder } from '../referenceSummaries'
 import { withVsDataSaves } from '../../shared/vsDataSaves'
 import { combatLoadoutSpace } from '../../shared/combatLoadouts'
+import { vsOfferedPicksOf } from '../../shared/vsDataPicks'
 import { currentUserId, forSignedIn } from '../playerSession'
 import { preparePicker } from '../rosterPicker'
 import { pickersOpened } from '../recentPickers'
@@ -31,6 +32,7 @@ import { referenceDatasheetBySlug, referenceFactionDatasheets, referenceRuleInde
 import { referenceDatasheetHome } from '../referenceApi'
 import {
   combatLoadoutSchema,
+  offeredPicksSchema,
   datasheetOfferedBySchema,
   datasheetSchema,
   freezeStatus,
@@ -219,6 +221,16 @@ export const combatLoadouts = createServerFn({ method: 'POST' })
     }),
   )
 
+/** The VS pick each pick of a side no list holds is fielded as, where the catalogue holds no tree to build it without one. */
+export const offeredPicks = createServerFn({ method: 'GET' })
+  .validator(offeredPicksSchema)
+  .handler(({ data }) =>
+    rpc(async () => {
+      const loaded = await app().catalogueFor(data.catalogueId)
+      return loaded ? vsOfferedPicksOf(loaded, data) : data.picks.map(() => null)
+    }),
+  )
+
 /** A persisted read-only roster needs only its opaque id on the wire. */
 export const savedRosterLoadoutDatasheets = createServerFn({ method: 'GET' })
   .validator(savedRosterDatasheetSchema)
@@ -278,7 +290,10 @@ export const datasheetBySlug = createServerFn({ method: 'GET' })
     }),
   )
 
-/** Where a faction's address for a unit leads when another faction's catalogue holds its page; null when it has no page. */
+/**
+ * Where a faction's address for a unit leads when another faction's catalogue holds its page, or when the faction doesn't
+ * field it and one other page holds that slug (`referenceDatasheetHome`); null when it has no page.
+ */
 export const datasheetHome = createServerFn({ method: 'GET' })
   .validator(datasheetSlugSchema)
   .handler(({ data }) => snapshotRpc(() => referenceDatasheetHome(data.catalogueId, data.slug)))

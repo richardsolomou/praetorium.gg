@@ -23,6 +23,7 @@ import type { RosterCombatUnit } from './rosterCombat'
 import type { RosterCombatSummary } from '../../../core/rosterCombatTable'
 import { RosterCombatTable } from './RosterCombatTable'
 import { BenchmarkTargets } from './BenchmarkTargets'
+import { offeredRoster } from './offeredSides'
 import { CompareRostersContext, type CompareRosters } from './SideUnitPicker'
 import { MatchupSidePicker, parseUnitChoice, SINGLE_UNIT, type UnitSources } from './MatchupSidePicker'
 import { ControlTooltip } from '../../components/ControlTooltip'
@@ -138,10 +139,11 @@ export function RosterCombatComparison({
       id: BENCHMARKS,
       label: 'Benchmark targets',
       load: async () => {
-        if (!catalogue.data) throw new Error('Benchmark unit data is still loading. Try again.')
+        const index = catalogue.data
+        if (!index) throw new Error('Benchmark unit data is still loading. Try again.')
         if (!savedTargets && defaults.missing.length)
           throw new Error(`Some default benchmarks are unavailable: ${defaults.missing.join(', ')}. Edit or reset the target set.`)
-        return benchmarkRosters(targets, catalogue.data)
+        return Promise.all(benchmarkRosters(targets, index).map((roster) => offeredRoster(queryClient, roster, index)))
       },
     },
     ...(context?.rosters ?? []).map(({ key, label, catalogueId, owners, roster }) => ({
@@ -321,8 +323,10 @@ export function RosterCombatComparison({
       const loadUnit = async (id: string): Promise<CombatRoster[]> => {
         const unit = parseUnitChoice(id)!
         if (unit.kind === 'datasheet') {
-          if (!catalogue.data) throw new Error('Unit data is still loading. Try again.')
-          return benchmarkRosters([{ key: id, catalogueId: unit.catalogueId, entryId: unit.entryId, name: unit.name }], catalogue.data)
+          const index = catalogue.data
+          if (!index) throw new Error('Unit data is still loading. Try again.')
+          const [roster] = benchmarkRosters([{ key: id, catalogueId: unit.catalogueId, entryId: unit.entryId, name: unit.name }], index)
+          return [await offeredRoster(queryClient, roster!, index)]
         }
         const roster = await units.fielding.loadRoster(unit.key)
         if (!roster) throw new Error('This roster is no longer available.')

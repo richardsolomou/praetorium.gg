@@ -83,6 +83,15 @@ export function vsByKind(definitions: VsDataDefinitions, unit: string, models: C
   return kinds
 }
 
+/** What each kind of model carries (`vsByKind`), in one string that is equal exactly where two answers arm the models alike. */
+export const armedAs = (kinds: ReadonlyMap<string, Bag>) =>
+  JSON.stringify(
+    [...kinds]
+      .map(([kind, bag]) => [kind, [...bag].toSorted(([a], [b]) => byId(a, b))] as const)
+      .filter(([, bag]) => bag.length)
+      .toSorted(([a], [b]) => byId(a, b)),
+  )
+
 /**
  * Of equally few valid selections, the first in `sorted` order where each arms every kind of model alike, so which is
  * taken changes nothing the unit fields; undefined where two arm a kind differently.
@@ -94,13 +103,7 @@ export function alikeFirst(
   defaults: Selections,
   candidates: readonly Selections[],
 ) {
-  const armed = (selections: Selections) =>
-    JSON.stringify(
-      [...vsByKind(definitions, unit, models, joined(defaults, selections))]
-        .map(([kind, bag]) => [kind, [...bag].toSorted(([a], [b]) => byId(a, b))] as const)
-        .filter(([, bag]) => bag.length)
-        .toSorted(([a], [b]) => byId(a, b)),
-    )
+  const armed = (selections: Selections) => armedAs(vsByKind(definitions, unit, models, joined(defaults, selections)))
   const first = candidates[0] && armed(candidates[0])
   return first !== undefined && candidates.every((selections) => armed(selections) === first)
     ? candidates.toSorted((a, b) => byId(sorted(a), sorted(b)))[0]

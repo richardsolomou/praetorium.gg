@@ -660,7 +660,14 @@ async function namedFielding(corpus: ReferenceCorpus, side: SideInput, catalogue
   const [loaded, rules] = await Promise.all([catalogues.catalogueFor(catalogueId), catalogues.rulesFor(catalogueId)])
   if (!loaded) throw new CombatRefusal([REFERENCE_UNAVAILABLE], 'unavailable')
   const detachmentIds = sideDetachmentIds(loaded, catalogueId, side)
-  const joined = joinedPicks(loaded, catalogueId, detachmentIds, picks)
+  // A unit named at its default loadout that no catalogue tree builds, as every unit where the snapshot holds none, is
+  // fielded by the pick by VS Data IDs get_unit_options offers for it (`offeredVsPick`), as the builder adds it.
+  const named = picks.map((pick) =>
+    fieldedByDefault(pick) && !loaded.index.definitions.has(pick.entryId)
+      ? (offeredVsPick(loaded, catalogueId, detachmentIds, pick) ?? pick)
+      : pick,
+  )
+  const joined = joinedPicks(loaded, catalogueId, detachmentIds, named)
   refuseIllegalLoadouts(loaded, rules, catalogueId, detachmentIds, joined)
   const enhancements = [side.enhancement, ...others.map((member) => member.enhancement)]
   return {
