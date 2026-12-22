@@ -9,8 +9,7 @@ import { uniqueBy } from '../core/collections'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { hasTextTokens } from '../core/sourceText'
-import { readText, type TextFacts } from '../core/textFacts'
-import { recoveryIn, type CombatRecovery, type RecoveryReading } from '../core/combatRecovery'
+import type { TextFacts } from '../core/textFacts'
 import { heldRecordCombat } from './vsDataEffects'
 import { abilityRecordFacts, vsHeldRuleFactsOf, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
 import { actsOutsideCombat, FEEL_NO_PAIN_FACTS, recordedPhases, UNREAD_COMBAT, withUnreadPlacements } from './vsDataEffects'
@@ -23,7 +22,6 @@ import {
   type CombatRuleJudge,
   combatRuleChoices,
   combatRuleProjected,
-  combatTargetAdmits,
   judgedCombatRule,
   woundsRemainingRange,
 } from '../core/combatRules'
@@ -757,7 +755,6 @@ export function foughtCombatant(
     models: selectedUnit!.models,
     carriers: fielded.carriers,
     rules: rosterCombatRules(loaded, rules, data, context, sheet, neighbours, sourcePicks),
-    recovery: rosterRecovery(loaded, sheet, neighbours, sourcePicks),
     companions,
     attachmentOptions,
     attachmentReplacements,
@@ -792,140 +789,6 @@ function vsOnlySaved<T extends Parameters<typeof withSaves>[0]>(
 ) {
   const lines = isVsOnlyEntry(pick.entryId) || vs ? vsOnlyLines(loaded, catalogueId, pick.entryId, vs?.unit.unit) : undefined
   return lines ? withSaves(member, vsOnlySaves(lines)) : member
-}
-
-/** A rule that restores this unit's wounds or models between attacks: its own, a character's leading it, or another unit's nearby. */
-export type RosterRecoveryRule = {
-  name: string
-  source: string
-  scope: 'unit' | 'attached' | 'nearby'
-  /** A nearby unit's rule needs that unit in range, so it starts off, as an aura's does in combat. */
-  active: boolean
-  recovery: CombatRecovery[]
-  /** The other unit that brings a nearby rule, as `CombatRule['sourcePicks']`, set only for a frozen projection. */
-  sourcePicks?: number[]
-  /** What a frozen projection, which keeps every unit's copy of a rule, keeps one of them by, as `rosterRecovery` does. */
-  dedupeKey?: string
-}
-
-/** The unit's recovery rules, and those of its own and its leaders' rules that restore wounds in a way no reader types yet. */
-export type RosterRecovery = { rules: RosterRecoveryRule[]; unread: { name: string; source: string }[] }
-
-/**
- * A recovery reading with each activation VS Data's `heals` names by its record ID (`recoveryOfHeals`) named as the record
- * is, as a catalogue rule's words name it, so an Orb's heal and a Reanimator's extra meet a unit's Reanimation Protocols
- * however each was read: by its words, by the facts its words join, or by its record alone on a VS sheet.
- */
-function namedRecovery(loaded: LoadedCatalogue, reading: RecoveryReading | null | undefined): RecoveryReading | null {
-  if (!reading || 'unread' in reading) return reading ?? null
-  const names = loaded.vsRoster?.abilities?.names ?? {}
-  const named = (id: string) => names[id] ?? id
-  return {
-    recovery: reading.recovery.map((effect) =>
-      'extra' in effect
-        ? { ...effect, extra: named(effect.extra) }
-        : effect.activates
-          ? { ...effect, activates: named(effect.activates) }
-          : effect,
-    ),
-  }
-}
-
-function rosterRecovery(
-  loaded: LoadedCatalogue,
-  sheet: Datasheet,
-  { attached, others, unitKeywords }: ReturnType<typeof rosterNeighbours>,
-  sourcePicks = false,
-): RosterRecovery {
-  const scopeOf = (pickIndex: number) => (attached.includes(pickIndex) ? ('attached' as const) : ('nearby' as const))
-  // The unit's own rules, then its leaders', then other units', so a leader's copy of a rule stands ahead of a nearby one's.
-  const holders = [
-    {
-      scope: 'unit' as const,
-      pickIndex: -1,
-      sheet: sheet.id,
-      name: sheet.name,
-      abilities: [...sheet.abilities, ...(sheet.enhancements ?? [])],
-    },
-    ...others
-      .flatMap(({ unit, sheet: entryId, source }) =>
-        source
-          ? [
-              {
-                scope: scopeOf(unit.pickIndex),
-                pickIndex: unit.pickIndex,
-                sheet: entryId,
-                name: source.name,
-                abilities: [...source.abilities, ...(source.enhancements ?? [])],
-              },
-            ]
-          : [],
-      )
-      .toSorted((left, right) => Number(left.scope === 'nearby') - Number(right.scope === 'nearby')),
-  ]
-  const rules: (RosterRecoveryRule & { pickIndex: number })[] = []
-  const unread: RosterRecovery['unread'] = []
-  // A rule VS Data records as returning destroyed models (`restores`) restores between turns in a way no recovery reads,
-  // whether its words or its record alone are read.
-  const recordedRecovery = (facts: TextFacts | undefined): RecoveryReading | null =>
-    facts?.recovery ?? (facts?.modelReturns ? { unread: true } : null)
-  // A unit's own VS rule that types no heal but names another rule, kept until the rules it heals by are known.
-  const referring: { name: string; source: string; references: string[] }[] = []
-  for (const holder of holders)
-    for (const ability of holder.abilities) {
-      const own = holder.scope !== 'nearby'
-      // A VS sheet's rule prints no words (`vsOnlySheet`), so it heals by its VS Data record alone.
-      const record = !ability.description && ability.vsDataId ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) : undefined
-      const reading = namedRecovery(
-        loaded,
-        ability.description ? readText(ability.description, undefined, recoveryIn, recordedRecovery, ability.id) : recordedRecovery(record),
-      )
-      if (!reading) {
-        if (own && record?.references?.length) referring.push({ name: ability.name, source: holder.name, references: record.references })
-        continue
-      }
-      if ('unread' in reading) {
-        if (own) unread.push({ name: ability.name, source: holder.name })
-        continue
-      }
-      // Another unit's heal, as a nearby Technomancer's repair or a Command Barge's Orb, is left out: only its auras, which
-      // add to the unit's own heals, are offered.
-      const recovery = reading.recovery.filter((effect) =>
-        effect.reach.to === 'own' ? own : (own || 'extra' in effect) && combatTargetAdmits(effect.reach.target, unitKeywords),
-      )
-      if (recovery.length)
-        rules.push({ name: ability.name, source: holder.name, pickIndex: holder.pickIndex, scope: holder.scope, active: own, recovery })
-    }
-  // A VS rule naming one the unit heals by changes how it heals, as Their Number is Legion changes the Necron Warriors'
-  // Reanimation Protocols roll, in a way its record types no field for: unread, as its words are on a catalogue sheet.
-  const healsBy = new Set(rules.filter((rule) => rule.scope !== 'nearby').map((rule) => rule.name))
-  for (const { references, ...rule } of referring) if (references.some((name) => healsBy.has(name))) unread.push(rule)
-  // A rule every member holds, as the army's rule, is the unit's alone, and an aura several units bring applies once
-  // (22.01). A once-per-battle heal is a use of each member that brings one.
-  const keyOf = (rule: (typeof rules)[number]) =>
-    JSON.stringify(
-      rule.recovery.some((effect) => 'heals' in effect && effect.oncePerBattle) ? [rule.pickIndex, rule.name] : [rule.name, rule.recovery],
-    )
-  const sameRule = (rule: (typeof rules)[number]) => rules.filter((other) => other.scope !== 'nearby' && keyOf(other) === keyOf(rule))
-  // A rule one member of an attached unit brings lasts only while that member stands.
-  const alone = (rule: (typeof rules)[number]) => attached.length > 0 && rule.scope !== 'nearby' && sameRule(rule).length === 1
-  const settled = (kept: (typeof rules)[number]) => {
-    const { pickIndex: _pickIndex, ...rule } = kept
-    if (!alone(kept)) return rule
-    return { ...rule, recovery: rule.recovery.map((effect) => ('heals' in effect ? { ...effect, source: rule.source } : effect)) }
-  }
-  return {
-    // A freeze keeps every unit's copy, each marked with its unit and with the key it is kept once by, so a read leaves out
-    // the fallen units' copies before keeping one, as this does with them already left out (`frozenCombatants`).
-    rules: sourcePicks
-      ? rules.map((kept) => ({
-          ...settled(kept),
-          dedupeKey: keyOf(kept),
-          ...(kept.scope === 'nearby' ? { sourcePicks: [kept.pickIndex] } : {}),
-        }))
-      : uniqueBy(rules, keyOf).map(settled),
-    unread: uniqueBy(unread, (rule) => rule.name),
-  }
 }
 
 /** What a unit only VS Data defines brings the units beside it, by the sheet it fights from (`vsOnlySheet`). */
