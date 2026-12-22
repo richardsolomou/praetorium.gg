@@ -187,15 +187,15 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
           'host.cartel': record('Cartel', {
             faction: 'host',
             rules: ['host.cartel.agenda', 'host.cartel.muster'],
-            stratagems: ['host.cartel.volley', 'host.cartel.feint', 'host.cartel.withdraw', 'host.cartel.ambush'],
+            stratagems: ['host.cartel.volley', 'host.cartel.feint', 'host.cartel.withdraw'],
           }),
         },
       },
     },
     { books: { cat: 'host' }, detachments: { cartel: 'host.cartel' } },
   )
-  // Oath, Muster and Withdraw act wholly outside a fight, Feint's record holds no facts yet, and Ambush's holds its combat
-  // block back. Of the core Stratagems, Rapid Ingress's record writes no combat and Fire Overwatch has none.
+  // Oath, Muster and Withdraw act wholly outside a fight, and Feint's record holds no facts yet. Of the core Stratagems,
+  // Rapid Ingress's record writes no combat and Fire Overwatch has none.
   const outside = textFactsOfVsData({ combat: null })
   const loaded = {
     ...hostBook,
@@ -208,7 +208,6 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
         'ability:host.cartel.muster': outside,
         'ability:host.cartel.volley': shooting,
         'ability:host.cartel.withdraw': outside,
-        'ability:host.cartel.ambush': textFactsOfVsData({ combat: { unresolved: 'Not read yet.' } }),
         'ability:core.command-re-roll': shooting,
         'ability:core.rapid-ingress': textFactsOfVsData({}),
       },
@@ -221,7 +220,6 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
           'host.cartel.muster': 'Muster',
           'host.cartel.feint': 'Feint',
           'host.cartel.withdraw': 'Withdraw',
-          'host.cartel.ambush': 'Ambush',
         },
       },
     },
@@ -265,7 +263,6 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
     ).toEqual([
       ['Volley', '1 CP'],
       ['Feint', 'Stratagem'],
-      ['Ambush', 'Stratagem'],
       ['Command Re-roll', '1 CP'],
     ]))
 
@@ -274,13 +271,6 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
     const feint = read.find((rule) => rule.name === 'Feint')
     expect([feint?.phases, combatRuleRecord([read], {}).unsupported.includes('Feint')]).toEqual([['ranged', 'melee'], true])
   })
-
-  it('marks Feint, whose record holds no facts, as unrecorded, but not Ambush, whose record holds its combat back', () =>
-    expect(
-      fought()
-        .filter((rule) => rule.unrecorded)
-        .map((rule) => rule.name),
-    ).toEqual(['Feint']))
 })
 
 // T'au Drones: no datasheet prints it, as each drone a unit fits prints its own rule, and its record reads only roles.

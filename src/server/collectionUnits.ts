@@ -29,9 +29,9 @@ type Shelves = ReturnType<typeof combatUnitsFor>
  * ID players saved it by. With a BSData tree these are the simulator's shelves without the units only VS Data defines, as
  * they always were. A catalogue that holds no BSData books has no datasheet on those shelves that a VS pick doesn't field,
  * so each book's are the ones the tree filed under it (`scripts/freezeCollectionDatasheets.ts`), as VS Data still reads
- * them there, named as the tree named them and linked to the page the book prints for their unit, then each other unit VS
- * Data prints a page for in the book. A saved entry keeps its book, name and counts whichever the snapshot holds, and one
- * VS Data no longer reads is a datasheet from earlier rules with or without the tree.
+ * them there, named as the tree named them and linked to the page the book prints for their unit. A saved entry keeps its
+ * book, name and counts whichever the snapshot holds, and one VS Data no longer reads is a datasheet from earlier rules
+ * with or without the tree.
  */
 export function collectionUnitsFor(loaded: LoadedCatalogue, rules: LoadedRules | null, catalogueIds?: ReadonlySet<string>): Shelves {
   if (!holdsNoBsdataBooks(loaded)) return collectionShelvesOf(combatUnitsFor(loaded, rules, catalogueIds))
