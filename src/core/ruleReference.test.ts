@@ -15,6 +15,7 @@ describe('rule references', () => {
     ['[TWIN LINKED]', 'Twin‑linked'],
     ['Twin-linked', 'Twin Linked'],
     ['Twin Linked: non-MONSTER/VEHICLE', 'Twin-linked'],
+    ['TWIN -LINKED', 'Twin-linked'],
   ])('matches %s to the rule %s', (reference, rule) => {
     expect(ruleReferenceMatches(reference, rule)).toBe(true)
   })

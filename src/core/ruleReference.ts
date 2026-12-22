@@ -6,6 +6,7 @@ export const splitWeaponKeywords = (value: string | undefined) =>
     .map((keyword) => keyword.trim())
     .filter((keyword) => keyword && keyword !== '-' && keyword !== '—')
 
+/** VS Data prints Twin-linked as "Twin Linked" and "TWIN -LINKED" as well as the hyphenated name. */
 export function normalizeRuleReference(value: string) {
   return value
     .replace(/^\[|\]$/g, '')
@@ -15,7 +16,7 @@ export function normalizeRuleReference(value: string) {
     .replaceAll(/\s+/g, ' ')
     .trim()
     .toLowerCase()
-    .replace(/^twin linked(?=\s*:|$)/, 'twin-linked')
+    .replace(/^twin ?-? ?linked(?=\s*:|$)/, 'twin-linked')
 }
 
 /** A rule's parameter as a datasheet prints one: a number, a die, a threshold, a distance. */
