@@ -15,7 +15,20 @@ import {
   downloadArchive,
   storeHasArchive,
 } from './catalogueRuntimeDistribution'
-import { vsOnlySnapshot } from '../../src/server/vsOnly.fixtures'
+
+// A release that defines no book, so the snapshot compiles to an empty runtime: these tests read only how one is stored.
+vi.mock('../../src/server/vsDataPoints', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/server/vsDataPoints')>()
+  const { vsRosterData } = await import('../../src/shared/vsDataLegality')
+  const roster = () =>
+    vsRosterData(
+      { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
+      { books: {}, detachments: {}, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    )
+  return { ...original, vsRosterDefinitionsIn: () => ({ ...roster(), rulesVersion: 'test' }) }
+})
 
 let root: string
 let source: string
@@ -23,10 +36,11 @@ let prepared: string
 let archive: string
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'catalogue-runtime-store-'))
-  // The seed release's snapshot: these tests read only how its runtime is stored and sent.
-  source = vsOnlySnapshot()
+  source = path.join(root, 'source')
   prepared = path.join(root, 'prepared')
   archive = path.join(root, 'runtime.zip')
+  fs.mkdirSync(source, { recursive: true })
+  fs.writeFileSync(path.join(source, 'revision.json'), JSON.stringify({ summaries: 'authored' }))
   writeCatalogueRuntime(source, prepared)
   packCatalogueRuntime(source, prepared, archive)
 })
@@ -34,7 +48,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
   fs.rmSync(root, { recursive: true, force: true })
-  fs.rmSync(source, { recursive: true, force: true })
 })
 
 const startupHash = (directory: string) =>

@@ -1,11 +1,25 @@
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { readCatalogueRuntime } from '../../src/server/catalogueRuntime'
 import { writeCatalogueRuntime } from './catalogueRuntime'
 import { prepareCatalogueRuntime, runtimeCacheKey, type RuntimeStore } from './catalogueRuntimeCache'
 import { installRuntimeArchive } from './catalogueRuntimeDistribution'
-import { vsOnlySnapshot } from '../../src/server/vsOnly.fixtures'
+
+// A release that defines no book, so the snapshot compiles to an empty runtime: these tests read only how one is stored.
+vi.mock('../../src/server/vsDataPoints', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/server/vsDataPoints')>()
+  const { vsRosterData } = await import('../../src/shared/vsDataLegality')
+  const roster = () =>
+    vsRosterData(
+      { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
+      { books: {}, detachments: {}, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    )
+  return { ...original, vsRosterDefinitionsIn: () => ({ ...roster(), rulesVersion: 'test' }) }
+})
 
 let directory: string
 let cacheRoot: string
@@ -13,10 +27,10 @@ let output: string
 const compile = vi.fn((source: string, target: string) => writeCatalogueRuntime(source, target))
 const offline: RuntimeStore = { has: async () => true, download: vi.fn(async () => false), upload: vi.fn(async () => 'skipped') }
 beforeEach(() => {
-  // The seed release's snapshot: these tests read only how its runtime is stored.
-  directory = vsOnlySnapshot()
+  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-runtime-cache-'))
   cacheRoot = path.join(directory, 'cache')
   output = path.join(directory, 'output', 'catalogue-runtime')
+  fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ summaries: 'authored-test' }))
   vi.clearAllMocks()
 })
 afterEach(() => fs.rmSync(directory, { recursive: true, force: true }))
