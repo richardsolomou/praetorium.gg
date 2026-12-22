@@ -325,6 +325,11 @@ const referenceSegments = (segments: (readonly [Point, Point])[], reference: Pla
 /** Beyond this, a distance to the board edge is read off the mat's edge ruler: an arrow that long crosses the others. */
 const longestEdgeArrow = 12
 
+/** Every distance the publisher's map gives: the layout's own, such as deployment depths, then each footprint's. */
+export function publishedMeasurements(geometry: TerrainGeometry): Measurement[] {
+  return [...(geometry.measurements ?? []), ...geometry.areas.flatMap((area) => area.measurements)]
+}
+
 /** Drops repeats of a distance along the same line, keeping the first: placement, so it keeps its step number. */
 export function uniqueMeasurements(measurements: Measurement[]) {
   const line = (measurement: Measurement) => `${measurement.from.x}-${measurement.from.y}-${measurement.to.x}-${measurement.to.y}`

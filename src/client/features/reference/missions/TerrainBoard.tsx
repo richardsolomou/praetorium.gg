@@ -19,6 +19,7 @@ import {
   pointInPolygon,
   polygonCentroid,
   portraitPoint,
+  publishedMeasurements,
   type LabelBox,
   svgPoints,
   terrainAreaJoins,
@@ -200,7 +201,7 @@ export function TerrainBoard({
       {detailed && layout.geometry ? (
         <TerrainMeasurements
           geometry={layout.geometry}
-          measurements={[...placement, ...(show.includes('published') ? layout.geometry.areas.flatMap((area) => area.measurements) : [])]}
+          measurements={[...placement, ...(show.includes('published') ? publishedMeasurements(layout.geometry) : [])]}
           flipped={flipped}
           arrowId={(source) => `${patternId}-arrow-${source}`}
           objectives={objectivePositions}

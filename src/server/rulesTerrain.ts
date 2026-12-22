@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, hash } from 'node:crypto'
-import type { Point, TerrainGeometry } from '../contracts/terrain'
+import type { Point, TerrainGeometry, TerrainMeasurement } from '../contracts/terrain'
 import { battlemasterCodedObjectiveHosts, type BattlemasterObjectiveCode } from './battlemasterObjectives'
 
 type Footprint = { origin: Point; widthIn: number; heightIn: number; rotationDeg: number }
@@ -92,6 +92,23 @@ function footprintEntries<T extends { layoutId: string; layoutKey: string; area:
   id: string,
   raw: Layout,
 ): (T & { index: number })[] {
+  return layoutEntries<T>(directory, fileName, format, id, raw).map((entry) => {
+    if (entry.index < 0) throw new Error(`${fileName} does not match ${id}`)
+    return entry
+  })
+}
+
+/**
+ * Like `footprintEntries`, but an entry may name no footprint (`area` and `name` both null) when it belongs to the
+ * layout as a whole; its index is then -1.
+ */
+function layoutEntries<T extends { layoutId: string; layoutKey: string; area: string | null; name: string | null }>(
+  directory: string,
+  fileName: string,
+  format: string,
+  id: string,
+  raw: Layout,
+): (T & { index: number })[] {
   const file = path.join(directory, fileName)
   if (!fs.existsSync(file)) return []
   const document = JSON.parse(fs.readFileSync(file, 'utf8')) as { format?: string; battlemasterRevision?: string; entries?: T[] }
@@ -100,11 +117,85 @@ function footprintEntries<T extends { layoutId: string; layoutKey: string; area:
   return document.entries
     .filter((entry) => entry.layoutId === id)
     .map((entry) => {
-      const index = /^area-[1-9]\d*$/.test(entry.area) ? Number(entry.area.slice(5)) - 1 : -1
       if (entry.layoutKey !== raw.layout?.layoutKey) throw new Error(`${fileName} is stale for ${id}`)
+      if (entry.area === null && entry.name === null) return { ...entry, index: -1 }
+      const index = typeof entry.area === 'string' && /^area-[1-9]\d*$/.test(entry.area) ? Number(entry.area.slice(5)) - 1 : -1
       if (raw.terrain?.[index]?.name !== entry.name) throw new Error(`${fileName} does not match ${id}`)
       return { ...entry, index }
     })
+}
+
+type PrintedDistance = {
+  layoutId: string
+  layoutKey: string
+  area: string | null
+  name: string | null
+  /** The board edge it runs from, in the landscape frame: left is x = 0, right x = width, top y = 0, bottom y = height. */
+  edge: 'left' | 'right' | 'top' | 'bottom'
+  /** The distance as the card prints it. */
+  value: number
+  /** Where along that edge the line runs: y for the left and right edges, x for the top and bottom. */
+  at: number
+}
+
+/**
+ * The distances the publisher's card prints on a layout, where a Praetorium file lists them; null for a layout it does
+ * not list. The card prints one half of a point-symmetric board, so each distance comes with its twin through the
+ * board's centre unless the card prints that too. A footprint's distances go to it and its twin's to the footprint
+ * opposite; the rest, such as deployment depths, belong to the layout.
+ */
+function printedDistances(directory: string, id: string, raw: Layout, board: TerrainGeometry['board']) {
+  const entries = layoutEntries<PrintedDistance>(directory, 'terrain-distances.json', 'praetorium.terrain-printed-distances.v1', id, raw)
+  if (!entries.length) return null
+  const line = ({ edge, value, at }: { edge: PrintedDistance['edge']; value: number; at: number }): TerrainMeasurement => {
+    if (edge === 'left') return { from: { x: 0, y: at }, to: { x: value, y: at }, printed: true }
+    if (edge === 'right') return { from: { x: board.width, y: at }, to: { x: board.width - value, y: at }, printed: true }
+    if (edge === 'top') return { from: { x: at, y: 0 }, to: { x: at, y: value }, printed: true }
+    return { from: { x: at, y: board.height }, to: { x: at, y: board.height - value }, printed: true }
+  }
+  const opposite = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' } as const
+  const along = (edge: PrintedDistance['edge']) => (edge === 'left' || edge === 'right' ? board.width : board.height)
+  const across = (edge: PrintedDistance['edge']) => (edge === 'left' || edge === 'right' ? board.height : board.width)
+  for (const { edge, value, at } of entries)
+    if (
+      !(edge in opposite) ||
+      !Number.isFinite(value) ||
+      value <= 0 ||
+      value > along(edge) ||
+      !Number.isFinite(at) ||
+      at < 0 ||
+      at > across(edge)
+    )
+      throw new Error(`terrain-distances.json does not match ${id}`)
+  // The footprint whose middle lies opposite this one's through the board's centre.
+  const middles = raw.terrain!.map((area) => {
+    const points = area.outline.points.map((point) => boardPoint(point, board, area.footprint))
+    return {
+      x: points.reduce((sum, point) => sum + point.x, 0) / (points.length || 1),
+      y: points.reduce((sum, point) => sum + point.y, 0) / (points.length || 1),
+    }
+  })
+  const twinOf = (index: number) => {
+    if (index < 0) return -1
+    const twin = { x: board.width - middles[index]!.x, y: board.height - middles[index]!.y }
+    const distances = middles.map((middle) => Math.hypot(middle.x - twin.x, middle.y - twin.y))
+    const nearest = distances.indexOf(Math.min(...distances))
+    return distances[nearest]! <= 1 ? nearest : -1
+  }
+  const printedAlready = (twin: { edge: PrintedDistance['edge']; value: number; at: number }) =>
+    entries.some((entry) => entry.edge === twin.edge && entry.value === twin.value && Math.abs(entry.at - twin.at) <= 0.5)
+  const areas = new Map<number, TerrainMeasurement[]>()
+  const layout: TerrainMeasurement[] = []
+  const add = (index: number, measurement: TerrainMeasurement) => {
+    if (index < 0) layout.push(measurement)
+    else areas.set(index, [...(areas.get(index) ?? []), measurement])
+  }
+  for (const entry of entries) {
+    add(entry.index, line(entry))
+    const twin = { edge: opposite[entry.edge], value: entry.value, at: across(entry.edge) - entry.at }
+    if (!printedAlready(twin)) add(twinOf(entry.index), line(twin))
+  }
+  return { areas, layout }
 }
 
 /**
@@ -240,6 +331,7 @@ export function battlemasterLayoutGeometry(directory: string, id: string): Battl
     path.join(directory, 'terrain-labels.json'),
     path.join(directory, 'terrain-areas.json'),
     path.join(directory, 'terrain-positions.json'),
+    path.join(directory, 'terrain-distances.json'),
     path.join(directory, 'terrain-objectives.json'),
     path.join(directory, 'terrain-objective-codes.json'),
     path.join(directory, 'catalog.json'),
@@ -271,8 +363,10 @@ function readGeometry(directory: string, id: string, file: string, liteFile: str
   )
   const objectives = hosts ? null : namedObjectives(directory, id, raw, board)
   const objectiveCodes = new Map<string, BattlemasterObjectiveCode>()
+  const printed = printedDistances(directory, id, raw, board)
   const geometry: TerrainGeometry = {
     board,
+    ...(printed ? { measurements: printed.layout } : {}),
     areas: raw.terrain!.map((area, index) => {
       const areaId = area.id ?? `area-${index + 1}`
       const host = hosts?.[index]
@@ -298,7 +392,7 @@ function readGeometry(directory: string, id: string, file: string, liteFile: str
         }),
         objective: host ? { position: host.position, group: host.group, central: host.central } : (objectives?.[index] ?? null),
         group: groups.get(index) ?? null,
-        measurements: placementMeasurements(area, board),
+        measurements: printed ? (printed.areas.get(index) ?? []) : placementMeasurements(area, board),
         parts: area.parts.map((part, partIndex) => ({
           id: part.id ?? `area-${index + 1}-part-${partIndex + 1}`,
           name: part.name,

@@ -18,9 +18,20 @@ export type TerrainPiece = {
   parentAreaId: string | null
 }
 
+/** A distance from a board edge to where something stands. */
+export type TerrainMeasurement = {
+  from: Point
+  to: Point
+  approximate?: boolean
+  /** Copied from the publisher's card, rather than worked out from the piece's position. */
+  printed?: boolean
+}
+
 export type TerrainGeometry = {
   /** The board in inches, landscape: `width` is the long edge on a rectangular board. */
   board: { width: number; height: number }
+  /** Distances the card prints to no one footprint, such as deployment depths. */
+  measurements?: TerrainMeasurement[]
   areas: {
     id: string
     name: string
@@ -30,7 +41,7 @@ export type TerrainGeometry = {
     objective: { position: Point; group: string | null; central?: boolean } | null
     /** Footprints sharing a group form one terrain area; null when the footprint is a terrain area on its own. */
     group: string | null
-    measurements: { from: Point; to: Point; approximate?: boolean }[]
+    measurements: TerrainMeasurement[]
     parts: {
       id: string
       name: string

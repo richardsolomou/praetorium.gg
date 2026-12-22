@@ -785,6 +785,19 @@ test('terrain layouts show source-backed areas and measurement guidance', async 
   await screenshot(page, 'terrain-layout-tilt-phone.png')
 })
 
+test('a tournament layout draws the distances its card prints', async ({ page }) => {
+  await page.goto('/missions/chapter-approved-2026-2027/matchups/purge-the-foe/purge-the-foe')
+  const dialog = page.getByRole('dialog')
+  await retryUntilVisible(dialog, () => page.getByRole('button', { name: 'Enlarge terrain layout B: Tipping Point' }).click())
+  const board = dialog.locator('svg[aria-label]').first()
+  // Page 25 of the Event Companion prints 24 distances; the 20 to terrain come again on the other half of the board.
+  await expect(board.locator('line[marker-end]')).toHaveCount(44)
+  await expect(board.locator('text').filter({ hasText: /^11″$/ })).toHaveCount(2)
+  await expect(board.locator('text').filter({ hasText: /^12″$/ })).toHaveCount(2)
+  await expect(board.locator('text').filter({ hasText: /[⅛¼⅜½⅝¾⅞]″$/ })).toHaveCount(0)
+  await expect(dialog.getByText('Distance printed on the card', { exact: true })).toBeVisible()
+})
+
 test('Tipping Point shows five layout objectives with a shared central area', async ({ page }) => {
   await page.goto('/missions/chapter-approved-2026-2027/matchups/take-and-hold/reconnaissance')
   const dialog = page.getByRole('dialog')
