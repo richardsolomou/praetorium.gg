@@ -1,12 +1,10 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { AgentTools } from '../src/server/agentTools'
 import { combatCalculationPool } from '../src/server/combatCalculationPool'
 import { registerRosterComparisonTools, type compareRosters } from '../src/server/rosterComparison'
-import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { snapshotCombatSource } from './lib/snapshotCombatSource'
+import { bookNamed, firstPick, holdsVsData, unitNamed } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
@@ -32,7 +30,7 @@ type Answer = {
 }
 
 // Cold Fervour reads Active on Destroyers and its stated condition on other Necrons, so no one number chooses it.
-describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('the keyword-dependent rules compare_rosters chooses', () => {
+describe.skipIf(!holdsVsData(directory))('the keyword-dependent rules compare_rosters chooses', () => {
   let input: (rules: Input['attackerRules']) => Input
   let rule: string
   // Through the tool itself, so its published input schema takes each choice too.
@@ -44,10 +42,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('the keyword-
   beforeAll(() => {
     const { catalogue, rules } = sharedSnapshot(directory)
     served.source = snapshotCombatSource(directory, catalogue, rules)
-    const necrons = [...catalogue.index.catalogues.values()].find((book) => book.name === 'Xenos - Necrons')!.id
+    const necrons = bookNamed(catalogue, 'Xenos - Necrons')
     const cursed = catalogue.detachments.get(necrons)!.options.find((option) => option.name === 'Cursed Legion')!.id
     rule = `detachment:${cursed}:Cold Fervour`
-    const units = pickerUnitsFor(catalogue, rules, necrons, '')
     const roster = (names: string[]) => ({
       name: '',
       catalogueId: necrons,
@@ -56,7 +53,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('the keyword-
       borrowedDetachmentId: null,
       limit: 2_000,
       pointsBudget: null,
-      picks: names.map((name) => ({ entryId: units.find((unit) => unit.name === name)!.id })),
+      picks: names.map((name) =>
+        firstPick(catalogue, { catalogueId: necrons, detachmentIds: [cursed] }, unitNamed(catalogue, necrons, name)),
+      ),
       waivedRules: [],
       optionalRules: [],
       prep: null,
