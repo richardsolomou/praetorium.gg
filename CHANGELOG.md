@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.39 (2026-12-22)
+
+### Patch Changes
+
+- 9c84d74: [rosters] Searching the unit picker by a keyword a Detachment gives a unit, such as Battleline for Prosecutors in Null Maiden Vigil, finds that unit again in lists with that Detachment.
+
 ## 0.350.38 (2026-12-22)
 
 ### Patch Changes
