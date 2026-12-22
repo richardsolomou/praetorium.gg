@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.42 (2026-12-22)
+
+### Patch Changes
+
+- 14cc761: [assistant] AI assistants use up less of your allowance when they look up units and simulate combat.
+
 ## 0.350.41 (2026-12-22)
 
 ### Patch Changes

@@ -148,6 +148,43 @@ function withArgumentNames<Shape extends z.ZodRawShape>(name: string, schema: z.
 /** A tool's arguments as its listing publishes them. */
 const toolInputSchema = (schema: z.ZodType) => z.toJSONSchema(schema, { io: 'input', target: 'draft-07', unrepresentable: 'any' })
 
+/**
+ * A tool's JSON Schema without the descriptions an earlier argument of the same name already gave word for word, as a
+ * defender's fields repeat an attacker's: an agent reads every listing before it calls anything. Only descriptions go,
+ * never structure, and nothing becomes a `$ref`, which some clients cannot follow.
+ */
+function describedOnce(schema: Record<string, unknown>) {
+  const said = new Set<string>()
+  const trimmed = (node: unknown, argument: string): unknown => {
+    if (Array.isArray(node)) return node.map((item) => trimmed(item, argument))
+    if (!node || typeof node !== 'object') return node
+    return Object.fromEntries(
+      Object.entries(node).flatMap(([key, value]) => {
+        if (key === 'description' && typeof value === 'string') {
+          const saying = JSON.stringify([argument, value])
+          if (said.has(saying)) return []
+          said.add(saying)
+        }
+        if (key === 'properties' && value && typeof value === 'object')
+          return [[key, Object.fromEntries(Object.entries(value).map(([name, field]) => [name, trimmed(field, name)]))]]
+        // These hold values an argument takes, not schemas.
+        return [[key, VALUE_KEYWORDS.has(key) ? value : trimmed(value, argument)]]
+      }),
+    )
+  }
+  return trimmed(schema, '') as Record<string, unknown>
+}
+const VALUE_KEYWORDS = new Set(['const', 'default', 'enum', 'examples', 'required'])
+
+/** The same schema, parsing as before, whose JSON Schema describes each argument once however it is listed. */
+function withDescriptionsOnce<Schema extends z.ZodType>(schema: Schema): Schema {
+  // Given its definition, the clone has no parent; Zod's conversion looks for one it never visits under this override.
+  const listed = schema.clone(schema._zod.def)
+  // Zod's own hook, so the MCP SDK's listing and the page's descriptors both read it, and a call converts nothing.
+  listed._zod.toJSONSchema = () => describedOnce(toolInputSchema(schema))
+  return listed
+}
+
 export class AgentTools {
   private readonly tools = new Map<string, RegisteredTool>()
   private category: string | undefined
@@ -168,7 +205,9 @@ export class AgentTools {
     execute: (input: z.output<z.ZodObject<Shape>>) => Promise<CallToolResult>,
   ) {
     if (this.tools.has(name)) throw new Error(`Tool already registered: ${name}`)
-    const schema = withArgumentNames(name, config.inputSchema instanceof z.ZodObject ? config.inputSchema : z.object(config.inputSchema))
+    const schema = withDescriptionsOnce(
+      withArgumentNames(name, config.inputSchema instanceof z.ZodObject ? config.inputSchema : z.object(config.inputSchema)),
+    )
     const category = this.category
     const parse = async (input: unknown) => {
       const parsed = await schema.safeParseAsync(input)

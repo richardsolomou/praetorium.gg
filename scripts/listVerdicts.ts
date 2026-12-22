@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { compareVerdicts, verdictGate, type Verdicts } from './lib/listVerdictCompare'
 import { savedLists } from './lib/vsDataRosterParity'
 
 /**
@@ -14,10 +15,17 @@ import { savedLists } from './lib/vsDataRosterParity'
  * base's file as `--against` to the branch's run: it prints how many lists keep their verdict, flip either way, change
  * points or change errors, and each error that comes or goes with how many lists it does so in.
  *
- *   pnpm exec tsx scripts/listVerdicts.ts [catalogue directory] [list copy] --out data-dev/list-verdicts.json [--against file]
+ * `--gate` is the form a public CI log can carry: it prints no counts, and the comparing run prints only the names of the
+ * changes it found and exits 1 on any change at all (`verdictGate`).
+ *
+ *   pnpm exec tsx scripts/listVerdicts.ts [catalogue directory] [list copy] --out data-dev/list-verdicts.json [--against file] [--gate]
  */
 const { values, positionals } = parseArgs({
-  options: { out: { type: 'string', default: 'data-dev/list-verdicts.json' }, against: { type: 'string' } },
+  options: {
+    out: { type: 'string', default: 'data-dev/list-verdicts.json' },
+    against: { type: 'string' },
+    gate: { type: 'boolean', default: false },
+  },
   allowPositionals: true,
 })
 const directory = path.resolve(positionals[0] ?? 'catalogue-data')
@@ -29,8 +37,7 @@ const editions = catalogueEditionLoaders(
   () => rules,
 )
 
-type Verdict = { kind: string; edition: string; points: number; errors: string[] } | null
-const verdicts: Record<string, Verdict> = {}
+const verdicts: Verdicts = {}
 for (const saved of await savedLists(listFile)) {
   const key = createHash('sha256').update(`${saved.kind}:${saved.id}`).digest('hex').slice(0, 16)
   const loaded = editions.catalogueFor(saved.catalogueId)
@@ -50,43 +57,26 @@ for (const saved of await savedLists(listFile)) {
     : null
 }
 fs.writeFileSync(path.resolve(values.out), JSON.stringify(verdicts), { mode: 0o600 })
-const priced = Object.values(verdicts).filter(Boolean).length
-console.log(`${Object.keys(verdicts).length} lists, ${priced} priced, ${Object.keys(verdicts).length - priced} unpriced`)
+if (!values.gate) {
+  const priced = Object.values(verdicts).filter(Boolean).length
+  console.log(`${Object.keys(verdicts).length} lists, ${priced} priced, ${Object.keys(verdicts).length - priced} unpriced`)
+}
 
 if (values.against) {
-  const before: Record<string, Verdict> = JSON.parse(fs.readFileSync(path.resolve(values.against), 'utf8'))
-  const counts = new Map<string, number>()
-  const count = (label: string) => counts.set(label, (counts.get(label) ?? 0) + 1)
-  const gone = new Map<string, number>()
-  const arrived = new Map<string, number>()
-  const general = (error: string) => error.replaceAll(/\d+/g, 'N')
-  for (const [key, after] of Object.entries(verdicts)) {
-    const was = before[key]
-    if (was === undefined) {
-      count('new to this copy')
-      continue
+  const before: Verdicts = JSON.parse(fs.readFileSync(path.resolve(values.against), 'utf8'))
+  if (values.gate) {
+    const gate = verdictGate(before, verdicts)
+    for (const line of gate.lines) console.log(line)
+    if (gate.failed) process.exitCode = 1
+  } else {
+    const { labels, gone, arrived } = compareVerdicts(before, verdicts)
+    for (const [label, n] of [...labels].toSorted((a, b) => a[0].localeCompare(b[0]))) console.log(`  ${n} ${label}`)
+    const listed = (title: string, errors: Map<string, number>) => {
+      if (!errors.size) return
+      console.log(`${title}, by lists:`)
+      for (const [error, n] of [...errors].toSorted((a, b) => b[1] - a[1])) console.log(`  ${n} ${error}`)
     }
-    if (!was || !after) {
-      count(!was && !after ? 'unpriced on both' : was ? 'priced before only' : 'priced after only')
-      continue
-    }
-    const legal = (verdict: NonNullable<Verdict>) => verdict.errors.length === 0
-    count(
-      legal(was) === legal(after) ? `${legal(after) ? 'legal' : 'refused'} on both` : legal(was) ? 'legal → refused' : 'refused → legal',
-    )
-    if (was.points !== after.points) count('points change')
-    const removed = was.errors.filter((error) => !after.errors.includes(error))
-    const added = after.errors.filter((error) => !was.errors.includes(error))
-    if (removed.length || added.length) count(`errors change (${after.edition})`)
-    for (const error of new Set(removed.map(general))) gone.set(error, (gone.get(error) ?? 0) + 1)
-    for (const error of new Set(added.map(general))) arrived.set(error, (arrived.get(error) ?? 0) + 1)
+    listed('errors gone', gone)
+    listed('errors new', arrived)
   }
-  for (const [label, n] of [...counts].toSorted((a, b) => a[0].localeCompare(b[0]))) console.log(`  ${n} ${label}`)
-  const listed = (title: string, errors: Map<string, number>) => {
-    if (!errors.size) return
-    console.log(`${title}, by lists:`)
-    for (const [error, n] of [...errors].toSorted((a, b) => b[1] - a[1])) console.log(`  ${n} ${error}`)
-  }
-  listed('errors gone', gone)
-  listed('errors new', arrived)
 }
