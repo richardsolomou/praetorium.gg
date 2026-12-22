@@ -25,6 +25,7 @@ import {
   type SimulatorRosterSource,
 } from '../../../contracts/simulatorState'
 import { battleQuery, combatUnitsQuery, factionIndexQuery, sealedEventRosterQuery, sharedRosterQuery } from '../../queries'
+import { useOfferedSides } from './offeredSides'
 import { rosterTitle } from '../rosters/RosterSummary'
 import { exampleMatchup, useMatchupHistory } from './matchupHistory'
 import { RecentSimulations } from './RecentSimulations'
@@ -232,7 +233,9 @@ export function SimulatorBody({
     const roster = linkedSealedEventRosters[[...linkedSealedEvents.keys()].indexOf(rosterSourceKey(source))]?.data
     return { roster: sealedCombatRoster(roster), name: entry?.label ?? roster?.name ?? '' }
   }
-  const sides = linked?.sides.map((side) => {
+  // A side naming its unit by entry alone, as an older link does, opens as the VS pick the unit is offered as.
+  const offered = useOfferedSides(linked?.sides, units)
+  const sides = offered.sides?.map((side) => {
     if (!side?.roster) return { side, roster: undefined }
     const { roster, name } = linkedRoster(side.roster)
     const combat = savedRosterSide(side, roster, name)
@@ -401,8 +404,8 @@ export function SimulatorBody({
           // The rule above the simulator already sits over the matchup, so its own first rule is left off.
           <div className="space-y-6 [&>[aria-label='Combat_matchup']>:first-child]:border-t-0">
             {problem ? <output className="block text-sm text-dim">{problem}</output> : null}
-            {loadingRoster ? (
-              <p className="part p-4 text-sm text-dim">Loading roster…</p>
+            {loadingRoster || offered.pending ? (
+              <p className="part p-4 text-sm text-dim">{loadingRoster ? 'Loading roster…' : 'Loading units…'}</p>
             ) : (
               <CombatSimulatorMatchup
                 // A side whose roster is gone, such as a battle army with nothing left standing, mounts empty rather

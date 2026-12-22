@@ -12,13 +12,14 @@ import { loadoutSheet } from '../core/combatLoadouts'
 import { vsAbilityId, vsHeldCopies, type VsBuiltUnit } from '../core/vsDataBuild'
 import type { CoreAbility, Definition, VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsCarriedAbilities, vsHeldAbilities, vsOfferedAbilities, type VsRosterUnit, vsUnitWargear } from '../core/vsDataRoster'
-import type { LoadedCatalogue } from './catalogueIndex'
+import { referenceDatasheetRoute, type LoadedCatalogue } from './catalogueIndex'
 import { relationshipFor, relationshipsFor } from './catalogueRelationships'
 import { type VsDataInvulnerableSave, vsDataBaseSizeSchema } from './vsData'
 import { baseSizeOf, lineBaseText } from './vsDataBaseSizes'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { vsSplitLineOf, vsWeaponLines } from './vsCarrierProfiles'
 import { savedVersionOf, vsDefinitionsOf } from './vsDataBuild'
+import { vsArmyOf } from './vsDataPicks'
 import { actingArmyRules, vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import { VS_ONLY_ENTRY } from './vsDataPoints'
 import { vsRosterDefinitions } from './vsDataLegality'
@@ -89,12 +90,24 @@ export function vsOnlyJoiners(loaded: LoadedCatalogue, catalogueId: string, name
     // Once in each role it joins the host in, as Cato Sicarius both leads and supports Victrix Honour Guard.
     const hosts = record.named.filter((host) => unitNameKey(host) === wanted)
     const roles = hosts.length
-      ? new Set(hosts.flatMap((host) => rolesWith(record, host)))
+      ? [...new Set(hosts.flatMap((host) => rolesWith(record, host)))]
       : unnamed && joinsUnnamed(record)
         ? [roleOf(record)]
         : []
-    return [...roles].map((kind) => ({ kind, name: vsUnitName(unit), entryId, route: null }))
+    if (!roles.length) return []
+    const route = vsOnlyRoute(loaded, catalogueId, entryId, unit)
+    return roles.map((kind) => ({ kind, name: vsUnitName(unit), entryId, route }))
   })
+}
+
+/**
+ * The reference page of a unit only VS Data defines, as a joiner names it: in the book of its own faction, as a Captain
+ * in Terminator Armour a Dark Angels list takes prints in Space Marines'.
+ */
+function vsOnlyRoute(loaded: LoadedCatalogue, catalogueId: string, entryId: string, unit: Definition<'unit'>) {
+  const ownFaction = (id: string) => vsArmyOf(loaded, id) === unit.data.faction
+  const book = ownFaction(catalogueId) ? catalogueId : loaded.factions.find((faction) => ownFaction(faction.id))?.id
+  return referenceDatasheetRoute(loaded, vsUnitName(unit), book ? { catalogueId: book, entryId } : undefined)
 }
 
 /**

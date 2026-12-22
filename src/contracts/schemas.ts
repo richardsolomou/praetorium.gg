@@ -578,6 +578,17 @@ export const combatLoadoutSchema = z
     fieldedAt,
   })
   .overwrite(fieldedOrCurrentIds)
+/**
+ * A side no list holds, whose picks without a VS pick `vsOfferedPicksOf` offers one for, read under current IDs as the
+ * side's other reads are, so a link naming a retired entry is offered its current unit's VS pick.
+ */
+export const offeredPicksSchema = z
+  .object({
+    catalogueId,
+    detachmentIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX).default([]),
+    picks: picksSchema.min(1),
+  })
+  .overwrite(currentRosterIds)
 export const savedRosterDatasheetSchema = z.object({ id, pickIndex: z.number().int().min(0).max(99) })
 export const datasheetSlugSchema = z.object({ catalogueId, slug })
 

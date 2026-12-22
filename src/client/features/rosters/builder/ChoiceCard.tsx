@@ -179,7 +179,7 @@ export function ChoiceCard({
       (entry) => entry.kind === 'box' && entry.box.standing.length > 0 && entry.box.groups.some(({ choice }) => choice === group.choice),
     )
 
-  const standingRow = (standing: Standing, inBox: boolean, shared: readonly string[] = []) => {
+  const standingRow = (standing: Standing, inBox: boolean, shared: readonly string[] = [], note?: ReactNode) => {
     const wholeAnswer = standing.answers.find(({ rows }) => rows.some((counted) => counted.mode === 'whole' && counted.option.count > 0))
     // A lone model gives its weapon back by putting down what replaced it; a whole squad by putting its swap down.
     const back = standing.count
@@ -201,6 +201,7 @@ export function ChoiceCard({
         skipAbilities={shared}
         count={standing.count}
         highlightSelection={inBox}
+        annotation={note}
         onSelect={editable ? back : undefined}
         control={
           pressable ? (
@@ -266,6 +267,9 @@ export function ChoiceCard({
       ]
     }
     const lone = key === 'optional'
+    // Keeping the weapons a box's one choice replaces is an answer of its own (the empty one), so its odds stand beside
+    // them as each other answer's do beside its row; else the best answer could be the one row that says nothing.
+    const kept = firstGroup && inside.length === 1 ? optionNote?.(firstGroup.choice.key, '') : undefined
     const whole = inside.some(({ rows }) => rows.some((counted) => counted.mode === 'whole'))
     // A rule several rows carry, as a Lieutenant's Storm Shield, is said once under them rather than under each.
     const answers = [...standing, ...inside.flatMap(({ rows }) => rows.map(({ option }) => option))]
@@ -295,7 +299,7 @@ export function ChoiceCard({
           </>
         }
       >
-        {standing.map((one) => standingRow(one, true, sharedIds))}
+        {standing.map((one, at) => standingRow(one, true, sharedIds, at === 0 ? kept : undefined))}
         {inside.flatMap((group) => [
           ...(!boxNeeds.length && needs(group).length
             ? [<li key={`${group.choice.key}/needs`}>{needs(group).map(prerequisiteLine)}</li>]
