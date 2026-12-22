@@ -12,13 +12,14 @@ import { loadoutSheet } from '../core/combatLoadouts'
 import { vsAbilityId, vsHeldCopies, type VsBuiltUnit } from '../core/vsDataBuild'
 import type { CoreAbility, Definition, VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsCarriedAbilities, vsHeldAbilities, vsOfferedAbilities, type VsRosterUnit, vsUnitWargear } from '../core/vsDataRoster'
-import type { LoadedCatalogue } from './catalogueIndex'
+import { referenceDatasheetRoute, type LoadedCatalogue } from './catalogueIndex'
 import { relationshipFor, relationshipsFor } from './catalogueRelationships'
 import { type VsDataInvulnerableSave, vsDataBaseSizeSchema } from './vsData'
 import { baseSizeOf, lineBaseText } from './vsDataBaseSizes'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { vsSplitLineOf, vsWeaponLines } from './vsCarrierProfiles'
 import { savedVersionOf, vsDefinitionsOf } from './vsDataBuild'
+import { vsArmyOf } from './vsDataPicks'
 import { actingArmyRules, vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import { VS_ONLY_ENTRY } from './vsDataPoints'
 import { vsRosterDefinitions } from './vsDataLegality'
@@ -89,12 +90,24 @@ export function vsOnlyJoiners(loaded: LoadedCatalogue, catalogueId: string, name
     // Once in each role it joins the host in, as Cato Sicarius both leads and supports Victrix Honour Guard.
     const hosts = record.named.filter((host) => unitNameKey(host) === wanted)
     const roles = hosts.length
-      ? new Set(hosts.flatMap((host) => rolesWith(record, host)))
+      ? [...new Set(hosts.flatMap((host) => rolesWith(record, host)))]
       : unnamed && joinsUnnamed(record)
         ? [roleOf(record)]
         : []
-    return [...roles].map((kind) => ({ kind, name: vsUnitName(unit), entryId, route: null }))
+    if (!roles.length) return []
+    const route = vsOnlyRoute(loaded, catalogueId, entryId, unit)
+    return roles.map((kind) => ({ kind, name: vsUnitName(unit), entryId, route }))
   })
+}
+
+/**
+ * The reference page of a unit only VS Data defines, as a joiner names it: in the book of its own faction, as a Captain
+ * in Terminator Armour a Dark Angels list takes prints in Space Marines'.
+ */
+function vsOnlyRoute(loaded: LoadedCatalogue, catalogueId: string, entryId: string, unit: Definition<'unit'>) {
+  const ownFaction = (id: string) => vsArmyOf(loaded, id) === unit.data.faction
+  const book = ownFaction(catalogueId) ? catalogueId : loaded.factions.find((faction) => ownFaction(faction.id))?.id
+  return referenceDatasheetRoute(loaded, vsUnitName(unit), book ? { catalogueId: book, entryId } : undefined)
 }
 
 /**
@@ -230,12 +243,20 @@ function vsUnitSheet(
   const held = [...new Set([...vsHeldAbilities(definitions, picked), ...(offered ? carried : [])])].filter(
     (id) => id !== picked.enhancement,
   )
-  // A core ability a record of the unit's own also stands for, as a Ministorum Priest's Support, is read by that record.
+  // A core ability a record of the unit's own also stands for, as a Ministorum Priest's Support, is read by that record,
+  // which the sheet prints as that core ability (`heldKind`).
   const recorded = new Set(held.map((id) => (names[id] ?? id).toLowerCase()))
+  const typedCore = new Set<string>()
   const core = (unit.data.coreAbilities ?? []).flatMap((typed): Datasheet['abilities'] => {
     const name = !typed.models && coreName(typed)
+    if (name) typedCore.add(name.toLowerCase())
     return name && !recorded.has(name.toLowerCase()) ? [{ id: `core-ability:${typed.ability}`, name, description: null, kind: 'core' }] : []
   })
+  // A held record is wargear's where wargear brings it, and a core ability where it stands for one the unit types, as a
+  // Plasmancer's Support: a treed sheet prints that among its core abilities, and a record printed with the unit's own
+  // would be left out beside the attachments that name the units it joins.
+  const heldKind = (id: string): AbilityKind =>
+    carried.has(id) ? 'wargear' : typedCore.has(nameOf(id).toLowerCase()) ? 'core' : 'datasheet'
   // The shared rules VS Data gives the unit (`unitRules`), as Strategic Commander, which a treed sheet prints among its
   // faction abilities (`vsReleasedAbilities`); one that is a core ability, as Super-heavy Walker on a Knight, among its core
   // abilities, once. The unit's own typing or record of it wins, as for its typed core abilities: a typing for some of
@@ -272,7 +293,7 @@ function vsUnitSheet(
       ...core,
       ...shared,
       ...armyRules,
-      ...held.map((id) => ability(id, carried.has(id) ? 'wargear' : 'datasheet')),
+      ...held.map((id) => ability(id, heldKind(id))),
       // A Damaged VS Data types with no record of the unit's own to read it by.
       ...(damaged && !held.some(isDamaged)
         ? [{ id: 'core-ability:damaged', name: damaged, description: null, kind: 'datasheet' as const }]

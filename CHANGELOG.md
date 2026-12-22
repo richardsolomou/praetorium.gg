@@ -1,5 +1,17 @@
 # praetorium
 
+## 0.350.21 (2026-12-21)
+
+### Patch Changes
+
+- c7343ea: [rosters] On a rules version without the catalogue tree, a Plasmancer's or Psychomancer's datasheet shows Support among its core abilities again, and a battle tracks wounds for each model of a unit whose models differ, such as a Tempestor Prime in a Militarum Tempestus Command Squad.
+
+## 0.350.20 (2026-12-21)
+
+### Patch Changes
+
+- 679806b: [reference] A faction page now counts its datasheets again on a rules version without the catalogue tree, where it read 0, and its datasheets page lists Legends units VS Data gives no points, as the Castellum Stronghold.
+
 ## 0.350.19 (2026-12-21)
 
 ### Patch Changes
