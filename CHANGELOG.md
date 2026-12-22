@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.350.25 (2026-12-22)
+
+### Patch Changes
+
+- c2855f5: [rosters] A unit your Detachment makes Battleline, such as Gretchin in a Runt Swarm list, now shows under Battleline when you add units.
+- c2855f5: [battles] A Legends transport, such as a Chaos Thunderhawk or a Fortress of Redemption, now carries its units in a battle, and every Legends unit keeps its wounds.
+
 ## 0.350.24 (2026-12-22)
 
 ### Patch Changes
