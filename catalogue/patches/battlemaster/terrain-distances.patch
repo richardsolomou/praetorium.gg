@@ -1,0 +1,3549 @@
+diff --git a/battlemaster/terrain-distances.json b/battlemaster/terrain-distances.json
+new file mode 100644
+index 0000000..63b0e61
+--- /dev/null
++++ b/battlemaster/terrain-distances.json
+@@ -0,0 +1,3543 @@
++{
++  "format": "praetorium.terrain-printed-distances.v1",
++  "battlemasterRevision": "5c57aea2466a7d7ab91ef9ba487816f9350ef32e6d92b1d44c3896101d6a02cf",
++  "entries": [
++    {
++      "layoutId": "terrain-61f147e4-2597-4e32-bb5c-217c85e944b8",
++      "layoutKey": "09bde35b8bf10345",
++      "area": "area-3",
++      "name": "Triangle AB Corner",
++      "edge": "left",
++      "value": 25,
++      "at": 27.75
++    },
++    {
++      "layoutId": "terrain-61f147e4-2597-4e32-bb5c-217c85e944b8",
++      "layoutKey": "09bde35b8bf10345",
++      "area": "area-16",
++      "name": "BigRect EF GH 02",
++      "edge": "left",
++      "value": 13,
++      "at": 4
++    },
++    {
++      "layoutId": "terrain-61f147e4-2597-4e32-bb5c-217c85e944b8",
++      "layoutKey": "09bde35b8bf10345",
++      "area": "area-6",
++      "name": "BigRect CD L 02 Flip",
++      "edge": "left",
++      "value": 6,
++      "at": 30
++    },
++    {
++      "layoutId": "terrain-61f147e4-2597-4e32-bb5c-217c85e944b8",
++      "layoutKey": "09bde35b8bf10345",
++      "area": "area-3",
++      "name": "Triangle AB Corner",
++      "edge": "bottom",
++      "value": 16.25,
++      "at": 25
++    },
++    {
++      "layoutId": "terrain-61f147e4-2597-4e32-bb5c-217c85e944b8",
++      "layoutKey": "09bde35b8bf10345",
++      "area": "area-14",
++      "name": "ShortLine Barrier",
++      "edge": "bottom",
++      "value": 4,
++      "at": 28
++    },
++    {
++      "layoutId": "terrain-61f147e4-2597-4e32-bb5c-217c85e944b8",
++      "layoutKey": "09bde35b8bf10345",
++      "area": "area-2",
++      "name": "SmallRect Generator",
++      "edge": "left",
++      "value": 22,
++      "at": 36
++    },
++    {
++      "layoutId": "terrain-61f147e4-2597-4e32-bb5c-217c85e944b8",
++      "layoutKey": "09bde35b8bf10345",
++      "area": "area-4",
++      "name": "ShortLine Pipe Flip",
++      "edge": "top",
++      "value": 17,
++      "at": 19.51
++    },
++    {
++      "layoutId": "terrain-61f147e4-2597-4e32-bb5c-217c85e944b8",
++      "layoutKey": "09bde35b8bf10345",
++      "area": "area-5",
++      "name": "LongLine Tower",
++      "edge": "left",
++      "value": 14,
++      "at": 42
++    },
++    {
++      "layoutId": "terrain-61f147e4-2597-4e32-bb5c-217c85e944b8",
++      "layoutKey": "09bde35b8bf10345",
++      "area": "area-15",
++      "name": "SmallRect L",
++      "edge": "left",
++      "value": 9,
++      "at": 17
++    },
++    {
++      "layoutId": "terrain-61f147e4-2597-4e32-bb5c-217c85e944b8",
++      "layoutKey": "09bde35b8bf10345",
++      "area": "area-10",
++      "name": "Triangle AB Corner",
++      "edge": "bottom",
++      "value": 16.25,
++      "at": 35
++    },
++    {
++      "layoutId": "terrain-61f147e4-2597-4e32-bb5c-217c85e944b8",
++      "layoutKey": "09bde35b8bf10345",
++      "area": "area-16",
++      "name": "BigRect EF GH 02",
++      "edge": "top",
++      "value": 4,
++      "at": 13
++    },
++    {
++      "layoutId": "terrain-61f147e4-2597-4e32-bb5c-217c85e944b8",
++      "layoutKey": "09bde35b8bf10345",
++      "area": "area-14",
++      "name": "ShortLine Barrier",
++      "edge": "right",
++      "value": 30,
++      "at": 40
++    },
++    {
++      "layoutId": "terrain-61f147e4-2597-4e32-bb5c-217c85e944b8",
++      "layoutKey": "09bde35b8bf10345",
++      "area": "area-5",
++      "name": "LongLine Tower",
++      "edge": "left",
++      "value": 14,
++      "at": 32
++    },
++    {
++      "layoutId": "terrain-61f147e4-2597-4e32-bb5c-217c85e944b8",
++      "layoutKey": "09bde35b8bf10345",
++      "area": "area-16",
++      "name": "BigRect EF GH 02",
++      "edge": "top",
++      "value": 4,
++      "at": 24.5
++    },
++    {
++      "layoutId": "terrain-61f147e4-2597-4e32-bb5c-217c85e944b8",
++      "layoutKey": "09bde35b8bf10345",
++      "area": "area-5",
++      "name": "LongLine Tower",
++      "edge": "bottom",
++      "value": 2,
++      "at": 16.5
++    },
++    {
++      "layoutId": "terrain-61f147e4-2597-4e32-bb5c-217c85e944b8",
++      "layoutKey": "09bde35b8bf10345",
++      "area": "area-6",
++      "name": "BigRect CD L 02 Flip",
++      "edge": "left",
++      "value": 6,
++      "at": 23
++    },
++    {
++      "layoutId": "terrain-61f147e4-2597-4e32-bb5c-217c85e944b8",
++      "layoutKey": "09bde35b8bf10345",
++      "area": "area-6",
++      "name": "BigRect CD L 02 Flip",
++      "edge": "bottom",
++      "value": 14,
++      "at": 6
++    },
++    {
++      "layoutId": "terrain-61f147e4-2597-4e32-bb5c-217c85e944b8",
++      "layoutKey": "09bde35b8bf10345",
++      "area": null,
++      "name": null,
++      "edge": "right",
++      "value": 12,
++      "at": 43
++    },
++    {
++      "layoutId": "terrain-61f147e4-2597-4e32-bb5c-217c85e944b8",
++      "layoutKey": "09bde35b8bf10345",
++      "area": null,
++      "name": null,
++      "edge": "left",
++      "value": 12,
++      "at": 1
++    },
++    {
++      "layoutId": "terrain-61f147e4-2597-4e32-bb5c-217c85e944b8",
++      "layoutKey": "09bde35b8bf10345",
++      "area": null,
++      "name": null,
++      "edge": "left",
++      "value": 20,
++      "at": 43
++    },
++    {
++      "layoutId": "terrain-61f147e4-2597-4e32-bb5c-217c85e944b8",
++      "layoutKey": "09bde35b8bf10345",
++      "area": null,
++      "name": null,
++      "edge": "right",
++      "value": 20,
++      "at": 1
++    },
++    {
++      "layoutId": "terrain-d77dbe1a-6194-40fe-86a4-777a0a7a6daa",
++      "layoutKey": "5452313d78539c41",
++      "area": "area-10",
++      "name": "BigRect EF GH mirror",
++      "edge": "bottom",
++      "value": 4,
++      "at": 53
++    },
++    {
++      "layoutId": "terrain-d77dbe1a-6194-40fe-86a4-777a0a7a6daa",
++      "layoutKey": "5452313d78539c41",
++      "area": "area-12",
++      "name": "SmallRect L flip",
++      "edge": "bottom",
++      "value": 4,
++      "at": 26
++    },
++    {
++      "layoutId": "terrain-d77dbe1a-6194-40fe-86a4-777a0a7a6daa",
++      "layoutKey": "5452313d78539c41",
++      "area": "area-15",
++      "name": "BigRect CD L 05",
++      "edge": "bottom",
++      "value": 5,
++      "at": 5
++    },
++    {
++      "layoutId": "terrain-d77dbe1a-6194-40fe-86a4-777a0a7a6daa",
++      "layoutKey": "5452313d78539c41",
++      "area": "area-15",
++      "name": "BigRect CD L 05",
++      "edge": "left",
++      "value": 5,
++      "at": 39
++    },
++    {
++      "layoutId": "terrain-d77dbe1a-6194-40fe-86a4-777a0a7a6daa",
++      "layoutKey": "5452313d78539c41",
++      "area": "area-1",
++      "name": "ShortLine Barrier flip",
++      "edge": "left",
++      "value": 9,
++      "at": 22
++    },
++    {
++      "layoutId": "terrain-d77dbe1a-6194-40fe-86a4-777a0a7a6daa",
++      "layoutKey": "5452313d78539c41",
++      "area": "area-1",
++      "name": "ShortLine Barrier flip",
++      "edge": "bottom",
++      "value": 22,
++      "at": 9
++    },
++    {
++      "layoutId": "terrain-d77dbe1a-6194-40fe-86a4-777a0a7a6daa",
++      "layoutKey": "5452313d78539c41",
++      "area": "area-10",
++      "name": "BigRect EF GH mirror",
++      "edge": "right",
++      "value": 7,
++      "at": 40
++    },
++    {
++      "layoutId": "terrain-d77dbe1a-6194-40fe-86a4-777a0a7a6daa",
++      "layoutKey": "5452313d78539c41",
++      "area": "area-16",
++      "name": "SmallRect Generator",
++      "edge": "bottom",
++      "value": 16,
++      "at": 15
++    },
++    {
++      "layoutId": "terrain-d77dbe1a-6194-40fe-86a4-777a0a7a6daa",
++      "layoutKey": "5452313d78539c41",
++      "area": "area-10",
++      "name": "BigRect EF GH mirror",
++      "edge": "bottom",
++      "value": 4,
++      "at": 46
++    },
++    {
++      "layoutId": "terrain-d77dbe1a-6194-40fe-86a4-777a0a7a6daa",
++      "layoutKey": "5452313d78539c41",
++      "area": "area-12",
++      "name": "SmallRect L flip",
++      "edge": "left",
++      "value": 26,
++      "at": 40
++    },
++    {
++      "layoutId": "terrain-d77dbe1a-6194-40fe-86a4-777a0a7a6daa",
++      "layoutKey": "5452313d78539c41",
++      "area": "area-13",
++      "name": "LongLine Tower",
++      "edge": "top",
++      "value": 11,
++      "at": 26.35
++    },
++    {
++      "layoutId": "terrain-d77dbe1a-6194-40fe-86a4-777a0a7a6daa",
++      "layoutKey": "5452313d78539c41",
++      "area": "area-13",
++      "name": "LongLine Tower",
++      "edge": "top",
++      "value": 5,
++      "at": 18
++    },
++    {
++      "layoutId": "terrain-d77dbe1a-6194-40fe-86a4-777a0a7a6daa",
++      "layoutKey": "5452313d78539c41",
++      "area": "area-11",
++      "name": "Triangle AB Corner",
++      "edge": "bottom",
++      "value": 18,
++      "at": 39
++    },
++    {
++      "layoutId": "terrain-d77dbe1a-6194-40fe-86a4-777a0a7a6daa",
++      "layoutKey": "5452313d78539c41",
++      "area": "area-11",
++      "name": "Triangle AB Corner",
++      "edge": "right",
++      "value": 21,
++      "at": 26
++    },
++    {
++      "layoutId": "terrain-d77dbe1a-6194-40fe-86a4-777a0a7a6daa",
++      "layoutKey": "5452313d78539c41",
++      "area": "area-11",
++      "name": "Triangle AB Corner",
++      "edge": "bottom",
++      "value": 15,
++      "at": 27.89
++    },
++    {
++      "layoutId": "terrain-d77dbe1a-6194-40fe-86a4-777a0a7a6daa",
++      "layoutKey": "5452313d78539c41",
++      "area": "area-14",
++      "name": "ShortLine Pipe Flip",
++      "edge": "bottom",
++      "value": 10,
++      "at": 20
++    },
++    {
++      "layoutId": "terrain-d77dbe1a-6194-40fe-86a4-777a0a7a6daa",
++      "layoutKey": "5452313d78539c41",
++      "area": "area-13",
++      "name": "LongLine Tower",
++      "edge": "left",
++      "value": 18,
++      "at": 5
++    },
++    {
++      "layoutId": "terrain-d77dbe1a-6194-40fe-86a4-777a0a7a6daa",
++      "layoutKey": "5452313d78539c41",
++      "area": "area-15",
++      "name": "BigRect CD L 05",
++      "edge": "bottom",
++      "value": 5,
++      "at": 16.5
++    },
++    {
++      "layoutId": "terrain-d77dbe1a-6194-40fe-86a4-777a0a7a6daa",
++      "layoutKey": "5452313d78539c41",
++      "area": "area-16",
++      "name": "SmallRect Generator",
++      "edge": "left",
++      "value": 15,
++      "at": 28
++    },
++    {
++      "layoutId": "terrain-d77dbe1a-6194-40fe-86a4-777a0a7a6daa",
++      "layoutKey": "5452313d78539c41",
++      "area": "area-14",
++      "name": "ShortLine Pipe Flip",
++      "edge": "left",
++      "value": 20,
++      "at": 34
++    },
++    {
++      "layoutId": "terrain-06b95dbd-1397-4fc9-8baa-e6a31e52c8ba",
++      "layoutKey": "a372e7d531c7c44e",
++      "area": "area-2",
++      "name": "Triangle AB Corner 02",
++      "edge": "left",
++      "value": 24.25,
++      "at": 17
++    },
++    {
++      "layoutId": "terrain-06b95dbd-1397-4fc9-8baa-e6a31e52c8ba",
++      "layoutKey": "a372e7d531c7c44e",
++      "area": "area-7",
++      "name": "BigRect CD L 02 mirror",
++      "edge": "left",
++      "value": 5,
++      "at": 25.5
++    },
++    {
++      "layoutId": "terrain-06b95dbd-1397-4fc9-8baa-e6a31e52c8ba",
++      "layoutKey": "a372e7d531c7c44e",
++      "area": "area-16",
++      "name": "SmallRect L",
++      "edge": "left",
++      "value": 9,
++      "at": 21.51
++    },
++    {
++      "layoutId": "terrain-06b95dbd-1397-4fc9-8baa-e6a31e52c8ba",
++      "layoutKey": "a372e7d531c7c44e",
++      "area": "area-10",
++      "name": "LongLine Tower",
++      "edge": "bottom",
++      "value": 4,
++      "at": 19
++    },
++    {
++      "layoutId": "terrain-06b95dbd-1397-4fc9-8baa-e6a31e52c8ba",
++      "layoutKey": "a372e7d531c7c44e",
++      "area": "area-1",
++      "name": "SmallRect Generator",
++      "edge": "bottom",
++      "value": 14,
++      "at": 15
++    },
++    {
++      "layoutId": "terrain-06b95dbd-1397-4fc9-8baa-e6a31e52c8ba",
++      "layoutKey": "a372e7d531c7c44e",
++      "area": "area-7",
++      "name": "BigRect CD L 02 mirror",
++      "edge": "bottom",
++      "value": 7,
++      "at": 5
++    },
++    {
++      "layoutId": "terrain-06b95dbd-1397-4fc9-8baa-e6a31e52c8ba",
++      "layoutKey": "a372e7d531c7c44e",
++      "area": "area-11",
++      "name": "BigRect EF GH",
++      "edge": "left",
++      "value": 13,
++      "at": 9.97
++    },
++    {
++      "layoutId": "terrain-06b95dbd-1397-4fc9-8baa-e6a31e52c8ba",
++      "layoutKey": "a372e7d531c7c44e",
++      "area": "area-10",
++      "name": "LongLine Tower",
++      "edge": "left",
++      "value": 19,
++      "at": 40
++    },
++    {
++      "layoutId": "terrain-06b95dbd-1397-4fc9-8baa-e6a31e52c8ba",
++      "layoutKey": "a372e7d531c7c44e",
++      "area": "area-6",
++      "name": "Triangle AB Corner 02",
++      "edge": "bottom",
++      "value": 17,
++      "at": 24.25
++    },
++    {
++      "layoutId": "terrain-06b95dbd-1397-4fc9-8baa-e6a31e52c8ba",
++      "layoutKey": "a372e7d531c7c44e",
++      "area": "area-14",
++      "name": "ShortLine Barrier",
++      "edge": "top",
++      "value": 5,
++      "at": 26
++    },
++    {
++      "layoutId": "terrain-06b95dbd-1397-4fc9-8baa-e6a31e52c8ba",
++      "layoutKey": "a372e7d531c7c44e",
++      "area": "area-14",
++      "name": "ShortLine Barrier",
++      "edge": "left",
++      "value": 26,
++      "at": 5
++    },
++    {
++      "layoutId": "terrain-06b95dbd-1397-4fc9-8baa-e6a31e52c8ba",
++      "layoutKey": "a372e7d531c7c44e",
++      "area": "area-15",
++      "name": "ShortLine Pipe Flip",
++      "edge": "top",
++      "value": 10,
++      "at": 34
++    },
++    {
++      "layoutId": "terrain-06b95dbd-1397-4fc9-8baa-e6a31e52c8ba",
++      "layoutKey": "a372e7d531c7c44e",
++      "area": "area-6",
++      "name": "Triangle AB Corner 02",
++      "edge": "bottom",
++      "value": 17,
++      "at": 35.75
++    },
++    {
++      "layoutId": "terrain-06b95dbd-1397-4fc9-8baa-e6a31e52c8ba",
++      "layoutKey": "a372e7d531c7c44e",
++      "area": "area-11",
++      "name": "BigRect EF GH",
++      "edge": "top",
++      "value": 4,
++      "at": 13
++    },
++    {
++      "layoutId": "terrain-06b95dbd-1397-4fc9-8baa-e6a31e52c8ba",
++      "layoutKey": "a372e7d531c7c44e",
++      "area": "area-11",
++      "name": "BigRect EF GH",
++      "edge": "top",
++      "value": 4,
++      "at": 20
++    },
++    {
++      "layoutId": "terrain-06b95dbd-1397-4fc9-8baa-e6a31e52c8ba",
++      "layoutKey": "a372e7d531c7c44e",
++      "area": "area-7",
++      "name": "BigRect CD L 02 mirror",
++      "edge": "left",
++      "value": 5,
++      "at": 37
++    },
++    {
++      "layoutId": "terrain-06b95dbd-1397-4fc9-8baa-e6a31e52c8ba",
++      "layoutKey": "a372e7d531c7c44e",
++      "area": "area-1",
++      "name": "SmallRect Generator",
++      "edge": "left",
++      "value": 15,
++      "at": 30
++    },
++    {
++      "layoutId": "terrain-06b95dbd-1397-4fc9-8baa-e6a31e52c8ba",
++      "layoutKey": "a372e7d531c7c44e",
++      "area": null,
++      "name": null,
++      "edge": "right",
++      "value": 12,
++      "at": 43
++    },
++    {
++      "layoutId": "terrain-06b95dbd-1397-4fc9-8baa-e6a31e52c8ba",
++      "layoutKey": "a372e7d531c7c44e",
++      "area": null,
++      "name": null,
++      "edge": "left",
++      "value": 12,
++      "at": 1
++    },
++    {
++      "layoutId": "terrain-06b95dbd-1397-4fc9-8baa-e6a31e52c8ba",
++      "layoutKey": "a372e7d531c7c44e",
++      "area": null,
++      "name": null,
++      "edge": "left",
++      "value": 20,
++      "at": 43
++    },
++    {
++      "layoutId": "terrain-06b95dbd-1397-4fc9-8baa-e6a31e52c8ba",
++      "layoutKey": "a372e7d531c7c44e",
++      "area": null,
++      "name": null,
++      "edge": "right",
++      "value": 20,
++      "at": 1
++    },
++    {
++      "layoutId": "terrain-b68c7797-71fa-436a-9984-8b8997ab31bd",
++      "layoutKey": "68271a7a11692f95",
++      "area": "area-2",
++      "name": "BigRect EF GH",
++      "edge": "top",
++      "value": 3,
++      "at": 14.74
++    },
++    {
++      "layoutId": "terrain-b68c7797-71fa-436a-9984-8b8997ab31bd",
++      "layoutKey": "68271a7a11692f95",
++      "area": "area-1",
++      "name": "BigRect CD L",
++      "edge": "left",
++      "value": 5,
++      "at": 39
++    },
++    {
++      "layoutId": "terrain-b68c7797-71fa-436a-9984-8b8997ab31bd",
++      "layoutKey": "68271a7a11692f95",
++      "area": "area-2",
++      "name": "BigRect EF GH",
++      "edge": "top",
++      "value": 7,
++      "at": 9
++    },
++    {
++      "layoutId": "terrain-b68c7797-71fa-436a-9984-8b8997ab31bd",
++      "layoutKey": "68271a7a11692f95",
++      "area": "area-3",
++      "name": "LongLine Tower",
++      "edge": "bottom",
++      "value": 19,
++      "at": 13.02
++    },
++    {
++      "layoutId": "terrain-b68c7797-71fa-436a-9984-8b8997ab31bd",
++      "layoutKey": "68271a7a11692f95",
++      "area": "area-7",
++      "name": "Triangle AB Corner",
++      "edge": "top",
++      "value": 18,
++      "at": 19
++    },
++    {
++      "layoutId": "terrain-b68c7797-71fa-436a-9984-8b8997ab31bd",
++      "layoutKey": "68271a7a11692f95",
++      "area": "area-12",
++      "name": "ShortLine Barrier",
++      "edge": "left",
++      "value": 24,
++      "at": 4
++    },
++    {
++      "layoutId": "terrain-b68c7797-71fa-436a-9984-8b8997ab31bd",
++      "layoutKey": "68271a7a11692f95",
++      "area": "area-2",
++      "name": "BigRect EF GH",
++      "edge": "left",
++      "value": 9,
++      "at": 7
++    },
++    {
++      "layoutId": "terrain-b68c7797-71fa-436a-9984-8b8997ab31bd",
++      "layoutKey": "68271a7a11692f95",
++      "area": "area-6",
++      "name": "SmallRect L",
++      "edge": "left",
++      "value": 22,
++      "at": 40
++    },
++    {
++      "layoutId": "terrain-b68c7797-71fa-436a-9984-8b8997ab31bd",
++      "layoutKey": "68271a7a11692f95",
++      "area": "area-5",
++      "name": "ShortLine Pipe",
++      "edge": "bottom",
++      "value": 16,
++      "at": 17.97
++    },
++    {
++      "layoutId": "terrain-b68c7797-71fa-436a-9984-8b8997ab31bd",
++      "layoutKey": "68271a7a11692f95",
++      "area": "area-3",
++      "name": "LongLine Tower",
++      "edge": "left",
++      "value": 7,
++      "at": 17
++    },
++    {
++      "layoutId": "terrain-b68c7797-71fa-436a-9984-8b8997ab31bd",
++      "layoutKey": "68271a7a11692f95",
++      "area": "area-12",
++      "name": "ShortLine Barrier",
++      "edge": "top",
++      "value": 4,
++      "at": 24
++    },
++    {
++      "layoutId": "terrain-b68c7797-71fa-436a-9984-8b8997ab31bd",
++      "layoutKey": "68271a7a11692f95",
++      "area": "area-3",
++      "name": "LongLine Tower",
++      "edge": "top",
++      "value": 17,
++      "at": 7
++    },
++    {
++      "layoutId": "terrain-b68c7797-71fa-436a-9984-8b8997ab31bd",
++      "layoutKey": "68271a7a11692f95",
++      "area": "area-7",
++      "name": "Triangle AB Corner",
++      "edge": "left",
++      "value": 19,
++      "at": 18
++    },
++    {
++      "layoutId": "terrain-b68c7797-71fa-436a-9984-8b8997ab31bd",
++      "layoutKey": "68271a7a11692f95",
++      "area": "area-7",
++      "name": "Triangle AB Corner",
++      "edge": "left",
++      "value": 25,
++      "at": 29.47
++    },
++    {
++      "layoutId": "terrain-b68c7797-71fa-436a-9984-8b8997ab31bd",
++      "layoutKey": "68271a7a11692f95",
++      "area": "area-6",
++      "name": "SmallRect L",
++      "edge": "bottom",
++      "value": 4,
++      "at": 22
++    },
++    {
++      "layoutId": "terrain-b68c7797-71fa-436a-9984-8b8997ab31bd",
++      "layoutKey": "68271a7a11692f95",
++      "area": "area-1",
++      "name": "BigRect CD L",
++      "edge": "left",
++      "value": 5,
++      "at": 27.5
++    },
++    {
++      "layoutId": "terrain-b68c7797-71fa-436a-9984-8b8997ab31bd",
++      "layoutKey": "68271a7a11692f95",
++      "area": "area-1",
++      "name": "BigRect CD L",
++      "edge": "bottom",
++      "value": 5,
++      "at": 5
++    },
++    {
++      "layoutId": "terrain-b68c7797-71fa-436a-9984-8b8997ab31bd",
++      "layoutKey": "68271a7a11692f95",
++      "area": "area-16",
++      "name": "SmallRect Generator",
++      "edge": "top",
++      "value": 8,
++      "at": 26
++    },
++    {
++      "layoutId": "terrain-f794f26c-ea51-4dd7-b721-4f4a791b5ac1",
++      "layoutKey": "e89a99d9a79706ce",
++      "area": "area-4",
++      "name": "BigRect CD L",
++      "edge": "left",
++      "value": 7,
++      "at": 26.5
++    },
++    {
++      "layoutId": "terrain-f794f26c-ea51-4dd7-b721-4f4a791b5ac1",
++      "layoutKey": "e89a99d9a79706ce",
++      "area": "area-14",
++      "name": "SmallRect Generator",
++      "edge": "top",
++      "value": 6,
++      "at": 12.49
++    },
++    {
++      "layoutId": "terrain-f794f26c-ea51-4dd7-b721-4f4a791b5ac1",
++      "layoutKey": "e89a99d9a79706ce",
++      "area": "area-11",
++      "name": "BigRect CD GH 01",
++      "edge": "left",
++      "value": 19,
++      "at": 3
++    },
++    {
++      "layoutId": "terrain-f794f26c-ea51-4dd7-b721-4f4a791b5ac1",
++      "layoutKey": "e89a99d9a79706ce",
++      "area": "area-16",
++      "name": "SmallRect L",
++      "edge": "top",
++      "value": 12,
++      "at": 24
++    },
++    {
++      "layoutId": "terrain-f794f26c-ea51-4dd7-b721-4f4a791b5ac1",
++      "layoutKey": "e89a99d9a79706ce",
++      "area": "area-4",
++      "name": "BigRect CD L",
++      "edge": "bottom",
++      "value": 6,
++      "at": 14
++    },
++    {
++      "layoutId": "terrain-f794f26c-ea51-4dd7-b721-4f4a791b5ac1",
++      "layoutKey": "e89a99d9a79706ce",
++      "area": "area-1",
++      "name": "Triangle AB Corner",
++      "edge": "left",
++      "value": 26,
++      "at": 18.02
++    },
++    {
++      "layoutId": "terrain-f794f26c-ea51-4dd7-b721-4f4a791b5ac1",
++      "layoutKey": "e89a99d9a79706ce",
++      "area": "area-16",
++      "name": "SmallRect L",
++      "edge": "left",
++      "value": 20,
++      "at": 15.12
++    },
++    {
++      "layoutId": "terrain-f794f26c-ea51-4dd7-b721-4f4a791b5ac1",
++      "layoutKey": "e89a99d9a79706ce",
++      "area": "area-1",
++      "name": "Triangle AB Corner",
++      "edge": "left",
++      "value": 27,
++      "at": 32
++    },
++    {
++      "layoutId": "terrain-f794f26c-ea51-4dd7-b721-4f4a791b5ac1",
++      "layoutKey": "e89a99d9a79706ce",
++      "area": "area-13",
++      "name": "LongLine Tower",
++      "edge": "left",
++      "value": 15,
++      "at": 22
++    },
++    {
++      "layoutId": "terrain-f794f26c-ea51-4dd7-b721-4f4a791b5ac1",
++      "layoutKey": "e89a99d9a79706ce",
++      "area": "area-13",
++      "name": "LongLine Tower",
++      "edge": "left",
++      "value": 15,
++      "at": 12
++    },
++    {
++      "layoutId": "terrain-f794f26c-ea51-4dd7-b721-4f4a791b5ac1",
++      "layoutKey": "e89a99d9a79706ce",
++      "area": "area-11",
++      "name": "BigRect CD GH 01",
++      "edge": "top",
++      "value": 3,
++      "at": 19
++    },
++    {
++      "layoutId": "terrain-f794f26c-ea51-4dd7-b721-4f4a791b5ac1",
++      "layoutKey": "e89a99d9a79706ce",
++      "area": "area-3",
++      "name": "ShortLine Barrier",
++      "edge": "bottom",
++      "value": 4,
++      "at": 23
++    },
++    {
++      "layoutId": "terrain-f794f26c-ea51-4dd7-b721-4f4a791b5ac1",
++      "layoutKey": "e89a99d9a79706ce",
++      "area": "area-11",
++      "name": "BigRect CD GH 01",
++      "edge": "top",
++      "value": 3,
++      "at": 30.5
++    },
++    {
++      "layoutId": "terrain-f794f26c-ea51-4dd7-b721-4f4a791b5ac1",
++      "layoutKey": "e89a99d9a79706ce",
++      "area": "area-2",
++      "name": "ShortLine Pipe",
++      "edge": "bottom",
++      "value": 8,
++      "at": 18.75
++    },
++    {
++      "layoutId": "terrain-f794f26c-ea51-4dd7-b721-4f4a791b5ac1",
++      "layoutKey": "e89a99d9a79706ce",
++      "area": "area-1",
++      "name": "Triangle AB Corner",
++      "edge": "bottom",
++      "value": 12,
++      "at": 27
++    },
++    {
++      "layoutId": "terrain-f794f26c-ea51-4dd7-b721-4f4a791b5ac1",
++      "layoutKey": "e89a99d9a79706ce",
++      "area": "area-16",
++      "name": "SmallRect L",
++      "edge": "top",
++      "value": 12,
++      "at": 20
++    },
++    {
++      "layoutId": "terrain-f794f26c-ea51-4dd7-b721-4f4a791b5ac1",
++      "layoutKey": "e89a99d9a79706ce",
++      "area": "area-13",
++      "name": "LongLine Tower",
++      "edge": "top",
++      "value": 12,
++      "at": 15
++    },
++    {
++      "layoutId": "terrain-f794f26c-ea51-4dd7-b721-4f4a791b5ac1",
++      "layoutKey": "e89a99d9a79706ce",
++      "area": "area-4",
++      "name": "BigRect CD L",
++      "edge": "bottom",
++      "value": 6,
++      "at": 7
++    },
++    {
++      "layoutId": "terrain-f794f26c-ea51-4dd7-b721-4f4a791b5ac1",
++      "layoutKey": "e89a99d9a79706ce",
++      "area": "area-3",
++      "name": "ShortLine Barrier",
++      "edge": "left",
++      "value": 23,
++      "at": 40
++    },
++    {
++      "layoutId": "terrain-f794f26c-ea51-4dd7-b721-4f4a791b5ac1",
++      "layoutKey": "e89a99d9a79706ce",
++      "area": null,
++      "name": null,
++      "edge": "right",
++      "value": 18,
++      "at": 43
++    },
++    {
++      "layoutId": "terrain-f794f26c-ea51-4dd7-b721-4f4a791b5ac1",
++      "layoutKey": "e89a99d9a79706ce",
++      "area": null,
++      "name": null,
++      "edge": "left",
++      "value": 18,
++      "at": 43
++    },
++    {
++      "layoutId": "terrain-59efa6db-debe-482d-8897-891c70675539",
++      "layoutKey": "b3a75fdcf2006b20",
++      "area": "area-15",
++      "name": "BigRect EF L 01",
++      "edge": "bottom",
++      "value": 5,
++      "at": 15.5
++    },
++    {
++      "layoutId": "terrain-59efa6db-debe-482d-8897-891c70675539",
++      "layoutKey": "b3a75fdcf2006b20",
++      "area": "area-13",
++      "name": "ShortLine Barrier",
++      "edge": "left",
++      "value": 26,
++      "at": 41
++    },
++    {
++      "layoutId": "terrain-59efa6db-debe-482d-8897-891c70675539",
++      "layoutKey": "b3a75fdcf2006b20",
++      "area": "area-15",
++      "name": "BigRect EF L 01",
++      "edge": "left",
++      "value": 4,
++      "at": 39
++    },
++    {
++      "layoutId": "terrain-59efa6db-debe-482d-8897-891c70675539",
++      "layoutKey": "b3a75fdcf2006b20",
++      "area": "area-14",
++      "name": "LongLine Tower",
++      "edge": "left",
++      "value": 19,
++      "at": 28
++    },
++    {
++      "layoutId": "terrain-59efa6db-debe-482d-8897-891c70675539",
++      "layoutKey": "b3a75fdcf2006b20",
++      "area": "area-14",
++      "name": "LongLine Tower",
++      "edge": "bottom",
++      "value": 16,
++      "at": 19
++    },
++    {
++      "layoutId": "terrain-59efa6db-debe-482d-8897-891c70675539",
++      "layoutKey": "b3a75fdcf2006b20",
++      "area": "area-1",
++      "name": "SmallRect Generator",
++      "edge": "left",
++      "value": 5,
++      "at": 13
++    },
++    {
++      "layoutId": "terrain-59efa6db-debe-482d-8897-891c70675539",
++      "layoutKey": "b3a75fdcf2006b20",
++      "area": "area-9",
++      "name": "SmallRect L flip",
++      "edge": "bottom",
++      "value": 4,
++      "at": 45
++    },
++    {
++      "layoutId": "terrain-59efa6db-debe-482d-8897-891c70675539",
++      "layoutKey": "b3a75fdcf2006b20",
++      "area": "area-9",
++      "name": "SmallRect L flip",
++      "edge": "right",
++      "value": 15,
++      "at": 40
++    },
++    {
++      "layoutId": "terrain-59efa6db-debe-482d-8897-891c70675539",
++      "layoutKey": "b3a75fdcf2006b20",
++      "area": "area-4",
++      "name": "BigRect CD GH 02",
++      "edge": "top",
++      "value": 14,
++      "at": 17.5
++    },
++    {
++      "layoutId": "terrain-59efa6db-debe-482d-8897-891c70675539",
++      "layoutKey": "b3a75fdcf2006b20",
++      "area": "area-13",
++      "name": "ShortLine Barrier",
++      "edge": "bottom",
++      "value": 3,
++      "at": 26
++    },
++    {
++      "layoutId": "terrain-59efa6db-debe-482d-8897-891c70675539",
++      "layoutKey": "b3a75fdcf2006b20",
++      "area": "area-10",
++      "name": "ShortLine Pipe Flip",
++      "edge": "bottom",
++      "value": 8,
++      "at": 35
++    },
++    {
++      "layoutId": "terrain-59efa6db-debe-482d-8897-891c70675539",
++      "layoutKey": "b3a75fdcf2006b20",
++      "area": "area-15",
++      "name": "BigRect EF L 01",
++      "edge": "left",
++      "value": 4,
++      "at": 32
++    },
++    {
++      "layoutId": "terrain-59efa6db-debe-482d-8897-891c70675539",
++      "layoutKey": "b3a75fdcf2006b20",
++      "area": "area-16",
++      "name": "Triangle AB Corner",
++      "edge": "left",
++      "value": 4,
++      "at": 21
++    },
++    {
++      "layoutId": "terrain-59efa6db-debe-482d-8897-891c70675539",
++      "layoutKey": "b3a75fdcf2006b20",
++      "area": "area-1",
++      "name": "SmallRect Generator",
++      "edge": "left",
++      "value": 5,
++      "at": 7
++    },
++    {
++      "layoutId": "terrain-59efa6db-debe-482d-8897-891c70675539",
++      "layoutKey": "b3a75fdcf2006b20",
++      "area": "area-1",
++      "name": "SmallRect Generator",
++      "edge": "top",
++      "value": 7,
++      "at": 9
++    },
++    {
++      "layoutId": "terrain-59efa6db-debe-482d-8897-891c70675539",
++      "layoutKey": "b3a75fdcf2006b20",
++      "area": "area-16",
++      "name": "Triangle AB Corner",
++      "edge": "top",
++      "value": 21,
++      "at": 4
++    },
++    {
++      "layoutId": "terrain-59efa6db-debe-482d-8897-891c70675539",
++      "layoutKey": "b3a75fdcf2006b20",
++      "area": "area-16",
++      "name": "Triangle AB Corner",
++      "edge": "left",
++      "value": 15,
++      "at": 27.58
++    },
++    {
++      "layoutId": "terrain-59efa6db-debe-482d-8897-891c70675539",
++      "layoutKey": "b3a75fdcf2006b20",
++      "area": "area-4",
++      "name": "BigRect CD GH 02",
++      "edge": "top",
++      "value": 14,
++      "at": 29
++    },
++    {
++      "layoutId": "terrain-59efa6db-debe-482d-8897-891c70675539",
++      "layoutKey": "b3a75fdcf2006b20",
++      "area": "area-4",
++      "name": "BigRect CD GH 02",
++      "edge": "right",
++      "value": 31,
++      "at": 14
++    },
++    {
++      "layoutId": "terrain-59efa6db-debe-482d-8897-891c70675539",
++      "layoutKey": "b3a75fdcf2006b20",
++      "area": "area-14",
++      "name": "LongLine Tower",
++      "edge": "left",
++      "value": 27,
++      "at": 34.74
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": "area-14",
++      "name": "SmallRect Generator",
++      "edge": "bottom",
++      "value": 4,
++      "at": 19
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": "area-1",
++      "name": "Triangle AB Corner",
++      "edge": "bottom",
++      "value": 18,
++      "at": 8
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": "area-4",
++      "name": "LongLine Tower",
++      "edge": "left",
++      "value": 10,
++      "at": 23
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": "area-3",
++      "name": "ShortLine Barrier flip",
++      "edge": "left",
++      "value": 10,
++      "at": 13
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": "area-2",
++      "name": "BigRect EF L 02",
++      "edge": "left",
++      "value": 14,
++      "at": 2
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": "area-15",
++      "name": "BigRect CD GH 04",
++      "edge": "right",
++      "value": 26,
++      "at": 26.5
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": "area-1",
++      "name": "Triangle AB Corner",
++      "edge": "left",
++      "value": 11,
++      "at": 38.61
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": "area-2",
++      "name": "BigRect EF L 02",
++      "edge": "top",
++      "value": 2,
++      "at": 21
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": "area-16",
++      "name": "SmallRect L UpDown",
++      "edge": "left",
++      "value": 18,
++      "at": 20
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": "area-3",
++      "name": "ShortLine Barrier flip",
++      "edge": "top",
++      "value": 7,
++      "at": 10
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": "area-2",
++      "name": "BigRect EF L 02",
++      "edge": "top",
++      "value": 2,
++      "at": 14
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": "area-16",
++      "name": "SmallRect L UpDown",
++      "edge": "left",
++      "value": 20,
++      "at": 16.54
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": "area-16",
++      "name": "SmallRect L UpDown",
++      "edge": "top",
++      "value": 20,
++      "at": 18
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": "area-1",
++      "name": "Triangle AB Corner",
++      "edge": "left",
++      "value": 8,
++      "at": 26
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": "area-14",
++      "name": "SmallRect Generator",
++      "edge": "left",
++      "value": 19,
++      "at": 34
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": "area-14",
++      "name": "SmallRect Generator",
++      "edge": "bottom",
++      "value": 4,
++      "at": 23
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": "area-13",
++      "name": "ShortLine Pipe",
++      "edge": "left",
++      "value": 22,
++      "at": 29
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": "area-15",
++      "name": "BigRect CD GH 04",
++      "edge": "bottom",
++      "value": 6,
++      "at": 27
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": "area-15",
++      "name": "BigRect CD GH 04",
++      "edge": "right",
++      "value": 26,
++      "at": 38
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": "area-13",
++      "name": "ShortLine Pipe",
++      "edge": "bottom",
++      "value": 15,
++      "at": 22
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": null,
++      "name": null,
++      "edge": "right",
++      "value": 12,
++      "at": 43
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": null,
++      "name": null,
++      "edge": "left",
++      "value": 12,
++      "at": 1
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": null,
++      "name": null,
++      "edge": "left",
++      "value": 20,
++      "at": 43
++    },
++    {
++      "layoutId": "terrain-1329605d-068b-40da-85dc-926705447940",
++      "layoutKey": "068aa68325171bcd",
++      "area": null,
++      "name": null,
++      "edge": "right",
++      "value": 20,
++      "at": 1
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": "area-12",
++      "name": "SmallRect Generator",
++      "edge": "bottom",
++      "value": 9,
++      "at": 24
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": "area-11",
++      "name": "ShortLine Pipe Flip",
++      "edge": "left",
++      "value": 8,
++      "at": 35
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": "area-13",
++      "name": "ShortLine Barrier",
++      "edge": "right",
++      "value": 28,
++      "at": 39
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": "area-11",
++      "name": "ShortLine Pipe Flip",
++      "edge": "bottom",
++      "value": 9,
++      "at": 8
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": "area-9",
++      "name": "BigRect EF L 02 flip",
++      "edge": "bottom",
++      "value": 14,
++      "at": 6
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": "area-9",
++      "name": "BigRect EF L 02 flip",
++      "edge": "left",
++      "value": 6,
++      "at": 30
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": "area-14",
++      "name": "LongLine Tower",
++      "edge": "left",
++      "value": 8,
++      "at": 9
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": "area-15",
++      "name": "BigRect EF GH mirror",
++      "edge": "top",
++      "value": 4,
++      "at": 14
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": "area-15",
++      "name": "BigRect EF GH mirror",
++      "edge": "left",
++      "value": 14,
++      "at": 4
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": "area-16",
++      "name": "Triangle AB Corner flip",
++      "edge": "left",
++      "value": 27,
++      "at": 15
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": "area-16",
++      "name": "Triangle AB Corner flip",
++      "edge": "bottom",
++      "value": 24,
++      "at": 20.7
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": "area-13",
++      "name": "ShortLine Barrier",
++      "edge": "bottom",
++      "value": 5,
++      "at": 30
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": "area-15",
++      "name": "BigRect EF GH mirror",
++      "edge": "top",
++      "value": 4,
++      "at": 21
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": "area-14",
++      "name": "LongLine Tower",
++      "edge": "top",
++      "value": 9,
++      "at": 10.5
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": "area-14",
++      "name": "LongLine Tower",
++      "edge": "left",
++      "value": 8,
++      "at": 19
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": "area-9",
++      "name": "BigRect EF L 02 flip",
++      "edge": "left",
++      "value": 6,
++      "at": 23
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": "area-10",
++      "name": "SmallRect L flip",
++      "edge": "bottom",
++      "value": 3,
++      "at": 18
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": "area-16",
++      "name": "Triangle AB Corner flip",
++      "edge": "top",
++      "value": 15,
++      "at": 27
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": "area-10",
++      "name": "SmallRect L flip",
++      "edge": "left",
++      "value": 14,
++      "at": 37
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": null,
++      "name": null,
++      "edge": "right",
++      "value": 12,
++      "at": 43
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": null,
++      "name": null,
++      "edge": "right",
++      "value": 20,
++      "at": 1
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": null,
++      "name": null,
++      "edge": "left",
++      "value": 12,
++      "at": 1
++    },
++    {
++      "layoutId": "terrain-0a0f4d93-d459-48dc-80c0-a0f29f57095f",
++      "layoutKey": "d611bc7061157513",
++      "area": null,
++      "name": null,
++      "edge": "left",
++      "value": 20,
++      "at": 43
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": "area-14",
++      "name": "BigRect EF GH mirror flip",
++      "edge": "left",
++      "value": 10,
++      "at": 25.6
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": "area-16",
++      "name": "ShortLine Pipe",
++      "edge": "bottom",
++      "value": 6,
++      "at": 51.09
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": "area-15",
++      "name": "SmallRect L",
++      "edge": "bottom",
++      "value": 4,
++      "at": 43
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": "area-15",
++      "name": "SmallRect L",
++      "edge": "right",
++      "value": 17,
++      "at": 40
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": "area-10",
++      "name": "SmallRect Generator",
++      "edge": "right",
++      "value": 27,
++      "at": 38
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": "area-11",
++      "name": "ShortLine Barrier",
++      "edge": "bottom",
++      "value": 4,
++      "at": 24.44
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": "area-9",
++      "name": "BigRect CD L 05",
++      "edge": "left",
++      "value": 5,
++      "at": 39
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": "area-9",
++      "name": "BigRect CD L 05",
++      "edge": "bottom",
++      "value": 5,
++      "at": 5
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": "area-12",
++      "name": "Triangle AB Corner",
++      "edge": "top",
++      "value": 16,
++      "at": 33.46
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": "area-9",
++      "name": "BigRect CD L 05",
++      "edge": "bottom",
++      "value": 5,
++      "at": 16.5
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": "area-14",
++      "name": "BigRect EF GH mirror flip",
++      "edge": "left",
++      "value": 4,
++      "at": 22
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": "area-14",
++      "name": "BigRect EF GH mirror flip",
++      "edge": "bottom",
++      "value": 22,
++      "at": 4
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": "area-12",
++      "name": "Triangle AB Corner",
++      "edge": "top",
++      "value": 15,
++      "at": 22
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": "area-13",
++      "name": "LongLineTower flip",
++      "edge": "bottom",
++      "value": 12,
++      "at": 22
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": "area-13",
++      "name": "LongLineTower flip",
++      "edge": "bottom",
++      "value": 20,
++      "at": 15.52
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": "area-10",
++      "name": "SmallRect Generator",
++      "edge": "bottom",
++      "value": 6,
++      "at": 33
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": "area-10",
++      "name": "SmallRect Generator",
++      "edge": "right",
++      "value": 25,
++      "at": 34.54
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": "area-15",
++      "name": "SmallRect L",
++      "edge": "bottom",
++      "value": 6,
++      "at": 39.54
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": "area-13",
++      "name": "LongLineTower flip",
++      "edge": "left",
++      "value": 22,
++      "at": 32
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": "area-12",
++      "name": "Triangle AB Corner",
++      "edge": "left",
++      "value": 22,
++      "at": 15
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": null,
++      "name": null,
++      "edge": "bottom",
++      "value": 8,
++      "at": 59
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": null,
++      "name": null,
++      "edge": "top",
++      "value": 14,
++      "at": 59
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": null,
++      "name": null,
++      "edge": "top",
++      "value": 8,
++      "at": 0.75
++    },
++    {
++      "layoutId": "terrain-c2d773ba-6fbb-4310-ac3e-6d2fa561ae08",
++      "layoutKey": "903aeecfd86cc4cc",
++      "area": null,
++      "name": null,
++      "edge": "bottom",
++      "value": 14,
++      "at": 0.75
++    },
++    {
++      "layoutId": "terrain-8df54370-0b62-436f-a3a0-cf1536cdb0fe",
++      "layoutKey": "cd1c7acbae429c67",
++      "area": "area-12",
++      "name": "Triangle AB Corner",
++      "edge": "left",
++      "value": 21,
++      "at": 14.5
++    },
++    {
++      "layoutId": "terrain-8df54370-0b62-436f-a3a0-cf1536cdb0fe",
++      "layoutKey": "cd1c7acbae429c67",
++      "area": "area-11",
++      "name": "BigRect EF L 03",
++      "edge": "left",
++      "value": 8,
++      "at": 31
++    },
++    {
++      "layoutId": "terrain-8df54370-0b62-436f-a3a0-cf1536cdb0fe",
++      "layoutKey": "cd1c7acbae429c67",
++      "area": "area-11",
++      "name": "BigRect EF L 03",
++      "edge": "bottom",
++      "value": 13,
++      "at": 15
++    },
++    {
++      "layoutId": "terrain-8df54370-0b62-436f-a3a0-cf1536cdb0fe",
++      "layoutKey": "cd1c7acbae429c67",
++      "area": "area-16",
++      "name": "SmallRect Generator UpDown flip",
++      "edge": "left",
++      "value": 12,
++      "at": 17
++    },
++    {
++      "layoutId": "terrain-8df54370-0b62-436f-a3a0-cf1536cdb0fe",
++      "layoutKey": "cd1c7acbae429c67",
++      "area": "area-10",
++      "name": "ShortLine Barrier",
++      "edge": "left",
++      "value": 10,
++      "at": 5
++    },
++    {
++      "layoutId": "terrain-8df54370-0b62-436f-a3a0-cf1536cdb0fe",
++      "layoutKey": "cd1c7acbae429c67",
++      "area": "area-12",
++      "name": "Triangle AB Corner",
++      "edge": "bottom",
++      "value": 18,
++      "at": 29
++    },
++    {
++      "layoutId": "terrain-8df54370-0b62-436f-a3a0-cf1536cdb0fe",
++      "layoutKey": "cd1c7acbae429c67",
++      "area": "area-13",
++      "name": "SmallRect L",
++      "edge": "bottom",
++      "value": 3,
++      "at": 13
++    },
++    {
++      "layoutId": "terrain-8df54370-0b62-436f-a3a0-cf1536cdb0fe",
++      "layoutKey": "cd1c7acbae429c67",
++      "area": "area-3",
++      "name": "ShortLine Pipe",
++      "edge": "left",
++      "value": 7,
++      "at": 37
++    },
++    {
++      "layoutId": "terrain-8df54370-0b62-436f-a3a0-cf1536cdb0fe",
++      "layoutKey": "cd1c7acbae429c67",
++      "area": "area-15",
++      "name": "BigRect CD GH 01",
++      "edge": "left",
++      "value": 19,
++      "at": 4
++    },
++    {
++      "layoutId": "terrain-8df54370-0b62-436f-a3a0-cf1536cdb0fe",
++      "layoutKey": "cd1c7acbae429c67",
++      "area": "area-12",
++      "name": "Triangle AB Corner",
++      "edge": "left",
++      "value": 29,
++      "at": 26
++    },
++    {
++      "layoutId": "terrain-8df54370-0b62-436f-a3a0-cf1536cdb0fe",
++      "layoutKey": "cd1c7acbae429c67",
++      "area": "area-3",
++      "name": "ShortLine Pipe",
++      "edge": "bottom",
++      "value": 7,
++      "at": 7
++    },
++    {
++      "layoutId": "terrain-8df54370-0b62-436f-a3a0-cf1536cdb0fe",
++      "layoutKey": "cd1c7acbae429c67",
++      "area": "area-10",
++      "name": "ShortLine Barrier",
++      "edge": "top",
++      "value": 5,
++      "at": 10
++    },
++    {
++      "layoutId": "terrain-8df54370-0b62-436f-a3a0-cf1536cdb0fe",
++      "layoutKey": "cd1c7acbae429c67",
++      "area": "area-15",
++      "name": "BigRect CD GH 01",
++      "edge": "top",
++      "value": 4,
++      "at": 19
++    },
++    {
++      "layoutId": "terrain-8df54370-0b62-436f-a3a0-cf1536cdb0fe",
++      "layoutKey": "cd1c7acbae429c67",
++      "area": "area-15",
++      "name": "BigRect CD GH 01",
++      "edge": "top",
++      "value": 4,
++      "at": 30.5
++    },
++    {
++      "layoutId": "terrain-8df54370-0b62-436f-a3a0-cf1536cdb0fe",
++      "layoutKey": "cd1c7acbae429c67",
++      "area": "area-1",
++      "name": "LongLine Tower",
++      "edge": "bottom",
++      "value": 4,
++      "at": 23
++    },
++    {
++      "layoutId": "terrain-8df54370-0b62-436f-a3a0-cf1536cdb0fe",
++      "layoutKey": "cd1c7acbae429c67",
++      "area": "area-1",
++      "name": "LongLine Tower",
++      "edge": "left",
++      "value": 23,
++      "at": 29.69
++    },
++    {
++      "layoutId": "terrain-8df54370-0b62-436f-a3a0-cf1536cdb0fe",
++      "layoutKey": "cd1c7acbae429c67",
++      "area": "area-11",
++      "name": "BigRect EF L 03",
++      "edge": "left",
++      "value": 8,
++      "at": 19.5
++    },
++    {
++      "layoutId": "terrain-8df54370-0b62-436f-a3a0-cf1536cdb0fe",
++      "layoutKey": "cd1c7acbae429c67",
++      "area": "area-1",
++      "name": "LongLine Tower",
++      "edge": "left",
++      "value": 23,
++      "at": 40
++    },
++    {
++      "layoutId": "terrain-8df54370-0b62-436f-a3a0-cf1536cdb0fe",
++      "layoutKey": "cd1c7acbae429c67",
++      "area": "area-10",
++      "name": "ShortLine Barrier",
++      "edge": "left",
++      "value": 10,
++      "at": 11
++    },
++    {
++      "layoutId": "terrain-8df54370-0b62-436f-a3a0-cf1536cdb0fe",
++      "layoutKey": "cd1c7acbae429c67",
++      "area": null,
++      "name": null,
++      "edge": "right",
++      "value": 18,
++      "at": 43
++    },
++    {
++      "layoutId": "terrain-8df54370-0b62-436f-a3a0-cf1536cdb0fe",
++      "layoutKey": "cd1c7acbae429c67",
++      "area": null,
++      "name": null,
++      "edge": "left",
++      "value": 18,
++      "at": 43
++    },
++    {
++      "layoutId": "terrain-3083456f-099d-4298-bd48-912ad9d30ba6",
++      "layoutKey": "a9fbd97afbc408dd",
++      "area": "area-9",
++      "name": "LongLine Tower",
++      "edge": "left",
++      "value": 7,
++      "at": 23
++    },
++    {
++      "layoutId": "terrain-3083456f-099d-4298-bd48-912ad9d30ba6",
++      "layoutKey": "a9fbd97afbc408dd",
++      "area": "area-11",
++      "name": "BigRect CD L 05",
++      "edge": "left",
++      "value": 4,
++      "at": 39
++    },
++    {
++      "layoutId": "terrain-3083456f-099d-4298-bd48-912ad9d30ba6",
++      "layoutKey": "a9fbd97afbc408dd",
++      "area": "area-11",
++      "name": "BigRect CD L 05",
++      "edge": "bottom",
++      "value": 5,
++      "at": 4
++    },
++    {
++      "layoutId": "terrain-3083456f-099d-4298-bd48-912ad9d30ba6",
++      "layoutKey": "a9fbd97afbc408dd",
++      "area": "area-13",
++      "name": "SmallRect L",
++      "edge": "left",
++      "value": 28,
++      "at": 40
++    },
++    {
++      "layoutId": "terrain-3083456f-099d-4298-bd48-912ad9d30ba6",
++      "layoutKey": "a9fbd97afbc408dd",
++      "area": "area-13",
++      "name": "SmallRect L",
++      "edge": "bottom",
++      "value": 4,
++      "at": 28
++    },
++    {
++      "layoutId": "terrain-3083456f-099d-4298-bd48-912ad9d30ba6",
++      "layoutKey": "a9fbd97afbc408dd",
++      "area": "area-9",
++      "name": "LongLine Tower",
++      "edge": "bottom",
++      "value": 21,
++      "at": 7
++    },
++    {
++      "layoutId": "terrain-3083456f-099d-4298-bd48-912ad9d30ba6",
++      "layoutKey": "a9fbd97afbc408dd",
++      "area": "area-10",
++      "name": "ShortLine Barrier",
++      "edge": "left",
++      "value": 17,
++      "at": 29
++    },
++    {
++      "layoutId": "terrain-3083456f-099d-4298-bd48-912ad9d30ba6",
++      "layoutKey": "a9fbd97afbc408dd",
++      "area": "area-14",
++      "name": "SmallRect Generator",
++      "edge": "left",
++      "value": 6,
++      "at": 10
++    },
++    {
++      "layoutId": "terrain-3083456f-099d-4298-bd48-912ad9d30ba6",
++      "layoutKey": "a9fbd97afbc408dd",
++      "area": "area-14",
++      "name": "SmallRect Generator",
++      "edge": "top",
++      "value": 10,
++      "at": 6
++    },
++    {
++      "layoutId": "terrain-3083456f-099d-4298-bd48-912ad9d30ba6",
++      "layoutKey": "a9fbd97afbc408dd",
++      "area": "area-16",
++      "name": "BigRect EF GH mirror",
++      "edge": "left",
++      "value": 14,
++      "at": 4
++    },
++    {
++      "layoutId": "terrain-3083456f-099d-4298-bd48-912ad9d30ba6",
++      "layoutKey": "a9fbd97afbc408dd",
++      "area": "area-15",
++      "name": "Triangle AB Corner flip",
++      "edge": "right",
++      "value": 29,
++      "at": 31
++    },
++    {
++      "layoutId": "terrain-3083456f-099d-4298-bd48-912ad9d30ba6",
++      "layoutKey": "a9fbd97afbc408dd",
++      "area": "area-15",
++      "name": "Triangle AB Corner flip",
++      "edge": "bottom",
++      "value": 13,
++      "at": 31
++    },
++    {
++      "layoutId": "terrain-3083456f-099d-4298-bd48-912ad9d30ba6",
++      "layoutKey": "a9fbd97afbc408dd",
++      "area": "area-15",
++      "name": "Triangle AB Corner flip",
++      "edge": "bottom",
++      "value": 22,
++      "at": 38.24
++    },
++    {
++      "layoutId": "terrain-3083456f-099d-4298-bd48-912ad9d30ba6",
++      "layoutKey": "a9fbd97afbc408dd",
++      "area": "area-11",
++      "name": "BigRect CD L 05",
++      "edge": "bottom",
++      "value": 5,
++      "at": 15.5
++    },
++    {
++      "layoutId": "terrain-3083456f-099d-4298-bd48-912ad9d30ba6",
++      "layoutKey": "a9fbd97afbc408dd",
++      "area": "area-12",
++      "name": "ShortLine Pipe Flip",
++      "edge": "bottom",
++      "value": 10,
++      "at": 22
++    },
++    {
++      "layoutId": "terrain-3083456f-099d-4298-bd48-912ad9d30ba6",
++      "layoutKey": "a9fbd97afbc408dd",
++      "area": "area-14",
++      "name": "SmallRect Generator",
++      "edge": "left",
++      "value": 6,
++      "at": 16
++    },
++    {
++      "layoutId": "terrain-3083456f-099d-4298-bd48-912ad9d30ba6",
++      "layoutKey": "a9fbd97afbc408dd",
++      "area": "area-16",
++      "name": "BigRect EF GH mirror",
++      "edge": "top",
++      "value": 4,
++      "at": 21
++    },
++    {
++      "layoutId": "terrain-3083456f-099d-4298-bd48-912ad9d30ba6",
++      "layoutKey": "a9fbd97afbc408dd",
++      "area": "area-16",
++      "name": "BigRect EF GH mirror",
++      "edge": "top",
++      "value": 4,
++      "at": 14
++    },
++    {
++      "layoutId": "terrain-3083456f-099d-4298-bd48-912ad9d30ba6",
++      "layoutKey": "a9fbd97afbc408dd",
++      "area": "area-12",
++      "name": "ShortLine Pipe Flip",
++      "edge": "left",
++      "value": 22,
++      "at": 34
++    },
++    {
++      "layoutId": "terrain-3083456f-099d-4298-bd48-912ad9d30ba6",
++      "layoutKey": "a9fbd97afbc408dd",
++      "area": "area-10",
++      "name": "ShortLine Barrier",
++      "edge": "bottom",
++      "value": 15,
++      "at": 17
++    },
++    {
++      "layoutId": "terrain-0f5929ef-8fe8-4c1d-9bdc-068c836d9234",
++      "layoutKey": "adef8c646418a962",
++      "area": "area-6",
++      "name": "BigRect CD GH 04",
++      "edge": "top",
++      "value": 8,
++      "at": 7
++    },
++    {
++      "layoutId": "terrain-0f5929ef-8fe8-4c1d-9bdc-068c836d9234",
++      "layoutKey": "adef8c646418a962",
++      "area": "area-9",
++      "name": "BigRect EF L 01",
++      "edge": "bottom",
++      "value": 5,
++      "at": 10
++    },
++    {
++      "layoutId": "terrain-0f5929ef-8fe8-4c1d-9bdc-068c836d9234",
++      "layoutKey": "adef8c646418a962",
++      "area": "area-9",
++      "name": "BigRect EF L 01",
++      "edge": "left",
++      "value": 16,
++      "at": 35.39
++    },
++    {
++      "layoutId": "terrain-0f5929ef-8fe8-4c1d-9bdc-068c836d9234",
++      "layoutKey": "adef8c646418a962",
++      "area": "area-6",
++      "name": "BigRect CD GH 04",
++      "edge": "top",
++      "value": 4,
++      "at": 12.74
++    },
++    {
++      "layoutId": "terrain-0f5929ef-8fe8-4c1d-9bdc-068c836d9234",
++      "layoutKey": "adef8c646418a962",
++      "area": "area-1",
++      "name": "LongLine Tower",
++      "edge": "bottom",
++      "value": 4,
++      "at": 20
++    },
++    {
++      "layoutId": "terrain-0f5929ef-8fe8-4c1d-9bdc-068c836d9234",
++      "layoutKey": "adef8c646418a962",
++      "area": "area-5",
++      "name": "Triangle AB Corner 02",
++      "edge": "left",
++      "value": 28,
++      "at": 29
++    },
++    {
++      "layoutId": "terrain-0f5929ef-8fe8-4c1d-9bdc-068c836d9234",
++      "layoutKey": "adef8c646418a962",
++      "area": "area-5",
++      "name": "Triangle AB Corner 02",
++      "edge": "bottom",
++      "value": 15,
++      "at": 28
++    },
++    {
++      "layoutId": "terrain-0f5929ef-8fe8-4c1d-9bdc-068c836d9234",
++      "layoutKey": "adef8c646418a962",
++      "area": "area-5",
++      "name": "Triangle AB Corner 02",
++      "edge": "bottom",
++      "value": 21,
++      "at": 37.26
++    },
++    {
++      "layoutId": "terrain-0f5929ef-8fe8-4c1d-9bdc-068c836d9234",
++      "layoutKey": "adef8c646418a962",
++      "area": "area-6",
++      "name": "BigRect CD GH 04",
++      "edge": "left",
++      "value": 7,
++      "at": 8
++    },
++    {
++      "layoutId": "terrain-0f5929ef-8fe8-4c1d-9bdc-068c836d9234",
++      "layoutKey": "adef8c646418a962",
++      "area": "area-3",
++      "name": "ShortLine Pipe",
++      "edge": "right",
++      "value": 23,
++      "at": 39
++    },
++    {
++      "layoutId": "terrain-0f5929ef-8fe8-4c1d-9bdc-068c836d9234",
++      "layoutKey": "adef8c646418a962",
++      "area": "area-4",
++      "name": "SmallRect L",
++      "edge": "bottom",
++      "value": 9,
++      "at": 29.88
++    },
++    {
++      "layoutId": "terrain-0f5929ef-8fe8-4c1d-9bdc-068c836d9234",
++      "layoutKey": "adef8c646418a962",
++      "area": "area-3",
++      "name": "ShortLine Pipe",
++      "edge": "bottom",
++      "value": 5,
++      "at": 35
++    },
++    {
++      "layoutId": "terrain-0f5929ef-8fe8-4c1d-9bdc-068c836d9234",
++      "layoutKey": "adef8c646418a962",
++      "area": "area-7",
++      "name": "SmallRect Generator",
++      "edge": "left",
++      "value": 10,
++      "at": 23.69
++    },
++    {
++      "layoutId": "terrain-0f5929ef-8fe8-4c1d-9bdc-068c836d9234",
++      "layoutKey": "adef8c646418a962",
++      "area": "area-9",
++      "name": "BigRect EF L 01",
++      "edge": "left",
++      "value": 10,
++      "at": 39
++    },
++    {
++      "layoutId": "terrain-0f5929ef-8fe8-4c1d-9bdc-068c836d9234",
++      "layoutKey": "adef8c646418a962",
++      "area": "area-1",
++      "name": "LongLine Tower",
++      "edge": "left",
++      "value": 20,
++      "at": 40
++    },
++    {
++      "layoutId": "terrain-0f5929ef-8fe8-4c1d-9bdc-068c836d9234",
++      "layoutKey": "adef8c646418a962",
++      "area": "area-8",
++      "name": "ShortLine Barrier flip",
++      "edge": "bottom",
++      "value": 14,
++      "at": 16.5
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": "area-3",
++      "name": "ShortLine Pipe",
++      "edge": "bottom",
++      "value": 5,
++      "at": 33
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": "area-9",
++      "name": "BigRect CD GH 04",
++      "edge": "left",
++      "value": 14,
++      "at": 4
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": "area-8",
++      "name": "SmallRect Generator",
++      "edge": "left",
++      "value": 8,
++      "at": 14
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": "area-8",
++      "name": "SmallRect Generator",
++      "edge": "left",
++      "value": 8,
++      "at": 20
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": "area-5",
++      "name": "LongLine Tower",
++      "edge": "left",
++      "value": 17,
++      "at": 37
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": "area-3",
++      "name": "ShortLine Pipe",
++      "edge": "right",
++      "value": 27,
++      "at": 39
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": "area-4",
++      "name": "SmallRect L",
++      "edge": "bottom",
++      "value": 9,
++      "at": 27.96
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": "area-1",
++      "name": "Triangle AB Corner",
++      "edge": "bottom",
++      "value": 16.25,
++      "at": 25
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": "area-1",
++      "name": "Triangle AB Corner",
++      "edge": "left",
++      "value": 25,
++      "at": 27.75
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": "area-9",
++      "name": "BigRect CD GH 04",
++      "edge": "top",
++      "value": 4,
++      "at": 14
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": "area-9",
++      "name": "BigRect CD GH 04",
++      "edge": "top",
++      "value": 4,
++      "at": 21
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": "area-8",
++      "name": "SmallRect Generator",
++      "edge": "top",
++      "value": 14,
++      "at": 8
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": "area-7",
++      "name": "BigRect CD L 02 mirror",
++      "edge": "left",
++      "value": 5,
++      "at": 26.5
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": "area-7",
++      "name": "BigRect CD L 02 mirror",
++      "edge": "left",
++      "value": 5,
++      "at": 38
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": "area-7",
++      "name": "BigRect CD L 02 mirror",
++      "edge": "bottom",
++      "value": 6,
++      "at": 5
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": "area-5",
++      "name": "LongLine Tower",
++      "edge": "bottom",
++      "value": 7,
++      "at": 17
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": "area-6",
++      "name": "ShortLine Barrier",
++      "edge": "bottom",
++      "value": 22,
++      "at": 14.85
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": "area-5",
++      "name": "LongLine Tower",
++      "edge": "bottom",
++      "value": 16,
++      "at": 21.23
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": "area-6",
++      "name": "ShortLine Barrier",
++      "edge": "left",
++      "value": 20,
++      "at": 25.16
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": null,
++      "name": null,
++      "edge": "right",
++      "value": 12,
++      "at": 43
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": null,
++      "name": null,
++      "edge": "left",
++      "value": 12,
++      "at": 1
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": null,
++      "name": null,
++      "edge": "left",
++      "value": 20,
++      "at": 43
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": null,
++      "name": null,
++      "edge": "right",
++      "value": 20,
++      "at": 1
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": "area-1",
++      "name": "BigRect CD L 05",
++      "edge": "bottom",
++      "value": 5,
++      "at": 5
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": "area-1",
++      "name": "BigRect CD L 05",
++      "edge": "left",
++      "value": 5,
++      "at": 39
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": "area-4",
++      "name": "ShortLine Pipe",
++      "edge": "bottom",
++      "value": 5,
++      "at": 32
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": "area-6",
++      "name": "SmallRect L flip",
++      "edge": "right",
++      "value": 8,
++      "at": 36
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": "area-3",
++      "name": "LongLine Tower",
++      "edge": "bottom",
++      "value": 8,
++      "at": 25.64
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": "area-7",
++      "name": "BigRect EF GH 03",
++      "edge": "right",
++      "value": 5,
++      "at": 33.5
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": "area-6",
++      "name": "SmallRect L flip",
++      "edge": "bottom",
++      "value": 4,
++      "at": 46
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": "area-8",
++      "name": "SmallRect Generator",
++      "edge": "right",
++      "value": 12,
++      "at": 18
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": "area-2",
++      "name": "Triangle AB Corner",
++      "edge": "left",
++      "value": 24.25,
++      "at": 27
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": "area-9",
++      "name": "Triangle AB Corner",
++      "edge": "top",
++      "value": 17,
++      "at": 35.75
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": "area-9",
++      "name": "Triangle AB Corner",
++      "edge": "top",
++      "value": 17,
++      "at": 24.25
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": "area-7",
++      "name": "BigRect EF GH 03",
++      "edge": "top",
++      "value": 22,
++      "at": 55
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": "area-7",
++      "name": "BigRect EF GH 03",
++      "edge": "right",
++      "value": 5,
++      "at": 22
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": "area-6",
++      "name": "SmallRect L flip",
++      "edge": "bottom",
++      "value": 4,
++      "at": 52
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": "area-1",
++      "name": "BigRect CD L 05",
++      "edge": "bottom",
++      "value": 5,
++      "at": 16.5
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": "area-5",
++      "name": "ShortLine Barrier",
++      "edge": "bottom",
++      "value": 6,
++      "at": 40.36
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": "area-5",
++      "name": "ShortLine Barrier",
++      "edge": "right",
++      "value": 23,
++      "at": 32.72
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": "area-4",
++      "name": "ShortLine Pipe",
++      "edge": "right",
++      "value": 28,
++      "at": 39
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": null,
++      "name": null,
++      "edge": "bottom",
++      "value": 8,
++      "at": 59
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": null,
++      "name": null,
++      "edge": "bottom",
++      "value": 14,
++      "at": 0.75
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": null,
++      "name": null,
++      "edge": "top",
++      "value": 14,
++      "at": 59
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": null,
++      "name": null,
++      "edge": "top",
++      "value": 8,
++      "at": 0.75
++    },
++    {
++      "layoutId": "terrain-887dc3be-1c0a-4cf7-b1c3-b539fb5fd2d0",
++      "layoutKey": "e42da1bab7c539f7",
++      "area": "area-5",
++      "name": "BigRect CD GH 04",
++      "edge": "top",
++      "value": 8,
++      "at": 7
++    },
++    {
++      "layoutId": "terrain-887dc3be-1c0a-4cf7-b1c3-b539fb5fd2d0",
++      "layoutKey": "e42da1bab7c539f7",
++      "area": "area-14",
++      "name": "BigRect EF L 01",
++      "edge": "bottom",
++      "value": 5,
++      "at": 10
++    },
++    {
++      "layoutId": "terrain-887dc3be-1c0a-4cf7-b1c3-b539fb5fd2d0",
++      "layoutKey": "e42da1bab7c539f7",
++      "area": "area-14",
++      "name": "BigRect EF L 01",
++      "edge": "left",
++      "value": 16,
++      "at": 35.39
++    },
++    {
++      "layoutId": "terrain-887dc3be-1c0a-4cf7-b1c3-b539fb5fd2d0",
++      "layoutKey": "e42da1bab7c539f7",
++      "area": "area-5",
++      "name": "BigRect CD GH 04",
++      "edge": "top",
++      "value": 4,
++      "at": 12.74
++    },
++    {
++      "layoutId": "terrain-887dc3be-1c0a-4cf7-b1c3-b539fb5fd2d0",
++      "layoutKey": "e42da1bab7c539f7",
++      "area": "area-1",
++      "name": "LongLine Tower",
++      "edge": "bottom",
++      "value": 4,
++      "at": 20
++    },
++    {
++      "layoutId": "terrain-887dc3be-1c0a-4cf7-b1c3-b539fb5fd2d0",
++      "layoutKey": "e42da1bab7c539f7",
++      "area": "area-16",
++      "name": "Triangle AB Corner",
++      "edge": "left",
++      "value": 24,
++      "at": 29
++    },
++    {
++      "layoutId": "terrain-887dc3be-1c0a-4cf7-b1c3-b539fb5fd2d0",
++      "layoutKey": "e42da1bab7c539f7",
++      "area": "area-16",
++      "name": "Triangle AB Corner",
++      "edge": "bottom",
++      "value": 15,
++      "at": 24
++    },
++    {
++      "layoutId": "terrain-887dc3be-1c0a-4cf7-b1c3-b539fb5fd2d0",
++      "layoutKey": "e42da1bab7c539f7",
++      "area": "area-16",
++      "name": "Triangle AB Corner",
++      "edge": "left",
++      "value": 20,
++      "at": 22.07
++    },
++    {
++      "layoutId": "terrain-887dc3be-1c0a-4cf7-b1c3-b539fb5fd2d0",
++      "layoutKey": "e42da1bab7c539f7",
++      "area": "area-5",
++      "name": "BigRect CD GH 04",
++      "edge": "left",
++      "value": 7,
++      "at": 8
++    },
++    {
++      "layoutId": "terrain-887dc3be-1c0a-4cf7-b1c3-b539fb5fd2d0",
++      "layoutKey": "e42da1bab7c539f7",
++      "area": "area-4",
++      "name": "ShortLine Pipe",
++      "edge": "right",
++      "value": 23,
++      "at": 39
++    },
++    {
++      "layoutId": "terrain-887dc3be-1c0a-4cf7-b1c3-b539fb5fd2d0",
++      "layoutKey": "e42da1bab7c539f7",
++      "area": "area-3",
++      "name": "SmallRect L",
++      "edge": "bottom",
++      "value": 9,
++      "at": 29.88
++    },
++    {
++      "layoutId": "terrain-887dc3be-1c0a-4cf7-b1c3-b539fb5fd2d0",
++      "layoutKey": "e42da1bab7c539f7",
++      "area": "area-4",
++      "name": "ShortLine Pipe",
++      "edge": "bottom",
++      "value": 5,
++      "at": 35
++    },
++    {
++      "layoutId": "terrain-887dc3be-1c0a-4cf7-b1c3-b539fb5fd2d0",
++      "layoutKey": "e42da1bab7c539f7",
++      "area": "area-15",
++      "name": "SmallRect Generator UpDown",
++      "edge": "left",
++      "value": 10,
++      "at": 23.69
++    },
++    {
++      "layoutId": "terrain-887dc3be-1c0a-4cf7-b1c3-b539fb5fd2d0",
++      "layoutKey": "e42da1bab7c539f7",
++      "area": "area-14",
++      "name": "BigRect EF L 01",
++      "edge": "left",
++      "value": 10,
++      "at": 39
++    },
++    {
++      "layoutId": "terrain-887dc3be-1c0a-4cf7-b1c3-b539fb5fd2d0",
++      "layoutKey": "e42da1bab7c539f7",
++      "area": "area-1",
++      "name": "LongLine Tower",
++      "edge": "left",
++      "value": 20,
++      "at": 40
++    },
++    {
++      "layoutId": "terrain-887dc3be-1c0a-4cf7-b1c3-b539fb5fd2d0",
++      "layoutKey": "e42da1bab7c539f7",
++      "area": "area-2",
++      "name": "ShortLine Barrier flip",
++      "edge": "bottom",
++      "value": 14,
++      "at": 16.5
++    },
++    {
++      "layoutId": "terrain-da305256-4a39-44fc-a120-0acc435cb388",
++      "layoutKey": "95975c507bfd338b",
++      "area": "area-9",
++      "name": "BigRect CD L 02",
++      "edge": "left",
++      "value": 4,
++      "at": 37
++    },
++    {
++      "layoutId": "terrain-da305256-4a39-44fc-a120-0acc435cb388",
++      "layoutKey": "95975c507bfd338b",
++      "area": "area-9",
++      "name": "BigRect CD L 02",
++      "edge": "bottom",
++      "value": 7,
++      "at": 4
++    },
++    {
++      "layoutId": "terrain-da305256-4a39-44fc-a120-0acc435cb388",
++      "layoutKey": "95975c507bfd338b",
++      "area": "area-16",
++      "name": "Triangle AB Corner 02",
++      "edge": "left",
++      "value": 24.25,
++      "at": 27
++    },
++    {
++      "layoutId": "terrain-da305256-4a39-44fc-a120-0acc435cb388",
++      "layoutKey": "95975c507bfd338b",
++      "area": "area-16",
++      "name": "Triangle AB Corner 02",
++      "edge": "bottom",
++      "value": 17,
++      "at": 24.25
++    },
++    {
++      "layoutId": "terrain-da305256-4a39-44fc-a120-0acc435cb388",
++      "layoutKey": "95975c507bfd338b",
++      "area": "area-5",
++      "name": "ShortLine Pipe",
++      "edge": "top",
++      "value": 6,
++      "at": 23
++    },
++    {
++      "layoutId": "terrain-da305256-4a39-44fc-a120-0acc435cb388",
++      "layoutKey": "95975c507bfd338b",
++      "area": "area-5",
++      "name": "ShortLine Pipe",
++      "edge": "left",
++      "value": 23,
++      "at": 6
++    },
++    {
++      "layoutId": "terrain-da305256-4a39-44fc-a120-0acc435cb388",
++      "layoutKey": "95975c507bfd338b",
++      "area": "area-14",
++      "name": "BigRect EF GH mirror",
++      "edge": "top",
++      "value": 8,
++      "at": 6.26
++    },
++    {
++      "layoutId": "terrain-da305256-4a39-44fc-a120-0acc435cb388",
++      "layoutKey": "95975c507bfd338b",
++      "area": "area-14",
++      "name": "BigRect EF GH mirror",
++      "edge": "left",
++      "value": 12,
++      "at": 4
++    },
++    {
++      "layoutId": "terrain-da305256-4a39-44fc-a120-0acc435cb388",
++      "layoutKey": "95975c507bfd338b",
++      "area": "area-14",
++      "name": "BigRect EF GH mirror",
++      "edge": "top",
++      "value": 4,
++      "at": 12
++    },
++    {
++      "layoutId": "terrain-da305256-4a39-44fc-a120-0acc435cb388",
++      "layoutKey": "95975c507bfd338b",
++      "area": "area-4",
++      "name": "SmallRect L",
++      "edge": "top",
++      "value": 10,
++      "at": 31
++    },
++    {
++      "layoutId": "terrain-da305256-4a39-44fc-a120-0acc435cb388",
++      "layoutKey": "95975c507bfd338b",
++      "area": "area-10",
++      "name": "LongLine Tower",
++      "edge": "bottom",
++      "value": 2,
++      "at": 24
++    },
++    {
++      "layoutId": "terrain-da305256-4a39-44fc-a120-0acc435cb388",
++      "layoutKey": "95975c507bfd338b",
++      "area": "area-10",
++      "name": "LongLine Tower",
++      "edge": "left",
++      "value": 24,
++      "at": 42
++    },
++    {
++      "layoutId": "terrain-da305256-4a39-44fc-a120-0acc435cb388",
++      "layoutKey": "95975c507bfd338b",
++      "area": "area-11",
++      "name": "ShortLine Barrier flip",
++      "edge": "bottom",
++      "value": 12,
++      "at": 18.59
++    },
++    {
++      "layoutId": "terrain-da305256-4a39-44fc-a120-0acc435cb388",
++      "layoutKey": "95975c507bfd338b",
++      "area": "area-9",
++      "name": "BigRect CD L 02",
++      "edge": "left",
++      "value": 4,
++      "at": 30
++    },
++    {
++      "layoutId": "terrain-da305256-4a39-44fc-a120-0acc435cb388",
++      "layoutKey": "95975c507bfd338b",
++      "area": "area-15",
++      "name": "SmallRect Generator",
++      "edge": "top",
++      "value": 20,
++      "at": 9.75
++    },
++    {
++      "layoutId": "terrain-da305256-4a39-44fc-a120-0acc435cb388",
++      "layoutKey": "95975c507bfd338b",
++      "area": "area-16",
++      "name": "Triangle AB Corner 02",
++      "edge": "bottom",
++      "value": 17,
++      "at": 35.75
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": "area-14",
++      "name": "ShortLine Barrier flip",
++      "edge": "left",
++      "value": 14,
++      "at": 20.49
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": "area-12",
++      "name": "BigRect EF GH mirror",
++      "edge": "top",
++      "value": 5,
++      "at": 20
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": "area-12",
++      "name": "BigRect EF GH mirror",
++      "edge": "left",
++      "value": 13,
++      "at": 5
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": "area-2",
++      "name": "SmallRect L",
++      "edge": "bottom",
++      "value": 9,
++      "at": 25
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": "area-16",
++      "name": "Triangle AB Corner",
++      "edge": "left",
++      "value": 25,
++      "at": 16.25
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": "area-1",
++      "name": "ShortLine Pipe",
++      "edge": "bottom",
++      "value": 5,
++      "at": 31
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": "area-1",
++      "name": "ShortLine Pipe",
++      "edge": "right",
++      "value": 27,
++      "at": 39
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": "area-16",
++      "name": "Triangle AB Corner",
++      "edge": "top",
++      "value": 16.25,
++      "at": 25
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": "area-13",
++      "name": "Triangle AB Corner",
++      "edge": "top",
++      "value": 16.25,
++      "at": 35
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": "area-12",
++      "name": "BigRect EF GH mirror",
++      "edge": "top",
++      "value": 5,
++      "at": 13
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": "area-3",
++      "name": "LongLineTower flip",
++      "edge": "left",
++      "value": 20,
++      "at": 29.69
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": "area-15",
++      "name": "BigRect CD L 02 mirror",
++      "edge": "bottom",
++      "value": 6,
++      "at": 14
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": "area-15",
++      "name": "BigRect CD L 02 mirror",
++      "edge": "left",
++      "value": 7,
++      "at": 26.5
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": "area-11",
++      "name": "SmallRect Generator",
++      "edge": "left",
++      "value": 7,
++      "at": 13
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": "area-11",
++      "name": "SmallRect Generator",
++      "edge": "top",
++      "value": 13,
++      "at": 7
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": "area-11",
++      "name": "SmallRect Generator",
++      "edge": "left",
++      "value": 7,
++      "at": 19
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": "area-15",
++      "name": "BigRect CD L 02 mirror",
++      "edge": "left",
++      "value": 7,
++      "at": 38
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": "area-3",
++      "name": "LongLineTower flip",
++      "edge": "bottom",
++      "value": 4,
++      "at": 20
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": "area-3",
++      "name": "LongLineTower flip",
++      "edge": "left",
++      "value": 20,
++      "at": 40
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": null,
++      "name": null,
++      "edge": "right",
++      "value": 12,
++      "at": 43
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": null,
++      "name": null,
++      "edge": "right",
++      "value": 20,
++      "at": 1
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": null,
++      "name": null,
++      "edge": "left",
++      "value": 12,
++      "at": 1
++    },
++    {
++      "layoutId": "terrain-138c87bc-3005-40c4-963d-0fe3df391b75",
++      "layoutKey": "44caa34655166fdb",
++      "area": null,
++      "name": null,
++      "edge": "left",
++      "value": 20,
++      "at": 43
++    },
++    {
++      "layoutId": "terrain-33945625-635d-4daf-87aa-8cc3334cd395",
++      "layoutKey": "959c37aabbf1c0e8",
++      "area": "area-13",
++      "name": "SmallRect Generator flip",
++      "edge": "left",
++      "value": 16,
++      "at": 27.25
++    },
++    {
++      "layoutId": "terrain-33945625-635d-4daf-87aa-8cc3334cd395",
++      "layoutKey": "959c37aabbf1c0e8",
++      "area": "area-9",
++      "name": "BigRect CD L 05",
++      "edge": "left",
++      "value": 6,
++      "at": 39
++    },
++    {
++      "layoutId": "terrain-33945625-635d-4daf-87aa-8cc3334cd395",
++      "layoutKey": "959c37aabbf1c0e8",
++      "area": "area-9",
++      "name": "BigRect CD L 05",
++      "edge": "bottom",
++      "value": 5,
++      "at": 6
++    },
++    {
++      "layoutId": "terrain-33945625-635d-4daf-87aa-8cc3334cd395",
++      "layoutKey": "959c37aabbf1c0e8",
++      "area": "area-14",
++      "name": "ShortLine Pipe Flip",
++      "edge": "left",
++      "value": 9,
++      "at": 25.56
++    },
++    {
++      "layoutId": "terrain-33945625-635d-4daf-87aa-8cc3334cd395",
++      "layoutKey": "959c37aabbf1c0e8",
++      "area": "area-14",
++      "name": "ShortLine Pipe Flip",
++      "edge": "left",
++      "value": 12,
++      "at": 20
++    },
++    {
++      "layoutId": "terrain-33945625-635d-4daf-87aa-8cc3334cd395",
++      "layoutKey": "959c37aabbf1c0e8",
++      "area": "area-11",
++      "name": "ShortLine Barrier flip",
++      "edge": "bottom",
++      "value": 7,
++      "at": 20.91
++    },
++    {
++      "layoutId": "terrain-33945625-635d-4daf-87aa-8cc3334cd395",
++      "layoutKey": "959c37aabbf1c0e8",
++      "area": "area-10",
++      "name": "LongLine Tower",
++      "edge": "bottom",
++      "value": 4,
++      "at": 32.23
++    },
++    {
++      "layoutId": "terrain-33945625-635d-4daf-87aa-8cc3334cd395",
++      "layoutKey": "959c37aabbf1c0e8",
++      "area": "area-10",
++      "name": "LongLine Tower",
++      "edge": "right",
++      "value": 26,
++      "at": 38
++    },
++    {
++      "layoutId": "terrain-33945625-635d-4daf-87aa-8cc3334cd395",
++      "layoutKey": "959c37aabbf1c0e8",
++      "area": "area-15",
++      "name": "BigRect EF GH mirror",
++      "edge": "bottom",
++      "value": 9,
++      "at": 56
++    },
++    {
++      "layoutId": "terrain-33945625-635d-4daf-87aa-8cc3334cd395",
++      "layoutKey": "959c37aabbf1c0e8",
++      "area": "area-15",
++      "name": "BigRect EF GH mirror",
++      "edge": "right",
++      "value": 4,
++      "at": 28
++    },
++    {
++      "layoutId": "terrain-33945625-635d-4daf-87aa-8cc3334cd395",
++      "layoutKey": "959c37aabbf1c0e8",
++      "area": "area-5",
++      "name": "Triangle AB Corner",
++      "edge": "bottom",
++      "value": 17,
++      "at": 24.25
++    },
++    {
++      "layoutId": "terrain-33945625-635d-4daf-87aa-8cc3334cd395",
++      "layoutKey": "959c37aabbf1c0e8",
++      "area": "area-12",
++      "name": "Triangle AB Corner",
++      "edge": "left",
++      "value": 24.25,
++      "at": 17
++    },
++    {
++      "layoutId": "terrain-33945625-635d-4daf-87aa-8cc3334cd395",
++      "layoutKey": "959c37aabbf1c0e8",
++      "area": "area-16",
++      "name": "SmallRect L",
++      "edge": "bottom",
++      "value": 5,
++      "at": 44.5
++    },
++    {
++      "layoutId": "terrain-33945625-635d-4daf-87aa-8cc3334cd395",
++      "layoutKey": "959c37aabbf1c0e8",
++      "area": "area-9",
++      "name": "BigRect CD L 05",
++      "edge": "bottom",
++      "value": 5,
++      "at": 17.5
++    },
++    {
++      "layoutId": "terrain-33945625-635d-4daf-87aa-8cc3334cd395",
++      "layoutKey": "959c37aabbf1c0e8",
++      "area": "area-14",
++      "name": "ShortLine Pipe Flip",
++      "edge": "top",
++      "value": 20,
++      "at": 12
++    },
++    {
++      "layoutId": "terrain-33945625-635d-4daf-87aa-8cc3334cd395",
++      "layoutKey": "959c37aabbf1c0e8",
++      "area": "area-10",
++      "name": "LongLine Tower",
++      "edge": "bottom",
++      "value": 13,
++      "at": 26.93
++    },
++    {
++      "layoutId": "terrain-33945625-635d-4daf-87aa-8cc3334cd395",
++      "layoutKey": "959c37aabbf1c0e8",
++      "area": "area-5",
++      "name": "Triangle AB Corner",
++      "edge": "bottom",
++      "value": 17,
++      "at": 35.75
++    },
++    {
++      "layoutId": "terrain-33945625-635d-4daf-87aa-8cc3334cd395",
++      "layoutKey": "959c37aabbf1c0e8",
++      "area": "area-15",
++      "name": "BigRect EF GH mirror",
++      "edge": "right",
++      "value": 4,
++      "at": 35
++    },
++    {
++      "layoutId": "terrain-33945625-635d-4daf-87aa-8cc3334cd395",
++      "layoutKey": "959c37aabbf1c0e8",
++      "area": null,
++      "name": null,
++      "edge": "bottom",
++      "value": 8,
++      "at": 59
++    },
++    {
++      "layoutId": "terrain-33945625-635d-4daf-87aa-8cc3334cd395",
++      "layoutKey": "959c37aabbf1c0e8",
++      "area": null,
++      "name": null,
++      "edge": "top",
++      "value": 14,
++      "at": 59
++    },
++    {
++      "layoutId": "terrain-33945625-635d-4daf-87aa-8cc3334cd395",
++      "layoutKey": "959c37aabbf1c0e8",
++      "area": null,
++      "name": null,
++      "edge": "bottom",
++      "value": 14,
++      "at": 0.75
++    },
++    {
++      "layoutId": "terrain-33945625-635d-4daf-87aa-8cc3334cd395",
++      "layoutKey": "959c37aabbf1c0e8",
++      "area": null,
++      "name": null,
++      "edge": "top",
++      "value": 8,
++      "at": 0.75
++    },
++    {
++      "layoutId": "terrain-ea757911-8050-4d34-b01c-cc0638b2dd24",
++      "layoutKey": "aab7b8a04124863f",
++      "area": "area-13",
++      "name": "BigRect CD L",
++      "edge": "left",
++      "value": 6,
++      "at": 27.5
++    },
++    {
++      "layoutId": "terrain-ea757911-8050-4d34-b01c-cc0638b2dd24",
++      "layoutKey": "aab7b8a04124863f",
++      "area": "area-8",
++      "name": "Triangle AB Corner flip",
++      "edge": "left",
++      "value": 19,
++      "at": 35
++    },
++    {
++      "layoutId": "terrain-ea757911-8050-4d34-b01c-cc0638b2dd24",
++      "layoutKey": "aab7b8a04124863f",
++      "area": "area-7",
++      "name": "SmallRect Generator",
++      "edge": "top",
++      "value": 18,
++      "at": 33
++    },
++    {
++      "layoutId": "terrain-ea757911-8050-4d34-b01c-cc0638b2dd24",
++      "layoutKey": "aab7b8a04124863f",
++      "area": "area-12",
++      "name": "LongLineTower flip",
++      "edge": "left",
++      "value": 5,
++      "at": 15
++    },
++    {
++      "layoutId": "terrain-ea757911-8050-4d34-b01c-cc0638b2dd24",
++      "layoutKey": "aab7b8a04124863f",
++      "area": "area-16",
++      "name": "BigRect EF GH mirror",
++      "edge": "left",
++      "value": 14,
++      "at": 4
++    },
++    {
++      "layoutId": "terrain-ea757911-8050-4d34-b01c-cc0638b2dd24",
++      "layoutKey": "aab7b8a04124863f",
++      "area": "area-8",
++      "name": "Triangle AB Corner flip",
++      "edge": "bottom",
++      "value": 9,
++      "at": 19
++    },
++    {
++      "layoutId": "terrain-ea757911-8050-4d34-b01c-cc0638b2dd24",
++      "layoutKey": "aab7b8a04124863f",
++      "area": "area-16",
++      "name": "BigRect EF GH mirror",
++      "edge": "top",
++      "value": 8,
++      "at": 8.06
++    },
++    {
++      "layoutId": "terrain-ea757911-8050-4d34-b01c-cc0638b2dd24",
++      "layoutKey": "aab7b8a04124863f",
++      "area": "area-16",
++      "name": "BigRect EF GH mirror",
++      "edge": "top",
++      "value": 4,
++      "at": 14
++    },
++    {
++      "layoutId": "terrain-ea757911-8050-4d34-b01c-cc0638b2dd24",
++      "layoutKey": "aab7b8a04124863f",
++      "area": "area-7",
++      "name": "SmallRect Generator",
++      "edge": "top",
++      "value": 18,
++      "at": 27
++    },
++    {
++      "layoutId": "terrain-ea757911-8050-4d34-b01c-cc0638b2dd24",
++      "layoutKey": "aab7b8a04124863f",
++      "area": "area-7",
++      "name": "SmallRect Generator",
++      "edge": "left",
++      "value": 27,
++      "at": 18
++    },
++    {
++      "layoutId": "terrain-ea757911-8050-4d34-b01c-cc0638b2dd24",
++      "layoutKey": "aab7b8a04124863f",
++      "area": "area-12",
++      "name": "LongLineTower flip",
++      "edge": "left",
++      "value": 11,
++      "at": 23
++    },
++    {
++      "layoutId": "terrain-ea757911-8050-4d34-b01c-cc0638b2dd24",
++      "layoutKey": "aab7b8a04124863f",
++      "area": "area-12",
++      "name": "LongLineTower flip",
++      "edge": "top",
++      "value": 15,
++      "at": 5
++    },
++    {
++      "layoutId": "terrain-ea757911-8050-4d34-b01c-cc0638b2dd24",
++      "layoutKey": "aab7b8a04124863f",
++      "area": "area-12",
++      "name": "LongLineTower flip",
++      "edge": "bottom",
++      "value": 21,
++      "at": 11
++    },
++    {
++      "layoutId": "terrain-ea757911-8050-4d34-b01c-cc0638b2dd24",
++      "layoutKey": "aab7b8a04124863f",
++      "area": "area-13",
++      "name": "BigRect CD L",
++      "edge": "left",
++      "value": 6,
++      "at": 39
++    },
++    {
++      "layoutId": "terrain-ea757911-8050-4d34-b01c-cc0638b2dd24",
++      "layoutKey": "aab7b8a04124863f",
++      "area": "area-13",
++      "name": "BigRect CD L",
++      "edge": "bottom",
++      "value": 5,
++      "at": 6
++    },
++    {
++      "layoutId": "terrain-ea757911-8050-4d34-b01c-cc0638b2dd24",
++      "layoutKey": "aab7b8a04124863f",
++      "area": "area-8",
++      "name": "Triangle AB Corner flip",
++      "edge": "left",
++      "value": 16,
++      "at": 22.38
++    },
++    {
++      "layoutId": "terrain-ea757911-8050-4d34-b01c-cc0638b2dd24",
++      "layoutKey": "aab7b8a04124863f",
++      "area": "area-4",
++      "name": "ShortLine Pipe",
++      "edge": "bottom",
++      "value": 5,
++      "at": 33
++    },
++    {
++      "layoutId": "terrain-ea757911-8050-4d34-b01c-cc0638b2dd24",
++      "layoutKey": "aab7b8a04124863f",
++      "area": "area-1",
++      "name": "SmallRect L",
++      "edge": "bottom",
++      "value": 9,
++      "at": 27
++    },
++    {
++      "layoutId": "terrain-ea757911-8050-4d34-b01c-cc0638b2dd24",
++      "layoutKey": "aab7b8a04124863f",
++      "area": "area-4",
++      "name": "ShortLine Pipe",
++      "edge": "right",
++      "value": 25,
++      "at": 39
++    },
++    {
++      "layoutId": "terrain-ea757911-8050-4d34-b01c-cc0638b2dd24",
++      "layoutKey": "aab7b8a04124863f",
++      "area": "area-10",
++      "name": "ShortLine Barrier",
++      "edge": "bottom",
++      "value": 2,
++      "at": 24
++    },
++    {
++      "layoutId": "terrain-ea757911-8050-4d34-b01c-cc0638b2dd24",
++      "layoutKey": "aab7b8a04124863f",
++      "area": "area-10",
++      "name": "ShortLine Barrier",
++      "edge": "left",
++      "value": 24,
++      "at": 42
++    },
++    {
++      "layoutId": "terrain-ea757911-8050-4d34-b01c-cc0638b2dd24",
++      "layoutKey": "aab7b8a04124863f",
++      "area": "area-10",
++      "name": "ShortLine Barrier",
++      "edge": "bottom",
++      "value": 7,
++      "at": 20.64
++    }
++  ]
++}
