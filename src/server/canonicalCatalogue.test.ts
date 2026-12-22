@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { bookOf, categories, fixtureToken, points, shelfOf, system } from './catalogue.fixtures'
+import { bookOf, categories, fixtureToken, points, shelfOf } from './catalogue.fixtures'
 import {
   CANONICAL_CATALOGUE_COMPILER_VERSION,
   CANONICAL_CATALOGUE_FORMAT,
@@ -22,7 +22,7 @@ import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { vsRosterData } from '../shared/vsDataLegality'
-import { intercessorSquad, spaceMarines, vsOnlyCatalogue } from './vsOnly.fixtures'
+import { intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlySnapshot } from './vsOnly.fixtures'
 
 const revisions = { definitions: 'definitions-revision', datacards: 'datacards-revision' }
 
@@ -943,15 +943,12 @@ describe('canonical catalogue', () => {
 
 describe('writing a snapshot’s canonical catalogue', () => {
   it('writes the compiled catalogue where the snapshot packages it, and reads back the same', () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-write-'))
+    const root = vsOnlySnapshot()
     try {
-      fs.mkdirSync(path.join(root, 'definitions'))
-      fs.writeFileSync(path.join(root, 'definitions', 'system.json'), JSON.stringify(system))
-      fs.writeFileSync(path.join(root, 'revision.json'), JSON.stringify({ definitions: 'authored' }))
       const written = writeCanonicalCatalogue(root)
 
       expect({ revisions: written.revisions, read: loadCanonicalCatalogue(root) }).toEqual({
-        revisions: { definitions: 'authored' },
+        revisions: { summaries: 'vs-only-fixture' },
         read: written,
       })
     } finally {
