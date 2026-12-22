@@ -12,7 +12,7 @@ describe('the list verdict gate', () => {
     expect(gate.lines.join('\n')).not.toMatch(/\d/)
   })
 
-  it.each([
+  it.each<{ change: string; label: string; after: Verdicts }>([
     {
       change: 'a legal list refused',
       label: 'legal → refused',
@@ -34,7 +34,7 @@ describe('the list verdict gate', () => {
     { change: 'a list priced only now', label: 'priced after only', after: { ...before, never: legal } },
     { change: 'a list only in this run', label: 'new to this copy', after: { ...before, added: legal } },
     { change: 'a list missing from this run', label: 'gone from this copy', after: { kept: legal, still: refused } },
-  ])('fails on $change and prints no digits', ({ label, after }: { label: string; after: Verdicts }) => {
+  ])('fails on $change and prints no digits', ({ label, after }) => {
     const gate = verdictGate(before, after)
     expect(gate.failed).toBe(true)
     expect(gate.lines).toContain(`  ${label}`)
