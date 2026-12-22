@@ -195,7 +195,11 @@ function rosterForces(
   const warlords = picked.filter((unit) => hasWarlordToggle(unit.toggles))
   for (const unit of picked) {
     if (!unit.toggles.some((toggle) => toggle.name === 'Warlord' && toggle.required && !toggle.selected)) continue
-    const others = warlords.filter((other) => other !== unit)
+    // Only a Warlord who must hold it too frees this one, as one of two SUPREME COMMANDERs: beside any other Warlord this
+    // one still must be it. A catalogue tree reads that from the roster itself; a VS pick only hears `warlordElsewhere`.
+    const others = warlords.filter(
+      (other) => other !== unit && other.toggles.some((toggle) => toggle.name === 'Warlord' && toggle.required),
+    )
     if (!others.length) continue
     // A Warlord with no catalogue tree, as a unit only VS Data defines, reaches a VS pick's toggle but not the tree's roster.
     const context = {

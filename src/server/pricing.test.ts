@@ -3169,6 +3169,7 @@ describe('a Detachment that needs a particular Warlord, held by a VS pick', () =
   })
 })
 
+// Only another unit that must be the Warlord frees one, as two SUPREME COMMANDERs do; beside any other it still must be.
 describe('a unit that must be the Warlord beside a Warlord only VS Data defines', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const loaded = bookOf({ selectionEntries: [{ id: 'primarch', name: 'Primarch', type: 'unit', costs: pointsCost(300) }] })
@@ -3186,7 +3187,7 @@ describe('a unit that must be the Warlord beside a Warlord only VS Data defines'
         },
         model: {
           'host.primarch.primarch': record('Primarch', { unit: 'host.primarch', min: 1, max: 1, wargear: {}, warlord: 'required' }),
-          'host.hero.hero': record('Hero', { unit: 'host.hero', min: 1, max: 1, wargear: {} }),
+          'host.hero.hero': record('Hero', { unit: 'host.hero', min: 1, max: 1, wargear: {}, warlord: 'required' }),
         },
       },
     },

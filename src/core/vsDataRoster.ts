@@ -1121,5 +1121,17 @@ export function checkVsRoster(definitions: VsDataDefinitions, roster: VsRoster, 
   if (warlords === 0)
     for (const required of requiredWarlords)
       rosterProblem('warlord-required', `${required.name} needs one of ${required.models.map((m) => `model:${m}`).join(', ')} as warlord`)
+  // A model that must be the Warlord, as a SUPREME COMMANDER, is it unless another such model already is.
+  const mustLead = (picked: VsRosterUnit) =>
+    definitions
+      .modelsOf(picked.unit)
+      .filter((model) => model.data.warlord === 'required' && (modelCounts(definitions, picked).get(model.id) ?? 0) > 0)
+  const holder = roster.units.find((unit) => unit.warlord !== undefined)
+  if (holder && definitions.get('model', holder.warlord!)?.data.warlord !== 'required')
+    roster.units.forEach((picked, at) => {
+      if (current('unit', picked.unit, at))
+        for (const model of mustLead(picked))
+          problems.push({ code: 'warlord-required', unit: at, message: `model:${model.id} must be the warlord` })
+    })
   return problems
 }
