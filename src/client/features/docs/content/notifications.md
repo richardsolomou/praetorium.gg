@@ -25,6 +25,7 @@ If the switch can't be changed and says your browser blocks notifications, you t
 - **Groups:** a player asks to join a group you run, or you're let into one; and a reminder a day before a league round's deadline while your game in it is unfinished.
 - **Lists:** an army data update changes the points of a list you saved, if notifications are on in the app on your phone. Archived lists never send one. Unarchiving a list counts as changing it, and never brings back a notification it missed.
 - **Units to reselect:** once, when units in your lists are kept as last built because new data can't carry their options over. It names the lists and units, and opens the list, or your rosters when there are several. Archived lists aren't included.
+- **Lists no longer legal:** once, when an update to the rules or army data makes lists you saved no longer legal without changing their points or leaving units to reselect, such as a model that must now be your Warlord. It names the lists and the reason the list check gives, and opens the list, or your rosters when there are several. Archived lists, and lists you changed shortly before or after the update, aren't included.
 - **Tournaments and hidden-list games:** your entry is requested, accepted, added or declined; your sealed list needs sealing again; a reminder to seal before the deadline; the lists are revealed; a round is paired; or the organizer sets or clears your battlefield.
 
 What happens at the table during a game, such as turns and scoring, never sends a notification. Neither does anything you did yourself.

@@ -61,6 +61,11 @@ describe('where a snapshot file lives upstream', () => {
     expect(upstreamUrl('editions/retained/definitions/Necrons.json', composition)).toBeNull()
   })
 
+  // A retained snapshot that kept no composition named only its BSData commit, and no package carries that tree now.
+  it('finds no upstream for an edition kept whole from a snapshot that recorded no composition', () => {
+    expect(upstreamUrl('editions/retained/definitions/Necrons.json', composition, () => ({ composition: null }))).toBeNull()
+  })
+
   it('finds no upstream for a file outside the text sources', () => {
     expect(upstreamUrl('battlemaster/layouts.json', composition)).toBeNull()
   })

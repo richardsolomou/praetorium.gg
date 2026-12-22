@@ -16,11 +16,14 @@ const SEALED_EVENT_KINDS = [
 
 const token = z.string().min(1).max(128)
 
-/** How many lists a points or reselect notice names before it counts the rest. */
+/** How many lists a points, reselect or not-legal notice names before it counts the rest. */
 export const NAMED_ROSTERS = 2
 
 /** How many of a list's units a reselect notice names before it counts the rest. */
 export const NAMED_UNITS = 3
+
+/** The longest reason a not-legal notice keeps for a list; a longer one is cut short. */
+export const NOT_LEGAL_REASON_MAX = 300
 
 /** What a notice is about, as it is stored for its recipient. */
 export const noticeSubjectSchema = z.union([
@@ -86,6 +89,18 @@ export const noticeSubjectSchema = z.union([
           count: z.number().int().positive(),
         }),
       )
+      .min(1)
+      .max(NAMED_ROSTERS),
+    count: z.number().int().positive(),
+  }),
+  /**
+   * `count` of the recipient's lists that were legal are not legal now, at the same points and with nothing to reselect,
+   * each with the reason the app gives for it (`rosterUseError`); it keeps only the lists it names.
+   */
+  z.object({
+    kind: z.literal('roster-not-legal'),
+    rosters: z
+      .array(z.object({ id: token, name: z.string().max(ROSTER_NAME_MAX_LENGTH), reason: z.string().min(1).max(NOT_LEGAL_REASON_MAX) }))
       .min(1)
       .max(NAMED_ROSTERS),
     count: z.number().int().positive(),
@@ -223,8 +238,32 @@ export function noticeMessage(notice: StoredNotice, names: { actor?: string; sea
       return rosterPointsMessage(notice.rosters, notice.count)
     case 'roster-units-to-reselect':
       return reselectMessage(notice.rosters, notice.count)
+    case 'roster-not-legal':
+      return notLegalMessage(notice.rosters, notice.count)
   }
 }
+
+// As the reselect notice, it says what the list shows and leaves the fix to the player.
+function notLegalMessage(rosters: readonly { id: string; name: string; reason: string }[], count: number): NoticeMessage | null {
+  const [only] = rosters
+  if (!only) return null
+  if (count === 1)
+    return {
+      title: 'List no longer legal',
+      body: `${only.name} is no longer legal, at the same points. ${sentence(only.reason)}`,
+      path: `/rosters/${encodeURIComponent(only.id)}`,
+    }
+  const named = rosters.map((roster) => `${roster.name} (${roster.reason})`)
+  const rest = count - named.length
+  return {
+    title: 'Lists no longer legal',
+    body: `${count} of your lists are no longer legal, at the same points: ${named.join(', ')}${rest ? `, and ${rest} more` : ''}.`,
+    path: '/rosters',
+  }
+}
+
+/** A reason as a sentence of its own: "Lion El'Jonson: must be the warlord" reads "Lion El'Jonson: must be the warlord." */
+const sentence = (reason: string) => (/[.!?]$/.test(reason) ? reason : `${reason}.`)
 
 type KeptUnits = { name: string; units: readonly { name: string; count: number }[]; count: number }
 
