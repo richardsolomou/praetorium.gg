@@ -1,5 +1,16 @@
 # praetorium
 
+## 0.350.24 (2026-12-22)
+
+### Patch Changes
+
+- 463dfef: [reference] The catalogue now comes from VS Data alone, so the Sources page and printed packs no longer credit BSData.
+- 531d9cf: [rosters] A list that fields a SUPREME COMMANDER, such as Lion El'Jonson or Roboute Guilliman, now needs that character to be its Warlord.
+- d91e6f8: [battles] An Archon with the Labyrinthine Cunning Enhancement no longer offers a CP gain to claim, since the Enhancement gives no CP.
+- d9d9b30: [rosters] A Martial Agent's datasheet now lists Grey Knights Terminator Squad and Voidsmen-at-Arms among the units it can lead.
+- 1c3ad69: [rosters] Searching for Stand Vigil, No Foe Shall Stand, Disintegration Beams or Saturation Volleys now finds the Legends Custodes sodality that has it.
+- 4e063cc: [rosters] A Venerable Contemptor Dreadnought's Unyielding Ancient now returns it once per battle with 3 wounds left, as its datasheet says.
+
 ## 0.350.23 (2026-12-22)
 
 ### Patch Changes
