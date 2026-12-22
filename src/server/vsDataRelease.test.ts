@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { bsdataRecordsIn } from './bsdataRecords'
 import { missionPack, vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
-import { checkVsDataRelease, compactVsDataRelease, vsDataReleaseErrors, writeVsDataConstruction } from './vsDataRelease'
+import { checkVsDataRelease, compactVsDataRelease, retiredVsDataLine, vsDataReleaseErrors, writeVsDataConstruction } from './vsDataRelease'
 import { vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
 import { vsDataRecordOfBsdata, vsDataSummariesSchema, vsDataUnitSchema } from '../shared/vsData'
 import { actsOutsideCombat, textFactsOfVsData, vsDataEffectsPath } from '../shared/vsDataEffects'
@@ -45,6 +45,18 @@ it('refuses a release for an MFM no rules version plays', () => {
   expect(() => checkVsDataRelease(directory, [{ id: 'mfm-1-6', name: 'MFM 1.6' }])).toThrow(
     'describes 11th MFM 1.5, which no rules version plays',
   )
+})
+
+// An earlier pinned release keeps only its construction file, under the line its tag names, so saved picks holding its VS
+// IDs still build: a wrong line would file it beside the playing version's, or drop it.
+it('names the retired line an earlier release’s tag gives, and none for a release a rules version plays', () => {
+  fs.rmSync(directory, { recursive: true })
+  writeFiles(directory, vsDataReleaseFiles([record], 'MFM 1.5'))
+  const editions = [{ id: 'mfm-1-6', name: 'MFM 1.6' }]
+  expect(retiredVsDataLine(directory, editions, 'rules-mfm-1-5-v0.1.30')).toBe('mfm-1-5')
+  expect(retiredVsDataLine(directory, [...editions, { id: 'mfm-1-5', name: 'MFM 1.5' }], 'rules-mfm-1-5-v0.1.30')).toBeNull()
+  expect(() => retiredVsDataLine(directory, editions, 'v0.1.30')).toThrow('describes 11th MFM 1.5, which no rules version plays')
+  expect(() => retiredVsDataLine(directory, editions, 'rules-mfm-1-6-v0.1.30')).toThrow('which no rules version plays')
 })
 
 it('keeps the credit each adapted record names, once', () => {

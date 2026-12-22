@@ -92,6 +92,43 @@ describe('notice messages', () => {
     })
   })
 
+  it('gives one list the reason it is no longer legal and opens it', () => {
+    expect(
+      noticeMessage(
+        {
+          kind: 'roster-not-legal',
+          actorId: '',
+          rosters: [{ id: 'a', name: 'Lions', reason: 'Lion El’Jonson: must be the warlord' }],
+          count: 1,
+        },
+        {},
+      ),
+    ).toEqual({
+      title: 'List no longer legal',
+      body: 'Lions is no longer legal, at the same points. Lion El’Jonson: must be the warlord.',
+      path: '/rosters/a',
+    })
+  })
+
+  it('names each list’s reason, counts the lists past the ones it names and opens the library', () => {
+    const roster = (id: string, reason: string) => ({ id, name: id, reason })
+    expect(
+      noticeMessage(
+        {
+          kind: 'roster-not-legal',
+          actorId: '',
+          rosters: [roster('A', 'Trajann Valoris: must be the warlord'), roster('B', 'Army: needs a Warlord')],
+          count: 3,
+        },
+        {},
+      ),
+    ).toEqual({
+      title: 'Lists no longer legal',
+      body: '3 of your lists are no longer legal, at the same points: A (Trajann Valoris: must be the warlord), B (Army: needs a Warlord), and 1 more.',
+      path: '/rosters',
+    })
+  })
+
   it('links a new battle to its page', () => {
     expect(noticeMessage({ kind: 'battle-created', actorId: 'alice', battleToken: 'abc', sealedEvent: false }, { actor: 'Alice' })).toEqual(
       { title: 'New battle', body: 'Alice started a battle with you.', path: '/battles/abc' },
