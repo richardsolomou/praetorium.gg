@@ -1370,6 +1370,13 @@ function rosterNeighbours(
   return { attached, others, unitKeywords }
 }
 
+/**
+ * The combat of a rule VS Data has no reading of yet: no record, or one without a combat block. It reads as
+ * `UNREAD_COMBAT` does, but is its own object, so a rule reading it is told apart as a data gap (`CombatRule.unrecorded`)
+ * from one whose block VS Data holds back, which reads `UNREAD_COMBAT` itself.
+ */
+const UNRECORDED_COMBAT: CombatFacts = { ...UNREAD_COMBAT }
+
 function rosterCombatRules(
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
@@ -1434,11 +1441,10 @@ function rosterCombatRules(
       candidates.push({ ...placed, keywords: sheet.keywords, unrecorded: true })
       return
     }
-    // A record VS Data never wrote, wrote no combat for, or holds the combat block of back reads as `UNREAD_COMBAT` itself;
-    // a record stating effects elsewhere holds back only its unread placements (`withUnreadPlacements`), so it is no data
-    // gap.
+    // A record VS Data never wrote, or wrote no combat block for, reads as `UNRECORDED_COMBAT`, a data gap; one whose block
+    // VS Data holds back, or that states effects elsewhere (`withUnreadPlacements`), is recorded, so no gap.
     const judged = judgedCombatRule(
-      recorded === UNREAD_COMBAT ? { ...placed, unrecorded: true } : placed,
+      recorded === UNRECORDED_COMBAT ? { ...placed, unrecorded: true } : placed,
       placement,
       recorded === undefined ? undefined : recordedCombatText(recorded),
     )
@@ -1620,8 +1626,9 @@ function rosterCombatRules(
     // A book's army rules, its Detachments' rules and their Stratagems are VS Data's records (`detachmentRecords`), each
     // read by its record's combat facts alone. A record whose own facts place it wholly outside a fight is left out, as the
     // rules version's cards were (`actsOutsideCombat`). Any other record without a reading is listed as not calculated: its
-    // facts read a combat block VS Data never wrote as `combat: null`, so it reads as one VS Data holds back
-    // (`UNREAD_COMBAT`), as does each placement a record's block reads nothing for (`withUnreadPlacements`).
+    // facts read a combat block VS Data never wrote as `combat: null`, so it reads as a data gap (`UNRECORDED_COMBAT`); one
+    // VS Data holds back reads as `UNREAD_COMBAT`, as does each placement a record's block reads nothing for
+    // (`withUnreadPlacements`).
     const factsOf = (id: string): TextFacts | undefined => vsRecordFactsOf(loaded, `ability:${id}`)
     // A rule VS Data says fights only by what it grants, each of which the unit's sheet already holds, is applied there, as
     // Heralds of the Throne's Fights First, which the catalogue gives an Emissaries Imperatus list's Custodes units.
@@ -1639,10 +1646,12 @@ function rosterCombatRules(
           : sheet.abilities.some((ability) => same(ability.name, given))
       })
     const recorded = (facts: TextFacts | undefined): (TextFacts & { combat: CombatFacts }) | null => {
-      if (!facts) return { combat: UNREAD_COMBAT }
+      if (!facts) return { combat: UNRECORDED_COMBAT }
       if (actsOutsideCombat(facts) || grantsHeld(facts)) return null
-      // A combat block VS Data holds back reads as `UNREAD_COMBAT` itself, kept as it is so `add` knows the record for a gap.
-      return { ...facts, combat: facts.combat && facts.combat !== UNREAD_COMBAT ? withUnreadPlacements(facts.combat) : UNREAD_COMBAT }
+      return {
+        ...facts,
+        combat: facts.combat ? withUnreadPlacements(facts.combat) : facts.noCombat ? UNREAD_COMBAT : UNRECORDED_COMBAT,
+      }
     }
     // A unit's own copy of a record stands in for the record only where the record states a combat block, which the copy
     // then reads (`heldRecordCombat`), never its words.
