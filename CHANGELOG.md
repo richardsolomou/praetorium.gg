@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.41 (2026-12-22)
+
+### Patch Changes
+
+- 7d6b293: [reference] Six tournament layouts place their tilted terrain where the printed maps measure it, so its published distances read in whole inches.
+
 ## 0.350.40 (2026-12-22)
 
 ### Patch Changes
