@@ -401,8 +401,14 @@ export function contextualAbilitiesIn(
   const removed = new Set(removedAbilitiesIn(loaded, context).map(abilityKey))
   // A unit only VS picks make is granted what VS Data's records say, as its sheet shows (`walk`).
   const vsOnly = vsOnlyAt(context, context.unitSelectionIndex)
+  // With no tree, a VS pick holds its own rules by VS Data's records, by the names its sheet prints them under
+  // (`vsOnlySheet`), as an Inquisitor's Authority of the Inquisition, which lets it embark with the unit it leads.
+  const picked = context.unitSelectionIndex === undefined ? undefined : context.vsAtSelection?.[context.unitSelectionIndex]
+  const vsDefinitions = !root && ownRules && picked ? (context.vsDefinitions ?? vsDefinitionsOf(loaded)) : null
+  const vsOwn = vsDefinitions ? [...vsHeldAbilities(vsDefinitions, picked!)].map((id) => loaded.vsRoster?.abilities?.names[id] ?? id) : []
   return distinct([
     ...[
+      ...vsOwn,
       ...(ownRules ? linked : linked.filter((name) => !bare.includes(name))),
       ...definitions
         .filter((definition) => ownRules || !intrinsic.some((own) => own.id === definition.id))
