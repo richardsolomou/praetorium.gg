@@ -6,17 +6,24 @@ import { saveRosterSchema } from '../contracts/schemas'
 import type { LoggedCommand, Roster } from '../core/battle'
 import type { RosterPick } from '../core/roster'
 import { lockedRosterRefusal, storedRosterContent } from '../core/rosterLock'
+import { SAVED_DATASHEET_UNAVAILABLE } from '../shared/pricing'
+import { app } from './app'
+import { sealedEventRosterFixture } from './sealedEventRoster.fixtures'
+import { gladiusTaskForce } from './vsOnly.fixtures'
 import { rosterFromRow, rosterRow } from './rosterPersistence'
+import { rosterForUse } from './rosterUsage'
 import { battlePicksPin, savedPicks, servedBattleLog, servedLoadout, servedRoster, servedSealedRoster } from './savedPicks'
 import { RosterService } from './services/rosterService'
 import { SealedEventService } from './services/sealedEventService'
 import type { RepositoryPort } from './productRepository'
 
 const fixture = vi.hoisted(() => ({
-  catalogueId: 'codex~cat',
+  // The sealed-event fixture's Space Marines book in the `codex` rules version, and the saved entry it reads as its
+  // Captain in Gravis Armour, whose VS pick the translation is.
+  catalogueId: 'codex~e0af-67df-9d63-8fb7',
   copiedAt: '2026-11-20T00:00:00.000Z',
-  pick: { entryId: 'captain', toggles: { warlord: 1 } } as RosterPick,
-  vs: { models: { 'host.captain': 1 }, options: {} },
+  pick: { entryId: '152d-fdb1-dfcd-2251', toggles: { warlord: 1 } } as RosterPick,
+  vs: { models: { 'space-marines.captain-in-gravis-armour.captain': 1 }, options: {} },
   // What the battle gate kept for the same pick in one battle's army, apart from the saved lists' translation.
   battleVs: { models: { 'host.captain': 1 }, options: { 'host.captain.relic': { 'host.relic-blade': 1 } } },
   // A Marine codex datasheet ID retired-ids.json replaces, and the replacement a saved roster would read it as.
@@ -24,6 +31,8 @@ const fixture = vi.hoisted(() => ({
   replacement: { entryId: '287a-5c60-5a7e-80a8' } as RosterPick,
   text: '',
   battleText: '',
+  // Whether the composition a snapshot ships is read, as the sealed-event fixture's loader reads its own, or this file's.
+  shippedComposition: false,
 }))
 
 vi.mock('../shared/savedPicks.pin.json', async () => {
@@ -56,10 +65,14 @@ vi.mock('../shared/battlePicks.pin.json', async () => {
 })
 vi.mock('./app', () => ({ app: vi.fn() }))
 // A plain book ID reads on the base rules version, which these tests name `codex`, while its translations key in `older`.
-vi.mock('./catalogueComposition', async (original) => ({
-  ...(await original<typeof import('./catalogueComposition')>()),
-  readCatalogueComposition: () => ({ editions: [{ base: true, edition: { id: 'codex' } }] }),
-}))
+vi.mock('./catalogueComposition', async (original) => {
+  const actual = await original<typeof import('./catalogueComposition')>()
+  return {
+    ...actual,
+    readCatalogueComposition: (directory: string) =>
+      fixture.shippedComposition ? actual.readCatalogueComposition(directory) : { editions: [{ base: true, edition: { id: 'codex' } }] },
+  }
+})
 
 const copiedAt = Date.parse(fixture.copiedAt)
 const before = copiedAt - 1
@@ -121,6 +134,45 @@ const service = (updatedAt: number) =>
       usableRoster: vi.fn().mockResolvedValue({ roster: row(updatedAt), lentBy: null }),
     } as unknown as RepositoryPort,
     () => 0,
+  )
+/** The app fielding `roster-1` as stored, its picks `picks`, through the roster service, on the sealed-event fixture's rules. */
+let sealedEvent: ReturnType<typeof sealedEventRosterFixture> | undefined
+/** The sealed-event fixture, whose snapshot its loader reads on the composition it ships rather than this file's. */
+const sealedEventRules = () => {
+  if (sealedEvent) return sealedEvent
+  fixture.shippedComposition = true
+  try {
+    return (sealedEvent = sealedEventRosterFixture('released'))
+  } finally {
+    fixture.shippedComposition = false
+  }
+}
+const fielding = (picks: RosterPick[]) => {
+  const { catalogue, rules } = sealedEventRules()
+  // It buys the Detachment VS Data's checker asks every army but King of the Colosseum's for.
+  const stored = {
+    ...row(before),
+    detachmentId: JSON.stringify([gladiusTaskForce.detachmentId]),
+    picks: JSON.stringify(picks),
+    waivedRules: JSON.stringify(['warlord']),
+  }
+  vi.mocked(app).mockReturnValue({
+    repository: { abilityRemindersByUser: async () => [] },
+    service: {
+      rosterService: new RosterService(
+        { usableRoster: vi.fn().mockResolvedValue({ roster: stored, lentBy: null }) } as unknown as RepositoryPort,
+        () => 0,
+      ),
+    },
+    catalogueFor: async () => catalogue,
+    rulesFor: async () => rules,
+  } as never)
+}
+/** What fielding, or sealing, the list answers: its picks' VS builds, or why it can't be used. */
+const used = (options?: { sealing: true }) =>
+  rosterForUse('user-1', 'roster-1', options).then(
+    ({ snapshot }) => snapshot.built?.picks?.map((pick) => pick.translatedVs ?? pick.vs),
+    (response: Response) => response.text(),
   )
 
 beforeAll(async () => {
@@ -205,6 +257,17 @@ it('lets a locked roster saved back as it was served through the lock', async ()
   // As a sync stores it: parsed as a save, then written as a row.
   const saved = storedRosterContent({ ...rosterRow(saveRosterSchema.parse(served)), automaticName: served.automaticName })
   expect(lockedRosterRefusal({ ...storedRosterContent(row(before)), locked: true }, saved)).toBeNull()
+})
+
+it('fields and seals a saved roster as it is stored, never by the translation it would be served', async () => {
+  // The translation builds the Captain, as his own VS pick would.
+  fielding([{ ...fixture.pick, vs: fixture.vs }])
+  const built = [expect.objectContaining(fixture.vs)]
+  expect([await used(), await used({ sealing: true })]).toEqual([built, built])
+  // Stored without one, he is a datasheet VS Data can't build.
+  fielding([fixture.pick])
+  const answers = [await used(), await used({ sealing: true })]
+  expect(answers.map((answer) => typeof answer === 'string' && answer.includes(SAVED_DATASHEET_UNAVAILABLE))).toEqual([true, true])
 })
 
 describe('a write to a list saved before the copy', () => {

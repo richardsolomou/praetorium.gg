@@ -6,6 +6,17 @@ import { SyncEngine } from '../../client/offline/syncEngine'
 import { ANNA, begun } from '../referee.fixtures'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
 import { sealedEventRosterFixture } from '../sealedEventRoster.fixtures'
+import { saveRosterSchema } from '../../contracts/schemas'
+import { vsFirstPickOf } from '../../shared/vsDataPicks'
+import {
+  gladiusTaskForce,
+  intercessorSquad,
+  spaceMarines,
+  squadCommandAlert,
+  squadCommandRecords,
+  vsOnlyLoaded,
+  vsOnlyProfiled,
+} from '../vsOnly.fixtures'
 
 const mocks = vi.hoisted(() => ({
   user: { id: 'actor', impersonatedBy: null as string | null },
@@ -414,4 +425,34 @@ it('rejects an over-points captured roster even when its submitted snapshot clai
     result: { outcome: 'refused', message: 'roster has 90 points, over its 80-point limit' },
     writes: 0,
   })
+})
+
+it('fields the syncing player’s alert on the captured roster’s unit holding its ability', async () => {
+  const loaded = vsOnlyLoaded(squadCommandRecords)
+  const catalogue = vsOnlyProfiled(loaded)
+  mocks.catalogue.mockReturnValue(catalogue)
+  mocks.catalogueFor.mockResolvedValue(catalogue)
+  mocks.ownRoster.mockResolvedValue({ id: 'roster' })
+  mocks.rules.mockReturnValue({ factionKeys: new Map(), detachmentReferences: new Map(), detachmentDetails: new Map() })
+  mocks.abilityRemindersByUser.mockImplementation(async (userId: string) => (userId === 'actor' ? [squadCommandAlert] : []))
+  const data = input()
+  data.catalogueRevision = catalogue.revision
+  data.command.roster.built!.revision = catalogue.revision
+  const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [gladiusTaskForce.detachmentId] }
+  const capturedRoster = {
+    ...saveRosterSchema.parse({
+      name: 'Army',
+      ...list,
+      disposition: null,
+      limit: 1_000,
+      picks: [{ entryId: intercessorSquad.entryId, vs: vsFirstPickOf(loaded, list, intercessorSquad.entryId) }],
+      waivedRules: ['warlord'],
+      prep: null,
+    }),
+    id: 'roster',
+  }
+  await invoke({ data: { ...data, capturedRoster } })
+  expect(mocks.submitWithWorkspace.mock.lastCall?.[3].roster.reminders.map((reminder: { unit?: object }) => reminder.unit)).toEqual([
+    { index: 0, name: 'Intercessor Squad' },
+  ])
 })
