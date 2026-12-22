@@ -278,7 +278,14 @@ export function ArmyRoster({
                     choiceRound={choiceRound}
                     recordChoice={
                       army.played && actionable && !finished && !blocked && !pending && choiceRound > 0
-                        ? (rule, change) => send({ kind: 'use-army-choice', rule, ...change, playerId: army.playerId })
+                        ? (rule, change, unitKey) =>
+                            send({
+                              kind: 'use-army-choice',
+                              rule,
+                              ...change,
+                              ...(unitKey === undefined ? {} : { unitKey }),
+                              playerId: army.playerId,
+                            })
                         : undefined
                     }
                   />

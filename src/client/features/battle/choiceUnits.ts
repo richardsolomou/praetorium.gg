@@ -1,7 +1,7 @@
 import type { UnitState } from '../../../core/battle'
 import { type BattleChoice, type BattleChoicePick, battleChoices } from '../../../core/battleChoices'
 import type { CombatRule } from '../../../core/combatRules'
-import { attachedUnitList } from '../../../core/attachedUnits'
+import { attachedUnitList, attachedUnits } from '../../../core/attachedUnits'
 import { uniqueBy } from '../../../core/collections'
 import { combatTextKey } from '../../../core/combatRuleCompiler'
 
@@ -35,12 +35,7 @@ export function choiceUnitsOf(
     return pick && pick.entryId === units[at]!.entryId ? combatants[pick.key] : undefined
   }
   const same = (left: string, right: string) => combatTextKey(left) === combatTextKey(right)
-  // An attachment holds only while both units stand, as the simulator fields them (`standingAttachments`): the characters a
-  // destroyed bodyguard leaves are separate units from then on (19.01.01), so each gets a line of its own.
-  const stands = (key: string | undefined) => units.some((unit) => unit.key === key && !unit.destroyed)
-  const standing = units.map((unit) =>
-    unit.attachedTo === undefined || (stands(unit.key) && stands(unit.attachedTo)) ? unit : { ...unit, attachedTo: undefined },
-  )
+  const standing = standingUnits(units)
   return new Map(
     choices.map((choice) => {
       const rule = choice.rule.name
@@ -88,6 +83,23 @@ export function choiceUnitsOf(
     }),
   )
 }
+
+/**
+ * The units as attached while both stand, as the simulator fields them (`standingAttachments`): the characters a
+ * destroyed bodyguard leaves are separate units from then on (19.01.01), so each gets a line of its own.
+ */
+function standingUnits(units: readonly UnitState[]) {
+  const stands = (key: string | undefined) => units.some((unit) => unit.key === key && !unit.destroyed)
+  return units.map((unit) =>
+    unit.attachedTo === undefined || (stands(unit.key) && stands(unit.attachedTo)) ? unit : { ...unit, attachedTo: undefined },
+  )
+}
+
+/** The units whose own uses a unit's datasheet reads: the unit, then the others of the attached unit it stands in. */
+export const choiceUnitKeys = (units: readonly UnitState[], key: string) => [
+  key,
+  ...attachedUnits(standingUnits(units), key).flatMap((member) => (member.key === key ? [] : [member.key])),
+]
 
 /**
  * A line as the side panel shows it: `keys` the units whose logged uses it shows, its own first, which it records under

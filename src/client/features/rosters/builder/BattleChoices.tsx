@@ -25,13 +25,13 @@ import { pressedClass } from '../../../components/pressedClass'
 import { useStableValue } from '../../../useStableValue'
 import { useBattleChoicePicks } from './battleChoicePicks'
 import { type PicksBattle, unitPicksOf, withUnitPicks } from '../../../../core/battleChoicePicks'
-import type { ArmyChoiceUse } from '../../../../core/battle'
 import {
-  armyChoicePicks,
+  armyWideChoices,
   type ChoiceUseChange,
-  choiceUsesOf,
-  datasheetChoiceChange,
   recordsArmyUses,
+  unitChoicePicks,
+  unitChoicePress,
+  type UnitChoiceUses,
 } from '../../../../core/armyChoiceUses'
 
 function useCombatantDatasheet({
@@ -65,12 +65,13 @@ function useCombatantDatasheet({
 /**
  * A battle a list's picks are kept in, with the list as it was fielded, the places of its units destroyed now, and the
  * army's uses of its army-wide picks the battle recorded, which are its pick there in place of any the list keeps:
- * `record` records a use this round, where the device plays the army while the battle runs.
+ * `unitKeys` the battle units the datasheet stands for, its own first; `record` records a use this round, for the army
+ * or with `unitKey` for one unit, where the device plays the army while the battle runs.
  */
 export type ChoiceBattle = PicksBattle & {
   fielded: readonly RosterPick[]
   fallen: readonly number[]
-  armyUses?: { uses: readonly ArmyChoiceUse[]; round: number; record?: (rule: string, change: ChoiceUseChange) => void }
+  armyUses?: UnitChoiceUses & { record?: (rule: string, change: ChoiceUseChange, unitKey?: string) => void }
 }
 
 /**
@@ -118,7 +119,7 @@ export function useBattleChoices({
   const logged = (choice: BattleChoice) => Boolean(armyUses) && recordsArmyUses(choice)
   const pickOf = (choice: BattleChoice) => {
     // A rule allowing more than one at once, as Blessings of Khorne, keeps up to its limit of the round's options.
-    if (logged(choice)) return savedBattleChoice(choice, armyChoicePicks(armyUses!.uses, choice.rule.name).slice(-choice.limit))
+    if (logged(choice)) return unitChoicePicks(choice, armyUses!)
     // Only the units a player selected for a rule such as Noospheric Transference have the army's pick.
     const saved =
       choice.selected && !unitPick(choice)?.length ? undefined : choice.armyWide ? stored.picks.army[choice.rule.name] : unitPick(choice)
@@ -156,9 +157,9 @@ export function useBattleChoices({
       if (logged(choice)) {
         // The battle records this round's uses, and the press applies to them as on the side panel, whichever round's
         // pick the datasheet shows.
-        const now = choiceUsesOf(armyUses!.uses, rule).flatMap((use) => (use.round === armyUses!.round ? [use.option] : []))
-        const change = datasheetChoiceChange(choice, now, pickOf(choice) ?? [], options)
-        if (change) armyUses!.record?.(rule, change)
+        const army = armyWideChoices(data ? [data] : []).find((candidate) => candidate.rule.name === rule)
+        const press = unitChoicePress(choice, army, armyUses!, pickOf(choice) ?? [], options)
+        if (press) armyUses!.record?.(rule, press.change, press.unitKey)
         return
       }
       const army = { ...stored.picks.army }

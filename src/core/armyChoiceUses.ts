@@ -86,8 +86,36 @@ export function pressedChoiceChange(choice: BattleChoice, used: readonly string[
  * one beside it uses only the one added. Nothing changed sends nothing.
  */
 export function datasheetChoiceChange(choice: BattleChoice, used: readonly string[], shown: readonly string[], options: readonly string[]) {
-  const pressed = options.findLast((option) => !shown.includes(option)) ?? shown.find((option) => !options.includes(option))
+  const pressed = pressedOption(shown, options)
   return pressed === undefined ? null : pressedChoiceChange(choice, used, pressed)
+}
+
+/** The one option a press on a control showing `shown` added, or else took off, where it now holds `options`. */
+const pressedOption = (shown: readonly string[], options: readonly string[]) =>
+  options.findLast((option) => !shown.includes(option)) ?? shown.find((option) => !options.includes(option))
+
+/** The battle's record of an army's uses as one unit's datasheet reads it, this round being `round`. */
+export type UnitChoiceUses = { uses: readonly ArmyChoiceUse[]; round: number; unitKeys: readonly string[] }
+
+/** The options a unit's datasheet shows used for a rule the battle records: the army's latest pick. */
+export const unitChoicePicks = (choice: BattleChoice, battle: UnitChoiceUses): string[] =>
+  savedBattleChoice(choice, armyChoicePicks(battle.uses, choice.rule.name).slice(-choice.limit))
+
+/**
+ * What pressing an option of `choice` on a unit's datasheet records, where the control showed `shown` and now holds
+ * `options`, as `datasheetChoiceChange` reads the press: a change to this round's uses for the army. `army` is the army's
+ * own row of the rule, as `armyWideChoices` reads it.
+ */
+export function unitChoicePress(
+  choice: BattleChoice,
+  army: BattleChoice | undefined,
+  battle: UnitChoiceUses,
+  shown: readonly string[],
+  options: readonly string[],
+): { change: ChoiceUseChange; unitKey?: string } | null {
+  const now = choiceUsesOf(battle.uses, choice.rule.name).flatMap((use) => (use.round === battle.round ? [use.option] : []))
+  const change = datasheetChoiceChange(choice, now, shown, options)
+  return change && { change }
 }
 
 /** The units a rule was used for on their own, in the order their first use was recorded. */

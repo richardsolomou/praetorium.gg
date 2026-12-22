@@ -19,6 +19,7 @@ import type { StandingWargear } from '../rosters/builder/LoadoutControls'
 import { sameWargear } from '../../../core/wargearNames'
 import { frozenRulesBook } from '../../../shared/frozenArmyRules'
 import { useArmyFaction } from './sideRules'
+import { choiceUnitKeys } from './choiceUnits'
 import { attachedUnitList, scoutingPassengers, standingAttachments } from '../../../core/attachedUnits'
 import { transportLabel } from '../../../core/battle'
 import type { RosterPick } from '../../../core/roster'
@@ -39,8 +40,11 @@ export function ArmyLoadout({
   seek?: { line: number; press: number }
   /** The battle round, 0 in setup, which an army-wide pick made here is this round's use for. */
   choiceRound?: number
-  /** Records the army's use of an army-wide pick this round, where this device plays the army while the battle runs. */
-  recordChoice?: (rule: string, change: ChoiceUseChange) => void
+  /**
+   * Records a use of an army-wide pick this round, for the army or with `unitKey` for one unit, where this device plays
+   * the army while the battle runs.
+   */
+  recordChoice?: (rule: string, change: ChoiceUseChange, unitKey?: string) => void
 }) {
   const built = army.roster!.built!
   const picks = normalisePicks(built.picks ?? [])
@@ -53,7 +57,7 @@ export function ArmyLoadout({
   const choiceBattle = {
     ...loadoutPicksBattle(picks, army.units, priced?.units ?? [], army.roster!.fieldedAt ?? 0),
     // In a battle the army's army-wide pick is its latest use the battle recorded, never the list's.
-    armyUses: { uses: army.choiceUses, round: choiceRound, record: recordChoice },
+    armyUses: { uses: army.choiceUses, round: choiceRound, unitKeys: choiceUnitKeys(army.units, unit.key), record: recordChoice },
   }
   const matches = selected?.entryId === unit.entryId
   const scoutsFor = useMemo(
