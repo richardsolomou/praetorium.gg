@@ -178,7 +178,8 @@ const VALUE_KEYWORDS = new Set(['const', 'default', 'enum', 'examples', 'require
 
 /** The same schema, parsing as before, whose JSON Schema describes each argument once however it is listed. */
 function withDescriptionsOnce<Schema extends z.ZodType>(schema: Schema): Schema {
-  const listed = schema.clone()
+  // Given its definition, the clone has no parent; Zod's conversion looks for one it never visits under this override.
+  const listed = schema.clone(schema._zod.def)
   // Zod's own hook, so the MCP SDK's listing and the page's descriptors both read it, and a call converts nothing.
   listed._zod.toJSONSchema = () => describedOnce(toolInputSchema(schema))
   return listed
