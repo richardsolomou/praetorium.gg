@@ -136,7 +136,8 @@ export function unitChoicePress(
   const unitKey = own.at(-1)?.unitKey ?? battle.unitKeys[0]
   if (unitKey === undefined || (!own.length && armyOffers)) {
     const now = choiceUsesOf(battle.uses, rule).flatMap((use) => (use.round === battle.round ? [use.option] : []))
-    return { change: pressedChoiceChange(choice, now, pressed) }
+    const change = datasheetChoiceChange(choice, now, shown, options)
+    return change && { change }
   }
   const used = own.map((use) => use.option)
   return { change: pressedChoiceChange(choice, used, pressed), unitKey }

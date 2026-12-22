@@ -133,9 +133,13 @@ export function ArmyChoiceUseChips({
   const fixed = (label: string) => always.some((kept) => combatTextKey(kept) === combatTextKey(label))
   const used = uses.flatMap((use) => (use.round === round ? [use.option] : []))
   const usedAs = (use: ArmyChoiceUse) => savedBattleChoice(choice, [use.option])[0]!
-  // A use of an option the rule's row lacks, as the Both a Kastelan's datasheet records for Transcendent Cogitation, gets
-  // a chip after the rule's own, so the unit's line shows it and a press takes it back.
-  const unlisted = uniqueBy(uses.map(usedAs), (label) => label)
+  // A use this round of an option the rule's row lacks, as the Both a Kastelan's datasheet records for Transcendent
+  // Cogitation, gets a chip after the rule's own, so the unit's line shows it and a press takes it back. Only this round's:
+  // pressing an earlier round's would use it again, and on the army's row that is the army-wide use the row never offers.
+  const unlisted = uniqueBy(
+    uses.flatMap((use) => (use.round === round ? [usedAs(use)] : [])),
+    (label) => label,
+  )
     .filter((label) => !choice.options.some((option) => option.label === label))
     .map((label) => ({ label, name: undefined }))
   return (
