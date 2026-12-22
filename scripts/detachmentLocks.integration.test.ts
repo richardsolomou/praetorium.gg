@@ -1,10 +1,9 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { firstPick, holdsVsData } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const daemons = 'd265-877b-e03d-30ca'
@@ -12,15 +11,14 @@ const bloodLegion = '21b4-7a36-fec6-b7ea'
 const chaosLord = 'ff82-62db-35d1-414a'
 const locked = { entryId: chaosLord, entryName: 'Chaos Lord', message: 'needs the Shadow Legion detachment' }
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('a Chaos Lord in a Chaos Daemons army outside Shadow Legion', () => {
+describe.skipIf(!holdsVsData(directory))('a Chaos Lord in a Chaos Daemons army outside Shadow Legion', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
-  const errors = (catalogueId: string, source: LoadedCatalogue | null) =>
-    calculateRosterPrice(
-      { catalogueId, detachmentIds: [bloodLegion], disposition: null, limit: 2000, units: [{ entryId: chaosLord }] },
-      source,
-      rules,
-    )!.errors
+  const errors = (catalogueId: string, source: LoadedCatalogue) => {
+    const list = { catalogueId, detachmentIds: [bloodLegion] }
+    return calculateRosterPrice({ ...list, disposition: null, limit: 2000, units: [firstPick(source, list, chaosLord)] }, source, rules)!
+      .errors
+  }
 
   beforeAll(() => {
     ;({ catalogue: loaded, rules } = loadSnapshot(directory))
