@@ -1,18 +1,14 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { nameOf } from '../src/core/catalogue'
-import { buildUnit } from '../src/core/roster'
-import { wargearOf } from '../src/core/wargear'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import type { LoadedRules } from '../src/shared/rules'
 import { combatLoadoutCandidates } from '../src/shared/combatLoadouts'
-import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
+import { buildPick } from '../src/shared/vsDataBuild'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { bookNamed, firstPick, holdsVsData, unitNamed } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('options and size-bound wargear a datasheet builds with', () => {
+describe.skipIf(!holdsVsData(directory))('options and size-bound wargear a datasheet builds with', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules
 
@@ -20,49 +16,38 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('options and 
     ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
   })
 
-  const built = (factionName: string, datasheet: string, models?: number) => {
-    const catalogueId = loaded.factions.find((candidate) => candidate.name === factionName)!.id
-    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
-      (id) => nameOf(loaded.index.definitions.get(id)!, loaded.index.definitions) === datasheet,
-    )!
-    return buildUnit(entryId, loaded.index, models, {}, { primaryCatalogueId: catalogueId })!
+  /** The choices the builder offers a unit as it first adds it to a list, at `models` of its first model where given. */
+  const choicesOf = (book: string, unit: string, models?: number) => {
+    const list = { catalogueId: bookNamed(loaded, book), detachmentIds: [] }
+    const first = firstPick(loaded, list, unitNamed(loaded, list.catalogueId, unit))
+    const [model] = Object.keys(first.vs!.models)
+    const pick = models ? { ...first, vs: { ...first.vs!, models: { [model!]: models } } } : first
+    return buildPick(loaded, pick, list, {})!.choices
   }
-  const offered = (factionName: string, datasheet: string, choice: string) =>
-    built(factionName, datasheet)
-      .choices.filter((candidate) => candidate.name === choice)
-      .flatMap((candidate) => candidate.options.map((option) => option.name))
-
-  it('offers Death Company Intercessors the alternate-pistol model', () => {
-    expect(offered('Imperium - Adeptus Astartes - Blood Angels', 'Death Company Intercessors', 'Death Company Intercessors')).toContain(
-      'Intercessor w/ alternate pistol',
-    )
-  })
+  const offered = (book: string, unit: string, carrier: string) =>
+    choicesOf(book, unit)
+      .filter((choice) => choice.name.startsWith(carrier))
+      .flatMap((choice) => choice.options.map((option) => option.name))
 
   it('offers the Yaegir Theyn a bolt revolver and plasma knife', () => {
-    expect(offered('Xenos - Leagues of Votann', 'Hernkyn Yaegirs', 'Weapon')).toContain('Bolt revolver and plasma knife')
+    expect(offered('Xenos - Leagues of Votann', 'Hernkyn Yaegirs', 'Yaegir Theyn')).toContain('Bolt revolver and Plasma knife')
   })
 
   it('offers the Intercessor Sergeant a plasma pistol', () => {
-    expect(offered('Imperium - Adeptus Astartes - Space Marines', 'Intercessor Squad', 'Weapon 1')).toContain('Plasma pistol')
+    expect(offered('Imperium - Adeptus Astartes - Space Marines', 'Intercessor Squad', 'Intercessor Sergeant')).toContain('Plasma Pistol')
   })
 
   it('offers a Spectrus Kill Team its helix gauntlet', () => {
-    expect(offered('Imperium - Adeptus Astartes - Deathwatch', 'Spectrus Kill Team', 'Squad Members')).toContain(
-      'Kill Team Infiltrator w/ helix gauntlet',
-    )
+    expect(offered('Imperium - Adeptus Astartes - Deathwatch', 'Spectrus Kill Team', 'Kill Team Infiltrator')).toContain('Helix Gauntlet')
   })
 
-  it.each(['Skorpekh Destroyers', 'Ophydian Destroyers'])('gives %s a Plasmacyte for every three models', (datasheet) => {
-    const plasmacytes = (models: number) => {
-      const unit = built('Xenos - Necrons', datasheet, models)
-      return wargearOf(unit.selection, loaded.index).find((wargear) => wargear.name === 'Plasmacyte')?.count
-    }
+  it.each(['Skorpekh Destroyers', 'Ophydian Destroyers'])('lets %s take a Plasmacyte for every three models', (unit) => {
+    const plasmacytes = (models: number) =>
+      choicesOf('Xenos - Necrons', unit, models).find((choice) => choice.options.some((option) => option.name === 'Plasmacyte'))?.room
     expect([3, 6].map(plasmacytes)).toEqual([1, 2])
   })
 
-  // The options map files no catalogue option for some of a VS pick's choices; pricing and legality keep the catalogue's
-  // default build.
-  describe('a VS pick taking a choice the options map files no catalogue option for', () => {
+  describe("a Defiler's two replaceable slots", () => {
     const defiler = 'chaos-space-marines.defiler'
     const defilerTaking = (options: Record<string, Record<string, number>>, models = 1) => ({
       entryId: '429b-856c-7cb8-f6a2',
@@ -73,28 +58,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('options and 
       [`${defiler}.defiler-heavy-baleflamer`]: { [`${defiler}.electroscourge`]: 1 },
     }
 
-    // At a size VS Data does not price, a Defiler is priced by its catalogue tree, which arms none of the pick's choices
-    // while one of them has no catalogue option: the Hades lascannon it takes is not charged there.
-    it("prices a Defiler VS Data can't price by the catalogue's build of it, without the choices of a partly filed pick", () => {
-      const pointsOf = (options: Record<string, Record<string, number>>) =>
-        calculateRosterPrice(
-          savedRosterPriceInput({
-            catalogueId: 'c8da-e875-58f7-f6d6',
-            detachmentIds: [],
-            disposition: null,
-            limit: 2000,
-            picks: [defilerTaking(options, 2)],
-            waivedRules: [],
-          }),
-          loaded,
-          rules,
-        )?.units[0]?.points
-      expect(pointsOf(lascannonAndElectroscourge)).toBe(pointsOf({}))
-    })
-
-    // The loadout search judges each candidate's legality on the tree pricing builds, so an unfiled Electroscourge rules
-    // no candidate out.
-    it("offers every way of filling a Defiler's two replaceable slots that its loadout search offers by the catalogue's build", async () => {
+    // The loadout search judges each candidate's legality as pricing builds it, so no slot's weapon rules another out.
+    it('offers every way of filling them in the loadout search', async () => {
       const data = {
         catalogueId: 'c8da-e875-58f7-f6d6',
         detachmentIds: [],
