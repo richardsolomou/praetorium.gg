@@ -276,6 +276,102 @@ ${footer}`,
       ])
     })
   })
+
+  // A list prints the Knight's carapace weapon in the plural, "Icarus autocannons", where VS Data names one Twin Icarus
+  // autocannon, as it spells many a weapon in another number than the lists do.
+  it('reads a weapon the list prints in another number, as a Knight Preceptor’s Icarus autocannons', () => {
+    const preceptor = 'imperial-knights.knight-preceptor'
+    const own = (name: string) => `${preceptor}.${name}`
+    const knight = own('knight-preceptor')
+    const weapons: Record<string, string> = {
+      'las-impulsor': 'Las-impulsor',
+      'questoris-multi-laser': 'Questoris multi-laser',
+      'reaper-chainsword': 'Reaper chainsword',
+      meltagun: 'Meltagun',
+      'questoris-heavy-stubber': 'Questoris heavy stubber',
+      'thunderstrike-gauntlet': 'Thunderstrike gauntlet',
+      'ironstorm-missile-pod': 'Ironstorm missile pod',
+      'stormspear-rocket-pod': 'Stormspear rocket pod',
+      'twin-icarus-autocannon': 'Twin Icarus autocannon',
+    }
+    const option = (name: string, choices: string[], replaces?: string) =>
+      record(name, {
+        unit: preceptor,
+        carrier: knight,
+        per: 'carrier',
+        choose: { min: 0, max: 1 },
+        choices: choices.map(own),
+        ...(replaces ? { replaces: { [own(replaces)]: 1 } } : {}),
+      })
+    const knights = vsOnlyCatalogue(
+      vsOnlyLoaded({
+        definitions: {
+          faction: { 'imperial-knights': record('Imperial Knights') },
+          detachment: { 'imperial-knights.valourstrike-lance': record('Valourstrike Lance', { faction: 'imperial-knights' }) },
+          unit: {
+            [preceptor]: record('Knight Preceptor', {
+              faction: 'imperial-knights',
+              keywords: ['VEHICLE', 'WALKER', 'TITANIC', 'CHARACTER', 'KNIGHT PRECEPTOR'],
+              sizes: [1],
+            }),
+          },
+          model: {
+            [knight]: record('Knight Preceptor', {
+              unit: preceptor,
+              min: 1,
+              max: 1,
+              wargear: { [own('las-impulsor')]: 1, [own('questoris-multi-laser')]: 1, [own('reaper-chainsword')]: 1 },
+            }),
+          },
+          'roster-option': {
+            [own('knight-preceptor-questoris-multi-laser')]: option(
+              'Knight Preceptor Questoris multi-laser',
+              ['meltagun', 'questoris-heavy-stubber'],
+              'questoris-multi-laser',
+            ),
+            [own('knight-preceptor-reaper-chainsword')]: option(
+              'Knight Preceptor Reaper chainsword',
+              ['thunderstrike-gauntlet'],
+              'reaper-chainsword',
+            ),
+            [own('knight-preceptor-wargear')]: option('Knight Preceptor wargear', [
+              'ironstorm-missile-pod',
+              'stormspear-rocket-pod',
+              'twin-icarus-autocannon',
+            ]),
+          },
+          wargear: Object.fromEntries(Object.entries(weapons).map(([id, name]) => [own(id), record(name)])),
+        },
+        factions: [
+          {
+            id: 'imperial-knights',
+            detachments: [{ id: 'imperial-knights.valourstrike-lance', dp: 3, enhancements: [] }],
+            units: [{ id: preceptor, name: 'Knight Preceptor', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 365 }] }] }],
+          },
+        ],
+      }),
+    )
+    const list = `Preceptor (365 Points)
+
+Imperial Knights
+Valourstrike Lance (3 Detachment Points)
+Strike Force (2,000 Points)
+
+CHARACTERS
+
+Knight Preceptor (365 Points)
+  • 1x Icarus autocannons
+  • 1x Las-impulsor
+  • 1x Meltagun
+  • 1x Thunderstrike gauntlet
+
+${footer}`
+    const { units, unplaced } = importRosterFile({ file: list }, knights, undefined, rules)
+    expect({ carapace: units[0]?.vs?.options[own('knight-preceptor-wargear')], unplaced }).toEqual({
+      carapace: { [own('twin-icarus-autocannon')]: 1 },
+      unplaced: [],
+    })
+  })
 })
 
 describe('a list imported with BSData definitions', () => {

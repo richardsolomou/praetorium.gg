@@ -186,6 +186,18 @@ export function vsKeySpelling(bsdataKey: string, vsKeys: ReadonlySet<string>, un
   return vsKeys.has(key) ? key : (vsSpellingsOf(key, unit).find((spelling) => vsKeys.has(spelling)) ?? key)
 }
 
+/**
+ * A printed wargear key as VS Data spells it where the two differ only in number, as a list's "Icarus autocannons" is a
+ * Knight's one "Twin Icarus autocannon": its singular, a plural read as the twin of one, or its plural. Undefined where
+ * none of these is among `vsKeys`, or more than one is, as a unit holding both a heavy bolter and a twin heavy bolter.
+ */
+export function vsNumberSpelling(key: string, vsKeys: ReadonlySet<string>): string | undefined {
+  const one = key.endsWith('s') ? key.slice(0, -1) : undefined
+  const spellings = one ? [one, ...(one.startsWith('twin-') ? [] : [`twin-${one}`])] : [`${key}s`]
+  const held = spellings.filter((spelling) => vsKeys.has(spelling))
+  return held.length === 1 ? held[0] : undefined
+}
+
 /** A VS Data weapon's key, which `vsSpelledKey` matches a BSData weapon against; each source prints articles the other omits. */
 export const vsWeaponKey = (name: string) => wargearKey(name, true).replace(ARTICLE, '')
 

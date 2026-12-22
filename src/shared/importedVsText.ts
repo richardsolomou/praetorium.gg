@@ -27,7 +27,16 @@ import {
   vsBag,
   vsByKind,
 } from './vsDataSolver'
-import { ARTICLE, CARRIED, leaves, vsKeySpelling, vsModelCount, withoutBsdataExtras, withoutCarried } from './wargearSpellings'
+import {
+  ARTICLE,
+  CARRIED,
+  leaves,
+  vsKeySpelling,
+  vsModelCount,
+  vsNumberSpelling,
+  withoutBsdataExtras,
+  withoutCarried,
+} from './wargearSpellings'
 import { inBook, isVsOnlyEntry, vsMfmUnit } from './vsDataPoints'
 
 type List = { catalogueId: string; detachmentIds: readonly string[]; officialApp?: boolean }
@@ -106,7 +115,16 @@ export function vsNamesOf(loaded: VsLoaded, catalogueId: string, entryId: string
   const pieces = piecesOf(definitions, id, true)
   const keys = new Set(pieces.keys())
   const models = new Set(definitions.modelsOf(id).map((model) => same(model.name)))
-  return (name: string) => !!pieces.get(vsKeySpelling(wargearKey(name), keys, id)) || models.has(same(name))
+  return (name: string) => !!pieces.get(lineKey(name, keys, id)) || models.has(same(name))
+}
+
+/**
+ * A printed line's wargear key as the unit's VS Data spells it: by its reviewed spellings (`vsKeySpelling`), else, unless
+ * `model` says the line names one of the unit's models, in the other number (`vsNumberSpelling`).
+ */
+function lineKey(name: string, keys: ReadonlySet<string>, unit: string, model = false) {
+  const key = vsKeySpelling(wargearKey(name), keys, unit)
+  return keys.has(key) || model ? key : (vsNumberSpelling(key, keys) ?? key)
 }
 
 /** Whether `name` names wargear VS Data files under any datasheet of the list's army, as a weapon another unit takes. */
@@ -439,7 +457,7 @@ export function vsPrintReading(
     const parts = name.split(/\s+(?:and|&)\s+|\s*,\s*/i).map((part) => {
       const [, count, rest = part] = part.match(/^(\d+)x?\s+(.+)$/i) ?? []
       counted ||= count !== undefined
-      return [pieces.get(vsKeySpelling(wargearKey(rest), keys, id)), Number(count ?? 1)] as const
+      return [pieces.get(lineKey(rest, keys, id)), Number(count ?? 1)] as const
     })
     if ((parts.length < 2 && !counted) || !parts.every(([piece]) => piece)) return undefined
     const bag: Bag = new Map()
@@ -492,7 +510,8 @@ export function vsPrintReading(
       lines.push(selection)
       continue
     }
-    const key = vsKeySpelling(wargearKey(selection.name), keys, id)
+    // A line in another number than VS Data's reads as its piece only where it names none of the unit's models.
+    const key = lineKey(selection.name, keys, id, !selection.model && kindOf(selection.name) !== undefined)
     // A line holding lines of its own is a model, whatever pieces its name joins, as a "Chainfist and combi-bolter".
     const piece = pieces.get(key) ?? (alone && !holders.has(selection.name) ? piecesJoined(selection.name) : undefined)
     // With `leaveOut`, a carried weapon whose carrier the unit doesn't hold names nothing of the unit's, so is left out.
@@ -542,7 +561,7 @@ export function vsPrintReading(
     const kind = selection.model ? kindOf(selection.model) : undefined
     // A line a parser hung beneath another piece, as a Twin Multi-melta beneath a Twin Icarus Ironhail Heavy Stubber, is
     // a line of its own.
-    const heldByPiece = alone && !!selection.model && pieces.has(vsKeySpelling(wargearKey(selection.model), keys, id))
+    const heldByPiece = alone && !!selection.model && pieces.has(lineKey(selection.model, keys, id))
     if (selection.model && !kind && !map && !loadoutLines.has(selection.model) && !heldByPiece) return undefined
     for (const [item, n] of piece) {
       add(target, item, n * selection.count)
