@@ -18,6 +18,7 @@ appId: gg.praetorium
 - tapOn: Rosters
 - assertVisible: 'UPDATED NATIVE ARMY.*'
 - tapOn: Battles
-- assertVisible: YOUR BATTLES
+- assertVisible: Mine
+- assertVisible: '(?i)in progress.*'
 - assertVisible: '^2$'
 - takeScreenshot: native-battles-updated

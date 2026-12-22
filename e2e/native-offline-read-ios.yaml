@@ -29,10 +29,11 @@ appId: gg.praetorium
 - tapOn: dismiss popup
 - tapOn: Close
 - tapOn: Battles
-- assertVisible: YOUR BATTLES
-- assertVisible: '(?is).*\bvs\b.*\bOpponent\b.*'
+- assertVisible: Mine
+- assertVisible: '(?i)in progress.*'
+- assertVisible: '(?is).*\bOpponent\b.*'
 - takeScreenshot: native-battles-offline
-- tapOn: '(?is).*\bvs\b.*\bOpponent\b.*'
+- tapOn: '(?is).*\bOpponent\b.*'
 - tapOn: Choose army
 - tapOn: 'Edited native army offline.*'
 - assertVisible: 'Edited native army offline.*'

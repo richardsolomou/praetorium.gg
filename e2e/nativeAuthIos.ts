@@ -3,12 +3,13 @@ import { hash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
 import { createServer as createHttpsServer, request as httpsRequest, type Server as HttpsServer } from 'node:https'
+import type { Socket } from 'node:net'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { localControlPort } from '../scripts/localDevPreview'
 import { localTestEnvironment, reserveLocalPort } from '../scripts/lib/localStack'
-import { nativeSignInProof, productOperator, sqlIn, userIdFor } from './storage'
+import { closeStackClients, nativeSignInProof, productOperator, sqlIn, userIdFor } from './storage'
 import { parseAppSnapshot } from '../src/contracts/appSnapshot'
 import { parseSavedReference } from '../mobile/src/offlineReference'
 import { catalogueDataDirectory } from '../scripts/lib/catalogueFiles'
@@ -44,6 +45,7 @@ let expectedAuthenticatedDestination: URL | undefined
 let stopStack: (() => Promise<void>) | undefined
 let deviceReservation: Awaited<ReturnType<typeof reserveLocalPort>> | undefined
 let proxy: HttpsServer | undefined
+const proxySockets = new Set<Socket>()
 
 function isExpectedAuthenticatedDestination(target: URL, withMarker: boolean) {
   if (!expectedAuthenticatedDestination || target.pathname !== expectedAuthenticatedDestination.pathname) return false
@@ -180,9 +182,15 @@ async function nativeAuth(requestUrl: URL, response: ServerResponse) {
   response.writeHead(302, { location: callback.toString(), 'cache-control': 'no-store' }).end()
 }
 
+/**
+ * Stops accepting, then destroys every socket, including those still in their TLS handshake, which
+ * `closeAllConnections` misses. The simulator app keeps calling, so one such socket would hold `close` open for good.
+ */
 async function closeProxy() {
-  proxy?.closeAllConnections()
-  if (proxy) await new Promise<void>((resolve) => proxy!.close(() => resolve()))
+  if (!proxy?.listening) return
+  const closed = new Promise<void>((resolve) => proxy!.close(() => resolve()))
+  for (const socket of proxySockets) socket.destroy()
+  await closed
 }
 
 function startProxy() {
@@ -209,6 +217,10 @@ function startProxy() {
       if (!response.headersSent) response.writeHead(502)
       response.end('Native authentication test proxy failed.')
     })
+  })
+  proxy.on('connection', (socket: Socket) => {
+    proxySockets.add(socket)
+    socket.once('close', () => proxySockets.delete(socket))
   })
   return new Promise<void>((resolve, reject) => {
     proxy!.once('error', reject)
@@ -518,8 +530,10 @@ try {
   console.error(`Observed native authentication events: ${events.join(' -> ') || 'none'}`)
   throw error
 } finally {
-  await stopStack?.()
+  // The proxy goes first, so the app's calls stop before the server does.
   await closeProxy()
+  await closeStackClients(dataDirectory)
+  await stopStack?.()
   await publicReservation.release()
   await deviceReservation?.release()
 }
