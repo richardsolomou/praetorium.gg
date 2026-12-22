@@ -131,6 +131,20 @@ function correctPositions(directory: string, id: string, raw: Layout): Layout {
 type ObjectiveHosts = ReturnType<typeof battlemasterCodedObjectiveHosts>
 
 /**
+ * `hosts` moved with the footprints a position correction moved. Battlemaster places each objective at its
+ * footprint's centre, and a correction keeps the rotation, so the centre moves as far as the origin.
+ */
+function movedWithTerrain(hosts: ObjectiveHosts, served: Layout, raw: Layout): ObjectiveHosts {
+  return hosts.map((host, index) => {
+    const from = served.terrain![index]!.footprint.origin
+    const to = raw.terrain![index]!.footprint.origin
+    if (!host || (from.x === to.x && from.y === to.y)) return host
+    // Battlemaster's y runs up the board and the board frame's down.
+    return { ...host, position: { x: host.position.x + to.x - from.x, y: host.position.y - (to.y - from.y) } }
+  })
+}
+
+/**
  * `hosts` with the marker roles the publisher's map prints where Battlemaster's objective layout codes another.
  * A Praetorium file names each corrected footprint, since an edit to Battlemaster's own file would not apply again
  * to the copy a catalogue release keeps of it.
@@ -251,7 +265,9 @@ function readGeometry(directory: string, id: string, file: string, liteFile: str
     directory,
     id,
     raw,
-    fs.existsSync(liteFile) ? battlemasterCodedObjectiveHosts(served, JSON.parse(fs.readFileSync(liteFile, 'utf8')), id) : null,
+    fs.existsSync(liteFile)
+      ? movedWithTerrain(battlemasterCodedObjectiveHosts(served, JSON.parse(fs.readFileSync(liteFile, 'utf8')), id), served, raw)
+      : null,
   )
   const objectives = hosts ? null : namedObjectives(directory, id, raw, board)
   const objectiveCodes = new Map<string, BattlemasterObjectiveCode>()

@@ -218,6 +218,40 @@ it('reads objectives from the matching layout-specific source', () => {
   })
 })
 
+it('moves an objective with the terrain a source-pinned position correction moves', () => {
+  const file = path.join(directory, 'layouts', `${id}.json`)
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8'))
+  const slot = { archetypeA: 'purge-the-foe', archetypeB: 'reconnaissance', slotIndex: 1 }
+  raw.layout = { id, layoutKey: 'layout-key', chapterApprovedSlot: slot, chapterApprovedDeploymentKey: 3 }
+  fs.writeFileSync(file, JSON.stringify(raw))
+  fs.writeFileSync(
+    path.join(directory, 'layouts', `${id}.lite.json`),
+    JSON.stringify({
+      format: 'battlemaster.tts.chapter-approved-layout-lite',
+      layout: { id, chapterApprovedSlot: slot, chapterApprovedDeploymentKey: 3 },
+      litePayload: {
+        v: 1,
+        k: 'bml',
+        id,
+        b: 'sf60x44',
+        a: 'c',
+        s: ['purge-the-foe', 'reconnaissance', 1, 3],
+        i: [[0, 0.5, 5.5, 90, 0, 'c']],
+      },
+    }),
+  )
+  fs.writeFileSync(path.join(directory, 'catalog.json'), JSON.stringify({ catalogKey: 'catalog-key' }))
+  fs.writeFileSync(
+    path.join(directory, 'terrain-positions.json'),
+    JSON.stringify({
+      format: 'praetorium.terrain-position-corrections.v1',
+      battlemasterRevision: createHash('sha256').update('catalog-key').digest('hex'),
+      entries: [{ layoutId: id, layoutKey: 'layout-key', area: 'area-1', name: 'Area AB', origin: { x: 3, y: 2 } }],
+    }),
+  )
+  expect(battlemasterGeometry(directory, id)?.areas[0]?.objective).toEqual({ position: { x: 31.5, y: 17.5 }, group: null, central: true })
+})
+
 it('reads a source-pinned objective role correction, and refuses it once the source marker changes', () => {
   const file = path.join(directory, 'layouts', `${id}.json`)
   const raw = JSON.parse(fs.readFileSync(file, 'utf8'))
