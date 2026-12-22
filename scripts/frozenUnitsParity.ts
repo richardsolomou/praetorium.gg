@@ -3,7 +3,7 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
-import { compareFrozen, freezeLists, readFrozenFile } from './lib/frozenUnitsParity'
+import { compareFrozen, freezeLists, frozenGate, readFrozenFile } from './lib/frozenUnitsParity'
 import { savedLists } from './lib/vsDataRosterParity'
 
 /**
@@ -15,7 +15,10 @@ import { savedLists } from './lib/vsDataRosterParity'
  * prints how many lists freeze the same units, how many the branch dropped or added, and how many change each field.
  * Delete the copy and both files afterwards.
  *
- *   pnpm exec tsx scripts/frozenUnitsParity.ts [catalogue directory] [list copy] --out data-dev/frozen-units.json [--against file]
+ * `--gate` is the form a public CI log can carry: it prints no counts, and the comparing run prints only the names of the
+ * fields that changed and exits 1 on any change, any unchecked field or no lists at all (`frozenGate`).
+ *
+ *   pnpm exec tsx scripts/frozenUnitsParity.ts [catalogue directory] [list copy] --out data-dev/frozen-units.json [--against file] [--gate]
  *
  * Each file names the fields it froze. A base file that predates a field, such as one written before the gate froze
  * `startsEmbarkedIn`, leaves that field `null` and listed in `unchecked`: no list is checked on it. To check it, write the
@@ -23,7 +26,11 @@ import { savedLists } from './lib/vsDataRosterParity'
  * `scripts/lib/frozenUnitsParity.ts` (`git checkout <branch> -- <both paths>`), run it, then restore them.
  */
 const { values, positionals } = parseArgs({
-  options: { out: { type: 'string', default: 'data-dev/frozen-units.json' }, against: { type: 'string' } },
+  options: {
+    out: { type: 'string', default: 'data-dev/frozen-units.json' },
+    against: { type: 'string' },
+    gate: { type: 'boolean', default: false },
+  },
   allowPositionals: true,
 })
 const directory = path.resolve(positionals[0] ?? 'catalogue-data')
@@ -41,6 +48,12 @@ fs.writeFileSync(values.out, JSON.stringify(frozen), { mode: 0o600 })
 
 if (values.against) {
   const counts = compareFrozen(readFrozenFile(JSON.parse(fs.readFileSync(values.against, 'utf8'))), frozen)
-  if (counts.unchecked.length) console.warn(`Not checked, the base file predates them: ${counts.unchecked.join(', ')}`)
-  console.log(JSON.stringify(counts))
-} else console.log(`${Object.keys(frozen.lists).length} lists frozen to ${values.out}`)
+  if (values.gate) {
+    const gate = frozenGate(counts)
+    for (const line of gate.lines) console.log(line)
+    if (gate.failed) process.exitCode = 1
+  } else {
+    if (counts.unchecked.length) console.warn(`Not checked, the base file predates them: ${counts.unchecked.join(', ')}`)
+    console.log(JSON.stringify(counts))
+  }
+} else if (!values.gate) console.log(`${Object.keys(frozen.lists).length} lists frozen to ${values.out}`)

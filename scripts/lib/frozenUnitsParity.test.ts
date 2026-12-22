@@ -5,7 +5,16 @@ import { vsCurrentOf } from '../../src/shared/vsCurrent'
 import { vsTransportsIndex } from '../../src/shared/vsDataAttachments'
 import { vsRosterData, vsRosterDefinitions } from '../../src/shared/vsDataLegality'
 import { vsProfilesIndex } from '../../src/shared/vsDataProfiles'
-import { compareFrozen, type Frozen, type FrozenUnit, frozenListKey, freezeLists, readFrozenFile } from './frozenUnitsParity'
+import {
+  compareFrozen,
+  type Frozen,
+  type FrozenFile,
+  frozenGate,
+  type FrozenUnit,
+  frozenListKey,
+  freezeLists,
+  readFrozenFile,
+} from './frozenUnitsParity'
 import type { SavedList } from './vsDataRosterParity'
 
 const unit = (fields: Partial<FrozenUnit> = {}): FrozenUnit => ({
@@ -73,6 +82,49 @@ describe('comparing frozen lists', () => {
       startsEmbarkedIn: null,
       unchecked: ['startsEmbarkedIn'],
     })
+  })
+})
+
+describe('the frozen units gate', () => {
+  const before = current({ kept: [unit()], unpriced: null })
+
+  it('passes when every list freezes the same units', () => {
+    const gate = frozenGate(compareFrozen(before, current({ kept: [unit()], unpriced: null })))
+    expect(gate.failed).toBe(false)
+    expect(gate.lines.join('\n')).not.toMatch(/\d/)
+  })
+
+  /** The base's lists, with the priced one frozen as `head` instead. */
+  const changed = (head: FrozenUnit) => current({ kept: [head], unpriced: null })
+
+  it.each<{ change: string; field: string; after: FrozenFile }>([
+    { change: 'a list the head run dropped', field: 'missing', after: current({ unpriced: null }) },
+    { change: 'a list only the head run froze', field: 'added', after: current({ kept: [unit()], unpriced: null, new: [unit()] }) },
+    { change: 'a list only the head run could price', field: 'built', after: current({ kept: [unit()], unpriced: [unit()] }) },
+    { change: 'a list the head run could no longer price', field: 'unbuilt', after: current({ kept: null, unpriced: null }) },
+    { change: 'another datasheet', field: 'entryId', after: changed(unit({ entryId: 'host-other' })) },
+    { change: 'another model count', field: 'models', after: changed(unit({ models: 10 })) },
+    { change: 'other wounds', field: 'wounds', after: changed(unit({ wounds: 3 })) },
+    { change: 'other model lines', field: 'modelLines', after: changed(unit({ modelLines: [{ name: 'Sergeant', count: 1 }] })) },
+    { change: 'other line wounds', field: 'lineWounds', after: changed(unit({ lineWounds: [3] })) },
+    { change: 'other wargear', field: 'wargear', after: changed(unit({ wargear: ['bolt rifle'] })) },
+    { change: 'another attachment', field: 'attachedTo', after: changed(unit({ attachedTo: '1-host-squad' })) },
+    { change: 'another transport to start in', field: 'startsEmbarkedIn', after: changed(unit({ startsEmbarkedIn: '1-host-rhino' })) },
+    { change: 'another transport capacity', field: 'transportCapacity', after: changed(unit({ transportCapacity: { main: 12 } })) },
+  ])('fails on $change, naming $field without digits', ({ field, after }) => {
+    const gate = frozenGate(compareFrozen(before, after))
+    expect(gate.failed).toBe(true)
+    expect(gate.lines).toContain(`  ${field}`)
+    expect(gate.lines.join('\n')).not.toMatch(/\d/)
+  })
+
+  it('fails on a field the base file never froze', () => {
+    const gate = frozenGate(compareFrozen(written({ kept: [unit()], unpriced: null }), current({ kept: [unit()], unpriced: null })))
+    expect(gate).toEqual({ failed: true, lines: ['frozen units change:', '  unchecked: startsEmbarkedIn'] })
+  })
+
+  it('fails when there are no lists to compare', () => {
+    expect(frozenGate(compareFrozen(current({}), current({}))).failed).toBe(true)
   })
 })
 
