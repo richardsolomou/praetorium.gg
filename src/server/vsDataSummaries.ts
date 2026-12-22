@@ -3,7 +3,6 @@ import path from 'node:path'
 import { RecentlyUsed, remember } from '../core/collections'
 import { routeSlug } from '../core/slug'
 import { KEYWORD_RECORD_KINDS, keywordRecordKey } from '../core/datasheet'
-import { sourceStrings } from '../core/sourceText'
 import {
   MISSION_SUMMARIES,
   RULE_SUMMARIES,
@@ -14,7 +13,7 @@ import {
   type RuleSummaryLink,
   type RuleSummaryParts,
 } from '../contracts/rules'
-import { spannedParagraph, type SummaryBlock, type SummaryInline, summaryBlocks, summaryText } from '../core/summaryMarkdown'
+import { spannedParagraph, type SummaryBlock, type SummaryInline, summaryBlocks } from '../core/summaryMarkdown'
 import type { Steps } from '../shared/steps'
 import { idsIn, VS_ONLY_ENTRY } from '../shared/vsDataPoints'
 import {
@@ -28,7 +27,6 @@ import {
 } from '../shared/vsData'
 import { bsdataRecordsIn } from './bsdataRecords'
 import { readCatalogueComposition } from './catalogueComposition'
-import { editionTextFiles } from './sourceTexts'
 import { legacyUnitIds } from './vsDataPoints'
 
 /** An alias naming a VS Data id, rather than another source's, such as `bsdata.` or `gdc.`. */
@@ -104,8 +102,7 @@ export type VsDataRecords = Omit<VsDataUnits, 'abilities'> & { abilities: Record
 
 /**
  * The pinned VS Data releases, one file each, every one read for the rules version it describes and only once a rule
- * of that version is asked for, as a server mostly serves the current one. Materializing has already withheld every
- * summary repeating a source's words (`withholdCopiedSummaries`). Links to core rules land on their rules pages.
+ * of that version is asked for, as a server mostly serves the current one. Links to core rules land on their rules pages.
  */
 export function* vsDataSummariesSteps(
   directory: string,
@@ -360,57 +357,5 @@ function ruleLinks(documents: readonly RuleDocument[]) {
           if (!links.has(id)) links.set(id, { document: document.slug, section: section.slug, anchor })
   return links
 }
-
-/**
- * Removes from each materialized release every summary that repeats, as a whole or in a sentence, a string of a source
- * file of the rules version it describes, so nothing served can be a source's words, and names what it removed as
- * `edition kind:id`. A file several rules versions hold is read once.
- */
-export function withholdCopiedSummaries(directory: string): string[] {
-  const folder = path.join(directory, 'summaries')
-  const entries = (readCatalogueComposition(directory)?.editions ?? []).filter((entry) =>
-    fs.existsSync(path.join(folder, `${entry.edition.id}.json`)),
-  )
-  const releases = entries.map((entry) => ({
-    edition: entry.edition.id,
-    file: path.join(folder, `${entry.edition.id}.json`),
-    release: vsDataSummariesSchema.parse(readJson(path.join(folder, `${entry.edition.id}.json`))),
-    files: editionTextFiles(directory, entry.base ? null : entry.edition.id),
-  }))
-  const byWording = new Map<string, { edition: string; key: string }[]>()
-  for (const { edition, release } of releases)
-    for (const record of release.records)
-      for (const wording of wordingsOf(summaryText(record.summary)))
-        remember(byWording, wording, () => []).push({ edition, key: vsDataKey(record) })
-  const readers = new Map<string, Set<string>>()
-  for (const { edition, files } of releases) for (const file of files) remember(readers, file.path, () => new Set()).add(edition)
-  const withheld = new Set<string>()
-  for (const [file, editions] of readers)
-    for (const text of sourceStrings(readJson(file)))
-      for (const wording of wordingsOf(text))
-        for (const found of byWording.get(wording) ?? []) if (editions.has(found.edition)) withheld.add(`${found.edition} ${found.key}`)
-  for (const { edition, file, release } of releases) {
-    const records = release.records.filter((record) => !withheld.has(`${edition} ${vsDataKey(record)}`))
-    if (records.length !== release.records.length) fs.writeFileSync(file, JSON.stringify({ ...release, records }))
-  }
-  return [...withheld].toSorted()
-}
-
-/** A sentence this short says too little to be anybody's wording. */
-const QUOTED_SENTENCE = 60
-
-function wordingsOf(text: string) {
-  const plain = text.replaceAll(/<[^>]+>/g, ' ').replaceAll(/[*_`#^■]/g, '')
-  const sentences = plain.split(/(?<=[.!?])\s+/).filter((sentence) => sentence.length >= QUOTED_SENTENCE)
-  return new Set([plain, ...sentences].map(comparable).filter(Boolean))
-}
-
-const comparable = (text: string) =>
-  text
-    .normalize('NFKC')
-    .toLowerCase()
-    .replaceAll(/[\p{P}\p{S}]/gu, ' ')
-    .replaceAll(/\s+/g, ' ')
-    .trim()
 
 const readJson = (file: string): unknown => JSON.parse(fs.readFileSync(file, 'utf8'))

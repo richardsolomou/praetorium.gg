@@ -558,19 +558,8 @@ describe('global datasheet search', () => {
       ruleDocuments: [],
       attribution: '',
     } as Partial<LoadedRules> as LoadedRules
-    catalogue.factionContents.set('deathwatch', {
-      name: 'Deathwatch',
-      datasheets: new Set(),
-      datasheetDetails: new Map(),
-      detachments: new Set(['Black Spear Task Force']),
-      enhancements: new Map(),
-      armyRules: [],
-      factionAbilityNames: new Set(),
-      restrictions: [],
-      restrictionLists: [],
-    })
     // Each Detachment's VS Data record places it under its own faction's book, and Black Spear's lists its rows; the
-    // catalogue's rule and the card's words list none.
+    // catalogue's rule lists none.
     const blackSpear = 'deathwatch.black-spear'
     const vsRoster = vsRosterData(
       {

@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import type { RosterPick } from '../src/core/roster'
-import { addedPick, bookUnitNamed } from './lib/bookUnit'
+import { addedPick, bookUnitNamed } from './lib/bookDatasheets'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'

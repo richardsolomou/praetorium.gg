@@ -8,6 +8,7 @@ import {
   type Definition,
   type LocalConditionGroup,
   type Modifier,
+  buildIndex,
   isAbilityProfile,
 } from '../src/core/catalogue'
 import { weaponPhase } from '../src/core/datasheetStructure'
@@ -18,8 +19,7 @@ import { readVsDataRelease } from '../src/server/vsDataSummaries'
 import { abilityKey } from '../src/shared/vsDataAbilities'
 import { vsDataEffectBlocksSchema, vsDataEffectsPath, type VsDataEffectBlocks, type VsDataEffectsFile } from '../src/shared/vsDataEffects'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
-import { archivedSnapshot } from './lib/archivedSnapshot'
-import { loadSnapshotWithRules } from './lib/catalogueSnapshotLoad'
+import { archivedDetachments, archivedSnapshot, archivedTreeFiles } from './lib/archivedSnapshot'
 
 /**
  * Compares every BSData modifier that changes a unit or weapon profile characteristic in the base rules version with
@@ -33,9 +33,8 @@ import { loadSnapshotWithRules } from './lib/catalogueSnapshotLoad'
 /** With `--matches`, the cases VS Data states alike are listed too, to check the joins. */
 const { values } = parseArgs({ options: { out: { type: 'string' }, matches: { type: 'boolean' } } })
 const directory = archivedSnapshot(catalogueDataDirectory())
-const { catalogue } = loadSnapshotWithRules(directory)
-const { index } = catalogue
-const files = catalogue.definitions!.files.map(({ file }) => file)
+const files = archivedTreeFiles(directory)
+const index = buildIndex(files, 'archived')
 
 const base = readCatalogueComposition(directory)?.editions.find((entry) => entry.base)
 const release = readVsDataRelease(directory)
@@ -187,7 +186,8 @@ for (const file of files) {
 const CLASSES = ['crusade', 'enhancement', 'detachment', 'wargear', 'unit', 'other'] as const
 type SourceClass = (typeof CLASSES)[number]
 const detachmentIds = new Set<string>()
-for (const options of catalogue.detachments.values())
+// The tree's Detachments as the loader read them before the cut, and what each option links to.
+for (const options of archivedDetachments(files, index).values())
   for (const option of options.options) {
     detachmentIds.add(option.id)
     const definition = index.definitions.get(option.id)

@@ -1,7 +1,6 @@
 import path from 'node:path'
 import { MISSION_SUMMARIES, RULE_OUTLINE, RULE_SUMMARIES } from '../../src/contracts/rules'
 import { publishedSearchIndex } from '../../src/server/globalSearch'
-import { downloadedDefinitionFacts } from '../../src/server/definitionTexts'
 import { downloadedTextFacts, offlineSummaries } from '../../src/contracts/offlineReference'
 import { hash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
@@ -22,7 +21,7 @@ import {
 } from '../../src/server/referenceCatalogue'
 import { gameReferencesFor } from '../../src/shared/gameReferences'
 import { readCatalogueComposition } from '../../src/server/catalogueComposition'
-import { editionCatalogueId, type CatalogueEdition } from '../../src/core/catalogueEdition'
+import { editionCatalogueId } from '../../src/core/catalogueEdition'
 import { catalogueEditionLoaders } from '../../src/server/catalogueEditions'
 import { routeSlug } from '../../src/core/slug'
 import { groupBy } from '../../src/core/collections'
@@ -52,19 +51,6 @@ import { completeSteps } from '../../src/shared/steps'
 import { vsDecidedRoster } from '../../src/shared/vsDataShell'
 import { noDatacards } from '../../src/shared/datacards'
 import type { CatalogueRuntime } from '../../src/server/catalogueRuntime'
-
-export function constructionFilesForEdition(files: CatalogueFile[], edition?: CatalogueEdition): CatalogueFile[] {
-  if (!edition) return files
-  const byId = new Map(files.map((file) => [(file.catalogue ?? file.gameSystem)!.id, file]))
-  const required = new Set(edition.catalogueIds)
-  for (const id of required) {
-    const file = byId.get(id)
-    if (!file) throw new Error(`Offline construction is missing catalogue ${id}`)
-    if (file.catalogue?.gameSystemId) required.add(file.catalogue.gameSystemId)
-    for (const link of file.catalogue?.catalogueLinks ?? []) required.add(link.targetId)
-  }
-  return files.filter((file) => required.has((file.catalogue ?? file.gameSystem)!.id))
-}
 
 /** Gzips one part of the offline download, named by its content, refusing one a device should not decode at once. */
 export function encodeOfflinePart(value: unknown, limit = MAX_REFERENCE_PART_BYTES, name = 'An offline part') {
@@ -150,29 +136,20 @@ export function unofferedFactionQueries<F extends { id: string; detachments: rea
 }
 
 /**
- * A rules version's construction data as a device downloads it: its BSData files where its snapshot has the tree, and
- * otherwise only the points cost type (`TREELESS_FILES`), which a device builds from VS Data alone as the service does.
- * That one is version 2 of the format, which a release from before refuses, asking the service for its lists, as it
- * would build no Detachments for a book the rules version names as its own (`mfm-1-7~<book>`).
+ * A rules version's construction data as a device downloads it, which a device builds from VS Data alone as the service
+ * does: its files are only the points cost type (`TREELESS_FILES`). That is version 2 of the format, which a release from
+ * before refuses, asking the service for its lists, as it would build no Detachments for a book the rules version names
+ * as its own (`mfm-1-7~<book>`).
  */
 export function constructionPart(selectedCatalogue: LoadedCatalogue, selectedRules: LoadedRules): OfflineConstructionSource {
-  const tree = selectedCatalogue.definitions?.files
   return {
-    version: tree ? 1 : 2,
+    version: 2,
     revision: selectedCatalogue.index.revision,
     ...(selectedCatalogue.edition ? { edition: selectedCatalogue.edition } : {}),
-    ...(selectedCatalogue.datacardExcludedCatalogueIds
-      ? {
-          datacardExcludedCatalogueIds: [...selectedCatalogue.datacardExcludedCatalogueIds].map((id) => id.split('~').at(-1)!),
-        }
-      : {}),
-    files: tree
-      ? constructionFilesForEdition(
-          tree.toSorted((left, right) => (path.basename(left.path) < path.basename(right.path) ? -1 : 1)).map(({ file }) => file),
-          selectedCatalogue.edition,
-        )
-      : [...TREELESS_FILES],
-    definitionFacts: packRuntimeData(downloadedTextFacts(downloadedDefinitionFacts(selectedCatalogue))),
+    files: [...TREELESS_FILES],
+    // No rules text is downloaded any more, so no text's facts are; the part stays, empty, as a tab on an earlier release
+    // may read it.
+    definitionFacts: packRuntimeData(downloadedTextFacts(new Map())),
     // No catalogue reads a card any more; the empty part stays, as a tab on a release from before requires one.
     datacards: packRuntimeData(noDatacards()),
     ...(selectedCatalogue.keywords ? { keywords: [...selectedCatalogue.keywords] } : {}),

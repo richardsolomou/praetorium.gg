@@ -10,6 +10,7 @@ import { currentCatalogueId, currentDetachmentId, currentEntryId, migratedCatalo
 import { ownUnitInBook, sameName as same } from './lib/bookUnits'
 import { mergeLegacyIds, writeLegacyIds } from './lib/legacyIdFiles'
 import { collisionVersions, taggedCollisions } from './lib/taggedCollisions'
+import { archivedTreeFiles } from './lib/archivedSnapshot'
 import { unitIdsIn } from '../src/shared/cataloguePicker'
 import { isReferenceDatasheet } from '../src/shared/catalogueIndex'
 
@@ -347,7 +348,7 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
   }
   // Which factions each catalogue serves: its own book's, and those of every book that links it, however indirectly.
   const links = new Map(
-    (loaded.definitions?.files ?? []).flatMap(({ file }) =>
+    archivedTreeFiles(editionDirectory(catalogueDirectory, entry)).flatMap((file) =>
       file.catalogue ? [[file.catalogue.id, (file.catalogue.catalogueLinks ?? []).map((link) => link.targetId)] as const] : [],
     ),
   )

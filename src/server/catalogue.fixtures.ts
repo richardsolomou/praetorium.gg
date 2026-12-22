@@ -7,16 +7,17 @@
  */
 
 import { createHash } from 'node:crypto'
-import { buildIndex, type Catalogue, type CatalogueFile, type Modifier, nameOf, targetOf } from '../core/catalogue'
+import { archivedDetachments } from '../../scripts/lib/archivedSnapshot'
+import { buildIndex, type Catalogue, type CatalogueFile, type CatalogueIndex, type Modifier, nameOf, targetOf } from '../core/catalogue'
+import { compareText } from '../core/text'
 import { nonMatchedPlayKind } from '../core/name'
 import { textToken } from '../core/sourceText'
 import { factsKey, holderFactsKey, type TextFacts } from '../core/textFacts'
 import type { Definition, DefinitionKind, VsDataConstruction, VsDataDefinitions } from '../core/vsDataConstruction'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { datasheetIn } from '../shared/catalogue'
-import { characteristicNamesOf, detachmentsOf, factionsIn, type LoadedCatalogue } from '../shared/catalogueIndex'
+import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { unitsIn } from '../shared/cataloguePicker'
-import type { DatasheetDetails, FactionContent, LoadedDatacards } from '../shared/datacards'
 import { type VsCurrent, vsCurrentOf } from '../shared/vsCurrent'
 import { type VsRosterData, vsRosterData } from '../shared/vsDataLegality'
 import type { VsDataIds } from '../shared/vsDataPoints'
@@ -97,22 +98,52 @@ function shelfWithFacts(facts: ReadonlyMap<string, TextFacts>, ...catalogues: Pa
     catalogue: { id: at ? `cat-${at}` : 'cat', name: at ? `Book ${at}` : 'Test catalogue', ...catalogue },
   }))
   const index = buildIndex([system, ...files], 'test-revision', facts.size ? facts : undefined)
-  const datacards: LoadedDatacards = {
-    factions: new Map(),
-    detachmentRules: new Map(),
-    enhancements: new Map(),
-    armyRules: new Map(),
-    constructionDetachments: new Map(),
-  }
+  const detachments = archivedDetachments(files, index)
   const loaded: LoadedCatalogue = {
     index,
     characteristicNames: characteristicNamesOf([system, ...files]),
-    factions: factionsIn(index, detachmentsOf(files, index)),
-    detachments: detachmentsOf(files, index),
-    factionContents: datacards.factions,
-    datacards,
+    factions: factionsIn(index, detachments),
+    detachments,
   }
   return { ...loaded, vs: catalogueVs(loaded) }
+}
+
+/** Characteristic type IDs, as the books define them inline. */
+function characteristicNamesOf(files: readonly CatalogueFile[]) {
+  const names = new Map<string, string>()
+  const visit = (value: unknown) => {
+    if (Array.isArray(value)) return value.forEach(visit)
+    if (!value || typeof value !== 'object') return
+    const record = value as Record<string, unknown>
+    if (typeof record.typeId === 'string' && typeof record.name === 'string' && typeof record.$text === 'string') {
+      names.set(record.typeId, record.name)
+    }
+    Object.values(record).forEach(visit)
+  }
+  files.forEach(visit)
+  return names
+}
+
+type DetachmentOptions = LoadedCatalogue['detachments'] extends Map<string, infer T> ? T : never
+const datasheetCount = (index: CatalogueIndex, catalogueId: string) => index.datasheets.get(catalogueId)?.size ?? 0
+
+/** Each book that holds a datasheet, as the picker lists it. */
+function factionsIn(index: CatalogueIndex, detachments: ReadonlyMap<string, DetachmentOptions>): LoadedCatalogue['factions'] {
+  return [...index.catalogues.values()]
+    .filter((catalogue) => datasheetCount(index, catalogue.id) > 0)
+    .map((catalogue) => ({
+      id: catalogue.id,
+      name: catalogue.name,
+      references: [
+        {
+          id: catalogue.id,
+          name: catalogue.name,
+          datasheets: datasheetCount(index, catalogue.id),
+          detachments: detachments.get(catalogue.id)?.options.length ?? 0,
+        },
+      ],
+    }))
+    .toSorted((left, right) => compareText(left.name, right.name))
 }
 
 /**
@@ -302,31 +333,3 @@ export const profileOperationCases: ProfileOperationCase[] = [
   { type: 'replace', base: 'Rapid Fire 1, Assault', expected: ', Assault', arg: 'Rapid Fire 1' },
   { type: 'append', base: 'Assault', value: 'Assault', expected: 'Assault', skipIfPresent: 'Assault' },
 ]
-
-export const card = (over: Partial<DatasheetDetails> = {}): DatasheetDetails => ({
-  composition: [],
-  loadout: null,
-  wargear: [],
-  transport: null,
-  points: [],
-  attachesTo: [],
-  leaders: [],
-  supporters: [],
-  ...over,
-})
-
-/** A faction's Game Datacards file, holding a card for each name. */
-export const withCards = (name: string, cards: readonly string[] | ReadonlyMap<string, DatasheetDetails>): FactionContent => {
-  const details = cards instanceof Map ? cards : new Map([...cards].map((cardName) => [cardName, card()]))
-  return {
-    name,
-    datasheets: new Set(details.keys()),
-    datasheetDetails: details,
-    detachments: new Set(),
-    enhancements: new Map(),
-    factionAbilityNames: new Set(),
-    armyRules: [],
-    restrictions: [],
-    restrictionLists: [],
-  }
-}

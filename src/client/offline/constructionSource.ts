@@ -1,15 +1,9 @@
 import { catalogueEditionId } from '../../core/catalogueEdition'
-import { datacardExclusions } from '../../core/catalogueReferencePolicy'
-import { buildIndex, editionCatalogueFiles } from '../../core/catalogue'
 import { jsonByteLength } from '../../core/json'
 import { unpackRuntimeData } from '../../contracts/runtimeData'
-import { catalogueFromIndex, holdsNoBook, treelessCatalogue, type LoadedCatalogue } from '../../shared/catalogueIndex'
-import type { VsLoaded } from '../../shared/vsLoaded'
+import { treelessCatalogue, type LoadedCatalogue } from '../../shared/catalogueIndex'
 import type { LoadedRules } from '../../shared/rules'
-import { vsCurrentOf } from '../../shared/vsCurrent'
-import { noDatacards } from '../../shared/datacards'
 import { buildsRulesVersion } from '../../shared/vsDataPicks'
-import type { TextFacts } from '../../core/textFacts'
 import {
   isConstructionData,
   MAX_CONSTRUCTION_PART_BYTES,
@@ -52,15 +46,9 @@ export function buildConstruction(saved: OfflineConstructionSource, data?: Offli
     ...(saved.edition ? { edition: saved.edition } : {}),
   }
   const savedIn = data && !saved.edition ? { vsRosterIn: (rulesVersion: string) => savedVersionRoster(data, rulesVersion) } : {}
-  const datacardExcludedCatalogueIds = datacardExclusions(saved.datacardExcludedCatalogueIds, saved.edition)
-  // A rules version with no tree is downloaded with no book (`TREELESS_FILES`), and built from VS Data alone, as the
-  // service builds it, its books carrying the rules version's own IDs.
-  const catalogue = holdsNoBook(saved.files)
-    ? {
-        ...treelessCatalogue({ ...vsLoaded, ...(vsRoster ? { vsRoster } : {}), ...savedIn }, saved.revision),
-        datacardExcludedCatalogueIds,
-      }
-    : treeCatalogue(saved, vsLoaded, vsRoster, datacardExcludedCatalogueIds, savedIn)
+  // Built from VS Data alone, as the service builds it, its books carrying the rules version's own IDs. A download saved
+  // while the catalogue still read BSData's tree carries its files too, which nothing reads any more.
+  const catalogue = treelessCatalogue({ ...vsLoaded, ...(vsRoster ? { vsRoster } : {}), ...savedIn }, saved.revision)
   const rules = unpackRuntimeData<LoadedRules>(saved.rules)
   // The rules part leaves the frozen entry names out, as their own part carries them.
   const entryNames = saved.importEntryNames && unpackRuntimeData<ReadonlyMap<string, readonly string[]>>(saved.importEntryNames)
@@ -68,37 +56,6 @@ export function buildConstruction(saved: OfflineConstructionSource, data?: Offli
     revision: saved.revision,
     catalogue,
     rules: entryNames && rules.importNames ? { ...rules, importNames: { ...rules.importNames, entryNames } } : rules,
-  }
-}
-
-/** A rules version downloaded with its BSData tree, its index built from the tree's files. */
-function treeCatalogue(
-  saved: OfflineConstructionSource,
-  vsLoaded: VsLoaded,
-  vsRoster: LoadedCatalogue['vsRoster'],
-  datacardExcludedCatalogueIds: ReadonlySet<string>,
-  savedIn: Pick<VsLoaded, 'vsRosterIn'>,
-): LoadedCatalogue {
-  const files = saved.edition ? editionCatalogueFiles(saved.files, saved.edition) : saved.files
-  // A download carries no card now, only the empty part a tab on an earlier release requires; one saved before carries its own.
-  const datacards = saved.datacards ? unpackRuntimeData<LoadedCatalogue['datacards']>(saved.datacards) : noDatacards()
-  const definitionFacts = saved.definitionFacts
-    ? textFactsByKey(unpackRuntimeData<DownloadedTextFacts | ReadonlyMap<string, TextFacts>>(saved.definitionFacts))
-    : undefined
-  // A download saved before roster definitions carried attachments has none, and its lists read the catalogue's alone.
-  const index = {
-    // Every download since 25 Nov 2026 holds the cards' facts among the definitions' (`downloadedDefinitionFacts`).
-    ...buildIndex(files, saved.revision, { get: (key) => definitionFacts?.get(key) }),
-    ...(vsRoster?.attachments ? { attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts } : {}),
-  }
-  return {
-    ...catalogueFromIndex(index, files, datacards, vsRoster),
-    ...vsLoaded,
-    datacardExcludedCatalogueIds,
-    // The rules version by VS Data's own IDs, base or not, as each one offered has its release; a download whose base
-    // carries none is refused before it is built (`OutdatedDownload`).
-    ...(vsRoster?.construction && vsRoster.rulesVersion ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) } : {}),
-    ...savedIn,
   }
 }
 

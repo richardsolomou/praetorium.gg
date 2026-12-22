@@ -453,7 +453,6 @@ const ROOTS: Record<Source, string[]> = {
     'src/shared/catalogueIndex.ts',
     'src/shared/catalogue.ts',
     'src/server/bsdataRecords.ts',
-    'src/server/definitionTexts.ts',
     ...CANONICAL,
     ...PIPELINE,
   ],

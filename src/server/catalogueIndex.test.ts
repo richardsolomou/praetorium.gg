@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { editionCatalogueId } from '../core/catalogueEdition'
 import { bookIdsOf } from '../shared/catalogueIndex'
@@ -44,6 +45,34 @@ describe('a snapshot with no BSData definitions', () => {
       expect(own.edition?.id).toBe(edition.id)
       expect(bookIdsOf(own).has(book)).toBe(true)
       expect(own.detachments.get(book)?.options.map((option) => option.id)).toEqual([gladiusTaskForce.detachmentId])
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true })
+    }
+  })
+
+  // A snapshot published before the catalogue went VS Data-only still pins and holds BSData's tree: it is read as one without.
+  it('serves a snapshot that still holds a BSData tree from VS Data alone', () => {
+    const directory = vsOnlySnapshot()
+    try {
+      const served = loadCatalogue(directory)!
+      fs.mkdirSync(path.join(directory, 'definitions'))
+      const squad = {
+        id: intercessorSquad.entryId,
+        name: 'Tree Squad',
+        type: 'unit',
+        costs: [{ name: 'pts', typeId: 'points', value: 999 }],
+      }
+      const book = { catalogue: { id: spaceMarines.catalogueId, name: 'Imperium - Adeptus Astartes', selectionEntries: [squad] } }
+      fs.writeFileSync(path.join(directory, 'definitions', 'space-marines.json'), JSON.stringify(book))
+      fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ definitions: 'tree', summaries: 'vs-only-fixture' }))
+      const loaded = loadCatalogue(directory)!
+      const list = { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null }
+      const pick = { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(loaded, gladiusList, intercessorSquad.entryId)! }
+      expect({
+        factions: loaded.factions,
+        detachments: [...loaded.detachments],
+        points: calculateRosterPrice({ ...list, units: [pick] }, loaded, null)?.points,
+      }).toEqual({ factions: served.factions, detachments: [...served.detachments], points: 85 })
     } finally {
       fs.rmSync(directory, { recursive: true, force: true })
     }

@@ -5,7 +5,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { catalogueSources } from './catalogueSources'
 import type { CatalogueComposition } from './catalogueComposition'
-import { publishedTexts, sourceTexts, textFileId, textSourcePaths, upstreamUrl } from './sourceTexts'
+import { sourceTexts, textFileId, textSourcePaths, upstreamUrl } from './sourceTexts'
 import { resolvedText, textTokensIn } from '../core/sourceText'
 
 // The BSData pin a snapshot from before the VS-only cut records, which these tests read as history.
@@ -119,42 +119,5 @@ describe('the files a reader can load', () => {
 
   it('lists nothing outside the text sources', () => {
     expect(Object.keys(files)).toHaveLength(2)
-  })
-})
-
-describe('the tokens a snapshot file publishes', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-published-texts-'))
-  fs.writeFileSync(
-    path.join(root, 'composition.json'),
-    JSON.stringify({
-      format: 'praetorium.catalogue-composition.v1',
-      baseSources: base,
-      overlays: [],
-      editions: [
-        {
-          edition: {
-            id: 'codex',
-            name: 'Codex',
-            status: 'released',
-            default: false,
-            catalogueIds: ['a'],
-            releases: [{ at: 1, status: 'released' }],
-          },
-          sources: {},
-          overlays: [],
-        },
-      ],
-    }),
-  )
-  const token = (file: string) => publishedTexts(path.join(root, file))('Re-roll a Hit roll of 1.', 'prose')
-
-  it('is the same for a rules version’s unchanged copy of a file, so the copies share one text', () => {
-    expect(token('editions/codex/definitions/Necrons.json')).toBe(token('definitions/Necrons.json'))
-  })
-
-  it('names the file by its upstream address', () => {
-    expect(textTokensIn(token('definitions/Necrons.json'))[0]?.file).toBe(
-      textFileId(raw(definitions.repository, definitions.revision, 'Necrons.json')),
-    )
   })
 })

@@ -21,7 +21,7 @@ import { calculateRosterPrice } from '../src/shared/pricing'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { vsFirstPickOf, vsOfferedPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
-import { unitSearchKey } from './lib/referenceDatasheets'
+import { unitSearchKey } from './lib/bookDatasheets'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 

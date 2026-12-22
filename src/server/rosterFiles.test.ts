@@ -842,13 +842,6 @@ const allies: CatalogueFile = {
 const loaded: LoadedCatalogue = {
   index: buildIndex([system, faction, allies], 'test-revision'),
   characteristicNames: new Map(),
-  datacards: {
-    factions: new Map(),
-    detachmentRules: new Map(),
-    enhancements: new Map(),
-    armyRules: new Map(),
-    constructionDetachments: new Map(),
-  },
   factions: [
     { id: 'necrons', name: 'Xenos - Necrons', references: [] },
     { id: 'marines', name: 'Imperium - Space Marines', references: [] },
@@ -866,7 +859,6 @@ const loaded: LoadedCatalogue = {
       },
     ],
   ]),
-  factionContents: new Map(),
 }
 
 /** The catalogue with VS Data's Enhancements of its Detachments, by the catalogue options standing for them. */
