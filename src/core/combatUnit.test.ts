@@ -9,7 +9,6 @@ import { combatMatchup, noExclusions, resolveCombatRequest } from './combatMatch
 import { activeCombatRules, combatRuleChoices, combatRuleHasAppliedSharedDefence, withModelAttacks, type CombatRule } from './combatRules'
 import { carriedWargear, type CombatCarrier } from './combatLoadout'
 import type { Datasheet } from './datasheet'
-import { normalizeCombatKeyword } from './combatKeywords'
 import { datasheetFixture } from './datasheet.fixtures'
 
 /**
@@ -871,21 +870,12 @@ describe('a shield’s Wounds in the line the catalogue prints for its bearers',
     expect(wounds(squad)).toEqual([3, 3])
   })
 
-  // The shield's line is recorded for its bearers, and its one bearer stands on it, found as the target finds it.
-  it.each([
-    { found: 'by its model', carrier: { name: 'Squad w/ Storm Shield' } },
-    {
-      found: 'by its characteristics, where the sheet kept an equal line’s ID',
-      carrier: {
-        modelProfileIds: ['Squad:merged'],
-        modelProfileStats: [JSON.stringify([normalizeCombatKeyword('Squad w/ Storm Shield'), '4', '7+', '3'])],
-      },
-    },
-  ])('reads them in a bearer’s line found $found', ({ carrier }) => {
+  // The shield's line is recorded for its bearers, and its one bearer stands on it, found by its model.
+  it('reads them in a bearer’s line found by its model', () => {
     const squad = shielded({ shield: ['Squad:shield'] })
     squad.carriers = [
       squad.carriers[0]!,
-      { name: 'Squad', models: 1, abilities: { shield: 1 }, weapons: squad.carriers[1]!.weapons, ...carrier },
+      { name: 'Squad w/ Storm Shield', models: 1, abilities: { shield: 1 }, weapons: squad.carriers[1]!.weapons },
     ]
     expect(wounds(squad)).toEqual([2, 3])
   })

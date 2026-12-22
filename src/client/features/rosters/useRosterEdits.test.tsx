@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { printedTransport } from '../../../core/transport'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
@@ -82,7 +83,7 @@ it('waits for a price that names only these picks before judging embarks', () =>
       CATALOGUE,
       picks.map((pick) => pick.entryId),
     ).queryKey,
-    [{ entryId: 'Rhino', transportRule: 'This model has a transport capacity of 10 INFANTRY models.' }],
+    [{ entryId: 'Rhino', transportCapacity: printedTransport('This model has a transport capacity of 10 INFANTRY models.')! }],
   )
   const crashes: unknown[] = []
   const root = createRoot(document.createElement('div'), { onUncaughtError: (error) => crashes.push(error) })

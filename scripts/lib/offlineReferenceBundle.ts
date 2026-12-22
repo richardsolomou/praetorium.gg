@@ -75,11 +75,12 @@ export function referenceParts(name: string, entries: ReferenceQuery[]): [string
 
 /** An edition's construction data with what it shares with the current rules replaced by references to it. */
 export function sharedEdition(source: OfflineConstructionSource, base: OfflineConstructionSource): OfflineConstructionSource {
-  const ids = base.files.map((file) => (file.catalogue ?? file.gameSystem)!.id)
+  const idOf = (file: (typeof source.files)[number]) => ((file.catalogue ?? file.gameSystem) as { id: string }).id
+  const ids = base.files.map(idOf)
   return {
     ...source,
     files: source.files.map((file) => {
-      const index = ids.indexOf((file.catalogue ?? file.gameSystem)!.id)
+      const index = ids.indexOf(idOf(file))
       return (
         index < 0 ? file : shareRuntimeData(file as unknown as RuntimeData, base.files[index] as unknown as RuntimeData, [String(index)])
       ) as (typeof source.files)[number]

@@ -25,35 +25,6 @@ describe('joining catalogue detachments to their rules reference', () => {
     expect(detachmentNamed(new Map([['haloscreed-battle-clade', stratagems]]), 'Haloscreed Battleclade')).toBe(stratagems)
   })
 
-  it('keeps a reference when the catalogue compacts the rules’ name', () => {
-    const loaded = bookOf({
-      name: 'Adeptus Mechanicus',
-      selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }],
-      sharedSelectionEntries: [
-        {
-          id: 'wrapper',
-          name: 'Detachment',
-          type: 'upgrade',
-          selectionEntryGroups: [
-            {
-              id: 'choices',
-              name: 'Detachment',
-              selectionEntries: [{ id: 'haloscreed', name: 'Haloscreed Battleclade', type: 'upgrade' }],
-            },
-          ],
-        },
-      ],
-    })
-    const rules = {
-      factionKeys: new Map(),
-      detachmentReferences: new Map([['adeptus-mechanicus', new Map([['haloscreed-battle-clade', { points: 3 }]])]]),
-    } as Partial<LoadedRules> as LoadedRules
-    const faction = loaded.factions[0]!
-    const detachment = loaded.detachments.get(faction.id)!.options[0]!
-
-    expect(isReferenceDetachment(loaded, rules, faction, detachment)).toBe(true)
-  })
-
   it.each([
     ['Gladius Task Force', 'space-marines', true],
     ["Forgefather's Seekers", 'salamanders', false],

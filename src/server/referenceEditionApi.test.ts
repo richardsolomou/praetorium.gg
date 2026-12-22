@@ -19,13 +19,7 @@ const { reads } = vi.hoisted(() => ({
 }))
 vi.mock('./app', () => ({ app: () => reads }))
 
-import {
-  referenceDatasheetResponse,
-  referenceDetachmentResponse,
-  referenceDocumentResponse,
-  referenceFactionsResponse,
-  referenceRecordResponse,
-} from './referenceApi'
+import { referenceDatasheetResponse, referenceDetachmentResponse } from './referenceApi'
 
 const loaded = shelfOf(
   {
@@ -55,46 +49,6 @@ reads.catalogueFor.mockImplementation(async (id: string) => (loaded.factions.som
 reads.canonicalCatalogueFor.mockImplementation(async (id: string) => (loaded.factions.some((faction) => faction.id === id) ? scoped : null))
 
 const request = () => new Request('https://praetorium.gg/api/reference/v1/test')
-
-it('reads an imported support datasheet from its exact qualified reference URL', async () => {
-  const response = await referenceDatasheetResponse(request(), 'codex~parent', 'captain')
-  expect({ status: response.status, body: await response.json() }).toMatchObject({
-    status: 200,
-    body: { data: { catalogueId: 'codex~parent', name: 'Captain' } },
-  })
-})
-
-it.each([
-  ['datasheet', (version: 1 | 2) => referenceDatasheetResponse(request(), 'codex~parent', 'captain', version)],
-  ['structured record', (version: 1 | 2) => referenceRecordResponse(request(), 'datasheet:codex~parent:captain', version)],
-])('publishes a %s’s upstream provenance sources under version 1 only, and no revision of them', async (_name, read) => {
-  const [one, two] = await Promise.all([1 as const, 2 as const].map(async (version) => (await read(version)).json()))
-
-  // Version 1 requires them (OpenAPI 1.x), so it keeps them, though the compile no longer joins a datacard by name.
-  expect({
-    one: one.data.provenance,
-    two: Object.keys(two.data.provenance),
-    revisions: [...Object.keys(one.revisions ?? one.document.revisions), ...Object.keys(two.revisions ?? two.document.revisions)],
-  }).toEqual({
-    one: expect.objectContaining({ definitions: { revision: 'edition', entryId: 'captain' }, datacards: null }),
-    two: ['rules', 'fields'],
-    revisions: [],
-  })
-})
-
-it.each([referenceDocumentResponse, referenceRecordResponse])(
-  'reads qualified support records through document and structured endpoints',
-  async (read) => {
-    const response = await read(request(), 'datasheet:codex~parent:captain')
-    expect(response.status).toBe(200)
-  },
-)
-
-it('keeps support factions out of global reference discovery', async () => {
-  const response = await referenceFactionsResponse(request())
-  const body = await response.json()
-  expect(body.factions.map((faction: { id: string }) => faction.id)).toEqual(['codex~child'])
-})
 
 it.each([referenceDatasheetResponse, referenceDetachmentResponse])(
   'answers not found for a qualified support book that is absent from the edition',

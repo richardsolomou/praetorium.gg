@@ -6,7 +6,7 @@ import type { CatalogueTranslations } from '../shared/catalogueTranslations'
 import { factionDisplayName, vsFactionOf } from '../shared/factionNames'
 import { matchesImportFaction } from '../shared/rosterFiles'
 
-type ArmyCatalogue = Pick<LoadedCatalogue, 'factions' | 'index' | 'vsPoints'>
+type ArmyCatalogue = Pick<LoadedCatalogue, 'factions' | 'revision' | 'vsPoints'>
 
 /**
  * One side's army as BCP names it: its faction alone, since BCP keeps no list or detachment.

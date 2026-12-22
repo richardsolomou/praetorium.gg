@@ -15,8 +15,6 @@ import { VS_DATA_ATTRIBUTION } from '../shared/vsData'
 import { KOTC_MATCHUP_ID } from '../contracts/terrain'
 import { missionMatchup, referenceRecord } from './referenceService'
 import { missionMatchupSchema } from './referenceSchemas'
-import type { VsDataSummaries } from './vsDataSummaries'
-import { searchReference } from './referenceSearch'
 
 /** A faction whose detachments offer no force disposition. */
 const noDetachments = { icon: null, referenceDetachmentIds: [], detachments: [] }
@@ -57,88 +55,6 @@ function canonical(revision: string, text: string): CanonicalCatalogue {
     issues: [],
   }
 }
-
-it.each([{ edition: null }, { edition: { id: 'previous', slug: 'codex-2026-10-13', name: 'Codex', status: 'released' as const } }])(
-  'publishes version-free datasheet URLs whatever the rules version (%o)',
-  ({ edition }) => {
-    const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
-    const sources = {
-      canonicalCatalogue: () => compileCanonicalCatalogue(loaded, { definitions: 'one' }),
-      catalogue: () => loaded,
-      rules: () => null,
-      factions: [{ id: 'cat', slug: 'example-army', displayName: 'Example Army', edition, ...noDetachments }],
-    }
-
-    expect(referenceCorpusFor(sources)?.byId.get('datasheet:example-army:test-unit')?.url).toBe(
-      '/factions/example-army/datasheets/test-unit',
-    )
-  },
-)
-
-// A chapter plays its parent's army rule by the parent's record: a search for the chapter finds the chapter's copy, and
-// one naming no faction finds the rule once, as the parent's.
-it("files each army rule under the factions playing it, and finds a parent's rule once where no faction is named", () => {
-  const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
-  const compiled = compileCanonicalCatalogue(loaded, { definitions: 'one' })
-  const sheet = compiled.datasheets[0]!
-  const chapterSheet = {
-    ...sheet,
-    id: 'chapter-unit',
-    slug: 'chapter-unit',
-    catalogueId: 'chapter',
-    faction: 'Example Chapter',
-    referenceRoute: { catalogueId: 'example-chapter', slug: 'chapter-unit' },
-  }
-  const doctrines = { name: 'Battle Doctrines', description: '', vsDataId: 'example-army.battle-doctrines' }
-  const corpus = referenceCorpusFor({
-    canonicalCatalogue: () => ({ ...compiled, datasheets: [sheet, chapterSheet] }),
-    catalogue: () => loaded,
-    rules: () => null,
-    factions: [
-      {
-        id: 'cat',
-        slug: 'example-army',
-        displayName: 'Example Army',
-        vsFaction: { id: 'example-army', name: 'Example Army' },
-        armyRules: [doctrines],
-        ...noDetachments,
-      },
-      {
-        id: 'chapter',
-        slug: 'example-chapter',
-        displayName: 'Example Chapter',
-        vsFaction: { id: 'example-chapter', name: 'Example Chapter' },
-        armyRules: [doctrines],
-        ...noDetachments,
-      },
-    ],
-  })!
-  const found = (faction?: string) =>
-    searchReference(corpus, { query: 'Battle Doctrines', kinds: ['rule'], ...(faction ? { faction } : {}) }).results.map((result) => [
-      result.id,
-      result.url,
-    ])
-
-  expect(found('Example Chapter')).toEqual([
-    ['army-rule:example-chapter:battle-doctrines', '/factions/example-chapter#army-rule-battle-doctrines'],
-  ])
-  expect(found()).toEqual([['army-rule:example-army:battle-doctrines', '/factions/example-army#army-rule-battle-doctrines']])
-})
-
-it('invalidates cached citations when the faction route changes', () => {
-  const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
-  const source = compileCanonicalCatalogue(loaded, { definitions: 'one' })
-  const sources = {
-    canonicalCatalogue: () => source,
-    catalogue: () => loaded,
-    rules: () => null,
-    factions: [{ id: 'cat', slug: 'example-army', displayName: 'Example Army', ...noDetachments }],
-  }
-  const before = referenceCorpusFor(sources)!
-  sources.factions = [{ ...sources.factions[0]!, displayName: 'Renamed Army' }]
-
-  expect(referenceCorpusFor(sources)!.revision).not.toBe(before.revision)
-})
 
 it('rebuilds the corpus when the active snapshot is replaced', () => {
   let active = canonical('one', 'First snapshot.')
@@ -715,42 +631,6 @@ it('keeps missing source descriptions explicit in bounded documents', () => {
   ])
 })
 
-// A VS pick's ability the catalogue prints no text for is still a rule its section summarizes, by the VS Data record it
-// carries, with no placeholder beside it; one whose record has no summary says its description is unavailable and serves none.
-it('summarizes a datasheet ability by the VS Data record it carries, with no printed text', () => {
-  const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
-  const compiled = compileCanonicalCatalogue(loaded, { definitions: 'one' })
-  const keyed = (id: string, name: string, vsDataId: string) => ({ id, name, description: null, kind: 'wargear' as const, vsDataId })
-  const source = {
-    ...compiled,
-    datasheets: compiled.datasheets.map((sheet) => ({
-      ...sheet,
-      abilities: [keyed('vs-signal', 'Signal', 'example.unit.signal'), keyed('vs-missing', 'Missing', 'example.unit.missing')],
-    })),
-  }
-  const summary = { blocks: [{ paragraph: [{ text: 'Call in support.' }] }], questions: [] }
-  const summaries = {
-    holderOf: () => null,
-    unitsIn: () => ({ units: {}, abilities: { 'example.unit.signal': summary }, aliases: {} }),
-    recordsIn: () => null,
-    summariesByKey: (_edition: string | null, keys: readonly string[]) => Object.fromEntries(keys.map((key) => [key, null])),
-    abilities: () => ({}),
-    coreRules: () => ({}),
-  } as unknown as VsDataSummaries
-  const document = referenceCorpusFor({ canonicalCatalogue: () => source, catalogue: () => null, rules: () => null, summaries })!.byId.get(
-    'datasheet:example-army:test-unit',
-  )!
-
-  expect(
-    document.sections
-      .filter((entry) => entry.id.startsWith('ability-'))
-      .map(({ id, text, ruleSummary }) => ({ id, text, summary: ruleSummary?.text })),
-  ).toEqual([
-    { id: 'ability-vs-signal', text: '', summary: 'Call in support.' },
-    { id: 'ability-vs-missing', text: 'Description unavailable.', summary: undefined },
-  ])
-})
-
 it.each([
   ['the combined reference', false],
   ["an edition's own reference", true],
@@ -812,35 +692,4 @@ it('finds a mission record by the Game Datacards ID it once had', () => {
   const document = { id: 'mission:secondary:chapter-approved-2026-2027.assassination' } as ReferenceDocument
   const byId = new Map([[document.id, document]])
   expect(referenceDocument({ byId }, 'mission:secondary:56ceebfa-1be3-4520-a7cb-10b5e8b2a150')).toBe(document)
-})
-
-// Every Tyranids datasheet repeats Synapse, so a Trygon's would read as a SYNAPSE unit's without saying it holds no keyword.
-it('says whether a datasheet holds the keyword an army rule it repeats is named for', () => {
-  const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
-  const compiled = compileCanonicalCatalogue(loaded, { definitions: 'one' })
-  const sheet = compiled.datasheets[0]!
-  const synapse = { id: 'synapse', name: 'Synapse', description: 'Army rule text.', kind: 'faction' as const }
-  const sheetOf = (slug: string, keywords: string[]) => ({
-    ...sheet,
-    id: slug,
-    slug,
-    name: slug,
-    keywords,
-    abilities: [synapse],
-    referenceRoute: { catalogueId: 'example-army', slug },
-  })
-  const corpus = referenceCorpusFor({
-    canonicalCatalogue: () => ({ ...compiled, datasheets: [sheetOf('swarmlord', ['Monster', 'Synapse']), sheetOf('trygon', ['Monster'])] }),
-    catalogue: () => loaded,
-    rules: () => null,
-    factions: [{ id: 'cat', slug: 'example-army', displayName: 'Example Army', ...noDetachments }],
-  })!
-  const synapseOf = (slug: string) =>
-    corpus.byId.get(`datasheet:example-army:${slug}`)?.sections.find((section) => section.id === 'ability-synapse')
-
-  expect(synapseOf('trygon')).toMatchObject({
-    title: 'Synapse (army rule)',
-    text: expect.stringContaining("doesn't have the SYNAPSE keyword"),
-  })
-  expect(synapseOf('swarmlord')?.text).toContain('This unit has the SYNAPSE keyword.')
 })

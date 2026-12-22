@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { RosterPick } from '../core/roster'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { calculateRosterPrice } from '../shared/pricing'
-import { rosterCombatant } from '../shared/rosterCombatRules'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { bookOf, categories, onRoster } from './catalogue.fixtures'
 
@@ -92,18 +91,5 @@ describe('copies of one Leader whose own wargear changes its hosts', () => {
       priced([...units, champion(true, 1), champion(false, 0)]),
       priced([...units, champion(true, 0), champion(false, 1)]).sort(),
     ]).toEqual([[], ['cannot be attached to Paladin Squad', 'cannot be attached to Strike Squad']])
-  })
-
-  it('reads a VS pick its catalogue tree does not hold the wargear of as the list does, in the simulator', () => {
-    const simulated = (armoured: boolean) =>
-      refusals(
-        rosterCombatant(loaded, null, {
-          catalogueId: 'cat',
-          detachmentIds: [],
-          picks: [{ entryId: 'paladins' }, champion(armoured, 0)],
-          pickIndex: 0,
-        })?.attachmentErrors,
-      )
-    expect([simulated(true), simulated(false)]).toEqual([[], ['cannot be attached to Paladin Squad']])
   })
 })

@@ -35,7 +35,7 @@ export function buildRosterPick(
   unitCatalogueId?: string,
 ) {
   const list = { catalogueId, detachmentIds, ...(unitCatalogueId ? { unitCatalogueId } : {}) }
-  return buildPick(loaded, pick, list, { primaryCatalogueId: catalogueId, roster: detachments })
+  return buildPick(loaded, pick, list, {})
 }
 
 export function rosterDatasheetSelections(

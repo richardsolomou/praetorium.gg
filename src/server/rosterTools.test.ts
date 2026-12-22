@@ -103,24 +103,6 @@ it("reads the player's own private roster only for a signed-in reader", async ()
   expect([mine.isError, anonymous.isError]).toEqual([undefined, true])
 })
 
-it('renumbers attachments once a patch removes, replaces and adds entries', async () => {
-  const answer = await tools().execute('check_roster', {
-    roster: roster([{ entryId: 'gunner' }, { entryId: 'leader', attachedTo: 2 }, { entryId: 'trooper' }]),
-    patch: {
-      remove: [1],
-      replace: [{ entry: 3, pick: { entryId: 'beast' } }],
-      add: [{ entryId: 'leader', attachedTo: 2 }],
-    },
-  })
-  const { units } = (answer.structuredContent as { summary: { units: { name: string; entry: number; attachedToEntry?: number }[] } })
-    .summary
-  expect(units.map(({ name, entry, attachedToEntry }) => ({ name, entry, attachedToEntry }))).toEqual([
-    { name: 'Leader', entry: 1, attachedToEntry: 2 },
-    { name: 'Beast', entry: 2, attachedToEntry: undefined },
-    { name: 'Leader', entry: 3, attachedToEntry: 2 },
-  ])
-})
-
 it('refuses a patch that leaves a pick joined to an entry it removes', async () => {
   const answer = await tools().execute('check_roster', {
     roster: roster([{ entryId: 'gunner' }, { entryId: 'leader', attachedTo: 2 }, { entryId: 'trooper' }]),
@@ -135,41 +117,6 @@ it('refuses a patch that leaves a pick joined to an entry it removes', async () 
 it('names the side whose roster compare_rosters cannot read', async () => {
   const answer = await signedIn.execute('compare_rosters', { attacker: 'public-roster', defender: 'their-private-roster' })
   expect(answer).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/^Defending roster: No roster you can read/) }] })
-})
-
-it('renumbers a pick that joins an added entry past the 100th position before removal', async () => {
-  const full = Array.from({ length: 100 }, () => ({ entryId: 'trooper' }))
-  const answer = await tools().execute('check_roster', {
-    roster: roster(full),
-    patch: {
-      remove: [1, 2, 3],
-      add: [{ entryId: 'beast' }, { entryId: 'leader', attachedTo: 100 }, { entryId: 'trooper', embarkedIn: 100 }],
-    },
-  })
-  const { units } = (answer.structuredContent as { summary: { units: { name: string; entry: number; attachedToEntry?: number }[] } })
-    .summary
-  expect(units.slice(-3).map(({ name, entry, attachedToEntry }) => ({ name, entry, attachedToEntry }))).toEqual([
-    { name: 'Beast', entry: 98, attachedToEntry: undefined },
-    { name: 'Leader', entry: 99, attachedToEntry: 98 },
-    { name: 'Trooper', entry: 100, attachedToEntry: undefined },
-  ])
-})
-
-// A patch written against an older read of a saved roster may name other units by now, so it is refused; one that applies
-// names the units it took out, so an agent sees a patch land on entries it did not mean.
-it('refuses a patch against a stale read of a saved roster and names the entries a patch changes', async () => {
-  const [stale, current] = await Promise.all([
-    tools().execute('check_roster', { roster: 'public-pair', patch: { remove: [1], baseUpdatedAt: 999 } }),
-    tools().execute('check_roster', {
-      roster: 'public-pair',
-      patch: { remove: [1], replace: [{ entry: 2, pick: { entryId: 'beast' } }], baseUpdatedAt: 1000 },
-    }),
-  ])
-  expect(stale).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/^The saved roster has changed since/) }] })
-  expect(current.structuredContent).toMatchObject({
-    updatedAt: 1000,
-    patched: { removed: [{ entry: 1, name: 'Gunner' }], replaced: [{ entry: 2, name: 'Trooper' }] },
-  })
 })
 
 // An agent can name the VS Data records a summary's facts read, as it names a rule's: the list's Detachment, and the

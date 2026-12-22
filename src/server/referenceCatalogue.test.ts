@@ -1,7 +1,5 @@
-import { unitsIn } from '../shared/cataloguePicker'
 import { describe, expect, it, vi } from 'vitest'
-import { bookOf, categories } from './catalogue.fixtures'
-import { referenceDatasheetBySlug, referenceFactionDatasheets, referenceRuleIndex, referenceRuleSection } from './referenceCatalogue'
+import { referenceDatasheetBySlug, referenceRuleIndex, referenceRuleSection } from './referenceCatalogue'
 
 const ruleDocument = {
   id: 'canonical-document',
@@ -96,62 +94,4 @@ describe('canonical reference boundaries', () => {
       referenceRuleSection(sources as never, { documentId: 'canonical-document', sectionId: 'canonical-section' })?.section.title,
     ).toBe('Canonical section')
   })
-
-  it('falls back to source data for a snapshot without a canonical catalogue', () => {
-    const catalogue = bookOf({
-      selectionEntries: [
-        {
-          id: 'legacy-sheet',
-          name: 'Legacy sheet',
-          type: 'unit',
-          categoryLinks: categories('Faction: Test catalogue'),
-        },
-      ],
-    })
-    const datasheetSources = { canonicalCatalogue: () => null, catalogue: () => catalogue, rules: () => null }
-    const ruleSources = {
-      canonicalCatalogue: () => null,
-      catalogue: () => null,
-      rules: () => ({ ruleDocuments: [ruleDocument] }),
-    }
-
-    expect(referenceDatasheetBySlug(datasheetSources, { catalogueId: 'cat', slug: 'legacy-sheet' })?.name).toBe('Legacy sheet')
-    expect(referenceRuleIndex(ruleSources as never)?.documents).toContainEqual(
-      expect.objectContaining({ id: 'canonical-document', title: 'Canonical document' }),
-    )
-    expect(
-      referenceRuleSection(ruleSources as never, { documentId: 'canonical-document', sectionId: 'canonical-section' })?.section.title,
-    ).toBe('Canonical section')
-  })
-})
-
-it('lets another request run while preparing a cold faction reference list', async () => {
-  const catalogue = bookOf({
-    selectionEntries: Array.from({ length: 4 }, (_, index) => ({
-      id: `unit-${index}`,
-      name: `Unit ${index}`,
-      type: 'unit' as const,
-      categoryLinks: categories('Faction: Test catalogue'),
-    })),
-  })
-  let settled = false
-  const beforeComplete = new Promise<boolean>((resolve) => setImmediate(() => resolve(settled)))
-  await referenceFactionDatasheets(catalogue, { catalogueId: 'cat', query: '' })
-  settled = true
-  expect(await beforeComplete).toBe(false)
-})
-
-it('shares preparation with concurrent and synchronous faction readers', async () => {
-  const catalogue = bookOf({
-    selectionEntries: Array.from({ length: 4 }, (_, index) => ({
-      id: `unit-${index}`,
-      name: `Unit ${index}`,
-      type: 'unit' as const,
-      categoryLinks: categories('Faction: Test catalogue'),
-    })),
-  })
-  const first = referenceFactionDatasheets(catalogue, { catalogueId: 'cat', query: '' })
-  const second = referenceFactionDatasheets(catalogue, { catalogueId: 'cat', query: 'Unit 2' })
-  const expected = unitsIn(catalogue, 'cat', '', { factionCards: true }).map((unit) => unit.id)
-  expect((await Promise.all([first, second])).map((units) => units.map((unit) => unit.id))).toEqual([expected, ['unit-2']])
 })

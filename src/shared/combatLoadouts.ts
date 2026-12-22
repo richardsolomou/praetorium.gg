@@ -291,10 +291,7 @@ export async function* combatLoadoutCandidates(
     const replaced = new Map(memberSelections.map((unit, at) => [unit!.selectionIndex, built[at]!]))
     return {
       detachments: context.detachments,
-      selections: context.selections.map((selection, at) => {
-        const member = replaced.get(at)
-        return member?.selection ?? selection
-      }),
+      selections: context.selections,
       vsUnits: {
         ...context.vsUnits,
         ...Object.fromEntries(
@@ -342,10 +339,8 @@ export async function* combatLoadoutCandidates(
   }
   const enqueue = async (members: RosterPick[], built: BuiltUnit[], depth: number) => {
     if (built.some((unit, index) => unit.size.models !== units[index]!.size.models)) return
-    // A VS pick's catalogue tree stays at its default loadout, so its state is also what VS Data fields.
-    const key = await digest(
-      JSON.stringify(built.map((unit) => [unit.selection ? withoutEmptyEntries(unit.selection) : null, unit.vs?.unit ?? null])),
-    )
+    // A pick's state is what VS Data fields.
+    const key = await digest(JSON.stringify(built.map((unit) => unit.vs?.unit ?? null)))
     if (seen.has(key)) return
     if (queue.length - head >= SEARCH_LIMITS.queued) throw incomplete()
     retain(key)

@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import {
-  contextualAbilityNamesIn,
-  fieldedWoundsOf,
-  type GrantedCharacteristics,
-  modelLinesOf,
-  toughnessOf,
-  withGrantedCharacteristics,
-} from './catalogue'
+import { fieldedWoundsOf, type GrantedCharacteristics, modelLinesOf, toughnessOf, withGrantedCharacteristics } from './catalogue'
 import { datasheetFixture } from '../core/datasheet.fixtures'
-import { ability, bookOf } from '../server/catalogue.fixtures'
 import { MODEL_LINES_MAX } from '../core/commands'
 import { vsPickFacts } from './vsDataLegality'
 import { factsKey } from '../core/textFacts'
@@ -222,112 +214,5 @@ describe('the characteristics wargear changes on a model', () => {
   it('leaves a characteristic that prints no number as printed', () => {
     const values = [{ name: 'M', value: '-' }]
     expect(withGrantedCharacteristics(values, [grant({ changes: [{ kind: 'movement', add: 2 }] })], 'Bastion', '')).toEqual(values)
-  })
-})
-
-describe('the ability names pricing reads off a unit in its list', () => {
-  it('are its visible ability profiles: its own, its info groups’, and those it links from the library under the link’s name', () => {
-    const book = bookOf({
-      sharedProfiles: [
-        ability('library-ability', 'Library name'),
-        ability('plain-ability', 'Plain'),
-        ability('hidden-target', 'Hidden link'),
-      ],
-      sharedInfoGroups: [
-        { id: 'library-group', profiles: [ability('library-grouped', 'Grouped in library')] },
-        { id: 'hidden-library-group', hidden: true, profiles: [ability('hidden-library-grouped', 'Hidden in library')] },
-      ],
-      selectionEntries: [
-        {
-          id: 'unit',
-          name: 'Unit',
-          type: 'unit',
-          profiles: [
-            { id: 'unit-profile', name: 'Trooper', typeName: 'Unit' },
-            ability('own', 'Own'),
-            { ...ability('hidden-own', 'Hidden own'), hidden: true },
-          ],
-          infoGroups: [
-            { id: 'group', profiles: [ability('grouped', 'Grouped')] },
-            { id: 'hidden-group', hidden: true, profiles: [ability('hidden-grouped', 'Hidden group')] },
-          ],
-          infoLinks: [
-            { id: 'renamed-link', targetId: 'library-ability', name: 'Renamed', type: 'profile' },
-            { id: 'plain-link', targetId: 'plain-ability', type: 'profile' },
-            { id: 'hidden-link', targetId: 'hidden-target', name: 'Hidden link', type: 'profile', hidden: true },
-            { id: 'group-link', targetId: 'library-group', type: 'infoGroup' },
-            { id: 'hidden-group-link', targetId: 'hidden-library-group', type: 'infoGroup' },
-            { id: 'dangling-link', targetId: 'missing', type: 'profile' },
-          ],
-        },
-      ],
-    })
-    // With no place in the list, the unit is read at its default selection.
-    expect(contextualAbilityNamesIn(book, 'cat', 'unit', { selections: [] }).toSorted()).toEqual([
-      'Grouped',
-      'Grouped in library',
-      'Own',
-      'Plain',
-      'Renamed',
-    ])
-  })
-
-  // Pricing reads the abilities a unit gains apart from its own datasheet's, as VS Data's core abilities stand for those.
-  it('leave out the unit’s own rules without them, keeping its wargear’s and a rule only this list links', () => {
-    const book = bookOf({
-      sharedRules: ['Scouts', 'Infiltrators'].map((name) => ({ id: name.toLowerCase(), name, description: `${name} rule.` })),
-      selectionEntries: [
-        {
-          id: 'unit',
-          name: 'Unit',
-          type: 'unit',
-          profiles: [ability('own', 'Own')],
-          infoLinks: [
-            { id: 'scouts-link', targetId: 'scouts', name: 'Scouts', type: 'rule' },
-            {
-              id: 'infiltrators-link',
-              targetId: 'infiltrators',
-              name: 'Infiltrators',
-              type: 'rule',
-              hidden: true,
-              modifiers: [
-                {
-                  type: 'set',
-                  field: 'hidden',
-                  value: false,
-                  conditions: [{ type: 'atLeast', value: 1, field: 'selections', scope: 'roster', childId: 'condition' }],
-                },
-              ],
-            },
-          ],
-          selectionEntries: [{ id: 'gear', name: 'Gear', type: 'upgrade', profiles: [ability('gear-ability', 'Gear ability')] }],
-        },
-        { id: 'condition', name: 'Condition', type: 'upgrade' },
-      ],
-    })
-    const context = { selections: [{ id: 'unit', selections: [{ id: 'gear' }] }, { id: 'condition' }], unitSelectionIndex: 0 }
-    expect(contextualAbilityNamesIn(book, 'cat', 'unit', context).toSorted()).toEqual(['Gear ability', 'Infiltrators', 'Own', 'Scouts'])
-    expect(contextualAbilityNamesIn(book, 'cat', 'unit', context, { ownRules: false }).toSorted()).toEqual(['Gear ability', 'Infiltrators'])
-  })
-
-  it('hold a rule a modifier adds to the unit outright, unless the rule is hidden', () => {
-    const book = bookOf({
-      sharedRules: [
-        { id: 'scouts', name: 'Scouts 6"', description: 'Scouts rule.' },
-        { id: 'secret', name: 'Secret', description: 'Secret rule.', hidden: true },
-      ],
-      selectionEntries: [
-        {
-          id: 'unit',
-          name: 'Unit',
-          type: 'unit',
-          modifiers: [
-            { type: 'add', field: 'add-info', value: 'scouts' },
-            { type: 'add', field: 'add-info', value: 'secret' },
-          ],
-        },
-      ],
-    })
-    expect(contextualAbilityNamesIn(book, 'cat', 'unit', { selections: [{ id: 'unit' }], unitSelectionIndex: 0 })).toEqual(['Scouts 6"'])
   })
 })

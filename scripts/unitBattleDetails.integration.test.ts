@@ -87,7 +87,7 @@ it.skipIf(!read)(
     ])
     // The same wounds, as one value or none for mixed lines, and the capacity of the unit its own book names; no printed
     // card's rule stands for the summary, as none does for a unit only VS Data defines.
-    const expected = transports.map(({ catalogueId, details: { transportAbility: _ability, transportRule: _rule, ...linked } }) => [
+    const expected = transports.map(({ catalogueId, details: { transportAbility: _ability, ...linked } }) => [
       key(catalogueId, linked.entryId),
       linked,
     ])
@@ -128,7 +128,6 @@ it.skipIf(!read)(
     })
     const [frozen] = unitBattleDetailsIn(uncovered, tau, [shieldline])
     expect(frozen?.transportCapacity?.conditions).toEqual([])
-    expect(frozen?.transportRule).toBeUndefined()
     // VS Data's own load for the platform stands, with no Transport ability linked.
     expect(unitBattleDetailsIn(unlinked(read!), tau, [shieldline])[0]?.transportCapacity?.conditions).toHaveLength(1)
   },

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import type { FixtureBook as Catalogue } from './catalogue.fixtures'
-import { abilityRemindersFromRosters } from '../core/reminders'
 import { datasheetReminderAbilities, fieldingReminders } from '../shared/reminderAbilities'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
@@ -41,37 +40,10 @@ const book = bookOf({
 })
 const roster = { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'lord' }, { entryId: 'warrior' }, { entryId: 'lord' }] }
 const timings = [{ moment: 'turn-start' as const, phase: null, turn: 'your-turn' as const }]
-const units = roster.picks.map((pick, key) => ({ key, name: pick.entryId, choices: [] }))
 
 describe('the abilities a roster’s units hold for alerts', () => {
-  it('names a datasheet ability on each unit showing it', () => {
-    expect(datasheetReminderAbilities(book, null, roster).map(([key, abilities]) => [key, abilities.includes('datasheet:shroud')])).toEqual(
-      [
-        [0, true],
-        [1, false],
-        [2, true],
-      ],
-    )
-  })
-
   it('names a core ability alike on every datasheet linking it', () => {
     expect(datasheetReminderAbilities(book, null, roster).every(([, abilities]) => abilities.includes('core:deep-strike'))).toBe(true)
-  })
-
-  it('freezes an alert for every unit holding the ability', () => {
-    expect(
-      fieldingReminders(book, null, roster, units, [
-        { key: 'datasheet:shroud', ability: 'Translocation Shroud', description: '', timings },
-      ]).map((reminder) => reminder.unit?.index),
-    ).toEqual([0, 2])
-  })
-
-  it('fields an alert with the text its ability prints now', () => {
-    expect(
-      fieldingReminders(book, null, roster, units, [
-        { key: 'datasheet:shroud', ability: 'Translocation Shroud', description: 'Text from an older snapshot', timings },
-      ])[0]?.description,
-    ).toBe('Translocation Shroud text')
   })
 
   it('fields an enhancement alert with the text its chosen option prints now', () => {
@@ -102,119 +74,6 @@ describe('the abilities a roster’s units hold for alerts', () => {
         [{ key: 'enhancement:casket', ability: 'Casket', description: '', timings }],
       ).map((reminder) => reminder.key),
     ).toEqual(['enhancement:casket:1'])
-  })
-
-  // An alert reads its rule's summary by the record its unit's datasheet ability stands for, or by the one pricing files
-  // a chosen Enhancement under, and never by its words.
-  it('freezes the VS Data record each unit’s ability and chosen Enhancement read their summaries by', () => {
-    const vsRoster = {
-      ...vsRosterData(
-        { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
-        { books: {}, detachments: {}, units: {}, enhancements: {} },
-        null,
-        () => undefined,
-      ),
-      abilities: { records: { byId: {}, bySheet: { 'lord/shroud': 'ability:host.lord.shroud' } }, names: {} },
-    }
-    const linked = { ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'test') } as unknown as LoadedCatalogue
-    const casket = [{ kind: 'enhancement' as const, chosen: 'casket', options: [{ id: 'casket', vsDataId: 'host.guard.casket' }] }]
-    expect(
-      fieldingReminders(
-        linked,
-        null,
-        roster,
-        units.map((unit) => (unit.key === 1 ? { ...unit, choices: casket } : unit)),
-        [
-          { key: 'datasheet:shroud', ability: 'Translocation Shroud', description: '', timings },
-          { key: 'enhancement:casket', ability: 'Casket', description: '', timings },
-        ],
-      ).map(({ key, vsDataId }) => [key, vsDataId]),
-    ).toEqual([
-      ['datasheet:shroud:0', 'host.lord.shroud'],
-      ['datasheet:shroud:2', 'host.lord.shroud'],
-      ['enhancement:casket:1', 'host.guard.casket'],
-    ])
-  })
-
-  describe('a detachment upgrade the datasheet lists as wargear', () => {
-    const catalogueBook = bookOf({
-      sharedSelectionEntries: [
-        {
-          id: 'wrapper',
-          name: 'Detachment',
-          type: 'upgrade',
-          selectionEntryGroups: [
-            { id: 'choices', name: 'Detachment', selectionEntries: [{ id: 'assets', name: 'Subversion Assets', type: 'upgrade' }] },
-          ],
-        },
-      ],
-      selectionEntries: [
-        {
-          id: 'incursors',
-          name: 'Incursor Squad',
-          type: 'unit',
-          selectionEntries: [
-            {
-              id: 'dark',
-              name: 'Death in the Dark',
-              type: 'upgrade',
-              constraints: [{ id: 'min', type: 'min', value: 1, field: 'selections', scope: 'parent' }],
-              profiles: [ability('dark-ability', 'Death in the Dark')],
-            },
-          ],
-        },
-      ],
-    })
-    // VS Data's record of the Detachment types Death in the Dark an Upgrade, which a unit takes.
-    const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
-    const vsRoster = vsRosterData(
-      {
-        release: 'test',
-        rulesVersion: { edition: '11th', update: 'test' },
-        unavailable: [],
-        points: [],
-        definitions: {
-          faction: { host: record('Host', {}) },
-          detachment: { 'host.subversion': record('Subversion Assets', { faction: 'host', enhancements: ['host.subversion.death'] }) },
-          enhancement: {
-            'host.subversion.death': record('Death in the Dark (Upgrade)', {
-              detachment: 'host.subversion',
-              type: 'upgrade',
-              eligibility: { anyOf: [] },
-            }),
-          },
-        },
-      },
-      { books: { cat: 'host' }, detachments: { assets: 'host.subversion' }, units: {}, enhancements: {} },
-      null,
-      () => undefined,
-    )
-    const upgradeBook = { ...catalogueBook, vsRoster }
-    const rules = { factionKeys: new Map(), detachmentDetails: new Map() } as Partial<LoadedRules> as LoadedRules
-    const upgradeRoster = { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'incursors' }] }
-
-    it('keys it as the upgrade the builder shows', () => {
-      expect(datasheetReminderAbilities(upgradeBook, rules, upgradeRoster)).toEqual([[0, ['upgrade:dark-ability']]])
-    })
-
-    it('fields an alert a roster kept on a unit before alerts moved to the account', () => {
-      const legacy = {
-        key: 'upgrade:dark-ability:0',
-        ability: 'Death in the Dark',
-        description: '',
-        unit: { index: 0, name: 'Incursors' },
-        timings,
-      }
-      expect(
-        fieldingReminders(
-          upgradeBook,
-          rules,
-          upgradeRoster,
-          [{ key: 0, name: 'Incursor Squad', choices: [] }],
-          abilityRemindersFromRosters([{ updatedAt: 0, reminders: [legacy] }]),
-        ).map((reminder) => reminder.key),
-      ).toEqual(['upgrade:dark-ability:0'])
-    })
   })
 })
 

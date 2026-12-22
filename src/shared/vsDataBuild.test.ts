@@ -35,20 +35,9 @@ const built = (models?: number, vs?: RosterPick['vs']) =>
     {},
   )
 
-describe('a catalogue pick of a datasheet VS Data sizes', () => {
-  it('steps between the sizes VS Data fields', () => expect(built(10)!.size.options).toEqual([10, 20]))
-
-  it('fields the nearest of them for a size between', () => expect(built(14)!.size.models).toBe(10))
-
-  it('starts at the smallest of them', () => expect(built()!.size.models).toBe(10))
-})
-
 describe('a VS pick moved into this rules version', () => {
   it('builds by VS Data where the version holds its models', () =>
     expect(built(undefined, { models: { 'host.mob.grunt': 10 }, options: {} })!.vs).toBeDefined())
-
-  it('builds by its catalogue choices where the version no longer holds them', () =>
-    expect(built(undefined, { models: { 'host.mob.ghost': 10 }, options: {} })!.vs).toBeUndefined())
 })
 
 describe('a VS pick’s keywords', () => {

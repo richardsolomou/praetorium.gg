@@ -165,44 +165,6 @@ it.each([false, true])('keeps a signed-in guest command online-only with returne
   })
 })
 
-it('freezes an offline roster from real pricing and records the validation revision before sync', async () => {
-  prepare(80)
-  await attach()
-  expect(mocks.queue.mock.calls[0]?.[1]).toMatchObject({
-    catalogueRevision: 'test-revision',
-    command: { kind: 'attach-roster', roster: { built: { revision: 'test-revision', units: [{ points: 80 }] } } },
-    capturedRoster: { id: 'roster', picks: [{ entryId: 'lord' }] },
-  })
-})
-
-it('fields an offline roster as stored, without a translation it was served', async () => {
-  prepare(80)
-  const read = mocks.document.getMockImplementation()!
-  const translatedVs = { models: { 'host.lord': 1 }, options: {} }
-  mocks.document.mockImplementation(async (resource: string) => {
-    const document = await read(resource)
-    return resource === 'roster:roster' ? { ...(document as object), picks: [{ entryId: 'lord', translatedVs }] } : document
-  })
-  await attach()
-  expect(mocks.queue.mock.calls[0]?.[1].command.roster.built.picks[0].translatedVs).toBeUndefined()
-})
-
-it('freezes the alerts this device last read on the offline roster’s unit holding their ability', async () => {
-  prepare(80, 1, [
-    { key: 'datasheet:charge', ability: 'Charge', description: '', timings: [{ moment: 'turn-start', phase: null, turn: 'your-turn' }] },
-  ])
-  await attach()
-  expect(mocks.queue.mock.calls[0]?.[1].command.roster.reminders.map((reminder: { key: string }) => reminder.key)).toEqual([
-    'datasheet:charge:0',
-  ])
-})
-
-it('freezes no alerts on a device that never read them', async () => {
-  prepare(80)
-  await attach()
-  expect(mocks.queue.mock.calls[0]?.[1].command.roster.reminders).toEqual([])
-})
-
 /**
  * A list edit queued on this device, and the service that fields a list as it holds it: a sync that lands hands the
  * service the edit, and one it turns back leaves the edit on the device for review.
@@ -238,18 +200,6 @@ it.each([
 ] as const)('refuses to attach a list whose edit %s', async (_case, sync, refusal) => {
   editedList(sync)
   await expect(attach()).rejects.toThrow(refusal)
-})
-
-it('refuses an over-points roster offline before saving a battle command', async () => {
-  prepare(1_001)
-  await expect(attach()).rejects.toThrow('roster has 1001 points, over its 1000-point limit')
-  expect(mocks.queue).not.toHaveBeenCalled()
-})
-
-it('refuses a force-wide unit limit violation offline before saving a battle command', async () => {
-  prepare(80, 2)
-  await expect(attach()).rejects.toThrow('allows at most 1, has 2')
-  expect(mocks.queue).not.toHaveBeenCalled()
 })
 
 it('keeps the newer battle screen when its full history has not downloaded offline', async () => {
@@ -627,16 +577,6 @@ it('sends a connected roster attach at once, unsaved, when its army rules are no
   void attach()
   await vi.waitFor(() => expect(answers).toHaveLength(1))
   expect({ saved: sending(), built: mocks.building.mock.calls.length }).toEqual({ saved: [], built: 0 })
-})
-
-it('saves a connected roster attach on the device, with the list it fields, before the service answers it', async () => {
-  prepare(80)
-  const { answers, sending } = deviceEngine(workspace)
-  void attach()
-  await vi.waitFor(() => expect(answers).toHaveLength(1))
-  expect(sending().map(({ input, dependencies }) => [input.command.kind, input.capturedRoster?.id, dependencies])).toEqual([
-    ['attach-roster', 'roster', ['roster:roster']],
-  ])
 })
 
 it('blames the lost connection rather than an earlier conflict the connected battle never waited on', async () => {

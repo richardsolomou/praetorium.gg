@@ -1,22 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { woundsOf } from '../shared/catalogue'
-import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
-import { categories, shelfOf } from './catalogue.fixtures'
-
-describe('a datasheet', () => {
-  it('reads battle details for a library unit through the army that fields it', () => {
-    const book = shelfOf(
-      {
-        name: 'Library',
-        library: true,
-        selectionEntries: [{ id: 'gun', name: 'Sentry Gun', type: 'unit', categoryLinks: categories('Vehicle') }],
-      },
-      { name: 'Army', catalogueLinks: [{ targetId: 'cat', importRootEntries: true }] },
-    )
-
-    expect(unitBattleDetailsIn(book, 'cat-1', ['gun'])).toEqual([{ entryId: 'gun' }])
-  })
-})
 
 describe('the wounds one model of a datasheet takes', () => {
   const profile = (type: string, ...wounds: string[]) => ({

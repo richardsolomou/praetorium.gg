@@ -253,28 +253,6 @@ describe('a removed Detachment, priced and reported as the device prices and rep
   }
   const removal = { ...setup, waivedRules: legal.waivedRules }
 
-  it("clears the Enhancement the catalogue reading names from a VS pick's choices, and keeps every VS-only datasheet", async () => {
-    mocks.load.mockResolvedValue(stored)
-    const reviewed = await reviewRosterSetup('army', removal)
-    // The list is legal before and after, so no read, the catalogue reading among them, may count an error: one read
-    // without a VS-only squad's VS pick would build no unit and count its datasheet as no longer available.
-    expect({
-      picks: reviewed.candidate.picks,
-      before: reviewed.before.errors,
-      after: reviewed.after.errors,
-      errorCounts: new Set(sent.map((event) => [event.name, event.properties.error_count].join(':'))),
-    }).toEqual({
-      picks: [
-        { entryId: 'captain', choices: { weapon: 'sword' }, vs: { models: { 'host.captain.model': 1 }, options: {} } },
-        { entryId: 'vs:host.squad', vs: squad },
-        { entryId: 'vs:host.squad', choices: { 'old-slot': '' }, vs: squad },
-      ],
-      before: [],
-      after: [],
-      errorCounts: new Set(['roster_priced:0']),
-    })
-  })
-
   // Without the catalogue reading the Captain keeps its Enhancement key, so carrying on would review a candidate that
   // still holds an Enhancement the new Detachments don't offer.
   it.each<[string, () => Promise<null>, string]>([

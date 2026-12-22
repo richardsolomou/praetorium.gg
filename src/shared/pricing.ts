@@ -1,5 +1,5 @@
 import { groupBy, RecentlyUsed, uniqueBy, remember } from '../core/collections'
-import { armyIds, attachmentPartyOf, carriedNamesOf, inArmy, listAttachmentErrors, roleOn } from '../core/attach'
+import { type AttachmentIndex, armyIds, attachmentPartyOf, carriedNamesOf, inArmy, listAttachmentErrors, roleOn } from '../core/attach'
 import { attachmentHost } from '../core/attachedUnits'
 import { routeSlug } from '../core/slug'
 import { vsPickIn } from '../core/vsPickUpgrade'
@@ -124,7 +124,7 @@ function rosterForces(
     const cacheKey = rosterKey && `${rosterKey}${JSON.stringify(wanted)}`
     let built = cacheKey ? unitCache?.get(cacheKey) : undefined
     if (built === undefined) {
-      built = buildPick(loaded, wanted, data, { primaryCatalogueId: data.catalogueId, mustering: true, roster })
+      built = buildPick(loaded, wanted, data, {})
       if (cacheKey) unitCache?.set(cacheKey, built)
     }
     if (!built) return []
@@ -151,7 +151,7 @@ function rosterForces(
     }
     const others = warlords.filter((other) => other !== unit && frees(other))
     if (!others.length) continue
-    const context = { primaryCatalogueId: data.catalogueId, mustering: true, roster, warlordElsewhere: true as const }
+    const context = { warlordElsewhere: true as const }
     const beside = buildPick(loaded, data.units[unit.key]!, data, context)?.toggles
     unit.toggles = unit.toggles.map((toggle) => {
       if (toggle.name !== 'Warlord' || beside?.some((other) => other.key === toggle.key && other.required)) return toggle

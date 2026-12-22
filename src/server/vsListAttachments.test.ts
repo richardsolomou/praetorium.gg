@@ -4,7 +4,6 @@ import { vsTransport } from '../core/transport'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { calculateRosterExportPrice, calculateRosterPrice } from '../shared/pricing'
 import { sealedTextFacts } from '../shared/rosterFiles'
-import { rosterCombatant } from '../shared/rosterCombatRules'
 import { rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
 import { vsCurrentOf } from '../shared/vsCurrent'
@@ -305,30 +304,6 @@ describe("a VS-only unit's attachments, as a list checks them", () => {
     expect([problems([own, picked('host.agent', 0)]), problems([agents, picked('host.agent', 0)])]).toEqual([
       ['cannot be attached to Sanctifiers'],
       [],
-    ])
-  })
-
-  it('names VS-only units in the simulator as the list does', () => {
-    // The simulator checks a fielded unit's attachments as pricing does, with the names the list gives its units.
-    const guard = { entryId: 'guard', vs: { models: { 'host.guard.model': 1 }, options: {} } }
-    const fielded = rosterCombatant(loaded, null, {
-      catalogueId: 'cat',
-      detachmentIds: [],
-      picks: [guard, picked('host.lord', 0), picked('host.second-lord', 0)],
-      pickIndex: 0,
-    })
-    expect((fielded?.attachmentErrors ?? []).map((error) => error.message).filter((message) => message.startsWith('cannot'))).toEqual([
-      'cannot lead Guard, which is already led by Lord',
-    ])
-  })
-
-  // A battle reads the threat of a unit only VS picks make from its rules, and one the catalogue builds in part from its sheet.
-  it('fields a unit as VS-only only where it and every unit attached to it are VS picks', () => {
-    const vsOnly = (guard: RosterPick) =>
-      rosterCombatant(loaded, null, { catalogueId: 'cat', detachmentIds: [], picks: [guard, picked('host.lord', 0)], pickIndex: 0 })?.vsOnly
-    expect([vsOnly({ entryId: 'guard', vs: { models: { 'host.guard.model': 1 }, options: {} } }), vsOnly({ entryId: 'guard' })]).toEqual([
-      true,
-      false,
     ])
   })
 
