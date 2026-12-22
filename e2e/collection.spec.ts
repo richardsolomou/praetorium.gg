@@ -892,22 +892,25 @@ test('an army suggests unowned datasheets from the player’s rosters, then thos
   await page.goto('/collection')
   const suggestion = page.locator('[data-suggestion="Immortals"]')
   const necrons = page.getByRole('region', { name: 'Necrons', exact: true })
-  // An army shows six suggestions until asked for the rest.
-  const showAll = async () => {
-    const more = necrons.getByRole('button', { name: /^Show \d+ more suggestions?$/ })
-    // The button renders with the fold's rows, so wait for a row before asking whether it is there.
-    await expect(necrons.locator('[data-suggestion]').first()).toBeVisible()
-    if (await more.isVisible()) await more.click()
-  }
+  const fromDiscover = necrons
+    .getByRole('list', { name: 'From public rosters: suggested Necrons datasheets', exact: true })
+    .locator(suggestion)
+  // An army shows six suggestions until asked for the rest. Discover's rows arrive after the player's own, and the button
+  // that shows the rest appears only once there are more than six, so it can be missing when the first rows show: press it
+  // whenever it is there until `row` is listed.
+  const showUntil = (row: Locator, timeout: number) =>
+    expect(async () => {
+      const more = necrons.getByRole('button', { name: /^Show \d+ more suggestions?$/ })
+      if (await more.isVisible()) await more.click()
+      await expect(row).toBeVisible({ timeout: 1_000 })
+    }).toPass({ timeout })
   // With nothing of the army on the shelf or wanted, its suggestions start open.
   await expect(necrons.locator('[data-army-fold] h3 button')).toHaveAttribute('aria-expanded', 'true')
   // Discover's lists are read once a minute for every reader, so the publisher's list can take that long to count.
   await expect(async () => {
     await page.reload()
-    await showAll()
-    await expect(
-      necrons.getByRole('list', { name: 'From public rosters: suggested Necrons datasheets', exact: true }).locator(suggestion),
-    ).toContainText(/In \d+ of \d+/, { timeout: 2_000 })
+    await showUntil(fromDiscover, 5_000)
+    await expect(fromDiscover).toContainText(/In \d+ of \d+/, { timeout: 1_000 })
   }).toPass({ timeout: 150_000 })
   // A datasheet the player's own roster fields but their shelf lacks is suggested from that roster.
   await expect(
@@ -919,13 +922,11 @@ test('an army suggests unowned datasheets from the player’s rosters, then thos
   const other = page.locator('[data-suggestion="Lokhust Destroyers"]')
   const fold = necrons.locator('[data-army-fold] h3 button')
   const openFold = async () => {
-    if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
-    // Lokhust Destroyers is Discover's suggestion, which arrives after the player's own rows, so the button that shows the
-    // rest can appear only once it does: ask again until it is there.
-    await expect(async () => {
-      await showAll()
-      await expect(other).toBeVisible({ timeout: 1_000 })
-    }).toPass({ timeout: 15_000 })
+    // After a reload the server draws the fold closed and hydration restores it open, so a press read against the server's
+    // state can close it again: press until a row shows.
+    await retryUntilVisible(necrons.locator('[data-suggestion]').first(), () => fold.click())
+    // Lokhust Destroyers is Discover's suggestion, so it lists once Discover's rows arrive and the rest are shown.
+    await showUntil(other, 15_000)
   }
   await addDatasheet(page, 'Immortals', 'Necrons')
   await openFold()
