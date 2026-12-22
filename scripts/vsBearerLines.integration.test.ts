@@ -251,6 +251,19 @@ describe.skipIf(!holdsVsData(directory))('the lines a VS pick’s bearers of a p
     expect(linesOf('au Empire', 'Broadside Battlesuits', options).target).toEqual([`1: Sv 2+, W ${wounds}`])
   })
 
+  // The Shas'ui's weapon swap splits them before they take the drones, which go one to each as the sheet counts them.
+  it('defends each Shas’ui with the Shield Drone the sheet gives it once one swaps its rail rifle', () => {
+    const broadside = 'tau-empire.broadside-battlesuits'
+    const options = {
+      [`${broadside}.broadside-shasui-heavy-rail-rifle`]: { [`${broadside}.high-yield-missile-pods`]: 1 },
+      [`${broadside}.broadside-shasui-wargear`]: { [`${broadside}.shield-drone`]: 2 },
+    }
+    expect(linesOf('au Empire', 'Broadside Battlesuits', options, { [`${broadside}.broadside-shasui`]: 2 })).toMatchObject({
+      combat: ['Broadside Battlesuits: M 5", Sv 2+, W 8', 'Broadside Battlesuits (Shield Drone): M 5", Sv 2+, W 9'],
+      target: ['1: Sv 2+, W 8', '2: Sv 2+, W 9'],
+    })
+  })
+
   it.each([
     ['Fireknife', ''],
     ['Starscythe', ''],
