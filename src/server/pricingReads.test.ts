@@ -114,6 +114,11 @@ describe("a list's total and fallback name", () => {
     expect(calculateRosterTotals(list([], []), necrons(), null)?.label).toBe('Test catalogue 1K')
   })
 
+  it('names a list without a Detachment by its faction when the catalogue holds no tree', () => {
+    const input = { ...gladiusList, detachmentIds: [], disposition: null, units: [] }
+    expect(calculateRosterTotals(input, vsOnlyCatalogue(), null)?.label).toBe('Space Marines 2K')
+  })
+
   it('names the faction as the rules call it', () => {
     const rules = { factionNames: new Map([['test-catalogue', 'Sautekh Dynasty']]) } as Pick<LoadedRules, 'factionNames'>
     expect(calculateRosterTotals(list([], []), necrons(), rules)?.label).toBe('Sautekh Dynasty 1K')
