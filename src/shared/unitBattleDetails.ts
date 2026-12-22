@@ -27,9 +27,15 @@ function fieldedVsUnitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: 
   return (
     vsUnitOf(loaded.vsProfiles, owner, entryId) ??
     vsUnitOf(loaded.vsProfiles, catalogueId, entryId) ??
-    (isVsOnlyEntry(entryId) ? vsUnitIdOf(loaded, catalogueId, entryId) : undefined)
+    (vsAlone(loaded, entryId) ? vsUnitIdOf(loaded, catalogueId, entryId) : undefined)
   )
 }
+
+/**
+ * Whether VS Data alone defines the fielded datasheet: a unit held as `vs:<unit>`, or any unit once the snapshot holds no
+ * catalogue tree, where the profiles index keys only the units the tree's datasheets joined and a Legends unit is in none.
+ */
+const vsAlone = (loaded: LoadedCatalogue, entryId: string) => isVsOnlyEntry(entryId) || !loaded.index.definitions.size
 
 /** What the VS Data unit `unit` carries, from its transport profile, its wargear and models named as VS Data names them. */
 function transportOf(loaded: LoadedCatalogue, unit: string): PrintedTransport | undefined {
@@ -59,7 +65,7 @@ function vsDetailsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: stri
   const unit = fieldedVsUnitOf(loaded, catalogueId, entryId)
   const lines = unit ? loaded.vsProfiles?.lines[unit] : undefined
   // A unit only VS Data defines has no catalogue datasheet the loader joins stat lines to, so its own profiles stand.
-  const vsOnly = unit && !lines?.unit.length && isVsOnlyEntry(entryId) ? vsDefinitionsOf(loaded)?.unitProfilesOf(unit) : undefined
+  const vsOnly = unit && !lines?.unit.length && vsAlone(loaded, entryId) ? vsDefinitionsOf(loaded)?.unitProfilesOf(unit) : undefined
   const woundsRead = lines?.unit.length
     ? lines.unit.map((line) => Number.parseInt(line.values.wounds ?? '', 10))
     : (vsOnly ?? []).map((profile) => profile.data.wounds ?? 0)
@@ -73,7 +79,7 @@ function vsDetailsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: stri
   const transportAbility = transportAbilityOf(loaded, unit)
   if (transportCapacity && transportAbility) return { ...details, transportCapacity, transportAbility }
   // A catalogue datasheet's transport VS Data has no capacity for keeps the catalogue's reading.
-  if (!transportCapacity && !isVsOnlyEntry(entryId)) return undefined
+  if (!transportCapacity && !vsAlone(loaded, entryId)) return undefined
   // A transport whose record links no Transport ability, as the Squiggoth's doesn't, freezes VS Data's wounds and
   // capacity, which the embark checks read, without the ability's summary: no printed card stands in for it.
   return { ...details, ...(transportCapacity ? { transportCapacity } : {}) }
