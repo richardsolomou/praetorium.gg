@@ -12,6 +12,9 @@ appId: gg.praetorium
 - assertVisible: 'NATIVE SAVED ARMY.*'
 - takeScreenshot: native-rosters-offline
 - tapOn: 'NATIVE SAVED ARMY.*'
+# The name shares its row with the header actions, so a tap lands mid-name and erasing keeps what follows the caret.
+- tapOn: List name
+- eraseText
 - tapOn: List name
 - eraseText
 - inputText: Edited native army offline
@@ -59,7 +62,7 @@ appId: gg.praetorium
 - extendedWaitUntil:
     visible: IMMORTALS
     timeout: 30000
-- assertVisible: NECRONS · DATASHEET
+- assertVisible: 'Faction: Necrons'
 - assertVisible: More
 - takeScreenshot: native-reference-offline
 - tapOn: More

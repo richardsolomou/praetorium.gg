@@ -9,6 +9,10 @@ appId: gg.praetorium
 - takeScreenshot: native-reference-reconnected
 - assertNotVisible: Refresh now
 - tapOn: Praetorium home
+# Home refreshes on foreground; scrolling before it does can pass the roster while it still has its old name.
+- extendedWaitUntil:
+    visible: '(?i)in progress 2'
+    timeout: 30000
 - scrollUntilVisible:
     element:
       text: '(?i)Updated native army.*'
