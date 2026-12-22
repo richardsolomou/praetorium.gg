@@ -47,6 +47,7 @@ function priceOf(units: ReturnType<typeof unit>[]): Price {
     units: priced.units,
     pickUnits: [],
     pricePending: false,
+    pricedPicks: undefined,
     priceLoading: false,
     priceFailed: false,
     retryPrice: () => Promise.reject(new Error('not asked')),
