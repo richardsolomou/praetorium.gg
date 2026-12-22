@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.350.26 (2026-12-22)
+
+### Patch Changes
+
+- 8687b7e: [simulator] A Sentinel Commander that takes Dauntless Veteran in place of Martial Zealot no longer also fights with its Martial Zealot power fist.
+- a80f4e9: [rosters] A unit that a Detachment makes Battleline through its own datasheet, such as War Dogs in a Houndpack Lance or Wraithguard in a Spirit Conclave, now shows under Battleline when you add units.
+
 ## 0.350.25 (2026-12-22)
 
 ### Patch Changes
