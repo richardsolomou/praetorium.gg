@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, it } from 'vitest'
-import { browserSpecs, laneNeeded, type Selection } from './laneScope'
+import { browserSpecs, laneClosures, laneNeeded, type Selection } from './laneScope'
 
 const closures = new Map([
   ['scripts/checkVsDataCoverage.ts', ['scripts/checkVsDataCoverage.ts', 'src/server/catalogueIndex.ts']],
@@ -23,6 +23,12 @@ const selection: Selection = {
 
 it('skips a change to code a lane never imports', () => {
   expect(laneNeeded('points', ['src/client/features/battle/setup/ReservesStep.tsx', 'CHANGELOG.md'], reached)).toBe(false)
+})
+
+// The points lane is the coverage ratchet: a change to what the check reads must run it, or a lost join merges unseen.
+it('follows the points check through the code it imports', async () => {
+  const imported = new Set([...(await laneClosures('points')).values()].flat())
+  expect(imported).toContain('src/server/vsDataPoints.ts')
 })
 
 it('runs a lane for a change to code it imports', () => {

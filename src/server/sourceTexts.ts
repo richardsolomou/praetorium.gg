@@ -4,7 +4,7 @@ import path from 'node:path'
 import { RecentlyUsed, remember } from '../core/collections'
 import { transformed } from '../shared/datacards'
 import { type CatalogueComposition, readCatalogueComposition } from './catalogueComposition'
-import { type PublishedCatalogueSources, catalogueSources, readRevisions } from './catalogueSources'
+import { type PublishedCatalogueSources, catalogueSources } from './catalogueSources'
 import {
   resolvedText,
   type SourceTexts,
@@ -83,28 +83,24 @@ export function upstreamUrl(
   let origin: Origin | null = root()
   if (editionId) {
     const edition = composition?.editions.find((candidate) => candidate.edition.id === editionId)
-    if (edition?.snapshot) return retainedUrl(`${source}/${file}`, retained(editionId), base)
+    if (edition?.snapshot) return retainedUrl(`${source}/${file}`, retained(editionId))
     origin = edition ? (overlaid(edition.overlays) ?? edition.sources[name] ?? root()) : null
   }
   return origin ? `https://raw.githubusercontent.com/${origin.repository}/${origin.revision}/${file}` : null
 }
 
-/** A rules version kept whole from an older snapshot: that snapshot's own composition, or the revisions it recorded. */
-type RetainedSnapshot = { composition: CatalogueComposition | null; revisions: Readonly<Record<string, string>> }
+/** A rules version kept whole from an older snapshot: that snapshot's own composition. */
+type RetainedSnapshot = { composition: CatalogueComposition | null }
 
 /**
  * A retained snapshot's file read from the sources it was built from: its own composition
- * where it kept one, else the commit it recorded on the root's repository. A recorded
- * revision that is a hash of corrections names no upstream commit, and has no address.
+ * where it kept one. One without named only its BSData commit, and no package carries the
+ * retired BSData tree (`distributableCatalogueFile`), so such a file has no address.
  */
-function retainedUrl(snapshotFile: string, snapshot: RetainedSnapshot | null, base: PublishedCatalogueSources) {
+function retainedUrl(snapshotFile: string, snapshot: RetainedSnapshot | null) {
   if (!snapshot) return null
   if (snapshot.composition) return upstreamUrl(snapshotFile, snapshot.composition)
-  const [, source, file] = /^(definitions)\/(.+)$/.exec(snapshotFile) ?? []
-  const revision = source ? snapshot.revisions[source] : undefined
-  const repository = base.definitions?.repository
-  if (!source || !file || !revision || !repository || !/^[0-9a-f]{40}$/.test(revision)) return null
-  return `https://raw.githubusercontent.com/${repository}/${revision}/${file}`
+  return null
 }
 
 /** The retained snapshots a snapshot root holds, read from their own files. */
@@ -115,7 +111,6 @@ export const retainedSnapshots =
     if (!fs.existsSync(path.join(directory, 'revision.json'))) return null
     return {
       composition: fs.existsSync(path.join(directory, 'composition.json')) ? readCatalogueComposition(directory) : null,
-      revisions: readRevisions(directory),
     }
   }
 
