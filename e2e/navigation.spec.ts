@@ -773,8 +773,8 @@ test('terrain layouts show source-backed areas and measurement guidance', async 
   ).toBeVisible()
   const distances = board.locator('line[marker-end]')
   await expect(distances).toHaveCount(42)
-  await expect(board.locator('circle').filter({ has: page.locator('title', { hasText: /^Measurement endpoint$/ }) })).toHaveCount(26)
-  // The tilted piece's second corner sits on the half-inch grid, as the printed map measures it.
+  await expect(board.locator('circle').filter({ has: page.locator('title', { hasText: /^Measurement endpoint$/ }) })).toHaveCount(24)
+  // The tilted pieces' corners sit on the half-inch grid, as the printed map measures them.
   await expect(board.locator('text').filter({ hasText: /^26½″$/ })).toHaveCount(2)
   await expect(dialog.getByText('For tilted terrain, match the two distances', { exact: false })).toBeVisible()
   await expect(dialog.getByText('Placement distance · nearest ⅛″', { exact: true })).toBeVisible()

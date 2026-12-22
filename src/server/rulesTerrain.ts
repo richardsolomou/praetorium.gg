@@ -309,66 +309,74 @@ function placementMeasurements(area: Area, board: TerrainGeometry['board']): Ter
     { x: footprint.widthIn, y: footprint.heightIn },
     { x: 0, y: footprint.heightIn },
   ]
-    .flatMap((corner, index) => {
+    .flatMap((corner) => {
       const point = area.outline.points.reduce((nearest, candidate) =>
         Math.hypot(candidate.x - corner.x, candidate.y - corner.y) < Math.hypot(nearest.x - corner.x, nearest.y - corner.y)
           ? candidate
           : nearest,
       )
-      return Math.hypot(point.x - corner.x, point.y - corner.y) <= 0.01 ? [{ index, point: boardPoint(point, board, footprint) }] : []
+      return Math.hypot(point.x - corner.x, point.y - corner.y) <= 0.01 ? [boardPoint(point, board, footprint)] : []
     })
-    .filter(({ point }) => point.x >= 0 && point.x <= board.width && point.y >= 0 && point.y <= board.height)
+    .filter((point) => point.x >= 0 && point.x <= board.width && point.y >= 0 && point.y <= board.height)
   if (!corners.length) return []
 
-  const centre = {
-    x: corners.reduce((total, { point }) => total + point.x, 0) / corners.length,
-    y: corners.reduce((total, { point }) => total + point.y, 0) / corners.length,
-  }
-  const edgeX = centre.x < board.width / 2 ? 0 : board.width
-  const edgeY = centre.y < board.height / 2 ? 0 : board.height
-  // The printed maps measure the corner that sits on the inch grid, so a corner nearer the board's corner loses to it.
-  const cornerMiss = ({ point }: (typeof corners)[number]) => gridMiss(point.x) + gridMiss(point.y)
-  const fromEdges = ({ point }: (typeof corners)[number]) => Math.abs(point.x - edgeX) + Math.abs(point.y - edgeY)
+  // Each distance runs from the board edge nearest that coordinate, so a piece across the centre line measures its two
+  // halves from opposite edges, as the printed maps do.
+  const edge = { x: (x: number) => (x < board.width / 2 ? 0 : board.width), y: (y: number) => (y < board.height / 2 ? 0 : board.height) }
+  const distance = (point: Point, along: 'x' | 'y') => Math.abs(point[along] - edge[along](point[along]))
+  // The printed maps measure the corner whose distances sit on the inch grid, then the one nearer its edges.
+  const cornerMiss = (point: Point) => gridMiss(distance(point, 'x')) + gridMiss(distance(point, 'y'))
+  const fromEdges = (point: Point) => distance(point, 'x') + distance(point, 'y')
   const anchor = corners.reduce((best, corner) => {
     const miss = cornerMiss(corner) - cornerMiss(best)
     return miss < -0.05 || (miss <= 0.05 && fromEdges(corner) < fromEdges(best)) ? corner : best
   })
-  const corner = anchor.point
-  const measurements = [
-    { from: { x: edgeX, y: corner.y }, to: corner },
-    { from: { x: corner.x, y: edgeY }, to: corner },
+  const measured: { point: Point; along: 'x' | 'y' }[] = [
+    { point: anchor, along: 'x' },
+    { point: anchor, along: 'y' },
   ]
   const tilted = Math.abs((((footprint.rotationDeg % 90) + 90) % 90) - 45) < 44.99
   if (tilted) {
-    // A second corner pins the turn. Of its two distances, the one across the corners' offset is the one the turn moves,
-    // so it is measured only where that offset is an inch or more; the printed maps take whichever lands on the grid.
+    // A second corner pins the turn. The printed maps give it the shortest whole inch to an edge, and only along a line
+    // at least 2″ from the anchor's, since a line closer to it barely moves as the piece turns.
     const second = corners
-      .filter((candidate) => candidate !== anchor)
-      .flatMap(({ point }) => [
-        { point, along: 'y' as const, lever: Math.abs(point.x - corner.x) },
-        { point, along: 'x' as const, lever: Math.abs(point.y - corner.y) },
+      .filter((corner) => corner !== anchor)
+      .flatMap((point) => [
+        { point, along: 'x' as const, lever: Math.abs(point.y - anchor.y) },
+        { point, along: 'y' as const, lever: Math.abs(point.x - anchor.x) },
       ])
-      .filter(({ lever }) => lever >= 1)
+      .filter(({ point, along, lever }) => lever >= 2 && gridMiss(distance(point, along)) <= 0.1)
       .sort(
         (left, right) =>
-          Math.round(gridMiss(left.point[left.along]) * 10) - Math.round(gridMiss(right.point[right.along]) * 10) ||
-          right.lever - left.lever,
+          Math.round(gridMiss(distance(left.point, left.along)) * 10) - Math.round(gridMiss(distance(right.point, right.along)) * 10) ||
+          distance(left.point, left.along) - distance(right.point, right.along),
       )[0]
-    if (second) {
-      const { point, along } = second
-      measurements.push({ from: along === 'y' ? { x: point.x, y: edgeY } : { x: edgeX, y: point.y }, to: point })
-    }
+    if (second) measured.push(second)
+  }
+  // Battlemaster traces a corner up to a tenth of an inch off the printed one, so each line ends on the printed distance.
+  const printed = (point: Point, along: 'x' | 'y') => {
+    const length = distance(point, along)
+    const miss = gridMiss(length)
+    if (miss >= 2) return undefined
+    return miss < 1 ? Math.round(length) : Math.round(length * 4) / 4
+  }
+  const snap = (point: Point, along: 'x' | 'y') => {
+    const length = printed(point, along)
+    const from = edge[along](point[along])
+    return length === undefined ? point[along] : from === 0 ? length : from - length
   }
   // The printed maps leave a distance off the grid to the drawing, so a piece Battlemaster traces off it shows fewer.
-  return measurements.filter(
-    ({ from, to }) => (from.x !== to.x || from.y !== to.y) && gridMiss(Math.hypot(to.x - from.x, to.y - from.y)) < 2,
-  )
+  return measured.flatMap(({ point, along }) => {
+    if (!printed(point, along)) return []
+    const to = { x: snap(point, 'x'), y: snap(point, 'y') }
+    return [{ from: along === 'x' ? { x: edge.x(point.x), y: to.y } : { x: to.x, y: edge.y(point.y) }, to }]
+  })
 }
 
-/** How far a distance to `value` misses the inch grid: whole inches fit, then the quarter inches 11.5″ pieces print. */
+/** How far a distance misses the inch grid: whole inches within a tenth, then the quarter inches 11.5″ pieces print. */
 function gridMiss(value: number) {
   const whole = Math.abs(value - Math.round(value))
-  if (whole <= 0.02) return whole
+  if (whole <= 0.1) return whole
   const quarter = Math.abs(value * 4 - Math.round(value * 4)) / 4
   return quarter <= 0.02 ? 1 + quarter : 2 + whole
 }
