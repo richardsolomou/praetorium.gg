@@ -12,6 +12,9 @@ appId: gg.praetorium
 - assertVisible: 'NATIVE SAVED ARMY.*'
 - takeScreenshot: native-rosters-offline
 - tapOn: 'NATIVE SAVED ARMY.*'
+# The name shares its row with the header actions, so a tap lands mid-name and erasing keeps what follows the caret.
+- tapOn: List name
+- eraseText
 - tapOn: List name
 - eraseText
 - inputText: Edited native army offline
@@ -29,10 +32,11 @@ appId: gg.praetorium
 - tapOn: dismiss popup
 - tapOn: Close
 - tapOn: Battles
-- assertVisible: YOUR BATTLES
-- assertVisible: '(?is).*\bvs\b.*\bOpponent\b.*'
+- assertVisible: Mine
+- assertVisible: '(?i)in progress.*'
+- assertVisible: '(?is).*\bOpponent\b.*'
 - takeScreenshot: native-battles-offline
-- tapOn: '(?is).*\bvs\b.*\bOpponent\b.*'
+- tapOn: '(?is).*\bOpponent\b.*'
 - tapOn: Choose army
 - tapOn: 'Edited native army offline.*'
 - assertVisible: 'Edited native army offline.*'
@@ -58,7 +62,7 @@ appId: gg.praetorium
 - extendedWaitUntil:
     visible: IMMORTALS
     timeout: 30000
-- assertVisible: NECRONS · DATASHEET
+- assertVisible: 'Faction: Necrons'
 - assertVisible: More
 - takeScreenshot: native-reference-offline
 - tapOn: More
