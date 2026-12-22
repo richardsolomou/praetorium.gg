@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { importVsMaps } from '../src/server/importVsMaps'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
@@ -7,6 +5,7 @@ import { calculateRosterPrice } from '../src/shared/pricing'
 import { importRosterFile } from '../src/shared/rosterFiles'
 import type { LoadedRules } from '../src/shared/rules'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { holdsVsData } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const squad = 'space-marines.terminator-squad'
@@ -28,7 +27,7 @@ Terminator Squad (380 Points)
      ◦ 8x Storm bolter
 `
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an imported unit the builder adds by VS Data', () => {
+describe.skipIf(!holdsVsData(directory))('an imported unit the builder adds by VS Data', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
   const imported = (maps?: ReturnType<typeof importVsMaps>) =>
@@ -40,14 +39,6 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
 
   it('comes in as a VS pick holding the selections its choices stand for', () => {
     expect(imported(importVsMaps()).units[0]!.vs?.options).toEqual({ [`${squad}.terminator-loadout`]: { [`${squad}.heavy-flamer`]: 1 } })
-  })
-
-  it('costs what the catalogue pick costs', () => {
-    expect(imported(importVsMaps()).currentPoints).toBe(imported().currentPoints)
-  })
-
-  it('stays a catalogue pick where the frozen maps are not held, as on a device', () => {
-    expect(imported().units[0]!.vs).toBeUndefined()
   })
 
   // A Legends unit only VS Data defines, which the picker offers an Orks list by its `vs:` entry, its klaw swapped for a killsaw.
@@ -75,8 +66,10 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
     })
   })
 
-  it('reads the unit only VS Data defines as unknown where the frozen maps are not held, as on a device', () => {
-    expect(megaDread().unknown.map((entry) => entry.name)).toContain('Mega Dread')
+  // VS Data names every unit and selection itself, so a device that holds no frozen maps reads the same picks.
+  it('reads the same VS picks where the frozen maps are not held, as on a device', () => {
+    const picks = (read: ReturnType<typeof imported>) => read.units.map((unit) => [unit.entryId, unit.vs])
+    expect([picks(imported()), picks(megaDread())]).toEqual([picks(imported(importVsMaps())), picks(megaDread(importVsMaps()))])
   })
 
   // BSData lists a drone's weapon beside the drone, where VS Data files it as a profile of the drone.
@@ -135,8 +128,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
     expect(pick?.options[`${bikers}.biker-champion-wargear`]).toEqual({ [`${bikers}.chaos-icon`]: 1 })
   })
 
-  // A translated name keeps no Latin letters, so it must not match a model that has no reviewed spelling.
-  it('stays a catalogue pick where a NewRecruit list names a model in another script', () => {
+  // A translated name keeps no Latin letters, so it must not match a model that has no reviewed spelling: the icon's carrier is a guess.
+  it('guesses the carrier where a NewRecruit list names a model in another script', () => {
     const list = [
       '+ FACTION KEYWORD: Chaos - Chaos Space Marines',
       '',
@@ -156,7 +149,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
       '',
       'Created with newrecruit.eu v35.79',
     ].join('\n')
-    expect(importRosterFile({ file: list }, loaded, undefined, rules, undefined, undefined, importVsMaps()).units[0]!.vs).toBeUndefined()
+    const bikers = 'chaos-space-marines.chaos-bikers'
+    const pick = importRosterFile({ file: list }, loaded, undefined, rules, undefined, undefined, importVsMaps()).units[0]!.vs
+    expect(pick?.carrierGuessed).toEqual({ item: `${bikers}.chaos-icon`, kind: `${bikers}.biker-champion` })
   })
 
   it('guesses the Champion carries the Chaos Icon a Chosen list prints on no model', () => {
@@ -231,7 +226,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
       maps ?? undefined,
     )
 
-  it('stays a catalogue pick where the list prints a spelling only profiles read, as a Knight’s Icarus autocannons', () => {
+  it('reports a piece only a profile spelling names, as a Knight’s Icarus autocannons', () => {
     const preceptor = listed(
       'Imperial Knights',
       'Valourstrike Lance (3 Detachment Points)',
@@ -243,7 +238,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
         '  • 1x Thunderstrike gauntlet',
       ].join('\n'),
     )
-    expect(preceptor.units[0]!.vs).toBeUndefined()
+    expect(preceptor.unplaced.flatMap((unit) => unit.choices.map((choice) => choice.name))).toEqual(['Icarus autocannons'])
   })
 
   it('comes in as a VS pick at the catalogue pick’s points where `SPELLINGS` folds its swap, as a Defiler’s Pyraflux magma cutter', () => {
