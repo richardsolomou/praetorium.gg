@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { ability, bookOf, points } from '../../server/catalogue.fixtures'
+import {
+  intercessorSquad,
+  spaceMarines,
+  squadCommandAlert,
+  squadCommandRecords,
+  squadPricedAt,
+  vsOnlyLoaded,
+  vsOnlyProfiled,
+} from '../../server/vsOnly.fixtures'
+import { vsFirstPickOf } from '../../shared/vsDataPicks'
 import type { AbilityReminder } from '../../core/reminders'
 import { emptyLocalState, queryResource, type LocalState } from '../../contracts/localState'
 import { abilityRemindersKey } from '../queries/queryKeys'
@@ -76,27 +85,23 @@ const workspace: BattleWorkspace = {
   serverNow: 0,
 }
 
+const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [] }
+/** A squad of five Intercessors as a saved list holds it. */
+const squad = { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(vsOnlyLoaded(), list, intercessorSquad.entryId)! }
+
+/**
+ * Rules downloaded at `test-revision` that price the squad at `cost`, with its own rule a player can set an alert on, and
+ * a saved list of `copies` of it, which Incursion allows four of.
+ */
 function prepare(cost: number, copies = 1, alerts?: AbilityReminder[]) {
-  const catalogue = bookOf({
-    selectionEntries: [
-      {
-        id: 'lord',
-        name: 'Unit',
-        type: 'model',
-        costs: points(cost),
-        profiles: [ability('charge', 'Charge')],
-        constraints: [{ id: 'lord-max', type: 'max', value: 1, field: 'selections', scope: 'force', includeChildSelections: true }],
-      },
-    ],
-  })
+  const catalogue = vsOnlyProfiled(vsOnlyLoaded({ ...squadCommandRecords, ...squadPricedAt(cost) }), 'test-revision')
   const roster = saveRosterSchema.parse({
     id: 'roster',
     name: 'Army',
-    catalogueId: 'cat',
-    detachmentIds: [],
+    ...list,
     disposition: null,
     limit: 1_000,
-    picks: Array.from({ length: copies }, () => ({ entryId: 'lord' })),
+    picks: Array.from({ length: copies }, () => squad),
     waivedRules: ['warlord'],
     optionalRules: [],
     prep: null,
@@ -165,6 +170,42 @@ it.each([false, true])('keeps a signed-in guest command online-only with returne
   })
 })
 
+it('freezes an offline roster from real pricing and records the validation revision before sync', async () => {
+  prepare(80)
+  await attach()
+  expect(mocks.queue.mock.calls[0]?.[1]).toMatchObject({
+    catalogueRevision: 'test-revision',
+    command: { kind: 'attach-roster', roster: { built: { revision: 'test-revision', units: [{ points: 80 }] } } },
+    capturedRoster: { id: 'roster', picks: [{ entryId: intercessorSquad.entryId }] },
+  })
+})
+
+it('fields an offline roster as stored, without a translation it was served', async () => {
+  prepare(80)
+  const read = mocks.document.getMockImplementation()!
+  const translatedVs = { ...squad.vs, options: { [intercessorSquad.wargearOption]: { [intercessorSquad.grenadeLauncher]: 1 } } }
+  mocks.document.mockImplementation(async (resource: string) => {
+    const document = await read(resource)
+    return resource === 'roster:roster' ? { ...(document as object), picks: [{ ...squad, translatedVs }] } : document
+  })
+  await attach()
+  expect(mocks.queue.mock.calls[0]?.[1].command.roster.built.picks[0].translatedVs).toBeUndefined()
+})
+
+it('freezes the alerts this device last read on the offline roster’s unit holding their ability', async () => {
+  prepare(80, 1, [squadCommandAlert])
+  await attach()
+  expect(mocks.queue.mock.calls[0]?.[1].command.roster.reminders.map((reminder: { key: string }) => reminder.key)).toEqual([
+    `${squadCommandAlert.key}:0`,
+  ])
+})
+
+it('freezes no alerts on a device that never read them', async () => {
+  prepare(80)
+  await attach()
+  expect(mocks.queue.mock.calls[0]?.[1].command.roster.reminders).toEqual([])
+})
+
 /**
  * A list edit queued on this device, and the service that fields a list as it holds it: a sync that lands hands the
  * service the edit, and one it turns back leaves the edit on the device for review.
@@ -200,6 +241,18 @@ it.each([
 ] as const)('refuses to attach a list whose edit %s', async (_case, sync, refusal) => {
   editedList(sync)
   await expect(attach()).rejects.toThrow(refusal)
+})
+
+it('refuses an over-points roster offline before saving a battle command', async () => {
+  prepare(1_001)
+  await expect(attach()).rejects.toThrow('roster has 1001 points, over its 1000-point limit')
+  expect(mocks.queue).not.toHaveBeenCalled()
+})
+
+it('refuses a force-wide unit limit violation offline before saving a battle command', async () => {
+  prepare(80, 5)
+  await expect(attach()).rejects.toThrow('is limited to 4 per roster')
+  expect(mocks.queue).not.toHaveBeenCalled()
 })
 
 it('keeps the newer battle screen when its full history has not downloaded offline', async () => {
@@ -577,6 +630,16 @@ it('sends a connected roster attach at once, unsaved, when its army rules are no
   void attach()
   await vi.waitFor(() => expect(answers).toHaveLength(1))
   expect({ saved: sending(), built: mocks.building.mock.calls.length }).toEqual({ saved: [], built: 0 })
+})
+
+it('saves a connected roster attach on the device, with the list it fields, before the service answers it', async () => {
+  prepare(80)
+  const { answers, sending } = deviceEngine(workspace)
+  void attach()
+  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  expect(sending().map(({ input, dependencies }) => [input.command.kind, input.capturedRoster?.id, dependencies])).toEqual([
+    ['attach-roster', 'roster', ['roster:roster']],
+  ])
 })
 
 it('blames the lost connection rather than an earlier conflict the connected battle never waited on', async () => {

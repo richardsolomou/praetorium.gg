@@ -105,6 +105,21 @@ describe('the picker of a rules version read from VS Data alone', () => {
     expect(limitIn(gladiusTaskForce.detachmentId)).toBe(1)
   })
 
+  it("finds a datasheet by a keyword in the picker's search only where the list's Detachments grant it", () => {
+    const keywordsIn = (detachmentIds: string[]) =>
+      pickerUnitsFor(loaded, null, catalogueId, '', 2000, [], detachmentIds)
+        .find((unit) => unit.id === `vs:${reivers}`)
+        ?.search?.keywords.some((keyword) => keyword.toUpperCase() === 'BATTLELINE')
+    const answered = (detachmentIds: string[]) =>
+      pickerUnitsFor(loaded, null, catalogueId, 'battleline', 2000, [], detachmentIds).some((unit) => unit.id === `vs:${reivers}`)
+    expect([keywordsIn([phobos.detachmentId]), keywordsIn([]), answered([phobos.detachmentId]), answered([])]).toEqual([
+      true,
+      false,
+      true,
+      false,
+    ])
+  })
+
   it('names each datasheet by the slug the tree gave it, so a roster filter saved by that slug still reads as it', () => {
     const units = unitsIn(loaded, catalogueId, '', { nonMatchedPlay: true })
     expect(units.find((unit) => unit.id === intercessorSquad.entryId)?.slug).toBe('intercessor-squad')

@@ -17,8 +17,11 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import type { AbilityReminder } from '../core/reminders'
 import type { PointsSnapshot, VsDataConstruction } from '../core/vsDataConstruction'
 import { type LoadedCatalogue, treelessCatalogue } from '../shared/catalogueIndex'
+import { vsRosterDefinitions } from '../shared/vsDataLegality'
+import { vsProfilesIndex } from '../shared/vsDataProfiles'
 import type { VsLoaded } from '../shared/vsLoaded'
 import { CATALOGUE_COMPOSITION_FILE } from './pricesRevisions'
 import { frozenNameIn, vsPointsIn, vsRosterDefinitionsIn } from './vsDataPoints'
@@ -53,7 +56,7 @@ type Factions = PointsSnapshot['factions']
 /** A rule record of the release, with its summary and its effect blocks under `data.facts`, as VS Data publishes one. */
 type RuleRecord = Parameters<typeof vsDataReleaseFiles>[0][number]
 /** What a test adds to the seed: roster records, points, and rule records. */
-type VsOnlyRecords = { definitions?: Records; factions?: Factions; rules?: RuleRecord[] }
+export type VsOnlyRecords = { definitions?: Records; factions?: Factions; rules?: RuleRecord[] }
 
 const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 const squad = intercessorSquad.unit
@@ -240,8 +243,204 @@ export function vsOnlyLoaded(more: VsOnlyRecords = {}): VsLoaded {
 /**
  * `loaded` for the readers still typed by the whole catalogue, as `buildPick` and `vsPickPrices` are: the catalogue the
  * service serves from a snapshot with no BSData tree (`treelessCatalogue`, `loadCatalogue`), so a reader that reaches
- * for a BSData tree finds none and VS Data alone builds the pick.
+ * for a BSData tree finds none and VS Data alone builds the pick. `revision` stands for the catalogue a download or a
+ * refresh brings.
  */
-export function vsOnlyCatalogue(loaded: VsLoaded = vsOnlyLoaded()): LoadedCatalogue {
-  return treelessCatalogue(loaded, 'vs-only-fixture')
+export function vsOnlyCatalogue(loaded: VsLoaded = vsOnlyLoaded(), revision = 'vs-only-fixture'): LoadedCatalogue {
+  return treelessCatalogue(loaded, revision)
+}
+
+/** `vsOnlyCatalogue` with VS Data's stat lines indexed by its own unit IDs, as the release loader indexes every unit it prices. */
+export function vsOnlyProfiled(loaded: VsLoaded = vsOnlyLoaded(), revision?: string): LoadedCatalogue {
+  return {
+    ...vsOnlyCatalogue(loaded, revision),
+    vsProfiles: vsProfilesIndex(vsRosterDefinitions(loaded.vsRoster!), {}, null, [], () => undefined),
+  }
+}
+
+/** `parts` as one set of records, each kind's records joined; a faction's points come from one part alone. */
+export function joinedRecords(...parts: VsOnlyRecords[]): VsOnlyRecords {
+  const definitions: Records = {}
+  for (const part of parts)
+    for (const [kind, records] of Object.entries(part.definitions ?? {})) definitions[kind] = { ...definitions[kind], ...records }
+  return { definitions, factions: parts.flatMap((part) => part.factions ?? []), rules: parts.flatMap((part) => part.rules ?? []) }
+}
+
+const gun = { range: 24, attacks: 2, skill: 3, strength: 4, armourPenetration: -1, damage: 1 }
+/**
+ * The stat line VS Data prints for the Intercessor Squad and the profiles of its Bolt Rifle and Chainsword, which the
+ * simulator fields it on (`vsOnlyProfiled`): a unit with no stat line fields no sheet.
+ */
+export const squadProfileRecords: VsOnlyRecords = {
+  definitions: {
+    'unit-profile': {
+      [`${squad}.line`]: record('Intercessor Squad', {
+        unit: squad,
+        movement: 6,
+        toughness: 4,
+        save: 3,
+        wounds: 2,
+        leadership: 6,
+        objectiveControl: 2,
+      }),
+    },
+    'weapon-profile': {
+      [wargear('bolt-rifle')]: record('Bolt Rifle', { unit: squad, wargear: wargear('bolt-rifle'), ...gun }),
+      [wargear('chainsword')]: record('Chainsword', {
+        unit: squad,
+        wargear: wargear('chainsword'),
+        ...gun,
+        range: 'melee',
+        attacks: 4,
+        armourPenetration: 0,
+      }),
+    },
+  },
+}
+
+/** A Captain in Gravis Armour, a CHARACTER whose attachment record leads the Intercessor Squad, and the IDs it reads as. */
+export const gravisCaptain = {
+  entryId: '152d-fdb1-dfcd-2251',
+  unit: 'space-marines.captain-in-gravis-armour',
+  boltgun: 'space-marines.captain-in-gravis-armour.master-crafted-boltgun',
+} as const
+
+/** A lone CHARACTER's unit record: Imperium Adeptus Astartes infantry, one model, with `keywords` besides. */
+export const characterRecord = (name: string, keywords: string[]) =>
+  record(name, {
+    faction: spaceMarines.faction,
+    coreAbilities: [],
+    factionKeywords: ['ADEPTUS ASTARTES'],
+    keywords: ['IMPERIUM', 'INFANTRY', 'ADEPTUS ASTARTES', ...keywords],
+    sizes: [1],
+  })
+
+/**
+ * The Captain's records, with its stat line and Master-crafted Boltgun, but not its points: a faction's points come from
+ * one part (`joinedRecords`), so a test prices it there with `gravisCaptainPoints`.
+ */
+export const gravisCaptainRecords: VsOnlyRecords = {
+  definitions: {
+    unit: { [gravisCaptain.unit]: characterRecord('Captain in Gravis Armour', ['CHARACTER', 'GRAVIS', 'CAPTAIN']) },
+    model: {
+      [`${gravisCaptain.unit}.captain`]: record('Captain in Gravis Armour', {
+        unit: gravisCaptain.unit,
+        min: 1,
+        max: 1,
+        wargear: { [gravisCaptain.boltgun]: 1 },
+      }),
+    },
+    wargear: { [gravisCaptain.boltgun]: record('Master-crafted Boltgun') },
+    attachment: { [gravisCaptain.unit]: record('Captain in Gravis Armour', { unit: gravisCaptain.unit, leads: [squad] }) },
+    'unit-profile': {
+      [`${gravisCaptain.unit}.line`]: record('Captain in Gravis Armour', {
+        unit: gravisCaptain.unit,
+        movement: 5,
+        toughness: 6,
+        save: 3,
+        wounds: 6,
+        leadership: 6,
+        objectiveControl: 1,
+      }),
+    },
+    'weapon-profile': {
+      [gravisCaptain.boltgun]: record('Master-crafted Boltgun', {
+        unit: gravisCaptain.unit,
+        wargear: gravisCaptain.boltgun,
+        ...gun,
+        skill: 2,
+        damage: 2,
+      }),
+    },
+  },
+}
+
+/** The Captain's points, for a test's faction entry. */
+export const gravisCaptainPoints = {
+  id: gravisCaptain.unit,
+  name: 'Captain in Gravis Armour',
+  tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 90 }] }],
+}
+
+/**
+ * The squad led by its Captain as a battle fields them (`fielded`), and the release after, which renames both their guns
+ * (`later`): what the simulator reads of them changes, so a test can tell a frozen read from today's catalogue.
+ */
+export function ledSquadReleases(): { fielded: LoadedCatalogue; later: LoadedCatalogue } {
+  const priced: VsOnlyRecords = { factions: [{ id: spaceMarines.faction, detachments: [], units: [gravisCaptainPoints] }] }
+  const renamed = (records: VsOnlyRecords, id: string, name: string): VsOnlyRecords => ({
+    definitions: { 'weapon-profile': { [id]: { ...records.definitions!['weapon-profile']![id]!, name } } },
+  })
+  const released = (...more: VsOnlyRecords[]) => vsOnlyLoaded(joinedRecords(squadProfileRecords, gravisCaptainRecords, priced, ...more))
+  return {
+    fielded: vsOnlyProfiled(released(), 'fielded'),
+    later: vsOnlyProfiled(
+      released(
+        renamed(squadProfileRecords, wargear('bolt-rifle'), 'Bolt Rifle Mk II'),
+        renamed(gravisCaptainRecords, gravisCaptain.boltgun, 'Relic Boltgun'),
+      ),
+      'later',
+    ),
+  }
+}
+
+/** The seed's Intercessor Squad record with `data` over the seed's own. */
+export const squadRecordWith = (data: Record<string, unknown>) =>
+  record('Intercessor Squad', { ...seedRecords.unit![squad]!.data, ...data })
+
+/** The seed's points with an Intercessor Squad of five at `points`, and of ten at twice that. */
+export const squadPricedAt = (points: number): VsOnlyRecords => ({
+  factions: [
+    {
+      id: spaceMarines.faction,
+      detachments: [],
+      units: [
+        {
+          id: squad,
+          name: 'Intercessor Squad',
+          tiers: [
+            {
+              copies: { from: 1 },
+              costs: [
+                { models: 5, points },
+                { models: 10, points: points * 2 },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+})
+
+/** The Intercessor Squad's own rule, as VS Data publishes it, with a typed CP gain. */
+export const squadCommand = `${squad}.squad-command`
+
+/** The seed with the squad holding `squadCommand`, so its datasheet shows the rule and a player can set an alert on it. */
+export const squadCommandRecords: VsOnlyRecords = {
+  rules: [
+    {
+      kind: 'ability',
+      id: squadCommand,
+      aliases: [],
+      name: 'Squad Command',
+      summary: 'At the start of your Command phase, you gain 1CP.',
+      data: {
+        facts: {
+          format: 'vs-data-facts',
+          version: '1',
+          fields: { cpGain: { timing: { at: 'phase-start', phase: 'command', turn: 'own' } } },
+        },
+      },
+    },
+  ],
+  definitions: { unit: { [squad]: squadRecordWith({ abilities: [squadCommand] }) } },
+}
+
+/** A player's alert on `squadCommand`, saved under the key the squad's datasheet shows the rule by. */
+export const squadCommandAlert: AbilityReminder = {
+  key: `datasheet:vs:${squadCommand}`,
+  ability: 'Squad Command',
+  description: '',
+  timings: [{ moment: 'turn-start', phase: null, turn: 'your-turn' }],
 }

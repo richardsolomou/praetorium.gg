@@ -27,8 +27,9 @@ type Shelves = ReturnType<typeof combatUnitsFor>
 /**
  * The datasheets a collection and a wishlist can hold, by book, as `collectionDatasheets` reads them: each under the entry
  * ID players saved it by. Each book's are the ones the BSData tree filed under it, frozen before the tree was retired,
- * as VS Data still reads them there, named as the tree named them and linked to the page the book prints for their unit.
- * A saved entry keeps its book, name and counts, and one VS Data no longer reads is a datasheet from earlier rules.
+ * as VS Data still reads them there, named as the tree named them and linked to the page the book prints for their unit,
+ * then each other unit VS Data prints a page for in the book. A saved entry keeps its book, name and counts, and one VS
+ * Data no longer reads is a datasheet from earlier rules.
  */
 export function collectionUnitsFor(loaded: LoadedCatalogue, rules: LoadedRules | null, catalogueIds?: ReadonlySet<string>): Shelves {
   const frozenName = frozenNameIn(loaded.edition?.id ?? loaded.servedEdition?.id)

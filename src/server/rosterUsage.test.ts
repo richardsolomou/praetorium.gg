@@ -1,9 +1,20 @@
 import { describe, expect, it, vi } from 'vitest'
 import { sealedEventRosterFixture } from './sealedEventRoster.fixtures'
 import { app } from './app'
-import { ability, bookOf, points } from './catalogue.fixtures'
+import { ability, bookOf } from './catalogue.fixtures'
 import { rosterUseError, rosterUseProblem } from '../core/rosterLegality'
-import { rosterForUse } from './rosterUsage'
+import type { AbilityReminder } from '../core/reminders'
+import { fieldedSealedList, rosterForUse } from './rosterUsage'
+import { vsFirstPickOf } from '../shared/vsDataPicks'
+import {
+  intercessorSquad,
+  spaceMarines,
+  squadCommandAlert,
+  squadCommandRecords,
+  squadPricedAt,
+  vsOnlyLoaded,
+  vsOnlyProfiled,
+} from './vsOnly.fixtures'
 import { vsRosterData } from '../shared/vsDataLegality'
 
 vi.mock('./app', () => ({ app: vi.fn() }))
@@ -120,34 +131,33 @@ it('allows a roster over its battle size within a larger custom budget', () => {
   expect(rosterUseError({ ...priced, points: 2_400 }, { limit: 2_000, pointsBudget: 2_500 })).toBeNull()
 })
 
+const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [] }
+/** A saved list of a squad of five Intercessors, whose own rule a player can set an alert on. */
 const lentRoster = {
   id: 'roster',
   name: 'Lent list',
-  catalogueId: 'cat',
-  detachmentIds: [],
+  ...list,
   disposition: null,
   limit: 1_000,
-  picks: [{ entryId: 'squad' }],
+  picks: [{ entryId: intercessorSquad.entryId, vs: vsFirstPickOf(vsOnlyLoaded(), list, intercessorSquad.entryId)! }],
   waivedRules: ['warlord'],
 }
 
-const alert = {
-  key: 'datasheet:charge',
-  ability: 'Charge',
-  description: '',
-  timings: [{ moment: 'turn-start', phase: null, turn: 'your-turn' }],
-}
+const alert = squadCommandAlert
+type Alerts = Record<string, AbilityReminder[]>
 
-function lentFrom(lentBy: { id: string; name: string } | null, settings: Record<string, (typeof alert)[]> = {}) {
+/** The app fielding `roster` as `lentBy` lent it, on rules that price its squad at `cost`, each player's alerts in `settings`. */
+function fieldingList(
+  roster: typeof lentRoster,
+  { lentBy = null, settings = {}, cost = 85 }: { lentBy?: { id: string; name: string } | null; settings?: Alerts; cost?: number } = {},
+) {
+  const catalogue = vsOnlyProfiled(vsOnlyLoaded({ ...squadCommandRecords, ...squadPricedAt(cost) }))
   vi.mocked(app).mockReturnValue({
     repository: { abilityRemindersByUser: async (userId: string) => settings[userId] ?? [] },
     service: {
-      rosterService: { usableRoster: vi.fn().mockResolvedValue({ roster: lentRoster, lentBy }) },
+      rosterService: { usableRoster: vi.fn().mockResolvedValue({ roster, lentBy }) },
     },
-    catalogueFor: async () =>
-      bookOf({
-        selectionEntries: [{ id: 'squad', name: 'Squad', type: 'model', costs: points(100), profiles: [ability('charge', 'Charge')] }],
-      }),
+    catalogueFor: async () => catalogue,
     rulesFor: async () => ({
       factionKeys: new Map(),
       detachmentReferences: new Map(),
@@ -155,6 +165,34 @@ function lentFrom(lentBy: { id: string; name: string } | null, settings: Record<
     }),
   } as never)
 }
+const lentFrom = (lentBy: { id: string; name: string } | null, settings: Alerts = {}) => fieldingList(lentRoster, { lentBy, settings })
+
+it('snapshots an over-points saved roster when its points limit is waived', async () => {
+  fieldingList({ ...lentRoster, waivedRules: ['warlord', 'points-limit'] }, { cost: 1_080 })
+  const { snapshot } = await rosterForUse('player', 'roster')
+  expect({ points: snapshot.text.split('\n')[0], waivedRules: snapshot.built?.waivedRules }).toEqual({
+    points: '1080 / 1000 pts',
+    waivedRules: ['warlord', 'points-limit'],
+  })
+})
+
+it('seals a roster over its own points limit, which its event checks instead', async () => {
+  fieldingList(lentRoster, { cost: 1_010 })
+  const { snapshot } = await rosterForUse('player', 'roster', { sealing: true })
+  expect(snapshot.text.split('\n')[0]).toBe('1010 / 1000 pts')
+})
+
+it('names the friend who lent a roster in the battle snapshot', async () => {
+  lentFrom({ id: 'owner', name: 'Owner' })
+  const { snapshot } = await rosterForUse('borrower', 'roster', { lent: true })
+  expect(snapshot.lentBy).toEqual({ id: 'owner', name: 'Owner' })
+})
+
+it('leaves the lender off a snapshot of an owned roster', async () => {
+  lentFrom(null)
+  const { snapshot } = await rosterForUse('owner', 'roster', { lent: true })
+  expect(snapshot).not.toHaveProperty('lentBy')
+})
 
 it('refuses a lent roster where only owned rosters may be used', async () => {
   lentFrom({ id: 'owner', name: 'Owner' })
@@ -168,6 +206,36 @@ it('refuses a roster that is neither owned nor lent', async () => {
     service: { rosterService: { usableRoster: vi.fn().mockResolvedValue(null) } },
   } as never)
   await expect(rosterForUse('stranger', 'roster', { lent: true })).rejects.toMatchObject({ status: 403 })
+})
+
+it('freezes the fielding player’s alert on each unit holding its ability', async () => {
+  lentFrom(null, { owner: [alert] })
+  const { snapshot } = await rosterForUse('owner', 'roster', { lent: true })
+  expect(snapshot.reminders?.map((reminder) => reminder.unit)).toEqual([{ index: 0, name: 'Intercessor Squad' }])
+})
+
+it('fields a borrower’s own alerts rather than the lender’s', async () => {
+  const timed = (turn: 'your-turn' | 'opponent-turn'): AbilityReminder => ({
+    ...alert,
+    timings: [{ moment: 'turn-start', phase: null, turn }],
+  })
+  lentFrom({ id: 'owner', name: 'Owner' }, { owner: [timed('opponent-turn')], borrower: [timed('your-turn')] })
+  const { snapshot } = await rosterForUse('borrower', 'roster', { lent: true })
+  expect(snapshot.reminders?.map((reminder) => reminder.timings[0]?.turn)).toEqual(['your-turn'])
+})
+
+it('seals a list without its player’s alerts', async () => {
+  lentFrom(null, { owner: [alert] })
+  const { snapshot } = await rosterForUse('owner', 'roster', { sealing: true })
+  expect(snapshot.reminders).toEqual([])
+})
+
+it('fields alerts set after a list was sealed', async () => {
+  lentFrom(null)
+  const { snapshot: sealed } = await rosterForUse('owner', 'roster', { sealing: true })
+  lentFrom(null, { owner: [alert] })
+  const fielded = await fieldedSealedList(sealed, 'owner')
+  expect(fielded.reminders?.map((reminder) => reminder.unit)).toEqual([{ index: 0, name: 'Intercessor Squad' }])
 })
 
 describe('the wounds a battle freezes for a VS pick', () => {

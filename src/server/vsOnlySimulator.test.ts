@@ -256,6 +256,21 @@ describe('the simulator on a rules version with no catalogue tree', () => {
     ])
   })
 
+  it('steps the Grenade Launcher onto one more Intercessor, and off the one that holds it once the squad is at its limit', () => {
+    const held: RosterPick = {
+      ...swapped,
+      vs: {
+        ...swapped.vs!,
+        options: { ...swapped.vs!.options, [intercessorSquad.wargearOption]: { [intercessorSquad.grenadeLauncher]: 1 } },
+      },
+    }
+    const step = (pick: RosterPick) =>
+      combatLoadoutSpace(loaded, { ...list, picks: [pick], pickIndex: 0 })
+        ?.choices.flat()
+        .find((option) => option.entry === intercessorSquad.grenadeLauncher)?.step
+    expect([step(swapped), step(held)]).toEqual([1, -1])
+  })
+
   it('offers the squad in the unit search, as it is first added to a list', () => {
     const shelf = combatUnitsFor(loaded, null).find((book) => book.catalogueId === list.catalogueId)
     const searched = shelf?.units.find((unit) => unit.id === intercessorSquad.entryId)
