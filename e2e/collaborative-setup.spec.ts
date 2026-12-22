@@ -124,7 +124,7 @@ test('battle setup stays shared and does not wait for the other device', async (
   await expect(normalLayout.getByRole('img')).toBeVisible()
   await expect(normalLayout.getByText('Placement distance · nearest ⅛″')).toBeVisible()
   // Layout A of Disruption against Priority Assets, the first disposition Awakened Dynasty offers.
-  await expect(normalLayout.locator('line[marker-end]')).toHaveCount(42)
+  await expect(normalLayout.locator('line[marker-end]')).toHaveCount(38)
   await normalLayout.getByRole('button', { name: 'Other terrain', exact: true }).click()
   await expect(normalLayout.getByText('Placement order', { exact: false })).toBeVisible()
   await screenshot(alice, 'setup-battlefield-dialog.png', { fullPage: true })

@@ -4,9 +4,7 @@ on:
   workflow_run:
     workflows: [Dokploy preview image]
     types: [requested, in_progress, completed]
-  # GitHub blocks `pull_request_target` on public repositories by default. A fork's closed preview waits for the prune.
-  pull_request:
-    types: [closed]
+  # No `pull_request` `closed` run: it would check out the branch's code, and main-only refuses its ref. Closed previews wait for the nightly prune.
 
 permissions:
   contents: read
@@ -46,7 +44,7 @@ jobs:
 
   deploy:
     needs: [image, approve]
-    if: always() && (needs.approve.result == 'success' || needs.approve.result == 'skipped') && (github.event_name == 'pull_request' || (github.event.workflow_run.pull_requests[0] && (github.event.workflow_run.status != 'completed' || needs.image.outputs.built == 'true')))
+    if: always() && (needs.approve.result == 'success' || needs.approve.result == 'skipped') && github.event.workflow_run.pull_requests[0] && (github.event.workflow_run.status != 'completed' || needs.image.outputs.built == 'true')
     permissions:
       actions: read
       contents: read
@@ -54,7 +52,7 @@ jobs:
       checks: write
       issues: write
       pull-requests: write
-    uses: richardsolomou/ras-stack/.github/workflows/deploy-dokploy-preview.yml@794deb279d4fbf5121e804949ac49c9051b98eba # v6.0.5
+    uses: richardsolomou/ras-stack/.github/workflows/deploy-dokploy-preview.yml@23ad95af8702e8f5f214c3609a9843e60d443a9c # v6.1.0
     with:
       package: praetorium.gg
       # Handles the arm64 preview image natively.
@@ -68,10 +66,13 @@ jobs:
       note: Test battles with `preview@praetorium.gg` / `preview-preview-preview` and `opponent@praetorium.gg` / `opponent-opponent-opponent`. Preview data is disposable and resets on every deployment.
       deploy-script: scripts/dokployPreview.ts
       dependabot-environment: ''
+      # The Dokploy key is a main-only secret. A workflow_run runs main's copy of this workflow, so main-only accepts it.
+      deploy-environment: main-only
     secrets:
       DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
-      DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
       DOKPLOY_ENVIRONMENT_ID: ${{ secrets.DOKPLOY_ENVIRONMENT_ID }}
+      # Passed by name only: no repository secret holds it, and GitHub fills it from main-only inside the reusable workflow's deploy-environment job.
+      DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
       PREVIEW_REGISTRY_USERNAME: ${{ github.repository_owner }}
       PREVIEW_REGISTRY_PASSWORD: ${{ secrets.GHCR_PULL_TOKEN }}
       # The catalogue read key reaches only the catalogue bucket, read-only, so preview code never holds a key to players' data.
