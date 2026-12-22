@@ -257,7 +257,11 @@ export function TerrainKey({ layout, deployment, show }: Shown & { show: Measure
           Measure to the marked wall corners and objective centres. Keep the ruin walls parallel to the board edges.
         </p>
       ) : null}
-      {show.includes('published') && !layout.publisherUrl && layout.geometry?.areas.some((area) => area.measurements.length > 2) ? (
+      {show.includes('published') &&
+      !layout.publisherUrl &&
+      // Printed card distances give square pieces three or more lines too, and number no corners.
+      !measurements.some((measurement) => measurement.printed) &&
+      layout.geometry?.areas.some((area) => area.measurements.length > 2) ? (
         <p className="text-xs text-dim">
           For tilted terrain, match the two distances at the first marked corner, then the distance at the second corner.
         </p>

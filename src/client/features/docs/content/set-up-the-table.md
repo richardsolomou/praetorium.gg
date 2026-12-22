@@ -59,7 +59,7 @@ Each piece is set at one corner. Measure that corner square to a deployment zone
 
 Distances are given to the nearest half inch. Corners are only measured from when the tape lands within a tenth of an inch of that.
 
-**Measure to** starts on **Published distances**. On a layout from the Event Companion these are the distances its card prints, deployment depths included, with the matching distances on the other half of the board. On other layouts they measure the corners the published diagram measures: square from the nearest board edges to a corner on the inch grid, and a second corner for a piece set at an angle. Like the diagram, it only prints whole or quarter inches, so a piece with fewer distances is placed by the drawing. You can also tick these, and each draws its distances in the colour of its tick box:
+**Measure to** starts on **Published distances**. On a layout the Event Companion draws as a vector map these are the distances its card prints, deployment depths included, with the matching distances on the other half of the board. On other layouts they measure the corners the published diagram measures: square from the nearest board edges to a corner on the inch grid, and a second corner for a piece set at an angle. Like the diagram, it only prints whole or quarter inches, so a piece with fewer distances is placed by the drawing. You can also tick these, and each draws its distances in the colour of its tick box:
 
 - **Other terrain** measures from the pieces already down, or the board edge when no piece is nearer. It works on a blank mat.
 - **Deployment lines** suits a mat with the deployment zones printed on it.

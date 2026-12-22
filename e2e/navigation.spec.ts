@@ -796,6 +796,7 @@ test('a tournament layout draws the distances its card prints', async ({ page })
   await expect(board.locator('text').filter({ hasText: /^12″$/ })).toHaveCount(2)
   await expect(board.locator('text').filter({ hasText: /[⅛¼⅜½⅝¾⅞]″$/ })).toHaveCount(0)
   await expect(dialog.getByText('Distance printed on the card', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('For tilted terrain', { exact: false })).toHaveCount(0)
 })
 
 test('Tipping Point shows five layout objectives with a shared central area', async ({ page }) => {
