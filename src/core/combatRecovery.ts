@@ -1,14 +1,5 @@
-import {
-  allocation,
-  convolve,
-  diceExpression,
-  diceWeights,
-  targetModels,
-  targetWounds,
-  type CombatInput,
-  type DiceExpression,
-} from './combat'
-import { combatTextKey, normalizeCombatText } from './combatRuleCompiler'
+import { diceExpression, type DiceExpression } from './combat'
+import { normalizeCombatText } from './combatRuleCompiler'
 import { combatRuleTarget, type CombatTarget } from './combatRules'
 
 /** The end of a phase a recovery happens at: one of the player's own turn, or of any phase in either player's turn. */
@@ -139,77 +130,4 @@ function reach(to: 'selected' | 'aura', keywords: string | undefined, inches: st
   // Slashed keywords are alternatives, which the rule target reads from words joined by "or".
   const target = combatRuleTarget('', keywords.replaceAll('/', ' or '))
   return target?.allowed.length ? { to, withinInches: Number(inches), target } : null
-}
-
-/** The order recovery resolves in after an enemy turn: as that turn's phases end, then through the player's own turn. */
-const MOMENTS: RecoveryMoment['phase'][] = ['any', 'command', 'movement', 'shooting', 'charge', 'fight']
-
-export type CombatRecovered = {
-  /** The chance of each number of wounds lost, from the state the target starts in, once recovery resolves. */
-  lost: number[]
-  meanWounds: number
-  meanModels: number
-}
-
-/**
- * A unit's state once the recovery in `recovery` resolves between two enemy turns, each heal once, from the exact chance of
- * each number of wounds it lost to the first (`CombatResult.damage`, by wounds lost from the state `target` starts in),
- * so no heal takes it past that state. Wounds lost follow `target`'s allocation order, so the model a heal restores and
- * the one it returns are the ones attacks reach next. A destroyed unit recovers nothing, and nor does a Bodyguard unit
- * whose last model is destroyed while its Leader stands, as they are separate units from then on (19.01.01). A heal at
- * the end of any phase resolves first, as the enemy's turn ends, before the unit's own turn can take more from it.
- * Each heal resolves once, with every extra that adds to it, but for an extra that adds once a round, which adds to the
- * first only. So a caller passes one copy of each rule, as the roster's recovery lists them, and only the once-per-battle
- * heals it spends in this gap.
- */
-export function recoverBetweenTurns(
-  target: CombatInput['target'],
-  lost: readonly number[],
-  recovery: readonly CombatRecovery[],
-): CombatRecovered {
-  const layout = allocation(target)
-  const heals = recovery
-    .filter((effect): effect is CombatHeal => 'heals' in effect)
-    .toSorted((left, right) => MOMENTS.indexOf(left.moment.phase) - MOMENTS.indexOf(right.moment.phase))
-  const extras = recovery.filter((effect): effect is Exclude<CombatRecovery, CombatHeal> => 'extra' in effect)
-  const groupAt = (at: number) => target.groups[layout.group[at]!]!
-  // Where one model's wounds end and the next's begin, as allocation counts them, whatever wounds either started with.
-  const sameModel = (at: number) => layout.killed[at - 1] === layout.killed[at]
-  // How far a heal can take each state: one model regains only the wounds the current model lost, and a unit returns the
-  // models allocation reaches before it one at a time. A CHARACTER never returns, and once allocation has reached one,
-  // every model ahead of it is destroyed and its Bodyguard unit gone.
-  const floor = (kind: CombatHeal['heals'], at: number) => {
-    if (at >= layout.total) return at
-    const steps = (to: number) => sameModel(to) || (kind === 'unit' && !groupAt(to).character && !groupAt(to - 1).character)
-    let to = at
-    while (to > 0 && steps(to)) to--
-    return to
-  }
-  // A target that names no group for the source, as a unit of one member, cannot lose it apart from the rest.
-  const standing = (source: string, at: number) =>
-    !target.groups.some((group) => group.unit === source) ||
-    target.groups.some((group, index) => group.unit === source && index >= layout.group[at]!)
-  let state = [...lost]
-  const spent = new Set<(typeof extras)[number]>()
-  for (const step of heals) {
-    const activation = step.activates && combatTextKey(step.activates)
-    const given = extras.filter((effect) => !spent.has(effect) && combatTextKey(effect.extra) === activation)
-    for (const effect of given) if (effect.oncePerRound) spent.add(effect)
-    const weights = given.reduce((total, effect) => convolve(total, diceWeights(effect.wounds)), diceWeights(step.wounds))
-    const next = state.map(() => 0)
-    state.forEach((chance, at) => {
-      if (!chance) return
-      const lowest = step.source === undefined || standing(step.source, at) ? floor(step.heals, at) : at
-      weights.forEach((weight, wounds) => {
-        if (weight) next[Math.max(lowest, at - wounds)]! += chance * weight
-      })
-    })
-    state = next
-  }
-  const models = targetModels(target)
-  return {
-    lost: state,
-    meanWounds: state.reduce((total, chance, at) => total + chance * (targetWounds(target) - at), 0),
-    meanModels: state.reduce((total, chance, at) => total + chance * (models - layout.killed[at]!), 0),
-  }
 }
