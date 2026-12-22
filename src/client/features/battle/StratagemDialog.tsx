@@ -77,7 +77,7 @@ export function StratagemDialog({
         <DialogBody className="gap-3">
           {side.stratagems.length ? null : <p className="text-sm text-dim">This army has no stratagems to play.</p>}
           {variant === 'A' ? <VariantAToggle view={view} side={side} stratagems={list} /> : list}
-          {variant === 'B' ? <VariantBSection view={view} side={side} /> : null}
+          {variant !== 'A' ? <VariantBSection view={view} side={side} /> : null}
         </DialogBody>
         {sides.length > 1 ? (
           <div className="shrink-0 border-t border-edge p-3">

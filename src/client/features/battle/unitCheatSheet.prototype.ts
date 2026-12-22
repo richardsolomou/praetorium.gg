@@ -157,12 +157,14 @@ function shortCondition(label: string) {
   return [...new Set(parts)].join(', ')
 }
 
-/** A compiled rule's choices as lines: the first as it stands, the others with a short condition. */
+/**
+ * A compiled rule's choices as lines. An effect only one choice gives carries that choice's condition (none for the
+ * first); an effect several choices give, differing only by condition, carries the condition, as Bolter Discipline's
+ * "+1 to Hit rolls near objective", since the bare first choice is then just the rule's default.
+ */
 export function ruleEffectLines(rule: CombatRule): CheatAbility['effects'] {
   const choices = combatRuleChoices(rule)
-  const lines = new Map<string, CheatAbility['effects'][number]>()
-  // An effect an earlier choice already gives unconditionally is said once, without the condition that repeats it.
-  const given = new Set<string>()
+  const found = new Map<string, { role: CheatAbility['effects'][number]['role']; text: string; conditions: string[] }>()
   choices.forEach((choice, at) => {
     const byRole = new Map<CheatAbility['effects'][number]['role'], string[]>()
     for (const effect of choice.effects) {
@@ -172,14 +174,16 @@ export function ruleEffectLines(rule: CombatRule): CheatAbility['effects'] {
     }
     for (const [role, texts] of byRole) {
       const text = [...new Set(texts)].join(', ')
-      if (given.has(`${role}:${text}`)) continue
-      given.add(`${role}:${text}`)
       const condition = choices.length > 1 && at > 0 ? shortCondition(choice.label) : ''
-      const label = condition ? `${text} ${condition}` : text
-      if (![...lines.values()].some((line) => line.text === label)) lines.set(`${role}:${label}`, { role, text: label })
+      const entry = found.get(`${role}:${text}`) ?? { role, text, conditions: [] }
+      entry.conditions.push(condition)
+      found.set(`${role}:${text}`, entry)
     }
   })
-  return [...lines.values()]
+  return [...found.values()].map(({ role, text, conditions }) => {
+    const named = [...new Set(conditions.filter(Boolean))]
+    return { role, text: named.length ? `${text} ${named.join(' or ')}` : text }
+  })
 }
 
 /** Combat phases, with the turns in which a unit's attacks or its being attacked happen. */
