@@ -887,9 +887,13 @@ export function unavailablePriceSelections(data: PriceInput, loaded: LoadedCatal
   return selectionProblems(data, rosterForces(loaded, data, selections).picked, loaded)
 }
 
-// A book's name comes from the books the rules version serves, as a catalogue with no tree indexes none.
+// A book's name as the catalogue's tree indexes it, which names a book with no datasheets too, else as its rules version
+// serves it, since a catalogue with no tree indexes no book.
+const bookNameOf = (loaded: LoadedCatalogue, catalogueId: string) =>
+  loaded.index.catalogues.get(catalogueId)?.name ?? bookNameIn(loaded, catalogueId) ?? ''
+
 const factionNameOf = (loaded: LoadedCatalogue, catalogueId: string, rules: Pick<LoadedRules, 'factionNames'> | null | undefined) =>
-  factionDisplayName(bookNameIn(loaded, catalogueId) ?? '', rules?.factionNames)
+  factionDisplayName(bookNameOf(loaded, catalogueId), rules?.factionNames)
 
 /**
  * A list's total and display name. Saved names need no new label; legacy unnamed
@@ -1008,7 +1012,7 @@ function calculateRoster(
   // the roster when units are expanded.
   const { chosen: stored, selections: detachmentSelection } = rosterDetachments(loaded, data.catalogueId, data.detachmentIds)
   const chosen = stored.filter((option) => costs.detachmentIds.includes(option.id))
-  const factionSlug = routeSlug(bookNameIn(loaded, data.catalogueId) ?? '')
+  const factionSlug = routeSlug(bookNameOf(loaded, data.catalogueId))
   const factionName = factionNameOf(loaded, data.catalogueId, rules)
   const rulesId = rulesFaction(rules, factionSlug)
   const references = rules?.detachmentReferences.get(rulesId)
