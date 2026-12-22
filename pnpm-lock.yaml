@@ -222,7 +222,7 @@ importers:
         version: 1.16.2(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(posthog-node@6.13.3(@opentelemetry/api@1.10.0))
       '@posthog/react':
         specifier: 1.11.3
-        version: 1.11.3(@types/react@19.3.4)(posthog-js@1.467.3(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+        version: 1.11.3(@types/react@19.3.4)(posthog-js@1.467.4(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       '@resvg/resvg-wasm':
         specifier: 2.6.2
         version: 2.6.2
@@ -308,8 +308,8 @@ importers:
         specifier: 4.3.0
         version: 4.3.0
       posthog-js:
-        specifier: 1.467.3
-        version: 1.467.3(@types/react@19.3.4)(react@19.3.1)
+        specifier: 1.467.4
+        version: 1.467.4(@types/react@19.3.4)(react@19.3.1)
       posthog-node:
         specifier: 6.13.3
         version: 6.13.3(@opentelemetry/api@1.10.0)
@@ -6520,8 +6520,8 @@ packages:
     resolution: {integrity: sha512-szNqTXEd4J7oYteLv420B2uDz1dVciUuS15aLjiJUdLma3vRpgxXJgX6cbYiAK8BfLmSwhhdnqe8xgC5Dsuy2w==}
     engines: {node: '>=18'}
 
-  posthog-js@1.467.3:
-    resolution: {integrity: sha512-zE64XV3YNgP1fYL5caY4f/bW//GaGTSaCJn6rSj5RSE5OIzszriFHoAd+QNTg8AWfYgWQ0O7SGgKef66YLnFag==}
+  posthog-js@1.467.4:
+    resolution: {integrity: sha512-CjUN9jlLuStimyljg0WUIB8Y27NS8+OHhwsRzcZEKFoH4GCYqM7uPfXXQcTcgLMc2DvBBQtqAjTPFVH7TxquCQ==}
     peerDependencies:
       '@types/react': '>=16.8.0'
       react: '>=16.8.0'
@@ -9460,9 +9460,9 @@ snapshots:
       react: 19.3.1
       react-native: 0.88.2(@babel/core@7.29.7(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1)
 
-  '@posthog/react@1.11.3(@types/react@19.3.4)(posthog-js@1.467.3(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
+  '@posthog/react@1.11.3(@types/react@19.3.4)(posthog-js@1.467.4(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
     dependencies:
-      posthog-js: 1.467.3(@types/react@19.3.4)(react@19.3.1)
+      posthog-js: 1.467.4(@types/react@19.3.4)(react@19.3.1)
       react: 19.3.1
     optionalDependencies:
       '@types/react': 19.3.4
@@ -13690,7 +13690,7 @@ snapshots:
 
   postgres@4.3.0: {}
 
-  posthog-js@1.467.3(@types/react@19.3.4)(react@19.3.1):
+  posthog-js@1.467.4(@types/react@19.3.4)(react@19.3.1):
     dependencies:
       '@posthog/browser-common': 0.16.15
       '@posthog/core': 1.74.1

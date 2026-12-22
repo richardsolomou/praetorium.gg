@@ -83,7 +83,7 @@
     "p-retry": "^9.0.0",
     "postal-mime": "4.2.1",
     "postgres": "4.3.0",
-    "posthog-js": "1.467.3",
+    "posthog-js": "1.467.4",
     "posthog-node": "6.13.3",
     "qrcode": "^1.5.4",
     "react": "19.3.1",
