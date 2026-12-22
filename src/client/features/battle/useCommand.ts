@@ -2,7 +2,7 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { posthog } from 'posthog-js'
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import type { z } from 'zod'
-import type { Command, SubmitResult } from '../../../core/battle'
+import type { Command } from '../../../core/battle'
 import type { submitSchema } from '../../../contracts/schemas'
 import { isRosterNotUsable } from '../../../core/rosterUse'
 import { OfflineRefusal } from '../../offline/offlineRefusal'
@@ -57,14 +57,68 @@ export const confirmedSeq = (screen: { view: { seq: number } }) => predictions.g
 /** Commands that change the result, felt as a success; every other one the player sends is a light tap. */
 const MOMENTS = new Set<string>(['score', 'score-secondary', 'score-settlement', 'acknowledge-scoring', 'begin-battle', 'end-battle'])
 
-function explain(result: SubmitResult, setup: boolean, command: SubmittedCommand) {
+type Answer = Awaited<ReturnType<typeof submit>>
+type BattleScreen = Extract<NonNullable<Answer['screen']>, { kind: 'battle' }>
+
+const SETUP_CHANGED = 'That choice didn’t save. Choose it again.'
+
+function explain({ result, screen }: Answer, item: QueuedCommand, queued: readonly QueuedCommand[]) {
   if (result.outcome === 'appended') return null
-  // A roster choice leaves its chooser open, unchanged, so it has to say why.
-  if (result.outcome === 'stale' && setup)
-    return isRosterAttachment(command) ? 'The setup changed while that was saving. Choose the roster again.' : null
-  // Shared setup redraws from the winner; live controls remain available to retry.
+  if (result.outcome === 'stale' && screen?.kind === 'battle' && screen.view.status === 'setup') {
+    // A roster choice leaves its chooser open, unchanged, so it has to say why.
+    if (isRosterAttachment(item.command)) return 'The setup changed while that was saving. Choose the roster again.'
+    // Shared setup redraws from the winner, which needs no word when both made the same choice. A press it doesn't show,
+    // this one or one queued behind it that is dropped with it, has to be made again, so it says so.
+    const dropped = afterFailedCommand(queued, item, screen.view.seq).dropped
+    return [item, ...dropped].every((press) => press.background || choiceStands(screen.view, press.command)) ? null : SETUP_CHANGED
+  }
+  // Live controls remain available to retry.
   if (result.outcome === 'stale') return 'Your opponent got there first. Try that again.'
   return asSentence(result.reason)
+}
+
+/**
+ * Whether the screen the service answered with already shows what a setup press chose, as when another device made the
+ * same choice first. A press this can't read counts as not shown, so it is never dropped without a word.
+ */
+export function choiceStands(view: BattleScreen['view'], command: SubmittedCommand): boolean {
+  const acting = () =>
+    view.players.find((player) => player.id === ('playerId' in command && command.playerId ? command.playerId : view.viewerId))
+  switch (command.kind) {
+    case 'set-setup-checked':
+      return (view.setupChecked ?? []).includes(command.step) === command.checked
+    case 'set-attacker':
+      return view.attackerId === command.attackerId
+    case 'set-first-turn':
+      return view.firstPlayerId === command.firstPlayerId
+    case 'set-side-disposition':
+      return view.players.some((player) => player.side === command.side && player.disposition === command.disposition)
+    case 'set-side-warlord':
+      return view.players.some((player) => player.side === command.side && player.warlord === command.playerId)
+    case 'set-battle-group':
+      return view.groupId === command.groupId
+    case 'set-deployment':
+      return view.deploymentId === command.patternId
+    case 'set-battlefield':
+      return view.deploymentId === command.patternId && view.settings.terrainLayoutId === command.terrainLayoutId
+    case 'set-painted':
+      return acting()?.painted === command.painted
+    case 'set-unit-formation': {
+      const unit = acting()?.units.find((candidate) => candidate.key === command.unitKey)
+      return unit?.formation === command.formation && unit.embarkedIn === command.transportKey
+    }
+    case 'set-prep': {
+      const captain = acting()
+      const keys = (cards: readonly { key: string }[]) => cards.map((card) => card.key).join()
+      return (
+        captain?.secondaryMode === command.secondaryMode &&
+        captain.primaryCard?.key === command.primary?.key &&
+        keys(captain.secondaries) === keys(command.secondaries)
+      )
+    }
+    default:
+      return false
+  }
 }
 
 /**
@@ -135,9 +189,9 @@ async function sendQueued({
         // it, as an effect queues one, finds it ahead (`saveWaitingPress`).
         const operationId = item.saved ? ((await item.saved.catch(() => null)) ?? undefined) : undefined
         const expectedSeq = item.onlyAt ?? seen.current
-        const { result, screen } = await submit({ data: { token, expectedSeq, command: item.command, operationId } })
-        const setup = screen?.kind === 'battle' && screen.view.status === 'setup'
-        const problem = explain(result, setup, item.command)
+        const answer = await submit({ data: { token, expectedSeq, command: item.command, operationId } })
+        const { result, screen } = answer
+        const problem = explain(answer, item, queued.current)
         if (!item.background || result.outcome === 'refused') setProblem(problem)
         // A realtime refetch that landed while this command was in flight can hold a newer screen than its answer, and so can
         // the predictions of commands queued behind it, unless this one failed and they are about to be dropped.
@@ -264,8 +318,9 @@ export const DOUBLE_TAP_MS = 300
  * Sends commands sequentially against the latest history this device has seen.
  *
  * Every response carries the authoritative screen. Refusals remain visible, setup
- * collisions quietly redraw, and live collisions ask the player to retry. The queue
- * prevents one device's taps from racing under the battle-wide `expectedSeq`.
+ * collisions redraw and ask again only for a choice the new screen doesn't show, and
+ * live collisions ask the player to retry. The queue prevents one device's taps from
+ * racing under the battle-wide `expectedSeq`.
  */
 export function useCommand(token: string, seq: number) {
   const queryClient = useQueryClient()
