@@ -30,7 +30,7 @@ import {
 import { type ModelKind, modelKindsOf, modelRowSources, choiceOptionWargear, ownChoiceOptionWargear } from '../core/modelKinds'
 import { type LabelUnit, rosterLabel } from '../core/rosterLabel'
 import { buildUnit, type BuiltUnit, fieldsSavedChoice, resolveUnitChoice } from '../core/roster'
-import { countedEnhancements, holdsAutomatically } from '../core/vsDataRoster'
+import { countedEnhancements, holdsAutomatically, leadsByOwnRule } from '../core/vsDataRoster'
 import { pointsAt } from '../core/vsDataPoints'
 import { type UnavailableSelection, unavailableRosterSelections } from '../core/rosterSelections'
 import { isRosterToggle } from '../core/definitions'
@@ -197,9 +197,15 @@ function rosterForces(
     if (!unit.toggles.some((toggle) => toggle.name === 'Warlord' && toggle.required && !toggle.selected)) continue
     // Only a Warlord who must hold it too frees this one, as one of two SUPREME COMMANDERs: beside any other Warlord this
     // one still must be it. A catalogue tree reads that from the roster itself; a VS pick only hears `warlordElsewhere`.
-    const others = warlords.filter(
-      (other) => other !== unit && other.toggles.some((toggle) => toggle.name === 'Warlord' && toggle.required),
-    )
+    // A VS pick's toggle is keyed by its Warlord's model, which frees this one only if it must lead by its own rule, as
+    // `checkVsRoster` reads it, not because a Detachment requires it.
+    const frees = (other: (typeof picked)[number]) => {
+      const definitions = other.vs && vsDefinitionsIn(loaded, other.vs)
+      return other.toggles.some(
+        (toggle) => toggle.name === 'Warlord' && toggle.required && (!definitions || leadsByOwnRule(definitions, toggle.key)),
+      )
+    }
+    const others = warlords.filter((other) => other !== unit && frees(other))
     if (!others.length) continue
     // A Warlord with no catalogue tree, as a unit only VS Data defines, reaches a VS pick's toggle but not the tree's roster.
     const context = {
