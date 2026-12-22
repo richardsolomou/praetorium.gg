@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { RosterPick, VsPick } from '../../src/core/roster'
 import { vsReferenceDatasheet } from '../../src/server/canonicalCatalogue'
+import { holdsRetiredCatalogueTree } from '../../src/server/catalogueSnapshot'
 import { datasheetSlug, type LoadedCatalogue } from '../../src/shared/catalogueIndex'
 import { rosterDatasheetContext } from '../../src/shared/rosterDatasheetContext'
 import { rosterDatasheet } from '../../src/shared/rosterReads'
@@ -10,10 +11,10 @@ import { vsOnlyUnitsIn, vsUnitName } from '../../src/shared/vsDataOffers'
 import { vsFirstPickOf } from '../../src/shared/vsDataPicks'
 
 /**
- * Whether `directory` holds a snapshot the catalogue suites can read: its VS Data summaries, which every snapshot holds,
- * the VS-only one too. Gating on BSData's tree (`definitions`) would skip every suite once the snapshot is VS-only.
+ * Whether `directory` holds a snapshot the catalogue suites can read: its VS Data summaries, without the retired BSData
+ * tree. A treed snapshot offers its units by their datasheets, so `unitNamed` would throw there instead of skipping.
  */
-export const holdsVsData = (directory: string) => fs.existsSync(path.join(directory, 'summaries'))
+export const holdsVsData = (directory: string) => fs.existsSync(path.join(directory, 'summaries')) && !holdsRetiredCatalogueTree(directory)
 
 /** The ID of the book a faction name gives, as `loaded.factions` names it. */
 export function bookNamed(loaded: LoadedCatalogue, name: string) {

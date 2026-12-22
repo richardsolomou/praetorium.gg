@@ -263,6 +263,9 @@ export function packCatalogueSnapshot(
   objectsDirectory?: string,
   authoringRevision?: string,
 ) {
+  // Its reference catalogue may have been compiled from the tree, which would ride into the package with it.
+  if (holdsRetiredCatalogueTree(directory))
+    throw new Error('catalogue data holds the retired BSData tree: materialize it again before packing')
   const packed = packedSnapshot(directory)
   if (authoringRevision) {
     if (!/^[a-f0-9]{40}$/.test(authoringRevision)) throw new Error('catalogue authoring revision is invalid')

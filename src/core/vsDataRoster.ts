@@ -917,6 +917,13 @@ const boundAbilities = new WeakMap<VsDataDefinitions, Map<string, ReadonlySet<st
 const unitWargear = new WeakMap<VsDataDefinitions, Map<string, ReadonlySet<string>>>()
 
 /**
+ * Whether a model must be the Warlord by its own rule, as a SUPREME COMMANDER is. Only such a Warlord frees another of its
+ * kind from the role: one a Detachment requires does not, so the Warlord toggle (`pricing.ts`) and `checkVsRoster` agree.
+ */
+export const leadsByOwnRule = (definitions: VsDataDefinitions, model: string) =>
+  definitions.get('model', model)?.data.warlord === 'required'
+
+/**
  * Every reason the roster is not legal under these definitions, in roster order: VS Data's `checkRoster`
  * (`src/roster-definitions/roster.ts`), with Enhancement eligibility read from each Enhancement's rule facts. The
  * points limit and the Detachment points budget are format rules a roster may waive, so `battleFormat.ts` checks them.
@@ -1127,7 +1134,7 @@ export function checkVsRoster(definitions: VsDataDefinitions, roster: VsRoster, 
       .modelsOf(picked.unit)
       .filter((model) => model.data.warlord === 'required' && (modelCounts(definitions, picked).get(model.id) ?? 0) > 0)
   const holder = roster.units.find((unit) => unit.warlord !== undefined)
-  if (holder && definitions.get('model', holder.warlord!)?.data.warlord !== 'required')
+  if (holder && !leadsByOwnRule(definitions, holder.warlord!))
     roster.units.forEach((picked, at) => {
       if (current('unit', picked.unit, at))
         for (const model of mustLead(picked))

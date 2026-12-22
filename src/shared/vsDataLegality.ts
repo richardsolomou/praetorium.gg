@@ -206,7 +206,7 @@ export type CheckedUnit = {
   entryId: string
   name: string
   size: { models: number; min: number; max: number }
-  toggles: readonly Pick<UnitToggle, 'name' | 'selected'>[]
+  toggles: readonly Pick<UnitToggle, 'key' | 'name' | 'selected'>[]
   choices: readonly Pick<UnitChoice, 'name' | 'options'>[]
   /** The unit as VS Data fields it, for a pick by VS Data IDs: VS Data checks it whole, models and wargear included. */
   vs?: VsRosterUnit
@@ -442,7 +442,13 @@ export function vsDataCheck(
       }
     // The builder offers a unit only the catalogue's options, so an allegiance none of them names cannot be asked of it.
     const offersAllegiance = unit.choices.some((choice) => choice.options.some((option) => allegianceNamed(allegiances, option.name)))
-    if (hasWarlordToggle(unit.toggles)) read.warlord = catalogueWarlordModel(definitions, id)
+    // A VS pick read in its saved rules version comes here by its datasheet, its Warlord toggle keyed by the model holding
+    // it, which the SUPREME COMMANDER rule reads; a catalogue toggle names no model, so its holder is the likeliest one.
+    if (hasWarlordToggle(unit.toggles)) {
+      const held = unit.toggles.find((toggle) => toggle.name === 'Warlord' && toggle.selected)?.key
+      const own = held !== undefined && definitions.modelsOf(id).some((model) => model.id === held)
+      read.warlord = own ? held : catalogueWarlordModel(definitions, id)
+    }
     return [{ unit, read, offersAllegiance }]
   })
   const roster = {

@@ -3217,6 +3217,121 @@ describe('a unit that must be the Warlord beside a Warlord only VS Data defines'
   })
 })
 
+// A Warlord a Detachment requires is no SUPREME COMMANDER, so the toggle and the problem list both keep one bound beside it.
+describe('a unit that must be the Warlord beside one its Detachment requires', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const loaded = bookOf({ selectionEntries: [{ id: 'primarch', name: 'Primarch', type: 'unit', costs: pointsCost(300) }] })
+  const tier = (points: number) => [{ copies: { from: 1 }, costs: [{ models: 1, points }] }]
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [
+        {
+          id: 'test',
+          factions: [
+            {
+              id: 'host',
+              detachments: [{ id: 'host.court', dp: 1, enhancements: [] }],
+              units: [
+                { id: 'host.primarch', name: 'Primarch', tiers: tier(300) },
+                { id: 'host.hero', name: 'Hero', tiers: tier(100) },
+              ],
+            },
+          ],
+        },
+      ],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        detachment: { 'host.court': record('Court', { faction: 'host', requiredWarlords: ['host.hero.hero'] }) },
+        unit: {
+          'host.primarch': record('Primarch', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
+          'host.hero': record('Hero', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
+        },
+        model: {
+          'host.primarch.primarch': record('Primarch', { unit: 'host.primarch', min: 1, max: 1, wargear: {}, warlord: 'required' }),
+          'host.hero.hero': record('Hero', { unit: 'host.hero', min: 1, max: 1, wargear: {} }),
+        },
+      },
+    },
+    { books: { cat: 'host' }, detachments: { court: 'host.court' }, units: { primarch: 'host.primarch' }, enhancements: {} },
+    null,
+    (id) => (id === 'primarch' ? 'Primarch' : undefined),
+  )
+
+  it('keeps it bound as the problem list does', () => {
+    const priced = calculateRosterPrice(
+      {
+        catalogueId: 'cat',
+        detachmentIds: ['court'],
+        disposition: null,
+        limit: 2_000,
+        units: [
+          { entryId: 'vs:host.hero', vs: { models: { 'host.hero.hero': 1 }, options: {}, warlord: 'host.hero.hero' } },
+          { entryId: 'primarch', vs: { models: { 'host.primarch.primarch': 1 }, options: {} } },
+        ],
+      },
+      { ...loaded, vsRoster },
+      rulesWithout,
+    )!
+    expect({
+      required: priced.units[1]!.toggles.filter((toggle) => toggle.name === 'Warlord').map((toggle) => toggle.required ?? false),
+      bound: priced.errors.some((error) => error.message === 'Primarch must be the warlord'),
+    }).toEqual({ required: [true], bound: true })
+  })
+})
+
+// The SUPREME COMMANDER rule reads the Warlord a unit only VS Data defines holds, which has no catalogue tree to hold it.
+describe('a unit that must be the Warlord beside a Warlord with no catalogue tree', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const loaded = bookOf({ selectionEntries: [{ id: 'primarch', name: 'Primarch', type: 'unit', costs: pointsCost(300) }] })
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        // VS Data checks a book only where its faction has a Detachment (`vsDataBook`).
+        detachment: { 'host.court': record('Court', { faction: 'host' }) },
+        unit: {
+          'host.primarch': record('Primarch', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
+          'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
+        },
+        model: {
+          'host.primarch.primarch': record('Primarch', { unit: 'host.primarch', min: 1, max: 1, wargear: {}, warlord: 'required' }),
+          'host.captain.captain': record('Captain', { unit: 'host.captain', min: 1, max: 1, wargear: {} }),
+        },
+      },
+    },
+    { books: { cat: 'host' }, detachments: {}, units: { primarch: 'host.primarch' }, enhancements: {} },
+    null,
+    (id) => (id === 'primarch' ? 'Primarch' : undefined),
+  )
+
+  it('says it must be the Warlord', () => {
+    const priced = calculateRosterPrice(
+      {
+        catalogueId: 'cat',
+        detachmentIds: [],
+        disposition: null,
+        limit: 2_000,
+        units: [
+          { entryId: 'vs:host.captain', vs: { models: { 'host.captain.captain': 1 }, options: {}, warlord: 'host.captain.captain' } },
+          { entryId: 'primarch', vs: { models: { 'host.primarch.primarch': 1 }, options: {} } },
+        ],
+      },
+      { ...loaded, vsRoster },
+      rulesWithout,
+    )!
+    expect(priced.errors.filter((error) => error.message === 'Primarch must be the warlord').map((error) => error.entryId)).toEqual([
+      'primarch',
+    ])
+  })
+})
+
 describe('an option price a catalogue pick shows on the current rules version', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const unsettled = { unresolved: 'not yet priced' }

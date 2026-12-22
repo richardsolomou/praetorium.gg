@@ -212,7 +212,8 @@ describe.skipIf(!holdsVsData(directory))('an imported unit the builder adds by V
     })
   })
 
-  // Spellings only a datasheet's profiles read (`PROFILE_SPELLINGS`) never reach an import, which reads `SPELLINGS` alone.
+  // An import reads `SPELLINGS` alone, never the spellings only a datasheet's profiles read (`PROFILE_SPELLINGS`), but a line
+  // in another number than VS Data's (`vsNumberSpelling`) still reads as its piece.
   const listed = (army: string, detachment: string, unit: string, maps: ReturnType<typeof importVsMaps> | null = importVsMaps()) =>
     importRosterFile(
       {
@@ -226,7 +227,7 @@ describe.skipIf(!holdsVsData(directory))('an imported unit the builder adds by V
       maps ?? undefined,
     )
 
-  it('reports a piece only a profile spelling names, as a Knight’s Icarus autocannons', () => {
+  it('reads a piece the list prints in another number, as a Knight’s Icarus autocannons', () => {
     const preceptor = listed(
       'Imperial Knights',
       'Valourstrike Lance (3 Detachment Points)',
@@ -238,7 +239,10 @@ describe.skipIf(!holdsVsData(directory))('an imported unit the builder adds by V
         '  • 1x Thunderstrike gauntlet',
       ].join('\n'),
     )
-    expect(preceptor.unplaced.flatMap((unit) => unit.choices.map((choice) => choice.name))).toEqual(['Icarus autocannons'])
+    expect(preceptor.unplaced).toEqual([])
+    expect(Object.values(preceptor.units[0]?.vs?.options ?? {}).flatMap((taken) => Object.keys(taken))).toContain(
+      'imperial-knights.knight-preceptor.twin-icarus-autocannon',
+    )
   })
 
   it('comes in as a VS pick at the catalogue pick’s points where `SPELLINGS` folds its swap, as a Defiler’s Pyraflux magma cutter', () => {
