@@ -1,7 +1,6 @@
-import { type CatalogueEdition, editionCatalogueId } from '../core/catalogueEdition'
+import type { CatalogueEdition } from '../core/catalogueEdition'
 import { saveRosterSchema } from '../contracts/schemas'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
-import type { VsLoaded } from '../shared/vsLoaded'
 import { gladiusList, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 
 const captain = 'space-marines.captain-in-gravis-armour'
@@ -32,14 +31,13 @@ const captainRecords = {
   ],
 } satisfies Parameters<typeof vsOnlyLoaded>[0]
 
-/** An Incursion list of one Captain, its Warlord, saved under a rules version of `status`, as a sealed event seals it. */
+/** An Incursion list of one Captain, its Warlord, as a sealed event seals it under a rules version of `status`. */
 export function sealedEventRosterFixture(status: CatalogueEdition['status']) {
   const edition = { id: 'codex', name: 'Test codex', status }
-  // Loaded as that rules version, as a list saved under it is: its books carry the version's prefix (`codex~<book>`),
-  // which the list names its book by. The catalogue reads only the edition's ID; the snapshot keeps what it is given.
-  const catalogue = vsOnlyCatalogue({ ...vsOnlyLoaded(captainRecords), edition } as VsLoaded)
-  const list = { ...gladiusList, catalogueId: editionCatalogueId(edition.id, spaceMarines.catalogueId), limit: 1000 }
-  const vs = { ...vsFirstPickOf(catalogue, list, captainEntry)!, warlord: `${captain}.captain` }
+  const loaded = vsOnlyCatalogue(vsOnlyLoaded(captainRecords))
+  const catalogue = { ...loaded, edition }
+  const list = { ...gladiusList, limit: 1000 }
+  const vs = { ...vsFirstPickOf(loaded, list, captainEntry)!, warlord: `${captain}.captain` }
   const saved = {
     id: 'roster',
     ...saveRosterSchema.parse({

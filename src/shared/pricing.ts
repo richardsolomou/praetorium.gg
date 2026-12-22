@@ -163,6 +163,15 @@ function rosterForces(
   return { picked, roster, vsPrices: vsPickPrices(loaded, data, vsUnitsOf(data, picked)) }
 }
 
+/**
+ * Where each pick stands in the list's selections: after its Detachments, by its own ID (`rosterSelectionOf`), which its
+ * abilities, grants and battle-setup picks read at, as its sheet reads them.
+ */
+function listSelectionsOf(roster: readonly Selection[], picked: readonly { entryId: string }[]) {
+  const standIns = new Map(picked.map((unit) => [unit, rosterSelectionOf(unit.entryId)] as const))
+  return { standIns, selections: [...roster, ...standIns.values()] }
+}
+
 /** A VS pick's shelf from what it is shelved by (`vsPickShelfReadFor`), else from its keywords alone. */
 const vsShelfGroup = (read: { definitions: VsDataDefinitions; unit: string; keywords: string[] } | null, keywords: readonly string[]) =>
   read ? vsShelfOf(read.definitions, read.unit, read.keywords) : shelfOfNames(keywords)
@@ -849,17 +858,16 @@ function calculateRoster(
         : detachmentPointsError(purchased, budget, data.waivedRules)
 
   const { picked, roster, vsPrices } = rosterForces(loaded, data, detachmentSelection, unitCache ?? sharedBuiltUnitsFor(loaded))
-  // Each pick stands in the list's selections after its Detachments, by its own ID (`rosterSelectionOf`), which its
-  // abilities, grants and battle-setup picks read at, as its sheet reads them.
-  const selections = [...roster, ...picked.map((unit) => rosterSelectionOf(unit.entryId))]
-  const pickAt = new Map(picked.map((unit, at) => [unit, roster.length + at] as const))
+  const { standIns, selections } = listSelectionsOf(roster, picked)
   // The fielded reads a list's attachments ask about, which the simulator's check shares (`rosterAttachmentErrors`).
   const reads = fieldedReadsOf(loaded, data, picked)
   const { vsKeywordsAt, ownSelectionsOf, fieldedNamesOf } = reads
+  const selectionIndex = new Map(selections.map((selection, at) => [selection, at]))
   const unitKeywordsOf = reads.keywordsOf
   const grantKeywordsOf = reads.grantKeywordsOf
   const catalogueOfUnit = (unit: (typeof picked)[number]) => unitCatalogueId(data, unit)
-  const placeOf = (unit: (typeof picked)[number]) => pickAt.get(unit)!
+  // Where a pick stands in the roster's selections (`listSelectionsOf`).
+  const placeOf = (unit: (typeof picked)[number]) => selectionIndex.get(standIns.get(unit)!)!
   // VS Data checks the army as a whole where it records the list's book and Detachments; a unit VS Data's own limits
   // cannot hold, as two Emperor's Champions, is left out of what it counts as left to it.
   const placed = vsDataPlaces(loaded.vsRoster, data)
