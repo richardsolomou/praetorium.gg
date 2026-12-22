@@ -1,0 +1,122 @@
+diff --git a/battlemaster/terrain-positions.json b/battlemaster/terrain-positions.json
+new file mode 100644
+index 0000000..cf9ba16
+--- /dev/null
++++ b/battlemaster/terrain-positions.json
+@@ -0,0 +1,116 @@
++{
++  "format": "praetorium.terrain-position-corrections.v1",
++  "battlemasterRevision": "5c57aea2466a7d7ab91ef9ba487816f9350ef32e6d92b1d44c3896101d6a02cf",
++  "entries": [
++    {
++      "layoutId": "terrain-0f5929ef-8fe8-4c1d-9bdc-068c836d9234",
++      "layoutKey": "adef8c646418a962",
++      "area": "area-5",
++      "name": "Triangle AB Corner 02",
++      "origin": {
++        "x": -2,
++        "y": -7
++      }
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": "area-5",
++      "name": "ShortLine Barrier",
++      "origin": {
++        "x": 5.7414,
++        "y": -12.2222
++      }
++    },
++    {
++      "layoutId": "terrain-1fc758be-49d6-473c-ba1e-8cfd898cb7f2",
++      "layoutKey": "07702c09b3c60f9f",
++      "area": "area-13",
++      "name": "ShortLine Barrier",
++      "origin": {
++        "x": -5.7414,
++        "y": 12.2222
++      }
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": "area-6",
++      "name": "ShortLine Barrier",
++      "origin": {
++        "x": -16.1772,
++        "y": -1.7169
++      }
++    },
++    {
++      "layoutId": "terrain-43dc33cf-49d5-44a9-951c-e4f29a24bf2a",
++      "layoutKey": "205119c8c1844b66",
++      "area": "area-14",
++      "name": "ShortLine Barrier",
++      "origin": {
++        "x": 16.1772,
++        "y": 1.7169
++      }
++    },
++    {
++      "layoutId": "terrain-441292ae-6d78-4d57-aff0-21163d82805f",
++      "layoutKey": "aecae692a414a09c",
++      "area": "area-7",
++      "name": "Triangle AB Corner flip",
++      "origin": {
++        "x": -1.0752,
++        "y": -2.5247
++      }
++    },
++    {
++      "layoutId": "terrain-441292ae-6d78-4d57-aff0-21163d82805f",
++      "layoutKey": "aecae692a414a09c",
++      "area": "area-15",
++      "name": "Triangle AB Corner flip",
++      "origin": {
++        "x": 1.0752,
++        "y": 2.5247
++      }
++    },
++    {
++      "layoutId": "terrain-59efa6db-debe-482d-8897-891c70675539",
++      "layoutKey": "b3a75fdcf2006b20",
++      "area": "area-6",
++      "name": "LongLine Tower",
++      "origin": {
++        "x": 12.0972,
++        "y": 8.2497
++      }
++    },
++    {
++      "layoutId": "terrain-59efa6db-debe-482d-8897-891c70675539",
++      "layoutKey": "b3a75fdcf2006b20",
++      "area": "area-14",
++      "name": "LongLine Tower",
++      "origin": {
++        "x": -12.0972,
++        "y": -8.2497
++      }
++    },
++    {
++      "layoutId": "terrain-5b546aa7-2aa0-4c5a-ac4b-cff49542007b",
++      "layoutKey": "0afbd5c8fe9feab7",
++      "area": "area-5",
++      "name": "Triangle AB Corner",
++      "origin": {
++        "x": -7,
++        "y": 6.3278
++      }
++    },
++    {
++      "layoutId": "terrain-5b546aa7-2aa0-4c5a-ac4b-cff49542007b",
++      "layoutKey": "0afbd5c8fe9feab7",
++      "area": "area-13",
++      "name": "Triangle AB Corner",
++      "origin": {
++        "x": 7.0025,
++        "y": -6.3282
++      }
++    }
++  ]
++}
