@@ -1,7 +1,9 @@
-// Pins each rules version's summaries in catalogue/sources.json to VS Data's newest release of it, by the digest GitHub
-// records for the asset. Prints the releases it moved as a Markdown list, and nothing when every pin is current.
+// Pins each rules version's summaries in catalogue/sources.json to VS Data's newest release of it within the pinned
+// release's MAJOR, by the digest GitHub records for the asset. Prints the releases it moved as a Markdown list, and
+// nothing when every pin is current.
 import fs from 'node:fs'
 import { z } from 'zod'
+import { isEntryPoint } from './lib/entryPoint.ts'
 
 const SOURCES = 'catalogue/sources.json'
 const pinSchema = z.looseObject({ release: z.string(), asset: z.string(), revision: z.string() })
@@ -12,15 +14,38 @@ const releaseSchema = z.object({
   assets: z.array(z.object({ name: z.string(), digest: z.string().nullable() })),
 })
 type Pin = z.infer<typeof pinSchema>
+type Release = z.infer<typeof releaseSchema>
 
-const token = process.env.GITHUB_TOKEN
-// Validated, but written back as read, so the file keeps its key order.
-const sources = JSON.parse(fs.readFileSync(SOURCES, 'utf8')) as z.infer<typeof sourcesSchema>
-sourcesSchema.parse(sources)
-const { repository } = sources.summaries
+// A tag is `rules-<line>-vMAJOR.MINOR.PATCH`.
+const lineOf = (tag: string) => tag.slice(0, tag.lastIndexOf('-v') + 2)
+const versionOf = (tag: string) => {
+  const version = tag.slice(lineOf(tag).length)
+  return /^\d+\.\d+\.\d+$/.test(version) ? version.split('.').map(Number) : null
+}
+const newer = (a: number[], b: number[]) => {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i]! > b[i]!
+  return false
+}
 
-async function releases() {
-  const all: z.infer<typeof releaseSchema>[] = []
+/**
+ * The newest of `tags` a pin at `pinned` moves to: its line's newest release with the same MAJOR, if newer than the pin.
+ * A MAJOR release changes what a reader must understand, so the updater never crosses one, `0.x` included: a person
+ * pins the first release of a new MAJOR by hand.
+ */
+export function nextRelease(pinned: string, tags: readonly string[]): string | null {
+  const current = versionOf(pinned)
+  if (!current) return null
+  let best: { tag: string; version: number[] } | null = null
+  for (const tag of tags) {
+    const version = versionOf(tag)
+    if (lineOf(tag) !== lineOf(pinned) || !version || version[0] !== current[0]) continue
+    if (newer(version, best?.version ?? current)) best = { tag, version }
+  }
+  return best?.tag ?? null
+}
+
+async function releasesOf(repository: string, token: string | undefined) {
+  const all: Release[] = []
   for (let page = 1; ; page++) {
     const response = await fetch(`https://api.github.com/repos/${repository}/releases?per_page=100&page=${page}`, {
       headers: { accept: 'application/vnd.github+json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
@@ -32,36 +57,27 @@ async function releases() {
   }
 }
 
-const version = (tag: string) =>
-  tag
-    .slice(tag.lastIndexOf('-v') + 2)
-    .split('.')
-    .map(Number)
-const newer = (a: number[], b: number[]) => {
-  for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0)
-  return false
-}
+if (isEntryPoint(import.meta.url)) {
+  // Validated, but written back as read, so the file keeps its key order.
+  const sources = JSON.parse(fs.readFileSync(SOURCES, 'utf8')) as z.infer<typeof sourcesSchema>
+  sourcesSchema.parse(sources)
+  const published = await releasesOf(sources.summaries.repository, process.env.GITHUB_TOKEN)
+  const tags = published.map((release) => release.tag_name)
+  const moved: string[] = []
+  const update = (pin: Pin) => {
+    const tag = nextRelease(pin.release, tags)
+    const next = tag && published.find((release) => release.tag_name === tag)
+    if (!next) return
+    // An asset is named after its release's version, as `vs-data-mfm-1-7-rule-summaries-v0.1.0.tar`.
+    const assetName = pin.asset.replace(/-v\d+\.\d+\.\d+\.tar$/, `-v${next.tag_name.slice(lineOf(next.tag_name).length)}.tar`)
+    const digest = next.assets.find((asset) => asset.name === assetName)?.digest
+    if (!digest?.startsWith('sha256:')) throw new Error(`${next.tag_name} has no digest for ${assetName}`)
+    moved.push(`- ${pin.release} -> ${next.tag_name}`)
+    Object.assign(pin, { release: next.tag_name, asset: assetName, revision: digest.slice('sha256:'.length) })
+  }
+  update(sources.summaries)
+  sources.summaries.earlier.forEach(update)
 
-const published = await releases()
-const moved: string[] = []
-const update = (pin: Pin) => {
-  const prefix = pin.release.slice(0, pin.release.lastIndexOf('-v') + 2)
-  const latest = published
-    .filter((release) => release.tag_name.startsWith(prefix) && /^\d+\.\d+\.\d+$/.test(release.tag_name.slice(prefix.length)))
-    .reduce<(typeof published)[number] | null>(
-      (best, release) => (!best || newer(version(release.tag_name), version(best.tag_name)) ? release : best),
-      null,
-    )
-  if (!latest || !newer(version(latest.tag_name), version(pin.release))) return
-  // An asset is named after its release's version, as `vs-data-mfm-1-7-rule-summaries-v0.1.0.tar`.
-  const assetName = pin.asset.replace(/-v\d+\.\d+\.\d+\.tar$/, `-v${latest.tag_name.slice(prefix.length)}.tar`)
-  const digest = latest.assets.find((asset) => asset.name === assetName)?.digest
-  if (!digest?.startsWith('sha256:')) throw new Error(`${latest.tag_name} has no digest for ${assetName}`)
-  moved.push(`- ${pin.release} -> ${latest.tag_name}`)
-  Object.assign(pin, { release: latest.tag_name, asset: assetName, revision: digest.slice('sha256:'.length) })
+  if (moved.length) fs.writeFileSync(SOURCES, `${JSON.stringify(sources, null, 2)}\n`)
+  for (const line of moved) console.log(line)
 }
-update(sources.summaries)
-sources.summaries.earlier.forEach(update)
-
-if (moved.length) fs.writeFileSync(SOURCES, `${JSON.stringify(sources, null, 2)}\n`)
-for (const line of moved) console.log(line)
