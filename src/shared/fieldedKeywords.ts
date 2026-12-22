@@ -27,9 +27,25 @@ export function conditionalKeywordsUnmetIn(
   loaded: LoadedCatalogue,
   list: { catalogueId: string; detachmentIds: readonly string[] },
   units: readonly (FieldedUnit | undefined)[],
+): (unit: { entryId: string; catalogueId: string }) => ReadonlySet<string> {
+  const read = conditionalKeywordsIn(loaded, list, units)
+  return (unit) => read(unit).unmet
+}
+
+/**
+ * A pick's conditional keywords in this list: `unmet` by `keywordKey`, as `conditionalKeywordsUnmetIn` reads them, and
+ * `met` each the list itself meets a grant of, by its faction, the Detachments it buys and its Warlord, as its VS Data
+ * record spells it, as Prosecutors' BATTLELINE in a list buying Null Maiden Vigil. A grant on the unit's allegiance or
+ * wargear is neither, as the list can't say whether the unit takes it. What search reads of a unit only VS Data defines
+ * holds its unconditional keywords alone, so the picker adds those met (`pickerUnitsFor`).
+ */
+export function conditionalKeywordsIn(
+  loaded: LoadedCatalogue,
+  list: { catalogueId: string; detachmentIds: readonly string[] },
+  units: readonly (FieldedUnit | undefined)[],
   /** Read no list's units, as the picker doesn't: a grant's Warlord clause may then be met, though its others must be. */
   { warlordUnread = false }: { warlordUnread?: boolean } = {},
-): (unit: { entryId: string; catalogueId: string }) => ReadonlySet<string> {
+): (unit: { entryId: string; catalogueId: string }) => { met: readonly string[]; unmet: ReadonlySet<string> } {
   const vs = loaded.vs
   let read: { faction?: string; detachments: ReadonlySet<string>; warlords: ReadonlySet<string> } | undefined
   const listRead = (current: NonNullable<typeof vs>) =>
@@ -50,26 +66,37 @@ export function conditionalKeywordsUnmetIn(
         }),
       ),
     })
-  const none: ReadonlySet<string> = new Set()
+  const none = { met: [], unmet: new Set<string>() }
   return ({ entryId, catalogueId }) => {
     const vsUnit = vs?.saved.unit(catalogueId, entryId)
     const record = vsUnit ? vs!.definitions.get('unit', vsUnit)?.data : undefined
     if (!vs || !record?.conditionalKeywords?.length) return none
     const own = new Set(record.keywords.map(keywordKey))
     const conditions = listRead(vs)
-    // Each keyword's grants, met or unread (true) and unmet (false).
-    const grants = new Map<string, boolean[]>()
+    // Each keyword's name, whether a grant of it is met or unread, and whether the list itself meets one.
+    const grants = new Map<string, { name: string; held: boolean; met: boolean }>()
     for (const { keywords, when } of record.conditionalKeywords) {
-      const holds =
-        when.allegiance !== undefined ||
-        when.wargear !== undefined ||
-        ((when.faction === undefined || when.faction === conditions.faction) &&
-          (when.detachment === undefined || conditions.detachments.has(when.detachment)) &&
-          (when.warlord === undefined || warlordUnread || conditions.warlords.has(when.warlord)))
-      for (const keyword of keywords.map(keywordKey).filter((name) => !own.has(name)))
-        grants.set(keyword, [...(grants.get(keyword) ?? []), holds])
+      // A grant on the unit's own allegiance or wargear is a choice made for the unit, which the list doesn't say.
+      const unread = when.allegiance !== undefined || when.wargear !== undefined
+      const met =
+        !unread &&
+        (when.faction === undefined || when.faction === conditions.faction) &&
+        (when.detachment === undefined || conditions.detachments.has(when.detachment)) &&
+        (when.warlord === undefined || warlordUnread || conditions.warlords.has(when.warlord))
+      for (const name of keywords.filter((keyword) => !own.has(keywordKey(keyword)))) {
+        const grant = grants.get(keywordKey(name))
+        grants.set(keywordKey(name), {
+          name: grant?.name ?? name,
+          held: Boolean(grant?.held) || unread || met,
+          met: Boolean(grant?.met) || met,
+        })
+      }
     }
-    return new Set([...grants].flatMap(([keyword, held]) => (held.some(Boolean) ? [] : [keyword])))
+    const all = [...grants]
+    return {
+      met: all.flatMap(([, grant]) => (grant.met ? [grant.name] : [])),
+      unmet: new Set(all.flatMap(([keyword, grant]) => (grant.held ? [] : [keyword]))),
+    }
   }
 }
 
