@@ -3294,6 +3294,8 @@ describe('a unit that must be the Warlord beside a Warlord with no catalogue tre
       points: [],
       definitions: {
         faction: { host: record('Host', {}) },
+        // VS Data checks a book only where its faction has a Detachment (`vsDataBook`).
+        detachment: { 'host.court': record('Court', { faction: 'host' }) },
         unit: {
           'host.primarch': record('Primarch', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
           'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
