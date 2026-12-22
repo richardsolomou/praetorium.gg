@@ -507,11 +507,18 @@ export function offeredPicksIn(
   loaded: LoadedCatalogue,
   catalogueId: string,
   entryId: string,
-  context: Pick<DatasheetContext, 'selections' | 'unitSelectionIndex' | 'vsAtSelection'>,
+  context: Pick<DatasheetContext, 'selections' | 'unitSelectionIndex' | 'vsAtSelection' | 'vsUnit'>,
 ): { rule: string; grant: PickedGrant }[] {
   const root = loaded.index.definitions.get(entryId)
-  if (!root) return []
   const at = context.unitSelectionIndex
+  // A VS pick with no catalogue entry, as every pick is where the snapshot holds no BSData tree, has no profiles to walk:
+  // it offers what the abilities its VS Data unit holds offer alone.
+  if (!root)
+    return context.vsUnit
+      ? (vsHoldingAt(loaded, { selections: [], vsAtSelection: { 0: context.vsUnit } }, 0)?.held() ?? []).flatMap(({ name, facts }) =>
+          (facts?.pickedGrants ?? []).map((grant) => ({ rule: name, grant })),
+        )
+      : []
   const selected = at === undefined ? defaultSelection(entryId, loaded.index, { primaryCatalogueId: catalogueId }) : context.selections[at]
   const definitions = [root, ...(selected ? definitionsInSelections([selected], [0], loaded.index) : [])]
   // A VS pick offers what the abilities it holds offer: a profile standing for one it doesn't hold offers nothing.
