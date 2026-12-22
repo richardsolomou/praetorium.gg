@@ -591,7 +591,8 @@ const DEFAULT_SETTINGS: BattleSettings = {
 }
 
 /**
- * The conventional matched-play ceilings, shown as guidance and never enforced.
+ * The conventional matched-play ceilings, shown as guidance and never enforced, for a battle under no mission pack or a
+ * pack that states no cap; a pack's own caps take their place (`scoreGuides`).
  *
  * Refusing a score on a number this file is not certain of would stop a real game
  * at a real table, which is far worse than displaying a total that has gone past

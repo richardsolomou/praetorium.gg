@@ -344,7 +344,7 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
   }, [pending, promptMinimized, references, repairPrimary, repairSide, secondaryDeck, send, view.seq])
   // A battle whose second seat is still empty draws one side, not a gap where the other goes.
   const oneSided = table.length < 2
-  // A side's own mission can state a lower ceiling than the conventional one, and the
+  // A side's own mission can state a lower ceiling than its pack's, and the
   // two sides need not be playing the same mission, so this is asked of each side.
   const guidesBySide = useMemo(
     () =>

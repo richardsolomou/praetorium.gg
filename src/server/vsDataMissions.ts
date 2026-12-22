@@ -124,6 +124,7 @@ export function vsDataMissions(packs: readonly VsDataMissionPack[], actions: rea
       name: pack.name,
       roundCap: cap(pack.caps.primary, 'perRound'),
       gameCap: cap(pack.caps.primary, 'perBattle'),
+      secondaryGameCap: cap(pack.caps.secondary, 'perBattle'),
       deploymentIds: pack.deployments.map((deployment) => deployment.id),
       primaries: pack.primaries
         .flatMap((primary) =>

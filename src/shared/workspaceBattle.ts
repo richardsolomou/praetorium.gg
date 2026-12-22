@@ -10,6 +10,7 @@ import {
   repairPrepReferenceError,
   setupPrepError,
   resolvedMissionForSide,
+  scoreGuides,
   scoringCapError,
   setupReferenceError,
   withAuthoritativeAwards,
@@ -31,7 +32,14 @@ export const workspaceReport = ({ players, log }: Pick<BattleWorkspace, 'players
 export function workspaceScreen(workspace: Workspace, viewerId: string, rules: LoadedRules | undefined) {
   const state = localBattleState(workspace.players, workspace.log)
   if (rules) hydrateAuthoritativeAwards(state, rules)
-  const view = battleView(workspace.battle, workspace.players, state, viewerId, workspace.refereeName ?? null)
+  const view = battleView(
+    workspace.battle,
+    workspace.players,
+    state,
+    viewerId,
+    workspace.refereeName ?? null,
+    scoreGuides(state.settings, rules),
+  )
   const missions = [...new Set(workspace.players.map((player) => player.side))].map((side) => ({
     side,
     mission: rules ? resolvedMissionForSide(state, rules, side) : null,

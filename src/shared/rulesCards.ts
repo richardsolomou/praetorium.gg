@@ -45,6 +45,8 @@ export type DetachmentPack = {
   /** Optional for a reference download published before battles played the pack, which carries neither. */
   roundCap?: number | null
   gameCap?: number | null
+  /** What the pack lets secondaries bank all battle, shown beside a total; optional for a download published before it. */
+  secondaryGameCap?: number | null
   deploymentIds?: string[]
   primaries: DetachmentPrimary[]
 }

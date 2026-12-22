@@ -17,6 +17,8 @@ import {
   FIXED_SECONDARIES,
   isKotcLimit,
   rosterlessDuel,
+  PRIMARY_GUIDE,
+  SECONDARY_GUIDE,
 } from '../core/battle'
 import { battlefieldMatchupIds } from '../contracts/terrainReference'
 import type { MissionAward } from '../core/scoring'
@@ -142,6 +144,24 @@ export function detachmentMission(pack: DetachmentPack, key: string | null | und
     deploymentIds: pack.deploymentIds ?? [],
     byDetachment: true,
   }
+}
+
+/**
+ * The ceilings shown beside a side's totals where its own mission states none: the caps of the pack the battle is played
+ * under, which every mission of the pack carries. A battle under no pack, as a manually tracked one, or a cap the pack
+ * leaves unstated, falls back to the conventional guide.
+ */
+export function scoreGuides(
+  settings: { manual?: boolean; missionPackId: string | null },
+  rules: Partial<Pick<BattleMissionRules, 'missions' | 'detachmentPacks'>> | null | undefined,
+): { primary: number; secondary: number } {
+  const packId = settings.manual ? null : settings.missionPackId
+  const patrol = packId ? rules?.detachmentPacks?.find((pack) => pack.id === packId) : undefined
+  const mission = packId && !patrol ? [...(rules?.missions?.values() ?? [])].find((entry) => entry.packId === packId) : undefined
+  const caps = patrol
+    ? { primary: patrol.gameCap, secondary: patrol.secondaryGameCap }
+    : { primary: mission?.gameCap, secondary: mission?.secondaryGameCap }
+  return { primary: caps.primary ?? PRIMARY_GUIDE, secondary: caps.secondary ?? SECONDARY_GUIDE }
 }
 
 /** What the battle's twist puts in place of the primaries, if it is one that does. */
