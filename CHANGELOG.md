@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.29 (2026-12-22)
+
+### Patch Changes
+
+- d16f6dd: [simulator] A Talos carrying two Maco-scalpels now gets Twin-linked on them from Devoted to Pain.
+
 ## 0.350.28 (2026-12-22)
 
 ### Patch Changes
