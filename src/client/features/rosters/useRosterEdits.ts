@@ -19,7 +19,7 @@ import { frozenUnits } from '../../../core/rosterSnapshot'
 import { unitBattleDetailsQuery } from '../../queries'
 import { advanceOnboarding } from '../onboarding/onboarding'
 import { editedPicks, embarkCards, putBacks } from './builder/embarkModel'
-import { samePriceContext } from './builder/pricePlaceholder'
+import { pricedFrom, samePriceContext } from './builder/pricePlaceholder'
 import { type AttachLink, batchFits, heldWith, pickEditor, requestedUnit } from './builder/usePicks'
 import type { FrozenRoster } from './ListBuilder'
 import type { KeyedPick } from './rosterPicks'
@@ -70,10 +70,16 @@ export function useRosterEdits({
     () =>
       pickEditor(
         setPicks,
-        { catalogueId, units: pickUnits, limits: pricePending ? undefined : unitLimits, firstPicks, repricing: pricePending },
+        {
+          catalogueId,
+          units: pickUnits,
+          limits: pricePending ? undefined : unitLimits,
+          firstPicks,
+          repricing: pricedFrom(priced, pricePending),
+        },
         allocateKey,
       ),
-    [allocateKey, catalogueId, firstPicks, pickUnits, pricePending, setPicks, unitLimits],
+    [allocateKey, catalogueId, firstPicks, pickUnits, priced, pricePending, setPicks, unitLimits],
   )
   const carried = units.some(canTransport)
   const { data: battleDetails, isPlaceholderData: battleDetailsPending } = useQuery({

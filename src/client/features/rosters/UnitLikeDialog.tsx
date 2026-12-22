@@ -32,6 +32,7 @@ import { Stepper } from '../../components/Stepper'
 import { wholeTally } from './discoveryFilters'
 import { discoverCountsQuery, factionIndexQuery, priceQuery, type QueryData } from '../../queries'
 import { Loadout } from './builder/Loadout'
+import { pricedFrom } from './builder/pricePlaceholder'
 import { UnitSizeStepper } from './builder/UnitSizeStepper'
 import { pickEditor, usePicks } from './builder/usePicks'
 import { useStartingPicks, useStartOver } from './unitLikeStart'
@@ -164,7 +165,9 @@ function UnitLikeBuilder({
   const priced = price.data?.units ?? []
   const edit = pickEditor(
     picks.setPicks,
-    { catalogueId, units: priced, limits, firstPicks, repricing: price.isPlaceholderData },
+    // Kept as the last price with no record of what it was priced from, so every pick counts as changed since: these picks
+    // start from this device's own first picks, so none holds a `vs` its VS Data can't read.
+    { catalogueId, units: priced, limits, firstPicks, repricing: pricedFrom(price.data, price.isPlaceholderData) },
     picks.allocateKey,
   )
 

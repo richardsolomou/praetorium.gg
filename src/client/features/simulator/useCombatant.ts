@@ -14,7 +14,7 @@ import type { RosterOwner } from './rosterOwners'
 import type { frozenFaction } from '../../../shared/frozenArmyRules'
 import { useSettled } from '../../useSettled'
 import { useStableValue } from '../../useStableValue'
-import { survivingUnits } from '../rosters/builder/pricePlaceholder'
+import { pricedFrom, survivingUnits, withPricedFrom } from '../rosters/builder/pricePlaceholder'
 import type { KeyedPick } from '../rosters/rosterPicks'
 import { draftModels, pickEditor, usePicks } from '../rosters/builder/usePicks'
 import { attachedHost, attachedUnit, attachmentHost, withoutUnit } from '../../../core/attachedUnits'
@@ -136,10 +136,18 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
     enabled: Boolean(catalogueId && settled.length),
     placeholderData: (previous, query) => {
       if (!previous) return undefined
-      if (previous.units.length === picks.positioned.length) return previous
+      const pricedPicks = query?.queryKey.at(-1)
+      if (previous.units.length === picks.positioned.length)
+        return withPricedFrom(
+          previous,
+          pricedPicks,
+          previous.units.map((_unit, index) => index),
+        )
       if (query?.queryKey[1] !== catalogueId) return undefined
-      const kept = survivingUnits(query.queryKey.at(-1), picks.positioned)
-      return kept?.[pickIndex] === undefined ? undefined : { ...previous, units: kept.map((index) => previous.units[index]!) }
+      const kept = survivingUnits(pricedPicks, picks.positioned)
+      return kept?.[pickIndex] === undefined
+        ? undefined
+        : withPricedFrom({ ...previous, units: kept.map((index) => previous.units[index]!) }, pricedPicks, kept)
     },
   })
   const unit = price.data?.units[pickIndex]
@@ -356,7 +364,7 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
     loadoutSpace: loadoutContext && !loadouts.isPlaceholderData ? loadouts.data : undefined,
     edit: pickEditor(
       picks.setPicks,
-      { catalogueId, units: price.data?.units ?? [], repricing: price.isPlaceholderData },
+      { catalogueId, units: price.data?.units ?? [], repricing: pricedFrom(price.data, price.isPlaceholderData) },
       picks.allocateKey,
     ),
     selectRosterUnit,

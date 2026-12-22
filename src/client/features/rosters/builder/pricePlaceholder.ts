@@ -1,5 +1,6 @@
 import { hashKey } from '@tanstack/react-query'
 import type { RosterPick } from '../../../../core/roster'
+import { normalisePicks } from '../rosterPicks'
 
 export const samePriceContext = (previous: readonly unknown[] | undefined, current: readonly unknown[]) =>
   previous !== undefined && hashKey(previous.slice(0, -1)) === hashKey(current.slice(0, -1))
@@ -53,3 +54,21 @@ export function keptUnits<T extends { key: number }>(units: readonly T[], kept: 
     return unit ? [{ ...unit, key: index }] : []
   })
 }
+
+/** A price kept while the list reprices, with the pick each kept unit was priced from: the previous picks' at `kept`. */
+export function withPricedFrom<T extends object>(price: T, previous: unknown, kept: readonly number[]): T {
+  const marked = { ...price, pricedFrom: kept.map((at) => (Array.isArray(previous) ? previous[at] : undefined)) }
+  return marked
+}
+
+/**
+ * While a kept price stands in for the list, the pick each of its units was priced from, by place (`withPricedFrom`); a
+ * price kept without them names none, so every pick counts as changed since.
+ */
+export function pricedFrom(price: object | undefined, repricing: boolean): readonly unknown[] | undefined {
+  if (!repricing) return undefined
+  return price && 'pricedFrom' in price && Array.isArray(price.pricedFrom) ? price.pricedFrom : []
+}
+
+/** Whether a pick is as it was when its unit was priced from `priced`. */
+export const pricedAsIs = (priced: unknown, pick: RosterPick) => sameLoadout(priced, normalisePicks([pick])[0]!)

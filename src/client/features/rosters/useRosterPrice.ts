@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { type Dispatch, type SetStateAction, useLayoutEffect, useMemo, useRef } from 'react'
 import type { RosterPick } from '../../../core/roster'
 import { type Fielded, setupPriceQuery } from '../../queries'
-import { keptUnits, samePriceContext, survivingUnits } from './builder/pricePlaceholder'
+import { keptUnits, samePriceContext, survivingUnits, withPricedFrom } from './builder/pricePlaceholder'
 import { settledWarlord, withWarlord } from './builder/usePicks'
 import { type KeyedPick, unitsByPick } from './rosterPicks'
 
@@ -54,10 +54,11 @@ export function useRosterPrice({
      */
     placeholderData: (previous, previousQuery) => {
       if (!previous || !samePriceContext(previousQuery?.queryKey, priceRequest.queryKey)) return undefined
-      const kept = survivingUnits(previousQuery?.queryKey.at(-1), positioned)
+      const pricedPicks = previousQuery?.queryKey.at(-1)
+      const kept = survivingUnits(pricedPicks, positioned)
       if (!kept) return undefined
       const units = keptUnits(previous.units, kept)
-      return units === previous.units ? previous : { ...previous, units: [...units] }
+      return withPricedFrom(units === previous.units ? previous : { ...previous, units: [...units] }, pricedPicks, kept)
     },
   })
   const evaluatedPicks = useRef(new Map(picks.map((pick) => [pick.key, pick])))
