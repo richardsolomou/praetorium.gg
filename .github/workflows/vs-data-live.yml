@@ -98,7 +98,8 @@ jobs:
           PIN_TOKEN: ${{ secrets.CHANGESETS_TOKEN }}
         run: |
           set -euo pipefail
-          prs="$(gh pr list --head "$BRANCH" --state all --limit 100 --json number,state,autoMergeRequest,headRefOid)"
+          # A fork's PR from a branch of the same name is no pin of ours.
+          prs="$(gh pr list --head "$BRANCH" --state all --limit 100 --json number,state,autoMergeRequest,headRefOid,isCrossRepository -q 'map(select(.isCrossRepository | not))')"
           # A pin that merged and was reverted keeps the same branch name until main's catalogue moves, so this alone
           # never takes it again. The rollback runbook keeps VS_DATA_LIVE off until VS Data publishes a newer release.
           if jq -e 'any(.[]; .state == "MERGED")' <<< "$prs" > /dev/null; then
@@ -161,11 +162,11 @@ jobs:
           fi
           # Only the pin, the snapshot pin and the pin's changeset, against where the branch left main, so the verdict
           # and coverage judge the releases alone and the coverage check below runs main's code.
-          compare="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$HEAD_SHA")"
-          allowed="$(jq -nc --arg changeset ".changeset/${BRANCH#chore/}.md" '["catalogue/sources.json", "catalogue.json", $changeset]')"
-          other="$(jq -r --argjson allowed "$allowed" '[.files[].filename | select(IN($allowed[]) | not)] | join(", ")' <<< "$compare")"
-          merge_base="$(jq -r .merge_base_commit.sha <<< "$compare")"
+          merge_base="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$HEAD_SHA" --jq .merge_base_commit.sha)"
           git fetch --quiet --depth=1 origin "$merge_base"
+          # Without renames, so a file renamed onto an allowed name lists its old path too.
+          changed="$(git diff --no-renames --name-only "$merge_base" HEAD)"
+          other="$(grep -vxF -e catalogue/sources.json -e catalogue.json -e ".changeset/${BRANCH#chore/}.md" <<< "$changed" | paste -sd ',' | sed 's/,/, /g' || true)"
           if [[ -z "$other" ]] && ! diff <(git show "$merge_base:catalogue/sources.json" | jq -S 'del(.summaries)') <(jq -S 'del(.summaries)' catalogue/sources.json) > /dev/null; then
             other='catalogue/sources.json outside its summaries'
           fi
@@ -191,10 +192,16 @@ jobs:
       - name: Check VS Data coverage
         id: coverage
         if: steps.head.outputs.pinned
-        # Every other baseline only reports in the snapshot build and CI; this one holds the pin back.
+        # Every other baseline only reports in the snapshot build and CI; this one holds the pin back. Any other failure
+        # fails the job, so the next run tries again rather than asking the owner about a count that never fell.
         run: |
-          if ! pnpm exec tsx scripts/checkVsDataCoverage.ts; then
+          set +e -uo pipefail
+          pnpm exec tsx scripts/checkVsDataCoverage.ts | tee "$RUNNER_TEMP/coverage.log"
+          status=$?
+          if grep -qx '## baseline shortfall' "$RUNNER_TEMP/coverage.log"; then
             echo "escalate=a VS Data coverage count fell" >> "$GITHUB_OUTPUT"
+          elif [[ "$status" != 0 ]]; then
+            exit "$status"
           fi
       - name: Ask the owner
         if: steps.head.outputs.escalate || steps.coverage.outputs.escalate

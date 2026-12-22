@@ -2,8 +2,8 @@ name: VS Data pin
 
 # A summaries pin moves simulations and verdicts, so a pull request that moves one (any rules version's release
 # repository, tag, archive or SHA-256) needs a review from someone who can push to the repository approving those exact
-# pins, posted once the release passes the production-copy gate, or a passed `verdicts` check run on its head commit
-# (`vs-data-verdicts.yml`). The approval names the pins' digest (`scripts/vsDataPin.ts`), so a later push that moves
+# pins, posted once the release passes the production-copy gate, or a passed `verdicts` check run that a dispatched run
+# of main's `vs-data-verdicts.yml` recorded on its head commit. The approval names the pins' digest (`scripts/vsDataPin.ts`), so a later push that moves
 # them again needs a new one, and a verdict counts only on the head it was recorded on, so any later push needs a new one.
 # A verdict lands after this check ran, so VS Data live reruns the check before it merges.
 on:
@@ -21,6 +21,8 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
+  # To read the head's `verdicts` check runs and the workflow run each links to.
+  actions: read
   checks: read
   contents: read
   pull-requests: read

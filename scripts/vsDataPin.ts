@@ -1,9 +1,9 @@
 // The VS Data summaries pins a change moves, and the approval that lets it move them (`.github/workflows/vs-data-pin.yml`).
 // A pin is every field the materializer fetches and checks a release by, so a release replaced under the same tag moves
 // it too. Either of two things approves a move: a review that names the digest of the exact pins it approves, or a
-// passed `verdicts` check run (`.github/workflows/vs-data-verdicts.yml`) on the pull request's head commit. Both bind to
-// what they approved, so a later push that moves the pins again needs a new review, and any later push needs a new
-// verdict. CI runs it from the base branch only and reads a PR's `sources.json` as data, so a PR can't edit it to approve
+// passed `verdicts` check run that a run of main's `.github/workflows/vs-data-verdicts.yml` recorded on the pull
+// request's head commit. Both bind to what they approved, so a later push that moves the pins again needs a new review,
+// and any later push needs a new verdict. CI runs it from the base branch only and reads a PR's `sources.json` as data, so a PR can't edit it to approve
 // itself.
 //
 //   node scripts/vsDataPin.ts approval <sources.json>
@@ -41,7 +41,10 @@ export const approves = (reviews: readonly Review[], digest: string) =>
       review.body.split('\n').some((line) => line.trim() === approvalLine(digest)),
   )
 
-/** A check run as GitHub's REST API lists it. */
+/** An Actions workflow run as GitHub's REST API lists it. */
+export type WorkflowRun = { path: string; event: string; head_branch: string | null; repository: { full_name: string } }
+
+/** A check run as GitHub's REST API lists it, with the workflow run its details URL links to, once read. */
 export type CheckRun = {
   id: number
   name: string
@@ -49,30 +52,48 @@ export type CheckRun = {
   status: string
   conclusion: string | null
   app: { slug: string } | null
+  details_url: string | null
+  recordedBy?: WorkflowRun | null
 }
 
 export const VERDICTS = 'verdicts'
+export const VERDICTS_WORKFLOW = '.github/workflows/vs-data-verdicts.yml'
 export type Verdict = 'none' | 'pending' | 'success' | 'failure'
 
+/** The id of the Actions run in `repository` that a check run's details URL links to: the run, or one of its jobs. */
+export function workflowRunIdOf(run: Pick<CheckRun, 'details_url'>, repository: string) {
+  const match = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)(?:\/job\/\d+)?$/.exec(run.details_url ?? '')
+  return match?.[1] === repository ? Number(match[2]) : null
+}
+
+// Any Actions job named `verdicts`, a fork's pull request's included, records a check run of that name on its head, so
+// only a run of main's verdicts workflow counts: a pull request can't dispatch one, and no other event runs it.
+const fromVerdictsWorkflow = ({ recordedBy }: CheckRun, repository: string) =>
+  recordedBy?.path === VERDICTS_WORKFLOW &&
+  recordedBy.event === 'workflow_dispatch' &&
+  recordedBy.head_branch === 'main' &&
+  recordedBy.repository.full_name === repository
+
 /**
- * The latest `verdicts` run GitHub Actions recorded on this commit. Only GitHub Actions counts, since a workflow's token
- * can write check runs only where it can push (a fork's pull request gets a read-only one), and only the latest, so a
+ * The latest `verdicts` run that main's verdicts workflow recorded on this commit in `repository`. Only the latest, so a
  * verdict run again on the same head replaces an earlier one, whichever way it went.
  */
-export function verdictOn(runs: readonly CheckRun[], headSha: string): Verdict {
+export function verdictOn(runs: readonly CheckRun[], headSha: string, repository: string): Verdict {
   const latest = runs
-    .filter((run) => run.name === VERDICTS && run.app?.slug === 'github-actions' && run.head_sha === headSha)
+    .filter(
+      (run) =>
+        run.name === VERDICTS && run.app?.slug === 'github-actions' && run.head_sha === headSha && fromVerdictsWorkflow(run, repository),
+    )
     .reduce<CheckRun | null>((newest, run) => (!newest || run.id > newest.id ? run : newest), null)
   if (!latest) return 'none'
   if (latest.status !== 'completed') return 'pending'
   return latest.conclusion === 'success' ? 'success' : 'failure'
 }
 
-/** What approves moving the pins of this digest on the head commit `headSha`, if anything does. */
-export const approvalOf = (reviews: readonly Review[], runs: readonly CheckRun[], digest: string, headSha: string | undefined) => {
+/** What approves moving the pins of this digest: a review naming it, else a passed verdict on the head, else nothing. */
+export const approvalOf = (reviews: readonly Review[], digest: string, verdict: Verdict) => {
   if (approves(reviews, digest)) return 'review'
-  if (headSha && verdictOn(runs, headSha) === 'success') return 'verdict'
-  return null
+  return verdict === 'success' ? 'verdict' : null
 }
 
 const REVIEWS = `query($owner: String!, $name: String!, $number: Int!, $after: String) {
@@ -121,19 +142,33 @@ async function reviewsOf(number: number) {
   return reviews
 }
 
-/** Every `verdicts` check run on a commit. */
+async function rest<T>(path: string) {
+  const { token } = github()
+  const response = await fetch(`${process.env.GITHUB_API_URL ?? 'https://api.github.com'}${path}`, {
+    headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${token}` },
+  })
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error(`GET ${path} failed: ${response.status} ${await response.text()}`)
+  return (await response.json()) as T
+}
+
+/** Every `verdicts` check run on a commit, with the workflow run each links to. */
 async function verdictRunsOf(sha: string) {
-  const { owner, name, token } = github()
+  const { owner, name } = github()
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`not a commit sha: ${sha}`)
   const runs: CheckRun[] = []
   for (let page = 1; ; page++) {
-    const url = `${process.env.GITHUB_API_URL ?? 'https://api.github.com'}/repos/${owner}/${name}/commits/${sha}/check-runs?check_name=${VERDICTS}&filter=all&per_page=100&page=${page}`
-    const response = await fetch(url, { headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${token}` } })
-    if (!response.ok) throw new Error(`reading the check runs of ${sha} failed: ${response.status} ${await response.text()}`)
-    const { check_runs: batch } = (await response.json()) as { check_runs: CheckRun[] }
-    runs.push(...batch)
-    if (batch.length < 100) return runs
+    const batch = (await rest<{ check_runs: CheckRun[] }>(
+      `/repos/${owner}/${name}/commits/${sha}/check-runs?check_name=${VERDICTS}&filter=all&per_page=100&page=${page}`,
+    )) ?? { check_runs: [] }
+    runs.push(...batch.check_runs)
+    if (batch.check_runs.length < 100) break
   }
+  for (const run of runs) {
+    const id = workflowRunIdOf(run, `${owner}/${name}`)
+    run.recordedBy = id === null ? null : await rest<WorkflowRun>(`/repos/${owner}/${name}/actions/runs/${id}`)
+  }
+  return runs
 }
 
 // Read as data only: a malformed pin throws, which fails the check.
@@ -146,7 +181,7 @@ if (isEntryPoint(import.meta.url)) {
   if (command === 'approval' && args.length === 1) {
     console.log(approvalLine(pinDigest(pinsIn(args[0]!))))
   } else if (command === 'verdict' && args.length === 1) {
-    console.log(verdictOn(await verdictRunsOf(args[0]!), args[0]!))
+    console.log(verdictOn(await verdictRunsOf(args[0]!), args[0]!, process.env.GITHUB_REPOSITORY!))
   } else if (command === 'check' && args.length === 3) {
     const [baseFile, headFile, number] = args as [string, string, string]
     const base = pinsIn(baseFile)
@@ -157,11 +192,14 @@ if (isEntryPoint(import.meta.url)) {
     if (digest === pinDigest(base)) {
       console.log('The summaries pins are unchanged')
     } else {
-      const approval = approvalOf(await reviewsOf(Number(number)), headSha ? await verdictRunsOf(headSha) : [], digest, headSha)
+      const reviews = await reviewsOf(Number(number))
+      // Check runs are read only when no review approves, so a reviewed pin never waits on them.
+      const verdict =
+        headSha && !approves(reviews, digest) ? verdictOn(await verdictRunsOf(headSha), headSha, process.env.GITHUB_REPOSITORY!) : 'none'
+      const approval = approvalOf(reviews, digest, verdict)
       if (approval) {
-        console.log(
-          `A ${approval === 'review' ? 'review' : `passed ${VERDICTS} run on ${headSha}`} approves moving the summaries pins: ${describe(base)} -> ${describe(head)}`,
-        )
+        const by = approval === 'review' ? 'A review' : `A passed ${VERDICTS} run on ${headSha}`
+        console.log(`${by} approves moving the summaries pins: ${describe(base)} -> ${describe(head)}`)
       } else {
         console.log(
           `::error file=catalogue/sources.json::This PR moves the VS Data summaries pins (${describe(base)} -> ${describe(head)}) ` +

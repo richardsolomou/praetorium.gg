@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { type CheckRun, approvalLine, approvalOf, approves, pinDigest, summaryPinsOf, verdictOn } from './vsDataPin'
+import { type CheckRun, approvalLine, approvalOf, approves, pinDigest, summaryPinsOf, verdictOn, workflowRunIdOf } from './vsDataPin'
 
 const pin = (version: string, revision = 'a'.repeat(64)) => ({
   release: `rules-mfm-1-6-v${version}`,
@@ -36,6 +36,13 @@ it('takes only a standing review from someone who can push, naming these exact p
 })
 
 const HEAD = 'c'.repeat(40)
+const REPOSITORY = 'owner/praetorium'
+const dispatchedOnMain = {
+  path: '.github/workflows/vs-data-verdicts.yml',
+  event: 'workflow_dispatch',
+  head_branch: 'main',
+  repository: { full_name: REPOSITORY },
+}
 const verdict = (run: Partial<CheckRun> = {}): CheckRun => ({
   id: 1,
   name: 'verdicts',
@@ -43,30 +50,57 @@ const verdict = (run: Partial<CheckRun> = {}): CheckRun => ({
   status: 'completed',
   conclusion: 'success',
   app: { slug: 'github-actions' },
+  details_url: `https://github.com/${REPOSITORY}/actions/runs/7`,
+  recordedBy: dispatchedOnMain,
   ...run,
 })
 
-it('approves a pin move by a review naming its digest, or by a passed verdict on the head commit alone', () => {
-  const digest = digestOf(sources())
-  const review = { body: approvalLine(digest), state: 'COMMENTED', authorCanPushToRepository: true }
-  expect(approvalOf([review], [], digest, HEAD)).toBe('review')
-  expect(approvalOf([review], [], digest, undefined)).toBe('review')
-  expect(approvalOf([], [verdict()], digest, HEAD)).toBe('verdict')
-  expect(approvalOf([], [verdict({ head_sha: 'd'.repeat(40) })], digest, HEAD)).toBeNull()
-  expect(approvalOf([], [verdict()], digest, undefined)).toBeNull()
-  expect(approvalOf([], [], digest, HEAD)).toBeNull()
+it.each([
+  ['a run', `https://github.com/${REPOSITORY}/actions/runs/7`, 7],
+  ['one of its jobs', `https://github.com/${REPOSITORY}/actions/runs/7/job/9`, 7],
+  ['a run in another repository', 'https://github.com/fork/praetorium/actions/runs/7', null],
+  ['a page that is no run', `https://github.com/${REPOSITORY}/runs/7`, null],
+  ['nothing', null, null],
+] satisfies [string, string | null, number | null][])('finds the workflow run of a check run linking to %s', (_, details_url, expected) => {
+  expect(workflowRunIdOf({ details_url }, REPOSITORY)).toBe(expected)
 })
 
 it.each([
   ['none recorded', [], 'none'],
   ['recorded by another app', [verdict({ app: { slug: 'some-app' } })], 'none'],
   ['under another name', [verdict({ name: 'verdicts-preview' })], 'none'],
+  ['on another commit, as before a push', [verdict({ head_sha: 'd'.repeat(40) })], 'none'],
+  ['from a job of another workflow', [verdict({ recordedBy: { ...dispatchedOnMain, path: '.github/workflows/ci.yml' } })], 'none'],
+  ['from the verdicts workflow run by a pull request', [verdict({ recordedBy: { ...dispatchedOnMain, event: 'pull_request' } })], 'none'],
+  [
+    'from the verdicts workflow on another branch',
+    [verdict({ recordedBy: { ...dispatchedOnMain, head_branch: 'chore/vs-data-0' } })],
+    'none',
+  ],
+  ['from another repository', [verdict({ recordedBy: { ...dispatchedOnMain, repository: { full_name: 'fork/praetorium' } } })], 'none'],
+  ['linking to no workflow run', [verdict({ recordedBy: null })], 'none'],
   ['still running', [verdict({ status: 'in_progress', conclusion: null })], 'pending'],
   ['failed', [verdict({ conclusion: 'failure' })], 'failure'],
   ['cancelled', [verdict({ conclusion: 'cancelled' })], 'failure'],
   ['neutral', [verdict({ conclusion: 'neutral' })], 'failure'],
+  ['passed', [verdict()], 'success'],
   ['failed after an earlier pass', [verdict(), verdict({ id: 2, conclusion: 'failure' })], 'failure'],
   ['passed after an earlier failure', [verdict({ id: 2 }), verdict({ conclusion: 'failure' })], 'success'],
+  [
+    'failed, with a later pass from a job of another workflow',
+    [verdict({ conclusion: 'failure' }), verdict({ id: 2, recordedBy: { ...dispatchedOnMain, event: 'pull_request' } })],
+    'failure',
+  ],
 ] satisfies [string, CheckRun[], string][])('reads the head verdict %s', (_, runs, expected) => {
-  expect(verdictOn(runs, HEAD)).toBe(expected)
+  expect(verdictOn(runs, HEAD, REPOSITORY)).toBe(expected)
+})
+
+it('approves a pin move by a review naming its digest, or by a passed verdict on its head commit alone', () => {
+  const digest = digestOf(sources())
+  const review = { body: approvalLine(digest), state: 'COMMENTED', authorCanPushToRepository: true }
+  expect(approvalOf([review], digest, 'none')).toBe('review')
+  expect(approvalOf([], digest, verdictOn([verdict()], HEAD, REPOSITORY))).toBe('verdict')
+  expect(approvalOf([], digest, verdictOn([verdict({ head_sha: 'd'.repeat(40) })], HEAD, REPOSITORY))).toBeNull()
+  expect(approvalOf([], digest, verdictOn([verdict({ conclusion: 'failure' })], HEAD, REPOSITORY))).toBeNull()
+  expect(approvalOf([], digest, 'none')).toBeNull()
 })
