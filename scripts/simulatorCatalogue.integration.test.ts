@@ -393,13 +393,15 @@ describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', ()
   })
 
   // By the name's start, as VS Data's spelling of the ability drops the catalogue's "(Pain)".
-  it("leaves out Cronos's Pain Parasite, which its record reads no combat for, though his datasheet prints it", () => {
+  it("lists Cronos's Pain Parasite, whose record writes no combat block, as a data gap with no calculation", () => {
     const painParasite = (name: string) => name.startsWith('Pain Parasite')
     const cronos = unit('Drukhari', 'Cronos')
     expect({
       printed: cronos.sheet.abilities.some((ability) => painParasite(ability.name)),
-      simulated: side('Drukhari', ['Cronos']).rules.filter((rule) => painParasite(rule.name)),
-    }).toEqual({ printed: true, simulated: [] })
+      simulated: side('Drukhari', ['Cronos'])
+        .rules.filter((rule) => painParasite(rule.name))
+        .map((rule) => ({ unrecorded: rule.unrecorded, calculated: combatRuleChoices(rule).filter((choice) => choice.effects.length) })),
+    }).toEqual({ printed: true, simulated: [{ unrecorded: true, calculated: [] }] })
   })
 
   // The Feel No Pain row is a defender rule whether the BSData tree words it or VS Data types it (`core-ability:`), and the
