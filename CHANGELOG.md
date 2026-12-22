@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.36 (2026-12-22)
+
+### Patch Changes
+
+- 14b2a0a: [battles] The army's Doctrina Imperatives row no longer offers Transcendent Cogitation, which is for one unit, so it stays on that unit's card.
+
 ## 0.350.35 (2026-12-22)
 
 ### Patch Changes
