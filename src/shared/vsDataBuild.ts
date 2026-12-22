@@ -5,6 +5,7 @@ import { buildUnit, type BuiltUnit, buildVsUnit, type RosterPick } from '../core
 import { type ChoiceOptions, type UnitChoice, vsFirstPick, vsUnitChoices, vsUnitToggles } from '../core/unitChoices'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { steppedSizes, type VsBuiltUnit } from '../core/vsDataBuild'
+import { vsResized } from '../core/vsDataUnit'
 import {
   carried,
   countedKeywordsOf,
@@ -154,7 +155,11 @@ function firstVsPickBuilt(
   if (!unit || !definitions) return null
   const { faction, detachments } = vsListOf(loaded, list.catalogueId, list.detachmentIds)
   const first = vsFirstPick(definitions, unit, { roster: { faction: faction ?? '', detachments } })
-  const { unit: _unit, size: _size, models = {}, options = {}, ...rest } = first
+  // At the size it was saved at, so the list still counts it at its saved points: its models where it holds any, else the
+  // count a translated pick kept from before VS Data, as an unbuilt pick is priced (`unbuiltPointsOf`).
+  const saved = Object.values(held.vs!.models).reduce((total, count) => total + count, 0) || held.models
+  const sized = saved ? vsResized(definitions, { unit, models: first.models, options: first.options }, saved, faction) : first
+  const { unit: _unit, size: _size, models = {}, options = {}, ...rest } = { ...first, ...sized }
   return builtVsPick(loaded, { ...held, vs: { models, options, ...rest } }, list, context, bought) ?? null
 }
 
