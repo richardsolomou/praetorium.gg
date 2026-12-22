@@ -1434,8 +1434,9 @@ function rosterCombatRules(
       candidates.push({ ...placed, keywords: sheet.keywords, unrecorded: true })
       return
     }
-    // A record VS Data never wrote, or wrote no combat for, reads as `UNREAD_COMBAT` itself; a record stating effects
-    // elsewhere holds back only its unread placements (`withUnreadPlacements`), so it is no data gap.
+    // A record VS Data never wrote, wrote no combat for, or holds the combat block of back reads as `UNREAD_COMBAT` itself;
+    // a record stating effects elsewhere holds back only its unread placements (`withUnreadPlacements`), so it is no data
+    // gap.
     const judged = judgedCombatRule(
       recorded === UNREAD_COMBAT ? { ...placed, unrecorded: true } : placed,
       placement,
@@ -1640,7 +1641,8 @@ function rosterCombatRules(
     const recorded = (facts: TextFacts | undefined): (TextFacts & { combat: CombatFacts }) | null => {
       if (!facts) return { combat: UNREAD_COMBAT }
       if (actsOutsideCombat(facts) || grantsHeld(facts)) return null
-      return { ...facts, combat: facts.combat ? withUnreadPlacements(facts.combat) : UNREAD_COMBAT }
+      // A combat block VS Data holds back reads as `UNREAD_COMBAT` itself, kept as it is so `add` knows the record for a gap.
+      return { ...facts, combat: facts.combat && facts.combat !== UNREAD_COMBAT ? withUnreadPlacements(facts.combat) : UNREAD_COMBAT }
     }
     // A unit's own copy of a record stands in for the record only where the record states a combat block, which the copy
     // then reads (`heldRecordCombat`), never its words.
