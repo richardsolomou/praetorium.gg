@@ -414,11 +414,27 @@ function asPrinted(
   }
   const abilities = printedAbilities(fielded.sheet.abilities, printed, unread, fights, decided, givenUp)
   const shown = (printed?.profiles ?? []).filter(isWeaponProfile)
-  // A datasheet that prints no weapon at all fills in nothing. One whose default loadout prints none still fills from
-  // every weapon it can print, as a Crucible Flawless Champion's melee choices take the Precision the model gives them.
-  if (!shown.length && !every.length) return inPrintedOrder({ ...fielded, sheet: { ...fielded.sheet, abilities } }, order)
-  const shownById = new Map(shown.map((profile) => [profile.id, profile]))
   const ownById = new Map(fielded.sheet.profiles.filter(isWeaponProfile).map((profile) => [profile.id, profile]))
+  // A line VS Data prints for an ability in brackets, as a Crucible Sentinel Commander's "Power fist (Martial Zealot)",
+  // fires only while the model holds that ability, where VS Data's links decide it: VS Data gives the weapon the line
+  // whichever of its abilities a choice leaves the model.
+  const linedFires = (id: string) => {
+    const ability = ownById.get(id)?.name.match(/\(([^)]+)\)\s*$/)?.[1]
+    return !ability || !decided({ name: ability }) || fielded.sheet.abilities.some((held) => sameAbility(held.name, ability))
+  }
+  // A datasheet that prints no weapon at all, as none does with no catalogue tree, fills in nothing, but still fires a
+  // bracketed ability's line only while the model holds it. One whose default loadout prints none still fills from every
+  // weapon it can print, as a Crucible Flawless Champion's melee choices take the Precision the model gives them.
+  if (!shown.length && !every.length) {
+    const carriers = fielded.carriers.map((carrier) => ({
+      ...carrier,
+      weapons: carrier.weapons.map((weapon) =>
+        weapon.profileIds ? { ...weapon, profileIds: weapon.profileIds.filter(linedFires) } : weapon,
+      ),
+    }))
+    return inPrintedOrder({ ...fielded, carriers, sheet: { ...fielded.sheet, abilities } }, order)
+  }
+  const shownById = new Map(shown.map((profile) => [profile.id, profile]))
   // Each model with the catalogue's model of its name, the one of them that carries the same weapons where a choice splits
   // them, as a Devastator Centurion who swaps his bolters for a missile launcher; else the one that carries the same
   // weapons, else the same weapons but those VS Data prints no line for, as a Corsair Voidscarred's Faolchú; else the
@@ -487,18 +503,11 @@ function asPrinted(
     const printedAlike = shown.filter(alike)
     return printedAlike.length ? printedAlike : every.filter(alike)
   }
-  // A line VS Data prints for an ability in brackets, as a Crucible Sentinel Commander's "Power fist (Martial Zealot)",
-  // fires only while the model holds that ability, where VS Data's links decide it: VS Data gives the weapon the line
-  // whichever of its abilities a choice leaves the model.
-  const fires = (id: string) => {
-    const ability = ownById.get(id)?.name.match(/\(([^)]+)\)\s*$/)?.[1]
-    return !ability || !decided({ name: ability }) || fielded.sheet.abilities.some((held) => sameAbility(held.name, ability))
-  }
   // Each of VS Data's lines with the profile it prints as, for each model that carries it.
   const asShown = new Map<string, SheetProfile[]>()
   const modes = fielded.carriers.map((carrier) =>
     carrier.weapons.map((weapon) => {
-      const ours = (weapon.profileIds ?? []).filter(fires).flatMap((id) => ownById.get(id) ?? [])
+      const ours = (weapon.profileIds ?? []).filter(linedFires).flatMap((id) => ownById.get(id) ?? [])
       const theirs = printedOf(carrier, weapon)
       const paired = sameModes(ours, theirs)
       for (const [line, profile] of paired) asShown.set(line.id, [...(asShown.get(line.id) ?? []), profile])
@@ -538,7 +547,7 @@ function asPrinted(
       const { ours, theirs, paired } = modes[at]![step]!
       // #184: a weapon VS Data prints no line for fires the datasheet's profiles of it.
       if (!weapon.profileIds?.some((id) => ownById.has(id))) return theirs.length ? { ...weapon, profileIds: theirs.map(add) } : weapon
-      const profileIds = weapon.profileIds.filter(fires).map((id) => {
+      const profileIds = weapon.profileIds.filter(linedFires).map((id) => {
         const line = ownById.get(id)
         const profile = line && paired.get(line)
         // #184: a model the datasheet prints its own profile of a weapon for, as a Stormboyz Nob's Slugga without the
