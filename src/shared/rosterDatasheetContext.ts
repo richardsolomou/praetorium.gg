@@ -10,7 +10,15 @@ import { keywordsIn } from './catalogue'
 import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { detachmentKeywordsIn, unmetKeywordsAt, vsKeywordsWithName, withoutUnmet } from './fieldedKeywords'
 import { rosterDetachments } from './rosterDetachments'
-import { buildPick, savedVersionOf, vsDefinitionsOf, vsListOf, vsOwnSelections, vsPickFieldedKeywordsFor } from './vsDataBuild'
+import {
+  buildPick,
+  rosterSelectionOf,
+  savedVersionOf,
+  vsDefinitionsOf,
+  vsListOf,
+  vsOwnSelections,
+  vsPickFieldedKeywordsFor,
+} from './vsDataBuild'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { vsOnlyUnitOf } from './vsDataOffers'
 
@@ -59,10 +67,7 @@ export function rosterDatasheetSelections(
     if (!unit) return []
     // A VS pick is sized by its `vs`, so only a catalogue build can be asked for a size it does not field.
     const refused = !unit.vs && pick.models !== undefined && pick.models !== unit.size.models ? pick.models : undefined
-    // A VS pick no catalogue tree defines, as a unit only VS Data defines or any pick of a rules version with no tree,
-    // stands in the roster by its own ID, which no catalogue entry answers, so its readers take its VS pick for
-    // everything, as the simulator does (`vsOnlySheet`).
-    const selection = unit.selection ?? (unit.vs && !loaded.index.definitions.has(pick.entryId) ? { id: pick.entryId } : undefined)
+    const selection = rosterSelectionOf(loaded, pick.entryId, unit)
     return [{ index, selection, models: unit.size.models, refused, vs: unit.vs, warlord: hasWarlordToggle(unit.toggles) }]
   })
   const trees = builtUnits.flatMap((unit) => unit.selection ?? [])
