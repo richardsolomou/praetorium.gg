@@ -1,6 +1,7 @@
 import { NAMED_ROSTERS, NOT_LEGAL_REASON_MAX, type Notice, noticeSubjectSchema } from '../core/notifications'
 import { rosterUseError } from '../core/rosterLegality'
 import { withHeldVs } from '../core/savedPicks'
+import { clipped } from '../core/text'
 import type { AppDatabase } from '../db/database'
 import { activeRosters, type FrozenPickNoticeRun, keptUnitsOf, type StoredRoster, tellOwnersOnce } from './frozenPickNotices'
 
@@ -50,7 +51,7 @@ function noticeOf(userId: string, lists: readonly { id: string; name: string; re
     .map(({ id, name, reason }) => ({
       id,
       name: name || 'Unnamed roster',
-      reason: reason.length > NOT_LEGAL_REASON_MAX ? `${reason.slice(0, NOT_LEGAL_REASON_MAX - 1)}…` : reason,
+      reason: clipped(reason, NOT_LEGAL_REASON_MAX),
     }))
   const subject = noticeSubjectSchema.parse({ kind: KIND, rosters: named, count: lists.length })
   // No player caused it, so no recipient is left out as its sender.
