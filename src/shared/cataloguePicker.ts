@@ -20,7 +20,7 @@ import { rosterDetachments } from './rosterDetachments'
 import { vsDataDetachmentsOffering, vsRosterDefinitions } from './vsDataLegality'
 import { alliedSource, vsDataOffer, vsDataRefused, vsOnlyUnitOf, vsOnlyUnitsIn, vsPageUnitsIn, vsUnitName } from './vsDataOffers'
 import { vsDataCheck, vsDataChecks } from './vsDataLegality'
-import { keywordsOf, type VsRoster, vsNameLimitUnheld, vsUnitAllowance } from '../core/vsDataRoster'
+import { detachmentKeywordsOf, keywordsOf, type VsRoster, vsNameLimitUnheld, vsUnitAllowance } from '../core/vsDataRoster'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsShelfKeywords } from '../core/vsDataShelf'
 import { vsOnlyLines, vsOnlySearchFields, vsUnitLineProfile } from './vsOnlySheet'
@@ -296,9 +296,14 @@ function* listUnits(
     })
     yield
   }
-  // A unit only VS Data defines has no catalogue datasheet to walk, so its shelf is read from its keywords. As above, a
-  // faction page leaves allies to the builder, and a list's Detachments hide what VS Data allies only to others.
-  // A faction page also lists the Legends units VS Data gives no points, which the builder never offers (`vsPageUnitsIn`).
+  // A unit only VS Data defines has no catalogue datasheet to walk, so its shelf is read from its keywords, with those the
+  // list's Detachments give it, as Runt Swarm's BATTLELINE Gretchin. As above, a faction page leaves allies to the
+  // builder, and a list's Detachments hide what VS Data allies only to others. A faction page also lists the Legends
+  // units VS Data gives no points, which the builder never offers (`vsPageUnitsIn`).
+  const vsShelved = loaded.vsRoster && vsRosterDefinitions(loaded.vsRoster)
+  const vsDetachments = chosenIds.flatMap((id) => loaded.vsRoster?.detachments[id] ?? [])
+  const vsShelfKeywordsOf = (keywords: readonly string[]) =>
+    vsShelved ? [...keywords, ...detachmentKeywordsOf(vsShelved, vsDetachments, keywords)] : keywords
   for (const { entryId: id, unit } of (included ? vsPageUnitsIn : vsOnlyUnitsIn)(loaded, catalogueId)) {
     const nonMatched = unit.data.legends || unit.data.crucible
     if ((nonMatched && !nonMatchedPlay) || refused.has(id)) continue
@@ -309,7 +314,7 @@ function* listUnits(
     found.push({
       id,
       name: vsUnitName(unit),
-      group: vsShelfOf(vsRosterDefinitions(loaded.vsRoster!), unit.id, unit.data.keywords),
+      group: vsShelfOf(vsShelved!, unit.id, vsShelfKeywordsOf(unit.data.keywords)),
       keywords: undefined,
       alliedFaction: ally ?? null,
       alliedOrder: ally ? (orders.get(ally) ?? Number.MAX_SAFE_INTEGER) : -1,
