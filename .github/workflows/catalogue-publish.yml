@@ -115,7 +115,8 @@ jobs:
           done
           echo "::error::could not pin the snapshot on $BRANCH after 3 attempts" >&2
           exit 1
-      # vs-data-live.yml merges a pin PR once its snapshot is pinned, so it looks again now rather than at its next run.
-      - name: Check the VS Data pin PR
+      # A pin PR's snapshot is what its saved-list verdict compares, so that runs now; it then has vs-data-live.yml look
+      # at the PR rather than wait for its next run.
+      - name: Compare saved lists on the VS Data pin
         if: steps.branch.outputs.current && startsWith(env.BRANCH, 'chore/vs-data-')
-        run: gh workflow run vs-data-live.yml --repo "$GITHUB_REPOSITORY" --ref main
+        run: gh workflow run vs-data-verdicts.yml --repo "$GITHUB_REPOSITORY" --ref main -f branch="$BRANCH"
