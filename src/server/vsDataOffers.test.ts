@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildIndex, type Catalogue, type CatalogueFile } from '../core/catalogue'
+import type { Catalogue } from '../core/catalogue'
 import { unitsIn } from '../shared/cataloguePicker'
-import { detachmentsOf } from '../shared/catalogueIndex'
 import { calculateRosterPrice, calculateRosterTotals } from '../shared/pricing'
 import { boughtDetachmentIds } from '../shared/rosterDetachments'
 import { vsCurrentOf } from '../shared/vsCurrent'
@@ -9,7 +8,7 @@ import { vsDataErrors, vsRosterData } from '../shared/vsDataLegality'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { offeredDetachments, vsDataRefusedUnits, vsUnitName } from '../shared/vsDataOffers'
 import type { RosterPick } from '../core/roster'
-import { categories, onRoster, points, shelfOf, system } from './catalogue.fixtures'
+import { categories, onRoster, points, shelfOf } from './catalogue.fixtures'
 
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const unitIn = (faction: string) => ({ faction, keywords: ['INFANTRY'], sizes: [1] })
@@ -214,16 +213,6 @@ describe('the Detachments a book offers under VS Data', () => {
       { id: 'guard', name: 'Guard', disposition: 'take-and-hold' },
       { id: 'wall', name: 'Wall', disposition: 'purge-the-foe' },
     ])
-  })
-
-  it('gives a Detachment the force disposition VS Data gives it', () => {
-    const file: CatalogueFile = { catalogue: { id: 'cat', name: 'Test catalogue', ...book } }
-    const index = buildIndex([system, file], 'test-revision')
-    expect(
-      detachmentsOf([system, file], index, vsRoster)
-        .get('cat')
-        ?.options.find((option) => option.id === 'guard')?.disposition,
-    ).toBe('take-and-hold')
   })
 })
 

@@ -283,16 +283,8 @@ it("reads the last finished import's lists while a newer revision's import is pa
 const loadedCatalogue = (revision: string): LoadedCatalogue => ({
   index: { revision, definitions: new Map(), pointsTypeId: 'pts' } as unknown as CatalogueIndex,
   characteristicNames: new Map(),
-  datacards: {
-    factions: new Map(),
-    detachmentRules: new Map(),
-    enhancements: new Map(),
-    armyRules: new Map(),
-    constructionDetachments: new Map(),
-  },
   factions: [],
   detachments: new Map(),
-  factionContents: new Map(),
 })
 
 it('serves an older verdict shape as a stand-in until the current shape finishes importing', async () => {

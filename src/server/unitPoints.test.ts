@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { evaluate } from '../core/evaluate'
 import { buildUnit } from '../core/roster'
-import { bookOf, card, points, withCards } from './catalogue.fixtures'
+import { bookOf, points } from './catalogue.fixtures'
 import { priceOf, rosterPrices } from '../shared/catalogueUnit'
 import { calculateRosterAssessment, calculateRosterPrice, calculateRosterTotals, savedRosterPriceInput } from '../shared/pricing'
 import { unitPointAdjustment, vsDataUnitPoints } from '../shared/unitPoints'
@@ -68,15 +68,8 @@ it('uses VS Data’s price in the picker, roster, assessment, and total', () => 
   })
 })
 
-it('keeps the catalogue price where VS Data prices the datasheet not, whatever its card prints', () => {
+it('keeps the catalogue price where VS Data prices the datasheet not', () => {
   const carded = bookOf({ selectionEntries: [{ id: 'lion', name: "Lion El'Jonson", type: 'model', costs: points(265) }] })
-  carded.factionContents.set(
-    'test-catalogue',
-    withCards(
-      'Test catalogue',
-      new Map([["Lion El'Jonson", card({ points: [{ models: '1', cost: '415', keyword: null, faction: null, detachment: null }] })]]),
-    ),
-  )
 
   expect(unitPointAdjustment(carded, 'cat', 'cat', 'lion', 1)).toBe(0)
 })

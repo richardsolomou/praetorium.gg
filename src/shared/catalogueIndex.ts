@@ -1,20 +1,9 @@
 import { cachedIn, remember } from '../core/collections'
-import {
-  buildIndex,
-  type Catalogue,
-  type CatalogueFile,
-  type CatalogueIndex,
-  type Definition,
-  importsOf,
-  nameOf,
-  targetOf,
-} from '../core/catalogue'
-import { hiddenByRules } from '../core/evaluate'
+import { buildIndex, type CatalogueFile, type CatalogueIndex, nameOf, targetOf } from '../core/catalogue'
 import { routeSlug } from '../core/slug'
 import { bookDatasheetSlugs, datasheetPageBySlug } from '../core/datasheetSlug'
 import { compareText, plainDashes } from '../core/text'
 import { normalizedName } from '../core/name'
-import { type FactionContent, type LoadedDatacards, noDatacards } from './datacards'
 import { catalogueFactionName, factionDisplayName } from './factionNames'
 import type { VsRosterData } from './vsDataLegality'
 import { vsCurrentOf } from './vsCurrent'
@@ -27,64 +16,22 @@ type CatalogueReference = { id: string; name: string; datasheets: number; detach
 type DetachmentOptions = { wrapperId: string; groupId: string; options: DetachmentOption[] }
 type DetachmentOption = { id: string; name: string; disposition: string | null }
 export type LoadedCatalogue = VsLoaded & {
-  datacardExcludedCatalogueIds?: ReadonlySet<string>
+  /**
+   * The index the builder engine reads, which goes with it: with no tree, the points cost type a rules version prices in
+   * (`TREELESS_FILES`) and its attachments.
+   */
   index: CatalogueIndex
+  /** Characteristic names by type ID, which only BSData's tree defined; the builder engine reads them and goes with them. */
   characteristicNames: Map<string, string>
   factions: { id: string; name: string; references: CatalogueReference[] }[]
   detachments: Map<string, DetachmentOptions>
-  factionContents: Map<string, FactionContent>
   /**
    * The base rules version a catalogue loaded without its own `edition` serves, which its plain book IDs read as: its
    * factions are named for it rather than for the field manual its points source was scraped from.
    */
   servedEdition?: Pick<CatalogueEdition, 'id' | 'name'>
-  /**
-   * Game Datacards' cards: none on the server, which reads no card (`noDatacards`), and a device's own where its
-   * download was saved before then.
-   */
-  datacards: LoadedDatacards
-  /** The catalogue's own texts as the server read them from its files; a device's catalogue has none. */
-  definitions?: DefinitionTexts
-}
-/**
- * The definitions' rules texts, which the catalogue holds as tokens: the files as read, each text's token, and the rules
- * and profiles holding it. Only the server holds them; what a text does is its VS Data record's, never its words'.
- */
-export type DefinitionTexts = {
-  /** Each file as the catalogue reads it, by where it was read from. */
-  files: readonly { file: CatalogueFile; path: string }[]
-  /** The token a string of the definitions, or a paragraph of one, is published as. */
-  token: (raw: string) => string | null
-  /** Every rules text the definitions hold, by `textKey`, whose facts a device downloads. */
-  keys: () => Iterable<string>
-  /** The rules and profiles that hold a text, by `textKey`: each by its id and name, the entries it sits within and its catalogue. */
-  holders?: (key: string) => readonly { id: string; name: string; within: readonly string[]; catalogue?: string }[]
-  /** The whole texts a rule or profile prints, by `textKey` as they are shown, and every entry it sits within, by its id. */
-  held?: (id: string) => { texts: readonly string[]; within: readonly string[] } | undefined
 }
 export const DISPOSITIONS = new Set(['take-and-hold', 'disruption', 'purge-the-foe', 'priority-assets', 'reconnaissance'])
-const DETACHMENT_ENTRY = 'detachment'
-export function catalogueFromIndex(
-  index: CatalogueIndex,
-  files: readonly CatalogueFile[],
-  datacards: LoadedDatacards,
-  vsRoster?: VsRosterData,
-): LoadedCatalogue {
-  const bsdataDetachments = detachmentsOf(files, index, vsRoster)
-  const bsdataFactions = factionsIn(index, bsdataDetachments)
-  // With no BSData books, as once the catalogue is gone, a rules version's books and Detachments are VS Data's, where its
-  // release carries its records (a download published before it did reads as it always has).
-  const vsOnly = !bsdataFactions.length && vsRoster?.construction ? vsOnlyBooks(vsRoster) : null
-  return {
-    index,
-    characteristicNames: characteristicNamesOf(files),
-    factions: vsOnly?.factions ?? bsdataFactions,
-    detachments: vsOnly?.detachments ?? bsdataDetachments,
-    factionContents: datacards.factions,
-    datacards,
-    ...(vsRoster ? { vsRoster } : {}),
-  }
-}
 const bookNames = rawBookNames.names as Record<string, readonly string[]>
 
 /**
@@ -122,144 +69,40 @@ export const TREELESS_FILES: readonly CatalogueFile[] = [
 ]
 
 /**
- * A rules version read from VS Data alone, as a snapshot with no catalogue tree serves it (`loadCatalogue`): an index
- * that defines a points cost type and nothing else, so a reader that reaches for a book, datasheet or force of the
- * tree finds none, with VS Data's books and Detachments (`catalogueFromIndex`, `vsOnlyBooks`). They carry the rules
- * version's own book IDs where it is loaded as one, as a tree loaded for one names its books (`editionCatalogueFiles`),
- * and the index holds its attachments as a tree's does.
+ * A rules version read from VS Data alone, as the service and a device read every one (`loadCatalogue`,
+ * `buildConstruction`): an index that defines a points cost type and nothing else, so a reader that reaches for a book,
+ * datasheet or force of a tree finds none, with VS Data's books and Detachments (`vsOnlyBooks`). They carry the rules
+ * version's own book IDs where it is loaded as one, as a tree loaded for one named its books, and the index holds its
+ * attachments.
  */
 export function treelessCatalogue(loaded: VsLoaded, revision: string): LoadedCatalogue {
   const { vsRoster, edition } = loaded
   const index = buildIndex(TREELESS_FILES, revision)
-  const catalogue = catalogueFromIndex(index, TREELESS_FILES, noDatacards(), vsRoster)
+  const books = vsRoster?.construction ? vsOnlyBooks(vsRoster) : { factions: [], detachments: new Map<string, DetachmentOptions>() }
   const own = (id: string) => (edition ? editionCatalogueId(edition.id, id) : id)
   return {
     ...loaded,
-    ...catalogue,
     index: { ...index, ...(vsRoster ? { attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts } : {}) },
-    factions: catalogue.factions.map((faction) => ({
+    characteristicNames: new Map(),
+    factions: books.factions.map((faction) => ({
       ...faction,
       id: own(faction.id),
       references: faction.references.map((reference) => ({ ...reference, id: own(reference.id) })),
     })),
-    detachments: new Map([...catalogue.detachments].map(([id, options]) => [own(id), options])),
+    detachments: new Map([...books.detachments].map(([id, options]) => [own(id), options])),
     // A download whose roster data predates its construction is refused before it is built (`OutdatedDownload`).
     ...(vsRoster?.construction && vsRoster.rulesVersion ? { vs: vsCurrentOf(vsRoster, vsRoster.rulesVersion) } : {}),
   }
 }
 
-/** Whether a rules version's files hold no book, as a download of one with no tree carries (`TREELESS_FILES`). */
-export const holdsNoBook = (files: readonly CatalogueFile[]) => !files.some((file) => file.catalogue)
-
 const bookIdSets = new WeakMap<LoadedCatalogue, ReadonlySet<string>>()
 /**
- * The books a catalogue holds, by the IDs a saved list names them by: its tree's, and the books it serves, which with
- * no tree are VS Data's, named by the frozen book map (`catalogue/legacy-ids/books.json`, `vsOnlyBooks`).
+ * The books a catalogue holds, by the IDs a saved list names them by: VS Data's, named by the frozen book map
+ * (`catalogue/legacy-ids/books.json`, `vsOnlyBooks`).
  */
 export const bookIdsOf = (loaded: LoadedCatalogue): ReadonlySet<string> =>
-  remember(bookIdSets, loaded, () => new Set([...loaded.index.catalogues.keys(), ...loaded.factions.map((faction) => faction.id)]))
+  remember(bookIdSets, loaded, () => new Set(loaded.factions.map((faction) => faction.id)))
 
-/** Characteristic type ids are defined inline throughout the source files. */
-export function characteristicNamesOf(files: readonly CatalogueFile[]) {
-  const names = new Map<string, string>()
-  const visit = (value: unknown) => {
-    if (Array.isArray(value)) return value.forEach(visit)
-    if (!value || typeof value !== 'object') return
-    const record = value as Record<string, unknown>
-    if (typeof record.typeId === 'string' && typeof record.name === 'string' && typeof record.$text === 'string') {
-      names.set(record.typeId, record.name)
-    }
-    Object.values(record).forEach(visit)
-  }
-  files.forEach(visit)
-  return names
-}
-export function factionsIn(index: CatalogueIndex, detachments: Map<string, DetachmentOptions>) {
-  return [...index.catalogues.values()]
-    .filter((catalogue) => unitCount(index, catalogue.id) > 0)
-    .map((catalogue) => ({
-      id: catalogue.id,
-      name: catalogue.name,
-      references: [
-        {
-          id: catalogue.id,
-          name: catalogue.name,
-          datasheets: unitCount(index, catalogue.id),
-          detachments: detachments.get(catalogue.id)?.options.length ?? 0,
-        },
-      ],
-    }))
-    .toSorted((left, right) => compareText(left.name, right.name))
-}
-/**
- * Each book's Detachments, in the catalogue's wrapper that a list selects them through, each with the force disposition
- * its rules version's VS Data release gives it, where VS Data has the Detachment.
- */
-export function detachmentsOf(
-  files: readonly CatalogueFile[],
-  index: CatalogueIndex,
-  vsRoster?: VsRosterData,
-): Map<string, DetachmentOptions> {
-  const books = new Map<string, Catalogue>()
-  for (const file of files) if (file.catalogue) books.set(file.catalogue.id, file.catalogue)
-
-  const found = new Map<string, DetachmentOptions>()
-  for (const book of books.values()) {
-    if (book.library) continue
-    for (const source of [book, ...importsOf(book, books, index.definitions)]) {
-      const wrapper = wrapperIn(source, index)
-      if (!wrapper) continue
-      const options = wrapper.options
-        .filter((option) => !option.hidden && !hiddenByRules(option, index, { primaryCatalogueId: book.id }))
-        .map((option) => ({
-          id: option.id,
-          name: nameOf(option, index.definitions),
-          disposition: vsDisposition(vsRoster, option.id, dispositionOf(option, index)),
-        }))
-        .toSorted((left, right) => compareText(left.name, right.name))
-      if (!options.length) continue
-      found.set(book.id, { wrapperId: wrapper.wrapperId, groupId: wrapper.groupId, options })
-      break
-    }
-  }
-  return found
-}
-function wrapperIn(book: Catalogue, index: CatalogueIndex) {
-  const roots: Definition[] = [...(book.selectionEntries ?? []), ...(book.sharedSelectionEntries ?? []), ...(book.entryLinks ?? [])]
-  for (const wrapper of roots) {
-    const target = targetOf(wrapper, index.definitions)
-    if (target.type !== 'upgrade') continue
-    if (!nameOf(wrapper, index.definitions).toLowerCase().startsWith(DETACHMENT_ENTRY)) continue
-    for (const group of groupsOf(target)) {
-      const inside = targetOf(group, index.definitions)
-      const options = [...(inside.selectionEntries ?? []), ...(inside.entryLinks ?? [])]
-      if (options.length) return { wrapperId: wrapper.id, groupId: group.id, options }
-    }
-  }
-  return null
-}
-const groupsOf = (entry: Definition): Definition[] => [
-  ...(entry.selectionEntryGroups ?? []),
-  ...(entry.entryLinks ?? []).filter((link) => link.type === 'selectionEntryGroup'),
-]
-const dispositionOf = (option: Definition, index: CatalogueIndex) =>
-  [...(option.categoryLinks ?? []), ...(targetOf(option, index.definitions).categoryLinks ?? [])]
-    .map((link) => routeSlug(link.name ?? ''))
-    .find((slug) => DISPOSITIONS.has(slug)) ?? null
-/**
- * A Detachment's force disposition by its slug: one VS Data gives it, the catalogue's where it is among them, as a
- * Detachment can have several; the catalogue's where VS Data has not the Detachment.
- */
-function vsDisposition(vsRoster: VsRosterData | undefined, optionId: string, catalogue: string | null) {
-  const id = vsRoster?.detachments[optionId]
-  const record = id ? vsRoster.construction.definitions.detachment?.[id] : undefined
-  if (!record) return catalogue
-  const given = ((record.data as { dispositions?: readonly string[] }).dispositions ?? []).map((pack) =>
-    pack.slice(pack.lastIndexOf('.') + 1),
-  )
-  return catalogue && given.includes(catalogue) ? catalogue : (given[0] ?? null)
-}
-const unitCount = (index: CatalogueIndex, catalogueId: string) => index.datasheets.get(catalogueId)?.size ?? 0
 export const datasheetsOf = (index: CatalogueIndex, catalogueId: string) => index.datasheets.get(catalogueId) ?? new Set<string>()
 /**
  * Whether a datasheet belongs on this faction's public discovery surfaces.

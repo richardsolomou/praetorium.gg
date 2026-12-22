@@ -4,7 +4,7 @@ import { standingAttachments } from '../src/core/attachedUnits'
 import type { RosterPick } from '../src/core/roster'
 import { FIELDING_FREEZE, frozenCombatants, frozenCombatIn } from '../src/shared/frozenCombat'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
-import { addedPick } from './lib/bookUnit'
+import { addedPick } from './lib/bookDatasheets'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'

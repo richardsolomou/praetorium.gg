@@ -9,7 +9,7 @@ import {
 } from './referenceCorpus'
 import type { ReferenceDocument } from '../contracts/reference'
 import type { LoadedRules } from '../shared/rules'
-import { bookOf, card, withCards } from './catalogue.fixtures'
+import { bookOf } from './catalogue.fixtures'
 import { compileCanonicalCatalogue } from './canonicalCatalogue'
 import { VS_DATA_ATTRIBUTION } from '../shared/vsData'
 import { KOTC_MATCHUP_ID } from '../contracts/terrain'
@@ -62,7 +62,6 @@ it.each([{ edition: null }, { edition: { id: 'previous', slug: 'codex-2026-10-13
   'publishes version-free datasheet URLs whatever the rules version (%o)',
   ({ edition }) => {
     const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
-    loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
     const sources = {
       canonicalCatalogue: () => compileCanonicalCatalogue(loaded, { definitions: 'one' }),
       catalogue: () => loaded,
@@ -80,7 +79,6 @@ it.each([{ edition: null }, { edition: { id: 'previous', slug: 'codex-2026-10-13
 // one naming no faction finds the rule once, as the parent's.
 it("files each army rule under the factions playing it, and finds a parent's rule once where no faction is named", () => {
   const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
-  loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
   const compiled = compileCanonicalCatalogue(loaded, { definitions: 'one' })
   const sheet = compiled.datasheets[0]!
   const chapterSheet = {
@@ -129,7 +127,6 @@ it("files each army rule under the factions playing it, and finds a parent's rul
 
 it('invalidates cached citations when the faction route changes', () => {
   const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
-  loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
   const source = compileCanonicalCatalogue(loaded, { definitions: 'one' })
   const sources = {
     canonicalCatalogue: () => source,
@@ -722,7 +719,6 @@ it('keeps missing source descriptions explicit in bounded documents', () => {
 // carries, with no placeholder beside it; one whose record has no summary says its description is unavailable and serves none.
 it('summarizes a datasheet ability by the VS Data record it carries, with no printed text', () => {
   const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
-  loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
   const compiled = compileCanonicalCatalogue(loaded, { definitions: 'one' })
   const keyed = (id: string, name: string, vsDataId: string) => ({ id, name, description: null, kind: 'wargear' as const, vsDataId })
   const source = {
@@ -803,7 +799,6 @@ it.each([
 
 it('shares one build among concurrent reads of a corpus', async () => {
   const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
-  loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
   const compiled = compileCanonicalCatalogue(loaded, { definitions: 'one' })
   const sources = { canonicalCatalogue: () => compiled, fullCatalogue: () => compiled, catalogue: () => loaded, rules: () => null }
 
@@ -822,7 +817,6 @@ it('finds a mission record by the Game Datacards ID it once had', () => {
 // Every Tyranids datasheet repeats Synapse, so a Trygon's would read as a SYNAPSE unit's without saying it holds no keyword.
 it('says whether a datasheet holds the keyword an army rule it repeats is named for', () => {
   const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
-  loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
   const compiled = compileCanonicalCatalogue(loaded, { definitions: 'one' })
   const sheet = compiled.datasheets[0]!
   const synapse = { id: 'synapse', name: 'Synapse', description: 'Army rule text.', kind: 'faction' as const }

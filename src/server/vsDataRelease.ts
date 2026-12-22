@@ -858,8 +858,8 @@ export function compactVsDataRelease(directory: string, file: string) {
     if (!Object.keys(byUnit).length) continue
     for (const name of redirected) unitRedirects[name] = byUnit
   }
-  // A BSData profile only a record retired with no successor names is a rule the rules version no longer prints: the
-  // loader withholds it wherever BSData gives it, as no record stands for it (`withoutAbsentAbilities`).
+  // A BSData profile only a record retired with no successor names is a rule the rules version no longer prints. The
+  // loader withheld it from BSData's tree; with no tree read, nothing reads the list any more.
   const named = new Set(current.flatMap((entry) => entry.aliases ?? []))
   const retiredAbilities = [
     ...new Set(

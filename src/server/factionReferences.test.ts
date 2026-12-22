@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bookOf, withCards } from './catalogue.fixtures'
+import { bookOf } from './catalogue.fixtures'
 import { detachmentNamed, detachmentsOffering, factionIndexFor, factionsFor, isReferenceDetachment } from '../shared/factionReferences'
 import type { LoadedRules } from '../shared/rules'
 import { vsRosterData } from '../shared/vsDataLegality'
@@ -478,7 +478,6 @@ describe('the datasheet count a faction page shows', () => {
         { id: 'legend', name: 'Tomb Stalker [Legends]', type: 'model' },
       ],
     })
-    loaded.factionContents.set('test-catalogue', withCards('Test catalogue', ['Plague Walkers', 'Chapter Champion']))
     expect(factionIndexFor(loaded, null).factions[0]?.references[0]?.datasheets).toBe(
       (await referenceFactionDatasheets(loaded, { catalogueId: 'cat', query: '' })).length,
     )

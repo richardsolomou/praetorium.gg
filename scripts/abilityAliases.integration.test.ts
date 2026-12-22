@@ -15,7 +15,7 @@ import { completeSteps } from '../src/shared/steps'
 import type { VsDataUnits } from '../src/shared/vsData'
 import { abilitySummaryIn, datasheetAbilitySummary } from '../src/shared/vsDataAbilities'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
-import { describedReferenceDatasheet, referenceEntriesIn } from './lib/referenceDatasheets'
+import { describedReferenceDatasheet, referenceEntriesIn } from './lib/bookDatasheets'
 import tournamentLists from './seedPreviewTournamentLists.json' with { type: 'json' }
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
