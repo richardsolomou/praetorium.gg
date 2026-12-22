@@ -73,6 +73,19 @@ vi.mock('./referenceApi', async () => {
     referenceDocumentFor: async (id: string) => ({ corpus, document: corpus.byId.get(id) }),
     referenceRecordFor: async (id: string) => ({ corpus, record: referenceRecord(corpus, null, id) }),
     referenceRateLimit: rateLimit,
+    referenceUnitsFor: async (_faction: string, { query }: { query?: string }) => ({
+      units: {
+        faction: { id: 'marines', slug: 'space-marines', name: 'Space Marines', datasheets: 0, detachments: 0 },
+        battleSize: null,
+        nonMatchedPlay: false,
+        query: query ?? null,
+        detachment: null,
+        detachments: [],
+        crucibleUnitLimit: null,
+        units: [],
+        revisions: {},
+      },
+    }),
   }
 })
 vi.mock('./servedVsData', () => ({ servedVsDataSummaries: async () => null }))
@@ -679,6 +692,26 @@ it('keeps every published tool and argument', async () => {
       served.has(name) ? args.filter((arg) => !served.get(name)!.includes(arg)).map((arg) => `${name}.${arg}`) : [name],
     ),
   ).toEqual([])
+})
+
+it('describes an argument both sides take once, keeping every field of the second side', async () => {
+  const response = await handleReferenceMcp(rpcRequest('tools/list'))
+  type Schema = { description?: string; properties: Record<string, Schema> }
+  const { tools } = ((await response.json()) as { result: { tools: { name: string; inputSchema: Schema }[] } }).result
+  const { attacker, defender } = tools.find((tool) => tool.name === 'simulate_combat')!.inputSchema.properties
+
+  expect(attacker!.properties.roster!.description).toBeTruthy()
+  expect(defender!.properties.roster).toEqual({ ...attacker!.properties.roster, description: undefined })
+  expect(Object.keys(defender!.properties)).toEqual(Object.keys(attacker!.properties))
+})
+
+it.each([
+  [{}, []],
+  [{ query: 'Intercessor' }, null],
+  [{ query: 'Intercessor', listDetachments: true }, []],
+])('lists detachments unless a query looks up a unit: %j', async (input, detachments) => {
+  const response = await handleReferenceMcp(toolRequest('list_units', { faction: 'Space Marines', ...input }))
+  expect(await response.json()).toMatchObject({ result: { structuredContent: { detachments } } })
 })
 
 // Roster grades were removed, so an assistant reading the tools or the guide must not be told it can grade a list.

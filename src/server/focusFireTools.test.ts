@@ -224,6 +224,19 @@ it('gives one attacker the result simulate_combat gives its phase', async () => 
   })
 })
 
+it('gives a brief simulate_combat answer the odds of the full one', async () => {
+  type Phases = Record<'shooting' | 'melee' | 'shootingThenMelee', Record<string, unknown>>
+  const pair = { attacker: squad, defender: target }
+  const full = (await simulateCombat(pair)).structuredContent as Phases
+  const brief = (await simulateCombat({ ...pair, brief: true })).structuredContent as Phases
+
+  for (const phase of ['shooting', 'melee', 'shootingThenMelee'] as const) {
+    const { status, expectedModelsDestroyed, expectedWoundsLost, destroyedChance } = full[phase]
+    expect(status).toBe('estimated')
+    expect(brief[phase]).toEqual({ status, expectedModelsDestroyed, expectedWoundsLost, destroyedChance })
+  }
+})
+
 // The exact joint distribution: a later attacker meets every state the earlier one can leave, not its average.
 it('carries the defender between attackers as simulate_combat carries shooting into melee', async () => {
   const combined = (await simulateCombat({ attacker: squad, defender: target })).structuredContent as {
@@ -275,6 +288,18 @@ it("names each step's weapon keywords the calculation leaves out, as simulate_co
   })
   expect(alone.shooting.notModelled).toHaveLength(1)
   expect(answer.steps.map((step) => step.notModelled)).toEqual([undefined, alone.shooting.notModelled])
+})
+
+it('keeps the ignored modifiers and keyword effects of the full simulate_combat answer in a brief one', async () => {
+  type Warned = { ignoredModifiers: unknown[]; shooting: { notModelled: string[] } }
+  const pair = { attacker: side(whaler), defender: target, modifiers: { melee: { charged: true } } }
+  const full = (await simulateCombat(pair)).structuredContent as Warned
+  const brief = (await simulateCombat({ ...pair, brief: true })).structuredContent as Warned
+
+  expect(full.ignoredModifiers).toHaveLength(1)
+  expect(brief.ignoredModifiers).toEqual(full.ignoredModifiers)
+  expect(full.shooting.notModelled).toHaveLength(1)
+  expect(brief.shooting.notModelled).toEqual(full.shooting.notModelled)
 })
 
 it('refuses shooting after the fight and a Command Re-roll spent twice in a phase', async () => {
