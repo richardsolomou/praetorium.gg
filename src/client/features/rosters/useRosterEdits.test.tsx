@@ -114,3 +114,60 @@ it('waits for a price that names only these picks before judging embarks', () =>
   expect(captureException).toHaveBeenCalledTimes(1)
   act(() => root.unmount())
 })
+
+// While the list reprices, the hook tells the editor which pick each kept unit was priced from: a unit built from this
+// very `vs`, which VS Data here can't read, saves a loadout edit as catalogue choices rather than keeping the `vs`.
+it('drops an unread `vs` from a loadout edit while the list reprices, its unit priced from the pick as it stands', () => {
+  const vs = { models: { 'castellum-stronghold': 1 }, options: { 'castellum-stronghold-weapons': { 'twin-icarus-missiles': 1 } } }
+  let held: KeyedPick[] = [{ key: 0, entryId: 'stronghold', catalogueId: 'imperium', vs }]
+  const stronghold = {
+    size: { models: 1, min: 1, max: 1 },
+    toggles: [],
+    choices: [
+      {
+        key: 'weapons',
+        options: [
+          { id: 'missiles', count: 1 },
+          { id: 'battle-cannon', count: 0 },
+        ],
+      },
+    ],
+  }
+  const price: Price = {
+    ...priceOf([]),
+    pickUnits: [stronghold] as unknown as Price['pickUnits'],
+    pricePending: true,
+    pricedPicks: [{ entryId: 'stronghold', catalogueId: 'imperium', vs }],
+  }
+  type Edit = ReturnType<typeof useRosterEdits>['edit']
+  const shown: { edit?: Edit } = {}
+  function Editor({ seen }: { seen: (edit: Edit) => void }) {
+    const { edit } = useRosterEdits({
+      picks: held,
+      setPicks: (update) => (held = typeof update === 'function' ? update(held) : update),
+      annotated: held,
+      held: {},
+      allocateKey: () => 1,
+      catalogueId: 'imperium',
+      price,
+      building: true,
+      editable: true,
+      locked: false,
+      setSelected: () => {},
+    })
+    seen(edit)
+    return null
+  }
+  const root = createRoot(document.createElement('div'))
+  act(() =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Editor seen={(edit) => (shown.edit = edit)} />
+      </QueryClientProvider>,
+    ),
+  )
+
+  act(() => shown.edit?.choose(0, 'weapons', 'battle-cannon'))
+  expect(held).toEqual([{ key: 0, entryId: 'stronghold', catalogueId: 'imperium', choices: { weapons: 'battle-cannon' } }])
+  act(() => root.unmount())
+})
