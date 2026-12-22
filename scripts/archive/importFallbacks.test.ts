@@ -1,13 +1,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { buildUnit, type RosterPick } from '../src/core/roster'
-import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
-import { type ImportFallback, withImportedVsPicks } from '../src/shared/importedVsPicks'
-import { calculateRosterPrice } from '../src/shared/pricing'
-import type { LoadedRules } from '../src/shared/rules'
-import { importVsMaps } from '../src/server/importVsMaps'
-import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { buildUnit, type RosterPick } from '../../src/core/roster'
+import type { LoadedCatalogue } from '../../src/shared/catalogueIndex'
+import { type ImportFallback, withImportedVsPicks } from '../../src/shared/importedVsPicks'
+import { calculateRosterPrice } from '../../src/shared/pricing'
+import type { LoadedRules } from '../../src/shared/rules'
+import { importVsMaps } from '../../src/server/importVsMaps'
+import { loadSnapshot } from '../lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
@@ -15,7 +15,7 @@ const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
  * Why an imported catalogue pick stays one rather than coming in as a VS pick, as the corpus tools count it: each case a
  * shape the import corpus holds, built here from the catalogue's IDs alone.
  */
-describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('an imported pick that stays a catalogue pick', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an imported pick that stays a catalogue pick', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 

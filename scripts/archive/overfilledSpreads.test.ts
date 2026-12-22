@@ -1,19 +1,19 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { buildUnit, type RosterPick } from '../src/core/roster'
-import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
-import { withImportedVsPicks } from '../src/shared/importedVsPicks'
-import { calculateRosterPrice } from '../src/shared/pricing'
-import type { LoadedRules } from '../src/shared/rules'
-import { importVsMaps } from '../src/server/importVsMaps'
-import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { buildUnit, type RosterPick } from '../../src/core/roster'
+import type { LoadedCatalogue } from '../../src/shared/catalogueIndex'
+import { withImportedVsPicks } from '../../src/shared/importedVsPicks'
+import { calculateRosterPrice } from '../../src/shared/pricing'
+import type { LoadedRules } from '../../src/shared/rules'
+import { importVsMaps } from '../../src/server/importVsMaps'
+import { loadSnapshot } from '../lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const deathGuard = '5108-f98-63c2-53cb'
 const plagueMarines = '7ff5-9b50-8c58-b32e'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('a catalogue pick saved fuller than it builds', () => {
+describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a catalogue pick saved fuller than it builds', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 
