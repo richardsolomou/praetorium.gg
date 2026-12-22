@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.33 (2026-12-22)
+
+### Patch Changes
+
+- beb6deb: [rosters] A unit fielding one model, such as a lone Broadside Shas'vre, shows the Wounds its Shield Drones give on its datasheet.
+
 ## 0.350.32 (2026-12-22)
 
 ### Patch Changes
