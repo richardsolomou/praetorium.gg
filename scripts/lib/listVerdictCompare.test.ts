@@ -13,17 +13,35 @@ describe('the list verdict gate', () => {
   })
 
   it.each([
-    ['legal → refused', { ...before, kept: { ...legal, errors: ['Captain: 2 Enhancements, at most 1'] } }],
-    ['refused → legal', { ...before, still: { ...refused, errors: [] } }],
-    ['points change', { ...before, kept: { ...legal, points: 2005 } }],
-    ['errors change', { ...before, still: { ...refused, errors: ['Intercessor Squad: 11 models, at most 10'] } }],
-    ['priced before only', { ...before, kept: null }],
-    ['priced after only', { ...before, never: legal }],
-    ['new to this copy', { ...before, added: legal }],
-  ])('fails on %s and prints no digits', (label, after: Verdicts) => {
+    {
+      change: 'a legal list refused',
+      label: 'legal → refused',
+      after: { ...before, kept: { ...legal, errors: ['Captain: 2 Enhancements, at most 1'] } },
+    },
+    { change: 'a refused list legal', label: 'refused → legal', after: { ...before, still: { ...refused, errors: [] } } },
+    { change: 'new points', label: 'points change', after: { ...before, kept: { ...legal, points: 2005 } } },
+    {
+      change: 'a new error',
+      label: 'errors change',
+      after: { ...before, still: { ...refused, errors: ['Intercessor Squad: 11 models, at most 10'] } },
+    },
+    {
+      change: 'an error repeated',
+      label: 'errors change',
+      after: { ...before, still: { ...refused, errors: [...refused.errors, ...refused.errors] } },
+    },
+    { change: 'a list no longer priced', label: 'priced before only', after: { ...before, kept: null } },
+    { change: 'a list priced only now', label: 'priced after only', after: { ...before, never: legal } },
+    { change: 'a list only in this run', label: 'new to this copy', after: { ...before, added: legal } },
+    { change: 'a list missing from this run', label: 'gone from this copy', after: { kept: legal, still: refused } },
+  ])('fails on $change and prints no digits', ({ label, after }: { label: string; after: Verdicts }) => {
     const gate = verdictGate(before, after)
     expect(gate.failed).toBe(true)
     expect(gate.lines).toContain(`  ${label}`)
     expect(gate.lines.join('\n')).not.toMatch(/\d/)
+  })
+
+  it('fails when there are no lists to compare', () => {
+    expect(verdictGate({}, {}).failed).toBe(true)
   })
 })
