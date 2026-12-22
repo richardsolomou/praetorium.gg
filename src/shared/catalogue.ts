@@ -384,13 +384,15 @@ export function contextualAbilitiesIn(
   const detachmentGrants = () => detachmentDeploymentGrantsIn(loaded, catalogueId, context, context.unitKeywords)
   const distinct = (abilities: readonly GrantedAbility[]) => uniqueBy(abilities, (ability) => JSON.stringify([ability.name, ability.core]))
   const root = loaded.index.definitions.get(entryId)
-  if (!root) return distinct(detachmentGrants())
   const selected =
     context.unitSelectionIndex === undefined
       ? defaultSelection(entryId, loaded.index, { primaryCatalogueId: catalogueId })
       : context.selections[context.unitSelectionIndex]
-  const definitions = selected ? definitionsInSelections([selected], [0], loaded.index) : []
-  const intrinsic = definitionAndTarget(root, loaded.index)
+  // A VS pick with no catalogue entry, as every pick is where the snapshot holds no BSData tree, has no tree to walk for
+  // its own rules: it holds only what it is granted, by VS Data's records at the place it stands in by its own ID
+  // (`rosterSelectionOf`), as a leader's rule grants its bodyguard, and by its Detachments.
+  const definitions = root && selected ? definitionsInSelections([selected], [0], loaded.index) : []
+  const intrinsic = root ? definitionAndTarget(root, loaded.index) : []
   const linkedIn = (selections: readonly Selection[]) =>
     intrinsic.flatMap((definition) => linkedAbilityNames(definition, loaded.index, catalogueId, selections))
   const linked = linkedIn(context.selections)
@@ -399,14 +401,20 @@ export function contextualAbilitiesIn(
   const removed = new Set(removedAbilitiesIn(loaded, context).map(abilityKey))
   // A unit only VS picks make is granted what VS Data's records say, as its sheet shows (`walk`).
   const vsOnly = vsOnlyAt(context, context.unitSelectionIndex)
+  // With no tree, a VS pick holds its own rules by VS Data's records, by the names its sheet prints them under
+  // (`vsOnlySheet`), as an Inquisitor's Authority of the Inquisition, which lets it embark with the unit it leads.
+  const picked = context.unitSelectionIndex === undefined ? undefined : context.vsAtSelection?.[context.unitSelectionIndex]
+  const vsDefinitions = !root && ownRules && picked ? (context.vsDefinitions ?? vsDefinitionsOf(loaded)) : null
+  const vsOwn = vsDefinitions ? [...vsHeldAbilities(vsDefinitions, picked!)].map((id) => loaded.vsRoster?.abilities?.names[id] ?? id) : []
   return distinct([
     ...[
+      ...vsOwn,
       ...(ownRules ? linked : linked.filter((name) => !bare.includes(name))),
       ...definitions
         .filter((definition) => ownRules || !intrinsic.some((own) => own.id === definition.id))
         .flatMap((definition) =>
           definitionAndTarget(definition, loaded.index).flatMap((source) =>
-            abilityProfileNames(source, loaded.index, root.absentAbilities, selected?.id ?? entryId),
+            abilityProfileNames(source, loaded.index, root?.absentAbilities, selected?.id ?? entryId),
           ),
         ),
     ]
@@ -423,6 +431,7 @@ export function contextualAbilitiesIn(
       vsOnly ? (at) => vsHoldingAt(loaded, context, at) : undefined,
       vsOnly ? (at) => factsAt(loaded, context, at) : undefined,
       vsOnly ? () => vsKeywordNamesAt(loaded, context) : undefined,
+      vsOnly ? (at) => vsReferencesAt(loaded, context, at) : undefined,
     ),
     // A Detachment's grant counts only where it holds outright: one under a condition is no deployment ability yet.
     ...detachmentGrants().filter(({ name }) => !removed.has(abilityKey(name))),
@@ -510,10 +519,11 @@ export function offeredPicksIn(
   context: Pick<DatasheetContext, 'selections' | 'unitSelectionIndex' | 'vsAtSelection'>,
 ): { rule: string; grant: PickedGrant }[] {
   const root = loaded.index.definitions.get(entryId)
-  if (!root) return []
   const at = context.unitSelectionIndex
   const selected = at === undefined ? defaultSelection(entryId, loaded.index, { primaryCatalogueId: catalogueId }) : context.selections[at]
-  const definitions = [root, ...(selected ? definitionsInSelections([selected], [0], loaded.index) : [])]
+  // A VS pick with no catalogue entry, as every pick is where the snapshot holds no BSData tree, has no profiles to walk:
+  // it offers what the abilities it holds offer alone, at the place it stands in by its own ID (`rosterSelectionOf`).
+  const definitions = root ? [root, ...(selected ? definitionsInSelections([selected], [0], loaded.index) : [])] : []
   // A VS pick offers what the abilities it holds offer: a profile standing for one it doesn't hold offers nothing.
   const holding = at === undefined ? null : vsHoldingAt(loaded, context, at)
   const pickFacts = factsAt(loaded, context, at)
@@ -523,7 +533,7 @@ export function offeredPicksIn(
   }
   for (const definition of definitions)
     for (const source of definitionAndTarget(definition, loaded.index))
-      for (const profile of abilityProfilesOf(source, loaded.index, root.absentAbilities)) {
+      for (const profile of abilityProfilesOf(source, loaded.index, root?.absentAbilities)) {
         if (holding && !holding.counts(profile.id, profile.name)) continue
         // A profile standing for an ability the pick holds offers what that ability's record states, under its own name.
         const stands = holding?.standsFor(profile.id)
@@ -2308,7 +2318,22 @@ const leaderGrantsAt = (loaded: LoadedCatalogue, catalogueId: string, context: D
     vsOnlyAt(context, at) ? (place) => vsHoldingAt(loaded, context, place) : undefined,
     vsOnlyAt(context, at) ? (place) => factsAt(loaded, context, place) : undefined,
     vsOnlyAt(context, at) ? () => vsKeywordNamesAt(loaded, context, at) : undefined,
+    vsOnlyAt(context, at) ? (place) => vsReferencesAt(loaded, context, place) : undefined,
   )
+
+/**
+ * What a grant naming the unit its rule's bearer is attached to finds the VS pick at `at` by: its name and the keywords
+ * VS Data prints for it and its fielded models (`vsCompanionOf`), as Lord of the Host's EMPEROR'S CHILDREN BATTLELINE.
+ */
+function vsReferencesAt(
+  loaded: LoadedCatalogue,
+  context: Pick<DatasheetContext, 'vsAtSelection' | 'vsRoster' | 'vsDefinitions'>,
+  at: number,
+): string[] {
+  const picked = context.vsAtSelection?.[at]
+  const companion = picked && vsCompanionOf(loaded, context, picked, undefined, context.vsDefinitions ?? vsDefinitionsOf(loaded))
+  return companion ? [...companion.names, ...companion.keywords] : []
+}
 
 /** The keywords of the VS pick at `at`, the context's unit by default, by name, its fielded models' among them (`vsCompanionOf`). */
 function vsKeywordNamesAt(
@@ -2362,6 +2387,8 @@ function grantedAbilitiesInAttachedUnit(
   factsOf?: (at: number) => TextFactsByKey | undefined,
   /** The unit's keywords by name, as VS Data gives them, where the catalogue tree holds none of its categories. */
   selectedKeywordNames?: () => readonly string[] | undefined,
+  /** What a grant naming the unit at a place finds it by where no catalogue tree defines it (`vsReferencesAt`). */
+  vsReferencesOf?: (at: number) => readonly string[],
 ): GrantedChip[] {
   if (unitSelectionIndex === undefined) return []
   const found = new Map<
@@ -2401,6 +2428,8 @@ function grantedAbilitiesInAttachedUnit(
       const name = index.categories.get(id)?.name
       return name ? [withoutFactionPrefix(name)] : []
     })
+    // A pick no catalogue tree defines, as every pick where the snapshot holds none, is found by VS Data's name and keywords.
+    if (!definition && !categories.length) return [...new Set(vsReferencesOf?.(at) ?? [])]
     const abilities = selection
       ? definitionsInSelections([selection], [0], index).flatMap((selected) =>
           definitionAndTarget(selected, index).flatMap((source) => [

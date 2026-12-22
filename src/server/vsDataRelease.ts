@@ -202,6 +202,23 @@ export function checkVsDataRelease(directory: string, editions: readonly { id: s
   return edition
 }
 
+/**
+ * The retired release line a pinned earlier VS Data release, once verified, is kept for: one describing an MFM no rules
+ * version here plays any more, named by its tag (`rules-<line>-v<version>`), whose construction file alone keeps the
+ * saved picks holding its VS IDs readable. Null where a rules version plays the release, which `checkVsDataRelease`
+ * then matches; a release no tag names, or whose line a rules version names, is refused as that refuses it.
+ */
+export function retiredVsDataLine(directory: string, editions: readonly { id: string; name: string }[], release: string) {
+  const errors = vsDataReleaseErrors(directory)
+  if (errors.length) throw new Error(`VS Data release failed verification:\n${errors.join('\n')}`)
+  const { rulesVersion } = readVsDataManifest(directory)!
+  if (vsDataEdition(rulesVersion, editions)) return null
+  const line = /^rules-([a-z0-9]+(?:-[a-z0-9]+)*)-v\d+\.\d+\.\d+$/.exec(release)?.[1]
+  if (!line || editions.some((edition) => edition.id === line))
+    throw new Error(`VS Data release describes ${describe(rulesVersion)}, which no rules version plays`)
+  return line
+}
+
 /** A Stratagem record's typed facts, or none for any other record; the limit is read only from versioned facts. */
 function stratagemOf(
   { kind, id, data }: z.infer<typeof recordSchema>,

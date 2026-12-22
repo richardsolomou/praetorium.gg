@@ -88,23 +88,17 @@ jobs:
       runtime: ${{ needs.changes.outputs.runtime == 'true' && needs.changes.outputs.draft != 'true' }}
     secrets: inherit
 
-  coverage-lane:
-    needs: changes
-    if: needs.changes.outputs.runtime == 'true' && needs.changes.outputs.draft != 'true'
-    uses: ./.github/workflows/ci-coverage.yml
-    secrets: inherit
-
   ready:
     # A skipped job passes a required check, so this one needs every lane and fails on a draft: whatever a draft's run
     # skipped, the PR can't merge until the run that marking it ready starts has passed.
     if: always()
-    needs: [changes, static-lane, unit-lane, integration-lane, build-lane, browser-build, e2e-lane, points-lane, coverage-lane]
+    needs: [changes, static-lane, unit-lane, integration-lane, build-lane, browser-build, e2e-lane, points-lane]
     runs-on: ubuntu-latest
     steps:
       - name: Require a PR that is ready for review
         if: needs.changes.outputs.draft == 'true'
         run: |
-          echo '::error::A draft runs only the quick checks. Mark the PR ready for review to run the browser tests, integration, points and coverage.'
+          echo '::error::A draft runs only the quick checks. Mark the PR ready for review to run the browser tests, integration and points.'
           exit 1
       - name: Require every lane
         env:

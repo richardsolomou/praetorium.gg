@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { AgentTools } from './agentTools'
 import { bookOf } from './catalogue.fixtures'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
+import { SAVED_CHOICE_UNAVAILABLE } from '../shared/vsDataLegality'
 import { gladiusList, gladiusTaskForce, intercessorSquad, VS_ONLY_RULES_VERSION, vsOnlyCatalogue } from './vsOnly.fixtures'
 
 const book = bookOf({
@@ -187,18 +188,15 @@ it('names the Detachment and points snapshot records a roster summary reads', as
   ])
 })
 
-// A saved pick the data can no longer build asks the player for another unit; the same ID in a pick the caller adds is
-// the caller's to correct, so the answer names it and the IDs to use instead.
+// A saved pick holding a model the data no longer has keeps its unit and asks the player to reselect its options; the
+// same ID in a pick the caller adds is the caller's to correct, so the answer names it and the IDs to use instead.
 it('names a stray VS Data ID only in a pick the caller adds', async () => {
   const problems = async (patch?: object) => {
     const answer = await tools().execute('check_roster', { roster: 'public-stray', ...(patch ? { patch } : {}) })
     return (answer.structuredContent as { summary: { problems: string[] } }).summary.problems
   }
   const [stored, added] = await Promise.all([problems(), problems({ remove: [1], add: [strayPick] })])
-  expect(stored).toEqual([
-    'Intercessor Squad: this saved datasheet is no longer available; choose a current unit',
-    '1 unit is missing from the current army data',
-  ])
+  expect(stored).toEqual([`Intercessor Squad: ${SAVED_CHOICE_UNAVAILABLE}`])
   expect(added).toEqual([
     `Intercessor Squad: it has no model ${intercessorSquad.unit}.x under vs.models; it takes ${intercessorSquad.intercessor}, ${intercessorSquad.sergeant}`,
   ])

@@ -47,9 +47,12 @@ describe.skipIf(!exists)('what the browser gets from Praetorium', () => {
     const rules = loadRules(root, { iconDirectory: path.join(root, 'faction-icons'), catalogue })!
     const canonical = loadCanonicalCatalogue(root) ?? compileCanonicalCatalogueFromSnapshot(catalogue, rules, root)
     const sources = { catalogue: () => catalogue, rules: () => rules, canonicalCatalogue: () => canonical }
-    const definitionFiles = fs
-      .readdirSync(path.join(root, 'definitions'))
-      .map((name) => JSON.parse(fs.readFileSync(path.join(root, 'definitions', name), 'utf8')) as unknown)
+    // A VS-only snapshot holds no tree, so it has no BSData prose to leak; an older snapshot still does.
+    const definitionFiles = fs.existsSync(path.join(root, 'definitions'))
+      ? fs
+          .readdirSync(path.join(root, 'definitions'))
+          .map((name) => JSON.parse(fs.readFileSync(path.join(root, 'definitions', name), 'utf8')) as unknown)
+      : []
     const textTypes = textCharacteristicTypes(definitionFiles)
     definitionRules = sourceProse(root, ['definitions'], (parsed) => rulesTexts(parsed, textTypes))
 

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { catalogueSources } from '../../src/server/catalogueSources'
-import { catalogueCompositionSchema } from '../../src/server/catalogueComposition'
+import { readCatalogueComposition } from '../../src/server/catalogueComposition'
 import { battlemasterCatalogue } from '../../src/server/sync'
 import { resolveCatalogueUpstream } from './catalogueUpstream'
 
@@ -10,23 +10,9 @@ vi.mock('../../src/server/sync', () => ({ battlemasterCatalogue: vi.fn() }))
 
 const latest = 'b'.repeat(40)
 const terrain = 'c'.repeat(64)
-const overlay = {
-  ...catalogueSources.definitions,
-  repository: 'approved/codex',
-  branch: 'feat/codex',
-  source: 'definitions',
-  files: ['Faction.json'],
-}
-const composition = () =>
-  catalogueCompositionSchema.parse({
-    format: 'praetorium.catalogue-composition.v1',
-    overlays: [overlay, { ...overlay, files: ['Other.json'] }],
-    editions: ['preview', 'released', 'retired'].map((status) => ({
-      edition: { id: status, name: status, status, default: false, catalogueIds: ['cat'], releases: [{ at: 1, status }] },
-      sources: { definitions: { ...catalogueSources.definitions, repository: `approved/${status}` } },
-      overlays: [{ ...overlay, repository: `approved/${status}-overlay` }],
-    })),
-  })
+const composition = () => readCatalogueComposition('catalogue')!
+/** The repositories a resolve asked upstream for a branch head. */
+const queried = () => vi.mocked(execFileSync).mock.calls.map(([, args]) => (args as string[]).find((arg) => arg.startsWith('https://')))
 
 beforeEach(() => {
   vi.mocked(execFileSync)
@@ -36,60 +22,39 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllEnvs())
 
-it('resolves all root sources and active rules while retaining historical pins and the terrain pin', async () => {
-  const before = composition()
-  const historical = structuredClone(before.editions[2])
+// The BSData tree no longer updates upstream, so a live refresh that followed it would move a pin the catalogue never reads.
+it('follows only the icons and the translations, holding the terrain and the releases at their pins', async () => {
   const report = vi.fn()
-  const next = await resolveCatalogueUpstream(catalogueSources, before, report)
+  const next = await resolveCatalogueUpstream(catalogueSources, composition(), report, new Set())
 
   expect({
-    definitions: next.sources.definitions.revision,
+    queried: queried(),
+    icons: next.sources.icons.revision,
+    translations: next.sources.translations?.revision,
     terrain: next.sources.battlemaster.revision,
-    overlays: next.composition!.overlays.map((entry) => entry.revision),
-    active: next.composition!.editions.slice(0, 2).map((entry) => [entry.sources.definitions!.revision, entry.overlays[0]!.revision]),
-    retired: next.composition!.editions[2],
+    summaries: next.sources.summaries,
+    composition: next.composition,
+    changed: next.changed,
   }).toEqual({
-    definitions: latest,
-    terrain: catalogueSources.battlemaster.revision,
-    overlays: [latest, latest],
-    active: [
-      [latest, latest],
-      [latest, latest],
+    queried: [
+      `https://github.com/${catalogueSources.icons.repository}.git`,
+      `https://github.com/${catalogueSources.translations!.repository}.git`,
     ],
-    retired: historical,
+    icons: latest,
+    translations: latest,
+    terrain: catalogueSources.battlemaster.revision,
+    summaries: catalogueSources.summaries,
+    composition: composition(),
+    changed: true,
   })
+  expect(next.sources).not.toHaveProperty('definitions')
   expect(report).toHaveBeenCalledWith(expect.stringContaining(`upstream serves ${terrain}`))
-})
-
-it('resolves a shared branch once so every file uses the same commit', async () => {
-  let reads = 0
-  vi.mocked(execFileSync).mockImplementation((_command, args) => {
-    const values = args as string[]
-    const sha = values.includes('https://github.com/approved/codex.git') ? String(++reads).repeat(40) : latest
-    return `${sha}\t${values.at(-1)}`
-  })
-  const next = await resolveCatalogueUpstream(catalogueSources, composition())
-
-  expect(next.composition!.overlays.map((entry) => entry.revision)).toEqual(['1'.repeat(40), '1'.repeat(40)])
-})
-
-it('does not query historical source branches', async () => {
-  vi.mocked(execFileSync).mockImplementation((_command, args) => {
-    if ((args as string[]).some((arg) => arg.includes('approved/retired'))) throw new Error('historical branch queried')
-    return `${latest}\t${(args as string[]).at(-1)}`
-  })
-  const before = composition()
-  const historical = structuredClone(before.editions[2])
-
-  const next = await resolveCatalogueUpstream(catalogueSources, before)
-
-  expect(next.composition!.editions[2]).toEqual(historical)
 })
 
 it('rejects branch names returned instead of commit identities', async () => {
   vi.mocked(execFileSync).mockReturnValue('main')
 
-  await expect(resolveCatalogueUpstream(catalogueSources, composition())).rejects.toThrow('invalid upstream commit')
+  await expect(resolveCatalogueUpstream(catalogueSources, composition(), undefined, new Set())).rejects.toThrow('invalid upstream commit')
 })
 
 it('leaves its input manifests unchanged when a later source fails', async () => {
@@ -97,46 +62,16 @@ it('leaves its input manifests unchanged when a later source fails', async () =>
   const expected = structuredClone(before)
   vi.mocked(battlemasterCatalogue).mockRejectedValue(new Error('terrain unavailable'))
 
-  await expect(resolveCatalogueUpstream(catalogueSources, before)).rejects.toThrow('terrain unavailable')
+  await expect(resolveCatalogueUpstream(catalogueSources, before, undefined, new Set())).rejects.toThrow('terrain unavailable')
 
   expect(before).toEqual(expected)
 })
 
-it('refuses historical rules that inherit changing root sources', async () => {
-  const before = composition()
-  delete before.editions[2]!.sources.definitions
+it('keeps a source the build leaves out at its pin without asking upstream', async () => {
+  const next = await resolveCatalogueUpstream(catalogueSources, composition(), undefined, new Set(['icons']))
 
-  await expect(resolveCatalogueUpstream(catalogueSources, before)).rejects.toThrow('retired must pin every source')
-})
-
-it('neither follows nor composes a source the build leaves out, and needs no retired rules to pin it', async () => {
-  vi.stubEnv('CATALOGUE_DISABLED_SOURCES', 'definitions')
-  // Upstream refuses every branch the left-out source reads from, so following one fails the resolve.
-  const leftOut = (url: string) => url.includes('approved/') || url === `https://github.com/${catalogueSources.definitions.repository}.git`
-  vi.mocked(execFileSync).mockImplementation((_command, args) => {
-    const values = args as string[]
-    if (values.some(leftOut)) throw new Error(`followed ${values.find(leftOut)}`)
-    return `${latest}\t${values.at(-1)}`
-  })
-  const before = composition()
-  delete before.editions[2]!.sources.definitions
-  const historical = structuredClone(before.editions[2])
-  const next = await resolveCatalogueUpstream(catalogueSources, before)
-
-  expect({
-    definitions: next.sources.definitions.revision,
-    overlays: next.composition!.overlays,
-    active: next.composition!.editions.slice(0, 2).map((entry) => [entry.sources.definitions!.revision, entry.overlays]),
-    retired: next.composition!.editions[2],
-    icons: next.sources.icons.revision,
-  }).toEqual({
-    definitions: catalogueSources.definitions.revision,
-    overlays: [],
-    active: [
-      [catalogueSources.definitions.revision, []],
-      [catalogueSources.definitions.revision, []],
-    ],
-    retired: historical,
-    icons: latest,
+  expect({ queried: queried(), icons: next.sources.icons.revision }).toEqual({
+    queried: [`https://github.com/${catalogueSources.translations!.repository}.git`],
+    icons: catalogueSources.icons.revision,
   })
 })

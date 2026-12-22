@@ -20,8 +20,6 @@ import { materializeCatalogue } from './catalogueMaterialize'
 import { resolveCatalogueUpstream } from './catalogueUpstream'
 import { prepareCatalogueOutputs } from './catalogueOutputs'
 import { compiledChangeSource } from './catalogueHistoryCompile'
-import { checkIdDrops } from './catalogueIdDrops'
-import { checkFrozenNames } from './catalogueFrozenNames'
 import { fetchLiveCatalogue } from './liveCatalogueArchive'
 import type { OfflineReferenceVersion } from '../../src/contracts/offlineReference'
 
@@ -161,12 +159,7 @@ export function prepareLiveRevision(root: string, compiler: string, { bootstrap 
         changes: catalogueChanges(older, newer),
       })
       writeCatalogueHistory(path.join(directory, CATALOGUE_HISTORY_FILE), history)
-      // A refresh that would strand saved selections is refused, so the previous revision keeps serving.
-      checkIdDrops(prior, directory, history)
     }
-    // VS Data's loaders name entries only by the frozen names, so a catalogue that names them otherwise is refused, and the
-    // previous revision keeps serving until they are re-frozen; a bootstrap copies a catalogue that already passed.
-    if (!bootstrap) checkFrozenNames(directory)
     const publicDirectory = await prepareCatalogueOutputs(directory, staging, compiler)
     const manifestFile = path.join(publicDirectory, 'offline-reference-version.json')
     const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'))

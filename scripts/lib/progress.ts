@@ -1,4 +1,4 @@
-/** `scripts/vsDataChoiceParity.ts --json`: each compared datasheet and the checks it differs on that keep it off VS Data. */
+/** A choice parity output in `--from`, which the retired `vsDataChoiceParity.ts --json` wrote: each compared datasheet and the checks it differs on that keep it off VS Data. */
 export type ChoiceParityResult = {
   edition: string
   units: { unit: string; held?: string; differences: Record<string, string[]> }[]

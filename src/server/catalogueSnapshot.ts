@@ -12,6 +12,7 @@ import {
   disabledCatalogueSources,
   isSnapshotSourceName,
   readRevisions,
+  RETIRED_SOURCE_NAMES,
   revisionsOf,
   SNAPSHOT_SOURCE_NAMES,
   type SnapshotSourceName,
@@ -184,10 +185,9 @@ export function distributableCatalogueFile(name: string): boolean {
   if (editionFile) return editionFile === 'revision.json' || distributableCatalogueFile(editionFile)
   if (name === 'revision.json' || name === 'provenance.json' || name === '.snapshot.json' || name === '.snapshot-manifest.json')
     return false
-  if (name.startsWith('definitions/')) return /^definitions\/[^/]+\.json$/.test(name)
-  // Retired sources, which a rules version kept whole from an older snapshot may still hold: nothing reads them.
-  if (name.startsWith('rules/') || name.startsWith('datacards/')) return false
-  return true
+  // Retired sources, which a materialized directory or a rules version kept whole from an older snapshot may still
+  // hold: no snapshot built now carries them, so a stale BSData tree never rides into a package.
+  return !RETIRED_SOURCE_NAMES.some((source) => name.startsWith(`${source}/`))
 }
 
 function provenance(
@@ -222,16 +222,15 @@ export function excludedCatalogueSources(): ReadonlySet<SnapshotSourceName> {
 }
 
 /**
- * Whether the directory still holds a catalogue tree its package leaves out. A reference catalogue compiled there would
- * carry the left-out source into the package, so none is compiled or packed.
+ * Whether the directory still holds the retired BSData catalogue tree, as one materialized before the catalogue was
+ * built from VS Data alone does. A reference catalogue compiled there would read the tree, so none is compiled or packed.
  */
-export function holdsExcludedCatalogueTree(directory: string) {
-  return excludedCatalogueSources().has('definitions') && fs.existsSync(path.join(directory, 'definitions'))
+export function holdsRetiredCatalogueTree(directory: string) {
+  return fs.existsSync(path.join(directory, 'definitions'))
 }
 
 function packedSnapshot(directory: string) {
   const disabled = excludedCatalogueSources()
-  const excludedTree = holdsExcludedCatalogueTree(directory)
   const { included, revisions } = includedSources(directory, disabled)
   const bytes = new Map<string, Uint8Array>()
   const unique = new Map<string, Uint8Array>()
@@ -239,7 +238,6 @@ function packedSnapshot(directory: string) {
   for (const name of filesUnder(directory).filter(distributableCatalogueFile)) {
     const source = name.split('/')[0] ?? ''
     if ((SNAPSHOT_SOURCE_NAMES as readonly string[]).includes(source) && disabled.has(source as SnapshotSourceName)) continue
-    if (name.startsWith('canonical/') && excludedTree) continue
     if (name.startsWith('editions/') && SNAPSHOT_SOURCE_NAMES.some((dependency) => disabled.has(dependency)))
       throw new Error('cannot publish editions with disabled snapshot sources')
     const file = path.join(directory, name)

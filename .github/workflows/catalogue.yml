@@ -1,7 +1,8 @@
 name: Catalogue snapshot
 
 # Builds catalogue/ into a verified snapshot with the read-only catalogue key; catalogue-publish.yml publishes it as an
-# inactive candidate and pins it on the branch. Production deploys activate the pinned snapshot.
+# inactive candidate and pins it on the branch. Production deploys activate the pinned snapshot. The snapshot is built
+# from VS Data and the other pinned inputs alone: no BSData catalogue tree is fetched, compiled or packed.
 on:
   pull_request:
     paths: [catalogue/**]
@@ -68,10 +69,8 @@ jobs:
         env:
           CATALOGUE_BASELINES: report
         run: |
-          pnpm catalogue:descriptions
           pnpm catalogue:points
           pnpm catalogue:terrain
-          pnpm exec vitest run --config vitest.integration.config.ts scripts/custodesAttachments.integration.test.ts scripts/crucibleTacticusLeaders.integration.test.ts scripts/unitKeywords.integration.test.ts
       - name: Carry history forward and prepare release artifacts
         if: steps.pinned.outputs.current != 'true'
         run: |

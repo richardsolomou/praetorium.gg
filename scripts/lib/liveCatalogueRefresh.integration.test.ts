@@ -13,7 +13,7 @@ const compiler = 'c'.repeat(64)
 const configured = readCatalogueComposition(path.resolve('catalogue'))!
 // Upstream has moved past the checkout's pins, as it has whenever a release publishes a refreshed catalogue.
 const upstream = {
-  sources: { ...catalogueSources, definitions: { ...catalogueSources.definitions, revision: 'f'.repeat(40) } },
+  sources: { ...catalogueSources, icons: { ...catalogueSources.icons, revision: 'f'.repeat(40) } },
   composition: configured,
   changed: true,
 }
@@ -45,7 +45,7 @@ vi.mock('../../src/server/catalogueSnapshot', async (actual) => ({
 vi.mock('./liveCatalogueArchive', () => ({
   fetchLiveCatalogue: async (_target: string, directory: string) => {
     fs.mkdirSync(directory, { recursive: true })
-    fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ definitions: 'f'.repeat(40) }))
+    fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ icons: 'f'.repeat(40) }))
     fs.writeFileSync(
       path.join(directory, 'composition.json'),
       `${JSON.stringify({ ...upstream.composition, baseSources: upstream.sources }, null, 2)}\n`,
@@ -102,7 +102,7 @@ it('builds an unchanged catalogue again once the build leaves a source out, and 
   // A build that still holds the source left out, so only the revocation check stands between it and the replica.
   materializeCatalogue.mockImplementationOnce(async (directory) => {
     fs.mkdirSync(directory, { recursive: true })
-    fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ definitions: 'f'.repeat(40), icons: 'e'.repeat(40) }))
+    fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ icons: 'e'.repeat(40) }))
   })
 
   await expect(refreshLiveCatalogue(root, prepareLiveRevision(root, compiler))).rejects.toThrow('catalogue source icons has been revoked')
@@ -115,7 +115,7 @@ it('starts a preview from the pinned snapshot with only the read-only snapshot k
   vi.stubEnv('SNAPSHOT_R2_SECRET_ACCESS_KEY', 'secret')
   fetchPinnedSnapshot.mockImplementationOnce(async (directory) => {
     fs.mkdirSync(directory, { recursive: true })
-    fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ definitions: catalogueSources.definitions.revision }))
+    fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ icons: catalogueSources.icons.revision }))
     fs.writeFileSync(path.join(directory, 'composition.json'), JSON.stringify({ ...configured, baseSources: catalogueSources }))
     writePrices(directory)
   })
@@ -134,12 +134,12 @@ it('composes a published catalogue again when it records no prices revisions', a
   published.prices = false
   fetchPinnedSnapshot.mockImplementationOnce(async (directory) => {
     fs.mkdirSync(directory, { recursive: true })
-    fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ definitions: catalogueSources.definitions.revision }))
+    fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ icons: catalogueSources.icons.revision }))
     fs.writeFileSync(path.join(directory, 'composition.json'), JSON.stringify({ ...configured, baseSources: catalogueSources }))
   })
   materializeCatalogue.mockImplementationOnce(async (directory) => {
     fs.mkdirSync(directory, { recursive: true })
-    fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ definitions: catalogueSources.definitions.revision }))
+    fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ icons: catalogueSources.icons.revision }))
     fs.writeFileSync(path.join(directory, 'composition.json'), JSON.stringify({ ...configured, baseSources: catalogueSources }))
     writePrices(directory)
   })
