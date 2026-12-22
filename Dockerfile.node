@@ -38,11 +38,9 @@ RUN --mount=type=cache,target=/root/.cache/praetorium/runtime \
         sleep 15; \
       done; \
     }; \
+    # The build's PostHog plugin uploads every client chunk and fails the build when an upload fails, so a dropped
+    # connection reruns the build. The maps left after it belong to workers, which carry no chunk id to upload under.
     uploading pnpm build; \
-    if [ "$POSTHOG_UPLOAD_SOURCEMAPS" = true ]; then \
-      uploading pnpm exec hog error-tracking upload .output/public \
-        --kind js --release-name praetorium-web --release-version "$GITHUB_SHA" --release-mode symbol-set; \
-    fi; \
     find .output/public -type f -name '*.map' -delete; \
     rm -rf node_modules
 # Resolve sharp from the target platform's production dependencies.
