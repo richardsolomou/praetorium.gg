@@ -15,6 +15,7 @@ import {
 } from '../../../core/armyChoiceUses'
 import type { ArmyChoiceUse } from '../../../core/battle'
 import { combatTextKey } from '../../../core/combatRuleCompiler'
+import { uniqueBy } from '../../../core/collections'
 import { storedBattleToken } from '../../../contracts/battles'
 import { DropdownMenuItem } from '../../components/Menu'
 import { Problem } from '../../components/Problem'
@@ -131,9 +132,15 @@ export function ArmyChoiceUseChips({
   const short = battleChipLabels(choice.rule.name, choice.options)
   const fixed = (label: string) => always.some((kept) => combatTextKey(kept) === combatTextKey(label))
   const used = uses.flatMap((use) => (use.round === round ? [use.option] : []))
+  const usedAs = (use: ArmyChoiceUse) => savedBattleChoice(choice, [use.option])[0]!
+  // A use of an option the rule's row lacks, as the Both a Kastelan's datasheet records for Transcendent Cogitation, gets
+  // a chip after the rule's own, so the unit's line shows it and a press takes it back.
+  const unlisted = uniqueBy(uses.map(usedAs), (label) => label)
+    .filter((label) => !choice.options.some((option) => option.label === label))
+    .map((label) => ({ label, name: undefined }))
   return (
     <fieldset aria-label={groupLabel} className={cn('m-0 flex min-w-0 flex-wrap gap-1.5 border-0 p-0', className)}>
-      {choice.options.map(({ label, name }) => {
+      {[...choice.options, ...unlisted].map(({ label, name }) => {
         if (fixed(label))
           return (
             <span
@@ -147,7 +154,7 @@ export function ArmyChoiceUseChips({
           )
         if (!pickable) return null
         // A use saved under an older spelling is this option, so its chip reads pressed and a press takes it back.
-        const rounds = uses.filter((use) => savedBattleChoice(choice, [use.option])[0] === label).map((use) => use.round)
+        const rounds = uses.filter((use) => usedAs(use) === label).map((use) => use.round)
         const now = rounds.includes(round)
         return (
           <Button
@@ -160,7 +167,7 @@ export function ArmyChoiceUseChips({
             className={cn(pressedClass, 'gap-1.5')}
             onClick={() => onPick(pressedChoiceChange(choice, used, label))}
           >
-            <span className={now ? undefined : 'text-bone'}>{short.get(label)}</span>
+            <span className={now ? undefined : 'text-bone'}>{short.get(label) ?? label}</span>
             {rounds.length ? <span className="text-[0.6875rem] opacity-75">{rounds.map((at) => `R${at}`).join(' ')}</span> : null}
           </Button>
         )
