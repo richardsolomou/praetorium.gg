@@ -692,6 +692,8 @@ describe('a Warlord a unit checked by its datasheet holds', () => {
       points: [],
       definitions: {
         faction: { host: record('Host', {}) },
+        // VS Data checks a book only where its faction has a Detachment (`vsDataBook`).
+        detachment: { 'host.court': record('Court', { faction: 'host' }) },
         unit: { 'host.throne': record('Throne', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [2] }) },
         model: {
           'host.throne.herald': record('Herald', { unit: 'host.throne', min: 1, max: 1, keywords: ['CHARACTER'], wargear: {} }),
