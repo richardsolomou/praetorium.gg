@@ -145,7 +145,8 @@ async function migrationsBefore(tag: string) {
 /** Stores the seed in the tables' pre-migration shape and returns its authorization codes and consent IDs. */
 async function store({ consents, authorizations }: Seed) {
   const client = local.database.$client
-  const at = (offset: number) => new Date(issued + offset)
+  // Timestamps go as text: the raw client infers no type for a Date inside an insert helper.
+  const at = (offset: number) => new Date(issued + offset).toISOString()
   const [player, anotherPlayer, app, anotherApp] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()]
   await client`insert into "user" ${client(
     [player, anotherPlayer].map((id) => ({
