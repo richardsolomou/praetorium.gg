@@ -1598,6 +1598,8 @@ function calculateRoster(
           (attachedByHost.get(attachmentHost(data.units, unit.key)) ?? []).every((key) => pickedByKey.get(key)?.vs)
             ? { vsAtSelection: { [placeOf(unit)!]: unit.vs.unit } }
             : {}),
+          // One with no catalogue tree, as every pick where the snapshot holds none, offers by its VS Data unit alone.
+          ...(unit.vs && placeOf(unit) === undefined ? { vsUnit: unit.vs.unit } : {}),
         }),
         ...(heldRecordsByKey.get(unit.key) ?? []).flatMap(({ name, vsDataId }) =>
           (specialFacts(vsDataId)?.pickedGrants ?? []).map((grant) => ({ rule: name, grant })),
