@@ -844,33 +844,30 @@ export class PraetoriumService {
   }
 
   async submit(...args: SubmitArgs): Promise<SubmitAnswer> {
-    const [, userId, , , rules] = args
-    const { result, previous, history, application, listed, refereeName } = await this.append(...args)
-    const { screen } = this.seatedScreen(history, userId, rules, refereeName)
-    return {
-      result,
-      screen,
-      battleId: history.battle.id,
-      ...application,
-      ...finishing(result, previous, screen),
-      ...(listed ? { filled: listed } : {}),
-    }
+    return (await this.answer(args)).answer
   }
 
   /** The answer with the submitting device's copy of the history, so it is saved without a second download. */
   async submitWithWorkspace(...args: SubmitArgs): Promise<SubmitAnswer & { workspace?: BattleWorkspace }> {
+    const [, userId] = args
+    const { answer, history, refereeName } = await this.answer(args)
+    return { ...answer, workspace: this.workspace(history, userId, refereeName) }
+  }
+
+  /** The one place a command's answer is built, with the history it was drawn from for the device's copy. */
+  private async answer(args: SubmitArgs) {
     const [, userId, , , rules] = args
     const { result, previous, history, application, listed, refereeName } = await this.append(...args)
     const { screen } = this.seatedScreen(history, userId, rules, refereeName)
-    return {
+    const answer: SubmitAnswer = {
       result,
       screen,
-      workspace: this.workspace(history, userId, refereeName),
       battleId: history.battle.id,
       ...application,
       ...finishing(result, previous, screen),
       ...(listed ? { filled: listed } : {}),
     }
+    return { answer, history, refereeName }
   }
 
   /** Appends as the sender's seat, which for the battle's referee is its opener's, so the fold and its rules need no other actor. */
