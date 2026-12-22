@@ -105,21 +105,27 @@ export type UnitChoiceUses = { uses: readonly ArmyChoiceUse[]; round: number; un
 const unitRoundUses = ({ uses, round, unitKeys }: UnitChoiceUses, rule: string) =>
   choiceUsesAcross(uses, rule, unitKeys).filter((use) => use.round === round)
 
+/** Whether the army's own row of a rule (`army`, as `armyWideChoices` reads it) offers an option. */
+const armyOffers = (army: BattleChoice | undefined, option: string) =>
+  army?.options.some(({ label }) => combatTextKey(label) === combatTextKey(option)) ?? false
+
 /**
- * The options a unit's datasheet shows used for a rule the battle records: the unit's own this round, where it has any,
- * as the Both Transcendent Cogitation gives the one unit it targets; otherwise the army's latest pick.
+ * The options a unit's datasheet shows used for a rule the battle records: the army's latest pick, unless the unit used
+ * an option this round the army's row lacks, as the Both Transcendent Cogitation gives the one unit it targets; then the
+ * unit's own uses this round. A unit's own use of one of the army's options, as a Captain's Strategic Acumen, stays on
+ * the side panel's line for it.
  */
-export function unitChoicePicks(choice: BattleChoice, battle: UnitChoiceUses): string[] {
+export function unitChoicePicks(choice: BattleChoice, army: BattleChoice | undefined, battle: UnitChoiceUses): string[] {
   const own = unitRoundUses(battle, choice.rule.name).map((use) => use.option)
-  return savedBattleChoice(choice, (own.length ? own : armyChoicePicks(battle.uses, choice.rule.name)).slice(-choice.limit))
+  const unitOnly = own.some((option) => !armyOffers(army, option))
+  return savedBattleChoice(choice, (unitOnly ? own : armyChoicePicks(battle.uses, choice.rule.name)).slice(-choice.limit))
 }
 
 /**
  * What pressing an option of `choice` on a unit's datasheet records, where the control showed `shown` and now holds
- * `options`, as `datasheetChoiceChange` reads the press. It changes the unit's own uses this round, under the unit that
- * recorded them, while it has any, as the datasheet shows them; and it starts them with an option the army's own row of
- * the rule (`army`, as `armyWideChoices` reads it) lacks, as a Stratagem's Both, which only the unit it targets uses.
- * Any other press changes the army's uses this round.
+ * `options`, as `datasheetChoiceChange` reads the press: an option the army's row lacks, as a Stratagem's Both, only the
+ * unit it targets uses, so it changes the unit's own uses this round, under the unit that recorded them; any other
+ * changes the army's uses this round.
  */
 export function unitChoicePress(
   choice: BattleChoice,
@@ -132,15 +138,14 @@ export function unitChoicePress(
   const pressed = pressedOption(shown, options)
   if (pressed === undefined) return null
   const own = unitRoundUses(battle, rule)
-  const armyOffers = army?.options.some(({ label }) => combatTextKey(label) === combatTextKey(pressed)) ?? false
   const unitKey = own.at(-1)?.unitKey ?? battle.unitKeys[0]
-  if (unitKey === undefined || (!own.length && armyOffers)) {
-    const now = choiceUsesOf(battle.uses, rule).flatMap((use) => (use.round === battle.round ? [use.option] : []))
-    const change = datasheetChoiceChange(choice, now, shown, options)
-    return change && { change }
+  if (unitKey !== undefined && !armyOffers(army, pressed)) {
+    const used = own.map((use) => use.option)
+    return { change: pressedChoiceChange(choice, used, pressed), unitKey }
   }
-  const used = own.map((use) => use.option)
-  return { change: pressedChoiceChange(choice, used, pressed), unitKey }
+  const now = choiceUsesOf(battle.uses, rule).flatMap((use) => (use.round === battle.round ? [use.option] : []))
+  const change = datasheetChoiceChange(choice, now, shown, options)
+  return change && { change }
 }
 
 /** The units a rule was used for on their own, in the order their first use was recorded. */

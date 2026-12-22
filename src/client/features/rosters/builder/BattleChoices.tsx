@@ -116,10 +116,13 @@ export function useBattleChoices({
   const unitPick = (choice: BattleChoice) =>
     pickIndex === null ? undefined : unitPicksOf(units, picks, pickIndex, choice.rule.name, battle)
   const armyUses = battle?.armyUses
+  // The army's own row of each rule, without this unit's Stratagems, whose options only the unit they target uses.
+  const armyRow = useMemo(() => (armyUses && data ? armyWideChoices([data]) : []), [armyUses, data])
+  const armyChoice = (rule: string) => armyRow.find((candidate) => candidate.rule.name === rule)
   const logged = (choice: BattleChoice) => Boolean(armyUses) && recordsArmyUses(choice)
   const pickOf = (choice: BattleChoice) => {
     // A rule allowing more than one at once, as Blessings of Khorne, keeps up to its limit of the round's options.
-    if (logged(choice)) return unitChoicePicks(choice, armyUses!)
+    if (logged(choice)) return unitChoicePicks(choice, armyChoice(choice.rule.name), armyUses!)
     // Only the units a player selected for a rule such as Noospheric Transference have the army's pick.
     const saved =
       choice.selected && !unitPick(choice)?.length ? undefined : choice.armyWide ? stored.picks.army[choice.rule.name] : unitPick(choice)
@@ -157,8 +160,7 @@ export function useBattleChoices({
       if (logged(choice)) {
         // The battle records this round's uses, and the press applies to them as on the side panel, whichever round's
         // pick the datasheet shows.
-        const army = armyWideChoices(data ? [data] : []).find((candidate) => candidate.rule.name === rule)
-        const press = unitChoicePress(choice, army, armyUses!, pickOf(choice) ?? [], options)
+        const press = unitChoicePress(choice, armyChoice(rule), armyUses!, pickOf(choice) ?? [], options)
         if (press) armyUses!.record?.(rule, press.change, press.unitKey)
         return
       }

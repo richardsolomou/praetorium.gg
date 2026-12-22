@@ -191,12 +191,12 @@ describe('an army-wide pick used during the battle', () => {
       unitKeys: [unitKey],
     })
     const before = read(after(held), 'u0')
-    const press = unitChoicePress(card, army, before, unitChoicePicks(card, before), ['Both · Both Stances'])!
+    const press = unitChoicePress(card, army, before, unitChoicePicks(card, army, before), ['Both · Both Stances'])!
     const state = after(held, [ALICE, stance(press.change, press.unitKey)])
     expect([
       armyChoicePicks(state.players[0]!.choiceUses, rule),
-      unitChoicePicks(card, read(state, 'u1')),
-      unitChoicePicks(card, read(state, 'u0')),
+      unitChoicePicks(card, army, read(state, 'u1')),
+      unitChoicePicks(card, army, read(state, 'u0')),
     ]).toEqual([['Hold Stance'], ['Hold Stance'], ['Both · Both Stances']])
   })
 
