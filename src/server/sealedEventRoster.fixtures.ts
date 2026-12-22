@@ -34,9 +34,10 @@ const captainRecords = {
 /** An Incursion list of one Captain, its Warlord, as a sealed event seals it under a rules version of `status`. */
 export function sealedEventRosterFixture(status: CatalogueEdition['status']) {
   const edition = { id: 'codex', name: 'Test codex', status }
-  const catalogue = { ...vsOnlyCatalogue(vsOnlyLoaded(captainRecords)), edition }
+  const loaded = vsOnlyCatalogue(vsOnlyLoaded(captainRecords))
+  const catalogue = { ...loaded, edition }
   const list = { ...gladiusList, limit: 1000 }
-  const vs = { ...vsFirstPickOf(catalogue, list, captainEntry)!, warlord: `${captain}.captain` }
+  const vs = { ...vsFirstPickOf(loaded, list, captainEntry)!, warlord: `${captain}.captain` }
   const saved = {
     id: 'roster',
     ...saveRosterSchema.parse({
