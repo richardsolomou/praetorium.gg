@@ -844,7 +844,8 @@ export function withVsShownCharacteristics(
         granted.map((grant) => (split.grants.includes(grant) ? { ...grant, bearers: [], bearerIds: [] } : grant)),
         profile.name,
         '',
-        { models: ids, values: line.values, alone: ids },
+        // A model the pick fields none of bears nothing, so a lone Shas'vre's Shield Drone is every fielded model's.
+        { models: ids, values: line.values, alone: ids.filter((id) => fielded(id) > 0) },
       ),
       [],
       ids.length ? savesById : saves,

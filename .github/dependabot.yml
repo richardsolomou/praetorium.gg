@@ -28,8 +28,6 @@ updates:
       - dependency-name: '@posthog/rollup-plugin'
         update-types:
           - version-update:semver-minor
-      # Another fflate can compress a catalogue object to other bytes, which publishing refuses for an object it already stored (#3889).
-      - dependency-name: fflate
     groups:
       # Better Auth's plugins pin its core version, so they must move with it; Dependabot puts a package in its first matching group.
       # jose signs and verifies Better Auth's JWTs and Apple sign-in, so it moves with the auth review too.

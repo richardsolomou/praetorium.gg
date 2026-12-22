@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { type Dispatch, type SetStateAction, useLayoutEffect, useMemo, useRef } from 'react'
+import { type Dispatch, type SetStateAction, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RosterPick } from '../../../core/roster'
 import { type Fielded, setupPriceQuery } from '../../queries'
-import { keptUnits, samePriceContext, survivingUnits } from './builder/pricePlaceholder'
+import { keptUnits, pricedPicksOf, samePriceContext, survivingUnits } from './builder/pricePlaceholder'
 import { settledWarlord, withWarlord } from './builder/usePicks'
 import { type KeyedPick, unitsByPick } from './rosterPicks'
 
@@ -60,6 +60,14 @@ export function useRosterPrice({
       return units === previous.units ? previous : { ...previous, units: [...units] }
     },
   })
+  // The picks the last settled price was built from, which a placeholder keeps units of (`placeholderData`).
+  const [pricedFrom, setPricedFrom] = useState(positioned)
+  if (priced && !pricePending && pricedFrom !== positioned) setPricedFrom(positioned)
+  /** While the list reprices, the pick each place's kept unit was priced from, so an edit can tell a stale unit. */
+  const pricedPicks = useMemo(
+    () => (pricePending ? pricedPicksOf(pricedFrom, positioned) : undefined),
+    [pricePending, pricedFrom, positioned],
+  )
   const evaluatedPicks = useRef(new Map(picks.map((pick) => [pick.key, pick])))
   const evaluatedAt = useRef(0)
   const evaluatedFor = useRef<typeof priced>(undefined)
@@ -106,6 +114,7 @@ export function useRosterPrice({
     units,
     pickUnits,
     pricePending,
+    pricedPicks,
     priceLoading,
     priceFailed,
     retryPrice,

@@ -68,6 +68,12 @@ export type CombatRule = {
    */
   summaryVsDataId?: string
   /**
+   * VS Data has no reading of what the rule does yet: no record, or one without a combat block. A data gap, so where the
+   * rule is not calculated an answer says the record is missing rather than that the simulator cannot model it. A combat
+   * block VS Data holds back, because its format can't state what the rule does, is recorded, so it is no such gap.
+   */
+  unrecorded?: true
+  /**
    * The other units of the list that bring the rule, set only for a battle's frozen projection
    * (`src/shared/frozenCombat.ts`), which leaves it out once none of them stands, as a live read leaves their units out.
    */

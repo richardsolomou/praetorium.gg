@@ -1,5 +1,55 @@
 # praetorium
 
+## 0.350.35 (2026-12-22)
+
+### Patch Changes
+
+- c195f15: [rosters] The Legends Fortis, Indomitor, Proteus and Spectrus Kill Teams and the Deathwatch Terminator Squad can be added to a list again, in the Imperial Agents book and as Imperium allies.
+
+## 0.350.34 (2026-12-22)
+
+### Patch Changes
+
+- 758f186: [simulator] Wargear several models of a unit take, such as two Shas'ui's Shield Drones, goes one to each model in the simulator and in battles once one of them swaps a weapon, as the datasheet counts it.
+- e72cc36: [assistant] When the simulator can't calculate a rule because Praetorium's rules data has no record of what it does yet, assistants now say it's a data gap rather than a rule the simulator can't handle.
+
+## 0.350.33 (2026-12-22)
+
+### Patch Changes
+
+- beb6deb: [rosters] A unit fielding one model, such as a lone Broadside Shas'vre, shows the Wounds its Shield Drones give on its datasheet.
+
+## 0.350.32 (2026-12-22)
+
+### Patch Changes
+
+- 3467cf0: [app] Your collection and wishlist now list every datasheet an army offers, including Legends units such as the Squiggoth.
+- af90a8d: [rosters] A wargear change made on a device still holding older rules, while another unit's change is still repricing the list, now stays on the list once the newer rules load.
+
+## 0.350.31 (2026-12-22)
+
+### Patch Changes
+
+- dab2b27: [battles] A setup choice that another device's change kept from saving now says so, instead of quietly going back.
+
+## 0.350.30 (2026-12-22)
+
+### Patch Changes
+
+- 6bbef7f: [rosters] A core or faction ability that something else in the list gives a unit, such as Scouts from an enhancement, shows in blue on the unit's datasheet.
+
+## 0.350.29 (2026-12-22)
+
+### Patch Changes
+
+- d16f6dd: [simulator] A Talos carrying two Maco-scalpels now gets Twin-linked on them from Devoted to Pain.
+
+## 0.350.28 (2026-12-22)
+
+### Patch Changes
+
+- 4000db5: [rosters] A list with no Detachment, such as a Titan army, is named by its faction again, and Detachment upgrades such as Sharp Eyes show their rules under Unit upgrades again.
+
 ## 0.350.27 (2026-12-22)
 
 ### Patch Changes

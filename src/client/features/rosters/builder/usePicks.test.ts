@@ -467,7 +467,7 @@ describe('unit nicknames and notes', () => {
 describe('a VS pick its unit is built from the catalogue for', () => {
   // As a device holding VS Data older than the pick's builds it: newer VS Data would read the `vs` over the edit.
   const vs = { models: { 'castellum-stronghold': 1 }, options: { 'castellum-stronghold-weapons': { 'twin-icarus-missiles': 1 } } }
-  function editedStale(run: (edit: Edit) => void, repricing = false) {
+  function editedStale(run: (edit: Edit) => void, repricing: Parameters<typeof pickEditor>[1]['repricing'] = false) {
     const { edit, picks } = editor([{ key: 0, entryId: 'stronghold', catalogueId: 'imperium', vs }], {
       catalogueId: 'imperium',
       repricing,
@@ -505,8 +505,21 @@ describe('a VS pick its unit is built from the catalogue for', () => {
   })
 
   // The unit may be the last price's placeholder for a pick a reselect has since given a `vs` VS Data reads.
-  it('keeps its `vs` through a loadout edit while the list reprices', () => {
+  it('keeps its `vs` through a loadout edit while the list reprices from picks it does not know', () => {
     expect(editedStale((edit) => edit.choose(0, 'weapons', 'battle-cannon'), true)?.vs).toEqual(vs)
+  })
+
+  it('keeps its `vs` through a loadout edit while the list reprices, its unit priced before a reselect wrote that `vs`', () => {
+    expect(
+      editedStale((edit) => edit.choose(0, 'weapons', 'battle-cannon'), [{ entryId: 'stronghold', catalogueId: 'imperium' }])?.vs,
+    ).toEqual(vs)
+  })
+
+  // Another pick's reprice says nothing about this one: its unit was built from this very `vs`, which VS Data here can't read.
+  it('saves a loadout edit as its catalogue choices while the list reprices, its unit priced from it as it stands', () => {
+    expect(
+      editedStale((edit) => edit.choose(0, 'weapons', 'battle-cannon'), [{ entryId: 'stronghold', catalogueId: 'imperium', vs }]),
+    ).toEqual({ key: 0, entryId: 'stronghold', catalogueId: 'imperium', choices: { weapons: 'battle-cannon' } })
   })
 })
 

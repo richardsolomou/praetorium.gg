@@ -92,3 +92,39 @@ describe('a scoring press that failed to send', () => {
     expect(sent()).toEqual([{ primary: [1] }, { primary: [1, 2] }])
   })
 })
+
+describe('a scoring press made while an earlier one was on its way', () => {
+  it('is sent after the earlier send succeeds', async () => {
+    let save!: (result: unknown) => void
+    saveScoringDraft
+      .mockImplementationOnce(() => new Promise((resolve) => (save = resolve)))
+      .mockResolvedValue({ outcome: 'saved', updatedAt: 2 })
+    await seat()
+    await act(async () => drafts.save('p1', { primary: [1] }))
+    await wait(600)
+
+    // Its own delay runs out while the first send is still on its way, so only the reschedule sends it.
+    await act(async () => drafts.save('p1', { primary: [1, 2] }))
+    await wait(600)
+    await act(async () => save({ outcome: 'saved', updatedAt: 1 }))
+    expect(drafts.answers('p1')).toEqual({ primary: [1, 2] })
+
+    await wait(600)
+    expect(sent()).toEqual([{ primary: [1] }, { primary: [1, 2] }])
+  })
+
+  it('arms no retry once the battle has closed', async () => {
+    let save!: (result: unknown) => void
+    saveScoringDraft.mockImplementationOnce(() => new Promise((resolve) => (save = resolve)))
+    await seat()
+    await act(async () => drafts.save('p1', { primary: [1] }))
+    await wait(600)
+    await act(async () => drafts.save('p1', { primary: [1, 2] }))
+
+    await act(async () => root.unmount())
+    await act(async () => save({ outcome: 'saved', updatedAt: 1 }))
+    // Well past any retry: the newer press stays stored for the next visit instead.
+    await wait(6000)
+    expect(sent()).toEqual([{ primary: [1] }])
+  })
+})

@@ -429,7 +429,7 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
       ])
     })
 
-    it('adds it once where a weapon swap splits two Shas’ui with one each onto two lines and the simulator stacks both on one', () => {
+    it('adds it to each Shas’ui once a weapon swap splits two Shas’ui with one each onto two lines', () => {
       const record = (name: string, data: Record<string, unknown>) => ({ name, data })
       const definitions = vsDataDefinitions({
         release: 'test',
@@ -468,11 +468,11 @@ describe('a VS pick defending on VS Data’s own stat lines, each model on its l
         defence: fielded.profiles,
       }
       const splitGroups = combatUnitTarget({ sheet, models: 2, carriers: fielded.carriers, rules: [] }, 'ranged').target?.groups ?? []
-      // As on main: the line holding both pieces gains one Wound, not two, as the sheet counts one each.
+      // The build gives each Shas'ui one drone, as the sheet counts them, so each gains one Wound.
       expect({
         copies: vsAbilityBearers(definitions, picked, 'drone').map((group) => group.copies ?? 1),
         wounds: splitGroups.flatMap((group) => Array.from({ length: group.models }, () => group.wounds)).toSorted((a, b) => a - b),
-      }).toEqual({ copies: [1], wounds: [6, 7] })
+      }).toEqual({ copies: [1], wounds: [7, 7] })
     })
   })
 

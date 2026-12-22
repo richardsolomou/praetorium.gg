@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { uniqueBy } from '../core/collections'
 import { routeSlug } from '../core/slug'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { listPriceOf, nonMatchedPlayKindIn } from '../shared/catalogueUnit'
@@ -37,8 +38,18 @@ export function collectionUnitsFor(loaded: LoadedCatalogue, rules: LoadedRules |
     // An entry the book prints its own page for opens that page, as Black Templars' two Emperor's Champions open theirs;
     // any other entry ID the book files a unit under opens the first page it prints for the unit, its own entry's.
     const pages = new Map<string, string | undefined>()
-    for (const { entryId, unit } of vsReferenceUnitsIn(loaded, book.id)) if (!pages.has(unit.id)) pages.set(unit.id, slugs.get(entryId))
-    const units = (filed[book.id.slice(book.id.indexOf('~') + 1)] ?? []).flatMap((entryId) => {
+    const referenced = vsReferenceUnitsIn(loaded, book.id)
+    for (const { entryId, unit } of referenced) if (!pages.has(unit.id)) pages.set(unit.id, slugs.get(entryId))
+    const frozen = filed[book.id.slice(book.id.indexOf('~') + 1)] ?? []
+    // A unit VS Data offers the book that no frozen entry reads as, as one a release adds after the tree was retired,
+    // follows the frozen entries under the entry ID its page prints by, a `vs:` one for a unit only VS Data defines, so
+    // the frozen entries keep their IDs and order.
+    const held = new Set(frozen.flatMap((entryId) => loaded.vs?.saved.unit(book.id, entryId) ?? []))
+    const added = uniqueBy(
+      referenced.filter(({ unit }) => !held.has(unit.id)),
+      ({ unit }) => unit.id,
+    ).map(({ entryId }) => entryId)
+    const units = [...frozen, ...added].flatMap((entryId) => {
       const id = loaded.vs?.saved.unit(book.id, entryId)
       const unit = id ? loaded.vs?.definitions.get('unit', id) : undefined
       if (!unit) return []
@@ -66,8 +77,9 @@ export const collectionShelvesOf = (shelves: Shelves): Shelves =>
   shelves.map((shelf) => ({ ...shelf, units: shelf.units.filter((unit) => !unit.vs) }))
 
 /**
- * Each datasheet's name by entry ID, as a collection names it. A unit only VS Data defines groups under earlier rules, but
- * list_units gives its ID and an MCP write saves it, so a wish or counts-as link to it keeps the simulator's name.
+ * Each datasheet's name by entry ID, as a collection names it. With a BSData tree, a unit only VS Data defines groups under
+ * earlier rules, but list_units gives its ID and an MCP write saves it, so a wish or counts-as link to it keeps the
+ * simulator's name.
  */
 export const collectionNamesOf = (collection: Shelves, simulator: Shelves) =>
   new Map([...simulator, ...collection].flatMap(({ units }) => units.map(({ id, name }) => [id, name] as const)))

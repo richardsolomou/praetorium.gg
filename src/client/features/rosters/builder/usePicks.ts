@@ -19,6 +19,7 @@ import { type VsProblem, type VsRosterUnit, vsUnderMinimum } from '../../../../c
 import { vsRegrouped, vsResized, vsUnitDefinitions, vsUnitProblems, vsUnitSize, type VsUnitRecords } from '../../../../core/vsDataUnit'
 import { type KeyedPick, positionedAnnotatedPicks, positionedPicks } from '../rosterPicks'
 import { pressedCounts, type SpreadUpdate } from './loadoutModel'
+import { pricedAs } from './pricePlaceholder'
 
 /**
  * A group told to hold nothing holds nothing, however it came to be filled.
@@ -439,17 +440,24 @@ export function pickEditor(
     /** What a datasheet the builder fields by VS Data starts as when added. */
     firstPicks?: ReadonlyMap<string, VsPick>
     /**
-     * `units` are an earlier price's, kept while the picks reprice: one built from the catalogue may stand for a pick that
-     * has since taken a `vs` VS Data reads, as a reselect writes, so a loadout edit then keeps the pick's `vs`.
+     * `units` are an earlier price's, kept while the picks reprice, given as the pick each was priced from by place
+     * (`pricedPicksOf`) where that is known: one built from the catalogue may stand for a pick that has since taken a `vs`
+     * VS Data reads, as a reselect writes, so a loadout edit keeps the `vs` of a pick its unit wasn't priced from as it
+     * stands, and of every pick where `true` says no more.
      */
-    repricing?: boolean
+    repricing?: boolean | readonly (RosterPick | undefined)[]
   },
   allocateKey: () => number,
 ) {
-  const loadoutEdit = context.repricing ? editedPick : editedLoadout
+  const { repricing } = context
+  /** A loadout edit drops an unread `vs` only where the pick's unit was priced from the pick as it stands. */
+  const loadoutEdit =
+    (at: number) =>
+    <T extends RosterPick>(pick: T, unit: Pick<SizedUnit, 'vs'> | undefined, edit: (pick: T) => T): T =>
+      (!repricing || (repricing !== true && pricedAs(repricing[at], pick)) ? editedLoadout : editedPick)(pick, unit, edit)
   const editAt = (index: number, edit: (pick: KeyedPick) => KeyedPick, edited = editedPick) =>
     setPicks((current) => current.map((pick, at) => (at === index ? edited(pick, context.units[at], edit) : pick)))
-  const editLoadoutAt = (index: number, edit: (pick: KeyedPick) => KeyedPick) => editAt(index, edit, loadoutEdit)
+  const editLoadoutAt = (index: number, edit: (pick: KeyedPick) => KeyedPick) => editAt(index, edit, loadoutEdit(index))
 
   /** Keys only move forward, so history cannot mistake a replacement for a deleted unit. */
   const insert = (choose: (picks: readonly KeyedPick[]) => { pick: RosterPick; after?: number } | null) => {
@@ -621,7 +629,7 @@ export function pickEditor(
       setPicks((current) =>
         current.map((held, at) => {
           const unit = context.units[at]
-          return (at === index ? loadoutEdit : editedPick)(held, unit, (pick) => {
+          return (at === index ? loadoutEdit(at) : editedPick)(held, unit, (pick) => {
             if (editsVs(pick, unit)) {
               if (at === index) return withWarlord(pick, unit, key, enabled)
               return name === 'Warlord' && enabled && pick.vs.warlord ? withWarlord(pick, unit, pick.vs.warlord, false) : pick
