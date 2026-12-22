@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.40 (2026-12-22)
+
+### Patch Changes
+
+- b2e7b9e: [reference] A layout's published distances measure the same terrain corners as the printed map, so they read in whole inches instead of awkward fractions.
+
 ## 0.350.39 (2026-12-22)
 
 ### Patch Changes
