@@ -774,7 +774,8 @@ test('terrain layouts show source-backed areas and measurement guidance', async 
   const distances = board.locator('line[marker-end]')
   await expect(distances).toHaveCount(42)
   await expect(board.locator('circle').filter({ has: page.locator('title', { hasText: /^Measurement endpoint$/ }) })).toHaveCount(26)
-  await expect(board.locator('text').filter({ hasText: /^19⅞″$/ })).toHaveCount(2)
+  // The tilted piece's second corner sits on the half-inch grid, as the printed map measures it.
+  await expect(board.locator('text').filter({ hasText: /^26½″$/ })).toHaveCount(2)
   await expect(dialog.getByText('For tilted terrain, match the two distances', { exact: false })).toBeVisible()
   await expect(dialog.getByText('Placement distance · nearest ⅛″', { exact: true })).toBeVisible()
   await expect(board.locator('text').filter({ hasText: /″$/ }).first()).toBeVisible()
@@ -848,7 +849,7 @@ test('terrain layout preserves structural corners and source distances', async (
   const board = dialog.locator('svg[aria-label]').first()
   await expect(board.locator('polyline[stroke-linejoin="miter"]').first()).toBeAttached()
   await expect(board.locator('text').filter({ hasText: /^AB$/ }).first()).toBeVisible()
-  await expect(board.locator('line[marker-end]')).toHaveCount(44)
+  await expect(board.locator('line[marker-end]')).toHaveCount(40)
   await expect(board.locator('text').filter({ hasText: /^6″$/ }).first()).toBeVisible()
 })
 
