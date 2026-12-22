@@ -161,6 +161,8 @@ function shortCondition(label: string) {
 export function ruleEffectLines(rule: CombatRule): CheatAbility['effects'] {
   const choices = combatRuleChoices(rule)
   const lines = new Map<string, CheatAbility['effects'][number]>()
+  // An effect an earlier choice already gives unconditionally is said once, without the condition that repeats it.
+  const given = new Set<string>()
   choices.forEach((choice, at) => {
     const byRole = new Map<CheatAbility['effects'][number]['role'], string[]>()
     for (const effect of choice.effects) {
@@ -170,6 +172,8 @@ export function ruleEffectLines(rule: CombatRule): CheatAbility['effects'] {
     }
     for (const [role, texts] of byRole) {
       const text = [...new Set(texts)].join(', ')
+      if (given.has(`${role}:${text}`)) continue
+      given.add(`${role}:${text}`)
       const condition = choices.length > 1 && at > 0 ? shortCondition(choice.label) : ''
       const label = condition ? `${text} ${condition}` : text
       if (![...lines.values()].some((line) => line.text === label)) lines.set(`${role}:${label}`, { role, text: label })

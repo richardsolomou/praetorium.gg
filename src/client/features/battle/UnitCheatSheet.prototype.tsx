@@ -12,22 +12,25 @@
  * Both read real data (`unitCheatSheet.prototype.ts`).
  */
 import { useQueries } from '@tanstack/react-query'
-import { ChevronDown, ScrollText } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { ChevronDown, Shield as ShieldIcon, Swords } from 'lucide-react'
+import { type ComponentProps, type ReactNode, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
-import { DialogBody, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
+import { DialogBody, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../../components/Dialog'
+import { DisclosureChevron } from '../../components/DisclosureChevron'
+import { KEYWORD_TAG_CLASS } from '../../components/Keyword'
+import { RuleText } from '../../components/RuleText'
 import { blocksText } from '../../components/RuleSummaryText'
-import { datasheetUnit, useSourcedRuleSummaries, useVsDataSummaries } from '../../components/UnitFromVsData'
+import { DatasheetUnit, datasheetUnit, useSourcedRuleSummaries, useVsDataSummaries } from '../../components/UnitFromVsData'
 import { combatantDatasheetsQuery } from '../../queries'
 import type { Army, Side } from '../../sides'
 import type { BattleView } from '../../../core/battleView'
 import type { Phase } from '../../../core/battlePhases'
 import { isNewOrders } from '../../../core/battle'
-import { phaseName, TURN_LABELS } from '../../../core/reminders'
+import { phaseName } from '../../../core/reminders'
 import { storedBattleToken } from '../../../contracts/battles'
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
 import { ArmyLoadout } from './ArmyLoadout'
@@ -147,7 +150,6 @@ function UnitName({ cheat, unit, open, className }: { cheat: ArmyCheat; unit: Ch
   return unit.unitKey ? (
     <button type="button" className={cn('text-left', CARD_NAME, CARD_NAME_LINK, className)} onClick={() => open(cheat.army, unit.unitKey!)}>
       {unit.name}
-      {(unit.count ?? 1) > 1 ? <span className="readout text-dim"> ×{unit.count}</span> : null}
     </button>
   ) : (
     <span className={cn(CARD_NAME, 'text-dim', className)}>{unit.name}</span>
@@ -267,84 +269,105 @@ export function VariantAToggle({ view, side, stratagems, heading }: { view: Batt
 /* B: a section under Stratagems, a unit per row with effect chips                                                    */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
+/** When an ability acts, as a stratagem's dialog says its timing: "Your Shooting phase · Fight phase". */
 const windowsLabel = (ability: CheatAbility) =>
   ability.windows.length
-    ? ability.windows.map((window) => `${phaseName(window.phase)}, ${TURN_LABELS[window.turn].toLocaleLowerCase()}`).join(' · ')
+    ? ability.windows
+        .map(({ phase, turn }) => `${turn === 'your-turn' ? 'Your ' : turn === 'opponent-turn' ? 'Opponent’s ' : ''}${phaseName(phase)} phase`)
+        .map((label) => label.replace(/^./, (first) => first.toUpperCase()))
+        .join(' · ')
     : 'Always on'
 
-/** An ability as a chip: its effect line, else its name; pressing it shows the summary. */
-function AbilityChip({ cheat, ability, unit, side, onOpenSheet }: { cheat: ArmyCheat; ability: CheatAbility; unit: CheatUnit; side: Side; onOpenSheet: () => void }) {
-  const [open, setOpen] = useState(false)
-  const effect = ability.effects[0]
+/**
+ * Ability chips as the datasheet draws them (`chip`, `KEYWORD_TAG_CLASS`): Field Green where the unit attacks with it,
+ * Chart Blue (secondary information) where it shields the unit, the plain Runner chip where it holds the unit back, and
+ * Bone where only the ability's name can be shown. Offence and defence also carry an icon, so state never rests on colour.
+ */
+const CHIP = 'chip min-h-6 justify-start gap-1 py-0.5 text-left leading-tight whitespace-normal hover:text-bone [&_svg]:size-3 [&_svg]:shrink-0'
+const CHIP_TONE = {
+  attacker: KEYWORD_TAG_CLASS,
+  defender: 'border-info/50 bg-info/10 text-info',
+  penalty: 'text-dim',
+  named: 'text-bone',
+} as const
+const ROLE_ICON = { attacker: Swords, defender: ShieldIcon } as const
+
+function EffectChip({ role, children, ...props }: { role: keyof typeof CHIP_TONE } & ComponentProps<'span'>) {
+  const Icon = role === 'attacker' || role === 'defender' ? ROLE_ICON[role] : null
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        title={ability.name}
-        className={cn(
-          'max-w-full rounded-sm border px-1.5 py-0.5 text-left text-xs leading-5 font-medium hover:brightness-125 pointer-coarse:py-1.5',
-          effect ? BADGE[effect.role] : 'border-edge bg-raised text-bone',
-        )}
-      >
-        {/* The usage limit lives in the summary; the chip keeps the name short. */}
-        {effect ? ability.effects.map((each) => each.text).join(' · ') : ability.name.replace(/\s*\(Once per [^)]*\)$/i, '')}
-      </button>
-      <BattlePromptDialog open={open} onOpenChange={setOpen} minimizedLabel={ability.name} resumeLabel="Return to ability">
-        <BattleDialogContent size="sm" className={tint(side.index).border}>
-          <DialogHeader>
-            <DialogTitle>{ability.name}</DialogTitle>
-            <DialogDescription>
-              {unit.name} · {windowsLabel(ability)}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody>
-            {ability.effects.length ? (
-              <div className="flex flex-wrap gap-1">
-                {ability.effects.map((each) => (
-                  <EffectBadge key={each.text} effect={each} />
-                ))}
-              </div>
-            ) : null}
-            <SummaryText ability={ability} catalogueId={cheat.catalogueId} clamp="" />
-            {unit.unitKey ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                className="mt-3 self-start"
-                onClick={() => {
-                  setOpen(false)
-                  onOpenSheet()
-                }}
-              >
-                <ScrollText aria-hidden /> Datasheet
-              </Button>
-            ) : null}
-          </DialogBody>
-        </BattleDialogContent>
-      </BattlePromptDialog>
-    </>
+    <span {...props} className={cn(CHIP_TONE[role], CHIP, props.className)}>
+      {Icon ? <Icon aria-hidden /> : null}
+      {children}
+    </span>
   )
 }
 
+/** The ability's VS Data summary, read as the datasheet reads it (`RuleText` under the unit's `DatasheetUnit`). */
+function AbilitySummary({ ability, catalogueId }: { ability: CheatAbility; catalogueId: string }) {
+  const { owner, name, abilityId, vsDataId } = ability.summary
+  return (
+    <DatasheetUnit.Provider value={owner}>
+      <RuleText
+        text=""
+        name={name}
+        abilityId={abilityId}
+        vsDataId={vsDataId}
+        catalogueId={vsDataId ? catalogueId : undefined}
+        className="mt-2"
+        fallback={<p className="mt-2 text-sm text-dim">No description is available for this ability.</p>}
+      />
+    </DatasheetUnit.Provider>
+  )
+}
+
+/** An ability as a chip; pressing it opens its summary, as a stratagem's name opens its card. */
+function AbilityChip({ cheat, ability, unit, side }: { cheat: ArmyCheat; ability: CheatAbility; unit: CheatUnit; side: Side }) {
+  const role = ability.effects[0]?.role ?? 'named'
+  const name = ability.name.replace(/\s*\(Once per [^)]*\)$/i, '')
+  return (
+    <BattlePromptDialog minimizedLabel={ability.name} resumeLabel="Return to ability">
+      <DialogTrigger render={<button type="button" aria-label={`About ${ability.name}`} className="max-w-full" />}>
+        <EffectChip role={role}>{ability.effects.length ? ability.effects.map((each) => each.text).join(' · ') : name}</EffectChip>
+      </DialogTrigger>
+      <BattleDialogContent size="md" className={tint(side.index).border}>
+        <DialogHeader>
+          <DialogTitle>{ability.name}</DialogTitle>
+          <DialogDescription>
+            {unit.name} · {windowsLabel(ability)}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          {ability.effects.length ? (
+            <div className="flex flex-wrap gap-1">
+              {ability.effects.map((each) => (
+                <EffectChip key={each.text} role={each.role}>
+                  {each.text}
+                </EffectChip>
+              ))}
+            </div>
+          ) : null}
+          <AbilitySummary ability={ability} catalogueId={cheat.catalogueId} />
+        </DialogBody>
+      </BattleDialogContent>
+    </BattlePromptDialog>
+  )
+}
+
+/** A unit per hairline row, as the stratagems above: its name opens its datasheet, its chips flow after it. */
 function ChipRows({ cheat, units, side, sheet }: { cheat: ArmyCheat; units: CheatUnit[]; side: Side; sheet: ReturnType<typeof useSheet> }) {
   return (
     <div className="ml-3 divide-y divide-edge border-y border-edge">
       {units.map((unit) => (
-        <div key={unit.key} className="space-y-1 px-1 py-1.5">
-          <UnitName cheat={cheat} unit={unit} open={sheet.open} className="block truncate" />
-          <div className="flex flex-wrap gap-1">
+        <div key={unit.key} className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 px-1 py-1.5">
+          <span className="flex min-w-0 items-baseline gap-1">
+            <UnitName cheat={cheat} unit={unit} open={sheet.open} />
+            {(unit.count ?? 1) > 1 ? <span className="readout text-xs text-faint">×{unit.count}</span> : null}
+          </span>
+          <span className="flex min-w-0 flex-wrap gap-1">
             {unit.abilities.map((ability) => (
-              <AbilityChip
-                key={ability.key}
-                cheat={cheat}
-                ability={ability}
-                unit={unit}
-                side={side}
-                onOpenSheet={() => unit.unitKey && sheet.open(cheat.army, unit.unitKey)}
-              />
+              <AbilityChip key={ability.key} cheat={cheat} ability={ability} unit={unit} side={side} />
             ))}
-          </div>
+          </span>
         </div>
       ))}
     </div>
@@ -355,18 +378,31 @@ export function VariantBSection({ view, side }: { view: BattleView; side: Side }
   const cheats = useSideCheat(side, view.token)
   const sheet = useSheet(side)
   const { lists, units, alwaysAbilities } = sideLists(cheats, view.phase, ownTurnOf(side))
+  const loading = cheats.some((cheat) => cheat.loading)
   return (
-    <section data-unit-cheat="B" className="space-y-1.5 pt-2">
+    // A group under the stratagem groups, headed and ruled as they are, so the two read as one list.
+    <section data-unit-cheat="B" className="space-y-1.5 pt-1.5">
       <h3 className="flex items-baseline gap-1.5 text-sm font-medium text-dim">
         {side.played && side.isViewer ? 'Your units this phase' : 'Their units this phase'}
         <span className="readout text-xs text-faint">{units}</span>
       </h3>
       <Loading cheats={cheats} />
       {lists.map(({ cheat, now }) => (now.length ? <ChipRows key={cheat.army.playerId} cheat={cheat} units={mergeSame(now)} side={side} sheet={sheet} /> : null))}
-      {!units && !cheats.some((cheat) => cheat.loading) ? <p className="ml-3 text-sm text-dim">{nothing(side, view.phase)}</p> : null}
-      <AlwaysOn count={alwaysAbilities}>
-        {lists.map(({ cheat, always }) => (always.length ? <ChipRows key={cheat.army.playerId} cheat={cheat} units={mergeSame(always)} side={side} sheet={sheet} /> : null))}
-      </AlwaysOn>
+      {!units && !loading ? <p className="ml-3 text-xs text-dim">{nothing(side, view.phase)}</p> : null}
+      {alwaysAbilities ? (
+        <Collapsible>
+          {/* Opens as "Show N not playable now" does, with the chevron every disclosure leads with. */}
+          <CollapsibleTrigger render={<Button variant="ghost" size="xs" className="ml-3 h-auto min-h-6 gap-1 py-1 text-parchment" />}>
+            <DisclosureChevron className="size-3.5 text-parchment" />
+            Always on <span className="readout text-faint">{alwaysAbilities}</span>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="mt-1.5">
+            {lists.map(({ cheat, always }) =>
+              always.length ? <ChipRows key={cheat.army.playerId} cheat={cheat} units={mergeSame(always)} side={side} sheet={sheet} /> : null,
+            )}
+          </CollapsibleContent>
+        </Collapsible>
+      ) : null}
       {sheet.dialog}
     </section>
   )
