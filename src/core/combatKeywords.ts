@@ -63,7 +63,8 @@ function parseCombatKeyword(text: string): CombatKeyword | null {
   const target = restriction === undefined ? undefined : targets(restriction)
   if (target === null) return null
   const suffix = target ? { target } : {}
-  const name = written.replace(/^pistol$/, 'close-quarters').replace(/^twin linked$/, 'twin-linked')
+  // VS Data spells Twin-linked with a space too, as the Indomitor Kill Team's "TWIN -LINKED".
+  const name = written.replace(/^pistol$/, 'close-quarters').replace(/^twin ?-? ?linked$/, 'twin-linked')
   const plain = simple.find((kind) => kind === name)
   if (plain) return { kind: plain, ...suffix }
   const numbered = /^(sustained hits|rapid fire|melta|blast|cleave)\s+(.+)$/.exec(name)
