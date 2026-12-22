@@ -1,5 +1,5 @@
 import { attachmentHost, standingAttachments } from '../core/attachedUnits'
-import { byId, groupBy, uniqueBy } from '../core/collections'
+import { byId, groupBy } from '../core/collections'
 import { combatTextKey } from '../core/combatRuleCompiler'
 import type { CombatRule } from '../core/combatRules'
 import type { FrozenCombat } from '../core/commands'
@@ -7,7 +7,7 @@ import type { Datasheet } from '../core/datasheet'
 import { datasheetCharacteristicKind, defendingSheet } from '../core/datasheetStructure'
 import type { RosterPick } from '../core/roster'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { foughtDatasheetCombatant, rosterProjectionCache, type RosterRecoveryRule } from './rosterCombatRules'
+import { foughtDatasheetCombatant, rosterProjectionCache } from './rosterCombatRules'
 import { foughtList } from './rosterDetachments'
 import { rosterDatasheetSelections } from './rosterDatasheetContext'
 import type { LoadedRules } from './rules'
@@ -225,21 +225,14 @@ const stands = (inactivePicks: readonly number[]) => (rule: Sourced) =>
   !rule.sourcePicks || rule.sourcePicks.some((index) => !inactivePicks.includes(index))
 /**
  * A member as a live read gives it while `inactivePicks` are gone: each copy of a rule only fallen units bring is left
- * out, then one copy of each is kept as `rosterCombatRules` keeps it (the last by ID) and `rosterRecovery` keeps it (the
- * first by its key), so a fallen unit's copy gives way to a standing one's.
+ * out, then one copy of each is kept as `rosterCombatRules` keeps it (the last by ID), so a fallen unit's copy gives way
+ * to a standing one's. A battle frozen before the simulator stopped projecting recovery (#3958) holds a `recovery` no
+ * reader uses, left out so its read is a new freeze's.
  */
-const withoutFallen = <T extends { rules: CombatRule[]; recovery?: { rules: RosterRecoveryRule[] } }>(
-  member: T,
-  inactivePicks: readonly number[],
-): T => {
+const withoutFallen = <T extends { rules: CombatRule[] }>(member: T, inactivePicks: readonly number[]): T => {
+  const { recovery: _unused, ...rest } = member as T & { recovery?: unknown }
   const rules = [...byId(member.rules.filter(stands(inactivePicks))).values()].map(({ sourcePicks: _picks, ...rule }) => rule)
-  const recovery = member.recovery && {
-    ...member.recovery,
-    rules: uniqueBy(member.recovery.rules.filter(stands(inactivePicks)), (rule) => rule.dedupeKey ?? rule).map(
-      ({ sourcePicks: _picks, dedupeKey: _key, ...rule }) => rule,
-    ),
-  }
-  return { ...member, rules, ...(recovery ? { recovery } : {}) }
+  return { ...rest, rules } as T
 }
 
 /** Whether any of a rule's readings changes Wounds, the only changes a line can print in its Wounds. */

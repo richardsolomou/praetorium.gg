@@ -2,7 +2,6 @@ import { z } from 'zod'
 import { uniqueBy } from '../core/collections'
 import { COMBAT_PHASES, type CombatPhase } from '../core/combat'
 import type { CombatFacts } from '../core/combatReading'
-import type { CombatRecovery, RecoveryReach, RecoveryReading } from '../core/combatRecovery'
 import type { CombatReading, CombatRuleChoice, CombatRuleEffect, CombatTarget } from '../core/combatRules'
 import { ACTIVATED_CONDITION, combatTextKey, LEADING_CONDITION, type RuleQuestion, UNSTATED_CONDITION } from '../core/combatRuleCompiler'
 import { REMINDER_TIMINGS_MAX, type ReminderPhase, type ReminderTiming } from '../core/reminders'
@@ -1440,45 +1439,6 @@ function detailConditions(blocks: Readonly<Record<string, unknown>>): Pick<TextF
 }
 
 /**
- * The recovery a `heals` block types, as `recoveryIn` reads it from a rule's words: a heal at the end of a phase, or any
- * time during one, which between two attacking turns is the same, and wounds more each time a rule heals (`extra`). A
- * heal's or an extra's activation is its rule's record ID, which a reader names. What recovery holds no field for, as who
- * may be picked again and how many units resurrect a turn, it leaves to the player, as the words reader does; a heal at a
- * phase's start or in the opponent's turn alone leaves the block unread rather than half applied.
- */
-function recoveryOfHeals({ entries }: z.infer<typeof healsSchema>): RecoveryReading {
-  const recovery = entries.map((entry): CombatRecovery | null => {
-    const wounds = typeof entry.wounds === 'number' ? { dice: 0, sides: 6 as const, bonus: entry.wounds } : entry.wounds
-    const target: CombatTarget = {
-      allowed: (entry.recipientKeywords ?? []).map((selector) => [selector]),
-      excluded: entry.excludedKeywords ?? [],
-    }
-    const near: RecoveryReach | null =
-      entry.to !== 'friendly'
-        ? { to: 'own' }
-        : entry.withinInches
-          ? { to: entry.select ? 'selected' : 'aura', withinInches: entry.withinInches, target }
-          : null
-    if (!near) return null
-    if (entry.kind === 'additional')
-      return entry.activation
-        ? { extra: entry.activation.id, wounds, reach: near, ...(entry.limit === 'once-per-round' ? { oncePerRound: true as const } : {}) }
-        : null
-    const { when } = entry
-    if (!when || when.start || when.turn === 'opponent') return null
-    return {
-      heals: entry.kind,
-      wounds,
-      moment: { at: 'phase-end', phase: when.phase, turn: when.turn },
-      reach: near,
-      ...(entry.activation ? { activates: entry.activation.id } : {}),
-      ...(entry.limit === 'once-per-battle' ? { oncePerBattle: true as const } : {}),
-    }
-  })
-  return recovery.every((effect): effect is CombatRecovery => effect !== null) ? { recovery } : { unread: true }
-}
-
-/**
  * The facts one VS Data record's effect blocks state, in the shape Praetorium's rules read. A block VS Data holds back as
  * unresolved states nothing, so what it would cover reads as not calculated, as an unread text does.
  */
@@ -1492,7 +1452,6 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const cpGain = blockOf(blocks, 'cpGain')
   const battleShock = blockOf(blocks, 'battleShock')
   const givenWeapon = blockOf(blocks, 'givenWeapon')
-  const heals = blockOf(blocks, 'heals')
   const restores = blockOf(blocks, 'restores')
   const coreStratagems = blockOf(blocks, 'coreStratagems')
   // A rule's own reminder says when a player acts on it; the moves and Battle-shock tests it states say so where it has none.
@@ -1630,14 +1589,8 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(statChanges.length ? { statChanges } : {}),
     ...(blockOf(blocks, 'upgradesWeapon') ? { linkedWeapon: true } : {}),
     ...(givenWeapon ? { givenWeapon: { weapon: givenWeapon.weapon, profile: givenWeapon.profiles[0] } } : {}),
-    // A heal or model return VS Data holds back (vs-data#445) restores in a way the simulator leaves out, which it names
-    // rather than drop; `unreadEffects` already keeps the rule listed. A model return it types stays `modelReturns`
-    // alone, so a rule that only returns models still acts outside a fight (`actsOutsideCombat`).
-    ...(heals
-      ? { recovery: recoveryOfHeals(heals) }
-      : isUnresolvedBlock(blocks.heals) || isUnresolvedBlock(blocks.restores)
-        ? { recovery: { unread: true as const } }
-        : {}),
+    // A model return VS Data types stays `modelReturns` alone, so a rule that only returns models still acts outside a
+    // fight (`actsOutsideCombat`). A heal acts between attacks, where no fight the simulator runs reaches, so states none.
     ...(restores ? { modelReturns: true } : {}),
     ...(coreStratagems ? { coreStratagemChanges: true } : {}),
     ...(reminder
