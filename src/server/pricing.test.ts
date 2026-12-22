@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FormatRuleId, OptionalRuleId } from '../core/battle'
-import type { SelectionEntry } from '../core/catalogue'
+import type { FixtureEntry as SelectionEntry } from './catalogue.fixtures'
 import {
   calculateRosterAssessment,
   calculateRosterPrice,

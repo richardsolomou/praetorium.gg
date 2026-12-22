@@ -25,8 +25,6 @@
     "release": "changeset git-tag",
     "catalogue:check": "tsx scripts/syncCatalogue.ts --check",
     "catalogue:compile": "tsx scripts/compileCatalogue.ts",
-    "catalogue:combat:eval": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/checkCombatRuleQuestions.ts",
-    "catalogue:combat:shortlist": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/shortlistCombatRules.ts",
     "catalogue:history": "node --max-old-space-size=8192 --import tsx scripts/catalogueHistory.ts",
     "catalogue:history-seed": "node --max-old-space-size=8192 --import tsx scripts/catalogueHistorySeed.ts",
     "catalogue:terrain": "tsx scripts/checkTerrain.ts",

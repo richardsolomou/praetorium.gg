@@ -127,7 +127,7 @@ const shelf = shelfOf(
 )
 const loaded = {
   ...shelf,
-  index: { ...shelf.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
+  attachments: vsRoster.attachments,
   vsRoster,
   vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
 } as unknown as LoadedCatalogue

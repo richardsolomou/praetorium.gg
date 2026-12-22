@@ -192,11 +192,7 @@ function itemPrice(pick: CurrentVsPick, items: readonly { id: string; name: stri
  * than an item: `optionPoints` shows those at their marginal charge. An item the option only grants in its rules text
  * is never read, as the charge never reads it.
  */
-function vsItemOptionPoints(
-  pick: CurrentVsPick,
-  pieces: readonly { name: string; count: number }[],
-  selectedCount: number,
-) {
+function vsItemOptionPoints(pick: CurrentVsPick, pieces: readonly { name: string; count: number }[], selectedCount: number) {
   const items = pricedItems(pick)
   const priced = pieces.flatMap((piece) => {
     const price = itemPrice(pick, items, piece.name)
@@ -223,10 +219,7 @@ function itemNamed(items: readonly { id: string; name: string }[], name: string)
  * its size alone, so a size VS Data prices by its mix of models stays unpriced, and each Enhancement or upgrade by its
  * filed record (`filedEnhancement`). Any other keeps the price it is listed at.
  */
-function currentVsUnitPoints(
-  pick: CurrentVsPick,
-  { primaryCatalogueId, detachmentIds, detachments, unit, copy }: PriceRequest,
-) {
+function currentVsUnitPoints(pick: CurrentVsPick, { primaryCatalogueId, detachmentIds, detachments, unit, copy }: PriceRequest) {
   const { data, definitions } = pick
   const specials = specialsOf(unit).map((option) => ({ option, enhancement: filedEnhancement(pick, detachmentIds, option.id)?.id }))
   const enhancements = specials.flatMap(({ option, enhancement }) =>
@@ -262,7 +255,11 @@ function indexedVsUnitPoints(
 }
 
 /** What VS Data's option prices, in the field manual's shape, add to or take off a built unit's catalogue ones. */
-export function mfmOptionAdjustment(unit: { choices: readonly UnitChoice[] }, mfmUnit: MfmUnit | null, detachments: readonly MfmDetachment[]) {
+export function mfmOptionAdjustment(
+  unit: { choices: readonly UnitChoice[] },
+  mfmUnit: MfmUnit | null,
+  detachments: readonly MfmDetachment[],
+) {
   return unit.choices
     .flatMap((choice) =>
       choiceOptionsForPricing(choice).flatMap((option) => {

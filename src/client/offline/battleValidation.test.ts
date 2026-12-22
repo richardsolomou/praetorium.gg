@@ -103,7 +103,7 @@ function prepare(cost: number, copies = 1, alerts?: AbilityReminder[]) {
   })
   mocks.hasConstruction.mockReturnValue(true)
   const local = {
-    revision: catalogue.index.revision,
+    revision: catalogue.revision,
     catalogue,
     rules: {
       factionKeys: new Map(),

@@ -108,5 +108,4 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
   }
 }
 
-
 const vsDataIdOf = (vsDataId: string | undefined): { vsDataId?: string } => (vsDataId ? { vsDataId } : {})

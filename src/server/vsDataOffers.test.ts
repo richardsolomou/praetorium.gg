@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Catalogue } from '../core/catalogue'
+import type { FixtureBook as Catalogue } from './catalogue.fixtures'
 import { unitsIn } from '../shared/cataloguePicker'
 import { calculateRosterPrice, calculateRosterTotals } from '../shared/pricing'
 import { boughtDetachmentIds } from '../shared/rosterDetachments'

@@ -220,10 +220,7 @@ describe('a removed Detachment, priced and reported as the device prices and rep
       },
     ],
   })
-  const loaded = onRoster(
-    { ...book, index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts } },
-    vsRoster,
-  ) as unknown as LoadedCatalogue
+  const loaded = onRoster({ ...book, attachments: vsRoster.attachments }, vsRoster) as unknown as LoadedCatalogue
   // The read the device answers pricing with, and the `roster_priced` event it sends for it, as `construction.worker`
   // runs both; the event goes to a fake sink, unsampled. The server function sends the same properties.
   const construction = { catalogue: loaded, rules: null as unknown as LoadedRules }

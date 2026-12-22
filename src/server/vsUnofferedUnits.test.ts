@@ -1,5 +1,4 @@
 import { expect, it, vi } from 'vitest'
-import { listedDatasheets } from '../shared/cataloguePicker'
 import { pickerUnitsFor } from '../shared/pickerUnits'
 import { isOfferedToLists } from '../shared/vsDataPicks'
 import { calculateRosterPrice } from '../shared/pricing'
@@ -106,10 +105,6 @@ it('gates as before where the rules version is read without its read model, from
 it('offers no list a datasheet whose unit the release holds unavailable', () => {
   const held = rosterOf([GRENADIERS])
   expect(isOfferedToLists({ ...loaded, vsRoster: held, vs: vsCurrentOf(held, 'mfm-1-7') }, 'cat', 'grenadiers')).toBe(false)
-})
-
-it('keeps such a datasheet on the reference pages', () => {
-  expect(listedDatasheets(loaded, 'cat', { factionCards: true, nonMatchedPlay: true }).map(({ id }) => id)).toContain('skyclaws')
 })
 
 const saved: PriceInput = {

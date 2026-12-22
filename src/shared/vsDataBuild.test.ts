@@ -1,39 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { attachmentOf } from '../core/attach'
-import { buildIndex } from '../core/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { RosterPick } from '../core/roster'
-import type { VsBuiltUnit } from '../core/vsDataBuild'
 import { buildPick, vsOwnSelections, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
 import { rosterDatasheetSelections } from './rosterDatasheetContext'
 import { textFactsOfVsData } from './vsDataEffects'
 import { vsRosterData } from './vsDataLegality'
 import { onRoster } from '../server/catalogue.fixtures'
 
-const bounded = (min: number, max: number) => [
-  { id: 'min', type: 'min' as const, value: min, field: 'selections', scope: 'parent' },
-  { id: 'max', type: 'max' as const, value: max, field: 'selections', scope: 'parent' },
-]
-const index = buildIndex(
-  [
-    { gameSystem: { id: 'gs', name: 'Test', costTypes: [{ id: 'pts', name: 'pts' }] } },
-    {
-      catalogue: {
-        id: 'bs-host',
-        name: 'Host',
-        sharedSelectionEntries: [
-          {
-            id: 'bs-mob',
-            name: 'Mob',
-            type: 'unit',
-            selectionEntries: [{ id: 'grunt', name: 'Grunt', type: 'model', constraints: bounded(1, 20) }],
-          },
-        ],
-      },
-    },
-  ],
-  'test-revision',
-)
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const vsRoster = vsRosterData(
   {
@@ -56,7 +29,7 @@ const vsRoster = vsRosterData(
 )
 const built = (models?: number, vs?: RosterPick['vs']) =>
   buildPick(
-    onRoster({ index, detachments: new Map() }, vsRoster) as unknown as LoadedCatalogue,
+    onRoster({ revision: 'test-revision', detachments: new Map() }, vsRoster) as unknown as LoadedCatalogue,
     { entryId: 'bs-mob', models, ...(vs ? { vs } : {}) },
     { catalogueId: 'bs-host', detachmentIds: [] },
     {},
@@ -81,7 +54,7 @@ describe('a VS pick moved into this rules version', () => {
 describe('a VS pick’s keywords', () => {
   const keywordsOf = (models: Record<string, number>) =>
     vsPickKeywords(
-      onRoster({ index, detachments: new Map() }, vsRoster) as unknown as LoadedCatalogue,
+      onRoster({ revision: 'test-revision', detachments: new Map() }, vsRoster) as unknown as LoadedCatalogue,
       { catalogueId: 'bs-host', detachmentIds: [], limit: 2000 },
       [{ entryId: 'bs-mob', vs: built(undefined, { models, options: {} })!.vs }],
       0,
@@ -94,8 +67,8 @@ describe('a VS pick’s keywords', () => {
   it('hold a keyword only some models have on those models', () =>
     expect(
       vsPickModelKeywords(
-        onRoster({ index, detachments: new Map() }, vsRoster) as unknown as LoadedCatalogue,
-        built(undefined, { models: { 'host.mob.grunt': 9, 'host.mob.boss': 1 }, options: {} })!.vs!,
+        onRoster({ revision: 'test-revision', detachments: new Map() }, vsRoster) as unknown as LoadedCatalogue,
+        built(undefined, { models: { 'host.mob.grunt': 9, 'host.mob.boss': 1 }, options: {} })!.vs,
       ),
     ).toEqual([{ models: ['Boss'], keywords: ['Character'] }]))
 })
@@ -128,7 +101,7 @@ describe('a VS pick holding an upgrade that removes a keyword', () => {
       }),
     },
   }
-  const loaded = onRoster({ index, detachments: new Map() }, mounted) as unknown as LoadedCatalogue
+  const loaded = onRoster({ revision: 'test-revision', detachments: new Map() }, mounted) as unknown as LoadedCatalogue
   const vs = buildPick(
     loaded,
     { entryId: 'bs-mob', vs: { models: { 'host.mob.grunt': 10 }, options: {} } },
@@ -136,7 +109,7 @@ describe('a VS pick holding an upgrade that removes a keyword', () => {
     {},
   )!.vs
 
-  it('loses it on its models too', () => expect(vsPickModelKeywords(loaded, vs!)).toEqual([]))
+  it('loses it on its models too', () => expect(vsPickModelKeywords(loaded, vs)).toEqual([]))
 
   it('loses the keyword', () =>
     expect(
@@ -148,7 +121,7 @@ describe('a VS pick holding a rule that lets it join units', () => {
   // The Mob's Steed gives the rule; a release's facts name the units it joins and, as Murdermind does, the role.
   const holding = (attachment: Record<string, unknown>) => {
     const loaded = onRoster(
-      { index, detachments: new Map() },
+      { revision: 'test-revision', detachments: new Map() },
       {
         ...vsRosterData(
           {
@@ -177,7 +150,7 @@ describe('a VS pick holding a rule that lets it join units', () => {
       { entryId: 'bs-mob', vs: { models: { 'host.mob.grunt': 10 }, options: {} } },
       { catalogueId: 'bs-host', detachmentIds: [] },
       {},
-    )!.vs!
+    )!.vs
     return vsOwnSelections(loaded, 'bs-mob', vs)?.claims?.()
   }
 
@@ -190,99 +163,6 @@ describe('a VS pick holding a rule that lets it join units', () => {
     expect(holding({ units: ['Ember Drones'], role: 'leads' })).toEqual([
       { kind: 'leader', claim: { names: ['Ember Drones'], kind: 'leader' } },
     ]))
-})
-
-describe('a VS pick holding an Enhancement a catalogue association asks about', () => {
-  // A Chronomancer the catalogue lets support Necron Warriors, and Lokhust Heavy Destroyers while its tree holds Murdermind.
-  const cryptek = buildIndex(
-    [
-      { gameSystem: { id: 'gs', name: 'Test', costTypes: [{ id: 'pts', name: 'pts' }] } },
-      {
-        catalogue: {
-          id: 'bs-host',
-          name: 'Host',
-          sharedSelectionEntries: [
-            {
-              id: 'chronomancer',
-              name: 'Chronomancer',
-              type: 'model',
-              profiles: [
-                {
-                  id: 'support',
-                  name: 'Support',
-                  characteristics: [{ name: 'Description', $text: 'This model can be attached to the following units:\n■ IMMORTALS' }],
-                },
-              ],
-              selectionEntries: [{ id: 'murdermind', name: 'Murdermind', type: 'upgrade' }],
-              associations: [
-                {
-                  name: 'Supporting',
-                  childId: 'unit',
-                  action: 'group',
-                  conditions: [
-                    {
-                      type: 'atLeast',
-                      value: 1,
-                      field: 'selections',
-                      scope: 'self',
-                      childId: 'murdermind',
-                      includeChildSelections: true,
-                      queryFromSelf: true,
-                    },
-                    { type: 'instanceOf', value: 1, field: 'selections', scope: 'self', childId: 'heavy-destroyers' },
-                  ],
-                },
-                {
-                  name: 'Supporting',
-                  childId: 'unit',
-                  action: 'group',
-                  conditions: [{ type: 'instanceOf', value: 1, field: 'selections', scope: 'self', childId: 'warriors' }],
-                },
-              ],
-            },
-            { id: 'immortals', name: 'Immortals', type: 'unit' },
-            { id: 'heavy-destroyers', name: 'Lokhust Heavy Destroyers', type: 'unit' },
-            { id: 'warriors', name: 'Necron Warriors', type: 'unit' },
-          ],
-          // The book's datasheets, the units an association can name as hosts.
-          entryLinks: [
-            { id: 'immortals-link', name: 'Immortals', type: 'selectionEntry', targetId: 'immortals' },
-            { id: 'heavy-link', name: 'Lokhust Heavy Destroyers', type: 'selectionEntry', targetId: 'heavy-destroyers' },
-            { id: 'warriors-link', name: 'Necron Warriors', type: 'selectionEntry', targetId: 'warriors' },
-          ],
-        },
-      },
-    ],
-    'test-revision',
-  )
-  const loaded = {
-    index: cryptek,
-    vsRoster: vsRosterData(
-      {
-        release: 'test',
-        rulesVersion: { edition: '11th', update: 'test' },
-        unavailable: [],
-        points: [],
-        definitions: {
-          faction: { host: record('Host', {}) },
-          unit: { 'host.chronomancer': record('Chronomancer', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }) },
-          model: { 'host.chronomancer.model': record('Chronomancer', { unit: 'host.chronomancer', min: 1, max: 1, wargear: {} }) },
-          enhancement: {
-            'host.murdermind': record('Murdermind', { detachment: 'host.legion', type: 'upgrade', eligibility: { anyOf: [] } }),
-          },
-        },
-      },
-      { books: { 'bs-host': 'host' }, detachments: {}, units: { chronomancer: 'host.chronomancer' }, enhancements: {} },
-      null,
-      () => 'Chronomancer',
-    ),
-  } as unknown as LoadedCatalogue
-
-  it('keeps the hosts its datasheet gives and gains none from an association asking about its Enhancement', () => {
-    const vs = { unit: { unit: 'host.chronomancer', enhancement: 'host.murdermind' }, size: { models: 1 } } as VsBuiltUnit
-    const own = vsOwnSelections(loaded, 'chronomancer', vs)
-    expect(attachmentOf(cryptek.definitions.get('chronomancer')!, cryptek, own)?.targets).toEqual(['IMMORTALS', 'Necron Warriors'])
-  })
 })
 
 describe('a roster unit only VS Data defines', () => {
@@ -302,11 +182,14 @@ describe('a roster unit only VS Data defines', () => {
     null,
     () => 'Beast',
   )
-  const fielded = rosterDatasheetSelections({ index, vsRoster: beasts, detachments: new Map() } as unknown as LoadedCatalogue, {
-    catalogueId: 'bs-host',
-    detachmentIds: [],
-    picks: [{ entryId: 'vs:host.beast', vs: { models: { 'host.beast.beast': 1 }, options: {} } }],
-  })
+  const fielded = rosterDatasheetSelections(
+    { revision: 'test-revision', vsRoster: beasts, detachments: new Map() } as unknown as LoadedCatalogue,
+    {
+      catalogueId: 'bs-host',
+      detachmentIds: [],
+      picks: [{ entryId: 'vs:host.beast', vs: { models: { 'host.beast.beast': 1 }, options: {} } }],
+    },
+  )
 
   // It has no catalogue tree, so it stands in the roster by its own ID, which the simulator fields it from (`vsOnlySheet`).
   it('keeps its place in the list, standing by its own ID', () =>

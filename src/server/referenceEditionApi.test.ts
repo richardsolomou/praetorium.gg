@@ -51,8 +51,8 @@ const scoped = compileCanonicalCatalogue(loaded, { definitions: 'edition' })
 const advertised = { ...scoped, datasheets: scoped.datasheets.filter((sheet) => sheet.catalogueId === 'codex~child') }
 reads.catalogue.mockReturnValue(loaded)
 reads.canonicalCatalogue.mockReturnValue(advertised)
-reads.catalogueFor.mockImplementation(async (id: string) => (loaded.index.catalogues.has(id) ? loaded : null))
-reads.canonicalCatalogueFor.mockImplementation(async (id: string) => (loaded.index.catalogues.has(id) ? scoped : null))
+reads.catalogueFor.mockImplementation(async (id: string) => (loaded.factions.some((faction) => faction.id === id) ? loaded : null))
+reads.canonicalCatalogueFor.mockImplementation(async (id: string) => (loaded.factions.some((faction) => faction.id === id) ? scoped : null))
 
 const request = () => new Request('https://praetorium.gg/api/reference/v1/test')
 
@@ -108,7 +108,7 @@ it.each([referenceDatasheetResponse, referenceDetachmentResponse])(
   async (read) => {
     const overtaken = async (id: string) => {
       reads.catalogueGeneration = {}
-      return loaded.index.catalogues.has(id) ? loaded : null
+      return loaded.factions.some((faction) => faction.id === id) ? loaded : null
     }
     reads.catalogueFor.mockImplementationOnce(overtaken).mockImplementationOnce(overtaken)
     expect((await read(request(), 'codex~parent', 'captain')).status).toBe(503)

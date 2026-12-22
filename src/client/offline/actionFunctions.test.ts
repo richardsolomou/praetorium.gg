@@ -101,7 +101,7 @@ it.each(['preview', 'released', 'retired'] as const)('queues a saved %s sealed e
         token: 'tournament',
         rosterId: saved.id,
         capturedRoster: saveRosterSchema.parse(saved),
-        catalogueRevision: catalogue.index.revision,
+        catalogueRevision: catalogue.revision,
       },
       identifiers: {},
     },

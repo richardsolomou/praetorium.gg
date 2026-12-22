@@ -20,4 +20,3 @@ describe('vsSwornDatasheets', () => {
     expect(vsSwornDatasheets(units, allegiances)).toEqual({ nurgle: 'host.nurgle', khorne: 'host.khorne' })
   })
 })
-

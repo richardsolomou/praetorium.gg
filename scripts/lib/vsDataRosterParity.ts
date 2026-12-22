@@ -22,28 +22,6 @@ export type SavedList = {
   borrowedDetachmentId?: string | null
 }
 
-type RosterRow = {
-  kind: SavedList['kind']
-  id: string
-  edition: string
-  /** Why the roster or a unit of it reads as no VS Data roster, such as a datasheet still on BSData. */
-  gaps: string[]
-  /** `fieldManual` is the price with every datasheet on the field manual, as before VS Data priced lists. */
-  points: { today: number; fieldManual: number; vsData: number } | null
-  /** Units whose price differs, as `name: today against VS Data`. */
-  units: string[]
-  /** Units VS Data prices differently from the field manual, as `name: field manual to today`. */
-  repriced?: string[]
-  /** Errors the list has under VS Data's prices and not the field manual's, or the reverse. */
-  errorsChanged?: string[]
-  legal: { today: boolean; vsData: boolean }
-  /** What VS Data's checker reports, by code, and in its words. */
-  problems: VsProblemCode[]
-  messages?: string[]
-  /** What today's checks that VS Data's replaces report. */
-  errors: string[]
-}
-
 /** Every list in a local production copy (`scripts/fetchProductionCopy.ts`), or the saved rosters of a roster snapshot. */
 export async function savedLists(file: string): Promise<SavedList[]> {
   if (!file.endsWith('.gz')) {
@@ -106,18 +84,6 @@ export async function savedLists(file: string): Promise<SavedList[]> {
     }
   }
   return lists
-}
-
-/**
- * When the backup a local production copy was restored from captured the database, before its freeze, from the copy's
- * closing record: everything saved before it is in the copy.
- */
-export async function copiedAtOf(file: string): Promise<string> {
-  let copiedAt: string | undefined
-  const lines = createInterface({ input: fs.createReadStream(file).pipe(createGunzip()), crlfDelay: Infinity })
-  for await (const line of lines) if (line.startsWith('{"end"')) copiedAt = (JSON.parse(line) as { capturedAt?: string }).capturedAt
-  if (!copiedAt) throw new Error(`${file} does not say when its backup captured the database; fetch a copy of a newer backup`)
-  return copiedAt
 }
 
 /** A saved unit loadout as a pick list: its own unit first, then the units joined with it. */

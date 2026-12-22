@@ -97,4 +97,3 @@ export function battleScribeRosterFile(
   })
   return { xml, descriptions, leftOut }
 }
-

@@ -33,10 +33,7 @@ export function detachmentUpgradeNames(loaded: LoadedCatalogue, catalogueId: str
  * text's recorded facts say, else, for words the app states itself, as those words read. Undefined where none of them
  * suggests anything. The alert editor reads only this, never a rule's words.
  */
-export function reminderSuggestionOf(
-  description: string | null,
-  vsFacts?: TextFacts,
-): ReminderSuggestion | undefined {
+export function reminderSuggestionOf(description: string | null, vsFacts?: TextFacts): ReminderSuggestion | undefined {
   if (vsFacts?.reminder) return vsFacts.reminder
   if (description === null) return undefined
   return readText<ReminderSuggestion | undefined>(description, undefined, ownWordsReminder, (found) => found.reminder)

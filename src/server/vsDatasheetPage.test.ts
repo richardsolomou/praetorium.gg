@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { vsTransport } from '../core/transport'
 import { textToken } from '../core/sourceText'
-import { datasheetIn } from '../shared/catalogue'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { vsRosterData, vsRosterDefinitions } from '../shared/vsDataLegality'
 import { vsProfilesIndex } from '../shared/vsDataProfiles'
-import { bookOf, categories, shelfOf } from './catalogue.fixtures'
+import { bookOf, categories } from './catalogue.fixtures'
 import { compileCanonicalCatalogue } from './canonicalCatalogue'
 import { compiledGlobalSearchIndex } from './globalSearch'
 import { referenceDatasheetBySlug, referenceFactionDatasheets } from './referenceCatalogue'
@@ -171,7 +169,7 @@ const book = bookOf({
 })
 const loaded = {
   ...book,
-  index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
+  attachments: vsRoster.attachments,
   // The Rhino's Transport ability, by the name VS Data gives it; no card joins any datasheet here.
   vsRoster: { ...vsRoster, abilities: { records: {}, names: { 'host.rhino.transport': 'Transport' } } },
   vs: vsCurrentOf(vsRoster, 'mfm-1-7'),
@@ -179,24 +177,6 @@ const loaded = {
 } as unknown as LoadedCatalogue
 
 describe("a datasheet page's attachments and transport, read by the VS Data unit its book names", () => {
-  it('names the bodyguard a Leader leads', () => {
-    expect(datasheetIn(loaded, 'cat', 'priest')?.attachments.map(({ kind, name, entryId }) => [kind, name, entryId])).toEqual([
-      ['leader', 'Squad', 'squad'],
-    ])
-  })
-
-  it("keeps no host only another book's record names", () => {
-    expect(datasheetIn(loaded, 'cat', 'priest')?.attachments.map(({ name }) => name)).not.toContain('Gunners')
-  })
-
-  it("names the Leader on its bodyguard's page", () => {
-    expect(datasheetIn(loaded, 'cat', 'squad')?.leaders.map(({ name, entryId }) => [name, entryId])).toEqual([['Priest', 'priest']])
-  })
-
-  it("shows a transport's capacity", () => {
-    expect(datasheetIn(loaded, 'cat', 'rhino')?.transportCapacity).toEqual(vsTransport(rhinoCapacity))
-  })
-
   it("tells agents what a transport carries from VS Data, and leaves out a Capacity it can't fill", () => {
     const sheets = compileCanonicalCatalogue(loaded, {}).datasheets
     const read = (id: string) => {
@@ -314,189 +294,5 @@ describe("a datasheet page's attachments and transport, read by the VS Data unit
       'Each Trooper can take Flamer in place of Bolter. At most 2 Flamer for every 5 models (1 in a unit of 10 models). Every Trooper takes it, or none does.',
     ])
     expect(options('rhino')).toEqual([])
-  })
-})
-
-describe('the hosts and joining units a page names beside the catalogue', () => {
-  // A Captain whose Leader text names VETERANS, a Legends datasheet its VS Data record leaves out, TACTICALS, a
-  // datasheet VS Data has no unit for, and BATTLELINE IMPERIUM INFANTRY, a keyword, beside the Squad its record names and
-  // the BATTLELINE units it leads in some armies; a Priest the book holds twice, its own datasheet and another faction
-  // book's it links, both its unit; two Acolytes, the book's own and another book's, which share a name but are different
-  // VS Data units; and a Champion who supports the Squad beside the Captain and leads it otherwise.
-  const hostsRoster = vsRosterData(
-    {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'MFM 1.6' },
-      unavailable: [],
-      points: [],
-      definitions: {
-        faction: { host: record('Host', {}) },
-        unit: {
-          'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
-          'host.priest': record('Priest', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
-          'host.squad': record('Squad', { faction: 'host', keywords: ['INFANTRY'], sizes: [10] }),
-          'host.line': record('Line Squad', { faction: 'host', keywords: ['INFANTRY', 'BATTLELINE'], sizes: [10] }),
-          'host.champion': record('Champion', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
-          'host.lieutenant': record('Lieutenant', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
-          'host.veterans': record('Veterans', { faction: 'host', keywords: ['INFANTRY'], sizes: [5], legends: true }),
-          'host.acolyte': record('Acolyte', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
-          'host.other-acolyte': record('Acolyte', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
-        },
-        attachment: {
-          'host.captain': {
-            name: 'Captain',
-            data: { unit: 'host.captain', leads: ['host.squad'], conditional: [{ role: 'leads', keywords: ['BATTLELINE'] }] },
-          },
-          'host.champion': {
-            name: 'Champion',
-            data: {
-              unit: 'host.champion',
-              conditional: [
-                { role: 'supports', units: ['host.squad'], when: { withUnit: 'host.captain' } },
-                { role: 'leads', units: ['host.squad'], when: { withoutUnit: 'host.captain' } },
-              ],
-            },
-          },
-          // A gap where it names hosts: VS Data could not name every unit it leads.
-          'host.lieutenant': {
-            name: 'Lieutenant',
-            data: { unit: 'host.lieutenant', leads: ['host.squad'], gaps: [{ field: 'leads', reason: 'no-target' }] },
-          },
-          'host.priest': { name: 'Priest', data: { unit: 'host.priest', leads: ['host.squad'] } },
-          'host.acolyte': { name: 'Acolyte', data: { unit: 'host.acolyte', leads: ['host.squad'] } },
-          'host.other-acolyte': { name: 'Acolyte', data: { unit: 'host.other-acolyte', leads: ['host.squad'] } },
-        },
-      },
-    },
-    {
-      books: { cat: 'host', 'cat-1': 'host' },
-      detachments: {},
-      units: {
-        captain: 'host.captain',
-        'cat/priest': 'host.priest',
-        'cat/other-priest': 'host.priest',
-        squad: 'host.squad',
-        line: 'host.line',
-        champion: 'host.champion',
-        lieutenant: 'host.lieutenant',
-        veterans: 'host.veterans',
-        'cat/acolyte': 'host.acolyte',
-        'cat/other-acolyte': 'host.other-acolyte',
-      },
-      enhancements: {},
-    },
-    null,
-    (id) =>
-      ({
-        captain: 'Captain',
-        priest: 'Priest',
-        'other-priest': 'Priest',
-        squad: 'Squad',
-        line: 'Line Squad',
-        champion: 'Champion',
-        lieutenant: 'Lieutenant',
-        veterans: 'Veterans [Legends]',
-        acolyte: 'Acolyte',
-        'other-acolyte': 'Acolyte',
-      })[id],
-  )
-  const shelf = shelfOf(
-    {
-      selectionEntries: [
-        {
-          id: 'captain',
-          name: 'Captain',
-          type: 'model',
-          categoryLinks: categories('Character'),
-          profiles: [
-            {
-              id: 'captain-leader',
-              name: 'Leader',
-              characteristics: [
-                {
-                  name: 'Description',
-                  $text: 'This model can be attached to the following units:\n■ VETERANS\n■ TACTICALS\n■ BATTLELINE IMPERIUM INFANTRY',
-                },
-              ],
-            },
-          ],
-        },
-        { id: 'priest', name: 'Priest', type: 'model', categoryLinks: categories('Character') },
-        { id: 'acolyte', name: 'Acolyte', type: 'model', categoryLinks: categories('Character') },
-        { id: 'squad', name: 'Squad', type: 'unit' },
-        { id: 'line', name: 'Line Squad', type: 'unit' },
-        { id: 'champion', name: 'Champion', type: 'model', categoryLinks: categories('Character') },
-        {
-          id: 'lieutenant',
-          name: 'Lieutenant',
-          type: 'model',
-          categoryLinks: categories('Character'),
-          profiles: [
-            {
-              id: 'lieutenant-leader',
-              name: 'Leader',
-              characteristics: [
-                { name: 'Description', $text: 'This model can be attached to the following units:\n■ SQUAD\n■ LINE SQUAD' },
-              ],
-            },
-          ],
-        },
-        { id: 'veterans', name: 'Veterans [Legends]', type: 'unit' },
-        { id: 'tacticals', name: 'Tacticals', type: 'unit' },
-      ],
-      catalogueLinks: [{ targetId: 'cat-1', importRootEntries: true }],
-    },
-    {
-      selectionEntries: [
-        { id: 'other-priest', name: 'Priest', type: 'model', categoryLinks: categories('Character') },
-        { id: 'other-acolyte', name: 'Acolyte', type: 'model', categoryLinks: categories('Character') },
-      ],
-    },
-  )
-  const hostsLoaded = {
-    ...shelf,
-    index: { ...shelf.index, attachments: hostsRoster.attachments, attachmentHosts: hostsRoster.attachmentHosts },
-    vsRoster: hostsRoster,
-    vs: vsCurrentOf(hostsRoster, 'mfm-1-7'),
-  } as unknown as LoadedCatalogue
-
-  it("names only the hosts the unit's VS Data record names, a keyword host as the units holding it", () => {
-    // VETERANS names the Veterans [Legends] datasheet, a unit VS Data defines, TACTICALS one it has no unit for, and
-    // BATTLELINE IMPERIUM INFANTRY a keyword the record does not take: the Captain's record decides all three.
-    expect(datasheetIn(hostsLoaded, 'cat', 'captain')?.attachments.map(({ name }) => name)).toEqual(['Line Squad', 'Squad'])
-  })
-
-  it("keeps the catalogue's hosts where the record has a gap where it names them, as a list does", () => {
-    expect(
-      datasheetIn(hostsLoaded, 'cat', 'lieutenant')
-        ?.attachments.map(({ name }) => name)
-        .toSorted(),
-    ).toEqual(['Line Squad', 'Squad'])
-  })
-
-  it('lists a unit in both roles where its record leads in some armies and supports in others', () => {
-    expect(datasheetIn(hostsLoaded, 'cat', 'champion')?.attachments.map(({ kind, name }) => [kind, name])).toEqual([
-      ['support', 'Squad'],
-      ['leader', 'Squad'],
-    ])
-    const squad = datasheetIn(hostsLoaded, 'cat', 'squad')
-    expect([squad?.leaders, squad?.supporters].map((members) => members?.some(({ name }) => name === 'Champion'))).toEqual([true, true])
-  })
-
-  it("names a joining unit once, as the book's own datasheet, beside another book's of that name", () => {
-    expect(
-      datasheetIn(hostsLoaded, 'cat', 'squad')
-        ?.leaders.filter(({ name }) => name === 'Priest')
-        .map(({ entryId }) => entryId),
-    ).toEqual(['priest'])
-  })
-
-  it("names both joining units that share a name but are different VS Data units, the book's own and another book's", () => {
-    expect(
-      datasheetIn(hostsLoaded, 'cat', 'squad')
-        ?.leaders.filter(({ name }) => name === 'Acolyte')
-        .map(({ entryId }) => entryId)
-        .toSorted(),
-    ).toEqual(['acolyte', 'other-acolyte'])
   })
 })

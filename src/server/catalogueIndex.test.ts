@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import { editionCatalogueId } from '../core/catalogueEdition'
 import { bookIdsOf } from '../shared/catalogueIndex'
 import { calculateRosterPrice } from '../shared/pricing'
-import { attachmentIndexFor } from '../shared/vsBookAttachments'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { readCatalogueComposition } from './catalogueComposition'
 import { catalogueRevision, loadCatalogue } from './catalogueIndex'
@@ -31,8 +30,6 @@ describe('a snapshot with no BSData definitions', () => {
       expect(loaded.factions.find((faction) => faction.id === spaceMarines.catalogueId)?.references[0]?.datasheets).toBe(1)
       expect(bookIdsOf(loaded).has(spaceMarines.catalogueId)).toBe(true)
       expect(loaded.detachments.get(spaceMarines.catalogueId)?.options.map((option) => option.id)).toEqual([gladiusTaskForce.detachmentId])
-      // A list checks its attachments against its book's own VS Data records, not the served index.
-      expect(attachmentIndexFor(loaded, spaceMarines.catalogueId)).not.toBe(loaded.index)
       const list = { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null }
       const pick = { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(loaded, gladiusList, intercessorSquad.entryId)! }
       const { points, errors } = calculateRosterPrice({ ...list, units: [pick] }, loaded, null)!

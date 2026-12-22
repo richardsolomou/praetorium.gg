@@ -38,7 +38,14 @@ import {
   withVsWargearGrants,
 } from './catalogue'
 import { carriedWargear, type CombatCarrier } from '../core/combatLoadout'
-import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsCharacteristicGrants, vsDataFiring, vsGivenWeaponProfile } from './vsCarrierProfiles'
+import {
+  onVsLines,
+  vsCarriersFiring,
+  vsCarriersOnBearerLines,
+  vsCharacteristicGrants,
+  vsDataFiring,
+  vsGivenWeaponProfile,
+} from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { detachmentKeywordsIn, unmetKeywordsAt, withoutUnmet } from './fieldedKeywords'
@@ -286,7 +293,9 @@ function asPrinted(
   }
   const carriers = fielded.carriers.map((carrier) => ({
     ...carrier,
-    weapons: carrier.weapons.map((weapon) => (weapon.profileIds ? { ...weapon, profileIds: weapon.profileIds.filter(linedFires) } : weapon)),
+    weapons: carrier.weapons.map((weapon) =>
+      weapon.profileIds ? { ...weapon, profileIds: weapon.profileIds.filter(linedFires) } : weapon,
+    ),
   }))
   return inPrintedOrder({ ...fielded, carriers }, order)
 }
@@ -869,9 +878,7 @@ function rosterRecovery(
       const record = !ability.description && ability.vsDataId ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) : undefined
       const reading = namedRecovery(
         loaded,
-        ability.description
-          ? readText(ability.description, undefined, recoveryIn, recordedRecovery, ability.id)
-          : recordedRecovery(record),
+        ability.description ? readText(ability.description, undefined, recoveryIn, recordedRecovery, ability.id) : recordedRecovery(record),
       )
       if (!reading) {
         if (own && record?.references?.length) referring.push({ name: ability.name, source: holder.name, references: record.references })
@@ -993,10 +1000,7 @@ function rosterCombatRules(
    * rule takes no part, so the simulator keeps listing it as not calculated.
    */
   const recordedCombat = (description: string, holder?: Holder) =>
-    heldRecordCombat(
-      holder && vsHeldRuleFactsOf(loaded, holder.id, holder.sheet),
-      combatFactsIn(description, undefined, holder?.id),
-    )
+    heldRecordCombat(holder && vsHeldRuleFactsOf(loaded, holder.id, holder.sheet), combatFactsIn(description, undefined, holder?.id))
   /**
    * `holder` is the datasheet rule or profile the description is, which identical words on another datasheet may not read
    * alike; `vsFacts` are the facts of a VS Data ability the catalogue prints no text for, read in place of its words.

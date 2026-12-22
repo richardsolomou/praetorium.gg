@@ -155,16 +155,3 @@ it('shares preparation with concurrent and synchronous faction readers', async (
   const expected = unitsIn(catalogue, 'cat', '', { factionCards: true }).map((unit) => unit.id)
   expect((await Promise.all([first, second])).map((units) => units.map((unit) => unit.id))).toEqual([expected, ['unit-2']])
 })
-
-it('retries faction preparation after a source lookup fails', async () => {
-  const catalogue = bookOf({
-    selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit', categoryLinks: categories('Faction: Test catalogue') }],
-  })
-  const failure = new Error('source lookup failed')
-  const lookup = vi.spyOn(catalogue.index.definitions, 'get').mockImplementationOnce(() => {
-    throw failure
-  })
-  await expect(referenceFactionDatasheets(catalogue, { catalogueId: 'cat', query: '' })).rejects.toBe(failure)
-  lookup.mockRestore()
-  expect((await referenceFactionDatasheets(catalogue, { catalogueId: 'cat', query: '' })).map((unit) => unit.id)).toEqual(['unit'])
-})

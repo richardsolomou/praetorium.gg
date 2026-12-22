@@ -863,13 +863,13 @@ describe('the background freeze of a list fielded without one', () => {
     }
     const log = [
       // Frozen while a catalogue refresh lands.
-      fielded(1, book.index.revision, [{ entryId: 'squad' }]),
+      fielded(1, book.revision, [{ entryId: 'squad' }]),
       // Fielded on another revision than this worker serves, as another replica can mid-deploy.
       fielded(2, 'older', [{ entryId: 'squad' }]),
       // A list the catalogue can't project whole.
-      fielded(3, book.index.revision, [{ entryId: 'missing' }]),
+      fielded(3, book.revision, [{ entryId: 'missing' }]),
       // One whose store fails.
-      fielded(4, book.index.revision, [{ entryId: 'squad' }]),
+      fielded(4, book.revision, [{ entryId: 'squad' }]),
     ]
     const repository = {
       pendingCombatFreezes: vi.fn(async () =>

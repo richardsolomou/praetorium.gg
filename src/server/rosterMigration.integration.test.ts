@@ -22,7 +22,7 @@ const submit = vi.fn()
 beforeEach(() => {
   submit.mockReset().mockResolvedValue({ format: '1v1', requiredLimit: 1000 })
   vi.mocked(app).mockReturnValue({
-    catalogueFor: async () => ({ index: { revision: 'revision' } }),
+    catalogueFor: async () => ({ revision: 'revision' }),
     service: { sealedEventService: { submitSealedEventRoster: submit } },
     telemetry: { posthog: { capture: vi.fn() } },
   } as never)

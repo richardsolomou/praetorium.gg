@@ -66,7 +66,19 @@ import { boughtEnhancements, unboughtEnhancementNeeds, withBoughtChoices } from 
 import { choiceOptionsForPricing, vsDataUnitPrice } from './unitPoints'
 import { isUpgrade, withoutUpgrade } from './mfm'
 import { deploymentRules, grantedDeployment } from './rosterDeployment'
-import { type CheckedUnit, vsDataEnhancementsRefused, vsDataCheck, vsDataUnheld, vsDataPlaces, vsDataWithoutDetachments, SAVED_CHOICE_UNAVAILABLE, vsPickErrors, vsPickFacts, vsRecordFactsOf, vsRuleCombatOf } from './vsDataLegality'
+import {
+  type CheckedUnit,
+  vsDataEnhancementsRefused,
+  vsDataCheck,
+  vsDataUnheld,
+  vsDataPlaces,
+  vsDataWithoutDetachments,
+  SAVED_CHOICE_UNAVAILABLE,
+  vsPickErrors,
+  vsPickFacts,
+  vsRecordFactsOf,
+  vsRuleCombatOf,
+} from './vsDataLegality'
 import { vsCoreAbilitiesOf } from './vsDataCoreAbilities'
 import { vsOnlySheet } from './vsOnlySheet'
 import { vsDetachmentRecord } from './detachmentRecords'
@@ -237,7 +249,8 @@ function unitPointsOf(
   for (const unit of picked) {
     const copy = (copies.get(unit.entryId) ?? 0) + 1
     copies.set(unit.entryId, copy)
-    const priced = vsPrices.get(unit.key) ?? vsDataUnitPrice(loaded, data.catalogueId, unit.entryId, data.detachmentIds, detachments, unit, copy)?.points
+    const priced =
+      vsPrices.get(unit.key) ?? vsDataUnitPrice(loaded, data.catalogueId, unit.entryId, data.detachmentIds, detachments, unit, copy)?.points
     // A pick VS Data prices at none of its sizes has no price to read: it counts at nothing and the list reports it
     // (`UNPRICED_PICK`), so it never stands as free in a legal list. A VS pick takes no kept record (`servedFrozenPick`),
     // whose key never says its VS size. A catalogue with no VS Data points at all, as a device's offline copy saved
@@ -1082,8 +1095,7 @@ function calculateRoster(
     /** The list's attachment errors alone, as its check reads them, which the simulator reads too. */
     attachmentErrors: attachmentErrorsSaidOnce,
     strategicReserveFactsComplete:
-      ruleAndSpecialFactsComplete &&
-      [...heldRecordsByKey.values()].every((held) => held.every(({ vsDataId }) => reserveRead(vsDataId))),
+      ruleAndSpecialFactsComplete && [...heldRecordsByKey.values()].every((held) => held.every(({ vsDataId }) => reserveRead(vsDataId))),
     points,
     errors,
     unhandled: savedVersionNotes(loaded, picked),
@@ -1338,9 +1350,7 @@ function calculateRoster(
         ...(wounds === undefined ? {} : { wounds }),
         toggles: unit.toggles,
         // A VS pick's own records, which the builder edits it against on the device.
-        ...(vsDefinitions
-          ? { vs: vsUnitRecords(vsDefinitions, unit.vs.unit.unit, vsArmyOf(loaded, data.catalogueId)) ?? undefined }
-          : {}),
+        ...(vsDefinitions ? { vs: vsUnitRecords(vsDefinitions, unit.vs.unit.unit, vsArmyOf(loaded, data.catalogueId)) ?? undefined } : {}),
         enhancements: selectedEnhancements,
         ...(fixedEnhancements.length ? { fixedEnhancements } : {}),
         upgrades,

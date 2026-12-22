@@ -2,7 +2,7 @@
 
 import type { OfflineConstructionSource } from '../../contracts/offlineReference'
 import { packRuntimeData } from '../../contracts/runtimeData'
-import { TREELESS_FILES } from '../../shared/catalogueIndex'
+import { TREELESS_FILES } from '../../contracts/offlineReference'
 import { vsRosterData } from '../../shared/vsDataLegality'
 import type { VsLoaded } from '../../shared/vsLoaded'
 

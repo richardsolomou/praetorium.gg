@@ -243,13 +243,12 @@ export async function warm(
   afterServing: () => Promise<unknown> = async () => undefined,
 ) {
   await nextTurn()
-  let loaded: LoadedCatalogue | null
   try {
     await instance.searchIndexFor()
     instance.canonicalCatalogue()
     instance.combatUnits()
     // Every reference read keys its cache on this catalogue's revision, so the first one would otherwise load it.
-    loaded = instance.catalogue()
+    instance.catalogue()
   } catch (error) {
     sync.state = { status: 'failed', detail: error instanceof Error ? error.message : 'army data could not be loaded' }
     return
@@ -358,9 +357,7 @@ const hotReloadToken = {}
 
 function catalogueLoaders(directory: string) {
   const runtime = productionCatalogueRuntime(directory)
-  const catalogue = memoize(() => {
-    return loadCatalogue(directory)
-  })
+  const catalogue = memoize(() => loadCatalogue(directory))
   const baseRules = stepwise(() => loadRulesSteps(directory, { catalogue: catalogue() ?? undefined }))
   const rules = baseRules.get
   // This snapshot's VS Data summaries: what they read of an older version goes when that version unloads, and reading

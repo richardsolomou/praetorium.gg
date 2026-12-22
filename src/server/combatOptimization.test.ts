@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { SelectionEntry } from '../core/catalogue'
+import type { FixtureEntry as SelectionEntry } from './catalogue.fixtures'
 import { DEFAULT_COMBAT_OPTIONS } from '../core/combat'
 import { applyOptimizedLoadout, loadoutChanges, optimizeLoadout, type LoadoutCandidate } from '../core/combatLoadouts'
 import { bookOf, points } from './catalogue.fixtures'

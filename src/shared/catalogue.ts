@@ -27,7 +27,7 @@ import { type VsStatValues } from './vsDataProfiles'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsDataBook, vsRecordFactsOf } from './vsDataLegality'
 import { joinsArmyByRule, vsArmyRules } from './detachmentRecords'
-import { actingArmyRules, outsideArmyFaction } from './vsDataOffers'
+import { outsideArmyFaction } from './vsDataOffers'
 import { inBook } from './vsDataPoints'
 import { vsDataRecordOfBsdata } from './vsData'
 import type { CoreAbility, VsDataDefinitions } from '../core/vsDataConstruction'
@@ -385,62 +385,6 @@ export function vsModelCountOf(loaded: LoadedCatalogue, catalogueId: string, ent
   if (!definitions || !unit) return {}
   const { size, most } = unitSize({ sizes: unit.data.sizes, models: definitions.modelsOf(unit.id).map((model) => model.data) })
   return most > 0 ? { modelCount: `${size} ${most === 1 ? 'model' : 'models'}` } : {}
-}
-
-/**
- * The sheet's abilities as its rules version's VS Data release has them where it replaces or adds one, VS Data being
- * the authority for rules and BSData for structure. An ability standing for a record the release retired another into
- * shows that successor's name, keyed by it (`vsDataId`): BSData's Grand Strategist on Imotekh, aliased on its retired
- * record, and Overlord's My Will Be Done, already joined to the new record, both read as Tactical Leader. Each shared
- * rule the release gives the datasheet's unit, and each army rule the unit carries, that no ability stands for or names
- * is added as a faction ability, as Strategic Commander or a World Eaters daemon's Pact of Blood, but an army rule that
- * does nothing in the book's list or only repeats one the sheet prints; and so is each of the unit's own records of a
- * rule it retires others into that none stands for: Tactical Leader on the Overlord with Translocation Shroud, whose My
- * Will Be Done VS Data keeps for an upgrade, so it stays as printed. Each rules version reads only its own release, so a
- * retired one keeps the errata its battles were played with, as its ability joins (`bsdataRecordsIn`) do.
- */
-function vsReleasedAbilities(
-  loaded: LoadedCatalogue,
-  catalogueId: string,
-  entryId: string,
-  abilities: Datasheet['abilities'],
-  removed: (name: string) => boolean,
-): Datasheet['abilities'] {
-  const roster = loaded.vsRoster
-  const links = roster?.abilities
-  if (!roster || !links) return abilities
-  const successors = new Set(links.successors ?? [])
-  const stood = new Set<string>()
-  const renamed = abilities.map((ability) => {
-    if (ability.kind === 'core') return ability
-    const record = ability.vsDataId ?? vsDataAbilityIdOf(loaded, catalogueId, entryId, ability.id)
-    if (record) stood.add(record)
-    const name = record && successors.has(record) ? links.names[record] : undefined
-    return name && record && abilityKey(name) !== abilityKey(ability.name) ? { ...ability, name, vsDataId: record } : ability
-  })
-  const unit = inBook(roster.units, catalogueId, entryId)
-  const named = new Set(renamed.map((ability) => abilityKey(ability.name)))
-  const addable = (id: string) => {
-    const name = links.names[id]
-    return name && !stood.has(id) && !named.has(abilityKey(name)) && !removed(name) ? name : null
-  }
-  // Only a successor's name marks an own record as one the release added: the others no ability joins are mostly
-  // printed under other words, as a Transport or Damaged rule.
-  const successorNames = new Set([...successors].map((id) => abilityKey(links.names[id] ?? '')))
-  const own = (unit ? (vsDefinitionsOf(loaded)?.get('unit', unit)?.data.abilities ?? []) : []).flatMap((id): Datasheet['abilities'] => {
-    const name = addable(id)
-    return name && successorNames.has(abilityKey(name))
-      ? [{ id: vsAbilityId(id), name, description: null, kind: 'datasheet', vsDataId: id }]
-      : []
-  })
-  // The army rules its datasheet prints (vs-data#359) that act in the book's list (`actingArmyRules`), once, as a VS-only
-  // sheet lists them (`vsOnlySheet`): not a Chaos Space Marines book's Berzerkers' Blessings of Khorne.
-  const armyRules = actingArmyRules(loaded, catalogueId, (unit && vsDefinitionsOf(loaded)?.get('unit', unit)?.data.armyRules) || [], stood)
-  const shared = [...new Set([...(unit ? (links.unitRules?.[unit] ?? []) : []), ...armyRules])].flatMap((id): Datasheet['abilities'] => {
-    const name = addable(id)
-    return name ? [{ id: vsAbilityId(id), name, description: null, kind: 'faction', vsDataId: id }] : []
-  })
-  return [...renamed, ...own, ...shared]
 }
 
 type Keywords = { keywords: string[]; modelKeywords: NonNullable<Datasheet['modelKeywords']> }
@@ -875,7 +819,7 @@ export function withVsShownCharacteristics(
   // The invulnerable saves its list gives it beyond those its stat lines print, as an Enhancement's or an Upgrade's, which
   // the catalogue's sheet of a VS pick takes (`datasheetIn`) and VS Data's lines never print. The simulator applies them
   // from the rules' combat readings, which a player may turn off, so its sheet leaves them off.
-  const saves = context.forCombat ? [] : invulnerableSavesInSelectedUnit(context, loaded, catalogueId)
+  const saves = context.forCombat ? [] : invulnerableSavesInSelectedUnit(context, loaded)
   if (!granted.length && !saves.length) return sheet
   // A line naming its models takes a save that names its models by ID only where every one of them holds it, never by a
   // model's name it shares, so a piece some riders bear doesn't reach their Pack Leader on the line they share.
@@ -944,10 +888,7 @@ export function withVsListGrants(
   const at = context.unitSelectionIndex
   const picked = at === undefined ? undefined : context.vsAtSelection?.[at]
   if (at === undefined || !picked) return sheet
-  const weaponGrants = [
-    ...weaponAbilitiesInSelectedUnit(context, loaded),
-    ...weaponAbilitiesInAttachedUnit(context, loaded),
-  ]
+  const weaponGrants = [...weaponAbilitiesInSelectedUnit(context, loaded), ...weaponAbilitiesInAttachedUnit(context, loaded)]
   const keywords = sheet.keywords.map((keyword) => keyword.replace(/^Faction: /, ''))
   const shown = vsShownChanges(loaded, context, catalogueId, keywords, sheet.modelKeywords)
   const carriedBy = new Map<string, Set<string>>()
@@ -1326,12 +1267,8 @@ export function removedAbilitiesIn(
 const standingOnSheet = (holding: NonNullable<ReturnType<typeof vsHoldingAt>>, abilities: Datasheet['abilities']) =>
   abilities.filter((ability) => holding.counts(ability.id, ability.name))
 
-function invulnerableSavesInSelectedUnit(
-  context: DatasheetContext,
-  loaded: LoadedCatalogue,
-  catalogueId: string,
-): GrantedInvulnerableSave[] {
-  const { selections, unitSelectionIndex } = context
+function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: LoadedCatalogue): GrantedInvulnerableSave[] {
+  const { unitSelectionIndex } = context
   if (unitSelectionIndex === undefined) return []
   const holding = vsHoldingAt(loaded, context, unitSelectionIndex)
   const saves: GrantedInvulnerableSave[] = []
@@ -1725,15 +1662,6 @@ function withShownWeaponChanges(
       })
   }
   return current
-}
-
-/** Whether the wargear a VS pick carries changes a characteristic, which only its datasheet in a roster shows. */
-export function vsCarriesCharacteristicChanges(loaded: LoadedCatalogue, picked: VsRosterUnit) {
-  const definitions = vsDefinitionsOf(loaded)
-  if (!definitions) return false
-  return [...vsCarriedAbilities(definitions, picked)].some(
-    (ability) => vsRecordFactsOf(loaded, `ability:${ability}`)?.characteristics?.length,
-  )
 }
 
 export type GrantedCharacteristics = {

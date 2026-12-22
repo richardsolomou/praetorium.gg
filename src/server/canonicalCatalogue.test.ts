@@ -17,7 +17,7 @@ import {
   referenceCatalogue,
   writeCanonicalCatalogue,
 } from './canonicalCatalogue'
-import type { SelectionEntry } from '../core/catalogue'
+import type { FixtureEntry as SelectionEntry } from './catalogue.fixtures'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
 import { vsCurrentOf } from '../shared/vsCurrent'

@@ -67,10 +67,7 @@ const book = bookOf({
     { id: 'paladins', name: 'Paladin Squad', type: 'unit' },
   ],
 })
-const loaded = onRoster(
-  { ...book, index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts } },
-  vsRoster,
-) as unknown as LoadedCatalogue
+const loaded = onRoster({ ...book, attachments: vsRoster.attachments }, vsRoster) as unknown as LoadedCatalogue
 const champion = (armoured: boolean, attachedTo: number): RosterPick => ({
   entryId: 'champion',
   attachedTo,

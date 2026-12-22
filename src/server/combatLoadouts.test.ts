@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { SelectionEntry } from '../core/catalogue'
+import type { FixtureEntry as SelectionEntry } from './catalogue.fixtures'
 import { bookOf, points } from './catalogue.fixtures'
 import { combatLoadoutSpace } from '../shared/combatLoadouts'
 

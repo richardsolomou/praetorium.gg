@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { packRuntimeData } from '../../contracts/runtimeData'
 import type { ConstructionWorkerAnswer, ConstructionWorkerRequest } from './construction.worker'
 import { offlineRoster } from './offlineRoster.fixtures'
-import { TREELESS_FILES } from '../../shared/catalogueIndex'
+import { TREELESS_FILES } from '../../contracts/offlineReference'
 
 const mocks = vi.hoisted(() => ({
   part: vi.fn(),

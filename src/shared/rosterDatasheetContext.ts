@@ -64,7 +64,15 @@ export function rosterDatasheetSelections(
   const builtUnits = data.picks.flatMap((pick, index) => {
     const unit = build(pick)
     return unit
-      ? [{ index, selection: rosterSelectionOf(pick.entryId), models: unit.size.models, vs: unit.vs, warlord: hasWarlordToggle(unit.toggles) }]
+      ? [
+          {
+            index,
+            selection: rosterSelectionOf(pick.entryId),
+            models: unit.size.models,
+            vs: unit.vs,
+            warlord: hasWarlordToggle(unit.toggles),
+          },
+        ]
       : []
   })
   const vsUnits: Record<number, VsBuiltUnit> = {}

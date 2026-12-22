@@ -6,7 +6,7 @@ import { vsCurrentOf } from '../shared/vsCurrent'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { type VsRosterData, vsRosterDefinitions } from '../shared/vsDataLegality'
 import { vsProfilesIndex } from '../shared/vsDataProfiles'
-import { bookOf, bookWithFacts, categories, testVsRoster, vsRecord as record } from './catalogue.fixtures'
+import { bookOf, categories, testVsRoster, vsRecord as record } from './catalogue.fixtures'
 
 // A book whose VS picks of the datasheets `units` maps fight on the stat lines `vsRoster` prints, each named `name`.
 const fieldedOn = (book: object, vsRoster: VsRosterData, units: Record<string, string>, name: string) =>
@@ -24,132 +24,6 @@ const ability = (id: string, name: string, text: string) => ({
   name,
   typeName: 'Abilities',
   characteristics: [{ name: 'Description', $text: text }],
-})
-
-// A Crucible datasheet VS Data prints stat lines for, as the Sentinel Commander. Its catalogue datasheet prints five rules:
-// Armour Hunter, which VS Data holds with no reading, as Longstrike's; Iron Resolve, which VS Data holds with a reading of
-// its own; Martial Zealot and Dauntless Veteran, which VS
-// Data's records give only by the gear the pick may take, by its name and by its record; and Tactical Precision, which
-// VS Data holds no record of. Its launcher gives its unit EXPLOSIVES, as an assault launcher does.
-describe("a catalogue datasheet's VS pick that VS Data prints stat lines for", () => {
-  const feelNoPain = (value: number) => ({
-    combat: {
-      readings: [{ choices: [{ effects: [{ role: 'defender', attacks: ['ranged', 'melee'], feelNoPain: value }] }], default: 0 }],
-      trees: [[{ reading: 0 }]],
-      contexts: { 'own.many.known': 0, 'own.one.known': 0 },
-    },
-  })
-  const printed = { 'Armour Hunter': 3, 'Iron Resolve': 2, 'Martial Zealot': 5, 'Dauntless Veteran': 4, 'Tactical Precision': 6 }
-  const words = (name: string) => `Each time an attack hits this model, roll one D6 (${name}).`
-  const book = bookWithFacts(
-    {
-      selectionEntries: [
-        {
-          id: 'sentinel',
-          name: 'Sentinel',
-          type: 'model',
-          categoryLinks: categories('Faction: Host', 'Infantry'),
-          profiles: Object.keys(printed).map((name) => ability(`sentinel-${name.split(' ')[1]!.toLowerCase()}`, name, words(name))),
-        },
-      ],
-    },
-    Object.fromEntries(Object.entries(printed).map(([name, value]) => [words(name), feelNoPain(value)])),
-  )
-  const units = { sentinel: 'host.sentinel' }
-  const gear = (name: string, rule: string) => record(name, { rules: [`host.sentinel.${rule}`] })
-  const vsRoster = testVsRoster(
-    {
-      definitions: {
-        faction: { host: record('Host', {}) },
-        unit: {
-          'host.sentinel': record('Sentinel', {
-            faction: 'host',
-            keywords: ['INFANTRY'],
-            sizes: [1],
-            abilities: ['host.sentinel.hunter', 'host.sentinel.resolve'],
-          }),
-        },
-        model: {
-          'host.sentinel.model': record('Sentinel', {
-            unit: 'host.sentinel',
-            min: 1,
-            max: 1,
-            wargear: { 'host.sentinel.blade': 1, 'host.sentinel.launcher': 1 },
-          }),
-        },
-        wargear: {
-          'host.sentinel.blade': record('Blade', {}),
-          'host.sentinel.launcher': gear('Launcher', 'explosives'),
-          'host.sentinel.banner': gear('Banner', 'zealot'),
-          'host.sentinel.laurel': gear('Laurel', 'veteran'),
-        },
-        'roster-option': {
-          'host.sentinel.gear': record('Gear', {
-            unit: 'host.sentinel',
-            carrier: 'host.sentinel.model',
-            per: 'carrier',
-            choose: { min: 0, max: 1 },
-            choices: ['host.sentinel.banner', 'host.sentinel.laurel'],
-          }),
-        },
-        'unit-profile': { 'host.sentinel': record('Sentinel', { unit: 'host.sentinel', toughness: 4, save: 3, wounds: 5 }) },
-        'weapon-profile': {
-          'host.sentinel.blade': record('Blade', {
-            unit: 'host.sentinel',
-            wargear: 'host.sentinel.blade',
-            range: 'melee',
-            attacks: 4,
-            skill: 3,
-            strength: 5,
-            ap: -1,
-            damage: 2,
-          }),
-        },
-      },
-    },
-    { books: { cat: 'host' }, units },
-    () => 'Sentinel',
-  )
-  const loaded = {
-    ...fieldedOn(book, vsRoster, units, 'Sentinel'),
-    vsRoster: {
-      ...vsRoster,
-      facts: {
-        'ability:host.sentinel.explosives': textFactsOfVsData({ grants: { keywords: [{ keyword: 'EXPLOSIVES', to: 'unit' }] } }),
-        'ability:host.sentinel.resolve': textFactsOfVsData(feelNoPain(2)),
-      },
-      // VS Data names Dauntless Veteran's record otherwise, and links the catalogue's copy to it.
-      abilities: {
-        records: { byId: { 'sentinel-veteran': 'ability:host.sentinel.veteran' }, bySheet: {} },
-        names: {
-          'host.sentinel.hunter': 'Armour Hunter',
-          'host.sentinel.resolve': 'Iron Resolve',
-          'host.sentinel.zealot': 'Martial Zealot',
-          'host.sentinel.veteran': 'Veteran of the Watch',
-          'host.sentinel.explosives': 'Explosives',
-        },
-      },
-    },
-  } as unknown as LoadedCatalogue
-  const fielded = (taken?: string) =>
-    vsFielded(loaded, 'sentinel', taken ? { 'host.sentinel.gear': { [`host.sentinel.${taken}`]: 1 } } : {})
-
-  it('fights on the lines VS Data prints, each model on its own line, with the keyword its wargear gives the unit once', () => {
-    const sentinel = fielded()
-    expect([
-      sentinel.selected.profiles.map((profile) => profile.id),
-      sentinel.carriers.map((carrier) => [carrier.modelProfileIds, carrier.weapons.flatMap((weapon) => weapon.profileIds ?? [])]),
-      sentinel.selected.keywords,
-    ]).toEqual([['vs:host.sentinel', 'host.sentinel.blade'], [[['vs:host.sentinel'], ['host.sentinel.blade']]], ['Infantry', 'Explosives']])
-  })
-
-  it("reads the printed rules VS Data gives no reading of, its own where it gives one, and those a choice gives while it's taken", () => {
-    expect([fielded(), fielded('banner'), fielded('laurel')].map((sentinel) => sentinel.rules.map((rule) => rule.id))).toEqual([
-      ['unit:sentinel-hunter', 'unit:vs:host.sentinel.resolve', 'unit:sentinel-precision'],
-      ['unit:sentinel-hunter', 'unit:vs:host.sentinel.resolve', 'unit:vs:host.sentinel.zealot', 'unit:sentinel-precision'],
-      ['unit:sentinel-hunter', 'unit:vs:host.sentinel.resolve', 'unit:vs:host.sentinel.veteran', 'unit:sentinel-precision'],
-    ])
-  })
 })
 
 // A rule VS Data says fights only by what it grants is applied on the sheet where the sheet already holds every grant, as

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { datasheetInBySlug } from '../shared/catalogue'
 import { calculateRosterPrice } from '../shared/pricing'
 import { pickerConstruction, pickerUnitsFor } from '../shared/pickerUnits'
-import { groupOfEntry, unitIdsIn, unitsIn } from '../shared/cataloguePicker'
+import { unitIdsIn, unitsIn } from '../shared/cataloguePicker'
 import { ability, bookOf, categories, offered, points, PTS, shelfOf } from './catalogue.fixtures'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { vsCurrentOf } from '../shared/vsCurrent'
@@ -10,55 +9,6 @@ import type { LoadedRules } from '../shared/rules'
 import { rosterSnapshot } from '../core/rosterSnapshot'
 import { rosterSnapshotOrNull } from '../core/commands'
 import { sealedEventAllowanceRefusal } from '../core/sealedEvent'
-
-describe('the shelf a datasheet is filed under', () => {
-  const shelfOfTitan = (links: { id: string; targetId: string; name: string; primary?: boolean }[]) =>
-    groupOfEntry(
-      bookOf({
-        selectionEntries: [{ id: 'titan', name: 'Reaver Titan', type: 'model', categoryLinks: links }],
-      }).index,
-      'titan',
-    )
-
-  it('is the primary category that names a shelf, not merely the first one', () => {
-    // A Reaver Titan prints two: the allied-detachment counter comes first, and
-    // reading only that filed 52 Titans and an allied kill team under Other.
-    expect(
-      shelfOfTitan([
-        { id: 'a', targetId: 'allies', name: 'Allies: Titanicus Traitoris', primary: true },
-        { id: 'b', targetId: 'vehicle', name: 'Vehicle', primary: true },
-      ]),
-    ).toBe('vehicle')
-  })
-
-  it('stays Other when no primary category names a shelf', () => {
-    // A secondary keyword does not get to stand in for one.
-    expect(
-      shelfOfTitan([
-        { id: 'a', targetId: 'allies', name: 'Allies: Titanicus Traitoris', primary: true },
-        { id: 'b', targetId: 'walker', name: 'Walker' },
-      ]),
-    ).toBe('other')
-  })
-
-  it('uses the strongest secondary category for a generated root link', () => {
-    const index = bookOf({
-      selectionEntries: [
-        {
-          id: 'profile-unit-character',
-          name: 'Captain',
-          type: 'model',
-          categoryLinks: [
-            { id: 'faction', targetId: 'faction', name: 'Faction: Adeptus Astartes', primary: true },
-            { id: 'infantry', targetId: 'infantry', name: 'Infantry' },
-            { id: 'character', targetId: 'character', name: 'Character' },
-          ],
-        },
-      ],
-    }).index
-    expect(groupOfEntry(index, 'profile-unit-character')).toBe('character')
-  })
-})
 
 describe('the picker', () => {
   it('lists every unit when a request reads a list the background build has started', () => {
@@ -353,19 +303,6 @@ describe('the picker', () => {
     expect([limitAt(1_000), limitAt(2_000), limitAt()]).toEqual([2, 3, 3])
   })
 
-  it('gives datasheets readable unambiguous route slugs', () => {
-    const book = bookOf({
-      selectionEntries: [
-        { id: 'first-sheet', name: 'Royal Warden', type: 'unit', costs: points(40) },
-        { id: 'second-sheet', name: 'Royal Warden', type: 'unit', costs: points(45) },
-      ],
-    })
-
-    const units = unitsIn(book, 'cat', '')
-    expect(units.map((unit) => unit.slug)).toEqual(['royal-warden-first-sh', 'royal-warden-second-s'])
-    expect(datasheetInBySlug(book, 'cat', units[0]?.slug ?? '')?.id).toBe('first-sheet')
-  })
-
   describe('a datasheet imported beside a same-named one of its own', () => {
     const shelf = shelfOf(
       {
@@ -378,80 +315,6 @@ describe('the picker', () => {
     it('keeps the page its unsuffixed slug', () => {
       expect(unitsIn(shelf, 'cat', '').find((unit) => unit.id === 'own-master')?.slug).toBe('watch-master')
     })
-
-    it('still opens the page from its suffixed slug', () => {
-      expect(datasheetInBySlug(shelf, 'cat', 'watch-master-own-mast')?.id).toBe('own-master')
-    })
-
-    it('opens no page from the imported copy’s slug', () => {
-      expect(datasheetInBySlug(shelf, 'cat', 'watch-master-agents-m')).toBeNull()
-    })
-  })
-
-  it('keeps generic Adeptus Astartes datasheets off chapter reference pages', () => {
-    const shelf = shelfOf(
-      {
-        name: 'Imperium - Adeptus Astartes - Space Marines',
-        selectionEntries: [
-          {
-            id: 'chaplain',
-            name: 'Chaplain',
-            type: 'model',
-            costs: points(60),
-            categoryLinks: categories('Faction: Adeptus Astartes'),
-          },
-        ],
-      },
-      {
-        name: 'Imperium - Adeptus Astartes - Black Templars',
-        selectionEntries: [
-          {
-            id: 'black-templars-chaplain',
-            name: 'Chaplain',
-            type: 'model',
-            costs: points(60),
-            categoryLinks: categories('Faction: Adeptus Astartes'),
-          },
-        ],
-      },
-    )
-
-    expect(datasheetInBySlug(shelf, 'cat', 'chaplain')?.name).toBe('Chaplain')
-    expect(datasheetInBySlug(shelf, 'cat-1', 'chaplain')).toBeNull()
-    expect(unitsIn(shelf, 'cat-1', '').map((unit) => unit.name)).toEqual(['Chaplain'])
-  })
-
-  it('keeps a named faction datasheet off an allied reference page', () => {
-    const shelf = shelfOf(
-      {
-        name: 'Astra Militarum',
-        selectionEntries: [
-          {
-            id: 'guardsmen',
-            name: 'Cadian Shock Troops',
-            type: 'unit',
-            costs: points(65),
-            categoryLinks: categories('Faction: Astra Militarum'),
-          },
-        ],
-      },
-      {
-        name: 'Genestealer Cults',
-        selectionEntries: [
-          {
-            id: 'cult-guardsmen',
-            name: 'Cadian Shock Troops',
-            type: 'unit',
-            costs: points(65),
-            categoryLinks: categories('Faction: Astra Militarum'),
-          },
-        ],
-      },
-    )
-
-    expect(datasheetInBySlug(shelf, 'cat', 'cadian-shock-troops')?.name).toBe('Cadian Shock Troops')
-    expect(datasheetInBySlug(shelf, 'cat-1', 'cadian-shock-troops')).toBeNull()
-    expect(unitsIn(shelf, 'cat-1', '').map((unit) => unit.name)).toEqual(['Cadian Shock Troops'])
   })
 
   it('filters a cached priced faction list without rebuilding its summaries', () => {

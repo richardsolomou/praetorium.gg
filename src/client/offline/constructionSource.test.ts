@@ -5,7 +5,7 @@ import { packRuntimeData } from '../../contracts/runtimeData'
 import { shareRuntimeData } from '../../contracts/sharedRuntimeData'
 import type { VsRecordFacts } from '../../core/textFacts'
 import { offlineRoster } from './offlineRoster.fixtures'
-import { TREELESS_FILES } from '../../shared/catalogueIndex'
+import { TREELESS_FILES } from '../../contracts/offlineReference'
 
 const catalogue = {
   version: 2,

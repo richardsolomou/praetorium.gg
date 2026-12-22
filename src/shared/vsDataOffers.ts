@@ -97,8 +97,7 @@ export const vsUnitName = (unit: Definition<'unit'>) =>
  */
 export function vsOnlyUnitsIn(loaded: LoadedCatalogue, catalogueId: string): readonly VsOnlyUnit[] {
   const byBook = remember(vsOnly, loaded, () => new Map<string, readonly VsOnlyUnit[]>())
-  if (!byBook.has(catalogueId))
-    byBook.set(catalogueId, [...unitsWithoutBooks(loaded, catalogueId), ...vsOnlyOf(loaded, catalogueId)])
+  if (!byBook.has(catalogueId)) byBook.set(catalogueId, [...unitsWithoutBooks(loaded, catalogueId), ...vsOnlyOf(loaded, catalogueId)])
   return byBook.get(catalogueId)!
 }
 
@@ -177,7 +176,7 @@ function printsPageIn(loaded: LoadedCatalogue, catalogueId: string, unit: Defini
   return unit.data.faction === book?.faction || ![...books.values()].some((each) => each.faction === unit.data.faction)
 }
 
-/** Each book's datasheet entry IDs as the base rules version's catalogue offered them and printed pages for, frozen (`freezeRosterIds.ts`). */
+/** Each book's datasheet entry IDs as the base rules version's catalogue offered them and printed pages for, frozen when the BSData tree still built catalogues. */
 const {
   books: bookDatasheets,
   unoffered: unofferedDatasheets,

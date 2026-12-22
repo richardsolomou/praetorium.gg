@@ -50,8 +50,31 @@ import { englishNames, NO_TRANSLATIONS, translationsOf, type CatalogueTranslatio
 import { frozenBookNames, frozenNames, NO_IMPORT_NAMES, type ImportNames } from './importNames'
 import { inBook, isVsOnlyEntry, pointsAppBuild } from './vsDataPoints'
 import { nonMatchedPlayKindIn } from './catalogueUnit'
-import { type FrozenDatasheetNames, vsDatasheetName, vsDetachmentName, vsEnhancementName, vsFactionName, vsWargearNames } from './vsDataNames'
-import { attachmentReason, normalized, type UnmatchedName, unmatchedDatasheetReason, unmatchedDetachmentReason, NO_REMOVALS, type RemovedNames, unmatchedFactionReason, type UnplacedChoice, unplacedChoiceReason, squadSizeReason, factionOfDatasheets, chapterOfDatasheets, enhancementDetachment, type ImportReach } from './importMismatch'
+import {
+  type FrozenDatasheetNames,
+  vsDatasheetName,
+  vsDetachmentName,
+  vsEnhancementName,
+  vsFactionName,
+  vsWargearNames,
+} from './vsDataNames'
+import {
+  attachmentReason,
+  normalized,
+  type UnmatchedName,
+  unmatchedDatasheetReason,
+  unmatchedDetachmentReason,
+  NO_REMOVALS,
+  type RemovedNames,
+  unmatchedFactionReason,
+  type UnplacedChoice,
+  unplacedChoiceReason,
+  squadSizeReason,
+  factionOfDatasheets,
+  chapterOfDatasheets,
+  enhancementDetachment,
+  type ImportReach,
+} from './importMismatch'
 import { DISPOSITIONS, type LoadedCatalogue } from './catalogueIndex'
 import { type ImportFallback, type ImportVsMaps, withImportedVsPicks } from './importedVsPicks'
 import {
@@ -856,15 +879,12 @@ function importTextRoster(
   // reports it as a datasheet no longer available rather than dropping it. So does one the book held but no longer
   // offered, as the retired Tactical Squad (`frozenBookDatasheets`). One VS Data still defines but the picker leaves out,
   // as one it leaves unpriced, stays out: a VS read would build it at no points.
-  const unbuildable = new Set(
-    frozenBookDatasheets(faction.id).filter((id) => !vsOnlyNames.has(id) && !vsUnitIdOf(loaded, faction.id, id)),
-  )
+  const unbuildable = new Set(frozenBookDatasheets(faction.id).filter((id) => !vsOnlyNames.has(id) && !vsUnitIdOf(loaded, faction.id, id)))
   /** An allegiance as VS Data names it, as a note says it. */
   const godOf = (allegiance: string | undefined) =>
     (allegiance && vsDefinitionsOf(loaded)?.get('allegiance', allegiance)?.name) ?? allegiance ?? 'its god'
   /** A datasheet's name as a note says it: as BSData last named it, else VS Data's. */
-  const datasheetNameOf = (id: string) =>
-    frozenNames(appNames.datasheetNames, loaded, id, () => []).at(-1) ?? vsOnlyNames.get(id) ?? id
+  const datasheetNameOf = (id: string) => frozenNames(appNames.datasheetNames, loaded, id, () => []).at(-1) ?? vsOnlyNames.get(id) ?? id
   const datasheets = [...vsOnlyNames.keys(), ...unbuildable].flatMap((id) => {
     const own = () => (vsOnlyNames.has(id) ? [vsOnlyNames.get(id)!] : [])
     const frozen = frozenNames(appNames.datasheetNames, loaded, id, own)

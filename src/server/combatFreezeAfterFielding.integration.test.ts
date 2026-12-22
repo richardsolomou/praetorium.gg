@@ -81,7 +81,7 @@ describe.skipIf(!process.env.DATABASE_URL)('an army fielded past fielding’s li
     const command = builtRoster('Big army', ['Squad']) as Extract<Command, { kind: 'attach-roster' }>
     const built = {
       ...command.roster.built!,
-      revision: fieldedBook.index.revision,
+      revision: fieldedBook.revision,
       detachmentIds: [],
       picks,
       printedDefaults: true as const,

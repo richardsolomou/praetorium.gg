@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Catalogue } from '../core/catalogue'
+import type { FixtureBook as Catalogue } from './catalogue.fixtures'
 import { abilityRemindersFromRosters } from '../core/reminders'
 import { datasheetReminderAbilities, fieldingReminders } from '../shared/reminderAbilities'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
@@ -164,7 +164,7 @@ describe('the abilities a roster’s units hold for alerts', () => {
           ],
         },
       ],
-    } as never)
+    })
     // VS Data's record of the Detachment types Death in the Dark an Upgrade, which a unit takes.
     const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
     const vsRoster = vsRosterData(

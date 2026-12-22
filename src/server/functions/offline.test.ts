@@ -131,7 +131,7 @@ vi.mock('../app', () => ({
     catalogueSnapshot: () => {
       const swapped = mocks.swapped
       return swapped
-        ? { catalogue: () => ({ index: { revision: 'swapped' } }), rules: () => swapped.rules, forRequest: async () => swapped }
+        ? { catalogue: () => ({ revision: 'swapped' }), rules: () => swapped.rules, forRequest: async () => swapped }
         : {
             catalogue: mocks.catalogue,
             rules: mocks.rules,
@@ -164,7 +164,7 @@ beforeEach(() => {
   mocks.hasBattleOperation.mockResolvedValue(false)
   mocks.submitWithWorkspace.mockResolvedValue({ result: { outcome: 'appended', seq: 2 } })
   mocks.battleWorkspace.mockResolvedValue({ workspace: { serverSeq: 2 } })
-  mocks.catalogue.mockReturnValue({ index: { revision: 'rev' } })
+  mocks.catalogue.mockReturnValue({ revision: 'rev' })
   mocks.rules.mockReturnValue({})
 })
 
@@ -362,7 +362,7 @@ it('records the version of the downloaded workspace when another command arrived
 })
 
 it('retains offline scoring for review when the downloaded rules changed before sync', async () => {
-  mocks.catalogue.mockReturnValue({ index: { revision: 'updated-rules' } })
+  mocks.catalogue.mockReturnValue({ revision: 'updated-rules' })
   const result = await invoke({ data: { ...input(), command: { kind: 'score', category: 'primary', delta: 5 } } })
   expect({ result, writes: mocks.submitWithWorkspace.mock.calls.length }).toEqual({
     result: {
@@ -391,7 +391,7 @@ it('keeps a new offline command pending when the authoritative catalogue is unav
 
 it('acknowledges an accepted command after a rules update without replaying its validation', async () => {
   mocks.hasBattleOperation.mockResolvedValue(true)
-  mocks.catalogue.mockReturnValue({ index: { revision: 'updated-rules' } })
+  mocks.catalogue.mockReturnValue({ revision: 'updated-rules' })
   mocks.rules.mockReturnValue(null)
   expect(await invoke({ data: { ...input(), command: { kind: 'score', category: 'primary', delta: 5 } } })).toEqual({
     outcome: 'applied',
@@ -411,8 +411,8 @@ it('rejects an over-points captured roster even when its submitted snapshot clai
     detachmentDetails: new Map(),
   })
   const data = input()
-  data.catalogueRevision = catalogue.index.revision
-  data.command.roster.built!.revision = catalogue.index.revision
+  data.catalogueRevision = catalogue.revision
+  data.command.roster.built!.revision = catalogue.revision
   const capturedRoster = {
     ...saveRosterSchema.parse({
       id: 'roster',
@@ -452,8 +452,8 @@ it('fields the syncing player’s alert on the captured roster’s unit holding 
   }
   mocks.abilityRemindersByUser.mockImplementation(async (userId: string) => (userId === 'actor' ? [alert] : []))
   const data = input()
-  data.catalogueRevision = catalogue.index.revision
-  data.command.roster.built!.revision = catalogue.index.revision
+  data.catalogueRevision = catalogue.revision
+  data.command.roster.built!.revision = catalogue.revision
   const capturedRoster = {
     ...saveRosterSchema.parse({
       id: 'roster',

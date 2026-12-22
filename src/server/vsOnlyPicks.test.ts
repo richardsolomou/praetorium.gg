@@ -43,7 +43,6 @@ function fielded(vs: VsPick) {
 
 describe('a native VS pick with no BSData definitions', () => {
   it('is added, priced and checked from VS Data alone', () => {
-    expect(loaded.index.definitions.size).toBe(0)
     const pick = vsFirstPickOf(loaded, gladiusList, entryId)!
     expect(pick.models).toEqual({ [intercessorSquad.sergeant]: 1, [intercessorSquad.intercessor]: 4 })
     const { built, points, errors } = fielded(pick)

@@ -1,7 +1,5 @@
 import { expect, it } from 'vitest'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
-import { bookOf } from '../server/catalogue.fixtures'
-import { datasheetIn } from './catalogue'
 import { type PrintedProfile, vsProfilesIndex, vsStatLineModelsOf, vsStatLinesOf, vsUnitOf } from './vsDataProfiles'
 
 const unit = 'test.squad'
@@ -183,59 +181,6 @@ it('reads no skill from a 7, which no hit roll makes', () => {
     'weapon-profile': { [`${unit}.rifle`]: record('Rifle', { unit, wargear: `${unit}.rifle`, ...RIFLE, skill: 7 }) },
   })
   expect(vsStatLinesOf(index, 'book', 'entry', 'Squad', [printed('Rifle', 'Ranged Weapons')])[0]?.['ballistic-skill']).toBeUndefined()
-})
-
-it('prints VS Data’s values on the datasheet in place of the catalogue’s', () => {
-  const book = bookOf({
-    selectionEntries: [
-      {
-        id: 'entry',
-        name: 'Squad',
-        type: 'unit',
-        profiles: [
-          {
-            id: 'rifle-profile',
-            name: 'Rifle',
-            typeName: 'Ranged Weapons',
-            characteristics: [
-              { name: 'Range', $text: '24"' },
-              { name: 'S', $text: '4' },
-            ],
-          },
-        ],
-      },
-    ],
-  })
-  const vsProfiles = indexOf({
-    'weapon-profile': { [`${unit}.rifle`]: record('Rifle', { unit, wargear: `${unit}.rifle`, ...RIFLE, strength: 5 }) },
-  })
-  const values = datasheetIn({ ...book, vsProfiles }, 'cat', 'entry')!.profiles[0]!.values
-  expect(values).toEqual([
-    { name: 'Range', value: '24"' },
-    { name: 'S', value: '5' },
-  ])
-})
-
-it('explains a keyword VS Data prints on a weapon by its ability, where the catalogue links it no rule', () => {
-  const book = bookOf({
-    selectionEntries: [
-      {
-        id: 'entry',
-        name: 'Squad',
-        type: 'unit',
-        profiles: [
-          { id: 'rifle-profile', name: 'Rifle', typeName: 'Ranged Weapons', characteristics: [{ name: 'Keywords', $text: 'Pistol' }] },
-        ],
-      },
-    ],
-  })
-  const vsProfiles = indexOf({
-    'weapon-profile': {
-      [`${unit}.rifle`]: record('Rifle', { unit, wargear: `${unit}.rifle`, ...RIFLE, keywords: ['CLOSE-QUARTERS'] }),
-    },
-  })
-  const sheet = datasheetIn({ ...book, vsProfiles, keywords: ['CLOSE-QUARTERS'] }, 'cat', 'entry')!
-  expect(sheet.keywordRules).toEqual([{ name: 'CLOSE-QUARTERS', description: '' }])
 })
 
 const SQUAD = { movement: '6"', toughness: '4', save: '3+', wounds: '2', leadership: '6+', 'objective-control': '2' } as const

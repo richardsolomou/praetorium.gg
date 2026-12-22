@@ -90,4 +90,3 @@ export const modelRowPieces = (row: ModelRow, rows: readonly ModelRow[]) =>
           modelRowSources(row).some((source) => other.choiceKey.startsWith(`${source.choiceKey}/${source.optionId}/`)),
       ),
   )
-

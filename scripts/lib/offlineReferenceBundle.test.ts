@@ -2,13 +2,12 @@ import fs from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { constructionPart, encodeOfflinePart, referenceParts, sharedEdition, unofferedFactionQueries } from './offlineReferenceBundle'
-import type { CatalogueFile } from '../../src/core/catalogue'
 import { catalogueEditionSchema, editionCatalogueId } from '../../src/core/catalogueEdition'
 import type { RosterPick } from '../../src/core/roster'
-import { decodeReferencePart, isConstructionData, joinSlices } from '../../src/contracts/offlineReference'
+import { decodeReferencePart, isConstructionData, joinSlices, TREELESS_FILES } from '../../src/contracts/offlineReference'
 import { buildConstruction, constructionSource, loadConstructionData } from '../../src/client/offline/constructionSource'
 import { packRuntimeData } from '../../src/contracts/runtimeData'
-import { bookOf, system } from '../../src/server/catalogue.fixtures'
+import { bookOf } from '../../src/server/catalogue.fixtures'
 import { readCatalogueComposition } from '../../src/server/catalogueComposition'
 import { loadCatalogue } from '../../src/server/catalogueIndex'
 import { gladiusList, gladiusTaskForce, intercessorSquad, spaceMarines, vsOnlySnapshot } from '../../src/server/vsOnly.fixtures'
@@ -123,7 +122,7 @@ const edition = catalogueEditionSchema.parse({
   catalogueIds: ['army'],
   releases: [{ at: 1, status: 'preview' }],
 })
-const files: CatalogueFile[] = [
+const files: Record<string, unknown>[] = [
   { catalogue: { id: 'army', name: 'Army', gameSystemId: 'system', catalogueLinks: [{ targetId: 'allies' }] } },
   { catalogue: { id: 'allies', name: 'Allies', catalogueLinks: [{ targetId: 'library' }] } },
   { catalogue: { id: 'library', name: 'Library', library: true, catalogueLinks: [{ targetId: 'army' }] } },
@@ -252,7 +251,7 @@ describe('a rules version with no BSData tree', () => {
         name: 'Imperium - Adeptus Astartes',
         selectionEntries: [{ id: 'squad', name: 'Squad', type: 'unit' as const }],
       }
-      const saved = { ...constructionPart(served, rules), version: 1 as const, files: [system, { catalogue: book }] }
+      const saved = { ...constructionPart(served, rules), version: 1 as const, files: [...TREELESS_FILES, { catalogue: book }] }
       const device = buildConstruction(saved).catalogue
       expect({ factions: device.factions, detachments: [...device.detachments] }).toEqual({
         factions: served.factions,
