@@ -3,7 +3,6 @@ import { suggestReminderTimings, suggestReminderWhileDestroyed, type ReminderSug
 import { routeSlug } from '../core/slug'
 import { ruleReferenceMatches, splitWeaponKeywords } from '../core/ruleReference'
 import { keywordRulesNamed, rulesNamed, rulesReferencedIn } from './catalogueRules'
-import { unitRecordNamed, vsDataAbilityIdOf } from './catalogue'
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
@@ -11,7 +10,6 @@ import { joinKey } from '../core/text'
 import { cardName } from './cardName'
 import { withoutUpgrade } from './mfm'
 import { keywordRecordKey } from '../core/datasheet'
-import { remember } from '../core/collections'
 import { vsDefinitionsOf } from './vsDataBuild'
 import { vsArmyRules, vsDetachmentRecord } from './detachmentRecords'
 import { abilityRecordFacts, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
@@ -85,10 +83,6 @@ function listsArmyRule(loaded: LoadedCatalogue, catalogueId: string, name: strin
 export const grantedArmyRuleOf = (loaded: LoadedCatalogue, catalogueId: string, ability: { id: string; name: string }) =>
   ability.id.startsWith('granted:') ? armyRuleRecordOf(loaded, catalogueId, ability.name) : undefined
 
-const coreAbilityNames = new WeakMap<LoadedCatalogue, ReadonlySet<string>>()
-const isCoreAbilityName = (loaded: LoadedCatalogue, name: string) =>
-  remember(coreAbilityNames, loaded, () => new Set([...(loaded.keywords ?? [])].map(joinKey))).has(joinKey(name))
-
 /** A datasheet shows wargear named after a detachment upgrade as that upgrade. */
 export const describedAbilityKind = <Kind extends string>(ability: { kind: Kind; name: string }, upgradeNames: ReadonlySet<string>) =>
   ability.kind === 'wargear' && upgradeNames.has(cardName(ability.name)) ? ('upgrade' as const) : ability.kind
@@ -135,22 +129,7 @@ export function describeDatasheetAbilities(
       ...(reminder ? { reminder } : {}),
     }
   }
-  // A reference sheet keys each ability VS Data links by its record, so the page, search and an agent's summary read the
-  // one summary, its owner's where the profile's record is shared, whether or not the catalogue prints text for it.
-  // Reminder facts were read above, by the profile's own link, as a roster's sheet reads them.
-  // An ability the sheet prints by name alone is the army rule's record of that name, as a granted Dark Pacts; else one its
-  // VS Data unit holds by that name (`unitRecordNamed`), as a Bondsman or a Damaged no profile links.
-  const keyedByRecord = (ability: ReturnType<typeof describeAbility>, printed: (typeof visibleAbilities)[number]) => {
-    // A core ability VS Data defines as one (`keywords`), as Support, is that core rule wherever a sheet prints it.
-    if (!options.reference || ability.vsDataId || (ability.kind === 'core' && isCoreAbilityName(loaded, printed.name))) return ability
-    const armyRule = printed.description ? undefined : armyRuleRecordOf(loaded, catalogueId, printed.name)
-    const vsDataId =
-      (ability.kind === 'core' ? undefined : vsDataAbilityIdOf(loaded, catalogueId, sheet.id, ability.id)) ??
-      armyRule ??
-      unitRecordNamed(loaded, catalogueId, sheet.id, printed.name)
-    return vsDataId ? { ...ability, vsDataId } : ability
-  }
-  const abilities = visibleAbilities.map((ability) => keyedByRecord(describeAbility(ability), ability))
+  const abilities = visibleAbilities.map((ability) => describeAbility(ability))
   const weaponAbilityNames = weaponKeywords(sheet.profiles)
   return {
     ...sheet,

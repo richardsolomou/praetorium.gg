@@ -1019,7 +1019,7 @@ function calculateRoster(
       errors,
       units: picked.map((unit) => {
         const { enhancements, upgrades } = specialsByKey.get(unit.key)!
-        return { key: unit.key, size: { models: unit.size.models }, enhancements, upgrades, wargear: carriedWargear(unit) }
+        return { key: unit.key, size: { models: unit.size.models }, enhancements, upgrades, wargear: unit.vs.wargear }
       }),
     }
 

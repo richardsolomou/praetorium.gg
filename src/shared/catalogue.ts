@@ -2,8 +2,6 @@ import { boughtDetachmentIds } from './rosterDetachments'
 import type { CharacteristicChange, PickedGrant, StatChange, TextFacts, UnitKeywordPath, WeaponChange } from '../core/textFacts'
 import { datasheetCharacteristicKind, isWrittenInvulnerableSave, withInvulnerableColumn } from '../core/datasheetStructure'
 import { abilityKey } from './vsDataAbilities'
-import { routeSlug } from '../core/slug'
-import { joinKey } from '../core/text'
 import { normalizedName, normalizedNameVariants, withoutFactionPrefix } from '../core/name'
 import { adjustedCharacteristic } from '../core/combatRules'
 import { combatTextKey } from '../core/combatRuleCompiler'
@@ -1935,22 +1933,6 @@ function vsAbilityRecordOf(loaded: LoadedCatalogue, catalogueId: string, entryId
   const owner = links.records.bySheet[`${entryId}/${profileId}`] === undefined ? inBook(roster.units, catalogueId, entryId) : undefined
   const swapped = owner && !record.startsWith(`ability:${owner}.`) ? `${owner}.${record.slice(record.lastIndexOf('.') + 1)}` : undefined
   return swapped && links.names[swapped] ? { record: `ability:${swapped}`, own: false } : { record, own: true }
-}
-
-/**
- * The record of the sheet's VS Data unit that an ability no profile links stands for, by its name: one the unit lists among
- * its abilities or army rules, else the unit's own record of that name, as VS Data keys a Crucible sheet's `<unit>.crucible`
- * without listing it. A name's qualifier after a colon is the sheet's wording of it: "Damaged: 1-4 Wounds Remaining" is a
- * Sicaran's Damaged, where its unit's record says no more.
- */
-export function unitRecordNamed(loaded: LoadedCatalogue, catalogueId: string, entryId: string, name: string): string | undefined {
-  const unitId = vsUnitIdOf(loaded, catalogueId, entryId)
-  const unit = unitId ? vsDefinitionsOf(loaded)?.get('unit', unitId) : undefined
-  const names = loaded.vsRoster?.abilities?.names
-  if (!unit || !names) return undefined
-  const listed = [...(unit.data.abilities ?? []), ...(unit.data.armyRules ?? []), `${unit.id}.${routeSlug(name)}`]
-  const named = (wanted: string) => listed.find((id) => names[id] !== undefined && joinKey(names[id]) === joinKey(wanted))
-  return named(name) ?? (name.includes(':') ? named(name.slice(0, name.indexOf(':'))) : undefined)
 }
 
 /**
