@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.43 (2026-12-22)
+
+### Patch Changes
+
+- 242e047: [reference] Tournament layouts drawn as vector maps in the Event Companion show the distances their cards print, deployment depths included.
+
 ## 0.350.42 (2026-12-22)
 
 ### Patch Changes
