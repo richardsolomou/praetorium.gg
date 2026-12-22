@@ -570,7 +570,7 @@ export function winningListsStore(
       }))
   }
   const read = () => {
-    const revision = catalogue()?.index.revision
+    const revision = catalogue()?.revision
     if (!revision) return
     if (running) {
       if (active && (active.revision !== revision || active.version !== version)) pendingRead = true
@@ -626,7 +626,7 @@ export function winningListsStore(
      * current revision and release; null for a list that is not shown. Only a list not yet imported under both is imported now.
      */
     list: async (id: string) => {
-      const revision = catalogue()?.index.revision
+      const revision = catalogue()?.revision
       if (!LIST_ID.test(id) || !revision) return null
       const event = (await cachedEvents())?.find((candidate) => candidate.players.some((player) => player.list === id))
       const player = event?.players.find((candidate) => candidate.list === id)

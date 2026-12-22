@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
 import { catalogueEditionSchema, picksForCatalogueEdition, editionLabel, rulesVersionLabel } from './catalogueEdition'
-import { type CatalogueFile, editionCatalogueFiles } from './catalogue'
 
 const preview = {
   id: 'custodes-codex',
@@ -46,51 +45,6 @@ it('rejects release events that go backwards in time', () => {
       ],
     }).success,
   ).toBe(false)
-})
-
-it('qualifies books and their references without changing unit or option identities', () => {
-  const edition = catalogueEditionSchema.parse(preview)
-  const files: CatalogueFile[] = [
-    {
-      catalogue: {
-        id: 'custodes',
-        name: 'Custodes',
-        catalogueLinks: [{ targetId: 'library' }],
-        sharedSelectionEntries: [
-          {
-            id: 'guard',
-            name: 'Guard',
-            modifiers: [
-              {
-                type: 'set',
-                field: 'hidden',
-                value: true,
-                conditions: [{ type: 'equalTo', field: 'catalogue', value: 1, scope: 'force', childId: 'custodes' }],
-              },
-            ],
-          },
-        ],
-      },
-    },
-    { catalogue: { id: 'library', name: 'Library', library: true } },
-  ]
-  expect(editionCatalogueFiles(files, edition)).toMatchObject([
-    {
-      catalogue: {
-        id: 'custodes-codex~custodes',
-        catalogueLinks: [{ targetId: 'custodes-codex~library' }],
-        sharedSelectionEntries: [{ id: 'guard', modifiers: [{ conditions: [{ childId: 'custodes-codex~custodes' }] }] }],
-      },
-    },
-    { catalogue: { id: 'custodes-codex~library' } },
-  ])
-  expect(files[0]!.catalogue?.id).toBe('custodes')
-})
-
-it('shares source entries that name no book with the original files', () => {
-  const entry = { id: 'spear', name: 'Spear', profiles: [{ id: 'spear-profile', name: 'Spear' }] }
-  const files: CatalogueFile[] = [{ catalogue: { id: 'custodes', name: 'Custodes', sharedSelectionEntries: [entry] } }]
-  expect(editionCatalogueFiles(files, catalogueEditionSchema.parse(preview))[0]!.catalogue?.sharedSelectionEntries?.[0]).toBe(entry)
 })
 
 it.each([

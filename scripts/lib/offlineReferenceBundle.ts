@@ -1,17 +1,16 @@
 import path from 'node:path'
 import { MISSION_SUMMARIES, RULE_OUTLINE, RULE_SUMMARIES } from '../../src/contracts/rules'
 import { publishedSearchIndex } from '../../src/server/globalSearch'
-import { downloadedTextFacts, offlineSummaries } from '../../src/contracts/offlineReference'
+import { downloadedTextFacts, offlineSummaries, TREELESS_FILES } from '../../src/contracts/offlineReference'
 import { hash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { writeFile } from 'node:fs/promises'
-import type { CatalogueFile } from '../../src/core/catalogue'
 import { packRuntimeData, type RuntimeData } from '../../src/contracts/runtimeData'
 import { shareRuntimeData } from '../../src/contracts/sharedRuntimeData'
 import { referenceCatalogue } from '../../src/server/canonicalCatalogue'
 import { detachmentsOffering } from '../../src/shared/factionReferences'
 import { detachmentReference } from '../../src/shared/detachmentReference'
-import { TREELESS_FILES, type LoadedCatalogue } from '../../src/shared/catalogueIndex'
+import type { LoadedCatalogue } from '../../src/shared/catalogueIndex'
 import type { LoadedRules } from '../../src/shared/rules'
 import {
   referenceDatasheetBySlug,
@@ -76,14 +75,15 @@ export function referenceParts(name: string, entries: ReferenceQuery[]): [string
 
 /** An edition's construction data with what it shares with the current rules replaced by references to it. */
 export function sharedEdition(source: OfflineConstructionSource, base: OfflineConstructionSource): OfflineConstructionSource {
-  const ids = base.files.map((file) => (file.catalogue ?? file.gameSystem)!.id)
+  const idOf = (file: (typeof source.files)[number]) => ((file.catalogue ?? file.gameSystem) as { id: string }).id
+  const ids = base.files.map(idOf)
   return {
     ...source,
     files: source.files.map((file) => {
-      const index = ids.indexOf((file.catalogue ?? file.gameSystem)!.id)
+      const index = ids.indexOf(idOf(file))
       return (
         index < 0 ? file : shareRuntimeData(file as unknown as RuntimeData, base.files[index] as unknown as RuntimeData, [String(index)])
-      ) as CatalogueFile
+      ) as (typeof source.files)[number]
     }),
     definitionFacts: shareRuntimeData(source.definitionFacts!, base.definitionFacts!),
     ...(source.datacards && base.datacards ? { datacards: shareRuntimeData(source.datacards, base.datacards) } : {}),
@@ -144,7 +144,7 @@ export function unofferedFactionQueries<F extends { id: string; detachments: rea
 export function constructionPart(selectedCatalogue: LoadedCatalogue, selectedRules: LoadedRules): OfflineConstructionSource {
   return {
     version: 2,
-    revision: selectedCatalogue.index.revision,
+    revision: selectedCatalogue.revision,
     ...(selectedCatalogue.edition ? { edition: selectedCatalogue.edition } : {}),
     files: [...TREELESS_FILES],
     // No rules text is downloaded any more, so no text's facts are; the part stays, empty, as a tab on an earlier release
@@ -264,16 +264,13 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
     if (Object.keys(answer.records).length) put(['rule-summary-records', file], answer)
   }
   // Pasted army text in another language is read on the device too, so the names it may state travel with the download:
-  // every name BSData gave an entry of the current rules version, frozen, which New Recruit's translations are keyed by,
-  // and the catalogue's for one added since. Translated descriptions stay behind, as do entries BSData names with a
+  // every name BSData gave an entry of the current rules version, frozen, which New Recruit's translations are keyed by.
+  // Translated descriptions stay behind, as do entries BSData names with a
   // notice of several sentences, and an earlier rules version's names, which would take the part past its size limit.
   const stateable = new Set([
     ...[legacyImportIds.datasheetNames, legacyImportIds.detachmentNames, legacyImportIds.entryNames]
       .flatMap((frozen) => [...frozen].flatMap(([key, names]) => (key.includes('~') ? [] : names)))
       .filter((name) => !/[.!?]\s/.test(name)),
-    ...[...catalogue.index.definitions.values()].flatMap((definition) =>
-      definition.name && !/[.!?]\s/.test(definition.name) ? [definition.name] : [],
-    ),
     ...[...catalogue.detachments.values()].flatMap((detachments) => detachments.options.map((option) => option.name)),
     ...catalogue.factions.map((faction) => faction.name.split(' - ').at(-1)!),
     ...(rules.dispositions?.values() ?? []),
@@ -335,7 +332,7 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
     const selectedCatalogue = versions.catalogueFor(id)
     const selectedRules = versions.rulesFor(id)
     if (!selectedCatalogue || !selectedRules) throw new Error(`Offline construction data is unavailable for ${id}`)
-    if (current) baseEditions.push({ base: true, version: 1, edition, revision: selectedCatalogue.index.revision })
+    if (current) baseEditions.push({ base: true, version: 1, edition, revision: selectedCatalogue.revision })
     else
       editions[edition.id] = await write(
         'construction',

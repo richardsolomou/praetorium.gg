@@ -25,35 +25,6 @@ describe('joining catalogue detachments to their rules reference', () => {
     expect(detachmentNamed(new Map([['haloscreed-battle-clade', stratagems]]), 'Haloscreed Battleclade')).toBe(stratagems)
   })
 
-  it('keeps a reference when the catalogue compacts the rules’ name', () => {
-    const loaded = bookOf({
-      name: 'Adeptus Mechanicus',
-      selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }],
-      sharedSelectionEntries: [
-        {
-          id: 'wrapper',
-          name: 'Detachment',
-          type: 'upgrade',
-          selectionEntryGroups: [
-            {
-              id: 'choices',
-              name: 'Detachment',
-              selectionEntries: [{ id: 'haloscreed', name: 'Haloscreed Battleclade', type: 'upgrade' }],
-            },
-          ],
-        },
-      ],
-    })
-    const rules = {
-      factionKeys: new Map(),
-      detachmentReferences: new Map([['adeptus-mechanicus', new Map([['haloscreed-battle-clade', { points: 3 }]])]]),
-    } as Partial<LoadedRules> as LoadedRules
-    const faction = loaded.factions[0]!
-    const detachment = loaded.detachments.get(faction.id)!.options[0]!
-
-    expect(isReferenceDetachment(loaded, rules, faction, detachment)).toBe(true)
-  })
-
   it.each([
     ['Gladius Task Force', 'space-marines', true],
     ["Forgefather's Seekers", 'salamanders', false],
@@ -130,96 +101,6 @@ describe('joining catalogue detachments to their rules reference', () => {
     } as Partial<LoadedRules> as LoadedRules
 
     expect(factionsFor(loaded, rules).factions[0]?.detachments[0]?.dispositions).toEqual([])
-  })
-
-  it('keeps a detachment with the faction that offers it when an imported parent only defines it', () => {
-    const loaded = bookOf({
-      name: 'Child',
-      selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }],
-      sharedSelectionEntries: [
-        {
-          id: 'wrapper',
-          name: 'Detachment',
-          type: 'upgrade',
-          selectionEntryGroups: [
-            {
-              id: 'choices',
-              name: 'Detachment',
-              selectionEntries: [{ id: 'chapter-detachment', name: "Emperor's Shield", type: 'upgrade' }],
-            },
-          ],
-        },
-      ],
-    })
-    const faction = loaded.factions[0]!
-    const detachment = loaded.detachments.get(faction.id)!.options[0]!
-    const owner = { id: 'parent', name: 'Parent', references: [] }
-    loaded.index.catalogueOf.set(detachment.id, owner.id)
-    loaded.index.catalogues.set(owner.id, { id: owner.id, name: owner.name, gameSystem: false })
-    loaded.factions.push(owner)
-    loaded.detachments.set(owner.id, { ...loaded.detachments.get(faction.id)!, options: [] })
-    const reference = { enhancements: 0, upgrades: 0, stratagems: 0, points: 2, dispositions: ['purge-the-foe'] }
-    const rules = {
-      factionKeys: new Map([
-        ['child', 'child'],
-        ['parent', 'parent'],
-      ]),
-      detachmentReferences: new Map([
-        ['child', new Map([[detachment.name, reference]])],
-        ['parent', new Map([[detachment.name, reference]])],
-      ]),
-    } as Partial<LoadedRules> as LoadedRules
-
-    expect(isReferenceDetachment(loaded, rules, faction, detachment)).toBe(true)
-    expect(factionsFor(loaded, rules).factions[0]?.detachments[0]?.referenceRoute).toEqual({
-      catalogueId: 'child',
-      slug: 'emperors-shield',
-    })
-  })
-
-  it('routes a chapter offer to the parent that publishes its reference', () => {
-    const loaded = bookOf({
-      name: 'Dark Angels',
-      selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }],
-      sharedSelectionEntries: [
-        {
-          id: 'wrapper',
-          name: 'Detachment',
-          type: 'upgrade',
-          selectionEntryGroups: [
-            {
-              id: 'choices',
-              name: 'Detachment',
-              selectionEntries: [{ id: 'assault', name: 'Assault Brethren', type: 'upgrade' }],
-            },
-          ],
-        },
-      ],
-    })
-    const chapter = loaded.factions[0]!
-    const detachment = loaded.detachments.get(chapter.id)!.options[0]!
-    const parent = { id: 'parent', name: 'Space Marines', references: [] }
-    loaded.factions.push(parent)
-    loaded.index.catalogueOf.set(detachment.id, parent.id)
-    loaded.detachments.set(parent.id, { ...loaded.detachments.get(chapter.id)!, options: [detachment] })
-    const reference = { enhancements: 0, upgrades: 0, stratagems: 0, points: 1, dispositions: [] }
-    const rules = {
-      factionKeys: new Map([
-        ['dark-angels', 'dark-angels'],
-        ['space-marines', 'space-marines'],
-      ]),
-      detachmentReferences: new Map([
-        ['dark-angels', new Map([[detachment.name, reference]])],
-        ['space-marines', new Map([[detachment.name, reference]])],
-      ]),
-    } as Partial<LoadedRules> as LoadedRules
-
-    const factions = factionsFor(loaded, rules).factions
-    expect(factions.find((faction) => faction.id === chapter.id)?.references[0]?.detachments).toBe(0)
-    expect(factions.find((faction) => faction.id === chapter.id)?.detachments[0]?.referenceRoute).toEqual({
-      catalogueId: 'space-marines',
-      slug: 'assault-brethren',
-    })
   })
 })
 

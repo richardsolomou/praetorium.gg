@@ -1,10 +1,9 @@
 import type { OwnSelections } from '../core/attach'
 import type { BattleSize } from '../core/battleFormat'
-import type { Selection } from '../core/evaluate'
-import { buildUnit, type BuiltUnit, buildVsUnit, type RosterPick } from '../core/roster'
+import { type BuiltUnit, buildVsUnit, type RosterPick, type Selection } from '../core/roster'
 import { type ChoiceOptions, type UnitChoice, vsFirstPick, vsUnitChoices, vsUnitToggles } from '../core/unitChoices'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
-import { steppedSizes, type VsBuiltUnit } from '../core/vsDataBuild'
+import { type VsBuiltUnit } from '../core/vsDataBuild'
 import { vsResized } from '../core/vsDataUnit'
 import {
   carried,
@@ -19,11 +18,11 @@ import {
 import { vsPickIn } from '../core/vsPickUpgrade'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { VsLoaded } from './vsLoaded'
-import { type BoughtEnhancements, boughtEnhancements, withBoughtChoices } from './boughtEnhancements'
+import { type BoughtEnhancements, boughtEnhancements } from './boughtEnhancements'
 import { boughtDetachmentIds } from './rosterDetachments'
-import { type VsRosterData, vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
+import { vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
 import { vsOptionStatements } from './vsDataOptionLimits'
-import { inBook, isVsOnlyEntry, pickBookOf } from './vsDataPoints'
+import { inBook, pickBookOf } from './vsDataPoints'
 import { keywordName } from '../core/text'
 
 /** The current rules version's VS Data roster definitions, options and wargear included; null where VS Data checks none. */
@@ -44,15 +43,11 @@ export function vsUnitIdOf(loaded: VsLoaded, catalogueId: string, entryId: strin
 }
 
 /**
- * What a VS pick holds of its own, read from VS Data rather than a catalogue tree: its size, the attachment claims of the
- * rules it holds (`vsHeldAbilities`), as an upgrade that replaces or limits who it may join, and the wargear it carries.
- * With no catalogue tree the release that built the pick answers for it, so a list on a rules version with no tree
- * judges its attachments as one with a tree does.
+ * What a VS pick holds of its own, read from VS Data: its size, the attachment claims of the rules it holds
+ * (`vsHeldAbilities`), as an upgrade that replaces or limits who it may join, and the wargear it carries. The release
+ * that built the pick answers for it.
  */
 export function vsOwnSelections(loaded: LoadedCatalogue, entryId: string, vs: VsBuiltUnit): OwnSelections | undefined {
-  // A unit only VS Data defines, held as `vs:<unit>`, has no catalogue datasheet; its own selections are its VS pick's alone.
-  // Beside a tree, a pick of an entry the tree no longer defines keeps the tree's reading, which holds nothing of its own.
-  if (loaded.index.definitions.size && !loaded.index.definitions.has(entryId) && !isVsOnlyEntry(entryId)) return undefined
   const version = (vs.rulesVersion && savedVersionOf(loaded, vs.rulesVersion)) || loaded
   const definitions = vsDefinitionsOf(version)
   if (!definitions) return undefined
@@ -91,57 +86,32 @@ export function vsListOf(loaded: LoadedCatalogue, catalogueId: string, detachmen
 type PickList = { catalogueId: string; detachmentIds: readonly string[]; unitCatalogueId?: string }
 
 /**
- * Where a built pick stands in its roster's selections: by its catalogue tree, or, for a VS pick no catalogue tree defines,
- * as a unit only VS Data defines or any pick of a rules version with no tree, by its own ID, which no catalogue entry
- * answers, so its readers take its VS pick for everything, as the simulator does (`vsOnlySheet`). The sheet
- * (`rosterDatasheetSelections`) and pricing both place a pick by it, so they read its abilities alike.
+ * Where a built pick stands in its roster's selections: by its own ID, which no catalogue entry answers, so its readers
+ * take its VS pick for everything, as the simulator does (`vsOnlySheet`). The sheet (`rosterDatasheetSelections`) and
+ * pricing both place a pick by it, so they read its abilities alike.
  */
-export const rosterSelectionOf = (
-  loaded: Pick<LoadedCatalogue, 'index'>,
-  entryId: string,
-  built: Pick<BuiltUnit, 'selection' | 'vs'>,
-): Selection | undefined => built.selection ?? (built.vs && !loaded.index.definitions.has(entryId) ? { id: entryId } : undefined)
+export const rosterSelectionOf = (entryId: string): Selection => ({ id: entryId })
 
 /**
- * One pick built the way its roster builds it: a VS pick by VS Data's definitions beside the catalogue's tree of it
- * (`buildVsUnit`), any other pick, and a VS pick of a datasheet VS Data does not define here, by the catalogue alone.
+ * One pick built the way its roster builds it: a VS pick by VS Data's definitions (`buildVsUnit`); none for any other
+ * pick, or one VS Data does not define here.
  */
 export function buildPick(loaded: LoadedCatalogue, held: RosterPick, list: PickList, context: ChoiceOptions): BuiltUnit | null {
-  // Only the Enhancements and Upgrades the list buys are built or offered (`boughtEnhancements`): a catalogue pick's are
-  // read here, a VS Data pick's in the release that builds it.
+  // Only the Enhancements and Upgrades the list buys are built or offered (`boughtEnhancements`), in the release that
+  // builds the pick.
   const bought = boughtEnhancements(loaded, list)
   const own = builtVsPick(loaded, held, list, context, bought)
   if (own !== undefined) return own
   // One this version no longer holds is read in the rules version it was saved in, where that version still holds it.
   const saved = held.vs && held.rulesVersion ? savedVersionOf(loaded, held.rulesVersion) : null
   const kept = saved ? builtVsPick(saved, held, list, context, bought) : undefined
-  // A pick the catalogue builds is read in the current release.
-  const pick = withBoughtChoices(bought, loaded.vsRoster, held)
-  if (kept?.vs) return { ...kept, vs: { ...kept.vs, rulesVersion: pick.rulesVersion! } }
-  const build = (models: number | undefined) =>
-    buildUnit(pick.entryId, loaded.index, models, pick.choices, {
-      ...context,
-      spreads: pick.spreads,
-      toggles: pick.toggles,
-      floor: pick.floor,
-    })
-  const plain = offeredOnly(build(pick.models), bought, loaded.vsRoster)
-  if (!plain && held.vs && !held.rulesVersion && !loaded.index.definitions.has(held.entryId))
-    return firstVsPickBuilt(loaded, held, list, context, bought)
-  // BSData can size a unit by ranges whose sum spans sizes VS Data never fields, as 1-2 Nobz and 9-18 Boyz reach 15.
-  const sizes = vsSizesOf(loaded, list.unitCatalogueId ?? list.catalogueId, pick.entryId)
-  if (!plain || !sizes || plain.size.options || plain.size.min > sizes[0]! || plain.size.max < sizes.at(-1)!) return plain
-  const wanted = plain.size.models
-  const nearest = sizes.reduce((best, size) => (Math.abs(size - wanted) < Math.abs(best - wanted) ? size : best))
-  const built = nearest === wanted ? plain : (offeredOnly(build(nearest), bought, loaded.vsRoster) ?? plain)
-  return { ...built, size: { ...built.size, min: sizes[0]!, max: sizes.at(-1)!, options: sizes } }
+  if (kept) return { ...kept, vs: { ...kept.vs, rulesVersion: held.rulesVersion! } }
+  return held.vs && !held.rulesVersion ? firstVsPickBuilt(loaded, held, list, context, bought) : null
 }
 
 /**
- * A VS pick this release no longer holds, as one holding retired wargear, whose datasheet no catalogue tree builds, as
- * none does where the snapshot holds no tree: built as its datasheet's first VS pick, as the catalogue's default stands in
- * for it where a tree builds it, so it still counts and pricing asks the player to reselect its options
- * (`selectionProblems`). Its Warlord, Enhancement and allegiance stay where this release still holds them.
+ * A VS pick this release no longer holds, as one holding retired wargear: built as its datasheet's first VS pick, so it
+ * still counts and pricing asks the player to reselect its options (`selectionProblems`). Its Warlord, Enhancement and allegiance stay where this release still holds them.
  */
 function firstVsPickBuilt(
   loaded: LoadedCatalogue,
@@ -171,19 +141,6 @@ function firstVsPickBuilt(
   return builtVsPick(loaded, { ...held, vs: { models, options, ...rest, ...kept } }, list, context, bought) ?? null
 }
 
-/** A catalogue-built unit offering no Enhancement or Upgrade its list doesn't buy, so what it offers is what it keeps. */
-function offeredOnly(built: BuiltUnit | null, bought: BoughtEnhancements | null, release: VsRosterData | undefined): BuiltUnit | null {
-  if (!built || !bought || !release) return built
-  if (!built.choices.some((choice) => choice.options.some((option) => !bought.option(release, option.id)))) return built
-  return {
-    ...built,
-    choices: built.choices.flatMap((choice) => {
-      const options = choice.options.filter((option) => bought.option(release, option.id))
-      return options.length ? [{ ...choice, options }] : []
-    }),
-  }
-}
-
 /** A VS Data pick without its Enhancement or Upgrade. */
 function withoutEnhancement<T extends { enhancement?: string }>(vs: T): T {
   const { enhancement: _dropped, ...rest } = vs
@@ -208,8 +165,8 @@ export function savedVersionOf(loaded: LoadedCatalogue, rulesVersion: string): L
 }
 
 /**
- * A VS pick built by `loaded`'s VS Data beside the catalogue's tree of it (`buildVsUnit`); null where the tree cannot be
- * built, and undefined where this VS Data does not hold the pick, as a pick moved from another rules version or datasheet.
+ * A VS pick built by `loaded`'s VS Data (`buildVsUnit`); undefined where this VS Data does not hold the pick, as a pick
+ * moved from another rules version or datasheet.
  */
 function builtVsPick(
   loaded: LoadedCatalogue,
@@ -217,7 +174,7 @@ function builtVsPick(
   list: PickList,
   context: ChoiceOptions,
   bought: BoughtEnhancements | null = null,
-): BuiltUnit | null | undefined {
+): BuiltUnit | undefined {
   const book = list.unitCatalogueId ?? pickBookOf(list.catalogueId, pick.catalogueId)
   const unit = pick.vs && vsUnitIdOf(loaded, book, pick.entryId)
   const definitions = unit ? vsDefinitionsOf(loaded) : null
@@ -228,24 +185,9 @@ function builtVsPick(
   const vs = found?.enhancement && offered && !offered(found.enhancement) ? withoutEnhancement(found) : found
   if (vs && definitions && unit) {
     const { faction, detachments, ...granting } = vsListOf(loaded, list.catalogueId, list.detachmentIds)
-    const filed = Object.entries(loaded.vsRoster?.enhancements ?? {}).find(
-      ([key, id]) => id === vs.enhancement && detachments.includes(key.slice(0, key.indexOf('/'))),
-    )
-    // The pick's tree is its datasheet's default at the size, Warlord, Enhancement and allegiance VS Data fields it with:
     // VS Data prices, checks and arms its choices, so a translated pick's own catalogue choices arm none of it.
-    const built = buildVsUnit(
-      { ...pick, vs },
-      loaded.index,
-      {
-        definitions,
-        unit,
-        ...(filed ? { enhancementOption: filed[0].slice(filed[0].indexOf('/') + 1) } : {}),
-        ...(faction ? { army: faction } : {}),
-      },
-      context,
-    )
-    if (!built?.vs) return built
-    // The player edits what VS Data offers the pick, so its choices and Warlord are VS Data's, not the catalogue tree's.
+    const built = buildVsUnit({ ...pick, vs }, { definitions, unit, ...(faction ? { army: faction } : {}) })
+    // The player edits what VS Data offers the pick, so its choices and Warlord are VS Data's.
     const roster = { roster: { faction: faction ?? '', detachments, ...granting }, warlordElsewhere: context.warlordElsewhere, offered }
     // A Warlord a datasheet must be, as Angron must, is VS Data's too (`warlord: 'required'`), so its toggle says so.
     return {
@@ -267,12 +209,6 @@ function withPrerequisites(definitions: VsDataDefinitions, unit: string, choices
     const prerequisites = options.get(choice.key)?.prerequisites
     return prerequisites ? { ...choice, prerequisites } : choice
   })
-}
-
-/** The sizes VS Data steps a datasheet's unit between, where it fields some but not all between its smallest and largest. */
-function vsSizesOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): number[] | undefined {
-  const unit = vsUnitIdOf(loaded, catalogueId, entryId)
-  return unit ? steppedSizes(vsDefinitionsOf(loaded)!.get('unit', unit)!.data.sizes) : undefined
 }
 
 /** The list as VS Data's roster reads it, its VS picks fielded by their own selections and every other unit by its ID. */

@@ -2,12 +2,11 @@ import { normalizeRuleReference, ruleReferenceKeys } from '../core/ruleReference
 import type { LoadedCatalogue } from './catalogueIndex'
 import { referencesIn } from './textFacts'
 import { remember } from '../core/collections'
-import { comparableText } from '../core/sourceText'
 import { keywordRecordKey } from '../core/datasheet'
 import type { TextFacts } from '../core/textFacts'
 import { vsDefinitionsOf } from './vsDataBuild'
 
-type RuleSource = Pick<LoadedCatalogue, 'keywords' | 'vsRoster'> & { index: Pick<LoadedCatalogue['index'], 'rules' | 'textFacts'> }
+type RuleSource = Pick<LoadedCatalogue, 'keywords' | 'vsRoster'>
 
 /** A rule the glossary names, and the VS Data army or Detachment rule record it is where only one has its name. */
 export type NamedRuleText = { name: string; description: string; vsDataId?: string }
@@ -17,12 +16,11 @@ export type NamedRuleText = { name: string; description: string; vsDataId?: stri
  * for a text whose words it does not hold, so the record names its rules instead.
  */
 export function rulesReferencedIn(loaded: RuleSource, texts: readonly (string | null)[], records: readonly (TextFacts | undefined)[] = []) {
-  return rulesNamed(loaded, [...referencesIn(texts, loaded.index.textFacts), ...records.flatMap((facts) => facts?.references ?? [])])
+  return rulesNamed(loaded, [...referencesIn(texts), ...records.flatMap((facts) => facts?.references ?? [])])
 }
 
-/** A rule's wordings by what they say, so one rule copied into several files is one wording; none where it has no words. */
-type NamedRule = { name: string; descriptions: Map<string, string>; order: number; vsDataId?: string }
-const wording = (description: string) => [comparableText(description), description] as const
+/** A rule a glossary can name, in the order it was found, with the VS Data record it is where only one has its name. */
+type NamedRule = { name: string; order: number; vsDataId?: string }
 type RuleNameIndex = {
   byName: Map<string, NamedRule[]>
   plainOf: Map<string, NamedRule[]>
@@ -81,20 +79,9 @@ function vsRuleRecords(loaded: RuleSource) {
 }
 
 /**
- * The rules VS Data's records name (`references`), by key, as a Ratlings' Demolition Gear names the core rule Keywords:
- * a catalogue rule of such a name is one a record's glossary lists, words or none.
- */
-const vsReferencedNames = (loaded: RuleSource) =>
-  new Set(Object.values(loaded.vsRoster?.facts ?? {}).flatMap((facts) => (facts.references ?? []).map(ruleKey)))
-
-/**
- * Every rule a glossary can name: the catalogue's by its words, then VS Data's weapon and core abilities and its army
- * and Detachment rule records, whose summaries say what they do. A name the catalogue holds keeps its words, and carries
- * the VS Data record of that name where there is one; a name only VS Data holds has no words to carry. A catalogue rule
- * that is a VS Data core or weapon keyword, or the one army or Detachment rule record of its name, is named by its name
- * alone, words or none, and so is one a VS Data record names (`vsReferencedNames`), so a glossary finds the same rules
- * whether the catalogue's words are read or not. `plainOf`
- * finds the rules named a keyword itself, with no value, by the record it is.
+ * Every rule a glossary can name: VS Data's weapon and core abilities and its army and Detachment rule records, whose
+ * summaries say what they do, each by its name alone with no words to carry. `plainOf` finds the rules named a keyword
+ * itself, with no value, by the record it is.
  */
 function ruleNameIndex(loaded: RuleSource): RuleNameIndex {
   return remember(ruleNameIndexCache, loaded, () => {
@@ -102,36 +89,13 @@ function ruleNameIndex(loaded: RuleSource): RuleNameIndex {
     const plainOf = new Map<string, NamedRule[]>()
     const keywordFor = keywordOf(loaded)
     const records = vsRuleRecords(loaded)
-    const referenced = vsReferencedNames(loaded)
     let order = 0
-    for (const rule of loaded.index.rules.values()) {
-      const keyword = rule.name ? keywordFor(rule.name) : null
-      const recorded = rule.name ? records.get(ruleKey(rule.name))?.ids.size === 1 : false
-      if (!rule.name || !(rule.description || keyword || recorded || referenced.has(ruleKey(rule.name)))) continue
-      const key = ruleKey(rule.name)
-      const bucket = index.get(key) ?? []
-      if (!index.has(key)) index.set(key, bucket)
-      const existing = bucket.find((candidate) => candidate.name === rule.name)
-      if (existing) {
-        if (rule.description && !existing.descriptions.has(comparableText(rule.description)))
-          existing.descriptions.set(...wording(rule.description))
-        continue
-      }
-      const named: NamedRule = {
-        name: rule.name,
-        descriptions: new Map(rule.description ? [wording(rule.description)] : []),
-        order: order++,
-      }
-      bucket.push(named)
-    }
     const unworded = (name: string, vsDataId?: string): NamedRule => ({
       name,
-      descriptions: new Map(),
       order: order++,
       ...(vsDataId ? { vsDataId } : {}),
     })
-    // A keyword no catalogue rule is named goes by VS Data's name for it, as `Anti-` is Anti, even where the catalogue
-    // holds only valued rules of it, as Feel No Pain 5+.
+    // A keyword goes by VS Data's name for it, as `Anti-` is Anti.
     for (const name of loaded.keywords ?? []) {
       const plain = name.replace(/-$/, '')
       const key = ruleKey(plain)
@@ -183,10 +147,8 @@ export function keywordRulesNamed(loaded: RuleSource, names: readonly string[]):
   )
 }
 
-/** Matched rules in index order, each with its one wording, and none whose copies word it differently. */
+/** Matched rules in index order, none with words of its own. */
 const namedTexts = (matched: ReadonlySet<NamedRule>): NamedRuleText[] =>
   [...matched]
     .toSorted((left, right) => left.order - right.order)
-    .flatMap(({ name, descriptions, vsDataId }) =>
-      descriptions.size <= 1 ? [{ name, description: descriptions.values().next().value ?? '', ...(vsDataId ? { vsDataId } : {}) }] : [],
-    )
+    .map(({ name, vsDataId }) => ({ name, description: '', ...(vsDataId ? { vsDataId } : {}) }))

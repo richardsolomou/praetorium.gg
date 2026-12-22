@@ -1,4 +1,4 @@
-import { modelCountChoices } from '../../../../core/unitSize'
+import { modelCountChoices } from '../../../../core/unitShape'
 import { Stepper } from '../../../components/Stepper'
 import { countLabel } from '../../../text'
 import { BaseSizes } from './BaseSizes'

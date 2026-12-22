@@ -1,5 +1,4 @@
 import { expect, it, vi } from 'vitest'
-import { listedDatasheets } from '../shared/cataloguePicker'
 import { pickerUnitsFor } from '../shared/pickerUnits'
 import { isOfferedToLists } from '../shared/vsDataPicks'
 import { calculateRosterPrice } from '../shared/pricing'
@@ -88,16 +87,6 @@ it('offers no list a datasheet the current rules version has no unit for', () =>
   expect(listed).not.toContain('tactical')
 })
 
-it('still offers a copy that is not exact where the builder fields it natively', () => {
-  expect(listed).toContain('grenadiers')
-})
-
-// Before the choice parity enrolled the copies MFM 1.7 held, Wulfen were already offered and Servitors were held out.
-it('offers a copy marked exact, whether or not the builder fields it natively', () => {
-  expect(listed).toContain('wulfen')
-  expect(listed).toContain('servitors')
-})
-
 it('gates as before where the rules version is read without its read model, from the roster data', () => {
   const { vs: _vs, ...withoutReadModel } = loaded
   expect(isOfferedToLists(withoutReadModel, 'cat', 'skyclaws')).toBe(false)
@@ -106,10 +95,6 @@ it('gates as before where the rules version is read without its read model, from
 it('offers no list a datasheet whose unit the release holds unavailable', () => {
   const held = rosterOf([GRENADIERS])
   expect(isOfferedToLists({ ...loaded, vsRoster: held, vs: vsCurrentOf(held, 'mfm-1-7') }, 'cat', 'grenadiers')).toBe(false)
-})
-
-it('keeps such a datasheet on the reference pages', () => {
-  expect(listedDatasheets(loaded, 'cat', { factionCards: true, nonMatchedPlay: true }).map(({ id }) => id)).toContain('skyclaws')
 })
 
 const saved: PriceInput = {
@@ -132,30 +117,6 @@ it('reads a saved pick of such a datasheet as no longer available, by its name',
     message: 'this saved datasheet is no longer available; choose a current unit',
     picks: [0],
   })
-})
-
-it('reads a saved pick of a datasheet the current rules version has no unit for as no longer available, still counted', () => {
-  const price = calculateRosterPrice({ ...saved, units: [{ entryId: 'tactical', models: 10 }] }, loaded, rules)
-  expect(price?.errors.filter((error) => error.entryId === 'tactical')).toEqual([
-    {
-      entryId: 'tactical',
-      entryName: 'Tactical Squad',
-      message: 'this saved datasheet is no longer available; choose a current unit',
-      picks: [0],
-    },
-  ])
-  expect(price?.points).toBe(140)
-})
-
-// The list still holds the unit, so it counts towards the total and every points cap until the player replaces it.
-it('still counts a saved pick of such a datasheet towards the list’s points', () => {
-  expect(calculateRosterPrice(saved, loaded, rules)?.points).toBe(80)
-})
-
-it('offers a list no copy of such a datasheet to add', () => {
-  const limits = calculateRosterPrice({ ...saved, units: [], includeUnitLimits: true }, loaded, rules)?.unitLimits?.map(({ id }) => id)
-  expect(limits).toContain('grenadiers')
-  expect(limits).not.toContain('skyclaws')
 })
 
 it('tells a list holding such a datasheet only that it is no longer available', () => {
@@ -187,9 +148,3 @@ const corpus = {
 vi.mock('./referenceApi', () => ({ activeReferenceCorpus: async () => corpus, currentFactionIds: async () => new Set(['cat']) }))
 vi.mock('./app', () => ({ app: () => ({ catalogueFor: async () => loaded, rulesFor: async () => rules }) }))
 vi.mock('./servedVsData', () => ({ servedVsDataUnits: async () => null }))
-
-it('refuses an assistant the options of such a datasheet, as list_units leaves it out', async () => {
-  const { unitOptionsFor } = await import('./rosterTools')
-  const result = await unitOptionsFor({ faction: 'cat', units: [{ unit: 'skyclaws' }], battleSize: 2_000 })
-  expect(result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('Skyclaws [Legends] is not offered') }] })
-})

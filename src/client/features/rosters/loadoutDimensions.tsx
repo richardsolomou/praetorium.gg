@@ -1,7 +1,7 @@
 import type { Attachment, AttachmentLimits, AttachmentParty } from '../../../core/attach'
 import { newHosts, newJoiners } from '../../../core/attachmentOptions'
 import { isUnitCompositionChoice, VS_ALLEGIANCE } from '../../../core/unitChoices'
-import { modelCountChoices } from '../../../core/unitSize'
+import { modelCountChoices } from '../../../core/unitShape'
 import { ALONE, isLoadout, parseUnitLike, type Fielded } from '../../../core/fieldedUnits'
 import { routeSlug } from '../../../core/slug'
 import { countLabel } from '../../../core/text'

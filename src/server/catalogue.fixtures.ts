@@ -1,86 +1,51 @@
 /**
- * The books every catalogue test is read out of.
+ * The books a catalogue test describes, read the way the catalogue reads a rules version now: from VS Data alone.
  *
- * A game system with one cost type, a shelf builder, and the small constructors that
- * keep each test's body about the thing it is testing. Imported only by tests, so
- * nothing here ships.
+ * A test describes its books in the shape BSData wrote them, which keeps each test's body about the thing it is testing.
+ * The shelf reads only what a treeless catalogue holds from them: its revision, its books and their Detachments, and a VS
+ * Data unit for each datasheet. No tree is built, so nothing reads the books' costs, profiles or rules. Imported only by
+ * tests, so nothing here ships.
  */
 
 import { createHash } from 'node:crypto'
-import { archivedDetachments } from '../../scripts/lib/archivedSnapshot'
-import { buildIndex, type Catalogue, type CatalogueFile, type CatalogueIndex, type Modifier, nameOf, targetOf } from '../core/catalogue'
 import { compareText } from '../core/text'
 import { nonMatchedPlayKind } from '../core/name'
 import { textToken } from '../core/sourceText'
-import { factsKey, holderFactsKey, type TextFacts } from '../core/textFacts'
 import type { Definition, DefinitionKind, VsDataConstruction, VsDataDefinitions } from '../core/vsDataConstruction'
-import { textFactsOfVsData } from '../shared/vsDataEffects'
-import { datasheetIn } from '../shared/catalogue'
-import type { LoadedCatalogue } from '../shared/catalogueIndex'
+import { DISPOSITIONS, type LoadedCatalogue } from '../shared/catalogueIndex'
+import { routeSlug } from '../core/slug'
 import { unitsIn } from '../shared/cataloguePicker'
 import { type VsCurrent, vsCurrentOf } from '../shared/vsCurrent'
 import { type VsRosterData, vsRosterData } from '../shared/vsDataLegality'
 import type { VsDataIds } from '../shared/vsDataPoints'
 
 export const PTS = 'cost-pts'
-
-/** The configuration entry the game system names its battle sizes in, as the real data writes it. */
-const battleSizes = {
-  id: 'battle-size',
-  name: 'Battle Size',
-  type: 'upgrade' as const,
-  selectionEntryGroups: [
-    {
-      id: 'battle-size-choices',
-      name: 'Battle Size',
-      selectionEntries: [
-        { id: 'incursion', name: '1. Incursion (1000 Point limit)', type: 'upgrade' as const },
-        { id: 'strike-force', name: '2. Strike Force (2000 Point limit)', type: 'upgrade' as const },
-      ],
-    },
-  ],
-}
-
 const ENHANCEMENTS = 'cost-enhancements'
 
-/** The army-wide enhancement limit, written on the force the way the game system writes it. */
-const armyRoster = {
-  id: 'army-roster',
-  name: 'Army Roster',
-  constraints: [
-    { id: 'army-enhancements', type: 'max' as const, value: 2, field: ENHANCEMENTS, scope: 'force', includeChildSelections: true },
-  ],
-  modifiers: [
-    {
-      type: 'set' as const,
-      field: 'army-enhancements',
-      value: 4,
-      conditions: [
-        {
-          type: 'equalTo' as const,
-          value: 0,
-          field: 'selections',
-          scope: 'force',
-          childId: 'incursion',
-          shared: true,
-          includeChildSelections: true,
-        },
-      ],
-    },
-  ],
+/** An entry of a book as BSData wrote it; the shelf reads its ID, name, type, target and category links. */
+export type FixtureEntry = {
+  id: string
+  name?: string
+  type?: string
+  targetId?: string
+  hidden?: boolean
+  categoryLinks?: { name?: string; [key: string]: unknown }[]
+  selectionEntries?: FixtureEntry[]
+  selectionEntryGroups?: FixtureEntry[]
+  entryLinks?: FixtureEntry[]
+  [key: string]: unknown
 }
 
-export const system: CatalogueFile = {
-  gameSystem: {
-    id: 'gs',
-    name: 'Test',
-    costTypes: [
-      { id: PTS, name: 'pts' },
-      { id: ENHANCEMENTS, name: 'Enhancements' },
-    ],
-    forceEntries: [armyRoster],
-    sharedSelectionEntries: [battleSizes],
-  },
+/** A book as BSData wrote it. */
+export type FixtureBook = {
+  id?: string
+  name?: string
+  library?: boolean
+  selectionEntries?: FixtureEntry[]
+  sharedSelectionEntries?: FixtureEntry[]
+  sharedSelectionEntryGroups?: FixtureEntry[]
+  entryLinks?: FixtureEntry[]
+  [key: string]: unknown
 }
 
 /** What an enhancement costs an army, beside its points. */
@@ -88,63 +53,104 @@ export const enhancement = () => [{ name: 'Enhancements', typeId: ENHANCEMENTS, 
 
 export const points = (value: number) => [{ name: 'pts', typeId: PTS, value }]
 
-/** A shelf of books, as the picker sees them. The first is the one being picked from. */
-export function shelfOf(...catalogues: Partial<Catalogue>[]): LoadedCatalogue {
-  return shelfWithFacts(new Map(), ...catalogues)
+/** Every entry a book defines, by ID, which a link's `targetId` names. */
+function entriesOf(books: readonly FixtureBook[]) {
+  const found = new Map<string, FixtureEntry>()
+  const visit = (entry: FixtureEntry) => {
+    if (!entry.targetId) found.set(entry.id, entry)
+    for (const child of [...(entry.selectionEntries ?? []), ...(entry.selectionEntryGroups ?? []), ...(entry.entryLinks ?? [])])
+      visit(child)
+  }
+  for (const book of books)
+    for (const entry of [
+      ...(book.selectionEntries ?? []),
+      ...(book.sharedSelectionEntries ?? []),
+      ...(book.sharedSelectionEntryGroups ?? []),
+    ])
+      visit(entry)
+  return found
 }
 
-function shelfWithFacts(facts: ReadonlyMap<string, TextFacts>, ...catalogues: Partial<Catalogue>[]): LoadedCatalogue {
-  const files = catalogues.map((catalogue, at): CatalogueFile => ({
-    catalogue: { id: at ? `cat-${at}` : 'cat', name: at ? `Book ${at}` : 'Test catalogue', ...catalogue },
-  }))
-  const index = buildIndex([system, ...files], 'test-revision', facts.size ? facts : undefined)
-  const detachments = archivedDetachments(files, index)
-  const loaded: LoadedCatalogue = {
-    index,
-    characteristicNames: characteristicNamesOf([system, ...files]),
-    factions: factionsIn(index, detachments),
-    detachments,
-  }
-  return { ...loaded, vs: catalogueVs(loaded) }
+/** A book's datasheets: its root entries that are not upgrades, each by its own ID. */
+function datasheetsOf(book: FixtureBook, entries: ReadonlyMap<string, FixtureEntry>) {
+  return [...(book.selectionEntries ?? []), ...(book.entryLinks ?? [])].filter(
+    (entry) => !entry.hidden && (entries.get(entry.targetId ?? entry.id) ?? entry).type !== 'upgrade',
+  )
 }
 
-/** Characteristic type IDs, as the books define them inline. */
-function characteristicNamesOf(files: readonly CatalogueFile[]) {
-  const names = new Map<string, string>()
-  const visit = (value: unknown) => {
-    if (Array.isArray(value)) return value.forEach(visit)
-    if (!value || typeof value !== 'object') return
-    const record = value as Record<string, unknown>
-    if (typeof record.typeId === 'string' && typeof record.name === 'string' && typeof record.$text === 'string') {
-      names.set(record.typeId, record.name)
-    }
-    Object.values(record).forEach(visit)
-  }
-  files.forEach(visit)
-  return names
-}
+const nameOfEntry = (entry: FixtureEntry, entries: ReadonlyMap<string, FixtureEntry>) =>
+  entry.name ?? (entry.targetId ? entries.get(entry.targetId)?.name : undefined) ?? entry.id
 
 type DetachmentOptions = LoadedCatalogue['detachments'] extends Map<string, infer T> ? T : never
-const datasheetCount = (index: CatalogueIndex, catalogueId: string) => index.datasheets.get(catalogueId)?.size ?? 0
 
-/** Each book that holds a datasheet, as the picker lists it. */
-function factionsIn(index: CatalogueIndex, detachments: ReadonlyMap<string, DetachmentOptions>): LoadedCatalogue['factions'] {
-  return [...index.catalogues.values()]
-    .filter((catalogue) => datasheetCount(index, catalogue.id) > 0)
-    .map((catalogue) => ({
-      id: catalogue.id,
-      name: catalogue.name,
+/**
+ * A book's Detachments: the options of its upgrade wrapper whose name starts with "Detachment", inline or in a linked
+ * group, leaving out hidden ones, as the archive's loader read them.
+ */
+function detachmentsOf(book: FixtureBook, entries: ReadonlyMap<string, FixtureEntry>): DetachmentOptions | undefined {
+  const target = (entry: FixtureEntry) => (entry.targetId ? (entries.get(entry.targetId) ?? entry) : entry)
+  for (const wrapper of [...(book.selectionEntries ?? []), ...(book.sharedSelectionEntries ?? []), ...(book.entryLinks ?? [])]) {
+    const held = target(wrapper)
+    if (held.type !== 'upgrade' || !nameOfEntry(wrapper, entries).toLowerCase().startsWith('detachment')) continue
+    for (const group of [
+      ...(held.selectionEntryGroups ?? []),
+      ...(held.entryLinks ?? []).filter((link) => link.type === 'selectionEntryGroup'),
+    ]) {
+      const inside = target(group)
+      const options = [...(inside.selectionEntries ?? []), ...(inside.entryLinks ?? [])].filter((option) => !option.hidden)
+      if (!options.length) continue
+      return {
+        wrapperId: wrapper.id,
+        groupId: group.id,
+        options: options
+          .map((option) => ({
+            id: option.id,
+            name: nameOfEntry(option, entries),
+            disposition:
+              [...(option.categoryLinks ?? []), ...(target(option).categoryLinks ?? [])]
+                .map((link) => routeSlug(link.name ?? ''))
+                .find((slug) => DISPOSITIONS.has(slug)) ?? null,
+          }))
+          .toSorted((left, right) => compareText(left.name, right.name)),
+      }
+    }
+  }
+  return undefined
+}
+
+/** A shelf of books, as the picker sees them. The first is the one being picked from. */
+export function shelfOf(...catalogues: FixtureBook[]): LoadedCatalogue {
+  const books = catalogues.map((catalogue, at) => ({
+    id: at ? `cat-${at}` : 'cat',
+    name: at ? `Book ${at}` : 'Test catalogue',
+    ...catalogue,
+  }))
+  const entries = entriesOf(books)
+  const detachments = new Map<string, DetachmentOptions>()
+  for (const book of books) {
+    const found = book.library ? undefined : detachmentsOf(book, entries)
+    if (found) detachments.set(book.id, found)
+  }
+  const factions = books
+    .filter((book) => !book.library && datasheetsOf(book, entries).length)
+    .map((book) => ({
+      id: book.id,
+      name: book.name,
       references: [
         {
-          id: catalogue.id,
-          name: catalogue.name,
-          datasheets: datasheetCount(index, catalogue.id),
-          detachments: detachments.get(catalogue.id)?.options.length ?? 0,
+          id: book.id,
+          name: book.name,
+          datasheets: datasheetsOf(book, entries).length,
+          detachments: detachments.get(book.id)?.options.length ?? 0,
         },
       ],
     }))
     .toSorted((left, right) => compareText(left.name, right.name))
+  return { revision: 'test-revision', factions, detachments, vs: catalogueVs(books, entries) }
 }
+
+/** A book of datasheets, as the picker sees one. */
+export const bookOf = (catalogue: FixtureBook) => shelfOf(catalogue)
 
 /**
  * A shelf that reads a VS Data roster, as the service loads one: `vs` is the roster's own (`vsCurrentOf`), so only the
@@ -179,34 +185,36 @@ const FIXTURE_FACTION = 'fixture'
 const FACTION_PREFIX = 'Faction: '
 
 /**
- * The VS Data a shelf's books read by, as every rules version has its release: a unit for each datasheet, one per
- * datasheet its entries link to, holding the keywords the catalogue prints for it (`datasheetIn`) and marked Legends or
- * Crucible as its name is, and none for a mission asset Unaligned Forces holds, as a release has none. It holds no
- * attachment, profile, point or Detachment record, and names no faction for a book, so every other read stays the
- * catalogue's. A test of VS Data's own records gives `vs` itself.
+ * The VS Data a shelf's books read by, as every rules version has its release: a unit for each datasheet, named as its
+ * entry is, holding the keywords its category links name and marked Legends or Crucible as its name is, and none for a
+ * mission asset Unaligned Forces holds, as a release has none. It holds no attachment, profile, point or Detachment
+ * record, and names no faction for a book. A test of VS Data's own records gives `vs` itself (`onRoster`).
  */
-function catalogueVs(catalogue: LoadedCatalogue): VsCurrent {
-  const { index } = catalogue
+function catalogueVs(books: readonly (FixtureBook & { name: string })[], entries: ReadonlyMap<string, FixtureEntry>): VsCurrent {
   const units = new Map<string, Definition<'unit'> | null>()
   const models = new Map<string, Definition<'model'>[]>()
-  const recordOf = (catalogueId: string, entryId: string, id: string): Definition<'unit'> | null => {
-    const entry = index.definitions.get(entryId)!
-    const target = targetOf(entry, index.definitions)
+  const roots = new Map(
+    books.flatMap((book) =>
+      [...(book.selectionEntries ?? []), ...(book.entryLinks ?? [])].map((entry) => [entry.id, { entry, book }] as const),
+    ),
+  )
+  const recordOf = (entryId: string, id: string): Definition<'unit'> | null => {
+    const root = roots.get(entryId)
+    if (!root) return null
+    const target = entries.get(root.entry.targetId ?? root.entry.id) ?? root.entry
     if (target.type === 'upgrade') return null
-    const name = nameOf(entry, index.definitions)
+    const name = nameOfEntry(root.entry, entries)
     const kind = nonMatchedPlayKind(name)
-    const owner = index.catalogueOf.get(target.id)
-    if (!kind && owner && index.catalogues.get(owner)?.name === 'Unaligned Forces') return null
-    const sheet = datasheetIn(catalogue, catalogueId, entryId)
-    const groups = sheet?.modelKeywords ?? []
-    const modelOnly = new Set(groups.flatMap((group) => group.keywords))
-    const printed = (sheet?.keywords ?? []).filter((keyword) => !modelOnly.has(keyword))
+    if (!kind && root.book.name === 'Unaligned Forces') return null
+    const printed = [
+      ...new Set(
+        [...(root.entry.categoryLinks ?? []), ...(root.entry === target ? [] : (target.categoryLinks ?? []))].map(
+          (link) => link.name ?? '',
+        ),
+      ),
+    ].filter(Boolean)
     const bare = (keyword: string) => (keyword.startsWith(FACTION_PREFIX) ? keyword.slice(FACTION_PREFIX.length) : keyword)
-    const model = (modelName: string, keywords: string[], at: number) =>
-      ({ id: `${id}.model-${at}`, name: modelName, data: { unit: id, keywords } }) as unknown as Definition<'model'>
-    // A model holding none of the others' keywords keeps each group's its own, as the catalogue lists them.
-    const grouped = groups.flatMap((group) => group.models.map((modelName) => ({ modelName, keywords: group.keywords })))
-    models.set(id, [model(name, [], 0), ...grouped.map((held, at) => model(held.modelName, held.keywords.map(bare), at + 1))])
+    models.set(id, [{ id: `${id}.model-0`, name, data: { unit: id, keywords: [] } } as unknown as Definition<'model'>])
     const data = {
       faction: FIXTURE_FACTION,
       keywords: printed.map(bare),
@@ -216,11 +224,11 @@ function catalogueVs(catalogue: LoadedCatalogue): VsCurrent {
     }
     return { id, name, data } as Definition<'unit'>
   }
-  const unitOf = (catalogueId: string, entryId: string) => {
-    const entry = index.definitions.get(entryId)
-    if (!entry) return undefined
-    const id = `${FIXTURE_FACTION}.${targetOf(entry, index.definitions).id}`
-    if (!units.has(id)) units.set(id, recordOf(catalogueId, entryId, id))
+  const unitOf = (_catalogueId: string, entryId: string) => {
+    const root = roots.get(entryId)
+    if (!root) return undefined
+    const id = `${FIXTURE_FACTION}.${root.entry.targetId ?? root.entry.id}`
+    if (!units.has(id)) units.set(id, recordOf(entryId, id))
     return units.get(id) ? id : undefined
   }
   const definitions: VsDataDefinitions = {
@@ -259,39 +267,9 @@ function catalogueVs(catalogue: LoadedCatalogue): VsCurrent {
   }
 }
 
-/** A book of datasheets, as the picker sees one. */
-export const bookOf = (catalogue: Partial<Catalogue>) => shelfOf(catalogue)
-
 /** The token a fixture publishes a rules text as, as a snapshot publishes the catalogue's and the cards' texts. */
 export const fixtureToken = (text: string) =>
   textToken({ file: '0000f17e', transform: 'plain', hash: createHash('sha256').update(text).digest('hex').slice(0, 16) })
-
-/**
- * A book whose rules texts named in `blocks` are published as tokens (`fixtureToken`), as a snapshot publishes them,
- * with the facts VS Data's effect blocks give each (`textFactsOfVsData`); every other text keeps its words. The rules
- * and profiles named in `held` have the facts of their own record by their id (`holderFactsKey`), as the loader joins it.
- */
-export function bookWithFacts(
-  catalogue: Partial<Catalogue>,
-  blocks: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
-  held: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {},
-) {
-  const facts = new Map([
-    ...Object.entries(blocks).map(([text, given]) => [factsKey(fixtureToken(text)), textFactsOfVsData(given)] as const),
-    ...Object.entries(held).map(([id, given]) => [holderFactsKey(id), textFactsOfVsData(given)] as const),
-  ])
-  const published = (value: unknown): unknown =>
-    typeof value === 'string'
-      ? value in blocks
-        ? fixtureToken(value)
-        : value
-      : Array.isArray(value)
-        ? value.map(published)
-        : value && typeof value === 'object'
-          ? Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, published(entry)]))
-          : value
-  return shelfWithFacts(facts, published(catalogue) as Partial<Catalogue>)
-}
 
 export const offered = (loaded: LoadedCatalogue) => unitsIn(loaded, 'cat', '').map((unit) => unit.name)
 
@@ -304,32 +282,3 @@ export const ability = (id: string, name: string) => ({
   typeName: 'Abilities',
   characteristics: [{ name: 'Description', $text: `${name} text` }],
 })
-
-export type ProfileOperationCase = Pick<Modifier, 'type' | 'value' | 'position' | 'join' | 'arg'> & {
-  base: string
-  expected: string
-  repeated?: boolean
-  skipIfPresent?: string
-}
-
-export const profileOperationCases: ProfileOperationCase[] = [
-  { type: 'set', base: '5', value: '4+', expected: '4+' },
-  { type: 'append', base: 'Assault', value: 'Lethal Hits', expected: 'Assault, Lethal Hits', join: ', ' },
-  { type: 'prepend', base: 'Lethal Hits', value: 'Assault', expected: 'Assault, Lethal Hits', join: ', ' },
-  { type: 'increment', base: 'D6+1', value: 2, expected: 'D6+3', position: -1 },
-  { type: 'decrement', base: '6-2', value: 1, expected: '5-3' },
-  { type: 'multiply', base: '2', value: 3, expected: '12', repeated: true },
-  { type: 'divide', base: '12', value: 3, expected: '2', repeated: true },
-  { type: 'modulo', base: '13', value: 5, expected: '3' },
-  { type: 'power', base: '2', value: 3, expected: '64', repeated: true },
-  { type: 'exponent', base: '2', value: 3, expected: '18', repeated: true },
-  { type: 'triangular', base: '2', value: 3, expected: '11', repeated: true },
-  { type: 'floor', base: '1', value: 2, expected: '2' },
-  { type: 'ceil', base: '12"', value: 9, expected: '9"' },
-  { type: 'cumulative-add', base: '2', value: 3, expected: '6.5', repeated: true },
-  { type: 'cumulative-power', base: '2', value: 3, expected: '4', repeated: true },
-  { type: 'cumulative-multiply', base: '2', value: 3, expected: '24', repeated: true },
-  { type: 'replace', base: 'Rapid Fire 1, Assault', value: 'Rapid Fire 2', expected: 'Rapid Fire 2, Assault', arg: 'Rapid Fire 1' },
-  { type: 'replace', base: 'Rapid Fire 1, Assault', expected: ', Assault', arg: 'Rapid Fire 1' },
-  { type: 'append', base: 'Assault', value: 'Assault', expected: 'Assault', skipIfPresent: 'Assault' },
-]

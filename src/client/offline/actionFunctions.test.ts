@@ -101,7 +101,7 @@ it.each(['preview', 'released', 'retired'] as const)('queues a saved %s sealed e
         token: 'tournament',
         rosterId: saved.id,
         capturedRoster: saveRosterSchema.parse(saved),
-        catalogueRevision: catalogue.index.revision,
+        catalogueRevision: catalogue.revision,
       },
       identifiers: {},
     },
@@ -121,7 +121,8 @@ it('seals the server copy online, whatever army data this device holds', async (
 
 it('names the missing Warlord when a list without one is sealed on this device', async () => {
   const { saved, catalogue, rules } = sealedEventRosterFixture('released')
-  const unled = { ...saved, picks: [{ ...saved.picks[0]!, toggles: {} }] }
+  const { warlord: _warlord, ...vs } = saved.picks[0]!.vs!
+  const unled = { ...saved, picks: [{ ...saved.picks[0]!, vs }] }
   runtime.document.mockImplementation(async (resource: string) => (resource.startsWith('roster:') ? unled : { format: '1v1' }))
   runtime.construction.mockReturnValue({ catalogue, rules })
   vi.stubGlobal('navigator', { onLine: false })

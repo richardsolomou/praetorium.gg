@@ -68,7 +68,6 @@ import { combatFreezeQueue, sweepPendingFreezes } from './combatFreezeQueue'
 import { reportRuntimeMetrics } from './runtimeMetrics'
 import type { BattleFaction } from '../shared/battleSummary'
 import { type Steps, stepThrough, stepwise } from '../shared/steps'
-import { seedVsShellDecisions, vsShellDecisions } from '../shared/vsDataShell'
 import { planBattlefieldDigest } from './planBattlefields'
 
 export type App = {
@@ -244,13 +243,12 @@ export async function warm(
   afterServing: () => Promise<unknown> = async () => undefined,
 ) {
   await nextTurn()
-  let loaded: LoadedCatalogue | null
   try {
     await instance.searchIndexFor()
     instance.canonicalCatalogue()
     instance.combatUnits()
     // Every reference read keys its cache on this catalogue's revision, so the first one would otherwise load it.
-    loaded = instance.catalogue()
+    instance.catalogue()
   } catch (error) {
     sync.state = { status: 'failed', detail: error instanceof Error ? error.message : 'army data could not be loaded' }
     return
@@ -258,8 +256,6 @@ export async function warm(
   const { construction } = instance
   const current = () => instance.construction === construction
   const failed = (error: unknown) => reportServerFailure({ event: 'catalogue_construction_failed', error })
-  // A partly matched VS Data datasheet arms its catalogue tree only once decided for this catalogue (`vsShellDecisions`).
-  const shells = loaded ? inBackground(vsShellDecisions(loaded), current).catch(failed) : Promise.resolve()
   // A browser-test stack opens a few factions, and building all of them starves the browsers sharing its runner. It
   // still loads the default rules versions, which take about 20 s cold, before it answers readiness, so the first spec
   // to read one is not left waiting past its assertion's timeout.
@@ -271,7 +267,7 @@ export async function warm(
   const serving = inBackground(construction(), current).catch(failed)
   const prepared = untilBuilt ? serving.then(prepareReference) : serving
   const warmed = serving.then(afterServing)
-  if (untilBuilt) await Promise.all([prepared, warmed, shells])
+  if (untilBuilt) await Promise.all([prepared, warmed])
 }
 
 // The Played tab's first page reads each battle's log and prices each army under its rules version, which takes
@@ -361,12 +357,7 @@ const hotReloadToken = {}
 
 function catalogueLoaders(directory: string) {
   const runtime = productionCatalogueRuntime(directory)
-  const catalogue = memoize(() => {
-    const loaded = loadCatalogue(directory)
-    // The warm-up reads every partly matched datasheet ahead (`vsShellDecisions`); a compiled runtime has decided them.
-    if (loaded && runtime) seedVsShellDecisions(loaded, runtime.read('shells').base)
-    return loaded
-  })
+  const catalogue = memoize(() => loadCatalogue(directory))
   const baseRules = stepwise(() => loadRulesSteps(directory, { catalogue: catalogue() ?? undefined }))
   const rules = baseRules.get
   // This snapshot's VS Data summaries: what they read of an older version goes when that version unloads, and reading

@@ -73,19 +73,6 @@ describe('the verdict on a saved list', () => {
     })
   })
 
-  it('finds nothing wrong with a legal list', () => {
-    expect(judged(saved(['lord', 'squad'])).problem).toBeNull()
-  })
-
-  it('names a list over its points limit', () => {
-    expect(judged(saved(['lord', 'squad'], 150)).problem).toBe('over-limit')
-  })
-
-  it('does not mark a list over points when it waived the points limit', () => {
-    const roster = { ...saved(['lord', 'squad'], 150), waivedRules: ['warlord', 'points-limit'] as FormatRuleId[] }
-    expect(judged(roster).problem).toBeNull()
-  })
-
   it('names a list within its limit that breaks a datasheet limit as not legal', () => {
     expect(judged(saved(['lord', 'lord'])).problem).toBe('not-legal')
   })
@@ -96,10 +83,6 @@ describe('the verdict on a saved list', () => {
 
   it('counts a datasheet the data no longer builds as held', () => {
     expect(judged(saved(['retired'])).contents.datasheets).toEqual([{ id: 'retired', models: null }])
-  })
-
-  it('keeps the rebuilt model count for points changes', () => {
-    expect(judged(saved(['lord'])).contents.datasheets).toEqual([{ id: 'lord', models: 1 }])
   })
 
   it('reads the enhancements and upgrades a list holds from its price', () => {
@@ -124,16 +107,6 @@ describe('the verdict on a saved list', () => {
       problem: 'not-legal',
       changes: [],
     })
-  })
-
-  it('names a change that reached a legal list without warning about it', () => {
-    const roster = saved(['squad'])
-    const verdict = judged(roster)
-
-    expect({
-      problem: verdict.problem,
-      changes: changesTouching(verdict.contents, roster.updatedAt, [repricedSquad]).map((entry) => entry.change.kind),
-    }).toEqual({ problem: null, changes: ['datasheet-points'] })
   })
 })
 

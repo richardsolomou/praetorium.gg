@@ -12,8 +12,7 @@ import { loadoutSheet } from '../core/combatLoadouts'
 import { vsAbilityId, vsHeldCopies, type VsBuiltUnit } from '../core/vsDataBuild'
 import type { CoreAbility, Definition, VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsCarriedAbilities, vsHeldAbilities, vsOfferedAbilities, type VsRosterUnit, vsUnitWargear } from '../core/vsDataRoster'
-import { referenceDatasheetRoute, type LoadedCatalogue } from './catalogueIndex'
-import { relationshipFor, relationshipsFor } from './catalogueRelationships'
+import { ownReferenceRoute, type LoadedCatalogue } from './catalogueIndex'
 import { type VsDataInvulnerableSave, vsDataBaseSizeSchema } from './vsData'
 import { baseSizeOf, lineBaseText } from './vsDataBaseSizes'
 import { attachmentIndexFor } from './vsBookAttachments'
@@ -107,7 +106,7 @@ export function vsOnlyJoiners(loaded: LoadedCatalogue, catalogueId: string, name
 function vsOnlyRoute(loaded: LoadedCatalogue, catalogueId: string, entryId: string, unit: Definition<'unit'>) {
   const ownFaction = (id: string) => vsArmyOf(loaded, id) === unit.data.faction
   const book = ownFaction(catalogueId) ? catalogueId : loaded.factions.find((faction) => ownFaction(faction.id))?.id
-  return referenceDatasheetRoute(loaded, vsUnitName(unit), book ? { catalogueId: book, entryId } : undefined)
+  return book ? ownReferenceRoute(loaded, book, entryId) : null
 }
 
 /**
@@ -129,10 +128,13 @@ function rolesWith(record: VsAttachment, target: string): Attachment['kind'][] {
 function vsOnlyHosts(loaded: LoadedCatalogue, catalogueId: string, entryId: string): DatasheetRelationship[] {
   const record = attachmentIndexFor(loaded, catalogueId).attachments?.[entryId]
   if (!record) return []
-  const host = (target: string, kind: Attachment['kind']) => {
-    const related = relationshipFor(loaded, catalogueId, target, kind)
-    return related.entryId ? related : { ...related, entryId: vsOnlyEntryNamed(loaded, catalogueId, target) ?? null }
-  }
+  // A host is named with no page linked.
+  const host = (target: string, kind: Attachment['kind']) => ({
+    kind,
+    name: target,
+    entryId: vsOnlyEntryNamed(loaded, catalogueId, target) ?? null,
+    route: null,
+  })
   const conditional = record.conditional ?? []
   // Each word of a keyword capitalised, as "Jump Pack units".
   const titled = (keyword: string) =>
@@ -218,13 +220,10 @@ function vsUnitSheet(
   const definitions = vsDefinitionsOf(loaded)
   if (!definitions) return null
   const unitName = vsUnitName(unit)
-  // Who may join it: the catalogue's datasheets naming it as a host, and the units only VS Data defines that its records let.
-  const related = relationshipsFor(loaded, catalogueId, entryId, unitName)
+  // Who may join it: the units VS Data's records let.
   const joiners = vsOnlyJoiners(loaded, catalogueId, unitName).filter((joiner) => joiner.entryId !== entryId)
-  const relatedBy = (role: 'leader' | 'support', members: readonly { entryId: string; name: string }[]) => [
-    ...members.map((member) => relationshipFor(loaded, catalogueId, member.name, undefined, member.entryId)),
-    ...joiners.filter((joiner) => joiner.kind === role).map(({ kind: _kind, ...joiner }) => joiner),
-  ]
+  const relatedBy = (role: 'leader' | 'support') =>
+    joiners.filter((joiner) => joiner.kind === role).map(({ kind: _kind, ...joiner }) => joiner)
   const names = loaded.vsRoster?.abilities?.names ?? {}
   const carried = offered ? vsOfferedAbilities(definitions, unit.id) : vsCarriedAbilities(definitions, picked)
   // Its Damaged ability by the name a datasheet prints it under, with the wounds VS Data types it at.
@@ -312,8 +311,8 @@ function vsUnitSheet(
     costs: [],
     attachments: vsOnlyHosts(loaded, catalogueId, entryId),
     ...vsLeadsBeside(loaded, catalogueId, entryId),
-    leaders: relatedBy('leader', related.leaders),
-    supporters: relatedBy('support', related.supporters),
+    leaders: relatedBy('leader'),
+    supporters: relatedBy('support'),
     keywordRules: [],
   }
 }

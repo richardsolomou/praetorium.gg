@@ -17,22 +17,15 @@ import type {
   Datasheet,
 } from '../contracts/catalogue'
 import type { RuleDocument } from '../contracts/rules'
-import { datasheetIn, vsCompositionOf, vsModelCountOf } from '../shared/catalogue'
+import { vsCompositionOf, vsModelCountOf } from '../shared/catalogue'
 import { vsLoadoutOf, vsWargearOptionsOf } from '../shared/vsDataLoadout'
 import { vsDatasheetTransportLinesOf, vsDecidesJoining, vsPrintsTransportRule } from '../shared/vsDatasheetReference'
-import {
-  vsReferenceKeywordsOf,
-  vsReferenceProfilesOf,
-  withVsOwnGrants,
-  withVsReferenceKeywords,
-  withVsReferenceProfiles,
-} from '../shared/vsReferenceSheet'
+import { withVsOwnGrants, withVsReferenceKeywords, withVsReferenceProfiles } from '../shared/vsReferenceSheet'
 import { vsReferenceUnitSheet } from '../shared/vsOnlySheet'
-import { holdsNoBsdataBooks, vsReferenceUnitsIn } from '../shared/vsDataOffers'
+import { vsReferenceUnitsIn } from '../shared/vsDataOffers'
 import { hasTextTokens, publishedFacts } from '../core/sourceText'
 import { catalogueDirectory, loadCatalogue } from './catalogueIndex'
-import { datasheetIdBySlug, datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
-import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
+import { datasheetIdBySlug, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
 import { detachmentReference } from '../shared/detachmentReference'
 import { factionsFor } from '../shared/factionReferences'
@@ -433,34 +426,6 @@ type SourceSheet = {
   definitionsPoints: number | null
 }
 
-/** A book's reference datasheet as the catalogue tree prints it, with its VS Data unit's profiles and keywords. */
-function treeSheet(loaded: LoadedCatalogue, catalogueId: string, entryId: string, rules: LoadedRules | null): SourceSheet | null {
-  const entry = loaded.index.definitions.get(entryId)
-  if (!entry || !isOfferedDatasheetIn(loaded, catalogueId, entryId, entry, true) || !isReferenceDatasheet(loaded, catalogueId, entryId))
-    return null
-  const projected = datasheetIn(loaded, catalogueId, entryId)
-  if (!projected) return null
-  // Its Unit and weapon profiles are its VS Data unit's, its other profiles, as a Transport's, staying the catalogue's;
-  // described after, so its weapon keyword rules are those of the weapons it prints.
-  const vsProfiles = vsReferenceProfilesOf(loaded, catalogueId, entryId)
-  const described = describeDatasheetAbilities(
-    loaded,
-    catalogueId,
-    withVsReferenceProfiles(loaded, catalogueId, entryId, projected),
-    rules,
-    { reference: true },
-  )
-  if (!described) return null
-  // Its keywords are its VS Data unit's, read by the frozen entry ID it keeps, as it keeps its name and route.
-  return {
-    sheet: withVsReferenceKeywords(loaded, catalogueId, entryId, described),
-    source: 'definitions',
-    vsProfiles: Boolean(vsProfiles),
-    vsKeywords: Boolean(vsReferenceKeywordsOf(loaded, catalogueId, entryId)),
-    definitionsPoints: described.points,
-  }
-}
-
 /**
  * A book's reference datasheet of a unit VS Data defines, read from VS Data alone (`vsReferenceUnitSheet`), as a catalogue
  * with no BSData books prints one: its stat and weapon lines and keywords where VS Data prints them as a page does, else
@@ -529,16 +494,10 @@ export function vsReferenceDatasheet(loaded: LoadedCatalogue, catalogueId: strin
 }
 
 /**
- * The reference datasheets a book prints, each read when the compile reaches it: with no BSData books, as once the
- * catalogue is gone, each unit whose page the book prints (`vsReferenceUnitsIn`), by the entry ID its lists hold it by;
- * else each datasheet the catalogue tree files in the book.
+ * The reference datasheets a book prints, each read when the compile reaches it: each unit whose page the book prints
+ * (`vsReferenceUnitsIn`), by the entry ID its lists hold it by.
  */
 function sourceSheetsOf(loaded: LoadedCatalogue, catalogueId: string, rules: LoadedRules | null) {
-  if (!holdsNoBsdataBooks(loaded))
-    return [...datasheetsOf(loaded.index, catalogueId)].map((entryId) => ({
-      entryId,
-      read: () => treeSheet(loaded, catalogueId, entryId, rules),
-    }))
   return vsReferenceUnitsIn(loaded, catalogueId).map(({ entryId, unit }) => ({
     entryId,
     read: () => vsSheet(loaded, catalogueId, entryId, unit, rules),
@@ -621,7 +580,7 @@ function canonicalSheet(
         baseSize: sourceOrUnresolved(baseSize ? 'summaries' : null),
         transport: sourceOrUnresolved(transport ? 'summaries' : null),
         costs: sourceOrUnresolved(sourceCosts.length ? 'summaries' : null),
-        // Who it joins and who joins it: VS Data's record alone, or the catalogue's reading where none decides (`datasheetAttachmentOf`).
+        // Who it joins and who joins it: VS Data's record alone, or the catalogue's reading where none decides (`vsDecidesJoining`).
         relationships: sourceOrUnresolved(vsDecidesJoining(loaded, faction.id, entryId) ? 'summaries' : source),
       },
     },
@@ -673,7 +632,7 @@ export function* canonicalCatalogueSteps(
       issues.push(...issuesFor(sheet, source.definitionsPoints))
     }
   }
-  const datasheets = holdsNoBsdataBooks(loaded) ? withVsRoutes(loaded, compiled) : compiled
+  const datasheets = withVsRoutes(loaded, compiled)
   const canonicalRoutes = new Set(
     datasheets.flatMap((sheet) => (sheet.referenceRoute ? [`${sheet.referenceRoute.catalogueId}\0${sheet.referenceRoute.slug}`] : [])),
   )

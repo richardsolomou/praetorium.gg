@@ -143,7 +143,7 @@ export function auditProductionRosters(
       id: stored.id,
       catalogueId: roster.catalogueId,
       migrated: JSON.stringify(stored) !== JSON.stringify(roster),
-      revision: catalogue?.index.revision ?? null,
+      revision: catalogue?.revision ?? null,
       available: Boolean(price),
       unavailable: unavailablePriceSelections(savedRosterPriceInput(roster), catalogue),
       unavailableDetachments: roster.detachmentIds.filter(

@@ -107,10 +107,7 @@ const book = bookOf({
       : { id: key, name, type: 'model' as const, categoryLinks: categories('Character') },
   ),
 })
-const loaded = onRoster(
-  { ...book, index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts } },
-  vsRoster,
-) as unknown as LoadedCatalogue
+const loaded = onRoster({ ...book, attachments: vsRoster.attachments }, vsRoster) as unknown as LoadedCatalogue
 const picked = (key: keyof typeof entries, attachedTo?: number, enhancement?: string): RosterPick => ({
   entryId: key,
   ...(attachedTo === undefined ? {} : { attachedTo }),

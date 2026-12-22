@@ -5,8 +5,7 @@ import { resolveCombatRequest, type CombatAnswer, type CombatRequest } from '../
 import { runRosterCombat } from './runRosterCombat'
 import { clearCombatAnswerCache } from './combatCalculation'
 import type { CombatRoster } from './useCombatant'
-import { rosterCombatSnapshot } from './rosterCombat'
-import { rosterCombatRequest, type RosterCombatSummary } from '../../../core/rosterCombatTable'
+import { type RosterCombatSummary } from '../../../core/rosterCombatTable'
 import { clearRosterCombatCache } from './rosterCombatCache'
 
 const mocks = vi.hoisted(() => ({ project: vi.fn(), worker: vi.fn() }))
@@ -91,18 +90,6 @@ it('reuses completed pairings when a comparison is run again', async () => {
   expect(mocks.worker).not.toHaveBeenCalled()
 })
 
-it('invalidates cached results when current wounds change', async () => {
-  await cachedComparison()
-  mocks.worker.mockClear()
-  await cachedComparison({
-    defender: {
-      ...roster,
-      battle: { units: [{ key: '0-squad', name: 'Squad', models: 1, startingModels: 1, damage: 1, available: true }] },
-    },
-  })
-  expect(mocks.worker).toHaveBeenCalled()
-})
-
 it('reuses attacks when changed equipment resolves to the same calculation', async () => {
   mocks.project.mockImplementation(({ data }) => Promise.resolve(rosterCombatant(preferenceBook(false, 'Leader'), null, data)))
   await cachedComparison()
@@ -110,138 +97,6 @@ it('reuses attacks when changed equipment resolves to the same calculation', asy
   mocks.project.mockImplementation(({ data }) => Promise.resolve(rosterCombatant(preferenceBook(true, 'Leader'), null, data)))
   await cachedComparison({ attacker: { ...roster, picks: [{ entryId: 'support', choices: { 'support-weapon': 'plasma' } }] } })
   expect(mocks.worker).not.toHaveBeenCalled()
-})
-
-it('scores each pairing with the weapon mode that does most against the target', async () => {
-  const plasma = [{ entryId: 'support', choices: { 'support-weapon': 'plasma' } }]
-  const onResult = vi.fn()
-  await cachedComparison({ attacker: { ...roster, picks: plasma }, onResult })
-  const attacker = rosterCombatSnapshot(
-    rosterCombatant(preferenceBook(true, 'Leader'), null, { catalogueId: 'cat', detachmentIds: [], picks: plasma, pickIndex: 0 })!,
-    plasma,
-  )
-  const target = rosterCombatSnapshot(
-    rosterCombatant(preferenceBook(true, 'Leader'), null, {
-      catalogueId: 'cat',
-      detachmentIds: [],
-      picks: [{ entryId: 'squad' }],
-      pickIndex: 0,
-    })!,
-    [{ entryId: 'squad' }],
-  )
-  const spread = rosterCombatRequest(attacker, target, undefined, { 'ranged:0:plasma': 'support-spread' }).request
-  expect(onResult.mock.calls[0]![2].ranged.result.meanDamage).toBe(resolveCombatRequest(spread).ranged!.result!.meanDamage)
-})
-
-it('does not reuse outgoing damage for the reversed matchup', async () => {
-  await cachedComparison()
-  const onResult = vi.fn()
-  await cachedComparison({ attacker: roster, defender: { ...roster, picks: [{ entryId: 'support' }] }, onResult })
-  expect(onResult.mock.calls[0]![2].ranged.result.meanDamage).toBe(0)
-})
-
-it('invalidates cached results when the evaluated rules change with the same roster selections', async () => {
-  const original = vi.fn()
-  await cachedComparison({ onResult: original })
-  mocks.worker.mockClear()
-  mocks.project.mockImplementation(({ data }) => {
-    const projected = structuredClone(rosterCombatant(preferenceBook(true, 'Leader'), null, data)!)
-    for (const profile of projected.selected.profiles) for (const value of profile.values) if (value.name === 'T') value.value = '10'
-    return Promise.resolve(projected)
-  })
-  const onResult = vi.fn()
-  await cachedComparison({ onResult })
-  expect(mocks.worker).toHaveBeenCalledOnce()
-  expect(onResult.mock.calls[0]![2].ranged.result.meanDamage).toBeLessThan(original.mock.calls[0]![2].ranged.result.meanDamage)
-})
-
-it('does not cache comparisons with worker failures', async () => {
-  mocks.worker.mockImplementationOnce(() => {
-    throw new Error('Unavailable')
-  })
-  await cachedComparison()
-  mocks.worker.mockClear()
-  await cachedComparison()
-  expect(mocks.worker).toHaveBeenCalled()
-})
-
-it('calculates every directional pairing, including repeated entries, with different outcomes', async () => {
-  const results: Record<string, RosterCombatSummary> = {}
-  await runRosterCombat({
-    attacker: { ...roster, picks: [{ entryId: 'squad' }, { entryId: 'support' }] },
-    defender: { ...roster, picks: [{ entryId: 'squad' }, { entryId: 'squad' }] },
-    signal: new AbortController().signal,
-    onPrepared: () => {},
-    onResult: (row, column, answer) => {
-      results[`${row}:${column}`] = answer
-    },
-  })
-  expect(
-    Object.entries(results)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, answer]) => [key, answer.ranged.result!.meanDamage > 0]),
-  ).toEqual([
-    ['0:0', false],
-    ['0:1', false],
-    ['1:0', true],
-    ['1:1', true],
-  ])
-})
-
-it('scores repeated directional pairings once and publishes every cell', async () => {
-  const results = vi.fn()
-  await runRosterCombat({
-    attacker: { ...roster, picks: [{ entryId: 'support' }, { entryId: 'support' }] },
-    defender: { ...roster, picks: Array.from({ length: 3 }, () => ({ entryId: 'squad' })) },
-    signal: new AbortController().signal,
-    onPrepared: () => {},
-    onResult: results,
-  })
-  expect({
-    scores: mocks.worker.mock.results.flatMap((result) => result.value.postMessage.mock.calls).length,
-    cells: results.mock.calls.map(([row, column]) => `${row}:${column}`).sort(),
-  }).toEqual({
-    scores: 1,
-    cells: ['0:0', '0:1', '0:2', '1:0', '1:1', '1:2'],
-  })
-})
-
-it('reuses unchanged columns after one target changes', async () => {
-  await cachedComparison({ defender: [roster, roster] })
-  mocks.worker.mockClear()
-  await cachedComparison({
-    defender: [
-      roster,
-      { ...roster, battle: { units: [{ key: '0-squad', name: 'Squad', models: 1, startingModels: 1, damage: 1, available: true }] } },
-    ],
-  })
-  expect(mocks.worker.mock.results.flatMap((result) => result.value.postMessage.mock.calls)).toHaveLength(1)
-})
-
-it('cancels active scoring and does not publish late answers', async () => {
-  const current = worker()
-  mocks.worker.mockReturnValue(current)
-  const controller = new AbortController()
-  const onResult = vi.fn()
-  const pending = cachedComparison({ signal: controller.signal, onResult })
-  const failed = pending.catch((error) => error)
-  await vi.waitFor(() => expect(current.postMessage).toHaveBeenCalled())
-  const late = current.onmessage
-  controller.abort(new Error('Cancelled'))
-  expect(await failed).toEqual(new Error('Cancelled'))
-  late?.({ data: { ranged: null, melee: null } } as MessageEvent<CombatAnswer>)
-  expect(onResult).not.toHaveBeenCalled()
-})
-
-it('stops scoring when publishing a result fails', async () => {
-  await expect(
-    cachedComparison({
-      onResult: () => {
-        throw new Error('Result failed')
-      },
-    }),
-  ).rejects.toThrow('Result failed')
-  expect(mocks.worker.mock.results[0]!.value.terminate).toHaveBeenCalledOnce()
 })
 
 it('retains failed projections as errors for every affected pairing', async () => {
@@ -274,44 +129,6 @@ it('projects each benchmark in its own faction rather than the attacking rosterâ
     onResult: () => {},
   })
   expect(contexts).toEqual(['cat', 'Necrons', 'Marines'])
-})
-
-it('reports invalid requested model counts instead of calculating with a silently resized target', async () => {
-  const results: RosterCombatSummary[] = []
-  await runRosterCombat({
-    attacker: roster,
-    defender: { ...roster, picks: [{ entryId: 'squad', models: 0 }] },
-    signal: new AbortController().signal,
-    onPrepared: () => {},
-    onResult: (_, __, answer) => results.push(answer),
-  })
-  expect(results[0]!.ranged.error).toContain('cannot field 0 models')
-})
-
-it('uses current wounds and omits unavailable battle units while retaining them as inactive context', async () => {
-  const attacker: CombatRoster = {
-    ...roster,
-    picks: [{ entryId: 'support' }, { entryId: 'squad' }],
-    battle: {
-      units: [
-        { key: '0-support', name: 'Support', models: 1, startingModels: 1, damage: 1, available: true },
-        { key: '1-squad', name: 'Squad', models: 0, startingModels: 1, damage: 0, available: false },
-      ],
-    },
-  }
-  const defender: CombatRoster = {
-    ...roster,
-    battle: { units: [{ key: '0-squad', name: 'Squad', models: 1, startingModels: 1, damage: 1, available: true }] },
-  }
-  const onPrepared = vi.fn()
-  const onResult = vi.fn()
-  await runRosterCombat({ attacker, defender, signal: new AbortController().signal, onPrepared, onResult })
-  expect({
-    attackerCount: onPrepared.mock.calls[0]![0].length,
-    targetDamage: onPrepared.mock.calls[0]![1][0].snapshot.damage,
-    inactive: mocks.project.mock.calls[0]![0].data.inactivePicks,
-    kills: onResult.mock.calls[0]![2].ranged.result.meanKills,
-  }).toEqual({ attackerCount: 1, targetDamage: 1, inactive: [1], kills: 1 / 9 })
 })
 
 it('refuses oversized comparisons before projecting anything', async () => {

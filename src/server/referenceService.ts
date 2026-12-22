@@ -18,11 +18,11 @@ import { normalizedName } from '../core/name'
 import { fuzzyNameScore } from '../core/datasheetSearch'
 import { datasheetPageBySlug } from '../core/datasheetSlug'
 import { unitsIn } from '../shared/cataloguePicker'
-import { entryFactions, type LoadedCatalogue } from '../shared/catalogueIndex'
-import { factionByVsName, factionDisplayName } from '../shared/factionNames'
+import { type LoadedCatalogue } from '../shared/catalogueIndex'
+import { factionByVsName } from '../shared/factionNames'
 import { dispositionMatchups, gameReferencesFor, matchupMission } from '../shared/gameReferences'
 import { detachmentsOffering, type DispositionFaction } from '../shared/factionReferences'
-import { holdsNoBsdataBooks, offeredDetachments } from '../shared/vsDataOffers'
+import { offeredDetachments } from '../shared/vsDataOffers'
 import { isOfferedToLists } from '../shared/vsDataPicks'
 import { isVsOnlyEntry, vsCostRows, vsUnitPrice } from '../shared/vsDataPoints'
 import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
@@ -160,11 +160,10 @@ export const factionDetachmentNames = (loaded: LoadedCatalogue, factionId: strin
 
 /**
  * The datasheet behind each unit a faction offers: its own, or else the copy filed under the
- * catalogue that owns the entry at the same rules version, as a chapter fields Intercessors and an
- * army fields an assassin from Agents of the Imperium. A shared library owns some entries and files
- * no pages, so several factions hold copies; the copy of the one faction the entry's Faction keyword
- * names wins, as an Armiger cites Imperial Knights. Another faction's copy stands in only when it is
- * the one copy at that version; otherwise the unit has no citation rather than a wrong one.
+ * book that owns the entry at the same rules version, as a chapter fields Intercessors and an
+ * army fields an assassin from Agents of the Imperium (`ownedCopies`). Another faction's copy stands
+ * in only when it is the one copy at that version; otherwise the unit has no citation rather than a
+ * wrong one.
  */
 export function factionDatasheets(
   corpus: ReferenceCorpus,
@@ -182,9 +181,7 @@ export function factionDatasheets(
   for (const [id, candidates] of copies) {
     if (sheets.has(id)) continue
     const owned = ownedCopies(loaded, factionId, id, candidates)
-    const named = entryFactions(loaded, id)
-    const keyworded = named.size === 1 ? candidates.filter((sheet) => named.has(catalogueFaction(loaded, sheet.catalogueId))) : []
-    const chosen = owned.length ? owned : keyworded.length ? keyworded : candidates
+    const chosen = owned.length ? owned : candidates
     if (chosen.length === 1) sheets.set(id, chosen[0]!)
   }
   return sheets
@@ -207,13 +204,10 @@ export function datasheetPageElsewhere(corpus: ReferenceCorpus, factionId: strin
 }
 
 /**
- * The copies filed under the book that owns an entry: the catalogue's that defines it, else, in a catalogue with no BSData
- * books, the books the frozen book map files under the VS Data faction of the unit the entry stands for.
+ * The copies filed under the book that owns an entry: the books the frozen book map files under the VS Data faction of
+ * the unit the entry stands for.
  */
 function ownedCopies(loaded: LoadedCatalogue, factionId: string, entryId: string, candidates: readonly CanonicalDatasheet[]) {
-  const owner = loaded.index.catalogueOf.get(entryId)
-  if (owner) return candidates.filter((sheet) => bookId(sheet.catalogueId) === bookId(owner))
-  if (!holdsNoBsdataBooks(loaded)) return []
   const unit = vsUnitIdOf(loaded, factionId, entryId)
   const faction = unit ? vsDefinitionsOf(loaded)?.get('unit', unit)?.data.faction : undefined
   const books = loaded.vsRoster?.books ?? {}
@@ -222,9 +216,6 @@ function ownedCopies(loaded: LoadedCatalogue, factionId: string, entryId: string
 
 /** A catalogue id without the rules version that may prefix it. */
 const bookId = (catalogueId: string) => catalogueId.slice(catalogueId.indexOf('~') + 1)
-
-const catalogueFaction = (loaded: LoadedCatalogue, catalogueId: string) =>
-  factionDisplayName((loaded.index.catalogues.get(catalogueId) ?? loaded.index.catalogues.get(bookId(catalogueId)))?.name ?? '')
 
 /** Whether a catalogue holds the rules version a faction reads: its edition's, or for a current faction the current ones. */
 function sameRulesVersion(factionId: string, currentCatalogueIds: ReadonlySet<string>) {
