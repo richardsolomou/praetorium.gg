@@ -9,7 +9,6 @@ updates:
       exclude:
         - posthog-*
         - '@posthog/*'
-        - hog
     allow:
       - dependency-type: direct
         update-types:

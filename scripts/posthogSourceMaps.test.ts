@@ -84,6 +84,12 @@ describe('an uploading build', () => {
     ])
   })
 
+  // The image build relies on this to stop publication: it runs no upload of its own after the build.
+  it('fails the build when the upload fails', async () => {
+    await writeFile(hog, '#!/bin/sh\n[ "$1" = --version ] && { echo hog; exit 0; }\ncat > /dev/null\nexit 1\n')
+    await expect(uploadingBuild()).rejects.toThrow()
+  })
+
   it('leaves no source map in the output', async () => {
     const { dist } = await uploadingBuild()
     expect((await readdir(dist)).filter((file) => file.endsWith('.map'))).toEqual([])
