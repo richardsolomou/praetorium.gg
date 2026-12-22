@@ -132,6 +132,23 @@ describe('the rules of a unit', () => {
   })
 })
 
+it('keeps the odds and what they leave out in a brief answer, without the choices, wargear or link', async () => {
+  const pair = { attacker: squad, defender: squad }
+  const full = (await simulateCombat(pair)).structuredContent as Record<string, Record<string, unknown>>
+  const brief = (await simulateCombat({ ...pair, brief: true })).structuredContent as Record<string, Record<string, unknown>>
+
+  for (const phase of ['shooting', 'melee', 'shootingThenMelee']) {
+    const { status, expectedModelsDestroyed, expectedWoundsLost, destroyedChance } = full[phase]!
+    expect(status).toBe('estimated')
+    expect(brief[phase]).toEqual({ status, expectedModelsDestroyed, expectedWoundsLost, destroyedChance })
+  }
+  expect(brief.attacker).toEqual({
+    units: [{ name: 'Intercessor Squad', models: 5, loadout: 'default' }],
+    notCalculated: expect.arrayContaining(['Vigil']),
+  })
+  expect(brief).not.toHaveProperty('simulatorUrl')
+})
+
 describe('a unit of a saved roster', () => {
   it('refuses naming the unit beside the roster', async () => {
     const result = await simulateCombat({ attacker: { roster: SAVED_ROSTER, entry: 1, unit: 'Intercessor Squad' }, defender: squad })

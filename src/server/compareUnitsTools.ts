@@ -8,6 +8,7 @@ import {
   byOutcomeRank,
   combatRefused,
   combatant,
+  compactUnits,
   excludedWeapons,
   outcomeRank,
   phaseOutcome,
@@ -95,19 +96,6 @@ async function comparedSides(input: CompareUnitsInput, reader: PrivateRosterRead
 }
 
 const unitNames = (side: Combatant) => side.units.map((unit) => unit.name).join(' + ')
-
-/** Each unit a side fields, without the wargear and citations simulate_combat gives for one pair. */
-const compactUnits = (side: Combatant) =>
-  side.units.map(({ name, entry, models, startingModels, woundsLost, loadout, enhancement, upgrade }) => ({
-    name,
-    ...(entry === undefined ? {} : { entry }),
-    models,
-    ...(startingModels === undefined ? {} : { startingModels }),
-    ...(woundsLost === undefined ? {} : { woundsLost }),
-    ...(loadout === undefined ? {} : { loadout }),
-    ...(enhancement === undefined ? {} : { enhancement }),
-    ...(upgrade === undefined ? {} : { upgrade }),
-  }))
 
 /** What an attacker does for each 100 points it costs, when the pair has an estimate and the attacker a price. */
 function per100(outcome: PhaseOutcome, points: number | undefined) {
