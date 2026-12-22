@@ -57,7 +57,7 @@ describe('a setup choice another device moved past', () => {
     stale({ attackerId: 'bob' })
     const setProblem = vi.fn()
     await drain({ setProblem, queued: { current: [attacker('alice')] } })
-    expect(setProblem).toHaveBeenLastCalledWith('The setup changed while that was saving. Make that choice again.')
+    expect(setProblem).toHaveBeenLastCalledWith('That choice didn’t save. Choose it again.')
   })
 
   it('says nothing when the other device made the same choice', async () => {
@@ -72,7 +72,7 @@ describe('a setup choice another device moved past', () => {
     const setProblem = vi.fn()
     const battlefield = press({ kind: 'set-battlefield', patternId: 'dusk', terrainLayoutId: 'b' })
     await drain({ setProblem, queued: { current: [attacker('alice'), battlefield] } })
-    expect(setProblem).toHaveBeenLastCalledWith('The setup changed while that was saving. Make that choice again.')
+    expect(setProblem).toHaveBeenLastCalledWith('That choice didn’t save. Choose it again.')
   })
 })
 

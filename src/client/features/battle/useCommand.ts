@@ -60,7 +60,7 @@ const MOMENTS = new Set<string>(['score', 'score-secondary', 'score-settlement',
 type Answer = Awaited<ReturnType<typeof submit>>
 type BattleScreen = Extract<NonNullable<Answer['screen']>, { kind: 'battle' }>
 
-const SETUP_CHANGED = 'The setup changed while that was saving. Make that choice again.'
+const SETUP_CHANGED = 'That choice didn’t save. Choose it again.'
 
 function explain({ result, screen }: Answer, item: QueuedCommand, queued: readonly QueuedCommand[]) {
   if (result.outcome === 'appended') return null
