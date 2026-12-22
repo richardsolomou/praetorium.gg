@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { pickerUnitsFor } from '../src/shared/pickerUnits'
@@ -7,11 +5,12 @@ import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { holdsVsData } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const boltgun = 'chaos-space-marines.legionaries.legionary-boltgun'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('Legionaries added to a list', () => {
+describe.skipIf(!holdsVsData(directory))('Legionaries added to a list', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 

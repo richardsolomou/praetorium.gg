@@ -1,15 +1,14 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { type LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { exclusiveDetachments } from '../src/shared/rosterDetachments'
+import { bookNamed, holdsVsData } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('detachments sharing a group', () => {
+describe.skipIf(!holdsVsData(directory))('detachments sharing a group', () => {
   let loaded: LoadedCatalogue
-  const book = (name: string) => [...loaded.index.catalogues.values()].find((catalogue) => catalogue.name === name)!.id
+  const book = (name: string) => bookNamed(loaded, name)
   const necrons = () => book('Xenos - Necrons')
   const named = (catalogueId: string, name: string) =>
     loaded.detachments.get(catalogueId)!.options.find((option) => option.name === name)!.id

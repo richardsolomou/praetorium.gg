@@ -1,9 +1,6 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { expect, it } from 'vitest'
 import { loadWargear } from '../src/core/transport'
 import type { TransportCapacity } from '../src/core/vsDataConstruction'
-import { datasheetIn, unitBattleDetailsIn as catalogueBattleDetailsIn } from '../src/shared/catalogue'
 import { unitIdsIn } from '../src/shared/cataloguePicker'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { unitBattleDetailsIn } from '../src/shared/unitBattleDetails'
@@ -11,27 +8,27 @@ import { vsDefinitionsOf } from '../src/shared/vsDataBuild'
 import { vsRosterDefinitions, type VsRosterData } from '../src/shared/vsDataLegality'
 import { inBook } from '../src/shared/vsDataPoints'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { holdsVsData, referencePage } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-const read = fs.existsSync(path.join(directory, 'definitions')) ? sharedSnapshot(directory).catalogue : null
+const snapshot = holdsVsData(directory) ? sharedSnapshot(directory) : null
+const read = snapshot?.catalogue ?? null
 
-let paired: {
-  catalogueId: string
-  details: ReturnType<typeof unitBattleDetailsIn>[number]
-  catalogue?: ReturnType<typeof catalogueBattleDetailsIn>[number]
-}[]
-/** Every datasheet's details from both readers, read once. */
+let offered: { catalogueId: string; entryIds: string[] }[]
+/** Every datasheet each book offers, Legends and Crucible units too, read once. */
+const books = () =>
+  (offered ??= read!.factions.map((faction) => ({
+    catalogueId: faction.id,
+    entryIds: unitIdsIn(read!, faction.id, { nonMatchedPlay: true }),
+  })))
+
+let paired: { catalogueId: string; details: ReturnType<typeof unitBattleDetailsIn>[number] }[]
+/** Every datasheet's details, read once. */
 const pairs = () =>
-  (paired ??= read!.factions.flatMap((faction) => {
-    const entries = unitIdsIn(read!, faction.id, { nonMatchedPlay: true })
-    const catalogue = new Map(catalogueBattleDetailsIn(read!, faction.id, entries).map((details) => [details.entryId, details]))
-    return unitBattleDetailsIn(read!, faction.id, entries).map((details) => ({
-      catalogueId: faction.id,
-      details,
-      catalogue: catalogue.get(details.entryId),
-    }))
-  }))
+  (paired ??= books().flatMap(({ catalogueId, entryIds }) =>
+    unitBattleDetailsIn(read!, catalogueId, entryIds).map((details) => ({ catalogueId, details })),
+  ))
 
 /** `loaded` as a VS Data release would load it that links no unit's Transport ability, with `construction` changed. */
 function unlinked(loaded: LoadedCatalogue, construction = loaded.vsRoster!.construction): LoadedCatalogue {
@@ -42,24 +39,19 @@ function unlinked(loaded: LoadedCatalogue, construction = loaded.vsRoster!.const
 }
 
 it.skipIf(!read)(
-  'gives every datasheet the wounds and transport capacity the catalogue gives it, but the three units ruled to take VS Data’s wounds',
+  'freezes details for every datasheet a book offers, a Legends transport’s capacity too',
   () => {
-    const differing = pairs().flatMap(({ details: { transportAbility, ...details }, catalogue }) => {
-      // A unit only VS Data defines has no catalogue datasheet to compare: its details are VS Data's alone.
-      if (!read!.index.definitions.has(details.entryId)) return []
-      const { transportRule: _rule, ...printed } = catalogue ?? { entryId: '' }
-      return JSON.stringify(details) === JSON.stringify(transportAbility ? printed : catalogue)
-        ? []
-        : [`${read!.index.definitions.get(details.entryId)?.name} ${details.wounds}W`]
+    // The profiles index keys only the units a catalogue datasheet joined, so with no tree a Legends unit froze nothing.
+    const frozen = new Set(pairs().map(({ catalogueId, details }) => `${catalogueId}/${details.entryId}`))
+    const missing = books().flatMap(({ catalogueId, entryIds }) => entryIds.filter((entryId) => !frozen.has(`${catalogueId}/${entryId}`)))
+    expect(missing).toEqual([])
+    const definitions = vsDefinitionsOf(read!)
+    const legendsTransports = pairs().filter(({ catalogueId, details: { entryId } }) => {
+      const unit = inBook(read!.vsRoster?.units, catalogueId, entryId)
+      return unit && definitions?.get('unit', unit)?.data.legends && definitions.get('transport-profile', unit)?.data.capacity
     })
-    // Ruled: each prints one value per model, where the catalogue adds Sir Hekhtur or a storm-shield Terminator. The
-    // Deathwatch book's Corvus Blackstar carries its own book's VS Data record's capacity, not the datasheet's (#2801).
-    expect([...new Set(differing)].toSorted()).toEqual([
-      'Canis Rex 26W',
-      'Corvus Blackstar 14W',
-      'Terminator Assault Squad 3W',
-      'Wolf Guard Terminators 3W',
-    ])
+    expect(legendsTransports.length).toBeGreaterThan(0)
+    expect(legendsTransports.filter(({ details }) => !details.transportCapacity)).toEqual([])
   },
   120_000,
 )
@@ -88,14 +80,13 @@ it.skipIf(!read)(
   () => {
     const without = unlinked(read!)
     const transports = pairs().filter(({ details }) => details.transportCapacity)
-    const key = (catalogueId: string, entryId: string) => `${read!.index.definitions.get(entryId)?.name ?? entryId} (${catalogueId})`
+    const key = (catalogueId: string, entryId: string) => `${entryId} (${catalogueId})`
     const frozen = transports.map(({ catalogueId, details: { entryId } }) => [
       key(catalogueId, entryId),
       unitBattleDetailsIn(without, catalogueId, [entryId])[0],
     ])
-    // The same wounds, as one value or none for mixed lines, and the capacity of the unit its own book names, as the
-    // Deathwatch Corvus Blackstar's is where the catalogue's reading carries another book's; no printed card's rule
-    // stands for the summary, as none does for a unit only VS Data defines.
+    // The same wounds, as one value or none for mixed lines, and the capacity of the unit its own book names; no printed
+    // card's rule stands for the summary, as none does for a unit only VS Data defines.
     const expected = transports.map(({ catalogueId, details: { transportAbility: _ability, transportRule: _rule, ...linked } }) => [
       key(catalogueId, linked.entryId),
       linked,
@@ -124,7 +115,7 @@ it.skipIf(!read)(
     const profiles = definitions['transport-profile']!
     const profile = profiles['tau-empire.tidewall-shieldline']!
     const { whenEquipped: _platform, ...capacity } = profile.data.capacity as TransportCapacity
-    // VS Data's capacity without the defence platform's load, which the printed rule gives.
+    // VS Data's capacity without the defence platform's load: no printed rule adds it back.
     const uncovered = unlinked(read!, {
       ...read!.vsRoster!.construction,
       definitions: {
@@ -135,7 +126,6 @@ it.skipIf(!read)(
         },
       },
     })
-    expect(catalogueBattleDetailsIn(uncovered, tau, [shieldline])[0]?.transportCapacity?.conditions).toEqual([])
     const [frozen] = unitBattleDetailsIn(uncovered, tau, [shieldline])
     expect(frozen?.transportCapacity?.conditions).toEqual([])
     expect(frozen?.transportRule).toBeUndefined()
@@ -146,27 +136,30 @@ it.skipIf(!read)(
 )
 
 it.skipIf(!read)(
-  'freezes a shared transport’s own book’s VS Data capacity whatever loads the defining book’s VS Data record adds',
+  'freezes a shared transport’s own book’s VS Data capacity whatever loads another book’s VS Data record adds',
   () => {
-    // The Deathwatch Corvus Blackstar: VS Data's unit in the fielding book is not the one the defining book's reading carries.
-    const name = (entryId: string) => read!.index.definitions.get(entryId)?.name
-    const shared = pairs().find(
-      ({ details, catalogue }) =>
-        name(details.entryId) === 'Corvus Blackstar' &&
-        JSON.stringify(details.transportCapacity) !== JSON.stringify(catalogue?.transportCapacity),
-    )!
-    const {
-      catalogueId,
-      details: { entryId },
-    } = shared
-    const ownerUnit = read!.vs!.saved.unit(read!.index.catalogueOf.get(entryId) ?? catalogueId, entryId)!
+    // The Corvus Blackstar: the Deathwatch book fields its datasheet as its own VS Data unit, other books as the Agents' one.
+    const unitOf = (catalogueId: string, entryId: string) => read!.vs!.saved.unit(catalogueId, entryId)
+    const [fielding, other] = pairs()
+      .filter(({ details }) => details.transportCapacity)
+      .flatMap((pair) => {
+        const shared = pairs().find(
+          ({ catalogueId, details }) =>
+            details.entryId === pair.details.entryId &&
+            details.transportCapacity &&
+            unitOf(catalogueId, details.entryId) !== unitOf(pair.catalogueId, pair.details.entryId),
+        )
+        return shared ? [[pair, shared] as const] : []
+      })[0]!
+    const { entryId } = fielding.details
+    const otherUnit = unitOf(other.catalogueId, entryId)!
     const { definitions } = read!.vsRoster!.construction
     const profiles = definitions['transport-profile']!
-    const profile = profiles[ownerUnit]!
+    const profile = profiles[otherUnit]!
     const capacity = profile.data.capacity as TransportCapacity
-    const own = unitBattleDetailsIn(unlinked(read!), catalogueId, [entryId])[0]!.transportCapacity!
-    // A load the defining book's record alone gives, for wargear neither the fielding book's capacity nor the printed rule loads.
-    const covered = new Set([...own.conditions, ...(shared.catalogue?.transportCapacity?.conditions ?? [])].map(loadWargear))
+    const own = unitBattleDetailsIn(unlinked(read!), fielding.catalogueId, [entryId])[0]!.transportCapacity!
+    // A load the other book's record alone gives, for wargear neither book's capacity loads.
+    const covered = new Set([...own.conditions, ...other.details.transportCapacity!.conditions].map(loadWargear))
     const [wargear, { name: wargearName }] = Object.entries(definitions.wargear!).find(
       ([, { name: piece }]) => !covered.has(loadWargear({ wargear: piece })),
     )!
@@ -176,7 +169,7 @@ it.skipIf(!read)(
         ...definitions,
         'transport-profile': {
           ...profiles,
-          [ownerUnit]: {
+          [otherUnit]: {
             ...profile,
             data: { ...profile.data, capacity: { ...capacity, whenEquipped: [{ wargear, pool: capacity.loads[0]![0]! }] } },
           },
@@ -184,8 +177,8 @@ it.skipIf(!read)(
       },
     })
     const added = loadWargear({ wargear: wargearName })
-    expect(catalogueBattleDetailsIn(changed, catalogueId, [entryId])[0]?.transportCapacity?.conditions.map(loadWargear)).toContain(added)
-    expect(unitBattleDetailsIn(changed, catalogueId, [entryId])[0]?.transportCapacity).toEqual(own)
+    expect(unitBattleDetailsIn(changed, other.catalogueId, [entryId])[0]?.transportCapacity?.conditions.map(loadWargear)).toContain(added)
+    expect(unitBattleDetailsIn(changed, fielding.catalogueId, [entryId])[0]?.transportCapacity).toEqual(own)
   },
   120_000,
 )
@@ -194,16 +187,21 @@ it.skipIf(!read)(
   'names every Firing Deck a datasheet prints with the number its VS Data transport profile gives it',
   () => {
     const definitions = vsDefinitionsOf(read!)
-    const differing = pairs().flatMap(({ catalogueId, details: { entryId } }) => {
+    const sheets = pairs().flatMap(({ catalogueId, details: { entryId } }) => {
       const unit = inBook(read!.vsRoster?.units, catalogueId, entryId)
       const deck = unit && definitions?.get('transport-profile', unit)?.data.firingDeck
-      if (deck === undefined) return []
-      const sheet = datasheetIn(read!, catalogueId, entryId)
-      return (sheet?.abilities ?? [])
-        .filter(({ name }) => /^firing deck \d+$/i.test(name.trim()) && name.trim() !== `Firing Deck ${deck}`)
-        .map(({ name }) => `${sheet!.name}: ${name.trim()}, not ${deck}`)
+      const sheet = deck === undefined ? null : referencePage(read!, snapshot!.rules, catalogueId, entryId)
+      return sheet ? [{ sheet, deck: deck! }] : []
     })
-    // The Doomhammer prints Firing Deck 6 and the Fortress of Redemption 15, where VS Data numbers them 12 and 20 (#2867).
+    const differing = sheets.flatMap(({ sheet, deck }) => {
+      const decks = sheet.abilities.filter(({ name }) => /^firing deck \d+$/i.test(name.trim()))
+      return decks.length === 1 && decks[0]!.name.trim() === `Firing Deck ${deck}`
+        ? []
+        : [`${sheet.name}: ${decks.map(({ name }) => name.trim()).join(', ')}, not ${deck}`]
+    })
+    expect(sheets.length).toBeGreaterThan(0)
+    // VS Data's records print Firing Deck 6 on the Doomhammer and 15 on the Fortress of Redemption, where their transport
+    // profiles number them 12 and 20 (#2867): each page states the profile's number, once.
     expect([...new Set(differing)]).toEqual([])
   },
   120_000,

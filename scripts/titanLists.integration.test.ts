@@ -1,35 +1,27 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { nameOf } from '../src/core/catalogue'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { offeredDetachments } from '../src/shared/vsDataOffers'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { bookNamed, firstPick, holdsVsData, unitNamed } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Titan army, which takes no Detachment', () => {
+describe.skipIf(!holdsVsData(directory))('a Titan army, which takes no Detachment', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
   beforeAll(() => {
     ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
   })
   const priced = (book: string, datasheet: string) => {
-    const catalogueId = loaded.factions.find((faction) => faction.name === book)!.id
-    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
-      (id) => nameOf(loaded.index.definitions.get(id)!, loaded.index.definitions) === datasheet,
-    )!
-    return calculateRosterPrice(
-      { catalogueId, detachmentIds: [], disposition: 'take-and-hold', limit: 2_000, units: [{ entryId }] },
-      loaded,
-      rules,
-    )!
+    const list = { catalogueId: bookNamed(loaded, book), detachmentIds: [] }
+    const unit = firstPick(loaded, list, unitNamed(loaded, list.catalogueId, datasheet))
+    return calculateRosterPrice({ ...list, disposition: 'take-and-hold', limit: 2_000, units: [unit] }, loaded, rules)!
   }
 
   it('offers no Detachment, not even an allied one', () => {
-    const catalogueId = loaded.factions.find((faction) => faction.name === 'Imperium - Adeptus Titanicus')!.id
+    const catalogueId = bookNamed(loaded, 'Imperium - Adeptus Titanicus')
     expect(offeredDetachments(loaded, catalogueId)).toEqual([])
   })
 
@@ -38,7 +30,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a Titan ar
   })
 
   it('fields a Warhound in a Titanicus Traitoris army', () => {
-    expect(priced('Chaos - Titanicus Traitoris', 'Warhound Titan').errors.map((error) => error.message)).not.toContain(
+    expect(priced('Chaos - Titanicus Traitoris', 'Chaos Warhound Titan').errors.map((error) => error.message)).not.toContain(
       'cannot be taken by this army',
     )
   })

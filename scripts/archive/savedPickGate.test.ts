@@ -1,10 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import type { VsPick } from '../src/core/roster'
-import { rosterFromRow } from '../src/server/rosterPersistence'
-import { savedPickGate } from './lib/savedPickGate'
-import { acceptsOf, settle } from './lib/savedPickMigration'
+import type { VsPick } from '../../src/core/roster'
+import { rosterFromRow } from '../../src/server/rosterPersistence'
+import { savedPickGate } from '../lib/savedPickGate'
+import { acceptsOf, settle } from '../lib/savedPickMigration'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 

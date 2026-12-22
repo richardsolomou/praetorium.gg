@@ -7,7 +7,6 @@ const clientText = 'scripts/clientText.integration.test.ts'
 // write to the snapshot. A suite left off this list runs isolated, which is always correct, only slower.
 const sharedSnapshotSuites = [
   'abilityReminders',
-  'appDefaultLoadouts',
   'attachmentRoles',
   'battleScribeRoster',
   'bondsmanDuties',
