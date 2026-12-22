@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.23 (2026-12-22)
+
+### Patch Changes
+
+- b4a5aa3: [rosters] You get one notification naming the lists an update made no longer legal at the same points, with the reason for each.
+
 ## 0.350.22 (2026-12-22)
 
 ### Patch Changes
