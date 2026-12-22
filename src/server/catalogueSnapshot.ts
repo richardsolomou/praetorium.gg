@@ -231,7 +231,6 @@ export function holdsRetiredCatalogueTree(directory: string) {
 
 function packedSnapshot(directory: string) {
   const disabled = excludedCatalogueSources()
-  const retiredTree = holdsRetiredCatalogueTree(directory)
   const { included, revisions } = includedSources(directory, disabled)
   const bytes = new Map<string, Uint8Array>()
   const unique = new Map<string, Uint8Array>()
@@ -239,7 +238,6 @@ function packedSnapshot(directory: string) {
   for (const name of filesUnder(directory).filter(distributableCatalogueFile)) {
     const source = name.split('/')[0] ?? ''
     if ((SNAPSHOT_SOURCE_NAMES as readonly string[]).includes(source) && disabled.has(source as SnapshotSourceName)) continue
-    if (name.startsWith('canonical/') && retiredTree) continue
     if (name.startsWith('editions/') && SNAPSHOT_SOURCE_NAMES.some((dependency) => disabled.has(dependency)))
       throw new Error('cannot publish editions with disabled snapshot sources')
     const file = path.join(directory, name)
@@ -265,6 +263,9 @@ export function packCatalogueSnapshot(
   objectsDirectory?: string,
   authoringRevision?: string,
 ) {
+  // Its reference catalogue may have been compiled from the tree, which would ride into the package with it.
+  if (holdsRetiredCatalogueTree(directory))
+    throw new Error('catalogue data holds the retired BSData tree: materialize it again before packing')
   const packed = packedSnapshot(directory)
   if (authoringRevision) {
     if (!/^[a-f0-9]{40}$/.test(authoringRevision)) throw new Error('catalogue authoring revision is invalid')

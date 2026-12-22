@@ -152,6 +152,7 @@ it('refuses to pack a catalogue directory that still holds the retired BSData tr
       stdio: 'pipe',
     }),
   ).toThrow(/retired BSData tree/)
+  expect(() => packCatalogueSnapshot(catalogue, archive, path.join(root, 'pointer.json'))).toThrow(/retired BSData tree/)
   expect(fs.existsSync(archive)).toBe(false)
 })
 
@@ -280,15 +281,15 @@ it('omits unused files from a packed snapshot', () => {
   const catalogue = completeCatalogue(root)
   const archiveFile = path.join(root, 'snapshot.zip')
   const pointerFile = path.join(root, 'pointer.json')
-  fs.mkdirSync(path.join(catalogue, 'definitions'))
-  fs.writeFileSync(path.join(catalogue, 'definitions', 'Space Marines.json'), '{"catalogue":{"id":"cat","name":"Test"}}\n')
+  fs.mkdirSync(path.join(catalogue, 'datacards', '11th', 'gdc'), { recursive: true })
+  fs.writeFileSync(path.join(catalogue, 'datacards', '11th', 'gdc', 'space_marines.json'), '{}')
   fs.mkdirSync(path.join(catalogue, 'rules', 'data', 'core', '_reports'), { recursive: true })
   fs.writeFileSync(path.join(catalogue, 'rules', 'data', 'core', '_reports', 'report.json'), '{}')
 
   packCatalogueSnapshot(catalogue, archiveFile, pointerFile)
 
   const entries = snapshotEntries(fs.readFileSync(archiveFile))
-  expect(entries['catalogue/definitions/Space Marines.json']).toBeUndefined()
+  expect(entries['catalogue/datacards/11th/gdc/space_marines.json']).toBeUndefined()
   expect(entries['catalogue/rules/data/core/_reports/report.json']).toBeUndefined()
 })
 
