@@ -184,7 +184,7 @@ async function nativeAuth(requestUrl: URL, response: ServerResponse) {
 
 /**
  * Stops accepting, then destroys every socket, including those still in their TLS handshake, which
- * `closeAllConnections` misses. The simulator app keeps calling, so one such socket would hold `close` open for good.
+ * `closeAllConnections` misses and which would hold `close` open until the handshake times out.
  */
 async function closeProxy() {
   if (!proxy?.listening) return

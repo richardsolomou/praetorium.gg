@@ -9,7 +9,8 @@ appId: gg.praetorium
 - takeScreenshot: native-reference-reconnected
 - assertNotVisible: Refresh now
 - tapOn: Praetorium home
-# Home refreshes on foreground; scrolling before it does can pass the roster while it still has its old name.
+# Home refetches on foreground. Scrolling first can pass the roster under its old name; the battles count is the
+# signal here, and the separate rosters query usually lands with it.
 - extendedWaitUntil:
     visible: '(?i)in progress 2'
     timeout: 30000
