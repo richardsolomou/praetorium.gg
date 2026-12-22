@@ -27,4 +27,6 @@ jobs:
     secrets:
       DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
       DOKPLOY_ENVIRONMENT_ID: ${{ secrets.DOKPLOY_ENVIRONMENT_ID }}
+      # Passed by name only: no repository secret holds it, and GitHub fills it from main-only inside the reusable workflow's deploy-environment job.
+      DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
       PREVIEW_APP_SECRETS: ${{ format('{{"DOKPLOY_STAGING_POSTGRES_ID":"{0}"}}', vars.DOKPLOY_STAGING_POSTGRES_ID) }}

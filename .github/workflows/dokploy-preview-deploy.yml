@@ -71,6 +71,8 @@ jobs:
     secrets:
       DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
       DOKPLOY_ENVIRONMENT_ID: ${{ secrets.DOKPLOY_ENVIRONMENT_ID }}
+      # Passed by name only: no repository secret holds it, and GitHub fills it from main-only inside the reusable workflow's deploy-environment job.
+      DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
       PREVIEW_REGISTRY_USERNAME: ${{ github.repository_owner }}
       PREVIEW_REGISTRY_PASSWORD: ${{ secrets.GHCR_PULL_TOKEN }}
       # The catalogue read key reaches only the catalogue bucket, read-only, so preview code never holds a key to players' data.
