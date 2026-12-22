@@ -182,6 +182,8 @@ jobs:
           release-tag: ${{ inputs.environment }}
           token: ${{ github.token }}
           dockerfile: Dockerfile.node
+          # POSTHOG_CLI_HOST and POSTHOG_CLI_PROJECT_ID are the names revisions before the move to hog require, so a
+          # rollback dispatched from main still builds them; this revision's Dockerfile.node reads only the HOG_ names.
           build-args: |
             GITHUB_SHA=${{ inputs.revision || github.sha }}
             VITE_POSTHOG_HOST=${{ vars.VITE_POSTHOG_HOST }}
@@ -189,6 +191,8 @@ jobs:
             POSTHOG_UPLOAD_SOURCEMAPS=true
             HOG_HOST=${{ vars.POSTHOG_HOST }}
             HOG_PROJECT_ID=${{ vars.POSTHOG_PROJECT_ID }}
+            POSTHOG_CLI_HOST=${{ vars.POSTHOG_HOST }}
+            POSTHOG_CLI_PROJECT_ID=${{ vars.POSTHOG_PROJECT_ID }}
           secrets: |
             posthog_api_key=${{ secrets.POSTHOG_API_KEY }}
           cache-scope: node-web-image
