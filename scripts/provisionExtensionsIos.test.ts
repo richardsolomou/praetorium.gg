@@ -5,17 +5,42 @@ const { provisionTargetIos } = createRequire(import.meta.url)('./provisionExtens
   provisionTargetIos: (...args: unknown[]) => Promise<void>
 }
 
+const appAttest = { name: 'App Attest', entitlement: 'com.apple.developer.devicecheck.appattest-environment', capability: 'APP_ATTEST' }
+const appGroups = { name: 'App Groups', entitlement: 'com.apple.security.application-groups', capability: 'APP_GROUPS' }
+
+function appleProfile(entitlements: Record<string, unknown>) {
+  return JSON.stringify(entitlements)
+}
+
 function setup() {
   const certificate = { id: 'phone-certificate' }
-  const profile = { id: 'watch-profile' }
+  const entitlements: Record<string, unknown> = { 'com.apple.security.application-groups': ['group.gg.praetorium'] }
+  const profile = { id: 'watch-profile', provisioningProfile: appleProfile(entitlements) }
   const credentials = { distributionCertificate: certificate, provisioningProfile: profile }
   const ctx = { appStore: { ensureAuthenticatedAsync: vi.fn(), ensureBundleIdExistsAsync: vi.fn() } }
   const app = { account: { name: 'owner' }, projectName: 'praetorium', bundleIdentifier: 'gg.praetorium.watch' }
-  const target = { targetName: 'PraetoriumWatch', parentBundleIdentifier: 'gg.praetorium', entitlements: {} }
+  const target = { targetName: 'PraetoriumWatch', parentBundleIdentifier: 'gg.praetorium', entitlements }
+  const remoteCapabilities = ['APP_GROUPS', 'APPLE_ID_AUTH', 'PUSH_NOTIFICATIONS']
+  const bundleId = {
+    attributes: { identifier: app.bundleIdentifier },
+    getBundleIdCapabilitiesAsync: async () => remoteCapabilities.map((type) => ({ isType: (other: string) => other === type })),
+    updateBundleIdCapabilityAsync: vi.fn(async (request: { capabilityType: string; option: string }[]) => {
+      for (const { capabilityType, option } of request) {
+        if (option === 'ON') remoteCapabilities.push(capabilityType)
+        else remoteCapabilities.splice(remoteCapabilities.indexOf(capabilityType), 1)
+      }
+    }),
+  }
   const api = {
     IosDistributionType: { AppStore: 'APP_STORE' },
+    CapabilityMapping: [appGroups, appAttest],
+    CapabilityTypeOption: { ON: 'ON', OFF: 'OFF' },
+    findBundleIdAsync: async () => bundleId,
+    parseProvisioningProfile: (data: string) => ({ Entitlements: JSON.parse(data) }),
     getBuildCredentialsAsync: vi.fn().mockResolvedValueOnce({ distributionCertificate: certificate }).mockResolvedValueOnce(null),
-    validateProvisioningProfileAsync: vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true),
+    validateProvisioningProfileAsync: vi.fn(async (...args: unknown[]) =>
+      Boolean((args[3] as typeof credentials | null)?.provisioningProfile),
+    ),
     CreateProvisioningProfile: vi.fn(
       class {
         runAsync = vi.fn().mockResolvedValue(profile)
@@ -23,7 +48,7 @@ function setup() {
     ),
     assignBuildCredentialsAsync: vi.fn().mockResolvedValue(credentials),
   }
-  return { ctx, app, target, api, certificate, profile }
+  return { ctx, app, target, api, certificate, profile, credentials, remoteCapabilities }
 }
 
 test('assigns the iPhone certificate to the new Watch App Store profile', async () => {
@@ -34,9 +59,33 @@ test('assigns the iPhone certificate to the new Watch App Store profile', async 
 
 test('preserves an existing valid Watch profile on a repeated run', async () => {
   const { ctx, app, target, api } = setup()
-  api.validateProvisioningProfileAsync.mockReset().mockResolvedValue(true)
+  api.getBuildCredentialsAsync.mockReset().mockResolvedValue(credentials)
   await provisionTargetIos(ctx, app, target, api)
   expect(api.CreateProvisioningProfile).not.toHaveBeenCalled()
+})
+
+test('enables App Attest on the App ID without disabling capabilities app.json does not list', async () => {
+  const { ctx, app, target, api, credentials, profile, remoteCapabilities } = setup()
+  target.entitlements = { ...target.entitlements, [appAttest.entitlement]: 'production' }
+  const attested = { ...profile, provisioningProfile: appleProfile(target.entitlements) }
+  api.assignBuildCredentialsAsync.mockResolvedValue({ ...credentials, provisioningProfile: attested })
+  await provisionTargetIos(ctx, app, target, api)
+  expect(new Set(remoteCapabilities)).toEqual(new Set(['APP_GROUPS', 'APPLE_ID_AUTH', 'PUSH_NOTIFICATIONS', 'APP_ATTEST']))
+})
+
+test('replaces a valid profile made before the App Attest entitlement was added', async () => {
+  const { ctx, app, target, api, credentials, profile } = setup()
+  target.entitlements = { ...target.entitlements, [appAttest.entitlement]: 'production' }
+  api.getBuildCredentialsAsync.mockReset().mockResolvedValueOnce(credentials).mockResolvedValueOnce(credentials)
+  const attested = { ...profile, provisioningProfile: appleProfile(target.entitlements) }
+  api.CreateProvisioningProfile.mockImplementation(
+    class {
+      runAsync = vi.fn().mockResolvedValue(attested)
+    },
+  )
+  api.assignBuildCredentialsAsync.mockResolvedValue({ ...credentials, provisioningProfile: attested })
+  await provisionTargetIos(ctx, app, target, api)
+  expect(api.assignBuildCredentialsAsync).toHaveBeenCalledWith(ctx, app, 'APP_STORE', credentials.distributionCertificate, attested)
 })
 
 test('fails if the assigned Watch profile does not pass validation', async () => {

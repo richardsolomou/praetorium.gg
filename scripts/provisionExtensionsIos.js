@@ -7,21 +7,53 @@ export async function provisionTargetIos(ctx, app, target, api) {
   const distribution = api.IosDistributionType.AppStore
   const phone = await api.getBuildCredentialsAsync(ctx, { ...app, bundleIdentifier: target.parentBundleIdentifier }, distribution)
   if (!phone?.distributionCertificate) throw new Error('The iPhone App Store distribution certificate must already be configured in EAS.')
-  await ctx.appStore.ensureAuthenticatedAsync()
+  const authCtx = await ctx.appStore.ensureAuthenticatedAsync()
   await ctx.appStore.ensureBundleIdExistsAsync(
     { accountName: app.account.name, bundleIdentifier: app.bundleIdentifier, projectName: app.projectName },
     { entitlements: target.entitlements, parentBundleIdentifier: target.parentBundleIdentifier },
   )
+  const capabilities = api.CapabilityMapping.filter(
+    ({ entitlement }) => target.entitlements[entitlement] !== undefined && target.entitlements[entitlement] !== false,
+  )
+  await enableCapabilitiesAsync(await api.findBundleIdAsync(authCtx, app.bundleIdentifier), capabilities, api)
   const existing = await api.getBuildCredentialsAsync(ctx, app, distribution)
-  if (await api.validateProvisioningProfileAsync(ctx, target, app, existing)) {
+  if (await isProfileCurrentAsync(ctx, target, app, existing, capabilities, api)) {
     console.log(`The ${target.targetName} App Store provisioning profile is already valid.`)
     return
   }
   const profile = await new api.CreateProvisioningProfile(app, target, phone.distributionCertificate).runAsync(ctx)
   const credentials = await api.assignBuildCredentialsAsync(ctx, app, distribution, phone.distributionCertificate, profile)
-  if (!(await api.validateProvisioningProfileAsync(ctx, target, app, credentials)))
+  if (!(await isProfileCurrentAsync(ctx, target, app, credentials, capabilities, api)))
     throw new Error(`The ${target.targetName} provisioning profile failed validation.`)
   console.log(`The ${target.targetName} App Store provisioning profile is configured and validated in EAS.`)
+}
+
+// Only enables: EAS's own capability sync (off via EXPO_NO_CAPABILITY_SYNC) would also disable
+// capabilities such as Sign in with Apple that the App ID has but app.json doesn't list as entitlements.
+async function enableCapabilitiesAsync(bundleId, capabilities, api) {
+  const remote = await bundleId.getBundleIdCapabilitiesAsync()
+  const missing = capabilities.filter(({ capability }) => !remote.some((existing) => existing.isType(capability)))
+  if (!missing.length) return
+  const names = missing.map(({ name }) => name).join(', ')
+  try {
+    await bundleId.updateBundleIdCapabilityAsync(
+      missing.map(({ capability }) => ({ capabilityType: capability, option: api.CapabilityTypeOption.ON })),
+    )
+  } catch (error) {
+    throw new Error(
+      `Apple refused to enable ${names} for ${bundleId.attributes.identifier}: ${error.message}\nEnable it on the identifier in Certificates, Identifiers & Profiles, then rerun provisioning.`,
+      { cause: error },
+    )
+  }
+  console.log(`Enabled ${names} for ${bundleId.attributes.identifier}.`)
+}
+
+// EAS validates the certificate, bundle identifier, expiry and Apple status, but not entitlements,
+// so a profile made before a capability was added still passes and fails the archive.
+async function isProfileCurrentAsync(ctx, target, app, credentials, capabilities, api) {
+  if (!(await api.validateProvisioningProfileAsync(ctx, target, app, credentials))) return false
+  const granted = api.parseProvisioningProfile(credentials.provisioningProfile.provisioningProfile).Entitlements ?? {}
+  return capabilities.every(({ entitlement }) => entitlement in granted)
 }
 
 async function main() {
@@ -46,6 +78,10 @@ async function main() {
   const { createGraphqlClient } = load('commandUtils/context/contextUtils/createGraphqlClient')
   const { getOwnerAccountForProjectIdAsync } = load('project/projectUtils')
   const { CredentialsContext } = load('credentials/context')
+  const { BundleId, CapabilityTypeOption } = requireEas('@expo/apple-utils')
+  const { CapabilityMapping } = load('credentials/ios/appstore/capabilityList')
+  const { getRequestContext } = load('credentials/ios/appstore/authenticate')
+  const { parse } = load('credentials/ios/utils/provisioningProfile')
   const graphqlClient = createGraphqlClient({ accessToken: process.env.EXPO_TOKEN, sessionSecret: null })
   const account = await getOwnerAccountForProjectIdAsync(graphqlClient, expo.extra.eas.projectId)
   const ctx = new CredentialsContext({
@@ -73,6 +109,10 @@ async function main() {
         ...load('credentials/ios/actions/CreateProvisioningProfile'),
         ...load('credentials/ios/validators/validateProvisioningProfile'),
         ...load('graphql/generated'),
+        CapabilityMapping,
+        CapabilityTypeOption,
+        findBundleIdAsync: (authCtx, identifier) => BundleId.findAsync(getRequestContext(authCtx), { identifier }),
+        parseProvisioningProfile: parse,
       },
     )
   }
