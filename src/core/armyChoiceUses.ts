@@ -1,5 +1,7 @@
 import type { ArmyChoiceUse } from './battle'
-import { type BattleChoice, savedBattleChoice } from './battleChoices'
+import { type BattleChoice, battleChoices, savedBattleChoice } from './battleChoices'
+import { uniqueBy } from './collections'
+import type { CombatRule } from './combatRules'
 
 /**
  * Whether a battle records each round's use of the choice for the army (`use-army-choice`), as Combat Doctrines: an
@@ -12,6 +14,16 @@ export const recordsArmyUses = (choice: BattleChoice) =>
   !choice.selected &&
   choice.options.length > 1 &&
   choice.options.some(({ label }) => !choice.together?.labels.includes(label))
+
+/**
+ * The army's row of picks it records uses of, read across every unit it fielded, as not every unit holds its army's
+ * rules: a Rhino has no Tyrannical Motivation. A unit read as none, as one whose datasheet failed, adds nothing.
+ */
+export const armyWideChoices = (units: readonly ({ rules: readonly CombatRule[] } | null | undefined)[]): BattleChoice[] =>
+  uniqueBy(
+    units.flatMap((unit) => (unit ? battleChoices(unit.rules).filter(recordsArmyUses) : [])),
+    (choice) => choice.rule.name,
+  )
 
 /**
  * The army's pick of a rule as the battle stands: the options its uses for the whole army named in the round of its
