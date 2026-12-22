@@ -1,6 +1,7 @@
 import type { ArmyChoiceUse } from './battle'
 import { type BattleChoice, battleChoices, savedBattleChoice } from './battleChoices'
 import { uniqueBy } from './collections'
+import { combatTextKey } from './combatRuleCompiler'
 import type { CombatRule } from './combatRules'
 
 /**
@@ -94,17 +95,31 @@ export function datasheetChoiceChange(choice: BattleChoice, used: readonly strin
 const pressedOption = (shown: readonly string[], options: readonly string[]) =>
   options.findLast((option) => !shown.includes(option)) ?? shown.find((option) => !options.includes(option))
 
-/** The battle's record of an army's uses as one unit's datasheet reads it, this round being `round`. */
+/**
+ * The battle's record of an army's uses as one unit's datasheet reads it, this round being `round`: `unitKeys` the units
+ * whose own uses are the datasheet's, its own first, then the others of the attached unit it stands in.
+ */
 export type UnitChoiceUses = { uses: readonly ArmyChoiceUse[]; round: number; unitKeys: readonly string[] }
 
-/** The options a unit's datasheet shows used for a rule the battle records: the army's latest pick. */
-export const unitChoicePicks = (choice: BattleChoice, battle: UnitChoiceUses): string[] =>
-  savedBattleChoice(choice, armyChoicePicks(battle.uses, choice.rule.name).slice(-choice.limit))
+/** The unit's own uses of a rule this round, as the side panel's line for it reads them (`choiceUsesAcross`). */
+const unitRoundUses = ({ uses, round, unitKeys }: UnitChoiceUses, rule: string) =>
+  choiceUsesAcross(uses, rule, unitKeys).filter((use) => use.round === round)
+
+/**
+ * The options a unit's datasheet shows used for a rule the battle records: the unit's own this round, where it has any,
+ * as the Both Transcendent Cogitation gives the one unit it targets; otherwise the army's latest pick.
+ */
+export function unitChoicePicks(choice: BattleChoice, battle: UnitChoiceUses): string[] {
+  const own = unitRoundUses(battle, choice.rule.name).map((use) => use.option)
+  return savedBattleChoice(choice, (own.length ? own : armyChoicePicks(battle.uses, choice.rule.name)).slice(-choice.limit))
+}
 
 /**
  * What pressing an option of `choice` on a unit's datasheet records, where the control showed `shown` and now holds
- * `options`, as `datasheetChoiceChange` reads the press: a change to this round's uses for the army. `army` is the army's
- * own row of the rule, as `armyWideChoices` reads it.
+ * `options`, as `datasheetChoiceChange` reads the press. It changes the unit's own uses this round, under the unit that
+ * recorded them, while it has any, as the datasheet shows them; and it starts them with an option the army's own row of
+ * the rule (`army`, as `armyWideChoices` reads it) lacks, as a Stratagem's Both, which only the unit it targets uses.
+ * Any other press changes the army's uses this round.
  */
 export function unitChoicePress(
   choice: BattleChoice,
@@ -113,9 +128,18 @@ export function unitChoicePress(
   shown: readonly string[],
   options: readonly string[],
 ): { change: ChoiceUseChange; unitKey?: string } | null {
-  const now = choiceUsesOf(battle.uses, choice.rule.name).flatMap((use) => (use.round === battle.round ? [use.option] : []))
-  const change = datasheetChoiceChange(choice, now, shown, options)
-  return change && { change }
+  const rule = choice.rule.name
+  const pressed = pressedOption(shown, options)
+  if (pressed === undefined) return null
+  const own = unitRoundUses(battle, rule)
+  const armyOffers = army?.options.some(({ label }) => combatTextKey(label) === combatTextKey(pressed)) ?? false
+  const unitKey = own.at(-1)?.unitKey ?? battle.unitKeys[0]
+  if (unitKey === undefined || (!own.length && armyOffers)) {
+    const now = choiceUsesOf(battle.uses, rule).flatMap((use) => (use.round === battle.round ? [use.option] : []))
+    return { change: pressedChoiceChange(choice, now, pressed) }
+  }
+  const used = own.map((use) => use.option)
+  return { change: pressedChoiceChange(choice, used, pressed), unitKey }
 }
 
 /** The units a rule was used for on their own, in the order their first use was recorded. */
