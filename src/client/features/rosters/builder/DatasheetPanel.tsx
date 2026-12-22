@@ -341,7 +341,14 @@ export function AbilitySummary({
                 <Keyword
                   name={ability.name}
                   rules={described}
-                  className={reminders ? 'leading-none hover:text-bone' : ability.source ? GRANTED_TAG_CLASS : KEYWORD_TAG_CLASS}
+                  className={
+                    reminders
+                      ? // The chip around the label carries the granted colour, which the label's own colour would hide.
+                        `leading-none ${ability.source ? '!text-info hover:!text-bone' : 'hover:text-bone'}`
+                      : ability.source
+                        ? GRANTED_TAG_CLASS
+                        : KEYWORD_TAG_CLASS
+                  }
                   note={note}
                   condition={ability.condition}
                   grantSource={ability.source}
