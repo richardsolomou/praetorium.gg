@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.38 (2026-12-22)
+
+### Patch Changes
+
+- 2268772: [reference] The Tesseract Vault's datasheet now shows its C'tan Powers weapons: Cosmic Fire, Time's Arrow and Antimatter Meteor.
+
 ## 0.350.37 (2026-12-22)
 
 ### Patch Changes
