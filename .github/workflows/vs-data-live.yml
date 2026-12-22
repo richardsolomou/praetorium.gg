@@ -1,16 +1,23 @@
 name: VS Data live
 
-# While the VS_DATA_LIVE variable is true, opens a PR pinning each rules version's summaries to VS Data's newest release,
-# and merges it once its snapshot is pinned, no VS Data coverage count falls and the required checks pass, which releases
-# it like any merge. It approves only the pins it computed itself (`vs-data-pin.yml`), so a pin PR someone else moves
-# again waits for a person's approval. A release the snapshot build refuses never gets a snapshot, so its PR stays open.
-# Unset it to pin by hand.
+# While the VS_DATA_LIVE variable is true, opens a PR pinning each rules version's summaries to VS Data's newest release
+# within the pinned release's MAJOR (`scripts/updateVsDataPins.ts`), with a changeset linking the release notes, and
+# merges it once its snapshot is pinned, no VS Data coverage count falls and a passed `verdicts` run on its head
+# (`vs-data-verdicts.yml`) satisfies the required `approval` check (`vs-data-pin.yml`). It posts no review: a failed
+# verdict, a fallen coverage count or a branch that changes more than the pin leaves the PR open with a comment for the
+# owner, who approves it with a review carrying the pins' digest. Unset it to pin by hand; the rollback runbook is in
+# docs/development/catalogue-data.md.
 on:
   # Every three hours, since each pin moves main and makes every open catalogue PR rebase and rebuild its snapshot.
   schedule:
     - cron: '0 */3 * * *'
-  # catalogue-publish.yml also dispatches it once it pins a pin PR's snapshot, rather than leaving it to the next scheduled run.
+  # vs-data-verdicts.yml also dispatches it once it records a pin PR's verdict, rather than leaving it to the next run.
   workflow_dispatch:
+    inputs:
+      dry_run_branch:
+        description: A pin PR's branch to read, logging what VS Data live would do there and doing none of it, even while VS_DATA_LIVE is off
+        type: string
+        default: ''
 
 concurrency:
   group: vs-data-live
@@ -21,12 +28,20 @@ permissions:
 
 jobs:
   pin:
-    if: vars.VS_DATA_LIVE == 'true'
+    if: vars.VS_DATA_LIVE == 'true' || (github.event_name == 'workflow_dispatch' && inputs.dry_run_branch != '')
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # For `github.token`, which reads verdicts, reruns a stale `approval` run and comments for the owner. Opening and
+    # merging the pin take the personal token, so its PR runs the snapshot build and the required checks, and its merge
+    # releases.
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      pull-requests: write
     env:
-      # A personal token, so the pin's PR runs the snapshot build and the required checks.
-      GH_TOKEN: ${{ secrets.CHANGESETS_TOKEN }}
+      DRY_RUN_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run_branch || '' }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -39,27 +54,34 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # Main's scripts, kept past the checkout of the pin's branch below: an older pin branch may carry other ones.
+          git worktree add --detach --quiet "$RUNNER_TEMP/main" HEAD
+          if [[ -n "$DRY_RUN_BRANCH" ]]; then
+            if [[ ! "$DRY_RUN_BRANCH" =~ ^chore/vs-data-[0-9a-f]{8}$ ]]; then
+              echo "::error::$DRY_RUN_BRANCH is not a branch VS Data live names"
+              exit 1
+            fi
+            echo "Dry run on $DRY_RUN_BRANCH: nothing is pushed, closed, commented, rerun or merged"
+            echo "branch=$DRY_RUN_BRANCH" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           base="$(git rev-parse HEAD:catalogue) $(git hash-object catalogue.json)"
           moved="$(pnpm exec tsx scripts/updateVsDataPins.ts)"
-          [ -n "$moved" ] || { echo "Every pin is VS Data's newest release"; exit 0; }
+          [ -n "$moved" ] || { echo "Every pin is VS Data's newest release within its MAJOR"; exit 0; }
           pnpm exec oxfmt --write catalogue/sources.json
-          approval="$(node scripts/vsDataPin.ts approval catalogue/sources.json)"
-          # The pins to approve, and main's validator to approve them with, kept past the checkout of the pin's branch
-          # below: an older pin branch may carry no validator, or one that reads pins differently.
-          cp catalogue/sources.json "$RUNNER_TEMP/pinned-sources.json"
-          git worktree add --detach --quiet "$RUNNER_TEMP/main" HEAD
           # Named by main's catalogue and snapshot pin too, so once either moves, a fresh PR replaces one that now conflicts.
           name="$(printf '%s %s' "$base" "$(git hash-object catalogue/sources.json)" | sha256sum | cut -c1-8)"
           {
             echo "branch=chore/vs-data-$name"
-            echo "approval=$approval"
             echo "moved<<EOF"
             echo "$moved"
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
       - name: Close superseded pin PRs
+        if: env.DRY_RUN_BRANCH == ''
         env:
           BRANCH: ${{ steps.pins.outputs.branch }}
+          GH_TOKEN: ${{ secrets.CHANGESETS_TOKEN }}
         run: |
           set -euo pipefail
           # Main or the current pin carries every release an older pin PR does. `$ENV` is jq's.
@@ -73,61 +95,155 @@ jobs:
         env:
           BRANCH: ${{ steps.pins.outputs.branch }}
           MOVED: ${{ steps.pins.outputs.moved }}
+          PIN_TOKEN: ${{ secrets.CHANGESETS_TOKEN }}
         run: |
           set -euo pipefail
-          state="$(gh pr view "$BRANCH" --json state,autoMergeRequest -q '.state + " " + (.autoMergeRequest != null | tostring)' 2>/dev/null || true)"
-          case "$state" in
-            'OPEN true') echo "$BRANCH merges once its checks pass"; exit 0 ;;
-            'OPEN false') echo "check=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
-            CLOSED*) echo "$BRANCH was closed unmerged, so its releases stay unpinned"; exit 0 ;;
-          esac
+          prs="$(gh pr list --head "$BRANCH" --state all --limit 100 --json number,state,autoMergeRequest,headRefOid)"
+          # A pin that merged and was reverted keeps the same branch name until main's catalogue moves, so this alone
+          # never takes it again. The rollback runbook keeps VS_DATA_LIVE off until VS Data publishes a newer release.
+          if jq -e 'any(.[]; .state == "MERGED")' <<< "$prs" > /dev/null; then
+            echo "$BRANCH merged before, so VS Data live leaves its releases to a person"
+            exit 0
+          fi
+          open="$(jq -c 'map(select(.state == "OPEN")) | first // empty' <<< "$prs")"
+          if [[ -n "$open" ]]; then
+            if jq -e '.autoMergeRequest != null' <<< "$open" > /dev/null; then
+              echo "$BRANCH merges once its checks pass"
+              exit 0
+            fi
+            {
+              echo "pr=$(jq -r .number <<< "$open")"
+              echo "head=$(jq -r .headRefOid <<< "$open")"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$prs" != '[]' ]]; then
+            echo "$BRANCH was closed unmerged, so its releases stay unpinned"
+            exit 0
+          fi
+          if [[ -n "$DRY_RUN_BRANCH" ]]; then
+            echo "$BRANCH has no pin PR"
+            exit 0
+          fi
+          repository="$(jq -r .summaries.repository catalogue/sources.json)"
+          notes="$(sed 's/.* -> //' <<< "$MOVED" | while read -r tag; do echo "[$tag](https://github.com/$repository/releases/tag/$tag)"; done | paste -sd ',' | sed 's/,/, /g')"
+          changeset=".changeset/${BRANCH#chore/}.md"
+          cat > "$changeset" << EOF
+          ---
+          'praetorium.gg': patch
+          ---
+
+          [reference] Rules summaries, datasheets and points follow VS Data's newest releases: $notes.
+          EOF
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git switch --create "$BRANCH"
-          git commit --message "chore(catalogue): pin VS Data's newest releases" catalogue/sources.json
-          git push --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:$BRANCH"
-          body="$(printf "Pins VS Data's newest releases while VS_DATA_LIVE is on:\n\n%s\n\nVS Data live merges it once its snapshot is pinned and no VS Data coverage count falls.\n" "$MOVED")"
-          gh pr create --head "$BRANCH" --base main --title "chore(catalogue): pin VS Data's newest releases" --body "$body"
-      - name: Check out the pin's snapshot
-        id: snapshot
-        if: steps.open.outputs.check
+          git add catalogue/sources.json "$changeset"
+          git commit --message "chore(catalogue): pin VS Data's newest releases"
+          git push --force "https://x-access-token:$PIN_TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:$BRANCH"
+          body="$(printf "Pins VS Data's newest releases within their MAJOR while VS_DATA_LIVE is on:\n\n%s\n\nVS Data live merges it once its snapshot is pinned, no VS Data coverage count falls and its \`verdicts\` run passes, and otherwise asks the owner here.\n" "$MOVED")"
+          GH_TOKEN="$PIN_TOKEN" gh pr create --head "$BRANCH" --base main --title "chore(catalogue): pin VS Data's newest releases" --body "$body"
+      - name: Check out the pin's head
+        id: head
+        if: steps.open.outputs.pr
         env:
           BRANCH: ${{ steps.pins.outputs.branch }}
+          HEAD_SHA: ${{ steps.open.outputs.head }}
         run: |
           set -euo pipefail
-          git fetch --quiet origin "$BRANCH"
-          git checkout --quiet --force FETCH_HEAD
-          # The snapshot build pins catalogue.json last, so until then CI tests the snapshot main pins.
+          git fetch --quiet --depth=1 origin "$HEAD_SHA"
+          git checkout --quiet --force "$HEAD_SHA"
+          # The snapshot build pins catalogue.json last, so until then CI tests the snapshot main pins, and
+          # vs-data-verdicts.yml records no verdict.
           if [[ "$(jq -r .pointer.authoringRevision catalogue.json)" != "$(git rev-parse HEAD:catalogue)" ]]; then
             echo "$BRANCH has no snapshot of its catalogue yet"
             exit 0
           fi
+          # Only the pin, the snapshot pin and the pin's changeset, against where the branch left main, so the verdict
+          # and coverage judge the releases alone and the coverage check below runs main's code.
+          compare="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$HEAD_SHA")"
+          allowed="$(jq -nc --arg changeset ".changeset/${BRANCH#chore/}.md" '["catalogue/sources.json", "catalogue.json", $changeset]')"
+          other="$(jq -r --argjson allowed "$allowed" '[.files[].filename | select(IN($allowed[]) | not)] | join(", ")' <<< "$compare")"
+          merge_base="$(jq -r .merge_base_commit.sha <<< "$compare")"
+          git fetch --quiet --depth=1 origin "$merge_base"
+          if [[ -z "$other" ]] && ! diff <(git show "$merge_base:catalogue/sources.json" | jq -S 'del(.summaries)') <(jq -S 'del(.summaries)' catalogue/sources.json) > /dev/null; then
+            other='catalogue/sources.json outside its summaries'
+          fi
+          if [[ -n "$other" ]]; then
+            echo "escalate=it changes more than the pin: $other" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          verdict="$(node "$RUNNER_TEMP/main/scripts/vsDataPin.ts" verdict "$HEAD_SHA")"
+          case "$verdict" in
+            none | pending)
+              echo "$BRANCH has no verdict on $HEAD_SHA yet; vs-data-verdicts.yml dispatches this again once it does"
+              exit 0
+              ;;
+            failure) echo "escalate=its \`verdicts\` run on $HEAD_SHA failed" >> "$GITHUB_OUTPUT" ;;
+          esac
           echo "pinned=true" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/catalogue-sync
-        if: steps.snapshot.outputs.pinned
+        if: steps.head.outputs.pinned
         with:
           r2-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           r2-access-key-id: ${{ secrets.R2_CATALOGUE_READ_ACCESS_KEY_ID }}
           r2-secret-access-key: ${{ secrets.R2_CATALOGUE_READ_SECRET_ACCESS_KEY }}
-      - name: Merge the pin once its checks pass
-        if: steps.snapshot.outputs.pinned
+      - name: Check VS Data coverage
+        id: coverage
+        if: steps.head.outputs.pinned
+        # Every other baseline only reports in the snapshot build and CI; this one holds the pin back.
+        run: |
+          if ! pnpm exec tsx scripts/checkVsDataCoverage.ts; then
+            echo "escalate=a VS Data coverage count fell" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Ask the owner
+        if: steps.head.outputs.escalate || steps.coverage.outputs.escalate
         env:
-          APPROVAL: ${{ steps.pins.outputs.approval }}
-          BRANCH: ${{ steps.pins.outputs.branch }}
+          HEAD_SHA: ${{ steps.open.outputs.head }}
+          OWNER: ${{ github.repository_owner }}
+          PR: ${{ steps.open.outputs.pr }}
+          HEAD_REASON: ${{ steps.head.outputs.escalate }}
+          COVERAGE_REASON: ${{ steps.coverage.outputs.escalate }}
         run: |
           set -euo pipefail
-          # Every other baseline only reports in the snapshot build and CI; this one holds the pin back.
-          pnpm exec tsx scripts/checkVsDataCoverage.ts
-          # The approval names the pins computed from main above, which the branch's name hashes, so pins pushed to the
-          # branch since stay unapproved. It counts only a review the pin check would, so a dismissed one gets replaced.
-          pr="$(gh pr view "$BRANCH" --json number -q .number)"
-          approved="$(node "$RUNNER_TEMP/main/scripts/vsDataPin.ts" approved "$RUNNER_TEMP/pinned-sources.json" "$pr")"
-          if [[ "$approved" != true ]]; then
-            gh pr review "$BRANCH" --comment --body "$(printf 'The snapshot is pinned and no VS Data coverage count falls.\n\n%s\n' "$APPROVAL")"
+          reasons="$(printf '%s\n' "$HEAD_REASON" "$COVERAGE_REASON" | sed '/^$/d' | paste -sd ';' | sed 's/;/; /g')"
+          # Pin PRs are opened with the owner's token, so GitHub refuses to request the owner's review; a mention
+          # notifies them. One comment per head, since this runs every three hours.
+          marker="<!-- vs-data-live $HEAD_SHA -->"
+          comments="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate --jq '.[].body')"
+          if grep -qF "$marker" <<< "$comments"; then
+            echo "The owner was already asked about $HEAD_SHA: $reasons"
+            exit 0
           fi
-          # Auto-merge refuses a PR whose required checks have already passed.
-          if [[ "$(gh pr view "$BRANCH" --json mergeStateStatus -q .mergeStateStatus)" =~ ^(CLEAN|UNSTABLE)$ ]]; then
-            gh pr merge "$BRANCH" --merge
+          approval="$(node "$RUNNER_TEMP/main/scripts/vsDataPin.ts" approval catalogue/sources.json)"
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          body="$(printf '@%s VS Data live left this pin open for you: %s ([run](%s)).\n\nOnce these releases pass the production-copy gate, approve them with a review (a comment is enough) whose body has the line:\n\n```\n%s\n```\n\nThen rerun the failed `approval` check and merge.\n\n%s\n' "$OWNER" "$reasons" "$run" "$approval" "$marker")"
+          if [[ -n "$DRY_RUN_BRANCH" ]]; then
+            echo "Dry run: would comment on #$PR:"
+            echo "$body"
+            exit 0
+          fi
+          gh pr comment "$PR" --body "$body"
+      - name: Merge the pin
+        if: steps.head.outputs.pinned && !steps.head.outputs.escalate && !steps.coverage.outputs.escalate
+        env:
+          HEAD_SHA: ${{ steps.open.outputs.head }}
+          PIN_TOKEN: ${{ secrets.CHANGESETS_TOKEN }}
+          PR: ${{ steps.open.outputs.pr }}
+        run: |
+          set -euo pipefail
+          # The verdict landed after the `approval` check ran on this head, so its failed runs are stale; rerun, it
+          # passes on the verdict.
+          stale="$(gh run list --workflow vs-data-pin.yml --commit "$HEAD_SHA" --limit 100 --json databaseId,conclusion -q '.[] | select(.conclusion == "failure") | .databaseId')"
+          if [[ -n "$DRY_RUN_BRANCH" ]]; then
+            echo "Dry run: would rerun the failed approval runs [${stale//$'\n'/ }] and merge #$PR at $HEAD_SHA"
+            exit 0
+          fi
+          for run in $stale; do gh run rerun "$run" --failed; done
+          # Bound to the head the verdict passed on, so a later push can't ride it. Auto-merge refuses a PR whose
+          # required checks have already passed.
+          if [[ "$(gh pr view "$PR" --json mergeStateStatus -q .mergeStateStatus)" =~ ^(CLEAN|UNSTABLE)$ ]]; then
+            GH_TOKEN="$PIN_TOKEN" gh pr merge "$PR" --merge --match-head-commit "$HEAD_SHA"
           else
-            gh pr merge "$BRANCH" --auto --merge
+            GH_TOKEN="$PIN_TOKEN" gh pr merge "$PR" --auto --merge --match-head-commit "$HEAD_SHA"
           fi

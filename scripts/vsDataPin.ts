@@ -1,14 +1,17 @@
 // The VS Data summaries pins a change moves, and the approval that lets it move them (`.github/workflows/vs-data-pin.yml`).
 // A pin is every field the materializer fetches and checks a release by, so a release replaced under the same tag moves
-// it too, and an approval names the digest of the exact pins it approves, so a later push that moves them again needs
-// a new one. CI runs it from the base branch only and reads a PR's `sources.json` as data, so a PR can't edit it to
-// approve itself.
+// it too. Either of two things approves a move: a review that names the digest of the exact pins it approves, or a
+// passed `verdicts` check run (`.github/workflows/vs-data-verdicts.yml`) on the pull request's head commit. Both bind to
+// what they approved, so a later push that moves the pins again needs a new review, and any later push needs a new
+// verdict. CI runs it from the base branch only and reads a PR's `sources.json` as data, so a PR can't edit it to approve
+// itself.
 //
 //   node scripts/vsDataPin.ts approval <sources.json>
-//   node scripts/vsDataPin.ts approved <sources.json> <pull request number>
-//   node scripts/vsDataPin.ts check <base sources.json> <head sources.json> <pull request number>
+//   node scripts/vsDataPin.ts verdict <head sha>
+//   HEAD_SHA=<head sha> node scripts/vsDataPin.ts check <base sources.json> <head sources.json> <pull request number>
 //
-// `approved` and `check` read the pull request's reviews from `$GITHUB_REPOSITORY` with `$GH_TOKEN`.
+// `verdict` prints the head's latest verdict: none, pending, success or failure. `check` reads the pull request's
+// reviews, and the head's check runs when `$HEAD_SHA` is set, from `$GITHUB_REPOSITORY` with `$GH_TOKEN`.
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import { type ReleaseArchive, type ReleasePins, releasesOf } from '../src/server/releasePins.ts'
@@ -38,6 +41,40 @@ export const approves = (reviews: readonly Review[], digest: string) =>
       review.body.split('\n').some((line) => line.trim() === approvalLine(digest)),
   )
 
+/** A check run as GitHub's REST API lists it. */
+export type CheckRun = {
+  id: number
+  name: string
+  head_sha: string
+  status: string
+  conclusion: string | null
+  app: { slug: string } | null
+}
+
+export const VERDICTS = 'verdicts'
+export type Verdict = 'none' | 'pending' | 'success' | 'failure'
+
+/**
+ * The latest `verdicts` run GitHub Actions recorded on this commit. Only GitHub Actions counts, since a workflow's token
+ * can write check runs only where it can push (a fork's pull request gets a read-only one), and only the latest, so a
+ * verdict run again on the same head replaces an earlier one, whichever way it went.
+ */
+export function verdictOn(runs: readonly CheckRun[], headSha: string): Verdict {
+  const latest = runs
+    .filter((run) => run.name === VERDICTS && run.app?.slug === 'github-actions' && run.head_sha === headSha)
+    .reduce<CheckRun | null>((newest, run) => (!newest || run.id > newest.id ? run : newest), null)
+  if (!latest) return 'none'
+  if (latest.status !== 'completed') return 'pending'
+  return latest.conclusion === 'success' ? 'success' : 'failure'
+}
+
+/** What approves moving the pins of this digest on the head commit `headSha`, if anything does. */
+export const approvalOf = (reviews: readonly Review[], runs: readonly CheckRun[], digest: string, headSha: string | undefined) => {
+  if (approves(reviews, digest)) return 'review'
+  if (headSha && verdictOn(runs, headSha) === 'success') return 'verdict'
+  return null
+}
+
 const REVIEWS = `query($owner: String!, $name: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
@@ -54,11 +91,17 @@ type ReviewPage = {
   errors?: { message: string }[]
 }
 
-/** Every review of a pull request, with whether its author can push to the repository now rather than when they posted it. */
-async function reviewsOf(number: number) {
+function github() {
   const [owner, name] = (process.env.GITHUB_REPOSITORY ?? '').split('/')
   const token = process.env.GH_TOKEN
-  if (!owner || !name || !token || !Number.isInteger(number)) throw new Error('needs GITHUB_REPOSITORY, GH_TOKEN and a pull request number')
+  if (!owner || !name || !token) throw new Error('needs GITHUB_REPOSITORY and GH_TOKEN')
+  return { owner, name, token }
+}
+
+/** Every review of a pull request, with whether its author can push to the repository now rather than when they posted it. */
+async function reviewsOf(number: number) {
+  const { owner, name, token } = github()
+  if (!Number.isInteger(number)) throw new Error('needs a pull request number')
   const reviews: Review[] = []
   let after: string | null = null
   do {
@@ -78,6 +121,21 @@ async function reviewsOf(number: number) {
   return reviews
 }
 
+/** Every `verdicts` check run on a commit. */
+async function verdictRunsOf(sha: string) {
+  const { owner, name, token } = github()
+  if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`not a commit sha: ${sha}`)
+  const runs: CheckRun[] = []
+  for (let page = 1; ; page++) {
+    const url = `${process.env.GITHUB_API_URL ?? 'https://api.github.com'}/repos/${owner}/${name}/commits/${sha}/check-runs?check_name=${VERDICTS}&filter=all&per_page=100&page=${page}`
+    const response = await fetch(url, { headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${token}` } })
+    if (!response.ok) throw new Error(`reading the check runs of ${sha} failed: ${response.status} ${await response.text()}`)
+    const { check_runs: batch } = (await response.json()) as { check_runs: CheckRun[] }
+    runs.push(...batch)
+    if (batch.length < 100) return runs
+  }
+}
+
 // Read as data only: a malformed pin throws, which fails the check.
 const pinsIn = (file: string) => summaryPinsOf(JSON.parse(fs.readFileSync(file, 'utf8')) as { summaries?: ReleasePins })
 const describe = (pins: readonly ReleaseArchive[]) =>
@@ -87,27 +145,32 @@ if (isEntryPoint(import.meta.url)) {
   const [command, ...args] = process.argv.slice(2)
   if (command === 'approval' && args.length === 1) {
     console.log(approvalLine(pinDigest(pinsIn(args[0]!))))
-  } else if (command === 'approved' && args.length === 2) {
-    console.log(approves(await reviewsOf(Number(args[1])), pinDigest(pinsIn(args[0]!))))
+  } else if (command === 'verdict' && args.length === 1) {
+    console.log(verdictOn(await verdictRunsOf(args[0]!), args[0]!))
   } else if (command === 'check' && args.length === 3) {
     const [baseFile, headFile, number] = args as [string, string, string]
     const base = pinsIn(baseFile)
     const head = pinsIn(headFile)
     const digest = pinDigest(head)
+    // The event's head commit, which a verdict must be recorded on; without it only a review approves.
+    const headSha = process.env.HEAD_SHA || undefined
     if (digest === pinDigest(base)) {
       console.log('The summaries pins are unchanged')
-    } else if (approves(await reviewsOf(Number(number)), digest)) {
-      console.log(`A review approves moving the summaries pins: ${describe(base)} -> ${describe(head)}`)
     } else {
-      console.log(
-        `::error file=catalogue/sources.json::This PR moves the VS Data summaries pins (${describe(base)} -> ${describe(head)}). ` +
-          `Once these exact releases pass the production-copy gate, approve them with a review whose body has the line: ${approvalLine(digest)}`,
-      )
-      process.exitCode = 1
+      const approval = approvalOf(await reviewsOf(Number(number)), headSha ? await verdictRunsOf(headSha) : [], digest, headSha)
+      if (approval) {
+        console.log(
+          `A ${approval === 'review' ? 'review' : `passed ${VERDICTS} run on ${headSha}`} approves moving the summaries pins: ${describe(base)} -> ${describe(head)}`,
+        )
+      } else {
+        console.log(
+          `::error file=catalogue/sources.json::This PR moves the VS Data summaries pins (${describe(base)} -> ${describe(head)}) ` +
+            `and no ${VERDICTS} run passed on its head. Once these exact releases pass the production-copy gate, approve them with a review whose body has the line: ${approvalLine(digest)}`,
+        )
+        process.exitCode = 1
+      }
     }
   } else {
-    throw new Error(
-      'usage: vsDataPin.ts approval <sources.json> | approved <sources.json> <pr> | check <base sources.json> <head sources.json> <pr>',
-    )
+    throw new Error('usage: vsDataPin.ts approval <sources.json> | verdict <head sha> | check <base sources.json> <head sources.json> <pr>')
   }
 }
