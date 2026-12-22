@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+import zipfile
 
 import publishCatalogue as publish
 
@@ -60,11 +61,39 @@ class PublisherTests(unittest.TestCase):
 
     def add_object(self, content):
         digest = hashlib.sha256(content).hexdigest()
+        self.contents = {digest: content}
         (self.directory / f"{digest}.gz").write_bytes(gzip.compress(content, mtime=0))
         (self.directory / "manifest.json").write_text(json.dumps({"sources": ["definitions"], "files": {"definitions/book.json": digest}}))
         self.pointer.update(id=publish.sha256(self.directory / "manifest.json"), objects=True)
         (self.directory / "release.json").write_text(json.dumps(self.pointer))
         return f"catalogue/objects/{digest}.gz"
+
+    def pack_snapshot(self, compression, manifest=None, contents=None):
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w", compression) as packed:
+            packed.writestr("manifest.json", manifest or (self.directory / "manifest.json").read_bytes())
+            for digest, content in (self.contents if contents is None else contents).items():
+                packed.writestr(f"objects/{digest}", content)
+        return archive.getvalue()
+
+    def publish_rebuilt_snapshot(self, stored_archive, stored_release="kept"):
+        """Publishes a rebuild of a snapshot whose archive an earlier build stored as `stored_archive`, with a stored
+        release naming that archive (`kept`), the rebuild's archive (`rebuilt`), or none."""
+        key = self.add_object(b"book")
+        (self.directory / "snapshot.zip").write_bytes(self.pack_snapshot(zipfile.ZIP_DEFLATED))
+        self.pointer["archiveSha256"] = publish.sha256(self.directory / "snapshot.zip")
+        (self.directory / "release.json").write_text(json.dumps(self.pointer))
+        stored = {f"s3://praetorium-catalogue/catalogue/snapshots/{self.pointer['id']}.zip": stored_archive}
+        if stored_release:
+            archive = stored_archive if stored_release == "kept" else (self.directory / "snapshot.zip").read_bytes()
+            release = {**self.pointer, "archiveSha256": hashlib.sha256(archive).hexdigest()}
+            stored[f"s3://praetorium-catalogue/catalogue/releases/{self.pointer['id']}.json"] = json.dumps(release).encode()
+        self.storage.update(stored)
+        r2 = FakeR2()
+        r2.objects[key] = (self.directory / key.split("/")[-1]).read_bytes()
+        with patch.object(publish, "run", self.command):
+            publish.publish(self.directory, self.directory, client=r2)
+        return stored
 
     def command(self, *args, check=True):
         self.calls.append(args)
@@ -182,6 +211,53 @@ class PublisherTests(unittest.TestCase):
             publish.publish(self.directory, self.directory, client=r2)
         self.assertIn(("get", key), r2.calls)
 
+    def test_existing_object_compressed_differently_is_kept(self):
+        key = self.add_object(b"book")
+        r2 = FakeR2()
+        r2.objects[key] = gzip.compress(b"book", mtime=1)
+        stored = r2.objects[key]
+        with patch.object(publish, "run", self.command):
+            publish.publish(self.directory, self.directory, client=r2)
+        self.assertEqual(r2.objects[key], stored)
+
+    def test_existing_object_holding_other_content_fails_publication(self):
+        key = self.add_object(b"book")
+        r2 = FakeR2()
+        r2.objects[key] = gzip.compress(b"other", mtime=0)
+        with patch.object(publish, "run", self.command), self.assertRaisesRegex(ValueError, "stored artifact differs"):
+            publish.publish(self.directory, self.directory, client=r2)
+
+    def test_snapshot_stored_by_another_compressor_is_kept(self):
+        self.add_object(b"book")
+        stored = self.publish_rebuilt_snapshot(self.pack_snapshot(zipfile.ZIP_STORED))
+        for key, content in stored.items():
+            self.assertEqual(self.storage[key], content)
+
+    def test_stored_snapshot_with_other_content_fails_publication(self):
+        self.add_object(b"book")
+        book = next(iter(self.contents))
+        for name, archive in [
+            ("other manifest", self.pack_snapshot(zipfile.ZIP_STORED, manifest=b"{}")),
+            ("other object", self.pack_snapshot(zipfile.ZIP_STORED, contents={book: b"other"})),
+            ("extra object", self.pack_snapshot(zipfile.ZIP_STORED, contents={**self.contents, hashlib.sha256(b"extra").hexdigest(): b"extra"})),
+            ("missing object", self.pack_snapshot(zipfile.ZIP_STORED, contents={})),
+            ("not a zip", b"not a zip"),
+        ]:
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "stored artifact differs"):
+                self.publish_rebuilt_snapshot(archive)
+
+    def test_kept_snapshot_keeps_the_release_that_names_it(self):
+        self.add_object(b"book")
+        archive = self.pack_snapshot(zipfile.ZIP_STORED)
+        with self.assertRaisesRegex(ValueError, "stored artifact differs"):
+            self.publish_rebuilt_snapshot(archive, stored_release="rebuilt")
+
+    def test_kept_snapshot_without_a_release_gets_one_naming_it(self):
+        self.add_object(b"book")
+        archive = self.pack_snapshot(zipfile.ZIP_STORED)
+        self.publish_rebuilt_snapshot(archive, stored_release=None)
+        release = json.loads(self.storage[f"s3://praetorium-catalogue/catalogue/releases/{self.pointer['id']}.json"])
+        self.assertEqual(release, {**self.pointer, "archiveSha256": hashlib.sha256(archive).hexdigest()})
 
 if __name__ == "__main__":
     unittest.main()
