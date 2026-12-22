@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.28 (2026-12-22)
+
+### Patch Changes
+
+- 4000db5: [rosters] A list with no Detachment, such as a Titan army, is named by its faction again, and Detachment upgrades such as Sharp Eyes show their rules under Unit upgrades again.
+
 ## 0.350.27 (2026-12-22)
 
 ### Patch Changes
