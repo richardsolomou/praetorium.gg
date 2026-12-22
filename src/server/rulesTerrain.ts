@@ -359,7 +359,10 @@ function placementMeasurements(area: Area, board: TerrainGeometry['board']): Ter
       measurements.push({ from: along === 'y' ? { x: point.x, y: edgeY } : { x: edgeX, y: point.y }, to: point })
     }
   }
-  return measurements.filter(({ from, to }) => from.x !== to.x || from.y !== to.y)
+  // The printed maps leave a distance off the grid to the drawing, so a piece Battlemaster traces off it shows fewer.
+  return measurements.filter(
+    ({ from, to }) => (from.x !== to.x || from.y !== to.y) && gridMiss(Math.hypot(to.x - from.x, to.y - from.y)) < 2,
+  )
 }
 
 /** How far a distance to `value` misses the inch grid: whole inches fit, then the quarter inches 11.5″ pieces print. */
