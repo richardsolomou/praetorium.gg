@@ -18,6 +18,8 @@ const doctrines = 'space-marines.combat-doctrines'
 const paragon = 'space-marines.codex-paragon'
 const gladius = 'space-marines.gladius-doctrine'
 const discipline = 'space-marines.codex-discipline'
+const surge = 'space-marines.gladius-task-force.doctrinal-surge'
+const elsewhere = 'space-marines.another-detachment.borrowed-doctrine'
 const ref = (id: string) => ({ kind: 'ability', id })
 const reroll = { role: 'attacker', attacks: ['melee'], rolls: { hitReroll: 'ones' } }
 const combat = (reading: Record<string, unknown>) => ({
@@ -38,13 +40,16 @@ const rule = (id: string, name: string, fields: Record<string, unknown>) => ({
 /**
  * Combat Doctrines picked once per battle, a second army rule that keeps both its options active, a Detachment rule that
  * puts its own selection in place and gives an extra use while the army has INFANTRY (and one while it has a VEHICLE),
- * and an ability both squads hold that gives one more and holds them to Tactical Doctrine.
+ * an ability both squads hold that gives one more and holds them to Tactical Doctrine, and a Stratagem of the Detachment
+ * that adds an army pick beside the rule's own (one no Detachment of the list holds adds none).
  */
 const loaded = vsOnlyCatalogue(
   vsOnlyLoaded({
     definitions: {
       faction: { [spaceMarines.faction]: vsRecord('Adeptus Astartes', { armyRules: [doctrines, paragon] }) },
-      detachment: { [gladiusTaskForce.id]: vsRecord('Gladius Task Force', { faction: spaceMarines.faction, rules: [gladius] }) },
+      detachment: {
+        [gladiusTaskForce.id]: vsRecord('Gladius Task Force', { faction: spaceMarines.faction, rules: [gladius], stratagems: [surge] }),
+      },
       unit: { [intercessorSquad.unit]: squadRecordWith({ abilities: [discipline] }) },
     },
     rules: [
@@ -85,6 +90,11 @@ const loaded = vsOnlyCatalogue(
           restricts: [{ rule: ref(doctrines), only: ['Tactical Doctrine'], units: ['INTERCESSOR SQUAD'] }],
         },
       }),
+      ...[surge, elsewhere].map((id) =>
+        rule(id, id === surge ? 'Doctrinal Surge' : 'Borrowed Doctrine', {
+          options: { picks: [{ rule: ref(doctrines), to: 'army', with: 'adds' }] },
+        }),
+      ),
     ],
   }),
 )
@@ -126,6 +136,7 @@ it('freezes how the army picks its rules’ options from the records its list ho
       ],
       restrictions: [{ source: 'Codex Discipline', only: ['Tactical Doctrine'], units: ['INTERCESSOR SQUAD'] }],
       allActive: 'Codex Paragon',
+      addedBy: ['Doctrinal Surge'],
     },
   ])
 })
