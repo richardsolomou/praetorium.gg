@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[battles] Battles played before the December tournament layouts now show the map they were played on, or no map where that layout is gone.
+[battles] Battles played before the December tournament layouts now show the map for the deployment they were played on.
