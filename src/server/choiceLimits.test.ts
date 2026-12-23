@@ -179,8 +179,14 @@ it('freezes no limits for a list that fields no units, and still drops the sende
     'choiceLimits',
   ))
 
-it('freezes no limits from a rules version that records none, and still drops the sender’s', () =>
-  expect(withFrozenChoiceLimits(fielded, vsOnlyCatalogue()).built).not.toHaveProperty('choiceLimits'))
+it('freezes no limits from a rules version that records none, and still drops the sender’s', () => {
+  // Its units are placed, so the freeze reads every rule and finds none with a limit.
+  const plain = catalogueWith(['x.plain'], [], [rule('x.plain', 'Plain', {})])
+  expect([withFrozenChoiceLimits(fielded, plain).built, withFrozenChoiceLimits(fielded, vsOnlyCatalogue()).built]).toEqual([
+    expect.not.objectContaining({ choiceLimits: expect.anything() }),
+    expect.not.objectContaining({ choiceLimits: expect.anything() }),
+  ])
+})
 
 it('reads a list whose limits a later version wrote with a value it does not know, as one with none', () => {
   const later = [{ rule: 'Combat Doctrines', selection: { choose: 1, at: [{ at: 'round-start' }], repeat: 'free', lasts: 'next-mission' } }]
