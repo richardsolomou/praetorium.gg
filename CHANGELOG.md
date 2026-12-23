@@ -1,5 +1,17 @@
 # praetorium
 
+## 0.350.50 (2026-12-23)
+
+### Patch Changes
+
+- 2541419: [battles] Taking the turn after the other phone has already settled it no longer says your opponent got there first and asks you to try again.
+
+## 0.350.49 (2026-12-23)
+
+### Patch Changes
+
+- c32cdab: [rosters] Finding your BattleBase lists and importing your BattleBase battles works again.
+
 ## 0.350.48 (2026-12-23)
 
 ### Patch Changes
