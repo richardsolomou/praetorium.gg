@@ -73,7 +73,7 @@ import { useSavedLists } from '../../savedLists'
 import { useAccountPrompt } from './AccountPrompt'
 import { peekGuestDraft } from './guestDraft'
 import { copyPlayedArmyToDevice, copyRosterToDevice, useNewRoster } from './newRoster'
-import { useClientValue } from '../../useClientValue'
+import { useClientValue, useHydrated } from '../../useClientValue'
 import { Problem } from '../../components/Problem'
 import { FactionMark } from '../../components/FactionMark'
 import { battleOutcomeStage } from '../../battleStage'
@@ -1442,10 +1442,13 @@ function DiscoveredRosterSkeleton() {
 function MoreLists({ loading, onLoad, first }: { loading: boolean; onLoad: () => void; first: boolean }) {
   const [rows, setRows] = useState<HTMLDivElement | null>(null)
   useLoadNear(rows, loading, onLoad)
+  // A stale list reads as loading from the browser's first frame but never on the server's. Text that differs between the
+  // two makes React draw every list again, which drops a press made meanwhile.
+  const busy = useHydrated() && loading
   return (
     // Below loaded rows they are rows of the same stack, pulled up past the section's gap to meet the last card's rule.
-    <div ref={setRows} aria-busy={loading} className={first ? BLED_ROWS : `-mt-[calc(0.75rem+1px)] ${BLED_ROWS}`}>
-      <output className="sr-only">{loading ? 'Loading more lists…' : 'More lists to load'}</output>
+    <div ref={setRows} aria-busy={busy} className={first ? BLED_ROWS : `-mt-[calc(0.75rem+1px)] ${BLED_ROWS}`}>
+      <output className="sr-only">{busy ? 'Loading more lists…' : 'More lists to load'}</output>
       <DiscoveredRosterSkeleton />
     </div>
   )
