@@ -44,6 +44,28 @@ describe('the account of the battle', () => {
     ])
   })
 
+  it('says whether a pick was rolled or chosen, and what a correction of an earlier one changed', () => {
+    const doctrine = (option: string | null, extra: { rolled?: boolean; corrects?: { round: number; option: string } } = {}): Command => ({
+      kind: 'use-army-choice',
+      rule: 'Combat Doctrines',
+      option,
+      ...extra,
+    })
+    const history = log(
+      ...started(),
+      [ALICE, doctrine('Devastator Doctrine', { rolled: true })],
+      [ALICE, doctrine('Tactical Doctrine', { rolled: false })],
+      [ALICE, doctrine('Assault Doctrine', { corrects: { round: 1, option: 'Tactical Doctrine' }, rolled: true })],
+      [ALICE, doctrine(null, { corrects: { round: 1, option: 'Assault Doctrine' } })],
+    )
+    expect(text(battleReport(NAMES, history)).slice(-4)).toEqual([
+      'Alice uses Devastator Doctrine (rolled) from Combat Doctrines for their army',
+      'Alice uses Tactical Doctrine (chosen) from Combat Doctrines for their army',
+      'Alice corrects round 1’s Tactical Doctrine from Combat Doctrines for their army to Assault Doctrine (rolled)',
+      'Alice takes back round 1’s Assault Doctrine from Combat Doctrines for their army',
+    ])
+  })
+
   it('says how long a phase took beside the line that ends it', () => {
     const history = log(...started(), [ALICE, { kind: 'advance' }]).map((entry) => ({ ...entry, at: entry.at * 60_000 }))
     expect(battleReport(NAMES, history).at(-1)?.elapsed).toEqual({ phase: 60_000, turn: null })
