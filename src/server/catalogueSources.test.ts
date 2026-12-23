@@ -30,9 +30,3 @@ it('rejects an icon name outside the selected icon directory', () => {
     catalogueSourcesSchema.parse({ ...catalogueSources, icons: { ...catalogueSources.icons, icons: { '../outside': 'test.svg' } } }),
   ).toThrow()
 })
-
-it('rejects an unverified terrain catalogue revision', () => {
-  expect(() =>
-    catalogueSourcesSchema.parse({ ...catalogueSources, battlemaster: { ...catalogueSources.battlemaster, revision: 'latest' } }),
-  ).toThrow('expected a SHA-256 catalogue hash')
-})

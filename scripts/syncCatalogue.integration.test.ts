@@ -78,7 +78,7 @@ function prepare(environment: NodeJS.ProcessEnv = {}) {
         CATALOGUE_BASE_URL: '',
         CATALOGUE_CACHE_DIR: path.join(root, 'empty-cache'),
         CATALOGUE_DIR: path.join(root, 'catalogue-data'),
-        CATALOGUE_DISABLED_SOURCES: 'battlemaster,icons,translations,summaries',
+        CATALOGUE_DISABLED_SOURCES: 'icons,translations,summaries',
         NODE_OPTIONS: `--import=${path.join(root, 'public-source.mjs')}`,
         ...environment,
       },
