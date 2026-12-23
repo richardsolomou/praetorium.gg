@@ -13,6 +13,7 @@ import type { VsDataInvulnerableSave } from '../shared/vsData'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { withVsDataSaves } from '../shared/vsDataSaves'
 import {
+  characterRecord,
   gravisCaptain,
   gravisCaptainPoints,
   gravisCaptainRecords,
@@ -24,11 +25,29 @@ import {
   vsOnlyProfiled,
 } from './vsOnly.fixtures'
 
-// A custom unit's changed stat lines and its own abilities, as every reader of its lines and rules sees them.
+// A custom unit's changed stat lines and its own abilities, as every reader of its lines and rules sees them, with a
+// Lieutenant to lead beside the Captain.
+const lieutenant = 'space-marines.lieutenant'
+const lieutenantEntry = '9770-3a56-619e-f390'
 const loaded = vsOnlyProfiled(
   vsOnlyLoaded(
     joinedRecords(squadProfileRecords, gravisCaptainRecords, {
-      factions: [{ id: spaceMarines.faction, detachments: [], units: [gravisCaptainPoints] }],
+      definitions: {
+        unit: { [lieutenant]: characterRecord('Lieutenant', ['CHARACTER', 'LIEUTENANT']) },
+        model: {
+          [`${lieutenant}.lieutenant`]: { name: 'Lieutenant', data: { formatVersion: 2, unit: lieutenant, min: 1, max: 1, wargear: {} } },
+        },
+      },
+      factions: [
+        {
+          id: spaceMarines.faction,
+          detachments: [],
+          units: [
+            gravisCaptainPoints,
+            { id: lieutenant, name: 'Lieutenant', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 65 }] }] },
+          ],
+        },
+      ],
     }),
   ),
 )
@@ -141,12 +160,17 @@ describe('a custom unit’s own abilities', () => {
     expect([both > captain, both > squad]).toEqual([true, true])
   })
 
-  it('lists each member’s ability once, apart from another member’s, wherever the list puts the unit', () => {
+  it('lists each member’s ability once, apart from another member’s, wherever the list puts the unit and whoever else leads it', () => {
     const veterans: CustomUnit = { abilities: [{ name: 'Veterans', description: 'Steady.', grants: { lethal: true } }] }
-    const customRules = (before: RosterPick[]) => {
+    const customRules = (before: RosterPick[], alsoLeading: RosterPick[] = []) => {
       const at = before.length
       const led = fielded(
-        [...before, pickOf(intercessorSquad.entryId, veterans), { ...pickOf(gravisCaptain.entryId, lethal(true)), attachedTo: at }],
+        [
+          ...before,
+          pickOf(intercessorSquad.entryId, veterans),
+          ...alsoLeading.map((pick) => ({ ...pick, attachedTo: at })),
+          { ...pickOf(gravisCaptain.entryId, lethal(true)), attachedTo: at },
+        ],
         at,
       )
       // As the simulator lists the attached unit's rules, each with its own switch (`useCombatant`).
@@ -154,12 +178,11 @@ describe('a custom unit’s own abilities', () => {
       const custom = rules.filter((rule) => rule.customAbility).map((rule) => [rule.name, rule.id])
       return custom.toSorted(([left], [right]) => left!.localeCompare(right!))
     }
-    const expected = [
-      ['Crucible Champion', 'custom:1:0'],
-      ['Veterans', 'custom:0:0'],
-    ]
-    // The simulator keeps a switch by its rule's ID when the unit is fielded without the rest of its list.
-    expect([customRules([]), customRules([pickOf(intercessorSquad.entryId)])]).toEqual([expected, expected])
+    const alone = customRules([])
+    expect([alone.map(([name]) => name), new Set(alone.map(([, id]) => id)).size]).toEqual([['Crucible Champion', 'Veterans'], 2])
+    // The simulator keeps a switch by its rule's ID when the unit is fielded without the rest of its list, and while
+    // another leader joins it, leaves it or falls.
+    expect([customRules([pickOf(intercessorSquad.entryId)]), customRules([], [pickOf(lieutenantEntry)])]).toEqual([alone, alone])
   })
 
   it('lists an ability that grants nothing as not calculated', () => {
