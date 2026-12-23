@@ -439,13 +439,14 @@ it('shows an equipped enhancement weapon outside the model loadout without repea
         weapon('Master-crafted Power Weapon', 'Melee Weapons'),
         weapon("Imperium's Sword", 'Melee Weapons'),
         weapon('Particle beamer', 'Ranged Weapons'),
+        { ...weapon('Accelerator (Heavy Bolt Pistol)', 'Ranged Weapons'), id: upgradedWeaponId('pistol', 'accelerator') },
       ],
       [model],
       [
         choice([{ ...option('sword', 1, 1), name: "Imperium's Sword", pieceCounts: [{ name: "Imperium's Sword", count: 1 }] }], 1, true),
       ].map((entry) => ({ ...entry, kind: 'enhancement' as const })),
     ).map((profile) => profile.name),
-  ).toEqual(["Imperium's Sword"])
+  ).toEqual(["Imperium's Sword", 'Accelerator (Heavy Bolt Pistol)'])
 })
 
 describe('loadout instructions', () => {

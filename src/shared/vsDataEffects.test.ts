@@ -899,4 +899,6 @@ it('leaves no uncalculated reading beside a weapon upgrade, whose own line holds
   const unread = { readings: [{ roles: ['attacker'] }], trees: [[{ reading: 0 }]], contexts: { 'own.many.known': 0 } }
   expect(textFactsOfVsData({ weaponUpgrade, combat: unread })).toMatchObject({ weaponUpgrade, combat: null })
   expect(textFactsOfVsData({ combat: unread }).combat).not.toBeNull()
+  // One VS Data holds back may do more than the gain, so it stays uncalculated.
+  expect(textFactsOfVsData({ weaponUpgrade, combat: { unresolved: 'Not read' } }).combat).not.toBeNull()
 })

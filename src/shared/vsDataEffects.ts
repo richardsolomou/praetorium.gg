@@ -1663,7 +1663,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     // An improved weapon's own line holds the whole gain (`withWeaponUpgrade`), so the reading VS Data leaves empty beside
     // it is not a rule the simulator failed to calculate.
     combat:
-      weaponUpgrade && !combat?.readings.some((reading) => reading.choices?.length)
+      weaponUpgrade && combat && !combat.readings.some((reading) => reading.choices?.length)
         ? null
         : combat
           ? combatOf(combat)
