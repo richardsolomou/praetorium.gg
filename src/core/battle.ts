@@ -2217,8 +2217,8 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
         return
       }
       if (command.missed && command.option !== null) {
-        // A use recorded late goes among the uses in the order of their moments, after those at or before its own; a
-        // corrected one leaves its place for it.
+        // A use recorded late goes before the first of its rule and unit at a later moment, so theirs keep the order of
+        // their moments, and otherwise last, as a changed use goes; a corrected one leaves its place for it.
         const corrected = command.corrects && correctedChoiceUse(player, command, command.corrects)
         const { round, phase, turn } = command.missed
         const late: ArmyChoiceUse = {
@@ -2233,7 +2233,8 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
         }
         const order = choiceUseOrder(state)
         const uses = player.choiceUses.filter((use) => use !== corrected)
-        uses.splice(uses.findLastIndex((use) => order(use) <= order(late)) + 1, 0, late)
+        const later = uses.findIndex((use) => use.rule === late.rule && use.unitKey === late.unitKey && order(use) > order(late))
+        uses.splice(later < 0 ? uses.length : later, 0, late)
         player.choiceUses = uses
         return
       }
@@ -2587,6 +2588,8 @@ function missedChoiceRefusal(
     return refuse('missed-moment', 'a use recorded late belongs to an earlier moment of this battle')
   const corrected = command.corrects && correctedChoiceUse(player, command, command.corrects)
   if (command.corrects && !corrected) return refuse('nothing-to-correct', `${command.corrects.option} was not used that round`)
+  if (corrected?.completed !== undefined && missed.round > corrected.completed)
+    return refuse('missed-moment', 'a completed use belongs to a round before it was completed')
   const taken = roundChoiceUses({ round: missed.round }, player, command).some((use) => use !== corrected && use.option === command.option)
   if (taken) return refuse('use-unchanged', 'that option is already used that round')
   const same =
