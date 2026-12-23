@@ -230,7 +230,8 @@ function inside({ x, y }: Point, footprint: Point[]) {
   return within
 }
 
-function segmentDistance(point: Point, a: Point, b: Point) {
+/** How far a point is from the nearest point of the edge between `a` and `b`. */
+export function segmentDistance(point: Point, a: Point, b: Point) {
   const edge = { x: b.x - a.x, y: b.y - a.y }
   const lengthSquared = edge.x * edge.x + edge.y * edge.y
   // A repeated point in an outline makes a zero-length edge: measure to the point itself.

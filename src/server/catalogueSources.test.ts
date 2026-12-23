@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import rawSources from '../../catalogue/sources.json' with { type: 'json' }
-import { catalogueSources, catalogueSourcesSchema, publishedSourcesSchema, revisionsOf } from './catalogueSources'
+import { catalogueSources, catalogueSourcesSchema, disabledCatalogueSources, publishedSourcesSchema, revisionsOf } from './catalogueSources'
 
 it('rejects a branch name where an immutable source revision is required', () => {
   expect(() => catalogueSourcesSchema.parse({ ...catalogueSources, icons: { ...catalogueSources.icons, revision: 'main' } })).toThrow(
@@ -47,4 +47,9 @@ it('reads the Battlemaster pin of an older snapshot as history', () => {
     'expected a SHA-256 catalogue hash',
   )
   expect(revisionsOf({ battlemaster: 'a'.repeat(64) }, true)).toEqual({ battlemaster: 'a'.repeat(64) })
+})
+
+// A server that disabled Battlemaster before it was retired still starts with that setting.
+it('still reads a disabled source that has since been retired', () => {
+  expect(disabledCatalogueSources('battlemaster, icons')).toEqual(new Set(['battlemaster', 'icons']))
 })

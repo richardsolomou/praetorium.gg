@@ -1,72 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { missionTerrain } from './missionTerrain'
 import { missionPack } from './vsData.fixtures'
-import type { VsDataTerrain } from '../shared/vsData'
+import { area, deploymentMap, layoutRecord, rectangle } from './vsDataTerrain.fixtures'
 
-type Point = { x: number; y: number }
-const rectangle = (left: number, right: number): Point[] => [
-  { x: left, y: 0 },
-  { x: right, y: 0 },
-  { x: right, y: 44 },
-  { x: left, y: 44 },
-]
-const deploymentMap = (
-  territories: { role: 'attacker' | 'defender'; points: Point[] }[] = [{ role: 'attacker', points: rectangle(0, 30) }],
-): VsDataTerrain => ({
-  formatVersion: 1,
-  kind: 'deployment-map',
-  id: 'deployment',
-  name: 'Hammer and Anvil',
-  provenance: {},
-  board: { width: 60, height: 44 },
-  zones: [
-    { role: 'attacker', points: rectangle(0, 15) },
-    { role: 'defender', points: rectangle(45, 60) },
-  ],
-  territories,
-  objectives: [],
-})
-/** A 5″ by 3″ footprint centred on `at`, holding the named pieces and, given an ID, the objective at its centre. */
-const area = (id: string, at: Point, objective?: string, parts: string[] = ['Ruin corner']) => ({
-  id,
-  footprint: { at: { x: at.x - 2.5, y: at.y - 1.5 }, width: 5, height: 3, rotation: 0 },
-  outline: [
-    { x: 0, y: 0 },
-    { x: 5, y: 0 },
-    { x: 5, y: 3 },
-    { x: 0, y: 3 },
-  ],
-  group: null,
-  objective: objective ? { id: objective, at: { x: 2.5, y: 1.5 } } : null,
-  parts: parts.map((name, index) => ({
-    id: `${id}-part-${index + 1}`,
-    name,
-    density: 'dense',
-    at: { x: 0, y: 0 },
-    rotation: 0,
-    mirror: false,
-    roof: null,
-    walls: [
-      {
-        id: `${id}-part-${index + 1}-wall-1`,
-        points: [
-          { x: 0, y: 0 },
-          { x: 5, y: 0 },
-        ],
-        thickness: 0.25,
-      },
-    ],
-  })),
-})
-const layoutRecord = (areas: ReturnType<typeof area>[]): VsDataTerrain => ({
-  formatVersion: 1,
-  kind: 'terrain-layout',
-  id: 'layout-a',
-  name: 'Purge the Foe / Reconnaissance - Layout A',
-  provenance: {},
-  board: { width: 60, height: 44 },
-  areas,
-})
 const source = { title: 'Test Layout', page: '1' }
 const pack = (central: number) =>
   missionPack({
@@ -157,7 +93,8 @@ describe('deployments', () => {
 
   it('leaves the territory absent when the map gives only the defender’s', () => {
     expect(
-      missionTerrain([pack(0)], [deploymentMap([{ role: 'defender', points: rectangle(30, 60) }])]).deployments[0]?.attackerTerritory,
+      missionTerrain([pack(0)], [deploymentMap({ territories: [{ role: 'defender', points: rectangle(30, 60) }] })]).deployments[0]
+        ?.attackerTerritory,
     ).toBeNull()
   })
 
