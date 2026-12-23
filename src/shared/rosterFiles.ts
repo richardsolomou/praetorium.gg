@@ -78,6 +78,7 @@ import {
 import { DISPOSITIONS, type LoadedCatalogue } from './catalogueIndex'
 import { type ImportFallback, type ImportVsMaps, withImportedVsPicks } from './importedVsPicks'
 import {
+  bracketed,
   type BsDataNames,
   COUNTED,
   countOf,
@@ -1492,7 +1493,7 @@ function inEnglish(
     if (named(name)) return name
     const [, label = '', printed = name] = name.match(/^((?:Enhancements?|Upgrade):\s*)(.+)$/i) ?? []
     // The app marks an upgrade in the list's own language, as "(Talento)" or "(Aufwertung)".
-    const bare = printed.replace(/\s*\([^)]*\)\s*$/, '')
+    const bare = bracketed(printed) === undefined ? printed : printed.slice(0, printed.indexOf('(')).trimEnd()
     const isUpgrade = (candidate: string) => upgrades.has(normalized(upgradeName(candidate)))
     if (isUpgrade(printed)) return name
     const found = [printed, bare]
@@ -1526,15 +1527,20 @@ function headsPieces(selections: TextRosterUnit['selections'], at: number) {
   const pieces = joinedPieces(line.name)
   if (pieces.length < 2 && pieces[0]!.count === undefined) return false
   const key = (name: string) => normalized(name).replace(/s$/, '')
-  const after = selections.slice(at + 1, at + 1 + pieces.length)
-  return pieces.every((piece) =>
-    after.some(
-      (other) =>
-        other.model === line.model &&
-        other.count === line.count * (piece.count ?? 1) &&
-        (key(other.name) === key(piece.name) || key(other.name).endsWith(` ${key(piece.name)}`)),
-    ),
-  )
+  const after = selections
+    .slice(at + 1, at + 1 + pieces.length)
+    .filter((other) => other.model === line.model)
+    .map(({ name, count }) => ({ name: key(name), count }))
+  // Each line below stands for one piece, named in full before it can stand for one named by its last words.
+  const printedBelow = (piece: (typeof pieces)[number], whole: boolean) => {
+    const found = after.findIndex(
+      ({ name, count }) =>
+        count === line.count * (piece.count ?? 1) && (whole ? name === key(piece.name) : name.endsWith(` ${key(piece.name)}`)),
+    )
+    if (found >= 0) after.splice(found, 1)
+    return found >= 0
+  }
+  return pieces.filter((piece) => !printedBelow(piece, true)).every((piece) => printedBelow(piece, false))
 }
 
 /**
@@ -1556,8 +1562,9 @@ function joinedSplit(unit: TextRosterUnit, vsNamed: ((name: string) => boolean) 
     // A piece can carry its own count, as "Dual Caestus Fists and 2x Twin Neutronium Cascade Projectors".
     // A loadout can be named for what it starts as, with what it is in brackets, as a Boss Nob's "Kustom Choppa and
     // Kombi-skorcha (Kustom Shoota, Power Klaw)".
-    const bracketed = vsNamed && !known(selection.name) ? selection.name.match(/ and .*\((.+,.+)\)$/)?.[1]?.split(/,\s*/) : undefined
-    if (bracketed?.every((piece) => known(piece))) return bracketed.map((name) => ({ ...selection, name }))
+    const inside = vsNamed && / and /i.test(selection.name) && !holders.has(selection.name) && !known(selection.name)
+    const instead = inside ? (bracketed(selection.name)?.split(/,\s*/) ?? []) : []
+    if (instead.length > 1 && instead.every((piece) => known(piece))) return instead.map((name) => ({ ...selection, name }))
     const pieces = selection.name.split(/,\s+|\s+and\s+/i).map((piece) => piece.match(/^(?:(\d+)x\s+)?(.+)$/)!)
     return pieces.length > 1 && !holders.has(selection.name) && !known(selection.name) && pieces.every((piece) => known(piece[2]!))
       ? pieces.map((piece) => ({ ...selection, name: piece[2]!, count: selection.count * Number(piece[1] ?? 1) }))

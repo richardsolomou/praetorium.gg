@@ -240,7 +240,7 @@ function modelCalled<T extends { name: string }>(kinds: readonly T[], unitWords:
 }
 
 /** What a name ends with in brackets, read without a pattern that a line of brackets could make backtrack. */
-const bracketed = (name: string) => (name.includes('(') && name.endsWith(')') ? name.slice(name.indexOf('(') + 1, -1) : undefined)
+export const bracketed = (name: string) => (name.includes('(') && name.endsWith(')') ? name.slice(name.indexOf('(') + 1, -1) : undefined)
 /** What a model's name says before the loadout it names, as "Player" of a "Player with Fusion Pistol" or "Player (Fusion Pistol)". */
 const headOf = (name: string) => name.split(/\s(?:with\s|w\/)|\(/i)[0]!.trimEnd()
 /** Whether two lines name one kind of model, whatever loadout each names it with. */
@@ -978,8 +978,8 @@ export function vsPrintReading(
     allegiance,
     leftOut,
     printsWargear: target.size > 0,
-    /** The datasheet's sizes, where no line of the list says which one it fields. */
-    sizes: sizeUnsaid && !unit.defaultSize ? sizes : [],
+    /** The datasheet's sizes, where neither a line of the list nor its points say which one it fields. */
+    sizes: sizeUnsaid && !unit.defaultSize && priced.length !== 1 ? sizes : [],
     /** Whether a model is named by a loadout VS Data's names don't read, which only the wargear lines can then say. */
     vague,
     /** Whether every piece the list prints stands beneath the model carrying it. */

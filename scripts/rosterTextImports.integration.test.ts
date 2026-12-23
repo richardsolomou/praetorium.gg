@@ -1491,6 +1491,22 @@ Knight Castellan: 2 shieldbreaker missile launchers and twin siegebreaker cannon
   it('says which lines it left out where a list prints them in a script no name is known in', () => {
     const file = newRecruit('Xenos - Drukhari', '1x Lady Malys (100 pts): Melee Weapons, 未知武器')
     expect(translated(file).unplaced.flatMap((unit) => unit.choices.map((choice) => choice.name))).toEqual(['未知武器'])
+  })
+
+  // Two heavy weapons need ten Terminators, but the points are five's, so it is five for the list check to refuse.
+  it('keeps the size a list’s points give a squad whose loadout the current rules refuse', () => {
+    const file = officialApp(
+      'Chaos Space Marines',
+      `Chaos Terminator Squad (185 Points)
+  • 5x Accursed weapon
+  • 3x Combi-bolter
+  • 2x Reaper autocannon`,
+    )
+    const result = translated(file)
+    expect(result.units[0]?.models).toBe(5)
+    expect(result.unplaced.flatMap((unit) => unit.choices.map((choice) => choice.name))).toEqual(['Loadout'])
+  })
+
   // The server reads one text for every user on one thread, so no line may make a name's patterns backtrack.
   it.each([
     ['brackets', `with ${'('.repeat(1900)}`],
