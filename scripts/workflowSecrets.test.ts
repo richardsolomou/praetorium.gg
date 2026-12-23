@@ -16,31 +16,62 @@ type Job = { environment?: string; uses?: string; with?: Record<string, unknown>
 
 const directory = new URL('../.github/workflows/', import.meta.url)
 const workflows = readdirSync(directory)
-  .filter((file) => file.endsWith('.yml'))
+  .filter((file) => /\.ya?ml$/.test(file))
   .map((file) => ({ file, ...(parse(readFileSync(new URL(file, directory), 'utf8')) as { env?: unknown; jobs: Record<string, Job> }) }))
 
+function texts(value: unknown): string[] {
+  if (typeof value === 'string') return [value]
+  return value && typeof value === 'object' ? Object.values(value).flatMap(texts) : []
+}
+
+/** Every secret a value's expressions name, other than the repository's; `secrets` read whole counts as all of them. */
 const mainOnlySecrets = (value: unknown) =>
-  [...JSON.stringify(value ?? null).matchAll(/secrets\.([A-Z0-9_]+)/g)]
-    .map((match) => match[1]!)
+  texts(value)
+    // To the last braces, since a string inside an expression may hold braces of its own.
+    .flatMap((text) => /\$\{\{.*\}\}/s.exec(text)?.[0] ?? [])
+    .flatMap((text) => [...text.matchAll(/\bsecrets\b(?:\s*\.\s*(\w+)|\s*\[\s*'(\w+)'\s*\])?/gi)])
+    .map(([, name, indexed]) => (name ?? indexed ?? 'all of them').toUpperCase())
     .filter((name) => !REPOSITORY_SECRETS.has(name))
 
-const inMainOnly = (job: Job) => [job.environment, job.with?.environment, job.with?.['deploy-environment']].includes('main-only')
+const callsMainOnly = (job: Job) => [job.with?.environment, job.with?.['deploy-environment']].includes('main-only')
 
-it('names a main-only secret only in a job that runs in main-only', () => {
+/**
+ * What a job reads outside main-only. A calling job has no environment, so a secret it hands a workflow arrives only
+ * under its own name, which the called job's environment fills.
+ */
+function readOutside(job: Job) {
+  if (!job.uses) return job.environment === 'main-only' ? [] : mainOnlySecrets(job)
+  const { secrets, ...call } = job
+  const passed = Object.entries(typeof secrets === 'object' && secrets ? secrets : {}).flatMap(([name, value]) =>
+    mainOnlySecrets(value).filter((secret) => secret !== name || !callsMainOnly(job)),
+  )
+  return [...mainOnlySecrets(call), ...passed]
+}
+
+it('names a main-only secret only where main-only fills it', () => {
   const outside = workflows.flatMap(({ file, env, jobs }) => [
     ...mainOnlySecrets(env).map((name) => `${file}: ${name}`),
-    ...Object.entries(jobs)
-      .filter(([, job]) => !inMainOnly(job))
-      .flatMap(([id, job]) => mainOnlySecrets(job).map((name) => `${file} ${id}: ${name}`)),
+    ...Object.entries(jobs).flatMap(([id, job]) => readOutside(job).map((name) => `${file} ${id}: ${name}`)),
   ])
-  expect(outside).toEqual([])
+  // Its value counts only until main-only holds PREVIEW_REGISTRY_PASSWORD, the name it is passed under.
+  expect(outside).toEqual(['dokploy-preview-deploy.yml deploy: GHCR_PULL_TOKEN'])
+})
+
+it.each([
+  ['another case', '${{ secrets.expo_token }}', ['EXPO_TOKEN']],
+  ['an index', "${{ secrets['EXPO_TOKEN'] }}", ['EXPO_TOKEN']],
+  ['the whole context', '${{ toJSON(secrets) }}', ['ALL OF THEM']],
+  ['an expression after a string with braces', "${{ format('{{{0}}}', secrets.EXPO_TOKEN) }}", ['EXPO_TOKEN']],
+  ["a repository secret's name", '${{ secrets.DOKPLOY_URL }}', []],
+])('reads a secret named through %s', (_, expression, names) => {
+  expect(readOutside({ with: { value: expression } })).toEqual(names)
 })
 
 // A workflow of this repository is read above; another repository's hides which secrets its jobs name.
 it("runs another repository's workflow that inherits every secret in main-only", () => {
   const outside = workflows.flatMap(({ file, jobs }) =>
     Object.entries(jobs)
-      .filter(([, job]) => job.secrets === 'inherit' && !job.uses?.startsWith('./') && !inMainOnly(job))
+      .filter(([, job]) => job.secrets === 'inherit' && !job.uses?.startsWith('./') && !callsMainOnly(job))
       .map(([id]) => `${file} ${id}`),
   )
   expect(outside).toEqual([])
