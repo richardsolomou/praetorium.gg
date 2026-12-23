@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
@@ -7,10 +7,11 @@ import { setupPriceQuery } from '../../queries'
 import { type KeyedPick, positionedPicks } from './rosterPicks'
 import { useRosterPrice } from './useRosterPrice'
 
-// The list's next price never lands, so the builder keeps the last price's units while the list reprices.
+// Unless a test answers it, the list's next price never lands, so the builder keeps the last price's units while it reprices.
+const mocks = vi.hoisted(() => ({ price: vi.fn(() => new Promise(() => {})) }))
 vi.mock('../../functions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../functions')>()),
-  priceRoster: () => new Promise(() => {}),
+  priceRoster: mocks.price,
 }))
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -58,6 +59,44 @@ it('names the pick each kept unit was priced from while the list reprices', () =
   }).toEqual({
     settled: undefined,
     repricing: { pending: true, units: 2, pricedPicks: positionedPicks(priced) },
+  })
+  act(() => root.unmount())
+})
+
+it('keeps the last units with the total marked out of date when the price fails, and prices again on reconnecting', async () => {
+  const priced: KeyedPick[] = [
+    { key: 0, entryId: 'stronghold', catalogueId: 'imperium' },
+    { key: 1, entryId: 'stronghold', catalogueId: 'imperium' },
+  ]
+  // As the app's client runs its queries, which leaves a query asking again on reconnecting only where it says so.
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always' } } })
+  client.setQueryData(setupPriceQuery(setup, positionedPicks(priced), true).queryKey, { units: [unit(0), unit(1)] } as never)
+  const root = createRoot(document.createElement('div'))
+  let price: Price | null = null
+  const draw = (picks: KeyedPick[]) =>
+    act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <Builder picks={picks} seen={(shown) => (price = shown)} />
+        </QueryClientProvider>,
+      ),
+    )
+  const shown = () => ({ units: price?.units.length, pending: price?.pricePending, outOfDate: price?.priceOutOfDate })
+
+  await draw(priced)
+  // Offline, before the rules download, the device can't price the list it was just given a unit in.
+  mocks.price.mockRejectedValueOnce(new Error('Download this army for offline use first.'))
+  await draw([...priced, { key: 2, entryId: 'stronghold', catalogueId: 'imperium' }])
+  const failed = shown()
+  mocks.price.mockResolvedValueOnce({ units: [unit(0), unit(1), unit(2)] })
+  await act(async () => {
+    onlineManager.setOnline(false)
+    onlineManager.setOnline(true)
+  })
+  await act(async () => {})
+  expect({ failed, reconnected: shown() }).toEqual({
+    failed: { units: 2, pending: true, outOfDate: true },
+    reconnected: { units: 3, pending: false, outOfDate: false },
   })
   act(() => root.unmount())
 })

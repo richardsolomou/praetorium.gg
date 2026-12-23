@@ -53,7 +53,8 @@ export function SyncStatus() {
         await restoreLocalWork()
         if (navigator.onLine && document.visibilityState === 'visible') {
           const before = (await localEngine()?.storage.read())?.operations ?? []
-          await syncLocalWork()
+          // Every save wakes this, so a list still being edited waits for its edits to pause rather than going per edit.
+          await syncLocalWork({ pause: true })
           if (!active) return
           failures = 0
           setProblem(null)

@@ -188,6 +188,8 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   editable,
   building,
   loading,
+  priceFailed,
+  onRetryPrice,
   showReadiness,
   reminderCounts,
   pricePending,
@@ -226,6 +228,9 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   editable: boolean
   building: boolean
   loading: boolean
+  /** The list's price failed, or answered nothing, so units with no price kept from before have no card to draw. */
+  priceFailed: boolean
+  onRetryPrice: () => void
   showReadiness: boolean
   reminderCounts: ReadonlyMap<number, number>
   pricePending: boolean
@@ -464,7 +469,16 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           ))}
         </>
       ) : null}
-      {cards.length ? null : loading ? (
+      {cards.length ? null : picks.length && priceFailed ? (
+        // The saved units are there, so the list never reads as empty or invites a first unit while they can't be priced.
+        <p role="alert" className="py-6 text-sm text-discarded">
+          Could not check this roster’s units, so they can’t be shown. They are still saved.{' '}
+          <Button variant="link" size="sm" onClick={onRetryPrice}>
+            Retry
+          </Button>
+        </p>
+      ) : loading || picks.length ? (
+        // Units a reprice kept none of are drawn once it lands, as a list loading is.
         <div aria-busy>
           <output className="sr-only">Loading roster units…</output>
           <RosterUnitSkeleton rows={picks.map((pick) => pick.key)} layout={layout} />

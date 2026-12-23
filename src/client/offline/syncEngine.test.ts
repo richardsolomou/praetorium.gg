@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { emptyLocalState, queryResource, type LocalOperation, type LocalState } from '../../contracts/localState'
 import { collectionCountsAsKey, collectionCountsKey, collectionKey, collectionProgressKey, collectionWishesKey } from '../queries/queryKeys'
 import { discardLocalResource, hasSyncableWork, SyncEngine, type LocalStateStorage } from './syncEngine'
@@ -108,6 +108,42 @@ it('coalesces roster autosaves that have never been attempted', async () => {
   await engine.enqueue(last, 'latest')
   expect((await storage.read()).operations.map((edit) => edit.id)).toEqual([last.id])
 })
+it('sends a list saved at every press of a held stepper once the presses pause, from whichever window, as one save', async () => {
+  vi.useFakeTimers({ now: 10_000 })
+  try {
+    const storage = memory()
+    const sent: unknown[] = []
+    const send: ConstructorParameters<typeof SyncEngine>[1] = async (saved) => {
+      sent.push(saved.input)
+      return { outcome: 'applied', data: saved.input, serverVersion: 2 }
+    }
+    const engine = engineFor(storage, send)
+    // Another tab of the same player, which every save here wakes.
+    const other = engineFor(storage, send)
+    for (const models of [6, 7, 8]) {
+      await engine.enqueue({ ...operation(), input: { models }, createdAt: Date.now() }, { models })
+      await Promise.all([engine.sync({ pause: true }), other.sync({ pause: true })])
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    const held = [...sent]
+    // The pause after the last press ends; nothing else asks for a sync.
+    await vi.advanceTimersByTimeAsync(50)
+    await Promise.all([engine.sync({ pause: true }), other.sync({ pause: true })])
+    const paused = [...sent]
+    // An action that needs the list sent, as locking it does, sends an edit still in its pause.
+    await engine.enqueue({ ...operation(), input: { models: 9 }, createdAt: Date.now() }, { models: 9 })
+    await engine.sync()
+    expect({ held, paused, now: sent, left: (await storage.read()).operations }).toEqual({
+      held: [],
+      paused: [{ models: 8 }],
+      now: [{ models: 8 }, { models: 9 }],
+      left: [],
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('keeps an attempted save’s identity after an uncertain response', async () => {
   const storage = memory()
   const engine = engineFor(storage, async () => {

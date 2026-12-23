@@ -22,6 +22,10 @@ Some units, such as Cryptothralls or Servitors, join a unit as part of it rather
 
 Press **Try again** once you're back online.
 
+### The total says Out of date
+
+Praetorium couldn't price your latest changes, as when you edit offline before your armies' rules have finished downloading. The cards and the total show the list as last priced, and your changes are still saved. The list is priced again once you're back online, or choose **Retry** beside "Could not check unit limits." to try sooner. A list that was never priced says **Could not check** instead of a total, and its units can't be shown until it is priced.
+
 ### "This roster is locked. Unlock it to add units."
 
 Unlock it from the roster menu, or create a variant. The longer message "This roster is locked. Unlock it to change it, or keep your changes as a new roster." has the same fix.

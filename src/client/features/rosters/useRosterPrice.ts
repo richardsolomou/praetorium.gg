@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { hashKey, useQuery } from '@tanstack/react-query'
 import { type Dispatch, type SetStateAction, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RosterPick } from '../../../core/roster'
 import { type Fielded, setupPriceQuery } from '../../queries'
@@ -36,10 +36,18 @@ export function useRosterPrice({
   settles?: boolean
 }) {
   const priceRequest = setupPriceQuery(frozen ? { ...setup, fielded: frozen } : setup, positioned, editable)
+  /** An earlier answer with whatever the list has since let go of taken out of it, or nothing where it priced another setup. */
+  const standIn = <T extends { units: readonly { key: number }[] }>(previous: T | null | undefined, previousKey?: readonly unknown[]) => {
+    if (!previous || !samePriceContext(previousKey, priceRequest.queryKey)) return undefined
+    const kept = survivingUnits(previousKey?.at(-1), positioned)
+    if (!kept) return undefined
+    const units = keptUnits(previous.units, kept)
+    return units === previous.units ? previous : { ...previous, units: [...units] }
+  }
   const {
-    data: priced,
+    data: answer,
     dataUpdatedAt: pricedAt,
-    isPlaceholderData: pricePending,
+    isPlaceholderData,
     isPending: priceLoading,
     isError: priceFailed,
     refetch: retryPrice,
@@ -55,14 +63,21 @@ export function useRosterPrice({
      * is not counted until then: a number one request behind corrects itself, and a
      * number this page worked out for itself could be wrong in ways it cannot know.
      */
-    placeholderData: (previous, previousQuery) => {
-      if (!previous || !samePriceContext(previousQuery?.queryKey, priceRequest.queryKey)) return undefined
-      const kept = survivingUnits(previousQuery?.queryKey.at(-1), positioned)
-      if (!kept) return undefined
-      const units = keptUnits(previous.units, kept)
-      return units === previous.units ? previous : { ...previous, units: [...units] }
-    },
+    placeholderData: (previous, previousQuery) => standIn(previous, previousQuery?.queryKey),
+    // The app's queries run whatever the connection, which turns this off; a price that failed offline asks again here.
+    refetchOnReconnect: true,
   })
+  // A failed price drops its placeholder, so the last answer is held here: a list that can't be priced, as offline before
+  // the rules download, keeps its cards at their last price, which is marked out of date, rather than reading as empty.
+  const [last, setLast] = useState<{ answer: NonNullable<typeof answer>; key: readonly unknown[] }>()
+  if (answer && !isPlaceholderData && last?.answer !== answer) setLast({ answer, key: priceRequest.queryKey })
+  const failedFor = !frozen && priceFailed && !answer ? hashKey(priceRequest.queryKey) : null
+  // Worked out again only for another failed request, as the key holds the picks `standIn` reads.
+  // oxlint-disable-next-line react/memo-dependencies, react-hooks/exhaustive-deps
+  const held = useMemo(() => (failedFor ? standIn(last?.answer, last?.key) : undefined), [failedFor, last])
+  const priced = answer ?? held
+  /** Whether the units and total shown are an earlier price's, as while the list reprices or after its price failed. */
+  const pricePending = isPlaceholderData || held !== undefined
   // The picks the last settled price was built from, which a placeholder keeps units of (`placeholderData`).
   const [pricedFrom, setPricedFrom] = useState(positioned)
   if (priced && !pricePending && pricedFrom !== positioned) setPricedFrom(positioned)
@@ -121,6 +136,8 @@ export function useRosterPrice({
     units,
     pickUnits,
     pricePending,
+    /** The units and total are an earlier price's because the list's own price failed. */
+    priceOutOfDate: held !== undefined,
     pricedPicks,
     priceLoading,
     priceFailed,

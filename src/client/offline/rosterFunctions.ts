@@ -243,8 +243,11 @@ export async function sharedRoster(args: Parameters<typeof server.sharedRoster>[
 }
 
 export async function saveRoster(
-  /** `fromOlderCopy`: the picks were built from a copy an older app left on this device, which lacks the customisations. */
-  { fromOlderCopy, ...save }: Parameters<typeof server.saveRoster>[0] & { fromOlderCopy?: boolean },
+  /**
+   * `fromOlderCopy`: the picks were built from a copy an older app left on this device, which lacks the customisations.
+   * `settling`: one of a run of edits, kept on this device at once and sent to the service once they pause.
+   */
+  { fromOlderCopy, settling, ...save }: Parameters<typeof server.saveRoster>[0] & { fromOlderCopy?: boolean; settling?: boolean },
   reviewed?: RosterInput,
   reviewedOwner?: string | null,
   serverReview?: ReviewedServerSave,
@@ -339,6 +342,7 @@ export async function saveRoster(
     {
       data: roster,
       owner,
+      settling,
       update: reviewed
         ? (current) => {
             requireReviewedRoster(current, reviewed)

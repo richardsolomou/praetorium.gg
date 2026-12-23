@@ -174,10 +174,14 @@ export async function restoreLocalWork() {
   const state = await engine.storage.read()
   if (localOwner()?.id === state.owner) changed?.(state)
 }
-export async function syncLocalWork() {
+/**
+ * Sends this account's saved work. A roster save still waiting for the edits after it goes too, as whatever asks for a
+ * sync needs the list sent first, unless `pause` leaves it, as for the sync that runs on its own (`SyncEngine.sync`).
+ */
+export async function syncLocalWork({ pause = false }: { pause?: boolean } = {}) {
   const engine = localEngine()
   if (!engine || !navigator.onLine) return
-  await engine.sync()
+  await engine.sync({ pause })
   if (engine.lastError) throw engine.lastError
 }
 export async function attemptLocalSync() {
@@ -251,6 +255,7 @@ export async function queueLocal(
     owner,
     update,
     relatedUpdates,
+    settling = false,
   }: {
     data?: unknown
     dependencies?: string[]
@@ -258,6 +263,8 @@ export async function queueLocal(
     owner: string | undefined
     update?: LocalDocumentUpdate
     relatedUpdates?: Record<string, LocalDocumentUpdate>
+    /** One of a run of edits, which the service is sent once they pause (`SyncEngine.sync`); anything else goes now. */
+    settling?: boolean
   },
 ) {
   const engine = localEngine()
@@ -266,7 +273,7 @@ export async function queueLocal(
   const operation: LocalOperation = { id, kind, input, resource, dependencies, createdAt: Date.now(), status: 'pending' }
   await engine.enqueue(operation, data, update, relatedUpdates)
   if (navigator.onLine)
-    void engine.sync().catch((error) => {
+    void engine.sync({ pause: settling }).catch((error) => {
       engine.lastError = error
     })
   return operation
