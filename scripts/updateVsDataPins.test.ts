@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { heldMajor, nextRelease } from './updateVsDataPins'
+import { heldLines, heldMajor, nextRelease } from './updateVsDataPins'
 
 const tag = (version: string) => `rules-mfm-1-7-v${version}`
 
@@ -27,4 +27,11 @@ it.each([
 
 it('holds back no release of another line', () => {
   expect(heldMajor(tag('0.1.37'), ['rules-mfm-1-8-v1.0.0'])).toBeNull()
+})
+
+it('names each pin a held release waits on, the current and an earlier one, as the `--held` file holds them', () => {
+  const pin = (release: string) => ({ release, asset: '', revision: '' })
+  const summaries = { ...pin(tag('0.1.37')), earlier: [pin('rules-mfm-1-6-v0.1.20'), pin('rules-legacy-rosters-v0.12.27')] }
+  const published = [tag('0.1.38'), tag('1.0.0'), 'rules-mfm-1-6-v0.1.21', 'rules-mfm-1-6-v1.2.0', 'rules-legacy-rosters-v0.12.28']
+  expect(heldLines(summaries, published)).toEqual([`${tag('0.1.37')} ${tag('1.0.0')}`, 'rules-mfm-1-6-v0.1.20 rules-mfm-1-6-v1.2.0'])
 })
