@@ -1,0 +1,42 @@
+name: VS Data conformance
+
+# Runs the conformance suite each pinned VS Data release ships against the prices and redirects Praetorium computes
+# from that release. It downloads the public releases and compacts them with this commit's code, so it needs no secret
+# and no catalogue snapshot.
+on:
+  pull_request:
+    paths: &paths
+      - .github/workflows/vs-data-conformance.yml
+      - scripts/vsDataConformance.ts
+      - catalogue/composition.json
+      - catalogue/defined-entries.json
+      - catalogue/legacy-ids/**
+      - catalogue/sources.json
+      - package.json
+      - pnpm-lock.yaml
+      - src/core/vsData*.ts
+      - src/server/sync.ts
+      - src/server/vsData*.ts
+      - src/shared/frozenNames.ts
+      - src/shared/mfm.ts
+      - src/shared/vsData*.ts
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: richardsolomou/ras-stack/actions/setup-js@v1
+      - run: pnpm exec tsx scripts/vsDataConformance.ts
