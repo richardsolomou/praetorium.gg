@@ -8,7 +8,7 @@ describe('the builder’s sheets of a unit no catalogue tree prints', () => {
   const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [] }
   const { entryId } = intercessorSquad
 
-  // The loadout shows the unit's keywords and its full-datasheet link only for a sheet with a page to open.
+  // The loadout shows the unit's full-datasheet link only for a sheet with a page to open.
   it('links the loadout of a pick to its reference page', () => {
     const picks = [{ entryId, vs: vsFirstPickOf(loaded, list, entryId)! }]
     expect(rosterLoadoutDatasheets(loaded, savedPickRead({ ...list, picks }, 0)!, null).selected).toMatchObject({
