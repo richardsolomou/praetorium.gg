@@ -13,7 +13,7 @@ import {
   waivedFormatRules,
 } from '../../../core/battle'
 import { countLabel, signedLabel } from '../../text'
-import { factionDisposition, UNAVAILABLE_DISPOSITION } from '../../components/rosterSetup'
+import { factionDisposition } from '../../components/rosterSetup'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
 
 /** Each unit's change hangs off a runner; a removed unit's gate is cut. */
@@ -24,7 +24,7 @@ export function SetupConsequences({ review, guest }: { review: Review; guest: bo
   const { data: sourceFaction } = useQuery(factionQuery(source.catalogueId))
   const { data: candidateFaction } = useQuery(factionQuery(candidate.catalogueId))
   const dispositionName = (faction: typeof sourceFaction, id: string | null | undefined) =>
-    id ? (factionDisposition(faction, id)?.name ?? UNAVAILABLE_DISPOSITION) : 'None'
+    id ? (factionDisposition(faction, id)?.name ?? 'Unavailable disposition') : 'None'
   const sizesOf = (draft: Review['source']) => (draft === source ? sourceFaction : candidateFaction)?.battleSizes
   const detachmentBudget = (draft: Review['source']) =>
     enforces(draft.waivedRules, 'detachment-points') ? `${detachmentPointBudget(draft.limit, sizesOf(draft)) ?? 'No limit'} DP` : 'Waived'

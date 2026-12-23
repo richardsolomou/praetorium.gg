@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[rosters] A list whose Force disposition is no longer offered says so instead of showing an internal ID.
+[rosters] A played list whose army no longer offers its Force disposition shows that disposition's name instead of an internal ID.

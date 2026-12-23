@@ -10,9 +10,10 @@ import { battleSizeLabel, type FormatRule } from '../../../core/battle'
 import type { OnboardingTarget } from '../../onboardingTargets'
 import { FactionLabel, type FactionPresentation } from '../../components/FactionMark'
 import { WaiverChip } from '../../components/FormatWaivers'
-import { dispositionTag, factionDisposition, UNAVAILABLE_DISPOSITION } from '../../components/rosterSetup'
+import { dispositionTag, factionDisposition } from '../../components/rosterSetup'
 import type { CatalogueEdition } from '../../../core/catalogueEdition'
 import { countLabel } from '../../text'
+import { useDispositionNames } from '../battle/setup/chrome'
 import type { RosterLayout } from './rosterArrangement'
 
 export type PresentedFaction = FactionPresentation & {
@@ -64,6 +65,12 @@ type RosterHeaderProps = {
 
 const ROSTER_MASTHEAD = 'masthead-bleed relative border-b border-edge bg-void px-4 pt-3 pb-2.5 [--band:var(--color-void)]'
 const ROSTER_NAME = 'h-9 font-display text-[1.4375rem] font-bold tracking-heading md:text-2xl'
+
+/** A card no Detachment of the list's faction offers any more, as a played list can hold, by the pack's name; nothing where it has none. */
+function PackDisposition({ id }: { id: string }) {
+  const named = useDispositionNames()(id)
+  return named && <span className={dispositionTag(id)}>{named.name}</span>
+}
 
 export function RosterHeader({
   name,
@@ -168,8 +175,7 @@ export function RosterHeader({
                     </span>
                   )
                 }),
-                // Named by the faction, so a card waits for it to load, and one it no longer names reads as unavailable.
-                shownDispositions.length && !(factionLoading && !faction) ? (
+                shownDispositions.length && (faction || !factionLoading) ? (
                   <span key="dispositions" className="contents">
                     {shownDispositions.map((id) => {
                       const known = factionDisposition(faction, id)
@@ -183,9 +189,7 @@ export function RosterHeader({
                           {known.name}
                         </Link>
                       ) : (
-                        <span key={id} className={dispositionTag(id)}>
-                          {UNAVAILABLE_DISPOSITION}
-                        </span>
+                        <PackDisposition key={id} id={id} />
                       )
                     })}
                   </span>
