@@ -1,4 +1,4 @@
-import { confirmScoring, retryUntilVisible } from './account'
+import { confirmScoring } from './account'
 import { expect, test } from './test'
 
 // The sample's armies are named by catalogue entry IDs, so this also fails when a catalogue update drops one of them:
@@ -28,20 +28,13 @@ test('the sample battle opens mid-game, plays, undoes and starts over without st
   // The board opens ready to play, with nothing left to draw or settle.
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
-  // The cheat sheet names each unit and marks the phase the battle is in.
-  await page
-    .getByRole('button', { name: /^Cheat sheet for/ })
-    .first()
-    .click()
-  const sheet = page.locator('[data-army-cheat-sheet]')
-  await expect(sheet.locator('[data-cheat-unit]').first()).toBeVisible()
-  await expect(sheet.locator('dt[data-now]').first()).toContainText('Command')
-  await sheet.getByRole('button', { name: 'Combat Doctrines' }).click()
-  const summary = page.getByRole('dialog', { name: 'Combat Doctrines' })
-  await expect(summary.getByText('Devastator Doctrine')).toBeVisible()
-  await summary.getByRole('button', { name: 'Close' }).click()
-  await sheet.getByRole('button', { name: 'Close' }).click()
-  await expect(sheet).toHaveCount(0)
+  // Each side lists what its units do in this phase and still have to come, and a line opens its rule.
+  const reminders = page.locator('[data-phase-reminders]')
+  await expect(reminders.last()).toContainText('Later this turn')
+  await reminders.first().getByRole('button', { name: 'Combat Doctrines' }).click()
+  const rule = page.getByRole('dialog', { name: 'Combat Doctrines' })
+  await expect(rule.getByText('Devastator Doctrine')).toBeVisible()
+  await rule.getByRole('button', { name: 'Close' }).click()
 
   await page.getByRole('button', { name: 'End the command phase' }).click()
   await confirmScoring(page.getByRole('dialog', { name: /^Scoring end of command phase/ }), 'End the phase')
@@ -78,16 +71,8 @@ test('the sample battle opens mid-game, plays, undoes and starts over without st
   expect(storedReads).toEqual([])
 })
 
-test('a cheat sheet whose datasheets fail to load says so and loads when it is opened again', async ({ page }) => {
-  // The battle reads the same datasheets as it opens, so only a first read that fails leaves the sheet without them.
+test('a battle whose datasheets fail to load says its reminders are missing', async ({ page }) => {
   await page.route('**/_serverFn/**', (route) => (route.request().postData()?.includes('pickIndices') ? route.abort() : route.fallback()))
   await page.goto('/battles/sample')
-  const sheet = page.locator('[data-army-cheat-sheet]')
-  const open = page.getByRole('button', { name: /^Cheat sheet for/ }).first()
-  await retryUntilVisible(sheet, () => open.click({ timeout: 2_000 }))
-  await expect(sheet.getByText('could not be loaded')).toBeVisible()
-  await sheet.getByRole('button', { name: 'Close' }).click()
-  await page.unrouteAll()
-  await open.click()
-  await expect(sheet.locator('[data-cheat-unit]').first()).toBeVisible()
+  await expect(page.locator('[data-phase-reminders]').first()).toContainText('could not be loaded')
 })

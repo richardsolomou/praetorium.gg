@@ -66,16 +66,16 @@ Open **Units** under a player's name to see their units. Remove models and wound
 
 **Threats** under an opponent's name lists their surviving units, furthest-reaching first. Each row shows the unit's **Move**, its longest ranged weapon's **Range**, and the **Total** of the two. An attached unit counts as one unit, at the Move of its slowest model. Range includes what a rule that always applies adds to it, such as a leader's or a Detachment's. The list does not count Advance, charges, terrain, Fly or abilities used during play, and it shows no rules text. A unit in reserves or a transport shows where it is and has no total, since its reach depends on where it arrives or disembarks. A destroyed unit is left out. A list attached before battles kept loadouts shows its units without numbers.
 
-## Cheat sheet
+## Don't forget
 
-**Cheat sheet** under a player's name lists what each of their surviving units does in each phase, with their army and Detachment rules at the top. The phase you're in is marked **Now**. **Their** before a phase means the opponent's turn, and **Each** means both players' turns. **Fight** on its own covers both.
+**Don't forget** on your side and **Watch out for** on your opponent's list what each surviving unit can do in the current phase, under the stratagems. On a phone, the CP button beside **End the phase** opens the same list below your stratagems. It changes as the battle moves on.
 
-- Green chips with swords help a unit attack, chips with a shield protect it, and the other chips are penalties or ability names. Press one to read its summary.
-- A condition follows the effect, such as **Charged this turn**. An asterisk means the ability's rule has a condition to check.
-- An effect that can't be put in a few words shows the ability's name instead.
-- **Other** holds abilities that Praetorium has no phase for yet. Check those yourself.
+- Swords mark what helps a unit attack and a shield marks what protects it. Press a line to read its rule.
+- The words after a line say when it holds, such as **if it charged**. **Check rule** means the rule has a condition to read first.
+- What damage costs a single model shows once it is that damaged.
+- **In their turn** lists abilities you use in your opponent's turn, such as a reactive move, with the phase each is for.
 
-To get the same sheet before a game, open the roster and choose **Cheat sheet** from **Roster actions**. **Print** there puts it on paper.
+The list only covers abilities whose phase Praetorium knows, so check a unit's datasheet for the rest.
 
 ## Notes, timer and reminders
 

@@ -798,7 +798,7 @@ html[data-native-app='true'] [data-battle-sticky-header] {
   }
 
   [data-roster-print-screen],
-  main:has([data-battle-reference-pack], [data-roster-cheat-sheet]) {
+  main:has([data-battle-reference-pack]) {
     display: block !important;
     height: auto !important;
     max-height: none !important;
@@ -820,28 +820,6 @@ html[data-native-app='true'] [data-battle-sticky-header] {
   [data-battle-reference-pack] :is(p, li) {
     orphans: 3;
     widows: 3;
-  }
-
-  /* The cheat sheet on paper: the same cards in black on white, sized to fit an army on a page. */
-  [data-roster-cheat-sheet] {
-    page: roster-reference;
-
-    > div {
-      max-width: none;
-      padding: 0;
-    }
-
-    * {
-      background: transparent !important;
-      color: black !important;
-      border-color: #999 !important;
-    }
-
-    .chip {
-      min-height: 0;
-      padding: 0.2mm 1mm;
-      font-size: 7pt;
-    }
   }
 
   [data-print-hide],

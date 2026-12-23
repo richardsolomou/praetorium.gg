@@ -7,7 +7,6 @@ import { DialogBody, DialogDescription, DialogHeader, DialogTitle } from '../../
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
 import { casualtyOutcome, type Command, onTheTable, transportLabel, type UnitState } from '../../../core/battle'
 import { battleUnitCounts } from '../../../core/attachedUnits'
-import type { Phase } from '../../../core/battlePhases'
 import type { SendCommand } from './useCommand'
 import { armyShelves } from './armyUnits'
 import { type Army, NO_UNITS, type Side, unitless } from '../../sides'
@@ -20,7 +19,6 @@ import { formationLabel } from './setup/chrome'
 import type { BattleCombatSelection } from '../simulator/BattleCombatDialog'
 import { tint } from './battleTints'
 import { ArmyLoadout, standingWargearCounts } from './ArmyLoadout'
-import { ArmyCheatSheet } from './ArmyCheatSheet'
 import { ArmyThreats } from './ArmyThreats'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { storedBattleToken } from '../../../contracts/battles'
@@ -41,8 +39,6 @@ type Props = {
   token: string
   /** The round a running battle is in, which an army-wide pick on a datasheet records this round's use for; 0 records none. */
   choiceRound?: number
-  /** The phase a running battle is in, which the cheat sheet marks. */
-  phase?: Phase
 }
 
 type CasualtyCommand = Parameters<typeof casualtyOutcome>[1]
@@ -95,7 +91,6 @@ export function ArmyRoster({
   onSimulate,
   token,
   choiceRound = 0,
-  phase,
 }: Props) {
   const [open, setOpen] = useState(false)
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
@@ -205,7 +200,6 @@ export function ArmyRoster({
             <Scroll aria-hidden /> Roster
           </Link>
         ) : null}
-        <ArmyCheatSheet army={army} side={side} token={stored} phase={phase} />
         {/* Read across the table mid-game, so only an opposing army in a running battle offers it. */}
         {actionable && !finished && !side.isViewer ? <ArmyThreats army={army} side={side} token={stored} /> : null}
         {units.some(canSimulate) ? (

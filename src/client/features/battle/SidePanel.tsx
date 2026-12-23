@@ -17,6 +17,8 @@ import { PrimaryMission, type ReferenceCard, SecondaryMissions, type StratagemTe
 import { Stratagems } from './Stratagems'
 import { tint } from './battleTints'
 import { ManualScore } from './ManualScore'
+import { PANEL_BAND } from './panelBand'
+import { PhaseReminders } from './PhaseReminders'
 import { ArmyChoiceUses } from './ArmyChoiceUses'
 
 type Props = {
@@ -73,8 +75,8 @@ export const SidePanel = memo(function SidePanel({
   }
   // The side's command points head what they are spent on, so the count sits beside the stratagems rather than on a row of its own.
   const commandPoints = (
-    <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1">
-      <h3 className="text-base font-semibold text-bone">{side.stratagems.length ? 'Stratagems' : 'Command points'}</h3>
+    <div className={PANEL_BAND}>
+      <h3>{side.stratagems.length ? 'Stratagems' : 'Command points'}</h3>
       <p className="mr-auto flex items-baseline gap-1 text-dim">
         <span key={side.cp} data-stat="cp" className={`figure animate-figure text-xl leading-none ${colours.score}`}>
           {side.cp}
@@ -82,7 +84,14 @@ export const SidePanel = memo(function SidePanel({
         <span className="text-xs">CP</span>
       </p>
       {/* Only the people playing a side gain its command points, so the other side's panel just shows the count. */}
-      {side.played ? <GainCp side={side} pending={pending} send={send} className="h-8 px-2.5 text-xs" /> : null}
+      {side.played ? (
+        <GainCp
+          side={side}
+          pending={pending}
+          send={send}
+          className="h-8 border-parchment/40 px-2.5 text-xs text-parchment hover:bg-parchment/10"
+        />
+      ) : null}
     </div>
   )
   const stratagems = side.stratagems.length ? (
@@ -116,6 +125,7 @@ export const SidePanel = memo(function SidePanel({
             named={side.armies.length > 1}
           />
         ))
+  const reminders = <PhaseReminders view={view} side={side} />
   return (
     <section
       data-onboarding={side.isViewer ? 'battle-live-side' : undefined}
@@ -157,7 +167,6 @@ export const SidePanel = memo(function SidePanel({
               blocked={blocked}
               send={send}
               choiceRound={view.status === 'playing' ? view.round : 0}
-              phase={view.status === 'playing' ? view.phase : undefined}
             />
           </div>
         ))}
@@ -167,6 +176,7 @@ export const SidePanel = memo(function SidePanel({
         <>
           <ManualScore side={side} actionable pending={pending} send={send} />
           {choiceUses}
+          {reminders}
         </>
       ) : (
         <>
@@ -178,9 +188,12 @@ export const SidePanel = memo(function SidePanel({
             <div className={cn('grid gap-x-6 gap-y-5', stratagems && '@xl:grid-cols-2 @xl:items-start')}>
               <div data-missions className="min-w-0 space-y-3">
                 <SecondaryMissions {...cards} />
-                {choiceUses}
               </div>
-              {stratagems}
+              <div className="min-w-0 space-y-5">
+                {stratagems}
+                {choiceUses}
+                {reminders}
+              </div>
             </div>
           </div>
         </>
@@ -259,7 +272,7 @@ export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 
         </DropdownMenuContent>
       </DropdownMenu>
       <Button
-        variant="secondary"
+        variant="outline"
         size="xs"
         className={className}
         disabled={pending || !side.canGainCp}

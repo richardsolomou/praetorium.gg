@@ -216,15 +216,4 @@ test('a saved long roster prints every card without clipping or editing controls
   await expect.poll(() => units.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0)
   await expect(page.getByRole('button', { name: 'Roster actions', exact: true })).toBeHidden()
   await screenshot(page, 'printed-roster.png', { fullPage: true })
-
-  // Its cheat sheet counts the identical units together on one card, and prints without its buttons.
-  await page.emulateMedia({ media: 'screen' })
-  await page.getByRole('button', { name: 'Roster actions', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Cheat sheet', exact: true }).click()
-  await expect(page.getByRole('heading', { name: /^Immortals ×\d+$/ })).toBeVisible()
-  await page.emulateMedia({ media: 'print' })
-  await expect(page.getByRole('button', { name: 'Return to roster' })).toBeHidden()
-  await page.emulateMedia({ media: 'screen' })
-  await page.getByRole('button', { name: 'Return to roster' }).click()
-  await expect(page.locator('[data-unit="Immortals"]')).toHaveCount(12)
 })

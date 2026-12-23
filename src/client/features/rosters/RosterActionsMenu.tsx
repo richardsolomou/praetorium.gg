@@ -15,7 +15,6 @@ import {
   MapPinned,
   Pencil,
   Eye,
-  ScrollText,
   Share2,
   Swords,
   Trash2,
@@ -72,7 +71,6 @@ export function RosterActionsMenu({
   onDelete,
   onTestTargets,
   onPlanDeployment,
-  onCheatSheet,
   onReadOnlyMode,
 }: {
   editable: boolean
@@ -106,8 +104,6 @@ export function RosterActionsMenu({
   onDelete: () => void
   onTestTargets: () => void
   onPlanDeployment: () => void
-  /** Left out until the list has a price, which names its units. */
-  onCheatSheet?: () => void
   onReadOnlyMode: (next: boolean) => void
 }) {
   const battle = useNewBattle()
@@ -199,16 +195,6 @@ export function RosterActionsMenu({
     </DropdownMenuItem>
   ) : null
 
-  // A list a battle fielded has its cheat sheet in the battle, with the units it lost left out.
-  const cheatSheetItem = !frozen ? (
-    <DropdownMenuItem
-      disabled={!hasUnits || pricing || !onCheatSheet}
-      onClick={onCheatSheet && chosen('roster_cheat_sheet_opened', onCheatSheet)}
-    >
-      <ScrollText /> Cheat sheet
-    </DropdownMenuItem>
-  ) : null
-
   // One trigger for both menus, so the guide finds the same control on a list the reader can edit and one they can't.
   const actionsTrigger = (
     <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Roster actions" data-onboarding="roster-actions" />}>
@@ -233,7 +219,6 @@ export function RosterActionsMenu({
         ) : null}
         {testTargets}
         {planItem}
-        {cheatSheetItem}
       </MenuSection>
     ) : null
 

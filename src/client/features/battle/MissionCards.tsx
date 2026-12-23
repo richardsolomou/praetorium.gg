@@ -17,6 +17,7 @@ import { isMarkerPlacement, type MarkerPlacementKind, type MissionSelectionKind 
 import type { MissionAction } from '../../../contracts/missions'
 import { countLabel } from '../../text'
 import { NewOrders } from './NewOrders'
+import { PANEL_BAND, PANEL_INSET } from './panelBand'
 
 /** A card, and the action it names, because the reader prints both. */
 export type ReferenceCard = ComponentProps<typeof MissionCardReference>['card'] & { actions: MissionAction[] }
@@ -40,20 +41,17 @@ type Props = {
   compact?: boolean
 }
 
-const HEADING = 'text-base font-semibold text-bone'
-
 export function PrimaryMission({ view, side, pending, send, referenceFor, guides, compact = false }: Props) {
   const nameDisposition = useDispositionNames()
   if (!side.primaryCard) return null
   return (
     <section className="space-y-1.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className={HEADING}>Primary mission</p>
+      <div className={cn(PANEL_BAND, 'justify-between')}>
+        <p>Primary mission</p>
         {/* A primary picked by Detachment, as Combat Patrol's, owes nothing to a Force Disposition. */}
         <DispositionChip disposition={side.mission?.byDetachment ? null : nameDisposition(side.disposition)} />
       </div>
-      {/* Inside a `phone-bleed` side its rules run to the screen's edges, its contents kept on the gutter. */}
-      <div className="phone-bleed space-y-2.5 border-y border-edge bleed-px-0 py-3">
+      <div className={cn('space-y-2.5 border-b border-edge py-3', PANEL_INSET)}>
         <div className="flex items-baseline justify-between gap-3">
           <MissionName
             name={side.primaryCard.name}
@@ -149,8 +147,8 @@ export function SecondaryMissions({ view, side, pending, send, referenceFor, gui
   const deckLeft = side.secondaryMode === 'tactical' && side.remainingSecondaries.length > 0
   return (
     <section className="space-y-1.5">
-      <div className="flex items-baseline justify-between gap-2">
-        <p className={HEADING}>
+      <div className={cn(PANEL_BAND, 'justify-between')}>
+        <p>
           Secondary missions
           {/* Every card in the hand is drawn the same way, so the mode is said once rather than on each card. */}
           {side.secondaryMode ? (
@@ -159,9 +157,9 @@ export function SecondaryMissions({ view, side, pending, send, referenceFor, gui
         </p>
         <Total total={side.secondary} cap={guides.secondary} stat="secondary" small />
       </div>
-      {visible.length ? null : <p className="text-xs text-dim">No active missions.</p>}
+      {visible.length ? null : <p className={cn('py-1 text-xs text-dim', PANEL_INSET)}>No active missions.</p>}
       {/* A discarded card stays in the list, struck through, so the hand reads as it was played. */}
-      <ul className={cn('phone-bleed divide-y divide-edge border-y border-edge', visible.length ? '' : 'hidden')}>
+      <ul className={cn('divide-y divide-edge border-b border-edge', visible.length ? '' : 'hidden')}>
         {visible.map((secondary) => {
           const scoredRounds = secondary.rounds.flatMap((points, index) => (points !== 0 ? [{ round: index + 1, points }] : []))
           const active = secondary.status === 'active'
@@ -172,7 +170,7 @@ export function SecondaryMissions({ view, side, pending, send, referenceFor, gui
               key={secondary.key}
               data-secondary={secondary.key}
               data-gate={active ? 'current' : discarded ? 'cut' : undefined}
-              className={cn('space-y-1.5 bleed-px-0 py-2.5', discarded && 'opacity-70')}
+              className={cn('space-y-1.5 py-2.5', PANEL_INSET, discarded && 'opacity-70')}
             >
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
