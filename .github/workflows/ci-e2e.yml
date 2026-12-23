@@ -82,10 +82,9 @@ jobs:
           E2E_SHARD: ${{ matrix.runner }}
           SERVICE_IMAGES: ${{ inputs.service-images }}
           PLAYWRIGHT_STARTUP_REPORT: e2e-startup-${{ matrix.runner }}.json
+          # The plan job compiled every spec to list it; without its cache each runner would spend about 8 seconds doing so again.
+          PWTEST_CACHE_DIR: ${{ runner.temp }}/e2e-shards/compiled-specs
         run: |
-          tests="$RUNNER_TEMP/e2e-shards/$E2E_SHARD.txt"
-          # Naming the spec files keeps Playwright from loading every other one to look for the listed tests.
-          mapfile -t specs < <(sed 's/ › .*//; s#^#e2e/#' "$tests" | sort -u)
           # The first runner seeds through the built bundle, which previews run and nothing else here does. The seed dates
           # everything from when it ran, so a runner started again much later seeds its own too.
           seed="$RUNNER_TEMP/e2e-shards/seed"
@@ -94,7 +93,7 @@ jobs:
           fi
           PLAYWRIGHT_OUTPUT_DIR="test-results-$E2E_SHARD" \
             PLAYWRIGHT_JSON_OUTPUT_NAME="e2e-report-$E2E_SHARD.json" \
-            pnpm exec playwright test "${specs[@]}" --test-list="$tests" --reporter=github,json
+            pnpm exec playwright test --test-list="$RUNNER_TEMP/e2e-shards/$E2E_SHARD.txt" --reporter=github,json
       - name: Report browser-test startup
         if: success() || failure()
         run: |

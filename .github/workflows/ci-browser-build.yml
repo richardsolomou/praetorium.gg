@@ -144,6 +144,8 @@ jobs:
           # The account runs 20 jobs at once, and the other lanes hold about six while the runners start.
           MOST_RUNNERS: ${{ inputs.e2e-runners || '14' }}
           SPECS: ${{ steps.scope.outputs.specs }}
+          # Uploaded with the plan for the runners, which load the same specs.
+          PWTEST_CACHE_DIR: ${{ runner.temp }}/e2e-shards/compiled-specs
         run: |
           set -euo pipefail
           specs=()
