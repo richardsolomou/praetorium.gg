@@ -1187,7 +1187,7 @@ describe('the standing and the battle agree on each press', () => {
         const counts = clock.own(clock.now.turn) || !commandOnly
         const expected: ChoiceBlock | null = active ? (selection.stacks || !counts ? null : 'active') : standing.locked ? 'locked' : null
         const wanted = expected && refused(choiceBlockMessage(expected, limit.rule, option, selection))
-        if (wanted && (refusedNow?.code !== wanted[0] || refusedNow.message !== wanted[1]))
+        if (wanted && (refusedNow?.code !== wanted[0] || refusedNow?.message !== wanted[1]))
           disagreements.push({ battle, round: state.round, phase: state.phase, uses: [...uses], command, expected, refused: refusedNow })
         if (!refusedNow) play(ALICE, command)
       }
