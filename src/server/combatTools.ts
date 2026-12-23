@@ -39,6 +39,7 @@ import type { RosterPick } from '../core/roster'
 import { MODEL_LINES_MAX, rosterPickSchema, vsPickSchema } from '../core/commands'
 import { DETACHMENTS_MAX, detachmentPointBudget, detachmentPointsError, largestDetachmentPointBudget } from '../core/battleFormat'
 import { vsUnitProblems } from '../core/vsDataUnit'
+import { vsPickReadIn } from '../core/vsPickUpgrade'
 import { battleSizesOf, vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
 import { vsOfferedPickOf } from '../shared/vsDataPicks'
 import { vsMfmDetachment } from '../shared/vsDataPoints'
@@ -375,9 +376,11 @@ function refuseIllegalLoadouts(
   // A VS pick's loadout is VS Data's to check, unit by unit.
   const definitions = vsDefinitionsOf(loaded)
   const vsReasons = picks.flatMap((pick) => {
-    const unit = pick.vs && definitions ? vsUnitIdOf(loaded, pick.catalogueId ?? catalogueId, pick.entryId) : undefined
-    if (!pick.vs || !definitions || !unit) return []
-    const problems = vsUnitProblems(definitions, { unit, models: pick.vs.models, options: pick.vs.options })
+    const saved = pick.vs && definitions ? vsUnitIdOf(loaded, pick.catalogueId ?? catalogueId, pick.entryId) : undefined
+    if (!pick.vs || !definitions || !saved) return []
+    // As `buildPick` reads it, so a saved unit of a datasheet split since is checked as the one it is built as.
+    const { unit, vs } = vsPickReadIn(definitions, saved, pick.vs) ?? { unit: saved, vs: pick.vs }
+    const problems = vsUnitProblems(definitions, { unit, models: vs.models, options: vs.options })
     const unitName = definitions.get('unit', unit)!.name
     return problems.length ? [`${unitName} cannot take this loadout: ${problems.map((problem) => problem.message).join('; ')}.`] : []
   })
