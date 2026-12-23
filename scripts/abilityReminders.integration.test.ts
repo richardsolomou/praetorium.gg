@@ -9,12 +9,13 @@ import { detachmentReference } from '../src/shared/detachmentReference'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { describedReferenceDatasheet, referenceDatasheetIn, referenceEntryNamed } from './lib/bookDatasheets'
+import { holdsSummaries } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 /** Whether the snapshot holds BSData's catalogue tree, whose Titan books store the Detachments they borrow. */
 const treed = fs.existsSync(path.join(directory, 'definitions'))
 
-describe.skipIf(!fs.existsSync(directory))('ability reminders', () => {
+describe.skipIf(!holdsSummaries(directory))('ability reminders', () => {
   let snapshot: ReturnType<typeof sharedSnapshot>
   let index: ReturnType<typeof combatUnitsFor>
 

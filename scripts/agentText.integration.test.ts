@@ -13,9 +13,10 @@ import { completeSteps } from '../src/shared/steps'
 import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
 import { namesIn, normal, sourceProse, stringsIn } from './lib/sourceProse.fixtures'
 import { isFull } from '../src/server/referenceLookups'
+import { holdsSummaries } from './lib/vsSnapshotPicks'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
-const exists = fs.existsSync(source)
+const exists = holdsSummaries(source)
 const root = exists ? fs.realpathSync(source) : source
 
 // Agent tools and the reference API read through the app; here it serves the installed snapshot.

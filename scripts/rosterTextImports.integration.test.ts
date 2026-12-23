@@ -19,12 +19,13 @@ import { importVsMaps } from '../src/server/importVsMaps'
 import { vsSpelledWargear } from '../src/shared/importedVsPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { remember } from '../src/core/collections'
+import { holdsSummaries } from './lib/vsSnapshotPicks'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 // A list VS Data does not read yet without a catalogue tree beside it: cards in another language.
 const unreadWithoutTree = !fs.existsSync(`${source}/definitions`)
 
-describe.skipIf(!fs.existsSync(source))('genuine exports from other army builders', () => {
+describe.skipIf(!holdsSummaries(source))('genuine exports from other army builders', () => {
   let catalogue: LoadedCatalogue
   let rules: LoadedRules | null
   beforeAll(() => {

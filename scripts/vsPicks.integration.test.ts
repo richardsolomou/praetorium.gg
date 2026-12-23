@@ -1,4 +1,3 @@
-import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { RosterPick } from '../src/core/roster'
 import { priceVsRoster } from '../src/core/vsDataRoster'
@@ -18,7 +17,7 @@ import type { VsDataUnits } from '../src/shared/vsData'
 import { unitsInBook } from '../src/shared/vsDataAbilities'
 import { baseLabel, baseNeeds, pickKinds } from '../src/client/features/rosters/builder/baseNeeds'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
-import { firstPick, holdsVsData, unitNamed } from './lib/vsSnapshotPicks'
+import { firstPick, holdsSummaries, holdsVsData, unitNamed } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const terminators = '13d8-1933-472c-80ed'
@@ -383,7 +382,7 @@ describe.skipIf(!holdsVsData(directory))('the bases a saved VS pick needs', () =
 // An allied pick saved under a retired rules version names its book with that version's prefix in a list of the bare
 // book, and its datasheet only that version's key maps (`retiredUnitKeys`). It holds no tree build, so it runs on a
 // VS-only catalogue too.
-describe.skipIf(!fs.existsSync(directory))('a pick of a retired version’s datasheet in its own book', () => {
+describe.skipIf(!holdsSummaries(directory))('a pick of a retired version’s datasheet in its own book', () => {
   const custodes = '1f19-6509-d906-ca10'
 
   it.each([

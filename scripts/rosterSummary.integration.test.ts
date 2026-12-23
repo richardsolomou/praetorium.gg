@@ -1,10 +1,10 @@
-import fs from 'node:fs'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { PriceInput } from '../src/contracts/schemas'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { referenceEntryNamed } from './lib/bookDatasheets'
+import { holdsSummaries } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
@@ -36,7 +36,7 @@ const TOMB_BLADES: PriceInput['units'][number] = {
   },
 }
 
-describe.skipIf(!fs.existsSync(directory))('the wargear check_roster says a list leaves off', () => {
+describe.skipIf(!holdsSummaries(directory))('the wargear check_roster says a list leaves off', () => {
   beforeAll(() => {
     snapshot.value = sharedSnapshot(directory)
   }, 180_000)

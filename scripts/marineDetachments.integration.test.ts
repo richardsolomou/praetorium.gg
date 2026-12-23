@@ -1,12 +1,12 @@
-import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { detachmentReference } from '../src/shared/detachmentReference'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { holdsSummaries } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-describe.skipIf(!fs.existsSync(directory))('Marine detachment reference ownership', () => {
+describe.skipIf(!holdsSummaries(directory))('Marine detachment reference ownership', () => {
   let versions: ReturnType<typeof catalogueEditionLoaders>
 
   beforeAll(() => {
