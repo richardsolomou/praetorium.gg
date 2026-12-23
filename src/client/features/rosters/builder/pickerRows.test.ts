@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type PickerLoadout, pickerFilterCounts, pickerRows, shownKind } from './pickerRows'
+import { type PickerLoadout, pickerFilterCounts, pickerRows, shownKind, unitRows } from './pickerRows'
 
 const immortals = { id: 'immortals', name: 'Immortals', points: 70 }
 const warriors = { id: 'warriors', name: 'Necron Warriors', points: 90 }
@@ -73,6 +73,13 @@ describe('pickerRows', () => {
 
   it('searches unavailable loadouts by name', () => {
     expect(rows({ found: [], query: 'tesla' }).unavailable).toEqual([])
+  })
+
+  it('lists a unit two entry IDs name once, with the loadouts either ID holds', () => {
+    const { rows: units, rowOf } = unitRows([...book, { ...immortals, id: 'immortals-2', listedAs: 'immortals' }])
+    const other: PickerLoadout = { id: 'f', name: 'Other ID', picks: [{ entryId: 'immortals-2' }], points: 70 }
+    const listed = pickerRows({ units, found: units, loadouts: [tesla, other], query: '', keeps: () => true, rowOf })
+    expect([listed.units, listed.loadouts.get('immortals'), listed.unavailable]).toEqual([book, [tesla, other], []])
   })
 })
 

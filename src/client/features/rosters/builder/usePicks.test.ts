@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { type KeyedPick, unitsByPick } from '../rosterPicks'
 import {
+  batchFits,
   draftModels,
+  heldCopies,
   pickEditor,
   requestedUnit,
   settledWarlord,
@@ -61,6 +63,41 @@ function harness(models = 3) {
   })
   return { edit, pick: () => picks()[0] }
 }
+
+describe('a unit two entry IDs name', () => {
+  const listedAs = new Map([['headtakers-2', 'headtakers']])
+  const limits = new Map([
+    ['headtakers', 3],
+    ['headtakers-2', 3],
+  ])
+  const pick = (key: number, entryId: string): KeyedPick => ({ key, entryId, catalogueId: 'space-wolves' })
+  const mixed = [pick(0, 'headtakers'), pick(1, 'headtakers-2'), pick(2, 'headtakers')]
+  const context = { catalogueId: 'space-wolves', units: [], limits, listedAs }
+
+  it('holds as many copies under each ID as the list holds of the unit', () => {
+    expect(heldCopies([...mixed, pick(3, 'hounds')], listedAs)).toEqual({ headtakers: 3, 'headtakers-2': 3, hounds: 1 })
+  })
+
+  it.each(['headtakers', 'headtakers-2'])('refuses a copy past its limit added as %s', (entryId) => {
+    const { edit, picks } = editor(mixed, context)
+    edit.add(entryId)
+    expect(picks()).toEqual(mixed)
+  })
+
+  it('refuses to duplicate either copy past its limit, and duplicates one within it', () => {
+    const full = editor(mixed, context)
+    full.edit.duplicate(1)
+    const two = editor(mixed.slice(0, 2), context, () => 9)
+    two.edit.duplicate(1)
+    expect([full.picks(), two.picks().map((held) => held.entryId)]).toEqual([mixed, ['headtakers', 'headtakers-2', 'headtakers-2']])
+  })
+
+  it('counts a saved loadout’s copies against the limit under either ID', () => {
+    const batch = [{ entryId: 'headtakers-2' }, { entryId: 'headtakers' }]
+    const held = (count: number) => heldCopies(mixed.slice(0, count), listedAs)
+    expect([batchFits(batch, held(1), limits, [], listedAs), batchFits(batch, held(2), limits, [], listedAs)]).toEqual([true, false])
+  })
+})
 
 it('keeps a resized unit on the datasheet its saved one was split into', () => {
   const lances = 'adeptus-custodes.venatari-with-verutum-lances'

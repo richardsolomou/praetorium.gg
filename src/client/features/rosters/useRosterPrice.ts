@@ -99,6 +99,10 @@ export function useRosterPrice({
       new Map(!priceFailed ? priced?.unitLimits?.flatMap((unit) => (unit.unlockedBy ? [[unit.id, unit.unlockedBy] as const] : [])) : []),
     [priceFailed, priced?.unitLimits],
   )
+  const listedAs = useMemo(
+    () => new Map(!priceFailed ? priced?.unitLimits?.flatMap((unit) => (unit.listedAs ? [[unit.id, unit.listedAs] as const] : [])) : []),
+    [priceFailed, priced?.unitLimits],
+  )
   const units = priced?.units ?? NO_UNITS
   /** The priced units by pick, with a gap at a pick the price could not build. */
   const pickUnits = useMemo(() => unitsByPick(units, picks.length), [units, picks.length])
@@ -120,6 +124,7 @@ export function useRosterPrice({
     retryPrice,
     unitLimits,
     limitUnlocks,
+    listedAs,
     firstPicks,
     evaluatedPicks,
   }

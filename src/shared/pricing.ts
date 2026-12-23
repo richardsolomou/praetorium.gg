@@ -82,7 +82,7 @@ import { vsCoreAbilitiesOf } from './vsDataCoreAbilities'
 import { vsOnlySheet } from './vsOnlySheet'
 import { vsDetachmentRecord } from './detachmentRecords'
 import { kotcViolations, warlordCountProblem } from './formatRestrictions'
-import { vsDataRefusedUnits, vsDataUnofferedAllies, vsUnitName } from './vsDataOffers'
+import { listedAsIn, vsDataRefusedUnits, vsDataUnofferedAllies, vsUnitName } from './vsDataOffers'
 import { inBook, pickBookOf, vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { transportSizedModels } from './vsDataAttachments'
@@ -1047,6 +1047,8 @@ function calculateRoster(
             id,
             ...contextualUnitLimit(loaded, data.catalogueId, id, data.limit, data.waivedRules ?? [], vsChecked),
             vs: vsFirstPickOf(loaded, data, id),
+            // Copies of one unit count together, whichever of its entry IDs each is held by.
+            listedAs: listedAsIn(loaded, data.catalogueId).get(id),
           }))
       : undefined,
     revision: loaded.revision,

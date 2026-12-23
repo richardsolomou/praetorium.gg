@@ -29,7 +29,7 @@ import { Pane } from './builder/Pane'
 import { useRosterPanes } from './builder/useRosterPanes'
 import { UnitPhoto } from './builder/UnitPhoto'
 import { detachmentRuleOwners, useDetachmentRules } from './builder/useDetachmentRules'
-import { canAddCopy, draftModelKinds, draftModels, unitLimitMessage, usePicks } from './builder/usePicks'
+import { canAddCopy, draftModelKinds, draftModels, heldCopies, unitLimitMessage, usePicks } from './builder/usePicks'
 import type { RosterSetup, RosterSetupFaction } from './RosterSetupDialog'
 import { RosterExportDialog } from './RosterExportDialog'
 import { RosterExchangeDialog } from './RosterExchangeDialog'
@@ -209,7 +209,7 @@ export function ListBuilder({
   const discoverySource = useRouterState({ select: (state) => state.location.state.discoverySource })
   const { data: me } = useQuery(meQuery())
   const { data: factionIndex } = useQuery(factionIndexQuery())
-  const { picks, setPicks, resetPicks, positioned, annotated, held, allocateKey, takenIn } = usePicks(initial.picks)
+  const { picks, setPicks, resetPicks, positioned, annotated, allocateKey, takenIn } = usePicks(initial.picks)
   const conversionRow = useConversionRow(initial.updatedAt, takenIn)
   // Typing a name changes nothing that is priced, so it is held apart from the rest of the setup.
   const [{ name: openedName, ...openedSetup }] = useState(() => rosterSetupOf(initial))
@@ -343,7 +343,20 @@ export function ListBuilder({
 
   const fielding: Fielded = frozen ? { at: frozen.fieldedAt } : false
   const price = useRosterPrice({ setup, picks, positioned, editable, frozen: fielding, selected, setPicks })
-  const { priced, units, pickUnits, pricePending, priceLoading, priceFailed, retryPrice, unitLimits, limitUnlocks, evaluatedPicks } = price
+  const {
+    priced,
+    units,
+    pickUnits,
+    pricePending,
+    priceLoading,
+    priceFailed,
+    retryPrice,
+    unitLimits,
+    limitUnlocks,
+    listedAs,
+    evaluatedPicks,
+  } = price
+  const held = useMemo(() => heldCopies(picks, listedAs), [picks, listedAs])
   // Keep the saved automatic name visible while an edit is being priced.
   const storedAutomaticName = initial.automaticName ? initial.name : ''
   const label = pricePending ? storedAutomaticName || priced?.label || '' : priced?.label || storedAutomaticName
@@ -563,7 +576,7 @@ export function ListBuilder({
     () =>
       attachCandidates
         ? {
-            candidates: attachCandidates.filter((unit) => shownKind(unit.nonMatchedPlay, pickerFilters)),
+            candidates: attachCandidates.filter((unit) => !unit.listedAs && shownKind(unit.nonMatchedPlay, pickerFilters)),
             held,
             limits: unitLimits,
             unlocks: limitUnlocks,
@@ -718,6 +731,7 @@ export function ListBuilder({
           inRoster={held}
           limits={unitLimits}
           limitUnlocks={limitUnlocks}
+          listedAs={listedAs}
           room={room}
           battleSize={limit}
           pointsBudget={pointsBudget}
