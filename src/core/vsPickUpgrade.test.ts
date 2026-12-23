@@ -53,7 +53,7 @@ describe('vsPickReadIn on a datasheet split by its wargear', () => {
   ])('reads a whole squad holding %o as %s', (held, unit) => expect(read(held)).toEqual(armedAs(unit)))
 
   // Reading any of these as either datasheet would change wargear the player fielded.
-  it.each([
+  it.each<Record<string, number>>([
     { 'kinetic-destroyer-and-tarsis-buckler': 2 },
     { 'venatari-lance': 1, 'kinetic-destroyer-and-tarsis-buckler': 2 },
     { 'kinetic-destroyer': 3 },
