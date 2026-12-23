@@ -6,8 +6,9 @@ import { createGzip } from 'node:zlib'
 /**
  * The product tables that hold players' lists and units, by the names the copy's readers know them: saved rosters, battle
  * commands (lists fielded into a battle), sealed entries and saved unit loadouts, plus each sealed event's ID and reveal
- * time alone, so a reader can tell an entry still sealed from one whose event was revealed, and each battle freeze cache
- * row's status and size alone. A table with no rows still writes its product, so a reader can tell it from an older copy.
+ * time alone, so a reader can tell an entry still sealed from one whose event was revealed, each battle freeze cache
+ * row's status and size alone, and who sits on which side of each battle, which its log doesn't say. A table with no rows
+ * still writes its product, so a reader can tell it from an older copy.
  */
 const KEPT = {
   rosters: 'rosters',
@@ -16,12 +17,15 @@ const KEPT = {
   unit_loadouts: 'unitLoadouts',
   sealed_events: 'sealedEvents',
   battle_combat_freezes: 'battleCombatFreezes',
+  battle_users: 'battleSeats',
 }
 /** The columns kept of a table the copy reads only in part; every other table is kept whole. */
 const COLUMNS: Partial<Record<keyof typeof KEPT, string>> = {
   sealed_events: 'id, revealed_at',
   // A freeze's status and size, not the freeze, which only `backfillCombatFreezes.ts` reads, and only these.
   battle_combat_freezes: 'key, battle_id, roster_seq, status, coalesce(octet_length(body), 0) AS body_bytes',
+  // Never a guest's name.
+  battle_users: 'battle_id, user_id, side, joined_at, claimed_seat',
 }
 const PAGE = 1_000
 
