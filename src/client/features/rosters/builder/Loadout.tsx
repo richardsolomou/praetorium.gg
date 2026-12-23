@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { DatasheetSaves } from '../../../components/InvulnerableSaves'
 import { usePostHog } from '@posthog/react'
-import { cloneElement, type ReactElement, type ReactNode, useContext, useEffect, useMemo, useRef } from 'react'
+import { cloneElement, type ReactElement, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef } from 'react'
 import { EditPencil } from './EditPencil'
 import { CustomStatline, customWeaponNote } from './CustomStats'
+import { markedCustomFigures } from '../customUnitEdits'
 import { type CustomUnit, isCustomPick } from '../../../../core/customUnits'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -94,8 +95,11 @@ type Props = {
   footer?: ReactNode
   /** The unit's customisation for narrative play, after its Enhancements and upgrades. */
   custom?: ReactNode
-  /** While its player customises the unit, its customisation, which the statline and each weapon then change in place. */
-  customStats?: { custom: CustomUnit; onChange: (custom: CustomUnit) => void }
+  /**
+   * The unit's customisation (`paneCustomStats`): with `onChange`, while customise mode is on, the statline and each weapon
+   * change it in place; without, the figures it changes are marked, as an Enhancement's are.
+   */
+  customStats?: { custom: CustomUnit; onChange?: (custom: CustomUnit) => void }
   /** Told the bases the selected pick needs, for the model count beside the pane's title to show. */
   onBases?: (bases: PickBases | null) => void
   /** Whose in-battle picks the pane offers, as a list or an army in a battle, showing the profiles as each leaves them. */
@@ -220,9 +224,10 @@ export function Loadout({
     placeholderData: (previous, previousQuery) => (forSameUnit(previousQuery) ? previous : undefined),
   })
   // The steppers read the figures the datasheet prints, which the unit's own changes replace, from the pick without them.
+  const readsCustom = Boolean(customStats)
   const printedPicks = useMemo(
-    () => (customStats && pickIndex !== null ? withoutCustomStats(settledPicks, pickIndex) : settledPicks),
-    [customStats, pickIndex, settledPicks],
+    () => (readsCustom && pickIndex !== null ? withoutCustomStats(settledPicks, pickIndex) : settledPicks),
+    [readsCustom, pickIndex, settledPicks],
   )
   const printedRequest = loadoutDatasheetsQuery(
     catalogueId,
@@ -265,7 +270,17 @@ export function Loadout({
     pickIndex,
     fielded,
   })
-  const sheet = useMemo(() => battleSheet(sheets?.selected), [battleSheet, sheets?.selected])
+  // The figures a customisation changes are marked as modified from the printed ones, in and out of customise mode.
+  const customisation = customStats?.custom
+  const markedCustom = useCallback(
+    (read: Datasheet | undefined, printed: Datasheet | undefined | null) =>
+      read && printed && customisation ? markedCustomFigures(read, printed, customisation) : read,
+    [customisation],
+  )
+  const sheet = useMemo(
+    () => markedCustom(battleSheet(sheets?.selected), printedSheets?.selected),
+    [battleSheet, markedCustom, printedSheets?.selected, sheets?.selected],
+  )
   const vsUnit = useVsDataUnit(catalogueId, unit?.entryId ?? '', Boolean(unit?.entryId))
   // A wargear row shows one option, so it says each limit the option shares in full rather than pointing to the unit's list.
   const unitOptions = useMemo(() => (vsUnit ? optionsWithSharedLimits(vsUnit) : undefined), [vsUnit])
@@ -281,12 +296,21 @@ export function Loadout({
   // Every weapon the unit could take, priced and modified as this list would have
   // it: an enhancement that adds to a weapon's Attacks is part of the choice, so it
   // has to be visible before the choice is made rather than after.
-  const availableSheet = useMemo(() => battleSheet(sheets?.available), [battleSheet, sheets?.available])
-  const printedSheet = customStats ? printedSheets?.selected : undefined
+  const availableSheet = useMemo(
+    () => markedCustom(battleSheet(sheets?.available), printedSheets?.available),
+    [battleSheet, markedCustom, printedSheets?.available, sheets?.available],
+  )
+  // Customise mode's controls, which hang on the mode alone (`paneCustomStats`), never on whether the unit is customised.
+  const onCustomChange = customStats?.onChange
+  const customising = customisation && onCustomChange ? { custom: customisation, onChange: onCustomChange } : undefined
+  const printedSheet = customising ? printedSheets?.selected : undefined
   const outerWeaponNote = useContext(WeaponProfileNote)
   const weaponNote = useMemo(
-    () => (customStats && printedSheet ? customWeaponNote({ ...customStats, printed: printedSheet }) : null),
-    [customStats, printedSheet],
+    () =>
+      customisation && onCustomChange && printedSheet
+        ? customWeaponNote({ custom: customisation, onChange: onCustomChange, printed: printedSheet })
+        : null,
+    [customisation, onCustomChange, printedSheet],
   )
 
   if (loading) return <LoadoutLoading />
@@ -421,17 +445,18 @@ export function Loadout({
             <WeaponProfileNote.Provider value={weaponNote ?? outerWeaponNote}>
               {controlsOnly ? null : (
                 <div className="space-y-1.5">
-                  {customStats && printedSheet && profile ? (
+                  {customising && printedSheet && profile ? (
                     <CustomStatline
                       sheet={sheet}
                       printed={printedSheet}
                       available={printedSheets?.available ?? undefined}
-                      {...customStats}
+                      {...customising}
                     />
                   ) : profile ? (
                     <UnitLines profile={profile} lines={lines} keywordRules={rules} />
                   ) : null}
-                  {profile ? (
+                  {/* In customise mode the statline sets the invulnerable save, so it shows once. */}
+                  {profile && !(customising && printedSheet) ? (
                     <DatasheetSaves
                       sheet={{
                         id: unit.entryId,

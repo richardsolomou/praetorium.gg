@@ -77,6 +77,7 @@ import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
 import { CustomUnitSection, useCustomiseMode } from './builder/CustomUnit'
 import { shownCustom } from './customUnitPicks'
+import { paneCustomStats } from './customUnitEdits'
 import { LoadoutPaneActions, LoadoutPaneTools } from './LoadoutPaneActions'
 import type { PickBases } from './builder/BaseSizes'
 import { useCompactLoadout, useRosterArrangement, useRosterLayout } from './rosterArrangement'
@@ -794,8 +795,8 @@ export function ListBuilder({
       reminders={building && selected !== null ? reminders.controls : undefined}
       onBases={setPickBases}
       customStats={
-        selected !== null && selectedPick?.custom && building && !frozen
-          ? { custom: selectedPick.custom, onChange: (custom) => edit.customise(selected, custom) }
+        selected !== null && !frozen
+          ? paneCustomStats(selectedPick?.custom, customising ? (custom) => edit.customise(selected, custom) : undefined)
           : undefined
       }
       custom={
@@ -805,7 +806,7 @@ export function ListBuilder({
             custom={selectedPick.custom ?? {}}
             customising={customising}
             onChange={(custom) => edit.customise(selected, custom)}
-            onDone={doneCustomising}
+            // Done sits in the pane's header, in reach from the statline at the top of a tall pane.
             onRemove={() => edit.customise(selected, undefined)}
             reveal={revealingCustom === selected}
             onRevealed={() => setRevealingCustom(null)}
@@ -1157,6 +1158,7 @@ export function ListBuilder({
                       edit={edit}
                       onEdit={toEdit}
                       custom={frozenSelected ? Boolean(frozenSelected.custom) : shownCustom(selectedPick ?? undefined)}
+                      onDone={customising && !preview ? doneCustomising : undefined}
                     />
                   </>
                 )

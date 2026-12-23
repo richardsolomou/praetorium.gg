@@ -1,6 +1,7 @@
 import { diceExpression } from '../../../core/combat'
-import type { CustomUnit } from '../../../core/customUnits'
-import type { DatasheetCharacteristicKind } from '../../../contracts/catalogue'
+import { type CustomUnit, isCustomPick } from '../../../core/customUnits'
+import type { Datasheet, DatasheetCharacteristicKind } from '../../../contracts/catalogue'
+import { datasheetCharacteristicKindOf } from '../../../core/datasheetStructure'
 
 type UnitStats = NonNullable<CustomUnit['units']>[string]
 type WeaponStats = NonNullable<CustomUnit['weapons']>[string]
@@ -126,4 +127,59 @@ export function withoutLines(custom: CustomUnit, ids: readonly string[]): Custom
     return kept.length ? Object.fromEntries(kept) : undefined
   }
   return withLines(withLines(custom, 'units', drop(custom.units)), 'weapons', drop(custom.weapons))
+}
+
+// One empty customisation, so a pane customising a unit with none yet keeps reading the same one.
+const NO_CUSTOM: CustomUnit = {}
+
+/**
+ * What the loadout pane does with a unit's customisation. While customise mode is on (`onChange`), it shows the controls,
+ * starting from no customisation, and nothing is written until a figure changes. Outside the mode it marks a customised
+ * unit's changed figures and offers nothing to change them, as its readers see it.
+ */
+export function paneCustomStats(custom: CustomUnit | undefined, onChange: ((custom: CustomUnit) => void) | undefined) {
+  if (onChange) return { custom: custom ?? NO_CUSTOM, onChange }
+  return custom && isCustomPick({ custom: { units: custom.units, weapons: custom.weapons } }) ? { custom } : undefined
+}
+
+/** The figure a customisation's mark names, as an Enhancement's name marks the figure it improves (`ProfileValue`). */
+export const CUSTOM_MODIFIER = 'Custom'
+
+const kindsOf = <S extends string>(of: Partial<Record<DatasheetCharacteristicKind, S>>, stats: object | undefined) =>
+  new Set(
+    (Object.entries(of) as [DatasheetCharacteristicKind, S][]).flatMap(([kind, stat]) =>
+      stats && (stats as Record<string, unknown>)[stat] !== undefined ? [kind] : [],
+    ),
+  )
+
+/**
+ * `sheet` with each figure `custom` changes marked as modified from the one `printed`, the sheet without the changes,
+ * prints: so the pane reads as main's, with the changed figures shown as an Enhancement's are. What else modifies a
+ * figure stays named after the customisation.
+ */
+export function markedCustomFigures<S extends Pick<Datasheet, 'profiles'>>(
+  sheet: S,
+  printed: Pick<Datasheet, 'profiles'>,
+  custom: CustomUnit,
+): S {
+  if (!custom.units && !custom.weapons) return sheet
+  const printedOf = new Map(printed.profiles.map((profile) => [profile.id, profile]))
+  return {
+    ...sheet,
+    profiles: sheet.profiles.map((profile) => {
+      const line = unitLineOf(profile.id)
+      const changed = line ? kindsOf(UNIT_STAT_OF, custom.units?.[line]) : kindsOf(WEAPON_STAT_OF, custom.weapons?.[profile.id])
+      const base = printedOf.get(profile.id)
+      if (!changed.size || !base) return profile
+      return {
+        ...profile,
+        values: profile.values.map((value) => {
+          const kind = datasheetCharacteristicKindOf(value)
+          const from = base.values.find((each) => datasheetCharacteristicKindOf(each) === kind)
+          if (!changed.has(kind) || !from) return value
+          return { ...value, baseValue: from.baseValue ?? from.value, modifiers: [CUSTOM_MODIFIER, ...(value.modifiers ?? [])] }
+        }),
+      }
+    }),
+  }
 }

@@ -225,7 +225,7 @@ export function CustomUnitSection({
         <ConfirmDialog
           open={removing}
           title="Remove this unit’s customisation?"
-          description="Its points change and the abilities you wrote go, and it plays as its datasheet prints it."
+          description="Its stats and points go back to its datasheet’s, the abilities you wrote go, and it plays as its datasheet prints it."
           cancel="Keep customisation"
           confirm="Remove customisation"
           destructive
