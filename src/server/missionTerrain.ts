@@ -1,10 +1,10 @@
 import { routeSlug } from '../core/slug'
 import { compareText } from '../core/text'
-import { byId } from '../core/collections'
+import { byId, countBy } from '../core/collections'
 import type { Deployment, MissionObjective, ObjectivePlayer, TerrainGeometry, TerrainLayout } from '../contracts/terrain'
 import type { VsDataMissionPack, VsDataTerrain } from '../shared/vsData'
 import { objectiveTerrainMarkers, pointInPolygon } from '../shared/terrainObjectives'
-import { vsDataGeometry, vsDataZones, zoneDepths, type VsDataDeploymentMap, type VsDataLayout } from './vsDataTerrain'
+import { KIT_LETTERS, vsDataGeometry, vsDataZones, zoneDepths, type VsDataDeploymentMap, type VsDataLayout } from './vsDataTerrain'
 
 /**
  * Sorts a layout's markers into the setup the pack publishes for it: a marker in a deployment zone is that player's home,
@@ -64,6 +64,15 @@ function withCentral(geometry: TerrainGeometry, objectives: readonly MissionObje
   }
 }
 
+/** The kit letters that do not mark exactly two of a battlefield's pieces, each with how many it marks. */
+export function unpairedKitLetters(geometry: TerrainGeometry) {
+  const marked = countBy(
+    geometry.areas.flatMap((area) => area.markers),
+    (marker) => marker.label,
+  )
+  return KIT_LETTERS.map((letter) => ({ letter, pieces: marked.get(letter) ?? 0 })).filter(({ pieces }) => pieces !== 2)
+}
+
 /** Each mission pack's deployments and layouts, by their VS Data IDs, drawn from VS Data's terrain records. */
 export function missionTerrain(packs: readonly VsDataMissionPack[], records: readonly VsDataTerrain[]) {
   const deployments: Deployment[] = []
@@ -102,8 +111,7 @@ export function missionTerrain(packs: readonly VsDataMissionPack[], records: rea
       // The layout's card prints how deep its deployment zones run, which VS Data keeps as the zones themselves.
       if (geometry && deployment?.zones.length) geometry = { ...geometry, measurements: zoneDepths(deployment.zones, geometry.board) }
       // The kit letters key the pieces to the instructions only when each letter marks the pair of pieces it names.
-      const markers = geometry?.areas.flatMap((area) => area.markers) ?? []
-      if (geometry && ['AB', 'CD', 'EF', 'GH'].some((label) => markers.filter((marker) => marker.label === label).length !== 2))
+      if (geometry && unpairedKitLetters(geometry).length)
         geometry = { ...geometry, areas: geometry.areas.map((area) => ({ ...area, markers: [] })) }
       terrainLayouts.push({
         id: layout.id,

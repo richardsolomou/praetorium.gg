@@ -1,5 +1,6 @@
-import { expect, it } from 'vitest'
-import { zoneDepths } from './vsDataTerrain'
+import { describe, expect, it } from 'vitest'
+import { vsDataGeometry, type VsDataLayout, zoneDepths } from './vsDataTerrain'
+import { area, layoutRecord } from './vsDataTerrain.fixtures'
 
 const board = { width: 60, height: 44 }
 const lines = (zone: [number, number][]) =>
@@ -49,4 +50,53 @@ it('measures a straight side from the board edge to where the zone curves', () =
     [0, 22, 21, 22],
     [30, 44, 30, 31],
   ])
+})
+
+describe('the distances worked out for a piece its card does not measure', () => {
+  const distances = (footprint: Partial<VsDataLayout['areas'][number]['footprint']>) => {
+    const piece = area('area-1', { x: 0, y: 0 })
+    const record = layoutRecord([{ ...piece, footprint: { ...piece.footprint, ...footprint } }])
+    return vsDataGeometry(record).areas[0]!.measurements.map(({ from, to }) => [from.x, from.y, to.x, to.y])
+  }
+
+  it('measures from the corner nearest its board edges', () => {
+    expect(distances({ at: { x: 40, y: 30 } })).toEqual([
+      [60, 33, 45, 33],
+      [45, 44, 45, 33],
+    ])
+  })
+
+  it('measures from a further corner when only that one sits on the inch grid', () => {
+    // The outline is 5″ wide and the footprint 4.8″, as a traced outline runs a little past its corners.
+    expect(distances({ at: { x: 10.2, y: 10 }, width: 4.8 })).toEqual([
+      [0, 10, 15, 10],
+      [15, 0, 15, 10],
+    ])
+  })
+
+  it('pins a tilted piece with a second corner', () => {
+    expect(distances({ at: { x: 10, y: 10 }, rotation: 30 })).toEqual([
+      [0, 10, 10, 10],
+      [10, 0, 10, 10],
+      [12.83, 0, 12.83, 15],
+    ])
+  })
+
+  it('ends on the whole or quarter inch a traced corner sits beside', () => {
+    expect(distances({ at: { x: 9.94, y: 10.26 } })).toEqual([
+      [0, 10.25, 10, 10.25],
+      [10, 0, 10, 10.25],
+    ])
+  })
+
+  it('leaves out a distance off the inch grid', () => {
+    expect(distances({ at: { x: 9.7, y: 10 } })).toEqual([[9.7, 0, 9.7, 10]])
+  })
+
+  it('measures from the one corner known when the footprint has no size', () => {
+    expect(distances({ at: { x: 10, y: 10 }, width: undefined, height: undefined })).toEqual([
+      [0, 10, 10, 10],
+      [10, 0, 10, 10],
+    ])
+  })
 })
