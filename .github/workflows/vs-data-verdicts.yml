@@ -182,7 +182,8 @@ jobs:
             -f details_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             -f "output[title]=$title" -f "output[summary]=$summary" > /dev/null
           echo "Recorded verdicts: $conclusion"
-      # vs-data-live.yml merges a pin PR once its checks pass, so it looks again now rather than at its next run.
+      # vs-data-live.yml merges a pin PR on a passed verdict and comments for the owner on a failed one, so it looks again
+      # now rather than at its next run.
       - name: Check the VS Data pin PR
         if: always() && steps.head.outputs.sha
         run: gh workflow run vs-data-live.yml --repo "$GITHUB_REPOSITORY" --ref main
