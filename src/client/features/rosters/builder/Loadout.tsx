@@ -422,7 +422,12 @@ export function Loadout({
               {controlsOnly ? null : (
                 <div className="space-y-1.5">
                   {customStats && printedSheet && profile ? (
-                    <CustomStatline sheet={sheet} printed={printedSheet} available={printedSheets?.available} {...customStats} />
+                    <CustomStatline
+                      sheet={sheet}
+                      printed={printedSheet}
+                      available={printedSheets?.available ?? undefined}
+                      {...customStats}
+                    />
                   ) : profile ? (
                     <UnitLines profile={profile} lines={lines} keywordRules={rules} />
                   ) : null}
