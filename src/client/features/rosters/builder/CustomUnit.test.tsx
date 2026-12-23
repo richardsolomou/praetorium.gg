@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, type ReactElement, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { CustomUnit } from '../../../../core/customUnits'
 import { CustomUnitSection, useCustomiseMode } from './CustomUnit'
 
@@ -150,20 +150,18 @@ it.each([
 })
 
 it('scrolls to the controls when the mode turns on, and not when the unit opens again after the pane closed', async () => {
-  const scrollIntoView = Element.prototype.scrollIntoView
-  let scrolls = 0
-  Element.prototype.scrollIntoView = () => void scrolls++
+  const scrolls = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
   try {
     await mount(<OpenPane custom={{ points: 37 }} />)
     await act(async () => button('Customise unit')!.click())
-    expect(scrolls).toBeGreaterThan(0)
+    expect(scrolls).toHaveBeenCalled()
     // Closed with no tap or key the reveal waits for, such as the phone's back gesture.
     await act(async () => button('Close the pane')!.click())
-    scrolls = 0
+    scrolls.mockClear()
     await act(async () => button('Open the unit')!.click())
-    expect(scrolls).toBe(0)
+    expect(scrolls).not.toHaveBeenCalled()
   } finally {
-    Element.prototype.scrollIntoView = scrollIntoView
+    scrolls.mockRestore()
   }
 })
 

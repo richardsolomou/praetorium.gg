@@ -541,23 +541,28 @@ export function ListBuilder({
   )
   /**
    * The unit's menu turns customise mode on and opens its pane at the controls. The mode is the open pane's, never the
-   * unit's: turning it on writes nothing, and a customised unit opens again as its readers see it.
+   * unit's: turning it on writes nothing, and a customised unit opens again as its readers see it. Read, a frozen list or
+   * a list taken in afresh ends it too. Further controls for the customisation hang on `customising`, never on
+   * `pick.custom`, which a customised unit keeps outside the mode.
    */
   const {
-    customising: customisingOpen,
+    customising,
+    revealing: revealingCustom,
     start: startCustomising,
     done: doneCustomising,
-  } = useCustomiseMode(showing === 'loadout' && preview === null && selected !== null ? picks[selected]?.key : undefined)
-  const [revealingCustom, setRevealingCustom] = useState<number | null>(null)
+    revealed: customRevealed,
+  } = useCustomiseMode(
+    building && !frozen && showing === 'loadout' && preview === null && selected !== null ? picks[selected]?.key : undefined,
+    takenIn,
+  )
   const customise = useCallback(
     (index: number) => {
       const key = selection.current.picks[index]?.key
       if (key === undefined) return
       selectUnit(index)
       startCustomising(key)
-      setRevealingCustom(index)
     },
-    [selectUnit, startCustomising, setRevealingCustom],
+    [selectUnit, startCustomising],
   )
   const reportUnit = useCallback(
     (index: number) => {
@@ -676,11 +681,6 @@ export function ListBuilder({
   // leaves cards that say what was fielded and nothing to open behind them.
   const loadoutAvailable = !frozen || picks.length > 0
   const selectedPick = selected === null ? null : (picks[selected] ?? null)
-  /**
-   * Customise mode is on for the open unit, so its pane shows the customisation's controls. Further controls for the
-   * customisation hang on this, never on `pick.custom`, which a customised unit keeps outside the mode.
-   */
-  const customising = customisingOpen && building && !frozen
   // The units the selected transport starts with whose Scouts move it makes, by the embarks its card shows.
   const selectedScoutsFor =
     selected === null ? undefined : (frozen ? frozenEmbarks?.get(selected) : embarks?.get(selectedPick?.key ?? -1))?.scoutsFor
@@ -796,14 +796,15 @@ export function ListBuilder({
       custom={
         selected !== null && selectedPick && (customising || selectedPick.custom) ? (
           <CustomUnitSection
+            key={selectedPick.key}
             // A battle's frozen list keeps each unit's customisation whole, so its readers see the abilities too.
             custom={selectedPick.custom ?? {}}
             customising={customising}
             onChange={(custom) => edit.customise(selected, custom)}
             onDone={doneCustomising}
             onRemove={() => edit.customise(selected, undefined)}
-            reveal={revealingCustom === selected}
-            onRevealed={() => setRevealingCustom(null)}
+            reveal={revealingCustom}
+            onRevealed={customRevealed}
           />
         ) : undefined
       }
