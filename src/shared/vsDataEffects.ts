@@ -560,9 +560,9 @@ const selectionSchema = z.strictObject({
 /**
  * A rule's options and how they are picked, VS Data's `options`: by the army (`selection`), and by another rule's extra
  * uses (`extraUses`), unit picks (`picks`, vs-data#471), selection in its place (`overrides`) and limits on some units
- * (`restricts`). Every `rule` is named as compaction names a reference. Only `offered`, `allowances` and the picks for a
- * unit or a selected friendly unit are read today; the rest is carried to the facts, so a member an older reader did not
- * know never holds back the whole block, as it once did on `picks`.
+ * (`restricts`). Every `rule` is named as compaction names a reference. Every member VS Data writes today is parsed here
+ * and carried to the facts, whether or not anything reads it yet, so none holds back the block as `picks` once did. The
+ * block is strict, though: a member this reader doesn't know still holds back the whole block, until it is added here.
  */
 const optionsSchema = z.strictObject({
   offered: optionNamesSchema.optional(),
