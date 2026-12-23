@@ -500,6 +500,34 @@ it('keeps a capped allowance, as a Sokar-pattern Stormbird carries one Rhino', (
   expect(compact.units[unit].transport).toEqual(capacity)
 })
 
+it('keeps the models a transport seats by their Wounds, and names those it sizes by ID', () => {
+  const unit = 'astra-militarum.arvus-lighter'
+  const team = 'astra-militarum.death-korps-grenadier-squad.heavy-weapons-team'
+  const roster = (kind: string, id: string, data: unknown, name = id) => ({ kind, id, name, aliases: [], category: 'rosters', data })
+  const loads = [[{ count: 'models', limit: 12, selectors: ['INFANTRY'], byWounds: [{ limit: 2, selectors: ['DREADNOUGHT'] }] }]]
+  const files = vsDataReleaseFiles([
+    record,
+    roster('unit', unit, { sizes: [1] }),
+    roster('model', `${unit}.arvus-lighter`, { unit, min: 1, max: 1 }, 'Arvus Lighter'),
+    roster('unit', 'astra-militarum.death-korps-grenadier-squad', { sizes: [9] }),
+    roster('model', team, { unit: 'astra-militarum.death-korps-grenadier-squad', min: 0, max: 1 }, 'Heavy Weapons Team'),
+    {
+      kind: 'transport-profile',
+      id: unit,
+      aliases: [],
+      category: 'profiles',
+      data: { unit, capacity: { loads, modelSpace: [{ models: [team], size: 2 }] } },
+    },
+  ])
+  fs.rmSync(directory, { recursive: true })
+  writeFiles(directory, files)
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
+  fs.rmSync(file)
+  expect(compact.units[unit].transport).toEqual({ loads, modelSpace: [{ models: ['Heavy Weapons Team'], size: 2 }] })
+})
+
 it('keeps every spelling the localisation gives a unit, its pieces, a Detachment and a force disposition, English first', () => {
   fs.rmSync(directory, { recursive: true })
   const entries = [

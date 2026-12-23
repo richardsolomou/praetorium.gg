@@ -109,15 +109,20 @@ export function modelLinesOf(
   facts?: TextFactsByKey,
   /** Name each line's wounds even where the sheet's lines agree, as where the catalogue's lines a unit stood on differ. */
   named = false,
+  /** The models a transport sizes by VS Data ID (`transportSizedModels`), whose lines keep that ID. */
+  sized?: ReadonlySet<string>,
 ): ModelLine[] | undefined {
   const lines = modelLineDrafts(carriers, wargear, unitHeldWargear(sheet, facts, wargear))
   if (lines.length < 2 || lines.length > MODEL_LINES_MAX || lines.reduce((total, line) => total + line.models, 0) !== models)
     return undefined
   const profiles = sheet?.profiles.filter((profile) => profile.type.toLowerCase() === 'unit') ?? []
   const mixed = named || woundsOf(profiles) === null
-  return lines.map(({ carriers: [first], ...line }) => {
+  return lines.map(({ carriers: held, ...line }) => {
+    const [first] = held
     const wounds = mixed ? woundsOf(carrierModelProfiles(carriers[first!]!, profiles).map((at) => profiles[at]!)) : null
-    return { ...line, ...(wounds === null ? {} : { wounds }) }
+    const { model } = carriers[first!]!
+    const kept = model !== undefined && sized?.has(model) && held.every((at) => carriers[at]!.model === model)
+    return { ...line, ...(kept ? { model } : {}), ...(wounds === null ? {} : { wounds }) }
   })
 }
 
