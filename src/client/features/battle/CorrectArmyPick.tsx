@@ -2,7 +2,15 @@ import { type ReactNode, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { armyChoiceFix, type ChoiceFix, choicePickMoments, type PickMoment } from '../../../core/armyChoiceFix'
-import { armyChoiceUsesOf, type ChoiceBlock, type ChoiceClock, choiceLimitOf } from '../../../core/armyChoiceLimits'
+import {
+  armyChoiceStanding,
+  armyChoiceUsesOf,
+  type ChoiceBlock,
+  choiceBlockMessage,
+  type ChoiceClock,
+  choiceLimitOf,
+  inChoiceWindow,
+} from '../../../core/armyChoiceLimits'
 import type { ChoiceBattle } from '../../../core/armyChoicePress'
 import type { ArmyChoiceUse } from '../../../core/battle'
 import { type BattleChoice, type ChoiceSelection, battleChipLabels, savedBattleChoice } from '../../../core/battleChoices'
@@ -21,6 +29,7 @@ const BLOCKED: Record<ChoiceBlock, string> = {
 }
 
 const ADD = 'add'
+const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`
 const timedOrder = (clock: ChoiceClock, { round, phase, turn }: ArmyChoiceUse) =>
   phase !== undefined && typeof turn === 'string' ? clock.order({ round, phase, turn }) : undefined
 
@@ -35,21 +44,26 @@ export function armyPickCorrectable(army: Army, choice: BattleChoice, battle: Ch
   if (selection.repeat === 'free' && !selection.stacks && selection.lasts !== 'battle' && selection.lasts !== 'until-completed')
     return false
   const uses = armyChoiceUsesOf(army.choiceUses, choice.rule.name)
-  return uses.length > 0 || addMoments(selection, uses, choicePickMoments(choice, limits, battle, army.playerId, clock), clock).length > 0
+  return (
+    uses.length > 0 ||
+    addMoments(army, choice, selection, choicePickMoments(choice, limits, battle, army.playerId, clock), clock).length > 0
+  )
 }
 
 /**
- * The earlier moments a forgotten pick could be added at: none while a pick holds for the battle, and only moments with no
- * pick yet where the rule takes one at a time, so a Hyper-adaptation already picked offers nothing to add.
+ * The earlier moments a forgotten pick could be added at: none while a pick holds so no other may be made, as the
+ * authority reads it (`armyChoiceStanding`), and only moments whose pick window has no pick yet where the rule takes one
+ * at a time, so a Hyper-adaptation already picked offers nothing to add.
  */
-function addMoments(selection: ChoiceSelection, uses: readonly ArmyChoiceUse[], moments: readonly PickMoment[], clock: ChoiceClock) {
-  const holds = (selection.lasts === 'battle' || selection.lasts === 'until-completed') && uses.some((use) => use.completed === undefined)
-  if (holds && !selection.stacks) return []
+function addMoments(army: Army, choice: BattleChoice, selection: ChoiceSelection, moments: readonly PickMoment[], clock: ChoiceClock) {
+  const rule = choice.rule.name
+  const labels = choice.options.map(({ label }) => label)
+  const limits = army.roster?.built?.choiceLimits
+  if (!selection.stacks && armyChoiceStanding(limits, rule, army.choiceUses, clock, labels).locked) return []
+  const uses = armyChoiceUsesOf(army.choiceUses, rule)
   const several = selection.stacks || selection.choose > 1 || selection.roll !== undefined
   const now = clock.order(clock.now)
-  return moments.filter(
-    ({ moment }) => clock.order(moment) < now && (several || !uses.some((use) => timedOrder(clock, use) === clock.order(moment))),
-  )
+  return moments.filter(({ moment }) => clock.order(moment) < now && (several || !uses.some(inChoiceWindow(selection, clock, moment))))
 }
 
 /**
@@ -126,20 +140,25 @@ function CorrectDialog({
   const labelOf = (option: string) => savedBattleChoice(choice, [option])[0]!
   const shortOf = (option: string) => short.get(labelOf(option)) ?? option
   // A late pick names an earlier moment; a move may also name the one now.
-  const earlier = addMoments(selection, uses, moments, clock)
+  const earlier = addMoments(army, choice, selection, moments, clock)
   // Where the rule picks once a round, the round names the moment; where it picks at several, the turn and phase do too.
   const roundly = new Set(moments.map(({ moment }) => moment.round)).size === moments.length
   const momentName = ({ moment, own }: PickMoment) =>
     roundly ? `Round ${moment.round}` : `Round ${moment.round}, ${own ? 'your' : 'their'} ${moment.phase} phase`
+  // A correction names its pick by round and option, which the battle reads as the latest of them, so an earlier pick of
+  // the same option that round, as a Contract completed and picked again, isn't offered.
+  const picks = uses.filter(
+    (use, index) => !uses.slice(index + 1).some((later) => later.round === use.round && labelOf(later.option) === labelOf(use.option)),
+  )
   // The option names a pick; its round only where two picks share the option.
   const useName = (use: ArmyChoiceUse) =>
-    uses.some((each) => each !== use && labelOf(each.option) === labelOf(use.option))
+    picks.some((each) => each !== use && labelOf(each.option) === labelOf(use.option))
       ? `${shortOf(use.option)} · R${use.round}`
       : shortOf(use.option)
 
   // The pick to correct: the only one there is, else the player's choice; or a forgotten one to add.
-  const [target, setTarget] = useState<number | typeof ADD | null>(uses.length === 1 ? 0 : uses.length ? null : ADD)
-  const use = typeof target === 'number' ? uses[target] : undefined
+  const [target, setTarget] = useState<number | typeof ADD | null>(picks.length === 1 ? 0 : picks.length ? null : ADD)
+  const use = typeof target === 'number' ? picks[target] : undefined
   const [option, setOption] = useState<string | null | undefined>(undefined)
   const [rolled, setRolled] = useState<boolean | undefined>(undefined)
   const [when, setWhen] = useState<number | undefined>(undefined)
@@ -151,17 +170,18 @@ function CorrectDialog({
   }
   const current = use ? labelOf(use.option) : undefined
   const recorded = use ? timedOrder(clock, use) : undefined
-  const how = rolled ?? (use ? use.rolled === true : false)
+  // A pick the player never said was rolled or chosen shows neither until they say.
+  const how = rolled ?? (use ? use.rolled : false)
   const at = when === undefined || when === recorded ? undefined : moments.find(({ moment }) => clock.order(moment) === when)?.moment
-  const withHow = selection.roll ? { rolled: how } : {}
+  const withHow = selection.roll && how !== undefined ? { rolled: how } : {}
 
+  const changes = (chosen: string | null | undefined) =>
+    (chosen !== undefined && chosen !== current) || (selection.roll !== undefined && rolled !== undefined && rolled !== use?.rolled)
   const fixOf = (chosen: string | null | undefined): ChoiceFix | null => {
     if (target === ADD) return chosen && at ? { kind: 'add', option: chosen, at, ...withHow } : null
     if (!use) return null
     if (chosen === null) return { kind: 'take-back', use }
-    const changed = chosen !== undefined && chosen !== current
-    const flipped = selection.roll !== undefined && rolled !== undefined && rolled !== (use.rolled === true)
-    if (changed || flipped) return { kind: 'change', use, option: chosen ?? current!, ...withHow }
+    if (changes(chosen)) return { kind: 'change', use, option: chosen ?? current!, ...withHow }
     return at ? { kind: 'move', use, to: at } : null
   }
   const fixed = (chosen: string | null | undefined) => {
@@ -169,11 +189,11 @@ function CorrectDialog({
     return fix ? armyChoiceFix(limits, choice, army.choiceUses, clock, fix) : null
   }
   const result = fixed(option)
-  // A move is one change on its own: offered until the option or how it was picked changes.
-  const moving = use !== undefined && option === undefined && rolled === undefined && moments.length > 1
+  // A move is one change on its own: offered while the option and how it was picked stand as recorded, wherever another
+  // moment is open to it, a pick recorded later than its only moment too.
+  const moving = use !== undefined && !changes(option) && moments.some(({ moment }) => clock.order(moment) !== recorded)
   const whenChoices = target === ADD ? earlier : moving ? moments : []
-  const swappedWith =
-    result && result.sends.length > 1 && use ? uses.find((each) => each !== use && labelOf(each.option) === option) : undefined
+  const swappedWith = result?.swapped
 
   const toggle = (active: boolean, label: string, onClick: () => void, { note = '', reason = '' } = {}) => (
     <Button
@@ -191,7 +211,7 @@ function CorrectDialog({
     </Button>
   )
   // One group reads on its own, as the mock-up's; beside another, each says what it sets.
-  const choosing = uses.length > 1 || (uses.length > 0 && earlier.length > 0)
+  const choosing = picks.length > 1 || (picks.length > 0 && earlier.length > 0)
   const captioned = choosing || Boolean(selection.roll) || whenChoices.length > 0
   const group = (label: string, caption: string, children: ReactNode) => (
     <div className="flex flex-col gap-1.5">
@@ -223,14 +243,14 @@ function CorrectDialog({
       <div className="flex flex-col gap-3">
         {choosing
           ? group('Pick to correct', 'Pick', [
-              ...uses.map((each, index) => toggle(target === index, useName(each), () => pick(index))),
+              ...picks.map((each, index) => toggle(target === index, useName(each), () => pick(index))),
               ...(earlier.length ? [toggle(target === ADD, 'Add a forgotten pick', () => pick(ADD))] : []),
             ])
           : null}
         {selection.roll && target !== null
           ? group(`How ${rule} was picked`, 'Picked by', [
-              toggle(!how, 'Chosen', () => setRolled(false)),
-              toggle(how, 'Rolled', () => setRolled(true)),
+              toggle(how === false, 'Chosen', () => setRolled(false)),
+              toggle(how === true, 'Rolled', () => setRolled(true)),
             ])
           : null}
         {target !== null
@@ -264,6 +284,12 @@ function CorrectDialog({
               }),
             )
           : null}
+        {/* A change the chips can't show the reason for, as setting a pick rolled where the moment's picks are chosen. */}
+        {result?.blocked && (option === undefined || option === current) ? (
+          <p className="text-xs text-dim">
+            {sentence(choiceBlockMessage(result.blocked, rule, shortOf(use?.option ?? option ?? ''), selection))}
+          </p>
+        ) : null}
         {swappedWith && current && option ? (
           <p className="text-xs text-dim">
             {short.get(current) ?? current} moves to round {swappedWith.round}, where {short.get(option) ?? option} was.

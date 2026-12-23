@@ -41,7 +41,9 @@ const how = (rolled: boolean | undefined) => (rolled === undefined ? {} : { roll
  * The commands that make `fix` to the army's uses of `choice`, in order, and why its frozen limits block it. Every step is
  * checked as the authority reads it. Changing a pick to an option spent at another use of a rule picked once per battle
  * swaps the two: that use is taken back, this one corrected, and the first option recorded at the other's moment, so
- * each step stands where the swap as a whole does. A refused step drops the queued steps behind it.
+ * each step stands where the swap as a whole does, and the use it swaps with comes back as `swapped`; a rule that builds
+ * up swaps an option another round's pick holds the same way. The steps rebase over the other seat's writes between
+ * them (`rebasesOver`), and a refused one drops the queued steps behind it.
  */
 export function armyChoiceFix(
   limits: readonly FrozenChoiceLimit[] | undefined,
@@ -49,19 +51,25 @@ export function armyChoiceFix(
   allUses: readonly ArmyChoiceUse[],
   clock: ChoiceClock,
   fix: ChoiceFix,
-): { sends: ChoiceFixSend[]; blocked?: ChoiceBlock } {
+): { sends: ChoiceFixSend[]; blocked?: ChoiceBlock; swapped?: ArmyChoiceUse } {
   const rule = choice.rule.name
   const limit = choiceLimitOf(limits, rule)
   const uses = armyChoiceUsesOf(allUses, rule)
   const labelOf = (option: string) => savedBattleChoice(choice, [option])[0]!
   const blocks = (removed: ArmyChoiceUse[], added: ArmyChoiceUse[], option: string) =>
     choiceChangeBlocks(limit, uses, clock, { removed, added }).get(option)
-  // The battle refuses a use placed in a round that already has the option, and a completed one moved past its completion
-  // (`missedChoiceRefusal`): the first reads as active there, the second as locked.
+  // The battle refuses a use placed in a round that already has the option open, and a completed one moved past its
+  // completion (`missedChoiceRefusal`, `choiceCorrectionRefusal`): the first reads as active there, the second as locked.
   const placed = (option: string, round: number, use?: ArmyChoiceUse): ChoiceBlock | undefined =>
     use?.completed !== undefined && round > use.completed
       ? 'locked'
-      : uses.some((each) => each !== use && each.round === round && labelOf(each.option) === labelOf(option))
+      : uses.some(
+            (each) =>
+              each !== use &&
+              each.round === round &&
+              (each.completed === undefined || each.completed > round) &&
+              labelOf(each.option) === labelOf(option),
+          )
         ? 'active'
         : undefined
   if (fix.kind === 'take-back') return { sends: [{ option: null, corrects: corrects(fix.use) }] }
@@ -82,8 +90,13 @@ export function armyChoiceFix(
   const rolled = fix.rolled ?? use.rolled
   const changed = { ...use, option, ...how(rolled) }
   const send: ChoiceFixSend = { option, corrects: corrects(use), ...how(rolled) }
-  const blocked = blocks([use], [changed], option)
-  const other = limit?.selection?.repeat === 'once-per-battle' && blocked === 'spent' ? swapped(uses, use, option, labelOf) : undefined
+  const sameRound = labelOf(option) === labelOf(use.option) ? undefined : placed(option, use.round, use)
+  const blocked = sameRound ?? blocks([use], [changed], option)
+  // An option spent elsewhere, or still active from an earlier pick of a rule that builds up, is the other use's to swap.
+  const swaps =
+    (limit?.selection?.repeat === 'once-per-battle' && blocked === 'spent') ||
+    (limit?.selection?.stacks && blocked === 'active' && !sameRound)
+  const other = swaps ? swapped(uses, use, option, labelOf) : undefined
   if (!other || !timed(other)) return { sends: [send], ...(blocked ? { blocked } : {}) }
   const back = { ...other, option: use.option }
   const swapBlocked = blocks([use, other], [changed, back], option) ?? blocks([use, other], [changed, back], use.option)
@@ -94,12 +107,12 @@ export function armyChoiceFix(
   const restore: ChoiceFixSend = earlier
     ? { option: labelOf(use.option), missed: momentOf(other), ...how(other.rolled) }
     : armyChoicePress(limits, choice, after, clock, labelOf(use.option), other.rolled).change
-  return { sends: [{ option: null, corrects: corrects(other) }, send, restore] }
+  return { sends: [{ option: null, corrects: corrects(other) }, send, restore], swapped: other }
 }
 
-/** The use that spent `option` elsewhere, the one a change of `use` to it would swap with. */
+/** The use in another round that spent or holds `option`, the one a change of `use` to it would swap with. */
 const swapped = (uses: readonly ArmyChoiceUse[], use: ArmyChoiceUse, option: string, labelOf: (option: string) => string) =>
-  uses.findLast((each) => each !== use && each.completed === undefined && labelOf(each.option) === option)
+  uses.findLast((each) => each !== use && each.round !== use.round && each.completed === undefined && labelOf(each.option) === option)
 
 /** A moment the army's rule picks at, as a correction names it, and whether it is the army's own turn there. */
 export type PickMoment = { moment: BattleMoment; own: boolean }
