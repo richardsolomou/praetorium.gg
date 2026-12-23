@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { assertSavedDevData, localControlPort, localDevPreviewFile, readLocalDevPreview, type LocalDevPreview } from './localDevPreview.ts'
 import { connect, signedUpCount } from '../src/db/database.ts'
 import { closeServer, reserveLocalPort, startLocalChild, stopLocalChildren } from './lib/localStack.ts'
-import { servicesEnvironment, startServices, stopServices, type LocalServices } from './lib/localServices.ts'
+import { restoreDatabase, servicesEnvironment, startServices, stopServices, type LocalServices } from './lib/localServices.ts'
 import { TEST_STACK_NAME } from './lib/testStacks.ts'
 import { browserTestBuildEnvironment, ensureBrowserTestBuild } from './lib/browserTestBuild.ts'
 
@@ -214,6 +214,12 @@ async function main() {
   // Scripts and browser tests reach this stack's database and realtime server through this file.
   await writeFile(path.join(root, 'services.json'), JSON.stringify(servicesVariables), { mode: 0o600 })
   timings.servicesSeconds = (performance.now() - startedAt) / 1_000
+  // CI seeds once and hands each runner the dump; the server then finds the preview players and seeds nothing.
+  if (testMode && process.env.LOCAL_SEED_DUMP) {
+    const restoreStartedAt = performance.now()
+    await restoreDatabase(services, process.env.LOCAL_SEED_DUMP)
+    timings.restoreSeconds = (performance.now() - restoreStartedAt) / 1_000
+  }
   Object.assign(environment, {
     DATA_DIR: root,
     APP_URL: publicUrl,
