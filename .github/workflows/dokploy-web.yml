@@ -7,7 +7,11 @@ on:
         required: true
         type: string
       revision:
-        required: true
+        required: false
+        type: string
+      release-job:
+        description: The job of the calling run to wait for, whose release commit is deployed instead of a revision
+        required: false
         type: string
   workflow_dispatch:
     inputs:
@@ -69,14 +73,14 @@ jobs:
 
   deploy:
     environment: main-only
-    runs-on: ubuntu-latest
+    # The Swarm's only node is arm64, so the image builds natively, without emulation.
+    runs-on: ubuntu-24.04-arm
     permissions:
       actions: read
       contents: read
       packages: write
     env:
       TARGET: ${{ inputs.environment }}
-      DEPLOY_SHA: ${{ inputs.revision || github.sha }}
       DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
       DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
       DOKPLOY_APPLICATION_ID: ${{ inputs.environment == 'production' && vars.DOKPLOY_PRODUCTION_WEB_APP_ID || vars.DOKPLOY_STAGING_WEB_APP_ID }}
@@ -137,40 +141,26 @@ jobs:
           fetch-depth: 0
       # Staging holds main-only keys too, so it deploys main's revisions alone, and before any of the revision's code runs.
       - name: Require an immutable main revision
+        env:
+          REVISION: ${{ inputs.revision || github.sha }}
         run: |
-          [[ "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
           git fetch origin main
-          git merge-base --is-ancestor "$DEPLOY_SHA" origin/main
+          git merge-base --is-ancestor "$REVISION" origin/main
           test -n "$DOKPLOY_APPLICATION_ID"
           test -n "$DOKPLOY_ENVIRONMENT_ID"
-      - uses: richardsolomou/ras-stack/actions/setup-js@v1
+          echo "DEPLOY_SHA=$REVISION" >> "$GITHUB_ENV"
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      # The asset publication needs the installed image, and pulling it beside the build hides the download.
-      - name: Pull the installed image while the new one builds
-        run: |
-          installed="$(node scripts/configureDokployNode.ts image "$TARGET")"
-          echo "INSTALLED_IMAGE=$installed" >> "$GITHUB_ENV"
-          (docker pull --quiet --platform linux/arm64 "$installed" > "$RUNNER_TEMP/installed-pull.log" 2>&1; echo $? > "$RUNNER_TEMP/installed-pull.status") > /dev/null 2>&1 &
-      # A re-run release must not roll back a newer deploy; a rollback is an explicit workflow_dispatch.
-      - name: Refuse to replace a newer deployed revision
-        if: github.event_name != 'workflow_dispatch'
-        run: |
-          set -euo pipefail
-          live="$(sed -n 's/.*:sha-\([0-9a-f]\{40\}\)@sha256:.*/\1/p' <<< "$INSTALLED_IMAGE")"
-          : "${live:?the installed image $INSTALLED_IMAGE names no revision}"
-          if ! git merge-base --is-ancestor "$live" "$DEPLOY_SHA"; then
-            echo "::error::$TARGET already runs $live, which $DEPLOY_SHA does not contain. Roll back through workflow_dispatch instead." >&2
-            exit 1
-          fi
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
         with:
-          platforms: arm64
           # Docker Hub refuses CI runners' anonymous pulls once they hit its rate limit; Google's mirror serves the same image.
-          image: mirror.gcr.io/tonistiigi/binfmt:latest
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          # Removing the builder takes up to a minute and buys nothing on a runner discarded after the job.
+          cleanup: false
       # Public ECR refuses anonymous pulls once GitHub's shared runner addresses use up their quota, so BuildKit pulls
       # Dockerfile.node's base image from a GHCR copy of the same digest. The checkout keeps the public reference for Dependabot.
       # A rollback to a revision without the script, or without a pinned digest, builds its Dockerfile.node as it is.
@@ -183,21 +173,61 @@ jobs:
           else
             cp Dockerfile.node "$RUNNER_TEMP/Dockerfile.node"
           fi
+      # The release commit changes no dependency, so its image build finds them installed. A failure here shows up there.
+      - name: Install the image's build dependencies while the release runs
+        if: inputs.release-job != ''
+        run: docker buildx build --platform linux/arm64 --file "$RUNNER_TEMP/Dockerfile.node" --target modules . > /dev/null 2>&1 &
+      - uses: richardsolomou/ras-stack/actions/setup-js@v1
+      # The asset publication needs the installed image, and pulling it beside the build hides the download.
+      - name: Pull the installed image while the new one builds
+        run: |
+          installed="$(node scripts/configureDokployNode.ts image "$TARGET")"
+          echo "INSTALLED_IMAGE=$installed" >> "$GITHUB_ENV"
+          (docker pull --quiet --platform linux/arm64 "$installed" > "$RUNNER_TEMP/installed-pull.log" 2>&1; echo $? > "$RUNNER_TEMP/installed-pull.status") > /dev/null 2>&1 &
+      - name: Wait for the release commit
+        id: release
+        if: inputs.release-job != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_JOB: ${{ inputs.release-job }}
+        run: node scripts/releasedRevision.ts "$RELEASE_JOB"
+      - name: Check out the release commit
+        if: inputs.release-job != ''
+        env:
+          REVISION: ${{ steps.release.outputs.revision }}
+        run: |
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$REVISION" origin/main
+          git checkout --quiet --detach "$REVISION"
+          echo "DEPLOY_SHA=$REVISION" >> "$GITHUB_ENV"
+      # A re-run release must not roll back a newer deploy; a rollback is an explicit workflow_dispatch.
+      - name: Refuse to replace a newer deployed revision
+        if: github.event_name != 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          live="$(sed -n 's/.*:sha-\([0-9a-f]\{40\}\)@sha256:.*/\1/p' <<< "$INSTALLED_IMAGE")"
+          : "${live:?the installed image $INSTALLED_IMAGE names no revision}"
+          if ! git merge-base --is-ancestor "$live" "$DEPLOY_SHA"; then
+            echo "::error::$TARGET already runs $live, which $DEPLOY_SHA does not contain. Roll back through workflow_dispatch instead." >&2
+            exit 1
+          fi
+      # Not ras-stack's publish-production-image, whose own builder wouldn't have the dependencies installed above.
       - name: Build and publish Node image
-        id: image
-        uses: richardsolomou/ras-stack/actions/publish-production-image@v1
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
-          # The Swarm's only node is arm64.
+          context: .
+          file: ${{ runner.temp }}/Dockerfile.node
           platforms: linux/arm64
-          image: ghcr.io/${{ github.repository }}
-          sha: ${{ inputs.revision || github.sha }}
-          release-tag: ${{ inputs.environment }}
-          token: ${{ github.token }}
-          dockerfile: ${{ runner.temp }}/Dockerfile.node
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:latest
+            ghcr.io/${{ github.repository }}:${{ inputs.environment }}
+            ghcr.io/${{ github.repository }}:sha-${{ env.DEPLOY_SHA }}
           # POSTHOG_CLI_HOST and POSTHOG_CLI_PROJECT_ID are the names revisions before the move to hog require, so a
           # rollback dispatched from main still builds them; this revision's Dockerfile.node reads only the HOG_ names.
           build-args: |
-            GITHUB_SHA=${{ inputs.revision || github.sha }}
+            GITHUB_SHA=${{ env.DEPLOY_SHA }}
             VITE_POSTHOG_HOST=${{ vars.VITE_POSTHOG_HOST }}
             VITE_POSTHOG_PROJECT_TOKEN=${{ vars.VITE_POSTHOG_PROJECT_TOKEN }}
             POSTHOG_UPLOAD_SOURCEMAPS=true
@@ -207,10 +237,20 @@ jobs:
             POSTHOG_CLI_PROJECT_ID=${{ vars.POSTHOG_PROJECT_ID }}
           secrets: |
             posthog_api_key=${{ secrets.POSTHOG_API_KEY }}
-          cache-scope: node-web-image
+          # The installed image is the cache: its dependency layers are in the registry and on the server already. By its
+          # digest, never a tag, since a branch's workflow can push tags.
+          cache-from: type=registry,ref=${{ env.INSTALLED_IMAGE }}
+          cache-to: type=inline
           # Nothing verifies image attestations, and generating them costs about 20 seconds per release.
-          sbom: 'false'
-          provenance: 'false'
+          sbom: false
+          provenance: false
+      - name: Record the immutable image reference
+        id: image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "reference=ghcr.io/$GITHUB_REPOSITORY:sha-$DEPLOY_SHA@$DIGEST" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
       # A tab keeps its release's chunks, which replicas of any later release read back from here.
       - name: Publish shared build assets before changing replicas
         env:
@@ -298,6 +338,12 @@ jobs:
             deployment: dokployDeployment(BEFORE, () => dokployStatus(DOKPLOY_URL, DOKPLOY_API_KEY, DOKPLOY_APPLICATION_ID)),
           })
           NODE
+      # It watches the site for 20 seconds first, so it runs beside the steps below. Search engines recrawl on their own
+      # schedule regardless, so a failure here never fails the release.
+      - name: Start telling search engines which pages changed
+        if: inputs.environment == 'production'
+        run: |
+          (node scripts/submitIndexNow.ts "$RUNNER_TEMP/sitemap-before.xml" https://praetorium.gg "$RUNNER_TEMP/sitemap-after.xml" > "$RUNNER_TEMP/index-now.log" 2>&1; echo $? > "$RUNNER_TEMP/index-now.status") > /dev/null 2>&1 &
       # Only a replica of this release reads other releases' chunks from the bucket, so assets reach replicas once it serves.
       - name: Route shared build assets to the replicas
         run: node scripts/configureDokployNode.ts assets "$TARGET" "$RUNNER_TEMP/previous-assets" "$RUNNER_TEMP/current-assets"
@@ -310,11 +356,14 @@ jobs:
           AWS_DEFAULT_REGION: us-east-1
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: python3 scripts/publishCatalogue.py activate "$(jq -r .pointer.id catalogue.json)"
-      # Search engines recrawl on their own schedule regardless, so a failure here never fails the release.
       - name: Tell search engines which pages changed
         if: inputs.environment == 'production'
         continue-on-error: true
-        run: node scripts/submitIndexNow.ts "$RUNNER_TEMP/sitemap-before.xml" https://praetorium.gg "$RUNNER_TEMP/sitemap-after.xml"
+        timeout-minutes: 11
+        run: |
+          until [[ -s "$RUNNER_TEMP/index-now.status" ]]; do sleep 1; done
+          cat "$RUNNER_TEMP/index-now.log"
+          exit "$(cat "$RUNNER_TEMP/index-now.status")"
       - name: Retain sitemap comparison evidence
         if: always() && inputs.environment == 'production'
         uses: actions/upload-artifact@v7
