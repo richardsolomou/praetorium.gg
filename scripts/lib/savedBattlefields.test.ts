@@ -6,7 +6,7 @@ import { battlefieldLayout, battleMatchupIds } from '../../src/client/features/b
 import { ALICE, BOB, builtRoster } from '../../src/core/battle.fixtures'
 import type { Command } from '../../src/core/battle'
 import type { Deployment, TerrainLayout } from '../../src/contracts/terrain'
-import { keptTables, writeListCopy } from './productionListCopy'
+import { keptTables, seatedTables, writeListCopy } from './productionListCopy'
 import { newlyUnresolved, savedBattles, unresolvedBattlefields, unresolvedIn } from './savedBattlefields'
 
 const PACK = 'chapter-approved-2026-2027'
@@ -82,7 +82,7 @@ function battleLog({ limit = 2000, layoutId = LAYOUT, deploymentId = DEPLOYMENT,
 }
 
 /** The battles as the gate reads them, from a copy written as `fetchProductionCopy.ts` writes one. */
-async function read(battles: Record<string, Saved>) {
+async function read(battles: Record<string, Saved>, tables = seatedTables()) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'saved-battlefields-'))
   directories.push(directory)
   const rows: Partial<Record<string, unknown[]>> = {
@@ -100,9 +100,9 @@ async function read(battles: Record<string, Saved>) {
       [ALICE, BOB].map((user, side) => ({ battle_id: id, user_id: user, side, joined_at: side, claimed_seat: null })),
     ),
   }
-  const lines = [{ capturedAt: '2026-12-23T10:00:00+00:00' }, ...keptTables().flatMap((table) => [{ table }, ...(rows[table] ?? [])])]
+  const lines = [{ capturedAt: '2026-12-23T10:00:00+00:00' }, ...tables.flatMap((table) => [{ table }, ...(rows[table] ?? [])])]
   fs.writeFileSync(path.join(directory, 'rows'), lines.map((line) => JSON.stringify(line)).join('\n'))
-  await writeListCopy(path.join(directory, 'rows'), path.join(directory, 'copy.ndjson.gz'))
+  await writeListCopy(path.join(directory, 'rows'), path.join(directory, 'copy.ndjson.gz'), tables)
   return savedBattles(path.join(directory, 'copy.ndjson.gz'))
 }
 const unresolved = async (saved: Saved) => unresolvedIn((await read({ battle: saved }))[0]!, terrain)
@@ -140,4 +140,8 @@ it('compares two runs by what the later one newly loses, naming no battle and no
   expect(newlyUnresolved(before, after)).toEqual([`layout ${LAYOUT} on ${DEPLOYMENT}`])
   expect(newlyUnresolved(before, {})).toEqual(['no saved battles'])
   expect(newlyUnresolved(before, unresolvedBattlefields(battles.slice(1), terrain))).toEqual(['the two runs read different battles'])
+})
+
+it('refuses a copy without seats, as CI writes one, and says how to take one that has them', async () => {
+  await expect(read({ battle: {} }, keptTables())).rejects.toThrow('pnpm exec tsx scripts/fetchProductionCopy.ts')
 })

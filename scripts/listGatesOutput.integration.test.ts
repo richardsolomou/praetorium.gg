@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { keptTables, writeListCopy } from './lib/productionListCopy'
+import { keptTables, seatedTables, writeListCopy } from './lib/productionListCopy'
 
 // `vs-data-verdicts.yml` prints both list gates' stdout to a public log, and only a gate's `--gate` form keeps players' lists
 // and production's counts out of it. These run the scripts themselves, as the workflow does, on lists whose IDs carry digits.
@@ -21,7 +21,7 @@ beforeAll(async () => {
 afterAll(() => fs.rmSync(directory, { recursive: true, force: true }))
 
 /** A list copy as `fetchProductionCopy.ts --rows` writes it, of saved rosters with these IDs. */
-async function copy(name: string, rosters: string[], rows: Partial<Record<string, unknown[]>> = {}) {
+async function copy(name: string, rosters: string[], rows: Partial<Record<string, unknown[]>> = {}, tables = keptTables()) {
   const roster = (id: string) => ({
     id,
     catalogue_id: 'necrons',
@@ -36,11 +36,11 @@ async function copy(name: string, rosters: string[], rows: Partial<Record<string
   })
   const lines = [
     { capturedAt: '2026-12-23T10:00:00+00:00' },
-    ...keptTables().flatMap((table) => [{ table }, ...(table === 'rosters' ? rosters.map(roster) : (rows[table] ?? []))]),
+    ...tables.flatMap((table) => [{ table }, ...(table === 'rosters' ? rosters.map(roster) : (rows[table] ?? []))]),
   ]
   const printed = path.join(directory, `${name}.rows`)
   fs.writeFileSync(printed, lines.map((line) => JSON.stringify(line)).join('\n'))
-  await writeListCopy(printed, path.join(directory, `${name}.ndjson.gz`))
+  await writeListCopy(printed, path.join(directory, `${name}.ndjson.gz`), tables)
 }
 
 /** One `--gate` run's stdout and exit code; stderr is dropped, as the workflow sends it to /dev/null. */
@@ -86,19 +86,24 @@ describe.each(scripts)('%s --gate', (script) => {
 
 it('savedBattlefields.ts --gate prints nothing on the base run, then only what the head newly loses', async () => {
   // A battle on a battlefield no catalogue holds, against a base that is made to have found it.
-  await copy('battles', [], {
-    commands: [
-      {
-        key: 'k',
-        battle_id: ids[0],
-        seq: 1,
-        user_id: ids[1],
-        at: 1,
-        body: JSON.stringify({ kind: 'set-battlefield', patternId: 'gone', terrainLayoutId: 'gone-layout' }),
-      },
-    ],
-    battle_users: [{ battle_id: ids[0], user_id: ids[1], side: 0, joined_at: 1, claimed_seat: null }],
-  })
+  await copy(
+    'battles',
+    [],
+    {
+      commands: [
+        {
+          key: 'k',
+          battle_id: ids[0],
+          seq: 1,
+          user_id: ids[1],
+          at: 1,
+          body: JSON.stringify({ kind: 'set-battlefield', patternId: 'gone', terrainLayoutId: 'gone-layout' }),
+        },
+      ],
+      battle_users: [{ battle_id: ids[0], user_id: ids[1], side: 0, joined_at: 1, claimed_seat: null }],
+    },
+    seatedTables(),
+  )
   expect(await gate('savedBattlefields.ts', 'battles', 'battlefields.json')).toEqual({ stdout: '', code: 0 })
   const base = JSON.parse(fs.readFileSync(path.join(directory, 'battlefields.json'), 'utf8')) as Record<string, string[]>
   const found = Object.fromEntries(Object.keys(base).map((key) => [key, []]))

@@ -64,7 +64,7 @@ export async function savedBattles(file: string): Promise<SavedBattle[]> {
         guestName: undefined,
       })
   }
-  if (!seated) throw new Error(`${file} holds no battle seats: take a fresh copy with scripts/fetchProductionCopy.ts`)
+  if (!seated) throw new Error(`${file} holds no battle seats: take a fresh copy with \`pnpm exec tsx scripts/fetchProductionCopy.ts\``)
   const seatsOf = groupBy(seats, (seat) => seat.battleId)
   return [...groupBy(commands, (command) => command.battleId)].map(([id, log]) => {
     // Who plays an automated seat never changes the battlefield, so the copy leaves that out.
