@@ -64,22 +64,27 @@ const SETUP_CHANGED = 'That choice didn’t save. Choose it again.'
 
 function explain({ result, screen }: Answer, item: QueuedCommand, queued: readonly QueuedCommand[]) {
   if (result.outcome === 'appended') return null
-  if (result.outcome === 'stale' && screen?.kind === 'battle' && screen.view.status === 'setup') {
-    // A roster choice leaves its chooser open, unchanged, so it has to say why.
-    if (isRosterAttachment(item.command)) return 'The setup changed while that was saving. Choose the roster again.'
-    // Shared setup redraws from the winner, which needs no word when both made the same choice. A press it doesn't show,
-    // this one or one queued behind it that is dropped with it, has to be made again, so it says so.
-    const dropped = afterFailedCommand(queued, item, screen.view.seq).dropped
-    return [item, ...dropped].every((press) => press.background || choiceStands(screen.view, press.command)) ? null : SETUP_CHANGED
-  }
-  // Live controls remain available to retry.
-  if (result.outcome === 'stale') return 'Your opponent got there first. Try that again.'
-  return asSentence(result.reason)
+  if (result.outcome !== 'stale') return asSentence(result.reason)
+  // A roster choice leaves its chooser open, unchanged, so it has to say why.
+  if (screen?.kind === 'battle' && screen.view.status === 'setup' && isRosterAttachment(item.command))
+    return 'The setup changed while that was saving. Choose the roster again.'
+  // The screen redraws from the winner, which needs no word when it already shows this press, as when both devices made
+  // the same choice or settled the same turn. A press it doesn't show, this one or one queued behind it that is dropped
+  // with it, has to be made again, so it says so.
+  const stands =
+    screen?.kind === 'battle' &&
+    [item, ...afterFailedCommand(queued, item, screen.view.seq).dropped].every(
+      (press) => press.background || choiceStands(screen.view, press.command),
+    )
+  if (stands) return null
+  // Live controls remain available to retry; setup redraws and asks for the choice again.
+  return screen?.kind === 'battle' && screen.view.status === 'setup' ? SETUP_CHANGED : 'Your opponent got there first. Try that again.'
 }
 
 /**
- * Whether the screen the service answered with already shows what a setup press chose, as when another device made the
- * same choice first. A press this can't read counts as not shown, so it is never dropped without a word.
+ * Whether the screen the service answered with already shows what a press chose, as when another device made the same
+ * setup choice or settled the same turn first. A press this can't read counts as not shown, so it is never dropped
+ * without a word.
  */
 export function choiceStands(view: BattleScreen['view'], command: SubmittedCommand): boolean {
   const acting = () =>
@@ -116,6 +121,9 @@ export function choiceStands(view: BattleScreen['view'], command: SubmittedComma
         keys(captain.secondaries) === keys(command.secondaries)
       )
     }
+    // Applying it clears the pending settlement, or finishes the battle when that was the last turn.
+    case 'settle-opponent-turn':
+      return view.settlementRound === null
     default:
       return false
   }
@@ -224,8 +232,9 @@ async function sendQueued({
           const authoritativeSeq = screen?.kind === 'battle' ? screen.view.seq : item.basedOn
           const { kept, dropped } = afterFailedCommand(queued.current, item, authoritativeSeq)
           for (const candidate of dropped) drop(candidate)
-          // A stale press drops nothing when nothing was queued behind it, but its player still has to press again.
-          if (dropped.length || (result.outcome === 'stale' && !item.background))
+          // A stale press drops nothing when nothing was queued behind it, but its player still has to press again, unless
+          // the answered screen already shows it.
+          if (dropped.length || (result.outcome === 'stale' && !item.background && problem))
             posthog.capture('battle_command_failed', {
               command: item.command.kind,
               reason: result.outcome,
