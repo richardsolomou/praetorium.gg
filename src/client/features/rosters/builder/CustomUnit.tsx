@@ -81,14 +81,18 @@ function CustomPoints({ points, onChange }: { points: number; onChange: (points:
 /**
  * Customise mode, a state of the open pane apart from the unit's customisation: on for the unit whose menu turned it on,
  * off once the player presses Done, opens another unit or closes the pane, so a customised unit opens again as its readers
- * see it. `openKey` is the key of the unit the pane shows, if any.
+ * see it. `openKey` is the key of the unit the pane shows, if any; `takenIn` counts the takes-in that number the units
+ * afresh (`usePicks`), after which the same key may name another unit, so one ends the mode too. `revealing` holds from
+ * the mode turning on until the section has scrolled itself into view (`revealed`), and goes with the mode.
  */
-export function useCustomiseMode(openKey: number | undefined) {
-  const [key, setKey] = useState<number | null>(null)
-  if (key !== null && key !== openKey) setKey(null)
-  const start = useCallback((pickKey: number) => setKey(pickKey), [])
-  const done = useCallback(() => setKey(null), [])
-  return { customising: key !== null && key === openKey, start, done }
+export function useCustomiseMode(openKey: number | undefined, takenIn = 0) {
+  const [mode, setMode] = useState<{ key: number; takenIn: number; revealing: boolean } | null>(null)
+  const on = mode !== null && mode.key === openKey && mode.takenIn === takenIn
+  if (mode !== null && !on) setMode(null)
+  const start = useCallback((key: number) => setMode({ key, takenIn, revealing: true }), [takenIn])
+  const done = useCallback(() => setMode(null), [])
+  const revealed = useCallback(() => setMode((current) => current && { ...current, revealing: false }), [])
+  return { customising: on, revealing: on && mode.revealing, start, done, revealed }
 }
 
 /**
@@ -160,10 +164,20 @@ export function CustomUnitSection({
   const change = (position: number, field: 'name' | 'description', value: string) =>
     onChange?.(withAbilities(abilities.map((ability, index) => (index === position ? { ...ability, [field]: value } : ability))))
   const shown = shownCustom({ custom })
+  // Done and a confirmed removal take away the button that held focus, so it moves to what the pane still shows: the
+  // section a customised unit keeps, else the pane's title; the points field once the customisation is gone.
+  const finish = () => {
+    const target = shown ? section.current : section.current?.closest('[data-pane]')?.querySelector<HTMLElement>('[data-pane-title]')
+    target?.focus({ preventScroll: true })
+    onDone?.()
+  }
+  const removed = useRef(false)
   if (!onChange && !shown) return null
   return (
-    <section ref={section} data-custom-unit>
-      <h2 className="rubric mb-3 flex items-center gap-2">Custom abilities and points {shown ? <CustomTag /> : null}</h2>
+    <section ref={section} data-custom-unit tabIndex={-1} aria-labelledby={`${id}-heading`} className="outline-none">
+      <h2 id={`${id}-heading`} className="rubric mb-3 flex items-center gap-2">
+        Custom abilities and points {shown ? <CustomTag /> : null}
+      </h2>
       <div className="space-y-3">
         {/* Turning the mode on scrolls here, past the statline and weapons a tall pane shows above, so this says where they
             are, in the words the statline's own hint uses. */}
@@ -240,7 +254,7 @@ export function CustomUnitSection({
               </Button>
             ) : null}
             {onDone ? (
-              <Button variant="outline" size="sm" className="ml-auto" onClick={onDone}>
+              <Button variant="outline" size="sm" className="ml-auto" onClick={finish}>
                 Done
               </Button>
             ) : null}
@@ -257,8 +271,14 @@ export function CustomUnitSection({
           destructive
           onClose={() => setRemoving(false)}
           onConfirm={() => {
+            removed.current = true
             setRemoving(false)
             onRemove()
+          }}
+          finalFocus={() => {
+            if (!removed.current) return true
+            removed.current = false
+            return section.current?.querySelector('input') ?? true
           }}
         />
       ) : null}
