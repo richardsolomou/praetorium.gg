@@ -686,8 +686,19 @@ export type Command =
    * `unitKey`, for one unit, as a Captain's Strategic Acumen gives; it replaces that round's uses, and null takes them
    * back. `alongside` names the round's uses that stay beside it, for a rule allowing several at once, as Blessings of
    * Khorne: the round's uses become those and the option. Never refused for a limit, as once per battle: the player checks the rule.
+   * `rolled` says whether the option was rolled or chosen; absent, the player didn't say. With `corrects`, it instead
+   * corrects that round's use of `corrects.option`, which keeps its place and moment: the option replaces it, and null
+   * takes it back.
    */
-  | ({ kind: 'use-army-choice'; rule: string; option: string | null; alongside?: string[]; unitKey?: string } & OnBehalfOf)
+  | ({
+      kind: 'use-army-choice'
+      rule: string
+      option: string | null
+      alongside?: string[]
+      rolled?: boolean
+      corrects?: { round: number; option: string }
+      unitKey?: string
+    } & OnBehalfOf)
   | { kind: 'set-deployment'; patternId: string | null }
   | { kind: 'set-battlefield'; patternId: string; terrainLayoutId: string }
   /** The organizer's battlefield for a tournament table, which its players can't change. */
@@ -831,6 +842,7 @@ export type RefusalCode =
   | 'missed-unsupported'
   | 'hand-acknowledged'
   | 'invalid-amount'
+  | 'invalid-correction'
   | 'invalid-detachments'
   | 'invalid-draw'
   | 'invalid-note'
@@ -868,6 +880,7 @@ export type RefusalCode =
   | 'not-your-turn'
   | 'nothing-discarded'
   | 'nothing-to-acknowledge'
+  | 'nothing-to-correct'
   | 'nothing-to-settle'
   | 'nothing-to-undo'
   | 'out-of-range'
@@ -993,8 +1006,19 @@ export type PlayerState = {
   correctionByRound: { primary: number[]; secondary: number[] }
 }
 
-/** One battle round's use of an army-wide pick's option, for the whole army or, with `unitKey`, for one unit. */
-export type ArmyChoiceUse = { rule: string; option: string; round: number; unitKey?: string }
+/**
+ * One battle round's use of an army-wide pick's option, for the whole army or, with `unitKey`, for one unit: the phase
+ * and turn it was recorded in, and whether it was `rolled` (true) or chosen (false), absent when the player didn't say.
+ */
+export type ArmyChoiceUse = {
+  rule: string
+  option: string
+  round: number
+  phase: Phase
+  turn: PlayerId | null
+  rolled?: boolean
+  unitKey?: string
+}
 
 /** `name` and `cp` are what the use said at the time, so a later pool or price change cannot rewrite it. */
 type StratagemUse = { key: string; name: string; cp: number; round: number; phase: Phase; turn: PlayerId | null }
@@ -1735,6 +1759,7 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         return namesAnotherArmy(command, actor)
           ? refuse('unknown-unit', 'that is not one of their units')
           : refuse('unknown-unit', 'that is not one of your units')
+      if (command.corrects) return choiceCorrectionRefusal(state, player, command, command.corrects)
       const now = roundChoiceUses(state, player, command).map((use) => use.option)
       const next = roundChoiceOptions(command)
       if (now.length === next.length && next.every((option) => now.includes(option)))
@@ -2178,16 +2203,35 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       return
     }
     case 'use-army-choice': {
-      // The round's uses move last, the command's own option newest, so the latest use recorded is read last.
+      if (command.corrects) {
+        // A correction rewrites the use where it stands, so it keeps its round, moment and place among the uses.
+        const corrected = correctedChoiceUse(player, command, command.corrects)
+        player.choiceUses = player.choiceUses.flatMap((use) => {
+          if (use !== corrected) return [use]
+          if (command.option === null) return []
+          const { rolled: _, ...rest } = use
+          return [{ ...rest, option: command.option, ...(command.rolled === undefined ? {} : { rolled: command.rolled }) }]
+        })
+        return
+      }
+      // The round's uses move last, the command's own option newest, so the latest use recorded is read last. One kept
+      // beside it stays as it was recorded, in its own moment.
       const now = roundChoiceUses(state, player, command)
       player.choiceUses = player.choiceUses.filter((use) => !now.includes(use))
-      for (const option of roundChoiceOptions(command))
-        player.choiceUses.push({
-          rule: command.rule,
-          option,
-          round: state.round,
-          ...(command.unitKey === undefined ? {} : { unitKey: command.unitKey }),
-        })
+      for (const option of roundChoiceOptions(command)) {
+        const own = option === command.option
+        player.choiceUses.push(
+          (own ? undefined : now.findLast((use) => use.option === option)) ?? {
+            rule: command.rule,
+            option,
+            round: state.round,
+            phase: state.phase,
+            turn: state.activePlayerId,
+            ...(own && command.rolled !== undefined ? { rolled: command.rolled } : {}),
+            ...(command.unitKey === undefined ? {} : { unitKey: command.unitKey }),
+          },
+        )
+      }
       return
     }
     case 'set-deployment': {
@@ -2433,8 +2477,40 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
 }
 
 /** The army's uses of the command's rule this battle round, for the whole army or for the command's unit. */
-function roundChoiceUses(state: BattleState, player: PlayerState, command: Extract<Command, { kind: 'use-army-choice' }>): ArmyChoiceUse[] {
+function roundChoiceUses(
+  state: Pick<BattleState, 'round'>,
+  player: PlayerState,
+  command: Extract<Command, { kind: 'use-army-choice' }>,
+): ArmyChoiceUse[] {
   return player.choiceUses.filter((use) => use.rule === command.rule && use.unitKey === command.unitKey && use.round === state.round)
+}
+
+/** The latest use a correcting `use-army-choice` names: its rule, for the army or its unit, in that round, of that option. */
+const correctedChoiceUse = (
+  player: PlayerState,
+  command: Extract<Command, { kind: 'use-army-choice' }>,
+  corrects: { round: number; option: string },
+) =>
+  player.choiceUses.findLast(
+    (use) => use.rule === command.rule && use.unitKey === command.unitKey && use.round === corrects.round && use.option === corrects.option,
+  )
+
+/**
+ * A correction names a use already recorded, by round and option, and changes it to another option or takes it back;
+ * the round's others stay as they are, so it keeps none beside it.
+ */
+function choiceCorrectionRefusal(
+  state: BattleState,
+  player: PlayerState,
+  command: Extract<Command, { kind: 'use-army-choice' }>,
+  corrects: { round: number; option: string },
+): Refusal | null {
+  if (command.alongside) return refuse('invalid-correction', 'a correction changes one use and keeps no others beside it')
+  if (corrects.round > state.round) return refuse('out-of-range', 'that round has not been played yet')
+  if (!correctedChoiceUse(player, command, corrects)) return refuse('nothing-to-correct', `${corrects.option} was not used that round`)
+  if (command.option !== null && roundChoiceUses({ round: corrects.round }, player, command).some((use) => use.option === command.option))
+    return refuse('use-unchanged', 'that option is already used that round')
+  return null
 }
 
 /** The options a `use-army-choice` leaves used this round: those it keeps, then its own; a log written before `alongside` names one at most. */

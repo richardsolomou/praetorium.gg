@@ -240,8 +240,15 @@ function describe(
         command.unitKey === undefined ? null : (player?.units.find((candidate) => candidate.key === command.unitKey)?.name ?? 'a unit')
       const usedBy = unit ? `${whose} ${unit}` : `${whose} army`
       const kept = command.alongside ?? []
+      const how = command.rolled === undefined ? '' : command.rolled ? ' (rolled)' : ' (chosen)'
+      if (command.corrects) {
+        const { round, option } = command.corrects
+        return command.option === null
+          ? `${who} takes back round ${round}’s ${option} from ${command.rule} for ${usedBy}`
+          : `${who} corrects round ${round}’s ${option} from ${command.rule} for ${usedBy} to ${command.option}${how}`
+      }
       if (command.option !== null)
-        return `${who} uses ${command.option} from ${command.rule} for ${usedBy}${kept.length ? `, beside ${formatList(kept)}` : ''}`
+        return `${who} uses ${command.option}${how} from ${command.rule} for ${usedBy}${kept.length ? `, beside ${formatList(kept)}` : ''}`
       return kept.length
         ? `${who} keeps only ${formatList(kept)} from ${command.rule} this round for ${usedBy}`
         : `${who} takes back this round’s ${command.rule} for ${usedBy}`
