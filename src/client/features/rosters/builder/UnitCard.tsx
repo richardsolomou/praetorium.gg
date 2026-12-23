@@ -1,4 +1,4 @@
-import { BellRing, BookmarkPlus, Copy, Crown, EllipsisVertical, MessageSquareWarning, Plus, Unlink, Users, X } from 'lucide-react'
+import { BellRing, BookmarkPlus, Copy, Crown, EllipsisVertical, MessageSquareWarning, Plus, Sparkles, Unlink, Users, X } from 'lucide-react'
 import { Fragment, type ReactElement, type ReactNode, useId } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -17,6 +17,7 @@ import { countLabel } from '../../../text'
 import { asSentence } from '../../../text'
 import type { EmbarkChoice } from './embarkModel'
 import { PointsChip } from './PointsChip'
+import { CustomTag } from './CustomUnit'
 import { ContextMenuItem, DropdownMenuItem, DropdownMenuLabel } from '../../../components/Menu'
 
 type BuiltUnit = {
@@ -79,6 +80,12 @@ type Editing = {
   onDetach?: () => void
   /** Opens feedback about this unit's datasheet. */
   onReport?: () => void
+  /** Turns customise mode on for the unit, opening its pane at the controls; absent where the unit doesn't build. */
+  onCustomise?: () => void
+  /** Customised for narrative play, as `isCustomPick` reads it. */
+  custom?: boolean
+  /** The abilities the player wrote for it. */
+  customAbilities?: readonly string[]
   /** Units this one may join. */
   canJoin: AttachChoice[]
   onJoin: (choice: AttachChoice) => void
@@ -114,6 +121,9 @@ export function UnitCard({
   onSaveAttachedUnit,
   onDetach,
   onReport,
+  onCustomise,
+  custom = false,
+  customAbilities = NONE,
   joined = NONE,
   canJoin = NONE,
   onJoin = noop,
@@ -135,7 +145,18 @@ export function UnitCard({
     selected ? 'bg-raised' : 'hover:bg-panel/60'
   }`
   const gate = selected ? 'current' : undefined
-  const actions = { editable, onDuplicate, canDuplicate, duplicateLimit, onSaveLoadout, onSaveAttachedUnit, onDetach, onReport, onRemove }
+  const actions = {
+    editable,
+    onDuplicate,
+    canDuplicate,
+    duplicateLimit,
+    onSaveLoadout,
+    onSaveAttachedUnit,
+    onDetach,
+    onReport,
+    onCustomise,
+    onRemove,
+  }
   // A reader keeps what only touches their own library or a report: saving the loadout and saying something is wrong.
   const hasActions = hasUnitMenu(actions)
   const menu = [{ index: 0, name: unit.name, actions }]
@@ -179,6 +200,7 @@ export function UnitCard({
                 <span className="sr-only"> models</span>
               </span>
             )}
+            {custom ? <CustomTag className="ml-1.5 align-[0.1em]" /> : null}
             {alertCount ? <UnitAlertMarker count={alertCount} unitName={unit.name} /> : null}
           </span>
           {nickname ? <span className="mt-0.5 block text-xs text-dim">{unit.name}</span> : null}
@@ -218,6 +240,14 @@ export function UnitCard({
             <span key={upgrade} className="mt-0.5 block text-xs font-semibold text-achieved">
               <span className="sr-only">Upgrade: </span>
               <span>{upgrade}</span>
+            </span>
+          ))}
+          {customAbilities.map((ability, at) => (
+            // The player names abilities freely, so two can share a name.
+            // eslint-disable-next-line react/no-array-index-key
+            <span key={`${at}:${ability}`} className="mt-0.5 block text-xs font-semibold text-achieved">
+              <span className="sr-only">Custom ability: </span>
+              <span>{ability}</span>
             </span>
           ))}
         </div>
@@ -511,7 +541,15 @@ const CONTEXT_PARTS = { Item: ContextMenuItem, Separator: ContextMenuSeparator }
 
 export type UnitMenuActions = Pick<
   Editing,
-  'onDuplicate' | 'canDuplicate' | 'duplicateLimit' | 'onSaveLoadout' | 'onSaveAttachedUnit' | 'onDetach' | 'onReport' | 'onRemove'
+  | 'onDuplicate'
+  | 'canDuplicate'
+  | 'duplicateLimit'
+  | 'onSaveLoadout'
+  | 'onSaveAttachedUnit'
+  | 'onDetach'
+  | 'onReport'
+  | 'onCustomise'
+  | 'onRemove'
 > & {
   editable: boolean
 }
@@ -561,6 +599,7 @@ function UnitActions({
   onSaveAttachedUnit,
   onDetach,
   onReport,
+  onCustomise,
   onRemove,
 }: UnitMenuActions & {
   parts: typeof DROPDOWN_PARTS | typeof CONTEXT_PARTS
@@ -614,6 +653,11 @@ function UnitActions({
           ) : null}
         </span>
       </Item>
+      {onCustomise ? (
+        <Item onClick={onCustomise}>
+          <Sparkles /> <span className="min-w-0 wrap-anywhere">{name ? `Customise ${name}` : 'Customise unit'}</span>
+        </Item>
+      ) : null}
       {saving ? <Separator /> : null}
       {onSaveLoadout ? (
         <Item onClick={onSaveLoadout}>

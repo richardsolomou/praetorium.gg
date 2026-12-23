@@ -335,6 +335,7 @@ function BattleUnit({
       warlord={warlord}
       nickname={unit.nickname}
       note={unit.note}
+      custom={Boolean(unit.custom)}
       selected={selected}
       onSelect={onSelect}
       joined={inUnit ? unitRoleRows(unit.joined ?? []) : (unit.joined ?? [])}
