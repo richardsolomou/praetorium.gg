@@ -1181,10 +1181,10 @@ describe('reselecting a unit kept as last built', () => {
 })
 
 describe('customising a unit', () => {
-  it('opens a customisation on a unit and puts the unit back as printed', () => {
+  it('customises a unit and puts it back as printed once nothing is left changed', () => {
     const { edit, picks } = editor([{ key: 0, entryId: 'squad', catalogueId: 'imperium' }], { catalogueId: 'imperium', units: [] })
     edit.customise(0, {})
-    expect(picks()[0]?.custom).toEqual({})
+    expect(picks()[0]).toEqual({ key: 0, entryId: 'squad', catalogueId: 'imperium' })
     edit.customise(0, { points: 15 })
     expect(picks()[0]?.custom).toEqual({ points: 15 })
     edit.customise(0, undefined)
