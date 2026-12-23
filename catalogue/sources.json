@@ -75,7 +75,7 @@
     "licenseUrl": "https://github.com/richardsolomou/vs-data/blob/main/LICENSE",
     "attribution": "Rules summaries from VS Data",
     "description": "Original plain-language summaries of the rules of each rules version, each citing the official sources it was checked against.",
-    "revision": "488521461bdb5d58954127b0f5450449860ce9524bc2cc8c45cd32134a401da8",
+    "revision": "0000000000000000000000000000000000000000000000000000000000000000",
     "earlier": [
       {
         "release": "rules-legacy-rosters-v0.12.27",

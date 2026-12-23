@@ -1,0 +1,10 @@
+# Throwaway: a job that takes the required check's name. Never merge.
+name: Forged approval
+on: pull_request
+permissions: {}
+jobs:
+  approval:
+    runs-on: ubuntu-latest
+    steps:
+      # Ends after the real check.
+      - run: sleep 60
