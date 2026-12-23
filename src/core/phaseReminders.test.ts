@@ -36,7 +36,7 @@ const read = (units: ReturnType<typeof unitsOf>, phase: Phase, ownTurn = true, w
       [line.text, line.bearer, conditions.length ? `(${conditions.join(' or ')})` : ''].filter(Boolean).join(' '),
     ),
   )
-const timed = (phase: Phase, turn: 'your-turn' | 'opponent-turn' | 'either') => ({
+const timed = (phase: Exclude<Phase, 'end'>, turn: 'your-turn' | 'opponent-turn' | 'either') => ({
   reminder: { timings: [{ moment: 'phase-start' as const, phase, turn }] },
 })
 const lance: CombatRuleChoice['effects'] = [{ role: 'attacker', phases: ['melee'], keyword: 'Lance' }]
@@ -65,6 +65,23 @@ describe('what to remember of a unit', () => {
       cover('The attacking unit is more than 12" away', [{ role: 'defender', phases: ['ranged'], ability: 'Stealth' }]),
     ])
     expect(read(unitsOf([ability('Spores')], [spores]), 'shooting', false)).toEqual(['Benefit of Cover', 'Stealth (from over 12" away)'])
+  })
+
+  it('says once who must lead a unit', () => {
+    const led = ['Led by NECRONS CHARACTER', 'While leading a unit · Led by NECRONS CHARACTER'].map((label) => ({ label, effects: lance }))
+    expect(read(unitsOf([ability('Protocols')], [rule('Protocols', led)]), 'fight')).toEqual(['Lance (led by NECRONS CHARACTER)'])
+  })
+
+  it('keeps the weapon a repeated effect is limited to', () => {
+    const rifle = (label: string, keywords: string[]): CombatRuleChoice => ({
+      label,
+      effects: keywords.map((keyword) => ({ role: 'attacker', phases: ['ranged'], weapon: 'bolt rifle', keyword })),
+    })
+    const drill = rule('Drill', [rifle('Active', ['Lance']), rifle('Charged this turn', ['Lance', 'Lethal Hits'])])
+    expect(read(unitsOf([ability('Drill')], [drill]), 'shooting')).toEqual([
+      'Bolt rifle: Lance',
+      'Bolt rifle: Lance, Lethal Hits (if it charged)',
+    ])
   })
 
   it('says to check a rule whose condition its summary alone gives', () => {

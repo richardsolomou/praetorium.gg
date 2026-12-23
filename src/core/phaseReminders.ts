@@ -167,7 +167,9 @@ function conditionOf(
   { label, units, carries, selected }: CombatRuleChoice,
   attached: boolean,
 ): Pick<PhaseLine, 'condition' | 'conditional'> {
-  const parts = label.split(' · ').filter((part) => part !== 'Active' && !(attached && part === LEADING_CONDITION))
+  const stated = label.split(' · ').filter((part) => part !== 'Active')
+  // Beside whom it needs leading by, that a unit is led says nothing more.
+  const parts = stated.filter((part) => part !== LEADING_CONDITION || (!attached && stated.length === 1))
   // Only some units or models have it, which the ability's summary says.
   if (units || carries || selected) return { conditional: true }
   if (!parts.length) return {}
@@ -358,6 +360,9 @@ const conditionWords = (condition: string) =>
 
 const ROLE_ORDER: Record<PhaseLine['role'], number> = { attack: 0, defence: 1, penalty: 2, ability: 3 }
 
+/** Words that limit what is around them, as "Bolt rifle: Assault, Lethal Hits" or "Re-roll Hits, Re-roll Wounds against MONSTER". */
+const LIMITED = /[:;]| against |, not vs | if S is /
+
 /** A unit's reminders now. `woundsLeft` is what its one model has left, where the battle knows it. */
 function remindersOf(unit: PhaseUnit, now: Moment, woundsLeft: number | undefined): Reminder[] {
   const found = new Map<string, { line: PhaseLine; conditions: Set<string>; always: boolean }>()
@@ -380,6 +385,8 @@ function remindersOf(unit: PhaseUnit, now: Moment, woundsLeft: number | undefine
   return [...found.values()]
     .flatMap(({ line, conditions, always }): Reminder[] => {
       if (always) return [{ line, conditions: [] }]
+      // A weapon or a target a line is limited to reaches all of it, so such a line stays whole.
+      if (LIMITED.test(line.text)) return [{ line, conditions: [...conditions] }]
       const added = line.text.split(', ').filter((part) => !given.has(`${line.ability.name}:${part}`))
       return added.length ? [{ line: { ...line, text: added.join(', ') }, conditions: [...conditions] }] : []
     })
