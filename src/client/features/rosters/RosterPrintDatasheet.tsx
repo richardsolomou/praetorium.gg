@@ -119,7 +119,13 @@ export function RosterPrintDatasheet({
   const owner = datasheetUnit(catalogueId, sheet.id)
   const { unit, ranged, melee } = datasheetProfilesByKind(sheet)
   // VS Data's typed saves, by the sheet's own VS Data unit where its entry names none, as a unit only VS Data defines.
-  const saves = useInvulnerableSaves({ id: sheet.id, vsUnitId: sheet.vsUnitId, profiles: unit, bearerSaves: sheet.bearerSaves })
+  const saves = useInvulnerableSaves({
+    id: sheet.id,
+    vsUnitId: sheet.vsUnitId,
+    profiles: unit,
+    bearerSaves: sheet.bearerSaves,
+    customSaves: sheet.customSaves,
+  })
   // The printed save stands for the catalogue's ability writing it out.
   const listed = sheet.abilities.filter((ability) => !saves.length || !isWrittenInvulnerableSave(ability.name))
   const own = listed.filter((ability) => ability.kind !== 'core' && ability.kind !== 'faction')

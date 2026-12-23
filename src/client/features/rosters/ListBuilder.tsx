@@ -54,7 +54,7 @@ import { reportDataProblem } from '../feedback/support'
 import { armyAvailability } from './armyAvailability'
 import { RosterCombatDialog } from '../simulator/RosterCombatDialog'
 import { RosterPrintPack, type RosterPrintInput } from './RosterPrintPack'
-import type { CombatRoster } from '../simulator/useCombatant'
+import { fieldedPicks, type CombatRoster } from '../simulator/useCombatant'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useAccountPrompt } from './AccountPrompt'
 import { toggled, withMember } from '../../../core/collections'
@@ -105,6 +105,8 @@ type Props = {
     updatedAt?: number
     archived?: boolean
   }
+  /** `initial` is a copy an older app left on this device, without the customisations the server kept. */
+  olderCopy?: boolean
   initialFaction?: RosterSetupFaction | null
   snapshotEdition?: Pick<CatalogueEdition, 'id' | 'name' | 'status'> | null
   /**
@@ -188,6 +190,7 @@ function announceSwitchToEdit(unitName: string) {
 export function ListBuilder({
   prep,
   initial,
+  olderCopy,
   initialFaction,
   snapshotEdition,
   frozen,
@@ -319,6 +322,7 @@ export function ListBuilder({
   const listName = name.trim()
   const { draft, storedPrep, save, saving, applied, markSaved } = useRosterAutosave({
     initial,
+    olderCopy,
     prep,
     name,
     setup,
@@ -849,7 +853,8 @@ export function ListBuilder({
     setCompareTargets(compare)
     setCombatRoster({
       ...setup,
-      picks: positioned,
+      // With a custom unit's abilities, which the simulator fields (`fieldedPicks`).
+      picks: fieldedPicks(positioned, annotated),
       pickIndex,
       // A fielded list is simulated as its battle froze it, never through the saved roster, which may since have changed or gone private.
       ...(simulatorSource || savedId ? { saved: { source: simulatorSource ?? { id: savedId }, name: shownName || 'Roster' } } : {}),

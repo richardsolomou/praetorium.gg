@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Signals } from './product/runtime'
 import { freshDatabase } from '../db/testDatabase'
@@ -11,7 +12,7 @@ import type { RosterPick } from '../core/roster'
 import { picksAfterSetupChange } from '../core/rosterSetup'
 import { callProduct } from './product/dispatch'
 import { LOCKED_ROSTER_MESSAGE } from '../core/rosterLock'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { rosterPrices, rosters } from '../db/schema'
 import { pricingFingerprint } from './pricingFingerprint'
 import { rosterFromRow } from './rosterPersistence'
@@ -183,6 +184,62 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     await store.setRosterVisibility(id, userId, 'public', now + 4)
     await store.deleteRoster(id, userId)
     expect(await discovered()).toEqual([])
+  })
+
+  it('keeps a public list with a custom unit out of discovery and its counts until its customisation is gone', async () => {
+    const store = new ProductOperator(fresh.database)
+    const id = randomUUID()
+    const userId = randomUUID()
+    const catalogueId = `catalogue-${randomUUID()}`
+    const now = Date.now()
+    const discovered = async () => {
+      const { rows, groups } = await store.discoverRosters({
+        audience: 'public',
+        viewerId: null,
+        sort: 'updated-desc',
+        catalogueIds: [catalogueId],
+        detachmentIds: null,
+        before: null,
+        limit: 10,
+        tally: true,
+      })
+      const counted = (groups ?? []).filter((group) => group.catalogueId === catalogueId).reduce((sum, group) => sum + group.count, 0)
+      return { rows: rows.map((row) => row.id), counted }
+    }
+    const save = (picks: unknown[], at: number) =>
+      store.saveRoster({
+        id,
+        userId,
+        name: 'House-ruled roster',
+        catalogueId,
+        detachmentId: null,
+        disposition: null,
+        limit: 1_000,
+        picks: JSON.stringify(picks),
+        prep: null,
+        tags: '[]',
+        waivedRules: '[]',
+        optionalRules: '[]',
+        borrowedDetachmentId: null,
+        visibility: 'public',
+        source: 'editable',
+        customUnits: true,
+        now: at,
+      })
+    await save([{ entryId: 'squad' }, { entryId: 'captain', custom: { abilities: [{ name: 'Champion', description: '' }] } }], now)
+    expect(await discovered()).toEqual({ rows: [], counted: 0 })
+    // A customisation that changes nothing is no custom unit.
+    await save([{ entryId: 'squad' }, { entryId: 'captain', custom: { points: 0, units: { captain: {} } } }], now + 1)
+    expect(await discovered()).toEqual({ rows: [id], counted: 1 })
+    await save([{ entryId: 'squad', custom: { points: 5 } }], now + 2)
+    expect(await discovered()).toEqual({ rows: [], counted: 0 })
+    // As a list an agent customised before the column existed, which the migration that adds it marks.
+    await fresh.database.update(rosters).set({ hasCustomUnits: null }).where(eq(rosters.id, id))
+    expect(await discovered()).toEqual({ rows: [id], counted: 1 })
+    const migration = await readFile('drizzle/0018_roster_custom_units.sql', 'utf8')
+    for (const statement of migration.split('--> statement-breakpoint').filter((part) => part.includes('UPDATE')))
+      await fresh.database.execute(sql.raw(statement))
+    expect(await discovered()).toEqual({ rows: [], counted: 0 })
   })
 
   /** One player's lists on a catalogue of their own, saved at `now`, and the stored prices to write for them. */
@@ -820,6 +877,96 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       '[{"entryId":"unit-proof","floor":true}]',
       current.picks,
     ])
+  })
+
+  it("keeps each unit's customisation through saves from an older app, which can't read it, and a locked list stays saveable", async () => {
+    const store = new ProductOperator(fresh.database)
+    const userId = randomUUID()
+    const champion = { points: 20, abilities: [{ name: 'Crucible Champion', description: 'Fights first.' }] }
+    const veteran = { points: -10 }
+    const squad = (models: number, custom?: object) => ({
+      entryId: 'squad',
+      vs: { models: { trooper: models }, options: {} },
+      ...(custom ? { custom } : {}),
+    })
+    const input = {
+      ...lockedInput(userId),
+      customUnits: true,
+      picks: JSON.stringify([{ entryId: 'captain', custom: champion }, squad(5, veteran), squad(10)]),
+    }
+    await store.saveRoster(input)
+    const { customUnits: _reads, ...older } = input
+    const stored = async () =>
+      (JSON.parse((await store.roster(input.id))!.picks) as RosterPick[]).map((pick) => [pick.entryId, pick.custom ?? null])
+
+    // Reordered, with the Captain duplicated: the older app sends no customisation, so each copy keeps the stored one.
+    const reordered = [squad(5), squad(10), { entryId: 'captain' }, { entryId: 'captain' }]
+    expect(await store.saveRoster({ ...older, picks: JSON.stringify(reordered), now: input.now + 1 })).toBe('updated')
+    expect(await stored()).toEqual([
+      ['squad', veteran],
+      ['squad', null],
+      ['captain', champion],
+      ['captain', null],
+    ])
+
+    // The duplicate and the plain squad removed.
+    expect(await store.saveRoster({ ...older, picks: JSON.stringify([squad(5), { entryId: 'captain' }]), now: input.now + 2 })).toBe(
+      'updated',
+    )
+    expect(await stored()).toEqual([
+      ['squad', veteran],
+      ['captain', champion],
+    ])
+
+    // Locked, the same list saved again from the older app is no edit of it.
+    expect(await store.setRosterLocked(input.id, userId, true, input.now + 3)).toBe(true)
+    expect(await store.saveRoster({ ...older, picks: JSON.stringify([squad(5), { entryId: 'captain' }]), now: input.now + 4 })).toBe(
+      'updated',
+    )
+    expect(await stored()).toEqual([
+      ['squad', veteran],
+      ['captain', champion],
+    ])
+    expect(await store.setRosterLocked(input.id, userId, false, input.now + 5)).toBe(true)
+
+    // Moved to another rules version of its book, which names that version's book on every pick.
+    const book = `mfm-14~${input.catalogueId}`
+    const moved = [squad(5), { entryId: 'captain' }].map((pick) => ({ ...pick, catalogueId: book }))
+    expect(await store.saveRoster({ ...older, catalogueId: book, picks: JSON.stringify(moved), now: input.now + 6 })).toBe('updated')
+    expect(await stored()).toEqual([
+      ['squad', veteran],
+      ['captain', champion],
+    ])
+
+    // A save from this app that leaves a customisation out removes it.
+    expect(
+      await store.saveRoster({ ...input, picks: JSON.stringify([squad(5), { entryId: 'captain', custom: champion }]), now: input.now + 7 }),
+    ).toBe('updated')
+    expect(await stored()).toEqual([
+      ['squad', null],
+      ['captain', champion],
+    ])
+  })
+
+  it("keeps each unit's customisation through a device's queued save that can't read it, past a locked list's check", async () => {
+    const store = new ProductOperator(fresh.database)
+    const userId = randomUUID()
+    const champion = { points: 20, abilities: [{ name: 'Crucible Champion', description: 'Fights first.' }] }
+    const input = { ...lockedInput(userId), customUnits: true, picks: JSON.stringify([{ entryId: 'captain', custom: champion }]) }
+    await store.saveRoster(input)
+    expect(await store.setRosterLocked(input.id, userId, true, input.now + 1)).toBe(true)
+    const { customUnits: _reads, ...unread } = input
+    const synced = await store.syncRoster({
+      row: JSON.stringify({ ...unread, picks: JSON.stringify([{ entryId: 'captain' }]), now: input.now + 2 }),
+      operationId: randomUUID(),
+      fingerprint: 'e'.repeat(64),
+      expectedVersion: (await store.roster(input.id))!.updatedAt,
+      deleted: false,
+    })
+    expect({ outcome: synced.outcome, picks: JSON.parse((await store.roster(input.id))!.picks) }).toEqual({
+      outcome: 'applied',
+      picks: [{ entryId: 'captain', custom: champion }],
+    })
   })
 
   it('stores a save on a folded rules version with the IDs the maps give, as stored rosters read as stored', async () => {

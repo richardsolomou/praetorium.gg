@@ -1,6 +1,7 @@
 import type { BattleEndReason, Command, SubmitResult } from '../core/battle'
 import type { BattleView } from '../core/battleView'
 import { isGuestSeat } from '../core/newBattle'
+import { isCustomPick } from '../core/customUnits'
 import { captureWrite } from './mutationTelemetry'
 import { armyVariantCounts, rosterVariantProperties } from './rosterTelemetry'
 
@@ -72,6 +73,13 @@ export async function captureBattleCommand(
   const kind = screen ? gameKind(screen.view) : {}
   // A draft becomes a battle once its last army is chosen, which is when it counts as created.
   if (filled) captureWrite(userId, 'battle_created', delivery, { battle_id: battleId, draft: true, ...kind })
-  if (event) captureWrite(userId, event, delivery, { battle_id: battleId, ...kind, ...(await variantProperties(command, screen?.view)) })
+  if (event)
+    captureWrite(userId, event, delivery, {
+      battle_id: battleId,
+      ...kind,
+      ...(await variantProperties(command, screen?.view)),
+      // Read from the fielded picks, so a pasted list, which has none, counts as having no custom unit.
+      ...(command.kind === 'attach-roster' ? { has_custom_units: (command.roster.built?.picks ?? []).some(isCustomPick) } : {}),
+    })
   if (finished) captureWrite(userId, 'battle_finished', delivery, { battle_id: battleId, reason: finished, ...kind })
 }

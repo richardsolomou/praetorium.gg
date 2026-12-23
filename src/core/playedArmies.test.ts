@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { type Command, reduceBattle } from './battle'
+import { ALICE, BOB, builtRoster, log, PLAYERS } from './battle.fixtures'
 import { matchesPlayedArmy, playedArmies, playedPriceable } from './playedArmies'
 import { copiedArmy } from './rosterCopies'
-import type { DigestSeat } from './battleDigest'
+import { battleDigest, type DigestSeat } from './battleDigest'
 import type { StandingBattle } from './standings'
 
 const built = {
@@ -81,6 +83,19 @@ describe('playedArmies', () => {
 
   it('leaves out a practice opponent', () => {
     expect(battle('finished', [seat('kieran'), seat('sam', built, true)]).map((army) => army.player.id)).toEqual(['kieran'])
+  })
+
+  it('leaves out an army that fielded a custom unit, as its list froze it', () => {
+    const custom = builtRoster('House rules', ['Squad', 'Captain']) as Extract<Command, { kind: 'attach-roster' }>
+    custom.roster.built!.units[1]!.custom = true
+    const logged = log([ALICE, custom], [BOB, builtRoster('Plain', ['Squad'])])
+    const [alice, bob] = battleDigest(reduceBattle(PLAYERS, logged), logged).seats
+    expect([alice?.custom, bob?.custom]).toEqual([true, undefined])
+    const seats = [
+      { ...seat('kieran'), custom: alice?.custom },
+      { ...seat('sam'), custom: bob?.custom },
+    ]
+    expect(battle('finished', seats).map((army) => army.player.id)).toEqual(['sam'])
   })
 
   it('keeps the rules version the army was fielded under', () => {

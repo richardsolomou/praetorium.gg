@@ -649,6 +649,11 @@ export const saveRosterSchema = rosterContentSchema
       .literal(true)
       .optional()
       .describe('Sent by code that starts a choice on its printed default; a save without it keeps each unit on its cheapest.'),
+    // Kept out of the content a review compares too.
+    customUnits: z
+      .literal(true)
+      .optional()
+      .describe("Sent by code that reads a unit's customisation; a save without it keeps each unit's stored one."),
   })
   .overwrite(sentRosterIds)
 

@@ -1,0 +1,132 @@
+// @vitest-environment happy-dom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, createElement, useEffect, useMemo, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { RosterPick } from '../../../core/roster'
+import { rosterSetupOf } from './rosterDraft'
+import { annotatedPicks } from './rosterPicks'
+import { useRosterAutosave } from './useRosterAutosave'
+
+const mocks = vi.hoisted(() => ({ save: vi.fn() }))
+vi.mock('../../functions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../functions')>()),
+  saveRoster: mocks.save,
+}))
+vi.mock('../../queries', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../queries')>()),
+  invalidateSavedRosters: vi.fn(),
+}))
+
+const prep = { stratagems: [], secondaries: [] }
+const champion = { points: 20, abilities: [{ name: 'Crucible Champion', description: 'Fights first.' }] }
+// A copy as the page opens it: an older one is a copy an older app left on this device, without the customisations the
+// server kept; a refetch brings the server's copy with them.
+const copy = (updatedAt: number, older: boolean, picks: RosterPick[]) => ({
+  id: 'list',
+  name: 'Shield Host',
+  catalogueId: 'custodes',
+  detachmentIds: ['shield-host'],
+  disposition: null,
+  limit: 2000,
+  picks,
+  waivedRules: [],
+  visibility: 'private' as const,
+  source: 'editable' as const,
+  updatedAt,
+  older,
+})
+const stripped = copy(100, true, [{ entryId: 'captain' }, { entryId: 'guard' }])
+const fetched = (updatedAt: number) => copy(updatedAt, false, [{ entryId: 'captain', custom: champion }, { entryId: 'guard' }])
+
+let edit: (picks: RosterPick[]) => void = () => {}
+let reloads = 0
+// The builder's own wiring: the picks it edits, and a reload that takes the opened copy in whole.
+function Builder({ initial }: { initial: ReturnType<typeof copy> }) {
+  const [picks, setPicks] = useState(initial.picks)
+  // Held in state as ListBuilder holds it: a setup new each render would rerun the autosave in the render that adopts a copy.
+  const [[name, setup]] = useState(() => {
+    const { name: opened, ...rest } = rosterSetupOf(initial)
+    return [opened, rest] as const
+  })
+  const annotated = useMemo(() => annotatedPicks(picks), [picks])
+  useEffect(() => {
+    edit = setPicks
+  }, [])
+  useRosterAutosave({
+    initial,
+    olderCopy: initial.older,
+    prep,
+    name,
+    setup,
+    savedPrep: prep,
+    annotated,
+    editable: true,
+    remindersPending: false,
+    reload: () => {
+      reloads += 1
+      setPicks(initial.picks)
+    },
+  })
+  return null
+}
+
+const client = new QueryClient()
+let root: ReturnType<typeof createRoot>
+const show = (initial: ReturnType<typeof copy>) =>
+  act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(Builder, { initial }))))
+// Past the autosave's settle pause, with the save it starts answered.
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 300)))
+const sent = () => mocks.save.mock.calls.map(([save]) => ({ fromOlderCopy: Boolean(save.fromOlderCopy), picks: save.data.picks.length }))
+
+beforeEach(() => {
+  mocks.save.mockReset()
+  reloads = 0
+  root = createRoot(document.createElement('div'))
+})
+
+it("says every save from a builder opened on an older app's copy never read the customisations, when a device clock ahead skips the refetch", async () => {
+  // The device's clock runs ahead of the server's, so its own save dates the list past the server's later copy.
+  mocks.save.mockResolvedValue({ id: 'list', updatedAt: 10_000 })
+  await show(stripped)
+  await act(async () => edit([...stripped.picks, { entryId: 'wardens' }]))
+  await settle()
+  await show(fetched(500))
+  await act(async () => edit([...stripped.picks, { entryId: 'wardens' }, { entryId: 'wardens' }]))
+  await settle()
+  expect({ reloads, sent: sent() }).toEqual({
+    reloads: 0,
+    sent: [
+      { fromOlderCopy: true, picks: 3 },
+      { fromOlderCopy: true, picks: 4 },
+    ],
+  })
+})
+
+it("says so when the refetch lands while an edit of the older app's copy is unsettled", async () => {
+  mocks.save.mockResolvedValue({ id: 'list', updatedAt: 200 })
+  await show(stripped)
+  await act(async () => edit([...stripped.picks, { entryId: 'wardens' }]))
+  await show(fetched(150))
+  await settle()
+  expect({ reloads, sent: sent() }).toEqual({ reloads: 0, sent: [{ fromOlderCopy: true, picks: 3 }] })
+})
+
+it("says a save read the customisations once the builder takes in the server's copy", async () => {
+  mocks.save.mockResolvedValue({ id: 'list', updatedAt: 300 })
+  await show(stripped)
+  await show(fetched(150))
+  await settle()
+  await act(async () => edit([...fetched(150).picks, { entryId: 'wardens' }]))
+  await settle()
+  expect({ reloads, sent: sent() }).toEqual({ reloads: 1, sent: [{ fromOlderCopy: false, picks: 3 }] })
+})
+
+it("says a save read the customisations once a refetch shows the server's copy is the one the page holds", async () => {
+  mocks.save.mockResolvedValue({ id: 'list', updatedAt: 300 })
+  await show(stripped)
+  await show({ ...stripped, updatedAt: 150, older: false })
+  await act(async () => edit([...stripped.picks, { entryId: 'wardens' }]))
+  await settle()
+  expect({ reloads, sent: sent() }).toEqual({ reloads: 0, sent: [{ fromOlderCopy: false, picks: 3 }] })
+})

@@ -8,7 +8,7 @@ import { materializeCatalogue } from './catalogueMaterialize'
 
 let root: string
 let directory: string
-const disabled = new Set(['icons', 'battlemaster', 'translations', 'summaries'] as const)
+const disabled = new Set(['icons', 'translations', 'summaries'] as const)
 const bsdata = { repository: 'BSData/branch', branch: 'main', revision: 'a'.repeat(40), license: null }
 const edition = (id: string, base = false) => ({
   edition: { id, name: id, status: 'released', default: base, catalogueIds: ['cat'], releases: [{ at: 1, status: 'released' }] },

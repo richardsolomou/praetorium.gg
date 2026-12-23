@@ -94,6 +94,8 @@ type SaveRosterInput = {
   copiedFromRosterId?: string | null
   /** Sent by code that starts a choice on its printed default; without it the product database keeps each unit on its cheapest. */
   printedDefaults?: boolean
+  /** Sent by code that reads a unit's customisation; without it the product database keeps each unit's stored one. */
+  customUnits?: boolean
   visibility: RosterVisibility
   source: RosterSource
   /** The version the save was written against; a roster saved since comes back `stale` and is left as it is. */
@@ -213,6 +215,7 @@ export function withRosters<B extends ProductBase>(Base: B) {
             optionalRules: input.optionalRules ?? '[]',
             borrowedDetachmentId: input.borrowedDetachmentId ?? null,
             printedDefaults: input.printedDefaults === true ? true : undefined,
+            customUnits: input.customUnits === true ? true : undefined,
           }),
         ],
         z.enum(['inserted', 'updated', 'forbidden', 'locked', 'stale']),

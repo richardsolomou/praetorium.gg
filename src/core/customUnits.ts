@@ -1,0 +1,121 @@
+import { z } from 'zod'
+import { diceExpression } from './combat'
+import { editionFamilyId } from './catalogueEdition'
+import { abilityGrantsSchema } from './combatAdjustments'
+
+/**
+ * A unit a player customised for narrative play, such as a Crusade champion: a points change, abilities they wrote, and
+ * stat lines that replace the printed ones. These schemas name no pick and no VS Data ID, so a homebrew datasheet could
+ * reuse them; only the pick's `custom` records (`rosterPickSchema`) key them by line.
+ */
+const dice = z
+  .string()
+  .max(8)
+  .refine((value) => diceExpression(value) !== null)
+
+/** A unit line's stats, each an absolute value replacing the printed one; wargear and rules still add on top. */
+export const unitStatsSchema = z
+  .object({
+    movement: z.int().min(0).max(99),
+    toughness: z.int().min(1).max(30),
+    save: z.int().min(2).max(7),
+    wounds: z.int().min(1).max(100),
+    leadership: z.int().min(2).max(12),
+    objectiveControl: z.int().min(0).max(99),
+    /** Null removes the printed invulnerable save. */
+    invulnerable: z.int().min(2).max(6).nullable(),
+  })
+  .partial()
+
+/** A weapon line's profile, each an absolute value replacing the printed one. */
+export const weaponStatsSchema = z
+  .object({
+    attacks: dice,
+    skill: z.int().min(2).max(6),
+    strength: z.int().min(1).max(30),
+    ap: z.int().min(-10).max(0),
+    damage: dice,
+  })
+  .partial()
+
+export const customAbilitySchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  description: z.string().trim().max(300),
+  grants: abilityGrantsSchema.optional(),
+  /** True: the grants reach the whole attached unit. Absent: this unit only. */
+  attachedUnit: z.boolean().optional(),
+})
+
+export const atMost = (count: number) => (lines: object) => Object.keys(lines).length <= count
+
+export type CustomUnit = {
+  points?: number
+  abilities?: z.infer<typeof customAbilitySchema>[]
+  /** By VS Data unit-line ID. */
+  units?: Record<string, z.infer<typeof unitStatsSchema>>
+  /** By VS Data weapon-line ID. */
+  weapons?: Record<string, z.infer<typeof weaponStatsSchema>>
+}
+
+const changesLine = (lines: Record<string, object> | undefined) =>
+  Object.values(lines ?? {}).some((line) => Object.values(line).some((value) => value !== undefined))
+
+/**
+ * Whether a pick is a custom unit: the one answer the badge, an event's refusal, Discover and telemetry read. An empty
+ * customisation, an empty record, a line that changes nothing and a zero points change are not custom.
+ */
+export const isCustomPick = (pick: { custom?: CustomUnit } | undefined): boolean => {
+  const custom = pick?.custom
+  if (!custom) return false
+  return Boolean(custom.points) || Boolean(custom.abilities?.length) || changesLine(custom.units) || changesLine(custom.weapons)
+}
+
+/** Whether a list's picks as stored hold a custom unit, which a roster's `hasCustomUnits` column keeps for Discover. */
+export const savedListIsCustom = (picks: string) =>
+  picks.includes('"custom"') && (JSON.parse(picks) as { custom?: CustomUnit }[]).some(isCustomPick)
+
+/** The points a pick's customisation adds to the price of the unit, or takes away. */
+export const customPointsOf = (pick: { custom?: CustomUnit } | undefined) => pick?.custom?.points ?? 0
+
+/** What a customisation changes in a unit's price and stats, leaving out the abilities' text, which reprices nothing. */
+export function pricedCustom(custom: CustomUnit | undefined): CustomUnit | undefined {
+  if (!custom) return undefined
+  const { abilities: _abilities, ...priced } = custom
+  return isCustomPick({ custom: priced }) ? priced : undefined
+}
+
+/**
+ * Stored picks as a save from a client that can't read customisations writes them, both as JSON: each pick takes the
+ * customisation the roster stores on the same copy of its datasheet, the nth pick of one `entryId` and book matching the
+ * nth stored one, and whatever the save sent in its place is dropped. Books compare by family, the list's own as none, so
+ * a move to another rules version keeps them, as `frozenPickKey` compares them. Order among copies of one datasheet
+ * decides the match: other units can move, but swapping two copies, or adding or removing one before another, moves the
+ * customisation with the position. Not `frozenPickKey`, which ignores `vs` and so tells no VS pick's copies apart.
+ * Unchanged where neither holds one.
+ */
+export function picksKeepingCustom(picks: string, stored: string, listCatalogueId: string) {
+  if (!picks.includes('"custom"') && !stored.includes('"custom"')) return picks
+  type StoredPick = { entryId: string; catalogueId?: string; custom?: CustomUnit }
+  const list = editionFamilyId(listCatalogueId)
+  const copyKey = (pick: StoredPick, copies: Map<string, number>) => {
+    const book = pick.catalogueId ? editionFamilyId(pick.catalogueId) : null
+    const datasheet = JSON.stringify([pick.entryId, book === list ? null : book])
+    const copy = copies.get(datasheet) ?? 0
+    copies.set(datasheet, copy + 1)
+    return `${datasheet}#${copy}`
+  }
+  const storedCopies = new Map<string, number>()
+  const kept = new Map<string, CustomUnit>()
+  for (const pick of JSON.parse(stored) as StoredPick[]) {
+    const key = copyKey(pick, storedCopies)
+    if (pick.custom) kept.set(key, pick.custom)
+  }
+  const sentCopies = new Map<string, number>()
+  return JSON.stringify(
+    (JSON.parse(picks) as StoredPick[]).map((pick) => {
+      const { custom: _sent, ...rest } = pick
+      const custom = kept.get(copyKey(pick, sentCopies))
+      return custom ? { ...rest, custom } : rest
+    }),
+  )
+}

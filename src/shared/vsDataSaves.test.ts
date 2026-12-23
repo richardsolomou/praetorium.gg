@@ -3,7 +3,7 @@ import { datasheetFixture } from '../core/datasheet.fixtures'
 import { combatTarget } from '../core/combatProfiles'
 import { activeCombatRules, combatRuleChoices, combatRuleKey, type CombatRule } from '../core/combatRules'
 import type { VsDataInvulnerableSave } from './vsData'
-import { withVsDataSaves } from './vsDataSaves'
+import { withSaves, withVsDataSaves } from './vsDataSaves'
 
 const model = (name: string, invulnerable?: string) => ({
   id: name,
@@ -108,5 +108,18 @@ it('holds each of a profile’s saves for its own attacks', () => {
   expect(activeCombatRules(projected.rules, {}).flatMap(({ effects }) => effects)).toEqual([
     { role: 'defender', phases: ['ranged'], invulnerable: 6 },
     { role: 'defender', phases: ['melee'], invulnerable: 4 },
+  ])
+})
+
+it('keeps a custom save on an attached member’s line and its bearers’ beside VS Data’s save for another line', () => {
+  const line = (id: string, name: string, invulnerable?: string) => ({ ...model(name, invulnerable), id })
+  const profiles = [line('attached:1:vs:a', 'A', '3+'), line('attached:1:vs:a|held', 'A (Shield)', '3+'), line('attached:1:vs:b', 'B')]
+  const member = withSaves({ selected: datasheetFixture({ profiles, customSaves: ['a'] }), rules: [] }, [
+    { profile: 'b', model: 'B', roll: 5 },
+  ])
+  expect(member.selected.profiles.map((profile) => profile.values.find((value) => value.name === 'InSv')?.value)).toEqual([
+    '3+',
+    '3+',
+    '5+',
   ])
 })

@@ -89,7 +89,7 @@ const inputSchema = z.object({
   attackerRules: sideRuleChoicesSchema
     .optional()
     .describe(
-      'Rules and stratagems to switch on for every attacking unit that has them, by rule id from simulate_combat\'s rules for those units: 0 turns a rule off and n selects its nth option, as there. A unit lists only the options its keywords allow, so where units list different options of one rule, n counts them on the unit that lists the most, and each other unit takes that same option when it lists it, or keeps its default; a number two units with as many options read as different options is refused. Name the option instead, by its label in simulate_combat\'s rules, or give several labels, and each unit holding the rule takes the first of them it lists, or keeps its default: ["Active", "Condition the rule states"] switches on a rule whose one option reads differently on different units. chosenRules names the option taken.',
+      'Rules and stratagems to switch on for every attacking unit that has them, by rule id from simulate_combat\'s rules for those units: 0 turns a rule off and n selects its nth option, as there. A unit lists only the options its keywords allow, so where units list different options of one rule, n counts them on the unit that lists the most, and each other unit takes that same option when it lists it, or keeps its default; a number two units with as many options read as different options is refused. Name the option instead, by its label in simulate_combat\'s rules, or give several labels, and each unit holding the rule takes the first of them it lists, or keeps its default: ["Active", "Condition the rule states"] switches on a rule whose one option reads differently on different units. chosenRules names the option taken. A custom ability\'s id that several units hold is refused, as each unit\'s is its own.',
     ),
   defender: rosterSourceSchema('The defending roster, in the same shape.'),
   defenderPatch: rosterPatchSchema.optional().describe("Changes to try on the defending roster, in the shape check_roster's patch takes."),
@@ -231,6 +231,15 @@ function withChosenRules(units: readonly TableUnit[], chosen: SideRuleChoices, r
       unit.rules.filter((rule) => rule.id === id).map((rule) => ({ index, rule, options: rule.included ? [] : combatRuleChoices(rule) })),
     )
     if (!holders.length) return { id, choice, units: [], notOffered: true as const }
+    // A custom ability is its own unit's (`customAbilityRules`): a duplicated squad's copy, or another squad's ability of
+    // the same datasheet, holds the same id, and one choice can't say which the agent means.
+    const owners = [...new Set(holders.flatMap(({ index, rule }) => (rule.customAbility ? [index] : [])))]
+    if (owners.length > 1) {
+      refusals.push(
+        `${holders[0]!.rule.name} (${id}) is a custom ability ${owners.map((index) => `${units[index]!.name} (entry ${units[index]!.entries[0]})`).join(' and ')} each hold as their own; compare those units one at a time, each with simulate_combat, to choose it.`,
+      )
+      return { id, choice, units: [] }
+    }
     // A unit's keywords leave out the options meant for others (`forUnit`), so one number can name another option on
     // another unit: the choice is the option the unit with the most options numbers so, found on each by its label.
     const widest = holders.reduce((most, holder) => (holder.options.length > most.options.length ? holder : most))

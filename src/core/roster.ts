@@ -1,5 +1,6 @@
 /** Saved picks are rebuilt and repriced against the current rules version's VS Data. */
 
+import type { CustomUnit } from './customUnits'
 import type { FrozenPick } from './frozenPicks'
 import type { UnitChoice, UnitToggle } from './unitChoices'
 import type { UnitSize } from './unitShape'
@@ -34,6 +35,8 @@ export type RosterPick = {
   nickname?: string
   /** The owner's private preparation note; see `withoutUnitNotes`. */
   note?: string
+  /** The player's customisation of the unit, public as a nickname is; read it through `isCustomPick`. */
+  custom?: CustomUnit
   /** Saved before a choice started on the option its card prints: a choice it never made stays on the cheapest, as it was. */
   floor?: true
   /**

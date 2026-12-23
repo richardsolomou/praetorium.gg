@@ -264,6 +264,8 @@ export const rosters = pgTable(
     printedDefaults: boolean('printed_defaults'),
     /** Derived from `picks` on every write, so lists read without parsing them. */
     unitCount: integer('unit_count').notNull(),
+    /** Derived from `picks` on every write: true when the list holds a custom unit (`isCustomPick`), else null. Discover leaves these out. */
+    hasCustomUnits: boolean('has_custom_units'),
   },
   (table) => [index('rosters_user_id_idx').on(table.userId), index('rosters_visibility_idx').on(table.visibility)],
 )
