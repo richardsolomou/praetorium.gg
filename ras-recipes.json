@@ -49,7 +49,8 @@
         "Draft pull requests run only the static, unit and build lanes, and a required `ready` job needs every lane and fails on a draft; ready pull requests run only the lanes and browser specs scripts/laneScope.ts says their change can affect, and pushes to main run everything.",
         "The application releases with Changesets (release.yml calls release-changesets.yml@v1) and deploys released revisions, so `changesets:check` is part of `pnpm check`. release.yml passes `tag-command: pnpm exec tsx scripts/releaseTag.ts`, which tags a release of only the mobile workspace package `mobile-v<version>`, since the root version the default tag reads does not move.",
         "Dependabot keeps the recipe's grouping and cooldown; better-auth and its @better-auth plugins are no longer ignored and move together in the same grouped pull request.",
-        "Dependabot groups `better-auth` with `@better-auth/*`, because Better Auth's plugins pin its core version and a lone bump splits the types."
+        "Dependabot groups `better-auth` with `@better-auth/*`, because Better Auth's plugins pin its core version and a lone bump splits the types.",
+        "Dependabot checks Docker images daily, not weekly: Dockerfile.node's base image comes from public ECR, which answers most of its anonymous tag reads with 429, and a failed run waits for the next one."
       ]
     },
     "database-postgres": {
