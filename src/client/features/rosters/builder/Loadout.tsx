@@ -4,7 +4,7 @@ import { usePostHog } from '@posthog/react'
 import { cloneElement, type ReactElement, type ReactNode, useContext, useEffect, useMemo, useRef } from 'react'
 import { EditPencil } from './EditPencil'
 import { CustomStatline, customWeaponNote } from './CustomStats'
-import type { CustomUnit } from '../../../../core/customUnits'
+import { type CustomUnit, isCustomPick } from '../../../../core/customUnits'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import type { RosterPick } from '../../../../core/roster'
@@ -237,6 +237,7 @@ export function Loadout({
   const { data: printedSheets } = useQuery({
     ...printedRequest,
     enabled: printedRequest.enabled && Boolean(customStats) && pickIndex !== null && settledPicks[pickIndex]?.entryId === unit?.entryId,
+    placeholderData: (previous, previousQuery) => (forSameUnit(previousQuery) ? previous : undefined),
   })
   useEffect(() => {
     const measured = sheets && datasheetLoad(sheets)
@@ -723,5 +724,10 @@ function withoutCustomStats(picks: RosterPick[], index: number) {
   const custom = picks[index]?.custom
   if (!custom?.units && !custom?.weapons) return picks
   const { units: _units, weapons: _weapons, ...rest } = custom
-  return picks.map((pick, at) => (at === index ? { ...pick, custom: rest } : pick))
+  // As the pick reads with no customisation left (`pricedCustom`), so the request stays the one it was before any change.
+  return picks.map((pick, at) => {
+    if (at !== index) return pick
+    const { custom: _custom, ...printed } = pick
+    return isCustomPick({ custom: rest }) ? { ...printed, custom: rest } : printed
+  })
 }

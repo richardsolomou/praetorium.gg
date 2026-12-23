@@ -44,10 +44,11 @@ The **Note** box holds up to 500 characters that only you can see. Exports and o
 
 ## Customise a unit
 
-For a narrative game, such as a Crusade champion, open a unit's menu while building and choose **Customise unit**. Its pane opens at **Custom abilities and points**:
+For a narrative game, such as a Crusade champion, open a unit's menu while building and choose **Customise unit**. Its pane opens at **Custom abilities and points**, and its figures can be changed where the pane shows them:
 
 - **Points** adds or takes away up to 200 points in steps of 5. They count in the unit's price, the list's total and ally limits. A unit never costs less than 0.
-- **Add ability** writes up to five abilities of your own, each with a name of up to 60 characters and what it does in up to 300. They change no stats or dice: the name and the text are for you and your opponent to read.
+- **Add ability** writes up to five abilities of your own, each with a name of up to 60 characters and what it does in up to 300. The text is for you and your opponent to read. To have the simulator apply one, pick what it gives under it, such as **Lethal Hits** or **FNP**, and turn on **Reaches the whole attached unit** for a leader's ability that its unit shares; otherwise it is the unit's own. The simulator lists an ability that gives nothing as not calculated.
+- Tap a figure of the unit's statline, such as **T** or **W**, to change it for this unit, and **Invuln** to give it an invulnerable save, change it or take it away. Under each weapon it takes, **Customise** changes that weapon's figures. The unit's card, its battles and the simulator read the changed figures, and wargear and Enhancements still add to them.
 
 A customised unit shows **Custom** on its card, its list row, its pane, a battle's roster and your opponent's view of it, and the abilities are listed under its Enhancements. Anyone who can read the list sees them in the unit's pane, in a battle too, and on the printed reference pack. The text export adds a **Custom:** line under the unit. **Duplicate unit** keeps the customisation.
 
