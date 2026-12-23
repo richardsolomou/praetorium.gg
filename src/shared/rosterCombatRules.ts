@@ -1080,21 +1080,26 @@ function rosterCombatRules(
   }
   withoutRetiredSwitches()
   // A custom unit's own abilities, which its player wrote, read by the grants they ticked alone (`customAbilityRules`). Each
-  // member is named by its place in the attached unit, the unit it joins first, not by where the list puts it: the simulator
-  // keeps a switch by its rule's ID when it fields the unit without the rest of its list, renumbering its picks.
+  // member is named by its datasheet in the attached unit, and which copy of it, not by where the list puts it or its place
+  // among the members: the simulator keeps a switch by its rule's ID when it fields the unit without the rest of its list,
+  // renumbering its picks, and while a leader joins, leaves or falls, which moves the others' places.
   const members = attachedUnits(
     data.picks.map(({ attachedTo }, key) => ({ key, attachedTo })),
     data.pickIndex!,
   ).map(({ key }) => key)
-  const placeOf = (pickIndex: number) => Math.max(0, members.indexOf(pickIndex))
-  for (const rule of customAbilityRules(selectedPick.custom, sheet.name, placeOf(data.pickIndex!)))
+  const ownerOf = (pickIndex: number) => {
+    const { entryId } = data.picks[pickIndex]!
+    const before = members.slice(0, Math.max(0, members.indexOf(pickIndex)))
+    return `${entryId}#${before.filter((index) => data.picks[index]!.entryId === entryId).length}`
+  }
+  for (const rule of customAbilityRules(selectedPick.custom, sheet.name, ownerOf(data.pickIndex!)))
     candidates.push({ ...rule, keywords: sheet.keywords, models })
   for (const { unit, vs, source } of others) {
     if (source) supportKeywords.push({ keywords: source.keywords, ...(sourcePicks ? { pick: unit.pickIndex } : {}) })
     const leads = attached.includes(unit.pickIndex)
     // A custom member's own abilities reach the attached unit it stands in, their bearer-only effects kept to it (`withBearerEffects`).
     if (leads && source)
-      for (const rule of customAbilityRules(data.picks[unit.pickIndex]!.custom, source.name, placeOf(unit.pickIndex), true))
+      for (const rule of customAbilityRules(data.picks[unit.pickIndex]!.custom, source.name, ownerOf(unit.pickIndex), true))
         candidates.push({ ...rule, keywords: sheet.keywords, models, ...(sourcePicks ? { sourcePicks: [unit.pickIndex] } : {}) })
     for (const ability of [...(source?.abilities ?? []), ...(source?.enhancements ?? [])]) {
       if (ability.kind === 'core' || ability.kind === 'faction') continue
