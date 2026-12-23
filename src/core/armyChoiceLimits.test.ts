@@ -191,6 +191,13 @@ const SELECTIONS: Row[] = [
     null,
   ],
   [
+    'Harbingers of Dread takes a roll recorded in round 3, a round it opens no pick in, as timing never refuses one',
+    limitOf('Harbingers of Dread'),
+    [],
+    dread('2 - Doom', '3A', { rolled: true }),
+    null,
+  ],
+  [
     'Harbingers of Dread refuses a third roll at one moment',
     limitOf('Harbingers of Dread'),
     [dread('2 - Doom', '1A', { rolled: true }), dread('3 - Darkness', '1A', { rolled: true })],
@@ -305,6 +312,13 @@ const SELECTIONS: Row[] = [
     [gift('Miasma', '1A')],
     gift('Plague', '2A'),
     null,
+  ],
+  [
+    'Nurgle’s Gift refuses its own Gift again, held for the battle beside the one Final Ingredient added since',
+    limitOf('Nurgle’s Gift (Aura)', { addedBy: ['Final Ingredient'] }),
+    [gift('Miasma', '1A'), gift('Plague', '2A')],
+    gift('Miasma', '3A'),
+    'active',
   ],
   [
     'Ruthless Reinvestment keeps its pick for the battle',
@@ -1260,18 +1274,21 @@ describe('a pick the battle refuses for its limits', () => {
     ]).toEqual([refused('Rattlejoint is already active'), refused('Rage is already active')])
   })
 
-  it('spends nothing for a Gift a press carries from an earlier round', () => {
+  it('spends nothing for a Gift a press carries from an earlier round, and an extra use for one a queue presses again', () => {
     const rule = 'Nurgle’s Gift (Aura)'
     // Once per battle, with one extra use, so a carried Gift read as a new pick would take the extra use.
     const once = { ...maladies.selection!, repeat: 'once-per-battle' as const }
     const brewed = [{ ...maladies, selection: once, addedBy: ['Final Ingredient'], extraUses: [{ source: 'Plague Brewers', count: 1 }] }]
-    const state = fold(brewed, [ALICE, press(rule, 'Rattlejoint')], ...round(), [
-      ALICE,
-      press(rule, 'Skullsquirm', { alongside: ['Rattlejoint'] }),
-    ])
-    expect(armyChoiceStanding(brewed, rule, state.players[0]!.choiceUses, clockOf(state), []).extraUses).toEqual([
-      { source: 'Plague Brewers', left: 1 },
-    ])
+    const first: [string, Command][] = [[ALICE, press(rule, 'Rattlejoint')], ...round()]
+    const left = (state: ReturnType<typeof fold>) =>
+      armyChoiceStanding(brewed, rule, state.players[0]!.choiceUses, clockOf(state), []).extraUses
+    // The active Gift pressed again as the press's own option, refused live and taken from a queue, is a new pick.
+    const again = press(rule, 'Rattlejoint')
+    expect([
+      left(fold(brewed, ...first, [ALICE, press(rule, 'Skullsquirm', { alongside: ['Rattlejoint'] })])),
+      refusal(fold(brewed, ...first), again),
+      left(fold(brewed, ...first, [ALICE, again])),
+    ]).toEqual([[{ source: 'Plague Brewers', left: 1 }], refused('Rattlejoint is already active'), [{ source: 'Plague Brewers', left: 0 }]])
   })
 
   it('names the spent option a press records beside an unspent one', () => {
