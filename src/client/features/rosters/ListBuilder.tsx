@@ -62,6 +62,7 @@ import { usePrintWhenReady } from './usePrintWhenReady'
 import { factionDisposition } from '../../components/rosterSetup'
 import { pointsOver } from './builder/PointsChip'
 import { useRosterAutosave } from './useRosterAutosave'
+import { useDeviceCopyTakenIn } from './useDeviceCopyTakenIn'
 import { useRosterPrice } from './useRosterPrice'
 import { useRosterActions } from './useRosterActions'
 import { useRosterEdits } from './useRosterEdits'
@@ -345,8 +346,9 @@ export function ListBuilder({
   const account = useAccountPrompt()
   const variantDisposition = factionDisposition(faction, disposition)
 
+  const deviceCopyTakenIn = useDeviceCopyTakenIn(me && editable && !guest ? savedId : undefined, initial.updatedAt)
   const fielding: Fielded = frozen ? { at: frozen.fieldedAt } : false
-  const price = useRosterPrice({ setup, picks, positioned, editable, frozen: fielding, selected, setPicks })
+  const price = useRosterPrice({ setup, picks, positioned, editable, frozen: fielding, selected, setPicks, settles: deviceCopyTakenIn })
   const {
     priced,
     units,
@@ -379,10 +381,10 @@ export function ListBuilder({
   // Until the faction loads, a list that is not frozen draws a placeholder instead of its cards.
   const printReady = print && (Boolean(frozen) || Boolean(faction && priced && !pricePending && !priceLoading))
   useEffect(() => {
-    if (!printReady || frozenReference || automaticPrint.current) return
+    if (!printReady || !deviceCopyTakenIn || frozenReference || automaticPrint.current) return
     automaticPrint.current = true
     preparePrint()
-  }, [frozenReference, preparePrint, printReady])
+  }, [deviceCopyTakenIn, frozenReference, preparePrint, printReady])
   usePrintWhenReady(printReady && frozenReference)
   const actions = useRosterActions({
     savedId,
@@ -466,7 +468,7 @@ export function ListBuilder({
     building,
     editable,
     locked,
-    requested,
+    requested: deviceCopyTakenIn ? requested : undefined,
     onRequestedAdd,
     setSelected,
   })
