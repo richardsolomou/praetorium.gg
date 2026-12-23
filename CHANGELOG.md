@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.49 (2026-12-23)
+
+### Patch Changes
+
+- c32cdab: [rosters] Finding your BattleBase lists and importing your BattleBase battles works again.
+
 ## 0.350.48 (2026-12-23)
 
 ### Patch Changes
