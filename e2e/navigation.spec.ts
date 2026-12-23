@@ -824,7 +824,7 @@ test('Purge and Reconnaissance show two independent central objectives', async (
   const central = (await objectiveTerrainAt(dialog)).filter(({ x, y }) => Math.hypot(x - 30, y - 22) < 8)
   expect(central).toHaveLength(2)
   // Apart by more than a marker's width, so neither is a shared one drawn twice.
-  expect(Math.hypot(central[0]!.x - central[1]!.x, central[0]!.y - central[1]!.y)).toBeGreaterThan(2.16)
+  expect(Math.hypot(central[0].x - central[1].x, central[0].y - central[1].y)).toBeGreaterThan(2.16)
   await page.setViewportSize(PHONE)
   await expectNoPageOverflow(page)
   await screenshot(page, 'purge-recon-objectives-phone.png')
