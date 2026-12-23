@@ -1,6 +1,7 @@
 import type { RosterPick } from '../../../core/roster'
 import { pricedCustom } from '../../../core/customUnits'
 import { withHeldVs } from '../../../core/savedPicks'
+import { savedCustom } from './customUnitPicks'
 
 /**
  * A pick while a list is being edited.
@@ -63,7 +64,7 @@ export const annotatedPicks = (picks: readonly RosterPick[]): RosterPick[] =>
     embarkedIn: picks[at]?.embarkedIn,
     nickname: picks[at]?.nickname,
     note: picks[at]?.note,
-    custom: picks[at]?.custom,
+    custom: savedCustom(picks[at]?.custom),
   }))
 
 /** Session keys resolved to the positions a saved list counts in. */

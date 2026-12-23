@@ -62,6 +62,7 @@ import { usePrintWhenReady } from './usePrintWhenReady'
 import { factionDisposition } from '../../components/rosterSetup'
 import { pointsOver } from './builder/PointsChip'
 import { useRosterAutosave } from './useRosterAutosave'
+import { useDeviceCopyTakenIn } from './useDeviceCopyTakenIn'
 import { useRosterPrice } from './useRosterPrice'
 import { useRosterActions } from './useRosterActions'
 import { useRosterEdits } from './useRosterEdits'
@@ -75,6 +76,9 @@ import { advanceOnboarding, ONBOARDING_FOCUS_EVENT, type OnboardingFocus } from 
 import { conversionPick, useConversionRow } from './RosterConversionChanges'
 import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
+import { CustomUnitSection, useCustomiseMode } from './builder/CustomUnit'
+import { shownCustom } from './customUnitPicks'
+import { paneCustomStats } from './customUnitEdits'
 import { LoadoutPaneActions, LoadoutPaneTools } from './LoadoutPaneActions'
 import type { PickBases } from './builder/BaseSizes'
 import { useCompactLoadout, useRosterArrangement, useRosterLayout } from './rosterArrangement'
@@ -345,8 +349,9 @@ export function ListBuilder({
   const account = useAccountPrompt()
   const variantDisposition = factionDisposition(faction, disposition)
 
+  const deviceCopyTakenIn = useDeviceCopyTakenIn(me && editable && !guest ? savedId : undefined, initial.updatedAt)
   const fielding: Fielded = frozen ? { at: frozen.fieldedAt } : false
-  const price = useRosterPrice({ setup, picks, positioned, editable, frozen: fielding, selected, setPicks })
+  const price = useRosterPrice({ setup, picks, positioned, editable, frozen: fielding, selected, setPicks, settles: deviceCopyTakenIn })
   const {
     priced,
     units,
@@ -379,10 +384,10 @@ export function ListBuilder({
   // Until the faction loads, a list that is not frozen draws a placeholder instead of its cards.
   const printReady = print && (Boolean(frozen) || Boolean(faction && priced && !pricePending && !priceLoading))
   useEffect(() => {
-    if (!printReady || frozenReference || automaticPrint.current) return
+    if (!printReady || !deviceCopyTakenIn || frozenReference || automaticPrint.current) return
     automaticPrint.current = true
     preparePrint()
-  }, [frozenReference, preparePrint, printReady])
+  }, [deviceCopyTakenIn, frozenReference, preparePrint, printReady])
   usePrintWhenReady(printReady && frozenReference)
   const actions = useRosterActions({
     savedId,
@@ -466,7 +471,7 @@ export function ListBuilder({
     building,
     editable,
     locked,
-    requested,
+    requested: deviceCopyTakenIn ? requested : undefined,
     onRequestedAdd,
     setSelected,
   })
@@ -549,6 +554,31 @@ export function ListBuilder({
       if (selectedKey !== undefined) updateHistory({ workspace: currentWorkspace, pane: 'loadout', selectedKey })
     },
     [setPreview, setSelected, setShowing],
+  )
+  /**
+   * The unit's menu turns customise mode on and opens its pane at the controls. The mode is the open pane's, never the
+   * unit's: turning it on writes nothing, and a customised unit opens again as its readers see it. Read, a frozen list or
+   * a list taken in afresh ends it too. Further controls for the customisation hang on `customising`, never on
+   * `pick.custom`, which a customised unit keeps outside the mode.
+   */
+  const {
+    customising,
+    revealing: revealingCustom,
+    start: startCustomising,
+    done: doneCustomising,
+    revealed: customRevealed,
+  } = useCustomiseMode(
+    building && !frozen && showing === 'loadout' && preview === null && selected !== null ? picks[selected]?.key : undefined,
+    takenIn,
+  )
+  const customise = useCallback(
+    (index: number) => {
+      const key = selection.current.picks[index]?.key
+      if (key === undefined) return
+      selectUnit(index)
+      startCustomising(key)
+    },
+    [selectUnit, startCustomising],
   )
   const reportUnit = useCallback(
     (index: number) => {
@@ -780,6 +810,26 @@ export function ListBuilder({
       }
       reminders={building && selected !== null ? reminders.controls : undefined}
       onBases={setPickBases}
+      customStats={
+        selected !== null && !frozen
+          ? paneCustomStats(selectedPick?.custom, customising ? (custom) => edit.customise(selected, custom) : undefined)
+          : undefined
+      }
+      custom={
+        selected !== null && selectedPick && (customising || selectedPick.custom) ? (
+          <CustomUnitSection
+            key={selectedPick.key}
+            // A battle's frozen list keeps each unit's customisation whole, so its readers see the abilities too.
+            custom={selectedPick.custom ?? {}}
+            customising={customising}
+            onChange={(custom) => edit.customise(selected, custom)}
+            // Done sits in the pane's header, in reach from the statline at the top of a tall pane.
+            onRemove={() => edit.customise(selected, undefined)}
+            reveal={revealingCustom}
+            onRevealed={customRevealed}
+          />
+        ) : undefined
+      }
       footer={optimisticUnit ? <UnitPhoto entryId={optimisticUnit.entryId} name={optimisticUnit.name} /> : undefined}
       reference={
         <DatasheetPanel
@@ -1083,6 +1133,7 @@ export function ListBuilder({
             onSaveAttachedUnit={pricePending ? undefined : guest ? askForLoadoutAccount : me ? openSaveAttachedUnit : undefined}
             onDetach={detach}
             onReport={reportUnit}
+            onCustomise={customise}
             onAttach={attach}
             onEmbark={embark}
             onChooseUnit={openPicker}
@@ -1123,6 +1174,8 @@ export function ListBuilder({
                       requiredWarlord={requiredWarlord}
                       edit={edit}
                       onEdit={toEdit}
+                      custom={frozenSelected ? Boolean(frozenSelected.custom) : shownCustom(selectedPick ?? undefined)}
+                      onDone={customising && !preview ? doneCustomising : undefined}
                     />
                   </>
                 )

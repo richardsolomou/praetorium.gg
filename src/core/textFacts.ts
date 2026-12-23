@@ -1,5 +1,5 @@
 import type { AttachmentClaim } from './attach'
-import type { ChoicePick, StatedAllowance } from './battleChoices'
+import type { ChoiceExtraUse, ChoiceOverride, ChoicePick, ChoiceRestriction, ChoiceSelection, StatedAllowance } from './battleChoices'
 import type { CombatFacts } from './combatReading'
 import type { ReminderSuggestion } from './reminders'
 import type { FrozenCpGain, FrozenEventCpGain } from './abilityCp'
@@ -166,9 +166,19 @@ export type TextFacts = {
   /**
    * The rules, by name, whose options the text gives a unit its own pick of beside its army's, as a Captain's Strategic
    * Acumen gives one of Combat Doctrines: to the rule's unit, with any unit its bearer leads, or to one friendly unit it
-   * selects, as Master Tactician does.
+   * selects, as Master Tactician does. Today's readers show only those two; a pick for a Stratagem's target, units by
+   * keyword or the army is carried for the readers to come.
    */
   choicePicks?: ChoicePick[]
+  /**
+   * How often, when and for how long the army picks the options the text offers, and where the text changes another
+   * rule's: extra uses of its spent options, a selection in place of its own, or the only options some units can have.
+   * Nothing reads them yet; a rule that records none limits nothing.
+   */
+  choiceSelection?: ChoiceSelection
+  choiceExtraUses?: ChoiceExtraUse[]
+  choiceOverrides?: ChoiceOverride[]
+  choiceRestrictions?: ChoiceRestriction[]
   /** Wargear the text says the unit has rather than one of its models, as a Plasmacyte, which marks out no model as its bearer. */
   unitHeldWargear?: string[]
   /** Set where VS Data's `restores` brings destroyed models back, which happens outside attacks. */

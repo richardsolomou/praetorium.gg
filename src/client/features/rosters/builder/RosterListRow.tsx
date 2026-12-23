@@ -1,5 +1,6 @@
 import { Crown } from 'lucide-react'
 import { Fragment } from 'react'
+import { CustomTag } from './CustomUnit'
 import { hasUnitMenu, UnitActionMenu, UnitContextMenu, UnitMenuItems, type UnitMenuActions } from './UnitCard'
 
 /** One datasheet on a list line: an attached unit's line names its bodyguard first, then whoever joined it. */
@@ -14,6 +15,8 @@ export type ListMember = {
   check?: string
   /** Built, but its army may not take it. */
   refused?: boolean
+  /** Customised for narrative play. */
+  custom?: boolean
   actions?: UnitMenuActions
 }
 
@@ -109,6 +112,12 @@ function Member({ member, selected, onSelect }: { member: ListMember; selected: 
       ) : (
         <span className={selected ? 'text-parchment' : undefined}>{label}</span>
       )}
+      {member.custom ? (
+        <>
+          {' '}
+          <CustomTag className="align-[0.05em] leading-4" />
+        </>
+      ) : null}
       {member.specials.length ? <span className="text-xs text-achieved"> ({member.specials.join(', ')})</span> : null}
       {member.check ? <span className="text-xs text-discarded"> · check who carries the {member.check}</span> : null}
       {member.refused ? <span className="text-xs text-discarded"> · cannot be taken by this army</span> : null}

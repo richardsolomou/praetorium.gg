@@ -3,6 +3,8 @@ import type { RosterPick } from '../../../core/roster'
 import { saveRosterSchema } from '../../../contracts/schemas'
 import { frozenPickKey } from '../../../core/frozenPicks'
 import { picksAfterDetachmentChange, picksAfterSetupChange } from '../../../core/rosterSetup'
+import type { CustomUnit } from '../../../core/customUnits'
+import { withUnitStat, withWeaponStat } from './customUnitEdits'
 import { annotatedPicks, normalisePicks } from './rosterPicks'
 
 describe('changing roster detachments', () => {
@@ -89,6 +91,84 @@ it('keeps allied selections and attachments when shrinking removes a detachment'
 
 it('keeps a saved unit on the cheapest choices it never made through the builder', () => {
   expect(annotatedPicks([{ entryId: 'leman-russ', floor: true }])[0]?.floor).toBe(true)
+})
+
+it('saves a customisation as the stored list returns it, so its own save never reloads the builder', () => {
+  const custom = {
+    abilities: [
+      { description: 'Stands back up ', name: 'Second Wind ' },
+      { name: '  ', description: 'Half typed' },
+    ],
+    points: 10,
+  }
+  const sent = annotatedPicks([{ entryId: 'squad', custom }])
+  const stored = saveRosterSchema.parse({
+    catalogueId: 'army',
+    detachmentIds: [],
+    disposition: null,
+    limit: 2000,
+    name: 'Crusade',
+    prep: null,
+    picks: sent,
+  }).picks
+  expect(sent[0]?.custom).toEqual({ points: 10, abilities: [{ name: 'Second Wind', description: 'Stands back up' }] })
+  expect(JSON.stringify(annotatedPicks(stored))).toBe(JSON.stringify(sent))
+})
+
+describe('a customisation the builder writes in any order', () => {
+  /** The customisation as a save sends it, and as the stored list returns it and the autosave reads it back. */
+  const roundTrip = (custom: CustomUnit) => {
+    const sent = annotatedPicks([{ entryId: 'squad', custom }])
+    const stored = saveRosterSchema.parse({
+      catalogueId: 'army',
+      detachmentIds: [],
+      disposition: null,
+      limit: 2000,
+      name: 'Crusade',
+      prep: null,
+      picks: sent,
+    }).picks
+    return {
+      sent: JSON.stringify(sent[0]?.custom),
+      stored: JSON.stringify(stored[0]?.custom),
+      readBack: JSON.stringify(annotatedPicks(stored)[0]?.custom),
+    }
+  }
+
+  it('saves stats, weapon figures and grants set against the schema’s order as the stored list returns them', () => {
+    const { sent, stored, readBack } = roundTrip({
+      weapons: { bolter: { damage: '2', attacks: 'D6' } },
+      units: { squad: { invulnerable: null, wounds: 3, toughness: 6 } },
+      abilities: [{ attachedUnit: true, grants: { feelNoPain: 5, sustained: 1, lethal: true }, description: 'Fights on', name: 'Oath' }],
+      points: 5,
+    })
+    expect(sent).toBe(stored)
+    expect(readBack).toBe(sent)
+  })
+
+  it('reads its own save back unchanged whatever order the player steps the figures in', () => {
+    const edits: ((custom: CustomUnit) => CustomUnit)[] = [
+      (custom) => withUnitStat(custom, ['squad'], 'wounds', 3),
+      (custom) => withUnitStat(custom, ['squad'], 'toughness', 6),
+      (custom) => withUnitStat(custom, ['squad'], 'invulnerable', 4),
+      (custom) => withWeaponStat(custom, 'bolter', 'damage', '2'),
+      (custom) => withWeaponStat(custom, 'bolter', 'attacks', '3'),
+    ]
+    const orders = (left: number[]): number[][] =>
+      left.length ? left.flatMap((first) => orders(left.filter((each) => each !== first)).map((rest) => [first, ...rest])) : [[]]
+    const mismatched = orders(edits.map((_, at) => at)).filter((order) => {
+      // T is also put back as printed after each order, as a player stepping back to it does.
+      const custom = order.reduce<CustomUnit>((edited, at) => edits[at]!(edited), {})
+      const back = withUnitStat(custom, ['squad'], 'toughness', undefined)
+      return [custom, back].some((each) => roundTrip(each).sent !== roundTrip(each).stored)
+    })
+    expect(mismatched).toEqual([])
+  })
+
+  it('sends a customisation the stored schema refuses as typed, without throwing, for the save to refuse', () => {
+    const lines = Object.fromEntries(Array.from({ length: 11 }, (_, at) => [`line-${at}`, { wounds: 2 }]))
+    expect(annotatedPicks([{ entryId: 'squad', custom: { units: lines } }])[0]?.custom).toEqual({ units: lines })
+  })
 })
 
 it('sends a VS Data pick its loadout', () => {

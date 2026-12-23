@@ -4,12 +4,22 @@ import type { Datasheet } from '../../core/datasheet'
 import { datasheetCharacteristicKind, datasheetProfileKind } from '../../core/datasheetStructure'
 import type { VsDataInvulnerableSave } from '../../shared/vsData'
 import { hasCustomSave, typedSavesBeside } from '../../shared/vsDataSaves'
+import { CUSTOM_MODIFIER } from '../../core/customUnits'
+import { ModifiedMark } from './DatasheetProfiles'
 import { RuleSummaryText } from './RuleSummaryText'
 import { SectionHeading } from './SectionHeading'
 import { DatasheetUnit, invulnerableSaveScope, useVsDataUnit } from './UnitFromVsData'
 
 /** A save as a datasheet, a builder panel and a printed pack all show it. */
-export type ShownSave = { key: string; model?: string; value: string; scope?: string | null; summary?: RuleSummary }
+export type ShownSave = {
+  key: string
+  model?: string
+  value: string
+  scope?: string | null
+  summary?: RuleSummary
+  /** The save the datasheet prints where only a customisation for narrative play changed it, which marks it as changed. */
+  customFrom?: string
+}
 
 const vsDataSaveShown = (save: VsDataInvulnerableSave): ShownSave => ({
   key: save.profile + (save.against ?? ''),
@@ -30,9 +40,15 @@ export function shownSaves(
   const models = sheet.profiles.filter((profile) => datasheetProfileKind(profile.type) === 'unit')
   const saveOf = (profile: (typeof models)[number]) =>
     profile.values.find((characteristic) => datasheetCharacteristicKind(characteristic.name) === 'invulnerable-save')
+  // What else changed a save, a customisation aside: a save a bonus changes reads as the catalogue's, unmarked.
+  const bonuses = (profile: (typeof models)[number]) => saveOf(profile)?.modifiers?.filter((source) => source !== CUSTOM_MODIFIER) ?? []
   const printed = (profile: (typeof models)[number]) => {
-    const value = saveOf(profile)?.value
-    return value && value !== '-' ? [{ key: profile.id, model: models.length > 1 ? profile.name : undefined, value }] : []
+    const save = saveOf(profile)
+    const value = save?.value
+    const customFrom = save?.modifiers?.length && !bonuses(profile).length ? save.baseValue : undefined
+    return value && value !== '-'
+      ? [{ key: profile.id, model: models.length > 1 ? profile.name : undefined, value, ...(customFrom ? { customFrom } : {}) }]
+      : []
   }
   // A line whose save a custom unit sets shows it as its sheet prints it, and VS Data's typed saves for the others.
   const typed = typedSavesBeside(sheet, served)
@@ -44,7 +60,7 @@ export function shownSaves(
     value,
   }))
   // A save the roster grants, as an enhancement does, is the catalogue's to show, as VS Data types only the datasheet's.
-  if (typed?.length && !models.some((profile) => saveOf(profile)?.modifiers?.length))
+  if (typed?.length && !models.some((profile) => bonuses(profile).length))
     return [...typed.map(vsDataSaveShown), ...custom.flatMap(printed), ...borne]
   return [...models.flatMap(printed), ...borne]
 }
@@ -54,9 +70,14 @@ export function shownSaves(
  * by the sheet's own VS Data unit where its entry names none.
  */
 export function useInvulnerableSaves(sheet: Pick<Datasheet, 'id' | 'vsUnitId' | 'profiles' | 'bearerSaves' | 'customSaves'>) {
+  return shownSaves(sheet, useTypedSaves(sheet))
+}
+
+/** VS Data's typed saves for the datasheet inside `DatasheetUnit`, by the sheet's own VS Data unit where its entry names none. */
+export function useTypedSaves(sheet: Pick<Datasheet, 'id' | 'vsUnitId'>) {
   const [catalogueId = '', subject = ''] = useContext(DatasheetUnit)?.split('#') ?? []
   const entryId = subject && !subject.startsWith('@') ? subject : sheet.id
-  return shownSaves(sheet, useVsDataUnit(catalogueId, entryId, Boolean(catalogueId), sheet.vsUnitId)?.invulnerableSaves)
+  return useVsDataUnit(catalogueId, entryId, Boolean(catalogueId), sheet.vsUnitId)?.invulnerableSaves
 }
 
 const LOOKS = {
@@ -101,7 +122,13 @@ export function InvulnerableSaves({ saves, look = 'datasheet' }: { saves: readon
               {save.model || look !== 'datasheet' ? <p className="rubric text-xs text-bone">{save.model ?? 'Invulnerable save'}</p> : null}
               {save.scope ? <p className="text-sm text-dim">{save.scope}</p> : null}
             </div>
-            <span className={classes.value}>{save.value}</span>
+            <span className={classes.value}>
+              {save.customFrom ? (
+                <ModifiedMark name="Invulnerable save" value={save.value} from={save.customFrom} sources={[CUSTOM_MODIFIER]} />
+              ) : (
+                save.value
+              )}
+            </span>
           </div>
           {save.summary ? <RuleSummaryText summary={save.summary} className="mt-1" /> : null}
         </div>

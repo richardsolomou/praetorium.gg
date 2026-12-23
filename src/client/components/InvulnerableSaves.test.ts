@@ -56,6 +56,30 @@ it('keeps a bearer’s save on its bearers beside VS Data’s typed saves for th
     ['Knight Paladin (Ion shield)', '4+'],
   ]))
 
+it('marks a save only a customisation sets, keeping VS Data’s typed saves for the other lines', () => {
+  const custom = {
+    id: 'vs:drukhari.wyches',
+    name: 'Wyches',
+    type: 'Unit',
+    values: [{ name: 'InSv', value: '3+', baseValue: '6+', modifiers: ['Custom'] }],
+  }
+  const other = { id: 'vs:drukhari.hekatrix', name: 'Hekatrix', type: 'Unit', values: [{ name: 'InSv', value: '6+' }] }
+  expect(
+    shownSaves({ profiles: [custom, other], customSaves: ['drukhari.wyches'] }, [
+      { profile: 'drukhari.wyches', roll: 6, against: 'ranged' },
+      { profile: 'drukhari.hekatrix', roll: 4, against: 'melee' },
+    ]).map(({ value, customFrom }) => [value, customFrom]),
+  ).toEqual([
+    ['4+', undefined],
+    ['3+', '6+'],
+  ])
+})
+
+it('leaves a save an Enhancement changes unmarked, a customised one too', () => {
+  expect(shownSaves({ profiles: [profile('4+', ['Iron Halo'])] }, typed).map(({ customFrom }) => customFrom)).toEqual([undefined])
+  expect(shownSaves({ profiles: [profile('4+', ['Custom', 'Iron Halo'])] }, typed).map(({ customFrom }) => customFrom)).toEqual([undefined])
+})
+
 it('shows a save a custom unit sets in place of VS Data’s for its line', () =>
   expect(
     shownSaves({ profiles: [{ ...profile('5+'), id: 'vs:drukhari.wyches' }], customSaves: ['drukhari.wyches'] }, [
