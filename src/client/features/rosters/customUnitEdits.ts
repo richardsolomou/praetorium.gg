@@ -1,5 +1,5 @@
 import { diceExpression } from '../../../core/combat'
-import { type CustomUnit, isCustomPick } from '../../../core/customUnits'
+import { CUSTOM_MODIFIER, type CustomUnit, isCustomPick } from '../../../core/customUnits'
 import type { Datasheet, DatasheetCharacteristicKind } from '../../../contracts/catalogue'
 import { datasheetCharacteristicKindOf } from '../../../core/datasheetStructure'
 
@@ -142,8 +142,11 @@ export function paneCustomStats(custom: CustomUnit | undefined, onChange: ((cust
   return custom && isCustomPick({ custom: { units: custom.units, weapons: custom.weapons } }) ? { custom } : undefined
 }
 
-/** The figure a customisation's mark names, as an Enhancement's name marks the figure it improves (`ProfileValue`). */
-export const CUSTOM_MODIFIER = 'Custom'
+/** The statline's stats and the invulnerable save beside it, each marked where a customisation changes it. */
+const MARKED_UNIT_STATS: Partial<Record<DatasheetCharacteristicKind, UnitStat>> = {
+  ...UNIT_STAT_OF,
+  'invulnerable-save': 'invulnerable',
+}
 
 const kindsOf = <S extends string>(of: Partial<Record<DatasheetCharacteristicKind, S>>, stats: object | undefined) =>
   new Set(
@@ -168,7 +171,7 @@ export function markedCustomFigures<S extends Pick<Datasheet, 'profiles'>>(
     ...sheet,
     profiles: sheet.profiles.map((profile) => {
       const line = unitLineOf(profile.id)
-      const changed = line ? kindsOf(UNIT_STAT_OF, custom.units?.[line]) : kindsOf(WEAPON_STAT_OF, custom.weapons?.[profile.id])
+      const changed = line ? kindsOf(MARKED_UNIT_STATS, custom.units?.[line]) : kindsOf(WEAPON_STAT_OF, custom.weapons?.[profile.id])
       const base = printedOf.get(profile.id)
       if (!changed.size || !base) return profile
       return {
@@ -176,8 +179,11 @@ export function markedCustomFigures<S extends Pick<Datasheet, 'profiles'>>(
         values: profile.values.map((value) => {
           const kind = datasheetCharacteristicKindOf(value)
           const from = base.values.find((each) => datasheetCharacteristicKindOf(each) === kind)
-          if (!changed.has(kind) || !from) return value
-          return { ...value, baseValue: from.baseValue ?? from.value, modifiers: [CUSTOM_MODIFIER, ...(value.modifiers ?? [])] }
+          const printedValue = from && (from.baseValue ?? from.value)
+          // A unit can be given an invulnerable save its datasheet doesn't print, so the save is changed from none.
+          const baseValue = kind === 'invulnerable-save' && (!printedValue || printedValue === '-') ? '—' : printedValue
+          if (!changed.has(kind) || !baseValue) return value
+          return { ...value, baseValue, modifiers: [CUSTOM_MODIFIER, ...(value.modifiers ?? [])] }
         }),
       }
     }),

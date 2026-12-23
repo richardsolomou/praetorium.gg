@@ -1,4 +1,3 @@
-import { Pencil } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
@@ -68,51 +67,41 @@ export function CustomStatline({
           {statlineValues(shown.values).map((value) => {
             const kind = datasheetCharacteristicKindOf(value)
             const stat = UNIT_STAT_OF[kind]
-            const changed = stat !== undefined && stored?.[stat] !== undefined
-            const figure = (
-              <>
-                <p className="eyebrow">{value.name}</p>
-                <p className={`readout mt-0.5 text-base ${changed ? 'font-semibold text-info' : ''}`}>{value.value}</p>
-              </>
-            )
             if (!stat)
               return (
                 <div key={value.name} className="min-w-0 px-1 py-2 text-center">
-                  {figure}
+                  <p className="eyebrow">{value.name}</p>
+                  <p className="readout mt-0.5 text-base">{value.value}</p>
                 </div>
               )
             return (
-              <Popover key={value.name}>
-                <PopoverTrigger
-                  render={
-                    <button
-                      type="button"
-                      aria-label={`Change ${value.name}, ${value.value}`}
-                      className={`min-w-0 px-1 py-2 text-center outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-primary aria-expanded:bg-raised ${changed ? 'bg-primary/10' : ''}`}
-                    />
-                  }
-                >
-                  {figure}
-                </PopoverTrigger>
-                <PopoverContent align="center" side="bottom" className="w-auto p-2.5 text-bone">
-                  <PopoverTitle className="sr-only">Change {value.name}</PopoverTitle>
-                  <StepModifier
-                    name={value.name}
-                    label={value.name}
-                    options={numberSteps(stat, printedValue(base, kind), stored?.[stat])}
-                    value={stored?.[stat]}
-                    onChange={(next) => onChange(withUnitStat(custom, ids, stat, next))}
-                  />
-                </PopoverContent>
-              </Popover>
+              <FigureStepper
+                key={value.name}
+                name={value.name}
+                label={value.name}
+                value={value.value}
+                changed={stored?.[stat] !== undefined}
+                className="px-1 py-2"
+              >
+                <StepModifier
+                  name={value.name}
+                  label={value.name}
+                  tone="custom"
+                  options={numberSteps(stat, printedValue(base, kind), stored?.[stat])}
+                  value={stored?.[stat]}
+                  onChange={(next) => onChange(withUnitStat(custom, ids, stat, next))}
+                />
+              </FigureStepper>
             )
           })}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge bleed-px-2 py-1.5">
-          <span className="text-xs text-faint">Tap a figure to change it for this unit</span>
+          {/* The one hint for every figure the pane changes, as a unit with many weapons would repeat one under each. */}
+          <span className="text-xs text-faint">Tap a figure here or in a weapon’s table to change it for this unit</span>
           <StepModifier
             name="Invuln"
             label="invulnerable save"
+            tone="custom"
             options={invulnerableSteps(invulnerable ?? invulnerableSaveOf(shown.values)?.value)}
             value={stored?.invulnerable}
             onChange={(next) => onChange(withUnitStat(custom, ids, 'invulnerable', next))}
@@ -139,61 +128,83 @@ export function CustomStatline({
   )
 }
 
-/** Under each weapon the unit takes: a quiet Customise action opening a stepper for each figure it prints. */
-export function customWeaponNote({ printed, custom, onChange }: Edit & { printed: Pick<Datasheet, 'profiles'> }) {
+/**
+ * A figure the player can change for this unit: tapped, it opens its one stepper under it, and Escape closes the stepper
+ * back onto it. The statline and each weapon's table share it, so one habit changes both.
+ */
+function FigureStepper({
+  name,
+  label,
+  value,
+  changed,
+  className,
+  children,
+}: {
+  name: string
+  /** What the figure is, said with its value to a screen reader: the stat, and on a weapon the weapon's name before it. */
+  label: string
+  value: string
+  changed: boolean
+  className: string
+  children: ReactNode
+}) {
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            aria-label={`Change ${label}, ${value}`}
+            className={`min-w-0 rounded-sm text-center outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-primary aria-expanded:bg-raised ${changed ? 'bg-custom/10' : ''} ${className}`}
+          />
+        }
+      >
+        <p className="eyebrow">{name}</p>
+        <p className={`readout mt-0.5 text-base ${changed ? 'font-semibold text-custom' : 'text-bone'}`}>{value}</p>
+      </PopoverTrigger>
+      <PopoverContent align="center" side="bottom" className="w-auto p-2.5 text-bone">
+        <PopoverTitle className="sr-only">Change {label}</PopoverTitle>
+        {children}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/** Each figure of each weapon the unit takes, as a figure to tap and change, as the statline's are (`WeaponFigureControl`). */
+export function customWeaponFigures({ printed, custom, onChange }: Edit & { printed: Pick<Datasheet, 'profiles'> }) {
   const printedOf = new Map(printed.profiles.map((profile) => [profile.id, profile]))
-  return (weapon: Profile): ReactNode => {
+  return (weapon: Profile, value: Profile['values'][number]): ReactNode => {
     // A weapon an Enhancement gives (`given:`) is no VS Data line a customisation could name.
     const base = printedOf.get(weapon.id)
-    if (!base) return null
+    const kind = datasheetCharacteristicKindOf(value)
+    const stat = WEAPON_STAT_OF[kind]
+    const from = base && printedValue(base, kind)
+    if (!stat || from === undefined) return null
     const stored = custom.weapons?.[weapon.id]
-    const changed = Boolean(stored && Object.keys(stored).length)
-    const name = printedWeaponName(weapon.name)
+    // A profile's mode marker (`➤`) is for the eye; a screen reader says the weapon and its mode.
+    const label = `${printedWeaponName(weapon.name).replace(/^➤\s*/, '')} ${value.name}`
     return (
-      <Popover>
-        <PopoverTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="xs"
-              className={`-ml-1 px-1! text-2xs hover:bg-transparent hover:text-bone aria-expanded:text-bone ${changed ? 'text-info' : 'text-faint'}`}
-            />
-          }
-        >
-          <Pencil className="size-3" aria-hidden />
-          {changed ? 'Customised' : 'Customise'}
-        </PopoverTrigger>
-        <PopoverContent align="start" side="bottom" className="w-auto max-w-[calc(100vw-1rem)] p-2.5 text-bone">
-          <PopoverTitle className="eyebrow mb-2 text-faint">{name}</PopoverTitle>
-          <div className="flex flex-wrap gap-1.5">
-            {base.values.map((value) => {
-              const stat = WEAPON_STAT_OF[datasheetCharacteristicKindOf(value)]
-              if (!stat) return null
-              const from = value.baseValue ?? value.value
-              const label = `${name} ${value.name}`
-              return stat === 'attacks' || stat === 'damage' ? (
-                <StepModifier
-                  key={value.name}
-                  name={value.name}
-                  label={label}
-                  options={diceSteps(from, stored?.[stat])}
-                  value={stored?.[stat]}
-                  onChange={(next) => onChange(withWeaponStat(custom, weapon.id, stat, next))}
-                />
-              ) : (
-                <StepModifier
-                  key={value.name}
-                  name={value.name}
-                  label={label}
-                  options={numberSteps(stat, from, stored?.[stat])}
-                  value={stored?.[stat]}
-                  onChange={(next) => onChange(withWeaponStat(custom, weapon.id, stat, next))}
-                />
-              )
-            })}
-          </div>
-        </PopoverContent>
-      </Popover>
+      <FigureStepper name={value.name} label={label} value={value.value} changed={stored?.[stat] !== undefined} className="w-full py-0.5">
+        {stat === 'attacks' || stat === 'damage' ? (
+          <StepModifier
+            name={value.name}
+            label={label}
+            tone="custom"
+            options={diceSteps(from, stored?.[stat])}
+            value={stored?.[stat]}
+            onChange={(next) => onChange(withWeaponStat(custom, weapon.id, stat, next))}
+          />
+        ) : (
+          <StepModifier
+            name={value.name}
+            label={label}
+            tone="custom"
+            options={numberSteps(stat, from, stored?.[stat])}
+            value={stored?.[stat]}
+            onChange={(next) => onChange(withWeaponStat(custom, weapon.id, stat, next))}
+          />
+        )}
+      </FigureStepper>
     )
   }
 }

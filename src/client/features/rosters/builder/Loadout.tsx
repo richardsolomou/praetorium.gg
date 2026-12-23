@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { DatasheetSaves } from '../../../components/InvulnerableSaves'
 import { usePostHog } from '@posthog/react'
-import { cloneElement, type ReactElement, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef } from 'react'
+import { cloneElement, type ReactElement, type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react'
 import { EditPencil } from './EditPencil'
-import { CustomStatline, customWeaponNote } from './CustomStats'
+import { CustomStatline, customWeaponFigures } from './CustomStats'
 import { markedCustomFigures } from '../customUnitEdits'
 import { type CustomUnit, isCustomPick } from '../../../../core/customUnits'
 import type { Datasheet } from '../../../../contracts/catalogue'
@@ -20,7 +20,7 @@ import { useSettled } from '../../../useSettled'
 import {
   distinctUnitLines,
   UnitLines,
-  WeaponProfileNote,
+  WeaponFigureControl,
   type WeaponMark,
   WeaponProfiles,
   WeaponSlotLabel,
@@ -304,11 +304,10 @@ export function Loadout({
   const onCustomChange = customStats?.onChange
   const customising = customisation && onCustomChange ? { custom: customisation, onChange: onCustomChange } : undefined
   const printedSheet = customising ? printedSheets?.selected : undefined
-  const outerWeaponNote = useContext(WeaponProfileNote)
-  const weaponNote = useMemo(
+  const weaponFigures = useMemo(
     () =>
       customisation && onCustomChange && printedSheet
-        ? customWeaponNote({ custom: customisation, onChange: onCustomChange, printed: printedSheet })
+        ? customWeaponFigures({ custom: customisation, onChange: onCustomChange, printed: printedSheet })
         : null,
     [customisation, onCustomChange, printedSheet],
   )
@@ -442,7 +441,7 @@ export function Loadout({
           }
         >
           <div className="w-full min-w-0 space-y-4">
-            <WeaponProfileNote.Provider value={weaponNote ?? outerWeaponNote}>
+            <WeaponFigureControl.Provider value={weaponFigures}>
               {controlsOnly ? null : (
                 <div className="space-y-1.5">
                   {customising && printedSheet && profile ? (
@@ -603,7 +602,7 @@ export function Loadout({
                 </section>
               ) : null}
               {custom}
-            </WeaponProfileNote.Provider>
+            </WeaponFigureControl.Provider>
             {sheet && reference ? cloneElement(reference, { providedSheet: sheet }) : null}
             {footer}
           </div>

@@ -18,7 +18,7 @@ export const CUSTOM_ABILITIES_MAX = 5
 const POINTS_STEP = 5
 
 /** The mark of a unit customised for narrative play, set as the card sets the role a datasheet plays. */
-export const CUSTOM_TAG = 'inline-block rounded-sm border border-edge px-1.5 text-xs leading-5 font-medium text-dim'
+export const CUSTOM_TAG = 'inline-block rounded-sm border border-custom/60 px-1.5 text-xs leading-5 font-medium text-custom'
 export function CustomTag({ className = '' }: { className?: string }) {
   return <span className={`${CUSTOM_TAG} ${className}`}>Custom</span>
 }
@@ -167,7 +167,7 @@ export function CustomUnitSection({
       <div className="space-y-3">
         {/* Turning the mode on scrolls here, past the statline and weapons a tall pane shows above, so this says where they
             are, in the words the statline's own hint uses. */}
-        {onChange ? <p className="text-xs text-faint">Tap a figure in the statline above, or a weapon’s Customise, to change it.</p> : null}
+        {onChange ? <p className="text-xs text-faint">Tap a figure in the statline or a weapon’s table above to change it.</p> : null}
         {onChange ? (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium text-dim">Points</span>
@@ -234,7 +234,8 @@ export function CustomUnitSection({
               </Button>
             ) : null}
             {shown && onRemove ? (
-              <Button variant="ghost" size="sm" className="text-discarded" onClick={() => setRemoving(true)}>
+              // Amber sits too near the gold Custom tag above it, so this reads as the app's other removals that confirm.
+              <Button variant="destructive" size="sm" onClick={() => setRemoving(true)}>
                 Remove customisation
               </Button>
             ) : null}
