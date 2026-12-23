@@ -182,7 +182,7 @@ export function DatasheetPanel({
         detachmentRules={detachmentRules}
         detachmentRuleOwners={detachmentRuleOwners}
         keywords={
-          sheet.referenceRoute ? (
+          sheet.keywords.length ? (
             <UnitKeywords key="keywords" className="min-w-0" sheet={sheet} heading={<h3 className={ROW_LABEL}>Keywords:</h3>} />
           ) : null
         }
