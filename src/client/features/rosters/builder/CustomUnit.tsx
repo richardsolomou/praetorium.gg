@@ -23,18 +23,20 @@ export function CustomTag({ className = '' }: { className?: string }) {
 
 /**
  * Points typed as any whole number the stored list takes, with minus and plus moving them by 5, as `ModelCounter` types a
- * count. A typed number saves as it becomes one; an entry that is none yet, such as a lone minus sign, saves nothing, and
- * leaving the field puts back the points saved.
+ * count. A typed number saves as it becomes one; an entry that is no number the list takes, such as a lone minus sign or
+ * 1001, keeps the points from before typing, and leaving the field shows them.
  */
 function CustomPoints({ points, onChange }: { points: number; onChange: (points: number) => void }) {
   const [draft, setDraft] = useState(String(points))
   const focused = useRef(false)
+  const before = useRef(points)
   useEffect(() => {
     if (!focused.current) setDraft(String(points))
   }, [points])
   const step = (by: number) => {
     const next = Math.max(-CUSTOM_POINTS_MAX, Math.min(CUSTOM_POINTS_MAX, points + by))
     setDraft(String(next))
+    before.current = next
     onChange(next)
   }
   return (
@@ -51,11 +53,14 @@ function CustomPoints({ points, onChange }: { points: number; onChange: (points:
         placeholder="0"
         onFocus={() => {
           focused.current = true
+          before.current = points
         }}
         onChange={(event) => {
           setDraft(event.target.value)
-          const typed = typedPoints(event.target.value)
-          if (typed !== null && typed !== points) onChange(typed)
+          // Each number on the way saves, so an entry that ends as none, such as 1001 or 2.5, puts back the points from
+          // before typing rather than leaving the last number it passed through.
+          const next = typedPoints(event.target.value) ?? before.current
+          if (next !== points) onChange(next)
         }}
         onBlur={() => {
           focused.current = false
