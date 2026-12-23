@@ -29,7 +29,7 @@ import { enhancementTakenBy } from '../core/vsDataRoster'
 import { dispositionMatchups, gameReferencesFor } from '../shared/gameReferences'
 import { detachmentsOffering, type DispositionFaction } from '../shared/factionReferences'
 import type { LoadedRules } from '../shared/rules'
-import { COMBAT_PATROL_MATCHUP_ID, KOTC_MATCHUP_ID, type MissionObjective } from '../contracts/terrain'
+import { KOTC_MATCHUP_ID, type MissionObjective } from '../contracts/terrain'
 import { referenceText } from './referenceText'
 import { factionArmyRuleAnchor, factionReferenceHref, type ReferenceFaction } from '../core/factionReferenceRoute'
 import { completeSteps, type Steps } from '../shared/steps'
@@ -482,13 +482,7 @@ function deploymentDocuments(
       title: deployment.name,
       faction: null,
       url,
-      // Combat Patrol zones are measured from the pack's printed maps, not drawn by Battlemaster.
-      ...battlefieldSources(
-        revisions,
-        layout?.matchupId,
-        objectiveLayouts.some((candidate) => candidate.objectives) ||
-          (deployment.zones.length > 0 && layout?.matchupId !== COMBAT_PATROL_MATCHUP_ID),
-      ),
+      ...battlefieldSources(revisions, layout?.matchupId),
       sections: present([
         section(pageUrl, `deployment-${deployment.id}`, deployment.name, [
           deployment.description,
@@ -513,7 +507,7 @@ function terrainDocuments(references: GameReferences, rules: LoadedRules, revisi
       title: layout.name,
       faction: null,
       url,
-      ...battlefieldSources(revisions, layout.matchupId, Boolean(layout.geometry)),
+      ...battlefieldSources(revisions, layout.matchupId),
       sections: present([
         section(url.split('#')[0]!, `terrain-${layout.id}`, layout.name, [
           layout.description,
@@ -575,20 +569,16 @@ function missionRevisions(revisions: CanonicalCatalogue['revisions']) {
 }
 
 /**
- * A battlefield's sources: VS Data's, drawn with Battlemaster's geometry where it has any. King of the Colosseum
- * arenas are VS Data's geometry measured from their publishers' diagrams, which the terrain dialog links.
+ * A battlefield's sources: VS Data's, whose terrain records are drawn from the publisher's battlefield maps. King of the
+ * Colosseum arenas are measured from their publishers' diagrams, which the terrain dialog links.
  */
-function battlefieldSources(revisions: CanonicalCatalogue['revisions'], matchupId: string | undefined, drawnByBattlemaster: boolean) {
-  if (matchupId === KOTC_MATCHUP_ID) {
-    return {
-      revisions: missionRevisions(revisions),
-      attribution: [VS_DATA_ATTRIBUTION, 'Battlefield diagrams from Play On Tabletop and Frontline Gaming'],
-    }
-  }
-  if (!drawnByBattlemaster) return { revisions: missionRevisions(revisions), attribution: [VS_DATA_ATTRIBUTION] }
+function battlefieldSources(revisions: CanonicalCatalogue['revisions'], matchupId: string | undefined) {
   return {
-    revisions: definedRevisions({ summaries: revisions.summaries, battlemaster: revisions.battlemaster }),
-    attribution: [VS_DATA_ATTRIBUTION, 'Terrain geometry provided by Battlemaster'],
+    revisions: missionRevisions(revisions),
+    attribution:
+      matchupId === KOTC_MATCHUP_ID
+        ? [VS_DATA_ATTRIBUTION, 'Battlefield diagrams from Play On Tabletop and Frontline Gaming']
+        : [VS_DATA_ATTRIBUTION],
   }
 }
 
