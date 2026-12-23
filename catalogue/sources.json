@@ -69,23 +69,23 @@
   },
   "summaries": {
     "repository": "richardsolomou/vs-data",
-    "release": "rules-mfm-1-7-v0.1.37",
-    "asset": "vs-data-mfm-1-7-rule-summaries-v0.1.37.tar",
+    "release": "rules-mfm-1-7-v1.0.0",
+    "asset": "vs-data-mfm-1-7-rule-summaries-v1.0.0.tar",
     "license": "MIT",
     "licenseUrl": "https://github.com/richardsolomou/vs-data/blob/main/LICENSE",
     "attribution": "Rules summaries from VS Data",
     "description": "Original plain-language summaries of the rules of each rules version, each citing the official sources it was checked against.",
-    "revision": "488521461bdb5d58954127b0f5450449860ce9524bc2cc8c45cd32134a401da8",
+    "revision": "5f8a3d0daa7d6ebe7b6693f4bdfb2a9e75a7ff55354673d51805c88ff5d2f26d",
     "earlier": [
       {
-        "release": "rules-legacy-rosters-v0.12.27",
-        "asset": "vs-data-legacy-rosters-rule-summaries-v0.12.27.tar",
-        "revision": "fef429fe4b238d5057159780cb1e4f26b8204930762e082028284a131936d323"
+        "release": "rules-legacy-rosters-v1.0.0",
+        "asset": "vs-data-legacy-rosters-rule-summaries-v1.0.0.tar",
+        "revision": "ac4836233d054700c65199b7bf947335712703c729d70bb7d4950380c4521902"
       },
       {
-        "release": "rules-marine-points-1013-v0.12.27",
-        "asset": "vs-data-marine-points-1013-rule-summaries-v0.12.27.tar",
-        "revision": "f70eb1d5166e4a34e504f3d533b4c1c718f9b11344857d64e2bc14936ccf3f03"
+        "release": "rules-marine-points-1013-v1.0.0",
+        "asset": "vs-data-marine-points-1013-rule-summaries-v1.0.0.tar",
+        "revision": "67259d8eef38c9c59cc97e941b2701794f61a23d9588e915b23e0b4687922864"
       }
     ]
   }

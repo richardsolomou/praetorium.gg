@@ -1,5 +1,23 @@
 # praetorium
 
+## 0.350.48 (2026-12-23)
+
+### Patch Changes
+
+- 7e2cf48: [reference] Rules summaries, datasheets and points follow VS Data's newest releases: [MFM 1.7 v1.0.0](https://github.com/richardsolomou/vs-data/releases/tag/rules-mfm-1-7-v1.0.0), [MFM 1.4 v1.0.0](https://github.com/richardsolomou/vs-data/releases/tag/rules-legacy-rosters-v1.0.0) and [MFM 1.5 v1.0.0](https://github.com/richardsolomou/vs-data/releases/tag/rules-marine-points-1013-v1.0.0).
+
+## 0.350.47 (2026-12-23)
+
+### Patch Changes
+
+- 1ce47bb: [reference] The terrain setup guide now says only the Other terrain, Deployment lines and Mat ruler distances round to the half inch.
+
+## 0.350.46 (2026-12-23)
+
+### Patch Changes
+
+- 346c7fb: [battles] A side whose mission isn't known yet now shows its mission pack's score limits beside its victory points, 45 for Chapter Approved and Combat Patrol, instead of 50 and 40.
+
 ## 0.350.45 (2026-12-23)
 
 ### Patch Changes
