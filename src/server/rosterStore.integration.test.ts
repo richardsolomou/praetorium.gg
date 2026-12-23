@@ -872,9 +872,18 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     ])
     expect(await store.setRosterLocked(input.id, userId, false, input.now + 5)).toBe(true)
 
+    // Moved to another rules version of its book, which names that version's book on every pick.
+    const book = `mfm-14~${input.catalogueId}`
+    const moved = [squad(5), { entryId: 'captain' }].map((pick) => ({ ...pick, catalogueId: book }))
+    expect(await store.saveRoster({ ...older, catalogueId: book, picks: JSON.stringify(moved), now: input.now + 6 })).toBe('updated')
+    expect(await stored()).toEqual([
+      ['squad', veteran],
+      ['captain', champion],
+    ])
+
     // A save from this app that leaves a customisation out removes it.
     expect(
-      await store.saveRoster({ ...input, picks: JSON.stringify([squad(5), { entryId: 'captain', custom: champion }]), now: input.now + 6 }),
+      await store.saveRoster({ ...input, picks: JSON.stringify([squad(5), { entryId: 'captain', custom: champion }]), now: input.now + 7 }),
     ).toBe('updated')
     expect(await stored()).toEqual([
       ['squad', null],
