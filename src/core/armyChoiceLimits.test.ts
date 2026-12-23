@@ -6,8 +6,9 @@ import {
   choiceChangeBlocks,
   type ChoiceClock,
   type FrozenChoiceLimit,
+  overLimitUses,
 } from './armyChoiceLimits'
-import { type ArmyChoiceUse, type BattleMoment, type Command, applyEntry, commandRefusal, reduceBattle } from './battle'
+import { type ArmyChoiceUse, type BattleMoment, type Command, applyEntry, commandRefusal, reduceBattle, validate } from './battle'
 import type { ChoiceMoment, ChoiceSelection } from './battleChoices'
 import { ALICE, BOB, CAROL, PLAYERS, advance, builtRoster, log, roster, turns } from './battle.fixtures'
 import { momentOrder } from './battleMoments'
@@ -121,6 +122,7 @@ const augment = useOf('Experimental Augmentations')
 const efficiency = useOf('Prioritised Efficiency')
 const motivation = useOf('Tyrannical Motivation')
 const extra = (...pools: FrozenChoiceLimit['extraUses'] & {}) => limitOf('Combat Doctrines', { extraUses: pools })
+const maladies = overridden('Nurgle’s Gift (Aura)', 'Manifold Maladies')
 
 const SELECTIONS: Row[] = [
   ['Blessings of Khorne takes two at one moment', limitOf('Blessings of Khorne'), [blessing('Rage', '1A')], blessing('Fury', '1A'), null],
@@ -130,6 +132,13 @@ const SELECTIONS: Row[] = [
     [blessing('Rage', '1A'), blessing('Fury', '1A')],
     blessing('Wrath', '1A'),
     'at-once',
+  ],
+  [
+    'Blessings of Khorne takes a fourth at one moment beside three a queue put past the limit, as it needs no more moments',
+    limitOf('Blessings of Khorne'),
+    [blessing('Rage', '1A'), blessing('Fury', '1A'), blessing('Wrath', '1A')],
+    blessing('Skulls', '1A'),
+    null,
   ],
   [
     'Blessings of Khorne takes a third while Skulls for the Skull Throne adds an army pick',
@@ -263,6 +272,20 @@ const SELECTIONS: Row[] = [
     REPLACES,
   ],
   [
+    'Manifold Maladies picks at battle formations and again as round 1 begins, the second recorded late',
+    maladies,
+    [gift('Miasma', '1A')],
+    gift('Rot', '1A', { phase: 'shooting' }),
+    null,
+  ],
+  [
+    'Manifold Maladies picks once as a later round begins',
+    maladies,
+    [gift('Miasma', '2A')],
+    gift('Rot', '2A', { phase: 'shooting' }),
+    'at-once',
+  ],
+  [
     'Nurgle’s Gift takes the pick Final Ingredient adds in a later round',
     limitOf('Nurgle’s Gift (Aura)', { addedBy: ['Final Ingredient'] }),
     [gift('Miasma', '1A')],
@@ -323,6 +346,13 @@ const SELECTIONS: Row[] = [
     limitOf('Combat Drugs'),
     [drug('Hypex', '1A', { rolled: true })],
     drug('Splintermind', '1A', { rolled: true }),
+    null,
+  ],
+  [
+    'Combat Drugs counts a drug not said to be rolled beside two rolled at one moment as neither',
+    limitOf('Combat Drugs'),
+    [drug('Hypex', '1A', { rolled: true }), drug('Splintermind', '1A', { rolled: true })],
+    drug('Frenzon', '1A'),
     null,
   ],
   [
@@ -399,6 +429,13 @@ const SELECTIONS: Row[] = [
   ['Blood Tithe buys again in the other Command phase', limitOf('Blood Tithe'), [tithe('Rage', '1A')], tithe('Fury', '1B'), null],
   ['Blood Tithe buys one at one moment', limitOf('Blood Tithe'), [tithe('Rage', '1A')], tithe('Fury', '1A'), 'at-once'],
   [
+    'Blood Tithe takes a buy recorded late in the first Command phase after one in the second',
+    limitOf('Blood Tithe'),
+    [tithe('Rage', '1B')],
+    tithe('Fury', '1A'),
+    null,
+  ],
+  [
     'Blood Tithe buys for both Command phases of a round, recorded together later',
     limitOf('Blood Tithe'),
     [tithe('Rage', '2B', { phase: 'fight' })],
@@ -456,6 +493,13 @@ const SELECTIONS: Row[] = [
     [useOf('Templar Vows')('Abhor the Witch', '1A')],
     useOf('Templar Vows')('Suffer Not', '2A'),
     'locked',
+  ],
+  [
+    'Templar Vows refuses a second first-round pick for its moment, the later pick it would hold off being held already',
+    limitOf('Templar Vows'),
+    [useOf('Templar Vows')('Abhor the Witch', '1A'), useOf('Templar Vows')('Suffer Not', '2A')],
+    useOf('Templar Vows')('Hate', '1A', { phase: 'shooting' }),
+    'at-once',
   ],
   [
     'Templar Vows refuses a first-round pick recorded after a later one',
@@ -600,6 +644,16 @@ const EXTRA_USES: Row[] = [
     'spent',
   ],
   [
+    'Extra uses move a repeat to another that covers it, to make room for one only the first covers',
+    extra(
+      { source: 'Storm-swift Onslaught', options: ['Assault', 'Tactical'], count: 1 },
+      { source: 'Tactical Mastery', options: ['Tactical'], count: 1 },
+    ),
+    [doctrine('Tactical', '1A'), doctrine('Tactical', '2A'), doctrine('Assault', '3A')],
+    doctrine('Assault', '4A'),
+    null,
+  ],
+  [
     'Extra uses are matched as an assignment, whichever repeat came first',
     extra({ source: 'Codex Discipline', count: 1 }, { source: 'Devastator Mastery', options: ['Devastator'], count: 1 }),
     [doctrine('Devastator', '1A'), doctrine('Devastator', '2A'), doctrine('Tactical', '3A')],
@@ -657,12 +711,38 @@ describe('an army’s standing on a rule', () => {
     expect([read('3A'), read('3B'), read('4A')]).toEqual([['Tactical'], ['Devastator'], ['Devastator']])
   })
 
+  it('ends a pick that lasts until the army’s next turn as that turn begins, whichever turn it was picked in', () => {
+    // A rule picked in the army's own Shooting phase, whose pick no Command phase moves.
+    const drills: FrozenChoiceLimit = {
+      rule: 'Overwatch Drills',
+      selection: {
+        choose: 1,
+        at: [{ moment: 'phase-start', phase: 'shooting', turn: 'your-turn' }],
+        repeat: 'free',
+        lasts: 'next-own-turn',
+      },
+    }
+    const drilled = [useOf('Overwatch Drills')('Steady', '1A', { phase: 'shooting' })]
+    const read = (limit: FrozenChoiceLimit, uses: ArmyChoiceUse[], now: BattleMoment, own = [ALICE]) =>
+      armyChoiceStanding([limit], limit.rule, uses, clockAt(now, own), ['Steady', 'Devastator']).active
+    expect([
+      read(drills, drilled, at('1B')),
+      read(drills, drilled, at('1B'), [BOB]),
+      read(limitOf('Combat Doctrines'), [doctrine('Devastator', '1A', { phase: 'shooting' })], at('1B', 'shooting')),
+      read(limitOf('Combat Doctrines'), [doctrine('Devastator', '1B')], at('2A')),
+    ]).toEqual([['Steady'], [], ['Devastator'], []])
+  })
+
   it('keeps the pick another rule adds beside the rule’s own when the rule picks again, or holds its own for the battle', () => {
     const options = ['Miasma', 'Plague', 'Rot']
     const final = { addedBy: ['Final Ingredient'] }
-    const maladies = { ...overridden('Nurgle’s Gift (Aura)', 'Manifold Maladies'), ...final }
     expect([
-      standing(maladies, [gift('Miasma', '1A'), gift('Plague', '1A', { phase: 'shooting' }), gift('Rot', '2A')], '2A', options).active,
+      standing(
+        { ...maladies, ...final },
+        [gift('Miasma', '1A'), gift('Plague', '1A', { phase: 'shooting' }), gift('Rot', '2A')],
+        '2A',
+        options,
+      ).active,
       standing(limitOf('Nurgle’s Gift (Aura)', final), [gift('Miasma', '1A'), gift('Plague', '2A')], '2A', options).active,
     ]).toEqual([
       ['Plague', 'Rot'],
@@ -706,12 +786,43 @@ describe('an army’s standing on a rule', () => {
     ))
 
   it('takes a use an older server folded, with no moment, as one that never blocks and never runs out', () => {
-    const { phase: _phase, turn: _turn, ...timeless } = doctrine('Devastator', '1A')
+    const momentless = (use: ArmyChoiceUse) => {
+      const { phase: _phase, turn: _turn, ...timeless } = use
+      return timeless
+    }
     expect([
-      blockOf(limitOf('Combat Doctrines'), [timeless], doctrine('Devastator', '2A')),
-      standing(limitOf('Combat Doctrines'), [timeless], '4A', ['Devastator']).active,
-    ]).toEqual([null, ['Devastator']])
+      blockOf(limitOf('Combat Doctrines'), [momentless(doctrine('Devastator', '1A'))], doctrine('Devastator', '2A')),
+      standing(limitOf('Combat Doctrines'), [momentless(doctrine('Devastator', '1A'))], '4A', ['Devastator']).active,
+      // Read from the start of its own round, as its round is all an older server kept of it.
+      standing(limitOf('Combat Doctrines'), [momentless(doctrine('Devastator', '2A'))], '2A', ['Devastator']).active,
+      blockOf(limitOf('Combat Doctrines'), [doctrine('Devastator', '2A')], momentless(doctrine('Devastator', '2A'))),
+    ]).toEqual([null, ['Devastator'], ['Devastator'], null])
   })
+})
+
+describe('the uses a fold marks past the limits', () => {
+  const marked = (limit: FrozenChoiceLimit, uses: ArmyChoiceUse[], clock: ChoiceClock) =>
+    [...overLimitUses(limit, uses, clock)].map(([use, block]) => [use.option, use.round, block])
+
+  it('checks each use after those before it in the battle, whatever order they were recorded in', () =>
+    expect(marked(limitOf('Combat Doctrines'), [doctrine('Devastator', '2A'), doctrine('Devastator', '1A')], clockAt(at('2A')))).toEqual([
+      ['Devastator', 2, 'spent'],
+    ]))
+
+  it('places an early press at the army’s Command phase, the ones there in the order they were recorded', () =>
+    expect(
+      marked(
+        limitOf('Combat Doctrines'),
+        [doctrine('Devastator', '2A', { phase: 'shooting' }), doctrine('Tactical', '2A')],
+        clockAt(at('2B'), [BOB]),
+      ),
+    ).toEqual([['Tactical', 2, 'at-once']]))
+
+  it('marks a repeat of an option already active only for a rule that stacks', () =>
+    expect([
+      marked(limitOf('Prioritised Efficiency'), [efficiency('Reclaim', '1A'), efficiency('Reclaim', '3A')], clockAt(at('3A'))),
+      marked(limitOf('Blood Tithe'), [tithe('Rage', '1A'), tithe('Rage', '4B')], clockAt(at('4B'))),
+    ]).toEqual([[], [['Rage', 4, 'active']]]))
 })
 
 type Use = Extract<Command, { kind: 'use-army-choice' }>
@@ -916,6 +1027,66 @@ describe('a pick the battle refuses for its limits', () => {
       refusal(state, late(200)[1], true),
       refusal(state, press('Blood Tithe', 'Now')),
     ]).toEqual([200, full, full, full])
+  })
+
+  it('tells a player why each pick is refused, in words they read', () => {
+    const agenda = [limitOf('Murderous Agenda')]
+    expect([
+      refusal(fold([limitOf('Harbingers of Dread', { allActive: 'Paragons of Terror' })]), press('Harbingers of Dread', '2 - Doom')),
+      refusal(fold([limitOf('Prioritised Efficiency')]), press('Prioritised Efficiency', 'Hostile Acquisition')),
+      refusal(fold(agenda, [ALICE, press('Murderous Agenda', 'Cull')], ...round()), press('Murderous Agenda', 'Raid')),
+      // Neither option it keeps was used this round, so all three are new at once.
+      refusal(fold([limitOf('Blessings of Khorne')]), press('Blessings of Khorne', 'Rage', { alongside: ['Fury', 'Wrath'] })),
+    ]).toEqual([
+      refused('2 - Doom is always active, so there is nothing to pick'),
+      refused('Hostile Acquisition is already active'),
+      refused('the Murderous Agenda pick stays until it is completed'),
+      refused('Blessings of Khorne can’t pick that many options at once'),
+    ])
+  })
+
+  it('refuses a live press past the limits through validation, and accepts one from a queue there too', () => {
+    const state = fold(doctrines, ...spentAgain)
+    const again = press('Combat Doctrines', 'Devastator')
+    expect([
+      commandRefusal(state, ALICE, again)?.code,
+      validate(state, ALICE, again),
+      commandRefusal(state, ALICE, again, false, true),
+      validate(state, ALICE, again, false, true),
+    ]).toEqual([
+      'pick-limit',
+      'Devastator was already used this battle, and no extra use is left. Update Praetorium if it still offers this pick',
+      null,
+      null,
+    ])
+  })
+
+  it('keeps the marks on one rule’s uses through a press of another', () =>
+    expect(
+      marks(
+        fold(
+          [limitOf('Combat Doctrines'), limitOf('Templar Vows')],
+          ...spentAgain,
+          [ALICE, press('Combat Doctrines', 'Devastator')],
+          [ALICE, press('Templar Vows', 'Suffer Not')],
+        ),
+      ),
+    ).toEqual([
+      ['Devastator', 1, undefined],
+      ['Devastator', 2, 'spent'],
+      ['Suffer Not', 2, undefined],
+    ]))
+
+  it('checks a drug a correction or a press records as unsaid where it leaves `rolled` out, as the fold records it', () => {
+    const drugs = [limitOf('Combat Drugs')]
+    const chosen = [[ALICE, press('Combat Drugs', 'Hypex', { rolled: false })], ...round()] as [string, Command][]
+    const corrected = fold(drugs, ...chosen, [ALICE, press('Combat Drugs', 'Splintermind', { rolled: false })])
+    expect([
+      // The correction keeps no `rolled` of the use it rewrites, so Hypex is unsaid and spends nothing.
+      refusal(corrected, press('Combat Drugs', 'Hypex', { corrects: { round: 2, option: 'Splintermind' } })),
+      // A press's `rolled` is its own option's, so Hypex, new beside it this round, is unsaid.
+      refusal(fold(drugs, ...chosen), press('Combat Drugs', 'Splintermind', { rolled: false, alongside: ['Hypex'] })),
+    ]).toEqual([null, null])
   })
 
   it('swaps two recorded doctrines by a take back, a correction and a late add, each allowed', () => {
