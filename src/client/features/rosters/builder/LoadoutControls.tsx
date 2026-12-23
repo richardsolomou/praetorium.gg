@@ -370,14 +370,17 @@ function ChoiceOption({
   )
 }
 
-/** What an option costs, as every wargear and Enhancement row shows it. */
+/** What an option costs or changes, as every wargear and Enhancement row shows it. */
 function PointsBadge({ points, each = false }: { points: number; each?: boolean }) {
   return (
     <span className="chip shrink-0 text-info">
-      +{points} {each ? 'each' : 'pts'}
+      {signedPoints(points)} {each ? 'each' : 'pts'}
     </span>
   )
 }
+
+/** Points an option adds or saves, as its row or menu writes them, with a true minus sign. */
+export const signedPoints = (points: number) => (points < 0 ? `−${-points}` : `+${points}`)
 
 /** Declining an optional group, which is itself one of the answers it offers. */
 function DeclineButton({

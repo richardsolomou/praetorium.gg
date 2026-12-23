@@ -47,7 +47,7 @@ import {
   WargearRow,
 } from './LoadoutControls'
 import { ModelCard } from './ModelCard'
-import { vsTakesSpread, vsTakesSteps } from './usePicks'
+import { vsPriceChange, vsTakesSpread, vsTakesSteps } from './usePicks'
 import { ChoiceCard } from './ChoiceCard'
 import { drawsCounted } from './loadoutChoices'
 import { DatasheetUnit, datasheetUnit, useVsDataUnit } from '../../../components/UnitFromVsData'
@@ -444,6 +444,7 @@ export function Loadout({
                             onSpread={onSpread}
                             takesSpread={pick ? (updates) => vsTakesSpread(pick, unit, updates) : undefined}
                             takesSteps={pick ? (steps) => vsTakesSteps(pick, unit, steps) : undefined}
+                            priceChange={pick ? (presses, after) => vsPriceChange(pick, unit, presses, after) : undefined}
                             editable={editable}
                             controlsDisabled={controlsDisabled}
                             optionNote={optionNote}
@@ -462,6 +463,7 @@ export function Loadout({
                             stands={models.get(model) ?? null}
                             onChoose={onChoose}
                             onSpread={onSpread}
+                            priceChange={pick ? (presses) => vsPriceChange(pick, unit, presses) : undefined}
                             editable={editable}
                             controlsDisabled={controlsDisabled}
                             showOptions={showOptions}

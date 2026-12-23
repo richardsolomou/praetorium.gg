@@ -434,11 +434,19 @@ export function priceVsUnit(
       price({ kind: 'enhancement', faction, detachment: enhancement.data.detachment, enhancement: id }, `enhancement:${enhancement.id}`)
     )
   }, 0)
-  const carriedPoints = priced.carried.reduce(
-    (sum, { item, count, option }) => sum + count * itemPoints(definitions, unit, item, option),
-    0,
-  )
-  return { points: unitPoints + enhancementPoints + carriedPoints, unpriced: missing }
+  return { points: unitPoints + enhancementPoints + carriedPoints(definitions, unit, priced.carried), unpriced: missing }
+}
+
+const carriedPoints = (definitions: VsDataDefinitions, unit: Definition<'unit'>, items: readonly CarriedItem[]) =>
+  items.reduce((sum, { item, count, option }) => sum + count * itemPoints(definitions, unit, item, option), 0)
+
+/**
+ * What the wargear a unit carries adds to its price, as `priceVsUnit` charges it. Two loadouts of a unit differ in price
+ * by this alone, so it prices a swap from the unit's own records (`vsUnitRecords`), without its roster.
+ */
+export function vsWargearPoints(definitions: VsDataDefinitions, picked: VsRosterUnit): number {
+  const unit = definitions.get('unit', picked.unit)
+  return unit ? carriedPoints(definitions, unit, carriedByOption(definitions, picked)) : 0
 }
 
 /**
