@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.351.4 (2026-12-23)
+
+### Patch Changes
+
+- b303593: [battles] On a wide screen, Battle events is as long as the sides of the battle beside it, and fades at an edge where there is more to scroll to.
+
 ## 0.351.3 (2026-12-23)
 
 ### Patch Changes
