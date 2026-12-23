@@ -13,6 +13,7 @@ import { abilitySummaryIn } from '../src/shared/vsDataAbilities'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { describedReferenceDatasheet, referenceEntriesIn } from './lib/bookDatasheets'
 import tournamentLists from './seedPreviewTournamentLists.json' with { type: 'json' }
+import { holdsSummaries } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 /**
@@ -30,7 +31,7 @@ const seedList = (id: string) =>
   }
 
 /** A rule only BSData prints finds its VS Data summary however VS Data names it, through the aliases VS Data gives it. */
-describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', () => {
+describe.skipIf(!holdsSummaries(directory))('a VS Data ability by its aliases', () => {
   let summaries: VsDataSummaries
   let units: VsDataUnits
   let catalogue: ReturnType<typeof sharedSnapshot>['catalogue']

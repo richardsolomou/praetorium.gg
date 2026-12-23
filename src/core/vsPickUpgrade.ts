@@ -37,6 +37,66 @@ export function vsPickIn(definitions: VsDataDefinitions, unit: string, vs: VsPic
   return own ? vs : undefined
 }
 
+const LANCES = 'adeptus-custodes.venatari-with-verutum-lances'
+const DESTROYERS = 'adeptus-custodes.venatari-with-kinetic-destroyers'
+
+/**
+ * Datasheets a retired rules version armed by an option that a later one split into a datasheet per loadout: `option`
+ * swapped `own` on any number of the squad's models for `swapped`, or for all of `parts` listed one by one, which only
+ * the `to` datasheet carries now. MFM 1.7 did so to Venatari Custodians.
+ */
+const SPLIT_DATASHEETS: Readonly<
+  Record<
+    string,
+    { option: string; own: string; swapped: string; parts: readonly string[]; model: string; to: { unit: string; model: string } }
+  >
+> = {
+  [LANCES]: {
+    option: `${LANCES}.venatari-custodian-venatari-lance`,
+    own: `${LANCES}.venatari-lance`,
+    swapped: `${LANCES}.kinetic-destroyer-and-tarsis-buckler`,
+    parts: [`${LANCES}.kinetic-destroyer`, `${LANCES}.tarsis-buckler`],
+    model: `${LANCES}.venatari`,
+    to: { unit: DESTROYERS, model: `${DESTROYERS}.venatari` },
+  },
+}
+
+/**
+ * A pick of a split datasheet (`SPLIT_DATASHEETS`) as the datasheet its models were armed as: its own where none swapped,
+ * the other where all did. None for a squad that mixed the two, or held only part of the swap, since neither datasheet
+ * fields what the player did: the list asks them to reselect it.
+ */
+function splitPick(unit: string, vs: VsPick): { unit: string; vs: VsPick } | undefined {
+  const split = SPLIT_DATASHEETS[unit]
+  if (!split) return undefined
+  const { [split.option]: held, ...options } = vs.options
+  // One resized in the builder since holds the other datasheet's models beside the option it was saved with.
+  if (vs.models[split.to.model]) return { unit: split.to.unit, vs: { ...vs, options } }
+  if (!held) return undefined
+  const known = new Set([split.own, split.swapped, ...split.parts])
+  if (Object.entries(held).some(([id, count]) => count > 0 && !known.has(id))) return undefined
+  const parts = split.parts.map((id) => held[id] ?? 0)
+  if (new Set(parts).size > 1) return undefined
+  const swapped = (held[split.swapped] ?? 0) + parts[0]!
+  if (!swapped) return { unit, vs: { ...vs, options } }
+  const { [split.model]: models, ...others } = vs.models
+  if (swapped !== models || held[split.own]) return undefined
+  // A carrier a translation guessed is settled, as every model carries the swap.
+  const { carrierGuessed: _guessed, ...rest } = vs
+  return { unit: split.to.unit, vs: { ...rest, models: { ...others, [split.to.model]: models }, options } }
+}
+
+/**
+ * The datasheet and `vs` a saved pick of `unit` is read as in a rules version: its own where `vsPickIn` keeps it, else
+ * those of the datasheet it was split into (`splitPick`). The stored pick keeps its IDs.
+ */
+export function vsPickReadIn(definitions: VsDataDefinitions, unit: string, vs: VsPick): { unit: string; vs: VsPick } | undefined {
+  const own = vsPickIn(definitions, unit, vs)
+  if (own) return { unit, vs: own }
+  const split = splitPick(unit, vs)
+  return split && vsPickIn(definitions, split.unit, split.vs) ? split : undefined
+}
+
 /** An ID a pick holds that its unit doesn't offer there: the `vs` field holding it, and the IDs the unit offers there. */
 export type VsPickStray = {
   field: string

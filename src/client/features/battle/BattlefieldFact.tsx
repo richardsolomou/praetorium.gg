@@ -22,7 +22,7 @@ export function BattlefieldFact({
   const [open, setOpen] = useState(false)
   const query = terrainReferencesQuery(battleMatchupIds(view))
   const references = useQuery({ ...query, enabled: (open || objectives) && Boolean(view.settings.terrainLayoutId) && query.enabled })
-  const layout = battlefieldLayout(view.settings.terrainLayoutId, references.data?.layouts)
+  const layout = battlefieldLayout(view.settings.terrainLayoutId, deployment, references.data?.layouts)
 
   if (!deployment) return <Fact label="Battlefield" value="Not chosen" />
 

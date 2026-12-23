@@ -30,6 +30,8 @@ permissions:
 jobs:
   pin:
     if: vars.VS_DATA_LIVE == 'true' || (github.event_name == 'workflow_dispatch' && inputs.dry_run_branch != '')
+    # CHANGESETS_TOKEN is a main-only secret; the schedule and every dispatch run on main, a dry run included.
+    environment: main-only
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # For `github.token`, which reads verdicts, reruns a stale `approval` run and asks the owner. Opening and

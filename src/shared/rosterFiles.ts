@@ -78,7 +78,10 @@ import {
 import { DISPOSITIONS, type LoadedCatalogue } from './catalogueIndex'
 import { type ImportFallback, type ImportVsMaps, withImportedVsPicks } from './importedVsPicks'
 import {
+  bracketed,
   type BsDataNames,
+  COUNTED,
+  countOf,
   printedWargearNote,
   upgradeName,
   vsArmyWargearNamed,
@@ -87,6 +90,7 @@ import {
   vsPrintReading,
   vsTextPick,
   vsTextPickLeavingOut,
+  withLoadoutModels,
 } from './importedVsText'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { SAVED_CHOICE_UNAVAILABLE } from './vsDataLegality'
@@ -956,6 +960,15 @@ function importTextRoster(
   // Some apps print a "Soul Grinder" with no allegiance at all, so the unit still comes in, as the first god's, for the player to check.
   const allegiancesOf = (name: string, ally?: string | null) =>
     CHAOS_GODS.flatMap((god) => datasheetNamed(`${god} ${normalized(name)}`, ally) ?? [])
+  // A unit's lines as its datasheet names them: in English, and one a piece.
+  const upgradeNames = new Set(
+    (vsDefinitionsOf(loaded)?.all('enhancement') ?? []).map((enhancement) => normalized(upgradeName(enhancement.name))),
+  )
+  const asVsNames = (unit: TextRosterUnit, entryId: string) => {
+    const named = vsNamesOf(loaded, faction.id, entryId)
+    const english = named ? inEnglish(unit, named, upgradeNames, translations) : unit
+    return joinedSplit(withLoadoutModels(loaded, faction.id, entryId, english), named)
+  }
   const native = parsed.native === true
   // Praetorium's text marks a Legends or Crucible unit, which the catalogue can name without the mark; the datasheet's own
   // record has to carry that mark for the bare name to read as it.
@@ -991,7 +1004,7 @@ function importTextRoster(
     const readGods =
       gods.length > 1
         ? gods.flatMap((godEntry) => {
-            const godSplit = joinedSplit(listed, vsNamesOf(loaded, faction.id, godEntry))
+            const godSplit = asVsNames(listed, godEntry)
             const vs = vsTextPick(loaded, list, godEntry, godSplit, bsData, true)
             const full =
               vs &&
@@ -1015,7 +1028,7 @@ function importTextRoster(
       return []
     }
     sourceToImported.set(sourceIndex, sourceToImported.size)
-    const split = joinedSplit(unit, vsNamesOf(loaded, faction.id, entryId))
+    const split = asVsNames(unit, entryId)
     // A unit whose god the list doesn't name is read by VS Data too, as the god its frozen datasheet stands for.
     const vs = readGod?.vs ?? vsTextPick(loaded, list, entryId, split, bsData, true)
     prints.push({
@@ -1467,6 +1480,74 @@ const GENERIC_MELEE = spellingKey('close combat weapon')
 const CHAOS_GODS = ['khorne', 'nurgle', 'slaanesh', 'tzeentch']
 
 /**
+ * A unit's lines in English where its list prints them in another language, as a Spanish list's "Bólter tormenta": each
+ * line the datasheet doesn't know by the one translation it does, or the Enhancement or upgrade one names.
+ */
+function inEnglish(
+  unit: TextRosterUnit,
+  named: (name: string) => boolean,
+  upgrades: ReadonlySet<string>,
+  translations: CatalogueTranslations,
+): TextRosterUnit {
+  const english = (name: string) => {
+    if (named(name)) return name
+    const [, label = '', printed = name] = name.match(/^((?:Enhancements?|Upgrade):\s*)(.+)$/i) ?? []
+    // The app marks an upgrade in the list's own language, as "(Talento)" or "(Aufwertung)".
+    const bare = bracketed(printed) === undefined ? printed : printed.slice(0, printed.indexOf('(')).trimEnd()
+    const isUpgrade = (candidate: string) => upgrades.has(normalized(upgradeName(candidate)))
+    if (isUpgrade(printed)) return name
+    const found = [printed, bare]
+      .flatMap((spelling) => englishNames(spelling, translations))
+      .find((candidate) => (!label && named(candidate)) || isUpgrade(candidate))
+    return found === undefined ? name : `${label}${found}`
+  }
+  return {
+    ...unit,
+    selections: unit.selections.map((selection) => ({
+      ...selection,
+      name: english(selection.name),
+      ...(selection.model ? { model: english(selection.model) } : {}),
+    })),
+  }
+}
+
+/** The pieces a line's name joins, each with the count it starts with, as "2 Hades autocannons" or "Chainfist and combi-bolter". */
+const joinedPieces = (name: string) =>
+  // Spaces are read as one each first, so a line of them can't make the split backtrack.
+  name
+    .replace(/\s+/g, ' ')
+    .split(/, | (?:and|&) /i)
+    .map((piece) => {
+      const [, count, rest = piece] = piece.match(COUNTED) ?? []
+      return { name: rest, count: count === undefined ? undefined : countOf(count) }
+    })
+
+/**
+ * Whether the line at `at` only heads the lines after it, which print each piece its name joins or counts again, as
+ * ListForge prints a Forgefiend's "2 Hades autocannons" over its "2x Hades autocannon".
+ */
+function headsPieces(selections: TextRosterUnit['selections'], at: number) {
+  const line = selections[at]!
+  const pieces = joinedPieces(line.name)
+  if (pieces.length < 2 && pieces[0]!.count === undefined) return false
+  const key = (name: string) => normalized(name).replace(/s$/, '')
+  const after = selections
+    .slice(at + 1, at + 1 + pieces.length)
+    .filter((other) => other.model === line.model)
+    .map(({ name, count }) => ({ name: key(name), count }))
+  // Each line below stands for one piece, named in full before it can stand for one named by its last words.
+  const printedBelow = (piece: (typeof pieces)[number], whole: boolean) => {
+    const found = after.findIndex(
+      ({ name, count }) =>
+        count === line.count * (piece.count ?? 1) && (whole ? name === key(piece.name) : name.endsWith(` ${key(piece.name)}`)),
+    )
+    if (found >= 0) after.splice(found, 1)
+    return found >= 0
+  }
+  return pieces.filter((piece) => !printedBelow(piece, true)).every((piece) => printedBelow(piece, false))
+}
+
+/**
  * A unit whose lines join several pieces with commas and "and", as an "Agent Firearm and Mystic Stave", read as each piece,
  * only where every piece is a name the datasheet knows, since "and" also falls inside a name, as a "Lacerator and daemonic claw".
  * A comma falls inside a name too, as a Jakhals' "1 mauler chainblade, 7 chainblades", which a layout listing items with
@@ -1476,10 +1557,18 @@ const CHAOS_GODS = ['khorne', 'nurgle', 'slaanesh', 'tzeentch']
 function joinedSplit(unit: TextRosterUnit, vsNamed: ((name: string) => boolean) | undefined): TextRosterUnit {
   // The names a datasheet knows are VS Data's.
   const known = (name: string) => spellingKey(normalized(name)) === GENERIC_MELEE || !!vsNamed?.(name)
+  // A name in another script leaves no letters to match on, so it would join any known piece and vanish into it.
+  const spelled = (name: string) => /[a-z0-9]/.test(name.normalize('NFKD').toLowerCase())
   // A line holding lines of its own is a model printed by its loadout, as a Chaos Terminator's "Chainfist and combi-bolter".
   const holders = new Set(vsNamed ? unit.selections.flatMap((selection) => (selection.model ? [selection.model] : [])) : [])
-  const selections = unit.selections.flatMap((selection) => {
+  const printed = vsNamed ? unit.selections.filter((_, at) => !headsPieces(unit.selections, at)) : unit.selections
+  const selections = printed.flatMap((selection) => {
     // A piece can carry its own count, as "Dual Caestus Fists and 2x Twin Neutronium Cascade Projectors".
+    // A loadout can be named for what it starts as, with what it is in brackets, as a Boss Nob's "Kustom Choppa and
+    // Kombi-skorcha (Kustom Shoota, Power Klaw)".
+    const inside = vsNamed && / and /i.test(selection.name) && !holders.has(selection.name) && !known(selection.name)
+    const instead = inside ? (bracketed(selection.name)?.split(/,\s*/) ?? []) : []
+    if (instead.length > 1 && instead.every((piece) => known(piece))) return instead.map((name) => ({ ...selection, name }))
     const pieces = selection.name.split(/,\s+|\s+and\s+/i).map((piece) => piece.match(/^(?:(\d+)x\s+)?(.+)$/)!)
     return pieces.length > 1 && !holders.has(selection.name) && !known(selection.name) && pieces.every((piece) => known(piece[2]!))
       ? pieces.map((piece) => ({ ...selection, name: piece[2]!, count: selection.count * Number(piece[1] ?? 1) }))
@@ -1497,7 +1586,7 @@ function joinedSplit(unit: TextRosterUnit, vsNamed: ((name: string) => boolean) 
     // Only a line the datasheet does not know is a cut piece: a Terminator's "Power fist" stays apart from the "Combi-bolter" before it
     // although it offers a "Combi-bolter, Power fist", and a Sicarian Ruststalker's "Transonic razor and chordclaw" is what it carries.
     const name =
-      before?.count === selection.count && !known(selection.name)
+      before?.count === selection.count && spelled(selection.name) && !known(selection.name)
         ? [qualified, listed, paired, anded].find((candidate) => candidate && known(candidate))
         : undefined
     if (before && name) before.name = name

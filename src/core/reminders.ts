@@ -94,12 +94,27 @@ const reminderKind = (key: string) => key.slice(0, key.indexOf(':'))
 /** Whether an alert names an army rule, which alerts once for the whole army rather than for each unit. */
 export const armyReminderKey = (key: string) => armyReminder({ kind: reminderKind(key), name: '' })
 
-type ChosenOption = { kind?: 'enhancement' | 'upgrade'; chosen: string }
-type FixedEnhancement = { id: string }
+/**
+ * The alert keys of the abilities a unit's datasheet shows, by the unit's key: every ability's keys in a row, its own
+ * first, and how many each ability has. An answer without the counts, as an earlier release's, has one key an ability.
+ */
+export type ShownAbilities = readonly [unit: number, keys: readonly string[], counts?: readonly number[]]
+
+function keysByAbility([, keys, counts = keys.map(() => 1)]: ShownAbilities) {
+  let from = 0
+  return counts.map((count) => keys.slice(from, (from += count)))
+}
+
+type ChosenOption = {
+  kind?: 'enhancement' | 'upgrade'
+  chosen: string
+  options?: readonly { id: string; mergedIds?: readonly string[] }[]
+}
+type FixedEnhancement = { id: string; mergedIds?: readonly string[] }
 
 /**
  * The alerts a battle fields from a player's settings: one per unit holding each unit ability, one per army rule the
- * roster fields. `shown` lists, by unit key, the abilities each unit's datasheet shows. An army rule that gains CP only
+ * roster fields. `shown` lists, by unit key, the abilities each unit's datasheet shows (`ShownAbilities`). An army rule that gains CP only
  * through the Warlord, by alert key in `warlordRules`, alerts as the Warlord's unit, by its key there, so it stops once
  * the Warlord is destroyed. A Detachment rule's alert freezes the VS Data record `detachmentRecords` names for its key,
  * the key it was saved under, so no saved alert or dismissal changes key; any other alert freezes the record
@@ -111,22 +126,28 @@ export function fieldedReminders(
     detachmentIds: readonly string[]
     units: readonly { key: number; name: string; choices: readonly ChosenOption[]; fixedEnhancements?: readonly FixedEnhancement[] }[]
   },
-  shown: readonly (readonly [number, readonly string[]])[],
+  shown: readonly ShownAbilities[],
   warlordRules: ReadonlyMap<string, number> = new Map(),
   detachmentRecords: ReadonlyMap<string, string> = new Map(),
   unitRecords: ReadonlyMap<number, ReadonlyMap<string, string>> = new Map(),
 ): RosterReminder[] {
-  const sheets = new Map(shown)
-  const units = roster.units.map((unit) => ({
-    ...unit,
-    abilities: [...(sheets.get(unit.key) ?? []), ...chosenReminderAbilities(unit.choices, unit.fixedEnhancements)],
-  }))
+  const sheets = new Map(shown.map((sheet) => [sheet[0], keysByAbility(sheet)]))
+  // A unit holds one alert for each ability, the first saved of the keys it answers to, so an alert set again since the
+  // ability's ID changed fires alone. Each held alert is filed with the key the ability answered by.
+  const units = roster.units.map((unit) => {
+    const held = new Map<string, string>()
+    for (const keys of [...(sheets.get(unit.key) ?? []), ...chosenReminderAbilities(unit.choices, unit.fixedEnhancements)]) {
+      const shownAs = keys.find((key) => savedAbilityReminder(settings, key))
+      const saved = shownAs && savedAbilityReminder(settings, shownAs)
+      if (saved && !held.has(saved.key)) held.set(saved.key, shownAs)
+    }
+    return { ...unit, held }
+  })
   const recorded = (vsDataId: string | undefined) => (vsDataId ? { vsDataId } : {})
   return remindersForDetachments(settings, roster.detachmentIds)
     .flatMap((setting): RosterReminder[] => {
-      // A unit holds the alert's ability where the alert is the one saved for an ability it shows (`savedAbilityReminder`).
       const holders = units.flatMap((unit) => {
-        const shownAs = unit.abilities.find((key) => savedAbilityReminder(settings, key)?.key === setting.key)
+        const shownAs = unit.held.get(setting.key)
         return shownAs ? [{ ...unit, record: unitRecords.get(unit.key)?.get(shownAs) }] : []
       })
       const kind = reminderKind(setting.key)
@@ -190,11 +211,13 @@ export const withAbilityReminder = (settings: readonly AbilityReminder[], remind
 
 /**
  * The enhancement and upgrade alerts a unit's chosen options carry, and those of the Enhancements its Detachment gives it,
- * keyed as its loadout offers them.
+ * keyed as its loadout offers them, and by the IDs an alert saved before VS Data names each by (`mergedIds`).
  */
-export const chosenReminderAbilities = (choices: readonly ChosenOption[], fixed: readonly FixedEnhancement[] = []) => [
-  ...choices.flatMap((choice) => (choice.kind && choice.chosen ? [`${choice.kind}:${choice.chosen}`] : [])),
-  ...fixed.map((enhancement) => `enhancement:${enhancement.id}`),
+export const chosenReminderAbilities = (choices: readonly ChosenOption[], fixed: readonly FixedEnhancement[] = []): string[][] => [
+  ...choices.flatMap(({ kind, chosen, options }) =>
+    kind && chosen ? [[chosen, ...(options?.find((option) => option.id === chosen)?.mergedIds ?? [])].map((id) => `${kind}:${id}`)] : [],
+  ),
+  ...fixed.map(({ id, mergedIds = [] }) => [id, ...mergedIds].map((each) => `enhancement:${each}`)),
 ]
 
 /** An alert set while a detachment upgrade printed as "X (Upgrade)" was still listed among a datasheet's wargear, keyed as it is listed now. */

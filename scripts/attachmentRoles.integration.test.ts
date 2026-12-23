@@ -1,14 +1,14 @@
-import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { referenceDatasheetBySlug } from '../src/server/referenceCatalogue'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { addedPick, bookUnitNamed } from './lib/bookDatasheets'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { holdsSummaries } from './lib/vsSnapshotPicks'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const ultramarines = '4029-9237-e8db-af55'
 
-describe.skipIf(!fs.existsSync(source))('a character whose role depends on the army', () => {
+describe.skipIf(!holdsSummaries(source))('a character whose role depends on the army', () => {
   let snapshot: ReturnType<typeof sharedSnapshot>
   // The page the book prints, as the server reads it where no compiled reference is loaded.
   const sheet = (name: string) =>

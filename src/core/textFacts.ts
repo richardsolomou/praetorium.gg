@@ -138,6 +138,8 @@ export type TextFacts = {
   linkedWeapon?: true
   /** The weapon an Enhancement gives its bearer, by VS Data's `givenWeapon`: its name and its one profile. */
   givenWeapon?: { weapon: string; profile: Omit<WeaponProfileData, 'unit' | 'wargear' | 'onlyAgainst' | 'gaps'> }
+  /** What an Enhancement adds to one copy of a weapon its bearer has, by VS Data's `weaponUpgrade`. */
+  weaponUpgrade?: { weapon: string; add: Partial<Record<NonNullable<WeaponChange['characteristic']>['kind'], number>> }
   reminder?: ReminderSuggestion
   /** The 1 CP the rule gains at a fixed moment of the battle, by VS Data's `cpGain`, which a fielded unit holding it freezes. */
   cpGain?: Omit<FrozenCpGain, 'ability'>

@@ -73,7 +73,8 @@ import {
   parseNativeAuthCallback,
   parseNativeAuthRequest,
 } from './src/nativeAuth'
-import { completedPendingNativeAuth, parsePendingNativeAuth, pendingNativeAuth, type PendingNativeAuth } from './src/pendingNativeAuth'
+import { nativeAuthAttempts } from './src/nativeAuthAttempts'
+import { parsePendingNativeAuth, pendingNativeAuth, type PendingNativeAuth } from './src/pendingNativeAuth'
 import {
   parseVerifiedAuthRequest,
   parseVerifiedReturn,
@@ -94,17 +95,6 @@ const BACKGROUND = '#0f1113'
 /** The web header's and tab bar's `--color-sunken`, so the safe areas continue them. */
 const BARS = '#090d0f'
 const PENDING_AUTH_KEY = 'praetorium.native-auth.pending'
-
-/** Claims the callback token and stores the completed pending sign-in, releasing the claim if the write fails. */
-async function rememberAuthCallback(handledTokens: Set<string>, token: string, pending: PendingNativeAuth, url: string) {
-  handledTokens.add(token)
-  try {
-    await setSecureValue(PENDING_AUTH_KEY, JSON.stringify(completedPendingNativeAuth(pending, url)))
-  } catch (error) {
-    handledTokens.delete(token)
-    throw error
-  }
-}
 
 const ACTIVE_BATTLE_KEEP_AWAKE_TAG = 'praetorium-active-battle'
 const alertProviderRetry = () => Alert.alert('Sign-in did not finish', 'Return to Praetorium and try the provider again.')
@@ -232,7 +222,17 @@ function AppShell() {
   const authOpen = useRef(false)
   const battleAwake = useRef(false)
   const battleAwakeOperation = useRef<Promise<void>>(Promise.resolve())
-  const handledAuthTokens = useRef(new Set<string>())
+  // Kept per mount: when Android rebuilds the screen mid-sign-in, the old mount's browser result must not use up a
+  // callback that only the new mount can deliver.
+  const [authAttempts] = useState(() =>
+    nativeAuthAttempts(
+      {
+        set: (value) => setSecureValue(PENDING_AUTH_KEY, value),
+        remove: () => deleteSecureValue(PENDING_AUTH_KEY),
+      },
+      (error) => captureNativeException('native_auth', error),
+    ),
+  )
   const lifecycle = useRef(initialAppLifecycle(AppState.currentState))
   const [initialShell] = useState(() => initialAppShellState(AppState.currentState === 'active'))
   const shellRef = useRef(initialShell)
@@ -283,17 +283,18 @@ function AppShell() {
       const pending = knownPending ?? parsePendingNativeAuth(await getSecureValue(PENDING_AUTH_KEY))
       const callback = parseNativeAuthCallback(url, pending ?? undefined)
       if (callback.kind === 'success') {
-        if (handledAuthTokens.current.has(callback.token)) return
+        if (!(await authAttempts.finish(pending!, url))) return
         setOfflineView(null)
-        await rememberAuthCallback(handledAuthTokens.current, callback.token, pending!, url)
         commitAndDrain(authReceived(shellRef.current, callback))
       } else {
-        await deleteSecureValue(PENDING_AUTH_KEY)
+        // Only the browser's own answer decides the attempt; a link that fails to parse may belong to no attempt at all.
+        if (!knownPending) await deleteSecureValue(PENDING_AUTH_KEY)
+        else if (!(await authAttempts.close(knownPending))) return
         commitShell(warmUrlReceived(shellRef.current, url))
         alertProviderRetry()
       }
     },
-    [commitAndDrain, commitShell],
+    [authAttempts, commitAndDrain, commitShell],
   )
 
   /**
@@ -312,8 +313,6 @@ function AppShell() {
         return
       }
       const callback = verifiedAuthCallback(request, start, answer.code)
-      if (handledAuthTokens.current.has(callback.token)) return
-      handledAuthTokens.current.add(callback.token)
       setOfflineView(null)
       commitAndDrain(authReceived(shellRef.current, callback))
     } catch (error) {
@@ -338,13 +337,10 @@ function AppShell() {
       await setSecureValue(PENDING_AUTH_KEY, JSON.stringify(pending))
       const end = authSessionEnd(await WebBrowser.openAuthSessionAsync(nativeAuthStartUrl(request), NATIVE_AUTH_CALLBACK_URL))
       if (end.kind === 'callback') await handleAuthCallback(end.url, pending)
-      else {
-        await deleteSecureValue(PENDING_AUTH_KEY)
-        if (end.kind === 'failed') alertProviderRetry()
-      }
+      else if ((await authAttempts.close(pending)) && end.kind === 'failed') alertProviderRetry()
     } catch (error) {
       captureNativeException('native_auth', error)
-      await deleteSecureValue(PENDING_AUTH_KEY)
+      if (!(await authAttempts.close(pending))) return
       Alert.alert('Could not open sign-in', 'The secure system sign-in session could not be opened.')
     } finally {
       authOpen.current = false
@@ -580,8 +576,7 @@ function AppShell() {
             const pending = parsePendingNativeAuth(stored)
             if (initialUrl && isNativeAuthCallback(initialUrl)) {
               const callback = parseNativeAuthCallback(initialUrl, pending ?? undefined)
-              if (callback.kind === 'success' && pending && !handledAuthTokens.current.has(callback.token)) {
-                await rememberAuthCallback(handledAuthTokens.current, callback.token, pending, initialUrl)
+              if (callback.kind === 'success' && pending && (await authAttempts.finish(pending, initialUrl))) {
                 if (!active) return
                 commitAndDrain(initialAuthReceived(shellRef.current, callback))
               } else {
@@ -607,7 +602,7 @@ function AppShell() {
       subscription.remove()
       notificationSubscription.remove()
     }
-  }, [commitAndDrain, commitShell, handleAuthCallback, handleIncomingUrl, navigateApplication])
+  }, [authAttempts, commitAndDrain, commitShell, handleAuthCallback, handleIncomingUrl, navigateApplication])
 
   useEffect(() => cancelScheduledDrain, [cancelScheduledDrain])
 

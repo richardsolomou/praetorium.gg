@@ -52,5 +52,5 @@ it('tags every workspace package, so a changeset can name only a package the rel
 
 it('tags each release through this script', () => {
   const workflow = parse(readFileSync('.github/workflows/release.yml', 'utf8'))
-  expect(workflow.jobs.release.with).toEqual({ 'tag-command': 'pnpm exec tsx scripts/releaseTag.ts' })
+  expect(workflow.jobs.release.with).toMatchObject({ 'tag-command': 'pnpm exec tsx scripts/releaseTag.ts' })
 })

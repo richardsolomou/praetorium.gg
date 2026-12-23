@@ -106,12 +106,18 @@ const effectSchema = z.strictObject({
       max: z.int().min(1).optional(),
       /**
        * The unit a Stratagem's typed When names takes them, and `perModel` counts its models, as Grav-inhibitor Field's
-       * charging unit (vs-data#383). VS Data gives it only outside the attacks, which the simulator leaves to the rule's words.
+       * charging unit (vs-data#383), or every unit within `withinInches` of the model whose destruction the Stratagem
+       * answers, as Fail-safe Detonator's (vs-data#384). VS Data gives either only outside the attacks, which the simulator
+       * leaves to the rule's words.
        */
-      to: z.literal('triggering').optional(),
+      to: z.enum(['triggering', 'around-destroyed']).optional(),
+      withinInches: z.int().min(1).optional(),
     })
     .refine((wounds) => !wounds.to || wounds.timing === 'outside-attacks')
+    .refine((wounds) => (wounds.to === 'around-destroyed') === (wounds.withinInches !== undefined))
     .optional(),
+  /** The results the player picks a destroyed model's Deadly Demise from, in place of rolling, which no attack reads. */
+  deadlyDemise: z.strictObject({ results: z.array(z.int().min(1).max(6)).min(1) }).optional(),
   damageReroll: z.enum(['ones', 'any']).optional(),
   damageReduction: z.int().min(1).optional(),
   unitStat: z
@@ -296,6 +302,10 @@ const grantSchema = z
     picked: grantPickSchema.optional(),
     /** The rule's named option, as its combat choices name it, that the grant holds under. */
     option: z.string().min(1).optional(),
+    /** The models that gain it leave out the bearer, whose own unit is never shown what it gives other models. */
+    exceptBearer: z.literal(true).optional(),
+    /** Holds only while the bearer's unit has another model matching one of these, left with the grant's other conditions. */
+    beside: selectors.optional(),
     conditional: z.literal(true).optional(),
   })
   .refine(heldUnderOption, OPTION_IS_CONDITIONAL)
@@ -560,6 +570,20 @@ const givenWeaponSchema = z.strictObject({
   ]),
 })
 
+/** What an Enhancement adds to one copy of the weapon it names, whichever its bearer has several of. */
+const weaponUpgradeSchema = z.strictObject({
+  weapon: z.string().min(1),
+  add: z.strictObject({
+    range: z.int().optional(),
+    attacks: z.int().optional(),
+    'ballistic-skill': z.int().optional(),
+    'weapon-skill': z.int().optional(),
+    strength: z.int().optional(),
+    'armour-penetration': z.int().optional(),
+    damage: z.int().optional(),
+  }),
+})
+
 /**
  * The wounds a rule heals outside attacks (vs-data#387): a unit's heal, one model's, or wounds more each time the rule it
  * references heals a unit (`additional`), at the moment `when` names, to the rule's unit, the unit its model leads, or
@@ -699,6 +723,7 @@ export const vsDataEffectBlocksSchema = z.object({
   ).optional(),
   upgradesWeapon: orUnresolved(z.literal(true)).optional(),
   givenWeapon: orUnresolved(givenWeaponSchema).optional(),
+  weaponUpgrade: orUnresolved(weaponUpgradeSchema).optional(),
   heals: orUnresolved(healsSchema).optional(),
   restores: orUnresolved(restoresSchema).optional(),
   coreStratagems: orUnresolved(coreStratagemsSchema).optional(),
@@ -753,6 +778,7 @@ export const EFFECT_BLOCKS = [
   'invulnerableSave',
   'upgradesWeapon',
   'givenWeapon',
+  'weaponUpgrade',
   'heals',
   'restores',
   'coreStratagems',
@@ -792,9 +818,12 @@ function unappliable({ characteristic, unitStat, rolls, ...effect }: VsDataEffec
     (unitStat?.add !== undefined && (unitStat.kind === 'toughness' || unitStat.kind === 'wounds'))
   )
 }
-/** Wounds a model regains and mortal wounds outside the attacks, which `effectOf` leaves out as the simulator models neither. */
-const unmodelled = ({ regainWounds, mortalWounds }: VsDataEffect) =>
-  regainWounds !== undefined || mortalWounds?.timing === 'outside-attacks'
+/**
+ * Wounds a model regains, mortal wounds outside the attacks and a picked Deadly Demise result, which `effectOf` leaves out
+ * as the simulator models none of them.
+ */
+const unmodelled = ({ regainWounds, mortalWounds, deadlyDemise }: VsDataEffect) =>
+  regainWounds !== undefined || deadlyDemise !== undefined || mortalWounds?.timing === 'outside-attacks'
 /** The fields of an applied effect that say only where or when it applies. */
 const SELECTORS = new Set([
   'role',
@@ -981,6 +1010,7 @@ function effectOf(effect: VsDataEffect): CombatRuleEffect | null {
     characteristic,
     mortalWounds: mortals,
     regainWounds: _regainWounds,
+    deadlyDemise: _deadlyDemise,
     unitStat,
     ...rest
   } = effect
@@ -1452,6 +1482,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const cpGain = blockOf(blocks, 'cpGain')
   const battleShock = blockOf(blocks, 'battleShock')
   const givenWeapon = blockOf(blocks, 'givenWeapon')
+  const weaponUpgrade = blockOf(blocks, 'weaponUpgrade')
   const restores = blockOf(blocks, 'restores')
   const coreStratagems = blockOf(blocks, 'coreStratagems')
   // A rule's own reminder says when a player acts on it; the moves and Battle-shock tests it states say so where it has none.
@@ -1589,6 +1620,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(statChanges.length ? { statChanges } : {}),
     ...(blockOf(blocks, 'upgradesWeapon') ? { linkedWeapon: true } : {}),
     ...(givenWeapon ? { givenWeapon: { weapon: givenWeapon.weapon, profile: givenWeapon.profiles[0] } } : {}),
+    ...(weaponUpgrade ? { weaponUpgrade } : {}),
     // A model return VS Data types stays `modelReturns` alone, so a rule that only returns models still acts outside a
     // fight (`actsOutsideCombat`). A heal acts between attacks, where no fight the simulator runs reaches, so states none.
     ...(restores ? { modelReturns: true } : {}),
@@ -1642,7 +1674,16 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(statesNoCombat ? { noCombat: true } : {}),
     ...(fightBlocks.length ? { fightBlocks } : {}),
     ...(unreadEffects ? { unreadEffects: true } : {}),
-    combat: combat ? combatOf(combat) : unreadCombat ? UNREAD_COMBAT : null,
+    // An improved weapon's own line holds the whole gain (`withWeaponUpgrade`), so the reading VS Data leaves empty beside
+    // it is not a rule the simulator failed to calculate.
+    combat:
+      weaponUpgrade && combat && !combat.readings.some((reading) => reading.choices?.length)
+        ? null
+        : combat
+          ? combatOf(combat)
+          : unreadCombat
+            ? UNREAD_COMBAT
+            : null,
   }
 }
 

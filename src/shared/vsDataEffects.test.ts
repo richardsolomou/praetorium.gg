@@ -264,6 +264,19 @@ it('keeps the rule option a grant holds under', () => {
   expect(textFactsOfVsData({ grants: underOption }).abilityGrants?.grants[0]).toMatchObject({ option: 'Smoke Shells' })
 })
 
+it('keeps a bodyguard’s grant that leaves out the bearer, or needs another model beside it', () => {
+  const grant = { ability: 'Feel No Pain 4+', to: 'models', models: 'CHARACTER', named: true, whileAttached: true, conditional: true }
+  const grants = {
+    abilities: [
+      { ...grant, exceptBearer: true },
+      { ...grant, beside: ['CHARACTER'] },
+    ],
+  }
+  expect(vsDataEffectBlocksSchema.shape.grants.safeParse(grants).success).toBe(true)
+  const read = { name: 'Feel No Pain 4+', recipient: 'models', models: 'CHARACTER', attached: true, conditional: true }
+  expect(textFactsOfVsData({ grants }).abilityGrants?.grants).toEqual([read, read])
+})
+
 it('offers no pick as the battle begins for units a rule picks during it', () => {
   expect(textFactsOfVsData({ grants: optionGrants }).pickedGrants).toBeUndefined()
 })
@@ -351,6 +364,25 @@ it('reads a rule with mortal wounds VS Data places outside the attacks as not ca
     combat({ choices: [{ conditions: [], effects: [{ role: 'attacker', attacks: ['ranged'], mortalWounds: mortals }] }], default: 1 }),
   )
   expect(facts.combat!.leaves[0]!.compiled).toBeNull()
+})
+
+it('reads a Stratagem on a destroyed model, its Deadly Demise picked or rolled around it, as not calculated', () => {
+  const effect = (fields: object) => ({ role: 'attacker', attacks: ['ranged', 'melee'], ...fields })
+  const around = { timing: 'outside-attacks', rolls: 1, to: 'around-destroyed', withinInches: 6 }
+  const outcomes = [{ min: 4, max: 6, damage: { dice: 1, sides: 3, bonus: 0 } }]
+  const detonator = (mortalWounds: object) =>
+    combat({
+      choices: [
+        { conditions: [{ kind: 'stated', label: 'Has Deadly Demise' }], effects: [effect({ deadlyDemise: { results: [1, 6] } })] },
+        { conditions: [{ kind: 'stated', label: 'No Deadly Demise' }], effects: [effect({ mortalWounds })] },
+      ],
+      default: 0,
+    })
+  const read = detonator({ ...around, outcomes })
+  expect(vsDataEffectBlocksSchema.safeParse(read).success).toBe(true)
+  expect(textFactsOfVsData(read).combat!.leaves[0]!.compiled).toBeNull()
+  const { withinInches: _range, ...unmeasured } = around
+  expect(vsDataEffectBlocksSchema.safeParse(detonator({ ...unmeasured, outcomes })).success).toBe(false)
 })
 
 it('reads a rule whose models regain wounds as not calculated', () => {
@@ -892,4 +924,13 @@ it('reads the weapon a rule gives of one mode, and none it has in place of its o
   expect(given({ profiles: [blade] })).toEqual({ weapon: 'Blade', profile: blade })
   expect(given({ profiles: [blade, { ...blade, attacks: 2 }] })).toBeUndefined()
   expect(given({ profiles: [blade], replaces: 'Sword' })).toBeUndefined()
+})
+
+it('leaves no uncalculated reading beside a weapon upgrade, whose own line holds the gain', () => {
+  const weaponUpgrade = { weapon: 'Plasma Rifle', add: { strength: 2 } }
+  const unread = { readings: [{ roles: ['attacker'] }], trees: [[{ reading: 0 }]], contexts: { 'own.many.known': 0 } }
+  expect(textFactsOfVsData({ weaponUpgrade, combat: unread })).toMatchObject({ weaponUpgrade, combat: null })
+  expect(textFactsOfVsData({ combat: unread }).combat).not.toBeNull()
+  // One VS Data holds back may do more than the gain, so it stays uncalculated.
+  expect(textFactsOfVsData({ weaponUpgrade, combat: { unresolved: 'Not read' } }).combat).not.toBeNull()
 })

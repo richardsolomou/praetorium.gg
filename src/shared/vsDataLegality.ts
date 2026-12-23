@@ -224,49 +224,6 @@ function vsDataPlacement(data: VsRosterData | undefined, list: { catalogueId: st
   return { ...placed, detachments }
 }
 
-/** Faction keyword limits no unit VS Data defines could count, as one naming alternatives it reads as all of them. */
-const unholdableLimits = new WeakMap<object, Set<object>>()
-
-/**
- * The list's units (by `CheckedUnit.key`) that VS Data's own limits cannot hold, so the catalogue's copy limits and rules
- * stand for them: a unit holding a keyword of a faction limit no unit can count, as Commissar Graves beside Commissar
- * Graves on Foot or Commander Farsight beside an Ethereal. Keywords count as VS Data's checker counts them, spelled
- * exactly. It goes once `vsDataRoster.ts` reads the alternative limits richardsolomou/vs-data#227 adds.
- */
-export function vsDataUnheld(
-  data: VsRosterData | undefined,
-  list: { catalogueId: string; detachmentIds: readonly string[] },
-  units: readonly Pick<CheckedUnit, 'key' | 'entryId' | 'name' | 'vs'>[],
-): Set<number> {
-  const placed = vsDataPlacement(data, list)
-  if (!data || !placed) return new Set()
-  const { definitions } = placed
-  const limits = placed.record?.unitLimits ?? []
-  const unholdable = remember(
-    unholdableLimits,
-    limits,
-    () =>
-      new Set<object>(
-        limits.filter(
-          (limit) =>
-            !definitions.all('unit').some((unit) => {
-              const held = new Set(unit.data.keywords ?? [])
-              return limit.keywords.every((wanted) => held.has(wanted))
-            }),
-        ),
-      ),
-  )
-  return new Set(
-    units.flatMap((unit) => {
-      const record = definitions.get('unit', unit.vs?.unit ?? vsDataChecks(data, list.catalogueId, unit) ?? '')
-      if (!record) return []
-      const held = new Set(record.data.keywords ?? [])
-      const unheld = limits.some((limit) => unholdable.has(limit) && limit.keywords.some((wanted) => held.has(wanted)))
-      return unheld ? [unit.key] : []
-    }),
-  )
-}
-
 /**
  * The list's units (by `CheckedUnit.key`) that VS Data's checker counts towards an ally points limit at the list's battle
  * size: each joins the first ally entry offering it under one of the list's Detachments, as `checkVsRoster` reads it.
@@ -576,7 +533,11 @@ function described(
     'enhancement-repeated': named(problem.message),
     'enhancement-limit': named(problem.message),
     'warlord-ineligible': 'cannot be the Warlord',
-    'warlord-required': named(problem.message),
+    // VS Data tells a list naming no Warlord which fielded models must be it; the format's own check already says it
+    // needs one, so this names them alone: needs Be’lakor as its Warlord (`isUnnamedWarlordError`).
+    'warlord-required': problem.message.startsWith('a model that must be the warlord needs one of ')
+      ? `needs ${joined((/ needs one of (.+) as warlord$/.exec(problem.message)?.[1] ?? '').split(', ').map(named), 'or')}${UNNAMED_WARLORD}`
+      : named(problem.message),
     'allegiance-missing': 'needs an allegiance',
     'allegiance-choice': named(problem.message.replace(/^.*? cannot take/, 'cannot take')),
     'allegiance-requires': named(problem.message),
@@ -590,6 +551,15 @@ function described(
   const text = message[problem.code] ?? (unit?.vs ? unitWords(problem, named) : undefined)
   return text ? { ...owner, message: text } : null
 }
+
+const UNNAMED_WARLORD = ' as its Warlord'
+
+/**
+ * Whether `error` is VS Data's ask that a list naming no Warlord name the fielded model that must be it, which the list's
+ * Warlord rule asks too, so a list waiving that rule is not held to it.
+ */
+export const isUnnamedWarlordError = (error: { entryId: string; message: string }) =>
+  error.entryId === 'army' && error.message.startsWith('needs ') && error.message.endsWith(UNNAMED_WARLORD)
 
 /** The bound a count breaks, as a player reads it. */
 const bound = (min: string, max: string, has: string) =>

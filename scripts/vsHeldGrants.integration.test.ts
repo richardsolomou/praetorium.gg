@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { RosterPick } from '../src/core/roster'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
@@ -9,11 +7,12 @@ import type { LoadedRules } from '../src/shared/rules'
 import { vsOnlyUnitsIn, vsUnitName } from '../src/shared/vsDataOffers'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { holdsSummaries } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
 // What a VS pick's abilities give it by VS Data's facts.
-describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('what the abilities a VS pick holds give it', () => {
+describe.skipIf(!holdsSummaries(directory))('what the abilities a VS pick holds give it', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules
 

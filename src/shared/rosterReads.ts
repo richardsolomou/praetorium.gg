@@ -8,10 +8,12 @@ import { withDetachmentGrants, withVsListGrants, withVsShownCharacteristics } fr
 import { detachmentUpgradeRecords } from './abilitySummaryRecords'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentKeywordsIn, fieldedSheet, keywordKey, unmetKeywordsAt, withKeywords } from './fieldedKeywords'
+import { withSavedAlertKeys } from './savedAlertKeys'
 import { vsDefinitionsOf, vsPickFieldedKeywordsFor, vsPickSheetKeywords } from './vsDataBuild'
 import { vsOnlyLoadout, vsReleaseOf } from './vsOnlySheet'
 import { vsCarriersOnShownLines } from './vsCarrierProfiles'
 import { vsFirstPickOf } from './vsDataPicks'
+import { withWeaponUpgrade } from './weaponUpgrade'
 
 type ListData = {
   catalogueId: string
@@ -40,12 +42,17 @@ export function rosterLoadoutDatasheets(
   // A pick shows a sheet only as its VS build reads it; one VS Data builds nothing for shows none.
   const own = built && roster && pickIndex !== null ? vsOwnViews(loaded, { ...data, pickIndex }, roster, built) : null
   const upgradeOf = detachmentUpgradeRecords(loaded, rules, data.detachmentIds)
+  const shown = (sheet: Datasheet) =>
+    withUpgradeRecords(
+      describeDatasheetAbilities(loaded, data.catalogueId, withSavedAlertKeys(loaded, data.entryId, sheet), rules),
+      upgradeOf,
+    )
   return {
     carriers: own?.carriers ?? [],
     // A VS pick's models as VS Data fields them, before its shown sheet splits them over its lines (`carriers`).
     ...(own && built ? { vsCarriers: built.carriers } : {}),
-    selected: withUpgradeRecords(own ? describeDatasheetAbilities(loaded, data.catalogueId, own.selected, rules) : null, upgradeOf),
-    available: withUpgradeRecords(own ? describeDatasheetAbilities(loaded, data.catalogueId, own.available, rules) : null, upgradeOf),
+    selected: own ? shown(own.selected) : null,
+    available: own ? shown(own.available) : null,
   }
 }
 
@@ -194,10 +201,15 @@ function vsOwnViews(
       ...withDetachmentGrants(loaded, data.catalogueId, context, sheet),
       ...(page ? { slug: page.slug, referenceRoute: page.referenceRoute } : {}),
     })
-  const selected = granted(read.selected)
+  // The weapon its Enhancement improves, after its other changes, as the simulator fields it. What it could take
+  // (`available`) keeps its printed line, since the Enhancement improves only one of those it carries.
+  const { sheet: selected, carriers } = withWeaponUpgrade(loaded, vs.unit.enhancement, {
+    sheet: granted(read.selected),
+    carriers: read.carriers,
+  })
   return {
     // Placed on its lines before the shown sheet split them, as for a Shas'ui with one Shield Drone and a Shas'vre with two.
-    carriers: vsCarriersOnShownLines(read.carriers, selected.profiles),
+    carriers: vsCarriersOnShownLines(carriers, selected.profiles),
     ...fieldedSheets(loaded, data, roster, { selected, available: granted(read.available) }),
   }
 }

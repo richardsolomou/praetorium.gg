@@ -89,14 +89,19 @@ export function transportAboard(transport: Carrier | undefined, passengers: read
 
 const loadRefusal = (load: TransportLoad | Refusal): Refusal | null => (Array.isArray(load) ? null : load)
 
-export function embarkedCapacityError(units: readonly UnitState[], unit: UnitState, nextAlive: number): Refusal | null {
-  if (!unit.embarkedIn || nextAlive <= unit.alive) return null
+/** Why the transport a unit rides in has no room for it standing as `next`, with models back that it had lost. */
+export function embarkedCapacityError(
+  units: readonly UnitState[],
+  unit: UnitState,
+  next: Pick<UnitState, 'alive' | 'lines'>,
+): Refusal | null {
+  if (!unit.embarkedIn || next.alive <= unit.alive) return null
   const transport = units.find((candidate) => candidate.key === unit.embarkedIn)
   const aboard = units.filter((candidate) => candidate.embarkedIn === unit.embarkedIn)
   return loadRefusal(
     transportLoadOf(
       transport,
-      aboard.map((candidate) => (candidate === unit ? { ...unit, alive: nextAlive } : candidate)),
+      aboard.map((candidate) => (candidate === unit ? { ...unit, alive: next.alive, lines: next.lines } : candidate)),
     ),
   )
 }
@@ -348,11 +353,9 @@ export function casualtyRefusal(units: readonly UnitState[], command: Extract<Ca
   if (command.line !== undefined && !line) return refuse('unknown-model', 'that is not one of the unit’s models')
   const standing = (line && unit.lines?.[command.line!]) || unit
   const models = line?.models ?? unit.models
-  let after: Standing
   if (command.kind === 'wound-unit') {
     if (standing.alive + command.delta < 0) return refuse('out-of-range', 'there are not that many models left')
     if (standing.alive + command.delta > models) return refuse('out-of-range', 'that is more models than the unit has')
-    after = standingAfter(standing, command, undefined)
   } else {
     // Refused rather than guessed at: a unit whose models do not share a wounds
     // characteristic has no single number to count against, and inventing one
@@ -362,7 +365,6 @@ export function casualtyRefusal(units: readonly UnitState[], command: Extract<Ca
     const left = standing.alive * wounds - standing.damage
     if (left + command.delta < 0) return refuse('out-of-range', 'there are not that many wounds left')
     if (left + command.delta > models * wounds) return refuse('out-of-range', 'that is more wounds than the unit has')
-    after = standingAfter(standing, command, wounds)
   }
-  return embarkedCapacityError(units, unit, unit.alive - standing.alive + after.alive)
+  return embarkedCapacityError(units, unit, casualtyOutcome(unit, command))
 }

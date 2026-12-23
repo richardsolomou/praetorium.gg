@@ -2,10 +2,9 @@ import { groupBy, RecentlyUsed, uniqueBy, remember } from '../core/collections'
 import { type AttachmentIndex, armyIds, attachmentPartyOf, carriedNamesOf, inArmy, listAttachmentErrors, roleOn } from '../core/attach'
 import { attachmentHost } from '../core/attachedUnits'
 import { routeSlug } from '../core/slug'
-import { vsPickIn } from '../core/vsPickUpgrade'
+import { vsPickReadIn } from '../core/vsPickUpgrade'
 import {
   borrowedDispositionError,
-  battleSizeOf,
   detachmentPointBudget,
   detachmentPointsError,
   enforces,
@@ -70,7 +69,7 @@ import {
   type CheckedUnit,
   vsDataEnhancementsRefused,
   vsDataCheck,
-  vsDataUnheld,
+  isUnnamedWarlordError,
   vsDataPlaces,
   vsDataWithoutDetachments,
   SAVED_CHOICE_UNAVAILABLE,
@@ -86,10 +85,12 @@ import { kotcViolations, warlordCountProblem } from './formatRestrictions'
 import { vsDataRefusedUnits, vsDataUnofferedAllies, vsUnitName } from './vsDataOffers'
 import { inBook, pickBookOf, vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
 import { attachmentIndexFor } from './vsBookAttachments'
+import { transportSizedModels } from './vsDataAttachments'
 import { type LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
 import { type ImportNames, storedNames } from './importNames'
 import { nonMatchedPlayKindIn } from './catalogueUnit'
+import { savedEnhancementIds } from './savedAlertKeys'
 import type { NonMatchedPlayKind } from '../core/name'
 import type { Datasheet } from '../contracts/catalogue'
 import type { PriceInput } from '../contracts/schemas'
@@ -531,7 +532,7 @@ function selectionProblems(data: PriceInput, picked: ReturnType<typeof rosterFor
     const vsUnit = definitions && vsUnitIdOf(loaded, book.catalogueId, pick.entryId)
     if (!definitions || !vsUnit) return []
     // Where its loadout no longer reads, it stands as its first VS pick instead (`buildPick`).
-    if (vsPickIn(definitions, vsUnit, pick.vs)) return []
+    if (vsPickReadIn(definitions, vsUnit, pick.vs)) return []
     const vs = vsFirstPickOf(loaded, book, pick.entryId) ?? vsFirstPickOf(loaded, data, pick.entryId)
     return [{ pickIndex, entryId: pick.entryId, kind: 'vs' as const, ...(vs ? { vs } : {}) }]
   })
@@ -803,6 +804,11 @@ function calculateRoster(
     })
     return filed.length === 1 ? filed[0] : undefined
   }
+  // The option IDs an alert saved before VS Data keys it by, so the option's bell finds that alert (`subjectReminder`).
+  const savedIds = (enhancement: string) => {
+    const mergedIds = savedEnhancementIds(loaded, enhancement)
+    return mergedIds.length ? { mergedIds } : {}
+  }
   // The Enhancements a chosen Detachment gives a VS pick on its own (`holdsAutomatically`), as Pantheon of Woe gives each
   // C'tan Shard of the Deceiver its Singularity Matrix, with the Detachment that gives each.
   const automaticEnhancements = (vs: NonNullable<BuiltUnit['vs']>) => {
@@ -859,16 +865,6 @@ function calculateRoster(
   const grantKeywordsOf = reads.grantKeywordsOf
   const catalogueOfUnit = (unit: (typeof picked)[number]) => unitCatalogueId(data, unit)
   const placeOf = (unit: (typeof picked)[number]) => pickAt.get(unit)!
-  // VS Data checks the army as a whole where it records the list's book and Detachments; a unit VS Data's own limits
-  // cannot hold, as two Emperor's Champions, is left out of what it counts as left to it.
-  const placed = vsDataPlaces(loaded.vsRoster, data)
-  const unheld = vsDataUnheld(
-    loaded.vsRoster,
-    data,
-    picked.map((unit) => ({ ...unit, vs: unit.vs.rulesVersion ? undefined : unit.vs.unit })),
-  )
-  // The picks VS Data places, prices and holds by its own limits, whose Enhancements it counts.
-  const left = new Set(placed ? picked.filter((unit) => vsPrices.has(unit.key) && !unheld.has(unit.key)) : [])
   const { points: unitPoints, adjustment, unpriced } = unitPointsOf(loaded, costs, picked, vsPrices)
   // A pick kept as last built counts at its frozen points; any other saved pick nothing builds, at VS Data's price,
   // while the list reports it unavailable.
@@ -943,16 +939,12 @@ function calculateRoster(
     return [{ entryId: unit.entryId, entryName, message: `has ${held} enhancements, but a unit, attached or not, can have only one` }]
   })
 
-  // The enhancements an army may hold, which its battle size sets for the whole army rather than for anything in it.
-  const enhancementsAllowed = battleSizeOf(data.limit, battleSizes)?.enhancements ?? null
-  // VS Data counts the Enhancements of the picks it places, prices and holds by its own limits.
-  const leftDefinitions = left.size ? vsDefinitionsOf(loaded) : null
-  const enhancementsHeld = leftDefinitions
-    ? countedEnhancements(
-        leftDefinitions,
-        [...left].map((unit) => unit.vs.unit),
-      )
-    : 0
+  // King of the Colosseum's own cap counts what VS Data's checker counts at every other size. A pick read in its saved
+  // rules version counts the Enhancement it was built with.
+  const enhancementsHeld =
+    vsChecked && isKotcLimit(data.limit)
+      ? countedEnhancements(vsChecked.definitions, { ...vsChecked.roster, units: picked.map((unit) => unit.vs.unit) })
+      : 0
   // VS Data says which Detachments a unit needs wherever it places the list, so the catalogue's locks stand only beside none.
   const detachmentLocks = vsData === null ? detachmentLockErrors(loaded, data, picked) : []
   // A saved choice or datasheet the data no longer offers: the list is priced as it can now be built instead.
@@ -968,10 +960,15 @@ function calculateRoster(
     ...savedChanges,
     ...picked.flatMap((unit) => (unpriced.has(unit.key) ? [{ entryId: unit.entryId, entryName: unit.name, message: UNPRICED_PICK }] : [])),
     ...attachmentErrorsSaidOnce,
-    // King of the Colosseum's own Detachment count, which the player can waive, stands for VS Data's.
+    // King of the Colosseum's own Detachment count, which the player can waive, stands for VS Data's, and a list waiving
+    // its Warlord rule is not asked to name the model that must be its Warlord.
     ...(vsData
       ? [
-          ...vsData.filter((error) => !(isKotcLimit(data.limit) && error.message === 'needs one to three Detachments')),
+          ...vsData.filter(
+            (error) =>
+              !(isKotcLimit(data.limit) && error.message === 'needs one to three Detachments') &&
+              !(isUnnamedWarlordError(error) && !enforces(data.waivedRules, isKotcLimit(data.limit) ? 'kotc-warlord' : 'warlord')),
+          ),
           ...vsDataUnofferedAllies(loaded, data.catalogueId, picked),
         ]
       : vsDataRefusedUnits(loaded, data, picked)),
@@ -983,16 +980,6 @@ function calculateRoster(
     ...(vsData === null ? vsPickErrors(loaded.vsRoster, withBought(loaded, data), checkedUnits) : []),
     ...savedVersionErrors(loaded, data, picked, checkedUnits),
     ...enhancementsPerUnitErrors,
-    // King of the Colosseum's own Enhancement count stands for this one.
-    ...(vsData === null && !isKotcLimit(data.limit) && enhancementsAllowed !== null && enhancementsHeld > enhancementsAllowed
-      ? [
-          {
-            entryId: 'enhancements',
-            entryName: 'Enhancements',
-            message: `allow at most ${enhancementsAllowed} in an army, has ${enhancementsHeld}`,
-          },
-        ]
-      : []),
   ]
   // One fact, said once. A limit on a shared entry is broken by each selection of it,
   // and every one of them reports the same sentence about the same count.
@@ -1226,7 +1213,7 @@ function calculateRoster(
                   [description ? undefined : filed && vsRecordFactsOf(loaded, `ability:${filed.vsDataId}`)],
                 ),
                 ...(detachment ? { detachment } : {}),
-                ...(filed ? { vsDataId: filed.vsDataId } : {}),
+                ...(filed ? { vsDataId: filed.vsDataId, ...savedIds(filed.vsDataId) } : {}),
                 // A device that holds no words judges the option in combat and suggests its reminder from these.
                 ...(combat === undefined ? {} : { combat }),
                 ...(reminder ? { reminder } : {}),
@@ -1262,6 +1249,7 @@ function calculateRoster(
             ),
             detachment,
             vsDataId: enhancement.id,
+            ...savedIds(enhancement.id),
           },
         ]
       })
@@ -1279,8 +1267,10 @@ function calculateRoster(
       // model holds a piece of wargear, so its tokenized options name none.
       const unitFacts = vsPickFacts(loaded, unit.entryId)
       const { modelLines, wounds } = remember(builtModelLines, unit.source, () => {
+        const definitions = vsDefinitionsOf(loaded)
+        const sized = definitions ? transportSizedModels(definitions) : undefined
         const linesOn = (sheet: Datasheet | null, fielded: readonly CombatCarrier[] = carriers, named = false) =>
-          modelLinesOf(fielded, held, unit.size.models, sheet, unitFacts, named)
+          modelLinesOf(fielded, held, unit.size.models, sheet, unitFacts, named, sized)
         // A VS pick's models stand on VS Data's own lines, as the simulator defends them (`onVsLines`), on the sheet VS
         // Data's records make (`vsOnlySheet`).
         const printed = vsOnlySheet(loaded, catalogueId, unit.entryId, unit.vs.unit)

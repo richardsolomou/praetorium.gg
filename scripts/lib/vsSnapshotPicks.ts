@@ -10,10 +10,25 @@ import { vsOnlyUnitsIn, vsUnitName } from '../../src/shared/vsDataOffers'
 import { vsFirstPickOf } from '../../src/shared/vsDataPicks'
 
 /**
+ * `held`, for a suite to skip on where it is false. CI syncs the pinned snapshot before every integration run, so there a
+ * snapshot that is missing or can't be read fails the suite: skipped, it would drop its coverage and still pass.
+ */
+function heldOrFailingInCi(held: boolean, directory: string, wanted: string) {
+  if (!held && process.env.CI) throw new Error(`${path.resolve(directory)} holds no catalogue snapshot with ${wanted}`)
+  return held
+}
+
+/** Whether `directory` holds a snapshot with VS Data summaries, with or without the retired BSData tree. Throws in CI if not. */
+export const holdsSummaries = (directory: string) =>
+  heldOrFailingInCi(fs.existsSync(path.join(directory, 'summaries')), directory, 'VS Data summaries')
+
+/**
  * Whether `directory` holds a snapshot the catalogue suites can read: its VS Data summaries, without the retired BSData
  * tree. A treed snapshot offers its units by their datasheets, so `unitNamed` would throw there instead of skipping.
+ * Throws in CI if not.
  */
-export const holdsVsData = (directory: string) => fs.existsSync(path.join(directory, 'summaries')) && !holdsRetiredCatalogueTree(directory)
+export const holdsVsData = (directory: string) =>
+  holdsSummaries(directory) && heldOrFailingInCi(!holdsRetiredCatalogueTree(directory), directory, 'VS Data alone: it has the BSData tree')
 
 /** The ID of the book a faction name gives, as `loaded.factions` names it. */
 export function bookNamed(loaded: LoadedCatalogue, name: string) {

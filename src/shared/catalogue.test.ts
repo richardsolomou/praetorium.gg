@@ -61,6 +61,17 @@ describe('the model lines a battle names casualties by', () => {
     ])
   })
 
+  it('keep the VS Data model of a line only where a transport sizes it', () => {
+    const team = [
+      { ...carrier('Trooper', 4), model: 'squad.trooper' },
+      { ...carrier('Heavy Weapons Team', 1), model: 'squad.team' },
+    ]
+    expect(modelLinesOf(team, [], 5, null, undefined, false, new Set(['squad.team']))).toEqual([
+      { name: 'Trooper', models: 4, wargear: [] },
+      { name: 'Heavy Weapons Team', models: 1, model: 'squad.team', wargear: [] },
+    ])
+  })
+
   it('are nothing for a unit whose models are all alike', () => {
     expect(modelLinesOf([carrier('Trooper', 5)], [], 5, null)).toBeUndefined()
   })

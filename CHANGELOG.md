@@ -1,5 +1,45 @@
 # praetorium
 
+## 0.350.55 (2026-12-23)
+
+### Patch Changes
+
+- 1fc5170: [rosters] Plasma Accelerator Rifle, Supernova Launcher and Thermoneutronic Projector now show the weapon they improve on its own line with its better numbers, and the simulator counts them.
+- 0bd4372: [rosters] Loadout options now show how a swap changes the unit's points, so a cheaper weapon shows what it saves.
+
+## 0.350.54 (2026-12-23)
+
+### Patch Changes
+
+- 8ccf538: [rosters] Discover's filter counts keep up with newly published lists while the page is open, so a filter no longer stays unavailable when a list below matches it.
+- b84fcd9: [rosters] King of the Colosseum's limit of two Enhancements now counts one held by a T'au Ethereal, and one a Detachment gives automatically.
+- ad009a0: [battles] Older battles show their battlefield map again.
+
+## 0.350.53 (2026-12-23)
+
+### Patch Changes
+
+- 2e35ce8: [rosters] Saved Venatari Custodians now open as Venatari with Verutum Lances or Venatari with Kinetic Destroyers to match their weapons, instead of asking you to choose their options again; a squad that mixed the two still asks.
+
+## 0.350.52 (2026-12-23)
+
+### Patch Changes
+
+- 29547eb: [rosters] Imported lists now keep the Crusher Stampede's Enhanced Senses upgrade.
+- 0579408: [rosters] Imported lists now read more squads whose models are named by their loadout, in fewer words or not at all, and large squads with many different loadouts.
+- 5417e9e: [rosters] Imported lists now read wargear and models printed in another language, and wargear printed with its count in words, twice, or as one name for several weapons.
+- 7b9b969: [rosters] Ability and Enhancement alerts you set before December's rules data change show on their units and fire in battle again.
+- 7b9b969: [rosters] A played list whose army no longer offers its Force disposition shows that disposition's name instead of an internal ID.
+
+## 0.350.51 (2026-12-23)
+
+### Patch Changes
+
+- e2a7c48: [rosters] Enhancements a Detachment gives a unit automatically now count towards the battle size's Enhancement limit.
+- e2a7c48: [rosters] A list now says when it holds two kinds of unit the rules allow only one of, such as Commander Farsight beside an Ethereal, and the unit picker no longer offers the other kind.
+- e2a7c48: [rosters] A list that fields a model who must be the Warlord, but names no Warlord, now says so.
+- e2a7c48: [rosters] A unit kept from an older list by its size alone is no longer told it lacks the wargear its allegiance needs.
+
 ## 0.350.50 (2026-12-23)
 
 ### Patch Changes

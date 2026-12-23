@@ -1,4 +1,3 @@
-import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { calculateCombat, DEFAULT_COMBAT_OPTIONS, type CombatOptions } from '../src/core/combat'
 import { type CombatFacts } from '../src/core/combatReading'
@@ -13,10 +12,11 @@ import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { vsFirstPickOf, vsOfferedPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { unitSearchKey } from './lib/bookDatasheets'
+import { holdsSummaries } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
-describe.skipIf(!fs.existsSync(directory))('simulator catalogue projections', () => {
+describe.skipIf(!holdsSummaries(directory))('simulator catalogue projections', () => {
   let snapshot: ReturnType<typeof sharedSnapshot>
   let index: ReturnType<typeof combatUnitsFor>
 
