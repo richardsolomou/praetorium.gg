@@ -32,6 +32,7 @@ import {
   profilesCarry,
   viewedWeapons,
   orderedChoices,
+  improvedOnCard,
   unmodeledGrantedWeapons,
   weaponTotals,
   type SpreadUpdate,
@@ -275,8 +276,12 @@ export function Loadout({
 
   const equippedRanged = weaponTotals(sheet.profiles.filter((profile) => profile.type === 'Ranged Weapons'))
   const equippedMelee = weaponTotals(sheet.profiles.filter((profile) => profile.type === 'Melee Weapons'))
-  const extraRanged = unmodeledGrantedWeapons(equippedRanged, unit.models, unit.choices)
-  const extraMelee = unmodeledGrantedWeapons(equippedMelee, unit.models, unit.choices)
+  // A card shows the copy an Enhancement improves in its weapon's own row, so only one no card carries is listed apart.
+  const onCard = improvedOnCard(unit, weapons, sheet.profiles)
+  const apart = (extra: WeaponProfileData[]) =>
+    onCard ? extra.filter((weapon) => !onCard.improved.some(({ id }) => id === weapon.id)) : extra
+  const extraRanged = apart(unmodeledGrantedWeapons(equippedRanged, unit.models, unit.choices))
+  const extraMelee = apart(unmodeledGrantedWeapons(equippedMelee, unit.models, unit.choices))
   const profile = primaryUnitProfile(sheet, sheets?.carriers)
   const lines = distinctUnitLines(sheet)
 
@@ -449,6 +454,7 @@ export function Loadout({
                             controlsDisabled={controlsDisabled}
                             optionNote={optionNote}
                             rosterEditor={rosterEditor}
+                            improved={onCard?.model === model ? onCard.improved : undefined}
                           />
                         ) : (
                           <ModelCard
@@ -470,6 +476,7 @@ export function Loadout({
                             optionNote={optionNote}
                             saved={saved}
                             standing={standing}
+                            improved={onCard?.model === model ? onCard.improved : undefined}
                             {...described}
                           />
                         ),

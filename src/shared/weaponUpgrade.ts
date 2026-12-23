@@ -2,7 +2,7 @@ import type { CombatCarrier } from '../core/combatLoadout'
 import { adjustedCharacteristic } from '../core/combatRules'
 import type { Datasheet } from '../core/datasheet'
 import { datasheetCharacteristicKind } from '../core/datasheetStructure'
-import { upgradedWeaponId } from '../core/upgradedWeapon'
+import { upgradedWeaponId, upgradedWeaponName } from '../core/upgradedWeapon'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { vsRecordFactsOf } from './vsDataLegality'
 import { vsWeaponKey } from './wargearSpellings'
@@ -10,9 +10,8 @@ import { vsWeaponKey } from './wargearSpellings'
 /**
  * A VS pick with the weapon its Enhancement improves (`weaponUpgrade`), as Plasma Accelerator Rifle does one of its
  * bearer's plasma rifles. The rule reaches a single copy, which leaves the others as printed and stands on a profile of
- * its own, credited to the Enhancement; the copies are alike, so which one it is asks nothing of the player. The profile
- * is named for the Enhancement first, since two names that differ only in a closing bracket read as one weapon's modes.
- * The bearer is the first model holding the weapon. Both the list's sheet and the simulator's take it, so they agree.
+ * its own, credited to the Enhancement; the copies are alike, so which one it is asks nothing of the player. The bearer
+ * is the first model holding the weapon. Both the list's sheet and the simulator's take it, so they agree.
  */
 export function withWeaponUpgrade<Carrier extends CombatCarrier>(
   loaded: Pick<LoadedCatalogue, 'vsRoster'>,
@@ -44,7 +43,7 @@ export function withWeaponUpgrade<Carrier extends CombatCarrier>(
     const upgraded = {
       ...profile,
       id: upgradedWeaponId(profile.id, enhancement),
-      name: `${source} (${profile.name})`,
+      name: upgradedWeaponName(source, profile.name),
       count: 1,
       values: profile.values.map((value) => {
         const add = upgrade.add[datasheetCharacteristicKind(value.name) as keyof typeof upgrade.add]

@@ -5,6 +5,8 @@ import {
   changedDraftSpreadCounts,
   choiceRemoval,
   donorPriority,
+  improvedOnCard,
+  improvedOnce,
   increaseBlocked,
   type LoadoutChoice,
   type LoadoutModel,
@@ -146,6 +148,25 @@ describe('melee weapons by kind of model', () => {
 
     expect(rows(2)).toEqual(['1 Plasma rifle', '1 Plasma Accelerator Rifle (Plasma rifle)'])
     expect(rows(1)).toEqual(['1 Plasma Accelerator Rifle (Plasma rifle)'])
+  })
+
+  it('shows the copy an Enhancement improves in one row, of the first model carrying its weapon', () => {
+    const rifle = { ...weapon('Plasma rifle', 'Ranged Weapons'), id: 'vs:rifle' }
+    const improved = { ...rifle, id: upgradedWeaponId('vs:rifle', 'accelerator'), name: 'Accelerator (Plasma rifle)' }
+    const available = [rifle, weapon('Burst cannon', 'Ranged Weapons')]
+    const commander = alpha('Burst cannon', 'Plasma rifle')
+    const shown = improvedOnCard({ models: [trooper, commander], choices: [] }, available, [improved, rifle])
+    expect(shown).toEqual({ model: commander, improved: [improved] })
+    expect(improvedOnCard({ models: [trooper], choices: [] }, available, [improved])).toBeUndefined()
+
+    const improvedFor = improvedOnce(shown?.improved, available)
+    const rows = [
+      ['Burst cannon', 1],
+      ['Plasma rifle', 0],
+      ['Plasma rifle', 1],
+      ['Plasma rifle', 1],
+    ] as const
+    expect(rows.map(([name, count]) => improvedFor({ name }, count))).toEqual([undefined, undefined, [improved], undefined])
   })
 
   it('asks a unit without model cards to choose when it holds more melee weapons than models', () => {

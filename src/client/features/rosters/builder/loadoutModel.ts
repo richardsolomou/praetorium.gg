@@ -1086,6 +1086,41 @@ export function viewedWeapons(
 }
 
 /**
+ * The model whose card shows the copy an Enhancement improves, with that copy's profiles: the first carrying the weapon
+ * it stands beside. None where no card carries it, whose weapons then list it in a row of its own.
+ */
+export function improvedOnCard<Model extends LoadoutModel>(
+  unit: { models: readonly Model[]; choices: LoadoutUnit['choices'] },
+  available: readonly WeaponProfileData[],
+  equipped: readonly WeaponProfileData[],
+) {
+  const improved = equipped.filter((profile) => upgradedFrom(profile.id) !== undefined)
+  const printed = new Set(improved.map((profile) => upgradedFrom(profile.id)))
+  const model = unit.models.find((candidate) =>
+    carriedByModel({ models: [candidate], choices: unit.choices }, available).some(({ weapons }) =>
+      weapons.some((profile) => printed.has(profile.id)),
+    ),
+  )
+  return model && { model, improved }
+}
+
+/**
+ * Hands the improved copy's profiles to the first row holding its weapon, and to no other, so a card holding the weapon in
+ * two places improves one of them. Made afresh for each drawing of a card, whose rows ask in the order they are drawn.
+ */
+export function improvedOnce(improved: readonly WeaponProfileData[] | undefined, available: readonly WeaponProfileData[]) {
+  let left = improved ?? []
+  return (row: { name: string; pieces?: readonly string[] }, count: number) => {
+    if (!count || !left.length) return undefined
+    const held = new Set(weaponProfilesFor(row, available).map((profile) => profile.id))
+    if (!left.some((profile) => held.has(upgradedFrom(profile.id)!))) return undefined
+    const given = left
+    left = []
+    return given
+  }
+}
+
+/**
  * Each kind's weapons less the copy an Enhancement improves, which `equipped` holds on a line of its own
  * (`withWeaponUpgrade`), so a weapon the cards count twice reads as one improved and one as printed.
  */
