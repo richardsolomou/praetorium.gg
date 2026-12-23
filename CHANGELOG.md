@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.351.1 (2026-12-23)
+
+### Patch Changes
+
+- 6687bfe: [reference] A terrain layout now draws the distances its card doesn't print as dashed lines, so you can tell them from the printed ones.
+
 ## 0.351.0 (2026-12-23)
 
 ### Minor Changes
