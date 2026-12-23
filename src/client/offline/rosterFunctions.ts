@@ -388,7 +388,7 @@ function overlaySummaries(
 
 /** The roster the server drew this page for, until that page hydrates. The saved offline application draws its own pages. */
 let serverDrawnRoster =
-  typeof window === 'undefined' || offlineData() ? undefined : /^\/rosters\/([^/]+)\/?$/.exec(window.location.pathname)?.[1]
+  typeof location === 'undefined' || offlineData() ? undefined : /^\/rosters\/([^/]+)\/?$/.exec(location.pathname)?.[1]
 let awaitingHydration = false
 
 /**
