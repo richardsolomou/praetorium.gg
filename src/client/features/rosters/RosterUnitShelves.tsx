@@ -301,7 +301,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
               models,
               warlord,
               custom: frozen ? Boolean(frozen.units[index]?.custom) : shownCustom(picks[index]),
-              specials: [...unit.enhancements, ...unit.upgrades, ...(frozen ? [] : customAbilityNames(picks[index]?.custom))],
+              specials: [...unit.enhancements, ...unit.upgrades, ...customAbilityNames(picks[index]?.custom)],
               check: checks[index]?.item,
               refused,
               actions: rosterUnitMenu(index, menuFor(card)),
@@ -354,6 +354,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           nickname={frozen.units[index]?.nickname}
           note={frozen.units[index]?.note}
           custom={Boolean(frozen.units[index]?.custom)}
+          customAbilities={customAbilityNames(picks[index]?.custom)}
           joined={[
             ...(arrangement === 'attached' ? unitRoleRows(joined) : joined),
             ...embarkRows(cardEmbark(frozenEmbarks?.get(index) ?? NO_EMBARK, inUnit)),

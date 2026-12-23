@@ -776,10 +776,11 @@ export function ListBuilder({
       reminders={building && selected !== null ? reminders.controls : undefined}
       onBases={setPickBases}
       custom={
-        selected !== null && selectedPick?.custom && !frozen ? (
+        selected !== null && selectedPick?.custom ? (
           <CustomUnitSection
             custom={selectedPick.custom}
-            onChange={building ? (custom) => edit.customise(selected, custom) : undefined}
+            // A battle's frozen list keeps each unit's customisation whole, so its readers see the abilities too.
+            onChange={building && !frozen ? (custom) => edit.customise(selected, custom) : undefined}
             reveal={revealingCustom === selected}
             onRevealed={() => setRevealingCustom(null)}
           />

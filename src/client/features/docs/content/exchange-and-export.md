@@ -16,7 +16,7 @@ Open a roster's menu and choose **Export**, then **Copy text** or, in the browse
 
 The units sit under the app's section headings, such as **CHARACTERS** and **BATTLELINE**, with allies under **ALLIED UNITS**. Each unit has a bullet per piece of wargear, under a line for each kind of model. What the official app doesn't write gets a bullet of its own, such as `Warlord`, `Leading: Intercessor Squad`, `Embarked in: Rhino` or `Allied from: Imperial Agents`. When several units share a name, the one meant is numbered by its place among them, as `Rhino (2)`.
 
-The text includes custom unit names, each model's loadout, unit-wide gear, attachments, embarked units, allies, enhancements, upgrades, allegiances, the Warlord, Legends and Crucible units, setup, a borrowed Force Disposition and a custom points budget. Unit notes, preparation, rule waivers, other optional rules and list problems are left out.
+The text includes custom unit names, each model's loadout, unit-wide gear, attachments, embarked units, allies, enhancements, upgrades, allegiances, the Warlord, Legends and Crucible units, setup, a borrowed Force Disposition and a custom points budget. A customised unit gets a `Custom:` line naming its points change and abilities; importing the text reads that unit as printed. Unit notes, preparation, rule waivers, other optional rules and list problems are left out.
 
 ## Tabletop Simulator
 
