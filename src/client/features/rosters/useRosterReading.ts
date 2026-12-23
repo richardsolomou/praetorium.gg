@@ -67,11 +67,11 @@ export function usePhaseSheet(roster: ReadRoster) {
   const details = useQueries({ queries: detachments.map(({ id }) => listDetachmentQuery(catalogueId, offered, id)) })
   const units = useMemo(() => phaseUnits(rows, data), [rows, data])
   const detachmentRules = details.flatMap(({ data: detail }, at): SheetDetachmentRule[] =>
-    (detail?.rules ?? []).map(({ name, vsDataId, reminder }) => ({
-      name,
+    (detail?.rules ?? []).map((rule) => ({
+      name: rule.name,
       detachment: detachments[at]!.name,
-      ...(vsDataId ? { vsDataId } : {}),
-      ...(reminder ? { reminder } : {}),
+      ...(rule.vsDataId ? { vsDataId: rule.vsDataId } : {}),
+      ...('reminder' in rule ? { reminder: rule.reminder } : {}),
     })),
   )
   const abilities = units.flatMap(({ placed, untimed }) => [...placed.map(({ line }) => line.ability), ...untimed])
