@@ -1,7 +1,7 @@
 import { add } from './builder.harness'
 import fs from 'node:fs'
 import { join } from 'node:path'
-import { devices, expect, type Page, test } from './test'
+import { devices, expect, type Locator, type Page, test } from './test'
 import { NATIVE_SHELL_SCRIPT } from './native.harness'
 import {
   confirmRosterSetup,
@@ -773,7 +773,8 @@ test('terrain layouts show source-backed areas and measurement guidance', async 
   ).toBeVisible()
   const distances = board.locator('line[marker-end]')
   await expect(distances).toHaveCount(40)
-  await expect(board.locator('circle').filter({ has: page.locator('title', { hasText: /^Measurement endpoint$/ }) })).toHaveCount(32)
+  // Each card distance ends where it meets its piece, so no two share an endpoint.
+  await expect(board.locator('circle').filter({ has: page.locator('title', { hasText: /^Measurement endpoint$/ }) })).toHaveCount(40)
   // Page 14 of the Event Companion prints whole inches only, its tilted pieces included.
   await expect(board.locator('text').filter({ hasText: /[⅛¼⅜½⅝¾⅞]″$/ })).toHaveCount(0)
   await expect(dialog.getByText('For tilted terrain, match the two distances', { exact: false })).toHaveCount(0)
@@ -807,7 +808,8 @@ test('Tipping Point shows five layout objectives with a shared central area', as
   await expect(dialog.locator('svg title').filter({ hasText: /^Objective marker outside terrain \(40 mm\)$/ })).toHaveCount(0)
   const objectives = dialog.locator('svg title').filter({ hasText: /^Objective terrain$/ })
   await expect(objectives).toHaveCount(5)
-  await expect(dialog.locator('svg g[transform^="translate(30 22)"] title').filter({ hasText: /^Objective terrain$/ })).toHaveCount(1)
+  // The two central footprints share one marker, drawn at the board's centre.
+  expect((await objectiveTerrainAt(dialog)).filter(({ x, y }) => Math.hypot(x - 30, y - 22) < 0.5)).toHaveLength(1)
   await expect(dialog.locator('svg text').filter({ hasText: /^OBJECTIVE$/ })).toHaveCount(5)
   await page.setViewportSize(PHONE)
   await expectNoPageOverflow(page)
@@ -819,15 +821,26 @@ test('Purge and Reconnaissance show two independent central objectives', async (
   const dialog = page.getByRole('dialog')
   await retryUntilVisible(dialog, () => page.getByRole('button', { name: 'Enlarge terrain layout A: Hammer and Anvil' }).click())
   await expect(dialog.locator('svg title').filter({ hasText: /^Objective terrain$/ })).toHaveCount(6)
-  for (const position of ['35.0015 23.7515', '24.9985 20.2485']) {
-    await expect(dialog.locator(`svg g[transform^="translate(${position})"] title`).filter({ hasText: /^Objective terrain$/ })).toHaveCount(
-      1,
-    )
-  }
+  const central = (await objectiveTerrainAt(dialog)).filter(({ x, y }) => Math.hypot(x - 30, y - 22) < 8)
+  expect(central).toHaveLength(2)
+  // Apart by more than a marker's width, so neither is a shared one drawn twice.
+  expect(Math.hypot(central[0]!.x - central[1]!.x, central[0]!.y - central[1]!.y)).toBeGreaterThan(2.16)
   await page.setViewportSize(PHONE)
   await expectNoPageOverflow(page)
   await screenshot(page, 'purge-recon-objectives-phone.png')
 })
+
+/** Where the board draws each objective terrain marker, in board inches. */
+async function objectiveTerrainAt(dialog: Locator) {
+  const transforms = await dialog
+    .locator('svg title')
+    .filter({ hasText: /^Objective terrain$/ })
+    .evaluateAll((titles) => titles.map((title) => title.parentElement?.getAttribute('transform') ?? ''))
+  return transforms.flatMap((transform) => {
+    const match = /translate\(([-\d.e]+) ([-\d.e]+)\)/.exec(transform)
+    return match ? [{ x: Number(match[1]), y: Number(match[2]) }] : []
+  })
+}
 
 test('a mission opens while its terrain layouts load', async ({ page }) => {
   await page.goto('/missions/chapter-approved-2026-2027')
@@ -863,7 +876,8 @@ test('terrain layout preserves structural corners and source distances', async (
   const board = dialog.locator('svg[aria-label]').first()
   await expect(board.locator('polyline[stroke-linejoin="miter"]').first()).toBeAttached()
   await expect(board.locator('text').filter({ hasText: /^AB$/ }).first()).toBeVisible()
-  await expect(board.locator('line[marker-end]')).toHaveCount(40)
+  // Both corners of each full-width zone give its depth, as Hammer and Anvil's do.
+  await expect(board.locator('line[marker-end]')).toHaveCount(42)
   await expect(board.locator('text').filter({ hasText: /^6″$/ }).first()).toBeVisible()
 })
 
