@@ -218,8 +218,14 @@ describe('which names are worth a line', () => {
       ],
       [rule('Drill', [{ label: 'Active', effects: [{ ...lance[0]!, phases: ['ranged'] }] }])],
     )
-    const faced = (phase: Phase, ownTurn: boolean) => read(units, phase, ownTurn, {}, { own: false })
+    const faced = (phase: Phase, ownTurn: boolean, of = units) => read(of, phase, ownTurn, {}, { own: false })
     expect([faced('shooting', true), faced('shooting', false), faced('fight', true)]).toEqual([['Lance'], ['Return Fire'], ['Brawl']])
+    // The rule its army opens a turn with is worth a warning, a unit's own choice then is not.
+    const orks = unitsOf([
+      ability('Waaagh!', { kind: 'faction', ...timed('command', 'either') }),
+      ability('Mek', timed('command', 'your-turn')),
+    ])
+    expect([faced('command', true, orks), faced('command', false, orks)]).toEqual([['Waaagh!'], []])
   })
 })
 

@@ -20,7 +20,15 @@ export type PhaseProjection = (Member & { companions: readonly Member[] }) | nul
 export type PhaseUnitRow = { key: string; name: string; pickIndex: number | null }
 
 /** The rule a line opens: the datasheet that holds it, by which its summary is found, and the pick its unit is listed by. */
-export type PhaseAbility = { name: string; sheetId: string; pickIndex: number; abilityId?: string; vsDataId?: string }
+export type PhaseAbility = {
+  name: string
+  sheetId: string
+  pickIndex: number
+  abilityId?: string
+  vsDataId?: string
+  /** It is the army's own rule, as Waaagh! is, rather than a unit's or a Detachment's. */
+  armyRule?: true
+}
 /** `attack` and `defence` are what the unit gains, `penalty` what holds its own attacks back, and `ability` a name alone. */
 export type PhaseLine = {
   role: 'attack' | 'defence' | 'penalty' | 'ability'
@@ -291,7 +299,7 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
     for (const member of members) {
       const bearer = member === projection ? undefined : member.selected.name
       const rules = (member.rules ?? []).filter((rule) => RULE_SCOPES.has(rule.scope))
-      const subject = (named: string, ids: Pick<PhaseAbility, 'abilityId' | 'vsDataId'>): PhaseAbility => ({
+      const subject = (named: string, ids: Omit<PhaseAbility, 'name' | 'sheetId' | 'pickIndex'>): PhaseAbility => ({
         name: shortName(named),
         sheetId: member.selected.id,
         pickIndex,
@@ -308,6 +316,7 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
         const of = subject(ability.name, {
           ...(ability.kind === 'core' || ability.kind === 'faction' ? {} : { abilityId: ability.id }),
           ...(ability.vsDataId ? { vsDataId: ability.vsDataId } : {}),
+          ...(ability.kind === 'faction' ? { armyRule: true as const } : {}),
         })
         const placed = abilityLines(
           ability,
@@ -385,8 +394,14 @@ export type Reading = Moment & {
 function worthNaming({ slot, line }: Placed, reading: Reading, standing: UnitStanding | undefined) {
   if (line.role !== 'ability') return true
   if (reading.prompted.has(line.ability.name)) return false
-  // Facing an army, a player needs what it does in their own turn or in a fight, not the choices it makes in its own.
-  if (!reading.own) return slot.turn === 'opponent-turn' || slot.phase === 'fight'
+  // Facing an army, a player needs what it does in their own turn or in a fight, and the army rule it opens its turn with,
+  // not the other choices it makes in its own.
+  if (!reading.own)
+    return (
+      slot.turn === 'opponent-turn' ||
+      slot.phase === 'fight' ||
+      Boolean(line.ability.armyRule && slot.phase === 'command' && reading.ownTurn)
+    )
   if (/^Deep Strike$/i.test(line.text)) return standing?.onTheTable === false
   if (/^Firing Deck/i.test(line.text)) return standing?.carries !== false
   return true

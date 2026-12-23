@@ -75,7 +75,7 @@ Open **Units** under a player's name to see their units. Remove models and wound
 - What damage costs a single model shows once it is that damaged.
 - **In their turn** comes up as your turn ends. It lists abilities you use in your opponent's turn, such as a reactive move, with the phase each is for.
 
-**Watch out for** leaves out what an opponent only picks or does for themselves in their own turn, such as Deep Strike. Yours shows Deep Strike only for a unit still in reserves, and leaves out CP that the battle reminds you of itself.
+**Watch out for** leaves out what an opponent only picks or does for themselves in their own turn, such as Deep Strike, but names their army rule, such as Waaagh!, in their Command phase. Yours shows Deep Strike only for a unit still in reserves, and leaves out CP that the battle reminds you of itself.
 
 The list only covers abilities whose phase Praetorium knows, so check a unit's datasheet for the rest.
 
