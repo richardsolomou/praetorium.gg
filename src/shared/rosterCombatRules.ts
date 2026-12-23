@@ -56,6 +56,7 @@ import { vsLinkedAbilities } from '../core/vsDataRoster'
 import { vsOnlyCarriers, vsOnlyEntryNamed, vsOnlyJoiners, vsOnlyLines, vsOnlySaves, vsOnlySheet } from './vsOnlySheet'
 import { withSaves } from './vsDataSaves'
 import { vsFirstPickOf } from './vsDataPicks'
+import { withWeaponUpgrade } from './weaponUpgrade'
 import { isVsOnlyEntry, VS_ONLY_ENTRY } from './vsDataPoints'
 import { vsAbilityId, type VsBuiltUnit } from '../core/vsDataBuild'
 import { attachmentIndexFor } from './vsBookAttachments'
@@ -410,7 +411,10 @@ function vsFielding(
   )
   const onLines = onVsLines(loaded.vsProfiles, catalogueId, linesEntry, armed, vsCharacteristicGrants(loaded))
   // VS Data gives the order its datasheet prints its weapons in (`asPrinted`).
-  const lined = own ? asPrinted(onLines, decidedBy(loaded, built.unit.unit, entryId), vsPrintedOrder(loaded, built.unit.unit)) : onLines
+  const printed = own ? asPrinted(onLines, decidedBy(loaded, built.unit.unit, entryId), vsPrintedOrder(loaded, built.unit.unit)) : onLines
+  const lined = printed.carriers
+    ? withWeaponUpgrade(loaded, pick.vs?.enhancement, { sheet: printed.sheet, carriers: printed.carriers })
+    : printed
   // A unit no datasheet prints stands on VS Data's lines alone, each model on its own (`vsOnlyCarriers`).
   const lines = own || vsOnlyLines(loaded, catalogueId, entryId)
   return lines && lined.carriers ? { ...lined, carriers: vsOnlyCarriers(lines, lined.carriers, lined.sheet.profiles) } : lined
@@ -850,12 +854,13 @@ const UNRECORDED_COMBAT: CombatFacts = { ...UNREAD_COMBAT }
  * A unit's own VS Data ability by its record, told apart as the army's rules are: one VS Data never wrote, or wrote no
  * combat block for, reads `UNRECORDED_COMBAT`, so it is listed as not calculated, as a data gap, rather than dropped. A
  * record VS Data says takes no part (`noCombat`), or whose facts place it outside a fight (`actsOutsideCombat`), keeps
- * its `combat: null` and stays out; one whose block VS Data holds back reads `UNREAD_COMBAT`, recorded, so no gap.
+ * its `combat: null` and stays out, as does one whose gain a weapon's own line holds (`weaponUpgrade`); one whose block
+ * VS Data holds back reads `UNREAD_COMBAT`, recorded, so no gap.
  */
 const ownRecordFacts = (facts: TextFacts | undefined): TextFacts =>
   !facts
     ? { combat: UNRECORDED_COMBAT }
-    : !facts.combat && !facts.noCombat && !actsOutsideCombat(facts)
+    : !facts.combat && !facts.noCombat && !facts.weaponUpgrade && !actsOutsideCombat(facts)
       ? { ...facts, combat: UNRECORDED_COMBAT }
       : facts
 

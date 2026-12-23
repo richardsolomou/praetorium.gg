@@ -4,6 +4,7 @@ import type { Datasheet } from '../../../../contracts/catalogue'
 import type { CombatFacts } from '../../../../core/combatReading'
 import type { VsPick } from '../../../../core/roster'
 import { VS_MODELS } from '../../../../core/unitChoices'
+import { upgradedFrom } from '../../../../core/upgradedWeapon'
 import type { ReminderSuggestion } from '../../../../core/reminders'
 import type { VsDataUnit } from '../../../../shared/vsData'
 import { weaponProfileGroups } from '../../../datasheet'
@@ -116,8 +117,9 @@ export function unmodeledGrantedWeapons(
   )
   return profiles.filter(
     (profile) =>
-      weaponProfileNames(profile).some((name) => granted.has(wargearKey(name))) &&
-      !weaponProfileNames(profile).some((name) => modeled.has(wargearKey(name))),
+      upgradedFrom(profile.id) !== undefined ||
+      (weaponProfileNames(profile).some((name) => granted.has(wargearKey(name))) &&
+        !weaponProfileNames(profile).some((name) => modeled.has(wargearKey(name)))),
   )
 }
 
@@ -1029,7 +1031,7 @@ export function viewedWeapons(
   /** `slotLabels: false` says no place at all, as a battle's loadout, whose counts are its survivors'. */
   { slotLabels = true }: { slotLabels?: boolean } = {},
 ) {
-  const kinds = carriedByModel(unit, available)
+  const kinds = withoutUpgradedCopies(carriedByModel(unit, available), equipped)
   // A VS pick whose choices can't arm its catalogue tree equips the tree's default, so a default its card shows replaced,
   // as a Tempestor Aquilon's sentry flamer, is still in `equipped`. Only a replaced default no taken piece still holds
   // stays out, under each spelling the profile may use: an untaken option names a weapon another model may hold, as an
@@ -1076,6 +1078,22 @@ export function viewedWeapons(
     /** The places a weapon was taken for across the unit; each melee group says its own kind of model's. */
     slotOf,
   }
+}
+
+/**
+ * Each kind's weapons less the copy an Enhancement improves, which `equipped` holds on a line of its own
+ * (`withWeaponUpgrade`), so a weapon the cards count twice reads as one improved and one as printed.
+ */
+function withoutUpgradedCopies(kinds: ReturnType<typeof carriedByModel>, equipped: readonly WeaponProfileData[]) {
+  const upgraded = new Set(equipped.flatMap((profile) => upgradedFrom(profile.id) ?? []))
+  return kinds.map((kind) => {
+    const weapons = kind.weapons.flatMap((profile) => {
+      if (!upgraded.delete(profile.id)) return [profile]
+      const count = (profile.count ?? 1) - 1
+      return count > 0 ? [{ ...profile, count }] : []
+    })
+    return { ...kind, weapons }
+  })
 }
 
 /** How many melee weapons a kind of model holds that compete to be the one it fights with. */
