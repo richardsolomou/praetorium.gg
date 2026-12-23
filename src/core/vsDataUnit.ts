@@ -165,6 +165,36 @@ export function vsRegrouped(definitions: VsDataDefinitions, picked: VsRosterUnit
   return refitted(definitions, picked, size, false, army)
 }
 
+/**
+ * The unit after a press changing its models to `wanted`, which none of its compositions fields: moved to the nearest one
+ * the press leads towards, refitted as `vsResized` fits it, as one Hunting Wolf fewer than three Wolf Guard Headtakers and
+ * three wolves is six Headtakers. A composition of the size it keeps comes first, then of the nearest size, as a Death Korps
+ * squad of nine gives its Heavy Weapons Team up for two more Grenadiers. Every model the press adds must grow and every one
+ * it takes must shrink, so the unit never moves against the press; null where no composition does both.
+ */
+export function vsRecomposed(
+  definitions: VsDataDefinitions,
+  picked: VsRosterUnit,
+  wanted: Readonly<Record<string, number>>,
+  army?: string,
+): VsRosterUnit | null {
+  const held = modelCounts(definitions, picked)
+  const size = sum(held.values())
+  const pressed = new Map<string, Bounds>()
+  for (const [model, n] of Object.entries(wanted)) {
+    const before = held.get(model) ?? 0
+    if (n !== before) pressed.set(model, n > before ? { min: before + 1, max: Infinity } : { min: 0, max: before - 1 })
+  }
+  const sizes = (definitions.get('unit', picked.unit)?.data.sizes ?? []).toSorted(
+    (left, right) => Math.abs(left - size) - Math.abs(right - size),
+  )
+  for (const next of sizes) {
+    const models = nearestComposition(definitions, picked.unit, new Map([...held, ...Object.entries(wanted)]), next, pressed)
+    if (models) return refitted(definitions, { ...picked, models: Object.fromEntries(models) }, next, false, army)
+  }
+  return null
+}
+
 function refitted(definitions: VsDataDefinitions, picked: VsRosterUnit, size: number, compose: boolean, army?: string): VsRosterUnit {
   const models = definitions.modelsOf(picked.unit)
   const counts = modelCounts(definitions, picked)
@@ -194,13 +224,11 @@ const clamp = (n: number, { min, max }: Bounds) => Math.min(Math.max(n, min), ma
 /**
  * `counts` where they field `size` within each model's own bounds and in one of the unit's compositions, or where it
  * states none; else the composition that fields `size` nearest them, so Grenadiers grown from seven and a Heavy Weapons
- * Team to ten field nine Grenadiers, and back at nine take their team again. A composition is read only where each
- * model's own bounds at the size meet the composition's; each model keeps as many as both allow, and the rest go to
- * models in model-ID order. Nearest is the fewest models moved, then the earlier composition in the release.
+ * Team to ten field nine Grenadiers, and back at nine take their team again.
  */
 function composed(definitions: VsDataDefinitions, unitId: string, counts: ReadonlyMap<string, number>, size: number) {
   const compositions = definitions.get('unit', unitId)?.data.compositions
-  const models = definitions.modelsOf(unitId).toSorted((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0))
+  const models = definitions.modelsOf(unitId)
   const fits = (composition: Record<string, Bounds>, held: ReadonlyMap<string, number>) =>
     models.every((model) => {
       const n = held.get(model.id) ?? 0
@@ -214,16 +242,33 @@ function composed(definitions: VsDataDefinitions, unitId: string, counts: Readon
     return n >= min && n <= max
   })
   if (sum(counts.values()) === size && allowed && compositions.some((composition) => fits(composition, counts))) return counts
+  return nearestComposition(definitions, unitId, counts, size) ?? counts
+}
+
+/**
+ * The composition that fields `size` nearest `counts`, each model `within` its bounds where given. A composition is read
+ * only where each model's own bounds at the size meet the composition's; each model keeps as many as both allow, and the
+ * rest go to models in model-ID order. Nearest is the fewest models moved, then the earlier composition in the release.
+ */
+function nearestComposition(
+  definitions: VsDataDefinitions,
+  unitId: string,
+  counts: ReadonlyMap<string, number>,
+  size: number,
+  within?: ReadonlyMap<string, Bounds>,
+) {
+  const models = definitions.modelsOf(unitId).toSorted((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0))
   let nearest: { counts: Map<string, number>; distance: number } | undefined
-  for (const composition of compositions) {
+  for (const composition of definitions.get('unit', unitId)?.data.compositions ?? []) {
     const bounds = new Map(
       models.map((model) => {
         const own = modelBounds(model.data, size)
-        const within = composition[model.id] ?? { min: 0, max: 0 }
-        return [model.id, { min: Math.max(own.min, within.min), max: Math.min(own.max, within.max) }]
+        const fielded = composition[model.id] ?? { min: 0, max: 0 }
+        const { min, max } = within?.get(model.id) ?? own
+        return [model.id, { min: Math.max(own.min, fielded.min, min), max: Math.min(own.max, fielded.max, max) }]
       }),
     )
-    // A model whose own bounds miss the composition's can't field it at all.
+    // A model whose own bounds miss the composition's, or the ones asked for, can't field it at all.
     if ([...bounds.values()].some(({ min, max }) => min > max)) continue
     const next = new Map(models.map((model) => [model.id, clamp(counts.get(model.id) ?? 0, bounds.get(model.id)!)]))
     for (const model of models) {
@@ -235,7 +280,7 @@ function composed(definitions: VsDataDefinitions, unitId: string, counts: Readon
     const distance = sum(models.map((model) => Math.abs(next.get(model.id)! - (counts.get(model.id) ?? 0))))
     if (!nearest || distance < nearest.distance) nearest = { counts: next, distance }
   }
-  return nearest?.counts ?? counts
+  return nearest?.counts
 }
 
 /**

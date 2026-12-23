@@ -16,7 +16,15 @@ import {
 } from '../../../../core/unitChoices'
 import type { VsDataDefinitions } from '../../../../core/vsDataConstruction'
 import { type VsProblem, type VsRosterUnit, vsUnderMinimum, vsWargearPoints } from '../../../../core/vsDataRoster'
-import { vsRegrouped, vsResized, vsUnitDefinitions, vsUnitProblems, vsUnitSize, type VsUnitRecords } from '../../../../core/vsDataUnit'
+import {
+  vsRecomposed,
+  vsRegrouped,
+  vsResized,
+  vsUnitDefinitions,
+  vsUnitProblems,
+  vsUnitSize,
+  type VsUnitRecords,
+} from '../../../../core/vsDataUnit'
 import { type KeyedPick, positionedAnnotatedPicks, positionedPicks } from '../rosterPicks'
 import { pressedCounts, type SpreadUpdate } from './loadoutModel'
 import { pricedAs } from './pricePlaceholder'
@@ -148,10 +156,12 @@ function vsSpread<T extends RosterPick>(
       if (key !== VS_MODELS) return vsWithSpread(definitions, picked, key, current, counts, army)
       const regrouped = { ...picked, models: { ...vs.models, ...counts } }
       // A model given up takes its options with it, so the unit is refitted at the size it keeps. Counts none of its
-      // compositions field are refused, never moved into one the player did not ask for, even where the refit cures
-      // another problem beside it, as wargear past its cap.
+      // compositions field go to the nearest one the press leads towards; where there is none the press is refused, even
+      // where the refit cures another problem beside it, as wargear past its cap.
       const next = vsRegrouped(definitions, regrouped, vsUnitSize(definitions, picked), army)
-      return vsUnitProblems(definitions, next, army).some((problem) => problem.code === 'unit-composition') ? null : next
+      return vsUnitProblems(definitions, next, army).some((problem) => problem.code === 'unit-composition')
+        ? vsRecomposed(definitions, picked, counts, army)
+        : next
     },
     allowed,
   )

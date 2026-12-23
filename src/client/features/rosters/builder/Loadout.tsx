@@ -474,6 +474,7 @@ export function Loadout({
                             stands={models.get(model) ?? null}
                             onChoose={onChoose}
                             onSpread={onSpread}
+                            takesSpread={pick ? (updates) => vsTakesSpread(pick, unit, updates) : undefined}
                             priceChange={pick ? (presses) => vsPriceChange(pick, unit, presses) : undefined}
                             editable={editable}
                             controlsDisabled={controlsDisabled}
