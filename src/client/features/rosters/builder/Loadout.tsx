@@ -455,8 +455,8 @@ export function Loadout({
                   ) : profile ? (
                     <UnitLines profile={profile} lines={lines} keywordRules={rules} />
                   ) : null}
-                  {/* In customise mode the statline sets the invulnerable save, so it shows once. */}
-                  {profile && !(customising && printedSheet) ? (
+                  {/* In customise mode too: Invuln sets the unit's own save, and this shows what it ends up with. */}
+                  {profile ? (
                     <DatasheetSaves
                       sheet={{
                         id: unit.entryId,
