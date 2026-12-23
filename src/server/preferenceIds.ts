@@ -61,8 +61,12 @@ export function favouriteDetachmentFamily(catalogueId: string, detachmentId: str
 export function currentMatchup(shared: string, served: ServedFactionId = favouriteFactionFamily) {
   const state = decodeSimulatorState(shared)
   if (!state) return shared
-  const sides = state.sides.map((side) => (side && !side.roster ? currentSide(side, served) : side)) as typeof state.sides
-  return JSON.stringify(sides) === JSON.stringify(state.sides) ? shared : encodeSimulatorState({ ...state, sides })
+  const read = <Side extends SimulatorSide | null>(side: Side) => (side && !side.roster ? currentSide(side, served) : side) as Side
+  const sides = state.sides.map(read) as typeof state.sides
+  const others = state.others?.map((other) => ({ ...other, side: read(other.side) }))
+  return JSON.stringify([sides, others]) === JSON.stringify([state.sides, state.others])
+    ? shared
+    : encodeSimulatorState({ ...state, sides, ...(others ? { others } : {}) })
 }
 
 function currentSide(side: SimulatorSide, served: ServedFactionId): SimulatorSide {

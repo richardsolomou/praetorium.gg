@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { RecentlyUsed, remember, sameSet } from './collections'
 
 export const MAX_COMBAT_MODELS = 100
+/** Units attacking one target in turn: each adds a weapon-choice search's matchups, so a sequence takes a handful. */
+export const MAX_FOCUS_FIRE_ATTACKERS = 6
 export const COMBAT_PHASES = ['ranged', 'melee'] as const
 export type CombatPhase = (typeof COMBAT_PHASES)[number]
 
@@ -166,6 +168,29 @@ export type CombatResult = {
   uncappedKills?: number
   /** Mean damage on that same target: nothing is lost to its total wounds, but damage past a model's last wound still is. */
   uncappedDamage?: number
+  /** What each weapon's attacks come to, for one phase alone when asked for (`calculateCombat`). */
+  breakdown?: CombatBreakdown
+}
+/**
+ * The exact mean of each step of one weapon's attacks. Attacks are made only while the target stands, so those of a
+ * weapon whose target the weapons before it destroyed are left out; once it attacks, its whole pool is rolled.
+ */
+export type CombatWeaponSteps = {
+  attacks: number
+  /** Hits scored, Sustained Hits included. */
+  hits: number
+  /** Successful wound rolls, and the hits that wound without one. */
+  wounds: number
+  /** Wounds no save stopped, those that allow none included; dice left once the target is destroyed meet its last model's save. */
+  unsaved: number
+  /** Wounds the target loses, so damage past a model's last wound, or the target's, is not counted. */
+  damage: number
+}
+export type CombatBreakdown = {
+  /** One entry for each weapon in range, in the order they attack; `weapon` is its place in the calculation's weapons. */
+  weapons: (CombatWeaponSteps & { weapon: number })[]
+  /** Mean wounds lost to mortal wounds inflicted apart from the weapons. With every weapon's damage it makes `meanDamage`. */
+  mortalWounds: number
 }
 export const rerollRank = { none: 0, ones: 1, failed: 2 } as const
 
@@ -863,11 +888,21 @@ const either = (...terms: [Branches, number][]): Branches =>
     return result
   })
 
-/** One attack's joint count of devastating wounds and saves (or failed saves), split by the single-die re-rolls its hit, wound, or save rolls spend. */
-function attackOutcomes(weapon: CombatWeapon, input: CombatInput, plan: ReturnType<typeof weaponPlan>, space: RerollSpace) {
+/**
+ * One attack's joint count of devastating wounds and saves (or failed saves), split by the single-die re-rolls its hit,
+ * wound, or save rolls spend. `marks` also counts its hits and successful wounds, each at its own stride.
+ */
+function attackOutcomes(
+  weapon: CombatWeapon,
+  input: CombatInput,
+  plan: ReturnType<typeof weaponPlan>,
+  space: RerollSpace,
+  marks?: { hit: number; wound: number },
+) {
   const { stride, saves } = plan
   const none = new Map([[0, 1]])
   const just = (polynomial: Polynomial) => fixed(space, polynomial)
+  const marked = (kind: 'hit' | 'wound', branches: Branches) => (marks ? both(just(new Map([[marks[kind], 1]])), branches) : branches)
   const save = (critical: boolean): Branches => {
     if (plan.failChances) {
       const chance = plan.failChances[Number(critical)]!
@@ -888,15 +923,18 @@ function attackOutcomes(weapon: CombatWeapon, input: CombatInput, plan: ReturnTy
   const woundRoll = (shares: readonly number[]) =>
     either(
       [just(none), shares[0]!],
-      [just(new Map([[stride('devastating'), 1]])), shares[1]!],
-      [save(false), shares[2]!],
-      [save(true), shares[3]!],
+      [marked('wound', just(new Map([[stride('devastating'), 1]]))), shares[1]!],
+      [marked('wound', save(false)), shares[2]!],
+      [marked('wound', save(true)), shares[3]!],
     )
-  const wound = either(
-    [woundRoll([plan.failed - plan.rerolledWoundFailures, plan.devastating, ...saves]), 1],
-    [rerollable(space, 'wound', woundRoll(plan.freshWounds), just(none)), plan.rerolledWoundFailures],
+  const wound = marked(
+    'hit',
+    either(
+      [woundRoll([plan.failed - plan.rerolledWoundFailures, plan.devastating, ...saves]), 1],
+      [rerollable(space, 'wound', woundRoll(plan.freshWounds), just(none)), plan.rerolledWoundFailures],
+    ),
   )
-  const critical = weapon.lethal && input.options.lethal ? save(false) : wound
+  const critical = weapon.lethal && input.options.lethal ? marked('hit', marked('wound', save(false))) : wound
   let extra = just(new Map())
   let power = just(none)
   plan.sustained.forEach((weight, count) => {
@@ -975,6 +1013,22 @@ function rerolledAttackCounts(weapon: CombatWeapon, models: number, halfRange: b
 const added = (left: Weights, right: Weights) =>
   Array.from({ length: Math.max(left.length, right.length) }, (_, at) => (left[at] ?? 0) + (right[at] ?? 0))
 
+/** How many attacks a weapon makes from the re-rolls left at `start`, split by the re-rolls left once their number is rolled. */
+function attackStarts(
+  weapon: CombatWeapon,
+  plan: ReturnType<typeof weaponPlan>,
+  models: number,
+  space: RerollSpace,
+  start: number,
+): (readonly [counts: Weights, from: number])[] {
+  if (!space.left(start, 'attacks') || !weapon.attacks.dice) return [[plan.attacks, start]]
+  const counts = rerolledAttackCounts(weapon, models, plan.halfRange)
+  return [
+    [counts.unused, start],
+    [counts.using, space.spend(start, 'attacks')],
+  ]
+}
+
 /** Each pool a weapon can roll against one Toughness from the re-rolls left at `start`, keyed by the re-rolls it leaves. */
 function attackPools(
   weapon: CombatWeapon,
@@ -984,13 +1038,57 @@ function attackPools(
   attack: Branches,
   start: number,
 ) {
-  if (!space.left(start, 'attacks') || !weapon.attacks.dice) return attackPool(plan, plan.attacks, attack, start)
-  const counts = rerolledAttackCounts(weapon, models, plan.halfRange)
   // Keeping the re-roll and spending it on the Attacks roll leave different states, so the two pools never share one.
-  return new Map([
-    ...attackPool(plan, counts.unused, attack, start),
-    ...attackPool(plan, counts.using, attack, space.spend(start, 'attacks')),
-  ])
+  return new Map(attackStarts(weapon, plan, models, space, start).flatMap(([counts, from]) => [...attackPool(plan, counts, attack, from)]))
+}
+
+/**
+ * The mean of each step of a weapon's pool before damage. Means add over the attacks however their re-rolls link them,
+ * so each attack counts once for every pool large enough to hold it, from the re-rolls the attacks before it left. The
+ * outcomes are `attackOutcomes`' own, with hits and wounds marked, so a step never reads a rule the pool does not.
+ * `saves` counts failed saves where the target's models share one, else wounds still to be saved (`allocateSaves`).
+ */
+function poolSteps(
+  weapon: CombatWeapon,
+  input: CombatInput,
+  plan: ReturnType<typeof weaponPlan>,
+  models: number,
+  space: RerollSpace,
+  start: number,
+) {
+  // No attack scores more hits than this, and none of its later counts exceeds its hits.
+  const base = plan.sustained.length + 1
+  const counted = { ...plan, stride: (name: string) => (name === 'devastating' ? base ** 3 : base ** 2) }
+  const outcomes = attackOutcomes(weapon, input, counted, space, { hit: 1, wound: base }).map((ends) =>
+    [...ends].map(([end, polynomial]) => {
+      const means = { chance: 0, hits: 0, wounds: 0, saves: 0, devastating: 0 }
+      for (const [at, share] of polynomial) {
+        means.chance += share
+        means.hits += share * (at % base)
+        means.wounds += share * (Math.floor(at / base) % base)
+        means.saves += share * (Math.floor(at / base ** 2) % base)
+        means.devastating += share * Math.floor(at / base ** 3)
+      }
+      return [end, means] as const
+    }),
+  )
+  const total = { attacks: 0, hits: 0, wounds: 0, saves: 0, devastating: 0 }
+  for (const [counts, from] of attackStarts(weapon, plan, models, space, start)) {
+    let making = counts.reduce((chance, weight) => chance + weight, 0)
+    let held = new Map([[from, 1]])
+    for (let made = 0; made < counts.length - 1; made++) {
+      making -= counts[made]!
+      total.attacks += making
+      const next = new Map<number, number>()
+      for (const [state, share] of held)
+        for (const [end, means] of outcomes[state]!) {
+          for (const step of ['hits', 'wounds', 'saves', 'devastating'] as const) total[step] += making * share * means[step]
+          next.set(end, (next.get(end) ?? 0) + share * means.chance)
+        }
+      held = next
+    }
+  }
+  return total
 }
 
 /**
@@ -1008,7 +1106,9 @@ function allocateSaves(
   lost: Losses,
   events: number,
   size: number,
+  onFailed?: (mean: number) => void,
 ) {
+  const cells = layout.total + 1
   let states = start
   const kinds = start.size && [...start.keys()].some((key) => key >= events) ? [0, 1] : [0]
   for (let value = 1; value <= 6; value++)
@@ -1018,10 +1118,18 @@ function allocateSaves(
       const share = tail > 0 ? face[value]! / tail : 1
       const fails = Array.from(layout.group, (index) => index >= 0 && !saveSucceeds(value, kind === 1, input.target.groups[index]!, weapon))
       const failing = fails.some(Boolean) ? (at: number) => fails[at]! : null
+      // Every die of the pool is rolled, so one left once the target is destroyed still fails against its last model's save.
+      const failsLast = fails[layout.total - 1]!
+      const failingShare = (state: State) =>
+        state.reduce((total, weight, index) => {
+          const at = index % cells
+          return (at === layout.total ? failsLast : fails[at]!) ? total + weight : total
+        }, 0)
       const next = new Map<number, State>()
       for (const [key, state] of states) {
         const count = kind ? Math.floor(key / events) : key % events
         let current = state
+        let further = 1
         binomial(count, share).forEach((weight, taken) => {
           if (weight) {
             const at = key - taken * (kind ? events : 1)
@@ -1029,7 +1137,10 @@ function allocateSaves(
             addInto(into, current, weight)
             next.set(at, into)
           }
-          if (failing && taken < count) current = inflict(current, lost, layout, failing)
+          further -= weight
+          if (!failing || taken === count) return
+          onFailed?.(further * failingShare(current))
+          current = inflict(current, lost, layout, failing)
         })
       }
       states = next
@@ -1044,6 +1155,7 @@ function resolvePool(
   layout: Allocation,
   plan: ReturnType<typeof weaponPlan>,
   pool: Float64Array,
+  onFailed?: (mean: number) => void,
 ) {
   const { target } = input
   const cells = layout.total + 1
@@ -1101,7 +1213,9 @@ function resolvePool(
   // Re-rolls happen while the pool's saves are rolled, so they judge the group current then.
   const rolls = target.saveReroll && target.saveReroll !== 'none' ? target.groups.map((_, index) => index) : [0]
   for (const rolling of rolls) {
-    const part = rolls.length > 1 ? (at: number) => Math.max(0, layout.group[at]!) === rolling : undefined
+    // Devastating wounds can already have destroyed the target; its last group's re-rolls then stand for the dice left.
+    const part =
+      rolls.length > 1 ? (at: number) => (layout.group[at]! < 0 ? target.groups.length - 1 : layout.group[at]!) === rolling : undefined
     const start = new Map<number, State>()
     for (let cell = 0; cell < saveCells; cell++) {
       const into = combined(cell, part)
@@ -1109,7 +1223,7 @@ function resolvePool(
     }
     const group = target.groups[rolling]!
     const faces = [plan.saveFaces(false, group), plan.saveFaces(plan.separateCritical, group)] as const
-    addInto(result, allocateSaves(start, weapon, input, layout, faces, ordinaryLost, plan.events, state.length))
+    addInto(result, allocateSaves(start, weapon, input, layout, faces, ordinaryLost, plan.events, state.length, onFailed))
   }
   return result
 }
@@ -1172,10 +1286,29 @@ function checkedCombat(scenario: CombatInput) {
   return input
 }
 
-function resolveCombat(input: CombatInput, layout: Allocation, initial: State, models = targetModels(input.target)) {
+/** Mean wounds lost over states that hold one or more layers of `cells`. */
+const meanLost = (states: Iterable<State>, cells: number) => {
+  let total = 0
+  for (const state of states) for (let index = 0; index < state.length; index++) total += state[index]! * (index % cells)
+  return total
+}
+
+/** `breakdown` collects what each weapon in range does, a place in the scenario's own weapons still to be given. */
+function resolveCombat(
+  input: CombatInput,
+  layout: Allocation,
+  initial: State,
+  models = targetModels(input.target),
+  breakdown?: { weapons: CombatWeaponSteps[]; mortalWounds: number },
+) {
   const { target } = input
   let state = initial
   const mortals = (timing: 'before' | 'after') => {
+    const standing = breakdown && meanLost([state], layout.total + 1)
+    inflictMortals(timing)
+    if (breakdown) breakdown.mortalWounds += meanLost([state], layout.total + 1) - standing!
+  }
+  const inflictMortals = (timing: 'before' | 'after') => {
     for (const ability of input.mortalWounds ?? []) {
       if (ability.timing !== timing) continue
       const prevention = target.groups.map((group) => {
@@ -1235,6 +1368,7 @@ function resolveCombat(input: CombatInput, layout: Allocation, initial: State, m
       next.set(end, created)
       return created
     }
+    const steps: CombatWeaponSteps | undefined = breakdown && { attacks: 0, hits: 0, wounds: 0, unsaved: 0, damage: 0 }
     const parts = new Map<number, Map<number, State>>()
     for (const [start, from] of held) {
       for (let wiped = layout.total; wiped < from.length; wiped += cells) into(start)[wiped]! += from[wiped]!
@@ -1246,9 +1380,21 @@ function resolveCombat(input: CombatInput, layout: Allocation, initial: State, m
       for (const [start, part] of parts) {
         const before = part.get(toughness)
         if (!before) continue
+        const onFailed = steps && ((mean: number) => (steps.unsaved += mean))
         for (const [end, pool] of attackPools(weapon, plan, models, space, attack, start))
-          addInto(into(end), resolvePool(before, weapon, input, layout, plan, pool))
+          addInto(into(end), resolvePool(before, weapon, input, layout, plan, pool, onFailed))
+        if (!steps) continue
+        const standing = before.reduce((total, weight) => total + weight, 0)
+        const means = poolSteps(weapon, input, plan, models, space, start)
+        steps.attacks += standing * means.attacks
+        steps.hits += standing * means.hits
+        steps.wounds += standing * means.wounds
+        steps.unsaved += standing * (means.devastating + (plan.failChances ? means.saves : 0))
       }
+    }
+    if (steps) {
+      steps.damage = meanLost(next.values(), cells) - meanLost(held.values(), cells)
+      breakdown!.weapons.push(steps)
     }
     held = next
   }
@@ -1329,7 +1475,7 @@ export function calculateCombatSequence(
   scenarios: readonly CombatInput[],
   maxWork: number | CombatWorkBudget = MAX_COMBAT_WORK,
   afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[] = [],
-  { uncapped = true }: { uncapped?: boolean } = {},
+  { uncapped = true, breakdown = false }: { uncapped?: boolean; breakdown?: boolean } = {},
 ): CombatResult {
   const { inputs, variants } = sequenceInputs(scenarios, afterLosses)
   const target = inputs[0]!.target
@@ -1337,9 +1483,18 @@ export function calculateCombatSequence(
     (input) => !sameStart(input.target, target),
   )
   if (differs) throw new Error(SAME_START)
-  const result = combatResult(...resolveSequence(inputs, maxWork, targetModels(target), variants), target)
+  // One phase starts at a single state, so it resolves in one part and its weapons are its input's.
+  const steps = breakdown && inputs.length === 1 ? { weapons: [], mortalWounds: 0 } : undefined
+  const result = combatResult(...resolveSequence(inputs, maxWork, targetModels(target), variants, undefined, steps), target)
+  if (steps) result.breakdown = placedBreakdown(steps, scenarios[0]!)
   // The uncapped means resolve the sequence again against a larger target, which a caller ranking outcomes can skip.
   return uncapped && typeof maxWork === 'number' ? { ...result, ...uncappedMeans(inputs, result, maxWork) } : result
+}
+
+/** The breakdown with each weapon's place in the scenario, whose weapons out of range make no attacks and are left out. */
+function placedBreakdown(steps: { weapons: CombatWeaponSteps[]; mortalWounds: number }, scenario: CombatInput): CombatBreakdown {
+  const reaching = scenario.weapons.flatMap((weapon, index) => (inRange(weapon, scenario.options) ? [index] : []))
+  return { ...steps, weapons: steps.weapons.map((weapon, at) => ({ weapon: reaching[at]!, ...weapon })) }
 }
 
 const SAME_START = 'Every phase must attack the same target with the same starting wounds.'
@@ -1415,6 +1570,7 @@ function resolveSequence(
   attackModels = targetModels(inputs[0]!.target),
   afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[] = [],
   resolved?: (state: State, layout: Allocation) => void,
+  breakdown?: Parameters<typeof resolveCombat>[4],
 ) {
   const layout = allocation(inputs[0]!.target)
   let state: State = new Float64Array(layout.total + 1)
@@ -1472,14 +1628,18 @@ function resolveSequence(
     budget.left -= cost
     const next = new Float64Array(state.length)
     next[layout.total] = state[layout.total]!
-    for (const part of parts) addInto(next, resolveCombat(part.input, part.layout, part.state, part.models))
+    for (const part of parts) addInto(next, resolveCombat(part.input, part.layout, part.state, part.models, breakdown))
     state = next
     resolved?.(state, layout)
   }
   return [state, layout] as const
 }
 
-/** The exact distribution of wounds lost and models destroyed after every attack resolves. */
-export function calculateCombat(scenario: CombatInput, maxWork?: number | CombatWorkBudget): CombatResult {
-  return calculateCombatSequence([scenario], maxWork)
+/** The exact distribution of wounds lost and models destroyed after every attack resolves; `breakdown` adds each weapon's part in it. */
+export function calculateCombat(
+  scenario: CombatInput,
+  maxWork?: number | CombatWorkBudget,
+  { breakdown = false }: { breakdown?: boolean } = {},
+): CombatResult {
+  return calculateCombatSequence([scenario], maxWork, [], { breakdown })
 }

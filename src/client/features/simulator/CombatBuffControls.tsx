@@ -18,7 +18,7 @@ import { Problem } from '../../components/Problem'
 import { formatList } from '../../text'
 
 export function CombatBuffControls({ side, combatant, opponent }: { side: string; combatant: Combatant; opponent: Combatant }) {
-  const role = side === 'Attacker' ? 'attacker' : 'defender'
+  const role = side === 'Defender' ? 'defender' : 'attacker'
   const opposingKeywords = opponent.snapshot ? combatUnitKeywords(opponent.snapshot) : undefined
   // Leaders join their bodyguard as members, so each member's enhancements are offered, not only the bodyguard's.
   const members = [
