@@ -330,6 +330,13 @@ export function publishedMeasurements(geometry: TerrainGeometry): Measurement[] 
   return [...(geometry.measurements ?? []), ...geometry.areas.flatMap((area) => area.measurements)]
 }
 
+/**
+ * Whether a published distance was worked out from where the piece stands, because the layout's card does not print one:
+ * the board dashes these. A layout with its own publisher page prints its distances or marks them approximate.
+ */
+export const isWorkedOut = (measurement: Measurement, publisherUrl?: string) =>
+  !publisherUrl && !measurement.reference && !measurement.printed && !measurement.approximate
+
 /** Drops repeats of a distance along the same line, keeping the first: placement, so it keeps its step number. */
 export function uniqueMeasurements(measurements: Measurement[]) {
   const line = (measurement: Measurement) => `${measurement.from.x}-${measurement.from.y}-${measurement.to.x}-${measurement.to.y}`

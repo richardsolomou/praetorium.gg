@@ -81,9 +81,14 @@ export function useArmyWideChoices(
     return choiceUnitsOf(choices, army.units, placed, combatants)
   }, [choices, army.units, priced, data, standing])
   // Without the pricing or the units left, the lines would vanish or keep a fallen leader's options, so either says so too.
-  const failure = error ?? pricedError ?? (fallen.length && left.length ? standingError : null)
+  // A read fails the row only while it holds nothing: a refetch that fails, as when the CP list mounts the reads again,
+  // keeps what it last read, and the chips still work from it.
+  const failure =
+    unread(data, error) ?? unread(priced, pricedError) ?? (fallen.length && left.length ? unread(standing, standingError) : null)
   return { choices, units, failed: Boolean(failure) && !(failure instanceof RetiredRulesVersion) }
 }
+
+const unread = (data: unknown, error: Error | null) => (data === undefined ? error : null)
 
 const UNBUILT = { catalogueId: '', disposition: null, limit: 0 }
 

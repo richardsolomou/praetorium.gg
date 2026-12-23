@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
+import { parseAppSnapshot } from '../../contracts/appSnapshot'
 import { emptyLocalState } from '../../contracts/localState'
 import { saveRosterSchema } from '../../contracts/schemas'
 import {
@@ -27,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   setArchived: vi.fn(),
   changeMany: vi.fn(),
   access: vi.fn(),
+  remember: vi.fn(),
   engines: new Map<string, ReturnType<typeof engine>>(),
   built: undefined as { catalogue: LoadedCatalogue; rules?: Pick<LoadedRules, 'importNames'> } | undefined,
 }))
@@ -47,7 +49,7 @@ vi.mock('./localRuntime', () => ({
   localDocument: async (resource: string) => (await mocks.engines.get(mocks.owner)!.storage.read()).documents[resource]?.data,
   hasLocalChanges: async () => false,
   queueLocal: mocks.queue,
-  rememberDocument: vi.fn(),
+  rememberDocument: mocks.remember,
   attemptLocalSync: vi.fn(),
 }))
 const roster = {
@@ -295,3 +297,33 @@ it('opens a copy an older app left on the device as one, beside a roster that st
     { olderCopy: false, marks: true },
   ])
 })
+
+it.each([
+  { snapshot: "an older app's", olderCopy: undefined, customUnits: undefined },
+  { snapshot: "this release's", olderCopy: false, customUnits: true },
+])(
+  'marks a reviewed setup save of a list opened from $snapshot snapshot, with no copy on the device, as reading the customisations only if that read had them',
+  async ({ olderCopy, customUnits }) => {
+    const opened = { ...roster, id: 'restored', updatedAt: 5 }
+    const read = olderCopy === undefined ? { roster: opened, editable: true } : { roster: opened, editable: true, olderCopy }
+    const snapshot = parseAppSnapshot({
+      version: 1,
+      owner: 'alice',
+      queries: [
+        { key: ['me'], data: { id: 'alice' }, updatedAt: 1 },
+        { key: ['roster-access', 'restored'], data: read, updatedAt: 5 },
+      ],
+    })!
+    for (const query of snapshot.queries) client.setQueryData(query.key, query.data)
+    // Kept on the device as `rememberDocument` keeps a roster nothing else wrote there.
+    mocks.remember.mockImplementationOnce((resource: string, data: unknown, serverVersion: number | null) =>
+      mocks.engines.get('alice')!.storage.change((state) => ({
+        ...state,
+        documents: { ...state.documents, [resource]: { data, serverVersion } },
+      })),
+    )
+    const candidate = { ...opened, limit: 2000 }
+    await saveRoster({ data: candidate }, candidate, 'alice')
+    expect(mocks.queue.mock.calls[0]?.[1].customUnits).toBe(customUnits)
+  },
+)

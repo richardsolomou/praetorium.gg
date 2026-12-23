@@ -396,7 +396,10 @@ function withWargearNames(value: unknown, nameOf: (id: string) => string | undef
   return Object.fromEntries(Object.entries(value).map(([key, held]) => [key, withWargearNames(held, nameOf)]))
 }
 
-const pickedRulesSchema = z.looseObject({ picks: z.array(z.looseObject({ rule: refSchema })) })
+/** The members of an options block that name another rule, each entry by its reference. */
+const RULE_NAMING_OPTIONS = new Set(['picks', 'extraUses', 'overrides', 'restricts'])
+const optionsMembersSchema = z.record(z.string(), z.unknown())
+const namingRulesSchema = z.array(z.looseObject({ rule: refSchema }))
 /** A Stratagem's facts whose When VS Data types, its `after` too where it has one, as one an untriggered Battle-shock entry may take. */
 const typedWhenSchema = z.object({ when: z.object({ at: z.string().min(1), after: z.string().min(1).optional() }) })
 function effectsOf(released: readonly unknown[], update: string, identity: readonly Entry[]) {
@@ -422,14 +425,21 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     if (!Object.keys(blocks).length) continue
     const references = z.array(refSchema).optional().parse(blocks.references)
     if (references) blocks.references = [...new Set(references.flatMap((reference) => names.get(vsDataKey(reference)) ?? []))]
-    // A pick names the rule whose options it gives as a reference does, so a reader matches it to that rule by name; one
-    // the identity names no rule for keeps its key, which matches none.
-    const picks = pickedRulesSchema.safeParse(blocks.options)
-    if (picks.success)
-      blocks.options = {
-        ...picks.data,
-        picks: picks.data.picks.map((pick) => ({ ...pick, rule: names.get(vsDataKey(pick.rule)) ?? vsDataKey(pick.rule) })),
-      }
+    // A pick, an extra use, an override or a restriction names the rule whose options it is about as a reference does, so
+    // a reader matches it to that rule by name; one the identity names no rule for keeps its key, which matches none.
+    const options = optionsMembersSchema.safeParse(blocks.options)
+    if (options.success)
+      blocks.options = Object.fromEntries(
+        Object.entries(options.data).map(([member, value]) => {
+          const entries = RULE_NAMING_OPTIONS.has(member) ? namingRulesSchema.safeParse(value) : null
+          return [
+            member,
+            entries?.success
+              ? entries.data.map((entry) => ({ ...entry, rule: names.get(vsDataKey(entry.rule)) ?? vsDataKey(entry.rule) }))
+              : value,
+          ]
+        }),
+      )
     if (blocks.combat) blocks.combat = withWargearNames(blocks.combat, (id) => names.get(vsDataKey({ kind: 'wargear', id })))
     // A Battle-shock entry may leave out its trigger only on a Stratagem whose When VS Data types, as it takes that When.
     // A test for the unit the When names needs the event, its `after`, that names it.

@@ -13,6 +13,7 @@ import {
 import type { CombatOptions } from './combat'
 import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
 import { datasheetCharacteristicKind, datasheetProfileKind } from './datasheetStructure'
+import type { ReminderTiming } from './reminders'
 
 /**
  * A rule whose option a player picks during the battle, as an army's Doctrina Imperative or a unit's Battle Protocol, or
@@ -51,11 +52,54 @@ export type StatedAllowance = Allowance & { leading?: true }
 /** An allowance with the rules it widens, by name: those whose facts say they offer its options. */
 export type BattleChoiceAllowance = Allowance & { rules: string[] }
 
+/** How long a pick of a rule's options holds, as VS Data's `options` records it. */
+export type ChoiceLasts = 'phase' | 'battle-round' | 'next-own-turn' | 'next-own-command-phase' | 'battle' | 'until-completed'
 /**
- * A rule's own pick, for a unit, of another rule's options beside its army's, named as the other rule is: for the rule's
- * own unit, with any unit its bearer leads, or for one friendly unit the rule selects.
+ * A moment a new pick of a rule's options opens: a moment of the battle, only in the battle rounds `rounds` names where
+ * it does, or one before the first battle round.
  */
-export type ChoicePick = { rule: string; to: 'unit' | 'selected-friendly' }
+export type ChoiceMoment = (ReminderTiming & { rounds?: number[] }) | { moment: 'battle-formations' | 'battle-start' }
+/**
+ * How an army picks a rule's options: `choose` at most at one moment, or `roll` dice instead, a new pick opening at each
+ * moment `at` names, freely or once per battle each, and how long a pick holds. `stacks` where each new pick joins the
+ * earlier ones rather than taking their place; `starts`, the options active from the start.
+ */
+export type ChoiceSelection = {
+  choose: number
+  roll?: { count: number; spends: boolean; duplicates: 'rerolled' | 'no-effect' }
+  at: ChoiceMoment[]
+  repeat: 'free' | 'once-per-battle'
+  lasts: ChoiceLasts
+  stacks?: true
+  starts?: string[]
+}
+/**
+ * Spent options of another rule, by name, the army may pick again: any of them, or only `options`, `count` times between
+ * them, while its army has a unit matching `whileArmyHas`, as Mastered Doctrines needs Marneus Calgar.
+ */
+export type ChoiceExtraUse = { rule: string; options?: string[]; count: number; whileArmyHas?: string[] }
+/**
+ * A rule's own pick of another rule's options, named as the other rule is: for the rule's own unit, with any unit its
+ * bearer leads, one friendly unit it selects, a Stratagem's target, every unit matching `recipientKeywords`, or the army.
+ * The rest says how the pick sits beside the army's, which options it may take, and how often and how long it holds.
+ */
+export type ChoicePick = {
+  rule: string
+  to: 'unit' | 'selected-friendly' | 'target' | 'units' | 'army'
+  recipientKeywords?: string[]
+  with?: 'adds' | 'replaces'
+  options?: string[]
+  all?: true
+  notArmyPick?: true
+  rolled?: true
+  copies?: { ability: string; keywords?: string[] }
+  limit?: 'once-per-turn' | 'once-per-round' | 'once-per-battle'
+  lasts?: ChoiceLasts
+}
+/** A rule's selection in place of another rule's, by name, as Manifold Maladies gives Nurgle's Gift a new pick each round. */
+export type ChoiceOverride = { rule: string; selection: ChoiceSelection }
+/** The only options of another rule, by name, that units matching `units` can ever have, as the Death Company's. */
+export type ChoiceRestriction = { rule: string; only: string[]; units: string[] }
 /** A pick as a unit holds it, with the ability or Enhancement that gives it, as Strategic Acumen. */
 export type BattleChoicePick = ChoicePick & { source: string }
 

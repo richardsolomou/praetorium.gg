@@ -1,4 +1,4 @@
-import { partialMatchKey } from '@tanstack/react-query'
+import { hashKey, partialMatchKey, type QueryClient } from '@tanstack/react-query'
 import { requireReviewedRoster, type ReviewedServerSave } from './reviewedRoster'
 import { projectBattles } from './battleFunctions'
 import { accountChanged, accountGuard, cachedRead, isOffline } from './reads'
@@ -30,7 +30,7 @@ import { rosterFaction } from '../../shared/rosterFaction'
 import { variantUnitName } from '../../shared/variantNames'
 import { listUnitCount } from '../../core/attachedUnits'
 import { rosterUseProblem } from '../../core/rosterLegality'
-import { loadSavedQuery, referenceData } from './runtime'
+import { loadSavedQuery, offlineData, referenceData } from './runtime'
 import { orderVariantGroup, variantName } from '../../core/rosterVariants'
 import type { LocalState } from '../../contracts/localState'
 import { playerDefaults } from './actionFunctions'
@@ -288,10 +288,11 @@ export async function saveRoster(
   // beats that download still builds on the opened version instead of saving a new roster.
   const opened =
     previous === undefined && args.data.id
-      ? localClient()?.getQueryData<Awaited<ReturnType<typeof server.rosterAccess>>>(rosterAccessKey(input.id))
+      ? localClient()?.getQueryData<Awaited<ReturnType<typeof rosterAccess>>>(rosterAccessKey(input.id))
       : undefined
   if (opened?.editable) {
-    await rememberDocument(resource, downloaded(opened.roster), opened.roster.updatedAt, owner, null)
+    // A read restored from an older app's snapshot lacks the customisations, so it is kept without the mark.
+    await rememberDocument(resource, opened.olderCopy ? opened.roster : downloaded(opened.roster), opened.roster.updatedAt, owner, null)
     previous = await localDocument<LocalRoster | null>(resource)
   }
   if (previous === null) throw new Error(DELETED_ROSTER_MESSAGE)
@@ -409,6 +410,41 @@ function overlaySummaries(
   }
   return [...listed.values()].sort((left, right) => right.updatedAt - left.updatedAt)
 }
+
+/** The roster the server drew this page for, until that page hydrates. The saved offline application draws its own pages. */
+let serverDrawnRoster =
+  typeof location === 'undefined' || offlineData() ? undefined : /^\/rosters\/([^/]+)\/?$/.exec(location.pathname)?.[1]
+let awaitingHydration = false
+
+/**
+ * Whether the page has yet to hydrate from the server's copy of this roster. The device's copy holds edits the server's
+ * page lacks, and no price for them, so hydrating from it mismatches that page. It is projected once the page reads the
+ * roster, which it does as it commits.
+ */
+function hydratesFromServer(client: QueryClient, id: string) {
+  if (id !== serverDrawnRoster) return false
+  const cache = client.getQueryCache()
+  const queryKey = rosterAccessKey(id)
+  const drawn = cache.find({ queryKey, exact: true })
+  // A roster only this device holds was not drawn by the server.
+  if (!drawn?.state.data || drawn.getObserversCount()) {
+    serverDrawnRoster = undefined
+    return false
+  }
+  if (awaitingHydration) return true
+  awaitingHydration = true
+  const unsubscribe = cache.subscribe((event) => {
+    if (event.type !== 'observerAdded' || event.query.queryHash !== hashKey(queryKey)) return
+    unsubscribe()
+    serverDrawnRoster = undefined
+    void localEngine()
+      ?.storage.read()
+      .then(projectLocalState)
+      .catch(() => {})
+  })
+  return true
+}
+
 export function projectLocalState(state: LocalState) {
   const client = localClient()
   if (!client || localOwner()?.id !== state.owner) return
@@ -425,6 +461,7 @@ export function projectLocalState(state: LocalState) {
     const queued = state.operations.some((operation) => operation.resource === resource)
     if (navigator.onLine && !queued) continue
     const id = resource.slice(7)
+    if (hydratesFromServer(client, id)) continue
     const roster = document.data as LocalRoster | null
     const previous = client.getQueryData<Awaited<ReturnType<typeof server.rosterBootstrap>>>(rosterBootstrapKey(id))
     // Offline, prices and variant names come from construction data built on this thread, which costs a phone a whole
