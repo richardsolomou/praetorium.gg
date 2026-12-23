@@ -7,6 +7,7 @@ import {
   settledWarlord,
   unitLimitMessage,
   vsPriceChange,
+  vsTakesSpread,
   vsTakesSteps,
   type WargearPress,
 } from './usePicks'
@@ -16,7 +17,7 @@ import { withHeldVs } from '../../../../core/savedPicks'
 import { priceVsRoster } from '../../../../core/vsDataRoster'
 import type { VsPick } from '../../../../core/roster'
 import { VS_ENHANCEMENT, VS_MODELS } from '../../../../core/unitChoices'
-import { grenadierRecords, grenadierSquad } from '../../../../core/vsCompositions.fixtures'
+import { grenadierRecords, grenadierSquad, headtakerRecords, headtakers } from '../../../../core/vsCompositions.fixtures'
 import { vsDataDefinitions } from '../../../../core/vsDataConstruction'
 import { vsPickReadIn } from '../../../../core/vsPickUpgrade'
 
@@ -834,13 +835,17 @@ describe('a VS Data pick', () => {
 
 describe('a VS Data pick its compositions size', () => {
   const { unit: id, sergeant, grenadiers, team, specials, plasmaGun } = grenadierSquad
-  const grenadierDefinitions = vsDataDefinitions({
-    release: 'test',
-    rulesVersion: { edition: '11th', update: 'test' },
-    unavailable: [],
-    points: [],
-    definitions: grenadierRecords,
-  })
+  const defined = (records: typeof grenadierRecords) =>
+    vsDataDefinitions({
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: records,
+    })
+  const squad = grenadierRecords.unit![id]!
+  // Fielded at nine alone, so no composition gives the Heavy Weapons Team up.
+  const nineAlone = { ...grenadierRecords, unit: { [id]: { ...squad, data: { ...squad.data, sizes: [9] } } } }
   const nine = { models: { [sergeant]: 1, [grenadiers]: 7, [team]: 1 }, options: {} }
   const unit = {
     size: { models: 9, min: 9, max: 10, options: [9, 10] },
@@ -854,17 +859,49 @@ describe('a VS Data pick its compositions size', () => {
         ],
       },
     ],
-    vs: vsUnitRecords(grenadierDefinitions, id)!,
+    vs: vsUnitRecords(defined(grenadierRecords), id)!,
   }
+  const stuck = { ...unit, vs: vsUnitRecords(defined(nineAlone), id)! }
   const served = { key: 0, entryId: 'grenadiers', catalogueId: 'astra-militarum', translatedVs: nine }
 
-  it('refuses a models press none of its compositions fields, and keeps reading the translation it was served', () => {
-    const { edit, picks } = editor([served], { catalogueId: 'astra-militarum', units: [unit] })
-    edit.spread(0, VS_MODELS, () => ({ [grenadiers]: 8, [team]: 0 }))
-    expect(picks()[0]).toEqual(served)
+  it('refuses a models press that leads to no composition, and keeps reading the translation it was served', () => {
+    const { edit, picks } = editor([served], { catalogueId: 'astra-militarum', units: [stuck] })
+    const press = () => ({ [grenadiers]: 8, [team]: 0 })
+    edit.spread(0, VS_MODELS, press)
+    expect([picks()[0], vsTakesSpread(served, stuck, [[VS_MODELS, press]])]).toEqual([served, false])
   })
 
-  it('refuses a models press none of its compositions fields even where it trims wargear past its cap', () => {
+  it('moves a models press to a composition of another size where its own size has none that way', () => {
+    const { edit, picks } = editor([served], { catalogueId: 'astra-militarum', units: [unit] })
+    edit.spread(0, VS_MODELS, () => ({ [grenadiers]: 8, [team]: 0 }))
+    expect(picks()[0]?.vs?.models).toEqual({ [sergeant]: 1, [grenadiers]: 9, [team]: 0 })
+  })
+
+  it('moves a models press to the next composition of the same size, keeping the wargear that still fits', () => {
+    const { headtaker, wolf, weapons, shield } = headtakers
+    const pressed = (models: Record<string, number>, shields: number, counts: Record<string, number>) => {
+      const vs = { models, options: { [weapons]: { [shield]: shields } } }
+      const priced = {
+        size: { models: 6, min: 3, max: 12, options: [3, 6, 12] },
+        toggles: [],
+        choices: [{ key: VS_MODELS, options: Object.entries(models).map(([model, count]) => ({ id: model, count })) }],
+        vs: vsUnitRecords(defined(headtakerRecords), headtakers.unit)!,
+      }
+      const pick = { key: 0, entryId: 'headtakers', catalogueId: 'space-wolves', vs }
+      const { edit, picks } = editor([pick], { catalogueId: 'space-wolves', units: [priced] })
+      edit.spread(0, VS_MODELS, () => counts)
+      return picks()[0]!.vs
+    }
+    expect([
+      pressed({ [headtaker]: 3, [wolf]: 3 }, 2, { [wolf]: 2, [headtaker]: 4 }),
+      pressed({ [headtaker]: 6, [wolf]: 0 }, 5, { [wolf]: 1, [headtaker]: 5 }),
+    ]).toEqual([
+      { models: { [headtaker]: 6, [wolf]: 0 }, options: { [weapons]: { [shield]: 2 } } },
+      { models: { [headtaker]: 3, [wolf]: 3 }, options: { [weapons]: { [shield]: 3 } } },
+    ])
+  })
+
+  it('refuses a models press that leads to no composition even where it trims wargear past its cap', () => {
     // Three plasma guns where two are allowed, as a list saved through the API may hold: the press would trade that problem
     // for the composition's, leaving as many problems as before.
     const overCap = {
@@ -875,7 +912,7 @@ describe('a VS Data pick its compositions size', () => {
         carrierGuessed: { item: plasmaGun, kind: grenadiers },
       },
     }
-    const { edit, picks } = editor([overCap], { catalogueId: 'astra-militarum', units: [unit] })
+    const { edit, picks } = editor([overCap], { catalogueId: 'astra-militarum', units: [stuck] })
     edit.spread(0, VS_MODELS, () => ({ [grenadiers]: 8, [team]: 0 }))
     expect(picks()[0]).toEqual(overCap)
   })
