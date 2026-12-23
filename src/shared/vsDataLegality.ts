@@ -576,7 +576,11 @@ function described(
     'enhancement-repeated': named(problem.message),
     'enhancement-limit': named(problem.message),
     'warlord-ineligible': 'cannot be the Warlord',
-    'warlord-required': named(problem.message),
+    // VS Data tells a list naming no Warlord which fielded models must be it; the format's own check already says it
+    // needs one, so this names them alone: needs Be’lakor as its Warlord (`isUnnamedWarlordError`).
+    'warlord-required': problem.message.startsWith('a model that must be the warlord needs one of ')
+      ? `needs ${joined((/ needs one of (.+) as warlord$/.exec(problem.message)?.[1] ?? '').split(', ').map(named), 'or')}${UNNAMED_WARLORD}`
+      : named(problem.message),
     'allegiance-missing': 'needs an allegiance',
     'allegiance-choice': named(problem.message.replace(/^.*? cannot take/, 'cannot take')),
     'allegiance-requires': named(problem.message),
@@ -590,6 +594,15 @@ function described(
   const text = message[problem.code] ?? (unit?.vs ? unitWords(problem, named) : undefined)
   return text ? { ...owner, message: text } : null
 }
+
+const UNNAMED_WARLORD = ' as its Warlord'
+
+/**
+ * Whether `error` is VS Data's ask that a list naming no Warlord name the fielded model that must be it, which the list's
+ * Warlord rule asks too, so a list waiving that rule is not held to it.
+ */
+export const isUnnamedWarlordError = (error: { entryId: string; message: string }) =>
+  error.entryId === 'army' && error.message.startsWith('needs ') && error.message.endsWith(UNNAMED_WARLORD)
 
 /** The bound a count breaks, as a player reads it. */
 const bound = (min: string, max: string, has: string) =>

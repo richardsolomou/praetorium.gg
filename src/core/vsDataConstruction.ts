@@ -27,7 +27,16 @@ export type Counts = Record<string, number>
 /** `allegiance` and `wargear` hold only in a unit's conditional keywords, for a unit that took that allegiance or carries that wargear. */
 export type When = { faction?: string; detachment?: string; warlord?: string; allegiance?: string; wargear?: string }
 type RosterBounds = { min?: number; max?: number }
-export type UnitLimit = RosterBounds & { keywords: string[]; detachments?: (RosterBounds & { detachment: string })[] }
+/**
+ * At most `max` units with all `keywords`, or matching any one of `anyOf`, and with `exclusive` units that all fit one
+ * alternative; `keywords` then lists every keyword the alternatives name (VS Data's `UnitLimit`).
+ */
+export type UnitLimit = RosterBounds & {
+  keywords: string[]
+  anyOf?: string[][]
+  exclusive?: true
+  detachments?: (RosterBounds & { detachment: string })[]
+}
 export type AllyLimit = { keywords: string[]; battleSize: string; max: number; free?: { keywords: string[]; per: string[] }[] }
 export type Ally = {
   units: string[]
