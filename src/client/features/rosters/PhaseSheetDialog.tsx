@@ -110,13 +110,26 @@ function SheetSection({ title, children }: { title: string; children: ReactNode 
 }
 
 /** A row that opens its rule in place, so a player can read several beside each other. */
-function RuleRow({ name, aside, children, rule }: { name: string; aside?: ReactNode; children: ReactNode; rule: ReactNode }) {
+function RuleRow({
+  name,
+  own = false,
+  aside,
+  children,
+  rule,
+}: {
+  name: string
+  /** A player wrote it, so session replays leave its name out. */
+  own?: boolean
+  aside?: ReactNode
+  children: ReactNode
+  rule: ReactNode
+}) {
   return (
     <Collapsible render={<li />}>
       <CollapsibleTrigger className="flex w-full items-start gap-2 bleed-px-2 py-2 text-left hover:bg-raised">
         <DisclosureChevron className="mt-0.5" />
         <span className="min-w-0 flex-1">
-          <span className="block text-sm leading-snug font-semibold text-bone">{name}</span>
+          <span className={`block text-sm leading-snug font-semibold text-bone ${own ? 'ph-no-capture' : ''}`}>{name}</span>
           {children}
         </span>
         {aside}
@@ -133,6 +146,7 @@ function EntryRow({ entry: { name, rule, effects, limit, holders }, roster }: { 
   return (
     <RuleRow
       name={name}
+      own={rule.words !== undefined}
       rule={
         rule.words === undefined ? (
           <DatasheetUnit.Provider value={owner}>

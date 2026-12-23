@@ -9,7 +9,8 @@ import { combatCalculator } from '../simulator/combatCalculation'
 import { rosterCombatSnapshot } from '../simulator/rosterCombat'
 import { linkableState, rosterUnitSide } from '../simulator/simulatorSession'
 import type { CombatRoster } from '../simulator/useCombatant'
-import { type DrillQuestion, drillPhase, pickOne, shuffled } from './drill'
+import { shuffle } from '../../../core/swiss'
+import { type DrillQuestion, drillPhase, pickOne } from './drill'
 
 /** Pairings tried for one question before giving up, since many attacks can't hurt their target at all. */
 const ATTEMPTS = 12
@@ -39,7 +40,7 @@ async function fielded(roster: CombatRoster, pickIndex: number, signal: AbortSig
 export function drillQuestions(queryClient: QueryClient, roster: CombatRoster, rosterKey: string) {
   let waiting: number[] = []
   const attacking = () => {
-    if (!waiting.length) waiting = shuffled(rosterCombatIndices(roster.picks))
+    if (!waiting.length) waiting = shuffle(rosterCombatIndices(roster.picks), Math.random)
     return waiting.pop()
   }
   const opposing = async () => {

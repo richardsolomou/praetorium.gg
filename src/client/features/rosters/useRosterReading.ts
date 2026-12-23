@@ -58,12 +58,14 @@ export function usePhaseSheet(roster: ReadRoster) {
   const { catalogueId, detachments, offered } = roster
   const combatants = useRosterCombatants(roster)
   const { rows, data } = combatants
-  const cards = useQuery(
-    detachmentRulesQuery(
+  const cards = useQuery({
+    ...detachmentRulesQuery(
       catalogueId,
       detachments.map(({ name }) => name),
     ),
-  )
+    // An army that takes no Detachment still has the core Stratagems to read.
+    enabled: Boolean(catalogueId),
+  })
   const details = useQueries({ queries: detachments.map(({ id }) => listDetachmentQuery(catalogueId, offered, id)) })
   const units = useMemo(() => phaseUnits(rows, data), [rows, data])
   const detachmentRules = details.flatMap(({ data: detail }, at): SheetDetachmentRule[] =>

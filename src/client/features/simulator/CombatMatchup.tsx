@@ -175,20 +175,21 @@ export function CombatMatchup({
     entryPoint,
     onCompleted,
   })
-  const several = Boolean(joining?.others.length)
+  // An added unit still loading counts, so the first unit's own figure never stands in for the whole attack's.
+  const several = Boolean(joining && (joining.others.length || joining.pending))
   const focusFire = useFocusFire(
-    several && attacker && defender
+    joining?.others.length && attacker && defender && !attacker.allocationRequired
       ? {
-          defender: { ...joining!.defender, snapshot: defender },
-          first: { ...joining!.attacker, snapshot: attacker },
-          others: joining!.others,
+          defender: { ...joining.defender, snapshot: defender },
+          first: { ...joining.attacker, snapshot: attacker },
+          others: joining.others,
           chosen,
           excluded: excludedWeapons,
           allocation,
           adjustments,
         }
       : null,
-    { waiting: pending || failed || choosing || Boolean(joining?.pending) || Boolean(attacker?.allocationRequired), retry, onCompleted },
+    { waiting: pending || failed || choosing || Boolean(joining?.pending), retry, entryPoint, onCompleted },
   )
   const retryCalculation = useCallback(() => setRetry((value) => value + 1), [])
   // After the estimate's effect, so the matchup's own calculation starts first.
@@ -277,7 +278,7 @@ export function CombatMatchup({
     setExcludedWeapons(noExclusions())
   }, [setPreferences])
   const matchupUpdating = updating || deferring
-  const resultsUpdating = matchupUpdating || Boolean(focusFire?.updating)
+  const resultsUpdating = matchupUpdating || Boolean(focusFire?.updating || joining?.pending)
   const own = scenarios.ranged && scenarios.melee ? outcome?.answer.combined?.result : undefined
   const sequence = several ? focusFire?.calculated : undefined
   const combined = several ? sequence?.result : own

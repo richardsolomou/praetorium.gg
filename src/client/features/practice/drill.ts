@@ -30,12 +30,3 @@ export function drillPhase(answer: Partial<Record<CombatPhase, { result?: Combat
 }
 
 export const pickOne = <T>(items: readonly T[]) => items[Math.floor(Math.random() * items.length)]
-
-export function shuffled<T>(items: readonly T[]) {
-  const order = [...items]
-  for (let at = order.length - 1; at > 0; at--) {
-    const other = Math.floor(Math.random() * (at + 1))
-    ;[order[at], order[other]] = [order[other]!, order[at]!]
-  }
-  return order
-}

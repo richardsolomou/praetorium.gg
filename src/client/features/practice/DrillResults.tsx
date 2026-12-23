@@ -1,21 +1,26 @@
 import { Link } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
+import { Problem } from '../../components/Problem'
 import { SectionHeading } from '../../components/SectionHeading'
+import { errorMessage } from '../../queryClient'
 import { signedLabel } from '../../text'
 import { PHASE_TITLES } from '../simulator/CombatControls'
 import { formatCombatValue } from '../simulator/CombatValue'
 import { closeGuess, type DrillAnswer } from './drill'
 
+/** Starting another drill with the same roster, which opens it afresh. */
+export type DrillAgain = { start: () => void; pending: boolean; error: Error | null }
+
 /** A finished drill: how many guesses were close, and every attack with how far its guess fell. */
 export function DrillResults({
   answers,
   close,
-  onAgain,
+  again,
   onLeave,
 }: {
   answers: readonly DrillAnswer[]
   close: number
-  onAgain: () => void
+  again: DrillAgain
   onLeave: () => void
 }) {
   const miss = answers.reduce((total, { guess, question }) => total + Math.abs(guess - question.result.meanDamage), 0) / answers.length
@@ -39,9 +44,12 @@ export function DrillResults({
           <Button variant="outline" onClick={onLeave}>
             Change roster
           </Button>
-          <Button onClick={onAgain}>Practise again</Button>
+          <Button disabled={again.pending} onClick={again.start}>
+            {again.pending ? 'Opening roster…' : 'Practise again'}
+          </Button>
         </div>
       </div>
+      {again.error ? <Problem>{errorMessage(again.error)}</Problem> : null}
       <section aria-label="Every attack">
         <SectionHeading title="Every attack" />
         <ul className="divide-y divide-edge border-y border-edge">

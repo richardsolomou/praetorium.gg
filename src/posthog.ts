@@ -128,7 +128,7 @@ export const dropUnactionableExceptions: BeforeSendFn = (event) => {
  * and signature, the session an app's link request puts in the fragment, a server function's arguments, which a read
  * sends in the query and which name the invite it opens, and the tournament or group (`sealedEvent`, once `league`) and
  * event a list page or an old link names, which lead to a private tournament or group as its address does.
- * Also mask search text, saved folder and comparison selections, a simulator's shared matchup, battle and game links
+ * Also mask search text, saved folder and comparison selections, a simulator's shared matchup, a practised roster, battle and game links
  * carried in a page's query, and roster imports carried in fragments.
  */
 const PRIVATE_URL_PARAMS = [
@@ -148,6 +148,7 @@ const PRIVATE_URL_PARAMS = [
   's',
   'game',
   'battle',
+  'roster',
   'd',
   'code',
   'listname',

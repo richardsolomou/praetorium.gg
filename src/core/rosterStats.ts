@@ -5,8 +5,6 @@ import { awardTotal, type MissionAward } from './scoring'
 /** An invulnerable save against each kind of attack, as a Knight's is only against ranged ones; null where there is none. */
 export type InvulnerableSave = { ranged: number | null; melee: number | null }
 type DefenceGroup = { models: number; wounds: number; save: number; invulnerable: InvulnerableSave }
-/** Models that save alike. */
-type SaveGroup = DefenceGroup
 export type UnitDefences = { name: string; groups: readonly DefenceGroup[] }
 
 /**
@@ -42,8 +40,8 @@ export const rosterWounds = (units: readonly UnitDefences[]) =>
   total(units.flatMap(({ groups }) => groups.map((group) => group.models * group.wounds)))
 
 /** Models and wounds at each save, the best save first and, within one, the best invulnerable save. */
-export function saveSpread(units: readonly UnitDefences[]): SaveGroup[] {
-  const spread = new Map<string, SaveGroup>()
+export function saveSpread(units: readonly UnitDefences[]): DefenceGroup[] {
+  const spread = new Map<string, DefenceGroup>()
   for (const { save, invulnerable, models, wounds } of units.flatMap(({ groups }) => groups)) {
     const key = JSON.stringify([save, invulnerable.ranged, invulnerable.melee])
     const held = spread.get(key) ?? { save, invulnerable, models: 0, wounds: 0 }

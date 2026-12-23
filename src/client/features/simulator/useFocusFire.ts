@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { posthog } from 'posthog-js'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type { CombatPhase, CombatResult } from '../../../core/combat'
 import type { CombatAdjustments } from '../../../core/combatAdjustments'
 import {
@@ -11,6 +12,7 @@ import {
 import { inSequence, noExclusions, strongestWeaponPreferences, type CombatAnswer, type CombatRequest } from '../../../core/combatMatchup'
 import type { AttackerPhases } from '../../../contracts/simulatorState'
 import { combatCalculator } from './combatCalculation'
+import type { CombatEntryPoint } from './useCombatOutcome'
 import { commandRerolled, phases, withoutCommandReroll } from './matchupModifiers'
 
 export type NamedSide = FocusFireSide & { name: string }
@@ -33,7 +35,7 @@ type FocusFire = {
   allocation: readonly string[]
   adjustments: CombatAdjustments
 }
-type FocusFireOutcome = { result: CombatResult; shares: AttackerShare[]; without?: CombatResult } | { error: string }
+type FocusFireOutcome = { result: CombatResult; shares: AttackerShare[]; without?: CombatResult } | { error: string; refused?: true }
 
 /** The defender's own modifiers hold against every attacker, but the attacks' and a Command Re-roll are the first unit's. */
 export function joiningAdjustments({ target, feelNoPain }: CombatAdjustments): CombatAdjustments {
@@ -73,7 +75,7 @@ async function calculateFocusFire(
 ): Promise<FocusFireOutcome> {
   const { defender, others, adjustments, allocation } = input
   const blocked = others.flatMap((other) => other.blocked ?? [])
-  if (blocked.length) return { error: blocked.join(' ') }
+  if (blocked.length) return { error: blocked.join(' '), refused: true }
   const joined: Record<string, string>[] = []
   for (const other of others)
     joined.push(
@@ -99,7 +101,7 @@ async function calculateFocusFire(
       return refusals.map((reason) => (unsupported.includes(reason) ? `${names[attackers[at]!]}: ${reason}` : reason))
     }),
   ]
-  if (reasons.length || !sequence.request) return { error: [...new Set(reasons)].join(' ') }
+  if (reasons.length || !sequence.request) return { error: [...new Set(reasons)].join(' '), refused: true }
   const without = commandRerolled(adjustments)
     ? focusFireSequence(defender, focusFireTurn({ ...input, adjustments: withoutCommandReroll(adjustments) }, joined).steps, allocation)
         .request
@@ -119,9 +121,16 @@ async function calculateFocusFire(
 /** Several units against the defender in turn, each meeting the exact losses the ones before it leave; null for one attacker. */
 export function useFocusFire(
   input: FocusFire | null,
-  { waiting, retry, onCompleted }: { waiting: boolean; retry: number; onCompleted?: () => void },
+  { waiting, retry, entryPoint, onCompleted }: { waiting: boolean; retry: number; entryPoint: CombatEntryPoint; onCompleted?: () => void },
 ) {
   const completed = useEffectEvent(() => onCompleted?.())
+  // Once for each outcome while the matchup is open, as the one-attacker estimate reports.
+  const reported = useRef(new Set<string>())
+  const report = useEffectEvent((outcomeKind: 'calculated' | 'refused' | 'failed', attackers: number) => {
+    if (reported.current.has(outcomeKind)) return
+    reported.current.add(outcomeKind)
+    posthog.capture('combat_several_attackers_simulated', { source: entryPoint, outcome: outcomeKind, attackers })
+  })
   const [outcome, setOutcome] = useState<{ key: string; answer: FocusFireOutcome } | null>(null)
   const key = useMemo(() => (input ? JSON.stringify([input, retry]) : ''), [input, retry])
   useEffect(() => {
@@ -132,6 +141,7 @@ export function useFocusFire(
     const settle = (answer: FocusFireOutcome) => {
       if (controller.signal.aborted) return
       setOutcome({ key, answer })
+      report('result' in answer ? 'calculated' : answer.refused ? 'refused' : 'failed', asked.others.length + 1)
       if ('result' in answer) completed()
     }
     void calculateFocusFire(asked, (requests) => calculator.calculate(requests, controller.signal))

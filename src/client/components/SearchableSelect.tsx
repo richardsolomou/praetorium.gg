@@ -114,8 +114,9 @@ export function SearchableSelect({
       items={virtualized ? options : groups}
       virtualized={virtualized}
       filter={filter}
-      // Enter takes the first match, rather than closing the list with nothing chosen.
-      autoHighlight
+      // Enter takes the first match, rather than closing the list with nothing chosen. A list that also searches elsewhere
+      // still shows its last answers while a search runs, so there the reader picks.
+      autoHighlight={!onSearchChange}
       value={selected}
       onValueChange={(option) => {
         if (option) onValueChange(option.value)

@@ -16,7 +16,7 @@ import { loadRosterSource } from '../simulator/rosterSearch'
 import { rosterSourceFromKey } from '../../../contracts/simulatorState'
 import { closeGuess, DRILL_ROUNDS, type DrillAnswer, type DrillQuestion } from './drill'
 import { drillQuestions } from './drillQuestions'
-import { DrillResults } from './DrillResults'
+import { type DrillAgain, DrillResults } from './DrillResults'
 import { DrillRound } from './DrillRound'
 
 type Drill = { id: string; next: (signal: AbortSignal) => Promise<DrillQuestion> }
@@ -61,7 +61,15 @@ export function PracticePage({ roster: rosterKey }: { roster?: string }) {
       />
       <PageContent className="max-w-2xl">
         {drill ? (
-          <DrillRun key={drill.id} drill={drill} onAgain={() => rosterKey && start.mutate(rosterKey)} onLeave={() => setDrill(null)} />
+          <DrillRun
+            key={drill.id}
+            drill={drill}
+            again={{ start: () => rosterKey && start.mutate(rosterKey), pending: start.isPending, error: start.error }}
+            onLeave={() => {
+              start.reset()
+              setDrill(null)
+            }}
+          />
         ) : (
           <div className="space-y-4">
             <div>
@@ -99,7 +107,7 @@ export function PracticePage({ roster: rosterKey }: { roster?: string }) {
   )
 }
 
-function DrillRun({ drill, onAgain, onLeave }: { drill: Drill; onAgain: () => void; onLeave: () => void }) {
+function DrillRun({ drill, again, onLeave }: { drill: Drill; again: DrillAgain; onLeave: () => void }) {
   const [answers, setAnswers] = useState<DrillAnswer[]>([])
   const [round, setRound] = useState(0)
   const questionQuery = (at: number) =>
@@ -113,7 +121,7 @@ function DrillRun({ drill, onAgain, onLeave }: { drill: Drill; onAgain: () => vo
   // The next attack is worked out while this one is being guessed, so pressing Next attack rarely waits.
   useQuery({ ...questionQuery(round + 1), enabled: asked.isSuccess && round + 1 < DRILL_ROUNDS })
   const close = answers.filter(({ guess, question: { result } }) => closeGuess(guess, result.meanDamage)).length
-  if (round === DRILL_ROUNDS) return <DrillResults answers={answers} close={close} onAgain={onAgain} onLeave={onLeave} />
+  if (round === DRILL_ROUNDS) return <DrillResults answers={answers} close={close} again={again} onLeave={onLeave} />
   const question = asked.data
   return (
     <div className="space-y-4">

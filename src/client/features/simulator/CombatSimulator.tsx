@@ -446,6 +446,7 @@ export function SimulatorBody({
                 secondRosters={rosterNavigation(1)}
                 fieldedRoster={fieldedRoster}
                 otherRosters={(index) => rosterNavigation(index + 2)}
+                onOtherRemoved={() => rosterRequests.current.forEach((_, index) => index > 1 && newRequest(index))}
                 initial={
                   linked && sides
                     ? {
@@ -480,6 +481,7 @@ export function CombatSimulatorMatchup({
   firstRosters,
   secondRosters,
   otherRosters,
+  onOtherRemoved,
   fieldedRoster,
   inDialog = false,
   initial,
@@ -494,6 +496,8 @@ export function CombatSimulatorMatchup({
   firstRosters?: RosterNavigation
   secondRosters?: RosterNavigation
   otherRosters?: (index: number) => RosterNavigation
+  /** The units after a removed one move up a place, so a roster still opening for any of them no longer has one. */
+  onOtherRemoved?: () => void
   /** The roster a side names, with its current contents. */
   fieldedRoster?: (side: SessionSide | null) => CombatRoster | undefined
   inDialog?: boolean
@@ -742,7 +746,10 @@ export function CombatSimulatorMatchup({
                 defender={defender}
                 onPhases={(phases) => editOther(slot.key, { phases })}
                 onReport={(report) => editOther(slot.key, { report })}
-                onRemove={() => editOthers((slots) => slots.filter(({ key }) => key !== slot.key))}
+                onRemove={() => {
+                  onOtherRemoved?.()
+                  editOthers((slots) => slots.filter(({ key }) => key !== slot.key))
+                }}
               />
             ))}
             <div className="phone-bleed space-y-2 border-t border-edge bleed-px-0 py-3">

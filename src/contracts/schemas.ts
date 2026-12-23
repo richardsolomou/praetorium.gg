@@ -700,7 +700,8 @@ export type ImportRosterInput = z.infer<typeof importRosterSchema>
 export const detachmentRulesSchema = z
   .object({
     catalogueId: id,
-    detachmentNames: z.array(z.string().min(1).max(120)).min(1).max(DETACHMENTS_MAX),
+    /** None for an army that takes no Detachment, as a Titan Legions one, which still has the core Stratagems. */
+    detachmentNames: z.array(z.string().min(1).max(120)).max(DETACHMENTS_MAX),
     detachmentIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX).optional(),
   })
   .overwrite(({ detachmentIds, ...data }) => {

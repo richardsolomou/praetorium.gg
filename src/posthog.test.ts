@@ -318,6 +318,7 @@ it.each([
     'https://praetorium.gg/rosters/list?sealedEvent=synthetic-group&event=synthetic-event',
     'https://praetorium.gg/rosters/list?sealedEvent=<MASKED>&event=<MASKED>',
   ],
+  ['https://praetorium.gg/simulator/practice?roster=synthetic-roster', 'https://praetorium.gg/simulator/practice?roster=<MASKED>'],
   [
     'https://praetorium.gg/sign-in?next=%2Fsign-in%3Fnext%3D%252Finvite%252Fsynthetic-invite%26join%3Dtrue',
     'https://praetorium.gg/sign-in?next=%2Fsign-in%3Fnext%3D%252Finvite%252F<MASKED>%26join%3Dtrue',

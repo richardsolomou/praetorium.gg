@@ -152,7 +152,9 @@ export function PhaseSheetPrint({
   )
 }
 
-const entryKey = ({ name, rule }: SheetEntry) => `ability:${rule.vsDataId ?? name}`
+/** Rules without a record are told apart by whose they are and, for a player's own, by what it says. */
+const entryKey = ({ name, rule }: SheetEntry) =>
+  `ability:${rule.vsDataId ?? JSON.stringify([name, rule.sheetId, rule.abilityId, rule.words])}`
 const stratagemKey = ({ key }: Stratagem) => `stratagem:${key}`
 
 /** The phase each rule's summary prints under: the first that needs it. */
@@ -182,10 +184,10 @@ function EntrySummary({
   )
 }
 
-function PrintedEntry({ entry: { name, effects, limit, holders }, summary }: { entry: SheetEntry; summary: ReactNode }) {
+function PrintedEntry({ entry: { name, rule, effects, limit, holders }, summary }: { entry: SheetEntry; summary: ReactNode }) {
   return (
     <section className="pack-rule">
-      <h3>{name}</h3>
+      <h3 className={rule.words === undefined ? undefined : 'ph-no-capture'}>{name}</h3>
       <p className="pack-meta">{[holders.join(', '), limit].filter(Boolean).join(' · ')}</p>
       {effects.map(({ role, text, note }) => (
         <p key={`${role}:${text}:${note}`}>
