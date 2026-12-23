@@ -10,7 +10,7 @@ import {
   momentPickRolled,
   nextPickRound,
 } from '../../../core/armyChoicePress'
-import type { Command } from '../../../core/battle'
+import type { ArmyChoiceUse, Command } from '../../../core/battle'
 import { type BattleChoice, battleChipLabels, savedBattleChoice } from '../../../core/battleChoices'
 import { pressedClass } from '../../components/pressedClass'
 import type { Army } from '../../sides'
@@ -62,7 +62,7 @@ export function ArmyPickRow({
   // Chosen and rolled options never mix at one moment, so once this moment has a pick the switch shows how it came.
   const picked = selection?.roll ? momentPickRolled(army.choiceUses, rule, clock) : null
   const how = picked ? picked.rolled === true : rolled
-  const standing = armyChoiceStanding(limits, rule, army.choiceUses, clock, labels, selection?.roll ? how : undefined)
+  const standing = armyChoiceStanding(limits, rule, army.choiceUses, clock, labels)
   const short = battleChipLabels(rule, choice.options)
   const nameOf = (label: string) => choice.options.find((option) => option.label === label)?.name ?? label
   const uses = armyChoiceUsesOf(army.choiceUses, rule)
@@ -82,12 +82,19 @@ export function ArmyPickRow({
   const chip = (label: string, history: boolean) => {
     const pressed = thisRound(label)
     const blocked = pressed ? undefined : press(label).blocked
-    const shown = history ? [...new Set(usesOf(label).flatMap((use) => (use.round < battle.round ? [use.round] : [])))] : []
-    const mark = shown.length ? `Used ${rounds(shown)}` : ''
+    // A roll that spends nothing, as Combat Drugs', leaves the option open: its rounds read "Rolled", not "Used".
+    const earlier = history ? usesOf(label).filter((use) => use.round < battle.round) : []
+    const free = (use: ArmyChoiceUse) => use.rolled === true && selection?.roll?.spends === false
+    const shown = [...new Set(earlier.filter((use) => !free(use)).map((use) => use.round))]
+    const rolledIn = [...new Set(earlier.filter(free).map((use) => use.round))].filter((round) => !shown.includes(round))
+    const mark = [shown.length ? `Used ${rounds(shown)}` : '', rolledIn.length ? `Rolled ${rounds(rolledIn)}` : '']
+      .filter(Boolean)
+      .join(' · ')
     const over = overLimit(label)
     const name = [
       nameOf(label),
       shown.length ? `used in round${shown.length > 1 ? 's' : ''} ${shown.join(', ')}` : '',
+      rolledIn.length ? `rolled in round${rolledIn.length > 1 ? 's' : ''} ${rolledIn.join(', ')}, so still open` : '',
       blocked === 'spent' ? 'already used this battle, with no extra use left' : '',
       blocked === 'active' ? 'already active' : '',
       blocked === 'at-once' ? 'too many picked at once' : '',
@@ -188,13 +195,6 @@ export function ArmyPickRow({
             `${left} extra use${left > 1 ? 's' : ''}${options ? ` of ${and(options.map((option) => short.get(savedBattleChoice(choice, [option])[0]!) ?? option))}` : ''} left, from ${source}`,
         )
     : []
-  // A roll that spends nothing, as Combat Drugs', leaves the options it came up with open: say so for each such round.
-  const rolledRounds =
-    once && selection.roll && !selection.roll.spends
-      ? [...new Set(uses.map((use) => use.round))].filter(
-          (round) => round < battle.round && uses.every((use) => use.round !== round || use.rolled === true),
-        )
-      : []
   // A rule that picks only in some rounds, as Harbingers of Dread, says when the next opens; its options stay pressable,
   // as a pick recorded late is never refused.
   const next = nextPickRound(selection, battle.round)
@@ -208,11 +208,6 @@ export function ArmyPickRow({
     ...(overs.length ? [`${and(overs)} went over the limit when the picks synced.`] : []),
     ...(next === null ? [] : [next ? `Next pick in round ${next}` : 'No more picks open this battle']),
     ...extra,
-    ...(rolledRounds.length
-      ? [
-          `Round${rolledRounds.length > 1 ? 's' : ''} ${and(rolledRounds.map(String))} ${rolledRounds.length > 1 ? 'were' : 'was'} rolled, so ${rolledRounds.length > 1 ? 'they' : 'it'} used nothing up.`,
-        ]
-      : []),
   ]
 
   // Picks that build up, as Harbingers of Dread: what stays on above what is left to add this round.
