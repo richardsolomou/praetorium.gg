@@ -38,7 +38,7 @@ const ruleOf = (record: string) => record.slice(Math.max(record.lastIndexOf('.')
  * An ability was keyed by its BSData profile's ID, which the frozen map and VS Data's aliases file under a record
  * (`BsdataRecords`): a datasheet's own row decides over an alias, as everywhere else. A core or army rule was keyed by its
  * name, and some moved between the two kinds, as Bondsman and Dark Pacts did; a Damaged bracket was a core rule named by
- * its wounds, which `savedAbilityReminder` finds without them. A rule the sheet prints under that key itself keeps it.
+ * its wounds. A rule the sheet prints under that key itself keeps it.
  */
 export function withSavedAlertKeys<Sheet extends Pick<Datasheet, 'abilities'>>(
   loaded: LoadedCatalogue,
@@ -66,7 +66,9 @@ export function withSavedAlertKeys<Sheet extends Pick<Datasheet, 'abilities'>>(
       ...(vsDataId && kind !== 'faction' ? profilesOf(vsDataId).flatMap((id) => PROFILE_KINDS.map((printed) => `${printed}:${id}`)) : []),
       ...(kind === 'core' ? [reminderKey({ kind: 'faction', name })] : []),
       ...(kind === 'faction' ? [reminderKey({ kind: 'core', name })] : []),
-      ...(kind === 'datasheet' && /^damaged\b/i.test(name) ? ['core:damaged'] : []),
+      ...(kind === 'datasheet' && /^damaged\b/i.test(name)
+        ? [reminderKey({ kind: 'core', name: `Damaged ${/(\d+) wounds/i.exec(name)?.[1] ?? ''}` })]
+        : []),
     ].filter((key) => !own.has(key))
     return keys.length ? { ...ability, mergedKeys: [...new Set([...(ability.mergedKeys ?? []), ...keys])] } : ability
   })

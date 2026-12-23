@@ -641,12 +641,15 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
   it('names, for alerts, the abilities its loadout shows, by the keys their alert buttons save, and fields one', () => {
     // Its alerts were keyed by a catalogue tree it has none of, so none counted on its card or fired in battle.
     const roster = { ...list, picks: [picked(`vs:${veteran}`)] }
-    const shown = (loadout(roster.picks, 0).selected?.abilities ?? []).flatMap((ability) => [
+    const shown = (loadout(roster.picks, 0).selected?.abilities ?? []).map((ability) => [
       reminderKey(ability),
       ...(ability.mergedKeys ?? []),
     ])
-    const army = shown.find((key) => key.startsWith('faction:'))
-    expect([army, datasheetReminderAbilities(read, null, roster)]).toEqual([expect.any(String), [[0, [...new Set(shown)]]]])
+    const army = shown.flat().find((key) => key.startsWith('faction:'))
+    expect([army, datasheetReminderAbilities(read, null, roster)]).toEqual([
+      expect.any(String),
+      [[0, shown.flat(), shown.map((keys) => keys.length)]],
+    ])
     const timings = [{ moment: 'turn-start' as const, phase: null, turn: 'your-turn' as const }]
     const units = [{ key: 0, name: 'Test Veteran', choices: [] }]
     const setting = { key: army!, ability: 'Test Oath', description: '', timings }
@@ -691,6 +694,9 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
       [['core:damaged-3:1', damaged]],
     ])
     expect(['datasheet:not-here', 'datasheet:elsewhere'].map(fielded)).toEqual([[], []])
+    // One the player set again since fires alone.
+    const both = [`datasheet:vs:${damaged}`, 'datasheet:aliased'].map((key) => ({ key, ability: 'Damaged', description: '', timings }))
+    expect(fieldingReminders(linked, null, { ...list, picks }, units, both).map(({ key }) => key)).toEqual([`datasheet:vs:${damaged}:1`])
     // Its bell in the loadout finds the alert, so the player can change or remove it.
     const ability = loadout(picks, 1, linked).selected!.abilities.find((candidate) => candidate.vsDataId === damaged)!
     expect(subjectReminder([{ key: 'datasheet:aliased' }], ability)).toEqual({ key: 'datasheet:aliased' })
