@@ -354,9 +354,10 @@ test('a failed unit-limit check can be retried without losing the roster', async
   })
   await add(page, 'Immortals')
   await expect(page.getByRole('alert')).toContainText('Could not check unit limits')
-  // The list keeps the units its last price drew, with that price's total marked out of date.
+  // The list keeps the units its last price drew, with that price's total marked out of date. The footer's label runs on
+  // into a separator (`Out of date · `), so it matches from the start.
   await expect(page.locator('[data-unit="Necron Warriors"]')).toBeVisible()
-  await expect(page.getByText('Out of date', { exact: true })).toBeVisible()
+  await expect(page.getByText(/^Out of date/)).toBeVisible()
   await page.getByLabel('Add a unit').fill('Overlord')
   await expect(page.getByRole('button', { name: 'Add Overlord', exact: true })).toBeDisabled()
   await page.unroute('**/_serverFn/**')
@@ -367,7 +368,7 @@ test('a failed unit-limit check can be retried without losing the roster', async
     await expect(page.locator('[data-unit="Immortals"]')).toBeVisible({ timeout: 1_000 })
   }).toPass()
   await expect(page.getByRole('button', { name: 'Add Overlord', exact: true })).toBeEnabled()
-  await expect(page.getByText('Out of date', { exact: true })).toHaveCount(0)
+  await expect(page.getByText(/^Out of date/)).toHaveCount(0)
 })
 
 test('a list nothing could price since it opened says so, keeps its units saved, and shows them on Retry', async ({ page }) => {
