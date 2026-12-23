@@ -298,6 +298,35 @@ it('keeps every option of a rule active only where another rule’s starting cho
   expect(limitsOf(withFrozenChoiceLimits(fielded, rules))).toEqual([{ rule: 'Late', allActive: 'Second Start' }])
 })
 
+it('reads a rule’s options as its shown reading names them, and a starting choice for selected units as none for the army', () => {
+  const rules = catalogueWith(
+    ['x.dread', 'x.paragon', 'x.guarded', 'x.halo'],
+    [],
+    [
+      // Its compiled reading names two of its four options, as Harbingers of Dread's names two of seven.
+      rule('x.dread', 'Dread', {
+        options: { selection: free },
+        combat: combat({
+          choices: [option('Two'), option('Three')],
+          default: 0,
+          shown: { choices: ['Two', 'Three', 'Four', 'Five'].map(option), default: 0 },
+        }),
+      }),
+      rule('x.paragon', 'Paragon', {
+        combat: combat({ choices: [{ conditions: [], effects: [activating(['Two', 'Three'])] }], default: 1 }),
+      }),
+      rule('x.guarded', 'Guarded', { combat: combat({ choices: [option('Eight'), option('Nine')], default: 0 }) }),
+      // Starts on a choice only the units a player selects have.
+      rule('x.halo', 'Halo', {
+        combat: combat({ choices: [{ selected: 'HALO', conditions: [], effects: [activating(['Eight', 'Nine'])] }], default: 1 }),
+      }),
+    ],
+  )
+  expect(limitsOf(withFrozenChoiceLimits(fielded, rules))).toEqual([
+    { rule: 'Dread', selection: expect.objectContaining({ repeat: 'free' }) },
+  ])
+})
+
 it('gives an extra use while the army has a unit its keywords name, however few of its units have them', () => {
   // A squad without VEHICLE beside a Captain with it.
   const mixed = loadedWith(
