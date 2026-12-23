@@ -81,7 +81,7 @@ function UnitCard({ unit, now, onOpen }: { unit: CheatSheetUnit; now?: CheatShee
       className="mb-3 break-inside-avoid rounded-lg border border-edge bg-panel px-3 py-2.5 print:mb-[2mm] print:rounded-none print:px-[2mm] print:py-[1.5mm]"
     >
       <h2 className="font-display text-lg leading-tight font-semibold text-bone print:text-[9pt]">{name}</h2>
-      <dl className="mt-1.5 grid grid-cols-[5.25rem_minmax(0,1fr)] items-start gap-x-2 gap-y-1.5 print:mt-[1mm] print:grid-cols-[19mm_minmax(0,1fr)] print:gap-y-[0.7mm]">
+      <dl className="mt-1.5 grid grid-cols-[6.75rem_minmax(0,1fr)] items-start gap-x-2 gap-y-1.5 print:mt-[1mm] print:grid-cols-[19mm_minmax(0,1fr)] print:gap-y-[0.7mm]">
         {unit.rows.map((row) => {
           const current = Boolean(now && cheatSheetRowNow(row, now.phase, now.ownTurn))
           return (
