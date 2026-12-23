@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { UnitState } from '../../../core/battle'
-import type { BattleChoice } from '../../../core/battleChoices'
+import type { BattleChoice, BattleChoicePick } from '../../../core/battleChoices'
 import type { CombatRule } from '../../../core/combatRules'
 import { type ChoiceUnitLine, choiceUnitsOf, shownChoiceLines } from './choiceUnits'
 
@@ -114,6 +114,34 @@ describe("a battle's lines for units that pick an army-wide option on their own"
           ]).get('Battle Stances')!.selecting,
       ),
     ).toEqual([['Master Tactician'], []]))
+
+  // Until a reader of these limits shows them, a line would offer options the unit may not take, as Master of the Machine
+  // War's Devastator or Tactical alone.
+  it('gives no line and no selection for a pick that is not a free choice of every option', () => {
+    const limits: Pick<BattleChoicePick, 'options' | 'all' | 'rolled' | 'copies' | 'notArmyPick'>[] = [
+      { options: ['Hold Stance'] },
+      { all: true },
+      { rolled: true },
+      { copies: { ability: 'Tactical Acumen' } },
+      { notArmyPick: true },
+    ]
+    const selecting = { rule: 'Battle Stances', to: 'selected-friendly' as const, source: 'Master Tactician' }
+    expect(
+      limits.map((limit) => {
+        const read = choiceUnitsOf(choices, [squad, captain], priced, [
+          { rules: [doctrines] },
+          {
+            rules: [doctrines],
+            battleChoicePicks: [
+              { ...ownPick, ...limit },
+              { ...selecting, ...limit },
+            ],
+          },
+        ]).get('Battle Stances')!
+        return { lines: read.lines, selecting: read.selecting }
+      }),
+    ).toEqual(limits.map(() => ({ lines: [], selecting: [] })))
+  })
 })
 
 describe("the side panel's lines for a rule", () => {
