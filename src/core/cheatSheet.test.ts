@@ -156,6 +156,11 @@ it('marks a row in its own phase and turn alone', () => {
   expect(cheatSheetRowNow(at('either'), 'fight', true)).toBe(false)
   expect(at('either').label).toBe('Each Shoot')
 
-  const [fight] = sheetOf([ability('Mine', { reminder: { timings: [{ moment: 'phase-start', phase: 'fight', turn: 'your-turn' }] } })])
-  expect([fight!.rows[0]!.label, cheatSheetRowNow(fight!.rows[0]!, 'fight', false)]).toEqual(['Your Fight', false])
+  // With or without a melee effect, which names no turn of its own.
+  const mine = ability('Mine', { reminder: { timings: [{ moment: 'phase-start', phase: 'fight', turn: 'your-turn' }] } })
+  const lance = rule('Mine', [{ label: 'Active', effects: [{ role: 'attacker', phases: ['melee'], keyword: 'Lance' }] }])
+  for (const rules of [[], [lance]]) {
+    const [fight] = sheetOf([mine], rules)
+    expect(fight!.rows.map((row) => [row.label, cheatSheetRowNow(row, 'fight', false)])).toEqual([['Your Fight', false]])
+  }
 })

@@ -1,4 +1,4 @@
-import { confirmScoring } from './account'
+import { confirmScoring, retryUntilVisible } from './account'
 import { expect, test } from './test'
 
 // The sample's armies are named by catalogue entry IDs, so this also fails when a catalogue update drops one of them:
@@ -36,6 +36,10 @@ test('the sample battle opens mid-game, plays, undoes and starts over without st
   const sheet = page.locator('[data-army-cheat-sheet]')
   await expect(sheet.locator('[data-cheat-unit]').first()).toBeVisible()
   await expect(sheet.locator('dt[data-now]').first()).toContainText('Command')
+  await sheet.getByRole('button', { name: 'Combat Doctrines' }).click()
+  const summary = page.getByRole('dialog', { name: 'Combat Doctrines' })
+  await expect(summary.getByText('Devastator Doctrine')).toBeVisible()
+  await summary.getByRole('button', { name: 'Close' }).click()
   await sheet.getByRole('button', { name: 'Close' }).click()
   await expect(sheet).toHaveCount(0)
 
@@ -72,4 +76,18 @@ test('the sample battle opens mid-game, plays, undoes and starts over without st
   await expect(page).toHaveURL(/\/battles$/)
   expect(writes).toEqual([])
   expect(storedReads).toEqual([])
+})
+
+test('a cheat sheet whose datasheets fail to load says so and loads when it is opened again', async ({ page }) => {
+  // The battle reads the same datasheets as it opens, so only a first read that fails leaves the sheet without them.
+  await page.route('**/_serverFn/**', (route) => (route.request().postData()?.includes('pickIndices') ? route.abort() : route.fallback()))
+  await page.goto('/battles/sample')
+  const sheet = page.locator('[data-army-cheat-sheet]')
+  const open = page.getByRole('button', { name: /^Cheat sheet for/ }).first()
+  await retryUntilVisible(sheet, () => open.click({ timeout: 2_000 }))
+  await expect(sheet.getByText('could not be loaded')).toBeVisible()
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await page.unrouteAll()
+  await open.click()
+  await expect(sheet.locator('[data-cheat-unit]').first()).toBeVisible()
 })

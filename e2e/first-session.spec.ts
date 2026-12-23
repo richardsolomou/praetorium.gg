@@ -224,4 +224,7 @@ test('a saved long roster prints every card without clipping or editing controls
   await expect(page.getByRole('heading', { name: /^Immortals ×\d+$/ })).toBeVisible()
   await page.emulateMedia({ media: 'print' })
   await expect(page.getByRole('button', { name: 'Return to roster' })).toBeHidden()
+  await page.emulateMedia({ media: 'screen' })
+  await page.getByRole('button', { name: 'Return to roster' }).click()
+  await expect(page.locator('[data-unit="Immortals"]')).toHaveCount(12)
 })

@@ -217,16 +217,21 @@ const coreSlug = (name: string) => routeSlug(name.replace(/\s+\d.*$/, ''))
 function abilityLines(
   ability: Datasheet['abilities'][number],
   subject: CheatSheetAbility,
-  does: readonly Placed[],
+  effects: readonly Placed[],
   members: readonly Member[],
 ): Placed[] {
   const core = ability.kind === 'core' ? coreSlug(ability.name) : ''
   const whole = members.every(({ selected }) => selected.abilities.some((other) => coreSlug(other.name) === core))
   // One only some of an Attached unit's models have does nothing for the unit, so the sheet leaves it out.
   if (WHOLE_UNIT.has(core) && !whole) return []
-  const used = [...(CORE_SLOTS[core] ?? []), ...(ability.reminder?.timings ?? []).map(timingSlot)].filter(
-    (slot) => !does.some((placed) => sameSlot(placed.slot, slot)),
+  const timed = (ability.reminder?.timings ?? []).map(timingSlot)
+  // An effect names no turn for its melee attacks, so one timed to a player's own Fight phases acts in those.
+  const fights = timed.filter((slot) => slot.phase === 'fight')
+  const owned = fights.length > 0 && fights.every((slot) => slot.turn !== 'either')
+  const does = effects.flatMap((placed) =>
+    owned && placed.slot.phase === 'fight' ? fights.map((slot) => ({ ...placed, slot })) : [placed],
   )
+  const used = [...(CORE_SLOTS[core] ?? []), ...timed].filter((slot) => !does.some((placed) => sameSlot(placed.slot, slot)))
   const slots = used.length || does.length ? used : [OTHER]
   return [...does, ...slots.map((slot): Placed => ({ slot, line: { role: 'ability', text: subject.name, ability: subject } }))]
 }
