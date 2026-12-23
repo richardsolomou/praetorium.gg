@@ -185,8 +185,13 @@ export function vsOnlySheet(
 ): Datasheet | null {
   const unit = vsPickUnitOf(loaded, catalogueId, entryId, picked?.unit)
   const lines = vsOnlyLines(loaded, catalogueId, entryId, picked?.unit, custom)
-  if (!unit || !picked || !lines) return null
-  const sheet = vsUnitSheet(loaded, catalogueId, entryId, unit, picked, lines, false)
+  return unit && picked && lines
+    ? withCustomSaves(vsUnitSheet(loaded, catalogueId, entryId, unit, picked, lines, false), custom, lines)
+    : null
+}
+
+/** `sheet` naming the lines whose invulnerable save a custom unit sets (`Datasheet.customSaves`). */
+function withCustomSaves(sheet: Datasheet | null, custom: CustomUnit | undefined, lines: UnitLines): Datasheet | null {
   const customSaves = customSaveLines(custom, lines)
   return sheet && customSaves.length ? { ...sheet, customSaves } : sheet
 }
@@ -427,8 +432,8 @@ export function vsOnlyLoadout(loaded: LoadedCatalogue, catalogueId: string, entr
   const vsEntry = `${VS_ONLY_ENTRY}${unit.id}`
   const index = withCustomLines(vsLinesOf(loaded, release), custom)
   const lines = vsUnitOf(index, catalogueId, vsEntry) ? index?.lines[unit.id]?.unit : undefined
-  const selected = vsUnitSheet(release, catalogueId, entryId, unit, vs.unit, lines ?? [], false)
-  const available = vsUnitSheet(release, catalogueId, entryId, unit, vs.unit, lines ?? [], true)
+  const selected = withCustomSaves(vsUnitSheet(release, catalogueId, entryId, unit, vs.unit, lines ?? [], false), custom, lines ?? [])
+  const available = withCustomSaves(vsUnitSheet(release, catalogueId, entryId, unit, vs.unit, lines ?? [], true), custom, lines ?? [])
   if (!selected || !available) return null
   const held = vsWeaponLines(index, catalogueId, vsEntry, vs.carriers)
   const carriers = held?.carriers ?? vs.carriers
