@@ -301,12 +301,15 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
     // Rolled beside a chosen one, as Experimental Augmentations' second, and bought in the other Command phase, as Blood Tithe.
     const state = after(...twoRounds(), [ALICE, late('Assault Doctrine', 1, 'command', BOB, { rolled: true })])
     const before = after(...twoRounds(), [ALICE, late('Assault Doctrine', 1, 'movement', ALICE)])
-    // One recorded late at a moment that already has a use goes after it, and a unit's keeps its unit.
-    const beside = after(...twoRounds(), [ALICE, late('Assault Doctrine', 1, 'command', ALICE, { unitKey: 'u0' })])
+    // One recorded late at a moment that already has a use goes after it; a unit's keeps its unit, and goes last as no use
+    // of its own is later, as a changed use does.
+    const beside = after(...twoRounds(), [ALICE, late('Assault Doctrine', 1, 'command', ALICE)])
+    const unit = after(...twoRounds(), [ALICE, late('Assault Doctrine', 1, 'command', BOB, { unitKey: 'u0' })])
     expect([
       moments(state),
       moments(before),
-      uses(beside),
+      moments(beside),
+      uses(unit),
       moments(after(...twoRounds(), [ALICE, older(late('Assault Doctrine', 1, 'command', BOB, { rolled: true }))])),
     ]).toEqual([
       [
@@ -320,9 +323,14 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
         ['Tactical Doctrine', 2, 'command', ALICE, undefined],
       ],
       [
+        ['Devastator Doctrine', 1, 'command', ALICE, true],
+        ['Assault Doctrine', 1, 'command', ALICE, undefined],
+        ['Tactical Doctrine', 2, 'command', ALICE, undefined],
+      ],
+      [
         ['Devastator Doctrine', 1, undefined],
-        ['Assault Doctrine', 1, 'u0'],
         ['Tactical Doctrine', 2, undefined],
+        ['Assault Doctrine', 1, 'u0'],
       ],
       [
         ['Devastator Doctrine', 1, 'command', ALICE, true],
@@ -346,6 +354,18 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
       ],
       moments(after(...twoRounds())),
     ])
+  })
+
+  // A line for an attached unit shows the round's uses of whichever of its units changed one last.
+  it('shows the unit that recorded a use late on the line it shares, though another used one at a later moment', () => {
+    const state = after(
+      ...twoRounds(),
+      [ALICE, late('Assault Doctrine', 1, 'command', BOB, { unitKey: 'u0' })],
+      [ALICE, late('Tactical Doctrine', 1, 'movement', ALICE, { unitKey: 'u1' })],
+    )
+    expect(
+      choiceUsesAcross(state.players[0]!.choiceUses, 'Combat Doctrines', ['u0', 'u1']).map(({ option, unitKey }) => [option, unitKey]),
+    ).toEqual([['Tactical Doctrine', 'u1']])
   })
 
   it('marks a use completed in the round it is, keeping it where it stands, which an older reader leaves as it was', () => {
@@ -400,6 +420,21 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
       check(complete('Devastator Doctrine', { rolled: true, alongside: ['Tactical Doctrine'] })),
       check(complete('Devastator Doctrine', { rolled: true, missed: { round: 1, phase: 'command', turn: BOB } })),
       check(use('Devastator Doctrine', { corrects: { round: 3, option: 'Devastator Doctrine', completes: true }, rolled: true })),
+      // Completed in round 2, it moves within the rounds up to then alone.
+      ...[3, 2].map((round) =>
+        validate(
+          after(
+            ...twoRounds(),
+            [ALICE, complete('Devastator Doctrine', { rolled: true })],
+            ...turns(6, ALICE),
+            ...turns(6, BOB),
+            ...turns(6, ALICE),
+            ...turns(6, BOB),
+          ),
+          ALICE,
+          late('Devastator Doctrine', round, 'command', ALICE, { corrects: { round: 1, option: 'Devastator Doctrine' }, rolled: true }),
+        ),
+      ),
     ]).toEqual([
       null,
       'that option is already used that round',
@@ -420,6 +455,8 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
       'a completion names the use it completes and nothing else',
       'a completion names the use it completes and nothing else',
       'that round has not been played yet',
+      'a completed use belongs to a round before it was completed',
+      null,
     ])
   })
 })
