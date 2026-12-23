@@ -21,7 +21,15 @@ import { correctStratagemTiming } from './stratagemCorrections'
 import type { PrintedTransport } from './transport'
 import type { CatalogueEdition } from './catalogueEdition'
 import type { FrozenArmyRules, FrozenCombat } from './commands'
-import type { FrozenChoiceLimit } from './armyChoiceLimits'
+import {
+  armyChoiceUsesOf,
+  type ChoiceBlock,
+  type ChoiceClock,
+  choiceBlockMessage,
+  choiceChangeBlocks,
+  choiceLimitOf,
+  type FrozenChoiceLimit,
+} from './armyChoiceLimits'
 import type { MissionSelection, MissionSelectionKind } from './missionSelections'
 import {
   applyMissionSelection,
@@ -691,7 +699,8 @@ export type Command =
    * The option of an army-wide pick, as a Combat Doctrine, the army used this battle round, for the whole army or, with
    * `unitKey`, for one unit, as a Captain's Strategic Acumen gives; it replaces that round's uses, and null takes them
    * back. `alongside` names the round's uses that stay beside it, for a rule allowing several at once, as Blessings of
-   * Khorne: the round's uses become those and the option. Never refused for a limit, as once per battle: the player checks the rule.
+   * Khorne: the round's uses become those and the option. A live use the limits its army's list froze block
+   * (`choiceChangeBlocks`) is refused; one synced from an offline queue is kept and marked over the limit.
    * `rolled` says whether the option was rolled or chosen; absent, the player didn't say. With `corrects`, it instead
    * corrects that round's use of `corrects.option`, which keeps its place and moment: the option replaces it, and null
    * takes it back. `missed` records the option at an earlier moment of the battle instead, beside that round's others, as
@@ -894,6 +903,7 @@ export type RefusalCode =
   | 'nothing-to-settle'
   | 'nothing-to-undo'
   | 'out-of-range'
+  | 'pick-limit'
   | 'practice-concession'
   | 'referee-appointed'
   | 'referee-group-locked'
@@ -1019,7 +1029,8 @@ export type PlayerState = {
 /**
  * One battle round's use of an army-wide pick's option, for the whole army or, with `unitKey`, for one unit: the phase
  * and turn it was recorded in, whether it was `rolled` (true) or chosen (false), absent when the player didn't say, and
- * the round it was `completed` in. One an older server folded has no phase or turn.
+ * the round it was `completed` in. One an older server folded has no phase or turn. `overLimit` marks one the army's
+ * frozen limits block, kept as recorded because it synced from an offline queue, and why.
  */
 export type ArmyChoiceUse = {
   rule: string
@@ -1030,6 +1041,7 @@ export type ArmyChoiceUse = {
   rolled?: boolean
   completed?: number
   unitKey?: string
+  overLimit?: ChoiceBlock
 }
 
 /** `name` and `cp` are what the use said at the time, so a later pool or price change cannot rewrite it. */
@@ -1310,9 +1322,12 @@ export function emptyBattle(
   }
 }
 
-/** Why `by` may not run `command` against `state`, as the message a player reads, or null when they may. */
-export function validate(state: BattleState, by: PlayerId, command: Command, organizer = false): string | null {
-  return commandRefusal(state, by, command, organizer)?.message ?? null
+/**
+ * Why `by` may not run `command` against `state`, as the message a player reads, or null when they may. `queued` for a
+ * command synced from an offline queue, which a pick's limits never refuse (`pickLimitRefusal`).
+ */
+export function validate(state: BattleState, by: PlayerId, command: Command, organizer = false, queued = false): string | null {
+  return commandRefusal(state, by, command, organizer, queued)?.message ?? null
 }
 
 /**
@@ -1363,7 +1378,7 @@ function reportRefusal(state: BattleState, by: PlayerId, vp: Record<PlayerId, nu
  * only the caller can know. Without a seat, an organizer may only report its score
  * or reopen the finished battle, so that its players can correct the result.
  */
-export function commandRefusal(state: BattleState, by: PlayerId, command: Command, organizer = false): Refusal | null {
+export function commandRefusal(state: BattleState, by: PlayerId, command: Command, organizer = false, queued = false): Refusal | null {
   if (command.kind === 'report-result') {
     // A league fixture carries no event in its log, so only its organizer, whom the caller names, reports one.
     if (!state.sealedEventToken && !organizer) return refuse('not-a-tournament-table', 'only a tournament table can report a score')
@@ -1772,15 +1787,17 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
           ? refuse('unknown-unit', 'that is not one of their units')
           : refuse('unknown-unit', 'that is not one of your units')
       if (command.corrects?.completes) return choiceCompletionRefusal(state, player, command, command.corrects)
-      if (command.missed) return missedChoiceRefusal(state, player, command, command.missed)
-      if (command.corrects) return choiceCorrectionRefusal(state, player, command, command.corrects)
+      if (command.missed)
+        return missedChoiceRefusal(state, player, command, command.missed) ?? pickLimitRefusal(state, player, command, queued)
+      if (command.corrects)
+        return choiceCorrectionRefusal(state, player, command, command.corrects) ?? pickLimitRefusal(state, player, command, queued)
       const now = roundChoiceUses(state, player, command).map((use) => use.option)
       const next = roundChoiceOptions(command)
       if (now.length === next.length && next.every((option) => now.includes(option)))
         return next.length
           ? refuse('use-unchanged', 'that option is already used this round')
           : refuse('use-unchanged', 'nothing was used this round to take back')
-      return null
+      return pickLimitRefusal(state, player, command, queued)
     }
     // The bonus is for a painted army, settled before the battle and paid as it begins.
     case 'set-painted':
@@ -2222,6 +2239,12 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
         player.choiceUses = player.choiceUses.map((use) => (use === completed ? { ...use, completed: state.round } : use))
         return
       }
+      // A use the limits block is kept as recorded, as only one synced from an offline queue gets here, and marked so.
+      const blocks = armyChoiceBlocks(state, player, command)
+      const marked = <Use extends ArmyChoiceUse>({ overLimit: _stale, ...use }: Use) => {
+        const block = blocks.get(use.option)
+        return block ? { ...use, overLimit: block } : use
+      }
       if (command.missed && command.option !== null) {
         // A use recorded late goes before the rule's first use at a later moment, so the army's keep the order of their
         // moments, and otherwise last, as a changed use goes; a corrected one leaves its place for it. It is always the
@@ -2240,7 +2263,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
         const order = choiceUseOrder(state)
         const uses = player.choiceUses.filter((use) => use !== corrected)
         const later = uses.findIndex((use) => use.rule === late.rule && order(use) > order(late))
-        uses.splice(later < 0 ? uses.length : later, 0, late)
+        uses.splice(later < 0 ? uses.length : later, 0, marked(late))
         player.choiceUses = uses
         return
       }
@@ -2251,7 +2274,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
           if (use !== corrected) return [use]
           if (command.option === null) return []
           const { rolled: _, ...rest } = use
-          return [{ ...rest, option: command.option, ...(command.rolled === undefined ? {} : { rolled: command.rolled }) }]
+          return [marked({ ...rest, option: command.option, ...(command.rolled === undefined ? {} : { rolled: command.rolled }) })]
         })
         return
       }
@@ -2262,15 +2285,16 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       for (const option of roundChoiceOptions(command)) {
         const own = option === command.option
         player.choiceUses.push(
-          (own ? undefined : now.findLast((use) => use.option === option)) ?? {
-            rule: command.rule,
-            option,
-            round: state.round,
-            phase: state.phase,
-            turn: state.activePlayerId,
-            ...(own && command.rolled !== undefined ? { rolled: command.rolled } : {}),
-            ...(command.unitKey === undefined ? {} : { unitKey: command.unitKey }),
-          },
+          (own ? undefined : now.findLast((use) => use.option === option)) ??
+            marked({
+              rule: command.rule,
+              option,
+              round: state.round,
+              phase: state.phase,
+              turn: state.activePlayerId,
+              ...(own && command.rolled !== undefined ? { rolled: command.rolled } : {}),
+              ...(command.unitKey === undefined ? {} : { unitKey: command.unitKey }),
+            }),
         )
       }
       return
@@ -2609,6 +2633,53 @@ function missedChoiceRefusal(
     corrected.phase === missed.phase &&
     corrected.turn === missed.turn
   return same ? refuse('use-unchanged', 'that use is already recorded so') : null
+}
+
+/**
+ * What a `use-army-choice` for the whole army changes in its uses of the rule, as `apply` folds it, and why the limits its
+ * list froze block each use it records (`choiceChangeBlocks`). A unit's own pick never spends the army's, so it is left
+ * to its unit, as is a completion, which records nothing new.
+ */
+function armyChoiceBlocks(state: BattleState, player: PlayerState, command: Extract<Command, { kind: 'use-army-choice' }>) {
+  const limit = choiceLimitOf(player.roster?.built?.choiceLimits, command.rule)
+  if (!limit || command.unitKey !== undefined || command.corrects?.completes || !state.activePlayerId) return new Map<string, ChoiceBlock>()
+  const own = (turn: PlayerId) => sameSide(state, turn, player.id)
+  const now = { round: state.round, phase: state.phase, turn: state.activePlayerId }
+  const clock: ChoiceClock = { now, order: (moment) => momentOrder(state, moment), own }
+  const uses = armyChoiceUsesOf(player.choiceUses, command.rule)
+  const rolled = command.rolled === undefined ? {} : { rolled: command.rolled }
+  const corrected = command.corrects && correctedChoiceUse(player, command, command.corrects)
+  if (command.missed || corrected) {
+    if (command.option === null || (command.corrects && !corrected)) return new Map<string, ChoiceBlock>()
+    const { rolled: _, overLimit: _stale, ...kept } = corrected ?? { rule: command.rule, round: now.round }
+    const added = { ...kept, ...command.missed, option: command.option, ...rolled }
+    return choiceChangeBlocks(limit, uses, clock, { removed: corrected ? [corrected] : [], added: [added], corrects: Boolean(corrected) })
+  }
+  const round = roundChoiceUses(state, player, command)
+  const next = roundChoiceOptions(command)
+  const added = next.flatMap((option) =>
+    round.some((use) => use.option === option)
+      ? []
+      : [{ rule: command.rule, option, ...now, ...(option === command.option ? rolled : {}) }],
+  )
+  return choiceChangeBlocks(limit, uses, clock, { removed: round.filter((use) => !next.includes(use.option)), added })
+}
+
+/**
+ * A live pick the limits its army's list froze block (`armyChoiceBlocks`), refused with why. One synced from an offline
+ * queue (`queued`) is accepted, as a refusal would hold back every later command of that queue, and the fold marks it.
+ */
+function pickLimitRefusal(
+  state: BattleState,
+  player: PlayerState,
+  command: Extract<Command, { kind: 'use-army-choice' }>,
+  queued: boolean,
+): Refusal | null {
+  if (queued) return null
+  const [blocked] = armyChoiceBlocks(state, player, command)
+  if (!blocked) return null
+  const selection = choiceLimitOf(player.roster?.built?.choiceLimits, command.rule)?.selection
+  return refuse('pick-limit', choiceBlockMessage(blocked[1], command.rule, blocked[0], selection))
 }
 
 /** Each use's place in the battle: its moment's, or for one an older server folded without one, its round's start. */
