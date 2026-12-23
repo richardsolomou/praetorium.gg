@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { combatMatchup, noExclusions, resolveCombatRequest } from '../core/combatMatchup'
-import { combatRuleNotCalculated } from '../core/combatRules'
+import { combatRuleNotCalculated, combatRuleSelections } from '../core/combatRules'
 import type { CustomUnit } from '../core/customUnits'
 import type { Datasheet } from '../core/datasheet'
 import type { RosterPick } from '../core/roster'
@@ -139,6 +139,18 @@ describe('a custom unit’s own abilities', () => {
   it('keeps two members’ abilities of one name apart', () => {
     const [captain, squad, both] = [damageOf(lethal()), damageOf(undefined, lethal()), damageOf(lethal(), lethal())]
     expect([both > captain, both > squad]).toEqual([true, true])
+  })
+
+  it('lists each member’s ability once, apart from another member’s', () => {
+    const veterans: CustomUnit = { abilities: [{ name: 'Veterans', description: 'Steady.', grants: { lethal: true } }] }
+    const led = fielded([pickOf(intercessorSquad.entryId, veterans), { ...pickOf(gravisCaptain.entryId, lethal(true)), attachedTo: 0 }])
+    // As the simulator lists the attached unit's rules, each with its own switch (`useCombatant`).
+    const { rules } = combatRuleSelections([...led.rules, ...led.companions.flatMap((member) => member.rules)], {})
+    const custom = rules.filter((rule) => rule.customAbility).map((rule) => [rule.name, rule.id])
+    expect(custom.toSorted(([left], [right]) => left!.localeCompare(right!))).toEqual([
+      ['Crucible Champion', 'custom:1:0'],
+      ['Veterans', 'custom:0:0'],
+    ])
   })
 
   it('lists an ability that grants nothing as not calculated', () => {
