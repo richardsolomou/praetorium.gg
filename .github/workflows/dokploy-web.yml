@@ -242,17 +242,36 @@ jobs:
         run: curl --fail --silent --show-error --max-time 30 --output "$RUNNER_TEMP/sitemap-before.xml" "https://praetorium.gg/sitemap.xml?before=${DEPLOY_SHA}"
       # A failed or slow preparation leaves the replica to compile its own catalogue, as it would without one.
       - name: Wait for the prepared catalogues
+        id: catalogues
         if: inputs.environment == 'production'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           for _ in $(seq 120); do
-            pending="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '[.jobs[] | select(.name | test("Prepare the (live|pinned) catalogue$")) | select(.status != "completed")] | length')"
-            if [[ "$pending" == 0 ]]; then exit 0; fi
+            jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '[.jobs[] | select(.name | test("Prepare the (live|pinned) catalogue$")) | {status, conclusion}]')"
+            if jq --exit-status 'all(.status == "completed")' <<< "$jobs" > /dev/null; then
+              jq --raw-output '"prepared=\(length == 2 and all(.conclusion == "success"))"' <<< "$jobs" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             sleep 10
           done
           echo '::warning::A catalogue is still being prepared; the replica prepares its own'
+      # Tells this deployment's failure from an earlier one's, which Dokploy keeps showing until it starts this one.
+      - name: Read how Dokploy's last deployment stands
+        id: before
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          set -euo pipefail
+          git fetch origin "$WORKFLOW_SHA"
+          git show "$WORKFLOW_SHA:scripts/lib/webReadiness.ts" > "$RUNNER_TEMP/web-readiness.mts"
+          node --input-type=module <<'NODE' | tee -a "$GITHUB_OUTPUT"
+          import { pathToFileURL } from 'node:url'
+          const { dokployStatus } = await import(pathToFileURL(`${process.env.RUNNER_TEMP}/web-readiness.mts`).href)
+          const { DOKPLOY_URL, DOKPLOY_API_KEY, DOKPLOY_APPLICATION_ID } = process.env
+          console.log(`status=${await dokployStatus(DOKPLOY_URL, DOKPLOY_API_KEY, DOKPLOY_APPLICATION_ID)}`)
+          NODE
       - name: Deploy the pinned image
         uses: richardsolomou/ras-stack/actions/deploy-dokploy-image@v1
         with:
@@ -263,17 +282,21 @@ jobs:
           registry-url: ghcr.io
           registry-username: ${{ github.repository_owner }}
           registry-password: ${{ secrets.GHCR_PULL_TOKEN }}
+      # A replica with both catalogues prepared serves in about a minute, so ten say it won't; one that compiles its own may
+      # take the server's whole startup budget.
       - name: Verify the deployed revision after catalogue preparation
         env:
-          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          BEFORE: ${{ steps.before.outputs.status }}
+          TIMEOUT_MINUTES: ${{ steps.catalogues.outputs.prepared == 'true' && 10 || 30 }}
         run: |
-          set -euo pipefail
-          git fetch origin "$WORKFLOW_SHA"
-          git show "$WORKFLOW_SHA:scripts/lib/webReadiness.ts" > "$RUNNER_TEMP/web-readiness.mts"
           node --input-type=module <<'NODE'
           import { pathToFileURL } from 'node:url'
-          const { waitForWebRevision } = await import(pathToFileURL(`${process.env.RUNNER_TEMP}/web-readiness.mts`).href)
-          await waitForWebRevision(process.env.TARGET === 'production' ? 'https://praetorium.gg' : 'https://staging.praetorium.gg', process.env.DEPLOY_SHA)
+          const { dokployDeployment, dokployStatus, waitForWebRevision } = await import(pathToFileURL(`${process.env.RUNNER_TEMP}/web-readiness.mts`).href)
+          const { TARGET, DEPLOY_SHA, BEFORE, TIMEOUT_MINUTES, DOKPLOY_URL, DOKPLOY_API_KEY, DOKPLOY_APPLICATION_ID } = process.env
+          await waitForWebRevision(TARGET === 'production' ? 'https://praetorium.gg' : 'https://staging.praetorium.gg', DEPLOY_SHA, {
+            timeoutMs: TIMEOUT_MINUTES * 60_000,
+            deployment: dokployDeployment(BEFORE, () => dokployStatus(DOKPLOY_URL, DOKPLOY_API_KEY, DOKPLOY_APPLICATION_ID)),
+          })
           NODE
       # Only a replica of this release reads other releases' chunks from the bucket, so assets reach replicas once it serves.
       - name: Route shared build assets to the replicas
