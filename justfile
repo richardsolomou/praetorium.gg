@@ -76,8 +76,8 @@ test-integration *args:
 
 # Rebalance the CI integration machines from the median suite times several CI runs on main recorded
 integration-durations +runs:
-    for run in {{ runs }}; do gh run download "$run" --pattern 'integration-report-*' --dir "${TMPDIR:-/tmp}/praetorium-integration-reports-$run"; done
-    pnpm exec tsx scripts/integrationDurations.ts $(for run in {{ runs }}; do ls "${TMPDIR:-/tmp}/praetorium-integration-reports-$run"/*/*.json; done)
+    for run in {{ runs }}; do gh run download "$run" --pattern 'integration-times-*' --dir "${TMPDIR:-/tmp}/praetorium-integration-times-$run"; done
+    pnpm exec tsx scripts/integrationDurations.ts $(for run in {{ runs }}; do ls "${TMPDIR:-/tmp}/praetorium-integration-times-$run"/*/*.json; done)
 
 # Time a busy round's end, every table reporting while every player reads the standings, against a throwaway Postgres
 load-test-round *args:

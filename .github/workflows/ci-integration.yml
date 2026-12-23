@@ -63,16 +63,17 @@ jobs:
           r2-secret-access-key: ${{ secrets.R2_CATALOGUE_READ_SECRET_ACCESS_KEY }}
       - run: >-
           pnpm test:integration --project '!client-text' --shard ${{ matrix.machine }}/2 ${{ env.CHANGED }}
-          --reporter=default --reporter=github-actions --reporter=json --outputFile.json=integration-report-${{ matrix.machine }}.json
+          --reporter=default --reporter=github-actions --reporter=./scripts/lib/suiteTimesReporter.ts
         env:
+          SUITE_TIMES_FILE: integration-times-${{ matrix.machine }}.json
           DATABASE_URL: postgres://postgres:ci@127.0.0.1:5432/postgres
           VALKEY_URL: redis://127.0.0.1:6379
-      # `just integration-durations <run id>` rebalances the machines from these reports.
+      # `just integration-durations <run id>` rebalances the machines from these times.
       - if: success() || failure()
         uses: actions/upload-artifact@v7
         with:
-          name: integration-report-${{ matrix.machine }}
-          path: integration-report-${{ matrix.machine }}.json
+          name: integration-times-${{ matrix.machine }}
+          path: integration-times-${{ matrix.machine }}.json
           retention-days: 30
           if-no-files-found: ignore
       - if: matrix.machine == 1

@@ -1,6 +1,3 @@
-/** What a suite costs its worker beyond its tests: a new process and its imports. */
-const startSeconds = 1
-
 type Suite = { file: string; project: string; isolated: boolean }
 
 /**
@@ -17,7 +14,7 @@ function unitsOf<T extends Suite>(suites: readonly T[], durations: Record<string
     const unit = units.get(key) ?? { key, seconds: 0, suites: [] }
     const seconds = durations[suite.file] ?? median
     unit.suites.push({ suite, seconds })
-    unit.seconds += seconds + (suite.isolated ? startSeconds : 0)
+    unit.seconds += seconds
     units.set(key, unit)
   }
   for (const unit of units.values()) unit.suites.sort((left, right) => right.seconds - left.seconds)
