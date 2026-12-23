@@ -205,7 +205,7 @@ function provenance(
       return {
         name,
         revision: revisions[name],
-        origin: 'repository' in source ? `https://github.com/${source.repository}` : source.baseUrl,
+        origin: `https://github.com/${source.repository}`,
         ...('path' in source && source.path ? { path: source.path } : {}),
         license: source.license,
         ...(source.licenseUrl ? { licenseUrl: source.licenseUrl } : {}),
