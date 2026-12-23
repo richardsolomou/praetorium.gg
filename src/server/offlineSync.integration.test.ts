@@ -540,8 +540,8 @@ describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
         built: { ...army.roster.built!, units: army.roster.built!.units.map((unit) => ({ ...unit, note: 'Hold the left flank' })) },
       },
     }
-    // The service fields it connected with what it froze from its own reads: the simulator's freeze, the player's alerts as
-    // it holds them, the saved list's waivers and, for a referee's list, no notes. The answer never reaches the device.
+    // The service fields it connected with what it froze from its own reads: the simulator's freeze, the pick limits, the
+    // player's alerts as it holds them, the saved list's waivers and, for a referee's list, no notes. The answer never reaches the device.
     const fielded: Command = {
       ...army,
       roster: {
@@ -557,7 +557,12 @@ describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
           },
         ],
         remindersEnabled: false,
-        built: { ...army.roster.built!, waivedRules: ['warlord'] },
+        // Pick limits, which a device on a bundle from before them never freezes.
+        built: {
+          ...army.roster.built!,
+          waivedRules: ['warlord'],
+          choiceLimits: [{ rule: 'Command Protocols', allActive: 'Dynastic Agents' }],
+        },
       },
     }
     const operationId = randomUUID()
