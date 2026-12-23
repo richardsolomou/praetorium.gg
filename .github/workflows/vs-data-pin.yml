@@ -7,18 +7,18 @@ name: VS Data pin
 # them again needs a new one, and a verdict counts only on the head it was recorded on, so any later push needs a new one.
 # A verdict lands after this check ran, so VS Data live reruns the check before it merges.
 on:
-  # No paths filter, so the check reports on every pull request and can be required. GitHub blocks `pull_request_target`
-  # on public repositories by default, so this file runs from the PR like any workflow; the validator runs from the base
-  # branch, so a PR that only edits it can't approve itself.
-  pull_request:
+  # No paths filter, so the check reports on every pull request and can be required. This event runs main's copy of the
+  # file, so a PR that edits it is still judged by main's. GitHub blocks the event on public repositories unless an
+  # Actions policy allows it (docs/development/catalogue-data.md#vs-data-pins). It can read secrets, so nothing here may
+  # check out or run a PR's code.
+  pull_request_target:
     types: [opened, synchronize, reopened]
-  # Runs on the pull request's merge commit too, so posting or dismissing an approval settles the check.
+  # This event runs the PR's copy, so that dismissing an approval fails the check at once. It can't pass a PR that main's
+  # copy failed: GitHub merges only once every `approval` run on the head has passed.
   pull_request_review:
     types: [submitted, edited, dismissed]
 
-concurrency:
-  group: vs-data-pin-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+# No concurrency group: a PR's own workflow could name the same group and cancel main's run.
 
 permissions:
   # To read the head's `verdicts` check runs and the workflow run each links to.
@@ -32,10 +32,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # Only the base branch's code runs; the PR's pins are read from its merge commit as data.
+      # Only main's code runs. The PR's commits go to a bare repository beside it and are read as data.
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.base.ref }}
+          ref: main
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -43,19 +43,21 @@ jobs:
           package-manager-cache: false
       - name: Require an approval of moved summaries pins
         env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
           GH_TOKEN: ${{ github.token }}
           # The commit a verdict must be on: the event's own head, so a rerun of this run never reads a later push's.
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          MERGE: ${{ github.sha }}
           PR: ${{ github.event.pull_request.number }}
-        # The event's base SHA goes stale once main moves; the merge commit's first parent is what the PR merges into.
+        # Merged here, since this event has no merge commit and its base SHA goes stale once the base branch moves.
         run: |
           set -euo pipefail
-          if [[ ! -f scripts/vsDataPin.ts ]]; then
-            echo "::notice::The base branch has no pin validator yet, so there is nothing trusted to check this PR with"
-            exit 0
+          data="$RUNNER_TEMP/pull-request.git"
+          git clone --quiet --bare --filter=blob:none --no-tags --single-branch --branch "$BASE_REF" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$data"
+          git -C "$data" fetch --quiet --no-tags --filter=blob:none origin "$HEAD_SHA"
+          if ! merged="$(git -C "$data" merge-tree --write-tree HEAD "$HEAD_SHA")"; then
+            echo "::error::$HEAD_SHA doesn't merge into $BASE_REF, so its pins can't be read. Resolve the conflicts and push."
+            exit 1
           fi
-          git fetch --no-tags --quiet --depth=2 origin "$MERGE"
-          git show "$MERGE^1:catalogue/sources.json" > "$RUNNER_TEMP/base-sources.json"
-          git show "$MERGE:catalogue/sources.json" > "$RUNNER_TEMP/head-sources.json"
+          git -C "$data" show "HEAD:catalogue/sources.json" > "$RUNNER_TEMP/base-sources.json"
+          git -C "$data" show "$merged:catalogue/sources.json" > "$RUNNER_TEMP/head-sources.json"
           node scripts/vsDataPin.ts check "$RUNNER_TEMP/base-sources.json" "$RUNNER_TEMP/head-sources.json" "$PR"
