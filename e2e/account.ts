@@ -125,7 +125,7 @@ export async function uploadAvatar(page: Page) {
 /** Signs out and waits until the app has, so the page a test opens next is a visitor's. */
 export async function signOut(page: Page) {
   await pressSignOut(page)
-  await expect(page.getByRole('button', { name: 'Account menu', exact: true }).filter({ visible: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Sign in', exact: true }).first()).toBeVisible()
   await expect(page).toHaveURL('/')
 }
 
