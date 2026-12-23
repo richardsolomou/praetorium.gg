@@ -1155,7 +1155,7 @@ it('keeps a rule’s options beside each pick limit, naming every rule a limit i
   const file = `${directory}.json`
   compactVsDataRelease(directory, file)
   const effects = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects
-  const read = [
+  const read = new Set([
     'offeredOptions',
     'battleChoiceAllowances',
     'choicePicks',
@@ -1163,7 +1163,7 @@ it('keeps a rule’s options beside each pick limit, naming every rule a limit i
     'choiceExtraUses',
     'choiceOverrides',
     'choiceRestrictions',
-  ]
+  ])
   const factsOf = (member: string) =>
     Object.fromEntries(
       Object.entries(textFactsOfVsData(effects[`ability:space-marines.test.${member}`])).filter(([fact]) => read.has(fact)),
