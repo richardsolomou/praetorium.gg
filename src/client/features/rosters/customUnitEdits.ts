@@ -107,3 +107,23 @@ export const withWeaponStat = <S extends WeaponStat>(custom: CustomUnit, id: str
 
 /** The VS Data line a sheet's profile stands for: a unit line under `vs:<line>`, a bearer's under `vs:<line>|<held>`. */
 export const unitLineOf = (profileId: string) => (profileId.startsWith('vs:') ? profileId.slice(3).split('|')[0]! : null)
+
+/**
+ * The lines `custom` changes that `available`, every line the datasheet prints, no longer has, as after a data update
+ * retires one: they change nothing (`withCustomLines`). None where the sheet names no VS Data line to tell by.
+ */
+export function staleLines(custom: CustomUnit, available: { profiles: readonly { id: string }[] }) {
+  const lines = available.profiles.flatMap((profile) => unitLineOf(profile.id) ?? [])
+  if (!lines.length) return []
+  const known = new Set([...lines, ...available.profiles.map((profile) => profile.id)])
+  return [...Object.keys(custom.units ?? {}), ...Object.keys(custom.weapons ?? {})].filter((id) => !known.has(id))
+}
+
+/** `custom` without the changes it makes to `ids`. */
+export function withoutLines(custom: CustomUnit, ids: readonly string[]): CustomUnit {
+  const drop = <T>(lines: Record<string, T> | undefined) => {
+    const kept = Object.entries(lines ?? {}).filter(([id]) => !ids.includes(id))
+    return kept.length ? Object.fromEntries(kept) : undefined
+  }
+  return withLines(withLines(custom, 'units', drop(custom.units)), 'weapons', drop(custom.weapons))
+}

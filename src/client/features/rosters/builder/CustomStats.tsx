@@ -20,9 +20,11 @@ import {
   diceSteps,
   invulnerableSteps,
   numberSteps,
+  staleLines,
   UNIT_STAT_OF,
   unitLineOf,
   WEAPON_STAT_OF,
+  withoutLines,
   withUnitStat,
   withWeaponStat,
 } from '../customUnitEdits'
@@ -39,17 +41,20 @@ const printedValue = (profile: Profile | undefined, kind: string) => {
 
 /**
  * The unit's statline while its player customises it: each figure opens a stepper that sets it for this unit alone, and
- * the invulnerable save is set beside them. Lines that read alike change together, as the pane shows them as one.
+ * the invulnerable save is set beside them. Lines that read alike change together, as the pane shows them as one. Below,
+ * changes to lines the datasheet no longer prints (`available`, every line it could take) say they no longer apply.
  */
 export function CustomStatline({
   sheet,
   printed,
+  available,
   custom,
   onChange,
-}: Edit & { sheet: Pick<Datasheet, 'profiles'>; printed: Pick<Datasheet, 'profiles'> }) {
+}: Edit & { sheet: Pick<Datasheet, 'profiles'>; printed: Pick<Datasheet, 'profiles'>; available?: Pick<Datasheet, 'profiles'> }) {
   const printedOf = new Map(printed.profiles.map((profile) => [profile.id, profile]))
   const groups = characteristicProfileGroups(datasheetProfilesByKind(sheet).unit)
-  return groups.map((group) => {
+  const stale = available ? staleLines(custom, available) : []
+  const lines = groups.map((group) => {
     const shown = group[0]!
     const ids = [...new Set(group.flatMap((profile) => unitLineOf(profile.id) ?? []))]
     if (!ids.length) return null
@@ -116,6 +121,22 @@ export function CustomStatline({
       </section>
     )
   })
+  return (
+    <>
+      {lines}
+      {stale.length ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge bleed-px-2 py-1.5">
+          <span className="text-xs text-faint">
+            {stale.length === 1 ? 'A changed line no longer applies' : `${stale.length} changed lines no longer apply`}: the datasheet no
+            longer has {stale.length === 1 ? 'it' : 'them'}
+          </span>
+          <Button variant="outline" size="xs" onClick={() => onChange(withoutLines(custom, stale))}>
+            Remove
+          </Button>
+        </div>
+      ) : null}
+    </>
+  )
 }
 
 /** Under each weapon the unit takes: a quiet Customise action opening a stepper for each figure it prints. */
