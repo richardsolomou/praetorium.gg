@@ -20,6 +20,7 @@ import { unitBattleDetailsQuery } from '../../queries'
 import { advanceOnboarding } from '../onboarding/onboarding'
 import { editedPicks, embarkCards, putBacks } from './builder/embarkModel'
 import { samePriceContext } from './builder/pricePlaceholder'
+import { removedUnit } from './builder/removedUnit'
 import { type AttachLink, batchFits, heldWith, pickEditor, requestedUnit } from './builder/usePicks'
 import type { FrozenRoster } from './ListBuilder'
 import type { KeyedPick } from './rosterPicks'
@@ -40,6 +41,7 @@ export function useRosterEdits({
   annotated,
   held,
   allocateKey,
+  takenIn,
   catalogueId,
   price: {
     priced,
@@ -68,6 +70,8 @@ export function useRosterEdits({
   annotated: readonly RosterPick[]
   held: Readonly<Record<string, number>>
   allocateKey: () => number
+  /** Counts each time the list is taken in whole, which numbers its units afresh. */
+  takenIn: number
   catalogueId: string
   price: ReturnType<typeof useRosterPrice>
   frozen?: FrozenRoster
@@ -150,6 +154,7 @@ export function useRosterEdits({
   const judged = shownEmbarks.current
   const embarks = carried && judged ? judged.cards : null
   const editor = useRef(edit)
+  const listed = useRef({ picks, pickUnits })
   /**
    * What an edit reports is the list it leaves behind, read once the edit has landed.
    * The size of a list is not the number of picks in it, so no edit is a reliable
@@ -157,26 +162,59 @@ export function useRosterEdits({
    * already there, and dropping the unit it joined leaves it standing on its own.
    */
   const reporting = useRef<{
-    event: 'roster_unit_added' | 'roster_unit_removed' | 'roster_unit_duplicated'
+    event: 'roster_unit_added' | 'roster_unit_removed' | 'roster_unit_restored' | 'roster_unit_duplicated'
     reference?: 'datasheet' | 'loadout'
   } | null>(null)
   useLayoutEffect(() => {
     editor.current = edit
+    listed.current = { picks, pickUnits }
     const report = reporting.current
     if (!report) return
     reporting.current = null
     posthog.capture(report.event, { unit_count: attachedUnitCount(picks), ...(report.reference ? { reference: report.reference } : {}) })
     if (report.event === 'roster_unit_added') advanceOnboarding('roster', 'roster-add', 'roster-list')
-  }, [edit, picks])
+  }, [edit, picks, pickUnits])
+  const [requestRefusal, setRequestRefusal] = useState<string | null>(null)
+  // The messages offering a removed unit back. They go with the builder, and with the numbering their units are known by.
+  const undoable = useRef(new Set<string>())
+  useEffect(() => {
+    const offered = undoable.current
+    return () => {
+      for (const id of offered) toast.dismiss(id)
+      offered.clear()
+    }
+    // Both are only what ends the offer: neither is read here.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [takenIn, editable])
   const drop = useCallback(
     (index: number) => {
+      const removed = removedUnit(listed.current.picks, index)
+      const unit = listed.current.pickUnits[index]
       editor.current.drop(index)
       reporting.current = { event: 'roster_unit_removed' }
       setSelected(null)
+      if (!removed) return
+      const id = `removed-unit-${removed.pick.key}`
+      const warlord = Boolean(removed.pick.vs?.warlord ?? unit?.toggles.some((toggle) => toggle.name === 'Warlord' && toggle.selected))
+      undoable.current.add(id)
+      toast(`${removed.pick.nickname || unit?.name || 'Unit'} deleted`, {
+        id,
+        duration: 8000,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            if (listed.current.picks.length >= 100) {
+              setRequestRefusal('A roster can hold up to 100 units.')
+              return
+            }
+            editor.current.restore(removed, warlord)
+            reporting.current = { event: 'roster_unit_restored' }
+          },
+        },
+      })
     },
     [setSelected],
   )
-  const [requestRefusal, setRequestRefusal] = useState<string | null>(null)
   const [queuedAdds, setQueuedAdds] = useState<
     { entryId: string; context: readonly unknown[]; link?: AttachLink; loadout?: readonly RosterPick[] }[]
   >([])

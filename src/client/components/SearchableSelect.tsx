@@ -19,6 +19,7 @@ import { LoaderCircle } from 'lucide-react'
 import { FactionLabel, type FactionPresentation } from './FactionMark'
 import { useVirtualRows } from './useVirtualRows'
 import { matchesSearch } from '../text'
+import { fuzzyNameScore } from '../../core/datasheetSearch'
 
 /**
  * One choice, optionally with something drawn beside its name.
@@ -103,6 +104,7 @@ export function SearchableSelect({
 }: Props) {
   const options = useMemo(() => groups.flatMap((group) => group.items.map((option) => ({ ...option, group: group.label }))), [groups])
   const selected = options.find((option) => option.value === value) ?? null
+  const filter = useMemo(() => forgivingFilter(options, virtualized ? matchesGroupedOption : matchesOption), [options, virtualized])
   const list = useRef<HTMLDivElement>(null)
   const virtual = useRef<VirtualList | null>(null)
 
@@ -111,7 +113,9 @@ export function SearchableSelect({
       disabled={disabled}
       items={virtualized ? options : groups}
       virtualized={virtualized}
-      filter={virtualized ? matchesGroupedOption : matchesOption}
+      filter={filter}
+      // Enter takes the first match, rather than closing the list with nothing chosen.
+      autoHighlight
       value={selected}
       onValueChange={(option) => {
         if (option) onValueChange(option.value)
@@ -128,7 +132,7 @@ export function SearchableSelect({
       onItemHighlighted={(option, { reason, index }) => {
         const current = virtual.current
         if (!option || !current || reason === 'pointer') return
-        queueMicrotask(() => current.virtualizer.scrollToIndex(current.rowOf(index), { align: 'auto' }))
+        queueMicrotask(() => current.virtualizer.scrollToIndex(index === 0 ? 0 : current.rowOf(index), { align: 'auto' }))
       }}
     >
       <ComboboxTrigger
@@ -205,6 +209,23 @@ const matchesOption = (option: SearchableOption, query: string) =>
   option.found === true || matchesSearch(`${option.label} ${option.detail ?? ''} ${option.description ?? ''}`, query)
 /** Every search word must appear in the option or its group, so a faction name narrows a long flat list. */
 const matchesGroupedOption = (option: GroupedOption, query: string) => matchesSearch(`${option.label} ${option.group}`, query)
+
+/**
+ * The search as typed or, when no option matches it, the options whose names are a slip of the keyboard away, as the
+ * roster builder's unit search does. Asked of one option at a time, so whether any matches is worked out once per search.
+ */
+function forgivingFilter(options: readonly GroupedOption[], matches: (option: GroupedOption, query: string) => boolean) {
+  let searched: string | null = null
+  let direct = true
+  return (option: SearchableOption, query: string) => {
+    const candidate = option as GroupedOption
+    if (query !== searched) {
+      searched = query
+      direct = options.some((each) => matches(each, query))
+    }
+    return direct ? matches(candidate, query) : fuzzyNameScore(query, `${candidate.label} ${candidate.group ?? ''}`) !== null
+  }
+}
 
 /** Group headings become rows of their own, since a virtual list cannot nest the options inside group elements. */
 function VirtualOptions({ handle, selected }: { handle: RefObject<VirtualList | null>; selected: string }) {

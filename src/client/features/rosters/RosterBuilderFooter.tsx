@@ -191,3 +191,26 @@ export function RosterBuilderFooter({
     </footer>
   )
 }
+
+/** The footer's total beside the title of the Add units pane, which covers the footer on smaller screens. */
+export function PickerPoints({ loading, points, limit, over }: { loading: boolean; points: number; limit: number; over: boolean }) {
+  return (
+    <span data-picker-points className="readout flex items-baseline gap-x-2 whitespace-nowrap">
+      <span className={`text-base font-semibold ${over ? 'text-destructive' : 'text-bone'}`}>
+        {loading ? (
+          <span aria-label="Loading roster points">…</span>
+        ) : (
+          <span key={points} className="inline-block animate-figure">
+            {points}
+          </span>
+        )}
+        <span className="text-xs font-normal text-faint">/{limit}</span>
+      </span>
+      {loading ? null : (
+        <span className={`text-2xs ${over ? 'text-destructive' : 'text-dim'}`}>
+          {points > limit ? `${points - limit} over` : `${limit - points} left`}
+        </span>
+      )}
+    </span>
+  )
+}
