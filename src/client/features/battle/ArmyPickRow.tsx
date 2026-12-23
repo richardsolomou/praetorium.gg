@@ -1,0 +1,278 @@
+import { type ReactNode, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+import { armyChoiceStanding, armyChoiceUsesOf, type ChoiceBlock, choiceLimitOf } from '../../../core/armyChoiceLimits'
+import {
+  armyChoiceClock,
+  armyChoiceCompletion,
+  armyChoicePress,
+  type ChoiceBattle,
+  momentPickRolled,
+  nextPickRound,
+} from '../../../core/armyChoicePress'
+import type { Command } from '../../../core/battle'
+import { type BattleChoice, battleChipLabels, savedBattleChoice } from '../../../core/battleChoices'
+import { pressedClass } from '../../components/pressedClass'
+import type { Army } from '../../sides'
+
+/** The fields of a `use-army-choice` for the army that a row sends. */
+export type ArmyPickFields = Omit<Extract<Command, { kind: 'use-army-choice' }>, 'kind' | 'rule' | 'unitKey' | 'playerId'>
+
+/** The few words a chip shows, and a screen reader hears, for why it can't be pressed now. */
+const BLOCKED: Record<Exclude<ChoiceBlock, 'spent' | 'locked'>, string> = {
+  'always-active': 'Always',
+  active: 'Active',
+  'at-once': 'Too many at once',
+}
+
+const rounds = (marks: readonly number[]) => marks.map((round) => `R${round}`).join(' ')
+const and = (items: readonly string[]) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : (items[0] ?? ''))
+
+/**
+ * The army's line of one army-wide pick whose list froze its limits, as the authority reads it (`armyChoiceStanding`):
+ * spent options struck with the round they were used, the extra uses left, a pick that holds for the battle on one
+ * line, picks that build up above what is left to add, the Choose / Rolled switch where the rule has dice, and what
+ * synced over the limit. A rule its list froze no limits for keeps the row it always had (`unlimited`).
+ */
+export function ArmyPickRow({
+  army,
+  choice,
+  battle,
+  disabled,
+  groupLabel,
+  onSend,
+  className,
+  unlimited,
+}: {
+  army: Army
+  choice: BattleChoice
+  battle: ChoiceBattle
+  /** Whether this device can't record now: it doesn't play the army, or a command is on its way. */
+  disabled: boolean
+  groupLabel: string
+  onSend: (fields: ArmyPickFields) => void
+  className?: string
+  /** The row as it always was, for a rule its list froze no limits for. */
+  unlimited: ReactNode
+}) {
+  const [rolled, setRolled] = useState(false)
+  const clock = armyChoiceClock(battle, army.playerId)
+  const limits = army.roster?.built?.choiceLimits
+  const rule = choice.rule.name
+  const limit = choiceLimitOf(limits, rule)
+  if (!clock || !limit || (!limit.selection && !limit.allActive)) return unlimited
+  const selection = limit.selection
+  const labels = choice.options.map(({ label }) => label)
+  // Chosen and rolled options never mix at one moment, so once this moment has a pick the switch shows how it came.
+  const picked = selection?.roll ? momentPickRolled(army.choiceUses, rule, clock) : null
+  const how = picked ? picked.rolled === true : rolled
+  const standing = armyChoiceStanding(limits, rule, army.choiceUses, clock, labels, selection?.roll ? how : undefined)
+  const short = battleChipLabels(rule, choice.options)
+  const nameOf = (label: string) => choice.options.find((option) => option.label === label)?.name ?? label
+  const uses = armyChoiceUsesOf(army.choiceUses, rule)
+  const usesOf = (label: string) => uses.filter((use) => savedBattleChoice(choice, [use.option])[0] === label)
+  const active = new Set(savedBattleChoice(choice, standing.active))
+  const thisRound = (label: string) => usesOf(label).some((use) => use.round === battle.round && use.completed === undefined)
+  const overLimit = (label: string) => usesOf(label).some((use) => use.overLimit)
+  const press = (label: string) => armyChoicePress(limits, choice, army.choiceUses, clock, label, how)
+  const send = (label: string) => onSend(press(label).change)
+  const once = selection?.repeat === 'once-per-battle'
+
+  /** An option as a chip: pressed where used this round, struck where spent, with its rounds where it counts. */
+  const chip = (label: string, history: boolean) => {
+    const pressed = thisRound(label)
+    const blocked = pressed ? undefined : press(label).blocked
+    const shown = history ? [...new Set(usesOf(label).flatMap((use) => (use.round < battle.round ? [use.round] : [])))] : []
+    const mark = shown.length ? `Used ${rounds(shown)}` : ''
+    const note =
+      blocked && blocked !== 'spent' && blocked !== 'locked' && !(blocked === 'active' && active.has(label)) ? BLOCKED[blocked] : ''
+    const over = overLimit(label) ? 'Over the limit' : ''
+    const name = [
+      nameOf(label),
+      shown.length ? `used in round${shown.length > 1 ? 's' : ''} ${shown.join(', ')}` : '',
+      blocked === 'spent' ? 'already used this battle, with no extra use left' : '',
+      blocked === 'active' ? 'already active' : '',
+      blocked === 'at-once' ? 'too many picked at once' : '',
+      blocked === 'always-active' ? 'always active' : '',
+      over ? 'recorded over the limit' : '',
+    ]
+      .filter(Boolean)
+      .join(', ')
+    return (
+      <Button
+        key={label}
+        variant="outline"
+        size="sm"
+        aria-pressed={pressed || active.has(label)}
+        aria-label={name}
+        disabled={disabled || Boolean(blocked)}
+        // A blocked option keeps its look, so a spent one reads struck and an active one lit; the reason is in its name.
+        className={cn(
+          pressedClass,
+          'gap-1.5',
+          blocked && 'disabled:opacity-100',
+          blocked === 'spent' && 'border-dashed bg-transparent text-faint',
+        )}
+        onClick={() => send(label)}
+      >
+        <span className={cn(!pressed && !active.has(label) && !blocked && 'text-bone', blocked === 'spent' && 'line-through')}>
+          {short.get(label)}
+        </span>
+        {[mark, note, over].filter(Boolean).map((text) => (
+          <span key={text} className="text-[0.6875rem] opacity-75">
+            {text}
+          </span>
+        ))}
+      </Button>
+    )
+  }
+
+  // Every option kept active by another rule, as Paragons of Terror keeps every Dread ability: nothing to press.
+  if (!selection || labels.every((label) => active.has(label)))
+    return (
+      <fieldset aria-label={groupLabel} className={cn('m-0 border-0 p-0 flex min-w-0 flex-wrap gap-1.5', className)}>
+        {labels.map((label) => (
+          <span
+            key={label}
+            aria-label={`${nameOf(label)}, always active${limit.allActive ? `, from ${limit.allActive}` : ''}`}
+            className={cn(pressedClass, 'inline-flex items-center gap-1.5 rounded-md border border-primary bg-primary/15 text-primary')}
+          >
+            {short.get(label)}
+          </span>
+        ))}
+      </fieldset>
+    )
+
+  const switcher = selection.roll ? (
+    <fieldset
+      className="m-0 inline-flex min-w-0 overflow-hidden rounded-md border border-edge p-0"
+      title={picked ? 'Take back this pick to change it' : undefined}
+    >
+      <legend className="sr-only">
+        How {rule} is picked this time{picked ? ', as this pick was; take it back to change it' : ''}
+      </legend>
+      {[false, true].map((value) => (
+        <button
+          key={String(value)}
+          type="button"
+          aria-pressed={how === value}
+          disabled={disabled || picked !== null}
+          className="min-h-8 px-2.5 text-xs text-dim aria-pressed:bg-primary/15 aria-pressed:text-primary"
+          onClick={() => setRolled(value)}
+        >
+          {value ? `Rolled ${selection.roll!.count}` : `Choose ${selection.choose}`}
+        </button>
+      ))}
+    </fieldset>
+  ) : null
+
+  // A pick that holds for the battle, or until it is completed, reads as one line once made.
+  if (standing.locked) {
+    const completion = selection.lasts === 'until-completed' ? armyChoiceCompletion(army.choiceUses, rule) : null
+    return (
+      <div className={cn('flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5', className)}>
+        <fieldset aria-label={groupLabel} className="m-0 border-0 p-0 flex min-w-0 flex-wrap gap-1.5">
+          {labels.filter((label) => active.has(label)).map((label) => chip(label, false))}
+        </fieldset>
+        <span className="text-xs text-dim">{completion ? 'Until completed' : 'All battle'}</span>
+        {completion && !disabled ? (
+          <Button variant="ghost" size="sm" className="ml-auto h-8 px-2 text-xs text-parchment" onClick={() => onSend(completion)}>
+            Completed
+          </Button>
+        ) : null}
+      </div>
+    )
+  }
+
+  const extra = once
+    ? standing.extraUses
+        .filter(({ left }) => left > 0)
+        .map(
+          ({ source, options, left }) =>
+            `${left} extra use${left > 1 ? 's' : ''}${options ? ` of ${and(options.map((option) => short.get(savedBattleChoice(choice, [option])[0]!) ?? option))}` : ''} left, from ${source}`,
+        )
+    : []
+  // A roll that spends nothing, as Combat Drugs', leaves the options it came up with open: say so for each such round.
+  const rolledRounds =
+    once && selection.roll && !selection.roll.spends
+      ? [...new Set(uses.map((use) => use.round))].filter(
+          (round) => round < battle.round && uses.every((use) => use.round !== round || use.rolled === true),
+        )
+      : []
+  // A rule that picks only in some rounds, as Harbingers of Dread, says when the next opens; its options stay pressable,
+  // as a pick recorded late is never refused.
+  const next = nextPickRound(selection, battle.round)
+  const notes = [
+    ...(next === null ? [] : [next ? `Next pick in round ${next}` : 'No more picks open this battle']),
+    ...extra,
+    ...(rolledRounds.length
+      ? [
+          `Round${rolledRounds.length > 1 ? 's' : ''} ${and(rolledRounds.map(String))} ${rolledRounds.length > 1 ? 'were' : 'was'} rolled, so ${rolledRounds.length > 1 ? 'they' : 'it'} used nothing up.`,
+        ]
+      : []),
+  ]
+
+  // Picks that build up, as Harbingers of Dread: what stays on above what is left to add this round.
+  if (selection.stacks) {
+    const on = labels.filter((label) => active.has(label))
+    const left = labels.filter((label) => !active.has(label))
+    return (
+      <div className={cn('min-w-0 space-y-2', className)}>
+        {on.length ? (
+          <div className="space-y-1">
+            <p className="text-xs text-dim">{selection.lasts === 'battle' ? 'Active all battle' : 'Active'}</p>
+            <fieldset aria-label={`${groupLabel}, active`} className="m-0 border-0 p-0 flex min-w-0 flex-wrap gap-1.5">
+              {on.map((label) =>
+                thisRound(label) ? (
+                  chip(label, false)
+                ) : (
+                  <span
+                    key={label}
+                    aria-label={`${nameOf(label)}, active${usesOf(label)[0] ? `, from round ${usesOf(label)[0]!.round}` : ''}`}
+                    className={cn(
+                      pressedClass,
+                      'inline-flex items-center gap-1.5 rounded-md border border-primary bg-primary/15 text-primary',
+                    )}
+                  >
+                    {short.get(label)}
+                    {usesOf(label)[0] ? <span className="text-[0.6875rem] opacity-75">R{usesOf(label)[0]!.round}</span> : null}
+                  </span>
+                ),
+              )}
+            </fieldset>
+          </div>
+        ) : null}
+        {left.length ? (
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs text-dim">Add this round</p>
+              {switcher ? <div className="ml-auto">{switcher}</div> : null}
+            </div>
+            <fieldset aria-label={groupLabel} className="m-0 border-0 p-0 flex min-w-0 flex-wrap gap-1.5">
+              {left.map((label) => chip(label, true))}
+            </fieldset>
+          </div>
+        ) : null}
+        {notes.map((text) => (
+          <p key={text} className="text-xs text-dim">
+            {text}
+          </p>
+        ))}
+      </div>
+    )
+  }
+
+  return (
+    <div className={cn('min-w-0 space-y-2', className)}>
+      {switcher}
+      <fieldset aria-label={groupLabel} className="m-0 border-0 p-0 flex min-w-0 flex-wrap gap-1.5">
+        {labels.map((label) => chip(label, once))}
+      </fieldset>
+      {notes.map((text) => (
+        <p key={text} className="text-xs text-dim">
+          {text}
+        </p>
+      ))}
+    </div>
+  )
+}

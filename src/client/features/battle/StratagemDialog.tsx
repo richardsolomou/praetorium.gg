@@ -79,7 +79,7 @@ export function StratagemDialog({
               key={army.playerId}
               army={army}
               token={view.token}
-              round={view.round}
+              battle={view}
               actionable={army.played && view.status === 'playing'}
               pending={pending}
               send={send}
