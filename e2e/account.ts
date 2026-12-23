@@ -1305,13 +1305,14 @@ const SKORPEKH_LORD = necronPick(
 /**
  * A legal 1,000-point Necrons list that spends most of its points, as Discover asks of a community roster before it shows
  * it: 935 points and no Immortals, so a test can add a squad of them, as one row, and stay inside 90% to 110% of its limit.
+ * The seeded battles field its Detachment too, so Discover's filters offer that before a new count finds this list.
  */
 export async function discoverableRoster(page: Page, name: string) {
   const warriors = necronPick({ entryId: '5c25-2188-d5fe-ef0d', models: 20 }, 'necron-warriors', 'necron-warrior', 20)
   const doomsdayArk = necronPick({ entryId: '166f-78e9-3ef-63a0' }, 'doomsday-ark', 'doomsday-ark')
   await seededRoster(page, {
     faction: 'Necrons',
-    detachment: 'Awakened Dynasty',
+    detachment: 'Cursed Legion',
     name,
     limit: 1000,
     picks: [

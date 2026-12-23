@@ -35,7 +35,7 @@ async function filterTo(page: Page, choices: { faction: string; detachment: stri
     ['rules', 'Rules version', choices.rules],
   ] as const) {
     const pill = page.locator(`[data-filter="${filter}"]`)
-    // A detachment is named with its cost, and once counted every choice with how many lists it finds: "Awakened Dynasty · 1 DP 3".
+    // A detachment is named with its cost, and once counted every choice with how many lists it finds: "Cursed Legion · 1 DP 3".
     const choice = page.getByRole('button', { name: new RegExp(`^${option}( · \\d+ DP)?( \\d+)?$`) })
     await retryUntilVisible(choice, () => pill.getByRole('button', { name: label }).click())
     await choice.click()
@@ -69,7 +69,7 @@ test('a published army is found, duplicated and edited without changing it, and 
   await reader.goto('/rosters')
   await reader.getByRole('navigation', { name: 'Rosters' }).getByRole('link', { name: 'Discover', exact: true }).click()
   await expect(reader).toHaveURL(/\/rosters\?view=discover$/)
-  await filterTo(reader, { faction: 'Necrons', detachment: 'Awakened Dynasty', rules: 'Current' })
+  await filterTo(reader, { faction: 'Necrons', detachment: 'Cursed Legion', rules: 'Current' })
   await expect(reader).toHaveURL(/faction=necrons/)
   // Other tests publish Necrons armies meanwhile, and only these filters keep this one on the first page.
   const filtered = reader.url()
@@ -77,7 +77,7 @@ test('a published army is found, duplicated and edited without changing it, and 
   // The owner is named by a link behind their avatar, whose initial would otherwise run into the name.
   await expect(card).toContainText('Shared by')
   await expect(card.getByRole('link', { name: ownerName, exact: true })).toBeVisible()
-  await expect(card).toContainText('Awakened Dynasty')
+  await expect(card).toContainText('Cursed Legion')
   await expect(card).toContainText('Legal')
   await expect(reader.locator('main')).not.toContainText(NOTE)
   await expectNoHorizontalOverflow(reader.locator('main'))

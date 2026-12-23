@@ -42,7 +42,11 @@ jobs:
     with:
       # A release of only the mobile app leaves the app's version, so it takes a mobile tag instead.
       tag-command: pnpm exec tsx scripts/releaseTag.ts
-    secrets: inherit
+      # CHANGESETS_TOKEN, which pushes the release commit, is a main-only secret.
+      environment: main-only
+    # By name, not inherited: v1 moves, and a later version could otherwise name any main-only secret.
+    secrets:
+      CHANGESETS_TOKEN: ${{ secrets.CHANGESETS_TOKEN }}
 
   dokploy-production:
     needs: [release]

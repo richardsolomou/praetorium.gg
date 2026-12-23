@@ -8,9 +8,13 @@ type PendingStore = { set(value: string): Promise<void>; remove(): Promise<void>
  * decides first, finishing on the callback or closing without one, wins, and the other leaves the attempt alone. Each
  * decides before it waits on storage, so nothing can change the outcome in between. An attempt is its PKCE challenge,
  * which every start makes anew.
+ *
+ * Failing to remove the pending sign-in goes to `report` rather than the caller: the attempt is closed either way, and
+ * the caller must still tell the player how it ended.
  */
-export function nativeAuthAttempts(store: PendingStore) {
+export function nativeAuthAttempts(store: PendingStore, report: (error: unknown) => void) {
   const decided = new Map<string, 'finished' | 'closed'>()
+  const removePending = () => store.remove().catch(report)
 
   return {
     /** Stores the completed sign-in for its exchange. False when the attempt was already decided. */
@@ -23,7 +27,7 @@ export function nativeAuthAttempts(store: PendingStore) {
       } catch (error) {
         if (decided.get(pending.challenge) === 'closed') {
           // Closed during the write, when the callback looked like the winner: now nothing did finish, so it stays closed.
-          await store.remove()
+          await removePending()
           return false
         }
         decided.delete(pending.challenge)
@@ -36,7 +40,7 @@ export function nativeAuthAttempts(store: PendingStore) {
       const finished = decided.has(challenge)
       decided.set(challenge, 'closed')
       if (finished) return false
-      await store.remove()
+      await removePending()
       return true
     },
   }

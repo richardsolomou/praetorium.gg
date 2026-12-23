@@ -302,6 +302,12 @@ export const oneLess =
   (counts) =>
     (counts[option.id] ?? 0) > 0 ? { ...counts, [option.id]: (counts[option.id] ?? 0) - 1 } : null
 
+/** The counts of a group putting down everything it holds. */
+export const noneOf =
+  (choice: LoadoutChoice): SpreadUpdate =>
+  () =>
+    Object.fromEntries(choice.options.map((option) => [option.id, 0]))
+
 /** The squad putting its whole-squad answer down, back to the weapon it replaced, leaving any substitutes standing. */
 export const wholeSquadDown =
   (choice: LoadoutChoice): SpreadUpdate =>

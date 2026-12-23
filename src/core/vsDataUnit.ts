@@ -1,4 +1,4 @@
-import type { Bounds, Counts, Definition, VsDataDefinitions } from './vsDataConstruction'
+import type { Bounds, Counts, Definition, PointsSnapshot, VsDataDefinitions } from './vsDataConstruction'
 import {
   armyOpens,
   checkVsUnit,
@@ -312,8 +312,24 @@ export type VsUnitRecords = {
   models: Definition<'model'>[]
   options: Definition<'roster-option'>[]
   wargear: Definition<'wargear'>[]
+  /**
+   * What the unit's wargear costs, so an edit can be priced on the device (`vsWargearPoints`); empty where none of it is
+   * priced, and absent only from records a device saved before they carried it.
+   */
+  points?: PointsSnapshot[]
   /** The army the unit is taken in, which its edits pass on, where one of its options is gated on the army. */
   army?: string
+}
+
+/** The unit's wargear prices alone, from the one snapshot `pointsAt` reads the unit in. */
+function wargearPrices(definitions: VsDataDefinitions, unit: Definition<'unit'>): PointsSnapshot[] {
+  for (const { id, factions } of definitions.points) {
+    const faction = factions.find((candidate) => candidate.id === unit.data.faction)
+    const priced = faction?.units.find((candidate) => candidate.id === unit.id)
+    if (faction && priced)
+      return priced.wargear?.length ? [{ id, factions: [{ id: faction.id, detachments: [], units: [{ ...priced, tiers: [] }] }] }] : []
+  }
+  return []
 }
 
 /** What editing one unit in an `army` reads, small enough to hand a device with the unit's price. */
@@ -337,7 +353,7 @@ export function vsUnitRecords(definitions: VsDataDefinitions, unitId: string, ar
     name(id)
   // Only a unit with an army-gated option carries the army, so every other unit's records stay as they were.
   const gated = army && options.some((option) => armyOpens(option.data, undefined) === undefined)
-  return { unit, models, options, wargear: [...wargear.values()], ...(gated ? { army } : {}) }
+  return { unit, models, options, wargear: [...wargear.values()], points: wargearPrices(definitions, unit), ...(gated ? { army } : {}) }
 }
 
 /** Definitions holding one unit's records alone, which every function here reads as it reads the whole release. */
@@ -360,7 +376,7 @@ export function vsUnitDefinitions(records: VsUnitRecords): VsDataDefinitions {
     weaponProfilesOf: () => [],
     unavailable: new Set(),
     current: (unit) => unit,
-    points: [],
+    points: records.points ?? [],
     // Editing a unit reads none of its keywords.
     keywordChangesOf: () => undefined,
     changesKeywords: false,

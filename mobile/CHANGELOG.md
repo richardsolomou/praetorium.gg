@@ -1,5 +1,18 @@
 # @praetorium/mobile
 
+## 1.6.3
+
+### Patch Changes
+
+- 8a23c8d: A provider sign-in that fails now tells you, even when your phone can't clear what the app saved for it.
+- 525a3a9: Closing or cancelling a provider's sign-in on iPhone and iPad no longer shows a "Sign-in did not finish" alert.
+
+## 1.6.2
+
+### Patch Changes
+
+- 7ad1d40: Closing a provider's sign-in page now always ends that sign-in, even when its answer reaches the app at the same moment.
+
 ## 1.6.1
 
 ### Patch Changes

@@ -32,6 +32,7 @@ import {
   profilesCarry,
   viewedWeapons,
   orderedChoices,
+  improvedOnCard,
   unmodeledGrantedWeapons,
   weaponTotals,
   type SpreadUpdate,
@@ -47,7 +48,7 @@ import {
   WargearRow,
 } from './LoadoutControls'
 import { ModelCard } from './ModelCard'
-import { vsTakesSpread, vsTakesSteps } from './usePicks'
+import { vsPriceChange, vsTakesSpread, vsTakesSteps } from './usePicks'
 import { ChoiceCard } from './ChoiceCard'
 import { drawsCounted } from './loadoutChoices'
 import { DatasheetUnit, datasheetUnit, useVsDataUnit } from '../../../components/UnitFromVsData'
@@ -275,8 +276,12 @@ export function Loadout({
 
   const equippedRanged = weaponTotals(sheet.profiles.filter((profile) => profile.type === 'Ranged Weapons'))
   const equippedMelee = weaponTotals(sheet.profiles.filter((profile) => profile.type === 'Melee Weapons'))
-  const extraRanged = unmodeledGrantedWeapons(equippedRanged, unit.models, unit.choices)
-  const extraMelee = unmodeledGrantedWeapons(equippedMelee, unit.models, unit.choices)
+  // A card shows the copy an Enhancement improves in its weapon's own row, so only one no card carries is listed apart.
+  const onCard = improvedOnCard(unit, weapons, sheet.profiles)
+  const apart = (extra: WeaponProfileData[]) =>
+    onCard ? extra.filter((weapon) => !onCard.improved.some(({ id }) => id === weapon.id)) : extra
+  const extraRanged = apart(unmodeledGrantedWeapons(equippedRanged, unit.models, unit.choices))
+  const extraMelee = apart(unmodeledGrantedWeapons(equippedMelee, unit.models, unit.choices))
   const profile = primaryUnitProfile(sheet, sheets?.carriers)
   const lines = distinctUnitLines(sheet)
 
@@ -444,10 +449,12 @@ export function Loadout({
                             onSpread={onSpread}
                             takesSpread={pick ? (updates) => vsTakesSpread(pick, unit, updates) : undefined}
                             takesSteps={pick ? (steps) => vsTakesSteps(pick, unit, steps) : undefined}
+                            priceChange={pick ? (presses, after) => vsPriceChange(pick, unit, presses, after) : undefined}
                             editable={editable}
                             controlsDisabled={controlsDisabled}
                             optionNote={optionNote}
                             rosterEditor={rosterEditor}
+                            improved={onCard?.model === model ? onCard.improved : undefined}
                           />
                         ) : (
                           <ModelCard
@@ -462,12 +469,14 @@ export function Loadout({
                             stands={models.get(model) ?? null}
                             onChoose={onChoose}
                             onSpread={onSpread}
+                            priceChange={pick ? (presses) => vsPriceChange(pick, unit, presses) : undefined}
                             editable={editable}
                             controlsDisabled={controlsDisabled}
                             showOptions={showOptions}
                             optionNote={optionNote}
                             saved={saved}
                             standing={standing}
+                            improved={onCard?.model === model ? onCard.improved : undefined}
                             {...described}
                           />
                         ),

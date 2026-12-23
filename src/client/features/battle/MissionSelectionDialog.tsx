@@ -74,9 +74,9 @@ export function MissionSelectionDialog({
   const [sweptMarker, setSweptMarker] = useState('')
   const query = terrainReferencesQuery(battleMatchupIds(view))
   const terrain = useQuery({ ...query, enabled: Boolean(view.settings.terrainLayoutId) && query.enabled })
-  const layout = battlefieldLayout(view.settings.terrainLayoutId, terrain.data?.layouts)
   const deployments = useQuery(deploymentsQuery())
   const deployment = deploymentFor(view.deploymentId, deployments.data)
+  const layout = battlefieldLayout(view.settings.terrainLayoutId, deployment, terrain.data?.layouts)
   const findingBattlefield = deployments.isLoading || (Boolean(view.settings.terrainLayoutId) && terrain.isLoading)
   const markers =
     !deployment || (view.settings.terrainLayoutId && !layout) ? [] : battlefieldObjectives(layout?.geometry ?? null, deployment.objectives)

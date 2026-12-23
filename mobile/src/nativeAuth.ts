@@ -91,8 +91,11 @@ export function nativeAuthStartUrl(request: NativeAuthRequest) {
   return url.toString()
 }
 
-/** How a provider's browser session ended, as `WebBrowser.openAuthSessionAsync` reports it. */
-type AuthSessionResult = { type: `${WebBrowserResultType}` | 'success'; url?: string }
+/**
+ * How a provider's browser session ended, as `WebBrowser.openAuthSessionAsync` reports it. Its own types leave out that
+ * iOS sends `url: null` with a cancel.
+ */
+type AuthSessionResult = { type: `${WebBrowserResultType}` | 'success'; url?: string | null }
 
 /**
  * What the shell does once the provider's browser session ends: finish sign-in on the callback, drop the pending sign-in
@@ -102,7 +105,7 @@ type AuthSessionResult = { type: `${WebBrowserResultType}` | 'success'; url?: st
  * never reaches the callback handler.
  */
 export function authSessionEnd(result: AuthSessionResult): { kind: 'callback'; url: string } | { kind: 'closed' | 'failed' } {
-  if (result.url !== undefined) return isNativeAuthCallback(result.url) ? { kind: 'callback', url: result.url } : { kind: 'failed' }
+  if (typeof result.url === 'string') return isNativeAuthCallback(result.url) ? { kind: 'callback', url: result.url } : { kind: 'failed' }
   return result.type === 'cancel' || result.type === 'dismiss' ? { kind: 'closed' } : { kind: 'failed' }
 }
 
