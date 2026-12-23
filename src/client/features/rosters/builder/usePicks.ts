@@ -1,7 +1,7 @@
 import { withArticle } from '../../../text'
 import { type Dispatch, type SetStateAction, useCallback, useMemo, useRef, useState } from 'react'
 import { withoutUnit } from '../../../../core/attachedUnits'
-import { remember } from '../../../../core/collections'
+import { countBy, remember } from '../../../../core/collections'
 import type { RosterPick, VsPick } from '../../../../core/roster'
 import { withHeldVs, withoutTranslation } from '../../../../core/savedPicks'
 import { type UnavailableSelection, withoutUnavailableSelections } from '../../../../core/rosterSelections'
@@ -355,9 +355,31 @@ export function canAddCopy(entryId: string, held: number, limits: ReadonlyMap<st
 
 type Held = Readonly<Record<string, number>>
 
-/** Copies of `batch[at]`'s datasheet once `before` and the picks ahead of it in `batch` are added to those `held`. */
-export const heldWith = (held: Held, batch: readonly { entryId: string }[], at: number, before: readonly { entryId: string }[] = []) =>
-  (held[batch[at]!.entryId] ?? 0) + [...before, ...batch.slice(0, at)].filter((pick) => pick.entryId === batch[at]!.entryId).length
+/** The entry ID the picker lists a unit by, for each other ID of the same unit, as the price names it with the unit limits. */
+export type ListedAs = ReadonlyMap<string, string>
+const ONE_ID_EACH: ListedAs = new Map()
+
+/** How many copies `picks` hold of a datasheet's unit, by whichever of its entry IDs. */
+const copiesOf = (entryId: string, picks: readonly { entryId: string }[], listedAs: ListedAs = ONE_ID_EACH) => {
+  const listed = (id: string) => listedAs.get(id) ?? id
+  return picks.filter((pick) => listed(pick.entryId) === listed(entryId)).length
+}
+
+/** How many of each datasheet's unit the list holds, under every entry ID of the unit. */
+export function heldCopies(picks: readonly { entryId: string }[], listedAs: ListedAs): Held {
+  const counts = countBy(picks, (pick) => listedAs.get(pick.entryId) ?? pick.entryId)
+  const others = [...listedAs].flatMap(([entryId, listed]) => (counts.has(listed) ? [[entryId, counts.get(listed)!] as const] : []))
+  return Object.fromEntries([...counts, ...others])
+}
+
+/** Copies of `batch[at]`'s unit once `before` and the picks ahead of it in `batch` are added to those `held`. */
+export const heldWith = (
+  held: Held,
+  batch: readonly { entryId: string }[],
+  at: number,
+  before: readonly { entryId: string }[] = [],
+  listedAs?: ListedAs,
+) => (held[batch[at]!.entryId] ?? 0) + copiesOf(batch[at]!.entryId, [...before, ...batch.slice(0, at)], listedAs)
 
 /** Whether every pick in `batch` fits the unit limits, each counted after the ones ahead of it. */
 export const batchFits = (
@@ -365,7 +387,8 @@ export const batchFits = (
   held: Held,
   limits: ReadonlyMap<string, number | null>,
   before: readonly { entryId: string }[] = [],
-) => batch.every((pick, at) => canAddCopy(pick.entryId, heldWith(held, batch, at, before), limits))
+  listedAs?: ListedAs,
+) => batch.every((pick, at) => canAddCopy(pick.entryId, heldWith(held, batch, at, before, listedAs), limits))
 
 /** What each capped datasheet's limit grows with, such as "Khorne Battleline". */
 export type LimitUnlocks = ReadonlyMap<string, string>
@@ -435,14 +458,8 @@ export function usePicks(initial: readonly RosterPick[]) {
   }, [])
   const positioned = useMemo(() => positionedPicks(picks), [picks])
   const annotated = useMemo(() => positionedAnnotatedPicks(picks), [picks])
-  /** How many of each datasheet the list already holds, so the picker can say so. */
-  const held = useMemo(() => {
-    const counts: Record<string, number> = {}
-    for (const pick of picks) counts[pick.entryId] = (counts[pick.entryId] ?? 0) + 1
-    return counts
-  }, [picks])
 
-  return { picks, setPicks, resetPicks, positioned, annotated, held, allocateKey, takenIn }
+  return { picks, setPicks, resetPicks, positioned, annotated, allocateKey, takenIn }
 }
 
 /**
@@ -486,6 +503,7 @@ export function pickEditor(
     catalogueId: string
     units: readonly (SizedUnit | undefined)[]
     limits?: ReadonlyMap<string, number | null>
+    listedAs?: ListedAs
     /** What a datasheet the builder fields by VS Data starts as when added. */
     firstPicks?: ReadonlyMap<string, VsPick>
     /**
@@ -525,8 +543,7 @@ export function pickEditor(
     add: (entryId: string, link?: AttachLink) => {
       const key = allocateKey()
       setPicks((current) => {
-        if (!context.limits || !canAddCopy(entryId, current.filter((pick) => pick.entryId === entryId).length, context.limits))
-          return current
+        if (!context.limits || !canAddCopy(entryId, copiesOf(entryId, current, context.listedAs), context.limits)) return current
         const partner = link && ('joins' in link ? link.joins : link.joinedBy)
         if (partner !== undefined && !current.some((pick) => pick.key === partner)) return current
         const first = context.firstPicks?.get(entryId)
@@ -556,7 +573,7 @@ export function pickEditor(
           key: keys[at] as number,
           attachedTo: at === 0 || pick.attachedTo === undefined ? undefined : keys[pick.attachedTo],
         }))
-        return batchFits(added, {}, limits, current) ? [...current, ...added] : current
+        return batchFits(added, {}, limits, current, context.listedAs) ? [...current, ...added] : current
       })
     },
 
@@ -564,11 +581,7 @@ export function pickEditor(
     duplicate: (index: number) =>
       insert((current) => {
         const pick = current[index]
-        if (
-          !pick ||
-          !context.limits ||
-          !canAddCopy(pick.entryId, current.filter((unit) => unit.entryId === pick.entryId).length, context.limits)
-        )
+        if (!pick || !context.limits || !canAddCopy(pick.entryId, copiesOf(pick.entryId, current, context.listedAs), context.limits))
           return null
         const { nickname: _nickname, note: _note, embarkedIn: _embarkedIn, ...copy } = withHeldVs(pick)
         return { pick: copy, after: index }

@@ -52,6 +52,7 @@ export function useRosterEdits({
     priceRequest,
     unitLimits,
     limitUnlocks,
+    listedAs,
     firstPicks,
   },
   frozen,
@@ -86,12 +87,13 @@ export function useRosterEdits({
           catalogueId,
           units: pickUnits,
           limits: pricePending ? undefined : unitLimits,
+          listedAs,
           firstPicks,
           repricing: pricedPicks ?? pricePending,
         },
         allocateKey,
       ),
-    [allocateKey, catalogueId, firstPicks, pickUnits, pricePending, pricedPicks, setPicks, unitLimits],
+    [allocateKey, catalogueId, firstPicks, listedAs, pickUnits, pricePending, pricedPicks, setPicks, unitLimits],
   )
   const carried = units.some(canTransport)
   const { data: battleDetails, isPlaceholderData: battleDetailsPending } = useQuery({
@@ -184,7 +186,7 @@ export function useRosterEdits({
     setRequestRefusal(exceedsRoster(queuedAdds.flatMap((entry) => entry.loadout ?? [entry])) ? 'A roster can hold up to 100 units.' : null)
     setQueuedAdds((current) => {
       const queuedPicks = current.flatMap((entry) => entry.loadout ?? [entry])
-      if (exceedsRoster(queuedPicks) || !batchFits(adding, held, unitLimits, queuedPicks)) return current
+      if (exceedsRoster(queuedPicks) || !batchFits(adding, held, unitLimits, queuedPicks, listedAs)) return current
       return [...current, { entryId, context: priceRequest.queryKey, ...extra }]
     })
   }
@@ -207,7 +209,7 @@ export function useRosterEdits({
     if (!samePriceContext(next.context, priceRequest.queryKey)) return
     const wanted = next.loadout ?? [{ entryId: next.entryId }]
     const outcome = wanted
-      .map((pick, at) => requestedUnit(pick.entryId, heldWith(held, wanted, at), unitLimits, limitUnlocks))
+      .map((pick, at) => requestedUnit(pick.entryId, heldWith(held, wanted, at, [], listedAs), unitLimits, limitUnlocks))
       .find((answer) => answer.kind === 'refused')
     if (outcome?.kind === 'refused') {
       setRequestRefusal(outcome.message)
@@ -217,7 +219,7 @@ export function useRosterEdits({
     else editor.current.add(next.entryId, next.link)
     reporting.current = { event: 'roster_unit_added', ...(next.loadout ? { reference: 'loadout' as const } : {}) }
     if (next.link) posthog.capture('roster_attachment_updated', { attached: true })
-  }, [editable, held, limitUnlocks, priceFailed, priceLoading, pricePending, priceRequest.queryKey, queuedAdds, unitLimits])
+  }, [editable, held, limitUnlocks, listedAs, priceFailed, priceLoading, pricePending, priceRequest.queryKey, queuedAdds, unitLimits])
   const requestHandled = useRef(false)
   const requestedHeld = requested ? (held[requested.entryId] ?? 0) : 0
   const limitsKnown = Boolean(priced) && !pricePending && !priceFailed
