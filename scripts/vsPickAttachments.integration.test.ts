@@ -3,7 +3,7 @@ import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
-import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { holdsVsData } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -21,7 +21,7 @@ describe.skipIf(!holdsVsData(directory))('attachments of VS picks', () => {
   let rules: LoadedRules | null
 
   beforeAll(() => {
-    ;({ catalogue: loaded, rules } = loadSnapshot(directory))
+    ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
   })
 
   const errorsOf = (list: { catalogueId: string; detachmentIds: string[] }, host: string, joiner: string, enhancement?: string) => {
