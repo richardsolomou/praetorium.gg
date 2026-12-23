@@ -66,22 +66,25 @@ export function withFrozenChoiceLimits<T extends Roster>(roster: T, loaded: Load
     const current = currentRosterIds({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks })
     const list = { catalogueId: current.catalogueId, detachmentIds: current.detachmentIds, picks: current.picks ?? [] }
     const rules = listRules(loaded, list)
+    const { held, placed } = heldRecordsOf(loaded, list)
     // Each record a unit holds once, however many units hold it: two Captains give Codex Discipline's extra use once.
     const seen = new Set<string>()
     const unitRecords: Held[] = []
-    for (const records of heldRecordsOf(loaded, list).held.values())
+    for (const records of held.values())
       for (const { record, name } of records) {
         if (seen.has(record)) continue
         seen.add(record)
         unitRecords.push({ name, facts: vsRecordFactsOf(loaded, record as VsRuleKey) })
       }
+    // The fielded units carry no VS build, so keywords are read from the builds the list's picks place, as pricing reads them.
+    const placedUnits = placed.map((unit) => ({ entryId: list.picks[unit.pickIndex]?.entryId ?? '', vs: unit.vs }))
     const keywordsAt = vsPickKeywordsFor(
       loaded,
       { catalogueId: list.catalogueId, detachmentIds: list.detachmentIds, limit: 0 },
-      built.units,
+      placedUnits,
     )
     const armyHas = (selectors: readonly string[]) =>
-      built.units.some((_, at) => {
+      placedUnits.some((_, at) => {
         const keywords = keywordsAt(at)
         return !keywords || selectors.some((selector) => matchesKeywordSelector(selector, keywords))
       })
