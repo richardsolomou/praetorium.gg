@@ -54,10 +54,14 @@ jobs:
           data="$RUNNER_TEMP/pull-request.git"
           git clone --quiet --bare --filter=blob:none --no-tags --single-branch --branch "$BASE_REF" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$data"
           git -C "$data" fetch --quiet --no-tags --filter=blob:none origin "$HEAD_SHA"
-          if ! merged="$(git -C "$data" merge-tree --write-tree HEAD "$HEAD_SHA")"; then
-            echo "::error::$HEAD_SHA doesn't merge into $BASE_REF, so its pins can't be read. Resolve the conflicts and push."
-            exit 1
-          fi
+          merged="$(git -C "$data" merge-tree --write-tree HEAD "$HEAD_SHA")" || {
+            status=$?
+            # 1 is a conflict; anything else is git's own error, which it prints.
+            if [[ "$status" == 1 ]]; then
+              echo "::error::$HEAD_SHA doesn't merge into $BASE_REF, so its pins can't be read. Resolve the conflicts and push."
+            fi
+            exit "$status"
+          }
           git -C "$data" show "HEAD:catalogue/sources.json" > "$RUNNER_TEMP/base-sources.json"
           git -C "$data" show "$merged:catalogue/sources.json" > "$RUNNER_TEMP/head-sources.json"
           node scripts/vsDataPin.ts check "$RUNNER_TEMP/base-sources.json" "$RUNNER_TEMP/head-sources.json" "$PR"
