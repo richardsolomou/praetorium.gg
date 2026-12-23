@@ -1,12 +1,14 @@
 import {
   armyOpens,
   carried,
+  type CheckOptions,
   checkRoster,
   checkUnit,
   grantingDetachments,
   modelCounts,
   type Problem,
   type ProblemCode,
+  type RosterDefinitions,
 } from 'vs-data/roster'
 import { cachedIn } from './collections'
 import { matchesKeywordSelector } from './keywords'
@@ -278,18 +280,6 @@ function carriedByOption(definitions: VsDataDefinitions, picked: VsRosterUnit): 
     })
   })
   return [...added, ...[...own].map(([item, count]) => ({ item, count }))].filter(({ count }) => count > 0)
-}
-
-/**
- * How many Enhancements `units` count towards a roster's limit, as `checkVsRoster` counts them: each first copy of one,
- * an Upgrade's included, and never one `outsideLimit`.
- */
-export function countedEnhancements(definitions: VsDataDefinitions, units: readonly VsRosterUnit[]): number {
-  const counted = units.flatMap((picked) => {
-    const enhancement = picked.enhancement ? definitions.get('enhancement', picked.enhancement) : undefined
-    return enhancement && !enhancement.data.outsideLimit ? [enhancement.id] : []
-  })
-  return new Set(counted).size
 }
 
 /**
@@ -628,23 +618,6 @@ export function vsUnitAllowance(
   return { limit, unlockedBy: binding.every((candidate) => candidate.unlockedBy) ? binding[0]!.unlockedBy : null }
 }
 
-/**
- * Whether the unit's faction limits it by its own name in a keyword the unit does not hold exactly, as when a release
- * spells the name's apostrophe differently in the two: `checkVsRoster` compares keywords exactly, so it cannot hold the
- * unit to that limit, and neither can `vsUnitAllowance`.
- */
-export function vsNameLimitUnheld(definitions: VsDataDefinitions, roster: VsRoster, unit: string): boolean {
-  const record = definitions.get('unit', unit)
-  if (!record) return false
-  const name = sameName(record.name)
-  const held = countedKeywordsOf(definitions, roster, { unit, size: record.data.sizes[0] })
-  return (definitions.get('faction', roster.faction)?.data.unitLimits ?? []).some(
-    (limit) => limit.keywords.some((keyword) => sameName(keyword) === name) && !holdsAll(held, limit.keywords),
-  )
-}
-
-const sameName = (text: string) => text.toUpperCase().replaceAll('’', "'")
-
 const keywordNames = (keywords: readonly string[]) =>
   keywords.map((keyword) => keyword.toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase())).join(' ')
 
@@ -796,14 +769,38 @@ export const leadsByOwnRule = (definitions: VsDataDefinitions, model: string) =>
  * `battleFormat.ts` checks them.
  */
 export function checkVsRoster(definitions: VsDataDefinitions, roster: VsRoster, price = priceVsRoster(definitions, roster)): VsProblem[] {
-  return checkRoster(
-    // A unit the rules version lacks is retired: `not-current`, which the app words by its code.
-    { ...definitions, status: (kind, id) => (kind === 'unit' && definitions.unavailable.has(id) ? 'retired' : 'current') },
-    roster,
-    {
-      unitPoints: price.units.map((unit) => unit.points),
-      keywords: (picked, keywords, scope) =>
-        scope === 'fielded' ? withKeywordChanges(definitions, picked, keywords) : keywordsBeyond(definitions, roster, picked, keywords),
-    },
-  )
+  return checkRoster(checkedBy(definitions), roster, {
+    unitPoints: price.units.map((unit) => unit.points),
+    keywords: keywordsBy(definitions, roster),
+  })
+}
+
+/** A unit the rules version lacks is retired: `not-current`, which the app words by its code. */
+const checkedBy = (definitions: VsDataDefinitions): RosterDefinitions => ({
+  ...definitions,
+  status: (kind, id) => (kind === 'unit' && definitions.unavailable.has(id) ? 'retired' : 'current'),
+})
+
+/** The keywords this app's rules give and take away, which VS Data's checker asks for. */
+const keywordsBy =
+  (definitions: VsDataDefinitions, roster: VsRoster): CheckOptions['keywords'] =>
+  (picked, keywords, scope) =>
+    scope === 'fielded' ? withKeywordChanges(definitions, picked, keywords) : keywordsBeyond(definitions, roster, picked, keywords)
+
+/**
+ * How many Enhancements the roster counts towards a limit, those its Detachments give automatically included, for a format
+ * whose limit is no VS Data battle size's. VS Data's checker says only that a limit is broken, never the count, so this is
+ * the smallest limit it accepts.
+ */
+export function countedEnhancements(definitions: VsDataDefinitions, roster: VsRoster): number {
+  const checked = checkedBy(definitions)
+  const options = { keywords: keywordsBy(definitions, roster) }
+  const accepts = (enhancements: number) => {
+    const size = { id: 'counted', name: 'Counted', data: { points: 0, enhancements } }
+    const get = ((kind, id) => (kind === 'battle-size' ? size : checked.get(kind, id))) as RosterDefinitions['get']
+    return !checkRoster({ ...checked, get }, { ...roster, battleSize: size.id }, options).some(({ code }) => code === 'enhancement-limit')
+  }
+  let count = 0
+  while (!accepts(count)) count++
+  return count
 }

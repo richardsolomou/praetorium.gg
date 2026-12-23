@@ -310,8 +310,7 @@ function unitNameOf(loaded: LoadedCatalogue, catalogueId: string, entryId: strin
 
 /**
  * VS Data's allowance for a datasheet it checks and defines, in the list VS Data's limits are read from; null where it
- * reads none. It holds even where the faction limits a unit by its own name in a keyword the unit does not hold exactly
- * (`vsNameLimitUnheld`), as the Emperor's Champion, so such a unit is never left without a limit.
+ * reads none.
  */
 function vsAllowanceOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string, read: VsCheckedRoster) {
   const name = unitNameOf(loaded, catalogueId, entryId)

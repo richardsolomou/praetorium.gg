@@ -3,13 +3,13 @@ import { VS_ENHANCEMENT, vsUnitChoices, vsUnitToggles } from './unitChoices'
 import { type VsDataConstruction, vsDataDefinitions } from './vsDataConstruction'
 import {
   checkVsRoster,
+  countedEnhancements,
   enhancementAdmits,
   keywordsOf,
   priceVsRoster,
   type VsRoster,
   vsAbilityBearers,
   vsHeldAbilities,
-  vsNameLimitUnheld,
   vsUnitAllowance,
 } from './vsDataRoster'
 
@@ -37,7 +37,6 @@ const construction: VsDataConstruction = {
           },
         ],
       }),
-      order: record('Order', { unitLimits: [{ keywords: ['EMPEROR’S CHAMPION'], max: 1 }] }),
       // Either kind of leader, never both, as T'au takes Commander Farsight or an Ethereal.
       cadre: record('Cadre', {
         unitLimits: [{ keywords: ['COMMANDER', 'ETHEREAL'], anyOf: [['COMMANDER'], ['ETHEREAL']], exclusive: true }],
@@ -99,8 +98,6 @@ const construction: VsDataConstruction = {
       'court.crew': record('Crew', { faction: 'court', keywords: ['INFANTRY'], sizes: [1] }),
       'cadre.commander': record('Commander', { faction: 'cadre', keywords: ['CHARACTER', 'COMMANDER'], sizes: [1] }),
       'cadre.ethereal': record('Ethereal', { faction: 'cadre', keywords: ['CHARACTER', 'ETHEREAL'], sizes: [1] }),
-      'order.champion': record('Emperor’s Champion', { faction: 'order', keywords: ['CHARACTER', "EMPEROR'S CHAMPION"], sizes: [1] }),
-      'order.herald': record('Emperor’s Champion', { faction: 'order', keywords: ['CHARACTER', 'EMPEROR’S CHAMPION'], sizes: [1] }),
     },
     model: {
       'host.walker.walker': record('Walker', {
@@ -533,13 +530,30 @@ describe('vsUnitAllowance', () => {
   })
 })
 
-describe('vsNameLimitUnheld', () => {
-  it('finds a faction limit naming the unit in a spelling its keywords do not hold exactly', () => {
-    expect(vsNameLimitUnheld(definitions, roster([], 'order', []), 'order.champion')).toBe(true)
+describe('countedEnhancements', () => {
+  const relic = construction.definitions.enhancement!['host.guard.relic']!
+  const given = (name: string, more: Record<string, unknown> = {}) => ({
+    ...relic,
+    name,
+    data: { ...relic.data, automatic: true, ...more },
+  })
+  const giving = vsDataDefinitions({
+    ...construction,
+    definitions: {
+      ...construction.definitions,
+      enhancement: {
+        ...construction.definitions.enhancement,
+        'host.guard.aura': given('Aura', { eligibility: { anyOf: [{ keywords: ['VEHICLE'] }] } }),
+        'host.guard.spark': given('Spark', { eligibility: { anyOf: [{ keywords: ['VEHICLE'] }] }, outsideLimit: true }),
+      },
+    },
   })
 
-  it('leaves a unit whose keywords hold its faction’s name limit exactly', () => {
-    expect(vsNameLimitUnheld(definitions, roster([], 'order', []), 'order.herald')).toBe(false)
+  it('counts each Enhancement once, with those a Detachment gives a unit and none outside the limit', () => {
+    const drilled = { unit: 'host.agent', enhancement: 'host.guard.drill' }
+    const units = [{ unit: 'host.captain', enhancement: 'host.guard.relic' }, drilled, drilled]
+    expect(countedEnhancements(giving, roster(units))).toBe(2)
+    expect(countedEnhancements(giving, roster([...units, { unit: 'host.walker' }]))).toBe(3)
   })
 })
 
