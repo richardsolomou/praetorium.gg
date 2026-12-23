@@ -16,6 +16,8 @@ import {
   vsRosterDefinitionsIn,
 } from './vsDataPoints'
 import { baseSizesByEntry } from '../shared/vsDataBaseSizes'
+import { freezesOwnIds } from '../shared/importNames'
+import { legacyImportIds } from './legacyNames'
 import { idsIn } from '../shared/vsDataPoints'
 import { type LoadedCatalogue, treelessCatalogue } from '../shared/catalogueIndex'
 import type { VsRosterData } from '../shared/vsDataLegality'
@@ -66,7 +68,7 @@ export function* loadCatalogueSteps(
   if (!fs.existsSync(path.join(directory, 'revision.json'))) return null
   const revision = readRevisions(directory)
   const named = catalogueRevision({ ...revision, ...(edition ? { edition: edition.id } : {}) })
-  if (base) {
+  if (base && edition && !freezesOwnIds(legacyImportIds, edition.id)) {
     const { vsRoster, keywords, vsPoints, vsProfiles, baseSizes } = base
     return treelessCatalogue(
       {
