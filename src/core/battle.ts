@@ -2653,7 +2653,7 @@ function armyChoiceBlocks(state: BattleState, player: PlayerState, command: Extr
     if (command.option === null || (command.corrects && !corrected)) return new Map<string, ChoiceBlock>()
     const { rolled: _, overLimit: _stale, ...kept } = corrected ?? { rule: command.rule, round: now.round }
     const added = { ...kept, ...command.missed, option: command.option, ...rolled }
-    return choiceChangeBlocks(limit, uses, clock, { removed: corrected ? [corrected] : [], added: [added], corrects: Boolean(corrected) })
+    return choiceChangeBlocks(limit, uses, clock, { removed: corrected ? [corrected] : [], added: [added] })
   }
   const round = roundChoiceUses(state, player, command)
   const next = roundChoiceOptions(command)

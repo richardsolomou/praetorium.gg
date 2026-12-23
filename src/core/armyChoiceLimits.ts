@@ -37,9 +37,10 @@ export type ChoiceClock = { now: BattleMoment; order: (moment: BattleMoment) => 
 
 /**
  * What a `use-army-choice` changes in the army's uses of a rule: the uses it takes away and the ones it records, as the
- * fold would. `corrects` where it rewrites a use already recorded, which is checked as if it had been recorded so.
+ * fold would. A correction removes the use it rewrites, so it is checked as if it had been recorded so, and a locked pick
+ * may be corrected: no earlier pick is left to hold it.
  */
-export type ChoiceChange = { removed: readonly ArmyChoiceUse[]; added: readonly ArmyChoiceUse[]; corrects?: boolean }
+export type ChoiceChange = { removed: readonly ArmyChoiceUse[]; added: readonly ArmyChoiceUse[] }
 
 type Timed = ArmyChoiceUse & { phase: Phase; turn: PlayerId }
 /** A use an older server folded has no moment: it never blocks a pick and never runs out. */
@@ -187,7 +188,7 @@ export function choiceChangeBlocks(
     if (!selection || !timed(use)) return null
     if (selection.stacks && selection.starts?.some((option) => sameOption(option, use.option))) return 'always-active'
     if (activeAt(selection, base, clock, momentOf(use)).some((option) => sameOption(option, use.option))) return 'active'
-    if (!change.corrects && locked(selection, base, use.round)) return 'locked'
+    if (locked(selection, base, use.round)) return 'locked'
     if (spends(use, selection) && matchedRepeats(candidate, selection, pools).unmatched > matchedRepeats(base, selection, pools).unmatched)
       return 'spent'
     // Limits count per moment of the battle, never per battle round: a rule bought in each Command phase, as Blood Tithe,
