@@ -92,6 +92,10 @@ function accessFor(roster: LocalRoster, state?: LocalState) {
   return {
     ...cached,
     roster,
+    // A copy an older app left here, without the mark `downloaded` gives: a builder opened on it says so in every save
+    // (`fromOlderCopy`), even once a refetch has marked the device copy under it. Beside the roster, not on it, as code
+    // that queues the roster itself would send the flag where no schema takes it.
+    olderCopy: (roster as { customUnits?: true }).customUnits !== true,
     editable: true,
     faction: factionFor(roster.catalogueId) ?? cached?.faction ?? null,
     variants: variants.length ? variants : (cached?.variants ?? []),
@@ -125,7 +129,12 @@ function pricedRoster(roster: LocalRoster) {
  */
 const downloaded = (roster: LocalRoster | undefined) => (roster ? { ...roster, customUnits: true as const } : null)
 
-export async function rosterAccess(args: Parameters<typeof server.rosterAccess>[0]): ReturnType<typeof server.rosterAccess> {
+/** A read answered from this device says beside its roster whether an older app left that copy (`accessFor`). */
+type DeviceRead<T> = T extends object ? T & { olderCopy?: boolean } : T
+
+export async function rosterAccess(
+  args: Parameters<typeof server.rosterAccess>[0],
+): Promise<DeviceRead<Awaited<ReturnType<typeof server.rosterAccess>>>> {
   const owner = localOwner()?.id
   const resource = `roster:${args.data.id}`
   const local = await localDocument<LocalRoster | null>(resource)
@@ -174,7 +183,9 @@ export async function rosterAccess(args: Parameters<typeof server.rosterAccess>[
   }
 }
 
-export async function rosterBootstrap(args: Parameters<typeof server.rosterBootstrap>[0]): ReturnType<typeof server.rosterBootstrap> {
+export async function rosterBootstrap(
+  args: Parameters<typeof server.rosterBootstrap>[0],
+): Promise<DeviceRead<Awaited<ReturnType<typeof server.rosterBootstrap>>>> {
   const owner = localOwner()?.id
   const engine = localEngine()
   const assertAccount = accountGuard()
@@ -232,15 +243,18 @@ export async function sharedRoster(args: Parameters<typeof server.sharedRoster>[
 }
 
 export async function saveRoster(
-  save: Parameters<typeof server.saveRoster>[0],
+  /** `fromOlderCopy`: the picks were built from a copy an older app left on this device, which lacks the customisations. */
+  { fromOlderCopy, ...save }: Parameters<typeof server.saveRoster>[0] & { fromOlderCopy?: boolean },
   reviewed?: RosterInput,
   reviewedOwner?: string | null,
   serverReview?: ReviewedServerSave,
 ): ReturnType<typeof server.saveRoster> {
   // Every save this code makes, sent now or queued for later, says it starts a choice on its printed default, and reads a
-  // unit's customisation unless it edits a copy an older app left on this device; one queued by an older version of the
-  // app says neither, and the server keeps that list's units on their cheapest and keeps their stored customisations.
-  const args = { ...save, data: { ...save.data, printedDefaults: true as const, customUnits: true as const } }
+  // unit's customisation unless its picks come from a copy an older app left on this device; one queued by an older
+  // version of the app says neither, and the server keeps that list's units on their cheapest and keeps their stored
+  // customisations.
+  const customUnits = fromOlderCopy ? undefined : (true as const)
+  const args = { ...save, data: { ...save.data, printedDefaults: true as const, customUnits } }
   const owner = localOwner()?.id
   if (reviewedOwner !== undefined && (owner ?? null) !== reviewedOwner) throw new Error(ACCOUNT_CHANGED_AFTER_REVIEW)
   if (!localEngine()) {
@@ -469,7 +483,8 @@ export async function setRosterVisibility(
   const roster = await rosterAccess({ data: { id: args.data.id } })
   if (!roster?.editable) throw new Error('You do not own this roster.')
   if (localOwner()?.id !== owner) throw new Error('The account changed before these edits could be saved.')
-  await saveRoster({ data: { ...draftFor(roster.roster), visibility: args.data.visibility } })
+  // A read that fell back to an older app's copy says so, even if a refetch marks the device copy before this save.
+  await saveRoster({ data: { ...draftFor(roster.roster), visibility: args.data.visibility }, fromOlderCopy: roster.olderCopy === true })
   return null
 }
 

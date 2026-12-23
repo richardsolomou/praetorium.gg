@@ -70,6 +70,7 @@ export const RosterPage = memo(function RosterPage({
         key={roster.id}
         prep={roster.prep ?? NO_PREP}
         initial={roster}
+        olderCopy={access.olderCopy === true}
         initialFaction={access.faction}
         editable={editable && !roster.locked}
         locked={editable && roster.locked}
