@@ -1109,6 +1109,87 @@ it('keeps a pick of another rule’s options under its rule’s name, and holds 
   ])
 })
 
+// The pick limits: a reader that did not know one held back the whole options block, its unit picks and allowances too.
+it('keeps a rule’s options beside each pick limit, naming every rule a limit is about', () => {
+  fs.rmSync(directory, { recursive: true, force: true })
+  const doctrines = { kind: 'ability', id: 'space-marines.combat-doctrines' }
+  const ownPick = { rule: doctrines, to: 'unit' }
+  const unitsPick = {
+    rule: doctrines,
+    to: 'units',
+    recipientKeywords: ['TERMINATOR'],
+    with: 'adds',
+    options: ['Assault Doctrine'],
+    all: true,
+    notArmyPick: true,
+    rolled: true,
+    copies: { ability: 'Strategic Acumen', keywords: ['CAPTAIN'] },
+    limit: 'once-per-battle',
+    lasts: 'phase',
+  }
+  const harbingers = {
+    choose: 1,
+    roll: { count: 2, spends: true, duplicates: 'rerolled' },
+    at: [{ at: 'battle-start' }, { at: 'phase-start', phase: 'command', turn: 'own', rounds: [1, 2, 4] }],
+    repeat: 'once-per-battle',
+    lasts: 'battle',
+    stacks: true,
+    starts: ['Deathly Terror'],
+  }
+  const eachRound = { choose: 1, at: [{ at: 'round-start' }], repeat: 'free', lasts: 'battle-round' }
+  const limits = {
+    selection: { selection: harbingers },
+    extraUses: { extraUses: [{ rule: doctrines, options: ['Assault Doctrine'], count: 1, whileArmyHas: ['MARNEUS CALGAR'] }] },
+    picks: { picks: [ownPick, unitsPick] },
+    overrides: { overrides: [{ rule: doctrines, selection: eachRound }] },
+    restricts: { restricts: [{ rule: doctrines, only: ['Assault Doctrine'], units: ['DEATH COMPANY'] }] },
+  }
+  const existing = { offered: ['Doctrines'], allowances: [{ options: 'Doctrines', extra: 1 }], picks: [ownPick] }
+  const records = Object.entries(limits).map(([member, limit]) => ({
+    ...record,
+    id: `space-marines.test.${member}`,
+    name: `Test ${member}`,
+    data: { facts: { format: 'vs-data-facts', version: '1', fields: { options: { ...existing, ...limit } } } },
+  }))
+  writeFiles(directory, vsDataReleaseFiles(records, 'MFM 1.6', [{ ...doctrines, name: 'Combat Doctrines' }]))
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const effects = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects
+  const read = [
+    'offeredOptions',
+    'battleChoiceAllowances',
+    'choicePicks',
+    'choiceSelection',
+    'choiceExtraUses',
+    'choiceOverrides',
+    'choiceRestrictions',
+  ]
+  const factsOf = (member: string) =>
+    Object.fromEntries(
+      Object.entries(textFactsOfVsData(effects[`ability:space-marines.test.${member}`])).filter(([fact]) => read.has(fact)),
+    )
+  const own = { rule: 'Combat Doctrines', to: 'unit' }
+  const kept = { offeredOptions: ['Doctrines'], battleChoiceAllowances: [{ options: 'Doctrines', extra: 1 }], choicePicks: [own] }
+  expect(Object.keys(limits).map(factsOf)).toEqual([
+    {
+      ...kept,
+      choiceSelection: {
+        ...harbingers,
+        at: [{ moment: 'battle-start' }, { moment: 'phase-start', phase: 'command', turn: 'your-turn', rounds: [1, 2, 4] }],
+      },
+    },
+    { ...kept, choiceExtraUses: [{ rule: 'Combat Doctrines', options: ['Assault Doctrine'], count: 1, whileArmyHas: ['MARNEUS CALGAR'] }] },
+    { ...kept, choicePicks: [own, { ...unitsPick, rule: 'Combat Doctrines' }] },
+    {
+      ...kept,
+      choiceOverrides: [
+        { rule: 'Combat Doctrines', selection: { ...eachRound, at: [{ moment: 'round-start', phase: null, turn: 'either' }] } },
+      ],
+    },
+    { ...kept, choiceRestrictions: [{ rule: 'Combat Doctrines', only: ['Assault Doctrine'], units: ['DEATH COMPANY'] }] },
+  ])
+})
+
 // A transport's `splitsUnit` sits in the same `roster` block as `movement` and `addsUnits` (vs-data#269).
 it('keeps a roster block that splits a transported unit, with the movement beside it', () => {
   fs.rmSync(directory, { recursive: true })
