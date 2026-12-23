@@ -4,6 +4,7 @@ import {
   armyChoicePicks,
   armyWideChoices,
   choiceUsesAcross,
+  choiceUsesOf,
   choiceUseUnits,
   datasheetChoiceChange,
   recordsArmyUses,
@@ -363,6 +364,32 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
       ['Devastator Doctrine', 'command'],
       ['Assault Doctrine', 'movement'],
       ['Tactical Doctrine', 'shooting'],
+    ])
+    // Another rule's use recorded late after this rule's later one, and a late use that no use of its rule follows.
+    const otherLate = after(
+      [ALICE, { kind: 'advance' }],
+      [ALICE, { kind: 'advance' }],
+      [ALICE, use('Devastator Doctrine')],
+      [
+        ALICE,
+        stored({ kind: 'use-army-choice', rule: 'Oath of Moment', option: 'Hunt', missed: { round: 1, phase: 'command', turn: ALICE } }),
+      ],
+      [ALICE, late('Assault Doctrine', 1, 'movement', ALICE)],
+    )
+    const last = after(...twoRounds(), [ALICE, { kind: 'advance' }], [ALICE, late('Assault Doctrine', 2, 'command', ALICE)])
+    expect([
+      choiceUsesOf(otherLate.players[0]!.choiceUses, 'Combat Doctrines').map(({ option, phase }) => [option, phase]),
+      moments(last),
+    ]).toEqual([
+      [
+        ['Assault Doctrine', 'movement'],
+        ['Devastator Doctrine', 'shooting'],
+      ],
+      [
+        ['Devastator Doctrine', 1, 'command', ALICE, true],
+        ['Tactical Doctrine', 2, 'command', ALICE, undefined],
+        ['Assault Doctrine', 2, 'command', ALICE, undefined],
+      ],
     ])
   })
 
