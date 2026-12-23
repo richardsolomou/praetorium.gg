@@ -4,7 +4,6 @@ import { posthog } from 'posthog-js'
 import { useMemo, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
-import { onTheTable } from '../../../core/battle'
 import type { BattleView } from '../../../core/battleView'
 import { type PhaseLine, phaseReminders, phaseUnits, reactionsToCome, type UnitStanding } from '../../../core/phaseReminders'
 import { phaseName, roundReminderMoment } from '../../../core/reminders'
@@ -62,7 +61,7 @@ function ArmyReminders({ view, side, army }: { view: BattleView; side: Side; arm
         army.units.map((unit): [string, UnitStanding] => [
           unit.key,
           {
-            onTheTable: onTheTable(unit),
+            inReserve: unit.formation === 'deep-strike' || unit.formation === 'strategic-reserves',
             carries: army.units.some((other) => other.embarkedIn === unit.key && !other.destroyed),
             // A squad's damage is its front model's alone, so only a unit of one model says how damaged it is.
             ...(unit.models === 1 && unit.wounds ? { woundsLeft: unit.wounds - unit.damage } : {}),
@@ -72,8 +71,9 @@ function ArmyReminders({ view, side, army }: { view: BattleView; side: Side; arm
     [army.units],
   )
   const prompted = useMemo(
-    () => new Set(army.units.flatMap((unit) => (unit.cpGains ?? []).map((gain) => gain.ability.trim()))),
-    [army.units],
+    // A manual battle tracks no CP gains, so it brings none up.
+    () => new Set(view.settings.manual ? [] : army.units.flatMap((unit) => (unit.cpGains ?? []).map((gain) => gain.ability.trim()))),
+    [army.units, view.settings.manual],
   )
   // A list frozen before battles kept loadouts, or on a rules version since retired, has no datasheets to read.
   if (!reads || error instanceof RetiredRulesVersion) return null

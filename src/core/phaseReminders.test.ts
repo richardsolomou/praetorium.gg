@@ -29,7 +29,7 @@ const member = (name: string, abilities: Ability[], rules: CombatRule[] = []) =>
 const PHASES_OF_A_TURN: Phase[] = ['command', 'movement', 'shooting', 'charge', 'fight', 'end']
 const unitsOf = (abilities: Ability[], rules: CombatRule[] = [], companions: ReturnType<typeof member>[] = []) =>
   phaseUnits([{ key: '0', name: 'Squad', pickIndex: 0 }], [{ ...member('Squad', abilities, rules), companions }])
-const TABLE: UnitStanding = { onTheTable: true, carries: false }
+const TABLE: UnitStanding = { inReserve: false, carries: false }
 const reading = (phase: Phase, ownTurn: boolean, standing: Partial<UnitStanding> = {}, more: Partial<Reading> = {}): Reading => ({
   phase,
   ownTurn,
@@ -80,6 +80,11 @@ describe('what to remember of a unit', () => {
   it('says once who must lead a unit', () => {
     const led = ['Led by NECRONS CHARACTER', 'While leading a unit · Led by NECRONS CHARACTER'].map((label) => ({ label, effects: lance }))
     expect(read(unitsOf([ability('Protocols')], [rule('Protocols', led)]), 'fight')).toEqual(['Lance (led by NECRONS CHARACTER)'])
+  })
+
+  it('keeps that a unit must lead another beside any other condition', () => {
+    const charge = rule('Charge', [{ label: 'While leading a unit · Charged this turn', effects: lance }])
+    expect(read(unitsOf([ability('Charge')], [charge]), 'fight')).toEqual(['Lance (while leading a unit, if it charged)'])
   })
 
   it('keeps the weapon a repeated effect is limited to', () => {
@@ -151,8 +156,8 @@ describe('what to remember of a unit', () => {
 
   it('places core abilities by the core rules, for a unit whose every model has them', () => {
     const strike = ability('Deep Strike', { kind: 'core' })
-    expect(read(unitsOf([strike], [], [member('Captain', [strike])]), 'movement', true, { onTheTable: false })).toEqual(['Deep Strike'])
-    expect(read(unitsOf([strike], [], [member('Captain', [])]), 'movement', true, { onTheTable: false })).toEqual([])
+    expect(read(unitsOf([strike], [], [member('Captain', [strike])]), 'movement', true, { inReserve: true })).toEqual(['Deep Strike'])
+    expect(read(unitsOf([strike], [], [member('Captain', [])]), 'movement', true, { inReserve: true })).toEqual([])
   })
 
   it('leaves an ability no phase is recorded for to its datasheet', () => {
@@ -199,7 +204,7 @@ describe('which names are worth a line', () => {
       ability('Tithe', timed('movement', 'your-turn')),
     ])
     expect(read(units, 'movement')).toEqual(['Tithe'])
-    expect(read(units, 'movement', true, { onTheTable: false }, { prompted: new Set(['Tithe']) })).toEqual(['Deep Strike'])
+    expect(read(units, 'movement', true, { inReserve: true }, { prompted: new Set(['Tithe']) })).toEqual(['Deep Strike'])
     expect(read(units, 'movement', true, { carries: true })).toEqual(['Firing Deck 2', 'Tithe'])
   })
 
@@ -214,12 +219,14 @@ describe('which names are worth a line', () => {
         ability('Own Business', timed('shooting', 'your-turn')),
         ability('Return Fire', timed('shooting', 'opponent-turn')),
         ability('Brawl', timed('fight', 'either')),
+        ability('Ambush', timed('movement', 'either')),
         ability('Drill'),
       ],
       [rule('Drill', [{ label: 'Active', effects: [{ ...lance[0]!, phases: ['ranged'] }] }])],
     )
     const faced = (phase: Phase, ownTurn: boolean, of = units) => read(of, phase, ownTurn, {}, { own: false })
     expect([faced('shooting', true), faced('shooting', false), faced('fight', true)]).toEqual([['Lance'], ['Return Fire'], ['Brawl']])
+    expect([faced('movement', false), faced('movement', true)]).toEqual([['Ambush'], []])
     // The rule its army opens a turn with is worth a warning, a unit's own choice then is not.
     const orks = unitsOf([
       ability('Waaagh!', { kind: 'faction', ...timed('command', 'either') }),

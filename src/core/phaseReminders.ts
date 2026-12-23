@@ -178,7 +178,8 @@ function conditionOf(
 ): Pick<PhaseLine, 'condition' | 'conditional'> {
   const stated = label.split(' · ').filter((part) => part !== 'Active')
   // Beside whom it needs leading by, that a unit is led says nothing more.
-  const parts = stated.filter((part) => part !== LEADING_CONDITION || (!attached && stated.length === 1))
+  const led = attached || stated.some((part) => part.startsWith('Led by '))
+  const parts = stated.filter((part) => part !== LEADING_CONDITION || !led)
   // Only some units or models have it, which the ability's summary says.
   if (units || carries || selected) return { conditional: true }
   if (!parts.length) return {}
@@ -363,10 +364,11 @@ const CONDITION_WORDS: Record<string, string> = {
   'Remained stationary': 'if it stood still',
   'The attacking unit is more than 12" away': 'from over 12" away',
 }
-/** A condition in the middle of a line. One that opens with a name, as "Devastator Doctrine", keeps its capitals. */
-const conditionWords = (condition: string) =>
+/** One condition in the middle of a line. One that opens with a name, as "Devastator Doctrine", keeps its capitals. */
+const partWords = (condition: string) =>
   CONDITION_WORDS[condition] ??
   (/^\S+ [A-Z]/.test(condition) || /^[A-Z]{2}/.test(condition) ? condition : `${condition[0]!.toLowerCase()}${condition.slice(1)}`)
+const conditionWords = (condition: string) => condition.split(', ').map(partWords).join(', ')
 
 const ROLE_ORDER: Record<PhaseLine['role'], number> = { attack: 0, defence: 1, penalty: 2, ability: 3 }
 
@@ -377,7 +379,8 @@ const LIMITED = /[:;]| against |, not vs | if S is /
 export type UnitStanding = {
   /** What its one model has left. */
   woundsLeft?: number
-  onTheTable: boolean
+  /** Whether it waits in Deep Strike or strategic reserves. */
+  inReserve: boolean
   /** Whether another unit is embarked in it. */
   carries: boolean
 }
@@ -394,15 +397,11 @@ export type Reading = Moment & {
 function worthNaming({ slot, line }: Placed, reading: Reading, standing: UnitStanding | undefined) {
   if (line.role !== 'ability') return true
   if (reading.prompted.has(line.ability.name)) return false
-  // Facing an army, a player needs what it does in their own turn or in a fight, and the army rule it opens its turn with,
-  // not the other choices it makes in its own.
+  // Facing an army, a player needs all it can do in their own turn and in a fight, but of what it does in its own turn only
+  // the army rule it opens with.
   if (!reading.own)
-    return (
-      slot.turn === 'opponent-turn' ||
-      slot.phase === 'fight' ||
-      Boolean(line.ability.armyRule && slot.phase === 'command' && reading.ownTurn)
-    )
-  if (/^Deep Strike$/i.test(line.text)) return standing?.onTheTable === false
+    return !reading.ownTurn || slot.phase === 'fight' || Boolean(line.ability.armyRule && slot.phase === 'command' && reading.ownTurn)
+  if (/^Deep Strike$/i.test(line.text)) return standing?.inReserve === true
   if (/^Firing Deck/i.test(line.text)) return standing?.carries !== false
   return true
 }
