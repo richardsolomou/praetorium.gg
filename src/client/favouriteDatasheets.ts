@@ -1,10 +1,29 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import { withMember } from '../core/collections'
+import { unitEntryIds, type ListedEntries } from '../core/listedUnits'
 import { setFavouriteDatasheet } from './functions'
 import { useOptimisticList } from './optimisticList'
 import { favouriteDatasheetsQuery } from './queries'
 import { useHydrated } from './useClientValue'
+
+/**
+ * A unit's favourite, held under any of the entry IDs its book names it by (`listedAs`): taking it off clears each, and a new
+ * one is held under the entry given.
+ */
+export function unitFavourite(
+  { favourites, toggleFavourite }: Pick<ReturnType<typeof useFavouriteDatasheets>, 'favourites' | 'toggleFavourite'>,
+  entryId: string,
+  listedAs: ListedEntries | undefined,
+) {
+  const held = unitEntryIds(entryId, listedAs).filter((id) => favourites.has(id))
+  return {
+    favourite: held.length > 0,
+    toggle: () => {
+      for (const id of held.length ? held : [entryId]) toggleFavourite(id)
+    },
+  }
+}
 
 /**
  * Stable between favourite changes, so memoized picker rows only redraw when a heart actually changes.

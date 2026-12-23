@@ -91,7 +91,8 @@ export async function loadFactionDatasheet(queryClient: QueryClient, catalogueId
 export function factionDatasheetHead(loaderData: Awaited<ReturnType<typeof loadFactionDatasheet>> | undefined, origin: string) {
   if (!loaderData) return {}
   const { faction, sheet } = loaderData
-  const path = factionReferenceHref(faction, `/datasheets/${sheet.slug}`)
+  // A unit printed under several entry IDs keeps a page at each, all filed under the one its lists show it by.
+  const path = factionReferenceHref(faction, `/datasheets/${sheet.listedSlug ?? sheet.slug}`)
   const { title, description } = datasheetPreview(sheet, faction.displayName)
   return pageHead(origin, {
     title,
