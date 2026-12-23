@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.353.6 (2026-12-23)
+
+### Patch Changes
+
+- aa5a705: [rosters] An edit made just before leaving the list builder, closing the tab or reloading is no longer lost.
+- aa5a705: [rosters] A list edited offline before its rules finished downloading keeps its units and marks its total out of date, instead of looking empty until a reload.
+
 ## 0.353.5 (2026-12-23)
 
 ### Patch Changes

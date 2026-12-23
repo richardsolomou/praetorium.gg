@@ -14,6 +14,10 @@ type Props = {
   illegal: boolean
   points: number
   limit: number
+  /** The total is an earlier price's, as the list's own price failed. */
+  outOfDate: boolean
+  /** The list has units and no price has answered for them. */
+  unchecked: boolean
   hasUnits: boolean
   editable: boolean
   onAddUnits: () => void
@@ -37,6 +41,8 @@ export function RosterBuilderFooter({
   illegal,
   points,
   limit,
+  outOfDate,
+  unchecked,
   hasUnits,
   editable,
   onAddUnits,
@@ -58,15 +64,20 @@ export function RosterBuilderFooter({
     if (over && wasOver.current === false) requestNativeHaptic('warning')
     wasOver.current = over
   }, [loading, over])
-  const status = over
-    ? { label: 'Over the limit', tone: 'text-destructive' }
-    : illegal
-      ? { label: 'Not legal', tone: 'text-destructive' }
-      : !hasUnits
-        ? { label: '', tone: 'text-dim' }
-        : points > limit
-          ? { label: 'Limit off', tone: 'text-dim' }
-          : { label: 'Legal', tone: 'text-achieved' }
+  // Whether the list is legal is only known from its own price, so a total from an earlier one says only that.
+  const status = unchecked
+    ? { label: 'Could not check', tone: 'text-discarded' }
+    : outOfDate
+      ? { label: 'Out of date', tone: 'text-discarded' }
+      : over
+        ? { label: 'Over the limit', tone: 'text-destructive' }
+        : illegal
+          ? { label: 'Not legal', tone: 'text-destructive' }
+          : !hasUnits
+            ? { label: '', tone: 'text-dim' }
+            : points > limit
+              ? { label: 'Limit off', tone: 'text-dim' }
+              : { label: 'Legal', tone: 'text-achieved' }
   return (
     <footer className="@container sticky bottom-0 z-20 border-t border-edge bg-void px-4 pt-3.5 pb-2.5">
       {/* Along the top edge, over the border, so it takes no line of its own. */}
@@ -80,13 +91,17 @@ export function RosterBuilderFooter({
         <span data-onboarding="roster-points" className="block min-w-min @max-2xl:flex-1">
           {loading ? null : (
             <span className="sr-only">
-              {over
-                ? 'Over the points limit'
-                : illegal
-                  ? 'Roster is not legal'
-                  : points > limit
-                    ? 'Points limit switched off'
-                    : 'Within the points limit'}
+              {unchecked
+                ? 'Points could not be checked'
+                : outOfDate
+                  ? 'Points total is out of date'
+                  : over
+                    ? 'Over the points limit'
+                    : illegal
+                      ? 'Roster is not legal'
+                      : points > limit
+                        ? 'Points limit switched off'
+                        : 'Within the points limit'}
             </span>
           )}
           <span className="flex flex-wrap items-baseline gap-x-3">
@@ -96,6 +111,8 @@ export function RosterBuilderFooter({
             >
               {loading ? (
                 <span aria-label="Loading roster points">…</span>
+              ) : unchecked ? (
+                <span aria-hidden>–</span>
               ) : (
                 // Keyed on the value, so each unit added or removed answers with the total rising into place.
                 <span key={points} className="inline-block animate-figure">
@@ -109,9 +126,16 @@ export function RosterBuilderFooter({
               <Skeleton className="h-4 w-32 self-center" aria-hidden />
             ) : (
               <span className={`flex items-center gap-1 text-2xs whitespace-nowrap ${status.tone}`}>
-                {over || illegal ? <TriangleAlert className="size-3.5" aria-hidden /> : null}
-                {status.label ? <span aria-hidden>{status.label} · </span> : null}
-                <span data-stat="points-left">{points > limit ? `${points - limit} over` : `${limit - points} left`}</span>
+                {over || illegal || outOfDate || unchecked ? <TriangleAlert className="size-3.5" aria-hidden /> : null}
+                {status.label ? (
+                  <span aria-hidden>
+                    {status.label}
+                    {unchecked ? '' : ' · '}
+                  </span>
+                ) : null}
+                {unchecked ? null : (
+                  <span data-stat="points-left">{points > limit ? `${points - limit} over` : `${limit - points} left`}</span>
+                )}
               </span>
             )}
             <WaiverChip rules={waivers} />

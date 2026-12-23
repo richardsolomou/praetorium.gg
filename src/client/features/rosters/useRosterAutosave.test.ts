@@ -8,10 +8,15 @@ import { rosterSetupOf } from './rosterDraft'
 import { annotatedPicks } from './rosterPicks'
 import { useRosterAutosave } from './useRosterAutosave'
 
-const mocks = vi.hoisted(() => ({ save: vi.fn() }))
+const mocks = vi.hoisted(() => ({ save: vi.fn(), engine: null as object | null }))
 vi.mock('../../functions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../functions')>()),
   saveRoster: mocks.save,
+}))
+// A device's store of saved work, absent unless a test gives this device one.
+vi.mock('../../offline/localRuntime', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../offline/localRuntime')>()),
+  localEngine: () => mocks.engine,
 }))
 vi.mock('../../queries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../queries')>()),
@@ -42,7 +47,7 @@ const fetched = (updatedAt: number) => copy(updatedAt, false, [{ entryId: 'capta
 let edit: (picks: RosterPick[]) => void = () => {}
 let reloads = 0
 // The builder's own wiring: the picks it edits, and a reload that takes the opened copy in whole.
-function Builder({ initial }: { initial: ReturnType<typeof copy> }) {
+function Builder({ initial, guest }: { initial: ReturnType<typeof copy>; guest?: { onDraftChange: (draft: unknown) => boolean } }) {
   const [picks, setPicks] = useState(initial.picks)
   // Held in state as ListBuilder holds it: a setup new each render would rerun the autosave in the render that adopts a copy.
   const [[name, setup]] = useState(() => {
@@ -62,6 +67,7 @@ function Builder({ initial }: { initial: ReturnType<typeof copy> }) {
     savedPrep: prep,
     annotated,
     editable: true,
+    guest,
     remindersPending: false,
     reload: () => {
       reloads += 1
@@ -73,14 +79,15 @@ function Builder({ initial }: { initial: ReturnType<typeof copy> }) {
 
 const client = new QueryClient()
 let root: ReturnType<typeof createRoot>
-const show = (initial: ReturnType<typeof copy>) =>
-  act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(Builder, { initial }))))
+const show = (initial: ReturnType<typeof copy>, guest?: { onDraftChange: (draft: unknown) => boolean }) =>
+  act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(Builder, { initial, guest }))))
 // Past the autosave's settle pause, with the save it starts answered.
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 300)))
 const sent = () => mocks.save.mock.calls.map(([save]) => ({ fromOlderCopy: Boolean(save.fromOlderCopy), picks: save.data.picks.length }))
 
 beforeEach(() => {
   mocks.save.mockReset()
+  mocks.engine = null
   reloads = 0
   root = createRoot(document.createElement('div'))
 })
@@ -166,4 +173,23 @@ it('saves an edit gone back to after a waiting save took a newer one with it', a
   await act(async () => edit(withWardens(2)))
   await settle()
   expect(sent().map(({ picks }) => picks)).toEqual([3, 5, 4])
+})
+
+it('keeps an edit on the device the moment it is made, so leaving the page straight after keeps it', async () => {
+  mocks.engine = {}
+  mocks.save.mockResolvedValue({ id: 'list', updatedAt: 300 })
+  const opened = copy(100, false, [{ entryId: 'captain' }, { entryId: 'guard' }])
+  await show(opened)
+  await act(async () => edit([...opened.picks, { entryId: 'wardens' }]))
+  const kept = mocks.save.mock.calls.map(([save]) => ({ picks: save.data.picks.length, settling: save.settling }))
+  await settle()
+  expect({ kept, sent: mocks.save.mock.calls.length }).toEqual({ kept: [{ picks: 3, settling: true }], sent: 1 })
+})
+
+it("keeps a visitor's edit the moment it is made", async () => {
+  const kept: number[] = []
+  const opened = copy(100, false, [{ entryId: 'captain' }, { entryId: 'guard' }])
+  await show({ ...opened, id: '' }, { onDraftChange: (draft) => (kept.push((draft as { picks: unknown[] }).picks.length), false) })
+  await act(async () => edit([...opened.picks, { entryId: 'wardens' }]))
+  expect(kept).toEqual([2, 3])
 })
