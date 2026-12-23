@@ -4,11 +4,7 @@ import { commandArmy } from './battleSides'
 
 /** Whether `rebasesOver` could accept this command at all, so the service folds a stale history only for one that might. */
 export function mayRebase(command: Command): boolean {
-  return (
-    (command.kind === 'draw-secondaries' && !command.selected) ||
-    command.kind === 'attach-roster' ||
-    (command.kind === 'use-army-choice' && command.unitKey === undefined)
-  )
+  return (command.kind === 'draw-secondaries' && !command.selected) || command.kind === 'attach-roster'
 }
 
 /**
@@ -19,36 +15,7 @@ export function mayRebase(command: Command): boolean {
 export function rebasesOver(before: BattleState, after: BattleState, by: PlayerId, command: Command): boolean {
   if (command.kind === 'draw-secondaries') return sameRandomDraw(before, after, by, command)
   if (command.kind === 'attach-roster') return sameRosterSeat(before, after, by, command)
-  if (command.kind === 'use-army-choice') return sameArmyPicks(before, after, by, command)
   return false
-}
-
-/**
- * An army pick lands as pressed while the other seat records anything else, so the steps of a correction that swaps two
- * picks, sent one after another, aren't cut short by the opponent's write between them. The pick reads the moment, its
- * army's list and its army's uses, so a write to any of those since is a real conflict. A unit's pick reads its unit,
- * which the other side can change, so it never rebases.
- */
-function sameArmyPicks(before: BattleState, after: BattleState, by: PlayerId, command: Command): boolean {
-  if (before.status !== 'playing' || (command.kind === 'use-army-choice' && command.unitKey !== undefined)) return false
-  const facts = (state: BattleState) => {
-    const army = commandArmy(state, by, command)
-    return (
-      army &&
-      JSON.stringify([
-        army.id,
-        army.rosterSeq,
-        army.choiceUses,
-        state.status,
-        state.round,
-        state.phase,
-        state.activePlayerId,
-        state.firstPlayerId,
-      ])
-    )
-  }
-  const pressed = facts(before)
-  return pressed !== undefined && pressed === facts(after)
 }
 
 /**

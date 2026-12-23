@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { Command } from '../core/battle'
-import { ALICE, BOB, NAMES, advance, builtRoster, log, roster, started } from '../core/battle.fixtures'
+import { ALICE, BOB, NAMES, builtRoster, log, roster, started } from '../core/battle.fixtures'
 import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 
@@ -87,13 +87,4 @@ it('stays stale when the side chose its Force Disposition meanwhile', async () =
 it('stays stale when a list is corrected mid-battle while the opponent acts', async () => {
   const seen = started()
   expect(await appendedAt(seen, [[BOB, { kind: 'adjust-cp', delta: 1 }]], changed)).toBe(seen.length)
-})
-
-// A correction that swaps two picks sends its steps one after another; the opponent's write between them mustn't cut it short.
-it('records an army pick against the newer history when the opponent acted without touching the army or the moment', async () => {
-  const seen = started()
-  const pick: Command = { kind: 'use-army-choice', rule: 'Combat Doctrines', option: 'Assault Doctrine' }
-  expect(await appendedAt(seen, [[BOB, { kind: 'adjust-cp', delta: 1 }]], pick)).toBe(seen.length + 1)
-  expect(await appendedAt(seen, [[ALICE, advance()]], pick)).toBe(seen.length)
-  expect(await appendedAt(seen, [[ALICE, pick]], { ...pick, option: 'Tactical Doctrine' })).toBe(seen.length)
 })
