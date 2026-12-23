@@ -15,6 +15,7 @@ on:
       - package.json
       - pnpm-lock.yaml
       - src/core/vsData*.ts
+      - src/server/legacyNames.ts
       - src/server/sync.ts
       - src/server/vsData*.ts
       - src/shared/frozenNames.ts
