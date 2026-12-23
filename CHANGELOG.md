@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.353.3 (2026-12-23)
+
+### Patch Changes
+
+- 485a34e: [reference] The Chapter Approved and Combat Patrol maps are redrawn to match Games Workshop's more closely, and Combat Patrol maps now show the distances theirs print.
+
 ## 0.353.2 (2026-12-23)
 
 ### Patch Changes
