@@ -293,7 +293,7 @@ if (isEntryPoint(import.meta.url)) {
     const revision = git(root, 'rev-parse', 'HEAD').trim()
     const main = process.env.GITHUB_REF === 'refs/heads/main'
     if (main && !isAncestor(root, revision, 'refs/remotes/origin/main')) {
-      throw new Error(`Mobile revision ${revision} is not in origin/main; select its branch for a canary build`)
+      throw new Error(`Mobile revision ${revision} is not in origin/main`)
     }
     if (command === 'plan') {
       const payload = { ...nativeRuntime(root, platform), inputFingerprint: mobileDeliveryFingerprint(root, revision) }

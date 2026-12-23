@@ -277,3 +277,21 @@ it('queues a save that says it starts each choice on its printed default', async
   await saveRoster({ data: { ...roster, name: 'Renamed' } })
   expect(mocks.queue.mock.calls[0]?.[1].printedDefaults).toBe(true)
 })
+
+it('opens a copy an older app left on the device as one, beside a roster that stays as the device keeps it', async () => {
+  await mocks.engines.get('alice')!.storage.change((state: ReturnType<typeof emptyLocalState>) => ({
+    ...state,
+    documents: {
+      'roster:older': { data: { ...roster, id: 'older' }, serverVersion: 1 },
+      'roster:marked': { data: { ...roster, id: 'marked', customUnits: true }, serverVersion: 1 },
+    },
+  }))
+  const opened = async (id: string) => {
+    const access = await rosterAccess({ data: { id } })
+    return { olderCopy: access && 'olderCopy' in access ? access.olderCopy : undefined, marks: access && 'customUnits' in access.roster }
+  }
+  expect([await opened('older'), await opened('marked')]).toEqual([
+    { olderCopy: true, marks: false },
+    { olderCopy: false, marks: true },
+  ])
+})

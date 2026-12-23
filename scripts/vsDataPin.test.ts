@@ -5,6 +5,7 @@ import {
   approvalLine,
   approvalOf,
   approves,
+  pinBranch,
   pinDigest,
   summaryPinsOf,
   verdictOn,
@@ -29,6 +30,19 @@ it.each([
   ['the project every pin is fetched from', sources(pin('1.0.0'), [pin('0.9.0')], 'fork/vs-data')],
 ])('moves the pins for %s', (_, moved) => {
   expect(digestOf(moved)).not.toBe(digestOf(sources()))
+})
+
+it("names a pin branch by main's catalogue and the pins, as VS Data live opened #4070", () => {
+  const [catalogue, snapshotPin, moved] = [
+    '3846697ac8734182d5f1495bd06894791852e8f0',
+    '223693e74265f827055daf052235dae4eb53fe1c',
+    '9cab99bd6606c6fd775025fe2449909735216b2f',
+  ] as const
+  expect(pinBranch(catalogue, snapshotPin, moved)).toBe('chore/vs-data-1f3c385f')
+  // Main's catalogue after the merges that left #4070 behind.
+  expect(pinBranch('1875b126631d592ef5af53442923ddcf96f79922', snapshotPin, moved)).not.toBe('chore/vs-data-1f3c385f')
+  // What a failed read of the branch hands over must not pass for a stale branch.
+  expect(() => pinBranch(catalogue, snapshotPin, '')).toThrow('not a Git object ID')
 })
 
 it('takes only a standing review from someone who can push, naming these exact pins', () => {

@@ -48,7 +48,9 @@ export async function loadRoster(
       if ((queryClient.getQueryState(key)?.dataUpdatedAt ?? 0) <= updatedAt) queryClient.setQueryData(key, data, { updatedAt })
     }
     const { roster, editable, variants, differences, lentBy, faction, price, changes } = value
-    seed(rosterAccessQuery(id).queryKey, { roster, editable, variants, differences, lentBy, faction })
+    // A copy an older app left on this device says so beside the roster (`accessFor`), which the builder's saves read.
+    const olderCopy = 'olderCopy' in value ? { olderCopy: value.olderCopy } : {}
+    seed(rosterAccessQuery(id).queryKey, { roster, editable, variants, differences, lentBy, faction, ...olderCopy })
     seed(rosterChangesQuery(id).queryKey, changes)
     // Keyed as the builder asks, so the editor opens on this answer; an owner's needs unit limits, which a price
     // worked out on this device for unsynced edits can lack. The server prices the list as stored, so a list served
