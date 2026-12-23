@@ -21,6 +21,7 @@ import { correctStratagemTiming } from './stratagemCorrections'
 import type { PrintedTransport } from './transport'
 import type { CatalogueEdition } from './catalogueEdition'
 import type { FrozenArmyRules, FrozenCombat } from './commands'
+import type { FrozenChoiceLimit } from './armyChoiceLimits'
 import type { MissionSelection, MissionSelectionKind } from './missionSelections'
 import {
   applyMissionSelection,
@@ -276,6 +277,11 @@ export type BuiltRoster = {
   eventCpGains?: FrozenEventCpGain[]
   /** The 1 CP the rules its units and Detachments hold gain on a roll, an event or a choice, by name; absent from older logs. */
   claimCpGains?: FrozenClaimCpGain[]
+  /**
+   * How the army picks its rules' options (`withFrozenChoiceLimits`), each rule by name: what the battle blocks, keeps
+   * active and lets run out. Absent from older logs and for a rule no limit was recorded for, which nothing limits.
+   */
+  choiceLimits?: FrozenChoiceLimit[]
   /**
    * The Detachment a valid King of the Colosseum borrow takes its Force Disposition from, as a readable list names it.
    * Frozen with a sealed list only; absent where it borrows none, elsewhere, and from lists sealed before.

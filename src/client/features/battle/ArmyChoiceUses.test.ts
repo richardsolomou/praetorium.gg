@@ -149,6 +149,31 @@ describe("a battle's lines for units that pick an army-wide option on their own"
       }),
     ).toEqual(limits.map(() => ({ lines: [], selecting: [] })))
   })
+
+  // How it adds, how often and how long don't narrow the options, so such a pick keeps the line a plain one gets.
+  it('keeps the line and selection of a free choice that only says how it adds, how often or how long', () => {
+    const selecting = { rule: 'Battle Stances', to: 'selected-friendly' as const, source: 'Master Tactician' }
+    const read = (limit: Pick<BattleChoicePick, 'with' | 'limit' | 'lasts'>) => {
+      const got = choiceUnitsOf(choices, [squad, captain], priced, [
+        { rules: [doctrines] },
+        {
+          rules: [doctrines],
+          battleChoicePicks: [
+            { ...ownPick, ...limit },
+            { ...selecting, ...limit },
+          ],
+        },
+      ]).get('Battle Stances')!
+      return { lines: got.lines, selecting: got.selecting }
+    }
+    const plain = read({})
+    const limited: Pick<BattleChoicePick, 'with' | 'limit' | 'lasts'>[] = [
+      { with: 'replaces' },
+      { limit: 'once-per-battle' },
+      { lasts: 'battle' },
+    ]
+    expect([plain.lines.length > 0, plain.selecting, ...limited.map(read)]).toEqual([true, ['Master Tactician'], plain, plain, plain])
+  })
 })
 
 describe("the side panel's lines for a rule", () => {
