@@ -74,9 +74,10 @@ export default defineConfig({
     sequence: { sequencer: RecordedTimeSequencer },
     // Most suites load a whole catalogue snapshot before their tests, which takes longer than the default on a busy runner.
     hookTimeout: 60_000,
-    // Database suites migrate a fresh database and run whole product flows inside one test.
+    // Database suites create a database and run whole product flows inside one test.
     testTimeout: 30_000,
     // `--changed` follows imports, and suites read these from disk or run them as processes, so a change to one runs every suite.
+    // No suite reads another's test file, so a changed one under `scripts` runs by itself.
     forceRerunTriggers: [
       ...configDefaults.forceRerunTriggers,
       ...[
@@ -88,7 +89,7 @@ export default defineConfig({
         'catalogue.json',
         'catalogue/**',
         'drizzle/**',
-        'scripts/**',
+        'scripts/**/!(*.test.ts)',
         'mobile/**',
         '.github/**',
         'src/**/*.worker.ts',
