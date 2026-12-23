@@ -333,7 +333,7 @@ describe('abilityReminderFits', () => {
 
 describe('chosenReminderAbilities', () => {
   it('names a chosen enhancement', () => {
-    expect(chosenReminderAbilities([{ kind: 'enhancement', chosen: 'casket' }])).toEqual(['enhancement:casket'])
+    expect(chosenReminderAbilities([{ kind: 'enhancement', chosen: 'casket' }])).toEqual([['enhancement:casket']])
   })
 
   it('ignores a declined upgrade', () => {

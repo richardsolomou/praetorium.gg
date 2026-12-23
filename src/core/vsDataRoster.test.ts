@@ -38,6 +38,10 @@ const construction: VsDataConstruction = {
         ],
       }),
       order: record('Order', { unitLimits: [{ keywords: ['EMPEROR’S CHAMPION'], max: 1 }] }),
+      // Either kind of leader, never both, as T'au takes Commander Farsight or an Ethereal.
+      cadre: record('Cadre', {
+        unitLimits: [{ keywords: ['COMMANDER', 'ETHEREAL'], anyOf: [['COMMANDER'], ['ETHEREAL']], exclusive: true }],
+      }),
       court: record('Court', {
         allies: [
           {
@@ -93,6 +97,8 @@ const construction: VsDataConstruction = {
       'band.boss': record('Boss', { faction: 'band', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
       'band.retinue': record('Retinue', { faction: 'band', keywords: ['INFANTRY'], sizes: [2] }),
       'court.crew': record('Crew', { faction: 'court', keywords: ['INFANTRY'], sizes: [1] }),
+      'cadre.commander': record('Commander', { faction: 'cadre', keywords: ['CHARACTER', 'COMMANDER'], sizes: [1] }),
+      'cadre.ethereal': record('Ethereal', { faction: 'cadre', keywords: ['CHARACTER', 'ETHEREAL'], sizes: [1] }),
       'order.champion': record('Emperor’s Champion', { faction: 'order', keywords: ['CHARACTER', "EMPEROR'S CHAMPION"], sizes: [1] }),
       'order.herald': record('Emperor’s Champion', { faction: 'order', keywords: ['CHARACTER', 'EMPEROR’S CHAMPION'], sizes: [1] }),
     },
@@ -519,6 +525,11 @@ describe('vsUnitAllowance', () => {
 
   it('counts the roster’s other units against a shared keyword limit', () => {
     expect(vsUnitAllowance(definitions, roster([{ unit: 'band.retinue' }], 'band', []), 'band.boss').limit).toBe(0)
+  })
+
+  it('takes no unit of one alternative of an exclusive limit beside a unit of the other', () => {
+    expect(vsUnitAllowance(definitions, roster([{ unit: 'cadre.ethereal' }], 'cadre', []), 'cadre.commander').limit).toBe(0)
+    expect(vsUnitAllowance(definitions, roster([{ unit: 'cadre.commander' }], 'cadre', []), 'cadre.commander').limit).toBeNull()
   })
 })
 

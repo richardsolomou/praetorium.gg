@@ -6,12 +6,13 @@ import { currentStratagemId } from '../src/core/legacyStratagemIds'
 import { battleDetachmentData, selectedBattleDetachmentData } from '../src/shared/battleDetachmentData'
 import { selectedDetachmentRules } from '../src/shared/selectedDetachmentRules'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { holdsSummaries } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 /** Whether the snapshot holds BSData's catalogue tree, whose Titan books store the Detachments they borrow. */
 const treed = fs.existsSync(path.join(directory, 'definitions'))
 
-describe.skipIf(!fs.existsSync(directory))('battle Stratagems by VS Data Detachment record', () => {
+describe.skipIf(!holdsSummaries(directory))('battle Stratagems by VS Data Detachment record', () => {
   let snapshot: ReturnType<typeof sharedSnapshot>
   beforeAll(() => {
     snapshot = sharedSnapshot(directory)

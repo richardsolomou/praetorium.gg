@@ -1642,4 +1642,20 @@ describe('a unit that must be the Warlord beside a Warlord with no catalogue tre
       'primarch',
     ])
   })
+  it('asks a list naming no Warlord for it, unless the list waives its Warlord rule', () => {
+    const asked = (waived: boolean) =>
+      calculateRosterPrice(
+        {
+          catalogueId: 'cat',
+          detachmentIds: [],
+          disposition: null,
+          waivedRules: waived ? ['warlord'] : [],
+          limit: 2_000,
+          units: [{ entryId: 'primarch', vs: { models: { 'host.primarch.primarch': 1 }, options: {} } }],
+        },
+        { ...loaded, vsRoster },
+        rulesWithout,
+      )!.errors.some((error) => error.entryId === 'army' && error.message === 'needs Primarch as its Warlord')
+    expect({ enforced: asked(false), waived: asked(true) }).toEqual({ enforced: true, waived: false })
+  })
 })

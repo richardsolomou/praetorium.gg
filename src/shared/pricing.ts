@@ -71,6 +71,7 @@ import {
   vsDataEnhancementsRefused,
   vsDataCheck,
   vsDataUnheld,
+  isUnnamedWarlordError,
   vsDataPlaces,
   vsDataWithoutDetachments,
   SAVED_CHOICE_UNAVAILABLE,
@@ -86,10 +87,12 @@ import { kotcViolations, warlordCountProblem } from './formatRestrictions'
 import { vsDataRefusedUnits, vsDataUnofferedAllies, vsUnitName } from './vsDataOffers'
 import { inBook, pickBookOf, vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
 import { attachmentIndexFor } from './vsBookAttachments'
+import { transportSizedModels } from './vsDataAttachments'
 import { type LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
 import { type ImportNames, storedNames } from './importNames'
 import { nonMatchedPlayKindIn } from './catalogueUnit'
+import { savedEnhancementIds } from './savedAlertKeys'
 import type { NonMatchedPlayKind } from '../core/name'
 import type { Datasheet } from '../contracts/catalogue'
 import type { PriceInput } from '../contracts/schemas'
@@ -803,6 +806,11 @@ function calculateRoster(
     })
     return filed.length === 1 ? filed[0] : undefined
   }
+  // The option IDs an alert saved before VS Data keys it by, so the option's bell finds that alert (`subjectReminder`).
+  const savedIds = (enhancement: string) => {
+    const mergedIds = savedEnhancementIds(loaded, enhancement)
+    return mergedIds.length ? { mergedIds } : {}
+  }
   // The Enhancements a chosen Detachment gives a VS pick on its own (`holdsAutomatically`), as Pantheon of Woe gives each
   // C'tan Shard of the Deceiver its Singularity Matrix, with the Detachment that gives each.
   const automaticEnhancements = (vs: NonNullable<BuiltUnit['vs']>) => {
@@ -968,10 +976,15 @@ function calculateRoster(
     ...savedChanges,
     ...picked.flatMap((unit) => (unpriced.has(unit.key) ? [{ entryId: unit.entryId, entryName: unit.name, message: UNPRICED_PICK }] : [])),
     ...attachmentErrorsSaidOnce,
-    // King of the Colosseum's own Detachment count, which the player can waive, stands for VS Data's.
+    // King of the Colosseum's own Detachment count, which the player can waive, stands for VS Data's, and a list waiving
+    // its Warlord rule is not asked to name the model that must be its Warlord.
     ...(vsData
       ? [
-          ...vsData.filter((error) => !(isKotcLimit(data.limit) && error.message === 'needs one to three Detachments')),
+          ...vsData.filter(
+            (error) =>
+              !(isKotcLimit(data.limit) && error.message === 'needs one to three Detachments') &&
+              !(isUnnamedWarlordError(error) && !enforces(data.waivedRules, isKotcLimit(data.limit) ? 'kotc-warlord' : 'warlord')),
+          ),
           ...vsDataUnofferedAllies(loaded, data.catalogueId, picked),
         ]
       : vsDataRefusedUnits(loaded, data, picked)),
@@ -1226,7 +1239,7 @@ function calculateRoster(
                   [description ? undefined : filed && vsRecordFactsOf(loaded, `ability:${filed.vsDataId}`)],
                 ),
                 ...(detachment ? { detachment } : {}),
-                ...(filed ? { vsDataId: filed.vsDataId } : {}),
+                ...(filed ? { vsDataId: filed.vsDataId, ...savedIds(filed.vsDataId) } : {}),
                 // A device that holds no words judges the option in combat and suggests its reminder from these.
                 ...(combat === undefined ? {} : { combat }),
                 ...(reminder ? { reminder } : {}),
@@ -1262,6 +1275,7 @@ function calculateRoster(
             ),
             detachment,
             vsDataId: enhancement.id,
+            ...savedIds(enhancement.id),
           },
         ]
       })
@@ -1279,8 +1293,10 @@ function calculateRoster(
       // model holds a piece of wargear, so its tokenized options name none.
       const unitFacts = vsPickFacts(loaded, unit.entryId)
       const { modelLines, wounds } = remember(builtModelLines, unit.source, () => {
+        const definitions = vsDefinitionsOf(loaded)
+        const sized = definitions ? transportSizedModels(definitions) : undefined
         const linesOn = (sheet: Datasheet | null, fielded: readonly CombatCarrier[] = carriers, named = false) =>
-          modelLinesOf(fielded, held, unit.size.models, sheet, unitFacts, named)
+          modelLinesOf(fielded, held, unit.size.models, sheet, unitFacts, named, sized)
         // A VS pick's models stand on VS Data's own lines, as the simulator defends them (`onVsLines`), on the sheet VS
         // Data's records make (`vsOnlySheet`).
         const printed = vsOnlySheet(loaded, catalogueId, unit.entryId, unit.vs.unit)

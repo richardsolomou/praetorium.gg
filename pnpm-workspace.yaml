@@ -29,5 +29,6 @@ overrides:
   'node-forge@<1.4.4': ^1.4.4
   'cross-spawn@<7.1.1': ^7.1.1
   'semver@>=6.0.0 <6.3.2': ^6.3.2
+  '@modelcontextprotocol/sdk>hono@<4.13.26': ^4.13.26
   # plist 5 is ESM-only; simple-plist (xcode, @expo/config-plugins) loads it through Node 24's require(esm).
   'plist@<5.0.1': ^5.0.1

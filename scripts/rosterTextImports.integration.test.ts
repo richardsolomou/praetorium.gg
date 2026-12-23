@@ -16,16 +16,15 @@ import type { LoadedRules } from '../src/shared/rules'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import { importRosterFile } from '../src/shared/rosterFiles'
 import { importVsMaps } from '../src/server/importVsMaps'
+import { loadCatalogueTranslations } from '../src/server/catalogueTranslations'
 import { vsSpelledWargear } from '../src/shared/importedVsPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { remember } from '../src/core/collections'
+import { holdsSummaries } from './lib/vsSnapshotPicks'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
-// Lists VS Data does not read yet without a catalogue tree beside it: a squad printing no model lines, drones placed by
-// model, cards in another language, a short text naming some models, and losses a group's lines leave unsaid.
-const unreadWithoutTree = !fs.existsSync(`${source}/definitions`)
 
-describe.skipIf(!fs.existsSync(source))('genuine exports from other army builders', () => {
+describe.skipIf(!holdsSummaries(source))('genuine exports from other army builders', () => {
   let catalogue: LoadedCatalogue
   let rules: LoadedRules | null
   beforeAll(() => {
@@ -219,8 +218,7 @@ Warboss - Warlord (100 pts)
       'Berzerker Warband',
       'Chaos Terminators (170 points)\n  • 1x World Eaters Terminator Champion\n    • 1x Paired accursed weapons\n  • 4x World Eaters Terminator\n    • 4x Combi-bolter\n      4x Power fist',
     )
-    if (!unreadWithoutTree) return expect(summary(file).mismatches).toEqual([])
-    // VS Data's current rules take fewer power fists in the squad, so with no BSData books it comes in as printed, noted.
+    // VS Data's current rules take fewer power fists in the squad, so it comes in as printed, noted.
     expect(summary(file).mismatches).toEqual([
       {
         unit: 'Chaos Terminators',
@@ -769,6 +767,11 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
   // server reads them, through the frozen per-choice map.
   const onServer = (file: string) => importRosterFile({ file }, catalogue, undefined, rules, undefined, undefined, importVsMaps())
 
+  // As the server reads a list, with every name the official app prints in another language.
+  let translations: ReturnType<typeof loadCatalogueTranslations> | undefined
+  const translated = (file: string) =>
+    importRosterFile({ file }, catalogue, undefined, rules, (translations ??= loadCatalogueTranslations(source)), undefined, importVsMaps())
+
   const appExport = (detachment: string, unit: string, dataVersion: number) =>
     `Imported (2,000 Points)\n\nSpace Marines\nBlood Angels\n${detachment} (1 Detachment Point)\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit}\n\nExported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
   const terminators = (points: number) => `Terminator Squad (${points} Points)
@@ -987,7 +990,7 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
     expect(imported(file).unplaced).toEqual([])
   })
 
-  it.skipIf(unreadWithoutTree)("reads a squad's wargear in VS Data's spelling as the model that carries it", () => {
+  it("reads a squad's wargear in VS Data's spelling as the model that carries it", () => {
     const result = imported(
       officialApp(
         'Aeldari',
@@ -1012,7 +1015,7 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
       catalogue,
       rules,
     )!.units
-    expect(unit!.wargear).toContainEqual({ name: 'Channeler stones', count: 1 })
+    expect(unit!.wargear).toContainEqual({ name: 'Channeller Stones', count: 1 })
   })
 
   const voidscarred = officialApp(
@@ -1187,7 +1190,7 @@ Created with newrecruit.eu v36.47`
     expect(wargear(file, 'Plague Marines')).toEqual(expect.arrayContaining(['1x heavy plague weapon', '2x plasma gun']))
   })
 
-  it.skipIf(unreadWithoutTree)('places the reported Crisis Battlesuit drones New Recruit lists by model', () => {
+  it('places the reported Crisis Battlesuit drones New Recruit lists by model', () => {
     const file = newRecruit(
       "Xenos - T'au Empire",
       `3x Crisis Fireknife Battlesuits (130 pts)
@@ -1204,7 +1207,7 @@ Created with newrecruit.eu v36.47`
     expect(imported(file).unplaced).toEqual([])
   })
 
-  it.skipIf(unreadWithoutTree)('fields every drone a Crisis squad lists without saying who carries it', () => {
+  it('fields every drone a Crisis squad lists without saying who carries it', () => {
     const file = newRecruit(
       "Xenos - T'au Empire",
       `3x Crisis Starscythe Battlesuits (130 pts)
@@ -1213,19 +1216,351 @@ Created with newrecruit.eu v36.47`
 • 1x Crisis Starscythe Shas'vre: Gun Drone, Marker Drone, 2x Burst cannon, Battlesuit fists`,
     )
     expect(wargear(file, 'Crisis Starscythe Battlesuits')).toEqual(
-      expect.arrayContaining(['3x twin pulse carbine', '2x shield drone', '1x marker drone']),
+      expect.arrayContaining(['3x gun drone', '2x shield drone', '1x marker drone']),
     )
   })
 
-  it.skipIf(unreadWithoutTree)('reports a Crisis squad that came in with fewer of the Shield Drones New Recruit lists', () => {
+  it('fields a Shield Drone for each model of a Crisis squad that lists them', () => {
     const file = newRecruit(
       "Xenos - T'au Empire",
       `3x Crisis Sunforge Battlesuits (125 pts)
 • 1x Crisis Sunforge Shas’vre: Marker Drone, Shield Drone, 2x Fusion blaster, Battlesuit fists
 • 2x Crisis Sunforge Shas’ui: 2 with Gun Drone, Shield Drone, Battlesuit fists, 2x Fusion blaster`,
     )
+    expect(onServer(file).unplaced).toEqual([])
+    expect(wargear(file, 'Crisis Sunforge Battlesuits')).toContain('3x shield drone')
+  })
+
+  // Models lists name otherwise than VS Data does, each from a different builder's habit.
+  it.each<[string, string, string, number, string[]]>([
+    [
+      'by their loadout',
+      officialApp(
+        'Grey Knights',
+        `Paladin Squad (225 Points)
+  • 1x Paragon
+    ◦ 1x Nemesis force weapon
+    ◦ 1x Storm bolter
+  • 1x Paladin with Heavy Weapon
+    ◦ 1x Nemesis force weapon
+    ◦ 1x Psycannon
+  • 1x Paladin with Narthecium
+    ◦ 1x Apothecary's narthecium
+    ◦ 1x Nemesis force weapon
+  • 1x Paladin
+    ◦ 1x Nemesis force weapon
+    ◦ 1x Storm bolter
+  • 1x Paladin with Ancient's Banner
+    ◦ 1x Ancient's Banner
+    ◦ 1x Nemesis force weapon
+    ◦ 1x Storm bolter`,
+      ),
+      'Paladin Squad',
+      5,
+      ['5x nemesis force weapon', '3x storm bolter', '1x ancient’s banner', '1x psycannon'],
+    ],
+    [
+      'by a loadout VS Data does not spell, beside the wargear it holds',
+      newRecruit(
+        'Imperium - Adepta Sororitas',
+        `5x Seraphim Squad (75 pts)
+• 1x Seraphim Superior: Close combat weapon, 2x Bolt pistol
+• 3x Seraphim: 3 with 2x Bolt pistol, Close combat weapon
+• 1x Seraphim with Special Weapons: Close combat weapon, 2x Ministorum hand flamer`,
+      ),
+      'Seraphim Squad',
+      5,
+      ['8x bolt pistol', '2x ministorum hand flamer'],
+    ],
+    [
+      'in fewer words',
+      newRecruit(
+        'Imperium - Grey Knights',
+        `5x Interceptor Squad (135 pts)
+• 1x Justicar: Nemesis force weapon, Storm bolter
+• 4x Interceptor: 4 with Nemesis force weapon, Storm bolter`,
+      ),
+      'Interceptor Squad',
+      5,
+      ['5x storm bolter'],
+    ],
+    [
+      'leaving out the one that changed nothing',
+      newRecruit(
+        'Imperium - Grey Knights',
+        `5x Interceptor Squad (135 pts)
+• 4x Interceptor: 4 with Nemesis force weapon, Storm bolter`,
+      ),
+      'Interceptor Squad',
+      5,
+      ['5x storm bolter'],
+    ],
+    [
+      'in an Ork plural',
+      newRecruit(
+        'Xenos - Orks',
+        `5x Flash Gitz (80 pts)
+• 1x Kaptin: Choppa, Snazzgun
+• 4x Flash Gitz: 4 with Choppa, Snazzgun`,
+      ),
+      'Flash Gitz',
+      5,
+      ['5x snazzgun'],
+    ],
+    [
+      "beneath another model's line",
+      officialApp(
+        'Astra Militarum',
+        `Militarum Tempestus Command Squad (85 Points)
+  • 4x Tempestus Scion
+    ◦ 4x Close combat weapon
+    ◦ 3x Hot-shot lasgun
+    ◦ 1x Plasma gun
+    ◦ 1x Tempestor Prime
+    ◦ 1x Bolt pistol
+    ◦ 1x Tempestus dagger`,
+      ),
+      'Militarum Tempestus Command Squad',
+      5,
+      ['1x tempestus dagger', '3x hot-shot lasgun', '1x plasma gun'],
+    ],
+  ])('reads a squad whose list names its models %s', (_shape, file, unit, models, held) => {
+    const result = onServer(file)
+    expect(result.unplaced).toEqual([])
+    expect(result.units[0]?.models).toBe(models)
+    expect(wargear(file, unit)).toEqual(expect.arrayContaining(held))
+  })
+
+  // Wargear lists print otherwise than VS Data names it, each from a different builder's habit.
+  it.each<[string, string, string, string[]]>([
+    [
+      'in another language',
+      officialApp(
+        'Blood Angels',
+        `Predator Baal (145 Points)
+  • 1x Bólter tormenta
+  • 1x Cañón tormenta de llamas Baal
+  • 2x Lanzallamas pesado
+  • 1x Misil cazador-asesino
+  • 1x Orugas blindadas`,
+      ),
+      'Baal Predator',
+      ['1x storm bolter', '1x baal flamestorm cannon', '2x heavy flamer', '1x hunter-killer missile'],
+    ],
+    [
+      'with its count in words',
+      newRecruit(
+        'Chaos - Death Guard',
+        '1x Defiler (170 pts): Two excruciator cannons, Hades battle cannon, Hades lascannon, Electroscourge',
+      ),
+      'Defiler',
+      ['2x excruciator cannon', '1x hades lascannon', '1x electroscourge'],
+    ],
+    [
+      'once joined and once apart',
+      `Knights - Imperial Knights - Take and Hold - Freeblade Company (445 Points)
+
+Knight Castellan: 2 shieldbreaker missile launchers and twin siegebreaker cannon, 2x Shieldbreaker missile launcher, Twin siegebreaker cannon, Plasma decimator, Titanic feet, 2x Twin meltagun, Volcano lance (445 pts)`,
+      'Knight Castellan',
+      ['2x shieldbreaker missile launcher', '1x twin siegebreaker cannon'],
+    ],
+    [
+      'for a squad whose size only the wargear says',
+      officialApp(
+        'Adepta Sororitas',
+        `Repentia Squad (100 Points)
+  • 1x Bolt pistol
+  • 1x Neural whips
+  • 6x Penitent eviscerator`,
+      ),
+      'Repentia Squad',
+      ['6x penitent eviscerator', '1x neural whips'],
+    ],
+    [
+      'as one name for every melee weapon',
+      newRecruit('Xenos - Drukhari', '1x Lady Malys (100 pts): Melee Weapons'),
+      'Lady Malys',
+      ['1x lady’s blade', '1x razor fan'],
+    ],
+    [
+      'which every model is named for',
+      newRecruit(
+        'Imperium - Adeptus Astartes - Space Wolves',
+        `5x Wulfen with Storm Shields (125 pts)
+• 5x Wulfen: 5 with Storm shield, Thunder Hammer, Stormfrag auto-launcher`,
+      ),
+      'Wulfen with Storm Shields',
+      ['5x thunder hammer', '5x stormfrag auto-launcher'],
+    ],
+    [
+      'in fewer words',
+      newRecruit(
+        'Chaos - Chaos Knights',
+        '1x Knight Despoiler (380 pts): Battle cannon and heavy stubber, Reaper chainsword, Daemonbreath meltagun, Titanic feet',
+      ),
+      'Knight Despoiler',
+      ['1x despoiler battle cannon', '1x diabolus heavy stubber', '1x reaper chainsword', '1x daemonbreath meltagun'],
+    ],
+    [
+      'with an ampersand for "and"',
+      newRecruit('Xenos - Drukhari', '1x Raider (80 pts): Bladevanes & chainsnares, Disintegrator cannon'),
+      'Raider',
+      ['1x bladevanes and chainsnares', '1x disintegrator cannon'],
+    ],
+    [
+      'in brackets after what it replaces',
+      newRecruit(
+        'Xenos - Orks',
+        `10x Boyz (80 pts)
+• 1x Boss Nob: Kustom Choppa and Kombi-skorcha (Kustom Shoota, Power Klaw)
+• 9x Boy: 9 with Choppa, Shoota`,
+      ),
+      'Boyz',
+      ['1x kustom shoota', '1x power klaw'],
+    ],
+    [
+      'as the models carrying it',
+      newRecruit(
+        'Chaos - Chaos Space Marines',
+        `5x Chaos Terminator Squad (180 pts)
+• 1x Terminator Champion: Accursed weapon, Combi-bolter
+• 2x Power fist and combi-bolter: 2 with Power fist, Combi-bolter
+• 1x Chainfist and combi-bolter: Chainfist, Combi-bolter
+• 1x Heavy weapon: Accursed weapon, Reaper autocannon`,
+      ),
+      'Chaos Terminator Squad',
+      ['2x accursed weapon', '4x combi-bolter', '1x chainfist', '2x power fist', '1x reaper autocannon'],
+    ],
+    [
+      'without the close combat weapon every model has',
+      newRecruit(
+        'Xenos - Genestealer Cults',
+        `10x Neophyte Hybrids (65 pts)
+• 9x Neophyte Hybrid
+    8 with Hybrid firearm
+    1 with Mining laser
+• 1x Neophyte Leader: Autopistol, anointed pistol and power weapon`,
+      ),
+      'Neophyte Hybrids',
+      ['8x hybrid firearm', '1x mining laser', '1x anointed pistol', '1x power weapon'],
+    ],
+  ])('reads wargear a list prints %s', (_shape, file, unit, held) => {
+    const result = translated(file)
+    expect(result.unplaced).toEqual([])
+    const [read] = calculateRosterPrice(
+      { catalogueId: result.catalogueId!, detachmentIds: result.detachmentIds, disposition: null, limit: 2000, units: result.units },
+      catalogue,
+      rules,
+    )!.units
+    expect(read!.name.replace(/\u2011/g, '-')).toBe(unit)
+    expect(read!.wargear.map((piece) => `${piece.count}x ${piece.name.toLowerCase()}`)).toEqual(expect.arrayContaining(held))
+  })
+
+  it('counts the Champion among ten models a list calls by the troopers’ name', () => {
+    const file = officialApp('Chaos Space Marines', 'Possessed (240 Points)\n  • 10x Possessed\n    ◦ 10x Hideous mutations')
+    expect(onServer(file).units[0]?.vs?.models).toEqual({
+      'chaos-space-marines.possessed.possessed': 9,
+      'chaos-space-marines.possessed.possessed-champion': 1,
+    })
+  })
+
+  const chosen = (pistols: string) =>
+    officialApp(
+      'Chaos Space Marines',
+      `Chosen (250 Points)
+  • 1x Chosen Champion
+    ◦ 1x Accursed weapon
+    ◦ 1x Bolt pistol
+    ◦ 1x Combi-weapon
+  • 9x Chosen
+    ◦ 5x Accursed weapon
+    ${pistols}
+    ◦ 4x Boltgun
+    ◦ 1x Chaos Icon
+    ◦ 3x Combi-weapon
+    ◦ 2x Paired accursed weapons
+    ◦ 2x Power fist`,
+    )
+
+  it('arms ten Chosen in many loadouts, each kind of model with what the list prints beneath it', () => {
+    const file = chosen('◦ 7x Bolt pistol\n    ◦ 2x Plasma pistol')
+    expect(onServer(file).unplaced).toEqual([])
+    expect(wargear(file, 'Chosen')).toEqual(
+      expect.arrayContaining(['4x combi-weapon', '2x paired accursed weapons', '2x plasma pistol', '2x power fist', '1x chaos icon']),
+    )
+  })
+
+  // More plasma pistols than the squad may take: it comes in for the list check to refuse, never as a squad it may take.
+  it('notes ten Chosen whose loadout the current rules refuse, as printed', () => {
+    const file = chosen('◦ 4x Bolt pistol\n    ◦ 5x Plasma pistol')
     expect(onServer(file).unplaced).toEqual([
-      { unit: 'Crisis Sunforge Battlesuits', choices: [{ name: '3x Shield Drone', reason: 'it came in as 2x Shield Drone' }] },
+      {
+        unit: 'Chosen',
+        choices: [
+          { name: 'Loadout', reason: 'the current rules refuse it as read; it came in as the list prints it, to check in the builder' },
+        ],
+      },
+    ])
+    expect(wargear(file, 'Chosen')).toContain('5x plasma pistol')
+  })
+
+  it('gives a unit an upgrade VS Data added after the catalogue IDs were frozen', () => {
+    const result = translated(
+      official(
+        'Tyranids',
+        'Crusher Stampede',
+        `Carnifexes (105 points)
+  • 1x Carnifex
+    • 1x Carnifex crushing claws
+      1x Chitinous claws and teeth
+      1x Heavy venom cannon
+  • Enhancement: Enhanced Senses (Upgrade)`,
+      ),
+    )
+    expect(result.unplaced).toEqual([])
+    expect(result.units[0]?.vs?.enhancement).toBe('tyranids.crusher-stampede.enhanced-senses')
+  })
+
+  it('says which lines it left out where a list prints them in a script no name is known in', () => {
+    const file = newRecruit('Xenos - Drukhari', '1x Lady Malys (100 pts): Melee Weapons, 未知武器')
+    expect(translated(file).unplaced.flatMap((unit) => unit.choices.map((choice) => choice.name))).toEqual(['未知武器'])
+  })
+
+  // Two heavy weapons need ten Terminators, but the points are five's, so it is five for the list check to refuse.
+  it('keeps the size a list’s points give a squad whose loadout the current rules refuse', () => {
+    const file = officialApp(
+      'Chaos Space Marines',
+      `Chaos Terminator Squad (185 Points)
+  • 5x Accursed weapon
+  • 3x Combi-bolter
+  • 2x Reaper autocannon`,
+    )
+    const result = translated(file)
+    expect(result.units[0]?.models).toBe(5)
+    expect(result.unplaced.flatMap((unit) => unit.choices.map((choice) => choice.name))).toEqual(['Loadout'])
+  })
+
+  // The server reads one text for every user on one thread, so no line may make a name's patterns backtrack.
+  it.each([
+    ['brackets', `with ${'('.repeat(1900)}`],
+    ['spaces', `a${' '.repeat(1900)}b`],
+  ])('reads lines of nothing but %s without stalling', (_shape, name) => {
+    const lines = Array.from({ length: 20 }, () => `  • 1x ${name}`)
+    const started = performance.now()
+    imported(officialApp('Chaos Space Marines', ['Possessed (240 Points)', ...lines].join('\n')))
+    expect(performance.now() - started).toBeLessThan(3000)
+  })
+
+  it('asks for a squad again whose list names a loadout it never says', () => {
+    const file = newRecruit(
+      'Imperium - Adepta Sororitas',
+      `5x Seraphim Squad (75 pts)
+• 1x Seraphim Superior
+• 2x Seraphim
+• 2x Seraphim with Special Weapons`,
+    )
+    expect(onServer(file).unplaced).toEqual([
+      { unit: 'Seraphim Squad', choices: [{ name: 'Seraphim Squad', reason: 'its loadout could not be read, so add it again' }] },
     ])
   })
 
@@ -1291,7 +1626,7 @@ Exported from 40k.app, view the full list here:`
   })
 
   // Only the card's composition names the leaders, and only another faction's card names the detachment.
-  it.skipIf(unreadWithoutTree)('reads the models and detachments a French export names as the cards print them', () => {
+  it('reads the models, wargear and detachments a French export names as the cards print them', () => {
     const file = `Loups (585 Points)
 
 Space Marines
@@ -1325,8 +1660,16 @@ Terminators Gardes Loups (385 Points)
      ◦ 9x Bolter Tempête
 
 Exported with App Version: v2.8.1 (1), Data Version: v995`
-    const { detachments, mismatches, points } = summary(file)
-    expect({ detachments, mismatches, points }).toEqual({ detachments: 2, mismatches: [], points: '585 for 585' })
+    const result = translated(file)
+    expect([...result.unknown, ...result.unplaced]).toEqual([])
+    // Each squad prints what its models start with, so none may come in with a loadout chosen for it.
+    expect(result.units.map((unit) => [unit.models, unit.vs?.options])).toEqual([
+      [3, {}],
+      [3, {}],
+      [10, {}],
+    ])
+    expect(result.detachmentIds).toHaveLength(2)
+    expect([result.currentPoints, result.reportedPoints]).toEqual([585, 585])
   })
 
   it.each([
@@ -1374,17 +1717,14 @@ Exported with App Version: v2.8.1 (149), Data Version: v995`,
     ])
   })
 
-  it.skipIf(unreadWithoutTree)(
-    'reads an option named with a comma that ListForge short text lists among the items, as "1 mauler chainblade, 7 chainblades"',
-    () => {
-      expect(
-        summary(`Pack - World Eaters - Take and Hold - Berzerker Warband (130 Points)
+  it('reads an option named with a comma that ListForge short text lists among the items, as "1 mauler chainblade, 7 chainblades"', () => {
+    expect(
+      summary(`Pack - World Eaters - Take and Hold - Berzerker Warband (130 Points)
 
 Jakhals: Jakhal Pack Leader, Dishonoured w/ skullsmasher and mangler, 1 mauler chainblade, 7 chainblades, Icon of Khorne (130 pts)`)
-          .mismatches,
-      ).toEqual([])
-    },
-  )
+        .mismatches,
+    ).toEqual([])
+  })
 
   it('reads an option whose name ends in brackets that ListForge short text gives a counted model, as "4x Drakolithe (Once per battle, per token)"', () => {
     expect(
@@ -1489,15 +1829,20 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
     expect(summary(file)).toEqual({ format: '40k-app', faction, detachments, units, attached, mismatches: [], points })
   })
 
-  // Its Sisters of Battle Squad and Imperial Navy Breachers are among the lists `unreadWithoutTree` names.
-  it.skipIf(unreadWithoutTree)('imports 40k.app text of Agents of the Imperium without mismatches', () => {
-    expect(summary(agentsFortyKApp)).toEqual({
+  // The Breachers print loadouts the current rules refuse, and the Sisters eleven guns between ten models.
+  it('imports 40k.app text of Agents of the Imperium, noting the loadouts the current rules refuse', () => {
+    const { mismatches, ...rest } = summary(agentsFortyKApp)
+    expect(mismatches.map((mismatch) => ('unit' in mismatch ? mismatch.unit : mismatch.name))).toEqual([
+      'Imperial Navy Breachers (entry 4)',
+      'Imperial Navy Breachers (entry 5)',
+      'Sisters of Battle Squad',
+    ])
+    expect(rest).toEqual({
       format: '40k-app',
       faction: 'Imperium - Agents of the Imperium',
       detachments: 1,
       units: '11 of 11',
       attached: 2,
-      mismatches: [],
       points: '3125 for 3155',
     })
   })
@@ -1753,12 +2098,15 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
     expect(wargear(astraMilitarumNewRecruit, 'Krieg Command Squad')).toContain('1x power weapon')
   })
 
-  it.skipIf(unreadWithoutTree)('reports a stated weapon its unit lost though a group bears its name', () => {
+  // No veteran may hold both, and which the list means is the player's to say.
+  it('asks for a Krieg Command Squad again whose veteran states two weapons for one', () => {
     const both = astraMilitarumNewRecruit.replace(
       '◦ 1x Power weapon\n◦ 1x Regimental',
       '◦ 1x Power weapon\n◦ 1x Trench club\n◦ 1x Regimental',
     )
-    expect(imported(both).unplaced.flatMap((unit) => unit.choices.map((choice) => choice.name))).toEqual(['Power weapon'])
+    expect(imported(both).unplaced).toEqual([
+      { unit: 'Krieg Command Squad', choices: [{ name: 'Krieg Command Squad', reason: 'its loadout could not be read, so add it again' }] },
+    ])
   })
 
   it('takes the German Krieg force disposition from its detachment', () => {

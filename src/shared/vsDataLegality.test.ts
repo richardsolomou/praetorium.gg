@@ -710,6 +710,14 @@ describe('a Warlord a unit checked by its datasheet holds', () => {
   it('is the model its toggle names, so a SUPREME COMMANDER holding it is not told to', () => {
     expect(bound('host.throne.king')).toEqual([])
   })
+
+  // VS Data words this for the list as "a model that must be the warlord needs one of model:… as warlord".
+  it('is named for the list by the model that must hold it when the list names none', () => {
+    const listed = vsDataErrors(court, { catalogueId: 'bs-host', detachmentIds: [], limit: 1000 }, [
+      unit({ entryId: 'bs-throne', size: { models: 2, min: 2, max: 2 } }),
+    ])
+    expect(listed?.filter((error) => error.entryId === 'army').map((error) => error.message)).toContain('needs King as its Warlord')
+  })
 })
 
 describe('abilityRecordFacts', () => {

@@ -22,13 +22,14 @@ import { checkoutReferenceKey } from './lib/checkoutReferenceKey'
 import { prepareReferenceBundle } from './lib/offlineReferenceCache'
 import { namesIn, normal, rulesTexts, sourceProse, stringsIn, textCharacteristicTypes } from './lib/sourceProse.fixtures'
 import { PUBLIC_REFERENCE_QUERIES } from '../src/contracts/appSnapshot'
+import { holdsSummaries } from './lib/vsSnapshotPicks'
 
 const isReferenceQueries = (value: unknown) =>
   Array.isArray(value) &&
   value.every((entry: { key?: unknown[] } | null) => Array.isArray(entry?.key) && PUBLIC_REFERENCE_QUERIES.has(String(entry.key[0])))
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
-const exists = fs.existsSync(source)
+const exists = holdsSummaries(source)
 const root = exists ? fs.realpathSync(source) : source
 
 type Payload = { name: string; value: unknown }

@@ -155,7 +155,7 @@ const shelfOf = (book: ReturnType<typeof bookOf>, facts: Record<string, unknown>
     attachments: vsRoster.attachments,
     vsRoster: {
       ...vsRoster,
-      abilities: { records: {}, names: { 'host.rhino.transport': 'Transport', ...names } },
+      abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.rhino.transport': 'Transport', ...names } },
       // Murdermind's rule lets its bearer join Lokhust Destroyers, as its v0.18.29 record's `attachment` fact says.
       facts: {
         'ability:host.cursed-legion.murdermind': textFactsOfVsData({ attachment: { units: ['Lokhust Destroyers'], role: 'supports' } }),

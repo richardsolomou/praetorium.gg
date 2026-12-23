@@ -410,6 +410,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
                     z.object({
                       name: name,
                       models: z.number().int().min(1).max(100),
+                      model: z.string().max(200).optional(),
                       wounds: z.number().int().min(1).max(100).optional(),
                       wargear: z.array(z.object({ name: name, count: z.number().int().min(1).max(100) })).max(50),
                     }),

@@ -22,7 +22,7 @@ The application is built from RAS recipes. `ras-recipes.json` records each recip
 ## Rules
 
 - No fetched upstream catalogues, copied rules prose, generated catalogues, or snapshots in Git; corrections follow [catalogue/patches](catalogue/patches/README.md). Report unsupported rules instead of inventing them.
-- `src/core` is deterministic domain logic: no IO or framework imports except zod. Reuse the one existing authority for legality, pricing, visibility, and battle state.
+- `src/core` is deterministic domain logic: no IO or framework imports except zod and VS Data's pure subpaths (`vs-data/roster`, `points`, `identity`, `terrain`, `mission-packs`). Reuse the one existing authority for legality, pricing, visibility, and battle state.
 - Battle state folds from its command log; never persist a score, phase, round, or mission beside it.
 - Server reads use `rpc()`, mutations `mutationRpc()` with an origin check before state access.
 - `src/components/ui` is vendored shadcn: generate via the CLI and wrap, never edit.

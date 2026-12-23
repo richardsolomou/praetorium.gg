@@ -37,6 +37,10 @@
               {
                 "regex": "^(?:(?:\\.\\.?/)+|@/)contracts/",
                 "message": "Core must own its domain types."
+              },
+              {
+                "regex": "^(?:ajv(?:/|-|$)|vs-data/(?:validate|loader)(?:/|$))",
+                "message": "Domain modules may import only VS Data's pure subpaths: Ajv and its validators compile code at run time, which the Content Security Policy refuses, and the loader fetches."
               }
             ]
           }

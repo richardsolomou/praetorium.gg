@@ -8,6 +8,7 @@ import { withDetachmentGrants, withVsListGrants, withVsShownCharacteristics } fr
 import { detachmentUpgradeRecords } from './abilitySummaryRecords'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentKeywordsIn, fieldedSheet, keywordKey, unmetKeywordsAt, withKeywords } from './fieldedKeywords'
+import { withSavedAlertKeys } from './savedAlertKeys'
 import { vsDefinitionsOf, vsPickFieldedKeywordsFor, vsPickSheetKeywords } from './vsDataBuild'
 import { vsOnlyLoadout, vsReleaseOf } from './vsOnlySheet'
 import { vsCarriersOnShownLines } from './vsCarrierProfiles'
@@ -41,12 +42,17 @@ export function rosterLoadoutDatasheets(
   // A pick shows a sheet only as its VS build reads it; one VS Data builds nothing for shows none.
   const own = built && roster && pickIndex !== null ? vsOwnViews(loaded, { ...data, pickIndex }, roster, built) : null
   const upgradeOf = detachmentUpgradeRecords(loaded, rules, data.detachmentIds)
+  const shown = (sheet: Datasheet) =>
+    withUpgradeRecords(
+      describeDatasheetAbilities(loaded, data.catalogueId, withSavedAlertKeys(loaded, data.entryId, sheet), rules),
+      upgradeOf,
+    )
   return {
     carriers: own?.carriers ?? [],
     // A VS pick's models as VS Data fields them, before its shown sheet splits them over its lines (`carriers`).
     ...(own && built ? { vsCarriers: built.carriers } : {}),
-    selected: withUpgradeRecords(own ? describeDatasheetAbilities(loaded, data.catalogueId, own.selected, rules) : null, upgradeOf),
-    available: withUpgradeRecords(own ? describeDatasheetAbilities(loaded, data.catalogueId, own.available, rules) : null, upgradeOf),
+    selected: own ? shown(own.selected) : null,
+    available: own ? shown(own.available) : null,
   }
 }
 

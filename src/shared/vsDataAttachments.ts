@@ -1,5 +1,6 @@
 import type { AttachmentCondition, AttachmentJoin, VsAttachment } from '../core/attach'
 import type { PrintedTransport } from '../core/transport'
+import { remember } from '../core/collections'
 import { normalizedName } from '../core/name'
 import { vsTransport } from '../core/transport'
 import type { ConditionalAttachment, VsDataDefinitions } from '../core/vsDataConstruction'
@@ -168,6 +169,21 @@ export function vsTransportsIndex(
   }
   return transports
 }
+
+const sizedModels = new WeakMap<VsDataDefinitions, ReadonlySet<string>>()
+/**
+ * The models some transport of a rules version sizes by ID (`modelSpace`), as a Death Korps Grenadier Squad's Heavy Weapons
+ * Team. A battle's model line can be named for the wargear it carries, so only the ID finds it in the transport's capacity.
+ */
+export const transportSizedModels = (definitions: VsDataDefinitions) =>
+  remember(
+    sizedModels,
+    definitions,
+    () =>
+      new Set(
+        definitions.all('transport-profile').flatMap(({ data }) => (data.capacity?.modelSpace ?? []).flatMap(({ models }) => models)),
+      ),
+  )
 
 /** Each datasheet's VS Data unit; its readers look a datasheet up without a book, so a book key (`<book>/<ID>`) has none. */
 const datasheetUnits = (units: Readonly<Record<string, string>>, edition: string | null) =>

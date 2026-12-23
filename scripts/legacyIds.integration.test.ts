@@ -19,6 +19,7 @@ import { ownUnitInBook } from './lib/bookUnits'
 import { collisionVersions, taggedCollisions } from './lib/taggedCollisions'
 import { readVsDataRelease } from '../src/server/vsDataSummaries'
 import { definedEntries } from '../src/server/legacyNames'
+import { holdsSummaries } from './lib/vsSnapshotPicks'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 /**
@@ -78,7 +79,7 @@ const releases = () =>
     .flatMap((file) => [readVsDataRelease(source, path.basename(file, '.json'))].filter((release) => release !== null))
 
 // A test that reads a release or construction file cold takes a cold-load budget: the 30s default can run out on CI.
-describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen Game Datacards IDs', () => {
+describe.skipIf(!holdsSummaries(source))('frozen Game Datacards IDs', () => {
   it('lead every saved mission card, battlefield and twist to the current pack', { timeout: 180_000 }, () => {
     const pack = readVsDataRelease(source)!.missionPacks.flatMap((entry) => [
       ...entry.primaries,
@@ -112,33 +113,29 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen Game Dat
   })
 })
 
-// CI always has a snapshot, so there a missing one fails these instead of skipping them.
-describe.skipIf(!process.env.CI && !fs.existsSync(path.join(source, 'summaries')))(
-  'frozen BSData datasheet IDs in every rules version',
-  () => {
-    it('have the construction file of every rules version catalogue/sources.json pins', () => {
-      const pinned = [sources.summaries, ...sources.summaries.earlier].map(({ asset }) => /^vs-data-(.+)-rule-summaries-/.exec(asset)![1]!)
-      expect(pinned.filter((version) => !fs.existsSync(path.join(source, 'summaries', `${version}.construction.json`)))).toEqual([])
+describe.skipIf(!holdsSummaries(source))('frozen BSData datasheet IDs in every rules version', () => {
+  it('have the construction file of every rules version catalogue/sources.json pins', () => {
+    const pinned = [sources.summaries, ...sources.summaries.earlier].map(({ asset }) => /^vs-data-(.+)-rule-summaries-/.exec(asset)![1]!)
+    expect(pinned.filter((version) => !fs.existsSync(path.join(source, 'summaries', `${version}.construction.json`)))).toEqual([])
+  })
+
+  describe('read as the collision rule allows', () => {
+    let read: ReturnType<typeof taggedCollisions> | undefined
+    const ruled = () => (read ??= taggedCollisions(units.ids, collisionVersions(source)))
+
+    it('never read a Legends or Crucible datasheet as the unit an untagged datasheet reads as', { timeout: 300_000 }, () => {
+      expect(ruled().collisions.map(({ version, key, name, unit }) => `${version ?? 'current'} ${key} ${name}: ${unit}`)).toEqual([])
     })
 
-    describe('read as the collision rule allows', () => {
-      let read: ReturnType<typeof taggedCollisions> | undefined
-      const ruled = () => (read ??= taggedCollisions(units.ids, collisionVersions(source)))
-
-      it('never read a Legends or Crucible datasheet as the unit an untagged datasheet reads as', { timeout: 300_000 }, () => {
-        expect(ruled().collisions.map(({ version, key, name, unit }) => `${version ?? 'current'} ${key} ${name}: ${unit}`)).toEqual([])
-      })
-
-      it('leave only the known keys no datasheet of their rules version is named for', { timeout: 300_000 }, () => {
-        // In MFM 1.7: the 85 profile keys only rules versions before MFM 1.6 named, and the key of the VS-only Captain on
-        // Bike [Legends], which no BSData datasheet is.
-        expect(ruled().unnamed).toHaveLength(86)
-      })
+    it('leave only the known keys no datasheet of their rules version is named for', { timeout: 300_000 }, () => {
+      // In MFM 1.7: the 85 profile keys only rules versions before MFM 1.6 named, and the key of the VS-only Captain on
+      // Bike [Legends], which no BSData datasheet is.
+      expect(ruled().unnamed).toHaveLength(86)
     })
-  },
-)
+  })
+})
 
-describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData datasheet IDs', () => {
+describe.skipIf(!holdsSummaries(source))('frozen BSData datasheet IDs', () => {
   // Only the rules versions the snapshot offers: a retired line's construction file (`summaries.earlier`) is kept only so
   // saved picks of it still build, and its maps are as that release left them.
   const offeredVersion = (file: string) =>
@@ -248,7 +245,7 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData d
   )
 })
 
-describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen VS Data IDs', () => {
+describe.skipIf(!holdsSummaries(source))('frozen VS Data IDs', () => {
   const constructions = new Map<string, VsDataDefinitions | null>()
   const releaseOf = (edition: string) => {
     const file = path.join(source, 'summaries', `${edition}.construction.json`)
@@ -357,7 +354,7 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen VS Data 
   })
 })
 
-describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen BSData names', () => {
+describe.skipIf(!holdsSummaries(source))('frozen BSData names', () => {
   it('list the defined entries of every rules version the snapshot carries', () => {
     const versions = readCatalogueComposition(source)?.editions.map((entry) => entry.edition.id) ?? []
     expect(versions.filter((version) => !definedEntries.get(version)?.size)).toEqual([])
