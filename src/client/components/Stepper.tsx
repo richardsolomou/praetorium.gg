@@ -26,6 +26,7 @@ export function Stepper({
   onChoose,
   format = String,
   touch = false,
+  wide = false,
 }: {
   label: string
   count: number | null
@@ -45,16 +46,18 @@ export function Stepper({
   format?: (count: number) => string
   /** 44px targets, for a stepper pressed one-handed at the table. */
   touch?: boolean
+  /** Room for a value of four letters, such as "None", which a phone's native picker would clip. */
+  wide?: boolean
 }) {
   const reasonId = useId()
   // iOS Safari closes the custom list on a tap without choosing the option, so a touch screen gets the native picker.
   const coarse = useMediaQuery('(pointer: coarse)')
   const reason = onAdd ? null : blocked
-  const countClass = `readout ${touch ? 'h-11 w-10' : 'h-6 w-8'} rounded-md border border-runner text-sm transition-colors outline-none hover:bg-input/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50`
+  const countClass = `readout ${touch ? 'h-11 w-10' : wide ? 'h-6 w-11' : 'h-6 w-8'} rounded-md border border-runner text-sm transition-colors outline-none hover:bg-input/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50`
   const stepper = (
     <span
       data-stepper
-      className={`relative grid shrink-0 items-center gap-1 ${touch ? 'grid-cols-[2.75rem_2.5rem_2.75rem]' : 'grid-cols-[1.5rem_2rem_1.5rem]'}`}
+      className={`relative grid shrink-0 items-center gap-1 ${touch ? 'grid-cols-[2.75rem_2.5rem_2.75rem]' : wide ? 'grid-cols-[1.5rem_2.75rem_1.5rem]' : 'grid-cols-[1.5rem_2rem_1.5rem]'}`}
     >
       <CountButton label={`Fewer ${label}`} decrease repeat touch={touch} onClick={onRemove} />
       {count !== null && !loading && choices?.length && onChoose && coarse ? (

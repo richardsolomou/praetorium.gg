@@ -2,18 +2,16 @@ import type { SubmittedUnit } from '../../../core/battle'
 import { countLabel } from '../../text'
 import { PointsChip } from './builder/PointsChip'
 
-type Reason = 'retired' | 'failed' | 'vs-only'
+type Reason = 'retired' | 'failed'
 
 const NOTES: Record<Reason, string> = {
   retired: 'The datasheet for the rules version this unit was played under is no longer available. This is what the list recorded.',
   failed: 'This loadout could not be loaded. This is what the list recorded.',
-  'vs-only':
-    "Only the official app's data has this unit, so its datasheet and its wargear choices can't show it yet. This is what it takes, priced as the app prices it.",
 }
 
 /**
- * A unit as the list holds it, for when no datasheet can show it: its battle's rules version is gone (`retired`), it
- * could not be loaded (`failed`), or only VS Data defines it (`vs-only`).
+ * A unit as the list holds it, for when no datasheet can show it: its battle's rules version is gone (`retired`), or
+ * it could not be loaded (`failed`).
  */
 export function FieldedUnit({
   unit,

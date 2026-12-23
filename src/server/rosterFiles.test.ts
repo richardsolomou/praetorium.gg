@@ -20,6 +20,7 @@ import { sealedRosterText } from '../core/sealedEventRosterBundle'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
 import { NO_IMPORT_NAMES } from '../shared/importNames'
+import { fromBattleBaseText } from '../core/battlebase'
 import { calculateRosterExportPrice, calculateRosterPrice } from '../shared/pricing'
 
 const loaded: LoadedCatalogue = {
@@ -120,6 +121,45 @@ describe('roster export', () => {
       'OTHER DATASHEETS\n\nImmortals (200 Points)\n  • Leader: Lokhust Lord\n  • Deepening Madness\n  • 5 models\n',
     )
   })
+})
+
+it('says a unit is custom in a text list, and reads that line back as no selection', () => {
+  const exported = exportRosterFile(
+    {
+      catalogueId: 'necrons',
+      detachmentIds: [],
+      disposition: null,
+      limit: 2000,
+      name: 'Crusade force',
+      units: [{ entryId: 'immortals', custom: { points: 10, abilities: [{ name: 'Second Wind', description: 'Stands back up' }] } }],
+    },
+    loaded,
+    {
+      points: 210,
+      disposition: null,
+      detachments: [],
+      units: [
+        {
+          key: 0,
+          entryId: 'immortals',
+          size: { models: 5 },
+          name: 'Immortals',
+          choices: [],
+          points: 210,
+          group: 'other',
+          attachment: null,
+          enhancements: [],
+          upgrades: [],
+          wargear: [],
+          toggles: [],
+        },
+      ],
+    },
+    [],
+  )
+
+  expect(exported.text).toContain('OTHER DATASHEETS\n\nImmortals (210 Points)\n  • Custom: +10 points, Second Wind\n')
+  expect(fromBattleBaseText(exported.text)?.units).toMatchObject([{ name: 'Immortals', selections: [] }])
 })
 
 it('cuts a list title longer than a roster name allows', () => {

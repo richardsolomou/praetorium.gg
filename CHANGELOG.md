@@ -1,5 +1,39 @@
 # praetorium
 
+## 0.353.3 (2026-12-23)
+
+### Patch Changes
+
+- 485a34e: [reference] The Chapter Approved and Combat Patrol maps are redrawn to match Games Workshop's more closely, and Combat Patrol maps now show the distances theirs print.
+
+## 0.353.2 (2026-12-23)
+
+### Patch Changes
+
+- f62cbe2: [reference] Rules summaries and datasheets follow VS Data's newest releases: [rules-mfm-1-7-v1.3.0](https://github.com/richardsolomou/vs-data/releases/tag/rules-mfm-1-7-v1.3.0).
+
+## 0.353.1 (2026-12-23)
+
+### Patch Changes
+
+- 0426efd: [rosters] Customising a unit now lets you tap any of its stats or its weapons' stats to change them, and give the abilities you write effects the simulator counts, with everything you changed shown in gold.
+
+## 0.353.0 (2026-12-23)
+
+### Minor Changes
+
+- 83bf58f: [events] Organizers can allow custom units under **House rules**, so a list with one can be sealed.
+
+### Patch Changes
+
+- 2f34da5: [rosters] You can now customise a unit for a narrative game, with points added or taken away and abilities you write, and it shows as Custom wherever the list appears.
+
+## 0.352.1 (2026-12-23)
+
+### Patch Changes
+
+- 24ce11e: [rosters] Reloading a roster while an edit is still syncing no longer makes its force disposition and model count disappear for a moment.
+
 ## 0.352.0 (2026-12-23)
 
 ### Minor Changes

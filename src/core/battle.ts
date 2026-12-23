@@ -29,6 +29,7 @@ import {
   choiceChangeBlocks,
   choiceLimitOf,
   type FrozenChoiceLimit,
+  overLimitUses,
 } from './armyChoiceLimits'
 import type { MissionSelection, MissionSelectionKind } from './missionSelections'
 import {
@@ -697,10 +698,11 @@ export type Command =
   | ({ kind: 'set-painted'; painted: boolean } & OnBehalfOf)
   /**
    * The option of an army-wide pick, as a Combat Doctrine, the army used this battle round, for the whole army or, with
-   * `unitKey`, for one unit, as a Captain's Strategic Acumen gives; it replaces that round's uses, and null takes them
-   * back. `alongside` names the round's uses that stay beside it, for a rule allowing several at once, as Blessings of
+   * `unitKey`, for one unit, as a Captain's Strategic Acumen gives; it replaces that round's open uses, and null takes
+   * them back, a completed use staying as it is. `alongside` names the round's uses that stay beside it, for a rule allowing several at once, as Blessings of
    * Khorne: the round's uses become those and the option. A live use the limits its army's list froze block
-   * (`choiceChangeBlocks`) is refused; one synced from an offline queue is kept and marked over the limit.
+   * (`choiceChangeBlocks`) is refused; one synced from an offline queue is kept and marked over the limit. One past the
+   * most uses of a rule a battle can hold (`ARMY_CHOICE_USES_MAX`) is refused either way.
    * `rolled` says whether the option was rolled or chosen; absent, the player didn't say. With `corrects`, it instead
    * corrects that round's use of `corrects.option`, which keeps its place and moment: the option replaces it, and null
    * takes it back. `missed` records the option at an earlier moment of the battle instead, beside that round's others, as
@@ -836,6 +838,7 @@ export type RefusalCode =
   | 'card-not-in-deck'
   | 'cards-owed'
   | 'cards-settled'
+  | 'choice-uses-full'
   | 'clock-unchanged'
   | 'group-ineligible'
   | 'group-members-only'
@@ -1029,8 +1032,9 @@ export type PlayerState = {
 /**
  * One battle round's use of an army-wide pick's option, for the whole army or, with `unitKey`, for one unit: the phase
  * and turn it was recorded in, whether it was `rolled` (true) or chosen (false), absent when the player didn't say, and
- * the round it was `completed` in. One an older server folded has no phase or turn. `overLimit` marks one the army's
- * frozen limits block, kept as recorded because it synced from an offline queue, and why.
+ * the round it was `completed` in, from which it is out of its round. One an older server folded has no phase or turn.
+ * `overLimit` marks one past the army's frozen limits as the folded log leaves its uses (`overLimitUses`), as one synced
+ * from an offline queue is kept as recorded, and why.
  */
 export type ArmyChoiceUse = {
   rule: string
@@ -1148,6 +1152,7 @@ export function reduceBattle(
   for (const _step of replay(state, log)) {
     // The fold is the point; every step is already applied to `state`.
   }
+  markOverLimit(state)
   return state
 }
 
@@ -1788,7 +1793,11 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
           : refuse('unknown-unit', 'that is not one of your units')
       if (command.corrects?.completes) return choiceCompletionRefusal(state, player, command, command.corrects)
       if (command.missed)
-        return missedChoiceRefusal(state, player, command, command.missed) ?? pickLimitRefusal(state, player, command, queued)
+        return (
+          missedChoiceRefusal(state, player, command, command.missed) ??
+          choiceUsesFullRefusal(state, player, command) ??
+          pickLimitRefusal(state, player, command, queued)
+        )
       if (command.corrects)
         return choiceCorrectionRefusal(state, player, command, command.corrects) ?? pickLimitRefusal(state, player, command, queued)
       const now = roundChoiceUses(state, player, command).map((use) => use.option)
@@ -1797,7 +1806,7 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         return next.length
           ? refuse('use-unchanged', 'that option is already used this round')
           : refuse('use-unchanged', 'nothing was used this round to take back')
-      return pickLimitRefusal(state, player, command, queued)
+      return choiceUsesFullRefusal(state, player, command) ?? pickLimitRefusal(state, player, command, queued)
     }
     // The bonus is for a painted army, settled before the battle and paid as it begins.
     case 'set-painted':
@@ -2234,70 +2243,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       return
     }
     case 'use-army-choice': {
-      if (command.corrects?.completes) {
-        const completed = correctedChoiceUse(player, command, command.corrects)
-        player.choiceUses = player.choiceUses.map((use) => (use === completed ? { ...use, completed: state.round } : use))
-        return
-      }
-      // A use the limits block is kept as recorded, as only one synced from an offline queue gets here, and marked so.
-      const blocks = armyChoiceBlocks(state, player, command)
-      const marked = <Use extends ArmyChoiceUse>({ overLimit: _stale, ...use }: Use) => {
-        const block = blocks.get(use.option)
-        return block ? { ...use, overLimit: block } : use
-      }
-      if (command.missed && command.option !== null) {
-        // A use recorded late goes before the rule's first army use at a later moment, so the army's keep the order of
-        // their moments, and otherwise last, as a changed use goes; a corrected one leaves its place for it. It is always
-        // the army's (`missedChoiceRefusal`). A unit's use never places it: a press moves the army's uses last, past
-        // a unit's that came later.
-        const corrected = command.corrects && correctedChoiceUse(player, command, command.corrects)
-        const { round, phase, turn } = command.missed
-        const late: ArmyChoiceUse = {
-          rule: command.rule,
-          option: command.option,
-          round,
-          phase,
-          turn,
-          ...(command.rolled === undefined ? {} : { rolled: command.rolled }),
-          ...(corrected && corrected.completed !== undefined ? { completed: corrected.completed } : {}),
-        }
-        const order = choiceUseOrder(state)
-        const uses = player.choiceUses.filter((use) => use !== corrected)
-        const later = uses.findIndex((use) => use.rule === late.rule && use.unitKey === undefined && order(use) > order(late))
-        uses.splice(later < 0 ? uses.length : later, 0, marked(late))
-        player.choiceUses = uses
-        return
-      }
-      if (command.corrects) {
-        // A correction rewrites the use where it stands, so it keeps its round, moment and place among the uses.
-        const corrected = correctedChoiceUse(player, command, command.corrects)
-        player.choiceUses = player.choiceUses.flatMap((use) => {
-          if (use !== corrected) return [use]
-          if (command.option === null) return []
-          const { rolled: _, ...rest } = use
-          return [marked({ ...rest, option: command.option, ...(command.rolled === undefined ? {} : { rolled: command.rolled }) })]
-        })
-        return
-      }
-      // The round's uses move last, the command's own option newest, so the latest use recorded is read last. One kept
-      // beside it stays as it was recorded, in its own moment.
-      const now = roundChoiceUses(state, player, command)
-      player.choiceUses = player.choiceUses.filter((use) => !now.includes(use))
-      for (const option of roundChoiceOptions(command)) {
-        const own = option === command.option
-        player.choiceUses.push(
-          (own ? undefined : now.findLast((use) => use.option === option)) ??
-            marked({
-              rule: command.rule,
-              option,
-              round: state.round,
-              phase: state.phase,
-              turn: state.activePlayerId,
-              ...(own && command.rolled !== undefined ? { rolled: command.rolled } : {}),
-              ...(command.unitKey === undefined ? {} : { unitKey: command.unitKey }),
-            }),
-        )
-      }
+      applyArmyChoice(state, player, command)
       return
     }
     case 'set-deployment': {
@@ -2542,13 +2488,133 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
   }
 }
 
-/** The army's uses of the command's rule this battle round, for the whole army or for the command's unit. */
+/**
+ * The army's open uses of the command's rule this battle round, for the whole army or for the command's unit. A use
+ * completed by then is out of its round: a press neither replaces it nor takes it back, and its option may be used
+ * again. One completed in a later round still held in this one.
+ */
 function roundChoiceUses(
   state: Pick<BattleState, 'round'>,
   player: PlayerState,
   command: Extract<Command, { kind: 'use-army-choice' }>,
 ): ArmyChoiceUse[] {
-  return player.choiceUses.filter((use) => use.rule === command.rule && use.unitKey === command.unitKey && use.round === state.round)
+  return player.choiceUses.filter(
+    (use) =>
+      use.rule === command.rule &&
+      use.unitKey === command.unitKey &&
+      use.round === state.round &&
+      (use.completed === undefined || use.completed > state.round),
+  )
+}
+
+/** Folds a `use-army-choice` into the army's uses (`choiceUses`), as the command's comment says. */
+function applyArmyChoice(state: BattleState, player: PlayerState, command: Extract<Command, { kind: 'use-army-choice' }>) {
+  if (command.corrects?.completes) {
+    const completed = correctedChoiceUse(player, command, command.corrects)
+    player.choiceUses = player.choiceUses.map((use) => (use === completed ? { ...use, completed: state.round } : use))
+    return
+  }
+  if (command.missed && command.option !== null) {
+    // A use recorded late goes before the rule's first army use at a later moment, so the army's keep the order of
+    // their moments, and otherwise last, as a changed use goes; a corrected one leaves its place for it. It is always
+    // the army's (`missedChoiceRefusal`). A unit's use never places it: a press moves the army's uses last, past
+    // a unit's that came later.
+    const corrected = command.corrects && correctedChoiceUse(player, command, command.corrects)
+    const { round, phase, turn } = command.missed
+    const late: ArmyChoiceUse = {
+      rule: command.rule,
+      option: command.option,
+      round,
+      phase,
+      turn,
+      ...(command.rolled === undefined ? {} : { rolled: command.rolled }),
+      ...(corrected && corrected.completed !== undefined ? { completed: corrected.completed } : {}),
+    }
+    const order = choiceUseOrder(state)
+    const uses = player.choiceUses.filter((use) => use !== corrected)
+    const later = uses.findIndex((use) => use.rule === late.rule && use.unitKey === undefined && order(use) > order(late))
+    uses.splice(later < 0 ? uses.length : later, 0, late)
+    player.choiceUses = uses
+    return
+  }
+  if (command.corrects) {
+    // A correction rewrites the use where it stands, so it keeps its round, moment and place among the uses.
+    const corrected = correctedChoiceUse(player, command, command.corrects)
+    player.choiceUses = player.choiceUses.flatMap((use) => {
+      if (use !== corrected) return [use]
+      if (command.option === null) return []
+      const { rolled: _, ...rest } = use
+      return [{ ...rest, option: command.option, ...(command.rolled === undefined ? {} : { rolled: command.rolled }) }]
+    })
+    return
+  }
+  // The round's open uses move last, the command's own option newest, so the latest use recorded is read last. One
+  // kept beside it stays as it was recorded, in its own moment.
+  const now = roundChoiceUses(state, player, command)
+  player.choiceUses = player.choiceUses.filter((use) => !now.includes(use))
+  for (const option of roundChoiceOptions(command)) {
+    const own = option === command.option
+    player.choiceUses.push(
+      (own ? undefined : now.findLast((use) => use.option === option)) ?? {
+        rule: command.rule,
+        option,
+        round: state.round,
+        phase: state.phase,
+        turn: state.activePlayerId,
+        ...(own && command.rolled !== undefined ? { rolled: command.rolled } : {}),
+        ...(command.unitKey === undefined ? {} : { unitKey: command.unitKey }),
+      },
+    )
+  }
+}
+
+/** The clock an army reads its picks by, in the turn being played or `playing`'s, or null before a turn is played. */
+function armyChoiceClock(state: BattleState, player: PlayerState, playing = state.activePlayerId): ChoiceClock | null {
+  if (!playing) return null
+  return {
+    now: { round: state.round, phase: state.phase, turn: playing },
+    order: (moment) => momentOrder(state, moment),
+    own: (turn) => sameSide(state, turn, player.id),
+  }
+}
+
+/**
+ * Marks each army use the frozen limits of its list put past them as the folded log leaves the uses (`overLimitUses`),
+ * once the log is folded: a correction or an undo of an earlier use, or the list fielded again with other limits, so
+ * changes a mark, and a battle's uses are checked once a fold rather than again after each command. A finished battle
+ * reads its turns by the turn it ended in.
+ */
+function markOverLimit(state: BattleState) {
+  for (const player of state.players) {
+    const limits = player.roster?.built?.choiceLimits
+    const clock = armyChoiceClock(state, player, state.activePlayerId ?? state.resumePlayerId)
+    if (!limits || !clock) continue
+    const marks = new Map<ArmyChoiceUse, ChoiceBlock>()
+    const rules = new Set(player.choiceUses.flatMap((use) => (use.unitKey === undefined ? [use.rule] : [])))
+    for (const rule of rules) {
+      const limit = choiceLimitOf(limits, rule)
+      if (limit) for (const [use, mark] of overLimitUses(limit, armyChoiceUsesOf(player.choiceUses, rule), clock)) marks.set(use, mark)
+    }
+    if (marks.size) player.choiceUses = player.choiceUses.map((use) => (marks.has(use) ? { ...use, overLimit: marks.get(use) } : use))
+  }
+}
+
+/**
+ * The most uses of one rule an army's whole battle can hold, well past any legal battle: a pick as each of the 5 battle
+ * rounds begins and in each of its 12 phases, two at once as the most the rules VS Data records take, is 130, and a pick
+ * another rule adds still falls within the rest. It bounds what a hostile log can make the authority check, as each fold
+ * checks every use against the ones before it (`overLimitUses`).
+ */
+const ARMY_CHOICE_USES_MAX = 200
+
+/** A use for the whole army past the most its rule can hold (`ARMY_CHOICE_USES_MAX`), refused live and from a queue alike. */
+function choiceUsesFullRefusal(state: BattleState, player: PlayerState, command: Extract<Command, { kind: 'use-army-choice' }>) {
+  // A correction rewrites a use in its place, and a unit's own pick is its unit's.
+  if (command.unitKey !== undefined || command.corrects) return null
+  const adds = command.missed ? 1 : roundChoiceOptions(command).length - roundChoiceUses(state, player, command).length
+  return adds > 0 && armyChoiceUsesOf(player.choiceUses, command.rule).length + adds > ARMY_CHOICE_USES_MAX
+    ? refuse('choice-uses-full', `the army has recorded as many uses of ${command.rule} as a battle can hold`)
+    : null
 }
 
 /** The latest use a correcting `use-army-choice` names: its rule, for the army or its unit, in that round, of that option. */
@@ -2653,10 +2719,9 @@ function missedChoiceRefusal(
  */
 function armyChoiceBlocks(state: BattleState, player: PlayerState, command: Extract<Command, { kind: 'use-army-choice' }>) {
   const limit = choiceLimitOf(player.roster?.built?.choiceLimits, command.rule)
-  if (!limit || command.unitKey !== undefined || command.corrects?.completes || !state.activePlayerId) return new Map<string, ChoiceBlock>()
-  const own = (turn: PlayerId) => sameSide(state, turn, player.id)
-  const now = { round: state.round, phase: state.phase, turn: state.activePlayerId }
-  const clock: ChoiceClock = { now, order: (moment) => momentOrder(state, moment), own }
+  const clock = armyChoiceClock(state, player)
+  if (!limit || command.unitKey !== undefined || command.corrects?.completes || !clock) return new Map<string, ChoiceBlock>()
+  const { now } = clock
   const uses = armyChoiceUsesOf(player.choiceUses, command.rule)
   const rolled = command.rolled === undefined ? {} : { rolled: command.rolled }
   const corrected = command.corrects && correctedChoiceUse(player, command, command.corrects)
@@ -2666,14 +2731,15 @@ function armyChoiceBlocks(state: BattleState, player: PlayerState, command: Extr
     const added = { ...kept, ...command.missed, option: command.option, ...rolled }
     return choiceChangeBlocks(limit, uses, clock, { removed: corrected ? [corrected] : [], added: [added] })
   }
+  // The command's own option is always recorded anew, with its `rolled`, as the fold records it: a drug rolled this
+  // round and pressed again as chosen is a chosen use. Those it keeps beside it stay as they were.
   const round = roundChoiceUses(state, player, command)
   const next = roundChoiceOptions(command)
+  const kept = (option: string) => option !== command.option && next.includes(option) && round.some((use) => use.option === option)
   const added = next.flatMap((option) =>
-    round.some((use) => use.option === option)
-      ? []
-      : [{ rule: command.rule, option, ...now, ...(option === command.option ? rolled : {}) }],
+    kept(option) ? [] : [{ rule: command.rule, option, ...now, ...(option === command.option ? rolled : {}) }],
   )
-  return choiceChangeBlocks(limit, uses, clock, { removed: round.filter((use) => !next.includes(use.option)), added })
+  return choiceChangeBlocks(limit, uses, clock, { removed: round.filter((use) => !kept(use.option)), added })
 }
 
 /**
@@ -2690,7 +2756,12 @@ function pickLimitRefusal(
   const [blocked] = armyChoiceBlocks(state, player, command)
   if (!blocked) return null
   const selection = choiceLimitOf(player.roster?.built?.choiceLimits, command.rule)?.selection
-  return refuse('pick-limit', choiceBlockMessage(blocked[1], command.rule, blocked[0], selection))
+  // A device on the authority never offers what it refuses, so a player who meets this is on an older app, or raced
+  // another device's press.
+  return refuse(
+    'pick-limit',
+    `${choiceBlockMessage(blocked[1], command.rule, blocked[0], selection)}. Update Praetorium if it still offers this pick`,
+  )
 }
 
 /** Each use's place in the battle: its moment's, or for one an older server folded without one, its round's start. */

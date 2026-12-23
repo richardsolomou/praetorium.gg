@@ -7,6 +7,8 @@ import type { KeyedPick } from './rosterPicks'
 import { AttachMenu, type AttachChoice, EmbarkMenu, JoinedRow, UnitCard, type UnitMenuActions } from './builder/UnitCard'
 import { cardEmbark, type EmbarkCard, embarkRows, NO_EMBARK } from './builder/embarkModel'
 import { pointsOver } from './builder/PointsChip'
+import type { CustomUnit } from '../../../core/customUnits'
+import { customAbilityNames, shownCustom } from './customUnitPicks'
 import { type LimitUnlocks, unitLimitMessage } from './builder/usePicks'
 
 export type AttachDirection = 'join' | 'host'
@@ -18,6 +20,8 @@ type BuilderUnitCardProps = {
   warlord?: boolean
   nickname?: string
   note?: string
+  /** The pick's customisation for narrative play, as the builder holds it. */
+  custom?: CustomUnit
   check?: string
   /** The card's last row, as one the army may not take says so. */
   status?: ComponentProps<typeof UnitCard>['status']
@@ -48,6 +52,7 @@ type RosterUnitMenu = {
   onSaveAttachedUnit?: (index: number) => void
   onDetachFromUnit?: (index: number) => void
   onReport?: (index: number) => void
+  onCustomise?: (index: number) => void
 }
 
 export function rosterUnitMenu(
@@ -62,6 +67,7 @@ export function rosterUnitMenu(
     onSaveAttachedUnit,
     onDetachFromUnit,
     onReport,
+    onCustomise,
   }: RosterUnitMenu,
 ): UnitMenuActions {
   return {
@@ -74,6 +80,7 @@ export function rosterUnitMenu(
     onSaveAttachedUnit: onSaveAttachedUnit && (() => onSaveAttachedUnit(index)),
     onDetach: onDetachFromUnit && (() => onDetachFromUnit(index)),
     onReport: onReport && (() => onReport(index)),
+    onCustomise: onCustomise && (() => onCustomise(index)),
   }
 }
 
@@ -83,6 +90,7 @@ export const BuilderUnitCard = memo(function BuilderUnitCard({
   warlord,
   nickname,
   note,
+  custom,
   check,
   status,
   index,
@@ -107,6 +115,8 @@ export const BuilderUnitCard = memo(function BuilderUnitCard({
       warlord={warlord}
       nickname={nickname}
       note={note}
+      custom={shownCustom({ custom })}
+      customAbilities={customAbilityNames(custom)}
       check={check}
       status={status}
       alliedFaction={alliedFaction}
