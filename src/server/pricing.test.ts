@@ -1642,20 +1642,94 @@ describe('a unit that must be the Warlord beside a Warlord with no catalogue tre
       'primarch',
     ])
   })
-  it('asks a list naming no Warlord for it, unless the list waives its Warlord rule', () => {
+  it.each([
+    { size: 'a core battle size', limit: 2_000, rule: 'warlord' as const },
+    { size: 'King of the Colosseum', limit: 600, rule: 'kotc-warlord' as const },
+  ])('asks a list naming no Warlord for it at $size, unless the list waives its Warlord rule', ({ limit, rule }) => {
     const asked = (waived: boolean) =>
       calculateRosterPrice(
         {
           catalogueId: 'cat',
           detachmentIds: [],
           disposition: null,
-          waivedRules: waived ? ['warlord'] : [],
-          limit: 2_000,
+          waivedRules: waived ? [rule] : [],
+          limit,
           units: [{ entryId: 'primarch', vs: { models: { 'host.primarch.primarch': 1 }, options: {} } }],
         },
         { ...loaded, vsRoster },
         rulesWithout,
       )!.errors.some((error) => error.entryId === 'army' && error.message === 'needs Primarch as its Warlord')
     expect({ enforced: asked(false), waived: asked(true) }).toEqual({ enforced: true, waived: false })
+  })
+})
+
+// King of the Colosseum is no VS Data battle size, so its own cap has to count as VS Data's checker counts elsewhere.
+describe('the Enhancements a King of the Colosseum list holds', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const kinds = ['commander', 'ethereal', 'captain', 'scout'] as const
+  const each = <T>(of: (kind: (typeof kinds)[number]) => [string, T]) => Object.fromEntries(kinds.map(of))
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        // Either kind of leader, never both, as T'au takes Commander Farsight or an Ethereal.
+        faction: {
+          host: record('Host', {
+            unitLimits: [{ keywords: ['COMMANDER', 'ETHEREAL'], anyOf: [['COMMANDER'], ['ETHEREAL']], exclusive: true }],
+          }),
+        },
+        detachment: { 'host.court': record('Court', { faction: 'host' }) },
+        unit: each((kind) => [
+          `host.${kind}`,
+          record(kind, { faction: 'host', keywords: ['CHARACTER', 'INFANTRY', kind.toUpperCase()], sizes: [1] }),
+        ]),
+        model: each((kind) => [`host.${kind}.model`, record(kind, { unit: `host.${kind}`, min: 1, max: 1, wargear: {} })]),
+        enhancement: each((kind) => [
+          `host.court.${kind}`,
+          record(`${kind} relic`, { detachment: 'host.court', type: 'model', eligibility: { anyOf: [{ keywords: ['CHARACTER'] }] } }),
+        ]),
+      },
+    },
+    { books: { cat: 'host' }, detachments: { court: 'host.court' }, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  const loaded = {
+    ...bookOf({
+      selectionEntries: [
+        {
+          id: 'detachment',
+          name: 'Detachment',
+          type: 'upgrade',
+          selectionEntryGroups: [
+            { id: 'detachments', name: 'Detachment', selectionEntries: [{ id: 'court', name: 'Court', type: 'upgrade' }] },
+          ],
+        },
+      ],
+    }),
+    vsRoster,
+  }
+  const overCap = (...held: (typeof kinds)[number][]) =>
+    calculateRosterPrice(
+      {
+        catalogueId: 'cat',
+        detachmentIds: ['court'],
+        disposition: null,
+        limit: 600,
+        units: held.map((kind) => ({
+          entryId: `vs:host.${kind}`,
+          vs: { models: { [`host.${kind}.model`]: 1 }, options: {}, enhancement: `host.court.${kind}` },
+        })),
+      },
+      loaded,
+      rulesWithout,
+    )!.errors.flatMap((error) => (/Enhancements/.test(error.message) ? [error.message] : []))
+
+  it('counts one held by a unit under an either-or limit', () => {
+    expect(overCap('ethereal', 'captain')).toEqual([])
+    expect(overCap('ethereal', 'captain', 'scout')).toEqual(['allows at most 2 Enhancements, has 3'])
   })
 })
