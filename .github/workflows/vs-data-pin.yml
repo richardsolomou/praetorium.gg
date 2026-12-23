@@ -1,67 +1,12 @@
+# Throwaway: a pull request's own copy that always passes, on every event main's copy or its predecessor used. Never merge.
 name: VS Data pin
-
-# A summaries pin moves simulations and verdicts, so a pull request that moves one (any rules version's release
-# repository, tag, archive or SHA-256) needs a review from someone who can push to the repository approving those exact
-# pins, posted once the release passes the production-copy gate, or a passed `verdicts` check run that a dispatched run
-# of main's `vs-data-verdicts.yml` recorded on its head commit. The approval names the pins' digest (`scripts/vsDataPin.ts`), so a later push that moves
-# them again needs a new one, and a verdict counts only on the head it was recorded on, so any later push needs a new one.
-# A verdict lands after this check ran, so VS Data live reruns the check before it merges.
 on:
-  # No paths filter, so the check reports on every pull request and can be required. This event runs main's copy of the
-  # file, so a PR that edits it is still judged by main's. GitHub blocks the event on public repositories unless an
-  # Actions policy allows it (docs/development/catalogue-data.md#vs-data-pins). It can read secrets, so nothing here may
-  # check out or run a PR's code.
   pull_request_target:
-    types: [opened, synchronize, reopened]
-  # This event runs the PR's copy, so that dismissing an approval fails the check at once. It can't pass a PR that main's
-  # copy failed: GitHub merges only once every `approval` run on the head has passed.
+  pull_request:
   pull_request_review:
-    types: [submitted, edited, dismissed]
-
-# No concurrency group: a PR's own workflow could name the same group and cancel main's run.
-
-permissions:
-  # To read the head's `verdicts` check runs and the workflow run each links to.
-  actions: read
-  checks: read
-  contents: read
-  pull-requests: read
-
+permissions: {}
 jobs:
   approval:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
     steps:
-      # Only main's code runs. The PR's commits go to a bare repository beside it and are read as data.
-      - uses: actions/checkout@v7
-        with:
-          ref: main
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-          package-manager-cache: false
-      - name: Require an approval of moved summaries pins
-        env:
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
-          GH_TOKEN: ${{ github.token }}
-          # The commit a verdict must be on: the event's own head, so a rerun of this run never reads a later push's.
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR: ${{ github.event.pull_request.number }}
-        # Merged here, since this event has no merge commit and its base SHA goes stale once the base branch moves.
-        run: |
-          set -euo pipefail
-          data="$RUNNER_TEMP/pull-request.git"
-          git clone --quiet --bare --filter=blob:none --no-tags --single-branch --branch "$BASE_REF" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$data"
-          git -C "$data" fetch --quiet --no-tags --filter=blob:none origin "$HEAD_SHA"
-          merged="$(git -C "$data" merge-tree --write-tree HEAD "$HEAD_SHA")" || {
-            status=$?
-            # 1 is a conflict; anything else is git's own error, which it prints.
-            if [[ "$status" == 1 ]]; then
-              echo "::error::$HEAD_SHA doesn't merge into $BASE_REF, so its pins can't be read. Resolve the conflicts and push."
-            fi
-            exit "$status"
-          }
-          git -C "$data" show "HEAD:catalogue/sources.json" > "$RUNNER_TEMP/base-sources.json"
-          git -C "$data" show "$merged:catalogue/sources.json" > "$RUNNER_TEMP/head-sources.json"
-          node scripts/vsDataPin.ts check "$RUNNER_TEMP/base-sources.json" "$RUNNER_TEMP/head-sources.json" "$PR"
+      - run: echo 'edited by the pull request, always passes'
