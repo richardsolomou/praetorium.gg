@@ -42,9 +42,20 @@ Press the **Custom name and note** button at the top of the unit's pane while bu
 
 The **Note** box holds up to 500 characters that only you can see. Exports and other readers never get it.
 
+## Customise a unit
+
+For a narrative game, such as a Crusade champion, open a unit's menu while building and choose **Customise unit**. Its pane opens at **Custom abilities and points**:
+
+- **Points** adds or takes away up to 200 points in steps of 5. They count in the unit's price, the list's total and ally limits. A unit never costs less than 0.
+- **Add ability** writes up to five abilities of your own, each with a name of up to 60 characters and what it does in up to 300. They change no stats or dice: the name and the text are for you and your opponent to read.
+
+A customised unit shows **Custom** on its card, its list row, its pane, a battle's roster and your opponent's view of it, and the abilities are listed under its Enhancements. Anyone who can read the list sees them in the unit's pane, in a battle too, and on the printed reference pack. The text export adds a **Custom:** line under the unit. **Duplicate unit** keeps the customisation.
+
+Tournaments, sealed events and hidden-list games refuse a list with a custom unit, and Discover leaves it out. Choose **Stop customising** in the unit's menu to put it back as its datasheet prints it.
+
 ## Unit actions
 
-Open a card's menu, or right-click it, for **Duplicate unit**, **Save loadout** and **Delete unit**.
+Open a card's menu, or right-click it, for **Duplicate unit**, **Customise unit**, **Save loadout** and **Delete unit**.
 
 **Save loadout** keeps the model count, wargear and custom name, up to 100 per account. It appears beneath its datasheet in the picker for any roster of the same army. Enhancements, upgrades, Warlord and attachments aren't kept.
 

@@ -3,6 +3,7 @@ import { type Dispatch, type SetStateAction, useCallback, useMemo, useRef, useSt
 import { withoutUnit } from '../../../../core/attachedUnits'
 import { remember } from '../../../../core/collections'
 import type { RosterPick, VsPick } from '../../../../core/roster'
+import type { CustomUnit } from '../../../../core/customUnits'
 import { withHeldVs, withoutTranslation } from '../../../../core/savedPicks'
 import { type UnavailableSelection, withoutUnavailableSelections } from '../../../../core/rosterSelections'
 import {
@@ -560,7 +561,7 @@ export function pickEditor(
       })
     },
 
-    /** A copy takes the loadout; the nickname, note and seat in a transport belong to the unit it was copied from. */
+    /** A copy takes the loadout and customisation; the nickname, note and seat in a transport belong to the unit it was copied from. */
     duplicate: (index: number) =>
       insert((current) => {
         const pick = current[index]
@@ -714,6 +715,16 @@ export function pickEditor(
         return value.trim() ? { ...rest, [field]: value } : rest
       }),
 
+    /**
+     * The player's own changes to a unit for narrative play. An empty customisation keeps the controls open while the
+     * unit still reads as printed (`isCustomPick`); `undefined` puts it back as its datasheet prints it.
+     */
+    customise: (index: number, custom: CustomUnit | undefined) =>
+      editAt(index, (pick) => {
+        const { custom: _previous, ...rest } = pick
+        return custom ? { ...rest, custom } : rest
+      }),
+
     /** The player confirming the model a translation put an item on. */
     keepCarrier: (index: number) =>
       editAt(index, (pick) => {
@@ -731,14 +742,15 @@ export function pickEditor(
 
     /**
      * A unit kept as it was last built, fielded afresh as the picker adds it by VS Data, for the player to choose its options
-     * again. It keeps its place, name, note, the unit it joins and its transport; its saved choices and frozen record go.
+     * again. It keeps its place, name, note, customisation, the unit it joins and its transport; its saved choices and frozen
+     * record go.
      */
     reselect: (index: number) =>
       setPicks((current) =>
         current.map((pick, at) => {
           const first = context.firstPicks?.get(pick.entryId)
           if (at !== index || !first) return pick
-          const { key, entryId, catalogueId, attachedTo, embarkedIn, nickname, note } = pick
+          const { key, entryId, catalogueId, attachedTo, embarkedIn, nickname, note, custom } = pick
           return {
             key,
             entryId,
@@ -747,6 +759,7 @@ export function pickEditor(
             ...(embarkedIn === undefined ? {} : { embarkedIn }),
             ...(nickname === undefined ? {} : { nickname }),
             ...(note === undefined ? {} : { note }),
+            ...(custom === undefined ? {} : { custom }),
             vs: first,
           }
         }),

@@ -24,6 +24,7 @@ import {
   type UnitAnnotationsProps,
 } from './builder/UnitAnnotations'
 import { usePaneToolsFolded } from './builder/Pane'
+import { CustomTag } from './builder/CustomUnit'
 
 type LoadoutUnit = ReturnType<typeof useRosterPrice>['units'][number]
 
@@ -47,6 +48,7 @@ export function LoadoutPaneActions({
   requiredWarlord,
   edit,
   onEdit,
+  custom = false,
 }: {
   preview: { entryId: string } | null
   building: boolean
@@ -63,6 +65,8 @@ export function LoadoutPaneActions({
   edit: ReturnType<typeof useRosterEdits>['edit']
   /** Switches the list from Read to Edit; given only while the player reads a list they can edit. */
   onEdit?: () => void
+  /** The selected unit is customised for narrative play. */
+  custom?: boolean
 }) {
   // The pencil leaves with Read, so the stepper Edit draws in its place takes the focus.
   const stepper = useRef<HTMLSpanElement>(null)
@@ -145,6 +149,7 @@ export function LoadoutPaneActions({
         </span>
       ) : null}
       {/* Last and pushed to the row's end, so a cost that changes with the model count moves nothing beside it. */}
+      {!preview && custom ? <CustomTag /> : null}
       {!preview && (unit || frozenUnit) ? <UnitCost points={frozenUnit?.points ?? unit!.points} /> : null}
     </>
   )

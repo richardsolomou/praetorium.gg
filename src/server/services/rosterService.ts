@@ -2,6 +2,7 @@ import { PLAYER_SEARCH_MIN_LENGTH } from '../../core/playerSearch'
 import { ROSTER_LIBRARY_BATCH_SIZE, type RosterBatchAction } from '../../core/rosterLibrary'
 import { randomUUID } from 'node:crypto'
 import { listUnitCount } from '../../core/attachedUnits'
+import { isCustomPick } from '../../core/customUnits'
 import type { FormatRuleId, OptionalRuleId, Secondary, Stratagem } from '../../core/battle'
 import type { CollectionImportRow, CollectionProgress } from '../../core/collection'
 import type { RosterPick } from '../../core/roster'
@@ -247,8 +248,11 @@ export class RosterService {
   async discoverRoster(id: string, viewerId: string | null) {
     const row = await this.repository.roster(id)
     if (!row || row.visibility !== 'public' || row.userId === viewerId) return null
+    const priceable = rosterFromRow(row)
+    // As `discoverRosters` leaves out a list with a custom unit, so trending never shows one.
+    if (priceable.picks.some(isCustomPick)) return null
     const owner = (await this.repository.profilesByIds([row.userId])).get(row.userId)
-    return owner ? { owner, summary: readerSummaries([row])[0]!, priceable: rosterFromRow(row) } : null
+    return owner ? { owner, summary: readerSummaries([row])[0]!, priceable } : null
   }
 
   /**

@@ -75,6 +75,8 @@ import { advanceOnboarding, ONBOARDING_FOCUS_EVENT, type OnboardingFocus } from 
 import { conversionPick, useConversionRow } from './RosterConversionChanges'
 import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
+import { CustomUnitSection } from './builder/CustomUnit'
+import { shownCustom } from './customUnitPicks'
 import { LoadoutPaneActions, LoadoutPaneTools } from './LoadoutPaneActions'
 import type { PickBases } from './builder/BaseSizes'
 import { useCompactLoadout, useRosterArrangement, useRosterLayout } from './rosterArrangement'
@@ -533,6 +535,17 @@ export function ListBuilder({
     },
     [setPreview, setSelected, setShowing],
   )
+  /** Turning a unit's customisation on opens its pane at the fields; turning it off puts the unit back as printed. */
+  const [revealingCustom, setRevealingCustom] = useState<number | null>(null)
+  const customise = useCallback(
+    (index: number) => {
+      const opening = selection.current.picks[index]?.custom === undefined
+      edit.customise(index, opening ? {} : undefined)
+      setRevealingCustom(opening ? index : null)
+      if (opening) selectUnit(index)
+    },
+    [edit, selectUnit, setRevealingCustom],
+  )
   const reportUnit = useCallback(
     (index: number) => {
       const { picks: currentPicks, units: currentUnits, faction: rosterFaction, factions: books } = selection.current
@@ -762,6 +775,17 @@ export function ListBuilder({
       }
       reminders={building && selected !== null ? reminders.controls : undefined}
       onBases={setPickBases}
+      custom={
+        selected !== null && selectedPick?.custom ? (
+          <CustomUnitSection
+            custom={selectedPick.custom}
+            // A battle's frozen list keeps each unit's customisation whole, so its readers see the abilities too.
+            onChange={building && !frozen ? (custom) => edit.customise(selected, custom) : undefined}
+            reveal={revealingCustom === selected}
+            onRevealed={() => setRevealingCustom(null)}
+          />
+        ) : undefined
+      }
       footer={optimisticUnit ? <UnitPhoto entryId={optimisticUnit.entryId} name={optimisticUnit.name} /> : undefined}
       reference={
         <DatasheetPanel
@@ -1065,6 +1089,7 @@ export function ListBuilder({
             onSaveAttachedUnit={pricePending ? undefined : guest ? askForLoadoutAccount : me ? openSaveAttachedUnit : undefined}
             onDetach={detach}
             onReport={reportUnit}
+            onCustomise={customise}
             onAttach={attach}
             onEmbark={embark}
             onChooseUnit={openPicker}
@@ -1105,6 +1130,7 @@ export function ListBuilder({
                       requiredWarlord={requiredWarlord}
                       edit={edit}
                       onEdit={toEdit}
+                      custom={frozenSelected ? Boolean(frozenSelected.custom) : shownCustom(selectedPick ?? undefined)}
                     />
                   </>
                 )

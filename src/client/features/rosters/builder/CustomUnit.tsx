@@ -1,0 +1,145 @@
+import { Plus, Trash2 } from 'lucide-react'
+import { useEffect, useId, useRef } from 'react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import type { CustomUnit } from '../../../../core/customUnits'
+import { Stepper } from '../../../components/Stepper'
+import { signedLabel } from '../../../text'
+import { shownCustom } from '../customUnitPicks'
+
+/** What the stored schema takes (`customAbilitySchema`, `customUnitSchema`). */
+export const CUSTOM_ABILITY_NAME_MAX_LENGTH = 60
+export const CUSTOM_ABILITY_DESCRIPTION_MAX_LENGTH = 300
+export const CUSTOM_ABILITIES_MAX = 5
+const POINTS_STEP = 5
+const POINTS_SHOWN = 200
+
+/** The mark of a unit customised for narrative play, set as the card sets the role a datasheet plays. */
+export const CUSTOM_TAG = 'inline-block rounded-sm border border-edge px-1.5 text-xs leading-5 font-medium text-dim'
+export function CustomTag({ className = '' }: { className?: string }) {
+  return <span className={`${CUSTOM_TAG} ${className}`}>Custom</span>
+}
+
+/** Every 5 points either way, and the value an agent tool may have written off that grid. */
+function pointChoices(points: number) {
+  const shown = Math.max(POINTS_SHOWN, Math.ceil(Math.abs(points) / POINTS_STEP) * POINTS_STEP)
+  const grid = Array.from({ length: (shown * 2) / POINTS_STEP + 1 }, (_, at) => at * POINTS_STEP - shown)
+  return grid.includes(points) ? grid : [...grid, points].sort((a, b) => a - b)
+}
+
+/**
+ * The points a customisation adds or takes away, and the abilities the player wrote, beside the unit's Enhancements.
+ * Without `onChange` it reads them out, as anyone the list is shared with sees them.
+ */
+export function CustomUnitSection({
+  custom,
+  onChange,
+  reveal = false,
+  onRevealed,
+}: {
+  custom: CustomUnit
+  onChange?: (custom: CustomUnit) => void
+  /** Just turned on: the pane, which opens at the top of a tall loadout, scrolls to the fields. */
+  reveal?: boolean
+  onRevealed?: () => void
+}) {
+  const id = useId()
+  const section = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!reveal) return
+    section.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    onRevealed?.()
+  }, [reveal, onRevealed])
+  const points = custom.points ?? 0
+  const abilities = custom.abilities ?? []
+  const choices = pointChoices(points)
+  const at = choices.indexOf(points)
+  const withPoints = (next: number) => {
+    const { points: _previous, ...rest } = custom
+    return next ? { ...rest, points: next } : rest
+  }
+  const withAbilities = (next: CustomUnit['abilities'] & object) => {
+    const { abilities: _previous, ...rest } = custom
+    return next.length ? { ...rest, abilities: next } : rest
+  }
+  const change = (position: number, field: 'name' | 'description', value: string) =>
+    onChange?.(withAbilities(abilities.map((ability, index) => (index === position ? { ...ability, [field]: value } : ability))))
+  if (!onChange && !shownCustom({ custom })) return null
+  return (
+    <section ref={section} data-custom-unit>
+      <h2 className="rubric mb-3 flex items-center gap-2">Custom abilities and points {shownCustom({ custom }) ? <CustomTag /> : null}</h2>
+      <div className="space-y-3">
+        {onChange ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-medium text-dim">Points</span>
+            <Stepper
+              label="points"
+              count={at}
+              countLabel="Points added or taken away"
+              format={(index) => (choices[index] ? signedLabel(choices[index]) : '0')}
+              onAdd={at < choices.length - 1 ? () => onChange(withPoints(choices[at + 1]!)) : undefined}
+              onRemove={at > 0 ? () => onChange(withPoints(choices[at - 1]!)) : undefined}
+              choices={choices.map((_, index) => index)}
+              onChoose={(index) => onChange(withPoints(choices[index]!))}
+            />
+            <span className="text-xs text-faint">Counted in the list’s total</span>
+          </div>
+        ) : points ? (
+          <p className="text-sm">
+            <span className="text-dim">Points </span>
+            <span className="readout">{signedLabel(points)}</span>
+          </p>
+        ) : null}
+        {abilities.map((ability, position) =>
+          onChange ? (
+            // oxlint-disable-next-line react/no-array-index-key -- Abilities never reorder, and each field is controlled.
+            <div key={position} className="space-y-1.5">
+              <div className="flex items-end gap-1.5">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <Label htmlFor={`${id}-ability-${position}`}>Ability name</Label>
+                  <Input
+                    id={`${id}-ability-${position}`}
+                    value={ability.name}
+                    maxLength={CUSTOM_ABILITY_NAME_MAX_LENGTH}
+                    autoComplete="off"
+                    onChange={(event) => change(position, 'name', event.target.value)}
+                  />
+                </div>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Remove ${ability.name.trim() || 'ability'}`}
+                  className="mb-0.5 text-faint hover:text-bone"
+                  onClick={() => onChange(withAbilities(abilities.filter((_, index) => index !== position)))}
+                >
+                  <Trash2 aria-hidden />
+                </Button>
+              </div>
+              <Textarea
+                aria-label={`What ${ability.name.trim() || 'the ability'} does`}
+                value={ability.description}
+                maxLength={CUSTOM_ABILITY_DESCRIPTION_MAX_LENGTH}
+                rows={2}
+                placeholder="What it does at the table"
+                onChange={(event) => change(position, 'description', event.target.value)}
+              />
+            </div>
+          ) : ability.name.trim() ? (
+            // oxlint-disable-next-line react/no-array-index-key -- Abilities never reorder, and each field is controlled.
+            <div key={position}>
+              <p className="text-sm font-semibold text-achieved">{ability.name}</p>
+              {ability.description ? <p className="mt-0.5 text-sm whitespace-pre-line text-dim">{ability.description}</p> : null}
+            </div>
+          ) : null,
+        )}
+        {onChange && abilities.length < CUSTOM_ABILITIES_MAX ? (
+          <Button variant="outline" size="sm" onClick={() => onChange(withAbilities([...abilities, { name: '', description: '' }]))}>
+            <Plus aria-hidden /> Add ability
+          </Button>
+        ) : null}
+      </div>
+    </section>
+  )
+}

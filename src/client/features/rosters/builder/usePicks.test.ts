@@ -1161,10 +1161,33 @@ describe('reselecting a unit kept as last built', () => {
     })
   })
 
+  it('keeps the customisation the player made for narrative play', () => {
+    const custom = { points: -10, abilities: [{ name: 'Second Wind', description: '' }] }
+    const { edit, picks } = editor([{ ...kept, custom }], {
+      catalogueId: 'imperium',
+      units: [],
+      firstPicks: new Map([['captain', first]]),
+    })
+    edit.reselect(0)
+    expect(picks()[0]?.custom).toBe(custom)
+  })
+
   it('leaves a unit VS Data does not field as it is', () => {
     const { edit, picks } = editor([kept], { catalogueId: 'imperium', units: [], firstPicks: new Map() })
     expect(edit.canReselect('captain')).toBe(false)
     edit.reselect(0)
     expect(picks()[0]).toBe(kept)
+  })
+})
+
+describe('customising a unit', () => {
+  it('opens a customisation on a unit and puts the unit back as printed', () => {
+    const { edit, picks } = editor([{ key: 0, entryId: 'squad', catalogueId: 'imperium' }], { catalogueId: 'imperium', units: [] })
+    edit.customise(0, {})
+    expect(picks()[0]?.custom).toEqual({})
+    edit.customise(0, { points: 15 })
+    expect(picks()[0]?.custom).toEqual({ points: 15 })
+    edit.customise(0, undefined)
+    expect(picks()[0]).toEqual({ key: 0, entryId: 'squad', catalogueId: 'imperium' })
   })
 })

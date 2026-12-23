@@ -3,6 +3,7 @@ import { PgTable, type PgColumn } from 'drizzle-orm/pg-core'
 import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import type { Sql, TransactionSql } from 'postgres'
 import { savedListUnitCount } from '../../core/attachedUnits'
+import { savedListIsCustom } from '../../core/customUnits'
 import type { AppDatabase } from '../../db/database'
 import * as schema from '../../db/schema'
 
@@ -13,7 +14,7 @@ type Tables = { [K in keyof typeof schema as (typeof schema)[K] extends PgTable 
 type Optional<T> = { [K in keyof T]: null extends T[K] ? Exclude<T[K], null> | undefined : T[K] }
 export type RowOf<T extends PgTable> = Optional<T['$inferSelect']>
 // Columns the table API derives on every write, so callers never pass them.
-type Derived = 'unitCount'
+type Derived = 'unitCount' | 'hasCustomUnits'
 type InsertOf<T extends PgTable> = Omit<Optional<T['$inferInsert']>, Derived>
 
 export interface Index<Row, Value> {
@@ -67,7 +68,11 @@ function fromDatabase(row: Record<string, unknown>) {
 
 // Stored so list reads never parse picks, and derived here on every write so none can leave it stale.
 const derivedColumns: Partial<Record<keyof Tables, (row: Record<string, unknown>) => Record<string, unknown>>> = {
-  rosters: (row) => ({ unitCount: savedListUnitCount(row.picks as string) }),
+  rosters: (row) => ({
+    unitCount: savedListUnitCount(row.picks as string),
+    // Null, not false, for a list without one, so the rows stored before the column read the same.
+    hasCustomUnits: savedListIsCustom(row.picks as string) || undefined,
+  }),
 }
 
 function toDatabase(
