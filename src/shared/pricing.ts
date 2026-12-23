@@ -63,7 +63,7 @@ import { constructionFactsOf, contextualUnitLimit, detachmentsUnlocking, shelfOf
 import { conditionalKeywordsUnmetIn, detachmentKeywordsIn, withoutUnmet } from './fieldedKeywords'
 import { boughtDetachmentIds, rosterDetachments } from './rosterDetachments'
 import { boughtEnhancements, unboughtEnhancementNeeds, withBoughtChoices } from './boughtEnhancements'
-import { choiceOptionsForPricing, vsDataUnitPrice } from './unitPoints'
+import { choiceOptionsForPricing, vsDataUnitPoints } from './unitPoints'
 import { isUpgrade, withoutUpgrade } from './mfm'
 import { deploymentRules, grantedDeployment } from './rosterDeployment'
 import {
@@ -241,12 +241,12 @@ function unitPointsOf(
     const copy = (copies.get(unit.entryId) ?? 0) + 1
     copies.set(unit.entryId, copy)
     const priced =
-      vsPrices.get(unit.key) ?? vsDataUnitPrice(loaded, data.catalogueId, unit.entryId, data.detachmentIds, detachments, unit, copy)?.points
+      vsPrices.get(unit.key) ?? vsDataUnitPoints(loaded, data.catalogueId, unit.entryId, data.detachmentIds, detachments, unit, copy)
     // A pick VS Data prices at none of its sizes has no price to read: it counts at nothing and the list reports it
     // (`UNPRICED_PICK`), so it never stands as free in a legal list. A VS pick takes no kept record (`servedFrozenPick`),
     // whose key never says its VS size. A catalogue with no VS Data points at all, as a device's offline copy saved
     // without them (`constructionSource`), prices no such pick, so it reports none.
-    if (priced === undefined && loaded.vsPoints) unpriced.add(unit.key)
+    if (priced === null && loaded.vsPoints) unpriced.add(unit.key)
     points.set(unit.key, priced ?? 0)
     adjustment += priced ?? 0
   }
@@ -288,8 +288,7 @@ function unbuiltPointsOf(
     copies.set(sheetId, copy)
     if (built.has(key) || frozen.has(key)) return
     const priceAt = (models: number) =>
-      vsDataUnitPrice(loaded, data.catalogueId, saved.entryId, data.detachmentIds, detachments, { choices: [], size: { models } }, copy)
-        ?.points ?? null
+      vsDataUnitPoints(loaded, data.catalogueId, saved.entryId, data.detachmentIds, detachments, { choices: [], size: { models } }, copy)
     // Uncached: a saved entry ID is the caller's, and `mfmUnitFor` would keep every unknown one with the catalogue.
     const table = vsMfmUnit(loaded.vsPoints, saved.catalogueId ?? data.catalogueId, saved.entryId, data.detachmentIds)
     const sizes = [...new Set(table?.pricing.flatMap((tier) => tier.costs.flatMap((cost) => (cost.addon ? [] : [cost.models]))))].toSorted(

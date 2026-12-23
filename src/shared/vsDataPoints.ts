@@ -1,5 +1,5 @@
 import type { PointsCost, VsDataConstruction, VsDataDefinitions } from '../core/vsDataConstruction'
-import { circumstance, costRowFor, freeDefaultWargear, pointsAt, sameName } from '../core/vsDataPoints'
+import { circumstance, costRowFor, pointsAt, sameName } from '../core/vsDataPoints'
 import { modelLine } from './vsDataUnitLines'
 import type { MfmUnit } from './mfm'
 
@@ -25,7 +25,7 @@ type Tier = {
 export type VsPointsIndex = {
   books: Record<string, string>
   factions: Record<string, { name: string; parent?: string }>
-  units: Record<string, { faction: string; tiers: Tier[]; wargear: { item: string; points: number; free?: number }[] } | null>
+  units: Record<string, { faction: string; tiers: Tier[] } | null>
   detachments: Record<
     string,
     {
@@ -225,11 +225,6 @@ export function vsUnitPrice(definitions: VsDataDefinitions, id: string): VsPoint
           ]
     }),
   }))
-  const wargear = (row.wargear ?? []).flatMap((item) => {
-    const points = priced(item.points)
-    const free = freeDefaultWargear(definitions.points, id, item.item)
-    return points === null ? [] : [{ item: definitions.get('wargear', item.item)?.name ?? item.item, points, ...(free ? { free } : {}) }]
-  })
   // A size priced by a mix of models no `mix` names, which the field manual's shape cannot say, leaves the datasheet to
   // it; one whose rows give their mixes leaves only that size unpriced, for a pick read by its size alone.
   if (
@@ -249,7 +244,7 @@ export function vsUnitPrice(definitions: VsDataDefinitions, id: string): VsPoint
     )
   )
     return null
-  return { faction: unit.data.faction, tiers, wargear }
+  return { faction: unit.data.faction, tiers }
 }
 
 const rangeOf = ({ from, to }: Tier['copies']) => (to === undefined ? `[${from},)` : `[${from},${to}]`)
@@ -286,7 +281,6 @@ export function vsMfmUnit(
         ...(unpriced.length ? { unpriced } : {}),
       }
     }),
-    wargear: unit.wargear,
   }
 }
 

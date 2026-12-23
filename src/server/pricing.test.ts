@@ -1257,7 +1257,6 @@ describe('a datasheet VS Data prices', () => {
         walker: {
           faction: 'host',
           tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 80 }] }],
-          wargear: [{ item: 'Lance', points: 10 }],
         },
       },
       detachments: {},

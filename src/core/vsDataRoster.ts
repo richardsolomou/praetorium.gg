@@ -15,7 +15,7 @@ import type {
   When,
 } from './vsDataConstruction'
 import type { CharacteristicChange } from './textFacts'
-import { circumstance, costRowFor, freeDefaultWargear, pointsAt, type PointsRef, unitCostRows } from './vsDataPoints'
+import { circumstance, costRowFor, pointsAt, type PointsRef, unitCostRows } from './vsDataPoints'
 
 /**
  * A list in VS Data catalogue IDs (VS Data's `docs/roster-definitions.md`, "Saved rosters"): model counts by model ID,
@@ -326,6 +326,29 @@ export function carried(definitions: VsDataDefinitions, picked: VsRosterUnit): M
   return held
 }
 
+/** Wargear a unit carries `count` of, through the roster `option` whose selections add them, or on its own without one. */
+type CarriedItem = { item: string; count: number; option?: string }
+
+/**
+ * What the unit carries (`carried`), told apart by the option that adds each copy. A copy another option replaces is
+ * no longer carried, so an option never adds more of an item than the unit still holds.
+ */
+function carriedByOption(definitions: VsDataDefinitions, picked: VsRosterUnit): CarriedItem[] {
+  const own = carried(definitions, picked)
+  const added = definitions.optionsOf(picked.unit).flatMap((option) => {
+    const items = new Map<string, number>()
+    for (const [id, n] of Object.entries(picked.options?.[option.id] ?? {}))
+      if (n > 0) eachBundled(definitions, id, n, (item, k) => items.set(item, (items.get(item) ?? 0) + k))
+    return [...items].map(([item, n]) => {
+      const held = Math.max(0, own.get(item) ?? 0)
+      const count = Math.min(n, held)
+      own.set(item, held - count)
+      return { item, count, option: option.id }
+    })
+  })
+  return [...added, ...[...own].map(([item, count]) => ({ item, count }))].filter(({ count }) => count > 0)
+}
+
 /**
  * How many Enhancements `units` count towards a roster's limit, as `checkVsRoster` counts them: each first copy of one,
  * an Upgrade's included, and never one `outsideLimit`.
@@ -424,7 +447,7 @@ function armiesOf(definitions: VsDataDefinitions, faction: string) {
 /**
  * One unit as VS Data prices it: its model count, and each model's where it is read by its models rather than by its
  * size alone; which copy of its datasheet the roster holds it as; the Enhancements it takes; and how many of each item
- * it carries, by default, through a bundle or by its own choice.
+ * it carries, by default, through a bundle or by its own choice, with the option that adds it.
  */
 export type VsPricedUnit = {
   unit: string
@@ -432,7 +455,7 @@ export type VsPricedUnit = {
   counts?: ReadonlyMap<string, number>
   copy: number
   enhancements: readonly string[]
-  carried: ReadonlyMap<string, number>
+  carried: readonly CarriedItem[]
 }
 
 /**
@@ -490,10 +513,8 @@ export function priceVsUnit(
       price({ kind: 'enhancement', faction, detachment: enhancement.data.detachment, enhancement: id }, `enhancement:${enhancement.id}`)
     )
   }, 0)
-  // A priced item costs for every one the unit carries, but for those `freeDefaultWargear` leaves free.
-  const carriedPoints = [...priced.carried].reduce(
-    (sum, [item, n]) =>
-      n > 0 ? sum + Math.max(0, n - freeDefaultWargear(definitions.points, unit.id, item)) * itemPoints(definitions, unit, item) : sum,
+  const carriedPoints = priced.carried.reduce(
+    (sum, { item, count, option }) => sum + count * itemPoints(definitions, unit, item, option),
     0,
   )
   return { points: unitPoints + enhancementPoints + carriedPoints, unpriced: missing }
@@ -512,19 +533,26 @@ function compositionCost(unit: Definition<'unit'>, tier: readonly PointsCost[], 
   return only.points
 }
 
-/** VS Data's price of one `item` on the unit, by its own points row alone; 0 where it has none. */
-function itemPoints(definitions: VsDataDefinitions, unit: Definition<'unit'>, item: string) {
-  const found = pointsAt(definitions.points, { kind: 'wargear', faction: unit.data.faction, unit: unit.id, item })
+/** VS Data's price of one `item` on the unit, added by `option` where given, by its own points row alone; 0 where it has none. */
+function itemPoints(definitions: VsDataDefinitions, unit: Definition<'unit'>, item: string, option?: string) {
+  const found = pointsAt(definitions.points, {
+    kind: 'wargear',
+    faction: unit.data.faction,
+    unit: unit.id,
+    item,
+    ...(option ? { option } : {}),
+  })
   return found.ok ? found.points : 0
 }
 
 /**
- * What one `item` the unit carries adds to its price, as `priceVsUnit` charges it: its own points row and those of every
- * item it bundles. A combined choice, as a Dreadknight's "Heavy incinerator and Heavy psycannon", has no row of its own.
+ * What one `item` the unit carries, added by `option` where given, adds to its price, as `priceVsUnit` charges it: its
+ * own points row and those of every item it bundles. A combined choice, as a Dreadknight's "Heavy incinerator and Heavy
+ * psycannon", has no row of its own.
  */
-export function wargearPoints(definitions: VsDataDefinitions, unit: Definition<'unit'>, item: string): number {
+export function wargearPoints(definitions: VsDataDefinitions, unit: Definition<'unit'>, item: string, option?: string): number {
   let points = 0
-  eachBundled(definitions, item, 1, (piece, n) => (points += n * itemPoints(definitions, unit, piece)))
+  eachBundled(definitions, item, 1, (piece, n) => (points += n * itemPoints(definitions, unit, piece, option)))
   return points
 }
 
@@ -543,7 +571,7 @@ export function priceVsRoster(definitions: VsDataDefinitions, roster: VsRoster):
       counts,
       copy: copies.get(unit.id)!,
       enhancements: picked.enhancement ? [picked.enhancement] : [],
-      carried: carried(definitions, picked),
+      carried: carriedByOption(definitions, picked),
     })
     unpriced.push(...priced.unpriced)
     return priced
