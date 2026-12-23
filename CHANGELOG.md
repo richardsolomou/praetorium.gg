@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.351.2 (2026-12-23)
+
+### Patch Changes
+
+- 1630e38: [rosters] Undoing a change just as a newer copy of your list arrives from another device no longer saves the older list over it.
+
 ## 0.351.1 (2026-12-23)
 
 ### Patch Changes
