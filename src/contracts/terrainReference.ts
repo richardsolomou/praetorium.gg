@@ -1,7 +1,7 @@
 import { COMBAT_PATROL_MATCHUP_ID, COMBAT_PATROL_PACK_ID, KOTC_BATTLEFIELD_MATCHUP_IDS } from './terrain'
 
-export const TERRAIN_GEOMETRY_VERSION = 14
-export const PREVIOUS_TERRAIN_GEOMETRY_VERSION = 13
+export const TERRAIN_GEOMETRY_VERSION = 15
+export const PREVIOUS_TERRAIN_GEOMETRY_VERSION = 14
 
 export const terrainReferenceKey = (matchupIds: readonly string[], version = TERRAIN_GEOMETRY_VERSION) =>
   ['terrain-references', version, ...matchupIds] as const
