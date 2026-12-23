@@ -109,7 +109,8 @@ export const SidePanel = memo(function SidePanel({
       />
     </div>
   ) : null
-  // Each army's own picks, as allies keep their own Combat Doctrines; the other side's read, not played.
+  // Each army's own picks, as allies keep their own Combat Doctrines; the other side's read, not played. They follow the
+  // reminders, which carry what this phase asks of the player.
   const choiceUses =
     view.status === 'setup'
       ? null
@@ -175,8 +176,8 @@ export const SidePanel = memo(function SidePanel({
       {view.settings.manual ? (
         <>
           <ManualScore side={side} actionable pending={pending} send={send} />
-          {choiceUses}
           {reminders}
+          {choiceUses}
         </>
       ) : (
         <>
@@ -191,8 +192,8 @@ export const SidePanel = memo(function SidePanel({
               </div>
               <div className="min-w-0 space-y-5">
                 {stratagems}
-                {choiceUses}
                 {reminders}
+                {choiceUses}
               </div>
             </div>
           </div>
