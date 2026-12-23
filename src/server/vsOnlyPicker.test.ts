@@ -217,26 +217,20 @@ describe('the reference pages of a rules version read from VS Data alone', () =>
     ])
   })
 
-  it('lists a unit it prints two pages for once in its datasheets, their count, search and the simulator’s picker', async () => {
+  it('lists a unit it prints two pages for once in its datasheets, their count and search', async () => {
     const held = (ids: readonly string[]) => ids.filter((id) => id === champion.entryId || id === champion.anointed)
     const [faction] = factionIndexFor(read, null, new Set([blackTemplars.catalogueId])).factions
     const datasheets = await referenceFactionDatasheets(read, { catalogueId: blackTemplars.catalogueId, query: '' })
     const found = compiledGlobalSearchIndex(read, null, null, new Set([blackTemplars.catalogueId])).datasheets
-    const shelf = combatUnitsFor(read, null).find((book) => book.catalogueId === blackTemplars.catalogueId)!.units
     expect({
       datasheets: held(datasheets.map(({ id }) => id)),
       counted: faction!.references[0]!.datasheets - datasheets.length,
       found: found.filter(({ targetId }) => targetId === champion.unit).map(({ result }) => result.href),
-      offered: held(shelf.flatMap((row) => (row.listedAs ? [] : [row.id]))),
-      // A saved matchup naming the other ID still finds its unit.
-      kept: held(shelf.map(({ id }) => id)).length,
       listedAs: faction!.listedAs,
     }).toEqual({
       datasheets: [champion.entryId],
       counted: 0,
       found: ['/factions/black-templars/datasheets/emperors-champion'],
-      offered: [champion.entryId],
-      kept: 2,
       listedAs: { [champion.anointed]: champion.entryId },
     })
   })

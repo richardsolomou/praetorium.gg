@@ -138,7 +138,8 @@ export function attachmentGroups(sheet: AttachmentSheet, hiddenSources?: Readonl
   const once = (relationships: Datasheet['attachments']) => {
     const named = new Set(relationships.map(({ entryId }) => entryId))
     return relationships.filter(({ entryId }) => {
-      const listed = entryId === undefined ? undefined : listedEntryId(entryId, listedAs)
+      if (!entryId) return true
+      const listed = listedEntryId(entryId, listedAs)
       return listed === entryId || !named.has(listed)
     })
   }

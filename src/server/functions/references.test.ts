@@ -1,7 +1,13 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { datasheetBySlug } from './references'
 
-const mocks = vi.hoisted(() => ({ canonicalCatalogueFor: vi.fn(), catalogueFor: vi.fn(), rulesFor: vi.fn(), vsDataSummaries: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  canonicalCatalogueFor: vi.fn(),
+  catalogueFor: vi.fn(),
+  factionFor: vi.fn(),
+  rulesFor: vi.fn(),
+  vsDataSummaries: vi.fn(),
+}))
 vi.mock('@tanstack/react-start', () => {
   const builder = () => ({ validator: () => builder(), handler: (handler: unknown) => handler })
   return { createServerFn: builder }
@@ -24,6 +30,22 @@ it('serves a prepared reference without loading the construction catalogue or ru
     throw new Error('construction rules read')
   })
   expect(await invoke({ data: { catalogueId: 'cat', slug: 'unit' } })).toEqual({ ...sheet, abilitySummaries: {} })
+})
+
+it('names the page a unit’s lists show it by on the page of another of its entry IDs', async () => {
+  const sheet = (id: string, slug: string) => ({
+    catalogueId: 'cat',
+    id,
+    slug,
+    name: 'Unit',
+    abilities: [],
+    keywordRules: [],
+    referenceRoute: { catalogueId: 'cat', slug },
+  })
+  mocks.canonicalCatalogueFor.mockResolvedValue({ datasheets: [sheet('listed', 'unit'), sheet('other', 'unit-anointed')] })
+  mocks.factionFor.mockResolvedValue({ listedAs: { other: 'listed' } })
+  expect(await invoke({ data: { catalogueId: 'cat', slug: 'unit-anointed' } })).toMatchObject({ slug: 'unit-anointed', listedSlug: 'unit' })
+  expect(await invoke({ data: { catalogueId: 'cat', slug: 'unit' } })).not.toHaveProperty('listedSlug')
 })
 
 it('keeps a missing prepared datasheet authoritative', async () => {
