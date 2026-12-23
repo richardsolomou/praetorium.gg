@@ -6,7 +6,7 @@ import { RosterHeader } from './RosterPresentation'
 
 it('names a Force disposition its faction no longer lists as the pack does, and never shows an ID the pack does not name', () => {
   const client = new QueryClient()
-  client.setQueryData<unknown>(gameReferencesQuery().queryKey, { dispositions: [{ id: 'take-and-hold', name: 'Take and Hold' }] })
+  client.setQueryData([...gameReferencesQuery().queryKey], { dispositions: [{ id: 'take-and-hold', name: 'Take and Hold' }] })
   const text = (disposition: string) =>
     renderToStaticMarkup(
       <QueryClientProvider client={client}>
