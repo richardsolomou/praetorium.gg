@@ -5,6 +5,7 @@ import type { Datasheet } from '../contracts/catalogue'
 import { normalizedName, normalizedNameVariants } from '../core/name'
 import { showsOptionalDatasheet, type DatasheetSource } from './datasheetSources'
 import { groupBy } from '../core/collections'
+import { upgradedFrom } from '../core/upgradedWeapon'
 import { carrierModelProfiles, type CombatCarrier } from '../core/combatLoadout'
 
 type AbilityKind = Datasheet['abilities'][number]['kind']
@@ -166,6 +167,8 @@ export function weaponProfileGroups(weapons: readonly Profile[]) {
 /** The weapon a group of profiles shares, as the catalogue spells it rather than the lowercased key it is matched by. */
 export function weaponProfileGroupName(profiles: readonly Profile[]) {
   const first = profiles[0]!
+  // An improved copy is named for its Enhancement, so the weapon in its brackets says which one that improves.
+  if (upgradedFrom(first.id) !== undefined) return first.name
   const owner = first.equipmentName
   const source = owner && profiles.some((profile) => sameWargear(owner, profile.name)) ? owner : first.name
   // The base name only strips marks before it and a mode after it, so it is the start of the unmarked name.
