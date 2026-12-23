@@ -292,15 +292,25 @@ describe('priceVsRoster', () => {
             [spare]: record('Spare', { unit: 'host.captain', choose: { min: 0, max: 1 }, choices: ['host.captain.shield'] }),
           },
         },
-        points: construction.points.map((snapshot) => ({
-          ...snapshot,
-          factions: snapshot.factions.map((faction) => ({
-            ...faction,
-            units: faction.units.map((unit) =>
-              unit.id === 'host.captain' ? { ...unit, wargear: prices.map((price) => ({ item: 'host.captain.shield', ...price })) } : unit,
-            ),
-          })),
-        })),
+        points: [
+          {
+            id: 'test',
+            factions: [
+              {
+                id: 'host',
+                detachments: [],
+                units: [
+                  {
+                    id: 'host.captain',
+                    name: 'Captain',
+                    tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 60 }] }],
+                    wargear: prices.map((price) => ({ item: 'host.captain.shield', ...price })),
+                  },
+                ],
+              },
+            ],
+          },
+        ],
       })
     const plain = { unit: 'host.captain' }
     const armed = { ...plain, options: { [spare]: { 'host.captain.shield': 1 } } }
