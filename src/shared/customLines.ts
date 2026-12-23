@@ -45,6 +45,10 @@ function customised(lines: Lines, custom: CustomUnit): Lines | null {
   }
 }
 
+/** The lines of `lines`, by VS Data ID, whose invulnerable save `custom` sets or takes away (`Datasheet.customSaves`). */
+export const customSaveLines = (custom: CustomUnit | undefined, lines: readonly { id: string }[]) =>
+  lines.flatMap(({ id }) => (custom?.units && Object.hasOwn(custom.units, id) && custom.units[id]!.invulnerable !== undefined ? [id] : []))
+
 const customIndexes = new WeakMap<VsProfilesIndex, WeakMap<CustomUnit, VsProfilesIndex>>()
 
 /**

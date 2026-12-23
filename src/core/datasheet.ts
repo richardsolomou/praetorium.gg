@@ -127,6 +127,11 @@ export type Datasheet = {
   woundsCredits?: 'line' | 'unit'
   /** Invulnerable saves only the models bearing some wargear gain, by model, where no profile is those models' alone. */
   bearerSaves?: { model: string; bearers: number; value: string; source: string }[]
+  /**
+   * The stat lines, by VS Data ID, whose invulnerable save a custom unit sets or takes away (`withCustomLines`): their
+   * profiles' saves stand as printed, and VS Data's typed saves for them don't (`withSaves`, `shownSaves`).
+   */
+  customSaves?: string[]
   /** The abilities of the enhancements the unit takes, which pages print with the choice instead of as abilities. */
   enhancements?: Datasheet['abilities']
   composition: string[]

@@ -70,6 +70,16 @@ const currentRules = (rules: Record<string, number>) =>
   )
 
 /** `initial` restores a standalone side from a shared link; a roster side starts from its roster. */
+/**
+ * The picks as the simulator fields them: a custom unit's abilities are simulator rules (`customAbilityRules`), which the
+ * priced picks leave out (`pricedCustom`), so a pick with any takes its whole customisation from `annotated`.
+ */
+export const fieldedPicks = (positioned: readonly RosterPick[], annotated: readonly RosterPick[]): RosterPick[] =>
+  positioned.map((pick, at) => {
+    const whole = annotated[at]?.custom
+    return whole?.abilities?.length ? { ...pick, custom: whole } : pick
+  })
+
 export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null) {
   const [catalogueId, setCatalogueId] = useState(roster?.catalogueId ?? initial?.catalogueId ?? '')
   const [selectedIndex, selectRosterUnit] = useState(roster?.pickIndex ?? 0)
@@ -116,16 +126,8 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
     useMemo(() => ({ positioned: picks.positioned, annotated: picks.annotated }), [picks.positioned, picks.annotated]),
   )
   const settled = settledPicks.positioned
-  // A custom unit's abilities are simulator rules (`customAbilityRules`), which the priced picks leave out (`pricedCustom`), so
-  // the unit is fielded with its whole customisation; its price still reads the priced picks alone.
-  const fielded = useMemo(
-    () =>
-      settled.map((pick, at) => {
-        const whole = settledPicks.annotated[at]?.custom
-        return whole?.abilities?.length ? { ...pick, custom: whole } : pick
-      }),
-    [settled, settledPicks.annotated],
-  )
+  // Its price still reads the priced picks alone.
+  const fielded = useMemo(() => fieldedPicks(settled, settledPicks.annotated), [settled, settledPicks.annotated])
   const pick = picks.positioned[pickIndex]
   const faction = pick?.catalogueId ?? catalogueId
   const entryId = pick?.entryId

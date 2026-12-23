@@ -3,6 +3,7 @@ import type { RuleSummary } from '../../contracts/rules'
 import type { Datasheet } from '../../core/datasheet'
 import { datasheetCharacteristicKind, datasheetProfileKind } from '../../core/datasheetStructure'
 import type { VsDataInvulnerableSave } from '../../shared/vsData'
+import { hasCustomSave, typedSavesBeside } from '../../shared/vsDataSaves'
 import { RuleSummaryText } from './RuleSummaryText'
 import { SectionHeading } from './SectionHeading'
 import { DatasheetUnit, invulnerableSaveScope, useVsDataUnit } from './UnitFromVsData'
@@ -23,12 +24,19 @@ const vsDataSaveShown = (save: VsDataInvulnerableSave): ShownSave => ({
  * catalogue's figure where VS Data has none, named by model where the datasheet has several.
  */
 export function shownSaves(
-  sheet: Pick<Datasheet, 'profiles' | 'bearerSaves'>,
-  typed: readonly VsDataInvulnerableSave[] | undefined,
+  sheet: Pick<Datasheet, 'profiles' | 'bearerSaves' | 'customSaves'>,
+  served: readonly VsDataInvulnerableSave[] | undefined,
 ): ShownSave[] {
   const models = sheet.profiles.filter((profile) => datasheetProfileKind(profile.type) === 'unit')
   const saveOf = (profile: (typeof models)[number]) =>
     profile.values.find((characteristic) => datasheetCharacteristicKind(characteristic.name) === 'invulnerable-save')
+  const printed = (profile: (typeof models)[number]) => {
+    const value = saveOf(profile)?.value
+    return value && value !== '-' ? [{ key: profile.id, model: models.length > 1 ? profile.name : undefined, value }] : []
+  }
+  // A line whose save a custom unit sets shows it as its sheet prints it, and VS Data's typed saves for the others.
+  const typed = typedSavesBeside(sheet, served)
+  const custom = models.filter((profile) => hasCustomSave(sheet, profile))
   // A save only the models bearing some wargear gain is shown by those models, as no profile is theirs alone.
   const borne = (sheet.bearerSaves ?? []).map(({ model, value, source }) => ({
     key: `bearer:${model}:${source}`,
@@ -36,21 +44,16 @@ export function shownSaves(
     value,
   }))
   // A save the roster grants, as an enhancement does, is the catalogue's to show, as VS Data types only the datasheet's.
-  if (typed?.length && !models.some((profile) => saveOf(profile)?.modifiers?.length)) return [...typed.map(vsDataSaveShown), ...borne]
-  return [
-    ...models.flatMap((profile) => {
-      const value = saveOf(profile)?.value
-      return value && value !== '-' ? [{ key: profile.id, model: models.length > 1 ? profile.name : undefined, value }] : []
-    }),
-    ...borne,
-  ]
+  if (typed?.length && !models.some((profile) => saveOf(profile)?.modifiers?.length))
+    return [...typed.map(vsDataSaveShown), ...custom.flatMap(printed), ...borne]
+  return [...models.flatMap(printed), ...borne]
 }
 
 /**
  * The saves of the datasheet inside `DatasheetUnit`, the catalogue's figure showing until VS Data's load in its place, read
  * by the sheet's own VS Data unit where its entry names none.
  */
-export function useInvulnerableSaves(sheet: Pick<Datasheet, 'id' | 'vsUnitId' | 'profiles' | 'bearerSaves'>) {
+export function useInvulnerableSaves(sheet: Pick<Datasheet, 'id' | 'vsUnitId' | 'profiles' | 'bearerSaves' | 'customSaves'>) {
   const [catalogueId = '', subject = ''] = useContext(DatasheetUnit)?.split('#') ?? []
   const entryId = subject && !subject.startsWith('@') ? subject : sheet.id
   return shownSaves(sheet, useVsDataUnit(catalogueId, entryId, Boolean(catalogueId), sheet.vsUnitId)?.invulnerableSaves)
@@ -128,7 +131,7 @@ export function DatasheetSaves({
   sheet,
   look,
 }: {
-  sheet: Pick<Datasheet, 'id' | 'vsUnitId' | 'profiles' | 'bearerSaves'>
+  sheet: Pick<Datasheet, 'id' | 'vsUnitId' | 'profiles' | 'bearerSaves' | 'customSaves'>
   look?: keyof typeof LOOKS | 'print'
 }) {
   const saves = useInvulnerableSaves(sheet)

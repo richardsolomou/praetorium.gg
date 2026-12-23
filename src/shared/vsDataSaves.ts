@@ -49,9 +49,23 @@ function saveRule(sheet: Datasheet, save: VsDataInvulnerableSave, id: string, mo
   }
 }
 
+/** Whether `profile` is a stat line whose save a custom unit sets (`Datasheet.customSaves`), which keeps it as printed. */
+export const hasCustomSave = (sheet: Pick<Datasheet, 'customSaves'>, profile: { id: string }) =>
+  Boolean(sheet.customSaves?.some((line) => profile.id === `vs:${line}`))
+
+/** VS Data's typed saves for a sheet, but those of the stat lines whose save a custom unit sets. */
+export const typedSavesBeside = (sheet: Pick<Datasheet, 'customSaves'>, saves: readonly VsDataInvulnerableSave[] | undefined) =>
+  sheet.customSaves?.length ? saves?.filter((save) => !sheet.customSaves!.includes(save.profile)) : saves
+
 /** A member with `saves`, VS Data's typed invulnerable saves for its sheet, read as `withVsDataSaves` reads a served unit's. */
-export function withSaves<T extends Member>(member: T, saves: readonly VsDataInvulnerableSave[] | undefined): T {
-  if (!saves?.length || member.rules.some((rule) => rule.id.startsWith(VS_DATA_SAVE))) return member
+export function withSaves<T extends Member>(member: T, served: readonly VsDataInvulnerableSave[] | undefined): T {
+  if (member.rules.some((rule) => rule.id.startsWith(VS_DATA_SAVE))) return member
+  const saves = typedSavesBeside(member.selected, served)
+  // A save a custom unit sets stands for the catalogue's written one, as VS Data's typed saves do.
+  if (!saves?.length)
+    return member.selected.customSaves?.length
+      ? { ...member, rules: member.rules.filter((rule) => !isWrittenInvulnerableSave(rule.name)) }
+      : member
   const always = saves.filter((save) => !save.against && !save.conditional)
   const unitProfiles = member.selected.profiles.filter((profile) => datasheetProfileKind(profile.type) === 'unit')
   // A model's own save is on its profile, so Ibram Gaunt's protects his wounds and not his Ghosts'.
@@ -63,7 +77,7 @@ export function withSaves<T extends Member>(member: T, saves: readonly VsDataInv
   const selected: Datasheet = {
     ...member.selected,
     profiles: member.selected.profiles.map((profile) => {
-      if (datasheetProfileKind(profile.type) !== 'unit') return profile
+      if (datasheetProfileKind(profile.type) !== 'unit' || hasCustomSave(member.selected, profile)) return profile
       const save = savedBy(profile.name)
       if (!save && renamed) return profile
       // A save the roster grants, as an enhancement does, stays as the catalogue projects it.

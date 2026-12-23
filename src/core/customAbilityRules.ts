@@ -45,6 +45,7 @@ export function customAbilityRules(custom: CustomUnit | undefined, source: strin
     return {
       id: member === undefined ? `custom:${at}` : `custom:${member}:${at}`,
       name: ability.name,
+      customAbility: member === undefined ? String(at) : `${member}:${at}`,
       source,
       description: ability.description,
       ...(member === undefined ? { scope: 'unit' as const, own: true as const } : { scope: 'attached' as const }),

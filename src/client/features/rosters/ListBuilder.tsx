@@ -54,7 +54,7 @@ import { reportDataProblem } from '../feedback/support'
 import { armyAvailability } from './armyAvailability'
 import { RosterCombatDialog } from '../simulator/RosterCombatDialog'
 import { RosterPrintPack, type RosterPrintInput } from './RosterPrintPack'
-import type { CombatRoster } from '../simulator/useCombatant'
+import { fieldedPicks, type CombatRoster } from '../simulator/useCombatant'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useAccountPrompt } from './AccountPrompt'
 import { toggled, withMember } from '../../../core/collections'
@@ -849,7 +849,8 @@ export function ListBuilder({
     setCompareTargets(compare)
     setCombatRoster({
       ...setup,
-      picks: positioned,
+      // With a custom unit's abilities, which the simulator fields (`fieldedPicks`).
+      picks: fieldedPicks(positioned, annotated),
       pickIndex,
       // A fielded list is simulated as its battle froze it, never through the saved roster, which may since have changed or gone private.
       ...(simulatorSource || savedId ? { saved: { source: simulatorSource ?? { id: savedId }, name: shownName || 'Roster' } } : {}),

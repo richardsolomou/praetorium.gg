@@ -24,7 +24,7 @@ import { VS_ONLY_ENTRY } from './vsDataPoints'
 import { vsRosterDefinitions } from './vsDataLegality'
 import { unreadableKeyword, vsProfilesIndex, vsUnitOf, type VsProfilesIndex } from './vsDataProfiles'
 import type { CustomUnit } from '../core/customUnits'
-import { withCustomLines } from './customLines'
+import { customSaveLines, withCustomLines } from './customLines'
 
 /**
  * The characteristics a VS Data stat line prints, by the names a datasheet's Unit profile gives them, so a VS pick's panel
@@ -185,7 +185,10 @@ export function vsOnlySheet(
 ): Datasheet | null {
   const unit = vsPickUnitOf(loaded, catalogueId, entryId, picked?.unit)
   const lines = vsOnlyLines(loaded, catalogueId, entryId, picked?.unit, custom)
-  return unit && picked && lines ? vsUnitSheet(loaded, catalogueId, entryId, unit, picked, lines, false) : null
+  if (!unit || !picked || !lines) return null
+  const sheet = vsUnitSheet(loaded, catalogueId, entryId, unit, picked, lines, false)
+  const customSaves = customSaveLines(custom, lines)
+  return sheet && customSaves.length ? { ...sheet, customSaves } : sheet
 }
 
 /**

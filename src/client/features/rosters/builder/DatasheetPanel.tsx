@@ -152,7 +152,10 @@ export function DatasheetPanel({
 
   const model = primaryUnitProfile(sheet)
   const lines = distinctUnitLines(sheet)
-  const saves = shownSaves(model ? { profiles: lines.length > 1 ? lines : [model], bearerSaves: sheet.bearerSaves } : sheet, vsDataSaves)
+  const saves = shownSaves(
+    model ? { profiles: lines.length > 1 ? lines : [model], bearerSaves: sheet.bearerSaves, customSaves: sheet.customSaves } : sheet,
+    vsDataSaves,
+  )
   const structured = datasheetProfilesByKind(sheet)
   // The unit carries none of its options yet, so a count would read as its loadout.
   const uncounted = (profiles: typeof structured.ranged) =>
