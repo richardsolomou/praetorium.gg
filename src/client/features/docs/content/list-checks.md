@@ -10,6 +10,17 @@ Detachment problems appear under the roster header with **Review setup**.
 
 **Could not check every rule** lists restrictions Praetorium can't evaluate. They aren't marked legal, so check them yourself before playing.
 
+## List stats
+
+Choose **List stats** from the roster's ⋮ menu to see what the list is made of:
+
+- **Drops** are the units you set up one at a time. An attached unit is one drop, and a unit that starts in a transport goes down with it. Units you later put in reserves still count.
+- **Models** and **Wounds** add up every model, with the wounds its wargear and Enhancements give it.
+- **Saves** shows how many models and wounds you have at each save and invulnerable save. A save that only works against one kind of attack says so, such as **5+ ranged**.
+- **VP given up to kill secondaries** is the most your opponent could score if they destroyed everything a card counts. **Fixed** is over the whole battle, up to the mission pack's limit for one card. **Tactical** is each time the card is scored.
+
+Only cards whose targets are in the mission data are worked out, which today are Bring It Down and A Grievous Blow. The others scored for destroying units are listed as not calculated. A list frozen in a battle or tournament has no list stats.
+
 ## Switching restrictions off
 
 For a house-rules game, open **Format restrictions**, the **⋮** beside the picker's search box, and untick what you don't want checked. It lists **Points limit**, **Detachment points** and **Warlord** (exactly one Character unit is your Warlord), plus the King of the Colosseum rules at that size. Its Toughness limit reads each datasheet's own Toughness, so a leader or enhancement that raises it during the battle doesn't count. A dot on the **⋮** shows that something is switched off, and hovering the warning triangle beside the points total says what. Everyone you play can see what your list waives.

@@ -65,6 +65,16 @@ Each piece is set at one corner. Measure that corner square to a deployment zone
 - **Deployment lines** suits a mat with the deployment zones printed on it.
 - **Mat ruler** suits a mat with inch marks printed on it.
 
+## Read your list by phase
+
+Choose **Phase sheet** from the roster's ⋮ menu to read the whole list before a game. It goes through each phase, split into your turn, your opponent's turn and either turn. Under each it lists the army, Detachment and unit abilities used then, with the units that have them, followed by your Detachment's Stratagems and the core ones with their CP cost. Choose a row to read its rule. A row can also say in a few words what the ability does and when; **check rule** means the rule sets a condition those words leave out.
+
+Abilities Praetorium has no recorded phase for are under **No phase recorded** at the end, so read those for when they apply. Printed saves, damaged profiles, transport capacity and who leads whom are left to the datasheets.
+
+**Print** lays the sheet out in two columns. Each rule's text is printed once, under the first phase that needs it, and later phases point back to it.
+
+The sheet uses the current rules, so a list frozen in a battle or tournament doesn't have one.
+
 ## Plan a deployment
 
 In the roster editor, choose **Plan deployment** from the roster's ⋮ menu to place the roster on a mission's terrain layout before a game. Pick the pairing you play, then one of its layouts. A roster whose detachments leave its force disposition open asks for it first. The planner reopens on the layout you last planned on, with your units where you left them, until you leave the editor. The back arrow returns to the layouts and the pairings.

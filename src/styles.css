@@ -741,7 +741,7 @@ html[data-native-app='true'] [data-battle-sticky-header] {
     }
   }
 
-  .pack-appendix {
+  :is(.pack-appendix, .pack-columns) {
     columns: 2;
     column-gap: 6mm;
     font-size: 7.5pt;

@@ -2,6 +2,7 @@ import {
   Archive,
   ArchiveRestore,
   Calculator,
+  ChartNoAxesColumn,
   Copy,
   Download,
   EllipsisVertical,
@@ -9,6 +10,7 @@ import {
   GitBranchPlus,
   Group,
   List,
+  ListOrdered,
   HandHelping,
   Lock,
   LockOpen,
@@ -17,9 +19,11 @@ import {
   Eye,
   Share2,
   Swords,
+  Target,
   Trash2,
   Unlink,
 } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
 import { posthog } from 'posthog-js'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
@@ -71,6 +75,8 @@ export function RosterActionsMenu({
   onDelete,
   onTestTargets,
   onPlanDeployment,
+  onPhaseSheet,
+  onStats,
   onReadOnlyMode,
 }: {
   editable: boolean
@@ -104,6 +110,8 @@ export function RosterActionsMenu({
   onDelete: () => void
   onTestTargets: () => void
   onPlanDeployment: () => void
+  onPhaseSheet: () => void
+  onStats: () => void
   onReadOnlyMode: (next: boolean) => void
 }) {
   const battle = useNewBattle()
@@ -184,6 +192,13 @@ export function RosterActionsMenu({
     </>
   ) : null
 
+  // A drill reads the roster by its address, so a list nobody has saved has none to practise with.
+  const practiceItem =
+    !frozen && savedId ? (
+      <DropdownMenuItem disabled={!hasUnits} render={<Link to="/simulator/practice" search={{ roster: savedId }} />}>
+        <Target /> Practice drills
+      </DropdownMenuItem>
+    ) : null
   const testTargets = !frozen ? (
     <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_targets_opened', onTestTargets)}>
       <Calculator /> Test targets
@@ -193,6 +208,17 @@ export function RosterActionsMenu({
     <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_deployment_opened', onPlanDeployment)}>
       <MapPinned /> Plan deployment
     </DropdownMenuItem>
+  ) : null
+  // Both read the current data, so a list a battle or tournament froze offers neither.
+  const readItems = !frozen ? (
+    <>
+      <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_phase_sheet_opened', onPhaseSheet)}>
+        <ListOrdered /> Phase sheet
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_stats_opened', onStats)}>
+        <ChartNoAxesColumn /> List stats
+      </DropdownMenuItem>
+    </>
   ) : null
 
   // One trigger for both menus, so the guide finds the same control on a list the reader can edit and one they can't.
@@ -218,7 +244,9 @@ export function RosterActionsMenu({
           </DropdownMenuItem>
         ) : null}
         {testTargets}
+        {practiceItem}
         {planItem}
+        {readItems}
       </MenuSection>
     ) : null
 
