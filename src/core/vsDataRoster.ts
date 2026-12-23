@@ -443,6 +443,12 @@ function itemPoints(definitions: VsDataDefinitions, unit: Definition<'unit'>, it
   return found.ok ? found.points : 0
 }
 
+/** Calls `each` with `id` and, through `includes`, every wargear it bundles, `n` of it and its multiples. */
+function eachBundled(definitions: VsDataDefinitions, id: string, n: number, each: (item: string, n: number) => void) {
+  each(id, n)
+  for (const [inner, k] of Object.entries(definitions.get('wargear', id)?.data.includes ?? {})) eachBundled(definitions, inner, n * k, each)
+}
+
 /**
  * What one `item` the unit carries adds to its price, as `priceVsUnit` charges it: its own points row and those of every
  * item it bundles. A combined choice, as a Dreadknight's "Heavy incinerator and Heavy psycannon", has no row of its own.
