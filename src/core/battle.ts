@@ -2217,8 +2217,9 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
         return
       }
       if (command.missed && command.option !== null) {
-        // A use recorded late goes before the first of its rule and unit at a later moment, so theirs keep the order of
-        // their moments, and otherwise last, as a changed use goes; a corrected one leaves its place for it.
+        // A use recorded late goes before the rule's first use at a later moment, so the army's keep the order of their
+        // moments, and otherwise last, as a changed use goes; a corrected one leaves its place for it. It is always the
+        // army's (`missedChoiceRefusal`), and readers take the army's and each unit's apart, so a unit's beside it is moot.
         const corrected = command.corrects && correctedChoiceUse(player, command, command.corrects)
         const { round, phase, turn } = command.missed
         const late: ArmyChoiceUse = {
@@ -2229,11 +2230,10 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
           turn,
           ...(command.rolled === undefined ? {} : { rolled: command.rolled }),
           ...(corrected && corrected.completed !== undefined ? { completed: corrected.completed } : {}),
-          ...(command.unitKey === undefined ? {} : { unitKey: command.unitKey }),
         }
         const order = choiceUseOrder(state)
         const uses = player.choiceUses.filter((use) => use !== corrected)
-        const later = uses.findIndex((use) => use.rule === late.rule && use.unitKey === late.unitKey && order(use) > order(late))
+        const later = uses.findIndex((use) => use.rule === late.rule && order(use) > order(late))
         uses.splice(later < 0 ? uses.length : later, 0, late)
         player.choiceUses = uses
         return
@@ -2581,6 +2581,9 @@ function missedChoiceRefusal(
   command: Extract<Command, { kind: 'use-army-choice' }>,
   missed: BattleMoment,
 ): Refusal | null {
+  // A line an attached unit shares shows whichever of its units changed a use last, which a use placed by its moment
+  // would hide, so a unit's own pick is recorded only as it happens until unit picks have their own limits.
+  if (command.unitKey !== undefined) return refuse('invalid-correction', 'a unit’s own use is recorded only as it happens')
   if (command.option === null || command.alongside)
     return refuse('invalid-correction', 'a use recorded late names one option and keeps no others beside it')
   const now = playedMoment(state)
