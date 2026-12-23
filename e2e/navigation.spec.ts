@@ -773,11 +773,11 @@ test('terrain layouts show source-backed areas and measurement guidance', async 
   ).toBeVisible()
   const distances = board.locator('line[marker-end]')
   await expect(distances).toHaveCount(40)
-  await expect(board.locator('circle').filter({ has: page.locator('title', { hasText: /^Measurement endpoint$/ }) })).toHaveCount(24)
-  // The tilted pieces' corners sit on the half-inch grid, as the printed map measures them.
-  await expect(board.locator('text').filter({ hasText: /^26½″$/ })).toHaveCount(2)
-  await expect(dialog.getByText('For tilted terrain, match the two distances', { exact: false })).toBeVisible()
-  await expect(dialog.getByText('Placement distance · nearest ⅛″', { exact: true })).toBeVisible()
+  await expect(board.locator('circle').filter({ has: page.locator('title', { hasText: /^Measurement endpoint$/ }) })).toHaveCount(32)
+  // Page 14 of the Event Companion prints whole inches only, its tilted pieces included.
+  await expect(board.locator('text').filter({ hasText: /[⅛¼⅜½⅝¾⅞]″$/ })).toHaveCount(0)
+  await expect(dialog.getByText('For tilted terrain, match the two distances', { exact: false })).toHaveCount(0)
+  await expect(dialog.getByText('Distance printed on the card', { exact: true })).toBeVisible()
   await expect(board.locator('text').filter({ hasText: /″$/ }).first()).toBeVisible()
   await expect(dialog.getByText('Approximate placement coordinates')).toHaveCount(0)
   await page.setViewportSize(PHONE)
