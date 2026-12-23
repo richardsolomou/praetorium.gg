@@ -1,7 +1,9 @@
 import { expect, it, vi } from 'vitest'
 import { resolveCombatRequest, type CombatRequest } from '../core/combatMatchup'
+import type { CustomUnit } from '../core/customUnits'
+import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { bookOf } from './catalogue.fixtures'
-import { intercessorSquad, spaceMarines, vsOnlyCatalogue } from './vsOnly.fixtures'
+import { intercessorSquad, spaceMarines, squadProfileRecords, vsOnlyCatalogue, vsOnlyLoaded, vsOnlyProfiled } from './vsOnly.fixtures'
 
 const characteristics = (values: Record<string, string>) => Object.entries(values).map(([name, $text]) => ({ name, $text }))
 const model = (id: string, stats: Record<string, string>, weapon?: Record<string, string>) => ({
@@ -40,7 +42,7 @@ vi.mock('./app', () => ({
 }))
 let saves = 0
 // A rules version read from VS Data alone, whose books hold no BSData tree.
-const vsCatalogue = vsOnlyCatalogue()
+let vsCatalogue = vsOnlyCatalogue()
 // Calculations against the beast never finish, as a slow pairing would not before the table's time limit.
 vi.mock('./combatCalculationPool', () => ({
   combatCalculationPool: {
@@ -87,4 +89,44 @@ it('names a unit it cannot field from VS Data, with no BSData tree to read its n
   )
   const { attackers } = result.structuredContent as { attackers: { name: string; entries: number[] }[] }
   expect(attackers.map(({ name, entries }) => ({ name, entries }))).toEqual([{ name: 'Intercessor Squad', entries: [1] }])
+})
+
+it('refuses a custom ability’s id that names more than one unit’s, and compares such a list that names none', async () => {
+  // The squad's stat lines and Bolt Rifle, so it fields as a custom unit.
+  vsCatalogue = vsOnlyProfiled(vsOnlyLoaded(squadProfileRecords))
+  try {
+    const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [] }
+    const squadOf = (custom: CustomUnit) => ({
+      entryId: intercessorSquad.entryId,
+      vs: vsFirstPickOf(vsCatalogue, list, intercessorSquad.entryId)!,
+      custom,
+    })
+    const lethal: CustomUnit = { abilities: [{ name: 'Veterans', description: 'Steady.', grants: { lethal: true } }] }
+    const sustained: CustomUnit = { abilities: [{ name: 'Zealots', description: 'Furious.', grants: { sustained: 1 } }] }
+    const compare = (customs: CustomUnit[], attackerRules?: Record<string, number>) =>
+      compareRosters(
+        {
+          attacker: { ...roster([], spaceMarines.catalogueId), picks: customs.map(squadOf) },
+          defender: roster(['trooper']),
+          rankBy: 'expectedWoundsLost',
+          ...(attackerRules ? { attackerRules } : {}),
+        },
+        AbortSignal.timeout(10_000),
+      )
+    // Each squad's ability is its own, one copy of the datasheet in its unit: a squad and its duplicate, or two squads
+    // whose players wrote different abilities.
+    const id = `custom:${intercessorSquad.entryId}#0:0`
+    for (const customs of [
+      [lethal, lethal],
+      [lethal, sustained],
+    ]) {
+      const refused = await compare(customs, { [id]: 0 })
+      expect([refused.isError, refused.content[0]?.text]).toEqual([true, expect.stringContaining('compare those units one at a time')])
+      const compared = await compare(customs)
+      const { shooting } = compared.structuredContent as { shooting: { cells: (unknown[] | null)[][] } }
+      expect([compared.isError, shooting.cells.flat().every((cell) => cell !== null)]).toEqual([undefined, true])
+    }
+  } finally {
+    vsCatalogue = vsOnlyCatalogue()
+  }
 })
