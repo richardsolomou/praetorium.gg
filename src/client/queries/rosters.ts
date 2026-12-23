@@ -29,6 +29,7 @@ import {
   discoverTrendingRosters,
   topFourUnitCounts,
   topFourUnitLists,
+  tournamentUnitPages,
   winningList,
   winningLists,
   rosterViewCounts,
@@ -192,6 +193,14 @@ export const topFourUnitListsQuery = (catalogueId: string, entryId: string) =>
   queryOptions({
     queryKey: ['top-four-unit-lists', catalogueId, entryId],
     queryFn: () => topFourUnitLists({ data: { catalogueId, entryId } }),
+    staleTime: SSR_STALE_TIME,
+  })
+
+/** The page of each unit a faction's tournament lists field, by datasheet id; null while the server can't read them. */
+export const tournamentUnitPagesQuery = (catalogueId: string) =>
+  queryOptions({
+    queryKey: ['tournament-unit-pages', catalogueId],
+    queryFn: () => tournamentUnitPages({ data: { catalogueId } }),
     staleTime: SSR_STALE_TIME,
   })
 

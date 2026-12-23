@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { groupBy } from '../core/collections'
+import { takenBy } from '../core/listPopularity'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import { app } from './app'
 import { CombatRefusal, detachmentId } from './combatTools'
@@ -107,7 +108,9 @@ export function registerWinningListTools(server: AgentTools) {
           events: { from: dates[0] ?? null, to: dates.at(-1) ?? null },
           latestUpdate,
           ...(latestUpdate ? { sinceLatestUpdate: matched.filter((list) => list.event.date >= latestUpdate).length } : {}),
-          detachments: tallied(matched.flatMap((list) => placingSummary(corpus, rules?.dispositions, list).detachments)),
+          detachments: takenBy(matched, (list) =>
+            placingSummary(corpus, rules?.dispositions, list).detachments.map((name) => ({ id: name, name })),
+          ).map(({ taken, lists: taking }) => ({ name: taken.name, lists: taking })),
           datasheets: fieldedDatasheets(matched),
           lists: matched.slice(0, count).map((list) => ({
             ...placingSummary(corpus, rules?.dispositions, list),

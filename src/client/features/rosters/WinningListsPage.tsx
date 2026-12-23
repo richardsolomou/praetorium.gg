@@ -52,6 +52,7 @@ import { WINNING_FACETS, type DiscoverSearch, type WinningSearch } from './roste
 import { winningListCounts, winningListFilters, winningListMatches, type WinningListFacts } from './winningListCounts'
 import { NO_MATCHES_BESIDE_FILTERS } from './RosterFilters'
 import { SaveListToggle } from './SaveListToggle'
+import { WinningListPopularity } from './WinningListPopularity'
 
 export type WinningList = NonNullable<QueryData<typeof winningListsQuery>['lists']>[number]
 
@@ -89,10 +90,11 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
   const slugsOfFamily = groupBy(factions, (faction) => editionFamilyId(faction.id))
   const filters = winningListFilters(facets, new Set(factions.map((faction) => faction.slug)))
   const read = (lists ?? []).map((list) => {
-    const faction = factions.find((entry) => entry.id === list.catalogueId)
+    // By its own book, else its family's where the index leaves that rules version out.
+    const faction = factions.find((entry) => entry.id === list.catalogueId) ?? factions.find((entry) => entry.id === listFamilyId(list))
     const detachments = list.detachmentIds.flatMap((id) => {
-      const name = faction?.detachments.find((entry) => entry.id === id)?.name
-      return name ? [{ name, slug: routeSlug(name) }] : []
+      const found = faction?.detachments.find((entry) => entry.id === id)
+      return found ? [{ name: found.name, slug: routeSlug(found.name), page: found.referenceRoute }] : []
     })
     const facts: WinningListFacts = {
       faction: (slugsOfFamily.get(listFamilyId(list)) ?? []).map((entry) => entry.slug),
@@ -238,6 +240,8 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
             Browse published top-ten lists from Warhammer 40,000 tournaments with at least 16 players and top-four lists from smaller
             events. Sources include <TournamentListSources />. Lists that are no longer legal are marked.
           </p>
+          {/* Counted once every list is checked, as the filters' own counts are, so no share comes from part of the lists. */}
+          {counts ? <WinningListPopularity sample={shown} /> : null}
           <div className="mt-3 space-y-3">
             {result.isError ? (
               <PageState

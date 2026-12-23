@@ -4,6 +4,7 @@ import { app } from '../app'
 import { listedFactions } from '../listFactions'
 import { rpc } from '../rpc'
 import { WINNING_LIST_GONE } from '../winningLists'
+import { winningListUnitPages } from '../winningListPages'
 import { tournamentDiscoverySchema } from '../../core/tournamentDiscovery'
 import { tournamentDiscoveryPage } from '../tournamentDiscoveryPage'
 import { withRosterEngagement } from '../rosterEngagement'
@@ -33,6 +34,11 @@ export const topFourUnitCounts = createServerFn({ method: 'GET' })
 export const topFourUnitLists = createServerFn({ method: 'GET' })
   .validator(z.object({ catalogueId: heldListBookSchema, entryId: z.string().max(80) }))
   .handler(({ data }) => rpc(async () => app().winningLists.unitLists(data.catalogueId, data.entryId)))
+
+/** Where each unit a faction's tournament lists field is read, by datasheet id; one with no page is left out. */
+export const tournamentUnitPages = createServerFn({ method: 'GET' })
+  .validator(z.object({ catalogueId: heldListBookSchema }))
+  .handler(({ data }) => rpc(() => winningListUnitPages(data.catalogueId)))
 
 /** One placing's list as it imports today, to read before importing, with its army text for the import review. */
 export const winningList = createServerFn({ method: 'GET' })

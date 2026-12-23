@@ -831,7 +831,17 @@ function DiscoverResults({
   return (
     <section ref={results} data-onboarding="discover-results" className="space-y-3">
       <SectionHeading title={trending ? 'Trending' : 'Recent activity'} />
-      <p className="text-xs text-dim">Copies and opens in the last {ROSTER_ENGAGEMENT_DAYS} days.</p>
+      <p className="text-xs text-dim">
+        <span>Copies and opens in the last {ROSTER_ENGAGEMENT_DAYS} days.</span>
+        {sources.tournament ? (
+          <>
+            {' '}
+            <Link to="/rosters" search={{ view: 'tournament-lists' }} className="text-info underline">
+              See which Detachments and units tournament lists take
+            </Link>
+          </>
+        ) : null}
+      </p>
       {failures.map(({ label, query }) => (
         <div key={label} className="flex items-center gap-3">
           <Problem>Could not load {label}.</Problem>

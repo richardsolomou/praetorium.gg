@@ -5,7 +5,8 @@ import { z } from 'zod'
 import { listUnitCount } from '../core/attachedUnits'
 import { fieldedUnits } from '../core/fieldedUnits'
 import { editionFamilyId, listFamilyId } from '../core/catalogueEdition'
-import { groupBy } from '../core/collections'
+import { countBy, groupBy } from '../core/collections'
+import { takenBy } from '../core/listPopularity'
 import { withCurrentFamily } from '../core/retiredCatalogueIds'
 import { historyList } from '../core/historyIds'
 import { rosterUseProblem } from '../core/rosterLegality'
@@ -476,9 +477,7 @@ export function unitCounts(lists: readonly WinningList[], catalogueId: string, b
 }
 
 function countedUnits(lists: readonly WinningList[]) {
-  const units: Record<string, number> = {}
-  for (const list of lists) for (const { id } of list.datasheets) units[id] = (units[id] ?? 0) + 1
-  return { lists: lists.length, units }
+  return { lists: lists.length, units: Object.fromEntries(takenBy(lists, (list) => list.datasheets).map((unit) => [unit.id, unit.lists])) }
 }
 
 /** A faction's lists, counted by family as unitCounts counts them, narrowed to one detachment and one battle size when given. */
@@ -494,20 +493,18 @@ export function matchingLists(
 
 /** Every datasheet the lists field with how many lists field it, most first, and the unit sizes taken, most common first. */
 export function fieldedDatasheets(lists: readonly WinningList[]) {
-  const tally = new Map<string, { entryId: string; name: string; lists: number; sizes: Map<number, number> }>()
-  for (const list of lists)
-    for (const { id, name, models } of list.datasheets) {
-      const datasheet = tally.get(id) ?? { entryId: id, name, lists: 0, sizes: new Map<number, number>() }
-      datasheet.lists++
-      for (const size of models) datasheet.sizes.set(size, (datasheet.sizes.get(size) ?? 0) + 1)
-      tally.set(id, datasheet)
-    }
-  return [...tally.values()]
-    .map(({ sizes, ...datasheet }) => ({
-      ...datasheet,
+  return takenBy(lists, (list) => list.datasheets).map(({ id, taken, lists: count, by }) => {
+    const sizes = countBy(
+      by.flatMap((list) => list.datasheets.flatMap((datasheet) => (datasheet.id === id ? datasheet.models : []))),
+      (size) => size,
+    )
+    return {
+      entryId: id,
+      name: taken.name,
+      lists: count,
       models: [...sizes].toSorted(([leftSize, left], [rightSize, right]) => right - left || leftSize - rightSize).map(([size]) => size),
-    }))
-    .toSorted((left, right) => right.lists - left.lists || left.name.localeCompare(right.name))
+    }
+  })
 }
 
 /** The faction's lists legal today that field one datasheet, newest first, each with its copies' model counts, out of how many. */
