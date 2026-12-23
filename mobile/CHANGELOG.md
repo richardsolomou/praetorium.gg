@@ -4,7 +4,7 @@
 
 ### Patch Changes
 
-- 8a23c8d: A provider sign-in that fails now always tells you, even when your phone can't clear what the app saved for it.
+- 8a23c8d: A provider sign-in that fails now tells you, even when your phone can't clear what the app saved for it.
 - 525a3a9: Closing or cancelling a provider's sign-in on iPhone and iPad no longer shows a "Sign-in did not finish" alert.
 
 ## 1.6.2
