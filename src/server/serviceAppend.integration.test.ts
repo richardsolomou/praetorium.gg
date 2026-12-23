@@ -249,7 +249,7 @@ describe.skipIf(!process.env.DATABASE_URL)('appending a command through the serv
     const serverOnly = async (command: Command) => refusal(send(battle, ids.Alice, command))
     expect({
       group: refused.outcome === 'refused' && refused.code,
-      lock: await serverOnly({ kind: 'lock-sealed-event-rosters' } as Command),
+      lock: await serverOnly({ kind: 'lock-sealed-event-rosters', sealedEventToken: randomUUID() }),
       referee: await serverOnly({ kind: 'appoint-referee', refereeId: ids.Bob }),
       log: await log(battle.id),
     }).toEqual({
