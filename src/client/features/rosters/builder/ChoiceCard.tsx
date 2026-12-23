@@ -3,7 +3,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import type { Datasheet } from '../../../../contracts/catalogue'
 import type { LoadoutChoice, LoadoutModel, LoadoutOption, SpreadUpdate, WeaponProfileData } from './loadoutModel'
 import { countBy } from '../../../../core/collections'
-import { modelCount, weaponProfilesFor } from './loadoutModel'
+import { improvedOnce, modelCount, weaponProfilesFor } from './loadoutModel'
 import { AbilityNotes, type OptionNote, optionAbilities, PoolStepper, signedPoints, WargearRow } from './LoadoutControls'
 import type { WargearPress } from './usePicks'
 import {
@@ -59,6 +59,7 @@ export function ChoiceCard({
   optionNote,
   named,
   rosterEditor = false,
+  improved,
 }: {
   model: LoadoutModel
   choices: LoadoutChoice[]
@@ -80,6 +81,8 @@ export function ChoiceCard({
   /** Whether the card names its kind of model and how many there are, which only a unit of several kinds needs. */
   named: boolean
   rosterEditor?: boolean
+  /** The profiles of the copy of its weapon an Enhancement improves, where this card shows it (`improvedOnCard`). */
+  improved?: readonly WeaponProfileData[]
 }) {
   const bodies = modelCount(model, choices)
   const card = choiceCard(model, choices)
@@ -88,7 +91,13 @@ export function ChoiceCard({
   const { slots, rest } = optionNote ? { slots: [], rest: card } : weaponSlots(card, bodies, { orb: rosterEditor })
   const twins = twinNotes(card)
   const squad = squadLoadout(card, bodies, (option) => optionAbilities(option, abilities).length > 0)
-  const described = { weapons, abilities, rules }
+  const improvedFor = improvedOnce(improved, weapons)
+  const described = (row: { name: string; pieces?: readonly string[] }, count: number) => ({
+    weapons,
+    abilities,
+    rules,
+    improved: improvedFor(row, count),
+  })
 
   /** Presses of `update` on groups, made in turn, where each group's counts change and the unit takes every change. */
   const pressAll = (updates: readonly (readonly [LoadoutChoice, SpreadUpdate])[]) =>
@@ -204,7 +213,7 @@ export function ChoiceCard({
             <TakenMark optional={lone || mode === 'toggle'} taken={taken} count={option.count} />
           )
         }
-        {...described}
+        {...described(option, option.count)}
       />
     )
   }
@@ -256,7 +265,7 @@ export function ChoiceCard({
             </span>
           )
         }
-        {...described}
+        {...described(standing, standing.count)}
       />
     )
   }
@@ -275,7 +284,7 @@ export function ChoiceCard({
         onSelect={editable && steps ? give(steps) : undefined}
         pressed={taken}
         control={<TakenMark optional taken={taken} count={1} />}
-        {...described}
+        {...described({ name: 'Resurrection Orb' }, 0)}
       />
     </OneOf>
   )
@@ -302,7 +311,7 @@ export function ChoiceCard({
                 each={false}
                 onSelect={taken ? undefined : select(answer.id)}
                 control={<TakenMark optional={false} taken={taken > 0} count={taken} />}
-                {...described}
+                {...described(weapon, taken)}
               />
             )
           })}
@@ -379,7 +388,7 @@ export function ChoiceCard({
           count={weapon.count}
           points={backChange([swap])}
           highlightSelection={false}
-          {...described}
+          {...described(weapon, weapon.count)}
         />
         {offered
           .filter(({ option }) => option.count > 0)
@@ -417,7 +426,7 @@ export function ChoiceCard({
                   onRemove={press(choice, oneLess(option))}
                 />
               }
-              {...described}
+              {...described(option, option.count)}
             />
           ))}
         {editable ? (
@@ -521,7 +530,7 @@ export function ChoiceCard({
             <TakenMark optional taken={Boolean(held)} count={1} />
           )
         }
-        {...described}
+        {...described(option, count)}
       />
     )
   }
@@ -579,7 +588,7 @@ export function ChoiceCard({
         // Two of the same weapon held in one place, as a Nob's pair of pistols, say how many; one says nothing, nor does a
         // menu, whose name already says it.
         control={count > 1 && !menu ? undefined : <span />}
-        {...described}
+        {...described({ name, pieces: held?.pieces }, count)}
       />
     )
   }
@@ -617,7 +626,7 @@ export function ChoiceCard({
         count={entry.count}
         // A weapon nothing replaces is carried, not chosen, so it is not drawn as a selection.
         highlightSelection={false}
-        {...described}
+        {...described(entry, entry.count)}
       />
     )
 

@@ -4,6 +4,7 @@ import {
   changeBy,
   choiceRemoval,
   findOption,
+  improvedOnce,
   increaseBlocked,
   loadoutFixedCount,
   type LoadoutChoice,
@@ -62,6 +63,7 @@ export function ModelCard({
   optionNote,
   saved,
   standing,
+  improved,
 }: {
   model: LoadoutModel
   choices: LoadoutChoice[]
@@ -86,6 +88,8 @@ export function ModelCard({
   /** The pick's saved counts, which every press folds against. */
   saved?: Record<string, SpreadCounts>
   standing?: StandingWargear
+  /** The profiles of the copy of its weapon an Enhancement improves, where this card shows it (`improvedOnCard`). */
+  improved?: readonly WeaponProfileData[]
 }) {
   const count = modelCount(model, choices)
   const { spend, free } = poolHandlers(model, choices, weapons)
@@ -122,6 +126,7 @@ export function ModelCard({
   const counted = heading()
   if (!showOptions && !count) return null
   const statedInstructions = new Set<string>()
+  const improvedFor = improvedOnce(improved, weapons)
 
   return (
     <section>
@@ -155,6 +160,7 @@ export function ModelCard({
                 key={entry.name}
                 name={entry.name}
                 count={fixedCount}
+                improved={improvedFor(entry, fixedCount)}
                 weapons={weapons}
                 abilities={abilities}
                 rules={rules}
@@ -243,6 +249,7 @@ export function ModelCard({
               name={entry.name}
               pieces={pieces}
               count={displayed}
+              improved={improvedFor({ name: entry.name, pieces }, displayed)}
               points={change ?? option.points}
               each={!picked || change === undefined}
               weapons={weapons}
