@@ -86,9 +86,10 @@ jobs:
           tests="$RUNNER_TEMP/e2e-shards/$E2E_SHARD.txt"
           # Naming the spec files keeps Playwright from loading every other one to look for the listed tests.
           mapfile -t specs < <(sed 's/ › .*//; s#^#e2e/#' "$tests" | sort -u)
-          # The seed dates everything from when it ran, so a runner started again much later seeds its own.
+          # The first runner seeds through the built bundle, which previews run and nothing else here does. The seed dates
+          # everything from when it ran, so a runner started again much later seeds its own too.
           seed="$RUNNER_TEMP/e2e-shards/seed"
-          if test -f "$seed/seeded-at" && (( $(date +%s) - $(cat "$seed/seeded-at") < 3600 )); then
+          if [ "$E2E_SHARD" != 1 ] && test -f "$seed/seeded-at" && (( $(date +%s) - $(cat "$seed/seeded-at") < 3600 )); then
             export LOCAL_SEED_DUMP="$seed/database.dump"
           fi
           PLAYWRIGHT_OUTPUT_DIR="test-results-$E2E_SHARD" \

@@ -20,7 +20,6 @@ on:
 
 permissions:
   contents: read
-  packages: read
 
 jobs:
   browser-build:
@@ -92,6 +91,9 @@ jobs:
   browser-plan:
     name: Browser-test plan
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
     outputs:
       runner-count: ${{ steps.runners.outputs.count }}
       runners: ${{ steps.runners.outputs.runners }}
@@ -100,13 +102,26 @@ jobs:
         with:
           # The scope compares the merge commit with its first parent.
           fetch-depth: 2
-      - uses: pnpm/action-setup@v6
-        with:
-          run_install: false
       - uses: actions/setup-node@v7
         with:
           node-version-file: package.json
           package-manager-cache: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # Beside the setup below. The seed starts these images and finishes a pull still under way, and it names their copies
+      # itself rather than wait for ci.yml's service-images job.
+      - name: Start pulling the service images
+        env:
+          IMAGE_MIRROR: ghcr.io/${{ github.repository }}-mirror
+        run: |
+          echo "SERVICE_IMAGES=$(node scripts/mirrorImages.ts names)" >> "$GITHUB_ENV"
+          node scripts/mirrorImages.ts names | jq -r '.[]' | xargs -n 1 -P 3 docker pull --quiet > /dev/null 2>&1 &
+      - uses: pnpm/action-setup@v6
+        with:
+          run_install: false
       - uses: ./.github/actions/e2e-dependencies
       - name: Decide which browser specs the change can affect
         id: scope
@@ -119,21 +134,13 @@ jobs:
           r2-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           r2-access-key-id: ${{ secrets.R2_CATALOGUE_READ_ACCESS_KEY_ID }}
           r2-secret-access-key: ${{ secrets.R2_CATALOGUE_READ_SECRET_ACCESS_KEY }}
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        if: steps.scope.outputs.needed == 'true'
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
       # Both run here once rather than on every runner: listing loads every spec, and seeding takes about 15 seconds where
-      # restoring its dump takes one. Without a dump each runner seeds its own database, so a seed that fails here costs
-      # time and hides nothing: one the change broke fails there too.
+      # restoring its dump takes one. Without a dump each runner seeds its own database, so a seed that fails or hangs here
+      # costs time and hides nothing. The first runner always seeds its own, through the built bundle that previews run.
       - name: Seed the players and plan the runners
         if: steps.scope.outputs.needed == 'true'
         id: runners
         env:
-          # The images' copies by name, rather than waiting for ci.yml's service-images job.
-          IMAGE_MIRROR: ghcr.io/${{ github.repository }}-mirror
           # The account runs 20 jobs at once, and the other lanes hold about six while the runners start.
           MOST_RUNNERS: ${{ inputs.e2e-runners || '14' }}
           SPECS: ${{ steps.scope.outputs.specs }}
@@ -143,7 +150,7 @@ jobs:
           [ "$SPECS" = all ] || read -ra specs <<< "$SPECS"
           PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/e2e-tests.json" pnpm exec playwright test --list --reporter=json "${specs[@]}" > /dev/null &
           listing=$!
-          if ! SERVICE_IMAGES="$(node scripts/mirrorImages.ts names)" pnpm exec tsx scripts/browserTestSeed.ts "$RUNNER_TEMP/e2e-shards/seed"; then
+          if ! timeout 180 pnpm exec tsx scripts/browserTestSeed.ts "$RUNNER_TEMP/e2e-shards/seed"; then
             rm -rf "$RUNNER_TEMP/e2e-shards/seed"
             echo '::warning::The players could not be seeded once, so each browser runner seeds its own.'
           fi
