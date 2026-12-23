@@ -19,7 +19,11 @@ const release = () => {
     ...variants.map((variant) => layoutRecord(pieces(), { id: `ca-${variant}` })),
     ...variants.map((variant) => layoutRecord([area('area-1', { x: 9.5, y: 9.5 })], { id: `cp-${variant}`, board: patrolBoard })),
     ...['1', '2'].map((version) =>
-      layoutRecord([], { id: `king-of-the-colosseum-${version}`, deployments: ['ca-deployment'], board: { width: 36, height: 36 } }),
+      layoutRecord([area('area-1', { x: 18, y: 18 })], {
+        id: `king-of-the-colosseum-${version}`,
+        deployments: ['ca-deployment'],
+        board: { width: 36, height: 36 },
+      }),
     ),
   ]
   return {
@@ -75,7 +79,12 @@ it.each<[string, (changed: Release) => void, string]>([
     'test-pack: no layout is named Purge the Foe / Purge the Foe - Layout B',
   ],
   ['a Combat Patrol map', ({ deployments }) => deployments.pop(), 'cp-deployment: no deployment zones and territory are drawn'],
-  ['a Colosseum', without('king-of-the-colosseum-1'), 'king-of-the-colosseum-1: no battlefield is drawn'],
+  ['a Colosseum', without('king-of-the-colosseum-1'), 'king-of-the-colosseum-1: no pieces and deployment zones are drawn'],
+  [
+    'a Colosseum’s pieces',
+    ({ layouts }) => (layouts.at(-1)!.areas = []),
+    'king-of-the-colosseum-2: no pieces and deployment zones are drawn',
+  ],
   ['a kit letter', (changed) => (firstPiece(changed).parts[0]!.name = 'Ruin'), 'ca-A: kit letter AB marks 1 of its 2 pieces'],
   ['an unlettered piece', ({ layouts }) => layouts[4]!.areas.pop(), "cp-B: places 0 of the kit's 1 Ruin corner pieces"],
   [

@@ -34,7 +34,11 @@ const WHOLE_INCH_MISS = 0.5
 export function terrainLosses({ missionPacks, terrain }: Pick<VsDataSummariesFile, 'missionPacks' | 'terrain'>): string[] {
   const missions = missionTerrain(missionPacks, terrain)
   const patrol = combatPatrolTerrain(missionPacks, terrain)
-  const colosseums = new Set(kotcTerrain(terrain).map(({ layout }) => layout.id))
+  const colosseums = new Set(
+    kotcTerrain(terrain).flatMap(({ deployment, layout }) =>
+      layout.geometry?.areas.length && deployment.zones.length === 2 ? [layout.id] : [],
+    ),
+  )
   const layouts = byId([...missions.terrainLayouts, ...patrol.terrainLayouts])
   const deployments = byId([...missions.deployments, ...patrol.deployments])
   const records = byId(terrain.filter((record): record is VsDataLayout => record.kind === 'terrain-layout'))
@@ -42,7 +46,7 @@ export function terrainLosses({ missionPacks, terrain }: Pick<VsDataSummariesFil
   return [
     ...(missionPacks.some(isChapterApproved) ? [] : ['no mission pack lists the Chapter Approved force dispositions']),
     ...(missionPacks.some(({ id }) => id === COMBAT_PATROL_PACK_ID) ? [] : [`no mission pack is ${COMBAT_PATROL_PACK_ID}`]),
-    ...COLOSSEUMS.filter((id) => !colosseums.has(id)).map((id) => `${id}: no battlefield is drawn`),
+    ...COLOSSEUMS.filter((id) => !colosseums.has(id)).map((id) => `${id}: no pieces and deployment zones are drawn`),
     ...missionPacks.flatMap((pack) => [
       ...unlistedLayouts(pack),
       ...pack.deployments.flatMap(({ id }) => {
