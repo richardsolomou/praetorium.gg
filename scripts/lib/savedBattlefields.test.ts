@@ -2,7 +2,6 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { battlefieldLayout, battleMatchupIds } from '../../src/client/features/battle/battlefieldLayout'
 import { ALICE, BOB, builtRoster } from '../../src/core/battle.fixtures'
 import type { Command } from '../../src/core/battle'
 import type { Deployment, TerrainLayout } from '../../src/contracts/terrain'
@@ -128,17 +127,15 @@ it('names a layout, a deployment and an objective nothing answers to, but no obj
   expect(await unresolved({ objective: 'manual-centre' })).toEqual([])
 })
 
-// The screen fetches a Colosseum battle's layouts by its size, so a layout in the release can still be out of its reach
-// (#4111). Whether it is belongs to the app, so this holds the report to the app's answer, whichever that is.
-it.each([LAYOUT, 'bm-take-vs-recon-03'])('reports a Colosseum battle on %s exactly when the app finds no map for it', async (layoutId) => {
-  const [battle] = await read({ battle: { limit: 600, layoutId } })
-  const reached = battleMatchupIds(battle!.view)
-  const map = battlefieldLayout(
-    battle!.view.settings.terrainLayoutId,
-    { id: DEPLOYMENT },
-    terrain.terrainLayouts.filter(({ matchupId }) => reached.includes(matchupId)),
-  )
-  expect(unresolvedIn(battle!, terrain)).toEqual(map ? [] : [`layout ${layoutId} on ${DEPLOYMENT} at King of the Colosseum`])
+// A Colosseum battle's size offers no Chapter Approved layout, but the screen still loads the one it was saved on (#4111).
+it.each([LAYOUT, 'bm-take-vs-recon-03'])('finds the map of a Colosseum battle saved on %s', async (layoutId) => {
+  expect(await unresolved({ limit: 600, layoutId, objective: 'area-1' })).toEqual([])
+})
+
+it('names a layout the release has but the screen never loads for the battle', async () => {
+  const [battle] = await read({ battle: { limit: 600, layoutId: 'unloaded' } })
+  const release = { ...terrain, terrainLayouts: [layout('unloaded', 'take-and-hold-vs-reconnaissance', 3, DEPLOYMENT)] }
+  expect(unresolvedIn(battle!, release)).toEqual([`layout unloaded on ${DEPLOYMENT} at King of the Colosseum`])
 })
 
 it('compares two runs by what the later one newly loses, naming no battle and no count', async () => {

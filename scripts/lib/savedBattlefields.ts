@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import { createInterface } from 'node:readline'
 import { createGunzip } from 'node:zlib'
-import { battlefieldLayout, battleMatchupIds } from '../../src/client/features/battle/battlefieldLayout'
+import { battlefieldLayout, battleMatchupIds, savedMatchupIds } from '../../src/client/features/battle/battlefieldLayout'
 import { battlefieldObjectives } from '../../src/client/features/reference/missions/terrainGeometry'
 import { isKotcLimit, reduceBattle } from '../../src/core/battle'
 import { battleView, type BattleView } from '../../src/core/battleView'
@@ -85,14 +85,14 @@ export async function savedBattles(file: string): Promise<SavedBattle[]> {
 
 /**
  * What the battle screen can't find of a battle's saved battlefield, read as `BattlefieldFact` and `MissionSelectionDialog`
- * read it: the layouts `terrainReferences` answers for the battle's own matchups, never every layout there is.
+ * read it: among the layouts `terrainReferences` answers for the matchups they ask it for, never every layout there is.
  */
 export function unresolvedIn({ view, objectiveKeys }: Omit<SavedBattle, 'id'>, rules: Terrain): string[] {
   const { deploymentId } = view
   const { terrainLayoutId, limit } = view.settings
   // With no deployment the screen reads "Not chosen" and looks for nothing.
   if (!deploymentId) return []
-  const matchupIds = battleMatchupIds(view)
+  const matchupIds = savedMatchupIds(terrainLayoutId, battleMatchupIds(view))
   const layouts = rules.terrainLayouts.filter((layout) => matchupIds.includes(layout.matchupId))
   const deployment = deploymentFor(deploymentId, rules.deployments)
   const layout = battlefieldLayout(terrainLayoutId, deployment, layouts)
