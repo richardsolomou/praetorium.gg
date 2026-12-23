@@ -1248,6 +1248,18 @@ describe('a pick the battle refuses for its limits', () => {
     ]).toEqual([null, ['Rattlejoint', 'Skullsquirm'], null, ['Skullsquirm', 'Scabrous'], null, ['Skullsquirm'], []])
   })
 
+  it('carries nothing for a rule no other adds a pick of, or one that stacks: an option kept from an earlier round is active', () => {
+    const rule = 'Nurgle’s Gift (Aura)'
+    const tithes = [limitOf('Blood Tithe', { addedBy: ['A Worthy Skull'] })]
+    expect([
+      refusal(
+        fold([maladies], [ALICE, press(rule, 'Rattlejoint')], ...round()),
+        press(rule, 'Skullsquirm', { alongside: ['Rattlejoint'] }),
+      ),
+      refusal(fold(tithes, [ALICE, press('Blood Tithe', 'Rage')], ...round()), press('Blood Tithe', 'Fury', { alongside: ['Rage'] })),
+    ]).toEqual([refused('Rattlejoint is already active'), refused('Rage is already active')])
+  })
+
   it('spends nothing for a Gift a press carries from an earlier round', () => {
     const rule = 'Nurgle’s Gift (Aura)'
     // Once per battle, with one extra use, so a carried Gift read as a new pick would take the extra use.

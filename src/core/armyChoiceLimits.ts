@@ -141,29 +141,23 @@ function ended(use: ArmyChoiceUse, selection: ChoiceSelection, places: Places, a
 }
 
 /**
- * The picks of a rule that doesn't stack still standing among `uses`: without `stacks`, a pick takes the place of the
- * earlier ones, each round's press replacing that round's. Where another rule adds an army pick (`added`), as Final
- * Ingredient, a round's first picks are the rule's own and take the place of the earlier own ones, unless those hold for
- * good, and the rest are added picks, which stay.
+ * The picks of a rule that doesn't stack still standing among `uses`: without `stacks`, a round's picks take the place
+ * of the earlier ones, each round's press replacing that round's. Where another rule adds an army pick (`added`), as
+ * Final Ingredient, they are the whole set the player records as active, an option kept from an earlier round being
+ * carried into the round (`carriedOver`); a pick that holds for good stays beside them.
  */
 function standingPicks(selection: ChoiceSelection, added: boolean, uses: readonly ArmyChoiceUse[]) {
   const rounds = [...new Set(uses.map((use) => use.round))].sort((left, right) => left - right)
   if (!added) return uses.filter((use) => use.round === rounds.at(-1))
-  const own = Math.max(selection.choose, selection.roll?.count ?? 0)
-  let held: ArmyChoiceUse[] = []
-  const kept: ArmyChoiceUse[] = []
+  let standing: ArmyChoiceUse[] = []
   for (const round of rounds) {
     const picks = uses.filter((use) => use.round === round)
-    if (held.length && locked(selection, uses, round)) kept.push(...picks)
-    else {
-      held = picks.slice(0, own)
-      kept.push(...picks.slice(own))
-    }
+    standing = standing.length && locked(selection, uses, round) ? [...standing, ...picks] : picks
   }
-  return uses.filter((use) => held.includes(use) || kept.includes(use))
+  return uses.filter((use) => standing.includes(use))
 }
 
-/** The options a rule's uses up to `at` leave active there. */
+/** The options a rule's uses up to `at` leave active there, each once, as a pick a later round carries is still the one. */
 function activeAt(selection: ChoiceSelection, added: boolean, uses: readonly ArmyChoiceUse[], places: Places, at: Point) {
   const before = uses.filter((use) => !timed(use) || places.placed(use) <= at.order)
   if (selection.stacks)
@@ -172,8 +166,22 @@ function activeAt(selection: ChoiceSelection, added: boolean, uses: readonly Arm
   // A rule with an option active from the start, as Prioritised Efficiency, always has one: its last pick holds until
   // another takes its place.
   if (selection.starts?.length)
-    return standing.length ? standing.filter((use) => !completedBy(use, at.round)).map((use) => use.option) : [...selection.starts]
-  return standing.filter((use) => !ended(use, selection, places, at)).map((use) => use.option)
+    return standing.length ? unique(standing.filter((use) => !completedBy(use, at.round)).map((use) => use.option)) : [...selection.starts]
+  return unique(standing.filter((use) => !ended(use, selection, places, at)).map((use) => use.option))
+}
+
+/**
+ * Whether a press of a rule that doesn't stack, where another rule adds an army pick (`addedBy`), as Final Ingredient,
+ * carries an option it keeps beside its own (`alongside`) from an earlier round: one active now that the round hasn't
+ * used. The fold records it in the round as `carried`, no new pick: it spends nothing, takes no moment's pick and is
+ * never refused as already active. Every other rule records each option a press keeps that the round hasn't used as a
+ * new pick.
+ */
+export function carriedOver(limit: FrozenChoiceLimit | undefined, uses: readonly ArmyChoiceUse[], clock: ChoiceClock) {
+  const selection = limit?.selection
+  if (!selection || selection.stacks || limit.allActive || !limit.addedBy?.length) return () => false
+  const active = activeAt(selection, true, uses, placesOf(selection, clock), { round: clock.now.round, order: clock.order(clock.now) })
+  return (option: string) => active.some((each) => sameOption(each, option))
 }
 
 /** Whether a use spends its option: a once-per-battle rule's, unless it was rolled, or may have been, where a roll spends nothing. */
@@ -193,7 +201,7 @@ const howPicked = (use: ArmyChoiceUse, selection: ChoiceSelection) =>
 function matchedRepeats(uses: readonly ArmyChoiceUse[], selection: ChoiceSelection, pools: readonly FrozenExtraUse[]) {
   const seen = new Set<string>()
   const repeats = uses.flatMap((use) => {
-    if (!spends(use, selection)) return []
+    if (use.carried || !spends(use, selection)) return []
     const first = !seen.has(key(use.option))
     seen.add(key(use.option))
     return first ? [] : [use.option]
@@ -258,7 +266,7 @@ export function choiceChangeBlocks(
 
   function addedBlock(use: ArmyChoiceUse): ChoiceBlock | null {
     if (allActive) return 'always-active'
-    if (!selection || !places || !timed(use)) return null
+    if (!selection || !places || !timed(use) || use.carried) return null
     if (selection.stacks && selection.starts?.some((option) => sameOption(option, use.option))) return 'always-active'
     const from = places.placed(use)
     // Against the uses before the change, so a press that switches back to the start's option, or an earlier round's,
@@ -268,22 +276,31 @@ export function choiceChangeBlocks(
     const holds = (among: readonly ArmyChoiceUse[], at: Point) =>
       activeAt(selection, added, among, places, at).some((option) => sameOption(option, use.option))
     if (holds(before, { round: use.round, order: from })) return 'active'
-    // A rule that stacks keeps every pick, so one recorded late, or a correction, of an option picked later in the battle
-    // would leave that later pick already active, as a late pick into a round that holds would lock a later one.
+    // One recorded late, or a correction, of an option picked later in the battle would leave that later pick already
+    // active where this one still holds there, so the option would be held twice, as a late pick into a round that holds
+    // would lock a later one. A carried use is no pick of its own.
     const heldAfter = (other: Timed) => {
       const at = { round: other.round, order: places.placed(other) }
       const without = (among: readonly ArmyChoiceUse[]) => among.filter((each) => each !== other)
-      return at.order > from && sameOption(other.option, use.option) && holds(without(candidate), at) && !holds(without(base), at)
+      return (
+        !other.carried &&
+        at.order > from &&
+        sameOption(other.option, use.option) &&
+        holds(without(candidate), at) &&
+        !holds(without(base), at)
+      )
     }
-    if (selection.stacks && base.some(heldAfter)) return 'active'
+    if (base.some(heldAfter)) return 'active'
     // A rule another adds an army pick of, as Final Ingredient, may pick past a pick that holds: the authority can't tell
     // its own pick from the added one. Otherwise an earlier pick holds this one off, and a pick recorded late into an
     // earlier round holds off one already recorded after it.
     const lockedAfter = (round: number) => round > use.round && locked(selection, candidate, round) && !locked(selection, base, round)
     const rounds = [...new Set(base.map((other) => other.round))]
     if (!added && (locked(selection, base, use.round) || rounds.some(lockedAfter))) return 'locked'
-    if (spends(use, selection) && matchedRepeats(candidate, selection, pools).unmatched > matchedRepeats(base, selection, pools).unmatched)
-      return 'spent'
+    // Spent where this use's repeat is one no extra use covers, so a press keeping a new option beside a spent one blocks
+    // the spent one, as the uses before the change always stand.
+    const unmatched = (among: readonly ArmyChoiceUse[]) => matchedRepeats(among, selection, pools).unmatched
+    if (spends(use, selection) && unmatched(candidate) > unmatched(candidate.filter((other) => other !== use))) return 'spent'
     return atOnce(use, from) ? 'at-once' : null
   }
 
@@ -291,9 +308,11 @@ export function choiceChangeBlocks(
    * Whether a use takes more picks than its round's moments open so far: each moment the rule opens a pick at takes
    * `choose` options chosen or `roll.count` rolled, never a mix. A pick recorded later in the round counts towards the
    * moments opened before it, as two Blood Tithe buys recorded together in the second Command phase, and every moment
-   * after the use's is checked, as its pick counts there too, where it makes that moment need more than it did. A
-   * completed use is out of its round, one the player didn't say was rolled or chosen counts towards neither, and a rule
-   * another adds an army pick of beside its own, as Skulls for the Skull Throne, isn't held to `choose`.
+   * after the use's is checked, as its pick counts there too, where it makes that moment need more than it did. A rule
+   * that doesn't stack holds one moment's pick at a time, however many moments its round opens, as Manifold Maladies at
+   * battle formations and as round 1 begins. A completed use is out of its round, one the player didn't say was rolled or
+   * chosen counts towards neither, and a rule another adds an army pick of beside its own, as Skulls for the Skull Throne,
+   * isn't held to `choose`, so a use it carries (`carriedOver`), never said to be rolled, takes no moment's pick.
    */
   function atOnce(use: Timed, from: number) {
     if (!selection || !places || howPicked(use, selection) === 'unknown') return false
@@ -310,7 +329,8 @@ export function choiceChangeBlocks(
       const at = places.placed(other)
       if (at < from) return false
       const need = needed(round, at)
-      return need > Math.max(1, opens.filter((open) => open <= at).length) && need > needed(without, at)
+      const moments = selection.stacks ? Math.max(1, opens.filter((open) => open <= at).length) : 1
+      return need > moments && need > needed(without, at)
     })
   }
 }
@@ -371,7 +391,8 @@ export function armyChoiceStanding(
     extraUses: (limit?.extraUses ?? []).map(({ source, options: only, count }, at) => ({
       source,
       ...(only ? { options: only } : {}),
-      left: selection ? matchedRepeats(uses, selection, limit.extraUses!).left[at]! : count,
+      // Of the uses with a moment, as a use with none never runs out (`choiceChangeBlocks`).
+      left: selection ? matchedRepeats(uses.filter(timed), selection, limit.extraUses!).left[at]! : count,
     })),
   }
 }
