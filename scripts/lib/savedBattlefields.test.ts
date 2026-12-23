@@ -13,7 +13,14 @@ const PACK = 'chapter-approved-2026-2027'
 const DEPLOYMENT = `${PACK}.dawn-of-war`
 const LAYOUT = `${PACK}.take-and-hold-reconnaissance-layout-c`
 
-const deployment = (id: string): Deployment => ({ id, name: id, description: null, zones: [], attackerTerritory: null, objectives: [] })
+const deployment = (id: string, name = id): Deployment => ({
+  id,
+  name,
+  description: null,
+  zones: [],
+  attackerTerritory: null,
+  objectives: [],
+})
 const layout = (id: string, matchupId: string, variant: number | null, deploymentId: string): TerrainLayout => ({
   id,
   name: id,
@@ -39,7 +46,7 @@ const layout = (id: string, matchupId: string, variant: number | null, deploymen
   },
 })
 const terrain = {
-  deployments: [deployment(DEPLOYMENT), deployment('colosseum-deployment')],
+  deployments: [deployment(DEPLOYMENT, 'Dawn of War'), deployment('colosseum-deployment')],
   terrainLayouts: [
     layout(LAYOUT, 'take-and-hold-vs-reconnaissance', 3, DEPLOYMENT),
     layout('king-of-the-colosseum-1', 'king-of-the-colosseum', null, 'colosseum-deployment'),
@@ -107,9 +114,11 @@ async function read(battles: Record<string, Saved>, tables = seatedTables()) {
 }
 const unresolved = async (saved: Saved) => unresolvedIn((await read({ battle: saved }))[0]!, terrain)
 
-it('finds a current layout, and an older one the app maps itself', async () => {
+it('finds a current layout, and an older layout or deployment the app maps itself', async () => {
   expect(await unresolved({ objective: 'area-1' })).toEqual([])
   expect(await unresolved({ layoutId: 'bm-take-vs-recon-03', objective: 'area-1' })).toEqual([])
+  // Many battles stored their deployment by its plain name.
+  expect(await unresolved({ deploymentId: 'dawn-of-war', objective: 'area-1' })).toEqual([])
 })
 
 it('names a layout, a deployment and an objective nothing answers to, but no objective the player named', async () => {
