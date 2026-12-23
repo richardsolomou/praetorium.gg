@@ -45,7 +45,8 @@ describe('the account of the battle', () => {
   })
 
   it('says whether a pick was rolled or chosen, and what a correction of an earlier one changed', () => {
-    const doctrine = (option: string | null, extra: { rolled?: boolean; corrects?: { round: number; option: string } } = {}): Command => ({
+    type Extra = Omit<Extract<Command, { kind: 'use-army-choice' }>, 'kind' | 'rule' | 'option'>
+    const doctrine = (option: string | null, extra: Extra = {}): Command => ({
       kind: 'use-army-choice',
       rule: 'Combat Doctrines',
       option,
@@ -57,12 +58,29 @@ describe('the account of the battle', () => {
       [ALICE, doctrine('Tactical Doctrine', { rolled: false })],
       [ALICE, doctrine('Assault Doctrine', { corrects: { round: 1, option: 'Tactical Doctrine' }, rolled: true })],
       [ALICE, doctrine(null, { corrects: { round: 1, option: 'Assault Doctrine' } })],
+      [ALICE, doctrine('Devastator Doctrine', { corrects: { round: 1, option: 'Devastator Doctrine' } })],
+      [ALICE, doctrine('Devastator Doctrine', { corrects: { round: 1, option: 'Devastator Doctrine' }, rolled: false })],
+      [ALICE, doctrine('Devastator Doctrine', { corrects: { round: 1, option: 'Devastator Doctrine', completes: true }, rolled: false })],
+      ...turns(1, ALICE),
+      [ALICE, doctrine('Tactical Doctrine', { missed: { round: 1, phase: 'command', turn: ALICE }, rolled: true })],
+      [
+        ALICE,
+        doctrine('Tactical Doctrine', {
+          corrects: { round: 1, option: 'Tactical Doctrine' },
+          missed: { round: 1, phase: 'command', turn: BOB },
+        }),
+      ],
     )
-    expect(text(battleReport(NAMES, history)).slice(-4)).toEqual([
+    expect(text(battleReport(NAMES, history)).filter((line) => line.includes('Doctrine'))).toEqual([
       'Alice uses Devastator Doctrine (rolled) from Combat Doctrines for their army',
       'Alice uses Tactical Doctrine (chosen) from Combat Doctrines for their army',
       'Alice corrects round 1’s Tactical Doctrine from Combat Doctrines for their army to Assault Doctrine (rolled)',
       'Alice takes back round 1’s Assault Doctrine from Combat Doctrines for their army',
+      'Alice clears whether round 1’s Devastator Doctrine from Combat Doctrines for their army was rolled',
+      'Alice marks round 1’s Devastator Doctrine from Combat Doctrines for their army as chosen',
+      'Alice completes round 1’s Devastator Doctrine from Combat Doctrines for their army',
+      'Alice uses Tactical Doctrine (rolled) from Combat Doctrines for their army, recorded late for round 1, Alice’s command phase',
+      'Alice moves round 1’s Tactical Doctrine from Combat Doctrines for their army, recorded late for round 1, Bob’s command phase',
     ])
   })
 
