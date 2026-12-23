@@ -328,7 +328,7 @@ test(`allied roster slots unlock as the units that free them join`, async ({ pag
 
 test('saving a guest roster does not discard it when browser storage is unavailable', async ({ page }) => {
   await startGuestRoster(page)
-  await add(page, 'Necron Warriors')
+  // Refused before the edit, as each edit is kept the moment it is made and Save then has nothing new to write.
   await page.evaluate(() =>
     Object.defineProperty(localStorage, 'setItem', {
       value: () => {
@@ -336,6 +336,7 @@ test('saving a guest roster does not discard it when browser storage is unavaila
       },
     }),
   )
+  await add(page, 'Necron Warriors')
   await page.getByRole('button', { name: 'Save roster', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('Allow browser storage to save it')
   await expect(page.locator('[data-unit="Necron Warriors"]')).toBeVisible()

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
@@ -95,9 +95,9 @@ it('keeps the last units with the total marked out of date when the price fails,
   await answered(() => Boolean(price?.priceFailed))
   const failed = shown()
   mocks.price.mockResolvedValueOnce({ units: [unit(0), unit(1), unit(2)] })
+  // Only the browser's event: a builder opened offline may never have told React Query it was offline.
   await act(async () => {
-    onlineManager.setOnline(false)
-    onlineManager.setOnline(true)
+    window.dispatchEvent(new Event('online'))
   })
   await answered(() => price?.pricePending === false)
   expect({ failed, reconnected: shown() }).toEqual({

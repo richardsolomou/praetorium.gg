@@ -1,5 +1,5 @@
-import { hashKey, useQuery } from '@tanstack/react-query'
-import { type Dispatch, type SetStateAction, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type Dispatch, type SetStateAction, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RosterPick } from '../../../core/roster'
 import { type Fielded, setupPriceQuery } from '../../queries'
 import { keptUnits, pricedPicksOf, samePriceContext, survivingUnits } from './builder/pricePlaceholder'
@@ -44,6 +44,9 @@ export function useRosterPrice({
     const units = keptUnits(previous.units, kept)
     return units === previous.units ? previous : { ...previous, units: [...units] }
   }
+  // A frozen list already carries its cards and its total; the price is only the
+  // applied datasheet behind a unit somebody opened.
+  const enabled = Boolean(setup.catalogueId) && (!frozen || selected !== null)
   const {
     data: answer,
     dataUpdatedAt: pricedAt,
@@ -53,9 +56,7 @@ export function useRosterPrice({
     refetch: retryPrice,
   } = useQuery({
     ...priceRequest,
-    // A frozen list already carries its cards and its total; the price is only the
-    // applied datasheet behind a unit somebody opened.
-    enabled: Boolean(setup.catalogueId) && (!frozen || selected !== null),
+    enabled,
     /**
      * The last answer, with whatever the list has since let go of taken out of it.
      *
@@ -64,9 +65,22 @@ export function useRosterPrice({
      * number this page worked out for itself could be wrong in ways it cannot know.
      */
     placeholderData: (previous, previousQuery) => standIn(previous, previousQuery?.queryKey),
-    // The app's queries run whatever the connection, which turns this off; a price that failed offline asks again here.
-    refetchOnReconnect: true,
   })
+  // Reconnecting asks again for a list without an answer of its own, as one that failed offline. The app's queries run
+  // whatever the connection, which turns the query's own reconnect refetch off, and a refetch joins a read under way
+  // unless the query holds data, so one begun offline, which can wait on the device's rules with no end, is cancelled first.
+  const queryClient = useQueryClient()
+  const askAgain = useEffectEvent(() => {
+    if (!enabled || (answer !== undefined && !isPlaceholderData)) return
+    void queryClient.cancelQueries({ queryKey: priceRequest.queryKey, exact: true }).then(() => retryPrice())
+  })
+  // The browser's own event, as React Query's online state starts online in every page and hears the connection only
+  // while something listens, so a builder opened offline would never hear it come back.
+  useEffect(() => {
+    const online = () => askAgain()
+    window.addEventListener('online', online)
+    return () => window.removeEventListener('online', online)
+  }, [])
   // A failed price drops its placeholder, so the last answer is held here: a list that can't be priced, as offline before
   // the rules download, keeps its cards at their last price, which is marked out of date, rather than reading as empty.
   const [last, setLast] = useState<{ answer: NonNullable<typeof answer>; key: readonly unknown[] }>()
