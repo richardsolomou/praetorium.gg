@@ -64,9 +64,9 @@ export function vsProfilesIn(
   directory: string,
   nameOf: EntryName,
   glossary: readonly string[],
-  editionId?: string,
+  editionId: string | undefined,
+  constructionIn: ReturnType<typeof constructionReader>,
   reads: (entry: ConstructionEntry) => boolean = (entry) => Boolean(entry.base),
-  constructionIn = constructionReader(),
 ): VsProfilesIndex | null {
   const found = constructionIn(directory, editionId)
   if (!found || !reads(found.entry)) return null

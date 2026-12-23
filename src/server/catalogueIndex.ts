@@ -93,7 +93,7 @@ export function* loadCatalogueSteps(
   const keywords = Object.values(release?.keywords ?? {})
   yield
   const vsPoints = vsPointsIn(directory, names, edition?.id, constructions)
-  const vsProfiles = vsProfilesIn(directory, names, keywords, edition?.id, undefined, constructions)
+  const vsProfiles = vsProfilesIn(directory, names, keywords, edition?.id, constructions)
   yield
   return treelessCatalogue(
     {
