@@ -23,14 +23,14 @@ import { shortName } from './factions'
 import { GROUPS, shelvesOf } from '../../../unitGroups'
 import { PickerSkeleton } from '../RosterPresentation'
 import { Section } from './Section'
-import { batchFits, canAddCopy, type LimitUnlocks, nextCopyPoints, requestedUnit, unitLimitMessage } from './usePicks'
+import { batchFits, canAddCopy, type LimitUnlocks, type ListedAs, nextCopyPoints, requestedUnit, unitLimitMessage } from './usePicks'
 import { Problem } from '../../../components/Problem'
 import { ConfirmDialog } from '../../../components/ConfirmDialog'
 import { loadoutPicks } from '../../../../core/rosterCopies'
 import type { priceQuery } from '../../../queries'
 import { LoadoutNameDialog } from './LoadoutNameDialog'
 import { LoadoutRow } from './LoadoutRow'
-import { isAttachedUnit, loadoutNoun, type PickerLoadout, pickerFilterCounts, pickerRows, shownKind } from './pickerRows'
+import { isAttachedUnit, loadoutNoun, type PickerLoadout, pickerFilterCounts, pickerRows, shownKind, unitRows } from './pickerRows'
 import { useUnitLoadouts } from './useUnitLoadouts'
 import { PointsChip, pointsOver } from './PointsChip'
 import { DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuLabel } from '../../../components/Menu'
@@ -48,6 +48,7 @@ type Props = {
   inRoster: Record<string, number>
   limits: ReadonlyMap<string, number | null>
   limitUnlocks: LimitUnlocks
+  listedAs: ListedAs
   room: number | null
   battleSize: number
   pointsBudget: number | null
@@ -100,6 +101,7 @@ export const Picker = memo(function Picker({
   inRoster,
   limits,
   limitUnlocks,
+  listedAs,
   room,
   battleSize,
   pointsBudget,
@@ -119,11 +121,32 @@ export const Picker = memo(function Picker({
   const signedIn = Boolean(me)
   const collectionResult = useQuery({ ...collectionQuery(), enabled: enabled && signedIn })
   const countsAsResult = useQuery({ ...collectionCountsAsQuery(), enabled: enabled && signedIn })
-  const topFour = useQuery({ ...topFourUnitCountsQuery(catalogueId), enabled: enabled && Boolean(catalogueId) }).data
-  const found = useMemo(() => searchDatasheetEntries(unitsResult.data ?? [], query, (unit) => unit.search), [unitsResult.data, query])
+  const topFourCounts = useQuery({ ...topFourUnitCountsQuery(catalogueId), enabled: enabled && Boolean(catalogueId) }).data
+  const { rows: listed, rowOf, idsOf } = useMemo(() => unitRows(unitsResult.data ?? []), [unitsResult.data])
+  const found = useMemo(() => searchDatasheetEntries(listed, query, (unit) => unit.search), [listed, query])
   const owned = collectionResult.data
   const countsAs = countsAsResult.data
-  const { favourites, loading: favouritesLoading, toggleFavourite, pending: favouriting } = useFavouriteDatasheets(enabled && signedIn)
+  const {
+    favourites: saved,
+    loading: favouritesLoading,
+    toggleFavourite,
+    pending: favouriting,
+  } = useFavouriteDatasheets(enabled && signedIn)
+  // A favourite, an owned datasheet and a top-four count can each name a unit by any of its entry IDs, so each reads as its row's.
+  const favourites = useMemo(() => new Set([...saved].map(rowOf)), [saved, rowOf])
+  const favouriteRow = useCallback(
+    (entryId: string) => {
+      const marked = idsOf(entryId).filter((id) => saved.has(id))
+      for (const id of marked.length ? marked : [entryId]) toggleFavourite(id)
+    },
+    [idsOf, saved, toggleFavourite],
+  )
+  const topFour = useMemo(() => {
+    if (!topFourCounts) return topFourCounts
+    const counted: Record<string, number> = {}
+    for (const [id, count] of Object.entries(topFourCounts.units)) counted[rowOf(id)] = (counted[rowOf(id)] ?? 0) + count
+    return { ...topFourCounts, units: counted }
+  }, [topFourCounts, rowOf])
 
   const { loadouts: savedLoadouts, rename, remove } = useUnitLoadouts(enabled && signedIn)
   const [renaming, setRenaming] = useState<PickerLoadout | null>(null)
@@ -134,7 +157,7 @@ export const Picker = memo(function Picker({
     () => new Map((unitsResult.data ?? []).flatMap((unit) => (unit.nonMatchedPlay ? [[unit.id, unit.nonMatchedPlay] as const] : []))),
     [unitsResult.data],
   )
-  const fits = (picks: readonly RosterPick[]) => batchFits(picks, inRoster, limits)
+  const fits = (picks: readonly RosterPick[]) => batchFits(picks, inRoster, limits, [], listedAs)
   const applicable = useMemo(
     () =>
       (savedLoadouts.data ?? []).flatMap((loadout) => {
@@ -169,26 +192,23 @@ export const Picker = memo(function Picker({
     }))
   }, [applicable, priceable, loadoutPrices.data, loadoutPrices.isError])
 
-  const collection = useMemo(() => usableDatasheets(owned ?? [], countsAs ?? {}), [owned, countsAs])
-  const marksTopFour = useMemo(
-    () => (unitsResult.data ?? []).some((unit) => commonInTopFour(topFour, unit.id)),
-    [unitsResult.data, topFour],
-  )
+  const collection = useMemo(() => new Set([...usableDatasheets(owned ?? [], countsAs ?? {})].map(rowOf)), [owned, countsAs, rowOf])
+  const marksTopFour = useMemo(() => listed.some((unit) => commonInTopFour(topFour, unit.id)), [listed, topFour])
   const keepsUnder = useCallback(
     (on: ReadonlySet<PickerFilter>) => (entryId: string, points: number | null | undefined) => {
       if (!shownKind(nonMatchedPlay.get(entryId), on)) return false
       if (on.has('fit') && room !== null && points != null && points > room) return false
       if (on.has('limit') && limits.has(entryId) && !canAddCopy(entryId, inRoster[entryId] ?? 0, limits)) return false
-      if (on.has('owned') && collection.size && !collection.has(entryId)) return false
-      if (on.has('favourite') && favourites.size && !favourites.has(entryId)) return false
-      if (on.has('top-four') && marksTopFour && !commonInTopFour(topFour, entryId)) return false
+      if (on.has('owned') && collection.size && !collection.has(rowOf(entryId))) return false
+      if (on.has('favourite') && favourites.size && !favourites.has(rowOf(entryId))) return false
+      if (on.has('top-four') && marksTopFour && !commonInTopFour(topFour, rowOf(entryId))) return false
       return true
     },
-    [room, inRoster, collection, favourites, limits, nonMatchedPlay, topFour, marksTopFour],
+    [room, inRoster, collection, favourites, limits, nonMatchedPlay, rowOf, topFour, marksTopFour],
   )
   const rows = useMemo(
-    () => pickerRows({ units: unitsResult.data ?? [], found, loadouts, query, keeps: keepsUnder(active) }),
-    [unitsResult.data, found, loadouts, query, active, keepsUnder],
+    () => pickerRows({ units: listed, found, loadouts, query, keeps: keepsUnder(active), rowOf }),
+    [listed, found, loadouts, query, active, keepsUnder, rowOf],
   )
   // Counted only once the book and the account's own lists have loaded, so nothing still loading reads as none.
   const settled =
@@ -198,7 +218,7 @@ export const Picker = memo(function Picker({
     () =>
       settled
         ? pickerFilterCounts({
-            units: unitsResult.data ?? [],
+            units: listed,
             found,
             loadouts,
             query,
@@ -206,9 +226,10 @@ export const Picker = memo(function Picker({
             active,
             widens,
             keeps: keepsUnder,
+            rowOf,
           })
         : undefined,
-    [settled, unitsResult.data, found, loadouts, query, active, keepsUnder],
+    [settled, listed, found, loadouts, query, active, keepsUnder, rowOf],
   )
   const shown = rows.units
   const { data: faction } = useQuery({ ...factionQuery(catalogueId), enabled: Boolean(catalogueId) })
@@ -341,10 +362,10 @@ export const Picker = memo(function Picker({
                                 full={full}
                                 over={pointsOver(nextCopyPoints(unit, held), room)}
                                 favourite={favourites.has(unit.id)}
-                                favouritePending={favouriting.isPending && favouriting.variables?.entryId === unit.id}
+                                favouritePending={favouriting.isPending && rowOf(favouriting.variables?.entryId ?? '') === unit.id}
                                 query={query}
                                 onPreview={onPreview}
-                                onFavourite={signedIn ? toggleFavourite : undefined}
+                                onFavourite={signedIn ? favouriteRow : undefined}
                                 onAdd={onAdd}
                               />
                               {rows.loadouts

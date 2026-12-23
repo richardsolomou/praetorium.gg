@@ -12,7 +12,7 @@ import { deploymentFor } from '../../battleSummary'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { battlefieldObjectives, objectiveNames, pointInPolygon } from '../reference/missions/terrainGeometry'
-import { battleMatchupIds, battlefieldLayout } from './battlefieldLayout'
+import { battleMatchupIds, battlefieldLayout, savedMatchupIds } from './battlefieldLayout'
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
 import type { ReferenceCard } from './MissionCards'
 import { MissionCardReference } from '../../components/MissionCardReference'
@@ -72,11 +72,11 @@ export function MissionSelectionDialog({
   const [areaName, setAreaName] = useState('')
   const [areas, setAreas] = useState<MissionObjectiveRef[]>([])
   const [sweptMarker, setSweptMarker] = useState('')
-  const query = terrainReferencesQuery(battleMatchupIds(view))
+  const query = terrainReferencesQuery(savedMatchupIds(view.settings.terrainLayoutId, battleMatchupIds(view)))
   const terrain = useQuery({ ...query, enabled: Boolean(view.settings.terrainLayoutId) && query.enabled })
-  const layout = battlefieldLayout(view.settings.terrainLayoutId, terrain.data?.layouts)
   const deployments = useQuery(deploymentsQuery())
   const deployment = deploymentFor(view.deploymentId, deployments.data)
+  const layout = battlefieldLayout(view.settings.terrainLayoutId, deployment, terrain.data?.layouts)
   const findingBattlefield = deployments.isLoading || (Boolean(view.settings.terrainLayoutId) && terrain.isLoading)
   const markers =
     !deployment || (view.settings.terrainLayoutId && !layout) ? [] : battlefieldObjectives(layout?.geometry ?? null, deployment.objectives)

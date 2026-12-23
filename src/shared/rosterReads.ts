@@ -13,6 +13,7 @@ import { vsDefinitionsOf, vsPickFieldedKeywordsFor, vsPickSheetKeywords } from '
 import { vsOnlyLoadout, vsReleaseOf } from './vsOnlySheet'
 import { vsCarriersOnShownLines } from './vsCarrierProfiles'
 import { vsFirstPickOf } from './vsDataPicks'
+import { withWeaponUpgrade } from './weaponUpgrade'
 
 type ListData = {
   catalogueId: string
@@ -162,7 +163,8 @@ function vsOwnViews(
   roster: ReturnType<typeof rosterDatasheetSelections>,
   vs: VsBuiltUnit,
 ) {
-  const read = vsOnlyLoadout(loaded, data.catalogueId, data.entryId, vs)
+  const { custom } = data.picks[data.pickIndex] ?? {}
+  const read = vsOnlyLoadout(loaded, data.catalogueId, data.entryId, vs, custom)
   if (!read) return null
   // Its keywords as fielded in its list, those its allegiance, wargear and Detachments give it among them, as pricing
   // matches its grants by (`vsPickFieldedKeywordsFor`); a list's keywords never hang on its points.
@@ -191,7 +193,7 @@ function vsOwnViews(
           loaded,
           data.catalogueId,
           placed,
-          withVsShownCharacteristics(loaded, data.catalogueId, placed, sheet),
+          withVsShownCharacteristics(loaded, data.catalogueId, placed, sheet, custom),
           read.carriers,
         )
       : sheet
@@ -200,10 +202,15 @@ function vsOwnViews(
       ...withDetachmentGrants(loaded, data.catalogueId, context, sheet),
       ...(page ? { slug: page.slug, referenceRoute: page.referenceRoute } : {}),
     })
-  const selected = granted(read.selected)
+  // The weapon its Enhancement improves, after its other changes, as the simulator fields it. What it could take
+  // (`available`) keeps its printed line, since the Enhancement improves only one of those it carries.
+  const { sheet: selected, carriers } = withWeaponUpgrade(loaded, vs.unit.enhancement, {
+    sheet: granted(read.selected),
+    carriers: read.carriers,
+  })
   return {
     // Placed on its lines before the shown sheet split them, as for a Shas'ui with one Shield Drone and a Shas'vre with two.
-    carriers: vsCarriersOnShownLines(read.carriers, selected.profiles),
+    carriers: vsCarriersOnShownLines(carriers, selected.profiles),
     ...fieldedSheets(loaded, data, roster, { selected, available: granted(read.available) }),
   }
 }

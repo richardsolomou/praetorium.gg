@@ -116,6 +116,28 @@ it('marks traced placement distances as approximate while preserving printed dis
   expect([...markup.matchAll(/<text[^>]+>([^<]*″)<\/text>/g)].map((match) => match[1])).toEqual(['8″', '≈14¾″'])
 })
 
+it('dashes a distance worked out for a piece the card does not measure', () => {
+  const markup = renderToStaticMarkup(
+    createElement(TerrainBoard, {
+      layout: {
+        name: 'Chapter Approved',
+        pieces: [],
+        geometry: {
+          board,
+          areas: [
+            { ...terrainArea('measured'), measurements: [{ from: { x: 0, y: 8 }, to: { x: 28, y: 8 }, printed: true }] },
+            { ...terrainArea('unmeasured'), measurements: [{ from: { x: 0, y: 20 }, to: { x: 12, y: 20 } }] },
+          ],
+        },
+      },
+      templates: [],
+      detailed: true,
+    }),
+  )
+  const arrows = [...markup.matchAll(/<line[^>]+marker-end[^>]+>/g)].map(([line]) => line.includes('stroke-dasharray'))
+  expect(arrows).toEqual([false, true])
+})
+
 it('says a traced layout places its pieces approximately', () => {
   const markup = renderToStaticMarkup(
     createElement(TerrainBoard, {

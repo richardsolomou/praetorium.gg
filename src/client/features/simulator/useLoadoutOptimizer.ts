@@ -18,7 +18,7 @@ import {
 import type { RosterPick } from '../../../core/roster'
 import { withoutAttackOrder } from '../../../core/combatScenario'
 import { LoadoutOptimizationContext } from './LoadoutOdds'
-import type { Combatant } from './useCombatant'
+import { fieldedPicks, type Combatant } from './useCombatant'
 import { errorMessage } from '../../queryClient'
 import { workerAnswer } from '../../workerAnswer'
 
@@ -289,12 +289,14 @@ export function useLoadoutOptimizer(combatant: Combatant) {
       }
       /** Moves to the best loadout near the current one until none near it is better, and says whether it was local. */
       const climb = async (walk?: { seed: number; steps: number }) => {
-        let found = await run(combatant.picks.positioned, walk)
+        // Searched as the simulator fields the unit, a custom one's abilities among its rules.
+        const fielded = fieldedPicks(combatant.picks.positioned, combatant.picks.annotated)
+        let found = await run(fielded, walk)
         let here: OptimizedLoadout | undefined
         while (found.local && current() && found.top && (!here || compareLoadouts(found.top, here) > 0)) {
           here = found.top
           setProgress((previous) => Math.max(previous, Math.min(99, Math.floor(((performance.now() - started) / LOCAL_SEARCH_MS) * 100))))
-          found = await run(applyOptimizedLoadout(combatant.picks.positioned, here.picks))
+          found = await run(applyOptimizedLoadout(fielded, here.picks))
         }
         return found.local
       }

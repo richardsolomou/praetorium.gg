@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { diceExpression } from './combat'
+import { editionFamilyId } from './catalogueEdition'
 import { abilityGrantsSchema } from './combatAdjustments'
 
 /**
@@ -69,6 +70,10 @@ export const isCustomPick = (pick: { custom?: CustomUnit } | undefined): boolean
   return Boolean(custom.points) || Boolean(custom.abilities?.length) || changesLine(custom.units) || changesLine(custom.weapons)
 }
 
+/** Whether a list's picks as stored hold a custom unit, which a roster's `hasCustomUnits` column keeps for Discover. */
+export const savedListIsCustom = (picks: string) =>
+  picks.includes('"custom"') && (JSON.parse(picks) as { custom?: CustomUnit }[]).some(isCustomPick)
+
 /** The points a pick's customisation adds to the price of the unit, or takes away. */
 export const customPointsOf = (pick: { custom?: CustomUnit } | undefined) => pick?.custom?.points ?? 0
 
@@ -82,14 +87,19 @@ export function pricedCustom(custom: CustomUnit | undefined): CustomUnit | undef
 /**
  * Stored picks as a save from a client that can't read customisations writes them, both as JSON: each pick takes the
  * customisation the roster stores on the same copy of its datasheet, the nth pick of one `entryId` and book matching the
- * nth stored one, so a reorder or an added copy keeps it, and whatever the save sent in its place is dropped. Not
- * `frozenPickKey`, which ignores `vs` and so tells no VS pick's copies apart. Unchanged where neither holds one.
+ * nth stored one, and whatever the save sent in its place is dropped. Books compare by family, the list's own as none, so
+ * a move to another rules version keeps them, as `frozenPickKey` compares them. Order among copies of one datasheet
+ * decides the match: other units can move, but swapping two copies, or adding or removing one before another, moves the
+ * customisation with the position. Not `frozenPickKey`, which ignores `vs` and so tells no VS pick's copies apart.
+ * Unchanged where neither holds one.
  */
-export function picksKeepingCustom(picks: string, stored: string) {
+export function picksKeepingCustom(picks: string, stored: string, listCatalogueId: string) {
   if (!picks.includes('"custom"') && !stored.includes('"custom"')) return picks
   type StoredPick = { entryId: string; catalogueId?: string; custom?: CustomUnit }
+  const list = editionFamilyId(listCatalogueId)
   const copyKey = (pick: StoredPick, copies: Map<string, number>) => {
-    const datasheet = JSON.stringify([pick.entryId, pick.catalogueId ?? null])
+    const book = pick.catalogueId ? editionFamilyId(pick.catalogueId) : null
+    const datasheet = JSON.stringify([pick.entryId, book === list ? null : book])
     const copy = copies.get(datasheet) ?? 0
     copies.set(datasheet, copy + 1)
     return `${datasheet}#${copy}`

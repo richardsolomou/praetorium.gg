@@ -68,6 +68,11 @@ export type CombatRule = {
    */
   summaryVsDataId?: string
   /**
+   * The custom ability the rule is, by the member writing it and its place (`customAbilityRules`): a player's own, which
+   * no namesake stands for, a printed rule or another member's ability of the same name.
+   */
+  customAbility?: string
+  /**
    * VS Data has no reading of what the rule does yet: no record, or one without a combat block. A data gap, so where the
    * rule is not calculated an answer says the record is missing rather than that the simulator cannot model it. A combat
    * block VS Data holds back, because its format can't state what the rule does, is recorded, so it is no such gap.
@@ -224,6 +229,7 @@ export type ActiveCombatRule = {
   name: string
   /** The VS Data record the rule is, which keeps it apart from a namesake that is another record or none. */
   vsDataId?: string
+  customAbility?: string
   source?: string
   appliedAs?: readonly string[]
   heldBy?: string
@@ -251,12 +257,14 @@ const creditKey = (name: string) => plainQuotes(name).toLowerCase()
  * A rule once by its source and name, and by its VS Data record where it is one: two Detachments' Stratagems of one
  * name and cost are two records, chosen apart.
  */
-export const combatRuleKey = (rule: CombatRule) => `${rule.source}:${rule.name}${rule.vsDataId ? `:${rule.vsDataId}` : ''}`
+export const combatRuleKey = (rule: CombatRule) =>
+  `${rule.source}:${rule.name}${rule.vsDataId ? `:${rule.vsDataId}` : ''}${rule.customAbility ? `#${rule.customAbility}` : ''}`
 /**
  * A rule active once by its name, and by its VS Data record where it is one, so an active namesake, as a unit's own copy
- * of an army rule, never stands for the army's record of it.
+ * of an army rule, never stands for the army's record of it. A custom ability is active once alone.
  */
-const activeKey = (rule: Pick<ActiveCombatRule, 'name' | 'vsDataId'>) => (rule.vsDataId ? `${rule.name}:${rule.vsDataId}` : rule.name)
+const activeKey = (rule: Pick<ActiveCombatRule, 'name' | 'vsDataId' | 'customAbility'>) =>
+  rule.customAbility ? `custom#${rule.customAbility}` : rule.vsDataId ? `${rule.name}:${rule.vsDataId}` : rule.name
 
 export function activeCombatRules(rules: readonly CombatRule[], choices: Readonly<Record<string, number>>) {
   const chosen = rules.map((rule) => ({
@@ -281,6 +289,7 @@ export function activeCombatRules(rules: readonly CombatRule[], choices: Readonl
                 {
                   name: rule.name,
                   ...(rule.vsDataId ? { vsDataId: rule.vsDataId } : {}),
+                  ...(rule.customAbility ? { customAbility: rule.customAbility } : {}),
                   source: rule.source,
                   appliedAs: rule.appliedAs,
                   heldBy: rule.heldBy,

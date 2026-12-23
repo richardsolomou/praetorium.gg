@@ -44,6 +44,7 @@ import { TournamentListSources } from '../../rosters/TournamentListSources'
 import { FactionGames } from './FactionGames'
 import { NextStep } from '../NextStep'
 import { ContinueGuestDraft } from '../../rosters/ContinueGuestDraft'
+import type { ListedEntries } from '../../../../core/listedUnits'
 import { datasheetMatchup } from '../../../../contracts/simulatorState'
 import { useLightFirstPaint } from '../../shell/useLightFirstPaint'
 
@@ -81,7 +82,7 @@ export function FactionDatasheet() {
           actions={
             <div className="flex flex-wrap items-center gap-1">
               <AddToRoster faction={faction} entryId={sheet.id} name={sheet.name} />
-              <DatasheetAddMenu entryId={sheet.id} name={sheet.name} />
+              <DatasheetAddMenu entryId={sheet.id} listedAs={faction.listedAs} name={sheet.name} />
               <SimulateDatasheet catalogueId={faction.id} entryId={sheet.id} />
               <ModelPhotosLink name={sheet.name} />
               <Tooltip>
@@ -158,7 +159,7 @@ export function FactionDatasheet() {
                 entryId={sheet.id}
                 vsUnitId={sheet.vsUnitId}
               />
-              <Relationships sheet={sheet} abilityIds={relationshipAbilityIds} />
+              <Relationships sheet={sheet} listedAs={faction.listedAs} abilityIds={relationshipAbilityIds} />
               <TopFourLists faction={faction} entryId={sheet.id} name={sheet.name} />
               <PointsChanges faction={faction} slug={sheet.slug} />
               <DatasheetPhotos entryId={sheet.id} name={sheet.name} />
@@ -542,13 +543,15 @@ const RELATIONSHIP_TAG = 'chip inline-flex min-h-6 items-center border-edge py-0
 
 export function Relationships({
   sheet,
+  listedAs,
   abilityIds = noAnchorIds,
 }: {
   sheet: Pick<Datasheet, 'attachments' | 'leadsBeside' | 'leaders' | 'supporters'>
+  listedAs?: ListedEntries
   abilityIds?: readonly string[]
 }) {
   const hidden = useHiddenDatasheetSources()
-  const groups = attachmentGroups(sheet, hidden)
+  const groups = attachmentGroups(sheet, hidden, listedAs)
   if (!groups.length) return <ReferenceAnchors prefix="ability" ids={abilityIds} />
   return (
     <section id="relationships">

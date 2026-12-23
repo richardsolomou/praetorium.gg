@@ -22,6 +22,7 @@ type SavedPrep = Parameters<typeof savedDraft>[1]
  */
 export function useRosterAutosave({
   initial,
+  olderCopy = false,
   prep,
   name,
   setup,
@@ -34,6 +35,8 @@ export function useRosterAutosave({
   reload,
 }: {
   initial: OpenedRoster
+  /** `initial` is a copy an older app left on this device, without the customisations the server kept. */
+  olderCopy?: boolean
   prep: SavedPrep
   name: string
   setup: Omit<RosterSetup, 'name'>
@@ -62,6 +65,14 @@ export function useRosterAutosave({
   // A refetch can settle this save while the page still holds the copy from before it,
   // so a copy is only adopted if the server wrote it at or after the newest save.
   const savedAt = useRef(initial.updatedAt ?? 0)
+  // Whether the picks this page edits came from a copy without the customisations. A refetch can mark the device copy while
+  // the page keeps the picks it opened with, so the mark comes from the copy the page last took in, never the device's.
+  const fromOlderCopy = useRef(olderCopy)
+  // A copy is taken in from an effect, after the render that adopts it built its draft from the picks before it, so any
+  // other effect of that render, or the save on leaving from it, would send that draft over the copy (`saveDraft`).
+  const adoptions = useRef(0)
+  // Read at render on purpose: what counts is how many copies were taken in before this render's draft was built.
+  const adoptedBefore = adoptions.current
   const reportedDiscoverEdit = useRef(false)
   const reportDiscoverEdit = () => {
     if (!discoverySource || reportedDiscoverEdit.current) return
@@ -71,7 +82,7 @@ export function useRosterAutosave({
   const save = useMutation({
     scope: { id: 'roster-autosave' },
     mutationFn: async () => {
-      const { updatedAt } = await saveRoster({ data: draft })
+      const { updatedAt } = await saveRoster({ data: draft, fromOlderCopy: fromOlderCopy.current })
       return { key: currentDraftKey, updatedAt }
     },
     onSuccess: async ({ key, updatedAt }) => {
@@ -96,15 +107,24 @@ export function useRosterAutosave({
   useEffect(() => {
     if (!savedId) return
     const incoming = draftKey(savedDraft(initial, prep))
-    if (incoming === lastApplied.current || (initial.updatedAt ?? 0) < savedAt.current) return
+    if (incoming === lastApplied.current) {
+      // The page already shows this copy, so a marked one holds no customisation the page lacks.
+      if (!olderCopy) fromOlderCopy.current = false
+      return
+    }
+    if ((initial.updatedAt ?? 0) < savedAt.current) return
     if (save.isPending || currentDraftKey !== lastSaved.current || settledListName !== listName || settledPicks !== annotated) return
 
     lastApplied.current = incoming
     lastSaved.current = incoming
+    fromOlderCopy.current = olderCopy
+    adoptions.current += 1
     adoptSaved()
-  }, [annotated, currentDraftKey, initial, listName, prep, save.isPending, savedId, settledListName, settledPicks])
+  }, [annotated, currentDraftKey, initial, listName, olderCopy, prep, save.isPending, savedId, settledListName, settledPicks])
   const saveDraft = () => {
     if (!editable || !setup.catalogueId) return
+    // Taking a copy in needs this draft to be the one last sent, so nothing unsent is lost; the next render sends edits.
+    if (adoptedBefore !== adoptions.current) return
     if (currentDraftKey === lastSaved.current) return
     lastSaved.current = currentDraftKey
     if (guest) {

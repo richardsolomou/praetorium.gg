@@ -82,6 +82,24 @@ it('refuses a reviewed save when durable account storage is unavailable before d
   })
 })
 
+it("says a save read the list's customisations only when it edits a copy this code downloaded or saved", async () => {
+  // The copy beforeEach leaves is one an older app saved, without the customisations the server kept.
+  const marked = () => state.operations.map((operation) => (operation.input as { customUnits?: true }).customUnits)
+  await saveRoster({ data: { ...original, limit: 1000 } })
+  const older = marked()
+  state = emptyLocalState('alice')
+  state.documents['roster:army'] = { data: { ...original, customUnits: true, createdAt: 1, updatedAt: 1 }, serverVersion: 1 }
+  await saveRoster({ data: { ...original, limit: 1500 } })
+  expect({ older, current: marked() }).toEqual({ older: [undefined], current: [true] })
+})
+
+it("says a save built from an older app's copy never read the customisations, though a refetch has since marked the device copy", async () => {
+  const marked = () => state.operations.map((operation) => (operation.input as { customUnits?: true }).customUnits)
+  state.documents['roster:army'] = { data: { ...original, customUnits: true, createdAt: 1, updatedAt: 1 }, serverVersion: 1 }
+  await saveRoster({ data: { ...original, limit: 1500 }, fromOlderCopy: true })
+  expect(marked()).toEqual([undefined])
+})
+
 it('accepts the existing builder empty-preparation default for an unchanged null-preparation roster', async () => {
   const reviewed = { ...original, prep: { stratagems: [], secondaries: [], reminders: [], remindersEnabled: true } }
   await saveRoster({ data: { ...reviewed, limit: 1000 } }, reviewed)

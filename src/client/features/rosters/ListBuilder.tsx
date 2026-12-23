@@ -29,7 +29,7 @@ import { Pane } from './builder/Pane'
 import { useRosterPanes } from './builder/useRosterPanes'
 import { UnitPhoto } from './builder/UnitPhoto'
 import { detachmentRuleOwners, useDetachmentRules } from './builder/useDetachmentRules'
-import { canAddCopy, draftModelKinds, draftModels, unitLimitMessage, usePicks } from './builder/usePicks'
+import { canAddCopy, draftModelKinds, draftModels, heldCopies, unitLimitMessage, usePicks } from './builder/usePicks'
 import type { RosterSetup, RosterSetupFaction } from './RosterSetupDialog'
 import { RosterExportDialog } from './RosterExportDialog'
 import { RosterExchangeDialog } from './RosterExchangeDialog'
@@ -54,7 +54,7 @@ import { reportDataProblem } from '../feedback/support'
 import { armyAvailability } from './armyAvailability'
 import { RosterCombatDialog } from '../simulator/RosterCombatDialog'
 import { RosterPrintPack, type RosterPrintInput } from './RosterPrintPack'
-import type { CombatRoster } from '../simulator/useCombatant'
+import { fieldedPicks, type CombatRoster } from '../simulator/useCombatant'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useAccountPrompt } from './AccountPrompt'
 import { toggled, withMember } from '../../../core/collections'
@@ -105,6 +105,8 @@ type Props = {
     updatedAt?: number
     archived?: boolean
   }
+  /** `initial` is a copy an older app left on this device, without the customisations the server kept. */
+  olderCopy?: boolean
   initialFaction?: RosterSetupFaction | null
   snapshotEdition?: Pick<CatalogueEdition, 'id' | 'name' | 'status'> | null
   /**
@@ -188,6 +190,7 @@ function announceSwitchToEdit(unitName: string) {
 export function ListBuilder({
   prep,
   initial,
+  olderCopy,
   initialFaction,
   snapshotEdition,
   frozen,
@@ -209,7 +212,7 @@ export function ListBuilder({
   const discoverySource = useRouterState({ select: (state) => state.location.state.discoverySource })
   const { data: me } = useQuery(meQuery())
   const { data: factionIndex } = useQuery(factionIndexQuery())
-  const { picks, setPicks, resetPicks, positioned, annotated, held, allocateKey, takenIn } = usePicks(initial.picks)
+  const { picks, setPicks, resetPicks, positioned, annotated, allocateKey, takenIn } = usePicks(initial.picks)
   const conversionRow = useConversionRow(initial.updatedAt, takenIn)
   // Typing a name changes nothing that is priced, so it is held apart from the rest of the setup.
   const [{ name: openedName, ...openedSetup }] = useState(() => rosterSetupOf(initial))
@@ -319,6 +322,7 @@ export function ListBuilder({
   const listName = name.trim()
   const { draft, storedPrep, save, saving, applied, markSaved } = useRosterAutosave({
     initial,
+    olderCopy,
     prep,
     name,
     setup,
@@ -343,7 +347,20 @@ export function ListBuilder({
 
   const fielding: Fielded = frozen ? { at: frozen.fieldedAt } : false
   const price = useRosterPrice({ setup, picks, positioned, editable, frozen: fielding, selected, setPicks })
-  const { priced, units, pickUnits, pricePending, priceLoading, priceFailed, retryPrice, unitLimits, limitUnlocks, evaluatedPicks } = price
+  const {
+    priced,
+    units,
+    pickUnits,
+    pricePending,
+    priceLoading,
+    priceFailed,
+    retryPrice,
+    unitLimits,
+    limitUnlocks,
+    listedAs,
+    evaluatedPicks,
+  } = price
+  const held = useMemo(() => heldCopies(picks, listedAs), [picks, listedAs])
   // Keep the saved automatic name visible while an edit is being priced.
   const storedAutomaticName = initial.automaticName ? initial.name : ''
   const label = pricePending ? storedAutomaticName || priced?.label || '' : priced?.label || storedAutomaticName
@@ -563,7 +580,7 @@ export function ListBuilder({
     () =>
       attachCandidates
         ? {
-            candidates: attachCandidates.filter((unit) => shownKind(unit.nonMatchedPlay, pickerFilters)),
+            candidates: attachCandidates.filter((unit) => !unit.listedAs && shownKind(unit.nonMatchedPlay, pickerFilters)),
             held,
             limits: unitLimits,
             unlocks: limitUnlocks,
@@ -718,6 +735,7 @@ export function ListBuilder({
           inRoster={held}
           limits={unitLimits}
           limitUnlocks={limitUnlocks}
+          listedAs={listedAs}
           room={room}
           battleSize={limit}
           pointsBudget={pointsBudget}
@@ -849,7 +867,8 @@ export function ListBuilder({
     setCompareTargets(compare)
     setCombatRoster({
       ...setup,
-      picks: positioned,
+      // With a custom unit's abilities, which the simulator fields (`fieldedPicks`).
+      picks: fieldedPicks(positioned, annotated),
       pickIndex,
       // A fielded list is simulated as its battle froze it, never through the saved roster, which may since have changed or gone private.
       ...(simulatorSource || savedId ? { saved: { source: simulatorSource ?? { id: savedId }, name: shownName || 'Roster' } } : {}),

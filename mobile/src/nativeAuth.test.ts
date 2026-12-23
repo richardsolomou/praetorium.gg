@@ -135,6 +135,7 @@ describe('native authentication bridge', () => {
       end: { kind: 'failed' },
     },
     { returned: 'a cancel', result: { type: 'cancel' }, end: { kind: 'closed' } },
+    { returned: 'a cancel with the null address iOS sends', result: { type: 'cancel', url: null }, end: { kind: 'closed' } },
     { returned: 'a dismissal', result: { type: 'dismiss' }, end: { kind: 'closed' } },
     { returned: 'a locked browser', result: { type: 'locked' }, end: { kind: 'failed' } },
   ] as const)('ends a provider session that returned $returned as $end.kind', ({ result, end }) => {

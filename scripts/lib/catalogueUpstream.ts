@@ -8,7 +8,7 @@ import {
   type SnapshotSourceName,
 } from '../../src/server/catalogueSources'
 import { catalogueCompositionSchema, type CatalogueComposition } from '../../src/server/catalogueComposition'
-import { battlemasterCatalogue, fetchInto } from '../../src/server/sync'
+import { fetchInto } from '../../src/server/sync'
 import { userCacheRoot } from './catalogueCache'
 
 /** The commit a GitHub branch points at now. */
@@ -40,9 +40,9 @@ export async function cachedUpstream(repository: string, revision: string, sourc
 }
 
 /**
- * The sources a live refresh follows, each moved to its branch's head: the icons and the translations. The terrain stays
- * at its pin, releases move only when a new one is chosen, and the composition is returned as it is, as no source it
- * could overlay or replace is followed any more.
+ * The sources a live refresh follows, each moved to its branch's head: the icons and the translations. Releases move
+ * only when a new one is chosen, and the composition is returned as it is, as no source it could overlay or replace is
+ * followed any more.
  */
 export async function resolveCatalogueUpstream(
   sources: CatalogueSourceConfig,
@@ -61,19 +61,11 @@ export async function resolveCatalogueUpstream(
     }
     return { ...source, revision: head }
   }
-  // Battlemaster's terrain corrections (catalogue/patches/battlemaster) are written against one catalogue and refused
-  // against any other, so following it fails every refresh: the pin moves only with corrections rewritten for the new one.
-  const terrain = (await battlemasterCatalogue(sources.battlemaster)).revision
-  if (terrain !== sources.battlemaster.revision)
-    report(
-      `battlemaster: held at ${sources.battlemaster.revision}; upstream serves ${terrain}, which needs its terrain corrections rewritten`,
-    )
   const nextSources = catalogueSourcesSchema.parse({
     icons: resolve(sources.icons, 'icons'),
     ...(sources.translations ? { translations: resolve(sources.translations, 'translations') } : {}),
     // A release is pinned by its archive and moves only when a new release is chosen.
     ...(sources.summaries ? { summaries: sources.summaries } : {}),
-    battlemaster: sources.battlemaster,
   })
   return { sources: nextSources, composition: composition && catalogueCompositionSchema.parse(composition), changed }
 }

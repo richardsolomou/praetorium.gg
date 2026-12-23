@@ -5,6 +5,8 @@ import type { Datasheet } from '../contracts/catalogue'
 import { normalizedName, normalizedNameVariants } from '../core/name'
 import { showsOptionalDatasheet, type DatasheetSource } from './datasheetSources'
 import { groupBy } from '../core/collections'
+import { listedEntryId, type ListedEntries } from '../core/listedUnits'
+import { upgradedFrom } from '../core/upgradedWeapon'
 import { carrierModelProfiles, type CombatCarrier } from '../core/combatLoadout'
 
 type AbilityKind = Datasheet['abilities'][number]['kind']
@@ -131,7 +133,16 @@ export const leadsBesideNotes = (sheet: Pick<Datasheet, 'leadsBeside'>) =>
       : `Can join ${orList(hosts)} even if one other Leader is attached, but not two of the same Leader.`,
   )
 
-export function attachmentGroups(sheet: AttachmentSheet, hiddenSources?: ReadonlySet<DatasheetSource>) {
+/** Who a datasheet joins and who joins it, a unit its book names by several entry IDs once, by the one its lists show it by (`listedAs`). */
+export function attachmentGroups(sheet: AttachmentSheet, hiddenSources?: ReadonlySet<DatasheetSource>, listedAs?: ListedEntries) {
+  const once = (relationships: Datasheet['attachments']) => {
+    const named = new Set(relationships.map(({ entryId }) => entryId))
+    return relationships.filter(({ entryId }) => {
+      if (!entryId) return true
+      const listed = listedEntryId(entryId, listedAs)
+      return listed === entryId || !named.has(listed)
+    })
+  }
   const groups: { title: string; relationships: Datasheet['attachments']; notes?: string[] }[] = [
     { title: 'Can lead', relationships: sheet.attachments.filter((entry) => entry.kind === 'leader'), notes: leadsBesideNotes(sheet) },
     { title: 'Can support', relationships: sheet.attachments.filter((entry) => entry.kind === 'support') },
@@ -142,9 +153,7 @@ export function attachmentGroups(sheet: AttachmentSheet, hiddenSources?: Readonl
     .map(({ title, relationships, notes }) => ({
       title,
       ...(notes?.length ? { notes } : {}),
-      relationships: hiddenSources
-        ? relationships.filter((relationship) => showsOptionalDatasheet(relationship, hiddenSources))
-        : relationships,
+      relationships: once(relationships).filter((relationship) => !hiddenSources || showsOptionalDatasheet(relationship, hiddenSources)),
     }))
     .filter(({ relationships }) => relationships.length)
 }
@@ -166,6 +175,8 @@ export function weaponProfileGroups(weapons: readonly Profile[]) {
 /** The weapon a group of profiles shares, as the catalogue spells it rather than the lowercased key it is matched by. */
 export function weaponProfileGroupName(profiles: readonly Profile[]) {
   const first = profiles[0]!
+  // An improved copy is named for its Enhancement, so the weapon in its brackets says which one that improves.
+  if (upgradedFrom(first.id) !== undefined) return first.name
   const owner = first.equipmentName
   const source = owner && profiles.some((profile) => sameWargear(owner, profile.name)) ? owner : first.name
   // The base name only strips marks before it and a mode after it, so it is the start of the unmarked name.

@@ -32,6 +32,7 @@ import { DEFAULT_HIDDEN_SOURCES, keepHiddenDatasheetSources, useHiddenDatasheetS
 import { FactionMark } from '../../../components/FactionMark'
 import { factionColour } from '../../../../core/factionColours'
 import { FavouriteDatasheetToggle } from './FavouriteDatasheetToggle'
+import { listedEntryId, type ListedEntries } from '../../../../core/listedUnits'
 import { useFavouriteDatasheets } from '../../../favouriteDatasheets'
 import { favouritesFirst } from '../../../favouriteFactions'
 import { SearchField } from '../../../components/SearchField'
@@ -57,6 +58,7 @@ export function FactionDatasheets() {
   })
   // Filters offer what the whole faction has, not only what the search left.
   const { data: all = [] } = useQuery(factionDatasheetsQuery(faction?.id ?? '', ''))
+  const listedAs = faction?.listedAs
   const { data: me } = useQuery(meQuery())
   const signedIn = Boolean(me)
   const { favourites, loading: favouritesLoading } = useFavouriteDatasheets(signedIn)
@@ -73,7 +75,11 @@ export function FactionDatasheets() {
   const [account, setAccount] = useState<ReadonlySet<AccountFilter>>(new Set())
   const sources = DATASHEET_SOURCES.filter((source) => source.id === 'matched' || all.some((unit) => sourceOf(unit) === source.id))
   const keywordChoices = useMemo(() => keywordOptions(all), [all])
-  const accountSets = useMemo(() => ({ favourite: favourites, owned: collection }), [favourites, collection])
+  const accountSets = useMemo(() => {
+    // A favourite and an owned datasheet can each name a unit by any of its entry IDs, so each reads as its row's.
+    const asRows = (ids: ReadonlySet<string>) => new Set([...ids].map((id) => listedEntryId(id, listedAs)))
+    return { favourite: asRows(favourites), owned: asRows(collection) }
+  }, [favourites, collection, listedAs])
   // The previous search's datasheets stand in while the next loads, so they say nothing about what a filter would leave;
   // nor does a collection still loading, or one whose counts-as links have yet to arrive.
   const accountLoading = signedIn && (!hydrated || ownedPending || countsAsPending || favouritesLoading)
@@ -156,13 +162,13 @@ export function FactionDatasheets() {
               GROUPS.map((group) => {
                 const rows = favouritesFirst(
                   units.filter((unit) => unit.group === group.id),
-                  favourites,
+                  accountSets.favourite,
                 )
                 return rows.length ? (
                   <Section key={group.id} title={group.plural} count={rows.length}>
                     <div className="phone-bleed grid sm:grid-cols-2 sm:gap-x-6">
                       {rows.map((unit) => (
-                        <FactionDatasheetRow key={unit.id} catalogueId={faction.slug} unit={unit} query={listQuery} />
+                        <FactionDatasheetRow key={unit.id} catalogueId={faction.slug} unit={unit} listedAs={listedAs} query={listQuery} />
                       ))}
                     </div>
                   </Section>
@@ -195,10 +201,12 @@ export function FactionDatasheets() {
 const FactionDatasheetRow = memo(function FactionDatasheetRow({
   catalogueId,
   unit,
+  listedAs,
   query,
 }: {
   catalogueId: string
   unit: FactionDatasheet
+  listedAs?: ListedEntries
   query: string
 }) {
   return (
@@ -222,7 +230,7 @@ const FactionDatasheetRow = memo(function FactionDatasheetRow({
           </span>
         )}
       </FactionReferenceLink>
-      <FavouriteDatasheetToggle entryId={unit.id} name={unit.name} />
+      <FavouriteDatasheetToggle entryId={unit.id} listedAs={listedAs} name={unit.name} />
     </div>
   )
 })

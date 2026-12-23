@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { unitsIn } from '../shared/cataloguePicker'
 import { combatUnitsFor } from '../shared/combatUnits'
+import { factionIndexFor } from '../shared/factionReferences'
 import { pickerUnitsFor } from '../shared/pickerUnits'
+import { calculateRosterPrice } from '../shared/pricing'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { isReferenceDatasheet } from '../shared/catalogueIndex'
 import { unitAddressing } from '../client/features/rosters/unitAddress'
+import { compiledGlobalSearchIndex } from './globalSearch'
 import { referenceFactionDatasheets } from './referenceCatalogue'
 import { vsReferenceSlugsIn } from './vsReferencePages'
 import { gladiusTaskForce, intercessorSquad, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
@@ -196,6 +199,51 @@ describe('the reference pages of a rules version read from VS Data alone', () =>
     expect([pageAt(blackTemplars.catalogueId, champion.entryId), pageAt(blackTemplars.catalogueId, champion.anointed)]).toEqual([
       'emperors-champion',
       'emperors-champion-anointed',
+    ])
+  })
+
+  it('lists a unit held under two IDs by the one named as it, and says so beside its limit under the other', () => {
+    const picker = pickerUnitsFor(read, null, blackTemplars.catalogueId, '')
+    const price = calculateRosterPrice(
+      { catalogueId: blackTemplars.catalogueId, detachmentIds: [], disposition: null, limit: 2000, units: [], includeUnitLimits: true },
+      read,
+      null,
+    )!
+    const both = (rows: readonly { id: string; listedAs?: string }[]) =>
+      [champion.entryId, champion.anointed].map((id) => rows.find((row) => row.id === id)?.listedAs ?? null)
+    expect([both(picker), both(price.unitLimits!)]).toEqual([
+      [null, champion.entryId],
+      [null, champion.entryId],
+    ])
+  })
+
+  it('lists a unit it prints two pages for once in its datasheets, their count and search', async () => {
+    const held = (ids: readonly string[]) => ids.filter((id) => id === champion.entryId || id === champion.anointed)
+    const [faction] = factionIndexFor(read, null, new Set([blackTemplars.catalogueId])).factions
+    const datasheets = await referenceFactionDatasheets(read, { catalogueId: blackTemplars.catalogueId, query: '' })
+    const found = compiledGlobalSearchIndex(read, null, null, new Set([blackTemplars.catalogueId])).datasheets
+    expect({
+      datasheets: held(datasheets.map(({ id }) => id)),
+      counted: faction!.references[0]!.datasheets - datasheets.length,
+      found: found.filter(({ targetId }) => targetId === champion.unit).map(({ result }) => result.href),
+      listedAs: faction!.listedAs,
+    }).toEqual({
+      datasheets: [champion.entryId],
+      counted: 0,
+      found: ['/factions/black-templars/datasheets/emperors-champion'],
+      listedAs: { [champion.anointed]: champion.entryId },
+    })
+  })
+
+  it('reads an address naming a unit by its other ID as its row, and leaves one two armies list by different IDs', () => {
+    const [listed, other, elsewhere] = ['priest', 'shared-priest', 'guard-priest'].map((id) => ({ id, slug: id }))
+    const sororitas = [listed!, { ...other!, listedAs: 'priest' }]
+    const guard = [elsewhere!, { ...other!, listedAs: 'guard-priest' }]
+    const addressed = (units: Parameters<typeof unitAddressing>[0]) => unitAddressing(units).read({ unit: 'shared-priest' }).unit
+    expect([addressed(sororitas), addressed(guard), addressed([...sororitas, ...guard])]).toEqual([
+      'priest',
+      'guard-priest',
+      'shared-priest',
     ])
   })
 

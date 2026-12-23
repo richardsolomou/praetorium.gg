@@ -4,6 +4,7 @@ import { compareRosters, ROSTER_SORTS } from './rosterSort'
 import { facetActive, facetMatches, facetSchema, periodFields, type Facet } from './listFilter'
 import { matchesSearch } from './text'
 import { isLoadout } from './fieldedUnits'
+import { unitEntryIds, type ListedEntries } from './listedUnits'
 import { pointsBudgetOf } from './battleFormat'
 import { priceRevisionsSchema } from './storedRosterPrices'
 
@@ -86,10 +87,15 @@ export const ROSTER_POINTS_BANDS = [
 /**
  * Whether a list fields the units a filter asks for, by the datasheet IDs it stores: saved lists and battle lists store
  * current ones from ingress on, and winning lists are imported against the current catalogue. A filter asking for a
- * loadout waits for the list's price, which `fieldsLoadout` reads.
+ * loadout waits for the list's price, which `fieldsLoadout` reads. A unit its book names by several IDs (`listedAs`) is found
+ * by any of them.
  */
-export const fieldsUnits = (unit: Facet | undefined, entryIds: readonly string[]) =>
-  [...(unit?.in ?? []), ...(unit?.out ?? [])].some(isLoadout) || facetMatches(unit, entryIds)
+export const fieldsUnits = (unit: Facet | undefined, entryIds: readonly string[], listedAs?: ListedEntries) =>
+  [...(unit?.in ?? []), ...(unit?.out ?? [])].some(isLoadout) ||
+  facetMatches(
+    unit,
+    entryIds.flatMap((entryId) => unitEntryIds(entryId, listedAs)),
+  )
 
 type RosterAssessmentFilter = { legality?: Facet; points?: Facet }
 

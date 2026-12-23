@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
 import { setTableBattlefield, tableBattlefields } from '../../functions'
+import { battlefieldLayout, savedMatchupIds } from '../battle/battlefieldLayout'
 import { useStartBattle } from '../battles/useStartBattle'
 import { deploymentsQuery, terrainReferencesQuery } from '../../queries'
 import { TerrainBoard } from '../reference/missions/TerrainBoard'
@@ -34,10 +35,12 @@ export function TableBattlefield({ sealedEvent, token, round, table, canChange, 
     queryFn: async () =>
       tableBattlefields({ data: { token, eventToken: sealedEvent.eventToken, round, table, missionPackId: await missionPackId() } }),
   })
-  const references = useQuery({
-    ...terrainReferencesQuery(available.data?.matchupIds ?? []),
-    enabled: Boolean(available.data?.matchupIds.length),
-  })
+  const offered = available.data?.matchupIds ?? []
+  const references = useQuery({ ...terrainReferencesQuery(offered), enabled: Boolean(offered.length) })
+  const layoutId = current?.terrainLayoutId ?? null
+  // The layout already set, which this table's size and armies may no longer offer.
+  const savedQuery = terrainReferencesQuery(savedMatchupIds(layoutId, offered))
+  const savedReferences = useQuery({ ...savedQuery, enabled: open && Boolean(available.data && layoutId) && savedQuery.enabled })
   const set = useMutation({
     mutationFn: async (battlefield: { patternId: string; terrainLayoutId: string } | 'roll' | null) =>
       setTableBattlefield({
@@ -46,10 +49,20 @@ export function TableBattlefield({ sealedEvent, token, round, table, canChange, 
     onSuccess: refresh,
   })
   if (!current && !canChange) return null
-  const name = deployments.data?.find((pattern) => sameMissionId(pattern.id, current?.patternId))?.name
-  const shown = (available.data?.options ?? []).filter(
-    (option) => canChange || sameMissionId(option.terrainLayoutId, current?.terrainLayoutId),
-  )
+  const saved = deployments.data?.find((pattern) => sameMissionId(pattern.id, current?.patternId))
+  const name = saved?.name
+  const settled = battlefieldLayout(layoutId, saved, savedReferences.data?.layouts)
+  const options = (available.data?.options ?? []).flatMap((option) => {
+    const layout = references.data?.layouts.find((candidate) => candidate.id === option.terrainLayoutId)
+    const deployment = deployments.data?.find((pattern) => pattern.id === option.patternId)
+    return layout && deployment ? [{ option, layout, deployment }] : []
+  })
+  const played = settled && saved ? { option: null, layout: settled, deployment: saved } : null
+  // Players see the layout that was set; the organizer sees it beside the ones on offer only where it isn't one of them.
+  const shown = [
+    ...(played && (!canChange || !options.some(({ layout }) => layout.id === played.layout.id)) ? [played] : []),
+    ...(canChange ? options : []),
+  ]
   return (
     <>
       <Button
@@ -91,23 +104,26 @@ export function TableBattlefield({ sealedEvent, token, round, table, canChange, 
             ) : null}
             {set.error ? <Problem error={set.error} /> : null}
             {available.isError ? <Problem>Battlefields are unavailable right now. Try again shortly.</Problem> : null}
-            {available.data && !available.data.options.length ? (
+            {available.data && !available.data.options.length && !played ? (
               <p className="mt-3 text-sm text-dim">
                 These sides don’t name a pair of battlefield layouts, so the players choose at the table.
               </p>
             ) : null}
+            {!canChange && savedReferences.data?.layouts.length && deployments.data && !settled ? (
+              <p className="mt-3 text-sm text-dim">This battlefield was set on a layout this size no longer offers.</p>
+            ) : null}
             <div className="grid gap-3 sm:grid-cols-3">
-              {shown.map((option) => {
-                const layout = references.data?.layouts.find((candidate) => candidate.id === option.terrainLayoutId)
-                const deployment = deployments.data?.find((pattern) => pattern.id === option.patternId)
-                const selected = sameMissionId(current?.terrainLayoutId, option.terrainLayoutId)
-                return layout && deployment ? (
-                  <article key={option.terrainLayoutId} className="flex flex-col border bg-panel p-3">
+              {shown.map(({ option, layout, deployment }) => {
+                // A layout that moved to another deployment since it was set can be chosen again on its new one.
+                const selected =
+                  !option || (sameMissionId(layoutId, option.terrainLayoutId) && sameMissionId(current?.patternId, option.patternId))
+                return (
+                  <article key={layout.id} className="flex flex-col border bg-panel p-3">
                     <p className="truncate text-sm text-dim">{deployment.name}</p>
                     <TerrainBoard
                       layout={layout}
                       deployment={deployment}
-                      templates={references.data?.templates ?? []}
+                      templates={(option ? references : savedReferences).data?.templates ?? []}
                       className="mt-2 w-full"
                       ariaLabel={`${deployment.name} battlefield with ${layout.name}`}
                     />
@@ -116,13 +132,13 @@ export function TableBattlefield({ sealedEvent, token, round, table, canChange, 
                         variant={selected ? 'secondary' : 'outline'}
                         className="mt-3 w-full"
                         disabled={set.isPending || selected}
-                        onClick={() => set.mutate(option)}
+                        onClick={() => option && set.mutate(option)}
                       >
                         {selected ? 'Selected' : 'Select'}
                       </Button>
                     ) : null}
                   </article>
-                ) : null
+                )
               })}
             </div>
           </DialogBody>

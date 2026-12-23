@@ -6,7 +6,8 @@ import { datasheetProfilesByKind, isWrittenInvulnerableSave } from '../../../../
 import type { DatasheetSource } from '../../../datasheetSources'
 import type { RosterPick } from '../../../../core/roster'
 import type { Datasheet, DatasheetRelationship } from '../../../../contracts/catalogue'
-import { datasheetQuery, type Fielded } from '../../../queries'
+import { datasheetQuery, factionIndexQuery, type Fielded } from '../../../queries'
+import { factionFor } from '../../../factions'
 import { useSettled } from '../../../useSettled'
 import { distinctUnitLines, UnitLines, WeaponSummary } from '../../../components/DatasheetProfiles'
 import { GRANTED_TAG_CLASS, Keyword, KeywordExplanation, KEYWORD_TAG_CLASS, UnitKeywords } from '../../../components/Keyword'
@@ -152,7 +153,10 @@ export function DatasheetPanel({
 
   const model = primaryUnitProfile(sheet)
   const lines = distinctUnitLines(sheet)
-  const saves = shownSaves(model ? { profiles: lines.length > 1 ? lines : [model], bearerSaves: sheet.bearerSaves } : sheet, vsDataSaves)
+  const saves = shownSaves(
+    model ? { profiles: lines.length > 1 ? lines : [model], bearerSaves: sheet.bearerSaves, customSaves: sheet.customSaves } : sheet,
+    vsDataSaves,
+  )
   const structured = datasheetProfilesByKind(sheet)
   // The unit carries none of its options yet, so a count would read as its loadout.
   const uncounted = (profiles: typeof structured.ranged) =>
@@ -201,7 +205,12 @@ export function DatasheetPanel({
         vsUnitId={sheet.vsUnitId}
         abilities={sheet.abilities}
       />
-      <RelationshipSummary sheet={sheet} hiddenSources={hiddenAttachmentSources} onSelect={onRelationshipSelect} />
+      <RelationshipSummary
+        sheet={sheet}
+        catalogueId={catalogueId}
+        hiddenSources={hiddenAttachmentSources}
+        onSelect={onRelationshipSelect}
+      />
     </div>
   )
   const unitKey = datasheetUnit(catalogueId, sheet.id)
@@ -217,14 +226,17 @@ export function DatasheetPanel({
 
 function RelationshipSummary({
   sheet,
+  catalogueId,
   hiddenSources,
   onSelect,
 }: {
   sheet: Pick<Datasheet, 'attachments' | 'leadsBeside' | 'leaders' | 'supporters'>
+  catalogueId: string
   hiddenSources?: ReadonlySet<DatasheetSource>
   onSelect?: (entryId: string, name: string) => void
 }) {
-  const groups = attachmentGroups(sheet, hiddenSources)
+  const { data: factions } = useQuery(factionIndexQuery())
+  const groups = attachmentGroups(sheet, hiddenSources, factionFor(factions, catalogueId)?.listedAs)
   if (!groups.length) return null
   return (
     <section className="phone-bleed min-w-0 border-t border-edge bleed-px-0 pt-3">

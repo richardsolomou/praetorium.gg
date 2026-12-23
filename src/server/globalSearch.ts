@@ -12,7 +12,7 @@ import {
 export type { GlobalSearchIndex, GlobalSearchResult }
 import type { RuleSummary } from '../contracts/rules'
 import { type LoadedCatalogue } from '../shared/catalogueIndex'
-import { alliedSource, vsReferenceUnitsIn, vsUnitName } from '../shared/vsDataOffers'
+import { alliedSource, listedAsIn, vsReferenceUnitsIn, vsUnitName } from '../shared/vsDataOffers'
 import { vsReferenceSlugsIn } from './vsReferencePages'
 import { vsDefinitionsOf } from '../shared/vsDataBuild'
 import { vsOnlySearchFields } from '../shared/vsOnlySheet'
@@ -32,7 +32,7 @@ import type { LoadedRules } from '../shared/rules'
  * Moves whenever what the index reads or how it ranks changes, so a cached search answer (`referenceSearchResponse`'s
  * ETag) is not served past a release that would answer it otherwise.
  */
-export const GLOBAL_SEARCH_INDEX_VERSION = 'rule-summaries-1'
+export const GLOBAL_SEARCH_INDEX_VERSION = 'one-row-per-unit-1'
 
 type Sources = {
   catalogue: LoadedCatalogue | null
@@ -84,7 +84,7 @@ const datasheetResult = (faction: Faction, entryId: string, name: string, slug: 
 /**
  * A book's reference datasheets read from VS Data alone, for a catalogue that holds no BSData books: each unit whose page
  * the book prints (`vsReferenceUnitsIn`), linked at that page's address (`vsReferenceSlugsIn`), as the compiled catalogue
- * lists and routes them. Each is found by its VS Data name, keywords, abilities, weapons and wargear
+ * routes them, once for a unit it prints under several entry IDs (`listedAsIn`). Each is found by its VS Data name, keywords, abilities, weapons and wargear
  * (`vsOnlySearchFields`), and by what each ability its records link does, by its VS Data summary.
  */
 function vsDatasheets(
@@ -94,7 +94,9 @@ function vsDatasheets(
   faction: Faction,
 ): IndexedDatasheet[] {
   const slugs = vsReferenceSlugsIn(loaded, faction.id)
+  const listedAs = listedAsIn(loaded, faction.id)
   return vsReferenceUnitsIn(loaded, faction.id).flatMap(({ entryId, unit }) => {
+    if (listedAs.has(entryId)) return []
     const found = vsOnlySearchFields(loaded, faction.id, entryId)
     if (!found) return []
     const effects = vsAbilityEffects(loaded, finder, coreSummaries, faction.id, unit)
