@@ -106,19 +106,24 @@ export const rosterViewCountsQuery = (filter: RosterViewCountsFilter) =>
     queryKey: ['roster-view-counts', filter],
     queryFn: () => rosterViewCounts({ data: filter }),
     staleTime: 30_000,
-    refetchInterval: VIEW_COUNTS_HOLD_MS,
+    refetchInterval: COUNTS_HOLD_MS,
   })
 
 /** As long as the server holds the public-roster and played-army reads the counts come from. */
-const VIEW_COUNTS_HOLD_MS = 60_000
+const COUNTS_HOLD_MS = 60_000
 
-/** How many lists Discover holds under each filter choice beside the other filters; the last answer stays while the next loads. */
+/**
+ * How many lists Discover holds under each filter choice beside the other filters; the last answer stays while the next
+ * loads. An open page reads again as `rosterViewCountsQuery` does, so a choice counted before a list was published does
+ * not stay refused above that list.
+ */
 export const discoverCountsQuery = (filter: DiscoverCountsFilter) =>
   queryOptions({
     queryKey: ['discover-counts', filter],
     queryFn: () => discoverCounts({ data: filter }),
     placeholderData: keepPreviousData,
     staleTime: 30_000,
+    refetchInterval: COUNTS_HOLD_MS,
   })
 
 /** Recent tournament placings whose lists import cleanly; null lists while the server is still reading them. */
