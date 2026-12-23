@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cheatSheet, cheatSheetRowNow, type CheatSheetProjection } from './cheatSheet'
+import { cheatSheet, cheatSheetRowNow } from './cheatSheet'
 import type { CombatRule, CombatRuleChoice } from './combatRules'
 import type { Datasheet } from './datasheet'
 import { datasheetFixture } from './datasheet.fixtures'
@@ -26,7 +26,7 @@ const member = (name: string, abilities: Ability[], rules: CombatRule[] = []) =>
   rules,
 })
 const sheetOf = (abilities: Ability[], rules: CombatRule[] = [], companions: ReturnType<typeof member>[] = []) =>
-  cheatSheet([{ key: '0', name: 'Squad', pickIndex: 0 }], [{ ...member('Squad', abilities, rules), companions } as CheatSheetProjection])
+  cheatSheet([{ key: '0', name: 'Squad', pickIndex: 0 }], [{ ...member('Squad', abilities, rules), companions }])
 /** Each row as "label: chip | chip", a chip as the sheet reads. */
 const read = (sheet: ReturnType<typeof cheatSheet>) =>
   sheet.flatMap((unit) =>
@@ -72,6 +72,25 @@ describe('what a unit does in each phase', () => {
     ])
   })
 
+  it('keeps every part of a rule, with the ones no roll reads and the ones the datasheet already prints', () => {
+    const ranged: CombatRuleChoice['effects'][number] = { role: 'attacker', phases: ['ranged'] }
+    const grants = rule('Doctrine', [{ label: 'Active', effects: [{ ...ranged, keyword: 'Lethal Hits' }] }])
+    const shown = { choices: [{ label: 'Active', effects: ['Lethal Hits', 'Assault'].map((keyword) => ({ ...ranged, keyword })) }] }
+    grants.reading = { ...grants.reading, shown } as unknown as CombatRule['reading']
+    const shield = rule(
+      'Shield',
+      [{ label: 'Active', effects: [{ role: 'defender', phases: ['ranged'], invulnerable: 4, options: { hitModifier: -1 } }] }],
+      { appliedDefences: ['invulnerable-save'] },
+    )
+    const pistols = rule('Pistols', [
+      { label: 'Active', effects: [{ ...ranged, keyword: 'Lance', weapon: 'bolt', requiresWeaponKeyword: 'Pistol' }] },
+    ])
+    expect(read(sheetOf([ability('Doctrine'), ability('Shield'), ability('Pistols')], [grants, shield, pistols]))).toEqual([
+      'Shoot: Lethal Hits, Assault | Bolt, Pistol weapons: Lance',
+      'Their Shoot: −1 to be Hit, 4+ invulnerable save',
+    ])
+  })
+
   it('names an ability in the phase it is picked in and says what it does in the phase it acts in', () => {
     const cannon = rule('Obliteration', [
       { label: 'Active', effects: [{ role: 'attacker', phases: ['ranged'], keyword: 'Devastating Wounds', weapon: 'doomsday cannon' }] },
@@ -85,6 +104,12 @@ describe('what a unit does in each phase', () => {
     expect(read(sheetOf([core('Leader'), core('Deep Strike'), core('Scouts 6"'), ability('Untimed (Once per battle, per unit)')]))).toEqual(
       ['Deploy: Deep Strike | Scouts 6"', 'Move: Deep Strike', 'Other: Untimed'],
     )
+  })
+
+  it('leaves out a deployment ability an attached model lacks', () => {
+    const strike = ability('Deep Strike', { kind: 'core' })
+    expect(read(sheetOf([strike], [], [member('Captain', [strike])]))).toEqual(['Deploy & Move: Deep Strike'])
+    expect(read(sheetOf([strike], [], [member('Captain', [])]))).toEqual([])
   })
 
   it('says which model of an Attached unit an effect is for, unless the whole unit has it', () => {
@@ -130,4 +155,7 @@ it('marks a row in its own phase and turn alone', () => {
   ])
   expect(cheatSheetRowNow(at('either'), 'fight', true)).toBe(false)
   expect(at('either').label).toBe('Each Shoot')
+
+  const [fight] = sheetOf([ability('Mine', { reminder: { timings: [{ moment: 'phase-start', phase: 'fight', turn: 'your-turn' }] } })])
+  expect([fight!.rows[0]!.label, cheatSheetRowNow(fight!.rows[0]!, 'fight', false)]).toEqual(['Your Fight', false])
 })

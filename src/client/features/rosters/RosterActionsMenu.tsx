@@ -106,7 +106,8 @@ export function RosterActionsMenu({
   onDelete: () => void
   onTestTargets: () => void
   onPlanDeployment: () => void
-  onCheatSheet: () => void
+  /** Left out until the list has a price, which names its units. */
+  onCheatSheet?: () => void
   onReadOnlyMode: (next: boolean) => void
 }) {
   const battle = useNewBattle()
@@ -200,7 +201,10 @@ export function RosterActionsMenu({
 
   // A list a battle fielded has its cheat sheet in the battle, with the units it lost left out.
   const cheatSheetItem = !frozen ? (
-    <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_cheat_sheet_opened', onCheatSheet)}>
+    <DropdownMenuItem
+      disabled={!hasUnits || pricing || !onCheatSheet}
+      onClick={onCheatSheet && chosen('roster_cheat_sheet_opened', onCheatSheet)}
+    >
       <ScrollText /> Cheat sheet
     </DropdownMenuItem>
   ) : null

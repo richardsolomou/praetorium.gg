@@ -68,7 +68,7 @@ Open **Units** under a player's name to see their units. Remove models and wound
 
 ## Cheat sheet
 
-**Cheat sheet** under a player's name lists what each of their surviving units does in each phase, with their army and Detachment rules at the top. The phase you're in is marked **Now**. **Their** before a phase means the opponent's turn, and **Each** means both players' turns.
+**Cheat sheet** under a player's name lists what each of their surviving units does in each phase, with their army and Detachment rules at the top. The phase you're in is marked **Now**. **Their** before a phase means the opponent's turn, and **Each** means both players' turns. **Fight** on its own covers both.
 
 - Green chips with swords help a unit attack, chips with a shield protect it, and the other chips are penalties or ability names. Press one to read its summary.
 - A condition follows the effect, such as **Charged this turn**. An asterisk means the ability's rule has a condition to check.

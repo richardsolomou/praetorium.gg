@@ -943,7 +943,7 @@ export function ListBuilder({
                 onDelete={() => setDeleting(true)}
                 onTestTargets={() => openCombat(0, true)}
                 onPlanDeployment={() => setPlanning(true)}
-                onCheatSheet={() => setCheatSheetShown(true)}
+                onCheatSheet={priced ? () => setCheatSheetShown(true) : undefined}
                 onReadOnlyMode={setReadOnlyMode}
               />
             </>

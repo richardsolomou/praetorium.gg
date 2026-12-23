@@ -3,7 +3,7 @@ import { effectName } from './battleChoices'
 import type { Phase } from './battlePhases'
 import { groupBy } from './collections'
 import { ACTIVATED_CONDITION, LEADING_CONDITION, UNSTATED_CONDITION } from './combatRuleCompiler'
-import { combatRuleChoices, type CombatRule, type CombatRuleEffect } from './combatRules'
+import { type CombatRule, type CombatRuleChoice, type CombatRuleEffect, shownRuleChoices } from './combatRules'
 import type { Datasheet } from './datasheet'
 import type { ReminderTiming } from './reminders'
 import { routeSlug } from './slug'
@@ -43,7 +43,7 @@ const OTHER: Slot = { phase: 'other', turn: 'either' }
 const FIGHT: Slot = { phase: 'fight', turn: 'either' }
 const THEIR_SHOOTING: Slot = { phase: 'shooting', turn: 'opponent-turn' }
 
-/** When a core ability acts. The core rules fix it, so VS Data records no timing for one. */
+/** When a core ability acts. The core rules fix it, so VS Data records no timing for one. All but Fights First need every model in the unit to have it. */
 const CORE_SLOTS: Record<string, readonly Slot[]> = {
   'deep-strike': [DEPLOY, { phase: 'movement', turn: 'your-turn' }],
   infiltrators: [DEPLOY],
@@ -69,8 +69,8 @@ const PHASE_LABEL: Record<SlotPhase, string> = {
   other: 'Other',
 }
 
-/** Phases that are nobody's turn, or both players' at once. */
-const SHARED = new Set<SlotPhase>(['deploy', 'fight', 'other'])
+/** Rows that are nobody's turn. */
+const TURNLESS = new Set<SlotPhase>(['deploy', 'other'])
 
 /** A timing as the phase a player looks for it in: a turn starts in its Command phase and ends in its End phase. */
 function timingSlot({ moment, phase, turn }: ReminderTiming): Slot {
@@ -114,7 +114,8 @@ function effectWords({ options, ...effect }: CombatRuleEffect) {
     damageReduction ? `−${damageReduction} Damage taken` : '',
     ability ?? '',
   ].filter(Boolean)
-  const weapons = weapon ? `${weapon[0]!.toUpperCase()}${weapon.slice(1)}` : requiresWeaponKeyword ? `${requiresWeaponKeyword} weapons` : ''
+  const ofWeapon = weapon ? `${weapon[0]!.toUpperCase()}${weapon.slice(1)}` : ''
+  const weapons = [ofWeapon, requiresWeaponKeyword ? `${requiresWeaponKeyword} weapons` : ''].filter(Boolean).join(', ')
   const targets = [
     targetKeywords?.length ? ` against ${targetKeywords.join(' or ')}` : '',
     excludedTargetKeywords?.length ? ` except against ${excludedTargetKeywords.join(' or ')}` : '',
@@ -151,11 +152,16 @@ function worsens({ role, options, characteristic }: CombatRuleEffect) {
 const TEXT_LENGTH = 90
 const CONDITION_LENGTH = 48
 /** Labels that say the player uses the ability, or that its summary gives the condition, rather than what the condition is. */
-const UNSTATED = new Set([UNSTATED_CONDITION, ACTIVATED_CONDITION, 'Used in the fight', 'Used in shooting'])
+const UNSTATED = new Set([UNSTATED_CONDITION, ACTIVATED_CONDITION])
 
 /** When a choice holds, from its label: nothing for one that always does, or for leading a unit where the unit is Attached. */
-function conditionOf(label: string, attached: boolean): Pick<CheatSheetLine, 'condition' | 'conditional'> {
+function conditionOf(
+  { label, units, carries, selected }: CombatRuleChoice,
+  attached: boolean,
+): Pick<CheatSheetLine, 'condition' | 'conditional'> {
   const parts = label.split(' · ').filter((part) => part !== 'Active' && !(attached && part === LEADING_CONDITION))
+  // Only some units or models have it, which the ability's summary says.
+  if (units || carries || selected) return { conditional: true }
   if (!parts.length) return {}
   const condition = parts.join(', ')
   if (parts.some((part) => UNSTATED.has(part)) || condition.length > CONDITION_LENGTH) return { conditional: true }
@@ -169,13 +175,15 @@ const MOST_CHOICES = 3
 
 /** What a rule does, by the phase it does it in. */
 function ruleLines(rule: CombatRule, ability: CheatSheetAbility, attached: boolean, bearer: string | undefined): Placed[] {
-  const choices = combatRuleChoices(rule)
+  // As a datasheet shows it, with what changes no roll, as Assault, and any save the datasheet already prints.
+  const { appliedDefences: _printed, ...whole } = rule
+  const choices = shownRuleChoices(whole)
   const effects = choices.flatMap((choice) => choice.effects)
   const name = effects.flatMap(effectSlots).map((slot): Placed => ({ slot, line: { role: 'ability', text: ability.name, ability } }))
   if (rule.reading?.picks || choices.length > MOST_CHOICES) return name
   const lines: Placed[] = []
   for (const choice of choices) {
-    const when = conditionOf(choice.label, attached)
+    const when = conditionOf(choice, attached)
     // Effects that act together read as one chip, as "+1 S, −1 AP".
     const together = groupBy(choice.effects, (effect) => JSON.stringify([effect.role, worsens(effect), effect.phases, effect.bearerOnly]))
     for (const group of together.values()) {
@@ -201,11 +209,22 @@ function ruleLines(rule: CombatRule, ability: CheatSheetAbility, attached: boole
 const sameSlot = (left: Slot, right: Slot) =>
   left.phase === right.phase && (left.turn === right.turn || left.turn === 'either' || right.turn === 'either')
 
+const WHOLE_UNIT = new Set(Object.keys(CORE_SLOTS).filter((slug) => slug !== 'fights-first'))
+/** A core ability without the value it takes, as Scouts 6" does. */
+const coreSlug = (name: string) => routeSlug(name.replace(/\s+\d.*$/, ''))
+
 /** An ability's own words: what its rule does, and its name in each other phase it is used in, as one picked before it acts. */
-function abilityLines(ability: Datasheet['abilities'][number], subject: CheatSheetAbility, does: readonly Placed[]): Placed[] {
-  // Without the value it takes, as Scouts 6" does.
-  const core = ability.kind === 'core' ? CORE_SLOTS[routeSlug(ability.name.replace(/\s+\d.*$/, ''))] : undefined
-  const used = [...(core ?? []), ...(ability.reminder?.timings ?? []).map(timingSlot)].filter(
+function abilityLines(
+  ability: Datasheet['abilities'][number],
+  subject: CheatSheetAbility,
+  does: readonly Placed[],
+  members: readonly Member[],
+): Placed[] {
+  const core = ability.kind === 'core' ? coreSlug(ability.name) : ''
+  const whole = members.every(({ selected }) => selected.abilities.some((other) => coreSlug(other.name) === core))
+  // One only some of an Attached unit's models have does nothing for the unit, so the sheet leaves it out.
+  if (WHOLE_UNIT.has(core) && !whole) return []
+  const used = [...(CORE_SLOTS[core] ?? []), ...(ability.reminder?.timings ?? []).map(timingSlot)].filter(
     (slot) => !does.some((placed) => sameSlot(placed.slot, slot)),
   )
   const slots = used.length || does.length ? used : [OTHER]
@@ -224,7 +243,13 @@ function rowLabel(slots: readonly Slot[]) {
   return [...phases]
     .map(([phase, same]) => {
       const theirs = same.some(({ turn }) => turn === 'opponent-turn')
-      const both = !SHARED.has(phase) && (same.length > 1 || same[0]!.turn === 'either')
+      // An ability of one player's Fight phase says whose; most act in both, which goes without saying.
+      if (phase === 'fight') {
+        const [first, ...others] = same
+        if (others.length || first!.turn === 'either') return PHASE_LABEL.fight
+        return `${first!.turn === 'your-turn' ? 'Your' : 'Their'} ${PHASE_LABEL.fight}`
+      }
+      const both = !TURNLESS.has(phase) && (same.length > 1 || same[0]!.turn === 'either')
       if (phase === 'any') return both ? PHASE_LABEL.any : theirs ? 'Their turn' : 'Your turn'
       return `${both ? 'Each ' : theirs ? 'Their ' : ''}${PHASE_LABEL[phase]}`
     })
@@ -235,7 +260,7 @@ function rowLabel(slots: readonly Slot[]) {
 function rowsOf(placed: readonly Placed[]): CheatSheetRow[] {
   const cells = new Map<string, { slot: Slot; lines: Map<string, CheatSheetLine> }>()
   for (const { slot, line } of placed) {
-    const turn = SHARED.has(slot.phase) ? 'either' : slot.turn
+    const turn = TURNLESS.has(slot.phase) ? 'either' : slot.turn
     const key = `${slot.phase}:${turn}`
     const cell = cells.get(key) ?? { slot: { phase: slot.phase, turn }, lines: new Map<string, CheatSheetLine>() }
     if (!cell.lines.has(lineKey(line))) cell.lines.set(lineKey(line), line)
@@ -278,7 +303,8 @@ export function cheatSheet(rows: readonly CheatSheetUnitRow[], projections: read
     const attached = projection.companions.length > 0
     // An Attached unit's sheet can hold one rule on several members, as a leader's: it shows once, by the first to hold it.
     const shown = new Set<string>()
-    for (const member of [projection, ...projection.companions]) {
+    const members = [projection, ...projection.companions]
+    for (const member of members) {
       const bearer = member === projection ? undefined : member.selected.name
       const rules = (member.rules ?? []).filter((rule) => RULE_SCOPES.has(rule.scope))
       const subject = (named: string, ids: Pick<CheatSheetAbility, 'abilityId' | 'vsDataId'>): CheatSheetAbility => ({
@@ -303,6 +329,7 @@ export function cheatSheet(rows: readonly CheatSheetUnitRow[], projections: read
           ability,
           of,
           ownRules.flatMap((rule) => ruleLines(rule, of, attached, bearer)),
+          members,
         )
         ;(ofArmy(ability.kind) ? army : own).push(...placed)
       }
