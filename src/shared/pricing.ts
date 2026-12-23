@@ -2,7 +2,7 @@ import { groupBy, RecentlyUsed, uniqueBy, remember } from '../core/collections'
 import { type AttachmentIndex, armyIds, attachmentPartyOf, carriedNamesOf, inArmy, listAttachmentErrors, roleOn } from '../core/attach'
 import { attachmentHost } from '../core/attachedUnits'
 import { routeSlug } from '../core/slug'
-import { vsPickIn } from '../core/vsPickUpgrade'
+import { vsPickReadIn } from '../core/vsPickUpgrade'
 import {
   borrowedDispositionError,
   battleSizeOf,
@@ -531,7 +531,7 @@ function selectionProblems(data: PriceInput, picked: ReturnType<typeof rosterFor
     const vsUnit = definitions && vsUnitIdOf(loaded, book.catalogueId, pick.entryId)
     if (!definitions || !vsUnit) return []
     // Where its loadout no longer reads, it stands as its first VS pick instead (`buildPick`).
-    if (vsPickIn(definitions, vsUnit, pick.vs)) return []
+    if (vsPickReadIn(definitions, vsUnit, pick.vs)) return []
     const vs = vsFirstPickOf(loaded, book, pick.entryId) ?? vsFirstPickOf(loaded, data, pick.entryId)
     return [{ pickIndex, entryId: pick.entryId, kind: 'vs' as const, ...(vs ? { vs } : {}) }]
   })

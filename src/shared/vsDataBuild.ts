@@ -15,7 +15,7 @@ import {
   vsHeldAbilities,
   withKeywordChanges,
 } from '../core/vsDataRoster'
-import { vsPickIn } from '../core/vsPickUpgrade'
+import { vsPickReadIn } from '../core/vsPickUpgrade'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { VsLoaded } from './vsLoaded'
 import { type BoughtEnhancements, boughtEnhancements } from './boughtEnhancements'
@@ -176,9 +176,12 @@ function builtVsPick(
   bought: BoughtEnhancements | null = null,
 ): BuiltUnit | undefined {
   const book = list.unitCatalogueId ?? pickBookOf(list.catalogueId, pick.catalogueId)
-  const unit = pick.vs && vsUnitIdOf(loaded, book, pick.entryId)
-  const definitions = unit ? vsDefinitionsOf(loaded) : null
-  const found = pick.vs && definitions && unit ? vsPickIn(definitions, unit, pick.vs) : undefined
+  const saved = pick.vs && vsUnitIdOf(loaded, book, pick.entryId)
+  const definitions = saved ? vsDefinitionsOf(loaded) : null
+  // A datasheet split since it was saved is built as the one its wargear is on now.
+  const read = pick.vs && definitions && saved ? vsPickReadIn(definitions, saved, pick.vs) : undefined
+  const unit = read?.unit
+  const found = read?.vs
   // The release that builds the pick reads its Enhancement, and the list's bought Detachments through its own map.
   const release = loaded.vsRoster
   const offered = bought && release ? (enhancement: string) => bought.vs(release, enhancement) : undefined
