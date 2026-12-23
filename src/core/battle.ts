@@ -2590,10 +2590,12 @@ function markOverLimit(state: BattleState) {
     const clock = armyChoiceClock(state, player, state.activePlayerId ?? state.resumePlayerId)
     if (!limits || !clock) continue
     const marks = new Map<ArmyChoiceUse, ChoiceBlock>()
-    const rules = new Set(player.choiceUses.flatMap((use) => (use.unitKey === undefined ? [use.rule] : [])))
-    for (const rule of rules) {
-      const limit = choiceLimitOf(limits, rule)
-      if (limit) for (const [use, mark] of overLimitUses(limit, armyChoiceUsesOf(player.choiceUses, rule), clock)) marks.set(use, mark)
+    // Each of the list's limits once, as the uses match it, never each spelling a log gives its rule: a hostile log
+    // spelling one rule a different way each use would otherwise check all its uses once per spelling.
+    for (const limit of limits) {
+      if (choiceLimitOf(limits, limit.rule) !== limit) continue
+      const uses = armyChoiceUsesOf(player.choiceUses, limit.rule)
+      if (uses.length) for (const [use, mark] of overLimitUses(limit, uses, clock)) marks.set(use, mark)
     }
     if (marks.size) player.choiceUses = player.choiceUses.map((use) => (marks.has(use) ? { ...use, overLimit: marks.get(use) } : use))
   }

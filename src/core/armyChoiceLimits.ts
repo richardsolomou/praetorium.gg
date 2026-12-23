@@ -50,7 +50,16 @@ const momentOf = ({ round, phase, turn }: Timed): BattleMoment => ({ round, phas
 /** Option names as the panel and VS Data both print them, compared without case or typographic quotes. */
 const key = (name: string) => foldedText(name).replaceAll(/\s+/g, ' ').trim()
 const sameOption = (left: string, right: string) => key(left) === key(right)
-const unique = (names: readonly string[]) => names.filter((name, at) => names.findIndex((other) => sameOption(other, name)) === at)
+// Folds each name once, as a rule at its most uses runs this for each use against the ones before it.
+const unique = (names: readonly string[]) => {
+  const seen = new Set<string>()
+  return names.filter((name) => {
+    const folded = key(name)
+    if (seen.has(folded)) return false
+    seen.add(folded)
+    return true
+  })
+}
 
 /** A rule's frozen limits, by its name, from what a list froze. */
 export const choiceLimitOf = (limits: readonly FrozenChoiceLimit[] | undefined, rule: string) =>
