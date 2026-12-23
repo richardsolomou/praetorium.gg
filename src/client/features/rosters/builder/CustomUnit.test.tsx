@@ -35,11 +35,10 @@ it.each([
   root = createRoot(container)
   await act(async () => root.render(<Editor />))
   const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Points added or taken away"]')!
-  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
   await act(async () => input.focus())
   for (const text of keystrokes) {
     await act(async () => {
-      setValue.call(input, text)
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
       input.dispatchEvent(new Event('input', { bubbles: true }))
     })
   }
