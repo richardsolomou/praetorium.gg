@@ -3,6 +3,7 @@ import { test as base, type Page, type Response } from '@playwright/test'
 /**
  * Resolves a page load once the app has hydrated, as `AppShell` marks the document,
  * because a click before hydration reaches no handler and the test then waits out its timeout.
+ * Going back or forward to a page that was left through its address loads it anew, so it waits too.
  * A load that asks to stop at `commit` or `domcontentloaded` gets the server's frame instead.
  * A resize resolves once its media queries apply, a frame later, so a measurement reads the new layout.
  */
@@ -15,12 +16,22 @@ function awaitSettled(page: Page) {
   const early = (waitUntil?: string) => waitUntil === 'commit' || waitUntil === 'domcontentloaded'
   const goto = page.goto.bind(page)
   const reload = page.reload.bind(page)
+  const goBack = page.goBack.bind(page)
+  const goForward = page.goForward.bind(page)
   page.goto = async (url, options) => {
     const response = await goto(url, options)
     return early(options?.waitUntil) ? response : hydrated(response)
   }
   page.reload = async (options) => {
     const response = await reload(options)
+    return early(options?.waitUntil) ? response : hydrated(response)
+  }
+  page.goBack = async (options) => {
+    const response = await goBack(options)
+    return early(options?.waitUntil) ? response : hydrated(response)
+  }
+  page.goForward = async (options) => {
+    const response = await goForward(options)
     return early(options?.waitUntil) ? response : hydrated(response)
   }
   const setViewportSize = page.setViewportSize.bind(page)
