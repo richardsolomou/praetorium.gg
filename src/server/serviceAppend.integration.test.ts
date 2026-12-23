@@ -86,18 +86,16 @@ describe.skipIf(!process.env.DATABASE_URL)('appending a command through the serv
     )
     const ids = { Alice: randomUUID(), Bob: randomUUID() }
     const now = new Date()
-    await fresh.database
-      .insert(user)
-      .values(
-        Object.entries(ids).map(([name, id]) => ({
-          id,
-          name,
-          email: `${id}@example.com`,
-          emailVerified: true,
-          createdAt: now,
-          updatedAt: now,
-        })),
-      )
+    await fresh.database.insert(user).values(
+      Object.entries(ids).map(([name, id]) => ({
+        id,
+        name,
+        email: `${id}@example.com`,
+        emailVerified: true,
+        createdAt: now,
+        updatedAt: now,
+      })),
+    )
     const table = async (first: Command = configure(), draft = false) =>
       (
         await operator.createBattle({
