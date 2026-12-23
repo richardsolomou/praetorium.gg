@@ -152,8 +152,9 @@ export type BattleView = {
     /**
      * Each round's use of the army's army-wide picks, with the phase and turn of each, whether it was rolled and the round it
      * was completed in: each rule's for the army in the order of their moments, and otherwise in the order they were
-     * recorded or moved, as a correction keeps its use's place, so a unit's newest is its last, and why the army's limits block one that synced
-     * over them (`overLimit`). Absent from an older server's view, whose uses carry no phase or turn, `rolled`, `completed` or `overLimit`.
+     * recorded or moved, as a correction keeps its use's place, so a unit's newest is its last, why the army's limits block one that synced
+     * over them (`overLimit`), and whether a press kept it from an earlier round (`carried`). Absent from an older server's view, whose
+     * uses carry no phase or turn, `rolled`, `completed`, `overLimit` or `carried`.
      */
     choiceUses?: ArmyChoiceUse[]
     paintedPoints: number
