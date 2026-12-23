@@ -8,8 +8,8 @@ import { vsDataGeometry, type VsDataLayout } from '../../src/server/vsDataTerrai
 import type { VsDataMissionPack, VsDataSummariesFile } from '../../src/shared/vsData'
 
 /**
- * Chapter Approved pieces VS Data has read no card distance for yet (richardsolomou/vs-data-tools#559), which draw
- * worked-out ones. A release may fill any of them in; drop its line here once one has.
+ * Pieces whose card prints no distance to them, nor to the piece opposite, each looked up on its page
+ * (richardsolomou/vs-data-tools#559). They draw worked-out ones.
  */
 const UNMEASURED = new Set([
   'chapter-approved-2026-2027.disruption-disruption-layout-a area-4',
@@ -18,7 +18,6 @@ const UNMEASURED = new Set([
   'chapter-approved-2026-2027.disruption-reconnaissance-layout-c area-15',
   'chapter-approved-2026-2027.purge-the-foe-reconnaissance-layout-b area-6',
   'chapter-approved-2026-2027.purge-the-foe-reconnaissance-layout-b area-14',
-  'chapter-approved-2026-2027.purge-the-foe-reconnaissance-layout-c area-1',
   'chapter-approved-2026-2027.reconnaissance-reconnaissance-layout-b area-3',
 ])
 
@@ -58,17 +57,15 @@ export function terrainLosses({ missionPacks, terrain }: Pick<VsDataSummariesFil
         const layout = layouts.get(id)
         if (!layout?.geometry) return [`${id}: no battlefield is drawn`]
         const { geometry } = layout
-        if (!isChapterApproved(pack))
-          return geometry.areas
-            .filter((area) => !area.measurements.length)
-            .map((area) => `${id}: no distance places ${area.id} (${area.name})`)
+        const distances = geometry.areas.flatMap((area) => cardDistanceLosses(id, area))
+        if (!isChapterApproved(pack)) return distances
         return [
           ...(layout.objectives ? [] : [`${id}: its objectives do not make the setup the mission pack publishes`]),
           // Read from the record, since the loader drops every letter of a layout once one of them is unpaired.
           ...unpairedKitLetters(vsDataGeometry(records.get(id)!)).map(
             ({ letter, pieces }) => `${id}: kit letter ${letter} marks ${pieces} of its 2 pieces`,
           ),
-          ...geometry.areas.flatMap((area) => cardDistanceLosses(id, area)),
+          ...distances,
         ]
       }),
     ]),

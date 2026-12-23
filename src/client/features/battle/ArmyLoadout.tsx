@@ -5,6 +5,7 @@ import type { ChoiceUseChange } from '../../../core/armyChoiceUses'
 import type { Army } from '../../sides'
 import { setupPriceQuery } from '../../queries'
 import { Loadout } from '../rosters/builder/Loadout'
+import { CustomUnitSection } from '../rosters/builder/CustomUnit'
 import type { ChoiceBattle } from '../rosters/builder/BattleChoices'
 import { sampleChoiceScope } from '../rosters/builder/battleChoicePicks'
 import { isSampleSeat } from '../../../contracts/battles'
@@ -123,6 +124,12 @@ export function ArmyLoadout({
             standing={standingWargear(unit, seek?.line)}
             slotLabels={false}
             unavailable={<FieldedUnit unit={unit} reason={vsOnly ? 'vs-only' : 'retired'} />}
+            // The fielded list keeps each unit's customisation whole, which `normalisePicks` leaves to the save.
+            custom={
+              matches && built.picks?.[selected!.key]?.custom ? (
+                <CustomUnitSection custom={built.picks[selected!.key]!.custom!} />
+              ) : undefined
+            }
             footer={matches ? <UnitPhoto entryId={selected!.entryId} name={selected!.name} /> : undefined}
             // The roster editor's datasheet, so a unit reads the same in battle as where it was built.
             reference={

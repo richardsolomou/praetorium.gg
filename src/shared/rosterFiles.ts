@@ -31,7 +31,7 @@ import { hasWarlordToggle, type UnitToggle } from '../core/unitChoices'
 import { textNickname, textNote, type TextRoster, type TextRosterUnit } from '../core/textRoster'
 import { nicknamedUnit } from '../core/unitNotes'
 import { battleScribeRosterFile } from './battleScribeRoster'
-import { type ListTextRoster, readableWargear, sectionOf, toListText } from '../core/listText'
+import { customTextParts, type ListTextRoster, readableWargear, sectionOf, toListText } from '../core/listText'
 import type { UnitGroup } from '../core/unitGroups'
 import {
   allowsPointsBudget,
@@ -1703,6 +1703,7 @@ function listTextRoster(
       ...(priced.nonMatchedPlay ? { nonMatchedPlay: priced.nonMatchedPlay } : {}),
       enhancements: unit.enhancements,
       upgrades: unit.upgrades,
+      ...(customTextParts(pick).length ? { custom: customTextParts(pick) } : {}),
       ...(allegiance ? { allegiance } : {}),
       ...(modelLines ? { modelLines: modelLines.map((line) => ({ ...line, wargear: shown(line.wargear) })) } : {}),
       wargear: shown(wargear),
