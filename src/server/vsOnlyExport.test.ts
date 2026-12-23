@@ -4,7 +4,7 @@ import type { ExportRosterInput } from '../contracts/schemas'
 import { structuredRosterFile } from '../core/structuredRosterFile'
 import { pricedRosterExport } from '../shared/rosterFiles'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
-import { gladiusList, intercessorSquad, vsOnlyCatalogue } from './vsOnly.fixtures'
+import { gladiusList, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 
 const loaded = vsOnlyCatalogue()
 const list = { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds] }
@@ -70,5 +70,35 @@ describe('a list exported with no BSData definitions', () => {
       ],
       leftOutOfFile: [],
     })
+  })
+
+  it('names a unit only the release its pick was saved in still fields as left out of the Tabletop Simulator file, and keeps the rest', () => {
+    const captain = { entryId: '152d-fdb1-dfcd-2251', unit: 'space-marines.captain-in-gravis-armour' }
+    const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+    const earlier = vsOnlyLoaded({
+      definitions: {
+        unit: {
+          [captain.unit]: record('Captain in Gravis Armour', {
+            faction: spaceMarines.faction,
+            keywords: ['CHARACTER', 'INFANTRY', 'ADEPTUS ASTARTES'],
+            sizes: [1],
+          }),
+        },
+        model: {
+          [`${captain.unit}.captain`]: record('Captain in Gravis Armour', { unit: captain.unit, min: 1, max: 1, wargear: {} }),
+        },
+      },
+    })
+    const kept = { ...loaded, vsRosterIn: (version: string) => (version === 'earlier' ? (earlier.vsRoster ?? null) : null) }
+    const retired = { entryId: captain.entryId, rulesVersion: 'earlier', vs: { models: { [`${captain.unit}.captain`]: 1 }, options: {} } }
+    const file = pricedRosterExport(
+      { ...list, name: 'Gladius', disposition: null, units: [retired, intercessors], format: 'ros' },
+      kept,
+      null,
+    )?.file
+    expect([file?.leftOutOfFile, unitsIn(file?.text ?? '').map((unit) => unit.name)]).toEqual([
+      ['Captain in Gravis Armour'],
+      ['Intercessor Squad'],
+    ])
   })
 })

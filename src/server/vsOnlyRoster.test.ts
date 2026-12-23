@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RosterPick, VsPick } from '../core/roster'
-import { reminderKey } from '../core/reminders'
+import { reminderKey, subjectReminder } from '../core/reminders'
 import { calculateRosterPrice } from '../shared/pricing'
 import { datasheetReminderAbilities, fieldingReminders } from '../shared/reminderAbilities'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
@@ -86,6 +86,19 @@ describe('a list of VS picks with no BSData definitions', () => {
     expect(listed([{ entryId: captainEntry }]).problems).toEqual(['Army: needs a Warlord'])
     const { points, problems } = listed([{ entryId: captainEntry, held: { ...warlord, enhancement: adept } }])
     expect({ points, problems }).toEqual({ points: 110, problems: [] })
+  })
+
+  it('fields an alert saved on an Enhancement by the option ID it had before VS Data', () => {
+    // The ID the frozen map files under the Gladius Task Force as Adept of the Codex.
+    const key = 'enhancement:c0aa-7c93-7b8f-5585'
+    const alert = (taken: string) => {
+      const { units } = listed([{ entryId: captainEntry, held: { ...warlord, enhancement: taken } }])
+      const timings = [{ moment: 'turn-start' as const, phase: null, turn: 'your-turn' as const }]
+      const roster = { ...gladiusList, picks: [] }
+      return fieldingReminders(loaded, null, roster, units, [{ key, ability: 'Adept of the Codex', description: '', timings }])
+    }
+    expect(alert(adept)).toMatchObject([{ key: `${key}:0`, vsDataId: adept }])
+    expect(alert(armour)).toEqual([])
   })
 
   it('refuses a second Warlord, an Enhancement taken twice and Enhancements past the battle size’s', () => {
@@ -628,13 +641,59 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
   it('names, for alerts, the abilities its loadout shows, by the keys their alert buttons save, and fields one', () => {
     // Its alerts were keyed by a catalogue tree it has none of, so none counted on its card or fired in battle.
     const roster = { ...list, picks: [picked(`vs:${veteran}`)] }
-    const shown = (loadout(roster.picks, 0).selected?.abilities ?? []).map((ability) => reminderKey(ability))
+    const shown = (loadout(roster.picks, 0).selected?.abilities ?? []).flatMap((ability) => [
+      reminderKey(ability),
+      ...(ability.mergedKeys ?? []),
+    ])
     const army = shown.find((key) => key.startsWith('faction:'))
     expect([army, datasheetReminderAbilities(read, null, roster)]).toEqual([expect.any(String), [[0, [...new Set(shown)]]]])
     const timings = [{ moment: 'turn-start' as const, phase: null, turn: 'your-turn' as const }]
     const units = [{ key: 0, name: 'Test Veteran', choices: [] }]
     const setting = { key: army!, ability: 'Test Oath', description: '', timings }
     expect(fieldingReminders(read, null, roster, units, [setting]).map(({ key }) => key)).toEqual([`${army}:army`])
+  })
+
+  it('fields an alert saved while datasheets came from BSData on the ability its profile stands for, under the key it was saved by', () => {
+    const damaged = `${priest.unit}.damaged`
+    const own = `${priest.entryId}/`
+    const linked: LoadedCatalogue = {
+      ...read,
+      vsRoster: {
+        ...read.vsRoster!,
+        abilities: {
+          names: { [damaged]: 'Damaged' },
+          records: {
+            byId: { aliased: `ability:${damaged}`, 'not-here': `ability:${damaged}` },
+            // The datasheet's own rows decide over an alias: one profile is its Damaged, and one stands for nothing on it.
+            bySheet: {
+              [`${own}frozen`]: 'core-ability:damaged',
+              [`${own}not-here`]: null,
+              'another-sheet/elsewhere': 'core-ability:damaged',
+            },
+          },
+        },
+      },
+    }
+    const picks = [swapped, picked(priest.entryId, sororitas.catalogueId)]
+    const units = [
+      { key: 0, name: 'Intercessor Squad', choices: [] },
+      { key: 1, name: 'Ministorum Priest', choices: [] },
+    ]
+    const timings = [{ moment: 'turn-start' as const, phase: null, turn: 'your-turn' as const }]
+    const fielded = (key: string) =>
+      fieldingReminders(linked, null, { ...list, picks }, units, [{ key, ability: 'Damaged', description: '', timings }]).map(
+        (reminder) => [reminder.key, reminder.vsDataId],
+      )
+    // Its Damaged was printed as a core rule named by its wounds too.
+    expect(['datasheet:aliased', 'rule:frozen', 'core:damaged-3'].map(fielded)).toEqual([
+      [['datasheet:aliased:1', damaged]],
+      [['rule:frozen:1', damaged]],
+      [['core:damaged-3:1', damaged]],
+    ])
+    expect(['datasheet:not-here', 'datasheet:elsewhere'].map(fielded)).toEqual([[], []])
+    // Its bell in the loadout finds the alert, so the player can change or remove it.
+    const ability = loadout(picks, 1, linked).selected!.abilities.find((candidate) => candidate.vsDataId === damaged)!
+    expect(subjectReminder([{ key: 'datasheet:aliased' }], ability)).toEqual({ key: 'datasheet:aliased' })
   })
 
   it('prints the Damaged VS Data types under the bracket a datasheet names it by, once, whatever its record spells', () => {
