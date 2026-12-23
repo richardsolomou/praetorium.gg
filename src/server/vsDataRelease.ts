@@ -745,49 +745,58 @@ function refuseUnplayedBattleLength(pack: VsDataMissionPack) {
     throw new Error(`VS Data mission pack ${pack.id} pays ${pack.battleReady.vp} VP battle ready; battles pay ${PAINTED_ARMY_POINTS}`)
 }
 
-// Each block is read alone, so one this build cannot read leaves the others checked.
-const playedCoreRuleFactsSchema = z.object({
-  format: z.literal('vs-data-facts'),
-  version: z.literal('1'),
-  fields: z.object({
-    coreCp: z.object({ cp: z.number() }).optional().catch(undefined),
-    secondaryChoice: z.object({ fixed: z.number() }).optional().catch(undefined),
-    tacticalSwap: z
-      .object({ cp: z.number(), perBattle: z.number(), phase: z.string(), discard: z.number(), draw: z.number() })
-      .optional()
-      .catch(undefined),
-  }),
-})
-/** New Orders as `NEW_ORDERS` plays it, in the terms of VS Data's `tacticalSwap`: once a battle, one card for one. */
-const NEW_ORDERS_PLAYED = { cp: NEW_ORDERS.cp, perBattle: 1, phase: NEW_ORDERS.phases?.join() ?? '', discard: 1, draw: 1 }
-const swapOf = (swap: typeof NEW_ORDERS_PLAYED) =>
-  `${swap.cp} CP ${swap.perBattle} a battle in the ${swap.phase} phase, discarding ${swap.discard} for ${swap.draw}`
+/** The typed block each core rule prints a number of every battle in, by the rule's VS Data ID. */
+const PLAYED_BLOCKS = new Map<string, 'coreCp' | 'secondaryChoice' | 'tacticalSwap'>([
+  ['gain-core-cp', 'coreCp'],
+  ['chapter-approved.select-secondary-missions', 'secondaryChoice'],
+  ['chapter-approved.tactical-secondary-missions', 'tacticalSwap'],
+])
+const playedFactsSchema = z.object({ version: z.literal('1'), fields: z.record(z.string(), z.unknown()) })
+const coreCpSchema = z.object({ cp: z.number() })
+const secondaryChoiceSchema = z.object({ fixed: z.number() })
+const tacticalSwapSchema = z.object({ cp: z.number(), perBattle: z.number(), phase: z.string(), discard: z.number(), draw: z.number() })
+
+const timesOf = (count: number) => (count === 1 ? 'once' : count === 2 ? 'twice' : `${count} times`)
+const swapOf = (swap: z.infer<typeof tacticalSwapSchema>) =>
+  `${swap.cp} CP, ${timesOf(swap.perBattle)} a battle, in the ${swap.phase} phase, discarding ${swap.discard} and drawing ${swap.draw}`
+/**
+ * New Orders as `NEW_ORDERS` plays it, in the words `swapOf` gives a printed swap, so the two are equal only when every
+ * number is. Its CP, limit and phase are the Stratagem's: a limit other than once a battle reads "once a turn" and so on,
+ * which no printed swap equals. A `use-new-orders` command names one active card and draws one in its place, so the
+ * swap is always one for one. `NEW_ORDERS` holds no moment within the phase, so a printed `at` is not compared.
+ */
+const NEW_ORDERS_PLAYED = `${NEW_ORDERS.cp} CP, once a ${NEW_ORDERS.limit}, in the ${NEW_ORDERS.phases?.join(' or ') ?? 'any'} phase, discarding 1 and drawing 1`
 
 /**
  * Refuses a core rule whose typed facts print a number other than the one every battle plays: the CP of each Command
  * phase, the Fixed Missions a Fixed player picks and New Orders are Praetorium's constants, never read per release, so a
- * rules update changing one would be played by the old number without a sign of it. A release without the facts, as each
- * one before VS Data typed them, is not checked.
+ * rules update changing one would be played by the old number without a sign of it. A release without the block, as each
+ * one before VS Data typed them, or with facts in an earlier format, is not checked; one whose block or `vs-data-facts`
+ * envelope this build cannot read is refused, as it may print another number.
  */
 function refuseUnplayedCoreRule(record: z.infer<typeof recordSchema>) {
-  if (record.kind !== 'core-rule') return
-  const facts = playedCoreRuleFactsSchema.safeParse(record.data.facts).data?.fields
-  if (record.id === 'gain-core-cp' && facts?.coreCp && facts.coreCp.cp !== COMMAND_PHASE_CP)
-    throw new Error(`VS Data core rule ${record.id} gains ${facts.coreCp.cp} CP a Command phase; battles gain ${COMMAND_PHASE_CP}`)
-  if (
-    record.id === 'chapter-approved.select-secondary-missions' &&
-    facts?.secondaryChoice &&
-    facts.secondaryChoice.fixed !== FIXED_SECONDARIES
-  )
-    throw new Error(`VS Data core rule ${record.id} picks ${facts.secondaryChoice.fixed} Fixed Missions; battles pick ${FIXED_SECONDARIES}`)
-  if (
-    record.id === 'chapter-approved.tactical-secondary-missions' &&
-    facts?.tacticalSwap &&
-    swapOf(facts.tacticalSwap) !== swapOf(NEW_ORDERS_PLAYED)
-  )
-    throw new Error(
-      `VS Data core rule ${record.id} swaps a tactical mission for ${swapOf(facts.tacticalSwap)}; New Orders is ${swapOf(NEW_ORDERS_PLAYED)}`,
-    )
+  const block = record.kind === 'core-rule' ? PLAYED_BLOCKS.get(record.id) : undefined
+  if (!block || !z.object({ format: z.literal('vs-data-facts') }).safeParse(record.data.facts).success) return
+  const rule = `VS Data core rule ${record.id}`
+  const facts = playedFactsSchema.safeParse(record.data.facts)
+  if (!facts.success) throw new Error(`${rule} gives vs-data-facts this build cannot read, so it cannot check its ${block}`)
+  const printed = facts.data.fields[block]
+  if (printed === undefined) return
+  const read = <T>(schema: z.ZodType<T>) => {
+    const parsed = schema.safeParse(printed)
+    if (!parsed.success) throw new Error(`${rule} gives a ${block} this build cannot read`)
+    return parsed.data
+  }
+  if (block === 'coreCp') {
+    const { cp } = read(coreCpSchema)
+    if (cp !== COMMAND_PHASE_CP) throw new Error(`${rule} gains ${cp} CP a Command phase; battles gain ${COMMAND_PHASE_CP}`)
+  } else if (block === 'secondaryChoice') {
+    const { fixed } = read(secondaryChoiceSchema)
+    if (fixed !== FIXED_SECONDARIES) throw new Error(`${rule} picks ${fixed} Fixed Missions; battles pick ${FIXED_SECONDARIES}`)
+  } else {
+    const swap = swapOf(read(tacticalSwapSchema))
+    if (swap !== NEW_ORDERS_PLAYED) throw new Error(`${rule} swaps a tactical mission for ${swap}; New Orders is ${NEW_ORDERS_PLAYED}`)
+  }
 }
 
 export function compactVsDataRelease(directory: string, file: string) {
