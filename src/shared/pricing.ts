@@ -5,7 +5,6 @@ import { routeSlug } from '../core/slug'
 import { vsPickIn } from '../core/vsPickUpgrade'
 import {
   borrowedDispositionError,
-  battleSizeOf,
   detachmentPointBudget,
   detachmentPointsError,
   enforces,
@@ -70,7 +69,6 @@ import {
   type CheckedUnit,
   vsDataEnhancementsRefused,
   vsDataCheck,
-  vsDataUnheld,
   isUnnamedWarlordError,
   vsDataPlaces,
   vsDataWithoutDetachments,
@@ -867,16 +865,6 @@ function calculateRoster(
   const grantKeywordsOf = reads.grantKeywordsOf
   const catalogueOfUnit = (unit: (typeof picked)[number]) => unitCatalogueId(data, unit)
   const placeOf = (unit: (typeof picked)[number]) => pickAt.get(unit)!
-  // VS Data checks the army as a whole where it records the list's book and Detachments; a unit VS Data's own limits
-  // cannot hold, as two Emperor's Champions, is left out of what it counts as left to it.
-  const placed = vsDataPlaces(loaded.vsRoster, data)
-  const unheld = vsDataUnheld(
-    loaded.vsRoster,
-    data,
-    picked.map((unit) => ({ ...unit, vs: unit.vs.rulesVersion ? undefined : unit.vs.unit })),
-  )
-  // The picks VS Data places, prices and holds by its own limits, whose Enhancements it counts.
-  const left = new Set(placed ? picked.filter((unit) => vsPrices.has(unit.key) && !unheld.has(unit.key)) : [])
   const { points: unitPoints, adjustment, unpriced } = unitPointsOf(loaded, costs, picked, vsPrices)
   // A pick kept as last built counts at its frozen points; any other saved pick nothing builds, at VS Data's price,
   // while the list reports it unavailable.
@@ -951,16 +939,12 @@ function calculateRoster(
     return [{ entryId: unit.entryId, entryName, message: `has ${held} enhancements, but a unit, attached or not, can have only one` }]
   })
 
-  // The enhancements an army may hold, which its battle size sets for the whole army rather than for anything in it.
-  const enhancementsAllowed = battleSizeOf(data.limit, battleSizes)?.enhancements ?? null
-  // VS Data counts the Enhancements of the picks it places, prices and holds by its own limits.
-  const leftDefinitions = left.size ? vsDefinitionsOf(loaded) : null
-  const enhancementsHeld = leftDefinitions
-    ? countedEnhancements(
-        leftDefinitions,
-        [...left].map((unit) => unit.vs.unit),
-      )
-    : 0
+  // King of the Colosseum's own cap counts what VS Data's checker counts at every other size. A pick read in its saved
+  // rules version counts the Enhancement it was built with.
+  const enhancementsHeld =
+    vsChecked && isKotcLimit(data.limit)
+      ? countedEnhancements(vsChecked.definitions, { ...vsChecked.roster, units: picked.map((unit) => unit.vs.unit) })
+      : 0
   // VS Data says which Detachments a unit needs wherever it places the list, so the catalogue's locks stand only beside none.
   const detachmentLocks = vsData === null ? detachmentLockErrors(loaded, data, picked) : []
   // A saved choice or datasheet the data no longer offers: the list is priced as it can now be built instead.
@@ -996,16 +980,6 @@ function calculateRoster(
     ...(vsData === null ? vsPickErrors(loaded.vsRoster, withBought(loaded, data), checkedUnits) : []),
     ...savedVersionErrors(loaded, data, picked, checkedUnits),
     ...enhancementsPerUnitErrors,
-    // King of the Colosseum's own Enhancement count stands for this one.
-    ...(vsData === null && !isKotcLimit(data.limit) && enhancementsAllowed !== null && enhancementsHeld > enhancementsAllowed
-      ? [
-          {
-            entryId: 'enhancements',
-            entryName: 'Enhancements',
-            message: `allow at most ${enhancementsAllowed} in an army, has ${enhancementsHeld}`,
-          },
-        ]
-      : []),
   ]
   // One fact, said once. A limit on a shared entry is broken by each selection of it,
   // and every one of them reports the same sentence about the same count.
