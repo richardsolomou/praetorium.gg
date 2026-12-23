@@ -82,6 +82,9 @@ export function useRosterAutosave({
   const save = useMutation({
     scope: { id: 'roster-autosave' },
     mutationFn: async () => {
+      // An edit that lands just as a save starts is the draft it sends, so record that one: going back to the draft the
+      // save was started for would otherwise read as already sent.
+      lastSaved.current = currentDraftKey
       const { updatedAt } = await saveRoster({ data: draft, fromOlderCopy: fromOlderCopy.current })
       return { key: currentDraftKey, updatedAt }
     },

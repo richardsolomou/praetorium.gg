@@ -148,3 +148,22 @@ it('takes in a newer copy without sending the older draft over it when an undone
   await settle()
   expect({ reloads, sent: sent() }).toEqual({ reloads: 1, sent: [{ fromOlderCopy: false, picks: 4 }] })
 })
+
+it('saves an edit gone back to after a waiting save took a newer one with it', async () => {
+  let answer!: (row: { id: string; updatedAt: number }) => void
+  mocks.save.mockResolvedValue({ id: 'list', updatedAt: 300 })
+  mocks.save.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+  const opened = copy(100, false, [{ entryId: 'captain' }, { entryId: 'guard' }])
+  const withWardens = (count: number) => [...opened.picks, ...Array.from({ length: count }, () => ({ entryId: 'wardens' }))]
+  await show(opened)
+  await act(async () => edit(withWardens(1)))
+  await settle()
+  // This edit's save waits on the first one's answer, and by then the page holds a third Wardens.
+  await act(async () => edit(withWardens(2)))
+  await settle()
+  await act(async () => edit(withWardens(3)))
+  await act(async () => answer({ id: 'list', updatedAt: 200 }))
+  await act(async () => edit(withWardens(2)))
+  await settle()
+  expect(sent().map(({ picks }) => picks)).toEqual([3, 5, 4])
+})
