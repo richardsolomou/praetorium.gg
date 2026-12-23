@@ -550,6 +550,21 @@ describe('an army’s standing on a rule', () => {
       standing(limitOf('Combat Doctrines'), [{ ...doctrine('Devastator', '1A'), unitKey: 'u0' }], '2A', ['Devastator']).options,
     ]).toEqual([['2 - Doom', '3 - Darkness'], [{ option: 'Devastator', active: false }]]))
 
+  it('reads a press this round as replacing its pick, or joining it where the rule takes several at once', () =>
+    expect([
+      standing(limitOf('Combat Doctrines'), [doctrine('Devastator', '1A')], '1A', ['Devastator', 'Tactical']).options,
+      standing(limitOf('Blessings of Khorne'), [blessing('Rage', '1A'), blessing('Fury', '1A')], '1A', ['Rage', 'Wrath']).options,
+    ]).toEqual([
+      [
+        { option: 'Devastator', active: true },
+        { option: 'Tactical', active: false },
+      ],
+      [
+        { option: 'Rage', active: true },
+        { option: 'Wrath', active: false, blocked: 'at-once' },
+      ],
+    ]))
+
   it('reads a locked pick, and none until it is completed', () => {
     expect([
       standing(limitOf('Templar Vows'), [useOf('Templar Vows')('Suffer Not', '1A')], '2A', ['Suffer Not']).locked,
