@@ -122,8 +122,15 @@ export async function uploadAvatar(page: Page) {
   await expect(page.getByText('Profile saved.')).toBeVisible()
 }
 
-/** Signs out from the account menu, reopening the menu until it shows: a press before hydration opens nothing. */
+/** Signs out and waits until the app has, so the page a test opens next is a visitor's. */
 export async function signOut(page: Page) {
+  await pressSignOut(page)
+  await expect(page.getByRole('button', { name: 'Account menu', exact: true }).filter({ visible: true })).toBeVisible()
+  await expect(page).toHaveURL('/')
+}
+
+/** Presses Sign out in the account menu, reopening the menu until it shows: a press before hydration opens nothing. */
+export async function pressSignOut(page: Page) {
   const item = page.getByRole('menuitem', { name: 'Sign out', exact: true })
   await retryUntilVisible(item, () =>
     page

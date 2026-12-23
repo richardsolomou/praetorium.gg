@@ -69,7 +69,7 @@ test('search reports empty results, dismissal, and successful selection without 
     .toEqual([{ name: 'global_search_completed', properties: { outcome: 'success', result_count: 0 } }])
   await page.keyboard.press('Escape')
   await expect
-    .poll(() => events.at(-1))
+    .poll(() => events.findLast((event) => event.name === 'global_search_closed'))
     .toEqual({
       name: 'global_search_closed',
       properties: { selected: false, has_query: true, search_started: true, result_count: 0, pending: false, failed: false },
@@ -78,7 +78,7 @@ test('search reports empty results, dismissal, and successful selection without 
   await page.getByPlaceholder('Search everything…').fill('Factions')
   await expect.poll(() => events.filter((event) => event.name === 'global_search_completed').length).toBe(2)
   await page.getByRole('option', { name: 'Factions Datasheets and detachment references', exact: true }).click()
-  await expect.poll(() => events.at(-1)?.properties.selected).toBe(true)
+  await expect.poll(() => events.findLast((event) => event.name === 'global_search_closed')?.properties.selected).toBe(true)
   expect(JSON.stringify(events)).not.toContain('private query')
 })
 
@@ -154,7 +154,8 @@ test('a failed search reports an error rather than a successful empty search', a
     .poll(() => events.filter((event) => event.name === 'global_search_completed'))
     .toEqual([{ name: 'global_search_completed', properties: { outcome: 'error', result_count: 0 } }])
   await page.keyboard.press('Escape')
-  await expect.poll(() => events.at(-1)?.properties.failed).toBe(true)
+  // Other reads on the page fail too and report themselves, so the last event need not be this one.
+  await expect.poll(() => events.findLast((event) => event.name === 'global_search_closed')?.properties.failed).toBe(true)
 })
 
 test('each failed import reports only its reason and format, and a matched import reports review only for unmatched entries', async ({
