@@ -136,6 +136,36 @@ describe('a press the opponent got to first', () => {
   })
 })
 
+describe('taking the turn after the other device settled it', () => {
+  const settle = { command: { kind: 'settle-opponent-turn' } as never, basedOn: 4 }
+  const answer = (view: object) =>
+    submit.mockResolvedValueOnce({ result: { outcome: 'stale', seq: 6 }, screen: { kind: 'battle', view: { seq: 6, ...view } } })
+  const asked = async (view: object, queue: object[] = [settle]) => {
+    answer(view)
+    writeAppSnapshot.mockResolvedValue(undefined)
+    capture.mockClear()
+    const setProblem = vi.fn()
+    await drain({ setProblem, seen: { current: 5 }, queued: { current: queue as never } })
+    return { problem: setProblem.mock.lastCall?.[0], counted: capture.mock.calls.some(([event]) => event === 'battle_command_failed') }
+  }
+
+  it.each(['playing', 'finished'])('says nothing and counts no failure when the %s screen shows the turn settled', async (status) => {
+    expect(await asked({ status, settlementRound: null })).toEqual({ problem: null, counted: false })
+  })
+
+  it('asks again when the answered screen still owes the settlement', async () => {
+    expect((await asked({ status: 'playing', settlementRound: 2 })).problem).toBe('Your opponent got there first. Try that again.')
+  })
+
+  it('asks again when a press queued behind it is dropped with it', async () => {
+    const draw = { command: { kind: 'draw-secondaries', secondaries: [] } as never, basedOn: 4 }
+    expect(await asked({ status: 'playing', settlementRound: null }, [settle, draw])).toEqual({
+      problem: 'Your opponent got there first. Try that again.',
+      counted: true,
+    })
+  })
+})
+
 describe('a command sent while the connection drops', () => {
   it('asks the player to check their connection and reports nothing', async () => {
     submit.mockRejectedValueOnce(new TypeError('Load failed'))
