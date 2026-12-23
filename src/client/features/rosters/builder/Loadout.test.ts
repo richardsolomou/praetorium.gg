@@ -11,6 +11,7 @@ import { combatantDatasheetQuery, loadoutDatasheetsQuery } from '../../../querie
 import type { LoadoutUnit } from './loadoutModel'
 import type { loadoutDatasheets } from '../../../../server/functions'
 import { datasheetFixture } from '../../../../core/datasheet.fixtures'
+import type { CustomUnit } from '../../../../core/customUnits'
 
 /** The loadout panel for a unit whose datasheet carries these profiles. */
 function loadoutMarkup(
@@ -490,18 +491,20 @@ describe('a customised unit in the pane', () => {
     choices: [],
   }
   const custom = { units: { captain: { toughness: 6, invulnerable: 3 } }, weapons: { bolter: { strength: 5 } } }
-  const profiles = (toughness: string, invulnerable: string, strength: string): Datasheet['profiles'] => [
+  const profiles = (toughness: string, invulnerable: string | null, strength: string, weapon = 'bolter'): Datasheet['profiles'] => [
     {
       id: 'vs:captain',
       name: 'Captain',
       type: 'Unit',
-      values: ['M:6"', `T:${toughness}`, 'SV:3+', 'W:5', 'LD:6+', 'OC:1', `InSv:${invulnerable}`].map((value) => {
-        const [name, figure] = value.split(':') as [string, string]
-        return { name, value: figure }
-      }),
+      values: ['M:6"', `T:${toughness}`, 'SV:3+', 'W:5', 'LD:6+', 'OC:1', ...(invulnerable ? [`InSv:${invulnerable}`] : [])].map(
+        (value) => {
+          const [name, figure] = value.split(':') as [string, string]
+          return { name, value: figure }
+        },
+      ),
     },
     {
-      id: 'bolter',
+      id: weapon,
       name: 'Bolter',
       type: 'Ranged Weapons',
       values: ['Range:24"', 'A:2', 'BS:2+', `S:${strength}`, 'AP:-1', 'D:2'].map((value) => {
@@ -511,18 +514,28 @@ describe('a customised unit in the pane', () => {
     },
   ]
   /** The pane for the customised Captain, its datasheet read with the customisation and, for the steppers, without. */
-  function pane(customStats: Parameters<typeof Loadout>[0]['customStats']) {
+  function pane(
+    customStats: Parameters<typeof Loadout>[0]['customStats'],
+    {
+      shown = profiles('6', '3+', '5'),
+      printed = profiles('4', '4+', '4'),
+      stored = custom,
+      persistedRoster,
+    }: {
+      shown?: Datasheet['profiles']
+      printed?: Datasheet['profiles']
+      stored?: CustomUnit
+      persistedRoster?: { id: string }
+    } = {},
+  ) {
     const queryClient = new QueryClient()
     const sheet = (values: Datasheet['profiles']) => {
       const read = datasheetFixture({ id: 'captain', slug: 'captain', name: 'Captain', points: 90, profiles: values })
       return { selected: read, available: read, carriers: [] }
     }
-    const picks = [{ entryId: 'captain', custom }]
-    queryClient.setQueryData(loadoutDatasheetsQuery('catalogue', 'captain', [], picks, 0).queryKey, sheet(profiles('6', '3+', '5')))
-    queryClient.setQueryData(
-      loadoutDatasheetsQuery('catalogue', 'captain', [], [{ entryId: 'captain' }], 0).queryKey,
-      sheet(profiles('4', '4+', '4')),
-    )
+    const picks = [{ entryId: 'captain', custom: stored }]
+    queryClient.setQueryData(loadoutDatasheetsQuery('catalogue', 'captain', [], picks, 0, persistedRoster).queryKey, sheet(shown))
+    queryClient.setQueryData(loadoutDatasheetsQuery('catalogue', 'captain', [], [{ entryId: 'captain' }], 0).queryKey, sheet(printed))
     return renderToStaticMarkup(
       createElement(
         QueryClientProvider,
@@ -535,7 +548,8 @@ describe('a customised unit in the pane', () => {
           pickIndex: 0,
           onChoose: () => undefined,
           onSpread: () => undefined,
-          customStats,
+          persistedRoster,
+          customStats: { ...customStats, custom: stored },
         }),
       ),
     )
@@ -560,5 +574,31 @@ describe('a customised unit in the pane', () => {
     expect(markup).not.toContain('Customis')
     expect(count(markup, 'Invulnerable save')).toBe(0)
     expect(markup).toContain('>Invuln<')
+  })
+
+  it('marks a shared list’s changed figures from the datasheet, not from the customised read it shares a key with', () => {
+    const markup = pane({ custom }, { persistedRoster: { id: 'saved' } })
+    expect(markup).toContain('T 6, modified from 4 by Custom')
+  })
+
+  it('keeps a save the datasheet does not print changed, so it can be reset, once the pane reads it back', () => {
+    const markup = pane(
+      { custom, onChange: () => undefined },
+      { shown: profiles('4', '6+', '4'), printed: profiles('4', null, '4'), stored: { units: { captain: { invulnerable: 6 } } } },
+    )
+    expect(markup).toMatch(/aria-label="Reset invulnerable save"(?![^>]*disabled)/)
+  })
+
+  it('changes the copy of a weapon an Enhancement improves on its printed line', () => {
+    const upgraded = 'bolter|upgraded:relic'
+    const markup = pane(
+      { custom, onChange: () => undefined },
+      {
+        shown: profiles('4', '4+', '6', upgraded),
+        printed: profiles('4', '4+', '4', upgraded),
+        stored: { weapons: { bolter: { strength: 6 } } },
+      },
+    )
+    expect(markup).toMatch(/aria-label="Change Bolter S, 6"[^>]*bg-custom\/10/)
   })
 })

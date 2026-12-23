@@ -7,6 +7,7 @@ import {
   numberSteps,
   paneCustomStats,
   staleLines,
+  typedSaves,
   withoutLines,
   withUnitStat,
   withWeaponStat,
@@ -47,6 +48,24 @@ describe('a custom unit’s steppers', () => {
     expect(withoutLines(custom, stale)).toEqual({ points: 5, units: { kept: { wounds: 4 } }, weapons: { bolter: { ap: -1 } } })
     // A sheet naming no VS Data line can't tell which lines are gone.
     expect(staleLines(custom, { profiles: [{ id: 'bolter' }] })).toEqual([])
+  })
+
+  it('offer to take away saves a line holds only against some attacks, which the statline does not print', () => {
+    const saves = [
+      { profile: 'wyches', roll: 6, against: 'ranged' as const },
+      { profile: 'wyches', roll: 4, against: 'melee' as const },
+      { profile: 'wyches', roll: 5, conditional: true as const },
+      { profile: 'hekatrix', roll: 3 },
+    ]
+    const held = typedSaves(saves, ['wyches'])
+    expect(held).toEqual({ best: 4, label: '6+ ranged, 4+ melee, 5+ conditional' })
+    expect(typedSaves(saves, ['kabalites'])).toBeUndefined()
+    expect(invulnerableSteps(undefined, held).slice(0, 3)).toEqual([
+      [null, 'None'],
+      [undefined, '4+*'],
+      [6, '6+'],
+    ])
+    expect(invulnerableSteps(undefined)[0]).toEqual([undefined, 'None'])
   })
 })
 
@@ -128,5 +147,16 @@ describe('a custom unit in the loadout pane', () => {
       [{ name: 'InSv', value: '3+', baseValue: '4+', modifiers: ['Custom'] }],
       [{ name: 'InSv', value: '5+', baseValue: '—', modifiers: ['Custom'] }],
     ])
+  })
+
+  it('marks the copy of a weapon an Enhancement improves from the change to its printed line', () => {
+    const weapon = (strength: string) => ({
+      id: 'bolter|upgraded:relic',
+      name: 'Bolter',
+      type: 'Ranged Weapons',
+      values: [{ name: 'S', value: strength }],
+    })
+    const marked = markedCustomFigures({ profiles: [weapon('6')] }, { profiles: [weapon('4')] }, { weapons: { bolter: { strength: 6 } } })
+    expect(marked.profiles[0]!.values).toEqual([{ name: 'S', value: '6', baseValue: '4', modifiers: ['Custom'] }])
   })
 })

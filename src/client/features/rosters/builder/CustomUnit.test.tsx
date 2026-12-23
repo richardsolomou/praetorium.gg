@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { CustomUnit } from '../../../../core/customUnits'
 import { CustomUnitSection, useCustomiseMode } from './CustomUnit'
+import { LoadoutPaneActions } from '../LoadoutPaneActions'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -65,13 +66,10 @@ function Customising({ initial, onSaved }: { initial: CustomUnit | undefined; on
     setCustom(next)
   }
   return (
-    <CustomUnitSection
-      custom={custom ?? {}}
-      customising={customising}
-      onChange={save}
-      onDone={() => setCustomising(false)}
-      onRemove={() => save(undefined)}
-    />
+    <>
+      {customising ? <button onClick={() => setCustomising(false)}>Done</button> : null}
+      <CustomUnitSection custom={custom ?? {}} customising={customising} onChange={save} onRemove={() => save(undefined)} />
+    </>
   )
 }
 
@@ -121,15 +119,22 @@ function OpenPane({ custom }: { custom: CustomUnit | undefined }) {
       <button onClick={() => setOpen(undefined)}>Close the pane</button>
       <button onClick={() => setOpen(0)}>Open the unit</button>
       <button onClick={() => setTakenIn((count) => count + 1)}>Take the list in</button>
+      {/* The pane's header, where Done sits while the mode is on. */}
+      <LoadoutPaneActions
+        preview={null}
+        building={false}
+        canAdd={false}
+        onAdd={() => {}}
+        pickBases={null}
+        unit={null}
+        frozenUnit={null}
+        selected={0}
+        edit={{} as Parameters<typeof LoadoutPaneActions>[0]['edit']}
+        custom={Boolean(custom)}
+        onDone={customising ? done : undefined}
+      />
       {open === 0 ? (
-        <CustomUnitSection
-          custom={custom ?? {}}
-          customising={customising}
-          onChange={() => {}}
-          onDone={done}
-          reveal={revealing}
-          onRevealed={revealed}
-        />
+        <CustomUnitSection custom={custom ?? {}} customising={customising} onChange={() => {}} reveal={revealing} onRevealed={revealed} />
       ) : null}
     </aside>
   )
@@ -168,7 +173,7 @@ it('scrolls to the controls when the mode turns on, and not when the unit opens 
 it.each([
   ['the section a customised unit keeps', { points: 37 }, () => document.body.querySelector('[data-custom-unit]')],
   ["the pane's title when nothing is left to show", undefined, () => document.body.querySelector('[data-pane-title]')],
-])('puts focus on %s once Done takes its button away', async (_target, custom, focused) => {
+])('puts focus on %s once the header’s Done takes its button away', async (_target, custom, focused) => {
   await mount(<OpenPane custom={custom} />)
   await act(async () => button('Customise unit')!.click())
   await act(async () => button('Done')!.focus())
