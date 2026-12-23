@@ -17,11 +17,7 @@ const champion = {
 
 const squadPick = (custom?: RosterPick['custom']): RosterPick => {
   const loaded = vsOnlyCatalogue()
-  const vs = vsFirstPickOf(
-    loaded,
-    { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null },
-    intercessorSquad.entryId,
-  )!
+  const vs = vsFirstPickOf(loaded, gladiusList, intercessorSquad.entryId)!
   return { entryId: intercessorSquad.entryId, vs, ...(custom ? { custom } : {}) }
 }
 
