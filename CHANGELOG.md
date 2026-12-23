@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.45 (2026-12-23)
+
+### Patch Changes
+
+- 2f0258a: [reference] Five tournament layout pieces and their twins move up to a quarter inch so their corners sit where the Event Companion cards measure them.
+
 ## 0.350.44 (2026-12-23)
 
 ### Patch Changes
