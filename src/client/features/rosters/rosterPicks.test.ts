@@ -91,6 +91,20 @@ it('keeps a saved unit on the cheapest choices it never made through the builder
   expect(annotatedPicks([{ entryId: 'leman-russ', floor: true }])[0]?.floor).toBe(true)
 })
 
+it('saves a customisation without an ability still waiting for its name, which the stored list refuses', () => {
+  const custom = {
+    points: 10,
+    abilities: [
+      { name: 'Second Wind', description: '' },
+      { name: '  ', description: 'Half typed' },
+    ],
+  }
+  expect(annotatedPicks([{ entryId: 'squad', custom }])[0]?.custom).toEqual({
+    points: 10,
+    abilities: [{ name: 'Second Wind', description: '' }],
+  })
+})
+
 it('sends a VS Data pick its loadout', () => {
   const vs = { models: { 'host.squad.trooper': 4 }, options: {} }
   expect(normalisePicks([{ entryId: 'squad', vs }])[0]?.vs).toBe(vs)
