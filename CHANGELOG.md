@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.353.1 (2026-12-23)
+
+### Patch Changes
+
+- 0426efd: [rosters] Customising a unit now lets you tap any of its stats or its weapons' stats to change them, and give the abilities you write effects the simulator counts, with everything you changed shown in gold.
+
 ## 0.353.0 (2026-12-23)
 
 ### Minor Changes
