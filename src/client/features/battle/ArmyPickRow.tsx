@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { armyChoiceStanding, armyChoiceUsesOf, type ChoiceBlock, choiceLimitOf } from '../../../core/armyChoiceLimits'
+import { armyChoiceStanding, armyChoiceUsesOf, choiceLimitOf } from '../../../core/armyChoiceLimits'
 import {
   armyChoiceClock,
   armyChoiceCompletion,
@@ -17,13 +17,6 @@ import type { Army } from '../../sides'
 
 /** The fields of a `use-army-choice` for the army that a row sends. */
 export type ArmyPickFields = Omit<Extract<Command, { kind: 'use-army-choice' }>, 'kind' | 'rule' | 'unitKey' | 'playerId'>
-
-/** The few words a chip shows, and a screen reader hears, for why it can't be pressed now. */
-const BLOCKED: Record<Exclude<ChoiceBlock, 'spent' | 'locked'>, string> = {
-  'always-active': 'Always',
-  active: 'Active',
-  'at-once': 'Too many at once',
-}
 
 const rounds = (marks: readonly number[]) => marks.map((round) => `R${round}`).join(' ')
 const and = (items: readonly string[]) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : (items[0] ?? ''))
@@ -78,15 +71,17 @@ export function ArmyPickRow({
   const send = (label: string) => onSend(press(label).change)
   const once = selection?.repeat === 'once-per-battle'
 
-  /** An option as a chip: pressed where used this round, struck where spent, with its rounds where it counts. */
+  /**
+   * An option as a chip: pressed where used this round, struck where spent, dimmed while this moment is full. Only the
+   * rounds it was used in are written on it; why it can't be pressed is in its name, and a full moment or a pick synced
+   * over the limit gets one line under the row, so no chip grows onto a line of its own.
+   */
   const chip = (label: string, history: boolean) => {
     const pressed = thisRound(label)
     const blocked = pressed ? undefined : press(label).blocked
     const shown = history ? [...new Set(usesOf(label).flatMap((use) => (use.round < battle.round ? [use.round] : [])))] : []
     const mark = shown.length ? `Used ${rounds(shown)}` : ''
-    const note =
-      blocked && blocked !== 'spent' && blocked !== 'locked' && !(blocked === 'active' && active.has(label)) ? BLOCKED[blocked] : ''
-    const over = overLimit(label) ? 'Over the limit' : ''
+    const over = overLimit(label)
     const name = [
       nameOf(label),
       shown.length ? `used in round${shown.length > 1 ? 's' : ''} ${shown.join(', ')}` : '',
@@ -106,23 +101,21 @@ export function ArmyPickRow({
         aria-pressed={pressed || active.has(label)}
         aria-label={name}
         disabled={disabled || Boolean(blocked)}
-        // A blocked option keeps its look, so a spent one reads struck and an active one lit; the reason is in its name.
+        // A blocked option keeps its look, so a spent one reads struck and an active one lit; one left over in a full
+        // moment dims, as any disabled button does.
         className={cn(
           pressedClass,
           'gap-1.5',
-          blocked && 'disabled:opacity-100',
+          blocked && blocked !== 'at-once' && 'disabled:opacity-100',
           blocked === 'spent' && 'border-dashed bg-transparent text-faint',
+          over && 'border-destructive/50 text-destructive',
         )}
         onClick={() => send(label)}
       >
         <span className={cn(!pressed && !active.has(label) && !blocked && 'text-bone', blocked === 'spent' && 'line-through')}>
           {short.get(label)}
         </span>
-        {[mark, note, over].filter(Boolean).map((text) => (
-          <span key={text} className="text-[0.6875rem] opacity-75">
-            {text}
-          </span>
-        ))}
+        {mark ? <span className="text-[0.6875rem] opacity-75">{mark}</span> : null}
       </Button>
     )
   }
@@ -145,7 +138,7 @@ export function ArmyPickRow({
 
   const switcher = selection.roll ? (
     <fieldset
-      className="m-0 inline-flex min-w-0 overflow-hidden rounded-md border border-edge p-0"
+      className="m-0 inline-flex min-w-0 self-start overflow-hidden rounded-md border border-edge p-0"
       title={picked ? 'Take back this pick to change it' : undefined}
     >
       <legend className="sr-only">
@@ -202,7 +195,14 @@ export function ArmyPickRow({
   // A rule that picks only in some rounds, as Harbingers of Dread, says when the next opens; its options stay pressable,
   // as a pick recorded late is never refused.
   const next = nextPickRound(selection, battle.round)
+  // This moment holds as many picks as it can: one line says so, in place of a reason on every option left over.
+  const full = labels.some((label) => !thisRound(label) && press(label).blocked === 'at-once')
+  const count = how && selection.roll ? selection.roll.count : selection.choose
+  const kind = selection.roll ? (how ? 'rolled ' : 'chosen ') : ''
+  const overs = labels.filter(overLimit).map((label) => short.get(label) ?? label)
   const notes = [
+    ...(full ? [count === 1 ? `The ${kind}option is picked.` : `${count === 2 ? 'Both' : `All ${count}`} ${kind}options are picked.`] : []),
+    ...(overs.length ? [`${and(overs)} went over the limit when the picks synced.`] : []),
     ...(next === null ? [] : [next ? `Next pick in round ${next}` : 'No more picks open this battle']),
     ...extra,
     ...(rolledRounds.length
@@ -217,9 +217,9 @@ export function ArmyPickRow({
     const on = labels.filter((label) => active.has(label))
     const left = labels.filter((label) => !active.has(label))
     return (
-      <div className={cn('min-w-0 space-y-2', className)}>
+      <div className={cn('flex min-w-0 flex-col gap-2.5', className)}>
         {on.length ? (
-          <div className="space-y-1">
+          <div className="flex flex-col gap-1.5">
             <p className="text-xs text-dim">{selection.lasts === 'battle' ? 'Active all battle' : 'Active'}</p>
             <fieldset aria-label={`${groupLabel}, active`} className="m-0 border-0 p-0 flex min-w-0 flex-wrap gap-1.5">
               {on.map((label) =>
@@ -243,7 +243,7 @@ export function ArmyPickRow({
           </div>
         ) : null}
         {left.length ? (
-          <div className="space-y-1">
+          <div className="flex flex-col gap-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-xs text-dim">Add this round</p>
               {switcher ? <div className="ml-auto">{switcher}</div> : null}
@@ -263,7 +263,7 @@ export function ArmyPickRow({
   }
 
   return (
-    <div className={cn('min-w-0 space-y-2', className)}>
+    <div className={cn('flex min-w-0 flex-col gap-2.5', className)}>
       {switcher}
       <fieldset aria-label={groupLabel} className="m-0 border-0 p-0 flex min-w-0 flex-wrap gap-1.5">
         {labels.map((label) => chip(label, once))}
