@@ -1,7 +1,7 @@
 /**
  * Runs the conformance suite each pinned VS Data release ships against what Praetorium computes itself: points through
- * `vsPointsIn`, and redirects through its compaction (`compactVsDataRelease`, `writeVsDataConstruction`). A suite's
- * roster fixtures run in VS Data's own CI, since the checker that answers them is VS Data's.
+ * `vsPointsIn` and `pointsAt`, and redirects through its compaction (`compactVsDataRelease`, `writeVsDataConstruction`).
+ * A suite's roster fixtures run in VS Data's own CI, since the checker that answers them is VS Data's.
  *
  *   pnpm tsx scripts/vsDataConformance.ts [--suites <directory>]
  *
@@ -15,7 +15,7 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { conformanceAsset, type Implementation, type Outcome, runConformance, type Suite } from 'vs-data/conformance'
 import { type VsDataConstruction, vsDataDefinitions } from '../src/core/vsDataConstruction'
-import { costRowFor } from '../src/core/vsDataPoints'
+import { costRowFor, pointsAt } from '../src/core/vsDataPoints'
 import { catalogueSources } from '../src/server/catalogueSources'
 import { fetchWithRetry } from '../src/server/fetch'
 import { legacyImportIds } from '../src/server/legacyNames'
@@ -23,7 +23,7 @@ import { type ReleaseArchive, releasesOf } from '../src/server/releasePins'
 import { fetchReleaseInto } from '../src/server/sync'
 import { baseRulesVersionIn, frozenNameIn, legacyUnitIds, vsPointsIn } from '../src/server/vsDataPoints'
 import { compactVsDataRelease, writeVsDataConstruction } from '../src/server/vsDataRelease'
-import { mfmPrice, mfmWargearPoints } from '../src/shared/mfm'
+import { mfmPrice } from '../src/shared/mfm'
 import { type VsDataSummariesFile, vsDataKey } from '../src/shared/vsData'
 import { bookOfKey, datasheetOf, idsIn, inBook, vsMfmUnit } from '../src/shared/vsDataPoints'
 
@@ -65,6 +65,11 @@ function praetorium(directory: string, line: string): Implementation {
 
   return {
     points({ ref }) {
+      // Wargear is priced from the release's points snapshots; `vsPointsIn` holds units, Detachments and Enhancements.
+      if (ref.kind === 'wargear') {
+        const found = pointsAt(definitions.points, ref)
+        return found.ok ? { points: found.points } : { miss: found.reason }
+      }
       if (ref.kind === 'detachment' || ref.kind === 'enhancement') {
         const option = detachments.find(([, id]) => id === ref.detachment)?.[0]
         const detachment = option ? index.detachments[option] : undefined
@@ -73,12 +78,10 @@ function praetorium(directory: string, line: string): Implementation {
         return { points: points ?? undefined }
       }
       const key = datasheets.find(([, id]) => id === ref.unit)?.[0]
-      const book = bookOf(ref.kind === 'unit' && ref.composition?.startsWith('as ') ? ALLIED_ARMY : ref.faction)
+      const book = bookOf(ref.composition?.startsWith('as ') ? ALLIED_ARMY : ref.faction)
       if (!key || !book) return {}
       const list = bookOfKey(key) ?? book
       const table = vsMfmUnit(index, list, datasheetOf(key))
-      if (ref.kind === 'wargear')
-        return { points: mfmWargearPoints(table, definitions.get('wargear', ref.item)?.name ?? ref.item) ?? undefined }
       const copy = ref.copy ?? 1
       if (ref.mix) {
         const tier = inBook(index.units, list, datasheetOf(key))?.tiers.find(

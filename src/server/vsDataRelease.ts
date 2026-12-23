@@ -17,6 +17,8 @@ import {
 import { hash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import type { Entry } from 'vs-data/identity'
+import { joinConstruction, joinNames, joinRedirects, joinUnits, openRelease, type OpenRelease } from 'vs-data/join'
 import { z } from 'zod'
 import {
   vsDataAttributionSchema,
@@ -31,12 +33,10 @@ import {
   type VsDataStratagem,
   vsDataStratagemSchema,
   type VsDataSummariesFile,
-  type VsDataNames,
   type VsDataUnit,
   vsDataEdition,
   vsDataKey,
   type VsDataRulesVersion,
-  type VsDataBaseSize,
   vsDataBaseSizeSchema,
   vsDataUnitSchema,
   stratagemPartsSchema,
@@ -62,18 +62,6 @@ const manifestSchema = z.object({
 export type VsDataManifest = z.infer<typeof manifestSchema>
 
 const refSchema = z.object({ kind: z.string().min(1), id: z.string().min(1) })
-const identitySchema = z.object({
-  entries: z.array(
-    refSchema.extend({
-      name: z.string().optional(),
-      aliases: z.array(z.string()).optional(),
-      retired: z.unknown().optional(),
-      absent: z.literal(true).optional(),
-      references: z.array(refSchema).optional(),
-    }),
-  ),
-})
-type IdentityEntry = z.infer<typeof identitySchema>['entries'][number]
 const recordSchema = refSchema.extend({
   rulesVersion: z.object({ update: z.string() }),
   attribution: vsDataAttributionSchema.optional(),
@@ -245,163 +233,41 @@ function stratagemOf(
   return parsed.success && (core || detachment) ? [parsed.data] : []
 }
 
-const unitDataSchema = z.object({
-  sizes: z.array(z.number().int()).default([]),
-  optionGroups: z
-    .array(
-      z.object({
-        max: z.number().int(),
-        per: z.union([z.literal('carrier'), z.object({ models: z.number().int() })]).nullish(),
-        options: z.array(z.object({ option: z.string(), choices: z.array(z.string()).optional() })),
-      }),
-    )
-    .optional(),
-  defaults: z.record(z.string(), z.record(z.string(), z.number().int())).optional(),
-  defaultModels: z.record(z.string(), z.number().int()).optional(),
-})
-const modelDataSchema = z.object({
-  unit: z.string(),
-  min: z.number().int(),
-  max: z.number().int(),
-  wargear: z.record(z.string(), z.number().int()).default({}),
-})
-const optionDataSchema = z.object({
-  unit: z.string(),
-  carrier: z.string().optional(),
-  per: z.union([z.literal('carrier'), z.object({ models: z.number().int() })]).nullish(),
-  choose: z.object({ min: z.number().int(), max: z.number().int() }),
-  choices: z.array(z.string()),
-  replaces: z.record(z.string(), z.number().int()).optional(),
-  caps: z
-    .array(
-      z.object({
-        choices: z.array(z.string()),
-        max: z.number().int(),
-        per: z.union([z.literal('carrier'), z.object({ models: z.number().int() })]).nullish(),
-      }),
-    )
-    .optional(),
-})
-const invulnerableSaveSchema = z.object({
-  roll: z.number().int(),
-  against: z.enum(['ranged', 'melee']).optional(),
-  conditional: z.literal(true).optional(),
-  summary: z.string().optional(),
-})
-// A profile can hold several saves, as Wyches' against ranged attacks and against melee ones.
-const unitProfileDataSchema = z.object({
-  unit: z.string(),
-  models: z.array(z.string()).optional(),
-  baseSize: z.unknown().optional(),
-  gaps: z.array(z.object({ field: z.string(), reason: z.string() })).optional(),
-  invulnerableSave: z.union([invulnerableSaveSchema, z.array(invulnerableSaveSchema)]).optional(),
-})
-const transportDataSchema = z.object({
-  unit: z.string(),
-  capacity: vsDataUnitSchema.shape.transport.unwrap().omit({ firingDeck: true }).optional(),
-  firingDeck: z.number().int().optional(),
-})
-
 /**
- * Each unit's datasheet data from the release's roster definitions and transport facts, with its models and wargear
- * named, and no field a datasheet does not show, then each other unit the identity aliases to a BSData entry, as a
- * Crucible datasheet has only its abilities, so a datasheet finds its unit and that unit's abilities.
+ * Each unit as a datasheet shows it: the release's own join, with its options worded and no field a datasheet does not
+ * show, then each other unit the identity aliases to a BSData entry, as a Crucible datasheet has only its abilities, so a
+ * datasheet finds its unit and that unit's abilities.
  */
-function compactUnits(
-  manifest: VsDataManifest,
-  read: (name: string) => unknown,
-  identity: readonly { kind: string; id: string; name?: string; aliases?: readonly string[]; retired?: unknown }[],
-  definitions: VsDataDefinitions,
-) {
-  // Records of different kinds can share an ID, as a weapon's wargear and its profile do, so each is named by its own
-  // kind's entry, and by the ID's other entries only where its kind has none.
-  const names = new Map(identity.map((entry) => [`${entry.kind}:${entry.id}`, entry.name]))
-  const anyKind = new Map(identity.map((entry) => [entry.id, entry.name]))
-  const named = (kind: 'model' | 'wargear' | 'unit-profile') => (id: string) => names.get(`${kind}:${id}`) ?? anyKind.get(id) ?? id
-  const model = named('model')
-  const wargear = named('wargear')
-  const counted = (counts: Record<string, number>, name: (id: string) => string) =>
-    Object.entries(counts).map(([id, count]) => [name(id), count] as [string, number])
-  const recordsOf = (category: string, kind: string) =>
-    (manifest.categories.find((candidate) => candidate.name === category)?.records ?? [])
-      .filter((entry) => entry.path.split('/')[2] === kind)
-      .map((entry) => read(entry.path) as { id: string; rulesVersion?: { update?: string }; source?: unknown; data: unknown })
-      .filter((record) => record.rulesVersion?.update === manifest.rulesVersion.update)
+function servedUnits(release: OpenRelease, definitions: VsDataDefinitions) {
+  const { units: joined, conditions, sharedAbilities } = joinUnits(release)
+  const names = { model: (id: string) => release.nameOf('model', id), wargear: (id: string) => release.nameOf('wargear', id) }
   const units: Record<string, VsDataUnit> = {}
-  const unitOf = (id: string) => (units[id] ??= { sizes: [], models: [], options: [] })
-  const unitData = recordsOf('rosters', 'unit').map((record) => ({ id: record.id, data: unitDataSchema.parse(record.data) }))
-  for (const { id, data } of unitData) {
-    unitOf(id).sizes = data.sizes
-    if (data.defaultModels) unitOf(id).defaultModels = counted(data.defaultModels, model)
-  }
-  for (const record of recordsOf('rosters', 'model')) {
-    const data = modelDataSchema.parse(record.data)
-    unitOf(data.unit).models.push({ name: model(record.id), min: data.min, max: data.max, wargear: counted(data.wargear, wargear) })
-  }
-  // Each unit's options together, in the release's order, so each is named and limited as its own unit's records say.
-  const optionRecords = new Map<string, { id: string; data: z.infer<typeof optionDataSchema> }[]>()
-  for (const record of recordsOf('rosters', 'roster-option')) {
-    const data = optionDataSchema.parse(record.data)
-    optionRecords.set(data.unit, [...(optionRecords.get(data.unit) ?? []), { id: record.id, data }])
-  }
-  const unitDataById = new Map(unitData.map(({ id, data }) => [id, data]))
-  // Each option words its limits as agents read them (`vsOptionStatements`), which the served caps alone leave out, and
-  // still says each limit it shares in full, for a client older than `sharedLimits`.
-  for (const [unit, records] of optionRecords) {
-    const { options: statements, shared } = vsOptionStatements(definitions, unit)
-    unitOf(unit).options = servedOptions(records, unitDataById.get(unit), { model, wargear }).map((option, at) => {
-      const statement = statements.get(records[at]!.id)
-      return statement ? { ...option, ...statedOption(statement, true) } : option
-    })
-    if (shared.length) unitOf(unit).sharedLimits = shared
-  }
-  // A condition's summary is kept as the profile's own record, so it is served and withheld as any other summary is.
-  const conditions: { kind: string; id: string; summary: string; source?: z.infer<typeof vsDataSourceSchema> }[] = []
-  for (const record of recordsOf('profiles', 'unit-profile')) {
-    const { unit, models, baseSize, gaps, invulnerableSave } = unitProfileDataSchema.parse(record.data)
-    // A base no official source prints, or one in a form this reader does not know, is shown as none, which leaves the
-    // whole unit to its fallback; another gap leaves the stat line out.
-    const typed = baseSize === undefined ? null : vsDataBaseSizeSchema.safeParse(baseSize)
-    const size = typed?.success ? namedBase(typed.data, { model, wargear }) : null
-    if (typed || gaps?.some((gap) => gap.field === 'baseSize' && gap.reason === 'no-source'))
-      unitOf(unit).bases = [...(unitOf(unit).bases ?? []), { ...(models ? { models: models.map(model) } : {}), size }]
-    const saves = invulnerableSave === undefined ? [] : [invulnerableSave].flat()
-    for (const [at, save] of saves.entries()) {
-      // Each condition is its own record, named by the profile and, where it holds several, the save's place.
-      const condition = saves.length > 1 ? `${record.id}#${at}` : record.id
-      unitOf(unit).invulnerableSaves = [
-        ...(unitOf(unit).invulnerableSaves ?? []),
-        {
-          profile: record.id,
-          ...(record.id !== unit ? { model: named('unit-profile')(record.id) } : {}),
-          roll: save.roll,
-          ...(save.against ? { against: save.against } : {}),
-          ...(save.conditional ? { conditional: true as const } : {}),
-          ...(save.summary ? { condition } : {}),
-        },
-      ]
-      // The condition's summary keeps the official source its profile was checked against.
-      const source = vsDataSourceSchema.safeParse(record.source)
-      if (save.summary)
-        conditions.push({ kind: 'unit-profile', id: condition, summary: save.summary, ...(source.success ? { source: source.data } : {}) })
+  for (const [id, { sizes, models, defaultModels, ...profiles }] of Object.entries(joined)) {
+    // Each option words its limits as agents read them (`vsOptionStatements`), which the served caps alone leave out, and
+    // still says each limit it shares in full, for a client older than `sharedLimits`.
+    const records = definitions.optionsOf(id)
+    const { options: statements, shared } = vsOptionStatements(definitions, id)
+    const { bases, transport } = profiles
+    units[id] = {
+      sizes,
+      models,
+      options: servedOptions(records, definitions.get('unit', id)?.data, names).map((option, at) => {
+        const statement = statements.get(records[at]!.id)
+        return statement ? { ...option, ...statedOption(statement, true) } : option
+      }),
+      ...(defaultModels ? { defaultModels } : {}),
+      ...(shared.length ? { sharedLimits: shared } : {}),
+      ...profiles,
+      // A base in a form this reader does not know is shown as none, as one no official source prints is, which leaves the
+      // whole unit to its fallback.
+      ...(bases ? { bases: bases.map((base) => ({ ...base, size: vsDataBaseSizeSchema.safeParse(base.size).data ?? null })) } : {}),
+      ...(transport ? { transport: vsDataUnitSchema.shape.transport.unwrap().parse(transport) } : {}),
     }
   }
-  for (const record of recordsOf('profiles', 'transport-profile')) {
-    const data = transportDataSchema.parse(record.data)
-    const whenEquipped = data.capacity?.whenEquipped?.map((condition) => ({
-      ...(condition.wargear ? { wargear: wargear(condition.wargear) } : {}),
-      ...(condition.model ? { model: model(condition.model) } : {}),
-      pool: condition.pool,
-    }))
-    if (data.capacity || data.firingDeck !== undefined)
-      unitOf(data.unit).transport = {
-        ...data.capacity,
-        ...(whenEquipped ? { whenEquipped } : {}),
-        ...(data.firingDeck !== undefined ? { firingDeck: data.firingDeck } : {}),
-      }
-  }
-  for (const entry of identity)
-    if (entry.kind === 'unit' && !entry.retired && entry.aliases?.some((alias) => alias.startsWith('bsdata.'))) unitOf(entry.id)
+  for (const { kind, id, retired, aliases } of release.identity.entries)
+    if (kind === 'unit' && !retired && aliases?.some((alias) => alias.startsWith('bsdata.')))
+      units[id] ??= { sizes: [], models: [], options: [] }
+  for (const [id, shared] of Object.entries(sharedAbilities)) if (units[id]) units[id].shared = shared
   return { units, conditions }
 }
 
@@ -416,53 +282,27 @@ const coreRuleDataSchema = z.object({
 })
 
 /** Each rule of the release's rules documents, with what a page needs to place and address it. */
-function coreRulesOf(
-  manifest: VsDataManifest,
-  read: (name: string) => unknown,
-  identity: readonly { kind: string; id: string; name?: string }[],
-): VsDataCoreRule[] {
+function coreRulesOf(release: OpenRelease, identity: readonly Entry[]): VsDataCoreRule[] {
   const names = new Map(identity.flatMap((entry) => (entry.kind === 'core-rule' && entry.name ? [[entry.id, entry.name] as const] : [])))
-  return manifest.categories
-    .flatMap((category) => category.records)
-    .filter((entry) => entry.path.split('/')[2] === 'core-rule')
-    .map((entry) => read(entry.path) as { id: string; rulesVersion?: { update?: string }; data: unknown })
-    .filter((record) => record.rulesVersion?.update === manifest.rulesVersion.update)
-    .flatMap((record) => {
-      const name = names.get(record.id)
-      const data = coreRuleDataSchema.safeParse(record.data)
-      return name && data.success
-        ? [
-            {
-              id: record.id,
-              name,
-              document: data.data.document,
-              section: data.data.section ?? null,
-              number: data.data.ruleNumber ?? null,
-              parent: data.data.parent?.id ?? null,
-              order: data.data.order,
-              anchor: data.data.anchor,
-              stratagem: data.data.stratagem?.id ?? null,
-            },
-          ]
-        : []
-    })
-}
-
-/** A typed base with the models and wargear it names by their names, as a datasheet prints them. */
-function namedBase<T extends VsDataBaseSize>(size: T, named: Record<'model' | 'wargear', (id: string) => string>): T {
-  if (typeof size !== 'object') return size
-  return Object.fromEntries(
-    Object.entries(size).map(([key, value]) => [
-      key,
-      key === 'models' || key === 'wargear'
-        ? (value as string[]).map(key === 'models' ? named.model : named.wargear)
-        : Array.isArray(value)
-          ? value.map((part) => namedBase(part, named))
-          : value && typeof value === 'object'
-            ? namedBase(value as VsDataBaseSize, named)
-            : value,
-    ]),
-  ) as T
+  return release.records(['rules-reference'], 'core-rule').flatMap((record) => {
+    const name = names.get(record.id)
+    const data = coreRuleDataSchema.safeParse(record.data)
+    return name && data.success
+      ? [
+          {
+            id: record.id,
+            name,
+            document: data.data.document,
+            section: data.data.section ?? null,
+            number: data.data.ruleNumber ?? null,
+            parent: data.data.parent?.id ?? null,
+            order: data.data.order,
+            anchor: data.data.anchor,
+            stratagem: data.data.stratagem?.id ?? null,
+          },
+        ]
+      : []
+  })
 }
 
 const detachmentDataSchema = z.object({
@@ -477,26 +317,18 @@ const detachmentDataSchema = z.object({
  * Each Detachment the release's roster records list for its rules version, named, with what its build prints, then each
  * the identity marks absent from that build, which has no roster record.
  */
-function detachmentsOf(
-  manifest: VsDataManifest,
-  read: (name: string) => unknown,
-  identity: readonly { kind: string; id: string; name?: string; absent?: true }[],
-): VsDataDetachment[] {
+function detachmentsOf(release: OpenRelease, identity: readonly Entry[]): VsDataDetachment[] {
   const names = new Map(identity.flatMap((entry) => (entry.kind === 'detachment' && entry.name ? [[entry.id, entry.name] as const] : [])))
   const absent = identity.flatMap((entry) =>
     entry.kind === 'detachment' && entry.absent && entry.name
       ? [{ name: entry.name, ...detachmentDataSchema.parse({ absent: true }) }]
       : [],
   )
-  const listed = (manifest.categories.find((category) => category.name === 'rosters')?.records ?? [])
-    .filter((entry) => entry.path.split('/')[2] === 'detachment')
-    .map((entry) => read(entry.path) as { id: string; rulesVersion?: { update?: string }; data: unknown })
-    .filter((record) => record.rulesVersion?.update === manifest.rulesVersion.update)
-    .flatMap((record) => {
-      const name = names.get(record.id)
-      const lists = detachmentDataSchema.safeParse(record.data)
-      return name && lists.success ? [{ name, ...lists.data }] : []
-    })
+  const listed = release.records(['rosters'], 'detachment').flatMap((record) => {
+    const name = names.get(record.id)
+    const lists = detachmentDataSchema.safeParse(record.data)
+    return name && lists.success ? [{ name, ...lists.data }] : []
+  })
   return [...listed, ...absent]
 }
 
@@ -504,16 +336,7 @@ function detachmentsOf(
  * Each datasheet and ability the identity marks absent from this rules version, by BSData ids: the profile's where the
  * ability has a BSData alias, and otherwise its `abilityKey`, as several absent rows sharing one alias keep none.
  */
-function absentAbilitiesOf(
-  identity: readonly {
-    kind: string
-    id: string
-    name?: string
-    aliases?: readonly string[]
-    absent?: true
-    references?: readonly { kind: string; id: string }[]
-  }[],
-) {
+function absentAbilitiesOf(identity: readonly Entry[]) {
   const bsdata = (aliases: readonly string[] | undefined) =>
     (aliases ?? []).flatMap((alias) => (alias.startsWith('bsdata.') ? [alias.slice('bsdata.'.length).replaceAll('.', '-')] : []))
   const unitAliases = new Map(identity.flatMap((entry) => (entry.kind === 'unit' ? [[entry.id, bsdata(entry.aliases)] as const] : [])))
@@ -534,84 +357,6 @@ function absentAbilitiesOf(
       }
   }
   return { profiles, names, detachments }
-}
-
-const localisationSchema = z.object({
-  entries: z.array(
-    refSchema.extend({
-      display: z.string().optional(),
-      aliases: z.array(z.object({ name: z.string() })).optional(),
-    }),
-  ),
-})
-
-/**
- * Every spelling the release's localisation gives each faction, Detachment, Enhancement and unit, and each model and
- * piece of wargear of a unit, the identity's English name first; an entity no language spells otherwise is left out.
- */
-function namesOf(
-  manifest: VsDataManifest,
-  read: (name: string) => unknown,
-  identity: readonly IdentityEntry[],
-  dispositions: readonly { id: string; name: string }[],
-): VsDataNames {
-  const spellings = new Map<string, string[]>()
-  for (const { path: file } of manifest.localisation)
-    for (const entry of localisationSchema.parse(read(file)).entries) {
-      const names = spellings.get(vsDataKey(entry)) ?? []
-      // A spelling ending in a full stop, as some Kill Team models' Spanish and Italian names, reads as the card's sentence.
-      names.push(
-        ...[entry.display, ...(entry.aliases ?? []).map((alias) => alias.name)].filter(
-          (name): name is string => name !== undefined && !name.endsWith('.'),
-        ),
-      )
-      spellings.set(vsDataKey(entry), names)
-    }
-  const named = (entry: { kind: string; id: string; name?: string }) =>
-    entry.name ? [...new Set([entry.name, ...(spellings.get(vsDataKey(entry)) ?? [])])] : []
-  const spelled = (entry: { kind: string; id: string; name?: string }) => {
-    const names = named(entry)
-    return names.length > 1 ? [names] : []
-  }
-  const current = identity.filter((entry) => !entry.retired && !entry.absent)
-  const refers = (entry: IdentityEntry, kind: string) => (entry.references ?? []).filter((reference) => reference.kind === kind)
-  // A unit's pieces are its models and the wargear they carry or its options offer, which VS Data names under the unit.
-  const pieces = new Map<string, IdentityEntry[]>()
-  const hold = (unit: string, piece: IdentityEntry | undefined) => {
-    if (piece && !pieces.get(unit)?.includes(piece)) pieces.set(unit, [...(pieces.get(unit) ?? []), piece])
-  }
-  const byKey = new Map(current.map((entry) => [vsDataKey(entry), entry]))
-  const units = new Set(current.flatMap((entry) => (entry.kind === 'unit' ? [entry.id] : [])))
-  for (const entry of current) {
-    if (entry.kind !== 'model' && entry.kind !== 'roster-option' && entry.kind !== 'wargear') continue
-    const owners = [...refers(entry, 'unit').map(({ id }) => id), entry.id.slice(0, entry.id.lastIndexOf('.'))].filter((id) =>
-      units.has(id),
-    )
-    for (const unit of owners) {
-      if (entry.kind !== 'roster-option') hold(unit, entry)
-      for (const { id } of refers(entry, 'wargear')) hold(unit, byKey.get(`wargear:${id}`))
-    }
-  }
-  const enhancements = new Set(
-    current.flatMap((entry) => (entry.kind === 'detachment' ? refers(entry, 'ability').map(({ id }) => id) : [])),
-  )
-  const ofKind = (kind: string, wanted: (entry: IdentityEntry) => boolean = () => true) =>
-    current.filter((entry) => entry.kind === kind && wanted(entry)).flatMap(spelled)
-  // Every unit and Detachment keeps its English name, which reads a list by its ID where BSData spells it otherwise.
-  const byId = (kind: string) =>
-    Object.fromEntries(current.flatMap((entry) => (entry.kind === kind && entry.name ? [[entry.id, named(entry)] as const] : [])))
-  return {
-    factions: ofKind('faction'),
-    detachments: byId('detachment'),
-    enhancements: ofKind('ability', (entry) => enhancements.has(entry.id)),
-    dispositions: dispositions.flatMap(({ id, name }) => spelled({ kind: 'disposition', id, name })),
-    units: Object.fromEntries(
-      Object.entries(byId('unit')).map(([id, name]) => [id, { name, pieces: (pieces.get(id) ?? []).flatMap(spelled) }] as const),
-    ),
-    abilities: Object.fromEntries(
-      current.flatMap((entry) => (entry.kind === 'ability' && !entry.absent && entry.name ? [[entry.id, entry.name] as const] : [])),
-    ),
-  }
 }
 
 const describe = ({ edition, update }: VsDataRulesVersion) => `${edition} ${update}`
@@ -654,7 +399,7 @@ function withWargearNames(value: unknown, nameOf: (id: string) => string | undef
 const pickedRulesSchema = z.looseObject({ picks: z.array(z.looseObject({ rule: refSchema })) })
 /** A Stratagem's facts whose When VS Data types, its `after` too where it has one, as one an untriggered Battle-shock entry may take. */
 const typedWhenSchema = z.object({ when: z.object({ at: z.string().min(1), after: z.string().min(1).optional() }) })
-function effectsOf(released: readonly unknown[], update: string, identity: readonly z.infer<typeof identitySchema>['entries'][number][]) {
+function effectsOf(released: readonly unknown[], update: string, identity: readonly Entry[]) {
   const names = new Map(identity.flatMap((entry) => (entry.name ? [[vsDataKey(entry), entry.name] as const] : [])))
   const effects: VsDataEffectsFile['effects'] = {}
   for (const record of released) {
@@ -800,10 +545,10 @@ function refuseUnplayedCoreRule(record: z.infer<typeof recordSchema>) {
 }
 
 export function compactVsDataRelease(directory: string, file: string) {
-  const manifest = readVsDataManifest(directory)!
-  const read = (name: string): unknown => JSON.parse(fs.readFileSync(path.join(directory, name), 'utf8'))
-  const identity = identitySchema.parse(read(manifest.identity.path)).entries
-  const { units, conditions } = compactUnits(manifest, read, identity, vsDataDefinitions(vsDataConstructionOf(directory)))
+  const release = openVsDataRelease(directory)
+  const { manifest, read } = release
+  const identity = release.identity.entries
+  const { units, conditions } = servedUnits(release, vsDataDefinitions(vsDataConstructionOf(release)))
   const released = manifest.categories
     .filter((category) => SUMMARY_CATEGORIES.has(category.name))
     .flatMap((category) => category.records)
@@ -815,7 +560,7 @@ export function compactVsDataRelease(directory: string, file: string) {
       .map((record) => recordSchema.parse(record))
       .filter((record) => record.rulesVersion.update === manifest.rulesVersion.update),
     ...conditions.map(({ kind, id, summary, source }) =>
-      recordSchema.parse({ kind, id, rulesVersion: manifest.rulesVersion, ...(source ? { source } : {}), data: { summary } }),
+      recordSchema.parse({ kind, id, rulesVersion: manifest.rulesVersion, source, data: { summary } }),
     ),
   ]
   for (const record of records) {
@@ -831,12 +576,6 @@ export function compactVsDataRelease(directory: string, file: string) {
         .flatMap((run) => (run.target ? [vsDataKey(run.target)] : [])),
     ]),
   )
-  // A record published once for several units names them, so each keeps the shared abilities it is one of.
-  for (const entry of identity)
-    if (entry.kind === 'ability' && entry.id.startsWith('shared.') && !entry.retired)
-      for (const reference of entry.references ?? [])
-        if (reference.kind === 'unit' && units[reference.id])
-          units[reference.id]!.shared = [...(units[reference.id]!.shared ?? []), entry.id]
   const setups = new Map(
     manifest.categories
       .filter((category) => category.name === MISSION_OBJECTIVES)
@@ -880,12 +619,8 @@ export function compactVsDataRelease(directory: string, file: string) {
       })
       return { ...pack, hasObjectiveSetups: true as const, layouts }
     })
-  const names = namesOf(
-    manifest,
-    read,
-    identity,
-    missionPacks.flatMap((pack) => pack.dispositions),
-  )
+  // A spelling ending in a full stop, as some Kill Team models' Spanish and Italian names, reads as the card's sentence.
+  const names = joinNames(release, { keep: (spelling) => !spelling.endsWith('.') })
   for (const id of new Set([...Object.keys(units), ...Object.keys(names.units)])) wanted.add(vsDataKey({ kind: 'unit', id }))
   const current = identity.filter((entry) => !entry.retired)
   const entries = current.filter((entry) => wanted.has(vsDataKey(entry)))
@@ -893,35 +628,16 @@ export function compactVsDataRelease(directory: string, file: string) {
   // up (`summariesByKey`), and where a BSData profile its `bsdata.*` alias names joins an ability (`bsdataRecords`): its
   // key, id and aliases redirect there in a map of their own, never among the entries. A name an active record holds is
   // never redirected.
-  const keptKeys = new Set(entries.map((entry) => vsDataKey(entry)))
-  const active = new Set(entries.flatMap((entry) => [vsDataKey(entry), ...(entry.aliases ?? [])]))
-  const redirects: Record<string, string> = {}
   // One retired into several successors reads, on a unit's datasheet, as the successor referencing that unit
   // (`unitRedirects`); a unit two of them reference reads as neither.
-  const unitRedirects: Record<string, Record<string, string>> = {}
-  const currentByKey = new Map(current.map((entry) => [vsDataKey(entry), entry]))
-  for (const entry of identity) {
-    const replacedBy = entry.retired === undefined ? undefined : retiredSchema.safeParse(entry.retired).data?.replacedBy
-    // A name redirects once, to the first record retired under it.
-    const redirected = [vsDataKey(entry), entry.id, ...(entry.aliases ?? [])].filter(
-      (name) => !active.has(name) && !(name in redirects) && !(name in unitRedirects),
-    )
-    const successor = replacedBy?.length === 1 ? vsDataKey({ kind: entry.kind, id: replacedBy[0]! }) : undefined
-    if (successor && keptKeys.has(successor)) {
-      for (const name of redirected) redirects[name] = successor
-      continue
-    }
-    const byUnit = replacedBy && replacedBy.length > 1 ? successorsByUnit(entry.kind, replacedBy, currentByKey, keptKeys) : {}
-    if (!Object.keys(byUnit).length) continue
-    for (const name of redirected) unitRedirects[name] = byUnit
-  }
+  const { redirects, unitRedirects } = joinRedirects(release, { keep: (entry) => wanted.has(vsDataKey(entry)) })
   // A BSData profile only a record retired with no successor names is a rule the rules version no longer prints. The
   // loader withheld it from BSData's tree; with no tree read, nothing reads the list any more.
   const named = new Set(current.flatMap((entry) => entry.aliases ?? []))
   const retiredAbilities = [
     ...new Set(
       identity.flatMap((entry) =>
-        entry.kind === 'ability' && retiredSchema.safeParse(entry.retired).data?.replacedBy.length === 0
+        entry.kind === 'ability' && entry.retired?.replacedBy.length === 0
           ? (entry.aliases ?? []).flatMap((alias) =>
               alias.startsWith('bsdata.') && !named.has(alias) ? [alias.slice('bsdata.'.length).replaceAll('.', '-')] : [],
             )
@@ -950,7 +666,7 @@ export function compactVsDataRelease(directory: string, file: string) {
       .map((entry) => terrainRecordSchema.parse(read(entry.path)))
       .filter((record) => record.rulesVersion.update === manifest.rulesVersion.update)
       .map((record) => record.data),
-    detachments: detachmentsOf(manifest, read, current),
+    detachments: detachmentsOf(release, current),
     ...(absent.profiles.length ? { absentAbilities: absent.profiles } : {}),
     ...(absent.names.length ? { absentAbilityNames: absent.names } : {}),
     ...(absent.detachments.length ? { absentDetachmentRules: absent.detachments } : {}),
@@ -960,7 +676,7 @@ export function compactVsDataRelease(directory: string, file: string) {
     factions: Object.fromEntries(
       current.flatMap((entry) => (entry.kind === 'faction' && entry.name ? [[entry.name, entry.id] as const] : [])),
     ),
-    coreRules: coreRulesOf(manifest, read, current),
+    coreRules: coreRulesOf(release, current),
     keywords: Object.fromEntries(
       current.flatMap((entry) => (KEYWORD_KINDS.has(entry.kind) && entry.name ? [[vsDataKey(entry), entry.name] as const] : [])),
     ),
@@ -1001,169 +717,17 @@ export function compactVsDataRelease(directory: string, file: string) {
   fs.writeFileSync(vsDataEffectsPath(file), `${JSON.stringify(effects)}\n`)
 }
 
-/** The categories list building and datasheets read, kept whole rather than compacted. */
-const CONSTRUCTION_CATEGORIES = new Set(['rosters', 'points', 'profiles'])
-
 /**
  * Writes `file` with the roster definitions, datasheet profiles, Enhancements and points snapshots of a verified release's
  * own rules version, the units its identity marks absent or retired there, and the one unit each retired unit is replaced by.
  */
 export function writeVsDataConstruction(directory: string, file: string) {
-  fs.writeFileSync(file, JSON.stringify(vsDataConstructionOf(directory)))
+  fs.writeFileSync(file, JSON.stringify(vsDataConstructionOf(openVsDataRelease(directory))))
 }
 
 /** What `writeVsDataConstruction` writes of a verified release. */
-function vsDataConstructionOf(directory: string): VsDataConstruction {
-  const manifest = readVsDataManifest(directory)!
-  const read = (name: string): unknown => JSON.parse(fs.readFileSync(path.join(directory, name), 'utf8'))
-  const identity = identitySchema.parse(read(manifest.identity.path))
-  const names = new Map(identity.entries.map((entry) => [`${entry.kind}:${entry.id}`, entry.name]))
-  const records = manifest.categories
-    .filter((category) => CONSTRUCTION_CATEGORIES.has(category.name))
-    .flatMap((category) => category.records)
-    .map((entry) => constructionRecordSchema.parse(read(entry.path)))
-    .filter((record) => record.rulesVersion.update === manifest.rulesVersion.update)
-  const definitions: VsDataConstruction['definitions'] = {}
-  for (const record of records.filter((candidate) => candidate.kind !== 'points-snapshot'))
-    (definitions[record.kind] ??= {})[record.id] = { name: names.get(`${record.kind}:${record.id}`) ?? record.id, data: record.data }
-  // A unit ability names the wargear it is the rule of on its record where the release states it, else only by its
-  // identity entry referencing that wargear, as releases before VS Data's wargear `rules` do.
-  const abilityWargear = new Map<string, string[]>()
-  const unitAbilities = new Set<string>()
-  const provisionalAbilities = new Set<string>()
-  const detachmentRules = new Map<string, string>()
-  const armyRules: string[] = []
-  // An Enhancement is a rule summary whose typed `enhancement` facts say who may take it.
-  for (const entry of manifest.categories.find((category) => category.name === 'rules-reference')?.records ?? []) {
-    if (entry.kind !== 'ability') continue
-    const raw = read(entry.path)
-    const ruled = ruleSchema.safeParse(raw)
-    if (ruled.success && ruled.data.rulesVersion.update === manifest.rulesVersion.update) {
-      const { ruleType, detachment, provisional } = ruled.data.data
-      // A provisional unit ability, copied without an official source, may be a choice VS Data does not state yet, so only
-      // an app-printed one counts as the unit's own, but for a Crucible datasheet's (below); one tied to wargear is held
-      // with it through the wargear's `rules`.
-      if (ruleType === 'unit-ability') (provisional ? provisionalAbilities : unitAbilities).add(ruled.data.id)
-      // A Detachment's rule names its Detachment as a Stratagem does (vs-data#233).
-      if (ruleType === 'detachment-rule' && detachment) detachmentRules.set(ruled.data.id, detachment.id)
-      if (ruleType === 'army-rule') armyRules.push(ruled.data.id)
-    }
-    const stated = abilityWargearSchema.safeParse(raw)
-    if (stated.success && stated.data.rulesVersion.update === manifest.rulesVersion.update && stated.data.data.wargear)
-      abilityWargear.set(
-        stated.data.id,
-        stated.data.data.wargear.map(({ id }) => id),
-      )
-    const record = enhancementRecordSchema.safeParse(raw)
-    if (!record.success || record.data.rulesVersion.update !== manifest.rulesVersion.update) continue
-    const { detachment, facts } = record.data.data
-    // Only the roster definition says a Detachment gives the Enhancement on its own (`automatic`); its rule facts don't.
-    const automatic = definitions.enhancement?.[record.data.id]?.data.automatic === true
-    ;(definitions.enhancement ??= {})[record.data.id] = {
-      name: names.get(`ability:${record.data.id}`) ?? record.data.id,
-      data: { ...facts.fields.enhancement, ...(automatic ? { automatic } : {}), detachment: detachment.id },
-    }
-  }
-  // A piece of wargear gives the rules its record names and every current unit ability that names it, the one set VS
-  // Data's roster definitions call the rules it gives.
-  for (const entry of identity.entries) {
-    if (entry.kind !== 'ability' || entry.absent || entry.retired !== undefined) continue
-    const named =
-      abilityWargear.get(entry.id) ?? (entry.references ?? []).flatMap((reference) => (reference.kind === 'wargear' ? [reference.id] : []))
-    for (const wargear of named) {
-      const definition = definitions.wargear?.[wargear]
-      if (!definition) continue
-      const rules = Array.isArray(definition.data.rules) ? (definition.data.rules as string[]) : []
-      definition.data = { ...definition.data, rules: [...new Set([...rules, entry.id])].toSorted() }
-    }
-  }
-  // A unit's own abilities are the unit abilities whose identity entries reference it (vs-data#223), and the army rules
-  // its datasheet prints those army rules whose entries reference it (vs-data#359). A Crucible datasheet's abilities are
-  // all provisional, as only the Crucible book prints them, so one that names no wargear is its own too.
-  const printedArmyRules = new Set(armyRules)
-  for (const entry of identity.entries) {
-    if (entry.kind !== 'ability' || entry.absent || entry.retired !== undefined) continue
-    const crucibleOnly =
-      provisionalAbilities.has(entry.id) &&
-      !abilityWargear.get(entry.id)?.length &&
-      !entry.references?.some((reference) => reference.kind === 'wargear')
-    const field = unitAbilities.has(entry.id) || crucibleOnly ? 'abilities' : printedArmyRules.has(entry.id) ? 'armyRules' : null
-    if (!field) continue
-    for (const reference of entry.references ?? []) {
-      const unit = reference.kind === 'unit' ? definitions.unit?.[reference.id] : undefined
-      if (unit && (!crucibleOnly || unit.data.crucible)) unit.data = { ...unit.data, [field]: addSorted(unit.data[field], entry.id) }
-    }
-  }
-  for (const [rule, id] of detachmentRules) {
-    const detachment = definitions.detachment?.[id]
-    if (detachment) detachment.data = { ...detachment.data, rules: addSorted(detachment.data.rules, rule) }
-  }
-  // An army rule names no faction but by its id, which VS Data files under the faction's, as `necrons.reanimation-protocols`.
-  for (const rule of armyRules) {
-    const faction = definitions.faction?.[rule.slice(0, rule.indexOf('.'))]
-    if (faction) faction.data = { ...faction.data, armyRules: addSorted(faction.data.armyRules, rule) }
-  }
-  const construction: VsDataConstruction = {
-    release: manifest.release,
-    rulesVersion: manifest.rulesVersion,
-    definitions,
-    unavailable: identity.entries
-      .filter((entry) => entry.kind === 'unit' && (entry.absent || entry.retired !== undefined))
-      .map((entry) => entry.id)
-      .toSorted(),
-    replacements: Object.fromEntries(
-      identity.entries.flatMap((entry) => {
-        const replacedBy = entry.kind === 'unit' ? retiredSchema.safeParse(entry.retired).data?.replacedBy : undefined
-        return replacedBy?.length === 1 ? [[entry.id, replacedBy[0]!]] : []
-      }),
-    ),
-    points: records.filter((record) => record.kind === 'points-snapshot').map((record) => record.data),
-  }
-  return vsDataConstructionSchema.parse(construction)
-}
+const vsDataConstructionOf = (release: OpenRelease): VsDataConstruction => vsDataConstructionSchema.parse(joinConstruction(release))
 
-const retiredSchema = z.object({ replacedBy: z.array(z.string()) })
-
-/**
- * Each unit exactly one successor of a retired record references, by unit id, where the release keeps that successor,
- * as `unitRedirects` keeps them. A successor left out still makes its units shared, so they never join the other one.
- */
-function successorsByUnit(
-  kind: string,
-  replacedBy: readonly string[],
-  current: ReadonlyMap<string, IdentityEntry>,
-  kept: ReadonlySet<string>,
-) {
-  const byUnit: Record<string, string> = {}
-  const shared = new Set<string>()
-  for (const id of replacedBy) {
-    const successor = vsDataKey({ kind, id })
-    for (const reference of current.get(successor)?.references ?? []) {
-      if (reference.kind !== 'unit') continue
-      if (byUnit[reference.id] && byUnit[reference.id] !== successor) shared.add(reference.id)
-      byUnit[reference.id] = successor
-    }
-  }
-  for (const [unit, successor] of Object.entries(byUnit)) if (shared.has(unit) || !kept.has(successor)) delete byUnit[unit]
-  return byUnit
-}
-const constructionRecordSchema = refSchema.extend({
-  rulesVersion: z.object({ update: z.string() }),
-  data: z.record(z.string(), z.unknown()),
-})
-const addSorted = (held: unknown, id: string) => [...new Set([...(Array.isArray(held) ? (held as string[]) : []), id])].toSorted()
-const ruleSchema = refSchema.extend({
-  rulesVersion: z.object({ update: z.string() }),
-  data: z.object({ ruleType: z.string().optional(), detachment: refSchema.optional(), provisional: z.boolean().optional() }),
-})
-const abilityWargearSchema = refSchema.extend({
-  rulesVersion: z.object({ update: z.string() }),
-  data: z.object({ wargear: z.array(refSchema).optional() }),
-})
-const enhancementRecordSchema = refSchema.extend({
-  rulesVersion: z.object({ update: z.string() }),
-  data: z.object({
-    detachment: z.object({ id: z.string() }),
-    facts: z.object({ fields: z.object({ enhancement: z.record(z.string(), z.unknown()) }) }),
-  }),
-})
+/** A verified release's unpacked directory, open for the `vs-data` package's joins. */
+const openVsDataRelease = (directory: string) =>
+  openRelease((name) => JSON.parse(fs.readFileSync(path.join(directory, name), 'utf8')) as unknown)

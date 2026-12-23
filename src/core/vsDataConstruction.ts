@@ -313,7 +313,8 @@ export type PointsUnit = {
   name: string
   legends?: true
   tiers: { copies: { from: number; to?: number }; costs: PointsCost[] }[]
-  wargear?: { item: string; points: OrUnresolved<number> }[]
+  /** `option`, a roster option of the unit, limits the price to the copies its selections add. */
+  wargear?: { item: string; option?: string; points: OrUnresolved<number> }[]
 }
 export type PointsSnapshot = {
   id: string

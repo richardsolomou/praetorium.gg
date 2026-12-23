@@ -1,7 +1,5 @@
 import { z } from 'zod'
 import { joinKey, placingLabel } from '../core/text'
-import { normalizedNameVariants } from '../core/name'
-import { grantedWargear } from './heldWargear'
 const costSchema = z.object({ models: z.number().int().positive(), points: z.number().int().nonnegative(), addon: z.boolean().optional() })
 const tierSchema = z.object({
   range: z.string(),
@@ -15,10 +13,6 @@ const unitSchema = z.object({
   groupTitle: z.string().optional(),
   legends: z.boolean().optional(),
   pricing: z.array(tierSchema),
-  /** `free` is how many of the item the unit carries free (`freeDefaultWargear`). */
-  wargear: z
-    .array(z.object({ item: z.string(), points: z.number().int().nonnegative(), free: z.number().int().positive().optional() }))
-    .optional(),
 })
 export type MfmUnit = z.infer<typeof unitSchema>
 
@@ -34,28 +28,6 @@ export const enhancementKey = (name: string) => joinKey(name.replace(/\s*\((?:au
 export function mfmEnhancementPoints(detachment: { enhancements?: readonly { name: string; points: number }[] }, name: string) {
   const matched = detachment.enhancements?.filter((enhancement) => enhancementKey(enhancement.name) === enhancementKey(name)) ?? []
   return matched.length === 1 ? matched[0]!.points : null
-}
-export function mfmWargearRow(unit: MfmUnit | null, name: string) {
-  const keys = new Set(normalizedNameVariants(name).map(joinKey))
-  const matched = unit?.wargear?.filter((row) => normalizedNameVariants(row.item).some((variant) => keys.has(joinKey(variant)))) ?? []
-  return matched.length === 1 ? matched[0]! : null
-}
-export const mfmWargearPoints = (unit: MfmUnit | null, name: string) => mfmWargearRow(unit, name)?.points ?? null
-export function mfmWargearOptionPoints(
-  unit: MfmUnit | null,
-  name: string,
-  pieces: readonly { name: string; count: number }[],
-  selectedCount = 1,
-) {
-  const costs = pieces.flatMap((piece) => {
-    const price = mfmWargearPoints(unit, piece.name)
-    return price === null ? [] : [(price * piece.count) / selectedCount]
-  })
-  if (costs.length) return costs.reduce((total, price) => total + price, 0)
-  const direct = mfmWargearPoints(unit, name)
-  if (direct !== null) return direct
-  const item = grantedWargear(name)
-  return item ? mfmWargearPoints(unit, item) : null
 }
 function copyBounds(range: string) {
   const match = /^\[(\d+),(\d*)\)$|^\[(\d+),(\d+)\]$/.exec(range)
