@@ -8,7 +8,7 @@ import { isKotcLimit } from '../../../../core/battle'
 import { groupBy } from '../../../../core/collections'
 import type { BattleView } from '../../../../core/battleView'
 import { deploymentsQuery, terrainReferencesQuery } from '../../../queries'
-import { battlefieldLayout, battleMatchupIds } from '../battlefieldLayout'
+import { battleMatchupIds } from '../battlefieldLayout'
 import { CHOSEN, SelectRandom } from './chrome'
 import { Dialog } from '../../../components/Dialog'
 import { Problem } from '../../../components/Problem'
@@ -260,7 +260,7 @@ export function ChosenBattlefield({ view }: { view: BattleView }) {
   const { data: deployments } = useQuery(deploymentsQuery())
   const { data: references } = useQuery(terrainReferencesQuery(battleMatchupIds(view)))
   const deployment = deployments?.find((pattern) => sameMissionId(pattern.id, view.deploymentId))
-  const terrain = battlefieldLayout(view.settings.terrainLayoutId, deployment, references?.layouts)
+  const terrain = references?.layouts.find((layout) => sameMissionId(layout.id, view.settings.terrainLayoutId))
   if (!deployment) return <span className="text-dim">No layout yet</span>
   if (!terrain?.geometry) return <span className="font-semibold">{deployment.name}</span>
   return (
