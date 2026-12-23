@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.353.4 (2026-12-23)
+
+### Patch Changes
+
+- bd20e2d: [rosters] Every unit's datasheet in the roster builder lists its keywords, including units borrowed from another book such as a chapter's Captain on Bike.
+- 20ac9fc: [rosters] Units new to the official app, such as the Blood Angels Chaplain with Jump Pack, show their full datasheet in the roster builder.
+
 ## 0.353.3 (2026-12-23)
 
 ### Patch Changes
