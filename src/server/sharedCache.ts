@@ -23,9 +23,9 @@ export class SharedCache {
     let held: string | null
     await this.connected
     try {
-      const generations = await this.valkey.mget(scopes.map(scopeKey))
+      const generations = await this.answered(this.valkey.mget(scopes.map(scopeKey)))
       stored = `answer:${key}:${generations.map((generation) => generation ?? 0).join(':')}`
-      held = await this.valkey.get(stored)
+      held = await this.answered(this.valkey.get(stored))
     } catch (error) {
       reportServerFailure({ event: 'shared_cache_failed', error }, 'warn')
       return compute()
@@ -37,7 +37,7 @@ export class SharedCache {
     this.flights.set(stored, answer)
     void answer.then(
       (value) =>
-        this.valkey.set(stored, JSON.stringify(value), 'EX', ttlSeconds).catch((error: unknown) => {
+        this.answered(this.valkey.set(stored, JSON.stringify(value), 'EX', ttlSeconds)).catch((error: unknown) => {
           reportServerFailure({ event: 'shared_cache_failed', error }, 'warn')
         }),
       () => {},
@@ -51,16 +51,40 @@ export class SharedCache {
     if (keys.length === 0) return
     await this.connected
     try {
-      await keys.reduce((pipeline, key) => pipeline.incr(key), this.valkey.multi()).exec()
+      await this.answered(keys.reduce((pipeline, key) => pipeline.incr(key), this.valkey.multi()).exec())
     } catch (error) {
       reportServerFailure({ event: 'shared_cache_failed', error }, 'warn')
     }
+  }
+
+  /**
+   * `command`'s answer, or a failure once Valkey has had `COMMAND_MS` to give it. Not ioredis's `commandTimeout`: while
+   * a long build holds the thread, an answer that arrived waits unread, and that timer fires before it is read. A timer
+   * that fires late says the thread was held, so the wait starts once more and the loop reads what came in meanwhile.
+   */
+  private answered<T>(command: Promise<T>): Promise<T> {
+    return new Promise((resolve, reject) => {
+      let timer: NodeJS.Timeout
+      const wait = (again: boolean) => {
+        const due = performance.now() + COMMAND_MS
+        timer = setTimeout(
+          () => (again && performance.now() - due > HELD_MS ? wait(false) : reject(new Error('Command timed out'))),
+          COMMAND_MS,
+        )
+      }
+      wait(true)
+      command.then(resolve, reject).finally(() => clearTimeout(timer))
+    })
   }
 
   close() {
     this.valkey.disconnect()
   }
 }
+
+const COMMAND_MS = 500
+/** How late a timer fires before the thread, and not Valkey, is what took the time. */
+const HELD_MS = 50
 
 const scopeKey = (scope: string) => `scope:${scope}`
 
@@ -75,7 +99,6 @@ export function sharedCacheAt(url: string, keyPrefix = '') {
     connectTimeout: 1_000,
     enableOfflineQueue: false,
     maxRetriesPerRequest: 1,
-    commandTimeout: 500,
   })
   valkey.on('error', () => {})
   return new SharedCache(valkey)

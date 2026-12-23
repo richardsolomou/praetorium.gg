@@ -105,11 +105,22 @@ async function migrateAndSeed() {
   }
 }
 
+/** Prints how long each stage before the application's own took; `src/server/startupTimings.ts` prints the application's. */
+function startupLaps() {
+  let from = performance.now()
+  return (stage: string) => {
+    const to = performance.now()
+    console.error(`Node startup: ${stage} took ${Math.round(to - from)}ms`)
+    from = to
+  }
+}
+
 async function startNodeServer(lifecycle: ReturnType<typeof nodeLifecycle>) {
   if (process.env.APPLE_PRIVATE_KEY_BASE64) {
     if (process.env.APPLE_PRIVATE_KEY) throw new Error('Configure one Apple private key source')
     process.env.APPLE_PRIVATE_KEY = Buffer.from(process.env.APPLE_PRIVATE_KEY_BASE64, 'base64').toString('utf8')
   }
+  const lap = startupLaps()
   if (!process.env.LOCAL_VITE_ORIGIN && process.env.CATALOGUE_RUNTIME_FETCH === 'true') {
     process.env.CATALOGUE_LIVE_DIR = await startCatalogueRefresh(
       nodeBuildDirectory(),
@@ -119,8 +130,10 @@ async function startNodeServer(lifecycle: ReturnType<typeof nodeLifecycle>) {
       // A preview shows the catalogue its pull request pins, and rebuilding newer ones would take CPU production shares.
       { followUpstream: process.env.PRAETORIUM_SEED_PREVIEW !== 'true' },
     )
+    lap('first catalogue')
   }
   await migrateAndSeed()
+  lap('migrations')
   if (!publicAssetsR2Client() && process.env.PRAETORIUM_LOCAL_DEV !== 'true' && process.env.PRAETORIUM_SEED_PREVIEW !== 'true') {
     throw new Error('Object storage is required')
   }
