@@ -1,13 +1,13 @@
 import { Plus, Trash2 } from 'lucide-react'
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import type { CustomUnit } from '../../../../core/customUnits'
-import { Stepper } from '../../../components/Stepper'
+import { CountButton } from '../../../components/Stepper'
 import { signedLabel } from '../../../text'
-import { shownCustom } from '../customUnitPicks'
+import { CUSTOM_POINTS_MAX, shownCustom, typedPoints } from '../customUnitPicks'
 import { AbilityGrants } from './CustomStats'
 
 /** What the stored schema takes (`customAbilitySchema`, `customUnitSchema`). */
@@ -15,7 +15,6 @@ export const CUSTOM_ABILITY_NAME_MAX_LENGTH = 60
 export const CUSTOM_ABILITY_DESCRIPTION_MAX_LENGTH = 300
 export const CUSTOM_ABILITIES_MAX = 5
 const POINTS_STEP = 5
-const POINTS_SHOWN = 200
 
 /** The mark of a unit customised for narrative play, set as the card sets the role a datasheet plays. */
 export const CUSTOM_TAG = 'inline-block rounded-sm border border-edge px-1.5 text-xs leading-5 font-medium text-dim'
@@ -23,11 +22,54 @@ export function CustomTag({ className = '' }: { className?: string }) {
   return <span className={`${CUSTOM_TAG} ${className}`}>Custom</span>
 }
 
-/** Every 5 points either way, and the value an agent tool may have written off that grid. */
-function pointChoices(points: number) {
-  const shown = Math.max(POINTS_SHOWN, Math.ceil(Math.abs(points) / POINTS_STEP) * POINTS_STEP)
-  const grid = Array.from({ length: (shown * 2) / POINTS_STEP + 1 }, (_, at) => at * POINTS_STEP - shown)
-  return grid.includes(points) ? grid : [...grid, points].sort((a, b) => a - b)
+/**
+ * Points typed as any whole number the stored list takes, with minus and plus moving them by 5, as `ModelCounter` types a
+ * count. A typed number saves as it becomes one; an entry that is none yet, such as a lone minus sign, saves nothing, and
+ * leaving the field puts back the points saved.
+ */
+function CustomPoints({ points, onChange }: { points: number; onChange: (points: number) => void }) {
+  const [draft, setDraft] = useState(String(points))
+  const focused = useRef(false)
+  useEffect(() => {
+    if (!focused.current) setDraft(String(points))
+  }, [points])
+  const step = (by: number) => {
+    const next = Math.max(-CUSTOM_POINTS_MAX, Math.min(CUSTOM_POINTS_MAX, points + by))
+    setDraft(String(next))
+    onChange(next)
+  }
+  return (
+    <span className="grid shrink-0 grid-cols-[1.5rem_4rem_1.5rem] items-center gap-1">
+      <CountButton label="Fewer points" decrease repeat onClick={points > -CUSTOM_POINTS_MAX ? () => step(-POINTS_STEP) : undefined} />
+      {/* No numeric keypad: the phone's number keyboard then has the minus sign that takes points away. */}
+      <input
+        type="number"
+        min={-CUSTOM_POINTS_MAX}
+        max={CUSTOM_POINTS_MAX}
+        step={1}
+        aria-label="Points added or taken away"
+        value={draft}
+        placeholder="0"
+        onFocus={() => {
+          focused.current = true
+        }}
+        onChange={(event) => {
+          setDraft(event.target.value)
+          const typed = typedPoints(event.target.value)
+          if (typed !== null && typed !== points) onChange(typed)
+        }}
+        onBlur={() => {
+          focused.current = false
+          setDraft(String(points))
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.currentTarget.blur()
+        }}
+        className="readout h-6 w-16 min-w-0 rounded-sm border border-runner bg-transparent px-1 text-center text-sm outline-none [appearance:textfield] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+      />
+      <CountButton label="More points" repeat onClick={points < CUSTOM_POINTS_MAX ? () => step(POINTS_STEP) : undefined} />
+    </span>
+  )
 }
 
 /**
@@ -55,8 +97,6 @@ export function CustomUnitSection({
   }, [reveal, onRevealed])
   const points = custom.points ?? 0
   const abilities = custom.abilities ?? []
-  const choices = pointChoices(points)
-  const at = choices.indexOf(points)
   const withPoints = (next: number) => {
     const { points: _previous, ...rest } = custom
     return next ? { ...rest, points: next } : rest
@@ -75,16 +115,7 @@ export function CustomUnitSection({
         {onChange ? (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium text-dim">Points</span>
-            <Stepper
-              label="points"
-              count={at}
-              countLabel="Points added or taken away"
-              format={(index) => (choices[index] ? signedLabel(choices[index]) : '0')}
-              onAdd={at < choices.length - 1 ? () => onChange(withPoints(choices[at + 1]!)) : undefined}
-              onRemove={at > 0 ? () => onChange(withPoints(choices[at - 1]!)) : undefined}
-              choices={choices.map((_, index) => index)}
-              onChoose={(index) => onChange(withPoints(choices[index]!))}
-            />
+            <CustomPoints points={points} onChange={(next) => onChange(withPoints(next))} />
             <span className="text-xs text-faint">Counted in the list’s total</span>
           </div>
         ) : points ? (

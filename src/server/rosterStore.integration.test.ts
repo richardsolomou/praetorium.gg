@@ -948,6 +948,27 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     ])
   })
 
+  it("keeps each unit's customisation through a device's queued save that can't read it, past a locked list's check", async () => {
+    const store = new ProductOperator(fresh.database)
+    const userId = randomUUID()
+    const champion = { points: 20, abilities: [{ name: 'Crucible Champion', description: 'Fights first.' }] }
+    const input = { ...lockedInput(userId), customUnits: true, picks: JSON.stringify([{ entryId: 'captain', custom: champion }]) }
+    await store.saveRoster(input)
+    expect(await store.setRosterLocked(input.id, userId, true, input.now + 1)).toBe(true)
+    const { customUnits: _reads, ...unread } = input
+    const synced = await store.syncRoster({
+      row: JSON.stringify({ ...unread, picks: JSON.stringify([{ entryId: 'captain' }]), now: input.now + 2 }),
+      operationId: randomUUID(),
+      fingerprint: 'e'.repeat(64),
+      expectedVersion: (await store.roster(input.id))!.updatedAt,
+      deleted: false,
+    })
+    expect({ outcome: synced.outcome, picks: JSON.parse((await store.roster(input.id))!.picks) }).toEqual({
+      outcome: 'applied',
+      picks: [{ entryId: 'captain', custom: champion }],
+    })
+  })
+
   it('stores a save on a folded rules version with the IDs the maps give, as stored rosters read as stored', async () => {
     // An older device's MFM 1.5 Ultramarines list: its book folds into a retired book ID the retired-ID map moves again.
     const store = new ProductOperator(fresh.database)

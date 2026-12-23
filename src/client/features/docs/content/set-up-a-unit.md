@@ -46,7 +46,7 @@ The **Note** box holds up to 500 characters that only you can see. Exports and o
 
 For a narrative game, such as a Crusade champion, open a unit's menu while building and choose **Customise unit**. Its pane opens at **Custom abilities and points**, and its figures can be changed where the pane shows them:
 
-- **Points** adds or takes away up to 200 points in steps of 5. They count in the unit's price, the list's total and ally limits. A unit never costs less than 0.
+- **Points** adds or takes away up to 1000 points. Type the number, using a minus sign to take points away, or press **−** and **+** to move it by 5. They count in the unit's price, the list's total and ally limits. A unit never costs less than 0.
 - **Add ability** writes up to five abilities of your own, each with a name of up to 60 characters and what it does in up to 300. The text is for you and your opponent to read. To have the simulator apply one, pick what it gives under it, such as **Lethal Hits** or **FNP**, and turn on **Reaches the whole attached unit** for a leader's ability that its unit shares; otherwise it is the unit's own. The simulator lists an ability that gives nothing as not calculated.
 - Tap a figure of the unit's statline, such as **T** or **W**, to change it for this unit, and **Invuln** to give it an invulnerable save, change it or take it away. Under each weapon it takes, **Customise** changes that weapon's figures. The unit's card, its battles and the simulator read the changed figures, and wargear and Enhancements still add to them.
 
