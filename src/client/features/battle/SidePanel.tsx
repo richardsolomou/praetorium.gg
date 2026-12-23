@@ -157,6 +157,7 @@ export const SidePanel = memo(function SidePanel({
               blocked={blocked}
               send={send}
               choiceRound={view.status === 'playing' ? view.round : 0}
+              phase={view.status === 'playing' ? view.phase : undefined}
             />
           </div>
         ))}

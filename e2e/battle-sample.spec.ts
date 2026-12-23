@@ -28,6 +28,17 @@ test('the sample battle opens mid-game, plays, undoes and starts over without st
   // The board opens ready to play, with nothing left to draw or settle.
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
+  // The cheat sheet names each unit and marks the phase the battle is in.
+  await page
+    .getByRole('button', { name: /^Cheat sheet for/ })
+    .first()
+    .click()
+  const sheet = page.locator('[data-army-cheat-sheet]')
+  await expect(sheet.locator('[data-cheat-unit]').first()).toBeVisible()
+  await expect(sheet.locator('dt[data-now]').first()).toContainText('Command')
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await expect(sheet).toHaveCount(0)
+
   await page.getByRole('button', { name: 'End the command phase' }).click()
   await confirmScoring(page.getByRole('dialog', { name: /^Scoring end of command phase/ }), 'End the phase')
   await expect(heading).toContainText('movement phase')

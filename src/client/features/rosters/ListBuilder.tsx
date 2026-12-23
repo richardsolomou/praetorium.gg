@@ -53,6 +53,7 @@ import { type CatalogueEdition, rulesVersionDetails, rulesVersionLabel } from '.
 import { reportDataProblem } from '../feedback/support'
 import { armyAvailability } from './armyAvailability'
 import { RosterCombatDialog } from '../simulator/RosterCombatDialog'
+import { RosterCheatSheet } from './RosterCheatSheet'
 import { RosterPrintPack, type RosterPrintInput } from './RosterPrintPack'
 import type { CombatRoster } from '../simulator/useCombatant'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
@@ -230,6 +231,7 @@ export function ListBuilder({
   const [reference, setReference] = useState<{ entryId: string; route: Datasheet['referenceRoute'] | undefined } | null>(null)
   const [lending, setLending] = useState(false)
   const [planning, setPlanning] = useState(false)
+  const [cheatSheetShown, setCheatSheetShown] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [printInput, setPrintInput] = useState<RosterPrintInput | null>(null)
   const automaticPrint = useRef(false)
@@ -806,6 +808,20 @@ export function ListBuilder({
   )
 
   if (printInput) return <RosterPrintPack input={printInput} onClose={() => setPrintInput(null)} />
+  if (cheatSheetShown && priced)
+    return (
+      <RosterCheatSheet
+        name={shownName || 'Roster'}
+        headline={[faction?.displayName, priced.detachments.map((detachment) => detachment.name).join(' + '), `${priced.points} pts`]
+          .filter(Boolean)
+          .join(' · ')}
+        catalogueId={catalogueId}
+        detachmentIds={detachmentIds}
+        picks={positioned}
+        units={priced.units}
+        onClose={() => setCheatSheetShown(false)}
+      />
+    )
 
   const variantSetup = {
     factionName: faction?.displayName,
@@ -927,6 +943,7 @@ export function ListBuilder({
                 onDelete={() => setDeleting(true)}
                 onTestTargets={() => openCombat(0, true)}
                 onPlanDeployment={() => setPlanning(true)}
+                onCheatSheet={() => setCheatSheetShown(true)}
                 onReadOnlyMode={setReadOnlyMode}
               />
             </>

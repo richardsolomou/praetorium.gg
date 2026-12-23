@@ -66,6 +66,17 @@ Open **Units** under a player's name to see their units. Remove models and wound
 
 **Threats** under an opponent's name lists their surviving units, furthest-reaching first. Each row shows the unit's **Move**, its longest ranged weapon's **Range**, and the **Total** of the two. An attached unit counts as one unit, at the Move of its slowest model. Range includes what a rule that always applies adds to it, such as a leader's or a Detachment's. The list does not count Advance, charges, terrain, Fly or abilities used during play, and it shows no rules text. A unit in reserves or a transport shows where it is and has no total, since its reach depends on where it arrives or disembarks. A destroyed unit is left out. A list attached before battles kept loadouts shows its units without numbers.
 
+## Cheat sheet
+
+**Cheat sheet** under a player's name lists what each of their surviving units does in each phase, with their army and Detachment rules at the top. The phase you're in is marked **Now**. **Their** before a phase means the opponent's turn, and **Each** means both players' turns.
+
+- Green chips with swords help a unit attack, chips with a shield protect it, and the other chips are penalties or ability names. Press one to read its summary.
+- A condition follows the effect, such as **Charged this turn**. An asterisk means the ability's rule has a condition to check.
+- An effect that can't be put in a few words shows the ability's name instead.
+- **Other** holds abilities that Praetorium has no phase for yet. Check those yourself.
+
+To get the same sheet before a game, open the roster and choose **Cheat sheet** from **Roster actions**. **Print** there puts it on paper.
+
 ## Notes, timer and reminders
 
 **Battle note** records a rules call or house rule in the battle log, up to 500 characters. Anyone who can watch the battle can read notes. The pencil beside **Battle events** opens it.

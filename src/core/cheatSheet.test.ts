@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest'
+import { cheatSheet, cheatSheetRowNow, type CheatSheetProjection } from './cheatSheet'
+import type { CombatRule, CombatRuleChoice } from './combatRules'
+import type { Datasheet } from './datasheet'
+import { datasheetFixture } from './datasheet.fixtures'
+
+type Ability = Datasheet['abilities'][number]
+const ability = (name: string, extra: Partial<Ability> = {}): Ability => ({
+  id: name,
+  name,
+  description: null,
+  kind: 'datasheet',
+  ...extra,
+})
+const rule = (name: string, choices: CombatRuleChoice[], extra: Partial<CombatRule> = {}): CombatRule => ({
+  id: name,
+  name,
+  source: 'Unit',
+  description: '',
+  scope: 'unit',
+  reading: { compiled: { choices, defaultChoice: 1 }, legacyDefault: 1 } as unknown as CombatRule['reading'],
+  ...extra,
+})
+const member = (name: string, abilities: Ability[], rules: CombatRule[] = []) => ({
+  selected: datasheetFixture({ id: name, name, abilities }),
+  rules,
+})
+const sheetOf = (abilities: Ability[], rules: CombatRule[] = [], companions: ReturnType<typeof member>[] = []) =>
+  cheatSheet([{ key: '0', name: 'Squad', pickIndex: 0 }], [{ ...member('Squad', abilities, rules), companions } as CheatSheetProjection])
+/** Each row as "label: chip | chip", a chip as the sheet reads. */
+const read = (sheet: ReturnType<typeof cheatSheet>) =>
+  sheet.flatMap((unit) =>
+    unit.rows.map(
+      (row) =>
+        `${row.label}: ${row.lines
+          .map((line) => [`${line.text}${line.conditional ? '*' : ''}`, line.condition, line.bearer].filter(Boolean).join(' · '))
+          .join(' | ')}`,
+    ),
+  )
+
+describe('what a unit does in each phase', () => {
+  it('says each effect with its condition, in the phases it acts in', () => {
+    const reroll = (label: string, woundReroll: 'ones' | 'failed'): CombatRuleChoice => ({
+      label,
+      effects: [{ role: 'attacker', phases: ['ranged', 'melee'], options: { woundReroll } }],
+    })
+    const eradication = rule('Implacable Eradication', [
+      reroll('Active', 'ones'),
+      reroll('Target within range of an objective marker', 'failed'),
+    ])
+    expect(read(sheetOf([ability('Implacable Eradication')], [eradication]))).toEqual([
+      'Shoot & Fight: Re-roll Wound 1s | Re-roll Wounds · Target within range of an objective marker',
+    ])
+  })
+
+  it('marks a condition its rule keeps to itself rather than showing the effect as always on', () => {
+    const effects: CombatRuleChoice['effects'] = [{ role: 'attacker', phases: ['melee'], keyword: 'Lance' }]
+    for (const label of ['Condition the rule states', 'Ability activated'])
+      expect(read(sheetOf([ability('Hidden')], [rule('Hidden', [{ label, effects }])]))).toEqual(['Fight: Lance*'])
+  })
+
+  it('shows the name alone where the words would leave part of an effect out', () => {
+    const partial = rule('Only Some', [
+      { label: 'Active', effects: [{ role: 'attacker', phases: ['ranged'], keyword: 'Lance', excludedWeapons: ['Pistol'] }] },
+    ])
+    const worseAp = rule('Armoured', [
+      { label: 'Active', effects: [{ role: 'defender', phases: ['ranged'], characteristic: { kind: 'armour-penetration', add: 1 } }] },
+    ])
+    expect(read(sheetOf([ability('Only Some'), ability('Armoured')], [partial, worseAp]))).toEqual([
+      'Shoot: Only Some',
+      'Their Shoot: Armoured',
+    ])
+  })
+
+  it('names an ability in the phase it is picked in and says what it does in the phase it acts in', () => {
+    const cannon = rule('Obliteration', [
+      { label: 'Active', effects: [{ role: 'attacker', phases: ['ranged'], keyword: 'Devastating Wounds', weapon: 'doomsday cannon' }] },
+    ])
+    const picked = ability('Obliteration', { reminder: { timings: [{ moment: 'phase-start', phase: 'movement', turn: 'your-turn' }] } })
+    expect(read(sheetOf([picked], [cannon]))).toEqual(['Move: Obliteration', 'Shoot: Doomsday cannon: Devastating Wounds'])
+  })
+
+  it('places core abilities by the core rules, leaves list building out, and keeps the rest under Other', () => {
+    const core = (name: string) => ability(name, { kind: 'core' })
+    expect(read(sheetOf([core('Leader'), core('Deep Strike'), core('Scouts 6"'), ability('Untimed (Once per battle, per unit)')]))).toEqual(
+      ['Deploy: Deep Strike | Scouts 6"', 'Move: Deep Strike', 'Other: Untimed'],
+    )
+  })
+
+  it('says which model of an Attached unit an effect is for, unless the whole unit has it', () => {
+    const effects: CombatRuleChoice['effects'] = [{ role: 'attacker', phases: ['melee'], keyword: 'Lance' }]
+    const captain = member(
+      'Captain',
+      [ability('Finest Hour'), ability('Inspiring')],
+      [
+        rule('Finest Hour', [{ label: 'Active', effects }]),
+        rule('Inspiring', [{ label: 'While leading a unit', effects: [{ ...effects[0]!, keyword: 'Lethal Hits' }] }], {
+          scope: 'attached',
+        }),
+      ],
+    )
+    expect(read(sheetOf([], [], [captain]))).toEqual(['Fight: Lance · Captain | Lethal Hits'])
+  })
+})
+
+it('puts the army’s own rules first, once, and counts identical units together', () => {
+  const doctrines = ability('Doctrines', {
+    kind: 'faction',
+    reminder: { timings: [{ moment: 'turn-start', phase: null, turn: 'your-turn' }] },
+  })
+  const squad = { ...member('Squad', [doctrines, ability('Hold')]), companions: [] }
+  const rows = ['0', '1', '2'].map((key, at) => ({ key, name: 'Squad', pickIndex: at === 1 ? null : at }))
+  // The unit with no datasheet to read is left out, and the projections still answer the units around it.
+  expect(cheatSheet(rows, [squad, squad]).map(({ key, name, count }) => [key, name, count])).toEqual([
+    [null, 'Army rules', 1],
+    ['0', 'Squad', 2],
+  ])
+})
+
+it('marks a row in its own phase and turn alone', () => {
+  const at = (turn: 'your-turn' | 'opponent-turn' | 'either') =>
+    sheetOf([ability('Timed', { reminder: { timings: [{ moment: 'phase-start', phase: 'shooting', turn }] } })])[0]!.rows[0]!
+  const now = (turn: Parameters<typeof at>[0]) => [true, false].map((ownTurn) => cheatSheetRowNow(at(turn), 'shooting', ownTurn))
+  expect([now('your-turn'), now('opponent-turn'), now('either')]).toEqual([
+    [true, false],
+    [false, true],
+    [true, true],
+  ])
+  expect(cheatSheetRowNow(at('either'), 'fight', true)).toBe(false)
+  expect(at('either').label).toBe('Each Shoot')
+})
