@@ -53,17 +53,11 @@ jobs:
             echo "The pinned snapshot already contains catalogue/ $tree"
             echo "current=true" >> "$GITHUB_OUTPUT"
           fi
-          echo "battlemaster=$(jq -r .battlemaster.revision catalogue/sources.json)" >> "$GITHUB_OUTPUT"
       - uses: richardsolomou/ras-stack/actions/setup-js@v1
         if: steps.pinned.outputs.current != 'true'
-      - uses: actions/cache@v6
-        if: steps.pinned.outputs.current != 'true'
-        with:
-          path: build/battlemaster-cache
-          key: battlemaster-${{ steps.pinned.outputs.battlemaster }}
       - name: Materialize the sources
         if: steps.pinned.outputs.current != 'true'
-        run: CATALOGUE_BATTLEMASTER_CACHE=build/battlemaster-cache pnpm catalogue:materialize
+        run: pnpm catalogue:materialize
       - name: Validate the assembled catalogue
         if: steps.pinned.outputs.current != 'true'
         env:

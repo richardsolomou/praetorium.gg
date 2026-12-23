@@ -54,6 +54,7 @@ function priceOf(units: ReturnType<typeof unit>[]): Price {
     retryPrice: () => Promise.reject(new Error('not asked')),
     unitLimits: new Map(),
     limitUnlocks: new Map(),
+    listedAs: new Map(),
     firstPicks: new Map(),
     evaluatedPicks: { current: new Map() },
   }

@@ -30,7 +30,8 @@ export function BattlefieldFact({
     ? battlefieldObjectives(layout.geometry, deployment.objectives).length
     : view.settings.terrainLayoutId
       ? null
-      : deployment.objectives.length
+      : // A Chapter Approved deployment leaves its objectives to the layout, so with none chosen there is nothing to count.
+        deployment.objectives.length || null
   const value = objectives && count !== null ? `${deployment.name} · ${countLabel(count, 'objective')}` : deployment.name
   return (
     <div className="min-w-0">
