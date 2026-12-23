@@ -10,6 +10,7 @@ import { DropdownMenuCheckboxItem, MenuSection } from '../../../components/Menu'
 import { measurementColours, type MeasurementSource, TerrainBoard } from './TerrainBoard'
 import {
   deploymentObjectiveMarkers,
+  publishedMeasurements,
   terrainAreaJoins,
   type TerrainGeometry,
   type TerrainPiece,
@@ -154,7 +155,7 @@ export function TerrainKey({ layout, deployment, show }: Shown & { show: Measure
   const deploymentObjectives = deploymentObjectiveMarkers(layout.geometry, deployment?.objectives ?? [])
   const objectiveTerrain = terrainObjectives || deploymentObjectives.some((objective) => objective.kind === 'terrain')
   const objectiveMarkers = deploymentObjectives.some((objective) => objective.kind !== 'terrain')
-  const measurements = layout.geometry?.areas.flatMap((area) => area.measurements) ?? []
+  const measurements = layout.geometry ? publishedMeasurements(layout.geometry) : []
   const joinedFootprints = layout.geometry ? terrainAreaJoins(layout.geometry).length > 0 : false
   const placing = show.includes('terrain') || show.includes('lines')
   return (
@@ -222,7 +223,11 @@ export function TerrainKey({ layout, deployment, show }: Shown & { show: Measure
         {show.includes('published') && measurements.some((measurement) => !measurement.approximate) ? (
           <span className="flex items-center gap-2">
             <span className="h-px w-4 bg-measure-published" />
-            {layout.publisherUrl ? 'Deployment depth' : 'Placement distance · nearest ⅛″'}
+            {layout.publisherUrl
+              ? 'Deployment depth'
+              : measurements.some((measurement) => measurement.printed)
+                ? 'Distance printed on the card'
+                : 'Placement distance · nearest ⅛″'}
           </span>
         ) : null}
         {show.includes('published') && measurements.some((measurement) => measurement.approximate) ? (
@@ -252,7 +257,11 @@ export function TerrainKey({ layout, deployment, show }: Shown & { show: Measure
           Measure to the marked wall corners and objective centres. Keep the ruin walls parallel to the board edges.
         </p>
       ) : null}
-      {show.includes('published') && !layout.publisherUrl && layout.geometry?.areas.some((area) => area.measurements.length > 2) ? (
+      {show.includes('published') &&
+      !layout.publisherUrl &&
+      // Printed card distances give square pieces three or more lines too, and number no corners.
+      !measurements.some((measurement) => measurement.printed) &&
+      layout.geometry?.areas.some((area) => area.measurements.length > 2) ? (
         <p className="text-xs text-dim">
           For tilted terrain, match the two distances at the first marked corner, then the distance at the second corner.
         </p>

@@ -309,6 +309,44 @@ it('reads a source-pinned objective role correction, and refuses it once the sou
   expect(() => battlemasterGeometry(directory, id)).toThrow(`terrain objective code correction does not match ${id}`)
 })
 
+it('draws the distances the card prints, each with its twin through the board centre, in place of its own', () => {
+  const file = path.join(directory, 'layouts', `${id}.json`)
+  const layout = JSON.parse(fs.readFileSync(file, 'utf8'))
+  layout.layout.layoutKey = 'layout-key'
+  layout.terrain.push({
+    ...structuredClone(layout.terrain[0]),
+    footprint: { origin: { x: -2, y: -3 }, widthIn: 5, heightIn: 3, rotationDeg: 270 },
+  })
+  fs.writeFileSync(file, JSON.stringify(layout))
+  fs.writeFileSync(path.join(directory, 'catalog.json'), JSON.stringify({ catalogKey: 'catalog-key' }))
+  const write = (layoutKey: string) =>
+    fs.writeFileSync(
+      path.join(directory, 'terrain-distances.json'),
+      JSON.stringify({
+        format: 'praetorium.terrain-printed-distances.v1',
+        battlemasterRevision: createHash('sha256').update('catalog-key').digest('hex'),
+        entries: [
+          { layoutId: id, layoutKey, area: 'area-1', name: 'Area AB', edge: 'right', value: 28, at: 14 },
+          // A deployment depth the card prints on both halves keeps one line on each.
+          { layoutId: id, layoutKey, area: null, name: null, edge: 'right', value: 12, at: 43 },
+          { layoutId: id, layoutKey, area: null, name: null, edge: 'left', value: 12, at: 1 },
+        ],
+      }),
+    )
+  write('layout-key')
+  const geometry = battlemasterGeometry(directory, id)
+  expect(geometry?.areas.map((area) => area.measurements)).toEqual([
+    [{ from: { x: 60, y: 14 }, to: { x: 32, y: 14 }, printed: true }],
+    [{ from: { x: 0, y: 30 }, to: { x: 28, y: 30 }, printed: true }],
+  ])
+  expect(geometry?.measurements).toEqual([
+    { from: { x: 60, y: 43 }, to: { x: 48, y: 43 }, printed: true },
+    { from: { x: 0, y: 1 }, to: { x: 12, y: 1 }, printed: true },
+  ])
+  write('older-layout-key')
+  expect(() => battlemasterGeometry(directory, id)).toThrow('terrain-distances.json is stale')
+})
+
 it('rejects a detail with the wrong identity', () => {
   const file = path.join(directory, 'layouts', `${id}.json`)
   const value = JSON.parse(fs.readFileSync(file, 'utf8'))

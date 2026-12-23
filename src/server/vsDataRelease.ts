@@ -1,4 +1,4 @@
-import { PAINTED_ARMY_POINTS } from '../core/battle'
+import { COMMAND_PHASE_CP, FIXED_SECONDARIES, NEW_ORDERS, PAINTED_ARMY_POINTS } from '../core/battle'
 import { BATTLE_ROUNDS } from '../core/battlePhases'
 import { KEYWORD_RECORD_KINDS } from '../core/datasheet'
 import { summaryBlocks } from '../core/summaryMarkdown'
@@ -745,6 +745,51 @@ function refuseUnplayedBattleLength(pack: VsDataMissionPack) {
     throw new Error(`VS Data mission pack ${pack.id} pays ${pack.battleReady.vp} VP battle ready; battles pay ${PAINTED_ARMY_POINTS}`)
 }
 
+// Each block is read alone, so one this build cannot read leaves the others checked.
+const playedCoreRuleFactsSchema = z.object({
+  format: z.literal('vs-data-facts'),
+  version: z.literal('1'),
+  fields: z.object({
+    coreCp: z.object({ cp: z.number() }).optional().catch(undefined),
+    secondaryChoice: z.object({ fixed: z.number() }).optional().catch(undefined),
+    tacticalSwap: z
+      .object({ cp: z.number(), perBattle: z.number(), phase: z.string(), discard: z.number(), draw: z.number() })
+      .optional()
+      .catch(undefined),
+  }),
+})
+/** New Orders as `NEW_ORDERS` plays it, in the terms of VS Data's `tacticalSwap`: once a battle, one card for one. */
+const NEW_ORDERS_PLAYED = { cp: NEW_ORDERS.cp, perBattle: 1, phase: NEW_ORDERS.phases?.join() ?? '', discard: 1, draw: 1 }
+const swapOf = (swap: typeof NEW_ORDERS_PLAYED) =>
+  `${swap.cp} CP ${swap.perBattle} a battle in the ${swap.phase} phase, discarding ${swap.discard} for ${swap.draw}`
+
+/**
+ * Refuses a core rule whose typed facts print a number other than the one every battle plays: the CP of each Command
+ * phase, the Fixed Missions a Fixed player picks and New Orders are Praetorium's constants, never read per release, so a
+ * rules update changing one would be played by the old number without a sign of it. A release without the facts, as each
+ * one before VS Data typed them, is not checked.
+ */
+function refuseUnplayedCoreRule(record: z.infer<typeof recordSchema>) {
+  if (record.kind !== 'core-rule') return
+  const facts = playedCoreRuleFactsSchema.safeParse(record.data.facts).data?.fields
+  if (record.id === 'gain-core-cp' && facts?.coreCp && facts.coreCp.cp !== COMMAND_PHASE_CP)
+    throw new Error(`VS Data core rule ${record.id} gains ${facts.coreCp.cp} CP a Command phase; battles gain ${COMMAND_PHASE_CP}`)
+  if (
+    record.id === 'chapter-approved.select-secondary-missions' &&
+    facts?.secondaryChoice &&
+    facts.secondaryChoice.fixed !== FIXED_SECONDARIES
+  )
+    throw new Error(`VS Data core rule ${record.id} picks ${facts.secondaryChoice.fixed} Fixed Missions; battles pick ${FIXED_SECONDARIES}`)
+  if (
+    record.id === 'chapter-approved.tactical-secondary-missions' &&
+    facts?.tacticalSwap &&
+    swapOf(facts.tacticalSwap) !== swapOf(NEW_ORDERS_PLAYED)
+  )
+    throw new Error(
+      `VS Data core rule ${record.id} swaps a tactical mission for ${swapOf(facts.tacticalSwap)}; New Orders is ${swapOf(NEW_ORDERS_PLAYED)}`,
+    )
+}
+
 export function compactVsDataRelease(directory: string, file: string) {
   const manifest = readVsDataManifest(directory)!
   const read = (name: string): unknown => JSON.parse(fs.readFileSync(path.join(directory, name), 'utf8'))
@@ -764,7 +809,10 @@ export function compactVsDataRelease(directory: string, file: string) {
       recordSchema.parse({ kind, id, rulesVersion: manifest.rulesVersion, ...(source ? { source } : {}), data: { summary } }),
     ),
   ]
-  for (const record of records) refuseUncreditedSources(record)
+  for (const record of records) {
+    refuseUncreditedSources(record)
+    refuseUnplayedCoreRule(record)
+  }
   const wanted = new Set(
     records.flatMap((record) => [
       vsDataKey(record),
