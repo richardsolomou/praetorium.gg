@@ -63,7 +63,9 @@ import { conditionalKeywordsUnmetIn, detachmentKeywordsIn, withoutUnmet } from '
 import { boughtDetachmentIds, rosterDetachments } from './rosterDetachments'
 import { boughtEnhancements, unboughtEnhancementNeeds, withBoughtChoices } from './boughtEnhancements'
 import { choiceOptionsForPricing, vsDataUnitPoints } from './unitPoints'
-import { customPointsOf } from '../core/customUnits'
+import { customPointsOf, isCustomPick } from '../core/customUnits'
+import { withCustomLines } from './customLines'
+import { vsLinesWounds } from './unitBattleDetails'
 import { isUpgrade, withoutUpgrade } from './mfm'
 import { deploymentRules, grantedDeployment } from './rosterDeployment'
 import {
@@ -80,7 +82,7 @@ import {
   vsRuleCombatOf,
 } from './vsDataLegality'
 import { vsCoreAbilitiesOf } from './vsDataCoreAbilities'
-import { vsOnlySheet } from './vsOnlySheet'
+import { vsOnlyLines, vsOnlySheet } from './vsOnlySheet'
 import { vsDetachmentRecord } from './detachmentRecords'
 import { kotcViolations, warlordCountProblem } from './formatRestrictions'
 import { vsDataRefusedUnits, vsDataUnofferedAllies, vsUnitName } from './vsDataOffers'
@@ -1277,11 +1279,14 @@ function calculateRoster(
           modelLinesOf(fielded, held, unit.size.models, sheet, unitFacts, named, sized)
         // A VS pick's models stand on VS Data's own lines, as the simulator defends them (`onVsLines`), on the sheet VS
         // Data's records make (`vsOnlySheet`).
-        const printed = vsOnlySheet(loaded, catalogueId, unit.entryId, unit.vs.unit)
+        // A custom unit's stand on its changed stats (`withCustomLines`). It is a built unit of its own: the built unit
+        // each pick shares is found by the whole pick, its customisation too (`rosterForces`).
+        const { custom } = data.units[unit.key] ?? {}
+        const printed = vsOnlySheet(loaded, catalogueId, unit.entryId, unit.vs.unit, custom)
         const onVs =
           printed &&
           onVsLines(
-            loaded.vsProfiles,
+            withCustomLines(loaded.vsProfiles, custom),
             catalogueId,
             unit.entryId,
             { sheet: printed, carriers: [...carriers] },
@@ -1300,7 +1305,9 @@ function calculateRoster(
           // Wounds that differ between its models are a battle's to track only where every line names its own.
           if (fielded !== null || lines?.every((line) => line.wounds !== undefined)) return { modelLines: lines, wounds: fielded }
         }
-        return { modelLines: linesOn(null) }
+        // A battle otherwise freezes the Wounds its datasheet prints (`unitBattleDetailsIn`), which a custom unit's changed.
+        const customLines = isCustomPick({ custom }) ? vsOnlyLines(loaded, catalogueId, unit.entryId, unit.vs.unit.unit, custom) : undefined
+        return { modelLines: linesOn(null), ...(customLines?.length ? { wounds: vsLinesWounds(customLines) } : {}) }
       })
       // Read without the VS pick's allegiance, which the list writes on its own.
       const kindLines = mode === 'export' ? modelKindLinesOf(carriers, wargear, unit.size.models, null, unitFacts) : undefined

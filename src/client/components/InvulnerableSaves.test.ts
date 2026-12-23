@@ -55,3 +55,11 @@ it('keeps a bearer’s save on its bearers beside VS Data’s typed saves for th
     [undefined, '5+'],
     ['Knight Paladin (Ion shield)', '4+'],
   ]))
+
+it('shows a save a custom unit sets in place of VS Data’s for its line', () =>
+  expect(
+    shownSaves({ profiles: [{ ...profile('5+'), id: 'vs:drukhari.wyches' }], customSaves: ['drukhari.wyches'] }, [
+      { profile: 'drukhari.wyches', roll: 6, against: 'ranged' },
+      { profile: 'drukhari.wyches', roll: 4, against: 'melee' },
+    ]).map(({ value }) => value),
+  ).toEqual(['5+']))

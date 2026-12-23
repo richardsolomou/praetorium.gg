@@ -163,7 +163,8 @@ function vsOwnViews(
   roster: ReturnType<typeof rosterDatasheetSelections>,
   vs: VsBuiltUnit,
 ) {
-  const read = vsOnlyLoadout(loaded, data.catalogueId, data.entryId, vs)
+  const { custom } = data.picks[data.pickIndex] ?? {}
+  const read = vsOnlyLoadout(loaded, data.catalogueId, data.entryId, vs, custom)
   if (!read) return null
   // Its keywords as fielded in its list, those its allegiance, wargear and Detachments give it among them, as pricing
   // matches its grants by (`vsPickFieldedKeywordsFor`); a list's keywords never hang on its points.
@@ -192,7 +193,7 @@ function vsOwnViews(
           loaded,
           data.catalogueId,
           placed,
-          withVsShownCharacteristics(loaded, data.catalogueId, placed, sheet),
+          withVsShownCharacteristics(loaded, data.catalogueId, placed, sheet, custom),
           read.carriers,
         )
       : sheet

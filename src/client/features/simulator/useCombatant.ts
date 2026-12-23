@@ -69,6 +69,16 @@ const currentRules = (rules: Record<string, number>) =>
     ]),
   )
 
+/**
+ * The picks as the simulator fields them: a custom unit's abilities are simulator rules (`customAbilityRules`), which the
+ * priced picks leave out (`pricedCustom`), so a pick with any takes its whole customisation from `annotated`.
+ */
+export const fieldedPicks = (positioned: readonly RosterPick[], annotated: readonly RosterPick[]): RosterPick[] =>
+  positioned.map((pick, at) => {
+    const whole = annotated[at]?.custom
+    return whole?.abilities?.length ? { ...pick, custom: whole } : pick
+  })
+
 /** `initial` restores a standalone side from a shared link; a roster side starts from its roster. */
 export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null) {
   const [catalogueId, setCatalogueId] = useState(roster?.catalogueId ?? initial?.catalogueId ?? '')
@@ -111,7 +121,13 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
   const detachmentOptions = frozenFaction?.detachments ?? factionDetail.data?.detachments
   // A lone unit has no list to set a battle size, so it is priced and limited as Strike Force.
   const limit = roster?.limit ?? 2000
-  const settled = useSettled(picks.positioned)
+  // Settled together, so a pick's whole customisation stays beside its priced shape.
+  const settledPicks = useSettled(
+    useMemo(() => ({ positioned: picks.positioned, annotated: picks.annotated }), [picks.positioned, picks.annotated]),
+  )
+  const settled = settledPicks.positioned
+  // Its price still reads the priced picks alone.
+  const fielded = useMemo(() => fieldedPicks(settled, settledPicks.annotated), [settled, settledPicks.annotated])
   const pick = picks.positioned[pickIndex]
   const faction = pick?.catalogueId ?? catalogueId
   const entryId = pick?.entryId
@@ -149,7 +165,7 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
       catalogueId,
       entryId ?? '',
       detachmentIds,
-      settled,
+      fielded,
       pickIndex,
       roster?.battle?.units.flatMap((member, index) => (member.available ? [] : [index])),
       // A battle's army is a fielded list, which the server reads through the history reader as it reads the freeze.
@@ -161,7 +177,7 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
   })
   // A battle fields frozen loadouts, so there is nothing to choose between.
   const loadoutContext =
-    !roster?.battle && entryId && entryId === settled[pickIndex]?.entryId ? { catalogueId, detachmentIds, picks: settled, pickIndex } : null
+    !roster?.battle && entryId && entryId === settled[pickIndex]?.entryId ? { catalogueId, detachmentIds, picks: fielded, pickIndex } : null
   const loadouts = useQuery({
     ...combatLoadoutsQuery(loadoutContext ?? { catalogueId: '', detachmentIds: [], picks: [], pickIndex: 0 }),
     enabled: Boolean(loadoutContext),

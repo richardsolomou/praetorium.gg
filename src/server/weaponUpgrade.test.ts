@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import type { CustomUnit } from '../core/customUnits'
 import type { Datasheet } from '../core/datasheet'
 import { rosterCombatant } from '../shared/rosterCombatRules'
 import { rosterLoadoutDatasheets } from '../shared/rosterReads'
@@ -87,7 +88,8 @@ const loaded = vsOnlyProfiled(
   }),
 )
 
-it('gives the list’s sheet and the simulator the same improved copy, and leaves nothing uncalculated', () => {
+/** The Captain with the Enhancement, as the list's sheet and the simulator read it. */
+const read = (custom?: CustomUnit) => {
   const pick = {
     entryId: captainEntry,
     size: 1,
@@ -95,20 +97,35 @@ it('gives the list’s sheet and the simulator the same improved copy, and leave
     spreads: {},
     toggles: {},
     vs: { models: { [`${captain}.captain`]: 1 }, options: {}, enhancement: improved },
+    ...(custom ? { custom } : {}),
   }
   const { catalogueId, detachmentIds } = gladiusList
   const list = { catalogueId, entryId: captainEntry, detachmentIds: [...detachmentIds], picks: [pick], pickIndex: 0 }
-  const fought = rosterCombatant(loaded, null, list)
-  const lines = (sheet: Datasheet | null | undefined) =>
-    sheet?.profiles
-      .filter((profile) => profile.type === 'Ranged Weapons')
-      .map((profile) => [profile.count, profile.name, profile.values.find((value) => value.name === 'S')?.value])
+  return { card: rosterLoadoutDatasheets(loaded, list, null)?.selected, fought: rosterCombatant(loaded, null, list) }
+}
+const lines = (sheet: Datasheet | null | undefined) =>
+  sheet?.profiles
+    .filter((profile) => profile.type === 'Ranged Weapons')
+    .map((profile) => [profile.count, profile.name, profile.values.find((value) => value.name === 'S')?.value])
+
+it('gives the list’s sheet and the simulator the same improved copy, and leaves nothing uncalculated', () => {
+  const { card, fought } = read()
   const expected = [
     [1, 'Master-crafted (Boltstorm rifle)', '6'],
     [1, 'Boltstorm rifle', '4'],
   ]
 
-  expect(lines(rosterLoadoutDatasheets(loaded, list, null)?.selected)).toEqual(expected)
+  expect(lines(card)).toEqual(expected)
   expect(lines(fought?.selected)).toEqual(expected)
   expect(fought?.rules.map((rule) => rule.name)).not.toContain('Master-crafted')
+})
+
+it('improves a custom unit’s changed weapon on top of its custom value', () => {
+  const { card, fought } = read({ weapons: { [rifle]: { strength: 5 } } })
+  const expected = [
+    [1, 'Master-crafted (Boltstorm rifle)', '7'],
+    [1, 'Boltstorm rifle', '5'],
+  ]
+
+  expect([lines(card), lines(fought?.selected)]).toEqual([expected, expected])
 })
