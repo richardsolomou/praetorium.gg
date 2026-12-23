@@ -278,7 +278,7 @@ describe('the simulator on a rules version with no catalogue tree', () => {
   })
 
   it('names the alert its rule can be given, by the VS Data record its sheet prints', () => {
-    expect(datasheetReminderAbilities(loaded, null, { ...list, picks: [swapped] })).toEqual([[0, [`datasheet:vs:${command}`]]])
+    expect(datasheetReminderAbilities(loaded, null, { ...list, picks: [swapped] })).toEqual([[0, [`datasheet:vs:${command}`], [1]]])
   })
 
   it('offers the Captain who leads it, as he is first added to a list, and not a Lieutenant whose first pick may not', () => {

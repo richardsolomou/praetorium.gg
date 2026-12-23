@@ -253,6 +253,7 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
 
   const stratagems = [...data.cards.core, ...data.cards.stratagems]
   const budget = pointsBudgetOf(input)
+  const disposition = factionDisposition(data.faction, input.price.disposition)
   const warnings = [
     ...(input.draft ? ['Unsaved draft on this device.'] : []),
     ...(input.price.errors.length ? ['Resolve roster validation messages before playing this list.'] : []),
@@ -283,10 +284,7 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
             {input.price.detachments
               .map((detachment) => `${detachment.name}${detachment.points === null ? '' : ` (${detachment.points} DP)`}`)
               .join(' + ')}
-            {input.price.disposition
-              ? ` · ${factionDisposition(data.faction, input.price.disposition)?.name ?? input.price.disposition}`
-              : ''}{' '}
-            · {input.price.points} / {budget} pts · {countLabel(data.groups.length, 'unit')} ·{' '}
+            {disposition ? ` · ${disposition.name}` : ''} · {input.price.points} / {budget} pts · {countLabel(data.groups.length, 'unit')} ·{' '}
             {countLabel(
               input.price.units.reduce((count, unit) => count + unit.size.models, 0),
               'model',

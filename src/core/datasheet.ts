@@ -87,8 +87,8 @@ export type Datasheet = {
     mergedIds?: string[]
     /**
      * The alert keys of the granted chips a pick's shown sheet dropped as repeats of this one (`shownPickSheet`), as the
-     * core chip of Condemnatory Psalms beside Seraphim's own copy, whose saved alerts stay this chip's; on a VS pick's
-     * sheet, also the keys its entry's catalogue profiles of the same VS Data record had (`catalogueAlertKeys`).
+     * core chip of Condemnatory Psalms beside Seraphim's own copy, whose saved alerts stay this chip's; on a pick's
+     * sheet, also the keys the ability had while datasheets came from BSData (`withSavedAlertKeys`).
      */
     mergedKeys?: string[]
     /**

@@ -439,6 +439,7 @@ export function SpecialChoice({
     name: option.name,
     description: option.description,
     ...(option.reminder ? { reminder: option.reminder } : {}),
+    ...(option.mergedIds ? { mergedIds: option.mergedIds } : {}),
   })
   const choose = (optionId: string) => onChoose(choice.key, optionId)
   if (!showOptions && !choice.chosen) return null
