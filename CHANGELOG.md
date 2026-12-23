@@ -1,5 +1,15 @@
 # praetorium
 
+## 0.352.0 (2026-12-23)
+
+### Minor Changes
+
+- 957996b: [battles] On a phone, the CP button's list now shows army-wide picks such as Combat Doctrines, so you can record this round's pick there.
+
+### Patch Changes
+
+- c65f681: [battles] Army-wide picks such as Combat Doctrines now sit under **Don't forget**.
+
 ## 0.351.4 (2026-12-23)
 
 ### Patch Changes
