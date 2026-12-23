@@ -139,7 +139,9 @@ describe('melee weapons by kind of model', () => {
     }
     const rows = (count: number) => {
       const commander = { ...alpha(), fixed: [{ name: 'Plasma rifle', count }] }
-      return viewedWeapons(unit(commander), [rifle], [improved, rifle]).ranged.map((profile) => `${profile.count} ${profile.name}`)
+      // The sheet keeps the printed line only where a copy is left on it (`withWeaponUpgrade`).
+      const equipped = count > 1 ? [improved, { ...rifle, count: count - 1 }] : [improved]
+      return viewedWeapons(unit(commander), [rifle], equipped).ranged.map((profile) => `${profile.count} ${profile.name}`)
     }
 
     expect(rows(2)).toEqual(['1 Plasma rifle', '1 Plasma Accelerator Rifle (Plasma rifle)'])
