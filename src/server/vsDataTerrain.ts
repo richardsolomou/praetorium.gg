@@ -72,9 +72,10 @@ export function vsDataZones(record: VsDataDeploymentMap) {
 }
 
 /** Names a footprint after its pieces, as "Ruin AB and Ruin corner". */
+// A part without walls is one VS Data placed but could not match to a kit piece, so the board draws nothing it could name.
 function areaName(area: PlacedArea) {
-  const names = [...new Set(area.parts.map((part) => part.name))]
-  if (!names.length) return area.id
+  const names = [...new Set(area.parts.filter((part) => part.walls.length).map((part) => part.name))]
+  if (!names.length) return 'Terrain area'
   return names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
 
