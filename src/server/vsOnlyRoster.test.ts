@@ -677,28 +677,34 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
         },
       },
     }
-    const picks = [swapped, picked(priest.entryId, sororitas.catalogueId)]
-    const units = [
-      { key: 0, name: 'Intercessor Squad', choices: [] },
-      { key: 1, name: 'Ministorum Priest', choices: [] },
-    ]
+    const roster = {
+      catalogueId: sororitas.catalogueId,
+      detachmentIds: [],
+      picks: [{ entryId: priest.entryId, vs: picked(priest.entryId, sororitas.catalogueId).vs! }],
+    }
+    const units = [{ key: 0, name: 'Ministorum Priest', choices: [] }]
     const timings = [{ moment: 'turn-start' as const, phase: null, turn: 'your-turn' as const }]
     const fielded = (key: string) =>
-      fieldingReminders(linked, null, { ...list, picks }, units, [{ key, ability: 'Damaged', description: '', timings }]).map(
-        (reminder) => [reminder.key, reminder.vsDataId],
-      )
+      fieldingReminders(linked, null, roster, units, [{ key, ability: 'Damaged', description: '', timings }]).map((reminder) => [
+        reminder.key,
+        reminder.vsDataId,
+      ])
     // Its Damaged was printed as a core rule named by its wounds too.
     expect(['datasheet:aliased', 'rule:frozen', 'core:damaged-3'].map(fielded)).toEqual([
-      [['datasheet:aliased:1', damaged]],
-      [['rule:frozen:1', damaged]],
-      [['core:damaged-3:1', damaged]],
+      [['datasheet:aliased:0', damaged]],
+      [['rule:frozen:0', damaged]],
+      [['core:damaged-3:0', damaged]],
     ])
     expect(['datasheet:not-here', 'datasheet:elsewhere'].map(fielded)).toEqual([[], []])
     // One the player set again since fires alone.
     const both = [`datasheet:vs:${damaged}`, 'datasheet:aliased'].map((key) => ({ key, ability: 'Damaged', description: '', timings }))
-    expect(fieldingReminders(linked, null, { ...list, picks }, units, both).map(({ key }) => key)).toEqual([`datasheet:vs:${damaged}:1`])
+    expect(fieldingReminders(linked, null, roster, units, both).map(({ key }) => key)).toEqual([`datasheet:vs:${damaged}:0`])
+    // Of two saved under other brackets, its own.
+    const brackets = ['core:damaged-9', 'core:damaged-3'].map((key) => ({ key, ability: 'Damaged', description: '', timings }))
+    expect(fieldingReminders(linked, null, roster, units, brackets).map(({ key }) => key)).toEqual(['core:damaged-3:0'])
     // Its bell in the loadout finds the alert, so the player can change or remove it.
-    const ability = loadout(picks, 1, linked).selected!.abilities.find((candidate) => candidate.vsDataId === damaged)!
+    const { selected } = rosterLoadoutDatasheets(linked, savedPickRead(roster, 0)!, null)
+    const ability = selected!.abilities.find((candidate) => candidate.vsDataId === damaged)!
     expect(subjectReminder([{ key: 'datasheet:aliased' }], ability)).toEqual({ key: 'datasheet:aliased' })
   })
 
