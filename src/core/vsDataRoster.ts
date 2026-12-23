@@ -567,9 +567,16 @@ export function vsUnitAllowance(
   }
   for (const shared of faction?.unitLimits ?? []) {
     const { max } = shared.detachments?.find((row) => grantingDetachments(roster).includes(row.detachment)) ?? shared
-    if (max === undefined || !holdsAll(keywords, shared.keywords)) continue
-    const counted = othersKeywords.filter((held) => holdsAll(held, shared.keywords)).length
-    found.push({ limit: Math.max(0, max - counted), unlockedBy: null })
+    // The alternatives a unit fits, as `checkRoster` counts them: any one counts it towards `max`.
+    const alternatives = shared.anyOf ?? [shared.keywords]
+    const fits = (held: readonly string[]) => alternatives.flatMap((alternative, at) => (holdsAll(held, alternative) ? [at] : []))
+    const mine = fits(keywords)
+    if (!mine.length) continue
+    const counted = othersKeywords.map(fits).filter((fitted) => fitted.length)
+    if (max !== undefined) found.push({ limit: Math.max(0, max - counted.length), unlockedBy: null })
+    // With `exclusive`, every unit counted fits one alternative in common, so one sharing none with the others takes no copy.
+    if (shared.exclusive && !counted.reduce((common, fitted) => common.filter((at) => fitted.includes(at)), mine).length)
+      found.push({ limit: 0, unlockedBy: null })
   }
   const allies = faction?.allies ?? []
   const entryOf = (id: string) =>
