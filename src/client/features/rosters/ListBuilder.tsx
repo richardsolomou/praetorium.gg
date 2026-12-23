@@ -536,13 +536,15 @@ export function ListBuilder({
     [setPreview, setSelected, setShowing],
   )
   /** Turning a unit's customisation on opens its pane at the fields; turning it off puts the unit back as printed. */
+  const [revealingCustom, setRevealingCustom] = useState<number | null>(null)
   const customise = useCallback(
     (index: number) => {
       const opening = selection.current.picks[index]?.custom === undefined
       edit.customise(index, opening ? {} : undefined)
+      setRevealingCustom(opening ? index : null)
       if (opening) selectUnit(index)
     },
-    [edit, selectUnit],
+    [edit, selectUnit, setRevealingCustom],
   )
   const reportUnit = useCallback(
     (index: number) => {
@@ -775,7 +777,12 @@ export function ListBuilder({
       onBases={setPickBases}
       custom={
         selected !== null && selectedPick?.custom && !frozen ? (
-          <CustomUnitSection custom={selectedPick.custom} onChange={building ? (custom) => edit.customise(selected, custom) : undefined} />
+          <CustomUnitSection
+            custom={selectedPick.custom}
+            onChange={building ? (custom) => edit.customise(selected, custom) : undefined}
+            reveal={revealingCustom === selected}
+            onRevealed={() => setRevealingCustom(null)}
+          />
         ) : undefined
       }
       footer={optimisticUnit ? <UnitPhoto entryId={optimisticUnit.entryId} name={optimisticUnit.name} /> : undefined}

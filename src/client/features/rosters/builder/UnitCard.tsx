@@ -246,8 +246,10 @@ export function UnitCard({
               <span>{upgrade}</span>
             </span>
           ))}
-          {customAbilities.map((ability) => (
-            <span key={ability} className="mt-0.5 block text-xs font-semibold text-achieved">
+          {customAbilities.map((ability, at) => (
+            // The player names abilities freely, so two can share a name.
+            // eslint-disable-next-line react/no-array-index-key
+            <span key={`${at}:${ability}`} className="mt-0.5 block text-xs font-semibold text-achieved">
               <span className="sr-only">Custom ability: </span>
               <span>{ability}</span>
             </span>

@@ -1,5 +1,5 @@
 import { Plus, Trash2 } from 'lucide-react'
-import { useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -33,8 +33,25 @@ function pointChoices(points: number) {
  * The points a customisation adds or takes away, and the abilities the player wrote, beside the unit's Enhancements.
  * Without `onChange` it reads them out, as anyone the list is shared with sees them.
  */
-export function CustomUnitSection({ custom, onChange }: { custom: CustomUnit; onChange?: (custom: CustomUnit) => void }) {
+export function CustomUnitSection({
+  custom,
+  onChange,
+  reveal = false,
+  onRevealed,
+}: {
+  custom: CustomUnit
+  onChange?: (custom: CustomUnit) => void
+  /** Just turned on: the pane, which opens at the top of a tall loadout, scrolls to the fields. */
+  reveal?: boolean
+  onRevealed?: () => void
+}) {
   const id = useId()
+  const section = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!reveal) return
+    section.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    onRevealed?.()
+  }, [reveal, onRevealed])
   const points = custom.points ?? 0
   const abilities = custom.abilities ?? []
   const choices = pointChoices(points)
@@ -51,7 +68,7 @@ export function CustomUnitSection({ custom, onChange }: { custom: CustomUnit; on
     onChange?.(withAbilities(abilities.map((ability, index) => (index === position ? { ...ability, [field]: value } : ability))))
   if (!onChange && !shownCustom({ custom })) return null
   return (
-    <section data-custom-unit>
+    <section ref={section} data-custom-unit>
       <h2 className="rubric mb-3 flex items-center gap-2">Custom abilities and points {shownCustom({ custom }) ? <CustomTag /> : null}</h2>
       <div className="space-y-3">
         {onChange ? (
