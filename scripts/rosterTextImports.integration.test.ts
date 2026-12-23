@@ -1392,6 +1392,21 @@ Knight Castellan: 2 shieldbreaker missile launchers and twin siegebreaker cannon
       ['5x thunder hammer', '5x stormfrag auto-launcher'],
     ],
     [
+      'in fewer words',
+      newRecruit(
+        'Chaos - Chaos Knights',
+        '1x Knight Despoiler (380 pts): Battle cannon and heavy stubber, Reaper chainsword, Daemonbreath meltagun, Titanic feet',
+      ),
+      'Knight Despoiler',
+      ['1x despoiler battle cannon', '1x diabolus heavy stubber', '1x reaper chainsword', '1x daemonbreath meltagun'],
+    ],
+    [
+      'with an ampersand for "and"',
+      newRecruit('Xenos - Drukhari', '1x Raider (80 pts): Bladevanes & chainsnares, Disintegrator cannon'),
+      'Raider',
+      ['1x bladevanes and chainsnares', '1x disintegrator cannon'],
+    ],
+    [
       'in brackets after what it replaces',
       newRecruit(
         'Xenos - Orks',
@@ -1629,6 +1644,12 @@ Terminators Gardes Loups (385 Points)
 Exported with App Version: v2.8.1 (1), Data Version: v995`
     const result = translated(file)
     expect([...result.unknown, ...result.unplaced]).toEqual([])
+    // Each squad prints what its models start with, so none may come in with a loadout chosen for it.
+    expect(result.units.map((unit) => [unit.models, unit.vs?.options])).toEqual([
+      [3, {}],
+      [3, {}],
+      [10, {}],
+    ])
     expect(result.detachmentIds).toHaveLength(2)
     expect([result.currentPoints, result.reportedPoints]).toEqual([585, 585])
   })

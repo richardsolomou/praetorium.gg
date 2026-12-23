@@ -1513,10 +1513,14 @@ function inEnglish(
 
 /** The pieces a line's name joins, each with the count it starts with, as "2 Hades autocannons" or "Chainfist and combi-bolter". */
 const joinedPieces = (name: string) =>
-  name.split(/,\s+|\s+(?:and|&)\s+/i).map((piece) => {
-    const [, count, rest = piece] = piece.match(COUNTED) ?? []
-    return { name: rest, count: count === undefined ? undefined : countOf(count) }
-  })
+  // Spaces are read as one each first, so a line of them can't make the split backtrack.
+  name
+    .replace(/\s+/g, ' ')
+    .split(/, | (?:and|&) /i)
+    .map((piece) => {
+      const [, count, rest = piece] = piece.match(COUNTED) ?? []
+      return { name: rest, count: count === undefined ? undefined : countOf(count) }
+    })
 
 /**
  * Whether the line at `at` only heads the lines after it, which print each piece its name joins or counts again, as
