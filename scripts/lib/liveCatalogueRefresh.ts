@@ -44,8 +44,6 @@ type Options = {
  * its server projections and browser downloads. Returns null when the sources have not moved.
  */
 export function prepareLiveRevision(root: string, compiler: string, { bootstrap = false, archive }: Options = {}) {
-  const terrainCache = process.env.CATALOGUE_BATTLEMASTER_CACHE?.trim() || path.join(root, 'battlemaster-cache')
-  process.env.CATALOGUE_BATTLEMASTER_CACHE = terrainCache
   return async (staging: string, previous: ReturnType<typeof liveCatalogueRevision>) => {
     const configured = readCatalogueComposition(path.resolve('catalogue'))
     let next = bootstrap
@@ -78,14 +76,6 @@ export function prepareLiveRevision(root: string, compiler: string, { bootstrap 
       if (held?.baseSources) {
         const { baseSources, ...composition } = held
         next = { sources: baseSources, composition }
-      }
-    }
-    const terrainRevision = prior && readCatalogueComposition(prior)?.baseSources?.battlemaster.revision
-    if (prior && terrainRevision && fs.existsSync(path.join(prior, 'battlemaster/layouts'))) {
-      const cached = path.join(terrainCache, terrainRevision)
-      if (!fs.existsSync(cached)) {
-        fs.mkdirSync(path.dirname(cached), { recursive: true })
-        fs.cpSync(path.join(prior, 'battlemaster'), cached, { recursive: true })
       }
     }
     const composition = next.composition && {

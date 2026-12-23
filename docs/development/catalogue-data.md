@@ -4,7 +4,7 @@ Pins live in `catalogue/composition.json`, `catalogue/sources.json`, and `catalo
 
 The snapshot is VS-only: `catalogue/sources.json` pins no BSData tree (`definitions`), and `composeCatalogue` refuses a composition that names one. Earlier snapshots that hold the tree still parse, since `definitions` is one of `RETIRED_SOURCE_NAMES`, but the loader reads every snapshot from VS Data alone (`loadCatalogue`, `treelessCatalogue`), as a device reads every download (`buildConstruction`), so re-pinning the tree serves nothing from it. Nothing reads BSData's tree any more: the builder engine that built a catalogue pick from it, and the archive suites and parity tools that compared VS Data with it, are gone, so where this guide still describes a catalogue pick, read it as history.
 
-Battlemaster serves only its latest catalogue. Once it moves off `battlemaster.revision`, materializing reads the pinned layouts from the release `catalogue.json` locks (`fetchSnapshotFiles`, with the store's read key) and refuses them unless they hash to the pin, so moving the pin needs a catalogue Battlemaster still serves. A live refresh never follows Battlemaster, since its terrain corrections (`catalogue/patches/battlemaster`) name the one catalogue they were written against and refuse any other: it reports the catalogue Battlemaster serves and keeps the pin, which moves only with those corrections rewritten.
+Chapter Approved and Combat Patrol battlefields come from VS Data's terrain records (`vs-data/terrain`). Battlemaster, which drew them before, is one of `RETIRED_SOURCE_NAMES` too: snapshots that hold its layouts still parse, nothing materializes or reads them, and its terrain corrections are gone, so a battlefield correction goes to VS Data.
 
 ## Rules text
 
