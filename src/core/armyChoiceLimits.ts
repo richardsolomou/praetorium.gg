@@ -137,7 +137,7 @@ function matchedRepeats(uses: readonly ArmyChoiceUse[], selection: ChoiceSelecti
     slots.some((pool, slot) => {
       if (tried.has(slot) || (pool.options && !pool.options.some((option) => sameOption(option, repeats[repeat]!)))) return false
       tried.add(slot)
-      if (holder[slot] !== undefined && !place(holder[slot]!, tried)) return false
+      if (holder[slot] !== undefined && !place(holder[slot], tried)) return false
       holder[slot] = repeat
       return true
     })
@@ -199,7 +199,7 @@ export function choiceChangeBlocks(
     const at = candidate.filter(
       (other) => other.round === use.round && other.phase === use.phase && other.turn === use.turn && howPicked(other, selection) === how,
     ).length
-    if (how === 'rolled' ? at > selection.roll!.count : !limit!.addedBy?.length && at > selection.choose) return 'at-once'
+    if (how === 'rolled' ? at > selection.roll!.count : !limit.addedBy?.length && at > selection.choose) return 'at-once'
     return null
   }
 }
@@ -253,7 +253,7 @@ export function armyChoiceStanding(
     extraUses: (limit?.extraUses ?? []).map(({ source, options: only, count }, at) => ({
       source,
       ...(only ? { options: only } : {}),
-      left: selection ? matchedRepeats(uses, selection, limit!.extraUses!).left[at]! : count,
+      left: selection ? matchedRepeats(uses, selection, limit.extraUses!).left[at]! : count,
     })),
     restrictions: limit?.restrictions ?? [],
   }
