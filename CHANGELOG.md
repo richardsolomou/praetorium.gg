@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.350.55 (2026-12-23)
+
+### Patch Changes
+
+- 1fc5170: [rosters] Plasma Accelerator Rifle, Supernova Launcher and Thermoneutronic Projector now show the weapon they improve on its own line with its better numbers, and the simulator counts them.
+- 0bd4372: [rosters] Loadout options now show how a swap changes the unit's points, so a cheaper weapon shows what it saves.
+
 ## 0.350.54 (2026-12-23)
 
 ### Patch Changes
