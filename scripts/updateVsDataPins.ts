@@ -59,6 +59,14 @@ export function heldMajor(pinned: string, tags: readonly string[]): string | nul
   return best?.tag ?? null
 }
 
+/** `<pinned tag> <held tag>` for each pin, the current and the earlier ones, that a release above its MAJOR waits on. */
+export function heldLines(summaries: Pin & { earlier: readonly Pin[] }, tags: readonly string[]) {
+  return [summaries, ...summaries.earlier].flatMap((pin) => {
+    const major = heldMajor(pin.release, tags)
+    return major ? [`${pin.release} ${major}`] : []
+  })
+}
+
 async function releasesOf(repository: string, token: string | undefined) {
   const all: Release[] = []
   for (let page = 1; ; page++) {
@@ -79,11 +87,11 @@ if (isEntryPoint(import.meta.url)) {
   sourcesSchema.parse(sources)
   const published = await releasesOf(sources.summaries.repository, process.env.GITHUB_TOKEN)
   const tags = published.map((release) => release.tag_name)
+  // Before any pin moves, so a held release still reaches the owner when a move below fails.
+  const held = heldLines(sources.summaries, tags)
+  if (values.held) fs.writeFileSync(values.held, held.map((line) => `${line}\n`).join(''))
   const moved: string[] = []
-  const held: string[] = []
   const update = (pin: Pin) => {
-    const major = heldMajor(pin.release, tags)
-    if (major) held.push(`${pin.release} ${major}`)
     const tag = nextRelease(pin.release, tags)
     const next = tag && published.find((release) => release.tag_name === tag)
     if (!next) return
@@ -98,6 +106,5 @@ if (isEntryPoint(import.meta.url)) {
   sources.summaries.earlier.forEach(update)
 
   if (moved.length) fs.writeFileSync(SOURCES, `${JSON.stringify(sources, null, 2)}\n`)
-  if (values.held) fs.writeFileSync(values.held, held.map((line) => `${line}\n`).join(''))
   for (const line of moved) console.log(line)
 }
