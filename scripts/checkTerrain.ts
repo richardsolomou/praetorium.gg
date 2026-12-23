@@ -61,6 +61,9 @@ if (fs.existsSync(printedFile)) {
     }
   ).entries
   const key = ({ from, to }: Line) => [from.x, from.y, to.x, to.y].map((value) => value.toFixed(4)).join()
+  // Ends the card prints partway along a side the line runs along. This generator's card corner is 18″ down, where its
+  // footprint's straight side runs on to 17″.
+  const alongSide = new Set(['terrain-1ac3966f-8490-4c43-83c5-9fedeef94d98 area-2 top 18'])
   const failures: string[] = []
   let twins = 0
   let near = 0
@@ -92,11 +95,32 @@ if (fs.existsSync(printedFile)) {
         }),
       )
     }
-    const off = (what: string, end: Line['to'], index: number) => {
+    // Inside the footprint or on its outline, allowing for the 0.002″ the cards' ends sit off Battlemaster's outlines.
+    const covers = (point: Line['to'], index: number) => {
+      const points = geometry.areas[index]!.points
+      let inside = false
+      for (let at = 0, before = points.length - 1; at < points.length; before = at++) {
+        const a = points[at]!
+        const b = points[before]!
+        if (a.y > point.y !== b.y > point.y && point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x) inside = !inside
+      }
+      return inside || gap(point, index) <= 0.05
+    }
+    const off = (what: string, { from, to }: Line, index: number, source: (typeof listed)[number]) => {
       // To the hundredth of an inch, so float noise on a piece that sits exactly at the limit doesn't count.
-      const distance = Math.round(gap(end, index) * 100) / 100
+      const distance = Math.round(gap(to, index) * 100) / 100
       if (distance > 0.1) near++
       if (distance > 0.25) failures.push(`${id} area-${index + 1}: ${what} ends ${distance.toFixed(2)}″ off the piece`)
+      if (alongSide.has(`${id} ${source.area} ${source.edge} ${source.value}`)) return
+      // An end on the outline is not enough: a piece moved along the line keeps the old end on one of its sides. So a line
+      // that runs into or along the piece before its end must leave the piece there, as one run along a side to the far
+      // corner does. The most a card's line runs into its piece today is 0.27″.
+      const length = Math.hypot(to.x - from.x, to.y - from.y)
+      const back = (inches: number) => ({ x: to.x + ((from.x - to.x) / length) * inches, y: to.y + ((from.y - to.y) / length) * inches })
+      let run = 0
+      while (run + 0.01 <= length && covers(back(run + 0.01), index)) run += 0.01
+      if (run > 0.4 && covers(back(-0.3), index))
+        failures.push(`${id} area-${index + 1}: ${what} runs ${run.toFixed(2)}″ into the piece before its end`)
     }
     const printed = new Map(listed.map((entry) => [key(line(entry)), entry]))
     const drawn = [
@@ -107,7 +131,7 @@ if (fs.existsSync(printedFile)) {
       const index = entry.area ? Number(entry.area.slice(5)) - 1 : -1
       const found = drawn.find((candidate) => candidate.index === index && key(candidate.measurement) === key(line(entry)))
       if (!found) failures.push(`${id}: ${entry.area ?? 'layout'} ${entry.edge} ${entry.value}″ at ${entry.at} is not drawn`)
-      else if (index >= 0) off(`printed ${entry.edge} ${entry.value}″`, found.measurement.to, index)
+      else if (index >= 0) off(`printed ${entry.edge} ${entry.value}″`, found.measurement, index, entry)
     }
     // A twin is the line through the board's centre from a printed one, drawn on the footprint opposite its source's.
     for (const { measurement, index } of drawn) {
@@ -118,7 +142,7 @@ if (fs.existsSync(printedFile)) {
       if (!source) failures.push(`${id}: a drawn distance matches no printed one`)
       else if (source.area && index < 0)
         failures.push(`${id}: the twin of ${source.area} ${source.edge} ${source.value}″ has no opposite piece`)
-      else if (index >= 0) off(`twin of ${source.edge} ${source.value}″`, measurement.to, index)
+      else if (index >= 0) off(`twin of ${source.edge} ${source.value}″`, measurement, index, source)
     }
   }
   console.log(`printed distances: ${entries.length} entries and ${twins} twins, ${near} ends over 0.1″ off their piece`)
