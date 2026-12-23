@@ -177,10 +177,11 @@ function activeAt(selection: ChoiceSelection, added: boolean, uses: readonly Arm
  * never refused as already active. Every other rule records each option a press keeps that the round hasn't used as a
  * new pick.
  */
-export function carriedOver(limit: FrozenChoiceLimit | undefined, uses: readonly ArmyChoiceUse[], clock: ChoiceClock) {
+export function carriedOver(limit: FrozenChoiceLimit | undefined, uses: () => readonly ArmyChoiceUse[], clock: ChoiceClock) {
   const selection = limit?.selection
   if (!selection || selection.stacks || limit.allActive || !limit.addedBy?.length) return () => false
-  const active = activeAt(selection, true, uses, placesOf(selection, clock), { round: clock.now.round, order: clock.order(clock.now) })
+  // The uses are read only here, for a rule that can carry: a fold asks this of every press.
+  const active = activeAt(selection, true, uses(), placesOf(selection, clock), { round: clock.now.round, order: clock.order(clock.now) })
   return (option: string) => active.some((each) => sameOption(each, option))
 }
 

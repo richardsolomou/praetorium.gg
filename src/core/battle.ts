@@ -2583,11 +2583,14 @@ function applyArmyChoice(state: BattleState, player: PlayerState, command: Extra
  * before it. A unit's own pick carries nothing.
  */
 function armyCarriedOver(state: BattleState, player: PlayerState, command: Extract<Command, { kind: 'use-army-choice' }>) {
+  // Only an option kept beside the press's own can carry. The army's uses are read only for a rule that can carry, as a
+  // seated player's log may name a new rule with every press.
+  if (command.unitKey !== undefined || !command.alongside?.length) return () => false
   const clock = armyChoiceClock(state, player)
-  if (command.unitKey !== undefined || !clock) return () => false
+  if (!clock) return () => false
   return carriedOver(
     choiceLimitOf(player.roster?.built?.choiceLimits, command.rule),
-    armyChoiceUsesOf(player.choiceUses, command.rule),
+    () => armyChoiceUsesOf(player.choiceUses, command.rule),
     clock,
   )
 }
