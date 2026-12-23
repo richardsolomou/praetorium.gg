@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import composition from '../../catalogue/composition.json' with { type: 'json' }
+import { legacyImportIds } from './legacyNames'
 import { loadRules } from './rules'
 import { hasDetachmentSemantics, missionFor } from '../shared/rules'
 import type { PointsSnapshot, VsDataConstruction } from '../core/vsDataConstruction'
@@ -776,4 +777,19 @@ it('inherits the parent’s Detachments without leaking another chapter’s', ()
 it('offers no Stratagems from a snapshot that holds no VS Data release', () => {
   fs.rmSync(path.join(directory, 'summaries'), { recursive: true })
   expect(loadedRules().byDetachment.get('death-guard')?.get('flyblown-host') ?? []).toEqual([])
+})
+
+it('gives the base’s own rules version the base’s rules, which are what it would read itself', () => {
+  const held = rules()
+  const own = { rulesVersion: base.edition.id }
+
+  expect(loadedRules({ ...own, base: held })).toBe(held)
+  expect(loadedRules(own)).toEqual(held)
+})
+
+it('reads a rules version that froze IDs of its own by those, whatever the base holds', () => {
+  const key = Object.keys(legacyImportIds.units).find((id) => id.includes('~'))
+  const held = rules()
+
+  expect(loadedRules({ rulesVersion: key!.split('~')[0]!, base: held })).not.toBe(held)
 })

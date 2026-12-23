@@ -42,7 +42,7 @@ export function holdsCatalogueTree(directory: string) {
 export function loadCatalogue(
   directory = catalogueDirectory(),
   edition?: CatalogueEdition,
-  options?: { snapshotDirectory?: string },
+  options?: { snapshotDirectory?: string; base?: LoadedCatalogue },
 ): LoadedCatalogue | null {
   return completeSteps(loadCatalogueSteps(directory, edition, options))
 }

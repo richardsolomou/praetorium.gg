@@ -90,15 +90,13 @@ export function catalogueEditionLoaders(
     const original = configuration.base ? (base() ?? undefined) : undefined
     const catalogue = yield* loadCatalogueSteps(target, configuration.edition, { snapshotDirectory: directory, base: original })
     if (!catalogue) throw new Error(`edition ${editionId} has no catalogue data`)
-    const shared = original && baseRules()
-    const rules =
-      shared ??
-      (yield* loadRulesSteps(target, {
-        iconDirectory: path.join(directory, 'icons'),
-        snapshotDirectory: directory,
-        rulesVersion: editionId,
-        catalogue,
-      }))
+    const rules = yield* loadRulesSteps(target, {
+      iconDirectory: path.join(directory, 'icons'),
+      snapshotDirectory: directory,
+      rulesVersion: editionId,
+      catalogue,
+      base: original && baseRules(),
+    })
     if (runtime)
       for (const id of configuration.edition.catalogueIds) {
         const bookId = editionCatalogueId(editionId, id)
