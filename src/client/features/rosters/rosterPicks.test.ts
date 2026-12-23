@@ -91,18 +91,26 @@ it('keeps a saved unit on the cheapest choices it never made through the builder
   expect(annotatedPicks([{ entryId: 'leman-russ', floor: true }])[0]?.floor).toBe(true)
 })
 
-it('saves a customisation without an ability still waiting for its name, which the stored list refuses', () => {
+it('saves a customisation as the stored list returns it, so its own save never reloads the builder', () => {
   const custom = {
-    points: 10,
     abilities: [
-      { name: 'Second Wind', description: '' },
+      { description: 'Stands back up ', name: 'Second Wind ' },
       { name: '  ', description: 'Half typed' },
     ],
-  }
-  expect(annotatedPicks([{ entryId: 'squad', custom }])[0]?.custom).toEqual({
     points: 10,
-    abilities: [{ name: 'Second Wind', description: '' }],
-  })
+  }
+  const sent = annotatedPicks([{ entryId: 'squad', custom }])
+  const stored = saveRosterSchema.parse({
+    catalogueId: 'army',
+    detachmentIds: [],
+    disposition: null,
+    limit: 2000,
+    name: 'Crusade',
+    prep: null,
+    picks: sent,
+  }).picks
+  expect(sent[0]?.custom).toEqual({ points: 10, abilities: [{ name: 'Second Wind', description: 'Stands back up' }] })
+  expect(JSON.stringify(annotatedPicks(stored))).toBe(JSON.stringify(sent))
 })
 
 it('sends a VS Data pick its loadout', () => {
