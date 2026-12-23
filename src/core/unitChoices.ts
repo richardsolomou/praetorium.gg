@@ -220,7 +220,7 @@ export function vsUnitChoices(definitions: VsDataDefinitions, picked: VsRosterUn
         profile: model.id,
       })),
     })
-  const priceOf = (item: string) => wargearPoints(definitions, unit, item)
+  const priceOf = (item: string, option?: string) => wargearPoints(definitions, unit, item, option)
   // Options whose every choice each model takes at most one of together, as a Tempestus Scion's swap and its add-ons.
   const perModel = (unit.data.optionGroups ?? [])
     .filter((group) => group.per === 'carrier' && group.max === 1 && group.options.every((member) => !member.choices && !member.weight))
@@ -259,7 +259,7 @@ export function vsUnitChoices(definitions: VsDataDefinitions, picked: VsRosterUn
       options: option.choices.map((choice) => ({
         id: choice.id,
         name: choice.name,
-        points: priceOf(choice.id),
+        points: priceOf(choice.id, option.id),
         count: choice.count,
         min: 0,
         max: Math.max(choice.count, full ? (swapped(choice.id) ?? choice.most) : choice.most),
