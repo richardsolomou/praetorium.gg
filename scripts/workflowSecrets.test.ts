@@ -53,8 +53,32 @@ it('names a main-only secret only where main-only fills it', () => {
     ...mainOnlySecrets(env).map((name) => `${file}: ${name}`),
     ...Object.entries(jobs).flatMap(([id, job]) => readOutside(job).map((name) => `${file} ${id}: ${name}`)),
   ])
+  // Temporary, and goes with the workflow: comparing the repository's own copies with main-only's means reading them outside it.
+  const compared = [
+    'APPLE_CLIENT_ID',
+    'APPLE_KEY_ID',
+    'APPLE_PRIVATE_KEY',
+    'DISCORD_BOT_TOKEN',
+    'DISCORD_CLIENT_ID',
+    'DISCORD_CLIENT_SECRET',
+    'DISCORD_GUILD_ID',
+    'DISCORD_SUPPORTER_ROLE_ID',
+    'EXPO_PUSH_ACCESS_TOKEN',
+    'KOFI_VERIFICATION_TOKEN',
+    'POSTHOG_SUPPORT_API_KEY',
+    'POSTHOG_SUPPORT_IDENTITY_SECRET',
+    'PRAETORIUM_GITHUB_CLIENT_ID',
+    'PRAETORIUM_GITHUB_CLIENT_SECRET',
+    'STAGING_AUTH_SECRET',
+    'SUPPORT_REPLY_WEBHOOK_SECRET',
+    'TYPESAFE_API_KEY',
+    'DOKPLOY_API_KEY',
+  ]
   // Its value counts only until main-only holds PREVIEW_REGISTRY_PASSWORD, the name it is passed under.
-  expect(outside).toEqual(['dokploy-preview-deploy.yml deploy: GHCR_PULL_TOKEN'])
+  expect(outside).toEqual([
+    ...compared.map((name) => `compare-secret-copies.yml repository: ${name}`),
+    'dokploy-preview-deploy.yml deploy: GHCR_PULL_TOKEN',
+  ])
 })
 
 it.each([
