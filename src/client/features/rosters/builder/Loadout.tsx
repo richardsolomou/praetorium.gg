@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { DatasheetSaves } from '../../../components/InvulnerableSaves'
 import { usePostHog } from '@posthog/react'
-import { cloneElement, type ReactElement, type ReactNode, useEffect, useMemo, useRef } from 'react'
+import { cloneElement, type ReactElement, type ReactNode, useContext, useEffect, useMemo, useRef } from 'react'
 import { EditPencil } from './EditPencil'
+import { CustomStatline, customWeaponNote } from './CustomStats'
+import type { CustomUnit } from '../../../../core/customUnits'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import type { RosterPick } from '../../../../core/roster'
@@ -17,6 +19,7 @@ import { useSettled } from '../../../useSettled'
 import {
   distinctUnitLines,
   UnitLines,
+  WeaponProfileNote,
   type WeaponMark,
   WeaponProfiles,
   WeaponSlotLabel,
@@ -91,6 +94,8 @@ type Props = {
   footer?: ReactNode
   /** The unit's customisation for narrative play, after its Enhancements and upgrades. */
   custom?: ReactNode
+  /** While its player customises the unit, its customisation, which the statline and each weapon then change in place. */
+  customStats?: { custom: CustomUnit; onChange: (custom: CustomUnit) => void }
   /** Told the bases the selected pick needs, for the model count beside the pane's title to show. */
   onBases?: (bases: PickBases | null) => void
   /** Whose in-battle picks the pane offers, as a list or an army in a battle, showing the profiles as each leaves them. */
@@ -158,6 +163,7 @@ export function Loadout({
   optionNote,
   footer,
   custom,
+  customStats,
   battleChoices,
   standing,
   slotLabels = true,
@@ -213,6 +219,25 @@ export function Loadout({
     enabled: request.enabled && (pickIndex === null || settledPicks[pickIndex]?.entryId === unit?.entryId),
     placeholderData: (previous, previousQuery) => (forSameUnit(previousQuery) ? previous : undefined),
   })
+  // The steppers read the figures the datasheet prints, which the unit's own changes replace, from the pick without them.
+  const printedPicks = useMemo(
+    () => (customStats && pickIndex !== null ? withoutCustomStats(settledPicks, pickIndex) : settledPicks),
+    [customStats, pickIndex, settledPicks],
+  )
+  const printedRequest = loadoutDatasheetsQuery(
+    catalogueId,
+    unit?.entryId ?? '',
+    detachments,
+    printedPicks,
+    pickIndex,
+    persistedRoster,
+    fielded,
+    listCatalogueId,
+  )
+  const { data: printedSheets } = useQuery({
+    ...printedRequest,
+    enabled: printedRequest.enabled && Boolean(customStats) && pickIndex !== null && settledPicks[pickIndex]?.entryId === unit?.entryId,
+  })
   useEffect(() => {
     const measured = sheets && datasheetLoad(sheets)
     if (!sheets || !measured || dataUpdatedAt <= capturedAt.current) return
@@ -256,6 +281,12 @@ export function Loadout({
   // it: an enhancement that adds to a weapon's Attacks is part of the choice, so it
   // has to be visible before the choice is made rather than after.
   const availableSheet = useMemo(() => battleSheet(sheets?.available), [battleSheet, sheets?.available])
+  const printedSheet = customStats ? printedSheets?.selected : undefined
+  const outerWeaponNote = useContext(WeaponProfileNote)
+  const weaponNote = useMemo(
+    () => (customStats && printedSheet ? customWeaponNote({ ...customStats, printed: printedSheet }) : null),
+    [customStats, printedSheet],
+  )
 
   if (loading) return <LoadoutLoading />
   if (!unit) {
@@ -386,153 +417,161 @@ export function Loadout({
           }
         >
           <div className="w-full min-w-0 space-y-4">
-            {controlsOnly ? null : (
-              <div className="space-y-1.5">
-                {profile ? <UnitLines profile={profile} lines={lines} keywordRules={rules} /> : null}
-                {profile ? (
-                  <DatasheetSaves
-                    sheet={{
-                      id: unit.entryId,
-                      profiles: lines.length > 1 ? lines : [profile],
-                      bearerSaves: sheet.bearerSaves,
-                      customSaves: sheet.customSaves,
-                    }}
-                    look="panel"
-                  />
-                ) : null}
-                <BattleChoices
-                  choices={battle.choices}
-                  chosen={battle.chosen}
-                  onChoose={battle.choose}
-                  locked={battle.locked}
-                  rules={rules}
-                  owners={{ abilities, detachments: ruleOwners, catalogueId }}
-                />
-              </div>
-            )}
-            {viewed ? (
-              // Read, a loadout is the weapons the unit holds under the headings building it uses, listed rather than chosen.
-              // Not a section of its own, so a model's card is the only section a weapon sits in.
-              <div>
-                <h2 className="rubric mb-3 flex items-center gap-1.5">
-                  Loadout
-                  {onEdit && unit.choices.some((choice) => !choice.kind && choice.key !== VS_ALLEGIANCE) ? (
-                    // Read lists the weapons rather than choosing them, so a unit with wargear to choose says where it can.
-                    <EditPencil
-                      label={`Choose ${unit.name} wargear`}
-                      tooltip="Choose wargear in Edit"
-                      onClick={() => {
-                        focusWargear.current = true
-                        onEdit()
+            <WeaponProfileNote.Provider value={weaponNote ?? outerWeaponNote}>
+              {controlsOnly ? null : (
+                <div className="space-y-1.5">
+                  {customStats && printedSheet && profile ? (
+                    <CustomStatline sheet={sheet} printed={printedSheet} {...customStats} />
+                  ) : profile ? (
+                    <UnitLines profile={profile} lines={lines} keywordRules={rules} />
+                  ) : null}
+                  {profile ? (
+                    <DatasheetSaves
+                      sheet={{
+                        id: unit.entryId,
+                        profiles: lines.length > 1 ? lines : [profile],
+                        bearerSaves: sheet.bearerSaves,
+                        customSaves: sheet.customSaves,
                       }}
+                      look="panel"
                     />
                   ) : null}
-                </h2>
-                <WeaponSlotLabel.Provider value={viewed.slotOf}>
-                  <div className="space-y-4">
-                    {viewed.ranged.length ? <WeaponSummary title="Ranged" label weapons={viewed.ranged} rules={rules} mark={mark} /> : null}
-                    <MeleeByModel groups={viewed.melee} rules={rules} mark={mark} />
-                  </div>
-                </WeaponSlotLabel.Provider>
-              </div>
-            ) : hasLoadout ? (
-              <div ref={wargear} data-onboarding="roster-loadout">
-                <h2 className="rubric mb-3">Loadout</h2>
-                <div className="space-y-6">
-                  {unit.models.length ? (
-                    <div className="space-y-6">
-                      {cards.map((model) =>
-                        // A VS Data pick's cards read as its choices, each in a box saying what it allows. A catalogue pick keeps
-                        // the card that counts each row.
-                        editable && showOptions && !models.get(model) && drawsCounted(model, unit.choices) ? (
-                          <ChoiceCard
-                            key={model.members.map((member) => member.id).join('/')}
-                            model={model}
-                            named={cards.length > 1}
-                            choices={unit.choices}
-                            weapons={weapons}
-                            abilities={abilities}
-                            rules={rules}
-                            onChoose={onChoose}
-                            onSpread={onSpread}
-                            takesSpread={pick ? (updates) => vsTakesSpread(pick, unit, updates) : undefined}
-                            takesSteps={pick ? (steps) => vsTakesSteps(pick, unit, steps) : undefined}
-                            priceChange={pick ? (presses, after) => vsPriceChange(pick, unit, presses, after) : undefined}
-                            editable={editable}
-                            controlsDisabled={controlsDisabled}
-                            optionNote={optionNote}
-                            rosterEditor={rosterEditor}
-                            improved={onCard?.model === model ? onCard.improved : undefined}
-                          />
-                        ) : (
-                          <ModelCard
-                            // A datasheet can name two kinds of model the same, so what tells
-                            // the cards apart is the models they hold rather than the heading.
-                            key={model.members.map((member) => member.id).join('/')}
-                            model={model}
-                            models={unit.models}
-                            unitOptions={unitOptions}
-                            unitModels={unit.size.models}
-                            choices={unit.choices}
-                            stands={models.get(model) ?? null}
-                            onChoose={onChoose}
-                            onSpread={onSpread}
-                            priceChange={pick ? (presses) => vsPriceChange(pick, unit, presses) : undefined}
-                            editable={editable}
-                            controlsDisabled={controlsDisabled}
-                            showOptions={showOptions}
-                            optionNote={optionNote}
-                            saved={saved}
-                            standing={standing}
-                            improved={onCard?.model === model ? onCard.improved : undefined}
-                            {...described}
-                          />
-                        ),
-                      )}
-                      {!controlsOnly && extraRanged.length + extraMelee.length > 0 ? (
-                        <CarriedWeapons weapons={[...extraRanged, ...extraMelee]} abilities={abilities} rules={rules} />
+                  <BattleChoices
+                    choices={battle.choices}
+                    chosen={battle.chosen}
+                    onChoose={battle.choose}
+                    locked={battle.locked}
+                    rules={rules}
+                    owners={{ abilities, detachments: ruleOwners, catalogueId }}
+                  />
+                </div>
+              )}
+              {viewed ? (
+                // Read, a loadout is the weapons the unit holds under the headings building it uses, listed rather than chosen.
+                // Not a section of its own, so a model's card is the only section a weapon sits in.
+                <div>
+                  <h2 className="rubric mb-3 flex items-center gap-1.5">
+                    Loadout
+                    {onEdit && unit.choices.some((choice) => !choice.kind && choice.key !== VS_ALLEGIANCE) ? (
+                      // Read lists the weapons rather than choosing them, so a unit with wargear to choose says where it can.
+                      <EditPencil
+                        label={`Choose ${unit.name} wargear`}
+                        tooltip="Choose wargear in Edit"
+                        onClick={() => {
+                          focusWargear.current = true
+                          onEdit()
+                        }}
+                      />
+                    ) : null}
+                  </h2>
+                  <WeaponSlotLabel.Provider value={viewed.slotOf}>
+                    <div className="space-y-4">
+                      {viewed.ranged.length ? (
+                        <WeaponSummary title="Ranged" label weapons={viewed.ranged} rules={rules} mark={mark} />
                       ) : null}
+                      <MeleeByModel groups={viewed.melee} rules={rules} mark={mark} />
                     </div>
-                  ) : controlsOnly ? null : (
-                    <CarriedWeapons weapons={[...equippedRanged, ...equippedMelee]} abilities={abilities} rules={rules} />
-                  )}
-                  {wargearLoose.length ? <div className="grid gap-5">{wargearLoose.map((choice) => looseChoice(choice))}</div> : null}
+                  </WeaponSlotLabel.Provider>
                 </div>
-              </div>
-            ) : null}
-            {specials.length ? (
-              <section data-onboarding="roster-enhancements">
-                <h2 className="rubric mb-3">
-                  {specials.some((choice) => choice.kind === 'enhancement')
-                    ? specials.some((choice) => choice.kind === 'upgrade')
-                      ? 'Enhancements and upgrades'
-                      : 'Enhancements'
-                    : 'Unit upgrades'}
-                </h2>
-                <div className="grid gap-5">
-                  {specialLoose.map((choice) => looseChoice(choice, specials.length > 1))}
-                  {fixed.map((choice) => (
-                    <SpecialChoice
-                      key={choice.key}
-                      choice={choice}
-                      unitName={unit.name}
-                      labelled={specials.length > 1}
-                      editable={false}
-                      onChoose={onChoose}
-                      reminders={reminders}
-                      detachmentRuleOwners={ruleOwners}
-                    />
-                  ))}
+              ) : hasLoadout ? (
+                <div ref={wargear} data-onboarding="roster-loadout">
+                  <h2 className="rubric mb-3">Loadout</h2>
+                  <div className="space-y-6">
+                    {unit.models.length ? (
+                      <div className="space-y-6">
+                        {cards.map((model) =>
+                          // A VS Data pick's cards read as its choices, each in a box saying what it allows. A catalogue pick keeps
+                          // the card that counts each row.
+                          editable && showOptions && !models.get(model) && drawsCounted(model, unit.choices) ? (
+                            <ChoiceCard
+                              key={model.members.map((member) => member.id).join('/')}
+                              model={model}
+                              named={cards.length > 1}
+                              choices={unit.choices}
+                              weapons={weapons}
+                              abilities={abilities}
+                              rules={rules}
+                              onChoose={onChoose}
+                              onSpread={onSpread}
+                              takesSpread={pick ? (updates) => vsTakesSpread(pick, unit, updates) : undefined}
+                              takesSteps={pick ? (steps) => vsTakesSteps(pick, unit, steps) : undefined}
+                              priceChange={pick ? (presses, after) => vsPriceChange(pick, unit, presses, after) : undefined}
+                              editable={editable}
+                              controlsDisabled={controlsDisabled}
+                              optionNote={optionNote}
+                              rosterEditor={rosterEditor}
+                              improved={onCard?.model === model ? onCard.improved : undefined}
+                            />
+                          ) : (
+                            <ModelCard
+                              // A datasheet can name two kinds of model the same, so what tells
+                              // the cards apart is the models they hold rather than the heading.
+                              key={model.members.map((member) => member.id).join('/')}
+                              model={model}
+                              models={unit.models}
+                              unitOptions={unitOptions}
+                              unitModels={unit.size.models}
+                              choices={unit.choices}
+                              stands={models.get(model) ?? null}
+                              onChoose={onChoose}
+                              onSpread={onSpread}
+                              priceChange={pick ? (presses) => vsPriceChange(pick, unit, presses) : undefined}
+                              editable={editable}
+                              controlsDisabled={controlsDisabled}
+                              showOptions={showOptions}
+                              optionNote={optionNote}
+                              saved={saved}
+                              standing={standing}
+                              improved={onCard?.model === model ? onCard.improved : undefined}
+                              {...described}
+                            />
+                          ),
+                        )}
+                        {!controlsOnly && extraRanged.length + extraMelee.length > 0 ? (
+                          <CarriedWeapons weapons={[...extraRanged, ...extraMelee]} abilities={abilities} rules={rules} />
+                        ) : null}
+                      </div>
+                    ) : controlsOnly ? null : (
+                      <CarriedWeapons weapons={[...equippedRanged, ...equippedMelee]} abilities={abilities} rules={rules} />
+                    )}
+                    {wargearLoose.length ? <div className="grid gap-5">{wargearLoose.map((choice) => looseChoice(choice))}</div> : null}
+                  </div>
                 </div>
-              </section>
-            ) : null}
-            {allegiance.length ? (
-              <section>
-                <h2 className="rubric mb-3">Allegiance</h2>
-                <div className="grid gap-5">{allegiance.map((choice) => looseChoice(choice, false))}</div>
-              </section>
-            ) : null}
-            {custom}
+              ) : null}
+              {specials.length ? (
+                <section data-onboarding="roster-enhancements">
+                  <h2 className="rubric mb-3">
+                    {specials.some((choice) => choice.kind === 'enhancement')
+                      ? specials.some((choice) => choice.kind === 'upgrade')
+                        ? 'Enhancements and upgrades'
+                        : 'Enhancements'
+                      : 'Unit upgrades'}
+                  </h2>
+                  <div className="grid gap-5">
+                    {specialLoose.map((choice) => looseChoice(choice, specials.length > 1))}
+                    {fixed.map((choice) => (
+                      <SpecialChoice
+                        key={choice.key}
+                        choice={choice}
+                        unitName={unit.name}
+                        labelled={specials.length > 1}
+                        editable={false}
+                        onChoose={onChoose}
+                        reminders={reminders}
+                        detachmentRuleOwners={ruleOwners}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+              {allegiance.length ? (
+                <section>
+                  <h2 className="rubric mb-3">Allegiance</h2>
+                  <div className="grid gap-5">{allegiance.map((choice) => looseChoice(choice, false))}</div>
+                </section>
+              ) : null}
+              {custom}
+            </WeaponProfileNote.Provider>
             {sheet && reference ? cloneElement(reference, { providedSheet: sheet }) : null}
             {footer}
           </div>
@@ -677,4 +716,12 @@ function MeleeByModel({
       </div>
     </section>
   )
+}
+
+/** The picks with the one at `index` as its datasheet prints it, its points and abilities kept, for the steppers' printed figures. */
+function withoutCustomStats(picks: RosterPick[], index: number) {
+  const custom = picks[index]?.custom
+  if (!custom?.units && !custom?.weapons) return picks
+  const { units: _units, weapons: _weapons, ...rest } = custom
+  return picks.map((pick, at) => (at === index ? { ...pick, custom: rest } : pick))
 }

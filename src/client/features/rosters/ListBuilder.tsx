@@ -775,6 +775,11 @@ export function ListBuilder({
       }
       reminders={building && selected !== null ? reminders.controls : undefined}
       onBases={setPickBases}
+      customStats={
+        selected !== null && selectedPick?.custom && building && !frozen
+          ? { custom: selectedPick.custom, onChange: (custom) => edit.customise(selected, custom) }
+          : undefined
+      }
       custom={
         selected !== null && selectedPick?.custom ? (
           <CustomUnitSection

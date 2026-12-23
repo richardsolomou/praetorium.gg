@@ -8,6 +8,7 @@ import type { CustomUnit } from '../../../../core/customUnits'
 import { Stepper } from '../../../components/Stepper'
 import { signedLabel } from '../../../text'
 import { shownCustom } from '../customUnitPicks'
+import { AbilityGrants } from './CustomStats'
 
 /** What the stored schema takes (`customAbilitySchema`, `customUnitSchema`). */
 export const CUSTOM_ABILITY_NAME_MAX_LENGTH = 60
@@ -124,6 +125,10 @@ export function CustomUnitSection({
                 rows={2}
                 placeholder="What it does at the table"
                 onChange={(event) => change(position, 'description', event.target.value)}
+              />
+              <AbilityGrants
+                ability={ability}
+                onChange={(next) => onChange(withAbilities(abilities.map((each, index) => (index === position ? next : each))))}
               />
             </div>
           ) : ability.name.trim() ? (

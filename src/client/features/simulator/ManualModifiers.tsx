@@ -21,7 +21,7 @@ import {
 } from './matchupModifiers'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
 
-const sustainedAmounts: Record<string, WeaponAdjustment['sustained']> = {
+export const sustainedAmounts: Record<string, WeaponAdjustment['sustained']> = {
   '1': 1,
   '2': 2,
   '3': 3,
@@ -32,8 +32,8 @@ const rerollOptions = (roll: string, rolls: string) =>
     ['ones', `Re-roll ${roll} 1s`],
     ['failed', `Re-roll ${rolls}`],
   ] as const
-const hitRerolls = rerollOptions('hit', 'hits')
-const woundRerolls = rerollOptions('wound', 'wounds')
+export const hitRerolls = rerollOptions('hit', 'hits')
+export const woundRerolls = rerollOptions('wound', 'wounds')
 const saveRerolls = rerollOptions('save', 'saves')
 /** Modifiers from −`reach` to +`reach`, with the unit's own value in the middle. */
 const signedSteps = (reach: number) =>
@@ -392,7 +392,7 @@ function rangeSteps(used: readonly { weapon: { range?: number } | null }[], chos
   return steps.length ? [[undefined, '—'] as const, ...steps.map((inches) => [inches, `${inches}"`] as const)] : []
 }
 
-function ChipRow({ label, children }: { label: string; children: ReactNode }) {
+export function ChipRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid gap-1.5 @md:grid-cols-[9rem_minmax(0,1fr)] @md:items-start">
       <span className="eyebrow text-faint @md:pt-2 @md:whitespace-nowrap">{label}</span>
@@ -402,7 +402,7 @@ function ChipRow({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** Mutually exclusive choices; pressing the chosen one again returns to the unit's own value. */
-function ChipFamily<T>({
+export function ChipFamily<T>({
   value,
   options,
   onChange,
@@ -429,7 +429,7 @@ function ChipFamily<T>({
 }
 
 /** One ordered choice, stepped or picked directly; its name puts back the unit's own value. */
-function StepModifier<T>({
+export function StepModifier<T>({
   name,
   label,
   options,
