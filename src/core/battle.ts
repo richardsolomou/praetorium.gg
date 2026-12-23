@@ -694,7 +694,10 @@ export type Command =
    * Khorne: the round's uses become those and the option. Never refused for a limit, as once per battle: the player checks the rule.
    * `rolled` says whether the option was rolled or chosen; absent, the player didn't say. With `corrects`, it instead
    * corrects that round's use of `corrects.option`, which keeps its place and moment: the option replaces it, and null
-   * takes it back.
+   * takes it back. `missed` records the option at an earlier moment of the battle instead, beside that round's others, as
+   * a use the player forgot; with `corrects`, the corrected use moves there. `corrects.completes` marks that round's use
+   * completed, as a Murderous Agenda Contract: it names the use's option as its own and sends its `rolled` unchanged, so a
+   * bundle that doesn't know it reads a correction that changes nothing.
    */
   | ({
       kind: 'use-army-choice'
@@ -702,7 +705,8 @@ export type Command =
       option: string | null
       alongside?: string[]
       rolled?: boolean
-      corrects?: { round: number; option: string }
+      corrects?: { round: number; option: string; completes?: true }
+      missed?: BattleMoment
       unitKey?: string
     } & OnBehalfOf)
   | { kind: 'set-deployment'; patternId: string | null }
@@ -1014,15 +1018,17 @@ export type PlayerState = {
 
 /**
  * One battle round's use of an army-wide pick's option, for the whole army or, with `unitKey`, for one unit: the phase
- * and turn it was recorded in, and whether it was `rolled` (true) or chosen (false), absent when the player didn't say.
+ * and turn it was recorded in, whether it was `rolled` (true) or chosen (false), absent when the player didn't say, and
+ * the round it was `completed` in. One an older server folded has no phase or turn.
  */
 export type ArmyChoiceUse = {
   rule: string
   option: string
   round: number
-  phase: Phase
-  turn: PlayerId | null
+  phase?: Phase
+  turn?: PlayerId | null
   rolled?: boolean
+  completed?: number
   unitKey?: string
 }
 
@@ -1765,6 +1771,8 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         return namesAnotherArmy(command, actor)
           ? refuse('unknown-unit', 'that is not one of their units')
           : refuse('unknown-unit', 'that is not one of your units')
+      if (command.corrects?.completes) return choiceCompletionRefusal(state, player, command, command.corrects)
+      if (command.missed) return missedChoiceRefusal(state, player, command, command.missed)
       if (command.corrects) return choiceCorrectionRefusal(state, player, command, command.corrects)
       const now = roundChoiceUses(state, player, command).map((use) => use.option)
       const next = roundChoiceOptions(command)
@@ -2209,6 +2217,34 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       return
     }
     case 'use-army-choice': {
+      if (command.corrects?.completes) {
+        const completed = correctedChoiceUse(player, command, command.corrects)
+        player.choiceUses = player.choiceUses.map((use) => (use === completed ? { ...use, completed: state.round } : use))
+        return
+      }
+      if (command.missed && command.option !== null) {
+        // A use recorded late goes before the rule's first army use at a later moment, so the army's keep the order of
+        // their moments, and otherwise last, as a changed use goes; a corrected one leaves its place for it. It is always
+        // the army's (`missedChoiceRefusal`). A unit's use never places it: a press moves the army's uses last, past
+        // a unit's that came later.
+        const corrected = command.corrects && correctedChoiceUse(player, command, command.corrects)
+        const { round, phase, turn } = command.missed
+        const late: ArmyChoiceUse = {
+          rule: command.rule,
+          option: command.option,
+          round,
+          phase,
+          turn,
+          ...(command.rolled === undefined ? {} : { rolled: command.rolled }),
+          ...(corrected && corrected.completed !== undefined ? { completed: corrected.completed } : {}),
+        }
+        const order = choiceUseOrder(state)
+        const uses = player.choiceUses.filter((use) => use !== corrected)
+        const later = uses.findIndex((use) => use.rule === late.rule && use.unitKey === undefined && order(use) > order(late))
+        uses.splice(later < 0 ? uses.length : later, 0, late)
+        player.choiceUses = uses
+        return
+      }
       if (command.corrects) {
         // A correction rewrites the use where it stands, so it keeps its round, moment and place among the uses.
         const corrected = correctedChoiceUse(player, command, command.corrects)
@@ -2522,6 +2558,73 @@ function choiceCorrectionRefusal(
     return refuse('use-unchanged', 'that option is already used that round')
   return null
 }
+
+/**
+ * A completion names a use already recorded, by round and option, as its own option too, and keeps its `rolled`, so a
+ * bundle that doesn't know `completes` reads it as correcting the use to itself.
+ */
+function choiceCompletionRefusal(
+  state: BattleState,
+  player: PlayerState,
+  command: Extract<Command, { kind: 'use-army-choice' }>,
+  corrects: { round: number; option: string },
+): Refusal | null {
+  if (command.alongside || command.missed || command.option !== corrects.option)
+    return refuse('invalid-correction', 'a completion names the use it completes and nothing else')
+  if (corrects.round > state.round) return refuse('out-of-range', 'that round has not been played yet')
+  const completed = correctedChoiceUse(player, command, corrects)
+  if (!completed) return refuse('nothing-to-correct', `${corrects.option} was not used that round`)
+  if (completed.completed !== undefined) return refuse('use-unchanged', `${corrects.option} is already completed`)
+  return command.rolled === completed.rolled ? null : refuse('invalid-correction', 'a completion keeps how the use was picked')
+}
+
+/**
+ * A use recorded late (`missed`) names its option at any earlier moment of the battle, as a pick's limits never turn on
+ * when it was recorded, and keeps no others beside it; with `corrects`, it moves that use there.
+ */
+function missedChoiceRefusal(
+  state: BattleState,
+  player: PlayerState,
+  command: Extract<Command, { kind: 'use-army-choice' }>,
+  missed: BattleMoment,
+): Refusal | null {
+  // A line an attached unit shares shows whichever of its units changed a use last, which a use placed by its moment
+  // would hide, so a unit's own pick is recorded only as it happens until unit picks have their own limits.
+  if (command.unitKey !== undefined) return refuse('invalid-correction', 'a unit’s own use is recorded only as it happens')
+  if (command.option === null || command.alongside)
+    return refuse('invalid-correction', 'a use recorded late names one option and keeps no others beside it')
+  const now = playedMoment(state)
+  if (!now || !state.players.some((seated) => seated.id === missed.turn))
+    return refuse('missed-moment', 'a use recorded late belongs to an earlier moment of this battle')
+  // A move may name this moment, as a Blood Tithe buy recorded in the other player's Command phase belongs in this one:
+  // two commands would do it, but one undo would then take the pick back instead of moving it, and a completed one would
+  // lose its completion. A late use is the same use recorded now, so it names an earlier moment.
+  const order = momentOrder(state, missed) - momentOrder(state, now)
+  if (command.corrects ? order > 0 : order >= 0)
+    return refuse(
+      'missed-moment',
+      command.corrects ? 'a use moves to this moment or an earlier one' : 'a use recorded late belongs to an earlier moment of this battle',
+    )
+  const corrected = command.corrects && correctedChoiceUse(player, command, command.corrects)
+  if (command.corrects && !corrected) return refuse('nothing-to-correct', `${command.corrects.option} was not used that round`)
+  if (corrected?.completed !== undefined && missed.round > corrected.completed)
+    return refuse('missed-moment', 'a completed use belongs to a round before it was completed')
+  const taken = roundChoiceUses({ round: missed.round }, player, command).some((use) => use !== corrected && use.option === command.option)
+  if (taken) return refuse('use-unchanged', 'that option is already used that round')
+  const same =
+    corrected &&
+    corrected.option === command.option &&
+    corrected.rolled === command.rolled &&
+    corrected.round === missed.round &&
+    corrected.phase === missed.phase &&
+    // Allies on one side share their turn, as `momentOrder` reads it.
+    sameSide(state, corrected.turn ?? null, missed.turn)
+  return same ? refuse('use-unchanged', 'that use is already recorded so') : null
+}
+
+/** Each use's place in the battle: its moment's, or for one an older server folded without one, its round's start. */
+const choiceUseOrder = (state: BattleState) => (use: ArmyChoiceUse) =>
+  use.phase && use.turn ? momentOrder(state, { round: use.round, phase: use.phase, turn: use.turn }) : (use.round - 1) * 2 * PHASES.length
 
 /** The options a `use-army-choice` leaves used this round: those it keeps, then its own; a log written before `alongside` names one at most. */
 const roundChoiceOptions = ({ option, alongside = [] }: Extract<Command, { kind: 'use-army-choice' }>) => [

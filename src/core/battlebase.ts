@@ -56,7 +56,7 @@ const OWN_SECTION = /^(?:CHARACTERS|BATTLELINE|DEDICATED TRANSPORTS|OTHER DATASH
 // The battle size Praetorium writes for a list with a custom budget, as "Strike Force (2,000 Points, budget 1,750)".
 const budgeted = /^(\s*)(.+?) \((\d[\d,]*) Points, budget (\d[\d,]*)\)$/
 const occurrence = /^(.+?) \((\d+)\)$/
-const OWN_LABELS = /^(?:Leading|Supporting|Joining|Leader|Support|Embarked in|Allied from|Allegiance)$/i
+const OWN_LABELS = /^(?:Leading|Supporting|Joining|Leader|Support|Embarked in|Allied from|Allegiance|Custom)$/i
 
 function price(line: string) {
   const match = line.match(pricePattern)
@@ -307,7 +307,9 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
     else if (own && label && OWN_LABELS.test(label[1]!)) {
       const value = label[2]!.trim()
       const field = label[1]!.toLowerCase()
-      if (field === 'embarked in') embarks.set(current, value)
+      if (field === 'custom') {
+        // A unit's customisation is the player's own; the line only says so, and the list it reads into holds none.
+      } else if (field === 'embarked in') embarks.set(current, value)
       else if (field === 'allied from') current.alliedFaction = value
       else if (field === 'allegiance') current.allegiance = value
       else if (field === 'leader' || field === 'support') hosted.set(current, [...(hosted.get(current) ?? []), value])

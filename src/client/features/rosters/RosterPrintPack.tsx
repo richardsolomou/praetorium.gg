@@ -9,6 +9,8 @@ import { frozenUnits } from '../../../core/rosterSnapshot'
 import { routeSlug } from '../../../core/slug'
 import { stratagemTiming } from '../../../core/reminders'
 import { nicknamedUnit } from '../../../core/unitNotes'
+import { customTextParts } from '../../../core/listText'
+import { savedCustom } from './customUnitPicks'
 import type { FormatRuleId, OptionalRuleId } from '../../../core/battle'
 import { enforces, fieldedUnits, pickedOptionalRules, pointsBudgetOf, startingEmbarks, waivedFormatRules } from '../../../core/battle'
 import { factionQuery, detachmentRulesQuery, loadoutDatasheetsQuery, priceQuery, unitBattleDetailsQuery } from '../../queries'
@@ -341,6 +343,18 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
                     <span>Note</span> {input.picks[unit.key]?.note}
                   </p>
                 ) : null}
+                {customTextParts(input.picks[unit.key]).length ? (
+                  <p className="pack-note ph-no-capture" data-print-custom>
+                    <span>Custom</span> {customTextParts(input.picks[unit.key]).join(', ')}
+                  </p>
+                ) : null}
+                {(savedCustom(input.picks[unit.key]?.custom)?.abilities ?? []).map((ability, at) => (
+                  // The player names abilities freely, so two can share a name.
+                  // eslint-disable-next-line react/no-array-index-key
+                  <p key={`${at}:${ability.name}`} className="pack-note ph-no-capture whitespace-pre-line" data-print-custom-ability>
+                    <span>{ability.name}</span> {ability.description}
+                  </p>
+                ))}
                 <UnitPrintDatasheet catalogueId={unit.catalogueId} sheet={unit.sheets.selected!} summaryOf={drawn.summaryOf} />
                 {unit.specials.map(({ name, label, option }) => (
                   <section key={`${label}:${name}`} className="pack-rule" data-print-special={name}>
