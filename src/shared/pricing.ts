@@ -1281,7 +1281,7 @@ function calculateRoster(
       const unitFacts = vsPickFacts(loaded, unit.entryId)
       const { modelLines, wounds } = remember(builtModelLines, unit.source, () => {
         const definitions = vsDefinitionsOf(loaded)
-        const sized = definitions && transportSizedModels(definitions)
+        const sized = definitions ? transportSizedModels(definitions) : undefined
         const linesOn = (sheet: Datasheet | null, fielded: readonly CombatCarrier[] = carriers, named = false) =>
           modelLinesOf(fielded, held, unit.size.models, sheet, unitFacts, named, sized)
         // A VS pick's models stand on VS Data's own lines, as the simulator defends them (`onVsLines`), on the sheet VS
