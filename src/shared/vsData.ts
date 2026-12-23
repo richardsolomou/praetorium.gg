@@ -204,7 +204,8 @@ export const vsDataTerrainSchema = z.discriminatedUnion('kind', [
       z.object({
         id: z.string(),
         name: z.string().optional(),
-        footprint: z.object({ at: terrainPointSchema, rotation: z.number() }),
+        // A summary compacted before footprints kept their size still reads; its pieces then get no worked-out distances.
+        footprint: z.object({ at: terrainPointSchema, width: z.number().optional(), height: z.number().optional(), rotation: z.number() }),
         outline: z.array(terrainPointSchema),
         group: z.string().nullable(),
         objective: z.object({ id: z.string(), at: terrainPointSchema }).nullable(),

@@ -88,7 +88,6 @@ export function catalogueEditionLoaders(
     const catalogue = yield* loadCatalogueSteps(target, configuration.edition, { snapshotDirectory: directory })
     if (!catalogue) throw new Error(`edition ${editionId} has no catalogue data`)
     const rules = yield* loadRulesSteps(target, {
-      battlemasterDirectory: path.join(directory, 'battlemaster'),
       iconDirectory: path.join(directory, 'icons'),
       snapshotDirectory: directory,
       rulesVersion: editionId,

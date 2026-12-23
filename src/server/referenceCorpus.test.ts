@@ -489,14 +489,6 @@ it.each([null, undefined])('reports an unavailable objective set in an opted-in 
   expect(result).toHaveProperty('matchup.terrain.0.objectives', null)
 })
 
-it('credits Battlemaster on a primary mission that includes its objective placements', () => {
-  const { rules } = rulesWithObjectiveLayouts()
-  const corpus = missionCorpus(rules)
-  expect(referenceRecord(corpus, rules, 'mission:chapter-approved-2026-2027:death-trap')).toMatchObject({
-    document: { revisions: { battlemaster: 'one' }, attribution: expect.arrayContaining(['Terrain geometry provided by Battlemaster']) },
-  })
-})
-
 it('includes the force disposition matrix and primary mission scoring', () => {
   const corpus = missionCorpus()
   const document = corpus.byId.get('mission-pack:chapter-approved-2026-2027')!
@@ -559,16 +551,8 @@ it('credits mission references to VS Data at its release revision', () => {
     { id: ids[0], attribution: [VS_DATA_ATTRIBUTION], revisions: { summaries: 'one' } },
     { id: ids[1], attribution: [VS_DATA_ATTRIBUTION], revisions: { summaries: 'one' } },
     { id: ids[2], attribution: [VS_DATA_ATTRIBUTION], revisions: { summaries: 'one' } },
-    {
-      id: ids[3],
-      attribution: [VS_DATA_ATTRIBUTION, 'Terrain geometry provided by Battlemaster'],
-      revisions: { summaries: 'one', battlemaster: 'one' },
-    },
-    {
-      id: ids[4],
-      attribution: [VS_DATA_ATTRIBUTION, 'Terrain geometry provided by Battlemaster'],
-      revisions: { summaries: 'one', battlemaster: 'one' },
-    },
+    { id: ids[3], attribution: [VS_DATA_ATTRIBUTION], revisions: { summaries: 'one' } },
+    { id: ids[4], attribution: [VS_DATA_ATTRIBUTION], revisions: { summaries: 'one' } },
     { id: ids[5], attribution: [VS_DATA_ATTRIBUTION], revisions: { summaries: 'one' } },
   ])
 })
