@@ -1375,6 +1375,17 @@ Created with newrecruit.eu v36.47`
     expect(wargear(file, 'Chosen')).toContain('5x plasma pistol')
   })
 
+  // The server reads one text for every user on one thread, so no line may make a name's patterns backtrack.
+  it.each([
+    ['brackets', `with ${'('.repeat(1900)}`],
+    ['spaces', `a${' '.repeat(1900)}b`],
+  ])('reads lines of nothing but %s without stalling', (_shape, name) => {
+    const lines = Array.from({ length: 20 }, () => `  • 1x ${name}`)
+    const started = performance.now()
+    imported(officialApp('Chaos Space Marines', ['Possessed (240 Points)', ...lines].join('\n')))
+    expect(performance.now() - started).toBeLessThan(3000)
+  })
+
   it('asks for a squad again whose list names a loadout it never says', () => {
     const file = newRecruit(
       'Imperium - Adepta Sororitas',

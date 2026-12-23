@@ -2,7 +2,7 @@ import type { LegacyOptions } from '../core/legacyIds'
 import type { RosterPick, VsPick } from '../core/roster'
 import type { TextRosterUnit } from '../core/textRoster'
 import type { Counts, VsDataDefinitions } from '../core/vsDataConstruction'
-import { checkVsRoster, type VsRosterUnit } from '../core/vsDataRoster'
+import { checkVsRoster, modelBounds, type VsRosterUnit } from '../core/vsDataRoster'
 import { vsUnitProblems } from '../core/vsDataUnit'
 import { wargearKey } from '../core/wargearNames'
 import type { VsLoaded } from './vsLoaded'
@@ -194,12 +194,14 @@ function modelCalled<T extends { name: string }>(kinds: readonly T[], unitWords:
   return found.length === 1 ? found[0] : undefined
 }
 
+/** What a name ends with in brackets, read without a pattern that a line of brackets could make backtrack. */
+const bracketed = (name: string) => (name.includes('(') && name.endsWith(')') ? name.slice(name.indexOf('(') + 1, -1) : undefined)
 /** What a model's name says before the loadout it names, as "Player" of a "Player with Fusion Pistol" or "Player (Fusion Pistol)". */
-const headOf = (name: string) => name.split(/\s+(?:with\s|w\/)|\s*\(/i)[0]!
+const headOf = (name: string) => name.split(/\s(?:with\s|w\/)|\(/i)[0]!.trimEnd()
 /** Whether two lines name one kind of model, whatever loadout each names it with. */
 const calledAlike = (one: string, other: string) => same(headOf(one)) === same(headOf(other))
 /** The loadout a model's name ends with, as the "Fusion Pistol" of a "Player with Fusion Pistol"; undefined where it names none. */
-const loadoutOf = (name: string) => name.match(/\s(?:with\s+|w\/\s*)(.+)$/i)?.[1] ?? name.match(/\((.+)\)\s*$/)?.[1]
+const loadoutOf = (name: string) => name.match(/\s(?:with\s|w\/)(.+)$/i)?.[1]?.trim() ?? bracketed(name)
 
 /**
  * The models a line printing `count` of them names in other words than VS Data, as an Interceptor Squad's "Justicar" is
@@ -261,7 +263,7 @@ function unnested(selections: TextRosterUnit['selections'], isModel: (name: stri
  * are nine and their Champion: moved from the one kind printed past its most by exactly as many. Unchanged elsewhere.
  */
 function withFixedModels(kinds: ReturnType<VsDataDefinitions['modelsOf']>, models: Counts, total: number): Counts {
-  const bounds = kinds.map((kind) => ({ id: kind.id, ...(kind.data.bySize?.find((row) => row.size === total) ?? kind.data) }))
+  const bounds = kinds.map((kind) => ({ id: kind.id, ...modelBounds(kind.data, total) }))
   const missing = bounds.filter(({ id, min, max }) => min === max && min > 0 && !models[id])
   const over = bounds.filter(({ id, max }) => (models[id] ?? 0) > max)
   const short = missing.reduce((sum, { min }) => sum + min, 0)
@@ -283,7 +285,7 @@ function modelsByWargear(
   const bounds = kinds.map((kind) => ({
     id: kind.id,
     told: printed(kind),
-    ...(kind.data.bySize?.find((row) => row.size === total) ?? kind.data),
+    ...modelBounds(kind.data, total),
   }))
   const untold = bounds.filter(({ told, min, max }) => !told.length && min !== max)
   const [rest] = untold
@@ -463,8 +465,11 @@ function selectionsByKind(
   const kindOf = (model: string | undefined) => (model ? same(definitions.get('model', model)?.name ?? model) : '')
   let combos: Selections[] = [{}]
   for (const [kind, start] of vsByKind(definitions, read.unit, read.models, defaults)) {
+    // A kind the list prints nothing beneath, as a leader it leaves out, keeps what it starts with.
+    const printed = under.get(kind)
+    if (!printed) continue
     const own = moves.filter((move) => kindOf(definitions.get('roster-option', move.option)?.data.carrier) === kind)
-    const delta = new Map(under.get(kind) ?? [])
+    const delta = new Map(printed)
     for (const [item, n] of start) add(delta, item, -n)
     // What no option takes from a model it keeps, whether or not the list prints it.
     for (const [item, n] of [...delta]) if (n < 0 && !own.some(({ change }) => (change.get(item) ?? 0) < 0)) delta.delete(item)
