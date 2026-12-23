@@ -33,7 +33,8 @@ export type PhaseLine = {
   bearer?: string
   ability: PhaseAbility
 }
-type Slot = { phase: Phase | 'any'; turn: TurnScope }
+/** `round` keeps it to the turn that opens the battle round, or the one that closes it. */
+type Slot = { phase: Phase | 'any'; turn: TurnScope; round?: true }
 type Placed = { slot: Slot; line: PhaseLine }
 /** Everything a unit does, by phase. `key` is null for the army's own rules, which come first. */
 export type PhaseUnit = { key: string | null; name: string; placed: readonly Placed[] }
@@ -53,8 +54,8 @@ const CORE_SLOTS: Record<string, { slot: Slot; role: PhaseLine['role'] }> = {
 
 /** A timing as the phase a player looks for it in: a turn starts in its Command phase and ends in its End phase. */
 function timingSlots({ moment, phase, turn }: ReminderTiming): Slot[] {
-  if (moment === 'round-start') return [EACH_COMMAND]
-  if (moment === 'round-end') return [{ phase: 'end', turn: 'either' }]
+  if (moment === 'round-start') return [{ ...EACH_COMMAND, round: true }]
+  if (moment === 'round-end') return [{ phase: 'end', turn: 'either', round: true }]
   if (moment === 'turn-start') return [{ phase: 'command', turn }]
   if (moment === 'turn-end') return [{ phase: 'end', turn }]
   return phase ? [{ phase, turn }] : []
@@ -337,11 +338,11 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
 /** What to remember of one ability now, with each condition it holds under; none where it always does. */
 export type Reminder = { line: PhaseLine; conditions: readonly string[] }
 export type UnitReminders = { name: string; count: number; reminders: readonly Reminder[] }
-/** The phase a battle is in, and whether the army's player has the turn. */
-type Moment = { phase: Phase; ownTurn: boolean }
+/** The phase a battle is in, whether the army's player has the turn, and whether the round opens or closes in it (`roundReminderMoment`). */
+type Moment = { phase: Phase; ownTurn: boolean; roundEdge: boolean }
 
-const actsNow = ({ phase, turn }: Slot, now: Moment) =>
-  (phase === now.phase || phase === 'any') && (turn === 'either' || (turn === 'your-turn') === now.ownTurn)
+const actsNow = ({ phase, turn, round }: Slot, now: Moment) =>
+  (!round || now.roundEdge) && (phase === now.phase || phase === 'any') && (turn === 'either' || (turn === 'your-turn') === now.ownTurn)
 
 /** Common conditions as a player says them. */
 const CONDITION_WORDS: Record<string, string> = {
@@ -363,11 +364,41 @@ const ROLE_ORDER: Record<PhaseLine['role'], number> = { attack: 0, defence: 1, p
 /** Words that limit what is around them, as "Bolt rifle: Assault, Lethal Hits" or "Re-roll Hits, Re-roll Wounds against MONSTER". */
 const LIMITED = /[:;]| against |, not vs | if S is /
 
-/** A unit's reminders now. `woundsLeft` is what its one model has left, where the battle knows it. */
-function remindersOf(unit: PhaseUnit, now: Moment, woundsLeft: number | undefined): Reminder[] {
+/** What the battle knows of a unit that decides what is worth remembering. */
+export type UnitStanding = {
+  /** What its one model has left. */
+  woundsLeft?: number
+  onTheTable: boolean
+  /** Whether another unit is embarked in it. */
+  carries: boolean
+}
+/** The battle an army's reminders are read in. */
+export type Reading = Moment & {
+  /** Whether the reader plays the army, rather than facing it. */
+  own: boolean
+  standing: ReadonlyMap<string, UnitStanding>
+  /** The abilities whose CP the battle brings up at its moment itself. */
+  prompted: ReadonlySet<string>
+}
+
+/** Whether a line that only names an ability is worth the reader's attention now. An effect always is. */
+function worthNaming({ slot, line }: Placed, reading: Reading, standing: UnitStanding | undefined) {
+  if (line.role !== 'ability') return true
+  if (reading.prompted.has(line.ability.name)) return false
+  // Facing an army, a player needs what it does in their own turn or in a fight, not the choices it makes in its own.
+  if (!reading.own) return slot.turn === 'opponent-turn' || slot.phase === 'fight'
+  if (/^Deep Strike$/i.test(line.text)) return standing?.onTheTable === false
+  if (/^Firing Deck/i.test(line.text)) return standing?.carries !== false
+  return true
+}
+
+function remindersOf(unit: PhaseUnit, now: Reading): Reminder[] {
+  const standing = unit.key === null ? undefined : now.standing.get(unit.key)
+  const woundsLeft = standing?.woundsLeft
   const found = new Map<string, { line: PhaseLine; conditions: Set<string>; always: boolean }>()
-  for (const { slot, line } of unit.placed) {
-    if (!actsNow(slot, now)) continue
+  for (const placed of unit.placed) {
+    const { slot, line } = placed
+    if (!actsNow(slot, now) || !worthNaming(placed, now, standing)) continue
     const range = line.bearer ? null : woundsRemainingRange(line.condition ?? '')
     const damaged = range && woundsLeft !== undefined
     if (damaged && (woundsLeft < range.min || woundsLeft > range.max)) continue
@@ -394,9 +425,9 @@ function remindersOf(unit: PhaseUnit, now: Moment, woundsLeft: number | undefine
 }
 
 /** Each unit with something to remember now, units that read the same sharing an entry. */
-export function phaseReminders(units: readonly PhaseUnit[], now: Moment, woundsLeft: ReadonlyMap<string, number>): UnitReminders[] {
+export function phaseReminders(units: readonly PhaseUnit[], now: Reading): UnitReminders[] {
   const entries = units.flatMap((unit) => {
-    const reminders = remindersOf(unit, now, unit.key === null ? undefined : woundsLeft.get(unit.key))
+    const reminders = remindersOf(unit, now)
     return reminders.length ? [{ name: unit.name, reminders }] : []
   })
   return [
@@ -408,8 +439,9 @@ export function phaseReminders(units: readonly PhaseUnit[], now: Moment, woundsL
 
 export type Reaction = { line: PhaseLine; phase: Phase | 'any'; units: readonly string[] }
 
-/** The abilities an army uses in the other player's turn that are still to come: all of them in its own turn. */
+/** The abilities an army uses in the other player's turn that are still to come: all of them as its own turn ends, and what is left within that turn. */
 export function reactionsToCome(units: readonly PhaseUnit[], now: Moment): Reaction[] {
+  if (now.ownTurn && now.phase !== 'end') return []
   const found = new Map<string, { line: PhaseLine; phase: Phase | 'any'; units: Set<string> }>()
   for (const { name, placed } of units)
     for (const { slot, line } of placed) {

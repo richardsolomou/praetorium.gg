@@ -73,7 +73,9 @@ Open **Units** under a player's name to see their units. Remove models and wound
 - Swords mark what helps a unit attack and a shield marks what protects it. Press a line to read its rule.
 - The words after a line say when it holds, such as **if it charged**. **Check rule** means the rule has a condition to read first.
 - What damage costs a single model shows once it is that damaged.
-- **In their turn** lists abilities you use in your opponent's turn, such as a reactive move, with the phase each is for.
+- **In their turn** comes up as your turn ends. It lists abilities you use in your opponent's turn, such as a reactive move, with the phase each is for.
+
+**Watch out for** leaves out what an opponent only picks or does for themselves in their own turn, such as Deep Strike. Yours shows Deep Strike only for a unit still in reserves, and leaves out CP that the battle reminds you of itself.
 
 The list only covers abilities whose phase Praetorium knows, so check a unit's datasheet for the rest.
 

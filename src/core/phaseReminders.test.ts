@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Phase } from './battlePhases'
-import { phaseReminders, phaseUnits, reactionsToCome } from './phaseReminders'
+import { phaseReminders, phaseUnits, reactionsToCome, type Reading, type UnitStanding } from './phaseReminders'
 import type { CombatRule, CombatRuleChoice } from './combatRules'
 import type { Datasheet } from './datasheet'
 import { datasheetFixture } from './datasheet.fixtures'
@@ -29,9 +29,19 @@ const member = (name: string, abilities: Ability[], rules: CombatRule[] = []) =>
 const PHASES_OF_A_TURN: Phase[] = ['command', 'movement', 'shooting', 'charge', 'fight', 'end']
 const unitsOf = (abilities: Ability[], rules: CombatRule[] = [], companions: ReturnType<typeof member>[] = []) =>
   phaseUnits([{ key: '0', name: 'Squad', pickIndex: 0 }], [{ ...member('Squad', abilities, rules), companions }])
+const TABLE: UnitStanding = { onTheTable: true, carries: false }
+const reading = (phase: Phase, ownTurn: boolean, standing: Partial<UnitStanding> = {}, more: Partial<Reading> = {}): Reading => ({
+  phase,
+  ownTurn,
+  roundEdge: true,
+  own: true,
+  standing: new Map([['0', { ...TABLE, ...standing }]]),
+  prompted: new Set(),
+  ...more,
+})
 /** What a player reads in one phase, as "text (conditions)". */
-const read = (units: ReturnType<typeof unitsOf>, phase: Phase, ownTurn = true, wounds?: number) =>
-  phaseReminders(units, { phase, ownTurn }, new Map(wounds === undefined ? [] : [['0', wounds]])).flatMap((unit) =>
+const read = (units: ReturnType<typeof unitsOf>, phase: Phase, ownTurn = true, ...more: [Partial<UnitStanding>?, Partial<Reading>?]) =>
+  phaseReminders(units, reading(phase, ownTurn, ...more)).flatMap((unit) =>
     unit.reminders.map(({ line, conditions }) =>
       [line.text, line.bearer, conditions.length ? `(${conditions.join(' or ')})` : ''].filter(Boolean).join(' '),
     ),
@@ -124,9 +134,9 @@ describe('what to remember of a unit', () => {
       { role: 'attacker', phases: ['ranged', 'melee'], options: { hitModifier: -1 } },
     ]
     const units = unitsOf([ability('Damaged')], [rule('Damaged', [{ label: '1–8 wounds remaining', effects }])])
-    expect(read(units, 'shooting', true, 9)).toEqual([])
-    expect(read(units, 'shooting', true, 8)).toEqual(['−1 to Hit (while damaged)'])
-    expect(read(units, 'command', true, 8)).toEqual(['−4 OC (while damaged)'])
+    expect(read(units, 'shooting', true, { woundsLeft: 9 })).toEqual([])
+    expect(read(units, 'shooting', true, { woundsLeft: 8 })).toEqual(['−1 to Hit (while damaged)'])
+    expect(read(units, 'command', true, { woundsLeft: 8 })).toEqual(['−4 OC (while damaged)'])
     // Where the battle can't say how damaged it is, the wounds it takes stand beside it.
     expect(read(units, 'shooting')).toEqual(['−1 to Hit (1–8 wounds remaining)'])
   })
@@ -141,8 +151,8 @@ describe('what to remember of a unit', () => {
 
   it('places core abilities by the core rules, for a unit whose every model has them', () => {
     const strike = ability('Deep Strike', { kind: 'core' })
-    expect(read(unitsOf([strike], [], [member('Captain', [strike])]), 'movement')).toEqual(['Deep Strike'])
-    expect(read(unitsOf([strike], [], [member('Captain', [])]), 'movement')).toEqual([])
+    expect(read(unitsOf([strike], [], [member('Captain', [strike])]), 'movement', true, { onTheTable: false })).toEqual(['Deep Strike'])
+    expect(read(unitsOf([strike], [], [member('Captain', [])]), 'movement', true, { onTheTable: false })).toEqual([])
   })
 
   it('leaves an ability no phase is recorded for to its datasheet', () => {
@@ -181,6 +191,38 @@ describe('what to remember of a unit', () => {
   })
 })
 
+describe('which names are worth a line', () => {
+  it('leaves out what does nothing where the unit stands, and CP the battle brings up itself', () => {
+    const units = unitsOf([
+      ability('Deep Strike', { kind: 'core' }),
+      ability('Firing Deck 2', { kind: 'core', ...timed('movement', 'your-turn') }),
+      ability('Tithe', timed('movement', 'your-turn')),
+    ])
+    expect(read(units, 'movement')).toEqual(['Tithe'])
+    expect(read(units, 'movement', true, { onTheTable: false }, { prompted: new Set(['Tithe']) })).toEqual(['Deep Strike'])
+    expect(read(units, 'movement', true, { carries: true })).toEqual(['Firing Deck 2', 'Tithe'])
+  })
+
+  it('keeps what opens a battle round to the turn that opens it', () => {
+    const units = unitsOf([ability('Waaagh!', { reminder: { timings: [{ moment: 'round-start', phase: null, turn: 'either' }] } })])
+    expect([read(units, 'command'), read(units, 'command', false, {}, { roundEdge: false })]).toEqual([['Waaagh!'], []])
+  })
+
+  it('names of an army faced only what it does in the reader’s turn or a fight, and every effect', () => {
+    const units = unitsOf(
+      [
+        ability('Own Business', timed('shooting', 'your-turn')),
+        ability('Return Fire', timed('shooting', 'opponent-turn')),
+        ability('Brawl', timed('fight', 'either')),
+        ability('Drill'),
+      ],
+      [rule('Drill', [{ label: 'Active', effects: [{ ...lance[0]!, phases: ['ranged'] }] }])],
+    )
+    const faced = (phase: Phase, ownTurn: boolean) => read(units, phase, ownTurn, {}, { own: false })
+    expect([faced('shooting', true), faced('shooting', false), faced('fight', true)]).toEqual([['Lance'], ['Return Fire'], ['Brawl']])
+  })
+})
+
 it('names a menu of options when the player picks from it, once for the army', () => {
   const choices: CombatRuleChoice[] = ['Move', 'Shoot', 'Fight', 'Duck'].map((label) => ({ label, effects: lance }))
   const orders = rule('Orders', choices)
@@ -191,7 +233,7 @@ it('names a menu of options when the player picks from it, once for the army', (
     ['Officer', 'Tank'].map((name, at) => ({ key: name, name, pickIndex: at })),
     [officer, tank],
   )
-  const names = (phase: Phase) => phaseReminders(units, { phase, ownTurn: true }, new Map()).map((unit) => unit.name)
+  const names = (phase: Phase) => phaseReminders(units, reading(phase, true)).map((unit) => unit.name)
   expect([names('command'), names('fight')]).toEqual([['Army rules'], []])
   // A Detachment's menu has no ability to time it, so it is named where a pick acts.
   expect(read(unitsOf([], [{ ...orders, name: 'Protocols', scope: 'detachment' }]), 'fight')).toEqual(['Protocols'])
@@ -200,7 +242,7 @@ it('names a menu of options when the player picks from it, once for the army', (
 it('counts units that read the same together, and leaves out one with no datasheet', () => {
   const squad = { ...member('Squad', [ability('Hold', timed('command', 'either'))]), companions: [] }
   const rows = ['0', '1', '2'].map((key, at) => ({ key, name: 'Squad', pickIndex: at === 1 ? null : at }))
-  const reminders = phaseReminders(phaseUnits(rows, [squad, squad]), { phase: 'command', ownTurn: false }, new Map())
+  const reminders = phaseReminders(phaseUnits(rows, [squad, squad]), reading('command', false))
   expect(reminders.map(({ name, count }) => [name, count])).toEqual([['Squad', 2]])
 })
 
@@ -212,8 +254,9 @@ it('lists the reactions still to come in the other player’s turn', () => {
     // Protects the unit by itself, so there is nothing to remember to do.
     ability('Stealth', { kind: 'core' }),
   ])
-  const to = (phase: Phase, ownTurn: boolean) => reactionsToCome(units, { phase, ownTurn }).map(({ line }) => line.text)
-  expect(to('fight', true)).toEqual(['Dodge', 'Return Fire'])
+  const to = (phase: Phase, ownTurn: boolean) => reactionsToCome(units, { phase, ownTurn, roundEdge: false }).map(({ line }) => line.text)
+  // They come up as the turn before ends, not in every phase of it.
+  expect([to('fight', true), to('end', true)]).toEqual([[], ['Dodge', 'Return Fire']])
   // In that turn, the phase it is in lists its own and only the later ones are to come.
   expect([to('command', false), to('movement', false), to('shooting', false)]).toEqual([['Dodge', 'Return Fire'], ['Return Fire'], []])
 })

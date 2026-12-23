@@ -4,9 +4,10 @@ import { posthog } from 'posthog-js'
 import { useMemo, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
+import { onTheTable } from '../../../core/battle'
 import type { BattleView } from '../../../core/battleView'
-import { type PhaseLine, phaseReminders, phaseUnits, reactionsToCome } from '../../../core/phaseReminders'
-import { phaseName } from '../../../core/reminders'
+import { type PhaseLine, phaseReminders, phaseUnits, reactionsToCome, type UnitStanding } from '../../../core/phaseReminders'
+import { phaseName, roundReminderMoment } from '../../../core/reminders'
 import { storedBattleToken } from '../../../contracts/battles'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
@@ -28,6 +29,14 @@ export function PhaseReminders({ view, side }: { view: BattleView; side: Side })
   return side.armies.map((army) => <ArmyReminders key={army.playerId} view={view} side={side} army={army} />)
 }
 
+/** Whether the round opens or closes in the phase the battle is in. */
+function atRoundEdge({ phase, players, activePlayerId, firstPlayerId }: BattleView) {
+  const sideOf = (id: string | null) => players.find((player) => player.id === id)?.side
+  const active = sideOf(activePlayerId)
+  const first = sideOf(firstPlayerId)
+  return active !== undefined && first !== undefined && roundReminderMoment(phase, active, first) !== null
+}
+
 function ArmyReminders({ view, side, army }: { view: BattleView; side: Side; army: Army }) {
   const [opened, setOpened] = useState<PhaseLine | null>(null)
   const token = storedBattleToken(view.token)
@@ -47,15 +56,29 @@ function ArmyReminders({ view, side, army }: { view: BattleView; side: Side; arm
     enabled: reads,
   })
   const units = useMemo(() => phaseUnits(rows, data), [rows, data])
-  // Only a unit of one model says how damaged it is as a whole; a squad's damage is its front model's alone.
-  const woundsLeft = useMemo(
-    () => new Map(army.units.flatMap((unit) => (unit.models === 1 && unit.wounds ? [[unit.key, unit.wounds - unit.damage] as const] : []))),
+  const standing = useMemo(
+    () =>
+      new Map(
+        army.units.map((unit): [string, UnitStanding] => [
+          unit.key,
+          {
+            onTheTable: onTheTable(unit),
+            carries: army.units.some((other) => other.embarkedIn === unit.key && !other.destroyed),
+            // A squad's damage is its front model's alone, so only a unit of one model says how damaged it is.
+            ...(unit.models === 1 && unit.wounds ? { woundsLeft: unit.wounds - unit.damage } : {}),
+          },
+        ]),
+      ),
+    [army.units],
+  )
+  const prompted = useMemo(
+    () => new Set(army.units.flatMap((unit) => (unit.cpGains ?? []).map((gain) => gain.ability.trim()))),
     [army.units],
   )
   // A list frozen before battles kept loadouts, or on a rules version since retired, has no datasheets to read.
   if (!reads || error instanceof RetiredRulesVersion) return null
-  const now = { phase: view.phase, ownTurn: side.isActive }
-  const reminders = phaseReminders(units, now, woundsLeft)
+  const now = { phase: view.phase, ownTurn: side.isActive, roundEdge: atRoundEdge(view) }
+  const reminders = phaseReminders(units, { ...now, own: side.isViewer, standing, prompted })
   const reactions = reactionsToCome(units, now)
   const open = (line: PhaseLine) => {
     setOpened(line)
@@ -90,7 +113,7 @@ function ArmyReminders({ view, side, army }: { view: BattleView; side: Side; arm
             ))}
           </ul>
         ) : (
-          <p className={cn('py-1 text-sm text-dim', PANEL_INSET)}>Nothing recorded for this phase.</p>
+          <p className={cn('py-1 text-sm text-dim', PANEL_INSET)}>Nothing to note in this phase.</p>
         )
       ) : error ? (
         <Problem className={cn('text-xs', PANEL_INSET)}>The units’ abilities could not be loaded. Try again shortly.</Problem>
