@@ -270,16 +270,21 @@ export type VsDataBaseSize = z.infer<typeof vsDataBaseSizeSchema>
 export type VsDataSingleBase = z.infer<typeof singleBaseSchema>
 export type VsDataEquippedBase = z.infer<typeof equippedBaseSchema>
 
+/** Caps on some of an allowance's passengers: up to `limit` models matching any of `selectors`. */
+const vsDataTransportCapsSchema = z.array(z.object({ limit: z.number().int(), selectors: z.array(z.string()) }))
 /**
  * One allowance of a transport's load: up to `limit` models or units matching a selector, with no more Wounds than
  * `maxWounds`, and of those at most `upTo`'s `limit` models matching its selectors, as a Sokar-pattern Stormbird's one Rhino.
+ * `byWounds` seats up to its `limit` models matching its selectors too, each taking its Wounds in places, as a Mastodon's
+ * two Dreadnoughts.
  */
 const vsDataTransportPoolSchema = z.object({
   count: z.string(),
   limit: z.number().int(),
   selectors: z.array(z.string()),
   maxWounds: z.number().int().optional(),
-  upTo: z.array(z.object({ limit: z.number().int(), selectors: z.array(z.string()) })).optional(),
+  upTo: vsDataTransportCapsSchema.optional(),
+  byWounds: vsDataTransportCapsSchema.optional(),
 })
 /**
  * What a datasheet shows of a unit from VS Data's roster definitions and transport facts, with models and wargear
@@ -395,6 +400,8 @@ export const vsDataUnitSchema = z.object({
           }),
         )
         .optional(),
+      // The places of models `space` can't tell apart from the rest of their unit, by name; it wins over `space`.
+      modelSpace: z.array(z.object({ models: z.array(z.string()), size: z.number().int() })).optional(),
       firingDeck: z.number().int().optional(),
     })
     .optional(),

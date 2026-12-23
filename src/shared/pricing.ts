@@ -86,6 +86,7 @@ import { kotcViolations, warlordCountProblem } from './formatRestrictions'
 import { vsDataRefusedUnits, vsDataUnofferedAllies, vsUnitName } from './vsDataOffers'
 import { inBook, pickBookOf, vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
 import { attachmentIndexFor } from './vsBookAttachments'
+import { transportSizedModels } from './vsDataAttachments'
 import { type LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
 import { type ImportNames, storedNames } from './importNames'
@@ -1279,8 +1280,10 @@ function calculateRoster(
       // model holds a piece of wargear, so its tokenized options name none.
       const unitFacts = vsPickFacts(loaded, unit.entryId)
       const { modelLines, wounds } = remember(builtModelLines, unit.source, () => {
+        const definitions = vsDefinitionsOf(loaded)
+        const sized = definitions && transportSizedModels(definitions)
         const linesOn = (sheet: Datasheet | null, fielded: readonly CombatCarrier[] = carriers, named = false) =>
-          modelLinesOf(fielded, held, unit.size.models, sheet, unitFacts, named)
+          modelLinesOf(fielded, held, unit.size.models, sheet, unitFacts, named, sized)
         // A VS pick's models stand on VS Data's own lines, as the simulator defends them (`onVsLines`), on the sheet VS
         // Data's records make (`vsOnlySheet`).
         const printed = vsOnlySheet(loaded, catalogueId, unit.entryId, unit.vs.unit)

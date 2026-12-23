@@ -1,4 +1,5 @@
 import type { RuleSummaryBlock, RuleSummaryInline } from '../contracts/rules'
+import { countLabel } from '../core/text'
 import type { VsDataUnit } from './vsData'
 
 export type Line = RuleSummaryInline[]
@@ -125,6 +126,7 @@ type CarriedPool = {
   selectors: readonly string[]
   maxWounds?: number
   upTo?: readonly { limit: number; selectors: readonly string[] }[]
+  byWounds?: readonly { limit: number; selectors: readonly string[] }[]
 }
 
 /**
@@ -138,6 +140,8 @@ export function transportLines(
     whenEquipped?: readonly ({ wargear?: string; model?: string } & { pool: CarriedPool })[]
     excluded?: readonly { selectors?: readonly string[]; moreWoundsThan?: number; except?: readonly string[] }[]
     space?: readonly { selectors?: readonly string[]; moreWoundsThan?: number; size: number }[]
+    /** Models by ID, as `nameOf` names them, or by the name a served unit gives them. */
+    modelSpace?: readonly { models: readonly string[]; size: number }[]
   },
   nameOf: (piece: { wargear?: string; model?: string }) => string | undefined = () => undefined,
 ): Line[] {
@@ -158,8 +162,18 @@ export function transportLines(
         ` model${cap.limit === 1 ? '' : 's'}`,
       ]),
       pool.upTo?.length ? ')' : '',
+      ...(pool.byWounds ?? []).flatMap((entry) => [
+        ` (including up to ${entry.limit} `,
+        selectors(entry.selectors),
+        entry.limit === 1 ? ' model, ' : ' models, each ',
+        'taking the space of as many models as its Wounds)',
+      ]),
     )
   }
+  const ways = [...(transport.loads ?? []), ...(transport.whenEquipped ?? []).map(({ pool }) => [pool])]
+  // Places a release still gives such models in `space` are for a reader older than `byWounds`, and would contradict it.
+  const byWounds = (keyword: string) =>
+    ways.length > 0 && ways.every((load) => load.some((pool) => pool.byWounds?.some((entry) => entry.selectors.includes(keyword))))
   const loads = (transport.loads ?? []).map((load) => line(...listed(load.map(carried), 'and')))
   const first = transport.loads?.[0]?.[0]
   return [
@@ -178,14 +192,22 @@ export function transportLines(
         '.',
       ),
     ),
-    ...(transport.space ?? []).map((space) =>
-      line(
-        space.selectors?.length ? [...selectors(space.selectors), ' models'] : 'Each model',
-        moreWounds(space.moreWoundsThan),
-        space.selectors?.length ? ' take' : ' takes',
-        ` the space of ${space.size} models.`,
+    ...(transport.space ?? [])
+      .filter(({ selectors: named }) => !named?.length || !named.every(byWounds))
+      .map((space) =>
+        line(
+          space.selectors?.length ? [...selectors(space.selectors), ' models'] : 'Each model',
+          moreWounds(space.moreWoundsThan),
+          space.selectors?.length ? ' take' : ' takes',
+          ` the space of ${space.size} models.`,
+        ),
       ),
-    ),
+    ...(transport.modelSpace ?? []).flatMap(({ models, size }) => {
+      const names = models.flatMap((model) => nameOf({ model }) ?? [])
+      return names.length
+        ? [line('Models named ', ...listed(names), ` take the space of ${countLabel(size, 'model')}, whatever their keywords.`)]
+        : []
+    }),
   ]
 }
 

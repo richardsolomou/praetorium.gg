@@ -246,7 +246,9 @@ export type AttachmentData = {
 }
 /**
  * One allowance of a load: up to `limit` models or units matching any of `selectors`, each a keyword or a run of them,
- * of which at most each `upTo` entry's `limit` models match its selectors.
+ * of which at most each `upTo` entry's `limit` models match its selectors. Each `byWounds` entry seats up to `limit` more
+ * models in it that match its own selectors, whatever `selectors` say, each taking as many of its places as its Wounds; a
+ * model that matches one rides only that way.
  */
 export type TransportPool = {
   limit: number
@@ -254,6 +256,7 @@ export type TransportPool = {
   selectors: string[]
   maxWounds?: number
   upTo?: { limit: number; selectors: string[] }[]
+  byWounds?: { limit: number; selectors: string[] }[]
 }
 /** A pool that replaces a transport's first while one of its models carries the wargear, or while the model itself stands. */
 export type TransportCondition = ({ wargear: string; model?: undefined } | { model: string; wargear?: undefined }) & { pool: TransportPool }
@@ -263,6 +266,8 @@ export type TransportCapacity = {
   whenEquipped?: TransportCondition[]
   excluded?: { selectors?: string[]; moreWoundsThan?: number; except?: string[] }[]
   space?: { selectors?: string[]; moreWoundsThan?: number; size: number }[]
+  /** The places of models no selector tells apart from the rest of their unit, by model ID; read before `space`. */
+  modelSpace?: { models: string[]; size: number }[]
 }
 export type TransportProfileData = { unit: string; capacity?: TransportCapacity; firingDeck?: number; gaps?: Gap[] }
 /**

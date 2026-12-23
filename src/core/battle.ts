@@ -411,6 +411,8 @@ export type KindLine = { name: string; models: number; wargear: { name: string; 
 export type ModelLine = {
   name: string
   models: number
+  /** The VS Data model these are, kept where some transport sizes it by ID (`transportSizedModels`); absent from older logs. */
+  model?: string
   /** Each model's wounds, where the line's differ from the rest of the unit's and the datasheet gives one number. */
   wounds?: number
   wargear: { name: string; count: number }[]
@@ -1702,7 +1704,7 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         return command.destroyed
           ? refuse('unit-unchanged', 'the unit is already lost')
           : refuse('unit-unchanged', 'the unit is already standing')
-      return command.destroyed ? null : embarkedCapacityError(player.units, unit, unit.models)
+      return command.destroyed ? null : embarkedCapacityError(player.units, unit, casualtyOutcome(unit, command))
     }
     case 'deploy-unit': {
       if (state.status === 'finished') return refuse('battle-over', 'the battle is over')
