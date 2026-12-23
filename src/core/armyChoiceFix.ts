@@ -42,9 +42,9 @@ const how = (rolled: boolean | undefined) => (rolled === undefined ? {} : { roll
  * checked as the authority reads it. Changing a pick to an option spent at another use of a rule picked once per battle
  * swaps the two: that use is taken back, this one corrected, and the first option recorded at the other's moment, so
  * each step stands where the swap as a whole does, and the use it swaps with comes back as `swapped`; a rule that builds
- * up swaps an option another round's pick holds the same way. A refused step drops the queued steps behind it, and an
- * army pick never rebases (`queuedOperation`), so the other seat's write landing between two steps leaves the swap part
- * done: the battle log shows which steps landed, and Correct finishes it.
+ * up swaps an option another round's pick holds the same way. An army pick never rebases (`queuedOperation`), so the page
+ * sends a step the other seat wrote ahead of again where the army's picks, list and moment held (`holds`); a step that
+ * still doesn't land drops the ones behind it and tells the player which were saved, for Correct to finish.
  */
 export function armyChoiceFix(
   limits: readonly FrozenChoiceLimit[] | undefined,

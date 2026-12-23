@@ -13,11 +13,12 @@ import {
 } from '../../../core/armyChoiceLimits'
 import type { ChoiceBattle } from '../../../core/armyChoicePress'
 import type { ArmyChoiceUse } from '../../../core/battle'
+import type { BattleView } from '../../../core/battleView'
 import { type BattleChoice, type ChoiceSelection, battleChipLabels, savedBattleChoice } from '../../../core/battleChoices'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { pressedClass } from '../../components/pressedClass'
 import type { Army } from '../../sides'
-import type { ArmyPickFields } from './ArmyPickRow'
+import type { SendPick } from './ArmyPickRow'
 
 /** Why an option can't be the fix, as a screen reader hears it; the chip itself only dims. */
 const BLOCKED: Record<ChoiceBlock, string> = {
@@ -29,6 +30,16 @@ const BLOCKED: Record<ChoiceBlock, string> = {
 }
 
 const ADD = 'add'
+
+/**
+ * What a later step of a correction relies on: the army's picks and list, and the moment. The other seat writing
+ * anything else first leaves these as they were, so the step is sent again (`holds`); a write that changes them stops it.
+ */
+const pickStanding = (army: Army) => (view: BattleView) => {
+  const player = view.players.find(({ id }) => id === army.playerId)
+  const turn = view.players.find(({ isActive }) => isActive)?.id
+  return JSON.stringify([view.status, view.round, view.phase, turn, player?.rosterSeq, player?.roster?.id, player?.choiceUses])
+}
 const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`
 const timedOrder = (clock: ChoiceClock, { round, phase, turn }: ArmyChoiceUse) =>
   phase !== undefined && typeof turn === 'string' ? clock.order({ round, phase, turn }) : undefined
@@ -83,7 +94,7 @@ export function CorrectArmyPick({
   choice: BattleChoice
   battle: ChoiceBattle
   clock: ChoiceClock
-  onSend: (fields: ArmyPickFields) => void
+  onSend: SendPick
   className?: string
 }) {
   const [open, setOpen] = useState(false)
@@ -129,7 +140,7 @@ function CorrectDialog({
   clock: ChoiceClock
   uses: readonly ArmyChoiceUse[]
   moments: readonly PickMoment[]
-  onSend: (fields: ArmyPickFields) => void
+  onSend: SendPick
   onClose: () => void
 }) {
   const rule = choice.rule.name
@@ -235,8 +246,28 @@ function CorrectDialog({
       disabled={!result || result.blocked !== undefined}
       onClose={onClose}
       onConfirm={() => {
-        // In order: a swap takes one pick back before the other can take its option.
-        for (const send of result?.sends ?? []) onSend(send)
+        // In order: a swap takes one pick back before the other can take its option. Each later step goes only while the
+        // army's picks, list and moment read as the step ahead of it left them, and says what was saved if it doesn't land.
+        const sends = result?.sends ?? []
+        const notes =
+          swappedWith && use
+            ? [
+                `round ${swappedWith.round}'s ${shortOf(swappedWith.option)} was taken back, but round ${use.round} still reads ${shortOf(use.option)}`,
+                `round ${use.round} now reads ${shortOf(option ?? use.option)}, but round ${swappedWith.round} doesn't read ${shortOf(use.option)} yet`,
+              ]
+            : []
+        sends.forEach((send, index) => {
+          const saved = index > 0 ? notes[index - 1] : undefined
+          onSend(
+            send,
+            index > 0
+              ? {
+                  holds: pickStanding(army),
+                  ...(saved ? { failed: `Only part of that correction was saved: ${saved}. Correct it again to finish.` } : {}),
+                }
+              : undefined,
+          )
+        })
         onClose()
       }}
     >
