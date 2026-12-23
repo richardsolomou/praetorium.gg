@@ -64,8 +64,8 @@ function alwaysActivated(facts: TextFacts | undefined) {
  * puts in its place; the extra uses of spent options its rules and units bring, each kept only while the army has a unit
  * its `whileArmyHas` names (or one whose keywords can't be read); the options some units are held to; the rule that keeps
  * every option active; and the rules and bought Stratagems that add an army pick of it. Whatever a sender put there is
- * dropped, and a rules version that records none freezes none. A unit's own pick of an army rule's options is left to
- * its unit.
+ * dropped, and a rules version that records none, or a list that places no units, freezes none. A unit's own pick of an
+ * army rule's options is left to its unit.
  */
 export function withFrozenChoiceLimits<T extends Roster>(roster: T, loaded: LoadedCatalogue): T {
   const built = roster.built
@@ -89,6 +89,9 @@ export function withFrozenChoiceLimits<T extends Roster>(roster: T, loaded: Load
       }
     // The fielded units carry no VS build, so keywords are read from the builds the list's picks place, as pricing reads them.
     const placedUnits = placed.map((unit) => ({ entryId: list.picks[unit.pickIndex]?.entryId ?? '', vs: unit.vs }))
+    // A list that places no units, as a faction-only army, leaves its units unknown: the extra uses they would bring and
+    // every `whileArmyHas` can't be told, so it freezes none rather than limits a battle could outgrow.
+    if (!placedUnits.length) return unfrozen
     const keywordsAt = vsPickKeywordsFor(
       loaded,
       { catalogueId: list.catalogueId, detachmentIds: list.detachmentIds, limit: 0 },
@@ -145,7 +148,7 @@ export function withFrozenChoiceLimits<T extends Roster>(roster: T, loaded: Load
         ...(allActive ? { allActive: named(allActive.name) } : {}),
         ...(addedBy.length ? { addedBy: [...new Set(addedBy)].slice(0, CHOICE_LIMIT_ENTRIES_MAX) } : {}),
       })
-      // A limit the battle's schema refuses would refuse the whole list, so it is left out: that rule limits nothing.
+      // A limit the battle's schema refuses would drop every limit of the list (`.catch`), so it alone is left out.
       if (limit.success) limits.push(limit.data)
       else console.error({ event: 'choice_limit_freeze_failed', catalogueId: built.catalogueId, rule, error: limit.error.message })
     }

@@ -173,6 +173,12 @@ it('freezes how the army picks its rules’ options from the records its list ho
   ])
 })
 
+// A faction-only army fields no units, so neither the extra uses its units would bring nor a `whileArmyHas` can be told.
+it('freezes no limits for a list that fields no units, and still drops the sender’s', () =>
+  expect(withFrozenChoiceLimits({ ...fielded, built: { ...fielded.built!, picks: [], units: [] } }, loaded).built).not.toHaveProperty(
+    'choiceLimits',
+  ))
+
 it('freezes no limits from a rules version that records none, and still drops the sender’s', () =>
   expect(withFrozenChoiceLimits(fielded, vsOnlyCatalogue()).built).not.toHaveProperty('choiceLimits'))
 
