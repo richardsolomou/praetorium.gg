@@ -106,12 +106,18 @@ const effectSchema = z.strictObject({
       max: z.int().min(1).optional(),
       /**
        * The unit a Stratagem's typed When names takes them, and `perModel` counts its models, as Grav-inhibitor Field's
-       * charging unit (vs-data#383). VS Data gives it only outside the attacks, which the simulator leaves to the rule's words.
+       * charging unit (vs-data#383), or every unit within `withinInches` of the model whose destruction the Stratagem
+       * answers, as Fail-safe Detonator's (vs-data#384). VS Data gives either only outside the attacks, which the simulator
+       * leaves to the rule's words.
        */
-      to: z.literal('triggering').optional(),
+      to: z.enum(['triggering', 'around-destroyed']).optional(),
+      withinInches: z.int().min(1).optional(),
     })
     .refine((wounds) => !wounds.to || wounds.timing === 'outside-attacks')
+    .refine((wounds) => (wounds.to === 'around-destroyed') === (wounds.withinInches !== undefined))
     .optional(),
+  /** The results the player picks a destroyed model's Deadly Demise from, in place of rolling, which no attack reads. */
+  deadlyDemise: z.strictObject({ results: z.array(z.int().min(1).max(6)).min(1) }).optional(),
   damageReroll: z.enum(['ones', 'any']).optional(),
   damageReduction: z.int().min(1).optional(),
   unitStat: z
@@ -296,6 +302,10 @@ const grantSchema = z
     picked: grantPickSchema.optional(),
     /** The rule's named option, as its combat choices name it, that the grant holds under. */
     option: z.string().min(1).optional(),
+    /** The models that gain it leave out the bearer, whose own unit is never shown what it gives other models. */
+    exceptBearer: z.literal(true).optional(),
+    /** Holds only while the bearer's unit has another model matching one of these, left with the grant's other conditions. */
+    beside: selectors.optional(),
     conditional: z.literal(true).optional(),
   })
   .refine(heldUnderOption, OPTION_IS_CONDITIONAL)
@@ -792,9 +802,12 @@ function unappliable({ characteristic, unitStat, rolls, ...effect }: VsDataEffec
     (unitStat?.add !== undefined && (unitStat.kind === 'toughness' || unitStat.kind === 'wounds'))
   )
 }
-/** Wounds a model regains and mortal wounds outside the attacks, which `effectOf` leaves out as the simulator models neither. */
-const unmodelled = ({ regainWounds, mortalWounds }: VsDataEffect) =>
-  regainWounds !== undefined || mortalWounds?.timing === 'outside-attacks'
+/**
+ * Wounds a model regains, mortal wounds outside the attacks and a picked Deadly Demise result, which `effectOf` leaves out
+ * as the simulator models none of them.
+ */
+const unmodelled = ({ regainWounds, mortalWounds, deadlyDemise }: VsDataEffect) =>
+  regainWounds !== undefined || deadlyDemise !== undefined || mortalWounds?.timing === 'outside-attacks'
 /** The fields of an applied effect that say only where or when it applies. */
 const SELECTORS = new Set([
   'role',
@@ -981,6 +994,7 @@ function effectOf(effect: VsDataEffect): CombatRuleEffect | null {
     characteristic,
     mortalWounds: mortals,
     regainWounds: _regainWounds,
+    deadlyDemise: _deadlyDemise,
     unitStat,
     ...rest
   } = effect
