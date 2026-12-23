@@ -541,7 +541,8 @@ describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
       },
     }
     // The service fields it connected with what it froze from its own reads: the simulator's freeze, the pick limits, the
-    // player's alerts as it holds them, the saved list's waivers and, for a referee's list, no notes. The answer never reaches the device.
+    // player's alerts as it holds them, the saved list's waivers and, for a referee's list, no notes. The answer never
+    // reaches the device.
     const fielded: Command = {
       ...army,
       roster: {
