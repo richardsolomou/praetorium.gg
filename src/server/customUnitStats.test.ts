@@ -9,7 +9,9 @@ import { defaultSnapshot, unitTotal } from '../shared/combatSnapshots'
 import { calculateRosterPrice } from '../shared/pricing'
 import { rosterCombatant } from '../shared/rosterCombatRules'
 import { rosterDatasheet } from '../shared/rosterReads'
+import type { VsDataInvulnerableSave } from '../shared/vsData'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
+import { withVsDataSaves } from '../shared/vsDataSaves'
 import {
   gravisCaptain,
   gravisCaptainPoints,
@@ -73,6 +75,32 @@ describe('a custom unit’s stat lines', () => {
       ['5', '3', '4+', '6'],
     ])
     expect(frozen([pickOf(intercessorSquad.entryId, tough)])[0]?.wounds).toBe(3)
+    // What its card's saves read beside VS Data's (`shownSaves`).
+    expect(card?.customSaves).toEqual([squadLine])
+  })
+
+  it('keeps its own invulnerable save over those VS Data prints for its line', () => {
+    // VS Data printing a 6+ against ranged attacks and a 4+ against melee ones on the squad's line, as on Wyches'.
+    const served: VsDataInvulnerableSave[] = [
+      { profile: squadLine, roll: 6, against: 'ranged' },
+      { profile: squadLine, roll: 4, against: 'melee' },
+    ]
+    const saves = (invulnerable?: number | null) => {
+      const combatant = fielded([
+        pickOf(intercessorSquad.entryId, invulnerable === undefined ? undefined : { units: { [squadLine]: { invulnerable } } }),
+      ])
+      const units = {
+        [combatant.selected.id]: { id: intercessorSquad.entryId, sizes: [], models: [], options: [], invulnerableSaves: served },
+      }
+      const decorated = withVsDataSaves(combatant, { units, abilities: {}, aliases: {} })
+      const typed = decorated.rules.filter((rule) => rule.id.startsWith('vs-data-invulnerable:'))
+      return [valueOf(decorated.selected, 'Intercessor Squad', 'InSv'), typed.length]
+    }
+    expect([saves(), saves(5), saves(null)]).toEqual([
+      [undefined, 2],
+      ['5+', 0],
+      [undefined, 0],
+    ])
   })
 
   it('defends on its changed Wounds in the simulator', () => {
@@ -94,9 +122,9 @@ describe('a custom unit’s own abilities', () => {
     ],
   })
   // The squad led by its Captain shooting a plain squad, with the Captain's ability its own or the whole unit's.
-  const damageOf = (captain?: CustomUnit) => {
+  const damageOf = (captain?: CustomUnit, squad?: CustomUnit) => {
     const attacker = defaultSnapshot(
-      fielded([pickOf(intercessorSquad.entryId), { ...pickOf(gravisCaptain.entryId, captain), attachedTo: 0 }]),
+      fielded([pickOf(intercessorSquad.entryId, squad), { ...pickOf(gravisCaptain.entryId, captain), attachedTo: 0 }]),
     )
     const defender = defaultSnapshot(fielded([pickOf(intercessorSquad.entryId)]))
     const request = combatMatchup(attacker, defender, { preferences: {}, excluded: noExclusions(), allocation: [] }).request({})
@@ -106,6 +134,11 @@ describe('a custom unit’s own abilities', () => {
   it('keeps a grant to its bearer unless it reaches the attached unit', () => {
     const [none, bearer, unit] = [damageOf(), damageOf(lethal()), damageOf(lethal(true))]
     expect([bearer > none, unit > bearer]).toEqual([true, true])
+  })
+
+  it('keeps two members’ abilities of one name apart', () => {
+    const [captain, squad, both] = [damageOf(lethal()), damageOf(undefined, lethal()), damageOf(lethal(), lethal())]
+    expect([both > captain, both > squad]).toEqual([true, true])
   })
 
   it('lists an ability that grants nothing as not calculated', () => {
