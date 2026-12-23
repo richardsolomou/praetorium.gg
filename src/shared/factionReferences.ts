@@ -1,7 +1,7 @@
 import { vsDataWithoutDetachments, vsRosterDefinitions } from './vsDataLegality'
 import { battleSizesOf } from './vsDataBuild'
 import type { BattleSize } from '../core/battleFormat'
-import { offeredDetachments } from './vsDataOffers'
+import { listedAsIn, offeredDetachments } from './vsDataOffers'
 import { canonicalDetachmentName } from '../core/detachmentName'
 import type { StandingFaction } from '../core/standings'
 import { unitIdsIn } from './cataloguePicker'
@@ -78,7 +78,8 @@ function factionSummary(loaded: LoadedCatalogue, rules: LoadedRules | null | und
   const referenceDetachments = detachments.filter((detachment) => isReferenceDetachment(loaded, rules, faction, detachment))
   // Count the VS Data units the book's datasheets page lists (`referenceFactionDatasheets`).
   const listed = unitIdsIn(loaded, faction.id, { factionCards: true, nonMatchedPlay: true })
-  const datasheets = listed.filter((id) => isReferenceDatasheet(loaded, faction.id, id)).length
+  const listedAs = listedAsIn(loaded, faction.id)
+  const datasheets = listed.filter((id) => isReferenceDatasheet(loaded, faction.id, id) && !listedAs.has(id)).length
   return {
     summary: {
       id: faction.id,
@@ -91,6 +92,8 @@ function factionSummary(loaded: LoadedCatalogue, rules: LoadedRules | null | und
       bookNames: frozenBookNames(rules?.importNames?.bookNames ?? new Map(), faction.id, () => [faction.name]),
       vsFaction: vsFactionOf(loaded, faction.id),
       displayName,
+      // Every list that shows or finds units reads which IDs share one row from here, so none decides it again.
+      ...(listedAs.size ? { listedAs: Object.fromEntries(listedAs) } : {}),
       icon: rules?.factionIcons?.has(slugId)
         ? process.env.NODE_ENV === 'development'
           ? (rules.factionIcons.get(slugId) ?? null)

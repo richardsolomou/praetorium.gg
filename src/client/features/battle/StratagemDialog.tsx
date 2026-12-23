@@ -8,6 +8,8 @@ import { GainCp } from './SidePanel'
 import { Stratagems } from './Stratagems'
 import { tint } from './battleTints'
 import type { SendCommand } from './useCommand'
+import { PhaseReminders } from './PhaseReminders'
+import { ArmyChoiceUses } from './ArmyChoiceUses'
 
 /**
  * A side's command points beside the phase button on a phone, opening what it can spend them on now. Spending CP is the
@@ -70,6 +72,20 @@ export function StratagemDialog({
             writtenFor={(key) => writtenFor(side, key)}
             onRecordMissed={onRecordMissed && ((key) => onRecordMissed(side, key))}
           />
+          <PhaseReminders view={view} side={side} />
+          {/* The army-wide picks too, as the side panel lists them under its reminders, so a phone records them here. */}
+          {side.armies.map((army) => (
+            <ArmyChoiceUses
+              key={army.playerId}
+              army={army}
+              token={view.token}
+              round={view.round}
+              actionable={army.played && view.status === 'playing'}
+              pending={pending}
+              send={send}
+              named={side.armies.length > 1}
+            />
+          ))}
         </DialogBody>
         {sides.length > 1 ? (
           <div className="shrink-0 border-t border-edge p-3">

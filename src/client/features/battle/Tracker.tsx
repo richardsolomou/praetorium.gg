@@ -70,7 +70,7 @@ import { TurnControl } from './TurnControl'
 import { StratagemDialog } from './StratagemDialog'
 import { primaryUnapplied, TwistName } from './MissionTwist'
 import { reportPlayers } from './Report'
-import { BattleEvents } from './BattleEvents'
+import { BattleEvents, FILL } from './BattleEvents'
 import { SideDot } from './PlayerName'
 import { BattleMinimizeContext } from './BattlePromptDialog'
 import { advanceOnboarding, ONBOARDING_FOCUS_EVENT, storedOnboardingFocus, type OnboardingFocus } from '../onboarding/onboarding'
@@ -699,7 +699,8 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
         >
           {/* The centre column comes first, so a slow connection streams the phase bar before both armies; `lg` places every column itself. */}
           {/* Only its battle section lays out below `lg`, where the phase bar is pinned, so the column itself takes no row. */}
-          <div className="min-w-0 space-y-3 max-lg:contents lg:col-start-2 lg:row-start-1">
+          {/* As tall as the longer side, whose length its log fills. */}
+          <div className="min-w-0 space-y-3 max-lg:contents lg:col-start-2 lg:row-start-1 lg:flex lg:flex-col lg:self-stretch">
             {/*
              * One instance, moved by CSS rather than rendered twice: ending a phase is the
              * most-pressed control in the game, so on a phone it sits under the thumb all
@@ -734,7 +735,7 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
               className="fixed right-0 bottom-0 left-(--app-chrome-left) z-40 mb-0 border-t border-edge bg-sunken/98 px-4 pt-2.5 pb-2 backdrop-blur lg:relative lg:inset-auto lg:z-auto lg:mb-3 lg:overflow-hidden lg:rounded-xl lg:border lg:bg-panel lg:p-3 lg:shadow-part lg:backdrop-filter-none"
             />
 
-            <section className={`space-y-5 ${focus === 'battle' ? '' : 'hidden lg:block'}`}>
+            <section className={`space-y-5 ${FILL} ${focus === 'battle' ? '' : 'max-lg:hidden'}`}>
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-base font-semibold text-bone">Battle details</h2>
@@ -798,8 +799,9 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
                   {view.settings.manual ? <p className="text-xs text-dim">{MANUAL_TRACKING_LIMITS}</p> : null}
                 </div>
               </div>
-              <div data-onboarding="battle-live-report">
+              <div data-onboarding="battle-live-report" className={FILL}>
                 <BattleEvents
+                  fill
                   token={view.token}
                   entries={sampleReport}
                   players={reportPlayers(view.players)}

@@ -10,6 +10,7 @@ import { searchDatasheetEntries, type DatasheetSearchFields } from '../core/data
 import { datasheetPageBySlug } from '../core/datasheetSlug'
 import { armyKeywords, withArmyRuleKeywords } from '../core/armyRuleKeywords'
 import { withVsReferenceSearchFields } from '../shared/vsReferenceSheet'
+import { listedAsIn } from '../shared/vsDataOffers'
 import type { LoadedRules } from '../shared/rules'
 import { ruleIndexOf, ruleSectionOf } from './rulesCore'
 
@@ -58,7 +59,10 @@ export async function referenceFactionDatasheets(catalogue: LoadedCatalogue, dat
       const fields = searchFieldsOf(catalogue, data.catalogueId, entryId)
       return fields && withVsReferenceSearchFields(catalogue, data.catalogueId, entryId, fields)
     })
-  const units = unitSummaries(catalogue, data.catalogueId, options).get()
+  const listedAs = listedAsIn(catalogue, data.catalogueId)
+  const units = unitSummaries(catalogue, data.catalogueId, options)
+    .get()
+    .filter((unit) => !listedAs.has(unit.id))
   return searchDatasheetEntries(units, data.query, (unit) => fieldsOf(unit.id)).flatMap((unit): FactionDatasheet[] =>
     isReferenceDatasheet(catalogue, data.catalogueId, unit.id) ? [{ ...unit, keywords: fieldsOf(unit.id)?.keywords ?? [] }] : [],
   )

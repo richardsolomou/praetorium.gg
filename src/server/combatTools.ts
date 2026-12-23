@@ -42,6 +42,7 @@ import { vsUnitProblems } from '../core/vsDataUnit'
 import { vsPickReadIn } from '../core/vsPickUpgrade'
 import { battleSizesOf, vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
 import { vsOfferedPickOf } from '../shared/vsDataPicks'
+import { listedAsIn } from '../shared/vsDataOffers'
 import { vsMfmDetachment } from '../shared/vsDataPoints'
 import type { UnavailableSelection } from '../core/rosterSelections'
 import { combatAtHealth, lineSurvivors } from '../core/combatSurvivors'
@@ -308,7 +309,8 @@ export async function namedUnit(
   const sheets = factionDatasheets(corpus, loaded, faction.id, current)
   const wanted = unitName.toLocaleLowerCase()
   const key = joinKey(unitName)
-  const matches = units.filter((candidate) => {
+  const listedAs = listedAsIn(loaded, faction.id)
+  const named = units.filter((candidate) => {
     const sheet = sheets.get(candidate.id)
     return (
       [candidate.id, candidate.slug, sheet?.slug, datasheetCitation(corpus, sheet).referenceId].some(
@@ -316,6 +318,8 @@ export async function namedUnit(
       ) || joinKey(candidate.name) === key
     )
   })
+  // A unit offered by several entry IDs is one unit: its name means the one its lists show, and each ID still names its own.
+  const matches = named.length > 1 ? named.filter((candidate) => !listedAs.has(candidate.id)) : named
   // A chapter's own character and its codex copy can share a name; the chapter's own entry wins.
   const unit = matches.length > 1 ? only(matches.filter((candidate) => sheets.get(candidate.id)?.catalogueId === faction.id)) : matches[0]
   if (!unit && matches.length)

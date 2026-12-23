@@ -52,7 +52,8 @@ import {
 
 type SeatRow = RowOf<typeof schema.battleUsers>
 
-function seatedFrom(battle: RowOf<typeof schema.battles>, seatRows: readonly SeatRow[], practiceIds: ReadonlySet<string>) {
+/** A battle's seats in seating order. */
+export function seatedFrom(battle: RowOf<typeof schema.battles>, seatRows: readonly SeatRow[], practiceIds: ReadonlySet<string>) {
   const rows = [...seatRows].sort(
     (left, right) => left.side - right.side || (left.joinedAt > right.joinedAt ? 1 : left.joinedAt < right.joinedAt ? -1 : 0),
   )
@@ -86,7 +87,7 @@ export async function battleData(ctx: Context, battleId: string, seated?: Battle
 }
 
 /** A battle's log from its command rows, in order, with each claimed guest seat's commands under the account that claimed it. */
-function battleLog(commands: readonly RowOf<typeof schema.commands>[], rows: readonly SeatRow[]) {
+export function battleLog(commands: readonly RowOf<typeof schema.commands>[], rows: readonly SeatRow[]) {
   const written = [...commands]
     .sort((left, right) => left.seq - right.seq)
     .flatMap((row): LoggedCommand[] => {

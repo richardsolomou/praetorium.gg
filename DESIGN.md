@@ -171,7 +171,7 @@ components:
 - The native app stands its tabs as a 5rem column from 1024px, the open tab on a Raised plate.
 - Every top-level page opens with `PageHeader`: a Masthead band with an Edge bottom rule, title and description with actions beside them.
 - Lists are rows divided by Edge hairlines (`divide-y divide-edge`, `border-y border-edge`) on the page itself; a group of rows may sit in one part when it needs to stand apart, never one part per row and never a part inside a part.
-- Battle: from `lg` the two sides stand as columns beside the scoreboard, each under a 2px top rule in its side's colour. The playing side leads with its stratagems outside the command phase and with its missions in it; CP sits in the "Stratagems" heading beside them. The other side's column is compact, names and totals only. Below `lg` the turn bar is pinned above the tab bar and the page ends with its height to spare.
+- Battle: from `lg` the two sides stand as columns beside the scoreboard, each under a 2px top rule in its side's colour. The playing side leads with its stratagems outside the command phase and with its missions in it; CP sits in the "Stratagems" heading beside them. Each section heading stands on a Raised strip (`PANEL_BAND`), its rows in line with its words, so a heading reads as a label and the underlined names as what to press. The other side's column is compact, names and totals only. Below `lg` the turn bar is pinned above the tab bar and the page ends with its height to spare.
 - Wide data scrolls sideways in its own region, first column and header sticky.
 - Touch fields stay at least 16px, or iOS zooms.
 

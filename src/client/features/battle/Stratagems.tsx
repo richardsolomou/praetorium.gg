@@ -16,6 +16,8 @@ import type { StratagemText } from './MissionCards'
 import { CARD_NAME, CARD_NAME_LINK } from './battleTints'
 import { asSentence } from '../../text'
 import { DropdownMenuItem } from '../../components/Menu'
+import { PANEL_INSET } from './panelBand'
+import { cn } from '@/lib/utils'
 
 type ViewStratagem = BattleView['players'][number]['stratagems'][number]
 
@@ -58,12 +60,11 @@ export function Stratagems({ side, phase, coreKeys, pending, send, writtenFor, o
         if (!shown.length) return null
         return (
           <div key={group.label} className="space-y-1.5">
-            <h3 className="flex items-baseline gap-1.5 text-sm font-medium text-dim">
+            <h3 className={cn('flex items-baseline gap-1.5 text-xs text-dim', PANEL_INSET)}>
               {group.label}
               <span className="readout text-xs text-faint">{shown.length}</span>
             </h3>
-            {/* Set in under its label, so the label reads as a heading over the rows rather than one more row. */}
-            <div className="ml-3 divide-y divide-edge border-y border-edge">
+            <div className="divide-y divide-edge border-b border-edge">
               {shown.map((stratagem) => (
                 <StratagemCard
                   key={stratagem.key}
@@ -85,7 +86,7 @@ export function Stratagems({ side, phase, coreKeys, pending, send, writtenFor, o
         <Button
           variant="ghost"
           size="xs"
-          className="ml-3 h-auto min-h-6 max-w-full py-1 text-left whitespace-normal text-parchment"
+          className="h-auto min-h-6 max-w-full py-1 text-left whitespace-normal text-parchment"
           onClick={() => setShowAll(true)}
         >
           Show {hidden} not playable now
@@ -95,7 +96,7 @@ export function Stratagems({ side, phase, coreKeys, pending, send, writtenFor, o
         <Button
           variant="ghost"
           size="xs"
-          className="ml-3 h-auto min-h-6 max-w-full py-1 text-left whitespace-normal text-parchment"
+          className="h-auto min-h-6 max-w-full py-1 text-left whitespace-normal text-parchment"
           onClick={() => setShowAll(false)}
         >
           Only playable now
@@ -124,7 +125,7 @@ function StratagemCard({
   const refusal = stratagem.refusal
   const use = (cp = stratagem.cp) => onUse(cp === stratagem.cp ? undefined : cp)
   return (
-    <div className="flex min-h-10 items-center gap-1 px-1 py-1">
+    <div className={cn('flex min-h-10 items-center gap-1 py-1', PANEL_INSET)}>
       <BattlePromptDialog minimizedLabel={stratagem.name} resumeLabel="Return to stratagem">
         <DialogTrigger
           render={

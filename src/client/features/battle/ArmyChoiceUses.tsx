@@ -26,6 +26,7 @@ import type { Army } from '../../sides'
 import type { SendCommand } from './useCommand'
 import { fallenPicks } from './ArmyLoadout'
 import { type ChoiceUnits, choiceUnitsOf, shownChoiceLines, unitName } from './choiceUnits'
+import { PANEL_BAND, PANEL_INSET } from './panelBand'
 
 /**
  * The army-wide picks whose option the army uses round by round, as Combat Doctrines, read across every unit it fielded:
@@ -80,9 +81,14 @@ export function useArmyWideChoices(
     return choiceUnitsOf(choices, army.units, placed, combatants)
   }, [choices, army.units, priced, data, standing])
   // Without the pricing or the units left, the lines would vanish or keep a fallen leader's options, so either says so too.
-  const failure = error ?? pricedError ?? (fallen.length && left.length ? standingError : null)
+  // A read fails the row only while it holds nothing: a refetch that fails, as when the CP list mounts the reads again,
+  // keeps what it last read, and the chips still work from it.
+  const failure =
+    unread(data, error) ?? unread(priced, pricedError) ?? (fallen.length && left.length ? unread(standing, standingError) : null)
   return { choices, units, failed: Boolean(failure) && !(failure instanceof RetiredRulesVersion) }
 }
+
+const unread = (data: unknown, error: Error | null) => (data === undefined ? error : null)
 
 const UNBUILT = { catalogueId: '', disposition: null, limit: 0 }
 
@@ -221,57 +227,59 @@ export function ArmyChoiceUses({ army, token, round, actionable, pending, send, 
         )
         return (
           <div key={rule} className="space-y-2">
-            <h3 className="flex flex-wrap items-baseline gap-x-2 text-base font-semibold text-bone">
+            <h3 className={PANEL_BAND}>
               {rule}
               {named ? <span className="text-xs font-normal text-dim">{army.playerName}</span> : null}
               <span className="text-xs font-normal text-dim">Round {round}</span>
             </h3>
-            <div className="space-y-1">
-              {lines.length ? <p className="eyebrow text-dim">Army</p> : null}
-              <ArmyChoiceUseChips
-                choice={choice}
-                uses={choiceUsesOf(army.choiceUses, rule)}
-                round={round}
-                disabled={!actionable || pending}
-                groupLabel={`${rule} for ${named ? `${army.playerName}'s army` : 'the army'}`}
-                onPick={(change) => record(rule, change)}
-              />
-            </div>
-            {lines.map((line) => (
-              <div key={line.key} className="space-y-1">
-                {/* The sources wrap under the name on a narrow side, so "Intercessor Squad + Captain" never loses its leader. */}
-                <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-bone">
-                  <span className="min-w-0 truncate">{line.name}</span>
-                  {line.sources.length ? <span className="min-w-0 truncate text-dim">{line.sources.join(', ')}</span> : null}
-                  {actionable && line.removable ? (
-                    <button
-                      type="button"
-                      aria-label={`Remove ${line.name}'s ${rule}`}
-                      className="ml-auto text-faint hover:text-bone"
-                      onClick={() => setLines((added[rule] ?? []).filter((key) => key !== line.key))}
-                    >
-                      <X className="size-3.5" aria-hidden />
-                    </button>
-                  ) : null}
-                </p>
+            <div className={cn('space-y-2', PANEL_INSET)}>
+              <div className="space-y-1">
+                {lines.length ? <p className="eyebrow text-dim">Army</p> : null}
                 <ArmyChoiceUseChips
                   choice={choice}
-                  uses={choiceUsesAcross(army.choiceUses, rule, line.keys)}
+                  uses={choiceUsesOf(army.choiceUses, rule)}
                   round={round}
                   disabled={!actionable || pending}
-                  groupLabel={`${rule} for ${line.name}`}
-                  always={line.always}
-                  pickable={line.picks}
-                  // This round's uses change under the unit they were recorded for.
-                  onPick={(change) => {
-                    const now = choiceUsesAcross(army.choiceUses, rule, line.keys).find((use) => use.round === round)
-                    record(rule, change, now?.unitKey ?? line.key)
-                  }}
+                  groupLabel={`${rule} for ${named ? `${army.playerName}'s army` : 'the army'}`}
+                  onPick={(change) => record(rule, change)}
                 />
               </div>
-            ))}
-            {/* An ability that selects a unit to pick for, as Master Tactician, adds its line as For a unit does. */}
-            {actionable ? <div className="flex flex-wrap gap-x-1">{[...own.selecting, 'For a unit'].map(addLine)}</div> : null}
+              {lines.map((line) => (
+                <div key={line.key} className="space-y-1">
+                  {/* The sources wrap under the name on a narrow side, so "Intercessor Squad + Captain" never loses its leader. */}
+                  <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-bone">
+                    <span className="min-w-0 truncate">{line.name}</span>
+                    {line.sources.length ? <span className="min-w-0 truncate text-dim">{line.sources.join(', ')}</span> : null}
+                    {actionable && line.removable ? (
+                      <button
+                        type="button"
+                        aria-label={`Remove ${line.name}'s ${rule}`}
+                        className="ml-auto text-faint hover:text-bone"
+                        onClick={() => setLines((added[rule] ?? []).filter((key) => key !== line.key))}
+                      >
+                        <X className="size-3.5" aria-hidden />
+                      </button>
+                    ) : null}
+                  </p>
+                  <ArmyChoiceUseChips
+                    choice={choice}
+                    uses={choiceUsesAcross(army.choiceUses, rule, line.keys)}
+                    round={round}
+                    disabled={!actionable || pending}
+                    groupLabel={`${rule} for ${line.name}`}
+                    always={line.always}
+                    pickable={line.picks}
+                    // This round's uses change under the unit they were recorded for.
+                    onPick={(change) => {
+                      const now = choiceUsesAcross(army.choiceUses, rule, line.keys).find((use) => use.round === round)
+                      record(rule, change, now?.unitKey ?? line.key)
+                    }}
+                  />
+                </div>
+              ))}
+              {/* An ability that selects a unit to pick for, as Master Tactician, adds its line as For a unit does. */}
+              {actionable ? <div className="flex flex-wrap gap-x-1">{[...own.selecting, 'For a unit'].map(addLine)}</div> : null}
+            </div>
           </div>
         )
       })}

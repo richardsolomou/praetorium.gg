@@ -527,6 +527,10 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
     option: name.nullable(),
     // The options used this round that stay used beside it, for a rule that allows more than one at once.
     alongside: z.array(name).min(1).max(ARMY_CHOICE_ALONGSIDE_MAX).optional(),
+    // Whether the option was rolled (true) or chosen (false); absent when the player didn't say.
+    rolled: z.boolean().optional(),
+    // The use of an option in a round already recorded that this one corrects, rather than a use this round.
+    corrects: z.object({ round: z.number().int().min(1).max(BATTLE_ROUNDS), option: name }).optional(),
     unitKey: id.optional(),
     playerId: id.optional(),
   }),

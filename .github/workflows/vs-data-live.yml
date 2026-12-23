@@ -5,9 +5,9 @@ name: VS Data live
 # merges it once its snapshot is pinned, no VS Data coverage count falls and a passed `verdicts` run on its head
 # (`vs-data-verdicts.yml`) satisfies the required `approval` check (`vs-data-pin.yml`). It posts no review: a failed
 # verdict, a fallen coverage count or a branch that changes more than the pin leaves the PR open with a comment for the
-# owner, who approves it with a review carrying the pins' digest. A newer release above a pin's MAJOR gets an issue
-# asking the owner to pin it by hand. Unset it to pin by hand; the rollback runbook is in
-# docs/development/catalogue-data.md.
+# owner, who approves it with a review carrying the pins' digest. Turning the PR into a draft holds its merge. A newer
+# release above a pin's MAJOR gets an issue asking the owner to pin it by hand. Unset it to pin by hand; the rollback
+# runbook is in docs/development/catalogue-data.md.
 on:
   # Every three hours, since each pin moves main and makes every open catalogue PR rebase and rebuild its snapshot.
   schedule:
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           # A fork's PR from a branch of the same name is no pin of ours.
-          prs="$(gh pr list --head "$BRANCH" --state all --limit 100 --json number,state,autoMergeRequest,headRefOid,isCrossRepository -q 'map(select(.isCrossRepository | not))')"
+          prs="$(gh pr list --head "$BRANCH" --state all --limit 100 --json number,state,isDraft,autoMergeRequest,headRefOid,isCrossRepository -q 'map(select(.isCrossRepository | not))')"
           # A pin that merged and was reverted keeps the same branch name until main's catalogue moves, so this alone
           # never takes it again. The rollback runbook keeps VS_DATA_LIVE off until VS Data publishes a newer release.
           if jq -e 'any(.[]; .state == "MERGED")' <<< "$prs" > /dev/null; then
@@ -122,7 +122,11 @@ jobs:
           fi
           open="$(jq -c 'map(select(.state == "OPEN")) | first // empty' <<< "$prs")"
           if [[ -n "$open" ]]; then
-            if jq -e '.autoMergeRequest != null' <<< "$open" > /dev/null; then
+            # Holds back only the merge below, so a failed verdict on a held pin still reaches the owner.
+            if jq -e .isDraft <<< "$open" > /dev/null; then
+              echo "$BRANCH is a draft, so a person holds it and it won't be merged"
+              echo "draft=true" >> "$GITHUB_OUTPUT"
+            elif jq -e '.autoMergeRequest != null' <<< "$open" > /dev/null; then
               echo "$BRANCH merges once its checks pass"
               exit 0
             fi
@@ -259,7 +263,7 @@ jobs:
           fi
           gh pr comment "$PR" --body "$body"
       - name: Merge the pin
-        if: steps.head.outputs.pinned && !steps.head.outputs.escalate && !steps.coverage.outputs.escalate
+        if: steps.head.outputs.pinned && !steps.open.outputs.draft && !steps.head.outputs.escalate && !steps.coverage.outputs.escalate
         env:
           HEAD_SHA: ${{ steps.open.outputs.head }}
           PIN_TOKEN: ${{ secrets.CHANGESETS_TOKEN }}

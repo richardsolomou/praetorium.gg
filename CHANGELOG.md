@@ -1,5 +1,51 @@
 # praetorium
 
+## 0.352.0 (2026-12-23)
+
+### Minor Changes
+
+- 957996b: [battles] On a phone, the CP button's list now shows army-wide picks such as Combat Doctrines, so you can record this round's pick there.
+
+### Patch Changes
+
+- c65f681: [battles] Army-wide picks such as Combat Doctrines now sit under **Don't forget**.
+
+## 0.351.4 (2026-12-23)
+
+### Patch Changes
+
+- b303593: [battles] On a wide screen, Battle events is as long as the sides of the battle beside it, and fades at an edge where there is more to scroll to.
+
+## 0.351.3 (2026-12-23)
+
+### Patch Changes
+
+- f8ae004: [battles] A King of the Colosseum battle saved on a Chapter Approved layout shows that layout's map again.
+
+## 0.351.2 (2026-12-23)
+
+### Patch Changes
+
+- 1630e38: [rosters] Undoing a change just as a newer copy of your list arrives from another device no longer saves the older list over it.
+
+## 0.351.1 (2026-12-23)
+
+### Patch Changes
+
+- 6687bfe: [reference] A terrain layout now draws the distances its card doesn't print as dashed lines, so you can tell them from the printed ones.
+
+## 0.351.0 (2026-12-23)
+
+### Minor Changes
+
+- 285700f: [battles] Each side of a battle now lists what its units can do in the current phase, and what they can still do in the other player's turn.
+
+### Patch Changes
+
+- 285700f: [battles] The headings on each side of a battle stand on a strip of their own, so it's clearer which names you can press, and picks such as Combat Doctrines now sit under Stratagems.
+- 55f5bc7: [rosters] A tournament list holding a unit under two entries now counts once towards that unit's trophy in the unit picker.
+- 55f5bc7: [reference] Wolf Guard Headtakers, Soul Grinder and the other units with two or more entries now show once in datasheet lists, search, the simulator and Discover's **Unit** filter, which finds every list holding the unit.
+
 ## 0.350.59 (2026-12-23)
 
 ### Patch Changes

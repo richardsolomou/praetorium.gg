@@ -48,7 +48,7 @@ On a phone, the CP figure beside the phase button opens the stratagems you can p
 
 ## Army-wide picks
 
-A rule your whole army picks an option of during the battle, such as **Combat Doctrines**, a Doctrina Imperative or Tyrannical Motivation, gets a row under your secondary missions. Press the option your army uses this round: the button shows each round it was used, such as **R1 R3**, and the one used this round is pressed. Press another to change this round's pick, or press the pressed one again to take it back. A rule that lets your army use more than one option at once, such as **Blessings of Khorne**, keeps each one you press this round up to its limit, and pressing another past the limit replaces the oldest. **Undo** takes it back too. Praetorium records each use and never refuses one: once-per-battle and extra uses are yours to check against the rule.
+A rule your whole army picks an option of during the battle, such as **Combat Doctrines**, a Doctrina Imperative or Tyrannical Motivation, gets a row under **Don't forget** (**Watch out for** on your opponent's side). On a phone, the CP button's list shows it too, except in a manual battle. Anyone watching sees it under the stratagems you used. Press the option your army uses this round: the button shows each round it was used, such as **R1 R3**, and the one used this round is pressed. Press another to change this round's pick, or press the pressed one again to take it back. A rule that lets your army use more than one option at once, such as **Blessings of Khorne**, keeps each one you press this round up to its limit, and pressing another past the limit replaces the oldest. **Undo** takes it back too. Praetorium records each use and never refuses one: once-per-battle and extra uses are yours to check against the rule.
 
 A unit that picks for itself, such as a Captain with Strategic Acumen, gets its own line under the army's, with the same buttons and the rule that gives it the pick. An option another rule always keeps active for a unit, such as Tactical Doctrine for a Captain with Adept of the Codex, shows on that unit's line as **Always**, with nothing to press. Once an attached unit's bodyguard is destroyed, the characters who joined it are separate units: one that picks for itself keeps a line of its own, and you can add the others with **For a unit**. A rule that lets a unit you select pick, such as Marneus Calgar's Master Tactician, adds a button named after it: press it and choose the unit. For any other unit, press **For a unit**. Remove a line you added with **×** until it has a use; after that the battle keeps it. In a battle started before units got their own lines, use **For a unit** for them. If you set an alert for the rule, the alert shows the same buttons, so you can record this round's pick from it.
 
@@ -65,6 +65,19 @@ Open **Units** under a player's name to see their units. Remove models and wound
 ## Threats
 
 **Threats** under an opponent's name lists their surviving units, furthest-reaching first. Each row shows the unit's **Move**, its longest ranged weapon's **Range**, and the **Total** of the two. An attached unit counts as one unit, at the Move of its slowest model. Range includes what a rule that always applies adds to it, such as a leader's or a Detachment's. The list does not count Advance, charges, terrain, Fly or abilities used during play, and it shows no rules text. A unit in reserves or a transport shows where it is and has no total, since its reach depends on where it arrives or disembarks. A destroyed unit is left out. A list attached before battles kept loadouts shows its units without numbers.
+
+## Don't forget
+
+**Don't forget** on your side and **Watch out for** on your opponent's list what each surviving unit can do in the current phase, under the stratagems. On a phone, the CP button beside **End the phase** opens the same list below your stratagems. It changes as the battle moves on.
+
+- Swords mark what helps a unit attack and a shield marks what protects it. Press a line to read its rule.
+- The words after a line say when it holds, such as **if it charged**. **Check rule** means the rule has a condition to read first.
+- What damage costs a single model shows once it is that damaged.
+- **In their turn** comes up as your turn ends. It lists abilities you use in your opponent's turn, such as a reactive move, with the phase each is for.
+
+**Watch out for** leaves out what an opponent only picks or does for themselves in their own turn, such as Deep Strike, but names their army rule, such as Waaagh!, in their Command phase. Yours shows Deep Strike only for a unit still in reserves, and leaves out CP that the battle reminds you of itself.
+
+The list only covers abilities whose phase Praetorium knows, so check a unit's datasheet for the rest.
 
 ## Notes, timer and reminders
 

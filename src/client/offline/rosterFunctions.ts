@@ -288,10 +288,11 @@ export async function saveRoster(
   // beats that download still builds on the opened version instead of saving a new roster.
   const opened =
     previous === undefined && args.data.id
-      ? localClient()?.getQueryData<Awaited<ReturnType<typeof server.rosterAccess>>>(rosterAccessKey(input.id))
+      ? localClient()?.getQueryData<Awaited<ReturnType<typeof rosterAccess>>>(rosterAccessKey(input.id))
       : undefined
   if (opened?.editable) {
-    await rememberDocument(resource, downloaded(opened.roster), opened.roster.updatedAt, owner, null)
+    // A read restored from an older app's snapshot lacks the customisations, so it is kept without the mark.
+    await rememberDocument(resource, opened.olderCopy ? opened.roster : downloaded(opened.roster), opened.roster.updatedAt, owner, null)
     previous = await localDocument<LocalRoster | null>(resource)
   }
   if (previous === null) throw new Error(DELETED_ROSTER_MESSAGE)

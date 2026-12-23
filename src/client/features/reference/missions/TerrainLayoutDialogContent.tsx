@@ -10,6 +10,7 @@ import { DropdownMenuCheckboxItem, MenuSection } from '../../../components/Menu'
 import { measurementColours, type MeasurementSource, TerrainBoard } from './TerrainBoard'
 import {
   deploymentObjectiveMarkers,
+  isWorkedOut,
   publishedMeasurements,
   terrainAreaJoins,
   type TerrainGeometry,
@@ -228,11 +229,9 @@ export function TerrainKey({ layout, deployment, show }: Shown & { show: Measure
           </span>
         ) : null}
         {/* A card can leave a piece unmeasured; the distances worked out for it are not the card's. */}
-        {show.includes('published') &&
-        !layout.publisherUrl &&
-        measurements.some((measurement) => !measurement.approximate && !measurement.printed) ? (
+        {show.includes('published') && measurements.some((measurement) => isWorkedOut(measurement, layout.publisherUrl)) ? (
           <span className="flex items-center gap-2">
-            <span className="h-px w-4 bg-measure-published" /> Placement distance · nearest ⅛″
+            <span className="w-4 border-t border-dashed border-measure-published" /> Placement distance · nearest ⅛″
           </span>
         ) : null}
         {show.includes('published') && measurements.some((measurement) => measurement.approximate) ? (
