@@ -49,9 +49,14 @@ function saveRule(sheet: Datasheet, save: VsDataInvulnerableSave, id: string, mo
   }
 }
 
-/** Whether `profile` is a stat line whose save a custom unit sets (`Datasheet.customSaves`), which keeps it as printed. */
-export const hasCustomSave = (sheet: Pick<Datasheet, 'customSaves'>, profile: { id: string }) =>
-  Boolean(sheet.customSaves?.some((line) => profile.id === `vs:${line}`))
+/**
+ * Whether `profile` is a stat line whose save a custom unit sets (`Datasheet.customSaves`), which keeps it as printed:
+ * under its own `vs:` ID, an attached member's (`attachedProfilePrefix`), or one its bearers print (`vsBearerLineId`).
+ */
+export const hasCustomSave = (sheet: Pick<Datasheet, 'customSaves'>, profile: { id: string }) => {
+  const line = profile.id.replace(/^attached:\d+:/, '').split('|')[0]
+  return Boolean(sheet.customSaves?.some((each) => line === `vs:${each}`))
+}
 
 /** VS Data's typed saves for a sheet, but those of the stat lines whose save a custom unit sets. */
 export const typedSavesBeside = (sheet: Pick<Datasheet, 'customSaves'>, saves: readonly VsDataInvulnerableSave[] | undefined) =>

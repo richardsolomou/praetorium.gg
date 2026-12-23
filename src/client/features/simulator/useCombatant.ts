@@ -69,7 +69,6 @@ const currentRules = (rules: Record<string, number>) =>
     ]),
   )
 
-/** `initial` restores a standalone side from a shared link; a roster side starts from its roster. */
 /**
  * The picks as the simulator fields them: a custom unit's abilities are simulator rules (`customAbilityRules`), which the
  * priced picks leave out (`pricedCustom`), so a pick with any takes its whole customisation from `annotated`.
@@ -80,6 +79,7 @@ export const fieldedPicks = (positioned: readonly RosterPick[], annotated: reado
     return whole?.abilities?.length ? { ...pick, custom: whole } : pick
   })
 
+/** `initial` restores a standalone side from a shared link; a roster side starts from its roster. */
 export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null) {
   const [catalogueId, setCatalogueId] = useState(roster?.catalogueId ?? initial?.catalogueId ?? '')
   const [selectedIndex, selectRosterUnit] = useState(roster?.pickIndex ?? 0)

@@ -1080,13 +1080,14 @@ function rosterCombatRules(
   }
   withoutRetiredSwitches()
   // A custom unit's own abilities, which its player wrote, read by the grants they ticked alone (`customAbilityRules`).
-  for (const rule of customAbilityRules(selectedPick.custom, sheet.name)) candidates.push({ ...rule, keywords: sheet.keywords, models })
+  for (const rule of customAbilityRules(selectedPick.custom, sheet.name, data.pickIndex!))
+    candidates.push({ ...rule, keywords: sheet.keywords, models })
   for (const { unit, vs, source } of others) {
     if (source) supportKeywords.push({ keywords: source.keywords, ...(sourcePicks ? { pick: unit.pickIndex } : {}) })
     const leads = attached.includes(unit.pickIndex)
     // A custom member's own abilities reach the attached unit it stands in, their bearer-only effects kept to it (`withBearerEffects`).
     if (leads && source)
-      for (const rule of customAbilityRules(data.picks[unit.pickIndex]!.custom, source.name, unit.pickIndex))
+      for (const rule of customAbilityRules(data.picks[unit.pickIndex]!.custom, source.name, unit.pickIndex, true))
         candidates.push({ ...rule, keywords: sheet.keywords, models, ...(sourcePicks ? { sourcePicks: [unit.pickIndex] } : {}) })
     for (const ability of [...(source?.abilities ?? []), ...(source?.enhancements ?? [])]) {
       if (ability.kind === 'core' || ability.kind === 'faction') continue
