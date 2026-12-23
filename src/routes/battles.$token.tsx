@@ -32,13 +32,19 @@ export const Route = createFileRoute('/battles/$token')({
     const screen = await context.queryClient.query({ ...battleQuery(params.token), staleTime: 'static' })
     if (!screen) throw notFound()
     if (screen.kind === 'unavailable') return { preview: null }
-    const { armyRulesRequest, battleMatchupIds, battlePreview } = await helpers
+    const { armyRulesRequest, battleMatchupIds, battlePreview, savedMatchupIds } = await helpers
     // Only a seated player's setup and tracker draw terrain on arrival; a watched or finished battle reads it when its map opens.
-    const matchupIds = screen.kind === 'battle' && screen.view.status !== 'finished' ? battleMatchupIds(screen.view) : []
+    const offered = screen.kind === 'battle' && screen.view.status !== 'finished' ? battleMatchupIds(screen.view) : null
+    // Setup draws the layouts on offer beside the saved one, and reads them once where those are the same.
+    const terrain = offered
+      ? [savedMatchupIds(screen.view.settings.terrainLayoutId, offered), ...(screen.view.status === 'setup' ? [offered] : [])]
+      : []
     // The battle decides which independent reads are needed; start them together once it is known.
     await Promise.all([
       ...instanceData,
-      ...(matchupIds.length ? [context.queryClient.query({ ...terrainReferencesQuery(matchupIds), staleTime: 'static' })] : []),
+      ...terrain.flatMap((matchupIds) =>
+        matchupIds.length ? [context.queryClient.query({ ...terrainReferencesQuery(matchupIds), staleTime: 'static' })] : [],
+      ),
       // A battle keeps a retired rules version's army itself, so it never asks the catalogue for one.
       ...screen.view.players.flatMap((player) => {
         const { catalogueId, detachmentNames, detachmentIds } = armyRulesRequest(player.roster)

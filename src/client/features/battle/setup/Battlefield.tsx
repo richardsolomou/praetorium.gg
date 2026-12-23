@@ -8,7 +8,7 @@ import { isKotcLimit } from '../../../../core/battle'
 import { groupBy } from '../../../../core/collections'
 import type { BattleView } from '../../../../core/battleView'
 import { deploymentsQuery, terrainReferencesQuery } from '../../../queries'
-import { battleMatchupIds } from '../battlefieldLayout'
+import { battleMatchupIds, battlefieldLayout, savedMatchupIds } from '../battlefieldLayout'
 import { CHOSEN, SelectRandom } from './chrome'
 import { Dialog } from '../../../components/Dialog'
 import { Problem } from '../../../components/Problem'
@@ -258,9 +258,14 @@ export const battlefieldOwed = (view: BattleView, updated: boolean, optional: bo
 export function ChosenBattlefield({ view }: { view: BattleView }) {
   const [open, setOpen] = useState(false)
   const { data: deployments } = useQuery(deploymentsQuery())
-  const { data: references } = useQuery(terrainReferencesQuery(battleMatchupIds(view)))
+  const layoutId = view.settings.terrainLayoutId
+  const offered = battleMatchupIds(view)
+  const { data: references } = useQuery(terrainReferencesQuery(savedMatchupIds(layoutId, offered)))
   const deployment = deployments?.find((pattern) => sameMissionId(pattern.id, view.deploymentId))
-  const terrain = references?.layouts.find((layout) => sameMissionId(layout.id, view.settings.terrainLayoutId))
+  // A layout on offer shows as it is now, as the cards below do; any other is only what the battle was saved on.
+  const terrain =
+    references?.layouts.find((layout) => offered.includes(layout.matchupId) && sameMissionId(layout.id, layoutId)) ??
+    battlefieldLayout(layoutId, deployment, references?.layouts)
   if (!deployment) return <span className="text-dim">No layout yet</span>
   if (!terrain?.geometry) return <span className="font-semibold">{deployment.name}</span>
   return (
