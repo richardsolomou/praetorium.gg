@@ -20,6 +20,13 @@ export type ChoiceUnits = { lines: ChoiceUnitLine[]; selecting: string[] }
 type Combatant = { rules: CombatRule[]; battleChoicePicks?: readonly BattleChoicePick[] }
 
 /**
+ * Whether a pick is a free choice of any of its rule's options, the only kind a line offers. One limited to some options,
+ * giving all of them, rolled, copying another unit's, or barred from the army's own pick offers nothing until a reader of
+ * those limits does, rather than options the unit may not take.
+ */
+const freeChoice = (pick: BattleChoicePick) => !pick.options && !pick.all && !pick.rolled && !pick.copies && !pick.notArmyPick
+
+/**
  * Each rule's lines its units hold on their own, and the abilities that select a unit to pick for. A battle unit reads the
  * combatant of the pick priced at its place, as `standingLoadoutPicks` matches them, and none where they differ.
  */
@@ -50,7 +57,7 @@ export function choiceUnitsOf(
         if (!members.length) return []
         const read = members.map((member) => {
           const combatant = combatantOf(member.key)
-          const own = (combatant?.battleChoicePicks ?? []).filter((pick) => pick.to === 'unit' && same(pick.rule, rule))
+          const own = (combatant?.battleChoicePicks ?? []).filter((pick) => pick.to === 'unit' && freeChoice(pick) && same(pick.rule, rule))
           const together = combatant ? battleChoices(combatant.rules).find((each) => each.rule.name === rule)?.together : undefined
           return { member, own, together }
         })
@@ -79,7 +86,7 @@ export function choiceUnitsOf(
       const selecting = uniqueBy(
         units.flatMap((unit) =>
           (unit.destroyed ? [] : (combatantOf(unit.key)?.battleChoicePicks ?? [])).flatMap((pick) =>
-            pick.to === 'selected-friendly' && same(pick.rule, rule) ? [pick.source] : [],
+            pick.to === 'selected-friendly' && freeChoice(pick) && same(pick.rule, rule) ? [pick.source] : [],
           ),
         ),
         (source) => source,
