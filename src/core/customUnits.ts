@@ -13,6 +13,9 @@ const dice = z
   .max(8)
   .refine((value) => diceExpression(value) !== null)
 
+/** The source a customised figure's mark names, as an Enhancement's name marks the figure it improves. */
+export const CUSTOM_MODIFIER = 'Custom'
+
 /** A unit line's stats, each an absolute value replacing the printed one; wargear and rules still add on top. */
 export const unitStatsSchema = z
   .object({

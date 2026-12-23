@@ -17,7 +17,17 @@ const release = () => {
     }))
   const layouts = [
     ...variants.map((variant) => layoutRecord(pieces(), { id: `ca-${variant}` })),
-    ...variants.map((variant) => layoutRecord([area('area-1', { x: 9.5, y: 9.5 })], { id: `cp-${variant}`, board: patrolBoard })),
+    ...variants.map((variant) =>
+      layoutRecord(
+        [
+          {
+            ...area('area-1', { x: 9.5, y: 9.5 }),
+            measurements: [{ from: { x: 0, y: 8 }, to: { x: 7, y: 8 }, approximate: false }],
+          },
+        ],
+        { id: `cp-${variant}`, board: patrolBoard },
+      ),
+    ),
     ...['1', '2'].map((version) =>
       layoutRecord([area('area-1', { x: 18, y: 18 })], {
         id: `king-of-the-colosseum-${version}`,
@@ -96,6 +106,11 @@ it.each<[string, (changed: Release) => void, string]>([
     'a piece’s card distances',
     (changed) => (firstPiece(changed).measurements = []),
     'ca-A: no card distance places area-1 (Ruin AB, Ruin CD, Ruin EF and Ruin GH)',
+  ],
+  [
+    'a Combat Patrol piece’s printed distances',
+    ({ layouts }) => (layouts[3]!.areas[0]!.measurements = []),
+    'cp-A: no card distance places area-1 (Ruin corner)',
   ],
   [
     'the piece a card distance ends on',

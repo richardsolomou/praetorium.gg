@@ -151,7 +151,13 @@ export function Pane({
             {title}
           </DrawerTitle>
         ) : (
-          <h2 ref={heading} className="min-w-[min(100%,6rem)] flex-1 text-base leading-snug wrap-anywhere">
+          <h2
+            ref={heading}
+            // Where focus goes when a control inside the pane takes itself away, such as a customisation's Done.
+            data-pane-title
+            tabIndex={-1}
+            className="min-w-[min(100%,6rem)] flex-1 text-base leading-snug wrap-anywhere outline-none"
+          >
             {title}
           </h2>
         )}
