@@ -8,9 +8,11 @@ const screen = { kind: 'unavailable' } as Awaited<ReturnType<typeof functions.op
 // The client loads its battle functions on first use, which fake timers cannot wait for; loaded first, they answer at once.
 beforeAll(() => import('../offline/battleFunctions'))
 // A reader's browser schedules the checks; tests run where TanStack Query would otherwise assume a server.
+// The answer is put back as it was, since test files that run after this one in its process share the package.
+const isServer = environmentManager.isServer()
 beforeEach(() => environmentManager.setIsServer(() => false))
 afterEach(() => {
-  environmentManager.setIsServer(() => typeof window === 'undefined')
+  environmentManager.setIsServer(() => isServer)
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
