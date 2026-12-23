@@ -8,6 +8,12 @@ const openSearch = (page: Page) =>
     page.getByRole('button', { name: 'Search Praetorium', exact: true }).filter({ visible: true }).click(),
   )
 
+/** Closes global search and waits for it to leave, since its headings and results would otherwise stand beside the page's own. */
+async function closeSearch(page: Page) {
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('combobox')).toBeHidden()
+}
+
 test('global search retains page shortcuts before a query is entered', async ({ page }) => {
   await page.goto('/search')
   await openSearch(page)
@@ -131,7 +137,7 @@ test('the search page shows the same results as global autocomplete', async ({ p
   await expect(lastOption).toBeInViewport()
   const lastLabel = await lastOption.textContent()
   await screenshot(page, 'virtual-global-end.png')
-  await page.keyboard.press('Escape')
+  await closeSearch(page)
   const scroller = page.getByRole('region', { name: 'Search results' })
   expect(await scroller.getByRole('link').count()).toBeLessThan(50)
   await scroller.evaluate((element) => {
@@ -147,7 +153,7 @@ test('the search page shows the same results as global autocomplete', async ({ p
   await page.getByRole('combobox').fill('Awakened Dynasty')
   await expect(page.getByRole('option', { name: /Awakened Dynasty/ }).locator('[data-faction-mark]')).toBeVisible()
   await screenshot(page, 'detachment-global.png')
-  await page.keyboard.press('Escape')
+  await closeSearch(page)
   await page.getByRole('searchbox', { name: 'Search Praetorium', exact: true }).fill('Factions')
   await expect(page.getByRole('heading', { name: 'Pages', exact: true })).toBeVisible()
   await expect(
