@@ -50,6 +50,7 @@ import { useVariantCompare } from './useVariantCompare'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
 import { type CatalogueEdition, rulesVersionDetails, rulesVersionLabel } from '../../../core/catalogueEdition'
 import { reportDataProblem } from '../feedback/support'
+import { Problem } from '../../components/Problem'
 import { armyAvailability } from './armyAvailability'
 import { RosterCombatDialog } from '../simulator/RosterCombatDialog'
 import { RosterPrintPack, type RosterPrintInput } from './RosterPrintPack'
@@ -356,6 +357,7 @@ export function ListBuilder({
     units,
     pickUnits,
     pricePending,
+    priceOutOfDate,
     priceLoading,
     priceFailed,
     retryPrice,
@@ -364,6 +366,8 @@ export function ListBuilder({
     listedAs,
     evaluatedPicks,
   } = price
+  // A price that settled with nothing, as when the catalogue can't be read, is as failed as one that errored.
+  const priceUnanswered = priceFailed || (!priceLoading && !pricePending && priced === null)
   const held = useMemo(() => heldCopies(picks, listedAs), [picks, listedAs])
   // Keep the saved automatic name visible while an edit is being priced.
   const storedAutomaticName = initial.automaticName ? initial.name : ''
@@ -666,8 +670,7 @@ export function ListBuilder({
     // Until the price is in, the list as last priced stands, so only a price that set something aside says otherwise.
     builtAsSaved: priced?.builtAsSaved ?? true,
     listBook: catalogueId,
-    // A price that settled with nothing, as when the catalogue can't be read, is as failed as one that errored.
-    priceFailed: priceFailed || (!priceLoading && !pricePending && priced === null),
+    priceFailed: priceUnanswered,
     retryPrice,
   })
   if (army === 'loading') return <RosterOutline editable={editable} guest={Boolean(guest)} layout={layout} />
@@ -701,7 +704,9 @@ export function ListBuilder({
     selected === null ? undefined : (frozen ? frozenEmbarks?.get(selected) : embarks?.get(selectedPick?.key ?? -1))?.scoutsFor
   // A frozen unit its rules version can no longer build reads as the battle recorded it.
   const fieldedFallback = frozenSelected && (priceFailed || (!priceLoading && !pricePending && !selectedUnit)) ? frozenSelected : null
-  const selectedUnitLoading = selected !== null && !selectedUnit && !fieldedFallback
+  // A unit no price answered for draws nothing more until one does, rather than loading for good.
+  const selectedUnitUnpriced = selected !== null && !selectedUnit && !fieldedFallback && !frozen && priceUnanswered
+  const selectedUnitLoading = selected !== null && !selectedUnit && !fieldedFallback && !selectedUnitUnpriced
   const evaluatedPick = selectedPick ? (evaluatedPicks.current.get(selectedPick.key) ?? null) : null
   const selectedModels = selectedPick && selectedUnit ? draftModels(selectedPick, selectedUnit) : undefined
   const loadoutConstraintsPending = Boolean(selectedUnit && selectedModels !== undefined && selectedModels !== selectedUnit.size.models)
@@ -781,7 +786,14 @@ export function ListBuilder({
 
   const loadoutCatalogueId = selected === null ? catalogueId : (picks[selected]?.catalogueId ?? catalogueId)
   const datasheetCatalogueId = preview?.catalogueId ?? loadoutCatalogueId
-  const loadout = (
+  const loadout = selectedUnitUnpriced ? (
+    <Problem className="p-3 text-xs text-discarded">
+      Could not check this unit, so its loadout can’t be shown. It is still saved.{' '}
+      <Button variant="link" size="sm" onClick={() => void retryPrice()}>
+        Retry
+      </Button>
+    </Problem>
+  ) : (
     <Loadout
       rosterEditor
       battleChoices={`roster:${savedId || draftId}`}
@@ -1113,6 +1125,8 @@ export function ListBuilder({
             editable={editable}
             building={building}
             loading={rosterLoading}
+            priceFailed={!frozen && priceUnanswered}
+            onRetryPrice={() => void retryPrice()}
             showReadiness={Boolean(me && !frozen && !guest && !print)}
             reminderCounts={reminders.countsByUnit}
             pricePending={pricePending}
@@ -1250,6 +1264,8 @@ export function ListBuilder({
           illegal={illegal}
           points={points}
           limit={budget}
+          outOfDate={priceOutOfDate}
+          unchecked={!frozen && !priced && priceUnanswered && picks.length > 0}
           hasUnits={Boolean(cards.length)}
           editable={editable}
           onAddUnits={openPicker}

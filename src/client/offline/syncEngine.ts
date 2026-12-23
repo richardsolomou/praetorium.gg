@@ -8,6 +8,7 @@ import {
   type LocalSend,
   type LocalState,
 } from '../../contracts/localState'
+import { SETTLE_MS } from '../useSettled'
 import { OfflineRefusal } from './offlineRefusal'
 import { changedBeside } from './changedBeside'
 
@@ -98,6 +99,49 @@ function behindSend(sending: readonly LocalSend[], holder: string, operation: Lo
   return operation.kind === 'battleCommand' && !!ahead && expected === lastSeq(ahead.data)
 }
 
+/**
+ * When an unsent roster save stops waiting for the edits after it, or 0 when it waits for none.
+ *
+ * The builder saves every edit here at once, so a closed tab keeps it, and each merges into the save before it with a
+ * new `createdAt` (`enqueue`). Holding a stepper is one change, so the list goes to the service once edits pause, as one
+ * request; as the wait reads only what storage keeps, every window and the next page load wait for the same pause.
+ */
+function settlesAt(operation: LocalOperation, now: number) {
+  if (operation.kind !== 'saveRoster' || operation.attempted) return 0
+  const at = operation.createdAt + SETTLE_MS
+  // A clock set back since leaves nothing to wait for.
+  return operation.createdAt <= now && now < at ? at : 0
+}
+
+/**
+ * When a list's roster save may go: once the newest save queued for the list is a pause old. A save the service failed
+ * waits too, so a run of edits during an outage resends it once the edits pause, not at every press.
+ */
+function listSettlesAt(operation: LocalOperation, operations: readonly LocalOperation[], now: number) {
+  if (operation.kind !== 'saveRoster') return 0
+  let at = settlesAt(operation, now)
+  for (const later of operations)
+    if (later.kind === 'saveRoster' && later.resource === operation.resource) at = Math.max(at, settlesAt(later, now))
+  return at
+}
+
+/**
+ * The operations of `before` the service has taken since: gone from `after`, and not an unsent roster save that a newer
+ * one of the same list took the place of (`SyncEngine.enqueue`), which the service has not seen.
+ */
+export function acknowledgedSince(before: readonly LocalOperation[], after: readonly LocalOperation[]) {
+  const queued = new Set(after.map(({ id }) => id))
+  return before.filter(
+    (operation) =>
+      !queued.has(operation.id) &&
+      !(
+        operation.kind === 'saveRoster' &&
+        !operation.attempted &&
+        after.some((current) => current.kind === 'saveRoster' && current.resource === operation.resource && !current.attempted)
+      ),
+  )
+}
+
 /** Whether a battle history this device downloaded already holds the command, so the service took it. */
 const logged = (documents: LocalState['documents'], operation: LocalOperation) =>
   operation.kind === 'battleCommand' &&
@@ -138,6 +182,10 @@ function adoptSends(state: LocalState, abandoned: ReadonlySet<LocalSend>): Local
 
 export class SyncEngine {
   private running: Promise<void> | undefined
+  /** Whether the drain under way leaves a roster save still waiting for its pause (`settlesAt`). */
+  private runningPaused = false
+  /** Syncs again once the roster saves a drain passed over stop waiting. */
+  private settled: ReturnType<typeof setTimeout> | undefined
   private stopped = false
   lastError: unknown = null
   private readonly holder = crypto.randomUUID()
@@ -324,20 +372,50 @@ export class SyncEngine {
     this.changed(state)
   }
 
-  sync() {
-    if (!this.running && !this.stopped)
-      this.running = this.drain().finally(() => {
+  /**
+   * Sends saved work in order. With `pause`, as for the syncs that run on their own, a roster save still waiting for the
+   * edits after it is left until they pause (`settlesAt`); without, as for an action that needs the list sent, it goes.
+   */
+  sync({ pause = false }: { pause?: boolean } = {}): Promise<void> {
+    if (!this.running) {
+      if (this.stopped) return Promise.resolve()
+      this.runningPaused = pause
+      this.running = this.drain(pause).finally(() => {
         this.running = undefined
       })
-    return this.running ?? Promise.resolve()
+      return this.running
+    }
+    if (pause || !this.runningPaused) return this.running
+    // The drain under way may already have passed over a save still waiting, so one that sends it follows.
+    const again = () => this.sync()
+    return this.running.then(again, again)
   }
 
   stop() {
     this.stopped = true
+    clearTimeout(this.settled)
     this.releaseHolder()
   }
 
-  private async drain() {
+  /** Syncs at `at`, when the roster saves a drain left stop waiting, after any drain then still under way. */
+  private syncAt(at: number) {
+    clearTimeout(this.settled)
+    this.settled = setTimeout(
+      () => {
+        // Offline, the save would only be marked tried and fail, so a later edit could not merge into it; reconnecting syncs.
+        // Node's navigator has no onLine, so only a browser that says it is offline waits.
+        if ((globalThis.navigator?.onLine as boolean | undefined) === false) return
+        const sync = () =>
+          this.sync({ pause: true }).catch((error: unknown) => {
+            this.lastError = error
+          })
+        void (this.running ?? Promise.resolve()).then(sync, sync)
+      },
+      Math.max(0, at - Date.now()),
+    )
+  }
+
+  private async drain(pause: boolean) {
     this.lastError = null
     await this.adopt()
     const attempted = new Set<string>()
@@ -346,20 +424,31 @@ export class SyncEngine {
       const first = new Map<string, LocalOperation>()
       for (const operation of state.operations)
         for (const resource of [operation.resource, ...changedBeside(operation)]) if (!first.has(resource)) first.set(resource, operation)
+      const time = Date.now()
+      let waiting = Infinity
       // An action waits behind earlier work on every document it changed, so a refused one holds back later edits to each.
-      const operation = state.operations.find(
-        (candidate) =>
-          candidate.status === 'pending' &&
-          !attempted.has(candidate.id) &&
-          [candidate.resource, ...changedBeside(candidate)].every((resource) => first.get(resource) === candidate) &&
-          !candidate.dependencies?.some((resource) => state.operations.some((pending) => pending.resource === resource)),
-      )
-      if (!operation) return
+      const operation = state.operations.find((candidate) => {
+        if (
+          candidate.status !== 'pending' ||
+          attempted.has(candidate.id) ||
+          ![candidate.resource, ...changedBeside(candidate)].every((resource) => first.get(resource) === candidate) ||
+          candidate.dependencies?.some((resource) => state.operations.some((pending) => pending.resource === resource))
+        )
+          return false
+        const settles = pause ? listSettlesAt(candidate, state.operations, time) : 0
+        if (settles) waiting = Math.min(waiting, settles)
+        return !settles
+      })
+      if (!operation) {
+        if (waiting < Infinity) this.syncAt(waiting)
+        return
+      }
       attempted.add(operation.id)
       await this.holding
       const lease = state.syncLease
       const abandoned = lease && lease.holder !== this.holder && (await leaseAbandoned(lease.holder)) ? lease : undefined
       let claimed = false
+      let replaced = false
       const marked = await this.storage.change((current) => {
         const held =
           current.syncLease &&
@@ -367,7 +456,10 @@ export class SyncEngine {
           current.syncLease.expiresAt > Date.now() &&
           !(current.syncLease.holder === abandoned?.holder && current.syncLease.expiresAt === abandoned.expiresAt)
         if (current.epoch !== state.epoch || current.owner !== state.owner || held) return current
-        if (!current.operations.some((candidate) => candidate.id === operation.id)) return current
+        if (!current.operations.some((candidate) => candidate.id === operation.id)) {
+          replaced = true
+          return current
+        }
         claimed = true
         return {
           ...current,
@@ -377,6 +469,9 @@ export class SyncEngine {
           ),
         }
       })
+      // A newer edit merged into the save between the read and the claim; its own sync joined this drain, so this one sends
+      // or waits for it.
+      if (!claimed && replaced) continue
       if (!claimed) return
       if (
         !marked.operations.some((candidate) => candidate.id === operation.id) ||
