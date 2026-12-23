@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.353.5 (2026-12-23)
+
+### Patch Changes
+
+- 22d0081: [rosters] Discover no longer loses a press made just as its lists load.
+
 ## 0.353.4 (2026-12-23)
 
 ### Patch Changes
