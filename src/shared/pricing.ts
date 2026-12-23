@@ -940,10 +940,10 @@ function calculateRoster(
   })
 
   // King of the Colosseum's own cap counts what VS Data's checker counts at every other size. A pick read in its saved
-  // rules version counts the Enhancement it was built with.
+  // rules version counts the Enhancement it was built with. A list with no count to read is held to no cap.
   const enhancementsHeld =
     vsChecked && isKotcLimit(data.limit)
-      ? countedEnhancements(vsChecked.definitions, { ...vsChecked.roster, units: picked.map((unit) => unit.vs.unit) })
+      ? (countedEnhancements(vsChecked.definitions, { ...vsChecked.roster, units: picked.map((unit) => unit.vs.unit) }) ?? 0)
       : 0
   // VS Data says which Detachments a unit needs wherever it places the list, so the catalogue's locks stand only beside none.
   const detachmentLocks = vsData === null ? detachmentLockErrors(loaded, data, picked) : []
