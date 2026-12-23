@@ -21,7 +21,7 @@ import {
 } from './matchupModifiers'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
 
-const sustainedAmounts: Record<string, WeaponAdjustment['sustained']> = {
+export const sustainedAmounts: Record<string, WeaponAdjustment['sustained']> = {
   '1': 1,
   '2': 2,
   '3': 3,
@@ -32,8 +32,8 @@ const rerollOptions = (roll: string, rolls: string) =>
     ['ones', `Re-roll ${roll} 1s`],
     ['failed', `Re-roll ${rolls}`],
   ] as const
-const hitRerolls = rerollOptions('hit', 'hits')
-const woundRerolls = rerollOptions('wound', 'wounds')
+export const hitRerolls = rerollOptions('hit', 'hits')
+export const woundRerolls = rerollOptions('wound', 'wounds')
 const saveRerolls = rerollOptions('save', 'saves')
 /** Modifiers from −`reach` to +`reach`, with the unit's own value in the middle. */
 const signedSteps = (reach: number) =>
@@ -392,7 +392,7 @@ function rangeSteps(used: readonly { weapon: { range?: number } | null }[], chos
   return steps.length ? [[undefined, '—'] as const, ...steps.map((inches) => [inches, `${inches}"`] as const)] : []
 }
 
-function ChipRow({ label, children }: { label: string; children: ReactNode }) {
+export function ChipRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid gap-1.5 @md:grid-cols-[9rem_minmax(0,1fr)] @md:items-start">
       <span className="eyebrow text-faint @md:pt-2 @md:whitespace-nowrap">{label}</span>
@@ -402,7 +402,7 @@ function ChipRow({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** Mutually exclusive choices; pressing the chosen one again returns to the unit's own value. */
-function ChipFamily<T>({
+export function ChipFamily<T>({
   value,
   options,
   onChange,
@@ -428,14 +428,21 @@ function ChipFamily<T>({
   ))
 }
 
+const CHANGED = {
+  primary: { box: 'border-primary/60 bg-primary/10', name: 'text-primary' },
+  custom: { box: 'border-custom/60 bg-custom/10', name: 'text-custom' },
+}
+
 /** One ordered choice, stepped or picked directly; its name puts back the unit's own value. */
-function StepModifier<T>({
+export function StepModifier<T>({
   name,
   label,
   options,
   value,
   onChange,
   reason,
+  tone = 'primary',
+  wide = false,
 }: {
   name: string
   label: string
@@ -445,6 +452,10 @@ function StepModifier<T>({
   onChange: (value: T | undefined) => void
   /** Why the chosen value changes nothing here. */
   reason?: string
+  /** `custom` where the value is a customisation for narrative play, which reads in the customised colour. */
+  tone?: 'primary' | 'custom'
+  /** Room for a value of four letters (`Stepper`). */
+  wide?: boolean
 }) {
   const neutral = options.findIndex(([option]) => option === undefined)
   const found = options.findIndex(([option]) => option === value)
@@ -454,7 +465,7 @@ function StepModifier<T>({
   return (
     <span
       data-step={label}
-      className={`inline-flex h-8 items-center gap-1.5 rounded-md border pr-1 ${changed ? 'border-primary/60 bg-primary/10' : 'border-edge'} ${reason ? 'border-dashed' : ''}`}
+      className={`inline-flex h-8 items-center gap-1.5 rounded-md border pr-1 ${changed ? CHANGED[tone].box : 'border-edge'} ${reason ? 'border-dashed' : ''}`}
     >
       {/* The explanation hangs off the name alone, so it never covers the list of values. */}
       <NoEffect reason={reason}>
@@ -463,7 +474,7 @@ function StepModifier<T>({
           aria-label={`Reset ${label}`}
           disabled={!changed}
           onClick={() => set(neutral)}
-          className={`h-full rounded-l-md pr-0.5 pl-2.5 text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-primary ${changed ? 'text-primary hover:text-bone' : 'text-dim'}`}
+          className={`h-full rounded-l-md pr-0.5 pl-2.5 text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-primary ${changed ? `${CHANGED[tone].name} hover:text-bone` : 'text-dim'}`}
         >
           {name}
         </button>
@@ -477,6 +488,7 @@ function StepModifier<T>({
         onRemove={index > 0 ? () => set(index - 1) : undefined}
         choices={options.map((_, at) => at)}
         onChoose={set}
+        wide={wide}
       />
     </span>
   )

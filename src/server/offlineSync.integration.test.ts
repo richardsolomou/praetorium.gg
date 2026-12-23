@@ -5,7 +5,8 @@ import { ProductOperator } from './productOperator'
 import { offlineContext } from './offlineContext'
 import { DEFAULT_PLAYER_DEFAULTS, type PlayerDefaults } from '../core/playerDefaults'
 import { builtRoster } from '../core/battle.fixtures'
-import type { Command } from '../core/battle'
+import { type Command, reduceBattle } from '../core/battle'
+import { battleFoldArgs } from '../core/offlineBattle'
 import { z } from 'zod'
 import { eq } from 'drizzle-orm'
 import { user } from '../db/authSchema'
@@ -594,6 +595,100 @@ describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
       applied: false,
       changed: { outcome: 'stale', seq: 1 },
       length: 1,
+    })
+  })
+  it('refuses a pick past its frozen limit pressed live or connected, and appends and marks it synced from a queue', async () => {
+    const operator = store()
+    const service = new PraetoriumService(
+      new ProductRepository(new AccountRepository(fresh.database), operator),
+      () => Date.now(),
+      () => 0,
+    )
+    const [owner, opponent] = [randomUUID(), randomUUID()]
+    const now = new Date()
+    await fresh.database
+      .insert(user)
+      .values(
+        [owner, opponent].map((id) => ({ id, name: id, email: `${id}@example.com`, emailVerified: true, createdAt: now, updatedAt: now })),
+      )
+    const { battle } = await operator.createBattle({
+      id: randomUUID(),
+      token: randomUUID(),
+      userId: owner,
+      opponentIds: [opponent],
+      now: Date.now(),
+    })
+    // Blessings of Khorne, two options as each battle round begins, frozen as the service freezes them.
+    const army = builtRoster('World Eaters', ['Berzerkers']) as Extract<Command, { kind: 'attach-roster' }>
+    const blessings = {
+      rule: 'Blessings of Khorne',
+      selection: {
+        choose: 2,
+        at: [{ moment: 'round-start' as const, phase: null, turn: 'either' as const }],
+        repeat: 'free' as const,
+        lasts: 'battle-round' as const,
+      },
+    }
+    const press = (option: string, alongside?: string[]): Command => ({
+      kind: 'use-army-choice',
+      rule: 'Blessings of Khorne',
+      option,
+      ...(alongside ? { alongside } : {}),
+    })
+    for (const [by, command] of [
+      [owner, { ...army, roster: { ...army.roster, built: { ...army.roster.built!, choiceLimits: [blessings] } } }],
+      [opponent, builtRoster('Orks', ['Boyz'])],
+      [owner, { kind: 'begin-battle', firstPlayerId: owner }],
+      [owner, press('Rage')],
+      [owner, press('Fury', ['Rage'])],
+    ] as [string, Command][])
+      expect(
+        (
+          await operator.submit({
+            battleId: battle.id,
+            userId: by,
+            expectedSeq: (await operator.battleForOperator(battle.id)).log.length,
+            command,
+            now: Date.now(),
+          })
+        ).result.outcome,
+      ).toBe('appended')
+    // A third at once, which the limit refuses where the player presses it and accepts from a device's queue.
+    const third = press('Wrath', ['Rage', 'Fury'])
+    const live = await service.submit(battle.token, owner, 5, third)
+    const connected = await service.submit(battle.token, owner, 5, third, null, undefined, true, randomUUID())
+    const operated = await operator.submit({ battleId: battle.id, userId: owner, expectedSeq: 5, command: third, now: Date.now() })
+    const refusedLength = (await operator.battleForOperator(battle.id)).log.length
+    const queued = await service.submit(battle.token, owner, 5, third, null, {
+      operationId: randomUUID(),
+      fingerprint: 'c'.repeat(64),
+      recordedAt: Date.now(),
+    })
+    const { seats, log } = await operator.battleForOperator(battle.id)
+    const folded = reduceBattle(...battleFoldArgs(seats, log)).players.find((player) => player.id === owner)!
+    const refused = {
+      outcome: 'refused',
+      code: 'pick-limit',
+      reason: 'Blessings of Khorne can’t pick that many options at once. Update Praetorium if it still offers this pick',
+    }
+    expect({
+      live: live.result,
+      connected: connected.result,
+      operated: operated.result,
+      refusedLength,
+      queued: queued.result,
+      marks: folded.choiceUses.map((use) => [use.option, use.overLimit]),
+    }).toEqual({
+      live: refused,
+      connected: refused,
+      operated: refused,
+      refusedLength: 5,
+      queued: { outcome: 'appended', seq: 6 },
+      marks: [
+        ['Rage', undefined],
+        ['Fury', undefined],
+        ['Wrath', 'at-once'],
+      ],
     })
   })
   it('does not rebase an offline battle command onto an opponent’s newer turn', async () => {

@@ -27,7 +27,6 @@ import { useTransportCapacity } from '../../../components/TransportCapacity'
 import { ProfileRules } from '../ProfileRules'
 import { ReminderButton, type ReminderControls } from '../ReminderButton'
 import { Problem } from '../../../components/Problem'
-import { isVsOnlyEntry } from '../../../../shared/vsDataPoints'
 import { abilityRecordKey } from '../../../../core/datasheet'
 import { formatList } from '../../../../core/text'
 import type { DetachmentRule } from './useDetachmentRules'
@@ -100,7 +99,6 @@ export function DatasheetPanel({
   // The roster settles after the entry changes, so until its pick is this entry the server
   // would build the sheet from another unit's context. Do not put a roster it will discard in the URL.
   const contextual = settledIndex !== null && settledPicks[settledIndex]?.entryId === entryId
-  const vsOnly = Boolean(entryId && isVsOnlyEntry(entryId))
   const { data: fetchedSheet, isError } = useQuery({
     ...datasheetQuery(
       catalogueId,
@@ -112,16 +110,17 @@ export function DatasheetPanel({
       fielded,
       listCatalogueId,
     ),
-    enabled: providedSheet === undefined && Boolean(catalogueId && entryId) && !vsOnly,
+    enabled: providedSheet === undefined && Boolean(catalogueId && entryId),
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === entryId ? previous : undefined),
   })
   const sheet = providedSheet === undefined ? fetchedSheet : providedSheet
-  const referenceRoute = sheet ? sheet.referenceRoute : undefined
+  // Null once the sheet is in and no book prints it a page, so its link isn't left loading.
+  const referenceRoute = sheet ? (sheet.referenceRoute ?? null) : undefined
 
   useEffect(() => {
-    onReferenceRoute?.(entryId ? { entryId, route: vsOnly ? null : referenceRoute } : null)
+    onReferenceRoute?.(entryId ? { entryId, route: referenceRoute } : null)
     return () => onReferenceRoute?.(null)
-  }, [entryId, onReferenceRoute, referenceRoute, vsOnly])
+  }, [entryId, onReferenceRoute, referenceRoute])
   const vsDataSaves = useVsDataUnit(catalogueId, entryId ?? '', Boolean(catalogueId && entryId), sheet?.vsUnitId)?.invulnerableSaves
 
   if (!entryId) {
@@ -131,18 +130,9 @@ export function DatasheetPanel({
       </div>
     )
   }
-  if (vsOnly && providedSheet === undefined) {
-    return (
-      <div className="flex h-full items-center justify-center p-6">
-        <p className="max-w-64 text-center text-xs text-dim">
-          Only the official app's data has this unit, so its datasheet and the Tabletop Simulator file can't show it yet. Its points and
-          list checks are as the app has them.
-        </p>
-      </div>
-    )
-  }
   if (!sheet) {
-    return isError && providedSheet === undefined ? (
+    // A null answer is a unit the rules version has no datasheet for, which waiting won't bring.
+    return (isError || fetchedSheet === null) && providedSheet === undefined ? (
       <div className="flex h-full items-center justify-center p-6">
         <Problem className="max-w-52 text-center text-xs">This datasheet could not be loaded. Try again shortly.</Problem>
       </div>
@@ -192,7 +182,7 @@ export function DatasheetPanel({
         detachmentRules={detachmentRules}
         detachmentRuleOwners={detachmentRuleOwners}
         keywords={
-          sheet.referenceRoute ? (
+          sheet.keywords.length ? (
             <UnitKeywords key="keywords" className="min-w-0" sheet={sheet} heading={<h3 className={ROW_LABEL}>Keywords:</h3>} />
           ) : null
         }

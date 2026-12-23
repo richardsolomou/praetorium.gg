@@ -42,9 +42,23 @@ Press the **Custom name and note** button at the top of the unit's pane while bu
 
 The **Note** box holds up to 500 characters that only you can see. Exports and other readers never get it.
 
+## Customise a unit
+
+For a narrative game, such as a Crusade champion, open a unit's menu while building and choose **Customise unit**. Its pane opens at **Custom abilities and points**, and its figures can be changed where the pane shows them:
+
+- **Points** adds or takes away up to 1000 points. Type the number, using a minus sign to take points away, or press **−** and **+** to move it by 5. They count in the unit's price, the list's total and ally limits. A unit never costs less than 0.
+- **Add ability** writes up to five abilities of your own, each with a name of up to 60 characters and what it does in up to 300. The text is for you and your opponent to read. To have the simulator apply one, pick what it gives under it, such as **Lethal Hits** or **FNP**, and turn on **Reaches the whole attached unit** for a leader's ability that its unit shares; otherwise it is the unit's own. The simulator lists an ability that gives nothing as not calculated.
+- Tap a figure of the unit's statline, such as **T** or **W**, to change it for this unit, and **Invuln** to give it an invulnerable save, change it or take it away. A unit whose saves hold only against ranged or melee attacks, or on a condition, shows the best of them on **Invuln** with a star, and a note beside it names them all: **None** takes them away, and a roll replaces them with one save against every attack. **Invuln** sets the unit's own save, and the invulnerable saves below the statline show what it ends up with: an Enhancement's or wargear's still counts where it is better. Tap a figure of a weapon it takes, such as **A** or **S**, to change that weapon's figure the same way. The unit's card, its battles and the simulator read the changed figures, and wargear and Enhancements still add to them. A change to a line the datasheet no longer has, after a rules update, says it no longer applies, and **Remove** takes it away.
+
+Press **Done**, at the top of the pane beside its points, to put the controls away and keep your changes; opening another unit does the same. Turning customisation on and changing nothing leaves the unit as printed. When you open a customised unit again, its pane reads as your opponent sees it: the changed figures and invulnerable save in gold and underlined, and the points and abilities listed. A figure an Enhancement or wargear also changes is blue, as any bonus is, and its tooltip names **Custom** first. Choose **Customise unit** again to change them.
+
+A customised unit shows a gold **Custom** on its card, its list row, its pane, a battle's roster and your opponent's view of it, and the abilities are listed under its Enhancements. Anyone who can read the list sees them in the unit's pane, in a battle too, and on the printed reference pack. The text export adds a **Custom:** line under the unit. **Duplicate unit** keeps the customisation.
+
+Tournaments, sealed events and hidden-list games refuse a list with a custom unit, and Discover leaves it out. To put a unit back as its datasheet prints it, choose **Customise unit**, then **Remove customisation**, and confirm: its figures, points and abilities all go back.
+
 ## Unit actions
 
-Open a card's menu, or right-click it, for **Duplicate unit**, **Save loadout** and **Delete unit**.
+Open a card's menu, or right-click it, for **Duplicate unit**, **Customise unit**, **Save loadout** and **Delete unit**.
 
 **Save loadout** keeps the model count, wargear and custom name, up to 100 per account. It appears beneath its datasheet in the picker for any roster of the same army. Enhancements, upgrades, Warlord and attachments aren't kept.
 

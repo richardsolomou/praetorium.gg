@@ -38,23 +38,27 @@ const listStratagems = (loaded: LoadedCatalogue, list: { catalogueId: string; de
     })),
   )
 
-/** The options a rule's words name, as its compiled choices print them. */
+/**
+ * The options a rule's words name, as its choices print them on a datasheet: its shown reading where it has one, as
+ * Harbingers of Dread's compiled reading names only the two of its seven options that change a roll.
+ */
 const optionsOf = (facts: TextFacts | undefined) =>
   new Set(
     (facts?.combat?.leaves ?? [])
-      .flatMap((leaf) => leaf.compiled?.choices ?? [])
+      .flatMap((leaf) => (leaf.shown ?? leaf.compiled)?.choices ?? [])
       .flatMap((choice) => (choice.option ? [key(choice.option)] : [])),
   )
 
 /**
  * The options of other rules a rule makes active for the whole army at all times: those its default choice activates
- * where that choice is for no units of its own, as Paragons of Terror activates every Harbingers of Dread option.
+ * where that choice is for no units of its own, nor only the units a player selects, as Paragons of Terror activates
+ * every Harbingers of Dread option.
  */
 function alwaysActivated(facts: TextFacts | undefined) {
   return (facts?.combat?.leaves ?? []).flatMap((leaf) => {
     const compiled = leaf.compiled
     const choice = compiled?.choices[compiled.defaultChoice - 1]
-    return choice && !choice.units ? choice.effects.flatMap((effect) => effect.activates ?? []).map(key) : []
+    return choice && !choice.units && !choice.selected ? choice.effects.flatMap((effect) => effect.activates ?? []).map(key) : []
   })
 }
 

@@ -9,7 +9,6 @@ import { attachedUnitCount, attachmentHost } from '../../../core/attachedUnits'
 import type { BuiltRoster, FormatRuleId, Secondary, Stratagem } from '../../../core/battle'
 import { enforces, type OptionalRuleId, ROSTER_NAME_MAX_LENGTH, waivedFormatRules } from '../../../core/battle'
 import type { RosterPick } from '../../../core/roster'
-import { isVsOnlyEntry } from '../../../shared/vsDataPoints'
 import { useAbilityReminders } from './useAbilityReminders'
 import type { RosterSource, RosterVisibility } from '../../../core/savedRoster'
 import type { Datasheet } from '../../../contracts/catalogue'
@@ -76,6 +75,9 @@ import { advanceOnboarding, ONBOARDING_FOCUS_EVENT, type OnboardingFocus } from 
 import { conversionPick, useConversionRow } from './RosterConversionChanges'
 import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
+import { CustomUnitSection, useCustomiseMode } from './builder/CustomUnit'
+import { shownCustom } from './customUnitPicks'
+import { paneCustomStats } from './customUnitEdits'
 import { LoadoutPaneActions, LoadoutPaneTools } from './LoadoutPaneActions'
 import type { PickBases } from './builder/BaseSizes'
 import { useCompactLoadout, useRosterArrangement, useRosterLayout } from './rosterArrangement'
@@ -552,6 +554,31 @@ export function ListBuilder({
     },
     [setPreview, setSelected, setShowing],
   )
+  /**
+   * The unit's menu turns customise mode on and opens its pane at the controls. The mode is the open pane's, never the
+   * unit's: turning it on writes nothing, and a customised unit opens again as its readers see it. Read, a frozen list or
+   * a list taken in afresh ends it too. Further controls for the customisation hang on `customising`, never on
+   * `pick.custom`, which a customised unit keeps outside the mode.
+   */
+  const {
+    customising,
+    revealing: revealingCustom,
+    start: startCustomising,
+    done: doneCustomising,
+    revealed: customRevealed,
+  } = useCustomiseMode(
+    building && !frozen && showing === 'loadout' && preview === null && selected !== null ? picks[selected]?.key : undefined,
+    takenIn,
+  )
+  const customise = useCallback(
+    (index: number) => {
+      const key = selection.current.picks[index]?.key
+      if (key === undefined) return
+      selectUnit(index)
+      startCustomising(key)
+    },
+    [selectUnit, startCustomising],
+  )
   const reportUnit = useCallback(
     (index: number) => {
       const { picks: currentPicks, units: currentUnits, faction: rosterFaction, factions: books } = selection.current
@@ -773,15 +800,29 @@ export function ListBuilder({
       onEdit={toEdit}
       persistedRoster={editable || !resolvePersistedRoster ? undefined : { id: savedId }}
       fielded={fielding}
-      unavailable={
-        frozenSelected ? (
-          <FieldedUnit unit={frozenSelected} />
-        ) : selectedUnit && isVsOnlyEntry(selectedUnit.entryId) ? (
-          <FieldedUnit unit={{ ...selectedUnit, models: selectedUnit.size.models }} reason="vs-only" />
-        ) : undefined
-      }
+      unavailable={frozenSelected ? <FieldedUnit unit={frozenSelected} /> : undefined}
       reminders={building && selected !== null ? reminders.controls : undefined}
       onBases={setPickBases}
+      customStats={
+        selected !== null && !frozen
+          ? paneCustomStats(selectedPick?.custom, customising ? (custom) => edit.customise(selected, custom) : undefined)
+          : undefined
+      }
+      custom={
+        selected !== null && selectedPick && (customising || selectedPick.custom) ? (
+          <CustomUnitSection
+            key={selectedPick.key}
+            // A battle's frozen list keeps each unit's customisation whole, so its readers see the abilities too.
+            custom={selectedPick.custom ?? {}}
+            customising={customising}
+            onChange={(custom) => edit.customise(selected, custom)}
+            // Done sits in the pane's header, in reach from the statline at the top of a tall pane.
+            onRemove={() => edit.customise(selected, undefined)}
+            reveal={revealingCustom}
+            onRevealed={customRevealed}
+          />
+        ) : undefined
+      }
       footer={optimisticUnit ? <UnitPhoto entryId={optimisticUnit.entryId} name={optimisticUnit.name} /> : undefined}
       reference={
         <DatasheetPanel
@@ -1085,6 +1126,7 @@ export function ListBuilder({
             onSaveAttachedUnit={pricePending ? undefined : guest ? askForLoadoutAccount : me ? openSaveAttachedUnit : undefined}
             onDetach={detach}
             onReport={reportUnit}
+            onCustomise={customise}
             onAttach={attach}
             onEmbark={embark}
             onChooseUnit={openPicker}
@@ -1125,6 +1167,8 @@ export function ListBuilder({
                       requiredWarlord={requiredWarlord}
                       edit={edit}
                       onEdit={toEdit}
+                      custom={frozenSelected ? Boolean(frozenSelected.custom) : shownCustom(selectedPick ?? undefined)}
+                      onDone={customising && !preview ? doneCustomising : undefined}
                     />
                   </>
                 )
