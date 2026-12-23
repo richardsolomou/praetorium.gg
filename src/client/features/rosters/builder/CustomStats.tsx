@@ -4,14 +4,11 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/compone
 import { Switch } from '@/components/ui/switch'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import type { CustomUnit } from '../../../../core/customUnits'
-import {
-  datasheetCharacteristicKindOf,
-  datasheetProfilesByKind,
-  invulnerableSaveOf,
-  statlineValues,
-} from '../../../../core/datasheetStructure'
+import { datasheetCharacteristicKindOf, datasheetProfilesByKind, statlineValues } from '../../../../core/datasheetStructure'
+import { upgradedFrom } from '../../../../core/upgradedWeapon'
 import { printedWeaponName } from '../../../../core/wargearNames'
 import { characteristicProfileGroups } from '../../../components/DatasheetProfiles'
+import { useTypedSaves } from '../../../components/InvulnerableSaves'
 import { Chip } from '../../simulator/CombatControls'
 import { ChipFamily, hitRerolls, StepModifier, sustainedAmounts, woundRerolls } from '../../simulator/ManualModifiers'
 import { grants, sustainedKey } from '../../simulator/matchupModifiers'
@@ -20,6 +17,7 @@ import {
   invulnerableSteps,
   numberSteps,
   staleLines,
+  typedSaves,
   UNIT_STAT_OF,
   unitLineOf,
   WEAPON_STAT_OF,
@@ -49,17 +47,26 @@ export function CustomStatline({
   available,
   custom,
   onChange,
-}: Edit & { sheet: Pick<Datasheet, 'profiles'>; printed: Pick<Datasheet, 'profiles'>; available?: Pick<Datasheet, 'profiles'> }) {
+}: Edit & {
+  sheet: Pick<Datasheet, 'profiles'>
+  printed: Pick<Datasheet, 'id' | 'vsUnitId' | 'profiles'>
+  available?: Pick<Datasheet, 'profiles'>
+}) {
   const printedOf = new Map(printed.profiles.map((profile) => [profile.id, profile]))
+  // Saves held against some attacks or on a condition, which the statline leaves out, though the line prints them.
+  const typed = useTypedSaves(printed) ?? []
   const groups = characteristicProfileGroups(datasheetProfilesByKind(sheet).unit)
   const stale = available ? staleLines(custom, available) : []
-  const lines = groups.map((group) => {
+  const hinted = groups.findIndex((group) => group.some((profile) => unitLineOf(profile.id)))
+  const lines = groups.map((group, index) => {
     const shown = group[0]!
     const ids = [...new Set(group.flatMap((profile) => unitLineOf(profile.id) ?? []))]
     if (!ids.length) return null
     const base = printedOf.get(shown.id)
     const stored = custom.units?.[ids[0]!]
+    // Only the datasheet's own save: the shown one carries the customisation, which would read as printed.
     const invulnerable = printedValue(base, 'invulnerable-save')
+    const held = invulnerable ? undefined : typedSaves(typed, ids)
     return (
       <section key={shown.id} data-slot="unit-profile" className="phone-bleed">
         {groups.length > 1 ? <p className="eyebrow bleed-px-2 pb-1 text-faint">{shown.name}</p> : null}
@@ -96,16 +103,23 @@ export function CustomStatline({
           })}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge bleed-px-2 py-1.5">
-          {/* The one hint for every figure the pane changes, as a unit with many weapons would repeat one under each. */}
-          <span className="text-xs text-faint">Tap a figure here or in a weapon’s table to change it for this unit</span>
+          {/* The one hint for every figure the pane changes, beside the first line's save: one under each line or weapon repeats. */}
+          {index === hinted ? (
+            <span className="text-xs text-faint">Tap a figure here or in a weapon’s table to change it for this unit</span>
+          ) : (
+            <span />
+          )}
           <StepModifier
             name="Invuln"
             label="invulnerable save"
             tone="custom"
-            options={invulnerableSteps(invulnerable ?? invulnerableSaveOf(shown.values)?.value)}
+            options={invulnerableSteps(invulnerable, held)}
             value={stored?.invulnerable}
             onChange={(next) => onChange(withUnitStat(custom, ids, 'invulnerable', next))}
           />
+          {held && stored?.invulnerable === undefined ? (
+            <span className="w-full text-right text-xs text-faint">* {held.label}, as printed</span>
+          ) : null}
         </div>
       </section>
     )
@@ -180,7 +194,9 @@ export function customWeaponFigures({ printed, custom, onChange }: Edit & { prin
     const stat = WEAPON_STAT_OF[kind]
     const from = base && printedValue(base, kind)
     if (!stat || from === undefined) return null
-    const stored = custom.weapons?.[weapon.id]
+    // The copy of a weapon an Enhancement improves changes with its printed line, which the customisation names.
+    const line = upgradedFrom(weapon.id) ?? weapon.id
+    const stored = custom.weapons?.[line]
     // A profile's mode marker (`➤`) is for the eye; a screen reader says the weapon and its mode.
     const label = `${printedWeaponName(weapon.name).replace(/^➤\s*/, '')} ${value.name}`
     return (
@@ -192,7 +208,7 @@ export function customWeaponFigures({ printed, custom, onChange }: Edit & { prin
             tone="custom"
             options={diceSteps(from, stored?.[stat])}
             value={stored?.[stat]}
-            onChange={(next) => onChange(withWeaponStat(custom, weapon.id, stat, next))}
+            onChange={(next) => onChange(withWeaponStat(custom, line, stat, next))}
           />
         ) : (
           <StepModifier
@@ -201,7 +217,7 @@ export function customWeaponFigures({ printed, custom, onChange }: Edit & { prin
             tone="custom"
             options={numberSteps(stat, from, stored?.[stat])}
             value={stored?.[stat]}
-            onChange={(next) => onChange(withWeaponStat(custom, weapon.id, stat, next))}
+            onChange={(next) => onChange(withWeaponStat(custom, line, stat, next))}
           />
         )}
       </FigureStepper>

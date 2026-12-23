@@ -24,7 +24,7 @@ import {
   type UnitAnnotationsProps,
 } from './builder/UnitAnnotations'
 import { usePaneToolsFolded } from './builder/Pane'
-import { CustomTag } from './builder/CustomUnit'
+import { CustomTag, focusAfterCustomising } from './builder/CustomUnit'
 
 type LoadoutUnit = ReturnType<typeof useRosterPrice>['units'][number]
 
@@ -156,7 +156,15 @@ export function LoadoutPaneActions({
       ) : null}
       {/* Last and pushed to the row's end, so a cost that changes with the model count moves nothing beside it. */}
       {!preview && onDone ? (
-        <Button variant="outline" size="sm" className="px-2" onClick={onDone}>
+        <Button
+          variant="outline"
+          size="sm"
+          className="px-2"
+          onClick={(event) => {
+            focusAfterCustomising(event.currentTarget, custom)
+            onDone()
+          }}
+        >
           Done
         </Button>
       ) : !preview && custom ? (

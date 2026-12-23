@@ -2,6 +2,8 @@ import { diceExpression } from '../../../core/combat'
 import { CUSTOM_MODIFIER, type CustomUnit, isCustomPick } from '../../../core/customUnits'
 import type { Datasheet, DatasheetCharacteristicKind } from '../../../contracts/catalogue'
 import { datasheetCharacteristicKindOf } from '../../../core/datasheetStructure'
+import { upgradedFrom } from '../../../core/upgradedWeapon'
+import type { VsDataInvulnerableSave } from '../../../shared/vsData'
 
 type UnitStats = NonNullable<CustomUnit['units']>[string]
 type WeaponStats = NonNullable<CustomUnit['weapons']>[string]
@@ -75,11 +77,27 @@ export function diceSteps(printed: string | undefined, current: string | undefin
   return values.map((value): Step<string> => (base && value === diceText(base) ? [undefined, printed!] : [value, value]))
 }
 
-/** A line's invulnerable save: none, then each roll from worst to best, the printed one (or none) as `undefined`. */
-export function invulnerableSteps(printed: string | undefined): Step<number | null>[] {
+/**
+ * A line's invulnerable save: none, then each roll from worst to best, the printed one (or none) as `undefined`. A line
+ * the statline prints no save for may still hold saves against some attacks or on a condition (`typedSaves`): those
+ * are its printed ones, which none takes away and a roll replaces, as `withCustomLines` applies them. Their choice reads
+ * as the best of them, starred, as the stepper has room for no more; a note beside it names them.
+ */
+export function invulnerableSteps(printed: string | undefined, typed?: { best: number }): Step<number | null>[] {
   const base = printedNumber(printed)
   const rolls = [6, 5, 4, 3, 2].map((roll): Step<number | null> => (roll === base ? [undefined, `${roll}+`] : [roll, `${roll}+`]))
-  return [base === undefined ? [undefined, 'None'] : [null, 'None'], ...rolls]
+  if (base !== undefined) return [[null, 'None'], ...rolls]
+  return typed ? [[null, 'None'], [undefined, `${typed.best}+*`], ...rolls] : [[undefined, 'None'], ...rolls]
+}
+
+/** VS Data's typed saves for the lines `ids`: the best roll, and all of them as they read, "6+ ranged, 4+ melee". */
+export function typedSaves(saves: readonly VsDataInvulnerableSave[], ids: readonly string[]) {
+  const held = saves.filter((save) => ids.includes(save.profile))
+  if (!held.length) return undefined
+  return {
+    best: Math.min(...held.map((save) => save.roll)),
+    label: held.map((save) => `${save.roll}+${save.against ? ` ${save.against}` : save.conditional ? ' conditional' : ''}`).join(', '),
+  }
 }
 
 /** `lines` with `field` set on each of `ids`, or cleared where `value` is `undefined`, dropping what ends up empty. */
@@ -171,7 +189,9 @@ export function markedCustomFigures<S extends Pick<Datasheet, 'profiles'>>(
     ...sheet,
     profiles: sheet.profiles.map((profile) => {
       const line = unitLineOf(profile.id)
-      const changed = line ? kindsOf(MARKED_UNIT_STATS, custom.units?.[line]) : kindsOf(WEAPON_STAT_OF, custom.weapons?.[profile.id])
+      // The copy of a weapon an Enhancement improves changes with its printed line, as the customisation names it.
+      const weapon = upgradedFrom(profile.id) ?? profile.id
+      const changed = line ? kindsOf(MARKED_UNIT_STATS, custom.units?.[line]) : kindsOf(WEAPON_STAT_OF, custom.weapons?.[weapon])
       const base = printedOf.get(profile.id)
       if (!changed.size || !base) return profile
       return {

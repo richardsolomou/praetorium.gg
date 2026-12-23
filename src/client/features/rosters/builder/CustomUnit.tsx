@@ -96,6 +96,15 @@ export function useCustomiseMode(openKey: number | undefined, takenIn = 0) {
 }
 
 /**
+ * Done, in the pane's header, takes away the button that held focus, so focus moves to what the pane still shows: the
+ * section a customised unit keeps, else the pane's title.
+ */
+export function focusAfterCustomising(done: Element, customised: boolean) {
+  const pane = done.closest('[data-pane]')
+  pane?.querySelector<HTMLElement>(customised ? '[data-custom-unit]' : '[data-pane-title]')?.focus({ preventScroll: true })
+}
+
+/**
  * The points a customisation adds or takes away, and the abilities the player wrote, beside the unit's Enhancements.
  * Outside customise mode, or without `onChange`, it reads them out, as anyone the list is shared with sees them.
  */
@@ -103,7 +112,6 @@ export function CustomUnitSection({
   custom,
   customising = false,
   onChange: edited,
-  onDone,
   onRemove,
   reveal = false,
   onRevealed,
@@ -112,8 +120,6 @@ export function CustomUnitSection({
   /** Customise mode is on for the unit (`useCustomiseMode`), so the section shows its controls. */
   customising?: boolean
   onChange?: (custom: CustomUnit) => void
-  /** Turns customise mode off, keeping every change. */
-  onDone?: () => void
   /** Puts the unit back as its datasheet prints it, once the player confirms it. */
   onRemove?: () => void
   /** Just turned on: the pane, which opens at the top of a tall loadout, scrolls to the fields and keeps them in view. */
@@ -164,13 +170,7 @@ export function CustomUnitSection({
   const change = (position: number, field: 'name' | 'description', value: string) =>
     onChange?.(withAbilities(abilities.map((ability, index) => (index === position ? { ...ability, [field]: value } : ability))))
   const shown = shownCustom({ custom })
-  // Done and a confirmed removal take away the button that held focus, so it moves to what the pane still shows: the
-  // section a customised unit keeps, else the pane's title; the points field once the customisation is gone.
-  const finish = () => {
-    const target = shown ? section.current : section.current?.closest('[data-pane]')?.querySelector<HTMLElement>('[data-pane-title]')
-    target?.focus({ preventScroll: true })
-    onDone?.()
-  }
+  // A confirmed removal takes away the button that held focus, so it moves to the points field (`focusAfterCustomising`).
   const removed = useRef(false)
   if (!onChange && !shown) return null
   return (
@@ -251,11 +251,6 @@ export function CustomUnitSection({
               // Amber sits too near the gold Custom tag above it, so this reads as the app's other removals that confirm.
               <Button variant="destructive" size="sm" onClick={() => setRemoving(true)}>
                 Remove customisation
-              </Button>
-            ) : null}
-            {onDone ? (
-              <Button variant="outline" size="sm" className="ml-auto" onClick={finish}>
-                Done
               </Button>
             ) : null}
           </div>

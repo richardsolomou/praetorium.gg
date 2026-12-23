@@ -70,9 +70,14 @@ export function shownSaves(
  * by the sheet's own VS Data unit where its entry names none.
  */
 export function useInvulnerableSaves(sheet: Pick<Datasheet, 'id' | 'vsUnitId' | 'profiles' | 'bearerSaves' | 'customSaves'>) {
+  return shownSaves(sheet, useTypedSaves(sheet))
+}
+
+/** VS Data's typed saves for the datasheet inside `DatasheetUnit`, by the sheet's own VS Data unit where its entry names none. */
+export function useTypedSaves(sheet: Pick<Datasheet, 'id' | 'vsUnitId'>) {
   const [catalogueId = '', subject = ''] = useContext(DatasheetUnit)?.split('#') ?? []
   const entryId = subject && !subject.startsWith('@') ? subject : sheet.id
-  return shownSaves(sheet, useVsDataUnit(catalogueId, entryId, Boolean(catalogueId), sheet.vsUnitId)?.invulnerableSaves)
+  return useVsDataUnit(catalogueId, entryId, Boolean(catalogueId), sheet.vsUnitId)?.invulnerableSaves
 }
 
 const LOOKS = {

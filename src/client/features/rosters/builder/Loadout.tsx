@@ -229,13 +229,14 @@ export function Loadout({
     () => (readsCustom && pickIndex !== null ? withoutCustomStats(settledPicks, pickIndex) : settledPicks),
     [readsCustom, pickIndex, settledPicks],
   )
+  // Read from the picks even for a saved list another player reads: the saved read is the customised one, by the list's key.
   const printedRequest = loadoutDatasheetsQuery(
     catalogueId,
     unit?.entryId ?? '',
     detachments,
     printedPicks,
     pickIndex,
-    persistedRoster,
+    undefined,
     fielded,
     listCatalogueId,
   )
