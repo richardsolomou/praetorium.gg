@@ -114,7 +114,8 @@ export function DatasheetPanel({
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === entryId ? previous : undefined),
   })
   const sheet = providedSheet === undefined ? fetchedSheet : providedSheet
-  const referenceRoute = sheet ? sheet.referenceRoute : undefined
+  // Null once the sheet is in and no book prints it a page, so its link isn't left loading.
+  const referenceRoute = sheet ? (sheet.referenceRoute ?? null) : undefined
 
   useEffect(() => {
     onReferenceRoute?.(entryId ? { entryId, route: referenceRoute } : null)
