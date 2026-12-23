@@ -239,12 +239,14 @@ export function ArmyPickRow({
     )
   }
 
-  const actions = [completed('ml-auto shrink-0'), correct(completion ? 'shrink-0' : 'ml-auto shrink-0')].filter(Boolean)
+  const done = completed('ml-auto shrink-0')
+  const fix = correct(done ? 'shrink-0' : 'ml-auto shrink-0')
   const foot =
-    notes.length || actions.length ? (
+    notes.length || done || fix ? (
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-col gap-1">{lines(notes)}</div>
-        {actions}
+        {done}
+        {fix}
       </div>
     ) : null
 
