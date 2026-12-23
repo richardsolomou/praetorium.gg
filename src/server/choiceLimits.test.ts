@@ -132,3 +132,10 @@ it('freezes how the army picks its rules’ options from the records its list ho
 
 it('freezes no limits from a rules version that records none, and still drops the sender’s', () =>
   expect(withFrozenChoiceLimits(fielded, vsOnlyCatalogue()).built).not.toHaveProperty('choiceLimits'))
+
+it('reads a list whose limits a later version wrote with a value it does not know, as one with none', () => {
+  const later = [{ rule: 'Combat Doctrines', selection: { choose: 1, at: [{ at: 'round-start' }], repeat: 'free', lasts: 'next-mission' } }]
+  const command = stored({ ...fielded, built: { ...fielded.built!, choiceLimits: later as never } })
+  expect(command.kind === 'attach-roster' && command.roster.built?.units).toHaveLength(2)
+  expect(command.kind === 'attach-roster' && command.roster.built?.choiceLimits).toBeUndefined()
+})

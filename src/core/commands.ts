@@ -469,7 +469,8 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
             .array(z.object({ ability: name }))
             .max(CLAIM_CP_GAINS_MAX)
             .optional(),
-          choiceLimits: choiceLimitsSchema.optional(),
+          // Limits a later version wrote that no longer read are dropped rather than refusing the whole list: it limits nothing.
+          choiceLimits: choiceLimitsSchema.optional().catch(undefined),
           borrowedDetachment: z.string().max(ROSTER_NAME_MAX_LENGTH).optional(),
           units: z
             .array(
