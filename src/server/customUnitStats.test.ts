@@ -141,16 +141,25 @@ describe('a custom unit’s own abilities', () => {
     expect([both > captain, both > squad]).toEqual([true, true])
   })
 
-  it('lists each member’s ability once, apart from another member’s', () => {
+  it('lists each member’s ability once, apart from another member’s, wherever the list puts the unit', () => {
     const veterans: CustomUnit = { abilities: [{ name: 'Veterans', description: 'Steady.', grants: { lethal: true } }] }
-    const led = fielded([pickOf(intercessorSquad.entryId, veterans), { ...pickOf(gravisCaptain.entryId, lethal(true)), attachedTo: 0 }])
-    // As the simulator lists the attached unit's rules, each with its own switch (`useCombatant`).
-    const { rules } = combatRuleSelections([...led.rules, ...led.companions.flatMap((member) => member.rules)], {})
-    const custom = rules.filter((rule) => rule.customAbility).map((rule) => [rule.name, rule.id])
-    expect(custom.toSorted(([left], [right]) => left!.localeCompare(right!))).toEqual([
+    const customRules = (before: RosterPick[]) => {
+      const at = before.length
+      const led = fielded(
+        [...before, pickOf(intercessorSquad.entryId, veterans), { ...pickOf(gravisCaptain.entryId, lethal(true)), attachedTo: at }],
+        at,
+      )
+      // As the simulator lists the attached unit's rules, each with its own switch (`useCombatant`).
+      const { rules } = combatRuleSelections([...led.rules, ...led.companions.flatMap((member) => member.rules)], {})
+      const custom = rules.filter((rule) => rule.customAbility).map((rule) => [rule.name, rule.id])
+      return custom.toSorted(([left], [right]) => left!.localeCompare(right!))
+    }
+    const expected = [
       ['Crucible Champion', 'custom:1:0'],
       ['Veterans', 'custom:0:0'],
-    ])
+    ]
+    // The simulator keeps a switch by its rule's ID when the unit is fielded without the rest of its list.
+    expect([customRules([]), customRules([pickOf(intercessorSquad.entryId)])]).toEqual([expected, expected])
   })
 
   it('lists an ability that grants nothing as not calculated', () => {
