@@ -1,5 +1,14 @@
 # praetorium
 
+## 0.350.58 (2026-12-23)
+
+### Patch Changes
+
+- d4f6601: [reference] Chapter Approved and Combat Patrol battlefields now match Games Workshop's published maps, so some terrain, objectives and deployment zones sit a little differently, and deployment plans saved on them need placing again.
+- d4f6601: [reference] A Chapter Approved deployment shown without a layout no longer draws objective markers, since each layout places its own.
+- d4f6601: [reference] Ruins on Chapter Approved and Combat Patrol battlefields no longer draw a dashed outline inside their walls.
+- e3382e4: [reference] Rules summaries, datasheets and points follow VS Data's newest MFM 1.7 release, [rules-mfm-1-7-v1.2.1](https://github.com/richardsolomou/vs-data/releases/tag/rules-mfm-1-7-v1.2.1).
+
 ## 0.350.57 (2026-12-23)
 
 ### Patch Changes
