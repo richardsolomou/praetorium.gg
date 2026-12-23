@@ -22,6 +22,7 @@ export function useRosterPrice({
   frozen,
   selected,
   setPicks,
+  settles = true,
 }: {
   setup: Parameters<typeof setupPriceQuery>[0]
   picks: readonly KeyedPick[]
@@ -31,6 +32,8 @@ export function useRosterPrice({
   frozen: Fielded
   selected: number | null
   setPicks: Dispatch<SetStateAction<KeyedPick[]>>
+  /** Whether a price may settle the Warlord yet (`useDeviceCopyTakenIn`). */
+  settles?: boolean
 }) {
   const priceRequest = setupPriceQuery(frozen ? { ...setup, fielded: frozen } : setup, positioned, editable)
   const {
@@ -74,7 +77,7 @@ export function useRosterPrice({
   useLayoutEffect(() => {
     // A list the cache already priced, as one returned to by giving a VS pick's Warlord up, answers at its earlier time with
     // its own answer, so it is settled; a settling that changes nothing keeps the same answer, so it is not settled again.
-    if (!priced || pricePending || (pricedAt <= evaluatedAt.current && evaluatedFor.current === priced)) return
+    if (!settles || !priced || pricePending || (pricedAt <= evaluatedAt.current && evaluatedFor.current === priced)) return
     const regrouped = picks.length !== evaluatedPicks.current.size || picks.some((pick) => !evaluatedPicks.current.has(pick.key))
     evaluatedAt.current = Math.max(evaluatedAt.current, pricedAt)
     evaluatedFor.current = priced
@@ -88,7 +91,7 @@ export function useRosterPrice({
           return toggle ? withWarlord(pick, placed[at], toggle.key, at === warlord.index) : pick
         }),
       )
-  }, [editable, picks, pricePending, priced, pricedAt, setPicks])
+  }, [editable, picks, pricePending, priced, pricedAt, setPicks, settles])
 
   const unitLimits = useMemo(
     () => new Map(!priceFailed ? priced?.unitLimits?.map((unit) => [unit.id, unit.limit]) : []),
