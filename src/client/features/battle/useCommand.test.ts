@@ -157,6 +157,13 @@ describe('taking the turn after the other device settled it', () => {
     expect((await asked({ status: 'playing', settlementRound: 2 })).problem).toBe('Your opponent got there first. Try that again.')
   })
 
+  it('asks again for a live mission repair whose choices the answered screen already holds', async () => {
+    const repair = { command: { kind: 'set-prep', secondaryMode: 'fixed', secondaries: [] } as never, basedOn: 4 }
+    const captain = { id: 'alice', secondaryMode: 'fixed', secondaries: [] }
+    const view = { status: 'playing', settlementRound: null, viewerId: 'alice', players: [captain] }
+    expect((await asked(view, [repair])).problem).toBe('Your opponent got there first. Try that again.')
+  })
+
   it('asks again when a press queued behind it is dropped with it', async () => {
     const draw = { command: { kind: 'draw-secondaries', secondaries: [] } as never, basedOn: 4 }
     expect(await asked({ status: 'playing', settlementRound: null }, [settle, draw])).toEqual({
