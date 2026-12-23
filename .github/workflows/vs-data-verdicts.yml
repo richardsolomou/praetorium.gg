@@ -152,10 +152,19 @@ jobs:
             exit 1
           fi
           passed=true
-          pnpm exec tsx scripts/listVerdicts.ts "$RUNNER_TEMP/catalogue-head" "$RUNNER_TEMP/production-lists.ndjson.gz" --out "$out/lv-head.json" \
-            --against "$out/lv-base.json" --gate 2> /dev/null | tee -a "$RUNNER_TEMP/verdict-lines" || passed=false
-          pnpm exec tsx scripts/frozenUnitsParity.ts "$RUNNER_TEMP/catalogue-head" "$RUNNER_TEMP/production-lists.ndjson.gz" --out "$out/fu-head.json" \
-            --against "$out/fu-base.json" --gate 2> /dev/null | tee -a "$RUNNER_TEMP/verdict-lines" || passed=false
+          # A gate prints its lines only once it has compared, so a run that fails with no output crashed: say which.
+          head_run() {
+            local script="$1" lines status=0
+            lines="$(pnpm exec tsx "scripts/$script" "$RUNNER_TEMP/catalogue-head" "$RUNNER_TEMP/production-lists.ndjson.gz" \
+              --out "$out/$2-head.json" --against "$out/$2-base.json" --gate 2> /dev/null)" || status=$?
+            [[ -z "$lines" ]] || printf '%s\n' "$lines" | tee -a "$RUNNER_TEMP/verdict-lines"
+            if (( status != 0 )); then
+              passed=false
+              [[ -n "$lines" ]] || echo "$script failed on the head" | tee -a "$RUNNER_TEMP/verdict-lines"
+            fi
+          }
+          head_run listVerdicts.ts lv
+          head_run frozenUnitsParity.ts fu
           rm -rf "$out" "$RUNNER_TEMP/production-lists.ndjson.gz"
           [[ "$passed" == true ]]
       # Every run that read a head ends with a verdict on it, whichever step failed.
@@ -177,9 +186,11 @@ jobs:
             summary="$(grep -v '[0-9]' "$RUNNER_TEMP/verdict-lines" 2> /dev/null || true)"
             summary="${summary:-The run failed before it compared the saved lists.}"
           fi
+          # GitHub drops the details URL of a check run this token creates, so scripts/vsDataPin.ts finds this run by the
+          # external id.
           gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" \
             -f name=verdicts -f head_sha="$SHA" -f status=completed -f conclusion="$conclusion" \
-            -f details_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            -f details_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" -f external_id="$GITHUB_RUN_ID" \
             -f "output[title]=$title" -f "output[summary]=$summary" > /dev/null
           echo "Recorded verdicts: $conclusion"
       # vs-data-live.yml merges a pin PR on a passed verdict and comments for the owner on a failed one, so it looks again

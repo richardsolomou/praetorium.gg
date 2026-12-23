@@ -1,5 +1,16 @@
-import { expect, it } from 'vitest'
-import { type CheckRun, approvalLine, approvalOf, approves, pinDigest, summaryPinsOf, verdictOn, workflowRunIdOf } from './vsDataPin'
+import { afterEach, expect, it, vi } from 'vitest'
+import {
+  type CheckRun,
+  type WorkflowRun,
+  approvalLine,
+  approvalOf,
+  approves,
+  pinDigest,
+  summaryPinsOf,
+  verdictOn,
+  verdictRunsOf,
+  workflowRunIdOf,
+} from './vsDataPin'
 
 const pin = (version: string, revision = 'a'.repeat(64)) => ({
   release: `rules-mfm-1-6-v${version}`,
@@ -51,19 +62,52 @@ const verdict = (run: Partial<CheckRun> = {}): CheckRun => ({
   conclusion: 'success',
   app: { slug: 'github-actions' },
   details_url: `https://github.com/${REPOSITORY}/actions/runs/7`,
+  external_id: null,
   recordedBy: dispatchedOnMain,
   ...run,
 })
 
+const ownPage = `https://github.com/${REPOSITORY}/runs/158`
 it.each([
-  ['a run', `https://github.com/${REPOSITORY}/actions/runs/7`, 7],
-  ['one of its jobs', `https://github.com/${REPOSITORY}/actions/runs/7/job/9`, 7],
-  ['a run in another repository', 'https://github.com/fork/praetorium/actions/runs/7', null],
-  ['a page that is no run', `https://github.com/${REPOSITORY}/runs/7`, null],
-  ['nothing', null, null],
-] satisfies [string, string | null, number | null][])('finds the workflow run of a check run linking to %s', (_, details_url, expected) => {
-  expect(workflowRunIdOf({ details_url }, REPOSITORY)).toBe(expected)
+  ['linking to a run', `https://github.com/${REPOSITORY}/actions/runs/7`, null, 7],
+  ['linking to one of its jobs', `https://github.com/${REPOSITORY}/actions/runs/7/job/9`, null, 7],
+  ['linking to a run in another repository', 'https://github.com/fork/praetorium/actions/runs/7', '8', null],
+  ['linking to its own page and naming a run', ownPage, '7', 7],
+  ["linking to its own page, as an Actions job's own check run does", ownPage, '6f1e2d3c-0000-4000-8000-000000000000', null],
+  ['linking to its own page alone', ownPage, null, null],
+  ['with neither', null, null, null],
+] satisfies [string, string | null, string | null, number | null][])(
+  'finds the workflow run of a check run %s',
+  (_, details_url, external_id, expected) => {
+    expect(workflowRunIdOf({ details_url, external_id }, REPOSITORY)).toBe(expected)
+  },
+)
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
 })
+
+// GitHub links a check run that a workflow's token creates to the check run's own page, whatever details URL it asked for.
+it.each([
+  ['a verdicts dispatch on main', dispatchedOnMain, 'success'],
+  ['another workflow', { ...dispatchedOnMain, path: '.github/workflows/ci.yml' }, 'none'],
+  ['the verdicts workflow run by a pull request', { ...dispatchedOnMain, event: 'pull_request' }, 'none'],
+] satisfies [string, WorkflowRun, string][])(
+  'reads a verdict recorded on its own page by the run its external id names: %s',
+  async (_, named, expected) => {
+    vi.stubEnv('GITHUB_REPOSITORY', REPOSITORY)
+    vi.stubEnv('GH_TOKEN', 'token')
+    vi.stubEnv('GITHUB_API_URL', 'https://api.github.test')
+    const recorded = { ...verdict({ details_url: ownPage, external_id: '7' }), recordedBy: undefined }
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.includes(`/commits/${HEAD}/check-runs?`)) return Response.json({ check_runs: [recorded] })
+      if (url.endsWith(`/repos/${REPOSITORY}/actions/runs/7`)) return Response.json(named)
+      return new Response(null, { status: 404 })
+    })
+    expect(verdictOn(await verdictRunsOf(HEAD), HEAD, REPOSITORY)).toBe(expected)
+  },
+)
 
 it.each([
   ['none recorded', [], 'none'],

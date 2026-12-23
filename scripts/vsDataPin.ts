@@ -44,7 +44,7 @@ export const approves = (reviews: readonly Review[], digest: string) =>
 /** An Actions workflow run as GitHub's REST API lists it. */
 export type WorkflowRun = { path: string; event: string; head_branch: string | null; repository: { full_name: string } }
 
-/** A check run as GitHub's REST API lists it, with the workflow run its details URL links to, once read. */
+/** A check run as GitHub's REST API lists it, with the workflow run that recorded it, once read. */
 export type CheckRun = {
   id: number
   name: string
@@ -53,6 +53,7 @@ export type CheckRun = {
   conclusion: string | null
   app: { slug: string } | null
   details_url: string | null
+  external_id: string | null
   recordedBy?: WorkflowRun | null
 }
 
@@ -60,10 +61,16 @@ export const VERDICTS = 'verdicts'
 export const VERDICTS_WORKFLOW = '.github/workflows/vs-data-verdicts.yml'
 export type Verdict = 'none' | 'pending' | 'success' | 'failure'
 
-/** The id of the Actions run in `repository` that a check run's details URL links to: the run, or one of its jobs. */
-export function workflowRunIdOf(run: Pick<CheckRun, 'details_url'>, repository: string) {
+/**
+ * The id of the Actions run in `repository` that recorded a check run: the run, or the run of the job, its details URL
+ * links to, else the run its external id names. GitHub drops the details URL a check run created with a workflow's token
+ * asks for and links the check run's own page instead, so the verdicts workflow names its run in the external id too.
+ * An Actions job's own check run carries a GUID there, which names no run.
+ */
+export function workflowRunIdOf(run: Pick<CheckRun, 'details_url' | 'external_id'>, repository: string) {
   const match = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)(?:\/job\/\d+)?$/.exec(run.details_url ?? '')
-  return match?.[1] === repository ? Number(match[2]) : null
+  if (match) return match[1] === repository ? Number(match[2]) : null
+  return /^\d+$/.test(run.external_id ?? '') ? Number(run.external_id) : null
 }
 
 // Any Actions job named `verdicts`, a fork's pull request's included, records a check run of that name on its head, so
@@ -152,8 +159,8 @@ async function rest<T>(path: string) {
   return (await response.json()) as T
 }
 
-/** Every `verdicts` check run on a commit, with the workflow run each links to. */
-async function verdictRunsOf(sha: string) {
+/** Every `verdicts` check run on a commit, with the workflow run that recorded each. */
+export async function verdictRunsOf(sha: string) {
   const { owner, name } = github()
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`not a commit sha: ${sha}`)
   const runs: CheckRun[] = []
