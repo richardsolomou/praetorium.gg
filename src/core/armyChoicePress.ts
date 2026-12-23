@@ -1,5 +1,7 @@
 import {
+  armyChoiceStanding,
   armyChoiceUsesOf,
+  carriedOver,
   type ChoiceBlock,
   type ChoiceClock,
   choiceChangeBlocks,
@@ -55,6 +57,8 @@ export function armyChoicePress(
   const labelOf = (use: ArmyChoiceUse) => savedBattleChoice(choice, [use.option])[0]!
   if (!selection) return { change: pressedChoiceChange(choice, uses.filter((use) => use.round === clock.now.round).map(labelOf), label) }
   const how = selection.roll ? { rolled: Boolean(rolled) } : {}
+  if (limit && !selection.stacks && !limit.allActive && limit.addedBy?.length)
+    return setPress(limits, limit, choice, allUses, thisRound, clock, label, how)
   const keepsAll = Boolean(selection.stacks || selection.choose > 1 || limit?.addedBy?.length)
   const inWindow = inChoiceWindow(selection, clock)
   const keeps = (use: ArmyChoiceUse) =>
@@ -69,6 +73,44 @@ export function armyChoicePress(
   const added: ArmyChoiceUse = { rule, option, ...clock.now, ...how }
   const removed = thisRound.filter((use) => !stays.includes(use))
   const blocked = choiceChangeBlocks(limit, uses, clock, { removed, added: [added] }).get(option)
+  return { change, ...(blocked ? { blocked } : {}) }
+}
+
+/**
+ * A press of a rule that doesn't stack where another adds a pick of it, as Nurgle's Gift with Final Ingredient, whose
+ * round's uses are the whole active set: it puts one option on or takes it off, keeping every other active option beside
+ * it, where one an earlier round picked carries over (`carriedOver`), and is checked as the battle checks it. Taking off
+ * an option the rule still holds, as round 1's Gift for the battle, leaves it active, so it is blocked as held.
+ */
+function setPress(
+  limits: readonly FrozenChoiceLimit[] | undefined,
+  limit: FrozenChoiceLimit,
+  choice: BattleChoice,
+  allUses: readonly ArmyChoiceUse[],
+  thisRound: readonly ArmyChoiceUse[],
+  clock: ChoiceClock,
+  label: string,
+  how: { rolled?: boolean },
+): ArmyChoicePress {
+  const rule = choice.rule.name
+  const labelOf = (option: string) => savedBattleChoice(choice, [option])[0]!
+  const activeIn = (uses: readonly ArmyChoiceUse[]) => armyChoiceStanding(limits, rule, uses, clock, []).active.map(labelOf)
+  const active = activeIn(allUses)
+  const others = active.filter((option) => option !== label)
+  const option = active.includes(label) ? null : label
+  const change = { option, ...(others.length ? { alongside: others } : {}), ...(option === null ? {} : how) }
+  const kept = (use: ArmyChoiceUse) => others.includes(labelOf(use.option))
+  const carry = carriedOver(limit, () => armyChoiceUsesOf(allUses, rule), clock)
+  const carried = others
+    .filter((other) => !thisRound.some((use) => labelOf(use.option) === other))
+    .map((other): ArmyChoiceUse => ({ rule, option: other, ...clock.now, ...(carry(other) ? { carried: true } : {}) }))
+  if (option === null) {
+    const after = [...allUses.filter((use) => !thisRound.includes(use)), ...thisRound.filter(kept), ...carried]
+    return activeIn(after).includes(label) ? { change, blocked: 'locked' } : { change }
+  }
+  const added: ArmyChoiceUse = { rule, option, ...clock.now, ...how }
+  const removed = thisRound.filter((use) => !kept(use))
+  const blocked = choiceChangeBlocks(limit, armyChoiceUsesOf(allUses, rule), clock, { removed, added: [added, ...carried] }).get(option)
   return { change, ...(blocked ? { blocked } : {}) }
 }
 
