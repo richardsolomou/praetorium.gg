@@ -48,6 +48,7 @@ function priceOf(units: ReturnType<typeof unit>[]): Price {
     units: priced.units,
     pickUnits: [],
     pricePending: false,
+    priceOutOfDate: false,
     pricedPicks: undefined,
     priceLoading: false,
     priceFailed: false,

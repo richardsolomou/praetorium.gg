@@ -82,18 +82,24 @@ it('keeps the last units with the total marked out of date when the price fails,
       ),
     )
   const shown = () => ({ units: price?.units.length, pending: price?.pricePending, outOfDate: price?.priceOutOfDate })
+  // Until the request's answer, or its failure, lands.
+  const answered = async (done: () => boolean) => {
+    for (let wait = 0; wait < 20 && !done(); wait++) await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+  }
 
   await draw(priced)
   // Offline, before the rules download, the device can't price the list it was just given a unit in.
   mocks.price.mockRejectedValueOnce(new Error('Download this army for offline use first.'))
-  await draw([...priced, { key: 2, entryId: 'stronghold', catalogueId: 'imperium' }])
+  // Another datasheet, so no kept card stands in for it.
+  await draw([...priced, { key: 2, entryId: 'bastion', catalogueId: 'imperium' }])
+  await answered(() => Boolean(price?.priceFailed))
   const failed = shown()
   mocks.price.mockResolvedValueOnce({ units: [unit(0), unit(1), unit(2)] })
   await act(async () => {
     onlineManager.setOnline(false)
     onlineManager.setOnline(true)
   })
-  await act(async () => {})
+  await answered(() => price?.pricePending === false)
   expect({ failed, reconnected: shown() }).toEqual({
     failed: { units: 2, pending: true, outOfDate: true },
     reconnected: { units: 3, pending: false, outOfDate: false },
