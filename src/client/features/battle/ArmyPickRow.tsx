@@ -91,10 +91,14 @@ export function ArmyPickRow({
       .filter(Boolean)
       .join(' · ')
     const over = overLimit(label)
+    // Its name also says this round's use, as every pick row's does, though the chip shows it only as pressed.
+    const current = pressed ? usesOf(label).filter((use) => use.round === battle.round && use.completed === undefined) : []
+    const used = [...shown, ...(current.some((use) => !free(use)) ? [battle.round] : [])]
+    const rolledOpen = [...rolledIn, ...(current.length && current.every(free) ? [battle.round] : [])]
     const name = [
       nameOf(label),
-      shown.length ? `used in round${shown.length > 1 ? 's' : ''} ${shown.join(', ')}` : '',
-      rolledIn.length ? `rolled in round${rolledIn.length > 1 ? 's' : ''} ${rolledIn.join(', ')}, so still open` : '',
+      used.length ? `used in round${used.length > 1 ? 's' : ''} ${used.join(', ')}` : '',
+      rolledOpen.length ? `rolled in round${rolledOpen.length > 1 ? 's' : ''} ${rolledOpen.join(', ')}, so still open` : '',
       blocked === 'spent' ? 'already used this battle, with no extra use left' : '',
       blocked === 'active' ? 'already active' : '',
       blocked === 'at-once' ? 'too many picked at once' : '',
