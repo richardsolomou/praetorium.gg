@@ -476,7 +476,9 @@ export async function setRosterVisibility(
   const roster = await rosterAccess({ data: { id: args.data.id } })
   if (!roster?.editable) throw new Error('You do not own this roster.')
   if (localOwner()?.id !== owner) throw new Error('The account changed before these edits could be saved.')
-  await saveRoster({ data: { ...draftFor(roster.roster), visibility: args.data.visibility } })
+  // A read that fell back to an older app's copy says so, even if a refetch marks the device copy before this save.
+  const fromOlderCopy = 'olderCopy' in roster && roster.olderCopy === true
+  await saveRoster({ data: { ...draftFor(roster.roster), visibility: args.data.visibility }, fromOlderCopy })
   return null
 }
 
