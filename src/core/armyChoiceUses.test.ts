@@ -4,6 +4,7 @@ import {
   armyChoicePicks,
   armyWideChoices,
   choiceUsesAcross,
+  choiceUsesOf,
   choiceUseUnits,
   datasheetChoiceChange,
   recordsArmyUses,
@@ -283,6 +284,211 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
       null,
       'that option is already used that round',
       'a correction changes one use and keeps no others beside it',
+    ])
+  })
+
+  // A reader before `missed` or `completes` on a pick strips it, as the schema keeps no field it doesn't know.
+  const older = (command: Command): Command => {
+    if (command.kind !== 'use-army-choice') return command
+    const { missed: _missed, corrects, ...rest } = command
+    if (!corrects) return rest
+    const { completes: _completes, ...named } = corrects
+    return { ...rest, corrects: named }
+  }
+  const late = (option: string, round: number, phase: 'command' | 'movement' | 'shooting', turn: string, extra: UseExtra = {}) =>
+    stored(use(option, { missed: { round, phase, turn }, ...extra }))
+
+  it('records a use the player forgot at its own earlier moment, among the others in order, which an older reader puts in this one', () => {
+    // Rolled beside a chosen one, as Experimental Augmentations' second, and bought in the other Command phase, as Blood Tithe.
+    const state = after(...twoRounds(), [ALICE, late('Assault Doctrine', 1, 'command', BOB, { rolled: true })])
+    const before = after(...twoRounds(), [ALICE, late('Assault Doctrine', 1, 'movement', ALICE)])
+    // One recorded late at a moment that already has a use goes after it.
+    const beside = after(...twoRounds(), [ALICE, late('Assault Doctrine', 1, 'command', ALICE)])
+    expect([
+      moments(state),
+      moments(before),
+      moments(beside),
+      moments(after(...twoRounds(), [ALICE, older(late('Assault Doctrine', 1, 'command', BOB, { rolled: true }))])),
+    ]).toEqual([
+      [
+        ['Devastator Doctrine', 1, 'command', ALICE, true],
+        ['Assault Doctrine', 1, 'command', BOB, true],
+        ['Tactical Doctrine', 2, 'command', ALICE, undefined],
+      ],
+      [
+        ['Devastator Doctrine', 1, 'command', ALICE, true],
+        ['Assault Doctrine', 1, 'movement', ALICE, undefined],
+        ['Tactical Doctrine', 2, 'command', ALICE, undefined],
+      ],
+      [
+        ['Devastator Doctrine', 1, 'command', ALICE, true],
+        ['Assault Doctrine', 1, 'command', ALICE, undefined],
+        ['Tactical Doctrine', 2, 'command', ALICE, undefined],
+      ],
+      [
+        ['Devastator Doctrine', 1, 'command', ALICE, true],
+        ['Assault Doctrine', 2, 'command', ALICE, true],
+      ],
+    ])
+  })
+
+  it('moves a use recorded at the wrong moment to its own, which an older reader leaves where it was', () => {
+    const moved = stored(
+      use('Devastator Doctrine', {
+        corrects: { round: 1, option: 'Devastator Doctrine' },
+        missed: { round: 1, phase: 'command', turn: BOB },
+        rolled: true,
+      }),
+    )
+    expect([moments(after(...twoRounds(), [ALICE, moved])), moments(after(...twoRounds(), [ALICE, older(moved)]))]).toEqual([
+      [
+        ['Devastator Doctrine', 1, 'command', BOB, true],
+        ['Tactical Doctrine', 2, 'command', ALICE, undefined],
+      ],
+      moments(after(...twoRounds())),
+    ])
+  })
+
+  // Another rule's use can stand before a rule's earlier one, as a press moves a round's uses last when they change.
+  it('keeps a rule’s uses in the order of their moments where another rule’s stand among them', () => {
+    const state = after(
+      [ALICE, use('Devastator Doctrine')],
+      [ALICE, { kind: 'advance' }],
+      [ALICE, { kind: 'advance' }],
+      [ALICE, { kind: 'use-army-choice', rule: 'Oath of Moment', option: 'Hunt' }],
+      [ALICE, use('Tactical Doctrine', { alongside: ['Devastator Doctrine'] })],
+      [ALICE, late('Assault Doctrine', 1, 'movement', ALICE)],
+    )
+    expect(state.players[0]!.choiceUses.map(({ option, phase }) => [option, phase])).toEqual([
+      ['Hunt', 'shooting'],
+      ['Devastator Doctrine', 'command'],
+      ['Assault Doctrine', 'movement'],
+      ['Tactical Doctrine', 'shooting'],
+    ])
+    // The other rule's late use goes before its own later one, past this rule's that stand between them.
+    const otherLate = after(
+      [ALICE, use('Devastator Doctrine')],
+      [ALICE, { kind: 'advance' }],
+      [ALICE, { kind: 'advance' }],
+      [ALICE, { kind: 'use-army-choice', rule: 'Oath of Moment', option: 'Hunt' }],
+      [ALICE, use('Tactical Doctrine', { alongside: ['Devastator Doctrine'] })],
+      [
+        ALICE,
+        stored({ kind: 'use-army-choice', rule: 'Oath of Moment', option: 'Stalk', missed: { round: 1, phase: 'movement', turn: ALICE } }),
+      ],
+    )
+    // A late use that no use of its rule follows goes last.
+    const last = after(...twoRounds(), [ALICE, { kind: 'advance' }], [ALICE, late('Assault Doctrine', 2, 'command', ALICE)])
+    expect([
+      choiceUsesOf(otherLate.players[0]!.choiceUses, 'Oath of Moment').map(({ option, phase }) => [option, phase]),
+      moments(last),
+    ]).toEqual([
+      [
+        ['Stalk', 'movement'],
+        ['Hunt', 'shooting'],
+      ],
+      [
+        ['Devastator Doctrine', 1, 'command', ALICE, true],
+        ['Tactical Doctrine', 2, 'command', ALICE, undefined],
+        ['Assault Doctrine', 2, 'command', ALICE, undefined],
+      ],
+    ])
+  })
+
+  it('marks a use completed in the round it is, keeping it where it stands, which an older reader leaves as it was', () => {
+    const complete = stored(
+      use('Devastator Doctrine', { corrects: { round: 1, option: 'Devastator Doctrine', completes: true }, rolled: true }),
+    )
+    const state = after(...twoRounds(), [ALICE, complete])
+    const completion = (at: ReturnType<typeof after>) => at.players[0]!.choiceUses.map(({ option, completed }) => [option, completed])
+    const moved = late('Devastator Doctrine', 1, 'command', BOB, { corrects: { round: 1, option: 'Devastator Doctrine' }, rolled: true })
+    expect([
+      completion(state),
+      completion(after(...twoRounds(), [ALICE, complete], [ALICE, moved])),
+      moments(state),
+      moments(after(...twoRounds(), [ALICE, older(complete)])),
+    ]).toEqual([
+      [
+        ['Devastator Doctrine', 2],
+        ['Tactical Doctrine', undefined],
+      ],
+      [
+        ['Devastator Doctrine', 2],
+        ['Tactical Doctrine', undefined],
+      ],
+      moments(after(...twoRounds())),
+      moments(after(...twoRounds())),
+    ])
+  })
+
+  it('refuses a late use already recorded that round or not yet played, and a completion of none, again, or with other dice', () => {
+    const state = after(...twoRounds())
+    const check = (command: Command) => validate(state, ALICE, command)
+    const complete = (option: string, extra: UseExtra = {}) => use(option, { corrects: { round: 1, option, completes: true }, ...extra })
+    const completed = after(...twoRounds(), [ALICE, complete('Devastator Doctrine', { rolled: true })])
+    expect([
+      check(late('Assault Doctrine', 1, 'shooting', BOB)),
+      check(late('Devastator Doctrine', 1, 'shooting', BOB)),
+      check(late('Assault Doctrine', 2, 'movement', ALICE)),
+      check(late('Assault Doctrine', 1, 'command', CAROL)),
+      check(late('Assault Doctrine', 1, 'command', BOB, { alongside: ['Devastator Doctrine'] })),
+      check(late('Assault Doctrine', 1, 'command', BOB, { corrects: { round: 1, option: 'Tactical Doctrine' } })),
+      check(late('Devastator Doctrine', 1, 'command', ALICE, { corrects: { round: 1, option: 'Devastator Doctrine' }, rolled: true })),
+      // A move that changes only the phase or only the dice is a change.
+      check(late('Devastator Doctrine', 1, 'movement', ALICE, { corrects: { round: 1, option: 'Devastator Doctrine' }, rolled: true })),
+      check(late('Devastator Doctrine', 1, 'command', ALICE, { corrects: { round: 1, option: 'Devastator Doctrine' }, rolled: false })),
+      check(late('Assault Doctrine', 2, 'command', ALICE)),
+      check(stored(use(null, { missed: { round: 1, phase: 'command', turn: BOB } }))),
+      // A unit's own pick, recorded late or moved, until unit picks have their own limits.
+      check(late('Assault Doctrine', 1, 'command', BOB, { unitKey: 'u0' })),
+      check(late('Assault Doctrine', 1, 'command', BOB, { unitKey: 'u0', corrects: { round: 1, option: 'Assault Doctrine' } })),
+      check(complete('Devastator Doctrine', { rolled: true })),
+      check(complete('Assault Doctrine')),
+      check(complete('Devastator Doctrine')),
+      validate(completed, ALICE, complete('Devastator Doctrine', { rolled: true })),
+      check(use('Assault Doctrine', { corrects: { round: 1, option: 'Devastator Doctrine', completes: true }, rolled: true })),
+      check(complete('Devastator Doctrine', { rolled: true, alongside: ['Tactical Doctrine'] })),
+      check(complete('Devastator Doctrine', { rolled: true, missed: { round: 1, phase: 'command', turn: BOB } })),
+      check(use('Devastator Doctrine', { corrects: { round: 3, option: 'Devastator Doctrine', completes: true }, rolled: true })),
+      // Completed in round 2, it moves within the rounds up to then alone.
+      ...[3, 2].map((round) =>
+        validate(
+          after(
+            ...twoRounds(),
+            [ALICE, complete('Devastator Doctrine', { rolled: true })],
+            ...turns(6, ALICE),
+            ...turns(6, BOB),
+            ...turns(6, ALICE),
+            ...turns(6, BOB),
+          ),
+          ALICE,
+          late('Devastator Doctrine', round, 'command', ALICE, { corrects: { round: 1, option: 'Devastator Doctrine' }, rolled: true }),
+        ),
+      ),
+    ]).toEqual([
+      null,
+      'that option is already used that round',
+      'a use recorded late belongs to an earlier moment of this battle',
+      'a use recorded late belongs to an earlier moment of this battle',
+      'a use recorded late names one option and keeps no others beside it',
+      'Tactical Doctrine was not used that round',
+      'that use is already recorded so',
+      null,
+      null,
+      'a use recorded late belongs to an earlier moment of this battle',
+      'a use recorded late names one option and keeps no others beside it',
+      'a unit’s own use is recorded only as it happens',
+      'a unit’s own use is recorded only as it happens',
+      null,
+      'Assault Doctrine was not used that round',
+      'a completion keeps how the use was picked',
+      'Devastator Doctrine is already completed',
+      'a completion names the use it completes and nothing else',
+      'a completion names the use it completes and nothing else',
+      'a completion names the use it completes and nothing else',
+      'that round has not been played yet',
+      'a completed use belongs to a round before it was completed',
+      null,
     ])
   })
 })

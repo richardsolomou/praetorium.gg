@@ -241,11 +241,17 @@ function describe(
       const usedBy = unit ? `${whose} ${unit}` : `${whose} army`
       const kept = command.alongside ?? []
       const how = command.rolled === undefined ? '' : command.rolled ? ' (rolled)' : ' (chosen)'
+      if (command.corrects?.completes)
+        return `${who} completes round ${command.corrects.round}’s ${command.corrects.option} from ${command.rule} for ${usedBy}`
       if (command.corrects) {
         const { round, option } = command.corrects
-        return command.option === null
-          ? `${who} takes back round ${round}’s ${option} from ${command.rule} for ${usedBy}`
-          : `${who} corrects round ${round}’s ${option} from ${command.rule} for ${usedBy} to ${command.option}${how}`
+        const pick = `round ${round}’s ${option} from ${command.rule} for ${usedBy}`
+        if (command.option === null) return `${who} takes back ${pick}`
+        if (command.option !== option) return `${who} corrects ${pick} to ${command.option}${how}`
+        // The same option moves the use to the moment `missed` names, or corrects only whether it was rolled.
+        if (command.missed) return `${who} moves ${pick}${how}`
+        if (command.rolled === undefined) return `${who} clears whether ${pick} was rolled`
+        return `${who} marks ${pick} as ${command.rolled ? 'rolled' : 'chosen'}`
       }
       if (command.option !== null)
         return `${who} uses ${command.option}${how} from ${command.rule} for ${usedBy}${kept.length ? `, beside ${formatList(kept)}` : ''}`
