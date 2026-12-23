@@ -57,7 +57,7 @@ export function armyChoicePress(
   const keepsAll = Boolean(selection.stacks || selection.choose > 1 || limit?.addedBy?.length)
   const severalMoments = selection.at.length > 1 || selection.at.some((moment) => 'turn' in moment && moment.turn === 'either')
   const atNow = ({ round, phase, turn }: ArmyChoiceUse) =>
-    phase !== undefined && turn !== undefined && clock.order({ round, phase, turn }) === clock.order(clock.now)
+    phase !== undefined && typeof turn === 'string' && clock.order({ round, phase, turn }) === clock.order(clock.now)
   const keeps = (use: ArmyChoiceUse) =>
     keepsAll || (severalMoments && !atNow(use)) || (selection.roll !== undefined && rolled === true && use.rolled === true)
   const pressed = thisRound.find((use) => labelOf(use) === label)
@@ -81,7 +81,7 @@ export function momentPickRolled(allUses: readonly ArmyChoiceUse[], rule: string
   const now = clock.order(clock.now)
   const use = armyChoiceUsesOf(allUses, rule).find(
     ({ round, phase, turn, completed }) =>
-      completed === undefined && phase !== undefined && turn !== undefined && clock.order({ round, phase, turn }) === now,
+      completed === undefined && phase !== undefined && typeof turn === 'string' && clock.order({ round, phase, turn }) === now,
   )
   return use ? { rolled: use.rolled } : null
 }
