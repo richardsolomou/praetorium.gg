@@ -1,14 +1,17 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import { parse } from 'yaml'
 import { planMobileDelivery, verifyAndroidBundle, verifyIosArchive } from './mobileDeliveryPlan'
 
 const repository = path.resolve(import.meta.dirname, '..')
 let root: string
 let base: string
+/** The repository every test starts from, committed once and copied for each. */
+let fixture: string
+let fixtureBase: string
 
 function commit(content: string) {
   writeFileSync(path.join(root, 'change'), content)
@@ -18,11 +21,18 @@ function commit(content: string) {
   return git('rev-parse', 'HEAD')
 }
 
+beforeAll(() => {
+  root = fixture = mkdtempSync(path.join(os.tmpdir(), 'praetorium-mobile-plan-'))
+  execFileSync('git', ['init', '--quiet'], { cwd: root })
+  fixtureBase = commit('base')
+  execFileSync('git', ['update-ref', 'refs/remotes/origin/main', fixtureBase], { cwd: root })
+})
+afterAll(() => rmSync(fixture, { recursive: true, force: true }))
+
 beforeEach(() => {
   root = mkdtempSync(path.join(os.tmpdir(), 'praetorium-mobile-plan-'))
-  execFileSync('git', ['init', '--quiet'], { cwd: root })
-  base = commit('base')
-  execFileSync('git', ['update-ref', 'refs/remotes/origin/main', base], { cwd: root })
+  cpSync(fixture, root, { recursive: true })
+  base = fixtureBase
 })
 
 afterEach(() => rmSync(root, { recursive: true, force: true }))

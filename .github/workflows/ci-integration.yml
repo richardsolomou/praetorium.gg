@@ -21,9 +21,16 @@ env:
   CHANGED: ${{ github.event_name == 'pull_request' && '--changed HEAD^1 --passWithNoTests' || '' }}
 
 jobs:
-  integration:
+  # The suites, split over two machines by the times `scripts/integrationDurations.json` records.
+  integration-suites:
+    name: integration suites (${{ matrix.machine }})
     if: inputs.runtime
     runs-on: ubuntu-latest
+    strategy:
+      # Both machines finish, so one run reports every failing suite.
+      fail-fast: false
+      matrix:
+        machine: [1, 2]
     services:
       postgres:
         # GHCR copies of the images scripts/lib/localServices.ts pins.
@@ -34,7 +41,8 @@ jobs:
         env:
           POSTGRES_PASSWORD: ci
         ports: ['5432:5432']
-        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
+        # In memory: every suite creates and drops its own databases, and waits for the disk each time otherwise.
+        options: --tmpfs /var/lib/postgresql --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
       valkey:
         image: ${{ fromJSON(inputs.service-images).valkey }}
         credentials:
@@ -53,11 +61,34 @@ jobs:
           r2-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           r2-access-key-id: ${{ secrets.R2_CATALOGUE_READ_ACCESS_KEY_ID }}
           r2-secret-access-key: ${{ secrets.R2_CATALOGUE_READ_SECRET_ACCESS_KEY }}
-      - run: pnpm test:integration --project '!client-text' ${{ env.CHANGED }}
+      - run: >-
+          pnpm test:integration --project '!client-text' --shard ${{ matrix.machine }}/2 ${{ env.CHANGED }}
+          --reporter=default --reporter=github-actions --reporter=json --outputFile.json=integration-report-${{ matrix.machine }}.json
         env:
           DATABASE_URL: postgres://postgres:ci@127.0.0.1:5432/postgres
           VALKEY_URL: redis://127.0.0.1:6379
-      - run: pnpm test:python
+      # `just integration-durations <run id>` rebalances the machines from these reports.
+      - if: success() || failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: integration-report-${{ matrix.machine }}
+          path: integration-report-${{ matrix.machine }}.json
+          retention-days: 30
+          if-no-files-found: ignore
+      - if: matrix.machine == 1
+        run: pnpm test:python
+
+  integration:
+    # The check main requires by this name. It always reports, since a skipped check passes: a machine that failed, was
+    # cancelled or never ran has to fail it.
+    if: always() && inputs.runtime
+    needs: integration-suites
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every machine's suites
+        env:
+          RESULT: ${{ needs.integration-suites.result }}
+        run: test "$RESULT" = success
 
   # Builds every published payload single-threaded, so it runs beside the other integration tests rather than after them.
   client-text:
