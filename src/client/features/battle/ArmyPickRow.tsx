@@ -13,6 +13,7 @@ import {
 import type { ArmyChoiceUse, Command } from '../../../core/battle'
 import { type BattleChoice, battleChipLabels, savedBattleChoice } from '../../../core/battleChoices'
 import { pressedClass } from '../../components/pressedClass'
+import { armyPickCorrectable, CorrectArmyPick } from './CorrectArmyPick'
 import type { Army } from '../../sides'
 
 /** The fields of a `use-army-choice` for the army that a row sends. */
@@ -169,6 +170,12 @@ export function ArmyPickRow({
     </fieldset>
   ) : null
 
+  // Correct is the player's own: the opponent and spectators read the row only.
+  const correct = (place: string) =>
+    disabled || !armyPickCorrectable(army, choice, battle, clock) ? null : (
+      <CorrectArmyPick army={army} choice={choice} battle={battle} clock={clock} onSend={onSend} className={place} />
+    )
+
   // A pick that holds for the battle, or until it is completed, reads as one line once made.
   if (standing.locked) {
     const completion = selection.lasts === 'until-completed' ? armyChoiceCompletion(army.choiceUses, rule) : null
@@ -183,6 +190,7 @@ export function ArmyPickRow({
             Completed
           </Button>
         ) : null}
+        {correct(completion && !disabled ? '' : 'ml-auto')}
       </div>
     )
   }
@@ -209,6 +217,21 @@ export function ArmyPickRow({
     ...(next === null ? [] : [next ? `Next pick in round ${next}` : 'No more picks open this battle']),
     ...extra,
   ]
+
+  const fix = correct('ml-auto shrink-0')
+  const foot =
+    notes.length || fix ? (
+      <div className="flex items-start gap-2">
+        <div className="flex min-w-0 flex-col gap-1">
+          {notes.map((text) => (
+            <p key={text} className="text-xs text-dim">
+              {text}
+            </p>
+          ))}
+        </div>
+        {fix}
+      </div>
+    ) : null
 
   // Picks that build up, as Harbingers of Dread: what stays on above what is left to add this round.
   if (selection.stacks) {
@@ -251,11 +274,7 @@ export function ArmyPickRow({
             </fieldset>
           </div>
         ) : null}
-        {notes.map((text) => (
-          <p key={text} className="text-xs text-dim">
-            {text}
-          </p>
-        ))}
+        {foot}
       </div>
     )
   }
@@ -266,11 +285,7 @@ export function ArmyPickRow({
       <fieldset aria-label={groupLabel} className="m-0 border-0 p-0 flex min-w-0 flex-wrap gap-1.5">
         {labels.map((label) => chip(label, once))}
       </fieldset>
-      {notes.map((text) => (
-        <p key={text} className="text-xs text-dim">
-          {text}
-        </p>
-      ))}
+      {foot}
     </div>
   )
 }
