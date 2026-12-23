@@ -2588,8 +2588,17 @@ function missedChoiceRefusal(
   if (command.option === null || command.alongside)
     return refuse('invalid-correction', 'a use recorded late names one option and keeps no others beside it')
   const now = playedMoment(state)
-  if (!now || !state.players.some((seated) => seated.id === missed.turn) || momentOrder(state, missed) >= momentOrder(state, now))
+  if (!now || !state.players.some((seated) => seated.id === missed.turn))
     return refuse('missed-moment', 'a use recorded late belongs to an earlier moment of this battle')
+  // A move may name this moment, as a Blood Tithe buy recorded in the other player's Command phase belongs in this one:
+  // two commands would do it, but one undo would then take the pick back instead of moving it, and a completed one would
+  // lose its completion. A late use is the same use recorded now, so it names an earlier moment.
+  const order = momentOrder(state, missed) - momentOrder(state, now)
+  if (command.corrects ? order > 0 : order >= 0)
+    return refuse(
+      'missed-moment',
+      command.corrects ? 'a use moves to this moment or an earlier one' : 'a use recorded late belongs to an earlier moment of this battle',
+    )
   const corrected = command.corrects && correctedChoiceUse(player, command, command.corrects)
   if (command.corrects && !corrected) return refuse('nothing-to-correct', `${command.corrects.option} was not used that round`)
   if (corrected?.completed !== undefined && missed.round > corrected.completed)
@@ -2602,7 +2611,8 @@ function missedChoiceRefusal(
     corrected.rolled === command.rolled &&
     corrected.round === missed.round &&
     corrected.phase === missed.phase &&
-    corrected.turn === missed.turn
+    // Allies on one side share their turn, as `momentOrder` reads it.
+    sameSide(state, corrected.turn ?? null, missed.turn)
   return same ? refuse('use-unchanged', 'that use is already recorded so') : null
 }
 
