@@ -139,7 +139,7 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
   const fought = () =>
     rosterCombatant(loaded, rules, { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], picks: [squad], pickIndex: 0 })!.rules
 
-  it("fields the army rule and the Detachment's rule under their cards, without words, leaving out those outside a fight", () =>
+  it("fields the army rule and the Detachment's rule under their cards, without words, leaving out those outside a fight or its Army Faction", () =>
     expect(
       fought()
         .filter((rule) => rule.scope === 'detachment')
@@ -155,13 +155,6 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
         vsDataId: ruleOf('agenda'),
       },
     ]))
-
-  it('leaves out a bought Detachment rule held under another Army Faction', () =>
-    expect(
-      fought()
-        .filter((rule) => rule.source === 'Gladius Task Force')
-        .map((rule) => rule.name),
-    ).toEqual(['Agenda']))
 
   it('names each Stratagem by its cost, or as a Stratagem where the rules version types none, leaving out those no fight reads', () =>
     expect(
