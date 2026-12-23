@@ -63,6 +63,7 @@ import { conditionalKeywordsUnmetIn, detachmentKeywordsIn, withoutUnmet } from '
 import { boughtDetachmentIds, rosterDetachments } from './rosterDetachments'
 import { boughtEnhancements, unboughtEnhancementNeeds, withBoughtChoices } from './boughtEnhancements'
 import { choiceOptionsForPricing, vsDataUnitPoints } from './unitPoints'
+import { customPointsOf } from '../core/customUnits'
 import { isUpgrade, withoutUpgrade } from './mfm'
 import { deploymentRules, grantedDeployment } from './rosterDeployment'
 import {
@@ -248,8 +249,11 @@ function unitPointsOf(
     // whose key never says its VS size. A catalogue with no VS Data points at all, as a device's offline copy saved
     // without them (`constructionSource`), prices no such pick, so it reports none.
     if (priced === null && loaded.vsPoints) unpriced.add(unit.key)
-    points.set(unit.key, priced ?? 0)
-    adjustment += priced ?? 0
+    // A custom unit's points change applies here alone, so its list total, label and ally limits all count it; a unit
+    // never costs less than nothing.
+    const cost = priced === null ? 0 : Math.max(0, priced + customPointsOf(data.units[unit.key]))
+    points.set(unit.key, cost)
+    adjustment += cost
   }
   return { points, adjustment, unpriced }
 }

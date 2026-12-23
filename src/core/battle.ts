@@ -301,6 +301,8 @@ export type SubmittedUnit = {
   /** Frozen from the saved pick; the note reaches only its owner's view. */
   nickname?: string
   note?: string
+  /** A custom unit, as `isCustomPick` read its pick when the list was fielded; its customisation stays on `built.picks`. */
+  custom?: true
   points: number
   models: number
   /**

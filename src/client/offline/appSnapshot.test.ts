@@ -181,3 +181,31 @@ it('restores the settings this device saved rather than an older saved screen of
   restoreAppSnapshot(client, snapshot, { 'query:["player-defaults"]': { data: { rosterVisibility: 'public' }, serverVersion: null } })
   expect(client.getQueryData(['player-defaults'])).toEqual({ rosterVisibility: 'public' })
 })
+
+it("opens a roster an older release saved in its snapshot as an older app's copy, so the builder's saves say so", () => {
+  const roster = { id: 'army', updatedAt: 1, picks: [{ entryId: 'captain' }] }
+  const saved = {
+    version: 1,
+    owner: 'alice',
+    queries: [
+      { key: ['me'], data: { id: 'alice' }, updatedAt: 1 },
+      { key: ['roster-access', 'army'], data: { roster, editable: true }, updatedAt: 5 },
+      { key: ['roster-bootstrap', 'army'], data: { roster, editable: true, changes: [] }, updatedAt: 5 },
+    ],
+  }
+  const client = new QueryClient()
+  restoreAppSnapshot(client, parseAppSnapshot(saved)!)
+  expect([client.getQueryData(['roster-access', 'army']), client.getQueryData(['roster-bootstrap', 'army'])]).toMatchObject([
+    { olderCopy: true },
+    { olderCopy: true },
+  ])
+})
+
+it("restores a roster this release read from the server as no older app's copy", () => {
+  const saved = new QueryClient()
+  saved.setQueryData(['me'], { id: 'alice' })
+  saved.setQueryData(['roster-access', 'army'], { roster: { id: 'army', updatedAt: 1, picks: [] }, editable: true })
+  const opened = new QueryClient()
+  restoreAppSnapshot(opened, parseAppSnapshot(JSON.parse(JSON.stringify(captureAppSnapshot(saved))))!)
+  expect(opened.getQueryData(['roster-access', 'army'])).toMatchObject({ olderCopy: false })
+})

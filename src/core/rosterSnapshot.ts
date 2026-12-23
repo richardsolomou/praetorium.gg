@@ -16,6 +16,7 @@ import {
 import type { RosterPick } from './roster'
 import type { RosterReminder } from './reminders'
 import { nicknamedUnit } from './unitNotes'
+import { isCustomPick } from './customUnits'
 import type { UnitGroup } from './unitGroups'
 import type { NonMatchedPlayKind } from './name'
 import { type CatalogueEdition, editionLabel } from './catalogueEdition'
@@ -204,6 +205,7 @@ export function frozenUnits(
       name: unit.name,
       ...(nickname ? { nickname } : {}),
       ...(note ? { note } : {}),
+      ...(isCustomPick(picks[unit.key]) ? { custom: true as const } : {}),
       points: unit.points,
       models: unit.size.models,
       ...(wounds ? { wounds } : {}),

@@ -29,6 +29,7 @@ import { teamDisposition, teamDispositionChoices } from './teamDisposition'
 import { teamWarlord, teamWarlordChoices } from './teamWarlord'
 import { formatList } from './text'
 import { DAY_MS } from './listFilter'
+import { nicknamedUnit } from './unitNotes'
 
 export const SEALED_EVENT_VISIBILITIES = ['public', 'private'] as const
 export type SealedEventVisibility = (typeof SEALED_EVENT_VISIBILITIES)[number]
@@ -609,9 +610,15 @@ export const waivedWarlordRules = (roster: Roster) => (roster.built?.waivedRules
 export const sealedEventWarlordWaived = (roster: Roster, allowances: readonly string[] | null) =>
   allowances !== null && waivedWarlordRules(roster).some((rule) => allowances.includes(rule))
 
-/** Why this event refuses a list it would otherwise seal, or null; an event with no allowances recorded refuses nothing here. */
+/**
+ * Why this event refuses a list it would otherwise seal, or null. Every event refuses a custom unit, one with no
+ * allowances recorded too; otherwise an event with none recorded refuses nothing here.
+ */
 export function sealedEventAllowanceRefusal(roster: Roster, allowances: readonly string[] | null): string | null {
   const built = roster.built
+  const custom = built?.units.find((unit) => unit.custom)
+  if (custom)
+    return `This event doesn’t allow custom units, such as ${nicknamedUnit(custom.name, custom.nickname)}. Remove their customisation, then seal again.`
   if (allowances === null || !built) return null
   const waived = waivedFormatRules(built.limit, built.waivedRules).filter((rule) => !allowances.includes(rule.id))
   if (waived.length)

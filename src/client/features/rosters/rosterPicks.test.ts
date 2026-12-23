@@ -133,3 +133,13 @@ it('prices and saves a unit kept as last built with its record', () => {
   const draft = saveRosterSchema.parse({ ...saved, name: 'Kept roster', prep: null, picks: annotatedPicks(saved.picks) })
   expect(draft.picks[0]?.frozen).toEqual(frozen)
 })
+
+it("prices a customisation by its points and stats alone, and saves it whole with its abilities' text", () => {
+  const abilities = [{ name: 'Crucible Champion', description: 'Fights first.' }]
+  const custom = { points: 20, abilities, units: { captain: { movement: 7, toughness: 4, save: 3, wounds: 5, leadership: 6 } } }
+  const pick: RosterPick = { entryId: 'captain', catalogueId: 'army', custom }
+  expect({
+    priced: normalisePicks([pick, { ...pick, custom: { abilities } }]).map((entry) => entry.custom),
+    saved: annotatedPicks([pick])[0]?.custom,
+  }).toEqual({ priced: [{ points: 20, units: custom.units }, undefined], saved: custom })
+})
