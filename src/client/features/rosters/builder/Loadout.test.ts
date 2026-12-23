@@ -566,14 +566,19 @@ describe('a customised unit in the pane', () => {
     )
   }
   const count = (markup: string, text: string) => markup.split(text).length - 1
+  /** Whether the button `label` can be pressed: its own tag has no `disabled`, which its classes' `disabled:` variants also spell. */
+  const pressable = (markup: string, label: string) => {
+    const tag = new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`).exec(markup)?.[0]
+    return tag !== undefined && !/\sdisabled=""/.test(tag)
+  }
   /** The Invuln stepper's count, and whether its Reset and Fewer can be pressed. */
   const invuln = (markup: string) => {
     const at = markup.indexOf('data-step="invulnerable save"')
     const stepper = markup.slice(at, markup.indexOf('aria-label="More invulnerable save"', at))
     return {
       count: /aria-label="invulnerable save modifier"[^>]*>(?:<[^>]+>)*([^<]+)</.exec(stepper)?.[1],
-      reset: !/aria-label="Reset invulnerable save"[^>]*disabled/.test(stepper),
-      fewer: !/aria-label="Fewer invulnerable save"[^>]*disabled/.test(stepper),
+      reset: pressable(stepper, 'Reset invulnerable save'),
+      fewer: pressable(stepper, 'Fewer invulnerable save'),
     }
   }
   /** Each row of the pane's saves, without the ids that differ from render to render. */
