@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
 import { setTableBattlefield, tableBattlefields } from '../../functions'
+import { battlefieldLayout } from '../battle/battlefieldLayout'
 import { useStartBattle } from '../battles/useStartBattle'
 import { deploymentsQuery, terrainReferencesQuery } from '../../queries'
 import { TerrainBoard } from '../reference/missions/TerrainBoard'
@@ -46,10 +47,10 @@ export function TableBattlefield({ sealedEvent, token, round, table, canChange, 
     onSuccess: refresh,
   })
   if (!current && !canChange) return null
-  const name = deployments.data?.find((pattern) => sameMissionId(pattern.id, current?.patternId))?.name
-  const shown = (available.data?.options ?? []).filter(
-    (option) => canChange || sameMissionId(option.terrainLayoutId, current?.terrainLayoutId),
-  )
+  const saved = deployments.data?.find((pattern) => sameMissionId(pattern.id, current?.patternId))
+  const name = saved?.name
+  const settled = battlefieldLayout(current?.terrainLayoutId ?? null, saved, references.data?.layouts)
+  const shown = (available.data?.options ?? []).filter((option) => canChange || option.terrainLayoutId === settled?.id)
   return (
     <>
       <Button
@@ -96,11 +97,16 @@ export function TableBattlefield({ sealedEvent, token, round, table, canChange, 
                 These sides don’t name a pair of battlefield layouts, so the players choose at the table.
               </p>
             ) : null}
+            {!canChange && references.data && deployments.data && !settled ? (
+              <p className="mt-3 text-sm text-dim">The saved battlefield layout is unavailable.</p>
+            ) : null}
             <div className="grid gap-3 sm:grid-cols-3">
               {shown.map((option) => {
                 const layout = references.data?.layouts.find((candidate) => candidate.id === option.terrainLayoutId)
                 const deployment = deployments.data?.find((pattern) => pattern.id === option.patternId)
-                const selected = sameMissionId(current?.terrainLayoutId, option.terrainLayoutId)
+                // A layout that moved to another deployment since it was set can be chosen again on its new one.
+                const selected =
+                  sameMissionId(current?.terrainLayoutId, option.terrainLayoutId) && sameMissionId(current?.patternId, option.patternId)
                 return layout && deployment ? (
                   <article key={option.terrainLayoutId} className="flex flex-col border bg-panel p-3">
                     <p className="truncate text-sm text-dim">{deployment.name}</p>

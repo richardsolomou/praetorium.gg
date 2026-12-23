@@ -16,7 +16,7 @@ type BattleDetails = {
  * The VS Data unit a fielded datasheet is: by the roster's book's key in the profiles index, else by the unit the book
  * reads the entry as, as the profiles index keys only the units a catalogue tree's datasheets joined.
  */
-const fieldedVsUnitOf = (loaded: LoadedCatalogue, catalogueId: string, entryId: string) =>
+export const fieldedVsUnitOf = (loaded: LoadedCatalogue, catalogueId: string, entryId: string) =>
   vsUnitOf(loaded.vsProfiles, catalogueId, entryId) ?? vsUnitIdOf(loaded, catalogueId, entryId)
 
 /** What the VS Data unit `unit` carries, from its transport profile, its wargear and models named as VS Data names them. */
