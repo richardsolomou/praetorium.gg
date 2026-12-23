@@ -7,7 +7,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, Dia
 import { Fact } from '../../components/Fact'
 import { battlefieldObjectives } from '../reference/missions/terrainGeometry'
 import { TerrainLayoutDialogContent } from '../reference/missions/TerrainLayoutDialogContent'
-import { battleMatchupIds, battlefieldLayout } from './battlefieldLayout'
+import { battleMatchupIds, battlefieldLayout, savedMatchupIds } from './battlefieldLayout'
 import { countLabel } from '../../text'
 
 export function BattlefieldFact({
@@ -20,7 +20,7 @@ export function BattlefieldFact({
   objectives?: boolean
 }) {
   const [open, setOpen] = useState(false)
-  const query = terrainReferencesQuery(battleMatchupIds(view))
+  const query = terrainReferencesQuery(savedMatchupIds(view.settings.terrainLayoutId, battleMatchupIds(view)))
   const references = useQuery({ ...query, enabled: (open || objectives) && Boolean(view.settings.terrainLayoutId) && query.enabled })
   const layout = battlefieldLayout(view.settings.terrainLayoutId, deployment, references.data?.layouts)
 
@@ -58,7 +58,11 @@ export function BattlefieldFact({
               </DialogHeader>
               <DialogBody>
                 <output className="text-dim">
-                  {references.isFetching ? 'Loading battlefield…' : 'The saved battlefield layout is unavailable.'}
+                  {references.isFetching
+                    ? 'Loading battlefield…'
+                    : query.enabled && !references.data?.layouts.length
+                      ? 'The saved battlefield layout is unavailable right now. Try again shortly.'
+                      : 'This battle was saved on a layout this size no longer offers.'}
                 </output>
               </DialogBody>
             </DialogContent>
