@@ -1,41 +1,34 @@
 import { KOTC_MATCHUP_ID, type Deployment, type Point, type TerrainLayout } from '../contracts/terrain'
 import type { VsDataTerrain } from '../shared/vsData'
+import { vsDataZones, type VsDataDeploymentMap, type VsDataLayout } from './vsDataTerrain'
 
 /** The current Colosseum first, then the one it replaced. */
-const COLOSSEUMS = ['king-of-the-colosseum-2', 'king-of-the-colosseum-1']
-
-type Layout = Extract<VsDataTerrain, { kind: 'terrain-layout' }>
-type DeploymentMap = Extract<VsDataTerrain, { kind: 'deployment-map' }>
+export const COLOSSEUMS = ['king-of-the-colosseum-2', 'king-of-the-colosseum-1']
 
 /** The Colosseums from VS Data's terrain records, each with the deployment map its layout names. */
 export function kotcTerrain(records: readonly VsDataTerrain[]): { deployment: Deployment; layout: TerrainLayout }[] {
   return COLOSSEUMS.flatMap((id) => {
-    const layout = records.find((record): record is Layout => record.kind === 'terrain-layout' && record.id === id)
+    const layout = records.find((record): record is VsDataLayout => record.kind === 'terrain-layout' && record.id === id)
     const deploymentId = layout?.deployments?.length === 1 ? layout.deployments[0] : undefined
-    const deployment = records.find((record): record is DeploymentMap => record.kind === 'deployment-map' && record.id === deploymentId)
+    const deployment = records.find(
+      (record): record is VsDataDeploymentMap => record.kind === 'deployment-map' && record.id === deploymentId,
+    )
     return layout && deployment ? [{ deployment: deploymentOf(deployment), layout: layoutOf(layout, deployment) }] : []
   })
 }
 
-function deploymentOf(record: DeploymentMap): Deployment {
+function deploymentOf(record: VsDataDeploymentMap): Deployment {
   const attacker = record.zones.find((zone) => zone.role === 'attacker')?.points ?? []
   const depth = Math.min(extent(attacker.map((point) => point.x)), extent(attacker.map((point) => point.y)))
   return {
     id: record.id,
     name: record.name,
     description: `${depth}″ from each board edge on a ${record.board.width}″ square arena.`,
-    zones: record.zones.map((zone) => ({
-      player: zone.role,
-      name: `${zone.role === 'attacker' ? 'Attacker' : 'Defender'} Deployment`,
-      colour: zone.role === 'attacker' ? '#ef4444' : '#3b82f6',
-      points: zone.points,
-    })),
-    attackerTerritory: record.territories.find((territory) => territory.role === 'attacker')?.points ?? null,
-    objectives: record.objectives.map((objective) => objective.at),
+    ...vsDataZones(record),
   }
 }
 
-function layoutOf(record: Layout, deployment: DeploymentMap): TerrainLayout {
+function layoutOf(record: VsDataLayout, deployment: VsDataDeploymentMap): TerrainLayout {
   const { url, pageUrl } = record.provenance.source ?? {}
   const objectiveUrl = deployment.provenance.source?.url
   return {
