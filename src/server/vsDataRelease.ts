@@ -248,10 +248,6 @@ function servedUnits(release: OpenRelease, definitions: VsDataDefinitions) {
     const records = definitions.optionsOf(id)
     const { options: statements, shared } = vsOptionStatements(definitions, id)
     const { bases, transport } = profiles
-    // Named here from the record, since the pinned package's join is older than the field and leaves its models as IDs.
-    const modelSpace = definitions
-      .get('transport-profile', id)
-      ?.data.capacity?.modelSpace?.map(({ models: sized, size }) => ({ models: sized.map(names.model), size }))
     units[id] = {
       sizes,
       models,
@@ -265,9 +261,7 @@ function servedUnits(release: OpenRelease, definitions: VsDataDefinitions) {
       // A base in a form this reader does not know is shown as none, as one no official source prints is, which leaves the
       // whole unit to its fallback.
       ...(bases ? { bases: bases.map((base) => ({ ...base, size: vsDataBaseSizeSchema.safeParse(base.size).data ?? null })) } : {}),
-      ...(transport
-        ? { transport: vsDataUnitSchema.shape.transport.unwrap().parse({ ...transport, ...(modelSpace ? { modelSpace } : {}) }) }
-        : {}),
+      ...(transport ? { transport: vsDataUnitSchema.shape.transport.unwrap().parse(transport) } : {}),
     }
   }
   for (const { kind, id, retired, aliases } of release.identity.entries)
