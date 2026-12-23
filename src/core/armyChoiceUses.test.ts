@@ -13,7 +13,8 @@ import type { CombatRule } from './combatRules'
 import { ALICE, BOB, CAROL, PLAYERS, builtRoster, log, roster, turns } from './battle.fixtures'
 import { commandSchema } from './commands'
 
-const use = (option: string | null, extra: { unitKey?: string; playerId?: string } = {}): Command => ({
+type UseExtra = Omit<Extract<Command, { kind: 'use-army-choice' }>, 'kind' | 'rule' | 'option'>
+const use = (option: string | null, extra: UseExtra = {}): Command => ({
   kind: 'use-army-choice',
   rule: 'Combat Doctrines',
   option,
@@ -190,6 +191,99 @@ describe('an army-wide pick used during the battle', () => {
       [0, 1, 1],
     )
     expect(state.players.map((player) => player.choiceUses.length)).toEqual([0, 0, 1])
+  })
+})
+
+describe('the moment, the dice and the corrections of an army-wide pick', () => {
+  const stored = (command: Command) => commandSchema.parse(JSON.parse(JSON.stringify(command)))
+  const moments = (state: ReturnType<typeof after>) =>
+    state.players[0]!.choiceUses.map(({ option, round, phase, turn, rolled }) => [option, round, phase, turn, rolled])
+  const twoRounds = (): [string, Command][] => [
+    [ALICE, stored(use('Devastator Doctrine', { rolled: true }))],
+    ...turns(6, ALICE),
+    ...turns(6, BOB),
+    [ALICE, use('Tactical Doctrine')],
+  ]
+
+  // Blood Tithe can be bought in both Command phases of one round, so each use keeps the moment it was recorded in.
+  it('keeps the turn and phase of each use and whether it was rolled, and one kept beside a later use keeps its own', () => {
+    const state = after(
+      [ALICE, stored(use('Devastator Doctrine', { rolled: true }))],
+      ...turns(6, ALICE),
+      [ALICE, stored(use('Tactical Doctrine', { alongside: ['Devastator Doctrine'], rolled: false }))],
+      [BOB, { kind: 'advance' }],
+      [ALICE, use('Assault Doctrine', { alongside: ['Tactical Doctrine'] })],
+    )
+    // A queued command may keep an option another device took back since: it comes back in this moment, without the dice.
+    const revived = after([ALICE, stored(use('Tactical Doctrine', { alongside: ['Devastator Doctrine'], rolled: true }))])
+    expect([moments(state), moments(revived)]).toEqual([
+      [
+        ['Tactical Doctrine', 1, 'command', BOB, false],
+        ['Assault Doctrine', 1, 'movement', BOB, undefined],
+      ],
+      [
+        ['Devastator Doctrine', 1, 'command', ALICE, undefined],
+        ['Tactical Doctrine', 1, 'command', ALICE, true],
+      ],
+    ])
+  })
+
+  it('corrects an earlier round’s use where it stands, in its own moment, and takes one back, through the stored JSON', () => {
+    const corrected = after(...twoRounds(), [
+      ALICE,
+      stored(use('Assault Doctrine', { corrects: { round: 1, option: 'Devastator Doctrine' }, rolled: false })),
+    ])
+    const unsaid = after(...twoRounds(), [
+      ALICE,
+      stored(use('Assault Doctrine', { corrects: { round: 1, option: 'Devastator Doctrine' } })),
+    ])
+    const takenBack = after(...twoRounds(), [ALICE, stored(use(null, { corrects: { round: 1, option: 'Devastator Doctrine' } }))])
+    expect([
+      moments(corrected),
+      armyChoicePicks(corrected.players[0]!.choiceUses, 'Combat Doctrines'),
+      moments(unsaid)[0],
+      moments(takenBack),
+    ]).toEqual([
+      [
+        ['Assault Doctrine', 1, 'command', ALICE, false],
+        ['Tactical Doctrine', 2, 'command', ALICE, undefined],
+      ],
+      ['Tactical Doctrine'],
+      ['Assault Doctrine', 1, 'command', ALICE, undefined],
+      [['Tactical Doctrine', 2, 'command', ALICE, undefined]],
+    ])
+  })
+
+  it('refuses a correction of a use never recorded or of a round not played, to an option used then, or keeping others', () => {
+    const state = after(...twoRounds())
+    const fix = (option: string | null, round: number, extra: UseExtra = {}) =>
+      validate(state, ALICE, use(option, { corrects: { round, option: 'Devastator Doctrine' }, ...extra }))
+    expect([
+      fix('Assault Doctrine', 1),
+      fix('Assault Doctrine', 2),
+      fix('Assault Doctrine', 1, { unitKey: 'u0' }),
+      fix('Assault Doctrine', 3),
+      fix('Devastator Doctrine', 1, { rolled: true }),
+      // The same option corrects only the dice, here from rolled to chosen or to unsaid.
+      fix('Devastator Doctrine', 1, { rolled: false }),
+      fix('Devastator Doctrine', 1),
+      validate(
+        after(...twoRounds().slice(0, 1), [ALICE, use('Tactical Doctrine', { alongside: ['Devastator Doctrine'] })]),
+        ALICE,
+        use('Tactical Doctrine', { corrects: { round: 1, option: 'Devastator Doctrine' } }),
+      ),
+      fix('Assault Doctrine', 1, { alongside: ['Tactical Doctrine'] }),
+    ]).toEqual([
+      null,
+      'Devastator Doctrine was not used that round',
+      'Devastator Doctrine was not used that round',
+      'that round has not been played yet',
+      'that use is already recorded so',
+      null,
+      null,
+      'that option is already used that round',
+      'a correction changes one use and keeps no others beside it',
+    ])
   })
 })
 

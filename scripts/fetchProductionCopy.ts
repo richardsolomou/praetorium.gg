@@ -1,7 +1,7 @@
 import { mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { keptTables, listCopyQuery, writeListCopy } from './lib/productionListCopy'
+import { keptTables, listCopyQuery, seatedTables, writeListCopy } from './lib/productionListCopy'
 import { overProductionSsh } from './productionCopy'
 
 /**
@@ -14,6 +14,7 @@ import { overProductionSsh } from './productionCopy'
  *   pnpm exec tsx scripts/fetchProductionCopy.ts [file] --rows <file>     writes the copy from that psql's output
  *
  * The last three read a restored backup instead, as CI does: `psql -qAt -v ON_ERROR_STOP=1` runs the query.
+ * They leave out who sits where in each battle, which only `scripts/savedBattlefields.ts` reads.
  */
 const { values, positionals } = parseArgs({
   options: { tables: { type: 'boolean', default: false }, query: { type: 'boolean', default: false }, rows: { type: 'string' } },
@@ -31,8 +32,8 @@ if (values.tables) {
   } else {
     const rows = `${file}.rows`
     try {
-      await overProductionSsh('query', listCopyQuery(), rows)
-      await writeListCopy(rows, file)
+      await overProductionSsh('query', listCopyQuery(seatedTables()), rows)
+      await writeListCopy(rows, file, seatedTables())
     } finally {
       await rm(rows, { force: true })
     }

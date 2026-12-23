@@ -28,6 +28,13 @@ test('the sample battle opens mid-game, plays, undoes and starts over without st
   // The board opens ready to play, with nothing left to draw or settle.
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
+  // The log fills the column beside the longer side, and never makes the page longer than it.
+  const bottomOf = async (selector: string) =>
+    Math.max(...(await page.locator(selector).evaluateAll((found) => found.map((each) => each.getBoundingClientRect().bottom))))
+  await expect
+    .poll(async () => Math.abs((await bottomOf('[data-battle-report-scroll]')) - (await bottomOf('[data-panel="player"]'))))
+    .toBeLessThan(2)
+
   // Each side lists what its units do in this phase and still have to come, and a line opens its rule.
   const reminders = page.locator('[data-phase-reminders]')
   await expect(reminders.last()).toContainText('Later this turn')

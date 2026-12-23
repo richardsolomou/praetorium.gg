@@ -6,7 +6,9 @@ import type { VsDataTerrain } from '../shared/vsData'
 export type VsDataLayout = Extract<VsDataTerrain, { kind: 'terrain-layout' }>
 export type VsDataDeploymentMap = Extract<VsDataTerrain, { kind: 'deployment-map' }>
 
-const KIT_LETTERS = /\b(?:AB|CD|EF|GH)\b/g
+/** The letters the Chapter Approved kit's pieces are named by, which a layout's card keys them with. */
+export const KIT_LETTERS = ['AB', 'CD', 'EF', 'GH']
+const LETTERS_IN_NAME = new RegExp(`\\b(?:${KIT_LETTERS.join('|')})\\b`, 'g')
 
 /**
  * A VS Data layout's geometry in the board frame. A saved battle names an objective by its terrain key (an area's ID, or
@@ -40,7 +42,7 @@ export function vsDataGeometry(record: VsDataLayout): TerrainGeometry {
       name: area.name ?? areaName(area),
       points: area.outline,
       markers: area.parts.flatMap((part) =>
-        [...new Set(part.name.match(KIT_LETTERS) ?? [])].flatMap((label) => {
+        [...new Set(part.name.match(LETTERS_IN_NAME) ?? [])].flatMap((label) => {
           const points = part.walls.flatMap((wall) => wall.points)
           return points.length ? [{ label, position: round(boxCentre(points)) }] : []
         }),

@@ -398,20 +398,6 @@ function SpectatorSide({
           <SecondaryMissions {...cardProps} />
         </>
       )}
-      {view.status === 'setup'
-        ? null
-        : side.armies.map((army) => (
-            <ArmyChoiceUses
-              key={army.playerId}
-              army={army}
-              token={view.token}
-              round={view.round}
-              actionable={false}
-              pending={false}
-              send={ignoreCommand}
-              named={side.armies.length > 1}
-            />
-          ))}
       {side.stratagems.some((stratagem) => stratagem.uses > 0) ? (
         <div>
           <h3 className="text-base font-semibold text-bone">Stratagems used</h3>
@@ -427,6 +413,20 @@ function SpectatorSide({
           </ul>
         </div>
       ) : null}
+      {view.status === 'setup'
+        ? null
+        : side.armies.map((army) => (
+            <ArmyChoiceUses
+              key={army.playerId}
+              army={army}
+              token={view.token}
+              round={view.round}
+              actionable={false}
+              pending={false}
+              send={ignoreCommand}
+              named={side.armies.length > 1}
+            />
+          ))}
     </section>
   )
 }

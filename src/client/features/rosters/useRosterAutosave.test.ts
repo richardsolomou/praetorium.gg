@@ -130,3 +130,21 @@ it("says a save read the customisations once a refetch shows the server's copy i
   await settle()
   expect({ reloads, sent: sent() }).toEqual({ reloads: 0, sent: [{ fromOlderCopy: false, picks: 3 }] })
 })
+
+it('takes in a newer copy without sending the older draft over it when an undone edit settles in the same render', async () => {
+  mocks.save.mockResolvedValue({ id: 'list', updatedAt: 300 })
+  const opened = copy(100, false, [{ entryId: 'captain' }, { entryId: 'guard' }])
+  const newer = copy(200, false, [{ entryId: 'captain' }, { entryId: 'guard' }, { entryId: 'wardens' }])
+  await show(opened)
+  await act(async () => edit([...opened.picks, { entryId: 'wardens' }]))
+  await act(async () => edit([...opened.picks]))
+  // The undo's settle pause ends while another tab's save is fetched, and both land in one render.
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    root.render(createElement(QueryClientProvider, { client }, createElement(Builder, { initial: newer })))
+  })
+  await settle()
+  await act(async () => edit([...newer.picks, { entryId: 'wardens' }]))
+  await settle()
+  expect({ reloads, sent: sent() }).toEqual({ reloads: 1, sent: [{ fromOlderCopy: false, picks: 4 }] })
+})
