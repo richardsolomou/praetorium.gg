@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { type KeyedPick, unitsByPick } from '../rosterPicks'
-import { draftModels, pickEditor, requestedUnit, settledWarlord, unitLimitMessage, vsTakesSteps } from './usePicks'
+import {
+  draftModels,
+  pickEditor,
+  requestedUnit,
+  settledWarlord,
+  unitLimitMessage,
+  vsPriceChange,
+  vsTakesSteps,
+  type WargearPress,
+} from './usePicks'
 import { definitions } from '../../../../core/vsUnit.fixtures'
 import { vsFirstFielding, vsUnitRecords } from '../../../../core/vsDataUnit'
 import { withHeldVs } from '../../../../core/savedPicks'
+import { priceVsRoster } from '../../../../core/vsDataRoster'
+import type { VsPick } from '../../../../core/roster'
 import { VS_ENHANCEMENT, VS_MODELS } from '../../../../core/unitChoices'
 import { grenadierRecords, grenadierSquad } from '../../../../core/vsCompositions.fixtures'
 import { vsDataDefinitions } from '../../../../core/vsDataConstruction'
@@ -898,6 +909,80 @@ describe('a VS Data swap pressed step by step', () => {
         ],
       ),
     ).toBe(true)
+  })
+})
+
+describe('what a press changes a VS Data unit’s points by', () => {
+  // Two suits that start with a priced pod, as Crisis Fireknives do, each swapping it for a free rifle or a dearer lance.
+  const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
+  const id = 'host.suits'
+  const [suit, swap] = [`${id}.suit`, `${id}.swap`]
+  const [pod, rifle, lance] = ['host.pod', 'host.rifle', 'host.lance'] as const
+  const priced = vsDataDefinitions({
+    release: 'test',
+    rulesVersion: { edition: '11th', update: 'test' },
+    unavailable: [],
+    points: [
+      {
+        id: 'test',
+        factions: [
+          {
+            id: 'host',
+            detachments: [],
+            units: [
+              {
+                id,
+                name: 'Suits',
+                tiers: [{ copies: { from: 1 }, costs: [{ models: 2, points: 100 }] }],
+                wargear: [
+                  { item: pod, points: 5 },
+                  { item: lance, points: 15 },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    definitions: {
+      faction: { host: record('Host') },
+      unit: { [id]: record('Suits', { faction: 'host', keywords: [], sizes: [2] }) },
+      model: { [suit]: record('Suit', { unit: id, min: 2, max: 2, wargear: { [pod]: 1 } }) },
+      'roster-option': {
+        [swap]: record('Swap', {
+          unit: id,
+          carrier: suit,
+          per: 'carrier',
+          choose: { min: 0, max: 1 },
+          replaces: { [pod]: 1 },
+          choices: [rifle, lance],
+        }),
+      },
+      wargear: { [pod]: record('Pod'), [rifle]: record('Rifle'), [lance]: record('Lance') },
+    },
+  })
+  const unit = {
+    size: { models: 2, min: 2, max: 2 },
+    toggles: [],
+    choices: [{ key: swap, options: [rifle, lance].map((weapon) => ({ id: weapon, count: 0 })) }],
+    vs: vsUnitRecords(priced, id)!,
+  }
+  const total = ({ models, options }: VsPick) =>
+    priceVsRoster(priced, { faction: 'host', detachments: [], units: [{ unit: id, models, options }] }).points
+
+  it.each<[string, Record<string, number>, Record<string, number>, number]>([
+    ['a free weapon in place of a priced one', {}, { [rifle]: 1 }, -5],
+    ['a dearer weapon in place of a priced one', {}, { [lance]: 1 }, 10],
+    ['the priced weapon given back', { [rifle]: 2 }, { [rifle]: 1 }, 5],
+    ['a swap for another swap', { [lance]: 1 }, { [lance]: 0, [rifle]: 1 }, -15],
+    ['a group moving together', { [rifle]: 2 }, { [rifle]: 0, [lance]: 2 }, 30],
+  ])('says what the total does for %s', (_, held, counts, change) => {
+    const pick = { key: 0, entryId: 'suits', catalogueId: 'host', vs: { models: { [suit]: 2 }, options: { [swap]: held } } }
+    const press: WargearPress = [swap, () => counts]
+    const { edit, picks } = editor([pick], { catalogueId: 'host', units: [unit] })
+    edit.spread(0, swap, () => counts)
+    expect(total(picks()[0]!.vs!) - total(pick.vs)).toBe(change)
+    expect(vsPriceChange(pick, unit, [press])).toBe(change)
   })
 })
 

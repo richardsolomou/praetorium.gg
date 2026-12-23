@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './test'
+import { expect, test, type Locator, type Page } from './test'
 import {
   confirmRosterSetup,
   seededRoster,
@@ -923,6 +923,37 @@ test('Cadian Shock Troops can take their full special weapon allowance', async (
   await page.getByRole('button', { name: 'Add Callidus Assassin', exact: true }).click()
   await expect(page.locator('[data-unit="Callidus Assassin"]')).toBeVisible()
   await expect(page.getByText('Within the points limit')).toBeAttached()
+})
+
+test('an option says what taking it does to the unit’s points', async ({ page }) => {
+  const suits = 'Crisis Fireknife Battlesuits'
+  await openBuilder(page, "T'au Empire", 'Retaliation Cadre')
+  await add(page, suits)
+  const card = page.locator(`[data-unit="${suits}"]`)
+  await card.getByRole('button', { name: suits, exact: true }).click()
+  const loadout = page.locator('aside[aria-label="Loadout"]')
+  const total = async () => Number.parseInt(await card.locator('[data-points]').innerText(), 10)
+  const change = async (row: Locator) => Number((await row.getByText(/^[+−]\d+ (?:each|pts)$/).innerText()).replace('−', '-').split(' ')[0])
+
+  // The suits start with a priced Missile pod, so its Plasma rifle saves and the pod costs its points again to put back.
+  const box = loadout.locator('[data-one-of$="shasui-missile-pod"]')
+  const rifle = box.locator('li[aria-label="Plasma rifle"]')
+  const full = await total()
+  const saving = await change(rifle)
+  expect(saving).toBeLessThan(0)
+  await rifle.getByRole('button', { name: 'More Plasma rifle' }).click()
+  await expect.poll(total).toBe(full + saving)
+  expect(await change(box.locator('li[aria-label="Missile pod"]'))).toBe(-saving)
+  await rifle.getByRole('button', { name: 'Fewer Plasma rifle' }).click()
+  await expect.poll(total).toBe(full)
+
+  // A lone model's menu compares with what it holds now, so the pod is dearer once the rifle is held.
+  await loadout.getByRole('combobox', { name: 'Change Missile pod' }).click()
+  const cheaper = page.getByRole('option', { name: /^Plasma rifle/ })
+  const menuSaving = await change(cheaper)
+  expect(menuSaving).toBeLessThan(0)
+  await cheaper.click()
+  await expect.poll(total).toBe(full + menuSaving)
 })
 
 test('a long unit name wraps inside the loadout pane on a small phone', async ({ page }) => {

@@ -4,7 +4,8 @@ import type { Datasheet } from '../../../../contracts/catalogue'
 import type { LoadoutChoice, LoadoutModel, LoadoutOption, SpreadUpdate, WeaponProfileData } from './loadoutModel'
 import { countBy } from '../../../../core/collections'
 import { modelCount, weaponProfilesFor } from './loadoutModel'
-import { AbilityNotes, type OptionNote, optionAbilities, PoolStepper, WargearRow } from './LoadoutControls'
+import { AbilityNotes, type OptionNote, optionAbilities, PoolStepper, signedPoints, WargearRow } from './LoadoutControls'
+import type { WargearPress } from './usePicks'
 import {
   bare,
   counted as withCount,
@@ -16,6 +17,7 @@ import {
   type CountedRow,
   listed,
   moveTo,
+  noneOf,
   oneAdded,
   oneLess,
   oneMore,
@@ -35,6 +37,7 @@ import {
 } from './loadoutChoices'
 
 const takesAll = () => true
+const unpriced = () => undefined
 
 /**
  * A VS Data card as its choices: each in a box headed by what it allows, the weapons the model starts with among its
@@ -50,6 +53,7 @@ export function ChoiceCard({
   onSpread,
   takesSpread = takesAll,
   takesSteps = takesAll,
+  priceChange = unpriced,
   editable,
   controlsDisabled = false,
   optionNote,
@@ -67,6 +71,8 @@ export function ChoiceCard({
   takesSpread?: (updates: readonly (readonly [string, SpreadUpdate])[]) => boolean
   /** Whether the unit takes these answers, given in order, so a press it would refuse part of is not offered. */
   takesSteps?: (steps: [string, string][]) => boolean
+  /** What presses made in turn, once those in `after` are made, change the unit's points by; undefined where unknown. */
+  priceChange?: (presses: readonly WargearPress[], after?: readonly WargearPress[]) => number | undefined
   editable: boolean
   controlsDisabled?: boolean
   /** Something to say beside an option, as the simulator's odds for it. */
@@ -105,6 +111,29 @@ export function ChoiceCard({
         }
       : undefined
 
+  /**
+   * What one more of an option changes the unit's points by: now, or in a full group once it is emptied. An option already
+   * taken that has no room for more changes nothing, so its row keeps its own price.
+   */
+  const moreChange = (choice: LoadoutChoice, option: LoadoutOption) => {
+    const more = [[choice.key, oneMore(choice, option)]] as const
+    return priceChange(more) ?? (option.count ? undefined : priceChange(more, [[choice.key, noneOf(choice)]]))
+  }
+
+  /**
+   * What giving one model a squad's starting weapon back adds, where every swap of it held says the same. A saving is said
+   * by the swap that would be put down, as the weapon's own row has nothing to press.
+   */
+  const backChange = (answers: readonly ChoiceGroup[]) => {
+    const changes = new Set(
+      answers.flatMap(({ choice }) =>
+        choice.options.filter((option) => option.count > 0).map((option) => priceChange([[choice.key, oneLess(option)]])),
+      ),
+    )
+    const [change] = changes
+    return changes.size === 1 && change && change > 0 ? change : undefined
+  }
+
   const row = (group: ChoiceGroup, { option, mode }: CountedRow, lone: boolean, shared: readonly string[]) => {
     const { choice } = group
     const taken = option.count > 0
@@ -127,6 +156,13 @@ export function ChoiceCard({
               ? remove
               : add
             : undefined
+    // A taken answer keeps its own price beside it; any other says what its press changes, one model at a time or all at once.
+    const change =
+      mode === 'step' || (mode === 'toggle' && !taken)
+        ? moreChange(choice, option)
+        : taken
+          ? undefined
+          : priceChange(mode === 'whole' ? [[choice.key, wholeSquad(choice, option)]] : stepsFor(group, option.id, card))
     const twin = twins.get(`${choice.key}/${option.id}`)
     const open = mode === 'step' || mode === 'toggle' ? add : select
     const note = optionNote?.(choice.key, option.id)
@@ -138,8 +174,8 @@ export function ChoiceCard({
         split
         skipAbilities={twin && !twin.rules ? [...shared, ...optionAbilities(option, abilities).map((ability) => ability.id)] : shared}
         count={option.count}
-        points={option.points || undefined}
-        each={bodies > 1}
+        points={change ?? option.points}
+        each={bodies > 1 && (mode !== 'whole' || change === undefined)}
         optional={lone || mode === 'toggle'}
         muted={!taken && mode !== 'pick' && mode !== 'whole' && !add}
         annotation={
@@ -189,6 +225,12 @@ export function ChoiceCard({
         : bodies === 1
           ? give(putBackSteps(standing))
           : undefined
+    // Only a weapon some model no longer holds has anything to give back.
+    const change = wholeAnswer
+      ? priceChange([[wholeAnswer.choice.key, wholeSquadDown(wholeAnswer.choice)]])
+      : bodies === 1 && !standing.count
+        ? priceChange(putBackSteps(standing))
+        : backChange(standing.answers)
     // Outside a box a weapon is carried until a set takes it, and only then is there anything to press.
     const pressable =
       (bodies === 1 || standing.answers.some(({ rows }) => rows.some((counted) => counted.mode === 'whole'))) && (inBox || !standing.count)
@@ -200,6 +242,8 @@ export function ChoiceCard({
         split
         skipAbilities={shared}
         count={standing.count}
+        points={change}
+        each={bodies > 1 && !wholeAnswer}
         highlightSelection={inBox}
         annotation={note}
         onSelect={editable ? back : undefined}
@@ -223,7 +267,7 @@ export function ChoiceCard({
       <WargearRow
         name="Resurrection Orb"
         count={taken ? 1 : 0}
-        points={points}
+        points={(taken || !steps ? undefined : priceChange(steps)) ?? points}
         each={false}
         optional
         muted={!steps}
@@ -254,7 +298,7 @@ export function ChoiceCard({
                 name={weapon.name}
                 pieces={weapon.pieces}
                 count={taken}
-                points={weapon.points || undefined}
+                points={(taken ? undefined : priceChange([[firstGroup.choice.key, answer.id]])) ?? weapon.points}
                 each={false}
                 onSelect={taken ? undefined : select(answer.id)}
                 control={<TakenMark optional={false} taken={taken > 0} count={taken} />}
@@ -323,10 +367,20 @@ export function ChoiceCard({
   /** The squad's weapon swap model by model: those keeping the weapon, then each group holding another. */
   const squadWeapons = ({ key, swap, weapon, weapons: offered, header }: SquadLoadout) => {
     const { choice } = swap
-    const adds = offered.map(({ option }) => ({ option, take: press(choice, oneMore(choice, option)) }))
+    const adds = offered.map(({ option }) => ({
+      option: { ...option, points: moreChange(choice, option) ?? option.points },
+      take: press(choice, oneMore(choice, option)),
+    }))
     return (
       <OneOf key={key} id={key} header={<Cap line={header} />}>
-        <WargearRow key="kept" name={weapon.name} count={weapon.count} highlightSelection={false} {...described} />
+        <WargearRow
+          key="kept"
+          name={weapon.name}
+          count={weapon.count}
+          points={backChange([swap])}
+          highlightSelection={false}
+          {...described}
+        />
         {offered
           .filter(({ option }) => option.count > 0)
           .map(({ option }) => (
@@ -336,16 +390,19 @@ export function ChoiceCard({
               pieces={option.pieces}
               split
               count={option.count}
-              points={option.points || undefined}
+              points={moreChange(choice, option) ?? option.points}
               each
               title={
                 <WeaponPick
                   label={`${option.name} swap`}
                   value={option.id}
-                  each
                   disabled={!editable || controlsDisabled}
                   items={offered.map(({ option: candidate }) => ({
-                    option: candidate,
+                    option: {
+                      ...candidate,
+                      // The whole group moves together, so its menu says what all of it changes.
+                      points: priceChange([[choice.key, moveTo(option.id, candidate.id)]]) ?? candidate.points,
+                    },
                     take: candidate.id === option.id ? undefined : press(choice, moveTo(option.id, candidate.id)),
                   }))}
                 />
@@ -368,7 +425,6 @@ export function ChoiceCard({
             <WeaponPick
               label={`Swap a ${weapon.name}`}
               placeholder={`+ Swap a ${weapon.name}`}
-              each
               value={null}
               disabled={controlsDisabled || !adds.some(({ take }) => take)}
               items={adds}
@@ -420,7 +476,7 @@ export function ChoiceCard({
         pieces={option.pieces}
         title={<span>{gear.length ? listed(gear) : option.name}</span>}
         count={count}
-        points={own(held ?? offered).points || undefined}
+        points={(held && most <= 1 ? undefined : moreChange(offered.choice, own(offered))) ?? own(held ?? offered).points}
         each
         optional
         muted={!held && !toggle}
@@ -484,7 +540,7 @@ export function ChoiceCard({
         pieces={held?.pieces}
         split
         count={count}
-        points={held?.points || undefined}
+        points={held?.points}
         each={false}
         highlightSelection={Boolean(held)}
         annotation={
@@ -508,7 +564,12 @@ export function ChoiceCard({
                 { option: { id: 'held', name: withCount({ name, count }) }, take: undefined },
                 ...offers.map((offer) => ({
                   // An option offered both on top of the weapons and in place of one says which this is.
-                  option: { id: offer.key, name: offer.name, note: offer.note ?? twins.get(offer.key)?.form, points: offer.points },
+                  option: {
+                    id: offer.key,
+                    name: offer.name,
+                    note: offer.note ?? twins.get(offer.key)?.form,
+                    points: priceChange(offer.steps) ?? offer.points,
+                  },
                   take: give(offer.steps),
                 })),
               ]}
@@ -663,18 +724,15 @@ function WeaponPick({
   disabled,
   items,
   unavailable = 'At its limit',
-  each = false,
 }: {
   label: string
   placeholder?: string
   value: string | null
   disabled: boolean
-  /** Each answer, with what else it does where that needs saying, as a set's other weapons. */
+  /** Each answer, with what taking it changes the points by and what else it does, as a set's other weapons. */
   items: readonly { option: Pick<LoadoutOption, 'id' | 'name'> & { note?: string; points?: number }; take: (() => void) | undefined }[]
   /** Why an answer the unit refuses can't be picked. */
   unavailable?: string
-  /** Whether a price is per model taking it. */
-  each?: boolean
 }) {
   return (
     <Select
@@ -701,10 +759,8 @@ function WeaponPick({
               {option.note ? <span className="font-rules text-2xs text-faint">{option.note}</span> : null}
               {option.id !== value && !take ? <span className="font-rules text-2xs">{unavailable}</span> : null}
             </span>
-            {option.points ? (
-              <span className="readout ml-auto shrink-0 text-2xs text-info">
-                +{option.points} {each ? 'each' : 'pts'}
-              </span>
+            {option.id !== value && option.points ? (
+              <span className="readout ml-auto shrink-0 text-2xs text-info">{signedPoints(option.points)} pts</span>
             ) : null}
           </SelectItem>
         ))}
