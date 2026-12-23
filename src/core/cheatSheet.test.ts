@@ -91,6 +91,16 @@ describe('what a unit does in each phase', () => {
     ])
   })
 
+  it('words what a damaged model loses, with what no attack reads outside the combat phases', () => {
+    const effects: CombatRuleChoice['effects'] = [
+      { role: 'defender', phases: ['ranged', 'melee'], unitStat: { kind: 'objective-control', add: -4 } },
+      { role: 'attacker', phases: ['ranged', 'melee'], options: { hitModifier: -1 } },
+    ]
+    const sheet = sheetOf([ability('Damaged')], [rule('Damaged', [{ label: '1–8 wounds remaining', effects }])])
+    expect(read(sheet)).toEqual(['Shoot & Fight: −1 to Hit · 1–8 wounds remaining', 'Other: −4 OC · 1–8 wounds remaining'])
+    expect(sheet.flatMap((unit) => unit.rows.flatMap((row) => row.lines.map((line) => line.role)))).toEqual(['penalty', 'penalty'])
+  })
+
   it('names an ability in the phase it is picked in and says what it does in the phase it acts in', () => {
     const cannon = rule('Obliteration', [
       { label: 'Active', effects: [{ role: 'attacker', phases: ['ranged'], keyword: 'Devastating Wounds', weapon: 'doomsday cannon' }] },

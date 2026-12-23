@@ -81,8 +81,20 @@ function timingSlot({ moment, phase, turn }: ReminderTiming): Slot {
   return { phase: phase ?? 'other', turn }
 }
 
-const effectSlots = ({ role, phases }: CombatRuleEffect) =>
-  phases.map((phase): Slot => (phase === 'melee' ? FIGHT : role === 'attacker' ? { phase: 'shooting', turn: 'your-turn' } : THEIR_SHOOTING))
+/** Characteristics no attack reads, by the phase a player looks for them in: a Move in Movement, and the rest at any time. */
+const STAT_SLOTS: Partial<Record<NonNullable<CombatRuleEffect['unitStat']>['kind'], Slot>> = {
+  movement: { phase: 'movement', turn: 'your-turn' },
+  leadership: OTHER,
+  'objective-control': OTHER,
+}
+
+const effectSlots = ({ role, phases, unitStat }: CombatRuleEffect): readonly Slot[] => {
+  const stat = unitStat && STAT_SLOTS[unitStat.kind]
+  if (stat) return [stat]
+  return phases.map((phase) =>
+    phase === 'melee' ? FIGHT : role === 'attacker' ? { phase: 'shooting', turn: 'your-turn' } : THEIR_SHOOTING,
+  )
+}
 
 /** The attack's Strength against the target's Toughness, where an effect needs one; a chip says no other such condition. */
 const STRENGTH_CONDITION: Partial<Record<NonNullable<CombatRuleEffect['condition']>, string>> = {
@@ -90,10 +102,24 @@ const STRENGTH_CONDITION: Partial<Record<NonNullable<CombatRuleEffect['condition
   'not-stronger': 'if S is not above T',
 }
 
+const STAT_LABEL = { movement: 'Move', leadership: 'Leadership', 'objective-control': 'OC', toughness: 'T', wounds: 'W' } as const
+
+/** "−4 OC", '+2" Move' or "OC 0". */
+function statWords(stat: CombatRuleEffect['unitStat']) {
+  if (!stat) return ''
+  const unit = stat.kind === 'movement' ? '"' : ''
+  return [
+    stat.set === undefined ? '' : `${STAT_LABEL[stat.kind]} ${stat.set}${unit}`,
+    stat.add ? `${stat.add < 0 ? '−' : '+'}${Math.abs(stat.add)}${unit} ${STAT_LABEL[stat.kind]}` : '',
+  ]
+    .filter(Boolean)
+    .join(', ')
+}
+
 /** What one effect gives in a chip's few words, with the weapons and targets it is limited to, or nothing where they can't hold all of it. */
 function effectWords({ options, ...effect }: CombatRuleEffect) {
   const { weapon, requiresWeaponKeyword, targetKeywords, feelNoPain, psychicFeelNoPain, mortalFeelNoPain, ...rest } = effect
-  const { damageReduction, criticalHit, criticalWound, ability, excludedTargetKeywords, condition, ...named } = rest
+  const { damageReduction, criticalHit, criticalWound, ability, excludedTargetKeywords, condition, unitStat, ...named } = rest
   // "+1 AP" on a defending unit is the attacker's AP made worse, which so few words would say the wrong way round.
   if (named.role === 'defender' && named.characteristic) return undefined
   const strength = condition && STRENGTH_CONDITION[condition]
@@ -112,6 +138,7 @@ function effectWords({ options, ...effect }: CombatRuleEffect) {
     psychicFeelNoPain ? `Feel No Pain ${psychicFeelNoPain}+ against Psychic Attacks` : '',
     mortalFeelNoPain ? `Feel No Pain ${mortalFeelNoPain}+ against mortal wounds` : '',
     damageReduction ? `−${damageReduction} Damage taken` : '',
+    statWords(unitStat),
     ability ?? '',
   ].filter(Boolean)
   const ofWeapon = weapon ? `${weapon[0]!.toUpperCase()}${weapon.slice(1)}` : ''
@@ -141,7 +168,9 @@ function chipText(effects: readonly CombatRuleEffect[]) {
 }
 
 /** Whether an effect holds the unit's own attacks back, as a damaged model's −1 to Hit does. A worse AP is a higher one. */
-function worsens({ role, options, characteristic }: CombatRuleEffect) {
+function worsens({ role, options, characteristic, unitStat }: CombatRuleEffect) {
+  // A lower Leadership is a better one.
+  if (unitStat?.add) return unitStat.kind === 'leadership' ? unitStat.add > 0 : unitStat.add < 0
   if (role !== 'attacker') return false
   if ((options?.hitModifier ?? 0) < 0 || (options?.woundModifier ?? 0) < 0) return true
   const add = characteristic?.add
@@ -185,7 +214,9 @@ function ruleLines(rule: CombatRule, ability: CheatSheetAbility, attached: boole
   for (const choice of choices) {
     const when = conditionOf(choice, attached)
     // Effects that act together read as one chip, as "+1 S, −1 AP".
-    const together = groupBy(choice.effects, (effect) => JSON.stringify([effect.role, worsens(effect), effect.phases, effect.bearerOnly]))
+    const together = groupBy(choice.effects, (effect) =>
+      JSON.stringify([effect.role, worsens(effect), effectSlots(effect), effect.bearerOnly]),
+    )
     for (const group of together.values()) {
       const text = chipText(group)
       if (!text || text.length > TEXT_LENGTH) return name
