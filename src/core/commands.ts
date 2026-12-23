@@ -35,6 +35,7 @@ import { UNIT_NICKNAME_MAX_LENGTH, UNIT_NOTE_MAX_LENGTH } from './unitNotes'
 import { PROFILE_NAME_MAX_LENGTH } from './profileName'
 import { frozenPickSchema } from './frozenPicks'
 import { atMost, customAbilitySchema, unitStatsSchema, weaponStatsSchema } from './customUnits'
+import { abilityGrantsSchema } from './combatAdjustments'
 
 const id = z.string().min(1).max(64)
 /** A Stratagem, mission card, deployment, layout or twist: VS Data's IDs run past 64 characters. */
@@ -70,6 +71,25 @@ export const kindLinesSchema = z
 export { id as idSchema, name as nameSchema, rosterLimit as rosterLimitSchema, ruleId as ruleIdSchema }
 export const detachmentIdSchema = z.string().min(1).max(128)
 const vsId = z.string().min(1).max(256)
+
+const customUnitSchema = z.object({
+  points: z.int().min(-1000).max(1000).optional(),
+  abilities: z.array(customAbilitySchema).max(5).optional(),
+  units: z.record(vsId, unitStatsSchema).refine(atMost(10)).optional(),
+  weapons: z.record(vsId, weaponStatsSchema).refine(atMost(30)).optional(),
+})
+
+/** `custom` as an agent sends it: a key it doesn't take is refused by name at every level, as the agent's pick refuses one. */
+export const agentCustomUnitSchema = customUnitSchema
+  .extend({
+    abilities: z
+      .array(customAbilitySchema.extend({ grants: abilityGrantsSchema.strict().optional() }).strict())
+      .max(5)
+      .optional(),
+    units: z.record(vsId, unitStatsSchema.strict()).refine(atMost(10)).optional(),
+    weapons: z.record(vsId, weaponStatsSchema.strict()).refine(atMost(30)).optional(),
+  })
+  .strict()
 export const vsPickSchema = z.object({
   models: z.record(vsId, z.number().int().min(0).max(60)),
   options: z.record(vsId, z.record(vsId, z.number().int().min(0).max(60))),
@@ -133,15 +153,11 @@ export const rosterPickSchema = z.object({
   nickname: z.string().max(UNIT_NICKNAME_MAX_LENGTH).optional(),
   note: z.string().max(UNIT_NOTE_MAX_LENGTH).optional(),
   // Read through `isCustomPick`, never on its own: an empty customisation is no custom unit.
-  custom: z
-    .object({
-      points: z.int().min(-1000).max(1000).optional(),
-      abilities: z.array(customAbilitySchema).max(5).optional(),
-      units: z.record(vsId, unitStatsSchema).refine(atMost(10)).optional(),
-      weapons: z.record(vsId, weaponStatsSchema).refine(atMost(30)).optional(),
-    })
+  custom: customUnitSchema
     .optional()
-    .describe("The player's own changes for narrative play: points added or taken away, abilities they wrote. Keep it as read."),
+    .describe(
+      "The player's own changes for narrative play: points added or taken away, abilities they wrote, and unit and weapon stat lines, keyed by VS Data line ID, that replace the printed ones. Keep it as read.",
+    ),
   floor: z
     .literal(true)
     .optional()

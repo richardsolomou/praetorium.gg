@@ -119,6 +119,12 @@ function pricedRoster(roster: LocalRoster) {
   return data ? calculateRosterPrice(input, data.catalogue, data.rules) : null
 }
 
+/**
+ * A roster from a server read as this device keeps it, marked as read by code that knows customisations, so an edit of
+ * it says so (`saveRoster`). A copy an older app saved has no mark, since it lacks the customisations the server kept.
+ */
+const downloaded = (roster: LocalRoster | undefined) => (roster ? { ...roster, customUnits: true as const } : null)
+
 export async function rosterAccess(args: Parameters<typeof server.rosterAccess>[0]): ReturnType<typeof server.rosterAccess> {
   const owner = localOwner()?.id
   const resource = `roster:${args.data.id}`
@@ -145,7 +151,7 @@ export async function rosterAccess(args: Parameters<typeof server.rosterAccess>[
     if (answered && (result?.editable || (!result && (local !== undefined || (await localDocument(resource)) !== undefined)))) {
       const saved = await rememberDocument(
         resource,
-        result?.roster ?? null,
+        downloaded(result?.roster),
         result?.roster.updatedAt ?? null,
         owner,
         local?.updatedAt ?? null,
@@ -199,7 +205,7 @@ export async function rosterBootstrap(args: Parameters<typeof server.rosterBoots
     if (answered && (result?.editable || (!result && (local !== undefined || (await localDocument(resource)) !== undefined)))) {
       const current = await localDocument<LocalRoster | null>(resource)
       // Saved without waiting: a save queues behind every other one this device makes, and its own guards keep a newer copy.
-      void rememberDocument(resource, result?.roster ?? null, result?.roster.updatedAt ?? null, owner, local?.updatedAt ?? null).catch(
+      void rememberDocument(resource, downloaded(result?.roster), result?.roster.updatedAt ?? null, owner, local?.updatedAt ?? null).catch(
         () => {},
       )
       // A copy saved since the request started is newer than an answer that predates it.
@@ -231,9 +237,9 @@ export async function saveRoster(
   reviewedOwner?: string | null,
   serverReview?: ReviewedServerSave,
 ): ReturnType<typeof server.saveRoster> {
-  // Every save this code makes, sent now or queued for later, says it starts a choice on its printed default and reads
-  // a unit's customisation; one queued by an older version of the app says neither, and the server keeps that list's
-  // units on their cheapest and keeps their stored customisations.
+  // Every save this code makes, sent now or queued for later, says it starts a choice on its printed default, and reads a
+  // unit's customisation unless it edits a copy an older app left on this device; one queued by an older version of the
+  // app says neither, and the server keeps that list's units on their cheapest and keeps their stored customisations.
   const args = { ...save, data: { ...save.data, printedDefaults: true as const, customUnits: true as const } }
   const owner = localOwner()?.id
   if (reviewedOwner !== undefined && (owner ?? null) !== reviewedOwner) throw new Error(ACCOUNT_CHANGED_AFTER_REVIEW)
@@ -271,10 +277,13 @@ export async function saveRoster(
       ? localClient()?.getQueryData<Awaited<ReturnType<typeof server.rosterAccess>>>(rosterAccessKey(input.id))
       : undefined
   if (opened?.editable) {
-    await rememberDocument(resource, opened.roster, opened.roster.updatedAt, owner, null)
+    await rememberDocument(resource, downloaded(opened.roster), opened.roster.updatedAt, owner, null)
     previous = await localDocument<LocalRoster | null>(resource)
   }
   if (previous === null) throw new Error(DELETED_ROSTER_MESSAGE)
+  // A copy an older app saved here lacks the customisations the server kept, so an edit of it says nothing of them and
+  // the server keeps them; only a copy this code downloaded or saved carries the mark (`downloaded`).
+  if (previous && (previous as { customUnits?: true }).customUnits !== true) delete input.customUnits
   const now = Math.max(Date.now(), (previous?.updatedAt ?? 0) + 1)
   const roster: LocalRoster = {
     ...input,
