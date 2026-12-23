@@ -5,6 +5,7 @@ import { rosterSnapshot } from '../core/rosterSnapshot'
 import type { RosterPick } from '../core/roster'
 import { calculateRosterPrice } from '../shared/pricing'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
+import { agentSavedRosterSchema } from './rosterSources'
 import { gladiusList, intercessorSquad, vsOnlyCatalogue } from './vsOnly.fixtures'
 
 // The seam every custom-unit reader shares: a custom pick travels through an exchange code and a battle's frozen army,
@@ -60,4 +61,20 @@ it('keeps a unit with no customisation in an older exchange format and unmarked 
 
 it('never prices a custom unit below nothing', () => {
   expect(priceOf([squadPick({ points: -200 })])?.units.map((unit) => unit.points)).toEqual([0])
+})
+
+// An agent's save refuses a field it doesn't take rather than strip it and report success, at every level of `custom`.
+const agentPick = agentSavedRosterSchema.shape.picks.element
+it.each([
+  ['the customisation', { point: 20 }],
+  ['an ability', { abilities: [{ name: 'Champion', description: '', grant: { lethal: true } }] }],
+  ["an ability's grants", { abilities: [{ name: 'Champion', description: '', grants: { lethalHits: true } }] }],
+  ['a unit line', { units: { 'space-marines.intercessor-squad.intercessor': { T: 5 } } }],
+  ['a weapon line', { weapons: { 'space-marines.bolt-rifle': { skil: 3 } } }],
+])("refuses an agent's unknown key in %s", (_where, custom) => {
+  expect(agentPick.safeParse({ entryId: intercessorSquad.entryId, custom }).success).toBe(false)
+})
+
+it("takes an agent's customisation that holds only what it takes", () => {
+  expect(agentPick.parse({ entryId: intercessorSquad.entryId, custom: champion }).custom).toEqual(champion)
 })
