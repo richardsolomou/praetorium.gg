@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Signals } from './product/runtime'
 import { freshDatabase } from '../db/testDatabase'
@@ -11,7 +12,7 @@ import type { RosterPick } from '../core/roster'
 import { picksAfterSetupChange } from '../core/rosterSetup'
 import { callProduct } from './product/dispatch'
 import { LOCKED_ROSTER_MESSAGE } from '../core/rosterLock'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { rosterPrices, rosters } from '../db/schema'
 import { pricingFingerprint } from './pricingFingerprint'
 import { rosterFromRow } from './rosterPersistence'
@@ -231,6 +232,13 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     await save([{ entryId: 'squad' }, { entryId: 'captain', custom: { points: 0, units: { captain: {} } } }], now + 1)
     expect(await discovered()).toEqual({ rows: [id], counted: 1 })
     await save([{ entryId: 'squad', custom: { points: 5 } }], now + 2)
+    expect(await discovered()).toEqual({ rows: [], counted: 0 })
+    // As a list an agent customised before the column existed, which the migration that adds it marks.
+    await fresh.database.update(rosters).set({ hasCustomUnits: null }).where(eq(rosters.id, id))
+    expect(await discovered()).toEqual({ rows: [id], counted: 1 })
+    const migration = await readFile('drizzle/0018_roster_custom_units.sql', 'utf8')
+    for (const statement of migration.split('--> statement-breakpoint').filter((part) => part.includes('UPDATE')))
+      await fresh.database.execute(sql.raw(statement))
     expect(await discovered()).toEqual({ rows: [], counted: 0 })
   })
 
