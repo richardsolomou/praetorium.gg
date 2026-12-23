@@ -401,7 +401,7 @@ export function ChoiceCard({
                     option: {
                       ...candidate,
                       // The whole group moves together, so its menu says what all of it changes.
-                      points: priceChange([[choice.key, moveTo(option.id, candidate.id)]]) ?? candidate.points,
+                      points: priceChange([[choice.key, moveTo(option.id, candidate.id)]]) ?? candidate.points * option.count,
                     },
                     take: candidate.id === option.id ? undefined : press(choice, moveTo(option.id, candidate.id)),
                   }))}

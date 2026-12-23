@@ -1014,6 +1014,20 @@ describe('what a press changes a VS Data unit’s points by', () => {
     expect(total(picks()[0]!.vs!) - total(pick.vs)).toBe(change)
     expect(vsPriceChange(pick, unit, [press])).toBe(change)
   })
+
+  it('says what an option of a full group changes once the group is put down', () => {
+    const full = { key: 0, entryId: 'suits', catalogueId: 'host', vs: { models: { [suit]: 2 }, options: { [swap]: { [rifle]: 2 } } } }
+    const one: WargearPress = [swap, () => ({ [lance]: 1 })]
+    expect(vsPriceChange(full, unit, [one], [[swap, () => ({ [rifle]: 0 })]])).toBe(
+      total({ ...full.vs, options: { [swap]: { [lance]: 1 } } }) - total({ ...full.vs, options: {} }),
+    )
+  })
+
+  it('says nothing from records a device saved before they carried prices', () => {
+    const { points: _points, ...old } = unit.vs
+    const pick = { key: 0, entryId: 'suits', catalogueId: 'host', vs: { models: { [suit]: 2 }, options: {} } }
+    expect(vsPriceChange(pick, { ...unit, vs: old }, [[swap, rifle]])).toBeUndefined()
+  })
 })
 
 describe('a VS Data patron that counts toward a minimum', () => {
