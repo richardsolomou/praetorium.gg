@@ -191,6 +191,13 @@ const SELECTIONS: Row[] = [
     null,
   ],
   [
+    'Harbingers of Dread takes a roll recorded in round 3, a round it opens no pick in, as timing never refuses one',
+    limitOf('Harbingers of Dread'),
+    [],
+    dread('2 - Doom', '3A', { rolled: true }),
+    null,
+  ],
+  [
     'Harbingers of Dread refuses a third roll at one moment',
     limitOf('Harbingers of Dread'),
     [dread('2 - Doom', '1A', { rolled: true }), dread('3 - Darkness', '1A', { rolled: true })],
@@ -272,11 +279,25 @@ const SELECTIONS: Row[] = [
     REPLACES,
   ],
   [
-    'Manifold Maladies picks at battle formations and again as round 1 begins, the second recorded late',
+    'Manifold Maladies holds one Gift at a time, though battle formations and round 1’s start both open a pick',
     maladies,
     [gift('Miasma', '1A')],
     gift('Rot', '1A', { phase: 'shooting' }),
-    null,
+    'at-once',
+  ],
+  [
+    'Manifold Maladies refuses a pick recorded late into an earlier round of the option a later round picked, as it holds there',
+    maladies,
+    [gift('Miasma', '2A')],
+    gift('Miasma', '1A'),
+    'active',
+  ],
+  [
+    'Nurgle’s Gift refuses a late round-1 pick of the Gift Final Ingredient added in round 2, which would then be held twice',
+    limitOf('Nurgle’s Gift (Aura)', { addedBy: ['Final Ingredient'] }),
+    [gift('Miasma', '1A'), gift('Plague', '2A')],
+    gift('Plague', '1A', { phase: 'shooting' }),
+    'active',
   ],
   [
     'Manifold Maladies picks once as a later round begins',
@@ -291,6 +312,13 @@ const SELECTIONS: Row[] = [
     [gift('Miasma', '1A')],
     gift('Plague', '2A'),
     null,
+  ],
+  [
+    'Nurgle’s Gift refuses its own Gift again, held for the battle beside the one Final Ingredient added since',
+    limitOf('Nurgle’s Gift (Aura)', { addedBy: ['Final Ingredient'] }),
+    [gift('Miasma', '1A'), gift('Plague', '2A')],
+    gift('Miasma', '3A'),
+    'active',
   ],
   [
     'Ruthless Reinvestment keeps its pick for the battle',
@@ -354,6 +382,13 @@ const SELECTIONS: Row[] = [
     [drug('Hypex', '1A', { rolled: true }), drug('Splintermind', '1A', { rolled: true })],
     drug('Frenzon', '1A'),
     null,
+  ],
+  [
+    'A rule whose rolled options are spent too, as Harbingers of Dread’s are, refuses a rolled repeat',
+    limitOf('Combat Drugs', { selection: { ...selectionOf(RECORDED['Combat Drugs']!), roll: roll(true) } }),
+    [drug('Hypex', '1A', { rolled: true })],
+    drug('Hypex', '2A', { rolled: true }),
+    'spent',
   ],
   [
     'Combat Drugs chooses one at one moment',
@@ -733,21 +768,21 @@ describe('an army’s standing on a rule', () => {
     ]).toEqual([['Steady'], [], ['Devastator'], []])
   })
 
-  it('keeps the pick another rule adds beside the rule’s own when the rule picks again, or holds its own for the battle', () => {
+  it('reads a round’s picks as all that is active where another rule adds a pick, or beside the rule’s own that holds for the battle', () => {
     const options = ['Miasma', 'Plague', 'Rot']
     const final = { addedBy: ['Final Ingredient'] }
+    const brewed = [gift('Miasma', '1A'), gift('Plague', '1A', { phase: 'shooting' })]
     expect([
+      standing({ ...maladies, ...final }, [...brewed, gift('Rot', '2A')], '2A', options).active,
+      standing({ ...maladies, ...final }, [...brewed, gift('Plague', '2A'), gift('Rot', '2A')], '2A', options).active,
+      standing(limitOf('Nurgle’s Gift (Aura)', final), [gift('Miasma', '1A'), gift('Plague', '2A')], '2A', options).active,
       standing(
-        { ...maladies, ...final },
-        [gift('Miasma', '1A'), gift('Plague', '1A', { phase: 'shooting' }), gift('Rot', '2A')],
+        limitOf('Nurgle’s Gift (Aura)', final),
+        [gift('Miasma', '1A'), gift('Plague', '1A', { phase: 'shooting' }), gift('Plague', '2A')],
         '2A',
         options,
       ).active,
-      standing(limitOf('Nurgle’s Gift (Aura)', final), [gift('Miasma', '1A'), gift('Plague', '2A')], '2A', options).active,
-    ]).toEqual([
-      ['Plague', 'Rot'],
-      ['Miasma', 'Plague'],
-    ])
+    ]).toEqual([['Rot'], ['Plague', 'Rot'], ['Miasma', 'Plague'], ['Miasma', 'Plague']])
   })
 
   it('reads the extra uses left as the assignment allows, a specific one taken before one for any option', () =>
@@ -785,18 +820,27 @@ describe('an army’s standing on a rule', () => {
       false,
     ))
 
-  it('takes a use an older server folded, with no moment, as one that never blocks and never runs out', () => {
-    const momentless = (use: ArmyChoiceUse) => {
-      const { phase: _phase, turn: _turn, ...timeless } = use
-      return timeless
-    }
+  const momentless = (use: ArmyChoiceUse) => {
+    const { phase: _phase, turn: _turn, ...timeless } = use
+    return timeless
+  }
+
+  it('takes a use an older server folded, with no moment, as one that never blocks and never runs out', () =>
     expect([
       blockOf(limitOf('Combat Doctrines'), [momentless(doctrine('Devastator', '1A'))], doctrine('Devastator', '2A')),
       standing(limitOf('Combat Doctrines'), [momentless(doctrine('Devastator', '1A'))], '4A', ['Devastator']).active,
       // Read from the start of its own round, as its round is all an older server kept of it.
       standing(limitOf('Combat Doctrines'), [momentless(doctrine('Devastator', '2A'))], '2A', ['Devastator']).active,
       blockOf(limitOf('Combat Doctrines'), [doctrine('Devastator', '2A')], momentless(doctrine('Devastator', '2A'))),
-    ]).toEqual([null, ['Devastator'], ['Devastator'], null])
+    ]).toEqual([null, ['Devastator'], ['Devastator'], null]))
+
+  it('leaves an extra use for a repeat of a use with no moment, as the battle takes that repeat without one', () => {
+    const limit = extra({ source: 'Codex Discipline', count: 1 })
+    const uses = [momentless(doctrine('Devastator', '1A')), doctrine('Devastator', '2A')]
+    expect([blockOf(limit, uses, doctrine('Devastator', '3A')), standing(limit, uses, '3A', ['Devastator']).extraUses]).toEqual([
+      null,
+      [{ source: 'Codex Discipline', left: 1 }],
+    ])
   })
 })
 
@@ -851,6 +895,12 @@ const refusal = (state: ReturnType<typeof fold>, command: Command, queued = fals
   return refused && [refused.code, refused.message]
 }
 const marks = (state: ReturnType<typeof fold>) => state.players[0]!.choiceUses.map((use) => [use.option, use.round, use.overLimit])
+/** Alice's clock in the turn the folded battle is playing. */
+const clockOf = (state: ReturnType<typeof fold>): ChoiceClock => ({
+  now: { round: state.round, phase: state.phase, turn: state.activePlayerId! },
+  order: (moment) => momentOrder(state, moment),
+  own: (turn) => sameSide(state, turn, ALICE),
+})
 /** A refusal's words as a player reads them, telling one whose app still offers the pick to update it. */
 const refused = (message: string) => ['pick-limit', `${message}. Update Praetorium if it still offers this pick`]
 
@@ -1014,12 +1064,14 @@ describe('a pick the battle refuses for its limits', () => {
       ['Raid', 2, 'locked'],
     ]))
 
+  const late = (buy: number): [string, Command] => [
+    ALICE,
+    press('Blood Tithe', `Buy ${buy}`, { missed: { round: 1, phase: 'command', turn: ALICE } }),
+  ]
+  const buys = (count: number) => Array.from({ length: count }, (_, buy) => late(buy))
+
   it('refuses a use past the most a battle can hold of one rule, live or queued', () => {
-    const late = (buy: number): [string, Command] => [
-      ALICE,
-      press('Blood Tithe', `Buy ${buy}`, { missed: { round: 1, phase: 'command', turn: ALICE } }),
-    ]
-    const state = fold(null, ...round(), ...Array.from({ length: 200 }, (_, buy) => late(buy)))
+    const state = fold(null, ...round(), ...buys(200))
     const full = ['choice-uses-full', 'the army has recorded as many uses of Blood Tithe as a battle can hold']
     expect([
       state.players[0]!.choiceUses.length,
@@ -1028,6 +1080,77 @@ describe('a pick the battle refuses for its limits', () => {
       refusal(state, press('Blood Tithe', 'Now')),
     ]).toEqual([200, full, full, full])
   })
+
+  it('takes the last use of a rule a battle can hold, and anything that records no more of it once it holds them', () => {
+    const full = fold(null, ...round(), ...buys(200))
+    // This round's pick is the 200th, which a press replaces or takes back.
+    const atCap = fold(null, ...round(), ...buys(199), [ALICE, press('Blood Tithe', 'Now')])
+    // One an older server took past the most still replaces its round's pick.
+    const past = fold(null, ...round(), ...buys(200), [ALICE, press('Blood Tithe', 'Now')])
+    expect([
+      refusal(fold(null, ...round(), ...buys(199)), late(199)[1]),
+      refusal(atCap, press('Blood Tithe', 'Again')),
+      refusal(atCap, press('Blood Tithe', null)),
+      refusal(atCap, press('Combat Doctrines', 'Devastator')),
+      refusal(full, press('Blood Tithe', 'Own', { unitKey: 'u0' })),
+      // A correction recorded late rewrites its use in its place.
+      refusal(
+        full,
+        press('Blood Tithe', 'Corrected', { corrects: { round: 1, option: 'Buy 0' }, missed: { round: 1, phase: 'command', turn: ALICE } }),
+      ),
+      refusal(past, press('Blood Tithe', 'Again')),
+    ]).toEqual([null, null, null, null, null, null, null])
+  })
+
+  it('counts a Blood Tithe buy in the opponent’s Command phase at that phase, a moment of its own', () => {
+    const tithes = [limitOf('Blood Tithe')]
+    const theirs = [[ALICE, press('Blood Tithe', 'Rage')], ...turns(6, ALICE)] as [string, Command][]
+    const fury = press('Blood Tithe', 'Fury', { alongside: ['Rage'] })
+    expect([
+      refusal(fold(tithes, ...theirs), fury),
+      refusal(fold(tithes, ...theirs, [ALICE, fury]), press('Blood Tithe', 'Wrath', { alongside: ['Rage', 'Fury'] })),
+    ]).toEqual([null, refused('Blood Tithe can’t pick that many options at once')])
+  })
+
+  it('holds a pick from the army’s own Shooting phase until its next turn, through the opponent’s, going second', () => {
+    const drills: FrozenChoiceLimit = {
+      rule: 'Overwatch Drills',
+      selection: {
+        choose: 1,
+        at: [{ moment: 'phase-start', phase: 'shooting', turn: 'your-turn' }],
+        repeat: 'free',
+        lasts: 'next-own-turn',
+      },
+    }
+    // Bob's turn comes first each round: Alice picks in her Shooting phase of round 1, and again in Bob's of round 2.
+    const state = reduceBattle(
+      PLAYERS,
+      log(
+        ...opening([drills], BOB),
+        ...turns(6, BOB),
+        ...turns(2, ALICE),
+        [ALICE, press('Overwatch Drills', 'Steady')],
+        ...turns(4, ALICE),
+        ...turns(2, BOB),
+      ),
+    )
+    expect(refusal(state, press('Overwatch Drills', 'Steady'))).toEqual(refused('Steady is already active'))
+  })
+
+  it('keeps the marks of a battle once it is over', () =>
+    expect(
+      marks(
+        fold(
+          doctrines,
+          ...spentAgain,
+          [ALICE, press('Combat Doctrines', 'Devastator')],
+          [BOB, { kind: 'end-battle', reason: 'conceded', concededBy: BOB }],
+        ),
+      ),
+    ).toEqual([
+      ['Devastator', 1, undefined],
+      ['Devastator', 2, 'spent'],
+    ]))
 
   it('tells a player why each pick is refused, in words they read', () => {
     const agenda = [limitOf('Murderous Agenda')]
@@ -1114,11 +1237,73 @@ describe('a pick the battle refuses for its limits', () => {
       ],
     ])
   })
+
+  it('carries a Gift active from an earlier round beside one Final Ingredient adds, so a later round keeps either', () => {
+    const rule = 'Nurgle’s Gift (Aura)'
+    const brewed = [{ ...maladies, addedBy: ['Final Ingredient'] }]
+    const active = (state: ReturnType<typeof fold>) =>
+      armyChoiceStanding(brewed, rule, state.players[0]!.choiceUses, clockOf(state), []).active
+    // Round 2's Fight phase, Final Ingredient adding Skullsquirm beside the Gift picked in round 1.
+    const first: [string, Command][] = [[ALICE, press(rule, 'Rattlejoint')], ...round(), ...turns(4, ALICE)]
+    const added = press(rule, 'Skullsquirm', { alongside: ['Rattlejoint'] })
+    const second: [string, Command][] = [...first, [ALICE, added]]
+    const third: [string, Command][] = [...second, ...turns(2, ALICE), ...turns(6, BOB)]
+    const swap = press(rule, 'Scabrous', { alongside: ['Skullsquirm'] })
+    // Pressing an active Gift takes only that one off: the press keeps the others.
+    const off = press(rule, null, { alongside: ['Skullsquirm'] })
+    expect([
+      refusal(fold(brewed, ...first), added),
+      active(fold(brewed, ...second)),
+      refusal(fold(brewed, ...third), swap),
+      active(fold(brewed, ...third, [ALICE, swap])),
+      refusal(fold(brewed, ...second), off),
+      active(fold(brewed, ...second, [ALICE, off])),
+      marks(fold(brewed, ...third, [ALICE, swap])).filter(([, , mark]) => mark),
+    ]).toEqual([null, ['Rattlejoint', 'Skullsquirm'], null, ['Skullsquirm', 'Scabrous'], null, ['Skullsquirm'], []])
+  })
+
+  it('carries nothing for a rule no other adds a pick of, or one that stacks: an option kept from an earlier round is active', () => {
+    const rule = 'Nurgle’s Gift (Aura)'
+    const tithes = [limitOf('Blood Tithe', { addedBy: ['A Worthy Skull'] })]
+    expect([
+      refusal(
+        fold([maladies], [ALICE, press(rule, 'Rattlejoint')], ...round()),
+        press(rule, 'Skullsquirm', { alongside: ['Rattlejoint'] }),
+      ),
+      refusal(fold(tithes, [ALICE, press('Blood Tithe', 'Rage')], ...round()), press('Blood Tithe', 'Fury', { alongside: ['Rage'] })),
+    ]).toEqual([refused('Rattlejoint is already active'), refused('Rage is already active')])
+  })
+
+  it('spends nothing for a Gift a press carries from an earlier round, and an extra use for one a queue presses again', () => {
+    const rule = 'Nurgle’s Gift (Aura)'
+    // Once per battle, with one extra use, so a carried Gift read as a new pick would take the extra use.
+    const once = { ...maladies.selection!, repeat: 'once-per-battle' as const }
+    const brewed = [{ ...maladies, selection: once, addedBy: ['Final Ingredient'], extraUses: [{ source: 'Plague Brewers', count: 1 }] }]
+    const first: [string, Command][] = [[ALICE, press(rule, 'Rattlejoint')], ...round()]
+    const left = (state: ReturnType<typeof fold>) =>
+      armyChoiceStanding(brewed, rule, state.players[0]!.choiceUses, clockOf(state), []).extraUses
+    // The active Gift pressed again as the press's own option, refused live and taken from a queue, is a new pick.
+    const again = press(rule, 'Rattlejoint')
+    expect([
+      left(fold(brewed, ...first, [ALICE, press(rule, 'Skullsquirm', { alongside: ['Rattlejoint'] })])),
+      refusal(fold(brewed, ...first), again),
+      left(fold(brewed, ...first, [ALICE, again])),
+    ]).toEqual([[{ source: 'Plague Brewers', left: 1 }], refused('Rattlejoint is already active'), [{ source: 'Plague Brewers', left: 0 }]])
+  })
+
+  it('names the spent option a press records beside an unspent one', () => {
+    const combat = limitOf('Combat Doctrines')
+    const pairs = [{ ...combat, selection: { ...combat.selection!, choose: 2 } }]
+    expect(refusal(fold(pairs, ...spentAgain), press('Combat Doctrines', 'Devastator', { alongside: ['Tactical'] }))).toEqual(
+      refused('Devastator was already used this battle, and no extra use is left'),
+    )
+  })
 })
 
 // Every rule shape in the tables, played in random battles: an option the standing reads as active the battle refuses as
 // active, for a rule that doesn't stack, and while the standing reads the pick as held it refuses another option as
-// locked. Seeded, so every run plays the same battles.
+// locked; it never refuses an option a press keeps beside its own as active, and the standing never reads one active
+// twice. Seeded, so every run plays the same battles.
 describe('the standing and the battle agree on each press', () => {
   const seeded = (seed: number) => () => {
     seed = (seed + 0x6d2b79f5) | 0
@@ -1132,6 +1317,7 @@ describe('the standing and the battle agree on each press', () => {
     ['Ruthless Reinvestment', overridden('Prioritised Efficiency', 'Ruthless Reinvestment')],
     ['Skulls for the Skull Throne', limitOf('Blessings of Khorne', { addedBy: ['Skulls for the Skull Throne'] })],
     ['Final Ingredient', limitOf('Nurgle’s Gift (Aura)', { addedBy: ['Final Ingredient'] })],
+    ['Manifold Maladies and Final Ingredient', { ...maladies, addedBy: ['Final Ingredient'] }],
     ['Mastered Doctrines', extra(...mastered)],
   ]
 
@@ -1152,34 +1338,41 @@ describe('the standing and the battle agree on each press', () => {
         const uses = state.players[0]!.choiceUses
         const open = uses.filter((use) => use.round === state.round && use.completed === undefined)
         const option = pick(options)
+        const clock = clockOf(state)
+        const standing = armyChoiceStanding([limit], limit.rule, uses, clock, options)
+        if (new Set(standing.active).size !== standing.active.length)
+          disagreements.push({ battle, twice: standing.active, uses: [...uses] })
+        // Where another rule adds a pick of a rule that doesn't stack, the panel sends every option active beside a
+        // press, and takes one off by sending the others.
+        const carries = Boolean(limit.addedBy?.length && !selection.stacks)
+        const others = standing.active.filter((active) => active !== option)
         const held = open.find((use) => use.option === option)
-        if (held) {
+        if (held || (carries && standing.active.includes(option) && others.length)) {
           // Takes it back, or completes a pick that holds until then.
           const fields: Partial<Use> =
-            selection.lasts === 'until-completed' && next() < 0.5
+            held && selection.lasts === 'until-completed' && next() < 0.5
               ? { corrects: { round: held.round, option, completes: true }, ...(held.rolled === undefined ? {} : { rolled: held.rolled }) }
-              : {}
+              : carries && others.length
+                ? { alongside: others }
+                : {}
           const command = press(limit.rule, fields.corrects ? option : null, fields)
           if (!commandRefusal(state, ALICE, command, false, false)) play(ALICE, command)
           continue
         }
         const rolled = selection.roll ? pick([true, false, undefined]) : undefined
-        const clock: ChoiceClock = {
-          now: { round: state.round, phase: state.phase, turn: state.activePlayerId! },
-          order: (moment) => momentOrder(state, moment),
-          own: (turn) => sameSide(state, turn, ALICE),
-        }
-        const standing = armyChoiceStanding([limit], limit.rule, uses, clock, options)
         // A press keeps the round's open picks beside it where the rule takes several at once, and a rolled one the
         // round's other rolled ones where it rolls several, as the panel sends one; else it replaces them.
         const several = selection.stacks || selection.choose > 1 || limit.addedBy?.length
         const rolls = rolled === true && (selection.roll?.count ?? 0) > 1
-        const alongside = open.filter((use) => several || (rolls && use.rolled === true)).map((use) => use.option)
+        const alongside = carries ? others : open.filter((use) => several || (rolls && use.rolled === true)).map((use) => use.option)
         const command = press(limit.rule, option, {
           ...(rolled === undefined ? {} : { rolled }),
           ...(alongside.length ? { alongside } : {}),
         })
         const refusedNow = commandRefusal(state, ALICE, command, false, false)
+        // An option a press keeps beside its own is active, never refused as already so.
+        const keptRefused = alongside.find((kept) => refusedNow?.message === refused(choiceBlockMessage('active', limit.rule, kept))[1])
+        if (keptRefused) disagreements.push({ battle, round: state.round, uses: [...uses], command, keptRefused })
         const active = standing.active.includes(option)
         // A press in the other army's turn of a rule picked in the army's own Command phase counts from that phase, where
         // the pick active now may have run out.
