@@ -40,7 +40,7 @@ Battlemaster serves only its latest catalogue. Once it moves off `battlemaster.r
 
   It never takes a branch whose PR merged before, and never reopens one closed unmerged. Pushing to a `chore/vs-data-*` PR moves its head off its verdict, so it waits for the owner's review unless a new verdict is recorded on the new head.
 
-- To see what it would do while `VS_DATA_LIVE` is off, dispatch it with `dry_run_branch` set to an open pin PR's branch: it reads everything and logs the comment, rerun or merge it would make, making none.
+- To see what it would do while `VS_DATA_LIVE` is off, dispatch it from `main`, the only branch its job runs on, with `dry_run_branch` set to an open pin PR's branch: it reads everything and logs the comment, rerun or merge it would make, making none.
 - Rollback: set `VS_DATA_LIVE` to `false`, then revert the pin's merge on main, and keep it off until VS Data publishes a newer release within the MAJOR, which rolls forward. A pin branch is named by main's catalogue and pins, so the revert alone names the merged branch again, which VS Data live skips, but any later catalogue change names a new one that would pin the reverted release again.
 
 ## Data
