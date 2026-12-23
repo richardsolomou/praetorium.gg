@@ -9,6 +9,7 @@ import { ConfirmDialog } from '../../../components/ConfirmDialog'
 import { CountButton } from '../../../components/Stepper'
 import { signedLabel } from '../../../text'
 import { CUSTOM_POINTS_MAX, shownCustom, typedPoints } from '../customUnitPicks'
+import { AbilityGrants } from './CustomStats'
 
 /** What the stored schema takes (`customAbilitySchema`, `customUnitSchema`). */
 export const CUSTOM_ABILITY_NAME_MAX_LENGTH = 60
@@ -17,7 +18,7 @@ export const CUSTOM_ABILITIES_MAX = 5
 const POINTS_STEP = 5
 
 /** The mark of a unit customised for narrative play, set as the card sets the role a datasheet plays. */
-export const CUSTOM_TAG = 'inline-block rounded-sm border border-edge px-1.5 text-xs leading-5 font-medium text-dim'
+export const CUSTOM_TAG = 'inline-block rounded-sm border border-custom/60 px-1.5 text-xs leading-5 font-medium text-custom'
 export function CustomTag({ className = '' }: { className?: string }) {
   return <span className={`${CUSTOM_TAG} ${className}`}>Custom</span>
 }
@@ -95,6 +96,15 @@ export function useCustomiseMode(openKey: number | undefined, takenIn = 0) {
 }
 
 /**
+ * Done, in the pane's header, takes away the button that held focus, so focus moves to what the pane still shows: the
+ * section a customised unit keeps, else the pane's title.
+ */
+export function focusAfterCustomising(done: Element, customised: boolean) {
+  const pane = done.closest('[data-pane]')
+  pane?.querySelector<HTMLElement>(customised ? '[data-custom-unit]' : '[data-pane-title]')?.focus({ preventScroll: true })
+}
+
+/**
  * The points a customisation adds or takes away, and the abilities the player wrote, beside the unit's Enhancements.
  * Outside customise mode, or without `onChange`, it reads them out, as anyone the list is shared with sees them.
  */
@@ -102,7 +112,6 @@ export function CustomUnitSection({
   custom,
   customising = false,
   onChange: edited,
-  onDone,
   onRemove,
   reveal = false,
   onRevealed,
@@ -111,8 +120,6 @@ export function CustomUnitSection({
   /** Customise mode is on for the unit (`useCustomiseMode`), so the section shows its controls. */
   customising?: boolean
   onChange?: (custom: CustomUnit) => void
-  /** Turns customise mode off, keeping every change. */
-  onDone?: () => void
   /** Puts the unit back as its datasheet prints it, once the player confirms it. */
   onRemove?: () => void
   /** Just turned on: the pane, which opens at the top of a tall loadout, scrolls to the fields and keeps them in view. */
@@ -121,6 +128,8 @@ export function CustomUnitSection({
 }) {
   const id = useId()
   const [removing, setRemoving] = useState(false)
+  // The confirmation goes with the mode: once a list taken in afresh ends it, the same unit may be another copy.
+  if (removing && !customising) setRemoving(false)
   const onChange = customising ? edited : undefined
   const section = useRef<HTMLElement>(null)
   // Read when the reveal settles, so a parent drawing the callback afresh each render does not start it again.
@@ -163,13 +172,7 @@ export function CustomUnitSection({
   const change = (position: number, field: 'name' | 'description', value: string) =>
     onChange?.(withAbilities(abilities.map((ability, index) => (index === position ? { ...ability, [field]: value } : ability))))
   const shown = shownCustom({ custom })
-  // Done and a confirmed removal take away the button that held focus, so it moves to what the pane still shows: the
-  // section a customised unit keeps, else the pane's title; the points field once the customisation is gone.
-  const finish = () => {
-    const target = shown ? section.current : section.current?.closest('[data-pane]')?.querySelector<HTMLElement>('[data-pane-title]')
-    target?.focus({ preventScroll: true })
-    onDone?.()
-  }
+  // A confirmed removal takes away the button that held focus, so it moves to the points field (`focusAfterCustomising`).
   const removed = useRef(false)
   if (!onChange && !shown) return null
   return (
@@ -178,6 +181,9 @@ export function CustomUnitSection({
         Custom abilities and points {shown ? <CustomTag /> : null}
       </h2>
       <div className="space-y-3">
+        {/* Turning the mode on scrolls here, past the statline and weapons a tall pane shows above, so this says where they
+            are, in the words the statline's own hint uses. */}
+        {onChange ? <p className="text-xs text-faint">Tap a figure in the statline or a weapon’s table above to change it.</p> : null}
         {onChange ? (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium text-dim">Points</span>
@@ -223,6 +229,10 @@ export function CustomUnitSection({
                 placeholder="What it does at the table"
                 onChange={(event) => change(position, 'description', event.target.value)}
               />
+              <AbilityGrants
+                ability={ability}
+                onChange={(next) => onChange(withAbilities(abilities.map((each, index) => (index === position ? next : each))))}
+              />
             </div>
           ) : ability.name.trim() ? (
             // oxlint-disable-next-line react/no-array-index-key -- Abilities never reorder, and each field is controlled.
@@ -240,13 +250,9 @@ export function CustomUnitSection({
               </Button>
             ) : null}
             {shown && onRemove ? (
-              <Button variant="ghost" size="sm" className="text-discarded" onClick={() => setRemoving(true)}>
+              // Amber sits too near the gold Custom tag above it, so this reads as the app's other removals that confirm.
+              <Button variant="destructive" size="sm" onClick={() => setRemoving(true)}>
                 Remove customisation
-              </Button>
-            ) : null}
-            {onDone ? (
-              <Button variant="outline" size="sm" className="ml-auto" onClick={finish}>
-                Done
               </Button>
             ) : null}
           </div>
@@ -254,9 +260,9 @@ export function CustomUnitSection({
       </div>
       {onRemove ? (
         <ConfirmDialog
-          open={removing}
+          open={removing && customising}
           title="Remove this unit’s customisation?"
-          description="Its points change and the abilities you wrote go, and it plays as its datasheet prints it."
+          description="Its stats and points go back to its datasheet’s, the abilities you wrote go, and it plays as its datasheet prints it."
           cancel="Keep customisation"
           confirm="Remove customisation"
           destructive

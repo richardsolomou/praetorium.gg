@@ -49,3 +49,23 @@ it('keeps a line a modifier lands on another line’s figures as a row of its ow
   })
   expect(lines.map((profile) => profile.id)).toEqual(['printed', 'shielded'])
 })
+
+it('marks a figure only a customisation changes as customised, and one a bonus also changes as a bonus', () => {
+  const weapons = [
+    {
+      id: 'bolter',
+      name: 'Bolter',
+      type: 'Ranged Weapons',
+      values: [
+        { name: 'A', value: '3', baseValue: '2', modifiers: ['Custom'] },
+        { name: 'S', value: '6', baseValue: '4', modifiers: ['Custom', 'Relic'] },
+      ],
+    },
+  ]
+  const markup = renderToStaticMarkup(createElement(WeaponProfiles, { weapons, rules: [] }))
+  const mark = (label: string) => markup.match(new RegExp(`<[^>]*aria-label="${label}"[^>]*>`))?.[0]
+
+  expect(mark('A 3, modified from 2 by Custom')).toContain('text-custom')
+  expect(mark('S 6, modified from 4 by Custom, Relic')).toContain('text-info')
+  expect(mark('S 6, modified from 4 by Custom, Relic')).not.toContain('text-custom')
+})

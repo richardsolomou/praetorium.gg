@@ -72,7 +72,8 @@ export { id as idSchema, name as nameSchema, rosterLimit as rosterLimitSchema, r
 export const detachmentIdSchema = z.string().min(1).max(128)
 const vsId = z.string().min(1).max(256)
 
-const customUnitSchema = z.object({
+/** `custom` as a pick stores it, and as the stored list returns it (`savedCustom`). */
+export const customUnitSchema = z.object({
   points: z.int().min(-1000).max(1000).optional(),
   abilities: z.array(customAbilitySchema).max(5).optional(),
   units: z.record(vsId, unitStatsSchema).refine(atMost(10)).optional(),

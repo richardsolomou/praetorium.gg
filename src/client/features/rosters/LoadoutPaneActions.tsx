@@ -24,7 +24,7 @@ import {
   type UnitAnnotationsProps,
 } from './builder/UnitAnnotations'
 import { usePaneToolsFolded } from './builder/Pane'
-import { CustomTag } from './builder/CustomUnit'
+import { CustomTag, focusAfterCustomising } from './builder/CustomUnit'
 
 type LoadoutUnit = ReturnType<typeof useRosterPrice>['units'][number]
 
@@ -49,6 +49,7 @@ export function LoadoutPaneActions({
   edit,
   onEdit,
   custom = false,
+  onDone,
 }: {
   preview: { entryId: string } | null
   building: boolean
@@ -67,6 +68,11 @@ export function LoadoutPaneActions({
   onEdit?: () => void
   /** The selected unit is customised for narrative play. */
   custom?: boolean
+  /**
+   * Turns customise mode off, keeping every change: given while it is on, here in the header so it stays in reach from
+   * the statline at the top of a tall pane.
+   */
+  onDone?: () => void
 }) {
   // The pencil leaves with Read, so the stepper Edit draws in its place takes the focus.
   const stepper = useRef<HTMLSpanElement>(null)
@@ -149,7 +155,21 @@ export function LoadoutPaneActions({
         </span>
       ) : null}
       {/* Last and pushed to the row's end, so a cost that changes with the model count moves nothing beside it. */}
-      {!preview && custom ? <CustomTag /> : null}
+      {!preview && onDone ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="px-2"
+          onClick={(event) => {
+            focusAfterCustomising(event.currentTarget, custom)
+            onDone()
+          }}
+        >
+          Done
+        </Button>
+      ) : !preview && custom ? (
+        <CustomTag />
+      ) : null}
       {!preview && (unit || frozenUnit) ? <UnitCost points={frozenUnit?.points ?? unit!.points} /> : null}
     </>
   )
