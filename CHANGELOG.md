@@ -1,5 +1,21 @@
 # praetorium
 
+## 0.353.0 (2026-12-23)
+
+### Minor Changes
+
+- 83bf58f: [events] Organizers can allow custom units under **House rules**, so a list with one can be sealed.
+
+### Patch Changes
+
+- 2f34da5: [rosters] You can now customise a unit for a narrative game, with points added or taken away and abilities you write, and it shows as Custom wherever the list appears.
+
+## 0.352.1 (2026-12-23)
+
+### Patch Changes
+
+- 24ce11e: [rosters] Reloading a roster while an edit is still syncing no longer makes its force disposition and model count disappear for a moment.
+
 ## 0.352.0 (2026-12-23)
 
 ### Minor Changes

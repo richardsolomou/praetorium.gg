@@ -412,7 +412,7 @@ const SWISS_DEFAULT_ROUNDS = 3
 
 /**
  * The event's restrictions read as the roster picker's menu does, ticked while enforced, so an organizer unticks what
- * lists may switch off. Legends and Crucible are the other way round: ticked is what lists may bring.
+ * lists may switch off. Legends, Crucible and custom units are the other way round: ticked is what lists may bring.
  */
 function HouseRules({
   value,
@@ -467,7 +467,7 @@ function HouseRules({
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      <p className="text-xs text-dim">A list that breaks a ticked restriction or brings an unticked datasheet can’t be sealed.</p>
+      <p className="text-xs text-dim">A list that breaks a ticked restriction or brings anything unticked can’t be sealed.</p>
     </div>
   )
 }
