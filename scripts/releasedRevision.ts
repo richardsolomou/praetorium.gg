@@ -21,7 +21,7 @@ export async function waitForReleaseJob(
   {
     pause = () => delay(3_000),
     now = Date.now,
-    timeoutMs = 15 * 60_000,
+    timeoutMs = 60 * 60_000,
   }: { pause?: () => Promise<unknown>; now?: () => number; timeoutMs?: number } = {},
 ) {
   const deadline = now() + timeoutMs
@@ -45,20 +45,18 @@ export async function waitForReleaseJob(
 }
 
 /**
- * The release commit on `merged`, or `merged` itself. The release pushes its commit straight onto the revision it released
- * and stands down once main has moved, so a commit by anyone else there means this run released nothing.
+ * The release commit on `merged`, or `merged` itself. The release pushes its commit, with its tag, straight onto the
+ * revision it released and stands down once main has moved, so any other commit there means this run released nothing.
  */
 export async function releasedRevision(merged: string, cwd = process.cwd()) {
   const git = async (...args: string[]) => (await execute('git', args, { cwd })).stdout.trim()
-  await git('fetch', '--quiet', 'origin', '+refs/heads/main:refs/remotes/origin/main')
+  await git('fetch', '--quiet', '--tags', 'origin', '+refs/heads/main:refs/remotes/origin/main')
   const [next] = (await git('rev-list', '--first-parent', '--reverse', `${merged}..origin/main`)).split('\n')
   if (!next) return merged
-  const [parents, author, subject] = (await git('show', '--no-patch', '--format=%P%n%ae%n%s', next)).split('\n')
-  const released =
-    parents === merged &&
-    author === '41898282+github-actions[bot]@users.noreply.github.com' &&
-    /^chore: release \S+ \[skip ci\]$/.test(subject ?? '')
-  return released ? next : merged
+  const parents = await git('show', '--no-patch', '--format=%P', next)
+  // scripts/releaseTag.ts names them.
+  const tags = (await git('tag', '--points-at', next)).split('\n')
+  return parents === merged && tags.some((tag) => /^(?:mobile-)?v\d/.test(tag)) ? next : merged
 }
 
 if (isEntryPoint(import.meta.url)) {

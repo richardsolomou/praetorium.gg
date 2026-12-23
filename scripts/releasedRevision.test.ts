@@ -6,52 +6,57 @@ import { afterEach, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import { releasedRevision, waitForReleaseJob } from './releasedRevision'
 
-const BOT = '41898282+github-actions[bot]@users.noreply.github.com'
-const PERSON = 'player@example.test'
 const directories: string[] = []
 afterEach(() => {
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true })
 })
 
+type Commit = { subject: string; tag?: string }
+const RELEASE = { subject: 'chore: release v1.2.3 [skip ci]', tag: 'v1.2.3' }
+const MERGE = { subject: 'Merge pull request #2' }
+
 /** A checkout at the merge a run released, whose origin then took `commits`, as the release and later merges push them. */
-function checkoutBehind(commits: { author: string; subject: string }[]) {
+function checkoutBehind(commits: Commit[]) {
   const directory = mkdtempSync(path.join(tmpdir(), 'praetorium-released-revision-'))
   directories.push(directory)
   const origin = path.join(directory, 'origin')
   const checkout = path.join(directory, 'checkout')
-  const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
-  const commit = ({ author, subject }: { author: string; subject: string }) => {
-    git(origin, '-c', 'user.name=someone', '-c', `user.email=${author}`, 'commit', '--quiet', '--allow-empty', '--message', subject)
-    return git(origin, 'rev-parse', 'HEAD')
+  // Without the machine's own settings, which may sign every commit and tag.
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' }
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim()
+  const commit = (cwd: string, { subject, tag }: Commit) => {
+    git(cwd, '-c', 'user.name=someone', '-c', 'user.email=someone@example.test', 'commit', '--quiet', '--allow-empty', '--message', subject)
+    if (tag) git(cwd, 'tag', tag)
+    return git(cwd, 'rev-parse', 'HEAD')
   }
   git(directory, 'init', '--quiet', '--initial-branch', 'main', origin)
-  const merged = commit({ author: PERSON, subject: 'Merge pull request #1' })
+  const merged = commit(origin, { subject: 'Merge pull request #1' })
   git(directory, 'clone', '--quiet', origin, checkout)
-  return { checkout, merged, pushed: commits.map(commit) }
+  return { checkout, merged, pushed: commits.map((entry) => commit(origin, entry)), offMain: () => commit(checkout, MERGE) }
 }
 
-it('deploys the release commit pushed on the merge, not what landed after it', async () => {
-  const { checkout, merged, pushed } = checkoutBehind([
-    { author: BOT, subject: 'chore: release v1.2.3 [skip ci]' },
-    { author: PERSON, subject: 'Merge pull request #2' },
-  ])
+it.each([RELEASE, { subject: 'chore: release mobile-v1.2.3 [skip ci]', tag: 'mobile-v1.2.3' }])(
+  'deploys the commit tagged $tag on the merge, not what landed after it',
+  async (release) => {
+    const { checkout, merged, pushed } = checkoutBehind([release, MERGE])
 
-  expect(await releasedRevision(merged, checkout)).toBe(pushed[0])
-})
+    expect(await releasedRevision(merged, checkout)).toBe(pushed[0])
+  },
+)
 
 it.each([
   { when: 'nothing was released', commits: [] },
-  { when: 'the bot pushed something else', commits: [{ author: BOT, subject: "chore(catalogue): pin VS Data's newest releases" }] },
-  { when: 'a person named a commit like a release', commits: [{ author: PERSON, subject: 'chore: release v1.2.3 [skip ci]' }] },
-  {
-    when: 'main moved first and a later run released',
-    commits: [
-      { author: PERSON, subject: 'Merge pull request #2' },
-      { author: BOT, subject: 'chore: release v1.2.3 [skip ci]' },
-    ],
-  },
+  { when: 'something untagged was pushed', commits: [{ subject: RELEASE.subject }] },
+  { when: 'main moved first and a later run released', commits: [MERGE, RELEASE] },
 ])('deploys the merge itself when $when', async ({ commits }) => {
   const { checkout, merged } = checkoutBehind(commits)
+
+  expect(await releasedRevision(merged, checkout)).toBe(merged)
+})
+
+it("never takes a release made on another revision for this run's", async () => {
+  const { checkout, offMain } = checkoutBehind([RELEASE])
+  const merged = offMain()
 
   expect(await releasedRevision(merged, checkout)).toBe(merged)
 })
@@ -106,7 +111,8 @@ it('gives up on a release that never ends', async () => {
   })
 })
 
-// GitHub names a called workflow's job after the calling job, and the deploy finds the release by that name.
+// GitHub names a called workflow's job `<calling job> / <called job>`. The second half is ras-stack's, which this can't check;
+// a rename there fails the deploy with the names the run does list.
 it("names release.yml's own release job to the deploy", () => {
   const { jobs } = parse(readFileSync('.github/workflows/release.yml', 'utf8'))
   expect(jobs['dokploy-production'].with['release-job']).toBe('release / release')
