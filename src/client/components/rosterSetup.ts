@@ -53,6 +53,9 @@ export function dispositionsFor(
   ]
 }
 
+/** What a Force disposition the faction no longer names is called, never its ID. */
+export const UNAVAILABLE_DISPOSITION = 'Unavailable disposition'
+
 /** A Force disposition any of the faction's detachments offers, by id. */
 export const factionDisposition = (
   faction:

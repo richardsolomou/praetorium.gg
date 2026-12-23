@@ -1,4 +1,11 @@
-import { detachmentRuleSubject, fieldedReminders, reminderKey, type AbilityReminder, type ReminderSubject } from '../core/reminders'
+import {
+  chosenReminderAbilities,
+  detachmentRuleSubject,
+  fieldedReminders,
+  reminderKey,
+  type AbilityReminder,
+  type ReminderSubject,
+} from '../core/reminders'
 import type { RosterPick } from '../core/roster'
 import { abilitySummaryRecords } from './abilitySummaryRecords'
 import { routeSlug } from '../core/slug'
@@ -18,9 +25,9 @@ type FieldedUnit = {
   choices: readonly {
     kind?: 'enhancement' | 'upgrade'
     chosen: string
-    options?: readonly { id: string; description?: string | null; vsDataId?: string }[]
+    options?: readonly { id: string; description?: string | null; vsDataId?: string; mergedIds?: readonly string[] }[]
   }[]
-  fixedEnhancements?: readonly { id: string; description?: string | null; vsDataId?: string }[]
+  fixedEnhancements?: readonly { id: string; description?: string | null; vsDataId?: string; mergedIds?: readonly string[] }[]
 }
 
 /** Each unit pick of a roster, with the datasheet it fields as: its position, catalogue, entry and context. */
@@ -119,9 +126,12 @@ function unitReminderRecords(held: readonly [number, ReadonlyMap<string, string 
   }
   for (const [pickIndex, abilities] of held) for (const [key, record] of abilities) add(pickIndex, key, record)
   for (const { key: unit, choices, fixedEnhancements = [] } of units) {
-    for (const { kind, chosen, options } of choices)
-      if (kind) add(unit, `${kind}:${chosen}`, options?.find((option) => option.id === chosen)?.vsDataId)
-    for (const enhancement of fixedEnhancements) add(unit, `enhancement:${enhancement.id}`, enhancement.vsDataId)
+    for (const choice of choices) {
+      const record = choice.options?.find((option) => option.id === choice.chosen)?.vsDataId
+      for (const key of chosenReminderAbilities([choice])) add(unit, key, record)
+    }
+    for (const enhancement of fixedEnhancements)
+      for (const key of chosenReminderAbilities([], [enhancement])) add(unit, key, enhancement.vsDataId)
   }
   return records
 }

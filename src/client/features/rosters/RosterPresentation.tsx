@@ -10,7 +10,7 @@ import { battleSizeLabel, type FormatRule } from '../../../core/battle'
 import type { OnboardingTarget } from '../../onboardingTargets'
 import { FactionLabel, type FactionPresentation } from '../../components/FactionMark'
 import { WaiverChip } from '../../components/FormatWaivers'
-import { dispositionTag, factionDisposition } from '../../components/rosterSetup'
+import { dispositionTag, factionDisposition, UNAVAILABLE_DISPOSITION } from '../../components/rosterSetup'
 import type { CatalogueEdition } from '../../../core/catalogueEdition'
 import { countLabel } from '../../text'
 import type { RosterLayout } from './rosterArrangement'
@@ -168,7 +168,8 @@ export function RosterHeader({
                     </span>
                   )
                 }),
-                shownDispositions.length ? (
+                // Named by the faction, so a card waits for it to load, and one it no longer names reads as unavailable.
+                shownDispositions.length && !(factionLoading && !faction) ? (
                   <span key="dispositions" className="contents">
                     {shownDispositions.map((id) => {
                       const known = factionDisposition(faction, id)
@@ -183,7 +184,7 @@ export function RosterHeader({
                         </Link>
                       ) : (
                         <span key={id} className={dispositionTag(id)}>
-                          {id}
+                          {UNAVAILABLE_DISPOSITION}
                         </span>
                       )
                     })}

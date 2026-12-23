@@ -75,6 +75,8 @@ export type LoadoutChoice = {
     detachment?: string
     /** The VS Data ability an enhancement or upgrade is, by the frozen maps, whose summary it shows. */
     vsDataId?: string
+    /** The IDs an alert saved before VS Data names it by (`savedEnhancementIds`). */
+    mergedIds?: readonly string[]
   }[]
 }
 
@@ -91,7 +93,10 @@ export type LoadoutUnit = {
   choices: LoadoutChoice[]
   models: LoadoutModel[]
   /** Enhancements the unit carries without a choice, as its Detachment gives them. */
-  fixedEnhancements?: Pick<LoadoutOption, 'id' | 'name' | 'points' | 'description' | 'keywordRules' | 'detachment' | 'vsDataId'>[]
+  fixedEnhancements?: Pick<
+    LoadoutOption,
+    'id' | 'name' | 'points' | 'description' | 'keywordRules' | 'detachment' | 'vsDataId' | 'mergedIds'
+  >[]
 }
 
 export type WeaponProfileData = Datasheet['profiles'][number]

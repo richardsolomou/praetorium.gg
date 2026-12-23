@@ -42,7 +42,7 @@ import { usePrintWhenReady } from './usePrintWhenReady'
 import { listDetachmentQuery } from './builder/useDetachmentRules'
 import { chunks } from '../../../core/collections'
 import { hasWarlordToggle } from '../../../core/unitChoices'
-import { factionDisposition } from '../../components/rosterSetup'
+import { factionDisposition, UNAVAILABLE_DISPOSITION } from '../../components/rosterSetup'
 
 type Price = NonNullable<Awaited<ReturnType<typeof priceRoster>>>
 
@@ -284,7 +284,7 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
               .map((detachment) => `${detachment.name}${detachment.points === null ? '' : ` (${detachment.points} DP)`}`)
               .join(' + ')}
             {input.price.disposition
-              ? ` · ${factionDisposition(data.faction, input.price.disposition)?.name ?? input.price.disposition}`
+              ? ` · ${factionDisposition(data.faction, input.price.disposition)?.name ?? UNAVAILABLE_DISPOSITION}`
               : ''}{' '}
             · {input.price.points} / {budget} pts · {countLabel(data.groups.length, 'unit')} ·{' '}
             {countLabel(

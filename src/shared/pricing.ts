@@ -90,6 +90,7 @@ import { type LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
 import { type ImportNames, storedNames } from './importNames'
 import { nonMatchedPlayKindIn } from './catalogueUnit'
+import { savedEnhancementIds } from './savedAlertKeys'
 import type { NonMatchedPlayKind } from '../core/name'
 import type { Datasheet } from '../contracts/catalogue'
 import type { PriceInput } from '../contracts/schemas'
@@ -803,6 +804,11 @@ function calculateRoster(
     })
     return filed.length === 1 ? filed[0] : undefined
   }
+  // The option IDs an alert saved before VS Data keys it by, so the option's bell finds that alert (`subjectReminder`).
+  const savedIds = (enhancement: string) => {
+    const mergedIds = savedEnhancementIds(loaded, enhancement)
+    return mergedIds.length ? { mergedIds } : {}
+  }
   // The Enhancements a chosen Detachment gives a VS pick on its own (`holdsAutomatically`), as Pantheon of Woe gives each
   // C'tan Shard of the Deceiver its Singularity Matrix, with the Detachment that gives each.
   const automaticEnhancements = (vs: NonNullable<BuiltUnit['vs']>) => {
@@ -1226,7 +1232,7 @@ function calculateRoster(
                   [description ? undefined : filed && vsRecordFactsOf(loaded, `ability:${filed.vsDataId}`)],
                 ),
                 ...(detachment ? { detachment } : {}),
-                ...(filed ? { vsDataId: filed.vsDataId } : {}),
+                ...(filed ? { vsDataId: filed.vsDataId, ...savedIds(filed.vsDataId) } : {}),
                 // A device that holds no words judges the option in combat and suggests its reminder from these.
                 ...(combat === undefined ? {} : { combat }),
                 ...(reminder ? { reminder } : {}),
@@ -1262,6 +1268,7 @@ function calculateRoster(
             ),
             detachment,
             vsDataId: enhancement.id,
+            ...savedIds(enhancement.id),
           },
         ]
       })

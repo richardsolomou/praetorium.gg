@@ -94,8 +94,12 @@ const reminderKind = (key: string) => key.slice(0, key.indexOf(':'))
 /** Whether an alert names an army rule, which alerts once for the whole army rather than for each unit. */
 export const armyReminderKey = (key: string) => armyReminder({ kind: reminderKind(key), name: '' })
 
-type ChosenOption = { kind?: 'enhancement' | 'upgrade'; chosen: string }
-type FixedEnhancement = { id: string }
+type ChosenOption = {
+  kind?: 'enhancement' | 'upgrade'
+  chosen: string
+  options?: readonly { id: string; mergedIds?: readonly string[] }[]
+}
+type FixedEnhancement = { id: string; mergedIds?: readonly string[] }
 
 /**
  * The alerts a battle fields from a player's settings: one per unit holding each unit ability, one per army rule the
@@ -190,11 +194,13 @@ export const withAbilityReminder = (settings: readonly AbilityReminder[], remind
 
 /**
  * The enhancement and upgrade alerts a unit's chosen options carry, and those of the Enhancements its Detachment gives it,
- * keyed as its loadout offers them.
+ * keyed as its loadout offers them, and by the IDs an alert saved before VS Data names each by (`mergedIds`).
  */
 export const chosenReminderAbilities = (choices: readonly ChosenOption[], fixed: readonly FixedEnhancement[] = []) => [
-  ...choices.flatMap((choice) => (choice.kind && choice.chosen ? [`${choice.kind}:${choice.chosen}`] : [])),
-  ...fixed.map((enhancement) => `enhancement:${enhancement.id}`),
+  ...choices.flatMap(({ kind, chosen, options }) =>
+    kind && chosen ? [chosen, ...(options?.find((option) => option.id === chosen)?.mergedIds ?? [])].map((id) => `${kind}:${id}`) : [],
+  ),
+  ...fixed.flatMap(({ id, mergedIds = [] }) => [id, ...mergedIds].map((each) => `enhancement:${each}`)),
 ]
 
 /** An alert set while a detachment upgrade printed as "X (Upgrade)" was still listed among a datasheet's wargear, keyed as it is listed now. */
