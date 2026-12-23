@@ -99,7 +99,8 @@ export function CorrectArmyPick({
 }) {
   const [open, setOpen] = useState(false)
   const limits = army.roster?.built?.choiceLimits
-  const uses = armyChoiceUsesOf(army.choiceUses, choice.rule.name)
+  // A Gift carried into a round beside Final Ingredient's is no pick of its own: the round that picked it is the one to correct.
+  const uses = armyChoiceUsesOf(army.choiceUses, choice.rule.name).filter((use) => !use.carried)
   const moments = choicePickMoments(choice, limits, battle, army.playerId, clock)
   return (
     <>
