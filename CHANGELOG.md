@@ -1,5 +1,14 @@
 # praetorium
 
+## 0.350.51 (2026-12-23)
+
+### Patch Changes
+
+- e2a7c48: [rosters] Enhancements a Detachment gives a unit automatically now count towards the battle size's Enhancement limit.
+- e2a7c48: [rosters] A list now says when it holds two kinds of unit the rules allow only one of, such as Commander Farsight beside an Ethereal, and the unit picker no longer offers the other kind.
+- e2a7c48: [rosters] A list that fields a model who must be the Warlord, but names no Warlord, now says so.
+- e2a7c48: [rosters] A unit kept from an older list by its size alone is no longer told it lacks the wargear its allegiance needs.
+
 ## 0.350.50 (2026-12-23)
 
 ### Patch Changes
