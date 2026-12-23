@@ -8,6 +8,7 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import { conditionalKeywordsIn, detachmentKeywordsIn, withKeywords, withoutUnmet } from './fieldedKeywords'
 import type { LoadedRules } from './rules'
 import { type Steps, stepThrough } from './steps'
+import { listedAsIn } from './vsDataOffers'
 import { isOfferedToLists } from './vsDataPicks'
 import { attachmentIndexFor } from './vsBookAttachments'
 
@@ -67,6 +68,7 @@ export function pickerUnitsFor(
     const listAware = searchFor(unit.id)
     return fields && listAware ? { ...fields, keywords: listAware.keywords } : fields
   })
+  const listedAs = listedAsIn(loaded, catalogueId)
   return units
     .filter((unit) => isOfferedToLists(loaded, catalogueId, unit.id))
     .map((unit) => ({
@@ -74,6 +76,7 @@ export function pickerUnitsFor(
       ...pickerAttachments(loaded, catalogueId, unit.id),
       alliedFaction: unit.alliedFaction ? factionDisplayName(unit.alliedFaction, names) : null,
       search: searchFor(unit.id),
+      ...(listedAs.has(unit.id) ? { listedAs: listedAs.get(unit.id) } : {}),
     }))
 }
 

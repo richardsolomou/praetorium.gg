@@ -1,4 +1,4 @@
-import { remember, uniqueBy } from '../core/collections'
+import { groupBy, remember, uniqueBy } from '../core/collections'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { Definition } from '../core/vsDataConstruction'
 import type { TextFacts } from '../core/textFacts'
@@ -7,7 +7,9 @@ import { ARMY_REFUSAL, vsDataBook, vsDataChecks, vsDataWithoutDetachments, vsRec
 import { abilityKey } from './vsDataAbilities'
 import { inBook, isVsOnlyEntry } from './vsDataPoints'
 import { compareText, plainDashes } from '../core/text'
+import { unitNameKey } from '../core/name'
 import type { VsCurrent } from './vsCurrent'
+import { frozenDatasheetName } from './frozenNames'
 import rawBookDatasheets from '../../catalogue/legacy-ids/book-datasheets.json' with { type: 'json' }
 
 /**
@@ -141,6 +143,33 @@ export function vsReferenceUnitsIn(loaded: LoadedCatalogue, catalogueId: string)
 }
 
 const vsReferenceUnits = new WeakMap<LoadedCatalogue, Map<string, readonly VsOnlyUnit[]>>()
+
+const listedUnits = new WeakMap<LoadedCatalogue, Map<string, ReadonlyMap<string, string>>>()
+
+/**
+ * The entry ID a book's picker lists a unit by, for each other entry ID the book offers the same VS Data unit under, as
+ * Space Wolves hold Wolf Guard Headtakers by two frozen datasheets. Saved lists and links hold either, so both stay offered;
+ * the unit has one row, and its copies count together. It is listed by the datasheet whose page the book prints, then by
+ * the one named as the unit, as Black Templars' Emperor's Champion rather than its "(Anointed)" copy, then by the first.
+ */
+export function listedAsIn(loaded: LoadedCatalogue, catalogueId: string): ReadonlyMap<string, string> {
+  const byBook = remember(listedUnits, loaded, () => new Map<string, ReadonlyMap<string, string>>())
+  return remember(byBook, catalogueId, () => {
+    const shared = [...groupBy(vsOnlyUnitsIn(loaded, catalogueId), ({ unit }) => unit.id).values()].filter((copies) => copies.length > 1)
+    if (!shared.length) return new Map()
+    const pages = new Set(vsReferenceUnitsIn(loaded, catalogueId).map(({ entryId }) => entryId))
+    const rulesVersion = loaded.edition?.id ?? loaded.servedEdition?.id
+    const named = ({ entryId, unit }: VsOnlyUnit) =>
+      unitNameKey(frozenDatasheetName(rulesVersion, entryId) ?? '') === unitNameKey(vsUnitName(unit))
+    const rank = (offer: VsOnlyUnit) => Number(pages.has(offer.entryId)) * 2 + Number(named(offer))
+    return new Map(
+      shared.flatMap((copies) => {
+        const [listed, ...others] = copies.toSorted((left, right) => rank(right) - rank(left))
+        return others.map(({ entryId }) => [entryId, listed!.entryId] as const)
+      }),
+    )
+  })
+}
 
 /** The VS Data faction of each book, and the Faction keyword its army is named by, as a unit's records spell it. */
 const bookFactions = new WeakMap<LoadedCatalogue, Map<string, { faction: string; keyword: string }>>()

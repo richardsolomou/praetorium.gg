@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { unitsIn } from '../shared/cataloguePicker'
 import { combatUnitsFor } from '../shared/combatUnits'
 import { pickerUnitsFor } from '../shared/pickerUnits'
+import { calculateRosterPrice } from '../shared/pricing'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { isReferenceDatasheet } from '../shared/catalogueIndex'
 import { unitAddressing } from '../client/features/rosters/unitAddress'
@@ -196,6 +197,21 @@ describe('the reference pages of a rules version read from VS Data alone', () =>
     expect([pageAt(blackTemplars.catalogueId, champion.entryId), pageAt(blackTemplars.catalogueId, champion.anointed)]).toEqual([
       'emperors-champion',
       'emperors-champion-anointed',
+    ])
+  })
+
+  it('lists a unit held under two IDs by the one named as it, and says so beside its limit under the other', () => {
+    const picker = pickerUnitsFor(read, null, blackTemplars.catalogueId, '')
+    const price = calculateRosterPrice(
+      { catalogueId: blackTemplars.catalogueId, detachmentIds: [], disposition: null, limit: 2000, units: [], includeUnitLimits: true },
+      read,
+      null,
+    )!
+    const both = (rows: readonly { id: string; listedAs?: string }[]) =>
+      [champion.entryId, champion.anointed].map((id) => rows.find((row) => row.id === id)?.listedAs ?? null)
+    expect([both(picker), both(price.unitLimits!)]).toEqual([
+      [null, champion.entryId],
+      [null, champion.entryId],
     ])
   })
 

@@ -56,6 +56,7 @@ export function ModelCard({
   models,
   onChoose,
   onSpread,
+  takesSpread,
   priceChange,
   editable,
   controlsDisabled = false,
@@ -79,6 +80,8 @@ export function ModelCard({
   models?: readonly LoadoutModel[]
   onChoose: (key: string, optionId: string) => void
   onSpread: (key: string, update: SpreadUpdate) => void
+  /** Whether the pick takes a change to a group's counts, so a press it would refuse is disabled. */
+  takesSpread?: (updates: readonly (readonly [string, SpreadUpdate])[]) => boolean
   /** What presses made in turn change the unit's points by; undefined where unknown, as for a catalogue pick. */
   priceChange?: (presses: readonly WargearPress[]) => number | undefined
   editable: boolean
@@ -112,9 +115,10 @@ export function ModelCard({
     const { choice, option } = stands
     if (choice.room > 1 || choice.carried) {
       const handlers = spreadHandlers(choice, saved?.[choice.key])
+      const offered = (update?: SpreadUpdate) => (update && takesSpread?.([[choice.key, update]]) === false ? undefined : update)
       return {
-        onAdd: changeBy(handlers.more(option), choice.key, onSpread),
-        onRemove: changeBy(handlers.less(option), choice.key, onSpread),
+        onAdd: changeBy(offered(handlers.more(option)), choice.key, onSpread),
+        onRemove: changeBy(offered(handlers.less(option)), choice.key, onSpread),
       }
     }
     const taken = choice.chosen === option.id
