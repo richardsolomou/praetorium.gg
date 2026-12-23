@@ -60,16 +60,19 @@ export class SharedCache {
   /**
    * `command`'s answer, or a failure once Valkey has had `COMMAND_MS` to give it. Not ioredis's `commandTimeout`: while
    * a long build holds the thread, an answer that arrived waits unread, and that timer fires before it is read. A timer
-   * that fires late says the thread was held, so the wait starts again and the loop reads what came in meanwhile.
+   * that fires late says the thread was held, so the wait starts once more and the loop reads what came in meanwhile.
    */
   private answered<T>(command: Promise<T>): Promise<T> {
     return new Promise((resolve, reject) => {
       let timer: NodeJS.Timeout
-      const wait = () => {
+      const wait = (again: boolean) => {
         const due = performance.now() + COMMAND_MS
-        timer = setTimeout(() => (performance.now() - due > HELD_MS ? wait() : reject(new Error('Command timed out'))), COMMAND_MS)
+        timer = setTimeout(
+          () => (again && performance.now() - due > HELD_MS ? wait(false) : reject(new Error('Command timed out'))),
+          COMMAND_MS,
+        )
       }
-      wait()
+      wait(true)
       command.then(resolve, reject).finally(() => clearTimeout(timer))
     })
   }
