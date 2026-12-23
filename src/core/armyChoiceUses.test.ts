@@ -263,6 +263,9 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
       fix('Assault Doctrine', 2),
       fix('Assault Doctrine', 1, { unitKey: 'u0' }),
       fix('Assault Doctrine', 3),
+      fix('Devastator Doctrine', 1, { rolled: true }),
+      // The same option corrects only the dice, here from rolled to chosen or to unsaid.
+      fix('Devastator Doctrine', 1, { rolled: false }),
       fix('Devastator Doctrine', 1),
       validate(
         after(...twoRounds().slice(0, 1), [ALICE, use('Tactical Doctrine', { alongside: ['Devastator Doctrine'] })]),
@@ -275,7 +278,9 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
       'Devastator Doctrine was not used that round',
       'Devastator Doctrine was not used that round',
       'that round has not been played yet',
-      'that option is already used that round',
+      'that use is already recorded so',
+      null,
+      null,
       'that option is already used that round',
       'a correction changes one use and keeps no others beside it',
     ])

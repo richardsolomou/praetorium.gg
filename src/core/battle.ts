@@ -2507,7 +2507,11 @@ function choiceCorrectionRefusal(
 ): Refusal | null {
   if (command.alongside) return refuse('invalid-correction', 'a correction changes one use and keeps no others beside it')
   if (corrects.round > state.round) return refuse('out-of-range', 'that round has not been played yet')
-  if (!correctedChoiceUse(player, command, corrects)) return refuse('nothing-to-correct', `${corrects.option} was not used that round`)
+  const corrected = correctedChoiceUse(player, command, corrects)
+  if (!corrected) return refuse('nothing-to-correct', `${corrects.option} was not used that round`)
+  // Naming the same option changes only whether it was rolled, which the fold then takes from the correction.
+  if (command.option === corrects.option)
+    return command.rolled === corrected.rolled ? refuse('use-unchanged', 'that use is already recorded so') : null
   if (command.option !== null && roundChoiceUses({ round: corrects.round }, player, command).some((use) => use.option === command.option))
     return refuse('use-unchanged', 'that option is already used that round')
   return null
