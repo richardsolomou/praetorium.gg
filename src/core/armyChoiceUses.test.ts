@@ -365,25 +365,27 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
       ['Assault Doctrine', 'movement'],
       ['Tactical Doctrine', 'shooting'],
     ])
-    // Another rule's use recorded late after this rule's later one, and a late use that no use of its rule follows.
+    // The other rule's late use goes before its own later one, past this rule's that stand between them.
     const otherLate = after(
-      [ALICE, { kind: 'advance' }],
-      [ALICE, { kind: 'advance' }],
       [ALICE, use('Devastator Doctrine')],
+      [ALICE, { kind: 'advance' }],
+      [ALICE, { kind: 'advance' }],
+      [ALICE, { kind: 'use-army-choice', rule: 'Oath of Moment', option: 'Hunt' }],
+      [ALICE, use('Tactical Doctrine', { alongside: ['Devastator Doctrine'] })],
       [
         ALICE,
-        stored({ kind: 'use-army-choice', rule: 'Oath of Moment', option: 'Hunt', missed: { round: 1, phase: 'command', turn: ALICE } }),
+        stored({ kind: 'use-army-choice', rule: 'Oath of Moment', option: 'Stalk', missed: { round: 1, phase: 'movement', turn: ALICE } }),
       ],
-      [ALICE, late('Assault Doctrine', 1, 'movement', ALICE)],
     )
+    // A late use that no use of its rule follows goes last.
     const last = after(...twoRounds(), [ALICE, { kind: 'advance' }], [ALICE, late('Assault Doctrine', 2, 'command', ALICE)])
     expect([
-      choiceUsesOf(otherLate.players[0]!.choiceUses, 'Combat Doctrines').map(({ option, phase }) => [option, phase]),
+      choiceUsesOf(otherLate.players[0]!.choiceUses, 'Oath of Moment').map(({ option, phase }) => [option, phase]),
       moments(last),
     ]).toEqual([
       [
-        ['Assault Doctrine', 'movement'],
-        ['Devastator Doctrine', 'shooting'],
+        ['Stalk', 'movement'],
+        ['Hunt', 'shooting'],
       ],
       [
         ['Devastator Doctrine', 1, 'command', ALICE, true],
