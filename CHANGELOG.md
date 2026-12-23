@@ -1,5 +1,30 @@
 # praetorium
 
+## 0.353.4 (2026-12-23)
+
+### Patch Changes
+
+- bd20e2d: [rosters] Every unit's datasheet in the roster builder lists its keywords, including units borrowed from another book such as a chapter's Captain on Bike.
+- 20ac9fc: [rosters] Units new to the official app, such as the Blood Angels Chaplain with Jump Pack, show their full datasheet in the roster builder.
+
+## 0.353.3 (2026-12-23)
+
+### Patch Changes
+
+- 485a34e: [reference] The Chapter Approved and Combat Patrol maps are redrawn to match Games Workshop's more closely, and Combat Patrol maps now show the distances theirs print.
+
+## 0.353.2 (2026-12-23)
+
+### Patch Changes
+
+- f62cbe2: [reference] Rules summaries and datasheets follow VS Data's newest releases: [rules-mfm-1-7-v1.3.0](https://github.com/richardsolomou/vs-data/releases/tag/rules-mfm-1-7-v1.3.0).
+
+## 0.353.1 (2026-12-23)
+
+### Patch Changes
+
+- 0426efd: [rosters] Customising a unit now lets you tap any of its stats or its weapons' stats to change them, and give the abilities you write effects the simulator counts, with everything you changed shown in gold.
+
 ## 0.353.0 (2026-12-23)
 
 ### Minor Changes

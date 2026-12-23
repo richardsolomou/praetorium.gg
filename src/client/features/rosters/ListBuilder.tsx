@@ -9,7 +9,6 @@ import { attachedUnitCount, attachmentHost } from '../../../core/attachedUnits'
 import type { BuiltRoster, FormatRuleId, Secondary, Stratagem } from '../../../core/battle'
 import { enforces, type OptionalRuleId, ROSTER_NAME_MAX_LENGTH, waivedFormatRules } from '../../../core/battle'
 import type { RosterPick } from '../../../core/roster'
-import { isVsOnlyEntry } from '../../../shared/vsDataPoints'
 import { useAbilityReminders } from './useAbilityReminders'
 import type { RosterSource, RosterVisibility } from '../../../core/savedRoster'
 import type { Datasheet } from '../../../contracts/catalogue'
@@ -813,13 +812,7 @@ export function ListBuilder({
       onEdit={toEdit}
       persistedRoster={editable || !resolvePersistedRoster ? undefined : { id: savedId }}
       fielded={fielding}
-      unavailable={
-        frozenSelected ? (
-          <FieldedUnit unit={frozenSelected} />
-        ) : selectedUnit && isVsOnlyEntry(selectedUnit.entryId) ? (
-          <FieldedUnit unit={{ ...selectedUnit, models: selectedUnit.size.models }} reason="vs-only" />
-        ) : undefined
-      }
+      unavailable={frozenSelected ? <FieldedUnit unit={frozenSelected} /> : undefined}
       reminders={building && selected !== null ? reminders.controls : undefined}
       onBases={setPickBases}
       customStats={

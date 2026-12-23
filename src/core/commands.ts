@@ -46,6 +46,55 @@ export const clockLimitMinutes = z.number().int().min(5).max(300)
 /** One side's final victory points as `report-result` takes them. */
 export const reportedVp = z.number().int().min(0).max(999)
 const name = z.string().min(1).max(ROSTER_NAME_MAX_LENGTH)
+
+/** The most rules a list freezes pick limits for, and the most options, moments and entries one rule's limits name. */
+export const CHOICE_LIMITS_MAX = 24
+export const CHOICE_LIMIT_ENTRIES_MAX = 16
+const choiceOptions = z.array(name).min(1).max(CHOICE_LIMIT_ENTRIES_MAX)
+const choiceSelectionSchema = z.object({
+  choose: z.number().int().min(1).max(CHOICE_LIMIT_ENTRIES_MAX),
+  roll: z
+    .object({
+      count: z.number().int().min(1).max(CHOICE_LIMIT_ENTRIES_MAX),
+      spends: z.boolean(),
+      duplicates: z.enum(['rerolled', 'no-effect']),
+    })
+    .optional(),
+  at: z
+    .array(
+      z.union([
+        reminderTimingSchema.and(
+          z.object({ rounds: z.array(z.number().int().min(1).max(BATTLE_ROUNDS)).min(1).max(BATTLE_ROUNDS).optional() }),
+        ),
+        z.object({ moment: z.enum(['battle-formations', 'battle-start']) }),
+      ]),
+    )
+    .min(1)
+    .max(CHOICE_LIMIT_ENTRIES_MAX),
+  repeat: z.enum(['free', 'once-per-battle']),
+  lasts: z.enum(['phase', 'battle-round', 'next-own-turn', 'next-own-command-phase', 'battle', 'until-completed']),
+  stacks: z.literal(true).optional(),
+  starts: choiceOptions.optional(),
+})
+/** One rule's frozen pick limits (`FrozenChoiceLimit`), which only fielding writes; it drops any this refuses. */
+export const choiceLimitSchema = z.object({
+  rule: name,
+  selection: choiceSelectionSchema.optional(),
+  selectionFrom: name.optional(),
+  extraUses: z
+    .array(z.object({ source: name, options: choiceOptions.optional(), count: z.number().int().min(1).max(CHOICE_LIMIT_ENTRIES_MAX) }))
+    .min(1)
+    .max(CHOICE_LIMIT_ENTRIES_MAX)
+    .optional(),
+  restrictions: z
+    .array(z.object({ source: name, only: choiceOptions, units: choiceOptions }))
+    .min(1)
+    .max(CHOICE_LIMIT_ENTRIES_MAX)
+    .optional(),
+  allActive: name.optional(),
+  addedBy: z.array(name).min(1).max(CHOICE_LIMIT_ENTRIES_MAX).optional(),
+})
+const choiceLimitsSchema = z.array(choiceLimitSchema).min(1).max(CHOICE_LIMITS_MAX)
 export const MODEL_LINES_MAX = 20
 /** The pieces one line of a unit's models by kind can carry. */
 const KIND_LINE_PIECES_MAX = 50
@@ -422,6 +471,8 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
             .array(z.object({ ability: name }))
             .max(CLAIM_CP_GAINS_MAX)
             .optional(),
+          // Limits a later version wrote that no longer read are dropped rather than refusing the whole list: it limits nothing.
+          choiceLimits: choiceLimitsSchema.optional().catch(undefined),
           borrowedDetachment: z.string().max(ROSTER_NAME_MAX_LENGTH).optional(),
           units: z
             .array(
@@ -530,8 +581,13 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
     alongside: z.array(name).min(1).max(ARMY_CHOICE_ALONGSIDE_MAX).optional(),
     // Whether the option was rolled (true) or chosen (false); absent when the player didn't say.
     rolled: z.boolean().optional(),
-    // The use of an option in a round already recorded that this one corrects, rather than a use this round.
-    corrects: z.object({ round: z.number().int().min(1).max(BATTLE_ROUNDS), option: name }).optional(),
+    // The use of an option in a round already recorded that this one corrects, rather than a use this round; with
+    // `completes`, the use to mark completed, which a reader before it strips and reads as correcting the use to itself.
+    corrects: z
+      .object({ round: z.number().int().min(1).max(BATTLE_ROUNDS), option: name, completes: z.literal(true).optional() })
+      .optional(),
+    // An earlier moment the use is recorded at instead, beside that round's others, or the corrected use moves to.
+    missed,
     unitKey: id.optional(),
     playerId: id.optional(),
   }),

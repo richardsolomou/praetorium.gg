@@ -443,6 +443,16 @@ it('reads the rules whose options a rule gives a unit its own pick of', () =>
     { rule: 'Combat Doctrines', to: 'unit' },
   ]))
 
+it('holds back a pick for units by keyword that names none, and one for other recipients that names some', () => {
+  const pick = (extra: object) =>
+    vsDataEffectBlocksSchema.shape.options.safeParse({ picks: [{ rule: 'Combat Doctrines', ...extra }] }).success
+  expect([
+    pick({ to: 'units', recipientKeywords: ['INFANTRY'] }),
+    pick({ to: 'units' }),
+    pick({ to: 'unit', recipientKeywords: ['INFANTRY'] }),
+  ]).toEqual([true, false, false])
+})
+
 it('rolls mortal wounds once per point of Toughness where VS Data says so', () => {
   const mortals = {
     timing: 'before',

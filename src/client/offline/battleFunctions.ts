@@ -24,6 +24,7 @@ import { calculateRosterPrice, savedRosterPriceInput } from '../../shared/pricin
 import type { LoadedRules } from '../../shared/rules'
 import { unitBattleDetailsIn } from '../../shared/unitBattleDetails'
 import { withFrozenCpGains } from '../../shared/abilityCpGains'
+import { withFrozenChoiceLimits } from '../../shared/choiceLimits'
 import { appendWithRules, workspaceReport, workspaceScreen as sharedWorkspaceScreen } from '../../shared/workspaceBattle'
 import { hasSyncableWork, type SyncEngine } from './syncEngine'
 import {
@@ -426,8 +427,9 @@ async function fieldOnDevice(
         capturedRoster.picks.map((pick) => pick.entryId),
       ),
     )
-    // The service freezes them again as it syncs; frozen here too, the device's own fold offers them while offline.
-    const withGains = withFrozenCpGains(fielded, catalogue)
+    // The service freezes its CP gains and pick limits again as it syncs; frozen here too, the device's own fold offers and
+    // limits them while offline.
+    const withGains = withFrozenChoiceLimits(withFrozenCpGains(fielded, catalogue), catalogue)
     const roster = forPlayer ? rosterWithoutUnitNotes(withGains) : withGains
     return {
       capturedRoster,
@@ -657,14 +659,14 @@ export async function createSealedEventBattle(
     args.data.allyId,
     args.data.secondOpponentId,
   )
-  // Each sealed list freezes its typed CP gains on this device where it holds the list's army data, as the service does
-  // when the battle syncs, so the device's own fold offers them meanwhile.
+  // Each sealed list freezes its typed CP gains and pick limits on this device where it holds the list's army data, as the
+  // service does when the battle syncs, so the device's own fold offers them meanwhile.
   const initialCommands = await Promise.all(
     prepared.initialCommands.map(async (command) => {
       const construction =
         command.kind === 'attach-roster' && command.roster.built && (await localConstruction(command.roster.built.catalogueId))
       return construction && command.kind === 'attach-roster'
-        ? { ...command, roster: withFrozenCpGains(command.roster, construction.catalogue) }
+        ? { ...command, roster: withFrozenChoiceLimits(withFrozenCpGains(command.roster, construction.catalogue), construction.catalogue) }
         : command
     }),
   )
