@@ -128,6 +128,8 @@ export function CustomUnitSection({
 }) {
   const id = useId()
   const [removing, setRemoving] = useState(false)
+  // The confirmation goes with the mode: once a list taken in afresh ends it, the same unit may be another copy.
+  if (removing && !customising) setRemoving(false)
   const onChange = customising ? edited : undefined
   const section = useRef<HTMLElement>(null)
   // Read when the reveal settles, so a parent drawing the callback afresh each render does not start it again.
@@ -258,7 +260,7 @@ export function CustomUnitSection({
       </div>
       {onRemove ? (
         <ConfirmDialog
-          open={removing}
+          open={removing && customising}
           title="Remove this unit’s customisation?"
           description="Its stats and points go back to its datasheet’s, the abilities you wrote go, and it plays as its datasheet prints it."
           cancel="Keep customisation"

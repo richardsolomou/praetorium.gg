@@ -1,28 +1,19 @@
+import { customUnitSchema } from '../../../core/commands'
 import { type CustomUnit, isCustomPick } from '../../../core/customUnits'
 
 /**
- * The customisation as a save sends it, in exactly the form the stored list returns: trimmed text and the schema's key
- * order, without an ability still waiting for its name, which the stored schema refuses. The autosave compares the two,
- * so any other form would read as someone else's edit and reload the builder over what the player is typing; the
- * builder keeps the raw text and the unnamed ability for the player to finish.
+ * The customisation as a save sends it, in exactly the form the stored list returns: what the stored schema parses it
+ * to, its trimmed text and its key order at every level, the stats and grants a player set in any order included,
+ * without an ability still waiting for its name, which the schema refuses. The autosave compares the two, so any other
+ * form would read as someone else's edit and reload the builder over what the player is changing; the builder keeps the
+ * raw text and the unnamed ability for the player to finish. One the schema refuses anyway goes as written, for the save
+ * to refuse.
  */
 export function savedCustom(custom: CustomUnit | undefined): CustomUnit | undefined {
   if (!custom) return custom
-  const { points, abilities, units, weapons } = custom
-  const named = abilities
-    ?.filter((ability) => ability.name.trim())
-    .map(({ name, description, grants, attachedUnit }) => ({
-      name: name.trim(),
-      description: description.trim(),
-      ...(grants === undefined ? {} : { grants }),
-      ...(attachedUnit === undefined ? {} : { attachedUnit }),
-    }))
-  return {
-    ...(points === undefined ? {} : { points }),
-    ...(named === undefined ? {} : { abilities: named }),
-    ...(units === undefined ? {} : { units }),
-    ...(weapons === undefined ? {} : { weapons }),
-  }
+  const named = custom.abilities ? { ...custom, abilities: custom.abilities.filter((ability) => ability.name.trim()) } : custom
+  const stored = customUnitSchema.safeParse(named)
+  return stored.success ? stored.data : named
 }
 
 /** The most points a customisation adds or takes away, as the stored schema takes it (`customUnitSchema`). */

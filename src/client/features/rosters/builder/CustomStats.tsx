@@ -36,6 +36,13 @@ const printedValue = (profile: Profile | undefined, kind: string) => {
   return value && (value.baseValue ?? value.value)
 }
 
+/** The roll of an invulnerable save `profile` shows over none it prints, as an Enhancement gives one. */
+const grantedRoll = (profile: Profile | undefined) => {
+  const save = profile?.values.find((each) => datasheetCharacteristicKindOf(each) === 'invulnerable-save')
+  const roll = save && /^([2-6])\+$/.exec(save.value.trim())?.[1]
+  return roll ? Number(roll) : undefined
+}
+
 /**
  * The unit's statline while its player customises it: each figure opens a stepper that sets it for this unit alone, and
  * the invulnerable save is set beside them. Lines that read alike change together, as the pane shows them as one. Below,
@@ -67,6 +74,8 @@ export function CustomStatline({
     // Only the datasheet's own save: the shown one carries the customisation, which would read as printed.
     const invulnerable = printedValue(base, 'invulnerable-save')
     const held = invulnerable ? undefined : typedSaves(typed, ids)
+    // A save an Enhancement gives a line that prints none, which the printed sheet shows changed from nothing.
+    const granted = invulnerable ? undefined : grantedRoll(base)
     return (
       <section key={shown.id} data-slot="unit-profile" className="phone-bleed">
         {groups.length > 1 ? <p className="eyebrow bleed-px-2 pb-1 text-faint">{shown.name}</p> : null}
@@ -113,7 +122,8 @@ export function CustomStatline({
             name="Invuln"
             label="invulnerable save"
             tone="custom"
-            options={invulnerableSteps(invulnerable, held)}
+            wide
+            options={invulnerableSteps(invulnerable, held, granted)}
             value={stored?.invulnerable}
             onChange={(next) => onChange(withUnitStat(custom, ids, 'invulnerable', next))}
           />

@@ -81,12 +81,15 @@ export function diceSteps(printed: string | undefined, current: string | undefin
  * A line's invulnerable save: none, then each roll from worst to best, the printed one (or none) as `undefined`. A line
  * the statline prints no save for may still hold saves against some attacks or on a condition (`typedSaves`): those
  * are its printed ones, which none takes away and a roll replaces, as `withCustomLines` applies them. Their choice reads
- * as the best of them, starred, as the stepper has room for no more; a note beside it names them.
+ * as the best of them, starred, as the stepper has room for no more; a note beside it names them. A line that prints none
+ * but takes one from an Enhancement (`granted`) reads as that save: a roll sets the line's own, which the Enhancement's
+ * still replaces where it is better, so only better rolls are offered, and none would change nothing.
  */
-export function invulnerableSteps(printed: string | undefined, typed?: { best: number }): Step<number | null>[] {
+export function invulnerableSteps(printed: string | undefined, typed?: { best: number }, granted?: number): Step<number | null>[] {
   const base = printedNumber(printed)
   const rolls = [6, 5, 4, 3, 2].map((roll): Step<number | null> => (roll === base ? [undefined, `${roll}+`] : [roll, `${roll}+`]))
   if (base !== undefined) return [[null, 'None'], ...rolls]
+  if (granted !== undefined) return [[undefined, `${granted}+`], ...rolls.filter(([roll]) => typeof roll === 'number' && roll < granted)]
   return typed ? [[null, 'None'], [undefined, `${typed.best}+*`], ...rolls] : [[undefined, 'None'], ...rolls]
 }
 

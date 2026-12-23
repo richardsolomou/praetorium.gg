@@ -442,6 +442,7 @@ export function StepModifier<T>({
   onChange,
   reason,
   tone = 'primary',
+  wide = false,
 }: {
   name: string
   label: string
@@ -453,6 +454,8 @@ export function StepModifier<T>({
   reason?: string
   /** `custom` where the value is a customisation for narrative play, which reads in the customised colour. */
   tone?: 'primary' | 'custom'
+  /** Room for a value of four letters (`Stepper`). */
+  wide?: boolean
 }) {
   const neutral = options.findIndex(([option]) => option === undefined)
   const found = options.findIndex(([option]) => option === value)
@@ -485,6 +488,7 @@ export function StepModifier<T>({
         onRemove={index > 0 ? () => set(index - 1) : undefined}
         choices={options.map((_, at) => at)}
         onChoose={set}
+        wide={wide}
       />
     </span>
   )
