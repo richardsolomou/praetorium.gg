@@ -65,7 +65,7 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
         detachment: {
           [gladiusTaskForce.id]: record('Gladius Task Force', {
             faction: army,
-            rules: [ruleOf('agenda'), ruleOf('muster')],
+            rules: [ruleOf('agenda'), ruleOf('muster'), ruleOf('brood')],
             stratagems: [ruleOf('volley'), ruleOf('feint'), ruleOf('withdraw'), ruleOf('ambush')],
           }),
         },
@@ -87,7 +87,8 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
     } as unknown as CombatFacts,
   }
   // Oath, Muster and Withdraw act wholly outside a fight, Feint's record holds no facts yet, and Ambush's holds its combat
-  // block back. Of the core Stratagems, Rapid Ingress's record writes no combat and Fire Overwatch has none.
+  // block back. Of the core Stratagems, Rapid Ingress's record writes no combat and Fire Overwatch has none. Brood fights,
+  // but only under another Army Faction than this list's.
   const outside = textFactsOfVsData({ combat: null })
   const vsRoster = released.vsRoster!
   const loaded = vsOnlyProfiled({
@@ -99,6 +100,7 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
         [`ability:${army}.oath`]: outside,
         [`ability:${ruleOf('agenda')}`]: shooting,
         [`ability:${ruleOf('muster')}`]: outside,
+        [`ability:${ruleOf('brood')}`]: { ...shooting, armyFaction: 'GENESTEALER CULTS' },
         [`ability:${ruleOf('volley')}`]: shooting,
         [`ability:${ruleOf('withdraw')}`]: outside,
         [`ability:${ruleOf('ambush')}`]: textFactsOfVsData({ combat: { unresolved: 'Not read yet.' } }),
@@ -112,6 +114,7 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
           [`${army}.oath`]: 'Oath',
           [ruleOf('agenda')]: 'Agenda',
           [ruleOf('muster')]: 'Muster',
+          [ruleOf('brood')]: 'Brood',
           [ruleOf('feint')]: 'Feint',
           [ruleOf('withdraw')]: 'Withdraw',
           [ruleOf('ambush')]: 'Ambush',
@@ -152,6 +155,13 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
         vsDataId: ruleOf('agenda'),
       },
     ]))
+
+  it('leaves out a bought Detachment rule held under another Army Faction', () =>
+    expect(
+      fought()
+        .filter((rule) => rule.source === 'Gladius Task Force')
+        .map((rule) => rule.name),
+    ).toEqual(['Agenda']))
 
   it('names each Stratagem by its cost, or as a Stratagem where the rules version types none, leaving out those no fight reads', () =>
     expect(
