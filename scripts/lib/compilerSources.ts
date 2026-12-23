@@ -48,8 +48,16 @@ const materializeFiles = [
   'src/shared/vsDataServedOptions.ts',
 ]
 
+/** The installed `vs-data` package, whose joins compact a release: a new version of it compacts anew as a change above does. */
+const vsDataPackage = 'node_modules/vs-data/dist'
+
 /** Identifies the catalogue configuration a compiler materializes with, and the code that materializes it. */
-export const catalogueAuthoring = () => treeFingerprint(process.cwd(), ['catalogue', ...materializeFiles])
+export function catalogueAuthoring() {
+  const root = process.cwd()
+  // `treeFingerprint` skips a missing input, which here would leave every later package version out without a sign of it.
+  if (!fs.existsSync(path.join(root, vsDataPackage))) throw new Error(`${vsDataPackage} is missing, so a change to it would go unseen`)
+  return treeFingerprint(root, ['catalogue', ...materializeFiles, vsDataPackage])
+}
 
 /**
  * package.json holds release metadata and tooling, none of which changes what the compiler produces, and the bundle

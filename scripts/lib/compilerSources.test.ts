@@ -122,7 +122,10 @@ describe('catalogue authoring fingerprint', () => {
     }
   })
 
-  it('changes when VS Data effects compaction changes while the configuration stays the same', () => {
+  it.each([
+    ['VS Data effects compaction', 'src/shared/vsDataEffects.ts'],
+    ['the installed vs-data package', 'node_modules/vs-data/dist/src/catalogue-releases/join.js'],
+  ])('changes when %s changes while the configuration stays the same', (_, changed) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'compiler-authoring-'))
     const cwd = vi.spyOn(process, 'cwd').mockReturnValue(root)
     const write = (file: string, content: string) => {
@@ -131,10 +134,22 @@ describe('catalogue authoring fingerprint', () => {
     }
     try {
       write('catalogue/retired-ids.json', '{}')
-      write('src/shared/vsDataEffects.ts', 'export const effects = []')
+      write('node_modules/vs-data/dist/src/package/join.js', "export * from '../catalogue-releases/join.js'")
+      write(changed, 'export const compacted = []')
       const before = catalogueAuthoring()
-      write('src/shared/vsDataEffects.ts', "export const effects = ['cp-gain']")
+      write(changed, "export const compacted = ['cp-gain']")
       expect(catalogueAuthoring()).not.toBe(before)
+    } finally {
+      cwd.mockRestore()
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses to name a checkout without the vs-data package, whose changes it could not see', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'compiler-authoring-'))
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(root)
+    try {
+      expect(() => catalogueAuthoring()).toThrow('vs-data')
     } finally {
       cwd.mockRestore()
       fs.rmSync(root, { recursive: true, force: true })
