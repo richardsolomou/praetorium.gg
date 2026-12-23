@@ -92,6 +92,7 @@ export const choiceLimitSchema = z.object({
     .max(CHOICE_LIMIT_ENTRIES_MAX)
     .optional(),
   allActive: name.optional(),
+  addedBy: z.array(name).min(1).max(CHOICE_LIMIT_ENTRIES_MAX).optional(),
 })
 const choiceLimitsSchema = z.array(choiceLimitSchema).min(1).max(CHOICE_LIMITS_MAX)
 export const MODEL_LINES_MAX = 20

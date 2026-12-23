@@ -3,13 +3,14 @@ import { fieldedPicks, type Roster } from '../core/battle'
 import { ROSTER_NAME_MAX_LENGTH } from '../core/battleFormat'
 import { CHOICE_LIMIT_ENTRIES_MAX, CHOICE_LIMITS_MAX, choiceLimitSchema } from '../core/commands'
 import { matchesKeywordSelector } from '../core/keywords'
+import { currentStratagemId } from '../core/legacyStratagemIds'
 import { currentRosterIds } from '../core/retiredCatalogueIds'
 import { foldedText } from '../core/text'
 import type { TextFacts } from '../core/textFacts'
 import { heldRecordsOf } from './abilityCpGains'
 import { vsDetachmentRules } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { vsArmyRules } from './detachmentRecords'
+import { vsArmyRules, vsDetachmentRecord } from './detachmentRecords'
 import { boughtDetachmentIds } from './rosterDetachments'
 import { vsPickKeywordsFor } from './vsDataBuild'
 import { vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
@@ -27,6 +28,15 @@ function listRules(loaded: LoadedCatalogue, list: { catalogueId: string; detachm
   )
   return [...army, ...detachments.map(({ name, facts }) => ({ name, facts }))].filter((rule) => named(rule.name))
 }
+
+/** The Stratagems of the Detachments a list buys, by name with what VS Data records of each. */
+const listStratagems = (loaded: LoadedCatalogue, list: { catalogueId: string; detachmentIds: readonly string[] }): Held[] =>
+  boughtDetachmentIds(loaded, list.catalogueId, list.detachmentIds).flatMap((id) =>
+    (vsDetachmentRecord(loaded, null, id)?.stratagems ?? []).map(({ id: stratagem, name }) => ({
+      name,
+      facts: vsRecordFactsOf(loaded, `ability:${currentStratagemId(stratagem)}`),
+    })),
+  )
 
 /** The options a rule's words name, as its compiled choices print them. */
 const optionsOf = (facts: TextFacts | undefined) =>
@@ -52,8 +62,8 @@ function alwaysActivated(facts: TextFacts | undefined) {
  * A fielded list with how its army picks its rules' options frozen into it (`choiceLimits`), which the battle's pick
  * authority will read: each army or Detachment rule's selection, or the one another of the list's rules puts in its
  * place; the extra uses of spent options its rules and units bring, each kept only while the army has a unit its
- * `whileArmyHas` names (or one whose keywords can't be read); the options some units are held to; and the rule that
- * keeps every option active. Whatever a sender put there is dropped, and a rules version that records none freezes none.
+ * `whileArmyHas` names (or one whose keywords can't be read); the options some units are held to; the rule that keeps
+ * every option active; and the rules and bought Stratagems that add an army pick of it. Whatever a sender put there is dropped, and a rules version that records none freezes none.
  * A unit's own pick of an army rule's options is left to its unit.
  */
 export function withFrozenChoiceLimits<T extends Roster>(roster: T, loaded: LoadedCatalogue): T {
@@ -89,6 +99,7 @@ export function withFrozenChoiceLimits<T extends Roster>(roster: T, loaded: Load
         return !keywords || selectors.some((selector) => matchesKeywordSelector(selector, keywords))
       })
     const givers = [...rules, ...unitRecords]
+    const stratagems = listStratagems(loaded, list)
     const limits: FrozenChoiceLimit[] = []
     const seenRules = new Set<string>()
     for (const target of rules) {
@@ -105,6 +116,11 @@ export function withFrozenChoiceLimits<T extends Roster>(roster: T, loaded: Load
         aimed(facts?.choiceExtraUses).flatMap(({ options, count, whileArmyHas }) =>
           whileArmyHas?.length && !armyHas(whileArmyHas) ? [] : [{ source: named(name), ...(options ? { options } : {}), count }],
         ),
+      )
+      // An army pick another rule adds beside the rule's own, as Skulls for the Skull Throne; a Stratagem of a Detachment
+      // the list didn't buy adds none.
+      const addedBy = [...givers, ...stratagems].flatMap(({ name, facts }) =>
+        named(name) && aimed(facts?.choicePicks).some((pick) => pick.to === 'army' && pick.with === 'adds') ? [named(name)] : [],
       )
       const restrictions = givers.flatMap(({ name, facts }) =>
         aimed(facts?.choiceRestrictions).map(({ only, units }) => ({ source: named(name), only, units })),
@@ -126,6 +142,7 @@ export function withFrozenChoiceLimits<T extends Roster>(roster: T, loaded: Load
         ...(extraUses.length ? { extraUses: extraUses.slice(0, CHOICE_LIMIT_ENTRIES_MAX) } : {}),
         ...(restrictions.length ? { restrictions: restrictions.slice(0, CHOICE_LIMIT_ENTRIES_MAX) } : {}),
         ...(allActive ? { allActive: named(allActive.name) } : {}),
+        ...(addedBy.length ? { addedBy: [...new Set(addedBy)].slice(0, CHOICE_LIMIT_ENTRIES_MAX) } : {}),
       })
       // A limit the battle's schema refuses would refuse the whole list, so it is left out: that rule limits nothing.
       if (limit.success) limits.push(limit.data)
