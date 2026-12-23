@@ -1,5 +1,5 @@
 import { Plus, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -112,7 +112,7 @@ export function CustomUnitSection({
   onDone?: () => void
   /** Puts the unit back as its datasheet prints it, once the player confirms it. */
   onRemove?: () => void
-  /** Just turned on: the pane, which opens at the top of a tall loadout, scrolls to the fields. */
+  /** Just turned on: the pane, which opens at the top of a tall loadout, scrolls to the fields and keeps them in view. */
   reveal?: boolean
   onRevealed?: () => void
 }) {
@@ -120,11 +120,33 @@ export function CustomUnitSection({
   const [removing, setRemoving] = useState(false)
   const onChange = customising ? edited : undefined
   const section = useRef<HTMLElement>(null)
+  // Read when the reveal settles, so a parent drawing the callback afresh each render does not start it again.
+  const revealed = useRef(onRevealed)
+  useLayoutEffect(() => {
+    revealed.current = onRevealed
+  }, [onRevealed])
   useEffect(() => {
-    if (!reveal) return
-    section.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-    onRevealed?.()
-  }, [reveal, onRevealed])
+    const element = section.current
+    if (!reveal || !element) return
+    const show = () => element.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    show()
+    // What the pane shows above the section, such as a unit's Enhancements, can still be loading and push it back out of
+    // view, so it keeps itself in view while that settles, until the player scrolls, taps or types themselves.
+    const grows = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(show)
+    if (element.parentElement) grows?.observe(element.parentElement)
+    const events = ['pointerdown', 'touchstart', 'wheel', 'keydown'] as const
+    const settle = () => {
+      grows?.disconnect()
+      revealed.current?.()
+    }
+    for (const event of events) window.addEventListener(event, settle, { passive: true, once: true })
+    const settled = window.setTimeout(settle, 2000)
+    return () => {
+      grows?.disconnect()
+      window.clearTimeout(settled)
+      for (const event of events) window.removeEventListener(event, settle)
+    }
+  }, [reveal])
   const points = custom.points ?? 0
   const abilities = custom.abilities ?? []
   const withPoints = (next: number) => {
