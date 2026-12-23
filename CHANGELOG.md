@@ -1,5 +1,17 @@
 # praetorium
 
+## 0.351.0 (2026-12-23)
+
+### Minor Changes
+
+- 285700f: [battles] Each side of a battle now lists what its units can do in the current phase, and what they can still do in the other player's turn.
+
+### Patch Changes
+
+- 285700f: [battles] The headings on each side of a battle stand on a strip of their own, so it's clearer which names you can press, and picks such as Combat Doctrines now sit under Stratagems.
+- 55f5bc7: [rosters] A tournament list holding a unit under two entries now counts once towards that unit's trophy in the unit picker.
+- 55f5bc7: [reference] Wolf Guard Headtakers, Soul Grinder and the other units with two or more entries now show once in datasheet lists, search, the simulator and Discover's **Unit** filter, which finds every list holding the unit.
+
 ## 0.350.59 (2026-12-23)
 
 ### Patch Changes
