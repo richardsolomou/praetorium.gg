@@ -14,6 +14,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { conformanceAsset, type Implementation, type Outcome, runConformance, type Suite } from 'vs-data/conformance'
+import { countBy } from '../src/core/collections'
 import { type VsDataConstruction, vsDataDefinitions } from '../src/core/vsDataConstruction'
 import { costRowFor, pointsAt } from '../src/core/vsDataPoints'
 import { catalogueSources } from '../src/server/catalogueSources'
@@ -112,7 +113,7 @@ function praetorium(directory: string, line: string): Implementation {
 }
 
 const counts = (outcomes: readonly Outcome[]) =>
-  [...Map.groupBy(outcomes, ({ kind }) => kind)].map(([kind, all]) => `${all.length} ${kind}`).join(', ') || 'none'
+  [...countBy(outcomes, ({ kind }) => kind)].map(([kind, count]) => `${count} ${kind}`).join(', ') || 'none'
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-data-conformance-'))
 let failed = false
