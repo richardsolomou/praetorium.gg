@@ -1,9 +1,11 @@
+import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { promisify } from 'node:util'
 import { gunzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
-import { keptTables, writeListCopy } from './productionListCopy'
+import { keptTables, seatedTables, writeListCopy } from './productionListCopy'
 
 const directories: string[] = []
 afterEach(() => {
@@ -11,13 +13,13 @@ afterEach(() => {
 })
 
 /** `listCopyQuery`'s output as `psql -qAt` prints it, written to a file, and the copy `writeListCopy` makes of it. */
-async function copyOf(lines: unknown[]) {
+async function copyOf(lines: unknown[], tables = keptTables()) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'list-copy-'))
   directories.push(directory)
   const rows = path.join(directory, 'rows')
   const file = path.join(directory, 'copy.ndjson.gz')
   fs.writeFileSync(rows, lines.map((line) => JSON.stringify(line)).join('\n'))
-  await writeListCopy(rows, file)
+  await writeListCopy(rows, file, tables)
   return gunzipSync(fs.readFileSync(file))
     .toString()
     .trim()
@@ -40,5 +42,18 @@ describe('the list copy written from a local psql', () => {
   it('refuses output that stops before every kept table', async () => {
     const lines = [{ capturedAt }, ...tableLines(() => [])]
     await expect(copyOf(lines.slice(0, -1))).rejects.toThrow()
+    // A copy read over SSH also needs its last table, the seats.
+    await expect(copyOf(lines, seatedTables())).rejects.toThrow('ended early')
   })
 })
+
+// `vs-data-verdicts.yml` restores the tables `--tables` prints whole, and `battle_users` holds guests' names.
+it('keeps battle seats out of the forms CI calls', async () => {
+  const printed = await Promise.all(
+    ['--tables', '--query'].map((form) => promisify(execFile)('pnpm', ['exec', 'tsx', 'scripts/fetchProductionCopy.ts', form])),
+  )
+  for (const { stdout } of printed) {
+    expect(stdout).toContain('rosters')
+    expect(stdout).not.toContain('battle_users')
+  }
+}, 30_000)
