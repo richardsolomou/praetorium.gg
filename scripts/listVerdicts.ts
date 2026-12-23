@@ -9,11 +9,12 @@ import { compareVerdicts, verdictGate, type Verdicts } from './lib/listVerdictCo
 import { savedLists } from './lib/vsDataRosterParity'
 
 /**
- * Report-only, the whole-list gate: every saved roster, battle list and sealed entry in a local production copy
+ * The whole-list gate: every saved roster, battle list and sealed entry in a local production copy
  * (`scripts/fetchProductionCopy.ts`) priced as Praetorium prices it, its points and errors written to `--out`, keyed by a
  * hash of the list's kind and ID so the file names no list. Run it on a base checkout and on a branch, then pass the
  * base's file as `--against` to the branch's run: it prints how many lists keep their verdict, flip either way, change
- * points or change errors, and each error that comes or goes with how many lists it does so in.
+ * points or change errors, and each error that comes or goes with how many lists it does so in. Without `--gate` it only
+ * reports and exits 0.
  *
  * `--gate` is the form a public CI log can carry: it prints no counts, and the comparing run prints only the names of the
  * changes it found and exits 1 on any change at all (`verdictGate`).
@@ -28,6 +29,10 @@ const { values, positionals } = parseArgs({
   },
   allowPositionals: true,
 })
+// The run writes `--out` before it reads `--against`, so one file for both would compare the run with itself.
+if (values.against && path.resolve(values.against) === path.resolve(values.out)) {
+  throw new Error('--out and --against name the same file; give each side its own')
+}
 const directory = path.resolve(positionals[0] ?? 'catalogue-data')
 const listFile = path.resolve(positionals[1] ?? 'data-dev/production-lists.ndjson.gz')
 const { catalogue, rules } = loadSnapshot(directory)
