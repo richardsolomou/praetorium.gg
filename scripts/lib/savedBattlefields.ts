@@ -60,7 +60,8 @@ export async function savedBattles(file: string): Promise<SavedBattle[]> {
         userId: String(row.userId),
         side: Number(row.side),
         joinedAt: BigInt(u64(row.joinedAt)),
-        ...(typeof row.claimedSeat === 'string' ? { claimedSeat: row.claimedSeat } : {}),
+        claimedSeat: typeof row.claimedSeat === 'string' ? row.claimedSeat : undefined,
+        guestName: undefined,
       })
   }
   if (!seated) throw new Error(`${file} holds no battle seats: take a fresh copy with scripts/fetchProductionCopy.ts`)
