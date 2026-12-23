@@ -478,3 +478,84 @@ describe('a pick no catalogue datasheet stands for', () => {
     expect(markup(queryClient)).toContain('aria-label="Test Cannon"')
   })
 })
+
+describe('a customised unit in the pane', () => {
+  const unit: LoadoutUnit = {
+    entryId: 'captain',
+    name: 'Captain',
+    points: 90,
+    size: { min: 1, max: 1, models: 1, resizable: false },
+    toggles: [],
+    models: [],
+    choices: [],
+  }
+  const custom = { units: { captain: { toughness: 6, invulnerable: 3 } }, weapons: { bolter: { strength: 5 } } }
+  const profiles = (toughness: string, invulnerable: string, strength: string): Datasheet['profiles'] => [
+    {
+      id: 'vs:captain',
+      name: 'Captain',
+      type: 'Unit',
+      values: ['M:6"', `T:${toughness}`, 'SV:3+', 'W:5', 'LD:6+', 'OC:1', `InSv:${invulnerable}`].map((value) => {
+        const [name, figure] = value.split(':') as [string, string]
+        return { name, value: figure }
+      }),
+    },
+    {
+      id: 'bolter',
+      name: 'Bolter',
+      type: 'Ranged Weapons',
+      values: ['Range:24"', 'A:2', 'BS:2+', `S:${strength}`, 'AP:-1', 'D:2'].map((value) => {
+        const [name, figure] = value.split(':') as [string, string]
+        return { name, value: figure }
+      }),
+    },
+  ]
+  /** The pane for the customised Captain, its datasheet read with the customisation and, for the steppers, without. */
+  function pane(customStats: Parameters<typeof Loadout>[0]['customStats']) {
+    const queryClient = new QueryClient()
+    const sheet = (values: Datasheet['profiles']) => {
+      const read = datasheetFixture({ id: 'captain', slug: 'captain', name: 'Captain', points: 90, profiles: values })
+      return { selected: read, available: read, carriers: [] }
+    }
+    const picks = [{ entryId: 'captain', custom }]
+    queryClient.setQueryData(loadoutDatasheetsQuery('catalogue', 'captain', [], picks, 0).queryKey, sheet(profiles('6', '3+', '5')))
+    queryClient.setQueryData(
+      loadoutDatasheetsQuery('catalogue', 'captain', [], [{ entryId: 'captain' }], 0).queryKey,
+      sheet(profiles('4', '4+', '4')),
+    )
+    return renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(Loadout, {
+          catalogueId: 'catalogue',
+          unit,
+          detachmentIds: [],
+          picks,
+          pickIndex: 0,
+          onChoose: () => undefined,
+          onSpread: () => undefined,
+          customStats,
+        }),
+      ),
+    )
+  }
+  const count = (markup: string, text: string) => markup.split(text).length - 1
+
+  it('reads as main’s pane outside customise mode, its changed figures marked and nothing to change them', () => {
+    const markup = pane({ custom })
+    expect(markup).not.toContain('aria-label="Change ')
+    expect(markup).not.toContain('Customis')
+    expect(markup).toContain('T 6, modified from 4 by Custom')
+    expect(markup).toContain('S 5, modified from 4 by Custom')
+    expect(count(markup, 'Invulnerable save')).toBe(1)
+  })
+
+  it('changes each figure and weapon in customise mode, the invulnerable save set once beside the statline', () => {
+    const markup = pane({ custom, onChange: () => undefined })
+    expect(markup).toContain('aria-label="Change T, 6"')
+    expect(markup).toContain('Customised')
+    expect(count(markup, 'Invulnerable save')).toBe(0)
+    expect(markup).toContain('>Invuln<')
+  })
+})

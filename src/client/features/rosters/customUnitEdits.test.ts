@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { type CustomUnit, unitStatsSchema, weaponStatsSchema } from '../../../core/customUnits'
-import { diceSteps, invulnerableSteps, numberSteps, staleLines, withoutLines, withUnitStat, withWeaponStat } from './customUnitEdits'
+import {
+  diceSteps,
+  invulnerableSteps,
+  markedCustomFigures,
+  numberSteps,
+  paneCustomStats,
+  staleLines,
+  withoutLines,
+  withUnitStat,
+  withWeaponStat,
+} from './customUnitEdits'
 
 describe('a custom unit’s steppers', () => {
   it('set a stat on every line that reads alike and put it back without leaving an empty line', () => {
@@ -37,5 +47,75 @@ describe('a custom unit’s steppers', () => {
     expect(withoutLines(custom, stale)).toEqual({ points: 5, units: { kept: { wounds: 4 } }, weapons: { bolter: { ap: -1 } } })
     // A sheet naming no VS Data line can't tell which lines are gone.
     expect(staleLines(custom, { profiles: [{ id: 'bolter' }] })).toEqual([])
+  })
+})
+
+describe('a custom unit in the loadout pane', () => {
+  it('takes its controls from customise mode, never from whether the unit is customised', () => {
+    const onChange = () => undefined
+    expect(paneCustomStats(undefined, onChange)).toEqual({ custom: {}, onChange })
+    const stats: CustomUnit = { units: { captain: { toughness: 6 } } }
+    expect(paneCustomStats(stats, undefined)).toEqual({ custom: stats })
+    // Points and abilities change no figure the pane prints, so it reads as main's.
+    expect(paneCustomStats({ points: 10, abilities: [{ name: 'Veteran', description: '' }] }, undefined)).toBeUndefined()
+    expect(paneCustomStats(undefined, undefined)).toBeUndefined()
+  })
+
+  it('marks each figure a customisation changes as modified from the printed one, under what else modifies it', () => {
+    const custom: CustomUnit = { units: { captain: { toughness: 6 } }, weapons: { bolter: { strength: 5, attacks: '3' } } }
+    const printed = {
+      profiles: [
+        {
+          id: 'vs:captain|bearer',
+          name: 'Captain',
+          type: 'Unit',
+          values: [
+            { name: 'T', value: '4' },
+            { name: 'W', value: '5' },
+          ],
+        },
+        {
+          id: 'bolter',
+          name: 'Bolter',
+          type: 'Ranged Weapons',
+          values: [
+            { name: 'A', value: '2', baseValue: '1', modifiers: ['Relic'] },
+            { name: 'S', value: '4' },
+            { name: 'BS', value: '3+' },
+          ],
+        },
+      ],
+    }
+    // As the pane reads the customised unit: its own values, an Enhancement adding to the custom Attacks.
+    const sheet = {
+      profiles: [
+        {
+          ...printed.profiles[0]!,
+          values: [
+            { name: 'T', value: '6' },
+            { name: 'W', value: '5' },
+          ],
+        },
+        {
+          ...printed.profiles[1]!,
+          values: [
+            { name: 'A', value: '4', baseValue: '3', modifiers: ['Relic'] },
+            { name: 'S', value: '5' },
+            { name: 'BS', value: '3+' },
+          ],
+        },
+      ],
+    }
+    expect(markedCustomFigures(sheet, printed, custom).profiles.map(({ values }) => values)).toEqual([
+      [
+        { name: 'T', value: '6', baseValue: '4', modifiers: ['Custom'] },
+        { name: 'W', value: '5' },
+      ],
+      [
+        { name: 'A', value: '4', baseValue: '1', modifiers: ['Custom', 'Relic'] },
+        { name: 'S', value: '5', baseValue: '4', modifiers: ['Custom'] },
+        { name: 'BS', value: '3+' },
+      ],
+    ])
   })
 })
