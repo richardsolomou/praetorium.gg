@@ -35,12 +35,13 @@ function grantedEffects(grants: Grants | undefined, attachedUnit: boolean): Comb
 }
 
 /**
- * The abilities a player wrote for a custom unit, the pick at `owner` named `source`, as rules read by their grants alone,
- * never their words: each applies its grants unless switched off, and one granting nothing is listed as not calculated.
- * With `attached`, they are the rules it brings the other members of the attached unit it stands in. Each is one rule by
- * its owner and place wherever it is listed, so its copies share one switch and another unit's never stands for it.
+ * The abilities a player wrote for a custom unit named `source`, the member `owner` names in its attached unit, as rules
+ * read by their grants alone, never their words: each applies its grants unless switched off, and one granting nothing is
+ * listed as not calculated. With `attached`, they are the rules it brings the other members of the attached unit it
+ * stands in. Each is one rule by its owner and place wherever it is listed, so its copies share one switch and another
+ * member's never stands for it.
  */
-export function customAbilityRules(custom: CustomUnit | undefined, source: string, owner: number, attached = false): CombatRule[] {
+export function customAbilityRules(custom: CustomUnit | undefined, source: string, owner: string, attached = false): CombatRule[] {
   return (custom?.abilities ?? []).map((ability, at) => {
     const effects = grantedEffects(ability.grants, Boolean(ability.attachedUnit))
     return {
