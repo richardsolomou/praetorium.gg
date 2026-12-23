@@ -368,6 +368,24 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
     ).toEqual([['Tactical Doctrine', 'u1']])
   })
 
+  // Another rule's use can stand before a rule's earlier one, as a press moves a round's uses last when they change.
+  it('keeps a rule’s uses in the order of their moments where another rule’s stand among them', () => {
+    const state = after(
+      [ALICE, use('Devastator Doctrine')],
+      [ALICE, { kind: 'advance' }],
+      [ALICE, { kind: 'advance' }],
+      [ALICE, { kind: 'use-army-choice', rule: 'Oath of Moment', option: 'Hunt' }],
+      [ALICE, use('Tactical Doctrine', { alongside: ['Devastator Doctrine'] })],
+      [ALICE, late('Assault Doctrine', 1, 'movement', ALICE)],
+    )
+    expect(state.players[0]!.choiceUses.map(({ option, phase }) => [option, phase])).toEqual([
+      ['Hunt', 'shooting'],
+      ['Devastator Doctrine', 'command'],
+      ['Assault Doctrine', 'movement'],
+      ['Tactical Doctrine', 'shooting'],
+    ])
+  })
+
   it('marks a use completed in the round it is, keeping it where it stands, which an older reader leaves as it was', () => {
     const complete = stored(
       use('Devastator Doctrine', { corrects: { round: 1, option: 'Devastator Doctrine', completes: true }, rolled: true }),
