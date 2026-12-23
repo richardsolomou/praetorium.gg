@@ -1,4 +1,4 @@
-import { placeLayout, type PlacedArea } from 'vs-data/terrain'
+import { containsPoint, placeLayout, type PlacedArea } from 'vs-data/terrain'
 import type { Point, TerrainGeometry, TerrainMeasurement } from '../contracts/terrain'
 import { groupBy } from '../core/collections'
 import type { VsDataTerrain } from '../shared/vsData'
@@ -30,10 +30,9 @@ export function vsDataGeometry(record: VsDataLayout): TerrainGeometry {
     if (owner?.area !== area.id) return null
     return { position: round(mean(shared.map((host) => host.at))), group: null }
   }
-  const printed = (area: PlacedArea) =>
-    (area.measurements ?? []).map(({ from, to, approximate }): TerrainMeasurement =>
-      approximate ? { from, to, approximate } : { from, to, printed: true },
-    )
+  // A publisher's map prints each length to one footprint and draws its pair turned half round; VS Data marks the pair's
+  // length approximate, but it is the printed one, so both are drawn as the card's.
+  const printed = (area: PlacedArea) => (area.measurements ?? []).map(({ from, to }): TerrainMeasurement => ({ from, to, printed: true }))
   return {
     board: placed.board,
     areas: placed.areas.map((area, index) => ({
@@ -70,6 +69,71 @@ export function vsDataZones(record: VsDataDeploymentMap) {
     objectives: record.objectives.map((objective) => objective.at),
   }
 }
+
+/**
+ * How deep each deployment zone runs, as the publisher's maps print it. From each board corner inside a zone, along each
+ * edge to where the zone leaves it, drawn an inch in; a zone that runs the whole edge has no depth there. And a straight
+ * side running in from an edge to where the zone's boundary curves, as Search and Destroy's quarters stop at the centre
+ * circle, is measured along itself. VS Data's zones are as deep as the lengths their maps print, so these are printed.
+ */
+export function zoneDepths(zones: readonly { points: Point[] }[], board: TerrainGeometry['board']): TerrainMeasurement[] {
+  const { width, height } = board
+  const onEdge = (point: Point) => near(point.x, 0) || near(point.x, width) || near(point.y, 0) || near(point.y, height)
+  return zones.flatMap(({ points }) => {
+    const fromCorners = [
+      { x: 0, y: 0 },
+      { x: width, y: 0 },
+      { x: width, y: height },
+      { x: 0, y: height },
+    ].flatMap((corner) => {
+      const inward = { x: corner.x === 0 ? 1 : -1, y: corner.y === 0 ? 1 : -1 }
+      if (!containsPoint(points, { x: corner.x + inward.x / 2, y: corner.y + inward.y / 2 })) return []
+      const xEnd = edgeEnd(points, 'x', corner, inward.x, width)
+      const yEnd = edgeEnd(points, 'y', corner, inward.y, height)
+      const xLevel = corner.y + inward.y
+      const yLevel = corner.x + inward.x
+      return [
+        ...(xEnd === null ? [] : [{ from: { x: corner.x, y: xLevel }, to: { x: xEnd, y: xLevel }, printed: true }]),
+        ...(yEnd === null ? [] : [{ from: { x: yLevel, y: corner.y }, to: { x: yLevel, y: yEnd }, printed: true }]),
+      ]
+    })
+    const toCurves = points.flatMap((point, index) => {
+      if (!onEdge(point)) return []
+      const before = points[(index + points.length - 1) % points.length]!
+      const after = points[(index + 1) % points.length]!
+      return [
+        [after, points[(index + 2) % points.length]!],
+        [before, points[(index + points.length - 2) % points.length]!],
+      ].flatMap(([end, beyond]) => {
+        // The side runs straight in from the edge (square to it), stops short of the board's other edges, and the zone's
+        // boundary turns off the board's axes where it stops.
+        const square = near(point.x, 0) || near(point.x, width) ? near(end!.y, point.y) : near(end!.x, point.x)
+        const curves = !near(beyond!.x, end!.x) && !near(beyond!.y, end!.y)
+        return square && curves && !onEdge(end!) ? [{ from: point, to: end!, printed: true }] : []
+      })
+    })
+    return [...fromCorners, ...toCurves]
+  })
+}
+
+/** Where a zone leaves the board edge through `corner` along `axis`, heading by `step`; null when it runs the whole edge. */
+function edgeEnd(points: Point[], axis: 'x' | 'y', corner: Point, step: number, length: number) {
+  const other = axis === 'x' ? 'y' : 'x'
+  const onLine = (point: Point) => near(point[other], corner[other])
+  // The zone leaves the edge at its nearest vertex on the edge whose boundary turns off it.
+  const ends = points.flatMap((point, index) => {
+    const before = points[(index + points.length - 1) % points.length]!
+    const after = points[(index + 1) % points.length]!
+    const distance = (point[axis] - corner[axis]) * step
+    return onLine(point) && distance > EDGE && !(onLine(before) && onLine(after)) ? [distance] : []
+  })
+  if (!ends.length) return null
+  const distance = Math.min(...ends)
+  return distance >= length - EDGE ? null : corner[axis] + distance * step
+}
+
+const EDGE = 0.01
+const near = (a: number, b: number) => Math.abs(a - b) < EDGE
 
 /** Names a footprint after its pieces, as "Ruin AB and Ruin corner". */
 // A part without walls is one VS Data placed but could not match to a kit piece, so the board draws nothing it could name.
