@@ -422,7 +422,7 @@ export async function variantGroupOf(tx: Context, userId: string, baseRosterId: 
 function withStoredRecords(current: StoredRoster | null, input: ReturnType<typeof parseRoster>) {
   if (!current) return input
   const picks = picksHoldingRecords(input.picks, current.picks)
-  return { ...input, picks: input.customUnits ? picks : picksKeepingCustom(picks, current.picks) }
+  return { ...input, picks: input.customUnits ? picks : picksKeepingCustom(picks, current.picks, input.catalogueId) }
 }
 
 export async function saveRosterIn(tx: Context, sent: ReturnType<typeof parseRoster>) {
