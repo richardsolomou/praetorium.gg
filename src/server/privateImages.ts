@@ -1,7 +1,8 @@
 import { notFound } from './notFound'
 import { objectsIn, privateR2Client } from './r2Client'
 
-const DATA_URL = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/
+const DATA_URL_START = /^data:image\/(png|jpeg|webp);base64,/
+const NOT_BASE64 = /[^A-Za-z0-9+/]/
 const FORMATS = {
   png: { contentType: 'image/png', matches: (bytes: Buffer) => bytes.subarray(0, 4).toString('hex') === '89504e47' },
   jpeg: { contentType: 'image/jpeg', matches: (bytes: Buffer) => bytes.subarray(0, 3).toString('hex') === 'ffd8ff' },
@@ -18,10 +19,14 @@ export const sniffedImageType = (bytes: Buffer) => Object.values(FORMATS).find((
 
 /** An image data URL's bytes, when they match its declared format and that format is one of `formats`; otherwise null. */
 export function parseImageDataUrl(image: string, formats: readonly ImageFormat[] = ['png', 'jpeg', 'webp']) {
-  const match = DATA_URL.exec(image)
-  const format = match?.[1] as ImageFormat | undefined
-  if (!match || !format || !formats.includes(format)) return null
-  const bytes = Buffer.from(match[2]!, 'base64')
+  // One pattern for the whole URL can overflow the stack on a payload of several megabytes, so the payload is only searched.
+  const start = DATA_URL_START.exec(image)
+  const format = start?.[1] as ImageFormat | undefined
+  if (!start || !format || !formats.includes(format)) return null
+  const payload = image.slice(start[0].length)
+  const digits = payload.endsWith('==') ? payload.slice(0, -2) : payload.endsWith('=') ? payload.slice(0, -1) : payload
+  if (!digits || NOT_BASE64.test(digits)) return null
+  const bytes = Buffer.from(digits, 'base64')
   return FORMATS[format].matches(bytes) ? { format, contentType: FORMATS[format].contentType, bytes } : null
 }
 
