@@ -44,7 +44,11 @@ let reloads = 0
 // The builder's own wiring: the picks it edits, and a reload that takes the opened copy in whole.
 function Builder({ initial }: { initial: ReturnType<typeof copy> }) {
   const [picks, setPicks] = useState(initial.picks)
-  const [{ name, ...setup }] = useState(() => rosterSetupOf(initial))
+  // Held in state as ListBuilder holds it: a setup new each render would rerun the autosave in the render that adopts a copy.
+  const [[name, setup]] = useState(() => {
+    const { name: opened, ...rest } = rosterSetupOf(initial)
+    return [opened, rest] as const
+  })
   const annotated = useMemo(() => annotatedPicks(picks), [picks])
   useEffect(() => {
     edit = setPicks

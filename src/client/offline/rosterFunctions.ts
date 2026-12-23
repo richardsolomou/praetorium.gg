@@ -129,7 +129,12 @@ function pricedRoster(roster: LocalRoster) {
  */
 const downloaded = (roster: LocalRoster | undefined) => (roster ? { ...roster, customUnits: true as const } : null)
 
-export async function rosterAccess(args: Parameters<typeof server.rosterAccess>[0]): ReturnType<typeof server.rosterAccess> {
+/** A read answered from this device says beside its roster whether an older app left that copy (`accessFor`). */
+type DeviceRead<T> = T extends object ? T & { olderCopy?: boolean } : T
+
+export async function rosterAccess(
+  args: Parameters<typeof server.rosterAccess>[0],
+): Promise<DeviceRead<Awaited<ReturnType<typeof server.rosterAccess>>>> {
   const owner = localOwner()?.id
   const resource = `roster:${args.data.id}`
   const local = await localDocument<LocalRoster | null>(resource)
@@ -178,7 +183,9 @@ export async function rosterAccess(args: Parameters<typeof server.rosterAccess>[
   }
 }
 
-export async function rosterBootstrap(args: Parameters<typeof server.rosterBootstrap>[0]): ReturnType<typeof server.rosterBootstrap> {
+export async function rosterBootstrap(
+  args: Parameters<typeof server.rosterBootstrap>[0],
+): Promise<DeviceRead<Awaited<ReturnType<typeof server.rosterBootstrap>>>> {
   const owner = localOwner()?.id
   const engine = localEngine()
   const assertAccount = accountGuard()
@@ -477,8 +484,7 @@ export async function setRosterVisibility(
   if (!roster?.editable) throw new Error('You do not own this roster.')
   if (localOwner()?.id !== owner) throw new Error('The account changed before these edits could be saved.')
   // A read that fell back to an older app's copy says so, even if a refetch marks the device copy before this save.
-  const fromOlderCopy = 'olderCopy' in roster && roster.olderCopy === true
-  await saveRoster({ data: { ...draftFor(roster.roster), visibility: args.data.visibility }, fromOlderCopy })
+  await saveRoster({ data: { ...draftFor(roster.roster), visibility: args.data.visibility }, fromOlderCopy: roster.olderCopy === true })
   return null
 }
 
