@@ -23,7 +23,7 @@ A pull request from a branch of this repository runs its own code, dependencies 
 
 Every other production credential belongs in `main-only` too, never in the repository's own secrets:
 
-- `CHANGESETS_TOKEN`, which pushes snapshot pins and release commits: `catalogue-publish.yml`, `vs-data-live.yml` and `release.yml`, whose release job runs in ras-stack's workflow through its `environment` input.
+- `CHANGESETS_TOKEN`, which pushes snapshot pins and release commits: `catalogue-publish.yml`, `vs-data-live.yml` and `release.yml`, whose release job runs in ras-stack's workflow through its `environment` input and is handed this secret alone.
 - `GHCR_PULL_TOKEN`, which `dokploy-web.yml` hands Dokploy to pull images, and the same value again as `PREVIEW_REGISTRY_PASSWORD` for the preview deploy. A calling job has no environment, so it can't pass on a `main-only` secret under another name.
 - `EXPO_TOKEN`, `APP_STORE_CONNECT_*` and `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`: `mobile.yml` ([mobile release](development/mobile-release.md#delivery)).
 

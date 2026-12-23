@@ -67,12 +67,12 @@ it.each([
   expect(readOutside({ with: { value: expression } })).toEqual(names)
 })
 
-// A workflow of this repository is read above; another repository's hides which secrets its jobs name.
-it("runs another repository's workflow that inherits every secret in main-only", () => {
-  const outside = workflows.flatMap(({ file, jobs }) =>
+// A workflow of this repository is read above; another repository's can change under its tag to name any secret it inherits.
+it("hands another repository's workflow its secrets by name", () => {
+  const inheriting = workflows.flatMap(({ file, jobs }) =>
     Object.entries(jobs)
-      .filter(([, job]) => job.secrets === 'inherit' && !job.uses?.startsWith('./') && !callsMainOnly(job))
+      .filter(([, job]) => job.secrets === 'inherit' && !job.uses?.startsWith('./'))
       .map(([id]) => `${file} ${id}`),
   )
-  expect(outside).toEqual([])
+  expect(inheriting).toEqual([])
 })

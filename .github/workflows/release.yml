@@ -44,7 +44,9 @@ jobs:
       tag-command: pnpm exec tsx scripts/releaseTag.ts
       # CHANGESETS_TOKEN, which pushes the release commit, is a main-only secret.
       environment: main-only
-    secrets: inherit
+    # By name, not inherited: v1 moves, and a later version could otherwise name any main-only secret.
+    secrets:
+      CHANGESETS_TOKEN: ${{ secrets.CHANGESETS_TOKEN }}
 
   dokploy-production:
     needs: [release]
