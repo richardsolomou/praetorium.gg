@@ -1,4 +1,3 @@
-import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { listForgeDetailed, listForgePiranhas } from '../src/core/rosterText.fixtures'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'

@@ -18,6 +18,7 @@ import type { VsPick } from '../../../../core/roster'
 import { VS_ENHANCEMENT, VS_MODELS } from '../../../../core/unitChoices'
 import { grenadierRecords, grenadierSquad } from '../../../../core/vsCompositions.fixtures'
 import { vsDataDefinitions } from '../../../../core/vsDataConstruction'
+import { vsPickReadIn } from '../../../../core/vsPickUpgrade'
 
 /** The group a model's heavy weapon is chosen from, and a choice nested under it. */
 const group = 'members/heavy-terminator/heavy-weapon'
@@ -60,6 +61,35 @@ function harness(models = 3) {
   })
   return { edit, pick: () => picks()[0] }
 }
+
+it('keeps a resized unit on the datasheet its saved one was split into', () => {
+  const lances = 'adeptus-custodes.venatari-with-verutum-lances'
+  const destroyers = 'adeptus-custodes.venatari-with-kinetic-destroyers'
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const split = vsDataDefinitions({
+    release: 'test',
+    rulesVersion: { edition: '11th', update: 'test' },
+    unavailable: [],
+    points: [],
+    definitions: {
+      unit: { [destroyers]: record('Venatari', { faction: 'adeptus-custodes', sizes: [3] }) },
+      model: { [`${destroyers}.venatari`]: record('Venatari', { unit: destroyers, min: 3, max: 3, wargear: {} }) },
+    },
+  })
+  const vs = {
+    models: { [`${lances}.venatari`]: 6 },
+    options: { [`${lances}.venatari-custodian-venatari-lance`]: { [`${lances}.kinetic-destroyer-and-tarsis-buckler`]: 6 } },
+  }
+  const { edit, picks } = editor([{ key: 0, entryId: 'venatari', vs }], {
+    catalogueId: 'custodes',
+    units: [{ size: { models: 6, min: 3, max: 3 }, toggles: [], choices: [], vs: vsUnitRecords(split, destroyers)! }],
+  })
+  edit.resize(0, (models) => models - 1)
+  expect(vsPickReadIn(split, lances, picks()[0]!.vs!)).toEqual({
+    unit: destroyers,
+    vs: { models: { [`${destroyers}.venatari`]: 3 }, options: {} },
+  })
+})
 
 describe('consecutive counter presses', () => {
   it('resizes from the current equipment and removes remembered inactive compositions', () => {
