@@ -57,7 +57,7 @@ Open a layout on the **Battlefield** step. Pieces are numbered in the order to p
 
 Each piece is set at one corner. Measure that corner square to a deployment zone line or the board edge, or run a tape straight from two corners of pieces already down. No distance runs along or through terrain. When nothing nearer is clear, it's read off the mat's edge ruler.
 
-Distances are given to the nearest half inch. Corners are only measured from when the tape lands within a tenth of an inch of that.
+**Other terrain**, **Deployment lines** and **Mat ruler** give distances to the nearest half inch. Corners are only measured from when the tape lands within a tenth of an inch of that.
 
 **Measure to** starts on **Published distances**. On a layout from the Event Companion these are the distances its card prints, deployment depths included, with the matching distances on the other half of the board. On other layouts they measure the corners the published diagram measures: square from the nearest board edges to a corner on the inch grid, and a second corner for a piece set at an angle. Like the diagram, it only prints whole or quarter inches, so a piece with fewer distances is placed by the drawing. You can also tick these, and each draws its distances in the colour of its tick box:
 
