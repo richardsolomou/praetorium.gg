@@ -107,6 +107,8 @@ type Props = {
     updatedAt?: number
     archived?: boolean
   }
+  /** `initial` is a copy an older app left on this device, without the customisations the server kept. */
+  olderCopy?: boolean
   initialFaction?: RosterSetupFaction | null
   snapshotEdition?: Pick<CatalogueEdition, 'id' | 'name' | 'status'> | null
   /**
@@ -190,6 +192,7 @@ function announceSwitchToEdit(unitName: string) {
 export function ListBuilder({
   prep,
   initial,
+  olderCopy,
   initialFaction,
   snapshotEdition,
   frozen,
@@ -321,6 +324,7 @@ export function ListBuilder({
   const listName = name.trim()
   const { draft, storedPrep, save, saving, applied, markSaved } = useRosterAutosave({
     initial,
+    olderCopy,
     prep,
     name,
     setup,

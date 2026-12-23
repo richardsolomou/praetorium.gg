@@ -5,6 +5,8 @@ import {
   changedDraftSpreadCounts,
   choiceRemoval,
   donorPriority,
+  improvedOnCard,
+  improvedOnce,
   increaseBlocked,
   type LoadoutChoice,
   type LoadoutModel,
@@ -32,6 +34,7 @@ import {
   withDraftSpreadCounts,
 } from './loadoutModel'
 import { sameWargear } from '../../../../core/wargearNames'
+import { upgradedWeaponId } from '../../../../core/upgradedWeapon'
 import { vsModelKinds, vsUnitChoices } from '../../../../core/unitChoices'
 import type { VsRosterUnit } from '../../../../core/vsDataRoster'
 import { choiceCard } from './loadoutChoices'
@@ -126,6 +129,44 @@ describe('melee weapons by kind of model', () => {
     const profiles = [melee('Close combat weapon')]
 
     expect(viewedWeapons(unit(alpha('Close combat weapon'), trooper), profiles, profiles).melee.map(({ name }) => name)).toEqual([''])
+  })
+
+  it('takes the copy an Enhancement improves out of the weapon its card counts', () => {
+    const rifle = { ...weapon('Plasma rifle', 'Ranged Weapons'), id: 'vs:rifle' }
+    const improved = {
+      ...rifle,
+      id: upgradedWeaponId('vs:rifle', 'accelerator'),
+      name: 'Plasma Accelerator Rifle (Plasma rifle)',
+      count: 1,
+    }
+    const rows = (count: number) => {
+      const commander = { ...alpha(), fixed: [{ name: 'Plasma rifle', count }] }
+      // The sheet keeps the printed line only where a copy is left on it (`withWeaponUpgrade`).
+      const equipped = count > 1 ? [improved, { ...rifle, count: count - 1 }] : [improved]
+      return viewedWeapons(unit(commander), [rifle], equipped).ranged.map((profile) => `${profile.count} ${profile.name}`)
+    }
+
+    expect(rows(2)).toEqual(['1 Plasma rifle', '1 Plasma Accelerator Rifle (Plasma rifle)'])
+    expect(rows(1)).toEqual(['1 Plasma Accelerator Rifle (Plasma rifle)'])
+  })
+
+  it('shows the copy an Enhancement improves in one row, of the first model carrying its weapon', () => {
+    const rifle = { ...weapon('Plasma rifle', 'Ranged Weapons'), id: 'vs:rifle' }
+    const improved = { ...rifle, id: upgradedWeaponId('vs:rifle', 'accelerator'), name: 'Accelerator (Plasma rifle)' }
+    const available = [rifle, weapon('Burst cannon', 'Ranged Weapons')]
+    const commander = alpha('Burst cannon', 'Plasma rifle')
+    const shown = improvedOnCard({ models: [trooper, commander], choices: [] }, available, [improved, rifle])
+    expect(shown).toEqual({ model: commander, improved: [improved] })
+    expect(improvedOnCard({ models: [trooper], choices: [] }, available, [improved])).toBeUndefined()
+
+    const improvedFor = improvedOnce(shown?.improved, available)
+    const rows = [
+      ['Burst cannon', 1],
+      ['Plasma rifle', 0],
+      ['Plasma rifle', 1],
+      ['Plasma rifle', 1],
+    ] as const
+    expect(rows.map(([name, count]) => improvedFor({ name }, count))).toEqual([undefined, undefined, [improved], undefined])
   })
 
   it('asks a unit without model cards to choose when it holds more melee weapons than models', () => {
@@ -419,13 +460,14 @@ it('shows an equipped enhancement weapon outside the model loadout without repea
         weapon('Master-crafted Power Weapon', 'Melee Weapons'),
         weapon("Imperium's Sword", 'Melee Weapons'),
         weapon('Particle beamer', 'Ranged Weapons'),
+        { ...weapon('Accelerator (Heavy Bolt Pistol)', 'Ranged Weapons'), id: upgradedWeaponId('pistol', 'accelerator') },
       ],
       [model],
       [
         choice([{ ...option('sword', 1, 1), name: "Imperium's Sword", pieceCounts: [{ name: "Imperium's Sword", count: 1 }] }], 1, true),
       ].map((entry) => ({ ...entry, kind: 'enhancement' as const })),
     ).map((profile) => profile.name),
-  ).toEqual(["Imperium's Sword"])
+  ).toEqual(["Imperium's Sword", 'Accelerator (Heavy Bolt Pistol)'])
 })
 
 describe('loadout instructions', () => {

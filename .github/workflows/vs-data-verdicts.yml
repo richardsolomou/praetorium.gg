@@ -2,6 +2,7 @@ name: VS Data verdicts
 
 # Prices and freezes every saved list in production's newest backup on main's snapshot and on a VS Data pin branch's,
 # and records the result as the `verdicts` check on the head it read at its start, so a later push gets no verdict.
+# Once main's catalogue no longer gives the branch its name, it compares nothing and records no verdict.
 # catalogue-publish.yml dispatches it once it pins the branch's snapshot. Only main's copy runs, in main-only, from main's
 # code: the branch gives its catalogue.json alone, read as data. The log is public, so the gates print only the names of
 # what changed, the steps that read players' lists print none of their errors, and nothing is uploaded.
@@ -60,8 +61,24 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: richardsolomou/ras-stack/actions/setup-js@v1
+      # Main's snapshot holds the catalogue changes merged since the branch was cut and the branch's doesn't, so comparing
+      # them would judge those changes with the pins. VS Data live replaces such a PR, which the last step has it do now.
+      - name: Check that main's catalogue still names the branch
+        id: main
+        env:
+          SHA: ${{ steps.head.outputs.sha }}
+        run: |
+          set -euo pipefail
+          sources="$(gh api "repos/$GITHUB_REPOSITORY/contents/catalogue?ref=$SHA" --jq '.[] | select(.path == "catalogue/sources.json") | .sha')"
+          named="$(node scripts/vsDataPin.ts branch "$sources")"
+          if [[ "$named" != "$BRANCH" ]]; then
+            echo "::notice::Main's catalogue now names these pins $named, so $BRANCH gets no verdict"
+            echo 'stale=true' >> "$GITHUB_OUTPUT"
+          fi
       # A head whose snapshot isn't pinned yet still pins main's, so comparing it would pass a pin nothing compared.
       - name: Read the head's snapshot pin
+        if: ${{ !steps.main.outputs.stale }}
         env:
           SHA: ${{ steps.head.outputs.sha }}
         run: |
@@ -75,13 +92,14 @@ jobs:
           fi
       - uses: ./.github/actions/newest-backup
         id: backup
+        if: ${{ !steps.main.outputs.stale }}
         with:
           dokploy-url: ${{ secrets.DOKPLOY_URL }}
           dokploy-api-key: ${{ secrets.DOKPLOY_API_KEY }}
           postgres-id: ${{ vars.DOKPLOY_PRODUCTION_POSTGRES_ID }}
-      - uses: richardsolomou/ras-stack/actions/setup-js@v1
       # Only the tables fetchProductionCopy.ts reads, then its own query over them, as it reads production.
       - name: Restore the list tables and copy the lists
+        if: ${{ !steps.main.outputs.stale }}
         timeout-minutes: 30
         env:
           CONTAINER: ${{ job.services.postgres.id }}
@@ -124,6 +142,7 @@ jobs:
           echo "Copied the lists of the newest backup"
       # The sync reads the checkout's own catalogue.json, so the head's stands in for main's while its snapshot syncs.
       - name: Sync main's snapshot and the head's
+        if: ${{ !steps.main.outputs.stale }}
         timeout-minutes: 30
         env:
           R2_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -138,6 +157,7 @@ jobs:
           git checkout -- catalogue.json
       - name: Compare every saved list on both snapshots
         id: gates
+        if: ${{ !steps.main.outputs.stale }}
         timeout-minutes: 45
         env:
           NODE_OPTIONS: --max-old-space-size=8192
@@ -167,9 +187,9 @@ jobs:
           head_run frozenUnitsParity.ts fu
           rm -rf "$out" "$RUNNER_TEMP/production-lists.ndjson.gz"
           [[ "$passed" == true ]]
-      # Every run that read a head ends with a verdict on it, whichever step failed.
+      # Every run that read a head main's catalogue still names ends with a verdict on it, whichever step failed.
       - name: Record the verdict on the head
-        if: always() && steps.head.outputs.sha
+        if: always() && steps.head.outputs.sha && !steps.main.outputs.stale
         env:
           SHA: ${{ steps.head.outputs.sha }}
           PASSED: ${{ steps.gates.outcome == 'success' }}
@@ -182,9 +202,12 @@ jobs:
           else
             conclusion=failure
             title='Saved lists change, or could not be compared'
-            # The check is public too: no line with a digit reaches it.
-            summary="$(grep -v '[0-9]' "$RUNNER_TEMP/verdict-lines" 2> /dev/null || true)"
-            summary="${summary:-The run failed before it compared the saved lists.}"
+            # The check is public too: no line with a digit reaches it, but for a changed unit's, whose VS Data ID can
+            # carry one, as `aeldari-2.cobra` does.
+            summary="$(grep -E '^([^0-9]*|  [a-z0-9-]+\.[a-z0-9-]+: [A-Za-z, ]+)$' "$RUNNER_TEMP/verdict-lines" 2> /dev/null || true)"
+            # GitHub refuses a summary over 65,535 characters, which would leave the head without its verdict.
+            if (( ${#summary} > 60000 )); then summary="${summary:0:60000}"$'\n''… the run names the rest'; fi
+            summary="$(printf '```\n%s\n```' "${summary:-The run failed before it compared the saved lists.}")"
           fi
           # GitHub drops the details URL of a check run this token creates, so scripts/vsDataPin.ts finds this run by the
           # external id.
@@ -193,8 +216,8 @@ jobs:
             -f details_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" -f external_id="$GITHUB_RUN_ID" \
             -f "output[title]=$title" -f "output[summary]=$summary" > /dev/null
           echo "Recorded verdicts: $conclusion"
-      # vs-data-live.yml merges a pin PR on a passed verdict and comments for the owner on a failed one, so it looks again
-      # now rather than at its next run.
+      # vs-data-live.yml merges a pin PR on a passed verdict, comments for the owner on a failed one and replaces a PR
+      # main's catalogue no longer names, so it looks again now rather than at its next run.
       - name: Check the VS Data pin PR
         if: always() && steps.head.outputs.sha
         run: gh workflow run vs-data-live.yml --repo "$GITHUB_REPOSITORY" --ref main

@@ -16,7 +16,7 @@ import {
   vsWithSpread,
 } from '../../../../core/unitChoices'
 import type { VsDataDefinitions } from '../../../../core/vsDataConstruction'
-import { type VsProblem, type VsRosterUnit, vsUnderMinimum } from '../../../../core/vsDataRoster'
+import { type VsProblem, type VsRosterUnit, vsUnderMinimum, vsWargearPoints } from '../../../../core/vsDataRoster'
 import { vsRegrouped, vsResized, vsUnitDefinitions, vsUnitProblems, vsUnitSize, type VsUnitRecords } from '../../../../core/vsDataUnit'
 import { type KeyedPick, positionedAnnotatedPicks, positionedPicks } from '../rosterPicks'
 import { pressedCounts, type SpreadUpdate } from './loadoutModel'
@@ -109,7 +109,13 @@ function vsEdited<T extends RosterPick>(
  * melee weapon, for a patron whose weapons it has yet to take: the player arms it next, as they arm a new pick. Refused,
  * the patron could never change back.
  */
-function vsChosen<T extends RosterPick>(pick: T, unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined, key: string, optionId: string): T {
+function vsChosen<T extends RosterPick>(
+  pick: T,
+  unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined,
+  key: string,
+  optionId: string,
+  allowed: (problem: VsProblem) => boolean = vsUnderMinimum,
+): T {
   const ids = unit?.choices.find((choice) => choice.key === key)?.options.map((option) => option.id) ?? []
   return vsEdited(
     pick,
@@ -119,7 +125,7 @@ function vsChosen<T extends RosterPick>(pick: T, unit: Pick<SizedUnit, 'choices'
       const counts = Object.fromEntries(ids.map((id) => [id, id === optionId ? 1 : 0]))
       return vsWithSpread(definitions, picked, key, current, counts, army)
     },
-    vsUnderMinimum,
+    allowed,
   )
 }
 
@@ -129,21 +135,27 @@ function vsSpread<T extends RosterPick>(
   unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined,
   key: string,
   update: SpreadUpdate,
+  allowed?: (problem: VsProblem) => boolean,
 ): T {
   const ids = unit?.choices.find((choice) => choice.key === key)?.options.map((option) => option.id) ?? []
-  return vsEdited(pick, unit?.vs, (definitions, picked, vs, army) => {
-    const held = key === VS_MODELS ? vs.models : (vs.options[key] ?? {})
-    const current = Object.fromEntries(ids.map((id) => [id, held[id] ?? 0]))
-    const counts = update(current)
-    if (!counts) return null
-    if (key !== VS_MODELS) return vsWithSpread(definitions, picked, key, current, counts, army)
-    const regrouped = { ...picked, models: { ...vs.models, ...counts } }
-    // A model given up takes its options with it, so the unit is refitted at the size it keeps. Counts none of its
-    // compositions field are refused, never moved into one the player did not ask for, even where the refit cures
-    // another problem beside it, as wargear past its cap.
-    const next = vsRegrouped(definitions, regrouped, vsUnitSize(definitions, picked), army)
-    return vsUnitProblems(definitions, next, army).some((problem) => problem.code === 'unit-composition') ? null : next
-  })
+  return vsEdited(
+    pick,
+    unit?.vs,
+    (definitions, picked, vs, army) => {
+      const held = key === VS_MODELS ? vs.models : (vs.options[key] ?? {})
+      const current = Object.fromEntries(ids.map((id) => [id, held[id] ?? 0]))
+      const counts = update(current)
+      if (!counts) return null
+      if (key !== VS_MODELS) return vsWithSpread(definitions, picked, key, current, counts, army)
+      const regrouped = { ...picked, models: { ...vs.models, ...counts } }
+      // A model given up takes its options with it, so the unit is refitted at the size it keeps. Counts none of its
+      // compositions field are refused, never moved into one the player did not ask for, even where the refit cures
+      // another problem beside it, as wargear past its cap.
+      const next = vsRegrouped(definitions, regrouped, vsUnitSize(definitions, picked), army)
+      return vsUnitProblems(definitions, next, army).some((problem) => problem.code === 'unit-composition') ? null : next
+    },
+    allowed,
+  )
 }
 
 /** Whether a VS Data pick takes changes to its groups' counts, each pressed in turn as `spread` presses it. */
@@ -182,6 +194,43 @@ export function vsTakesSteps(
     current = next
   }
   return true
+}
+
+/** One press on a unit's wargear: a group's answer, as `choose` presses it, or a change to its counts, as `spread` does. */
+export type WargearPress = readonly [key: string, press: string | SpreadUpdate]
+
+/**
+ * What presses made in turn change a VS Data pick's price by, against what it holds now or, with `after`, once those
+ * presses are made. A press its checker refuses is priced all the same, for an option shown but not offered. Undefined
+ * where a press changes no counts, or the unit's records can't price it.
+ */
+export function vsPriceChange(
+  pick: RosterPick,
+  unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined,
+  presses: readonly WargearPress[],
+  after: readonly WargearPress[] = [],
+): number | undefined {
+  const records = unit?.vs
+  const held: RosterPick = withHeldVs(pick)
+  if (!records?.points || !held.vs) return undefined
+  if (!records.points.length) return 0
+  const definitions = remember(vsDefinitions, records, () => vsUnitDefinitions(records))
+  const pressed = (from: RosterPick | undefined, made: readonly WargearPress[]) => {
+    let current = from
+    for (const [key, press] of made) {
+      if (!current) return undefined
+      const any = () => true
+      const next: RosterPick =
+        typeof press === 'string' ? vsChosen(current, unit, key, press, any) : vsSpread(current, unit, key, press, any)
+      current = next === current ? undefined : next
+    }
+    return current
+  }
+  const from = pressed(held, after)
+  const to = pressed(from, presses)
+  if (!from?.vs || !to?.vs) return undefined
+  const points = ({ models, options }: VsPick) => vsWargearPoints(definitions, { unit: records.unit.id, models, options })
+  return points(to.vs) - points(from.vs)
 }
 
 const takenOf = (options: VsPick['options']) =>

@@ -93,6 +93,13 @@ it("says a save read the list's customisations only when it edits a copy this co
   expect({ older, current: marked() }).toEqual({ older: [undefined], current: [true] })
 })
 
+it("says a save built from an older app's copy never read the customisations, though a refetch has since marked the device copy", async () => {
+  const marked = () => state.operations.map((operation) => (operation.input as { customUnits?: true }).customUnits)
+  state.documents['roster:army'] = { data: { ...original, customUnits: true, createdAt: 1, updatedAt: 1 }, serverVersion: 1 }
+  await saveRoster({ data: { ...original, limit: 1500 }, fromOlderCopy: true })
+  expect(marked()).toEqual([undefined])
+})
+
 it('accepts the existing builder empty-preparation default for an unchanged null-preparation roster', async () => {
   const reviewed = { ...original, prep: { stratagems: [], secondaries: [], reminders: [], remindersEnabled: true } }
   await saveRoster({ data: { ...reviewed, limit: 1000 } }, reviewed)

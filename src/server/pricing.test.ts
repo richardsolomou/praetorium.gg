@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { checkRoster } from 'vs-data/roster'
 import type { OptionalRuleId } from '../core/battle'
 import type { FixtureEntry as SelectionEntry } from './catalogue.fixtures'
 import { calculateRosterPrice, findEnhancementDescription, savedRosterPriceInput, resolveDisposition } from '../shared/pricing'
@@ -15,6 +16,12 @@ import type { RosterPick } from '../core/roster'
 import { type VsPointsIndex, vsPointsIndex } from '../shared/vsDataPoints'
 import { routeSlug } from '../core/slug'
 import { normalisePicks } from '../client/features/rosters/rosterPicks'
+
+// VS Data's own checker, which one test makes refuse every Enhancement limit.
+vi.mock('vs-data/roster', async (importOriginal) => {
+  const original = await importOriginal<typeof import('vs-data/roster')>()
+  return { ...original, checkRoster: vi.fn(original.checkRoster) }
+})
 
 const cappedLord = (id: string, name: string) => ({
   id,
@@ -1731,5 +1738,19 @@ describe('the Enhancements a King of the Colosseum list holds', () => {
   it('counts one held by a unit under an either-or limit', () => {
     expect(overCap('ethereal', 'captain')).toEqual([])
     expect(overCap('ethereal', 'captain', 'scout')).toEqual(['allows at most 2 Enhancements, has 3'])
+  })
+
+  it('prices the list and claims no count where the checker refuses every limit', () => {
+    let asked = 0
+    vi.mocked(checkRoster).mockImplementation(() => {
+      // An unbounded search would never return, so it fails here instead of hanging the run.
+      if (++asked > 50) throw new Error('asked for limit after limit')
+      return [{ code: 'enhancement-limit', message: 'a roster takes at most 0 enhancements' }]
+    })
+    try {
+      expect(overCap('ethereal', 'captain', 'scout')).toEqual([])
+    } finally {
+      vi.mocked(checkRoster).mockReset()
+    }
   })
 })

@@ -434,11 +434,19 @@ export function priceVsUnit(
       price({ kind: 'enhancement', faction, detachment: enhancement.data.detachment, enhancement: id }, `enhancement:${enhancement.id}`)
     )
   }, 0)
-  const carriedPoints = priced.carried.reduce(
-    (sum, { item, count, option }) => sum + count * itemPoints(definitions, unit, item, option),
-    0,
-  )
-  return { points: unitPoints + enhancementPoints + carriedPoints, unpriced: missing }
+  return { points: unitPoints + enhancementPoints + carriedPoints(definitions, unit, priced.carried), unpriced: missing }
+}
+
+const carriedPoints = (definitions: VsDataDefinitions, unit: Definition<'unit'>, items: readonly CarriedItem[]) =>
+  items.reduce((sum, { item, count, option }) => sum + count * itemPoints(definitions, unit, item, option), 0)
+
+/**
+ * What the wargear a unit carries adds to its price, as `priceVsUnit` charges it. Two loadouts of a unit differ in price
+ * by this alone, so it prices a swap from the unit's own records (`vsUnitRecords`), without its roster.
+ */
+export function vsWargearPoints(definitions: VsDataDefinitions, picked: VsRosterUnit): number {
+  const unit = definitions.get('unit', picked.unit)
+  return unit ? carriedPoints(definitions, unit, carriedByOption(definitions, picked)) : 0
 }
 
 /**
@@ -782,9 +790,10 @@ const keywordsBy =
 /**
  * How many Enhancements the roster counts towards a limit, those its Detachments give automatically included, for a format
  * whose limit is no VS Data battle size's. VS Data's checker says only that a limit is broken, never the count, so this is
- * the smallest limit it accepts.
+ * the smallest limit it accepts. Null where it refuses even the most the roster could hold, one for each unit naming an
+ * Enhancement and each its Detachments give automatically: its refusal is then about something other than the count.
  */
-export function countedEnhancements(definitions: VsDataDefinitions, roster: VsRoster): number {
+export function countedEnhancements(definitions: VsDataDefinitions, roster: VsRoster): number | null {
   const checked = checkedBy(definitions)
   const options = { keywords: keywordsBy(definitions, roster) }
   const accepts = (enhancements: number) => {
@@ -792,7 +801,10 @@ export function countedEnhancements(definitions: VsDataDefinitions, roster: VsRo
     const get = ((kind, id) => (kind === 'battle-size' ? size : checked.get(kind, id))) as RosterDefinitions['get']
     return !checkRoster({ ...checked, get }, { ...roster, battleSize: size.id }, options).some(({ code }) => code === 'enhancement-limit')
   }
-  let count = 0
-  while (!accepts(count)) count++
-  return count
+  const named = roster.units.filter((picked) => picked.enhancement).length
+  const automatic = definitions
+    .all('enhancement')
+    .filter(({ data }) => data.automatic && roster.detachments.includes(data.detachment)).length
+  for (let count = 0; count <= named + automatic; count++) if (accepts(count)) return count
+  return null
 }

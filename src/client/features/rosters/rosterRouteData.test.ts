@@ -166,3 +166,14 @@ it.each([
   await loadRoster(client, 'army', {}, preload)
   expect(prepare).toHaveBeenCalledTimes(calls)
 })
+
+it("opens a copy an older app left on the device as one, so the builder's saves say so", async () => {
+  const client = newClient()
+  const older = { ...bootstrap('Saved army', 0, true), olderCopy: true } as ReturnType<typeof bootstrap>
+  client.setQueryData(rosterBootstrapQuery('army').queryKey, older)
+  vi.spyOn(functions, 'outdatedSealedEventEntriesForRoster').mockResolvedValue([] as never)
+  vi.spyOn(functions, 'rosterBootstrap').mockResolvedValue(older)
+  await load(client)
+  const access = client.getQueryData(rosterAccessQuery('army').queryKey)
+  expect(access && 'olderCopy' in access ? access.olderCopy : undefined).toBe(true)
+})

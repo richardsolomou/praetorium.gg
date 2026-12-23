@@ -225,10 +225,13 @@ function AppShell() {
   // Kept per mount: when Android rebuilds the screen mid-sign-in, the old mount's browser result must not use up a
   // callback that only the new mount can deliver.
   const [authAttempts] = useState(() =>
-    nativeAuthAttempts({
-      set: (value) => setSecureValue(PENDING_AUTH_KEY, value),
-      remove: () => deleteSecureValue(PENDING_AUTH_KEY),
-    }),
+    nativeAuthAttempts(
+      {
+        set: (value) => setSecureValue(PENDING_AUTH_KEY, value),
+        remove: () => deleteSecureValue(PENDING_AUTH_KEY),
+      },
+      (error) => captureNativeException('native_auth', error),
+    ),
   )
   const lifecycle = useRef(initialAppLifecycle(AppState.currentState))
   const [initialShell] = useState(() => initialAppShellState(AppState.currentState === 'active'))
