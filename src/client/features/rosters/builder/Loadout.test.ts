@@ -589,6 +589,17 @@ describe('a customised unit in the pane', () => {
     expect(markup).toMatch(/aria-label="Reset invulnerable save"(?![^>]*disabled)/)
   })
 
+  it('shows the save an Enhancement gives a unit that prints none in customise mode, as outside it', () => {
+    const granted = profiles('4', '5+', '4').map((profile) => ({
+      ...profile,
+      values: profile.values.map((value) => (value.name === 'InSv' ? { ...value, baseValue: '', modifiers: ['Voidstone'] } : value)),
+    }))
+    const markup = pane({ custom: {}, onChange: () => undefined }, { shown: granted, printed: granted, stored: {} })
+    const invuln = markup.slice(markup.indexOf('data-step="invulnerable save"'), markup.indexOf('aria-label="More invulnerable save"'))
+    expect(invuln).toContain('>5+<')
+    expect(invuln).not.toContain('None')
+  })
+
   it('changes the copy of a weapon an Enhancement improves on its printed line', () => {
     const upgraded = 'bolter|upgraded:relic'
     const markup = pane(

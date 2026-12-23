@@ -134,7 +134,14 @@ function OpenPane({ custom }: { custom: CustomUnit | undefined }) {
         onDone={customising ? done : undefined}
       />
       {open === 0 ? (
-        <CustomUnitSection custom={custom ?? {}} customising={customising} onChange={() => {}} reveal={revealing} onRevealed={revealed} />
+        <CustomUnitSection
+          custom={custom ?? {}}
+          customising={customising}
+          onChange={() => {}}
+          onRemove={() => {}}
+          reveal={revealing}
+          onRevealed={revealed}
+        />
       ) : null}
     </aside>
   )
@@ -152,6 +159,20 @@ it.each([
   for (const step of steps) await act(async () => button(step)!.click())
   expect(controls()).toBe(0)
   expect(document.body.textContent).toContain('+37')
+})
+
+it('closes the removal’s confirmation with the mode, so it never confirms for the list taken in under it', async () => {
+  await mount(<OpenPane custom={{ points: 37 }} />)
+  await act(async () => button('Customise unit')!.click())
+  await act(async () => button('Remove customisation')!.click())
+  expect(document.body.querySelector('[role="alertdialog"]')).not.toBeNull()
+  await act(async () => button('Take the list in')!.click())
+  // The dialog leaves once its closing settles.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+  expect(document.body.querySelector('[role="alertdialog"]')).toBeNull()
+  await act(async () => button('Customise unit')!.click())
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+  expect(document.body.querySelector('[role="alertdialog"]')).toBeNull()
 })
 
 it('scrolls to the controls when the mode turns on, and not when the unit opens again after the pane closed', async () => {
