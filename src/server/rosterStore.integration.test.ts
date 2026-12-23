@@ -185,6 +185,55 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     expect(await discovered()).toEqual([])
   })
 
+  it('keeps a public list with a custom unit out of discovery and its counts until its customisation is gone', async () => {
+    const store = new ProductOperator(fresh.database)
+    const id = randomUUID()
+    const userId = randomUUID()
+    const catalogueId = `catalogue-${randomUUID()}`
+    const now = Date.now()
+    const discovered = async () => {
+      const { rows, groups } = await store.discoverRosters({
+        audience: 'public',
+        viewerId: null,
+        sort: 'updated-desc',
+        catalogueIds: [catalogueId],
+        detachmentIds: null,
+        before: null,
+        limit: 10,
+        tally: true,
+      })
+      const counted = (groups ?? []).filter((group) => group.catalogueId === catalogueId).reduce((sum, group) => sum + group.count, 0)
+      return { rows: rows.map((row) => row.id), counted }
+    }
+    const save = (picks: unknown[], at: number) =>
+      store.saveRoster({
+        id,
+        userId,
+        name: 'House-ruled roster',
+        catalogueId,
+        detachmentId: null,
+        disposition: null,
+        limit: 1_000,
+        picks: JSON.stringify(picks),
+        prep: null,
+        tags: '[]',
+        waivedRules: '[]',
+        optionalRules: '[]',
+        borrowedDetachmentId: null,
+        visibility: 'public',
+        source: 'editable',
+        customUnits: true,
+        now: at,
+      })
+    await save([{ entryId: 'squad' }, { entryId: 'captain', custom: { abilities: [{ name: 'Champion', description: '' }] } }], now)
+    expect(await discovered()).toEqual({ rows: [], counted: 0 })
+    // A customisation that changes nothing is no custom unit.
+    await save([{ entryId: 'squad' }, { entryId: 'captain', custom: { points: 0, units: { captain: {} } } }], now + 1)
+    expect(await discovered()).toEqual({ rows: [id], counted: 1 })
+    await save([{ entryId: 'squad', custom: { points: 5 } }], now + 2)
+    expect(await discovered()).toEqual({ rows: [], counted: 0 })
+  })
+
   /** One player's lists on a catalogue of their own, saved at `now`, and the stored prices to write for them. */
   const pricedLists = () => {
     const store = new ProductOperator(fresh.database)
