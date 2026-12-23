@@ -1,0 +1,1 @@
+ALTER TABLE "rosters" ADD COLUMN "has_custom_units" boolean;

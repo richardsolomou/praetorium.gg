@@ -69,6 +69,10 @@ export const isCustomPick = (pick: { custom?: CustomUnit } | undefined): boolean
   return Boolean(custom.points) || Boolean(custom.abilities?.length) || changesLine(custom.units) || changesLine(custom.weapons)
 }
 
+/** Whether a list's picks as stored hold a custom unit, which a roster's `hasCustomUnits` column keeps for Discover. */
+export const savedListIsCustom = (picks: string) =>
+  picks.includes('"custom"') && (JSON.parse(picks) as { custom?: CustomUnit }[]).some(isCustomPick)
+
 /** The points a pick's customisation adds to the price of the unit, or takes away. */
 export const customPointsOf = (pick: { custom?: CustomUnit } | undefined) => pick?.custom?.points ?? 0
 

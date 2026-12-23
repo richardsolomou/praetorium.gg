@@ -93,8 +93,9 @@ export const discoverRosters = readProcedure({ payload: t.string() }, async (tx,
   const { audience, viewerId, inPointsRangeUnder } = query
   if (audience === 'friends' && !viewerId) throw new SenderError('Invalid roster discovery')
   const outside = inPointsRangeUnder ? await outsidePointsRange(tx, inPointsRangeUnder) : null
+  // A list with a custom unit stays on its owner's profile and link but is never discovered, counted or trending.
   const rows = (await tx.db.rosterHeaders.visibility.filter('public'))
-    .filter((row) => !outside?.has(row.id))
+    .filter((row) => !row.hasCustomUnits && !outside?.has(row.id))
     .map((row) => ({ ...row, createdAt: safeNumber(row.createdAt), updatedAt: safeNumber(row.updatedAt) }))
   const page = discoveryPage(rows, query, audience === 'friends' ? await acceptedFriendIds(tx, viewerId!) : undefined)
   const full = await rostersInOrder(
