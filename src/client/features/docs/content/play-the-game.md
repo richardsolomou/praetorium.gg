@@ -66,6 +66,19 @@ Open **Units** under a player's name to see their units. Remove models and wound
 
 **Threats** under an opponent's name lists their surviving units, furthest-reaching first. Each row shows the unit's **Move**, its longest ranged weapon's **Range**, and the **Total** of the two. An attached unit counts as one unit, at the Move of its slowest model. Range includes what a rule that always applies adds to it, such as a leader's or a Detachment's. The list does not count Advance, charges, terrain, Fly or abilities used during play, and it shows no rules text. A unit in reserves or a transport shows where it is and has no total, since its reach depends on where it arrives or disembarks. A destroyed unit is left out. A list attached before battles kept loadouts shows its units without numbers.
 
+## Don't forget
+
+**Don't forget** on your side and **Watch out for** on your opponent's list what each surviving unit can do in the current phase, under the stratagems. On a phone, the CP button beside **End the phase** opens the same list below your stratagems. It changes as the battle moves on.
+
+- Swords mark what helps a unit attack and a shield marks what protects it. Press a line to read its rule.
+- The words after a line say when it holds, such as **if it charged**. **Check rule** means the rule has a condition to read first.
+- What damage costs a single model shows once it is that damaged.
+- **In their turn** comes up as your turn ends. It lists abilities you use in your opponent's turn, such as a reactive move, with the phase each is for.
+
+**Watch out for** leaves out what an opponent only picks or does for themselves in their own turn, such as Deep Strike, but names their army rule, such as Waaagh!, in their Command phase. Yours shows Deep Strike only for a unit still in reserves, and leaves out CP that the battle reminds you of itself.
+
+The list only covers abilities whose phase Praetorium knows, so check a unit's datasheet for the rest.
+
 ## Notes, timer and reminders
 
 **Battle note** records a rules call or house rule in the battle log, up to 500 characters. Anyone who can watch the battle can read notes. The pencil beside **Battle events** opens it.

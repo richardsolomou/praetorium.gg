@@ -158,8 +158,8 @@ const CHARACTERISTIC_NAMES: Partial<Record<DatasheetCharacteristicKind, string>>
 const rerolled = (reroll: CombatOptions['hitReroll'] | undefined, roll: string) =>
   reroll === 'ones' ? `Re-roll ${roll} 1s` : reroll && reroll !== 'none' ? `Re-roll ${roll}s` : undefined
 
-/** What one effect changes, in a chip's few words, or nothing for one those can't hold. */
-function effectName({ role, keyword, characteristic, options, invulnerable, toughness, ...effect }: Effect): string | undefined {
+/** What one effect changes, in a chip's few words, or nothing for one those can't hold. Phase reminders are worded by it too. */
+export function effectName({ role, keyword, characteristic, options, invulnerable, toughness, ...effect }: Effect): string | undefined {
   // Which phases, weapons and models it reaches is the card's to say.
   const reached = new Set(['phases', 'weapon', 'requiresWeaponKeyword', 'bearerOnly'])
   const { hitModifier, woundModifier, hitReroll, woundReroll, ...otherOptions } = options ?? {}

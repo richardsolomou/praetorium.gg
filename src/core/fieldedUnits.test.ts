@@ -52,3 +52,10 @@ test('the unit joined to it must carry what is asked of it', () => {
 test('copies counts exactly the units that fit the rest of the loadout', () => {
   expect(fields({ entryId: 'immortals', models: 10, wargear: {}, enhancements: [], copies: 2 })).toBe(false)
 })
+
+test('a loadout finds a unit, and the unit it joined, under any entry ID their book names them by', () => {
+  const listedAs = { 'old-lord': 'lord', 'old-destroyers': 'destroyers' }
+  const leading = { entryId: 'old-lord', wargear: {}, enhancements: [], with: 'old-destroyers' }
+  const asked = (like: UnitLike) => fieldsLoadout({ unit: { in: [unitLikeText(like)], out: [] } }, fielded, listedAs)
+  expect([asked(leading), asked({ ...leading, with: 'immortals' }), fields(leading)]).toEqual([true, false, false])
+})

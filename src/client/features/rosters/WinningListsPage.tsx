@@ -8,6 +8,7 @@ import { facetMatches, facetText, periodBounds, withinPeriod } from '../../../co
 import { editionFamilyId, listFamilyId } from '../../../core/catalogueEdition'
 import { groupBy } from '../../../core/collections'
 import { routeSlug } from '../../../core/slug'
+import { unitEntryIds } from '../../../core/listedUnits'
 import { ROSTER_SEARCH_MAX_LENGTH } from '../../../core/rosterDiscovery'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
@@ -96,7 +97,8 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
     const facts: WinningListFacts = {
       faction: (slugsOfFamily.get(listFamilyId(list)) ?? []).map((entry) => entry.slug),
       detachment: detachments.map((detachment) => detachment.slug),
-      unit: list.datasheets.map((datasheet) => datasheet.id),
+      // By each of a unit's entry IDs, so a link naming the one no row shows still finds its lists.
+      unit: list.datasheets.flatMap((datasheet) => unitEntryIds(datasheet.id, faction?.listedAs)),
       disposition: list.disposition ? [list.disposition] : [],
       placing: [String(list.placing)],
       players: [tournamentEventSize(list.event.players)],
@@ -133,12 +135,19 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
   ]
     .map(([value, label]) => ({ value, label }))
     .toSorted((left, right) => left.label.localeCompare(right.label))
-  // Units follow the factions chosen too, so the choices are what those lists field.
+  // Units follow the factions chosen too, so the choices are what those lists field, once each, and an ID a link chose.
+  const chosenUnits = new Set([...(facets.unit?.in ?? []), ...(facets.unit?.out ?? [])])
   const unitChoices = [
     ...new Map(
       read
         .filter(({ facts }) => facetMatches(filters.faction, facts.faction))
-        .flatMap(({ list }) => list.datasheets.map((datasheet) => [datasheet.id, datasheet.name] as const)),
+        .flatMap(({ list, faction }) =>
+          list.datasheets.flatMap(({ id, name }) =>
+            unitEntryIds(id, faction?.listedAs)
+              .filter((entryId) => entryId === id || chosenUnits.has(entryId))
+              .map((entryId) => [entryId, name] as const),
+          ),
+        ),
     ),
   ]
     .map(([value, label]) => ({ value, label }))

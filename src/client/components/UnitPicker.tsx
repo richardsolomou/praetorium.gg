@@ -5,13 +5,17 @@ import { FactionMark } from './FactionMark'
 import { SearchableSelect } from './SearchableSelect'
 import { showsOptionalDatasheet, type SourceTaggedDatasheet, useHiddenDatasheetSources } from '../datasheetSources'
 
-type UnitBook = { catalogueId: string; name: string; units: (SourceTaggedDatasheet & { id: string; points: number | null })[] }
+type UnitBook = {
+  catalogueId: string
+  name: string
+  units: (SourceTaggedDatasheet & { id: string; points: number | null; listedAs?: string })[]
+}
 
 const noBooks: (UnitBook & { icon?: ReactNode })[] = []
 
 const unitValue = (catalogueId: string, entryId: string) => JSON.stringify([catalogueId, entryId])
 
-/** Datasheets grouped by army, each marked with its faction. */
+/** Datasheets grouped by army, each marked with its faction. A unit held under several entry IDs has one row (`listedAs`), which any of them selects. */
 export function UnitPicker({
   index,
   extraBooks = noBooks,
@@ -40,7 +44,7 @@ export function UnitPicker({
         .map((book) => ({
           label: book.name,
           items: book.units
-            .filter((unit) => showsOptionalDatasheet(unit, hidden))
+            .filter((unit) => !unit.listedAs && showsOptionalDatasheet(unit, hidden))
             .map((unit) => ({
               value: unitValue(book.catalogueId, unit.id),
               label: unit.name,
@@ -51,11 +55,14 @@ export function UnitPicker({
         .filter((book) => book.items.length),
     [extraBooks, index, factions.data, hidden],
   )
+  const listed =
+    selected &&
+    index.find((book) => book.catalogueId === selected.catalogueId)?.units.find((unit) => unit.id === selected.entryId)?.listedAs
   return (
     <SearchableSelect
       {...props}
       virtualized
-      value={selected ? unitValue(selected.catalogueId, selected.entryId) : ''}
+      value={selected ? unitValue(selected.catalogueId, listed ?? selected.entryId) : ''}
       onValueChange={(value) => {
         const [catalogueId, entryId] = JSON.parse(value) as [string, string]
         onUnitChange(catalogueId, entryId)

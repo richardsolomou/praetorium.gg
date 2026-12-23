@@ -14,6 +14,7 @@ import {
 import { playedArmyFilterSchema, ROSTER_POINTS_BANDS, rosterDiscoveryFilterSchema } from './rosterDiscovery'
 import { rulesVersionStatus, takesDetachments } from './rosterDiscoveryScope'
 import { unitValues, type FieldedUnit } from './fieldedUnits'
+import { listedEntriesOf, type ListedEntries } from './listedUnits'
 
 type DiscoverSource = 'community' | 'played' | 'tournament'
 
@@ -84,7 +85,11 @@ export type DiscoverRow = {
  */
 const PRICED_FACETS: ReadonlySet<CountFacet> = new Set(['unit', 'points', 'legality'])
 
-type IndexedFaction = Parameters<typeof rulesVersionStatus>[0] & { id: string; detachments?: readonly { id: string }[] }
+type IndexedFaction = Parameters<typeof rulesVersionStatus>[0] & {
+  id: string
+  detachments?: readonly { id: string }[]
+  listedAs?: ListedEntries
+}
 
 function valuesOf(
   row: DiscoverRow,
@@ -101,7 +106,7 @@ function valuesOf(
       return row.detachmentIds
     // A loadout is no value a list carries, so only the ones asked for are counted.
     case 'unit':
-      return unitValues(row.units, unit)
+      return unitValues(row.units, unit, listedEntriesOf(factions, row))
     case 'rules': {
       const faction = factions.get(row.catalogueId)
       return faction ? [rulesVersionStatus(faction) ?? ''] : []
