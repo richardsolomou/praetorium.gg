@@ -2,13 +2,16 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   gladiusTaskForce,
   intercessorSquad,
+  joinedRecords,
   spaceMarines,
   squadCommandAlert,
   squadCommandRecords,
   squadPricedAt,
   vsOnlyLoaded,
   vsOnlyProfiled,
+  type VsOnlyRecords,
 } from '../../server/vsOnly.fixtures'
+import { vsRecord } from '../../server/catalogue.fixtures'
 import { vsFirstPickOf } from '../../shared/vsDataPicks'
 import type { AbilityReminder } from '../../core/reminders'
 import { emptyLocalState, queryResource, type LocalState } from '../../contracts/localState'
@@ -92,10 +95,11 @@ const squad = { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(vsOnlyLoade
 
 /**
  * Rules downloaded at `test-revision` that price the squad at `cost`, with its own rule a player can set an alert on, and
- * a saved list of `copies` of it, which Incursion allows four of.
+ * a saved list of `copies` of it, which Incursion allows four of, and the records of `more`.
  */
-function prepare(cost: number, copies = 1, alerts?: AbilityReminder[]) {
-  const catalogue = vsOnlyProfiled(vsOnlyLoaded({ ...squadCommandRecords, ...squadPricedAt(cost) }), 'test-revision')
+function prepare(cost: number, copies = 1, alerts?: AbilityReminder[], more?: VsOnlyRecords) {
+  const records = { ...squadCommandRecords, ...squadPricedAt(cost) }
+  const catalogue = vsOnlyProfiled(vsOnlyLoaded(more ? joinedRecords(records, more) : records), 'test-revision')
   const roster = saveRosterSchema.parse({
     id: 'roster',
     name: 'Army',
@@ -179,6 +183,28 @@ it('freezes an offline roster from real pricing and records the validation revis
     command: { kind: 'attach-roster', roster: { built: { revision: 'test-revision', units: [{ points: 80 }] } } },
     capturedRoster: { id: 'roster', picks: [{ entryId: intercessorSquad.entryId }] },
   })
+})
+
+it('freezes the army’s pick limits on a roster fielded offline, as the service does when it syncs', async () => {
+  const doctrines = 'space-marines.combat-doctrines'
+  const selection = { choose: 1, at: [{ at: 'round-start' }], repeat: 'once-per-battle', lasts: 'battle-round' }
+  prepare(80, 1, undefined, {
+    definitions: { faction: { [spaceMarines.faction]: vsRecord('Adeptus Astartes', { armyRules: [doctrines] }) } },
+    rules: [
+      {
+        kind: 'ability',
+        id: doctrines,
+        aliases: [],
+        name: 'Combat Doctrines',
+        summary: 'Combat Doctrines does something.',
+        data: { facts: { format: 'vs-data-facts', version: '1', fields: { options: { selection } } } },
+      },
+    ],
+  })
+  await attach()
+  expect(mocks.queue.mock.calls[0]?.[1].command.roster.built.choiceLimits).toEqual([
+    { rule: 'Combat Doctrines', selection: expect.objectContaining({ repeat: 'once-per-battle' }) },
+  ])
 })
 
 it('fields an offline roster as stored, without a translation it was served', async () => {

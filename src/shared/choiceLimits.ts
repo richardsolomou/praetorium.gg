@@ -146,7 +146,7 @@ export function withFrozenChoiceLimits<T extends Roster>(roster: T, loaded: Load
         ...(addedBy.length ? { addedBy: [...new Set(addedBy)].slice(0, CHOICE_LIMIT_ENTRIES_MAX) } : {}),
       })
       // A limit the battle's schema refuses would refuse the whole list, so it is left out: that rule limits nothing.
-      if (limit.success) limits.push(limit.data as FrozenChoiceLimit)
+      if (limit.success) limits.push(limit.data)
       else console.error({ event: 'choice_limit_freeze_failed', catalogueId: built.catalogueId, rule, error: limit.error.message })
     }
     return limits.length ? { ...roster, built: { ...kept, choiceLimits: limits.slice(0, CHOICE_LIMITS_MAX) } } : unfrozen

@@ -11,7 +11,7 @@ export type FrozenChoiceRestriction = { source: string; only: string[]; units: s
  * How the army picks one rule's options, as fielding froze it from the rules its list holds (`withFrozenChoiceLimits`):
  * the rule's selection, or the one another rule puts in its place (`selectionFrom`); the extra uses of spent options its
  * rules bring; the options some units are held to; the army or Detachment rule that keeps every option active; and the
- * rules that add an army pick of it.
+ * rules and bought Stratagems that add an army pick of it beside the rule's own, which `choose` doesn't count.
  */
 export type FrozenChoiceLimit = {
   rule: string

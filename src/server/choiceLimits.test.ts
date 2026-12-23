@@ -1,17 +1,23 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { Roster } from '../core/battle'
 import { commandSchema } from '../core/commands'
 import { withFrozenChoiceLimits } from '../shared/choiceLimits'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { vsRecord } from './catalogue.fixtures'
+import { withFrozenCombat } from './rosterUsage'
 import {
+  characterRecord,
   gladiusList,
+  gravisCaptain,
+  gravisCaptainRecords,
+  joinedRecords,
   gladiusTaskForce,
   intercessorSquad,
   spaceMarines,
   squadRecordWith,
   vsOnlyCatalogue,
   vsOnlyLoaded,
+  type VsOnlyRecords,
 } from './vsOnly.fixtures'
 
 const doctrines = 'space-marines.combat-doctrines'
@@ -40,64 +46,90 @@ const rule = (id: string, name: string, fields: Record<string, unknown>) => ({
 /**
  * Combat Doctrines picked once per battle, a second army rule that keeps both its options active, a Detachment rule that
  * puts its own selection in place and gives an extra use while the army has INFANTRY (and one while it has a VEHICLE),
- * an ability both squads hold that gives one more and holds them to Tactical Doctrine, and a Stratagem of the Detachment
- * that adds an army pick beside the rule's own (one no Detachment of the list holds adds none).
+ * an ability both squads hold that gives one more, holds them to Tactical Doctrine and adds an army pick beside the
+ * rule's own, and a Stratagem of the Detachment that adds one too (one no Detachment of the list holds adds none). The squads have
+ * `squadKeywords` where given, else their own, and the records of `more` join them.
  */
-const loaded = vsOnlyCatalogue(
-  vsOnlyLoaded({
-    definitions: {
-      faction: { [spaceMarines.faction]: vsRecord('Adeptus Astartes', { armyRules: [doctrines, paragon] }) },
-      detachment: {
-        [gladiusTaskForce.id]: vsRecord('Gladius Task Force', { faction: spaceMarines.faction, rules: [gladius], stratagems: [surge] }),
-      },
-      unit: { [intercessorSquad.unit]: squadRecordWith({ abilities: [discipline] }) },
-    },
-    rules: [
-      rule(doctrines, 'Combat Doctrines', {
-        options: {
-          selection: {
-            choose: 1,
-            at: [{ at: 'phase-start', phase: 'command', turn: 'own' }],
-            repeat: 'once-per-battle',
-            lasts: 'battle-round',
-          },
-        },
-        combat: combat({ choices: [option('Devastator Doctrine'), option('Tactical Doctrine')], default: 0 }),
-      }),
-      rule(paragon, 'Codex Paragon', {
-        combat: combat({
-          choices: [{ conditions: [], effects: [{ ...reroll, activates: ['Devastator Doctrine', 'Tactical Doctrine'] }] }],
-          default: 1,
-        }),
-      }),
-      rule(gladius, 'Gladius Doctrine', {
-        options: {
-          overrides: [
-            {
-              rule: ref(doctrines),
-              selection: { choose: 1, at: [{ at: 'round-start' }], repeat: 'free', lasts: 'battle-round', starts: ['Tactical Doctrine'] },
+const loadedWith = (squadKeywords?: string[], more: VsOnlyRecords = {}) =>
+  vsOnlyCatalogue(
+    vsOnlyLoaded(
+      joinedRecords(
+        {
+          definitions: {
+            faction: { [spaceMarines.faction]: vsRecord('Adeptus Astartes', { armyRules: [doctrines, paragon] }) },
+            detachment: {
+              [gladiusTaskForce.id]: vsRecord('Gladius Task Force', {
+                faction: spaceMarines.faction,
+                rules: [gladius],
+                stratagems: [surge],
+              }),
             },
-          ],
-          extraUses: [
-            { rule: ref(doctrines), count: 1, whileArmyHas: ['INFANTRY'] },
-            { rule: ref(doctrines), options: ['Devastator Doctrine'], count: 2, whileArmyHas: ['VEHICLE'] },
+            unit: {
+              [intercessorSquad.unit]: squadRecordWith({ abilities: [discipline], ...(squadKeywords ? { keywords: squadKeywords } : {}) }),
+            },
+          },
+          rules: [
+            rule(doctrines, 'Combat Doctrines', {
+              options: {
+                selection: {
+                  choose: 1,
+                  at: [{ at: 'phase-start', phase: 'command', turn: 'own' }],
+                  repeat: 'once-per-battle',
+                  lasts: 'battle-round',
+                },
+              },
+              combat: combat({ choices: [option('Devastator Doctrine'), option('Tactical Doctrine')], default: 0 }),
+            }),
+            rule(paragon, 'Codex Paragon', {
+              combat: combat({
+                choices: [{ conditions: [], effects: [{ ...reroll, activates: ['Devastator Doctrine', 'Tactical Doctrine'] }] }],
+                default: 1,
+              }),
+            }),
+            rule(gladius, 'Gladius Doctrine', {
+              options: {
+                overrides: [
+                  {
+                    rule: ref(doctrines),
+                    selection: {
+                      choose: 1,
+                      at: [{ at: 'round-start' }],
+                      repeat: 'free',
+                      lasts: 'battle-round',
+                      starts: ['Tactical Doctrine'],
+                    },
+                  },
+                ],
+                extraUses: [
+                  { rule: ref(doctrines), count: 1, whileArmyHas: ['INFANTRY'] },
+                  { rule: ref(doctrines), options: ['Devastator Doctrine'], count: 2, whileArmyHas: ['VEHICLE'] },
+                ],
+                // Neither adds an army pick: one goes to a unit, the other replaces the army's.
+                picks: [
+                  { rule: ref(doctrines), to: 'unit', with: 'adds' },
+                  { rule: ref(doctrines), to: 'army', with: 'replaces' },
+                ],
+              },
+            }),
+            rule(discipline, 'Codex Discipline', {
+              options: {
+                extraUses: [{ rule: ref(doctrines), options: ['Tactical Doctrine'], count: 1 }],
+                restricts: [{ rule: ref(doctrines), only: ['Tactical Doctrine'], units: ['INTERCESSOR SQUAD'] }],
+                picks: [{ rule: ref(doctrines), to: 'army', with: 'adds' }],
+              },
+            }),
+            ...[surge, elsewhere].map((id) =>
+              rule(id, id === surge ? 'Doctrinal Surge' : 'Borrowed Doctrine', {
+                options: { picks: [{ rule: ref(doctrines), to: 'army', with: 'adds' }] },
+              }),
+            ),
           ],
         },
-      }),
-      rule(discipline, 'Codex Discipline', {
-        options: {
-          extraUses: [{ rule: ref(doctrines), options: ['Tactical Doctrine'], count: 1 }],
-          restricts: [{ rule: ref(doctrines), only: ['Tactical Doctrine'], units: ['INTERCESSOR SQUAD'] }],
-        },
-      }),
-      ...[surge, elsewhere].map((id) =>
-        rule(id, id === surge ? 'Doctrinal Surge' : 'Borrowed Doctrine', {
-          options: { picks: [{ rule: ref(doctrines), to: 'army', with: 'adds' }] },
-        }),
+        more,
       ),
-    ],
-  }),
-)
+    ),
+  )
+const loaded = loadedWith()
 
 const squad = (key: string) => ({ key, entryId: intercessorSquad.entryId, name: 'Intercessor Squad', points: 80, models: 5 })
 const pick = { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(loaded, gladiusList, intercessorSquad.entryId)! }
@@ -136,7 +168,7 @@ it('freezes how the army picks its rules’ options from the records its list ho
       ],
       restrictions: [{ source: 'Codex Discipline', only: ['Tactical Doctrine'], units: ['INTERCESSOR SQUAD'] }],
       allActive: 'Codex Paragon',
-      addedBy: ['Doctrinal Surge'],
+      addedBy: ['Codex Discipline', 'Doctrinal Surge'],
     },
   ])
 })
@@ -149,4 +181,208 @@ it('reads a list whose limits a later version wrote with a value it does not kno
   const command = stored({ ...fielded, built: { ...fielded.built!, choiceLimits: later as never } })
   expect(command.kind === 'attach-roster' && command.roster.built?.units).toHaveLength(2)
   expect(command.kind === 'attach-roster' && command.roster.built?.choiceLimits).toBeUndefined()
+})
+
+vi.mock('./app', () => ({ app: vi.fn() }))
+const limitsOf = (roster: Roster) => {
+  const command = stored(roster)
+  return command.kind === 'attach-roster' ? command.roster.built?.choiceLimits : undefined
+}
+/** A list of the squads under army rules `armyRules` and the Detachment's `detachmentRules`, each of `rules`. */
+const catalogueWith = (armyRules: string[], detachmentRules: string[], rules: ReturnType<typeof rule>[]) =>
+  vsOnlyCatalogue(
+    vsOnlyLoaded({
+      definitions: {
+        faction: { [spaceMarines.faction]: vsRecord('Adeptus Astartes', { armyRules }) },
+        detachment: { [gladiusTaskForce.id]: vsRecord('Gladius Task Force', { faction: spaceMarines.faction, rules: detachmentRules }) },
+      },
+      rules,
+    }),
+  )
+const free = { choose: 1, at: [{ at: 'round-start' }], repeat: 'free', lasts: 'battle-round' }
+const activating = (options: string[], fields: Record<string, unknown> = {}) => ({ ...reroll, activates: options, ...fields })
+
+it('freezes a rule that has one kind of limit alone, and its own selection where no rule overrides it', () => {
+  const alone = catalogueWith(
+    ['x.selected', 'x.extra', 'x.held'],
+    ['x.giver'],
+    [
+      rule('x.selected', 'Selected', { options: { selection: free } }),
+      rule('x.extra', 'Extra', {}),
+      rule('x.held', 'Held', {}),
+      rule('x.giver', 'Giver', {
+        options: {
+          extraUses: [{ rule: ref('x.extra'), count: 1 }],
+          restricts: [{ rule: ref('x.held'), only: ['One'], units: ['INTERCESSOR SQUAD'] }],
+        },
+      }),
+    ],
+  )
+  expect(limitsOf(withFrozenChoiceLimits(fielded, alone))).toEqual([
+    { rule: 'Selected', selection: expect.objectContaining({ repeat: 'free' }) },
+    { rule: 'Extra', extraUses: [{ source: 'Giver', count: 1 }] },
+    { rule: 'Held', restrictions: [{ source: 'Giver', only: ['One'], units: ['INTERCESSOR SQUAD'] }] },
+  ])
+})
+
+it('freezes a rule the army and its Detachment both name once, as the army’s, with the first selection put in another’s place', () => {
+  const twice = catalogueWith(
+    ['x.drills', 'x.selected', 'x.first'],
+    ['x.drills-again', 'x.second'],
+    [
+      rule('x.drills', 'Drills', { options: { selection: free } }),
+      rule('x.drills-again', 'Drills', { options: { selection: { ...free, repeat: 'once-per-battle' } } }),
+      rule('x.selected', 'Selected', {}),
+      rule('x.first', 'First', { options: { overrides: [{ rule: ref('x.selected'), selection: { ...free, lasts: 'phase' } }] } }),
+      rule('x.second', 'Second', { options: { overrides: [{ rule: ref('x.selected'), selection: { ...free, lasts: 'battle' } }] } }),
+    ],
+  )
+  expect(limitsOf(withFrozenChoiceLimits(fielded, twice))).toEqual([
+    { rule: 'Drills', selection: expect.objectContaining({ repeat: 'free' }) },
+    { rule: 'Selected', selection: expect.objectContaining({ lasts: 'phase' }), selectionFrom: 'First' },
+  ])
+})
+
+it('keeps every option of a rule active only where another rule’s starting choice, for no units of its own, activates them all', () => {
+  const rules = catalogueWith(
+    ['x.wide', 'x.single', 'x.partial', 'x.scoped', 'x.guarded', 'x.self', 'x.late', 'x.second'],
+    [],
+    [
+      // Activates Single's one option and one of Partial's two.
+      rule('x.wide', 'Wide', { combat: combat({ choices: [{ conditions: [], effects: [activating(['Five', 'Three'])] }], default: 1 }) }),
+      rule('x.single', 'Single', { combat: combat({ choices: [option('Five')], default: 0 }) }),
+      rule('x.partial', 'Partial', { combat: combat({ choices: [option('Three'), option('Four')], default: 0 }) }),
+      // Starts on a choice for INFANTRY units alone.
+      rule('x.scoped', 'Scoped', {
+        combat: combat({
+          choices: [
+            {
+              option: 'Scoped',
+              conditions: [{ kind: 'option' }, { kind: 'for-units', keywords: ['INFANTRY'] }],
+              effects: [activating(['Eight', 'Nine'])],
+            },
+          ],
+          default: 1,
+        }),
+      }),
+      rule('x.guarded', 'Guarded', { combat: combat({ choices: [option('Eight'), option('Nine')], default: 0 }) }),
+      // Starts on a choice that activates its own options.
+      rule('x.self', 'Self', {
+        combat: combat({
+          choices: [{ option: 'Six', conditions: [{ kind: 'option' }], effects: [activating(['Six', 'Seven'])] }, option('Seven')],
+          default: 1,
+        }),
+      }),
+      rule('x.late', 'Late', { combat: combat({ choices: [option('Ten'), option('Eleven')], default: 0 }) }),
+      // Starts on its second choice, which activates both of Late's.
+      rule('x.second', 'Second Start', {
+        combat: combat({
+          choices: [option('Off'), { option: 'On', conditions: [{ kind: 'option' }], effects: [activating(['Ten', 'Eleven'])] }],
+          default: 2,
+        }),
+      }),
+    ],
+  )
+  expect(limitsOf(withFrozenChoiceLimits(fielded, rules))).toEqual([{ rule: 'Late', allActive: 'Second Start' }])
+})
+
+it('gives an extra use while the army has a unit its keywords name, however few of its units have them', () => {
+  // A squad without VEHICLE beside a Captain with it.
+  const mixed = loadedWith(
+    undefined,
+    joinedRecords(gravisCaptainRecords, {
+      definitions: { unit: { [gravisCaptain.unit]: characterRecord('Captain in Gravis Armour', ['CHARACTER', 'VEHICLE']) } },
+    }),
+  )
+  const captain = { entryId: gravisCaptain.entryId, vs: vsFirstPickOf(mixed, gladiusList, gravisCaptain.entryId)! }
+  const withCaptain: Roster = {
+    ...fielded,
+    built: {
+      ...fielded.built!,
+      picks: [pick, captain],
+      units: [
+        squad('0-squad'),
+        { key: '1-captain', entryId: gravisCaptain.entryId, name: 'Captain in Gravis Armour', points: 90, models: 1 },
+      ],
+    },
+  }
+  const vehicleUse = { source: 'Gladius Doctrine', options: ['Devastator Doctrine'], count: 2 }
+  const kept = (roster: Roster, catalogue: typeof loaded) =>
+    limitsOf(withFrozenChoiceLimits(roster, catalogue))?.[0]?.extraUses?.some((use) => JSON.stringify(use) === JSON.stringify(vehicleUse))
+  expect([kept(fielded, loadedWith(['INFANTRY', 'VEHICLE', 'INTERCESSOR SQUAD'])), kept(withCaptain, mixed)]).toEqual([true, true])
+})
+
+it('cuts a rule’s name down to the length a stored name may have, keeping its limits', () => {
+  const name = `Doctrine ${'of an Unusually Long Name '.repeat(4)}`
+  const limits = limitsOf(
+    withFrozenChoiceLimits(fielded, catalogueWith(['x.long'], [], [rule('x.long', name, { options: { selection: free } })])),
+  )
+  expect(limits?.map((limit) => [name.startsWith(limit.rule), limit.rule.length <= 80, limit.selection?.repeat])).toEqual([
+    [true, true, 'free'],
+  ])
+})
+
+it('keeps the limits that parse when one rule’s limits would refuse the list, and caps a rule’s extra uses and restrictions', () => {
+  const many = catalogueWith(
+    ['x.capped', 'x.refused'],
+    ['x.giver'],
+    [
+      rule('x.capped', 'Capped', {}),
+      rule('x.refused', 'Refused', {}),
+      rule('x.giver', 'Giver', {
+        options: {
+          extraUses: Array.from({ length: 17 }, () => ({ rule: ref('x.capped'), count: 1 })),
+          restricts: [
+            ...Array.from({ length: 17 }, () => ({ rule: ref('x.capped'), only: ['One'], units: ['INFANTRY'] })),
+            // 17 options are more than one restriction may name.
+            { rule: ref('x.refused'), only: Array.from({ length: 17 }, (_, at) => `Option ${at}`), units: ['INFANTRY'] },
+          ],
+        },
+      }),
+    ],
+  )
+  const limits = limitsOf(withFrozenChoiceLimits(fielded, many))
+  expect([limits?.map((limit) => limit.rule), limits?.[0]?.extraUses?.length, limits?.[0]?.restrictions?.length]).toEqual([
+    ['Capped'],
+    16,
+    16,
+  ])
+})
+
+it('freezes the limits of as many rules as a list may hold', () => {
+  const ids = Array.from({ length: 25 }, (_, at) => `x.rule-${at}`)
+  const rules = ids.map((id, at) => rule(id, `Rule ${at}`, { options: { selection: free } }))
+  expect(limitsOf(withFrozenChoiceLimits(fielded, catalogueWith(ids, [], rules)))).toHaveLength(24)
+})
+
+it('fields a list with no built army as it came, and one whose rules can’t be read without the sender’s limits', () => {
+  const unbuilt: Roster = { name: 'Marines', text: 'Intercessor Squad x2' }
+  const unreadable = Object.create(loaded, {
+    vsRoster: {
+      get: () => {
+        throw new Error('unreadable')
+      },
+    },
+  })
+  expect([withFrozenChoiceLimits(unbuilt, loaded), withFrozenChoiceLimits(fielded, unreadable).built]).toEqual([
+    unbuilt,
+    expect.not.objectContaining({ choiceLimits: expect.anything() }),
+  ])
+})
+
+it('freezes the army’s pick limits on every list the service fields', async () =>
+  // The sender's own limit names Forged Rule; the frozen one names Codex Paragon.
+  expect((await withFrozenCombat(fielded, loaded, null)).built?.choiceLimits?.map((limit) => limit.allActive)).toEqual(['Codex Paragon']))
+
+it('keeps a selection at a battle moment and a roll whose duplicates have no effect through the stored log', () => {
+  const selection = {
+    choose: 1,
+    roll: { count: 2, spends: false, duplicates: 'no-effect' },
+    at: [{ moment: 'battle-start' }],
+    repeat: 'free',
+    lasts: 'battle',
+  }
+  expect(limitsOf({ ...fielded, built: { ...fielded.built!, choiceLimits: [{ rule: 'Combat Doctrines', selection }] as never } })).toEqual([
+    { rule: 'Combat Doctrines', selection },
+  ])
 })
