@@ -43,3 +43,5 @@ When a source disappears or must stop, as BSData did in November 2026:
 3. Map the old IDs onto the new source's in a bridge kept for good, as `catalogue/legacy-ids` maps BSData's onto VS Data's (the frozen `catalogue/retired-ids.json` and `catalogue/roster-migrations.json` take no new move), and run the roster audit against a production baseline until every ID a saved roster holds is mapped. Retired IDs stay resolvable, so old exchange codes, frozen battles and sealed rosters still verify.
 4. Report what the new source lacks as unsupported; never fill it from the old source or from memory.
 5. Stop reading the old source once its replacement serves every saved list, as the catalogue stopped pinning BSData's tree in December 2026; keep the old pin restorable for the rollback window.
+
+<!-- Throwaway line, never merged. -->
