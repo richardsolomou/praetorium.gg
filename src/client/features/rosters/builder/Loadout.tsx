@@ -273,7 +273,7 @@ export function Loadout({
   // The figures a customisation changes are marked as modified from the printed ones, in and out of customise mode.
   const customisation = customStats?.custom
   const markedCustom = useCallback(
-    (read: Datasheet | undefined, printed: Datasheet | undefined | null) =>
+    <S extends Pick<Datasheet, 'profiles'>>(read: S | null | undefined, printed: Pick<Datasheet, 'profiles'> | null | undefined) =>
       read && printed && customisation ? markedCustomFigures(read, printed, customisation) : read,
     [customisation],
   )
