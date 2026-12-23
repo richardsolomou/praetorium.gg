@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.53 (2026-12-23)
+
+### Patch Changes
+
+- 2e35ce8: [rosters] Saved Venatari Custodians now open as Venatari with Verutum Lances or Venatari with Kinetic Destroyers to match their weapons, instead of asking you to choose their options again; a squad that mixed the two still asks.
+
 ## 0.350.52 (2026-12-23)
 
 ### Patch Changes
