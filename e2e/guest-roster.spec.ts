@@ -354,6 +354,9 @@ test('a failed unit-limit check can be retried without losing the roster', async
   })
   await add(page, 'Immortals')
   await expect(page.getByRole('alert')).toContainText('Could not check unit limits')
+  // The list keeps the units its last price drew, with that price's total marked out of date.
+  await expect(page.locator('[data-unit="Necron Warriors"]')).toBeVisible()
+  await expect(page.getByText('Out of date', { exact: true })).toBeVisible()
   await page.getByLabel('Add a unit').fill('Overlord')
   await expect(page.getByRole('button', { name: 'Add Overlord', exact: true })).toBeDisabled()
   await page.unroute('**/_serverFn/**')
@@ -364,6 +367,31 @@ test('a failed unit-limit check can be retried without losing the roster', async
     await expect(page.locator('[data-unit="Immortals"]')).toBeVisible({ timeout: 1_000 })
   }).toPass()
   await expect(page.getByRole('button', { name: 'Add Overlord', exact: true })).toBeEnabled()
+  await expect(page.getByText('Out of date', { exact: true })).toHaveCount(0)
+})
+
+test('a list nothing could price since it opened says so, keeps its units saved, and shows them on Retry', async ({ page }) => {
+  await startGuestRoster(page)
+  await add(page, 'Necron Warriors')
+  await expect(page.locator('[data-unit="Necron Warriors"]')).toBeVisible()
+  // Opened again with no rules on the device to price it and the service's price refused.
+  await page.route('**/assets/reference-*.bin', (route) => route.abort())
+  await page.route('**/_serverFn/**', async (route) => {
+    if (route.request().method() === 'POST') await route.abort()
+    else await route.continue()
+  })
+  await page.reload()
+  await expect(page.getByText(/Could not check this roster.s units/)).toBeVisible()
+  await expect(page.getByText('Could not check', { exact: true })).toBeVisible()
+  await expect(page.getByText('Add your first unit')).toHaveCount(0)
+  await page.unroute('**/_serverFn/**')
+  await page.unroute('**/assets/reference-*.bin')
+  const retry = page.getByRole('button', { name: 'Retry', exact: true })
+  await expect(async () => {
+    if (await retry.first().isVisible()) await retry.first().click({ timeout: 1_000 })
+    await expect(page.locator('[data-unit="Necron Warriors"]')).toBeVisible({ timeout: 1_000 })
+  }).toPass()
+  await expect(page.getByText('Could not check', { exact: true })).toHaveCount(0)
 })
 
 test(`the picker retains checked rows during loadout repricing`, async ({ page }) => {

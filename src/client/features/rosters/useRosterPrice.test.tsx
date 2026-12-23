@@ -106,3 +106,49 @@ it('keeps the last units with the total marked out of date when the price fails,
   })
   act(() => root.unmount())
 })
+
+it('treats a price the service answers with nothing as failed, keeping the last units, or none where none were priced', async () => {
+  const priced: KeyedPick[] = [
+    { key: 0, entryId: 'stronghold', catalogueId: 'imperium' },
+    { key: 1, entryId: 'stronghold', catalogueId: 'imperium' },
+  ]
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always' } } })
+  client.setQueryData(setupPriceQuery(setup, positionedPicks(priced), true).queryKey, { units: [unit(0), unit(1)] } as never)
+  const root = createRoot(document.createElement('div'))
+  let price: Price | null = null
+  const draw = (picks: KeyedPick[]) =>
+    act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <Builder picks={picks} seen={(shown) => (price = shown)} />
+        </QueryClientProvider>,
+      ),
+    )
+  const answered = async (done: () => boolean) => {
+    for (let wait = 0; wait < 20 && !done(); wait++) await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+  }
+
+  await draw(priced)
+  // As when the service holds no catalogue for the army: the request succeeds with no price.
+  mocks.price.mockResolvedValueOnce(null)
+  await draw([...priced, { key: 2, entryId: 'bastion', catalogueId: 'imperium' }])
+  await answered(() => price?.priceOutOfDate === true)
+  const kept = { units: price?.units.length, outOfDate: price?.priceOutOfDate }
+  act(() => root.unmount())
+  // A list opened with no price of its own to fall back on.
+  const fresh = createRoot(document.createElement('div'))
+  mocks.price.mockResolvedValueOnce(null)
+  await act(async () =>
+    fresh.render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always' } } })}>
+        <Builder picks={priced} seen={(shown) => (price = shown)} />
+      </QueryClientProvider>,
+    ),
+  )
+  await answered(() => price?.priced === null)
+  expect({ kept, never: { priced: price?.priced, outOfDate: price?.priceOutOfDate } }).toEqual({
+    kept: { units: 2, outOfDate: true },
+    never: { priced: null, outOfDate: false },
+  })
+  act(() => fresh.unmount())
+})

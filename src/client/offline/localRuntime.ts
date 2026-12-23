@@ -4,7 +4,7 @@ import type { OfflineActionKind } from '../../contracts/offlineActions'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
 import type * as server from '../../server/functions'
 import { battleWorkspace, syncRoster, syncAction, syncBattleCommand } from '../../server/functions/offline'
-import { SyncEngine, changes, hasSyncableWork, type SyncAnswer, type LocalDocumentUpdate } from './syncEngine'
+import { SyncEngine, acknowledgedSince, changes, hasSyncableWork, type SyncAnswer, type LocalDocumentUpdate } from './syncEngine'
 import { nativeBridgeVersion, supportsNativeLocalState } from '../nativeBridge'
 import { localStateStorage } from './localStorage'
 import { invalidateSyncedQueries } from '../productSignals'
@@ -28,10 +28,7 @@ export function configureLocalRuntime(queryClient: QueryClient, project: (state:
     if (projected === stamp) return
     projected = stamp
     const previous = client?.getQueryData<LocalState>(localWorkKey())
-    const acknowledged =
-      previous?.owner === state.owner
-        ? previous.operations.filter((operation) => !state.operations.some((current) => current.id === operation.id))
-        : []
+    const acknowledged = previous?.owner === state.owner ? acknowledgedSince(previous.operations, state.operations) : []
     client?.setQueryData(localWorkKey(), state)
     project(state)
     if (client && acknowledged.length) void invalidateSyncedQueries(client, acknowledged)

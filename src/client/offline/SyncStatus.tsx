@@ -12,7 +12,7 @@ import { localWorkQuery } from './reads'
 import { LOCAL_STATE_EVENT } from './localStorage'
 import { saveRoster } from '../functions'
 import type { LocalRoster } from './localRuntime'
-import { discardLocalResource } from './syncEngine'
+import { acknowledgedSince, discardLocalResource } from './syncEngine'
 import { invalidateSyncedQueries } from '../productSignals'
 import { downloadFile } from '../downloadFile'
 import { errorMessage } from '../queryClient'
@@ -58,11 +58,7 @@ export function SyncStatus() {
           if (!active) return
           failures = 0
           setProblem(null)
-          const after = new Set((await localEngine()?.storage.read())?.operations.map(({ id }) => id))
-          void invalidateSyncedQueries(
-            client,
-            before.filter(({ id }) => !after.has(id)),
-          )
+          void invalidateSyncedQueries(client, acknowledgedSince(before, (await localEngine()?.storage.read())?.operations ?? []))
         }
         operationsPending = Boolean((await localEngine()?.storage.read())?.operations.length)
       } catch (error) {

@@ -81,6 +81,8 @@ export function useRosterAutosave({
   }
   const save = useMutation({
     scope: { id: 'roster-autosave' },
+    // One of a run of edits: what follows a save is done once they pause (`createQueryClient`).
+    meta: { settles: true },
     mutationFn: async () => {
       const { updatedAt } = await saveRoster({ data: draft, fromOlderCopy: fromOlderCopy.current, settling: true })
       return { key: currentDraftKey, updatedAt }

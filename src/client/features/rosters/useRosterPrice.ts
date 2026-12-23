@@ -71,7 +71,7 @@ export function useRosterPrice({
   // unless the query holds data, so one begun offline, which can wait on the device's rules with no end, is cancelled first.
   const queryClient = useQueryClient()
   const askAgain = useEffectEvent(() => {
-    if (!enabled || (answer !== undefined && !isPlaceholderData)) return
+    if (!enabled || (answer && !isPlaceholderData)) return
     void queryClient.cancelQueries({ queryKey: priceRequest.queryKey, exact: true }).then(() => retryPrice())
   })
   // The browser's own event, as React Query's online state starts online in every page and hears the connection only
@@ -85,11 +85,13 @@ export function useRosterPrice({
   // the rules download, keeps its cards at their last price, which is marked out of date, rather than reading as empty.
   const [last, setLast] = useState<{ answer: NonNullable<typeof answer>; key: readonly unknown[] }>()
   if (answer && !isPlaceholderData && last?.answer !== answer) setLast({ answer, key: priceRequest.queryKey })
-  const failedFor = !frozen && priceFailed && !answer ? hashKey(priceRequest.queryKey) : null
+  // A price settles as null where the service can't price the list, as without its army's catalogue, which is failing too.
+  const failedFor = !frozen && !answer && (priceFailed || answer === null) ? hashKey(priceRequest.queryKey) : null
   // Worked out again only for another failed request, as the key holds the picks `standIn` reads.
   // oxlint-disable-next-line react/memo-dependencies, react-hooks/exhaustive-deps
   const held = useMemo(() => (failedFor ? standIn(last?.answer, last?.key) : undefined), [failedFor, last])
-  const priced = answer ?? held
+  // Held only while the answer is missing or null, which then still reads as unpriced where nothing is held.
+  const priced = held ?? answer
   /** Whether the units and total shown are an earlier price's, as while the list reprices or after its price failed. */
   const pricePending = isPlaceholderData || held !== undefined
   // The picks the last settled price was built from, which a placeholder keeps units of (`placeholderData`).

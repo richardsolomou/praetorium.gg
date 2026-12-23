@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { emptyLocalState, queryResource, type LocalOperation, type LocalState } from '../../contracts/localState'
 import { collectionCountsAsKey, collectionCountsKey, collectionKey, collectionProgressKey, collectionWishesKey } from '../queries/queryKeys'
-import { discardLocalResource, hasSyncableWork, SyncEngine, type LocalStateStorage } from './syncEngine'
+import { acknowledgedSince, discardLocalResource, hasSyncableWork, SyncEngine, type LocalStateStorage } from './syncEngine'
+import { SETTLE_MS } from '../useSettled'
 
 function memory(initial = emptyLocalState('player')): LocalStateStorage {
   let state = structuredClone(initial)
@@ -126,9 +127,9 @@ it('sends a list saved at every press of a held stepper once the presses pause, 
       await vi.advanceTimersByTimeAsync(100)
     }
     const held = [...sent]
-    // The pause after the last press ends; nothing else asks for a sync.
+    // The pause after the last press ends; nothing else asks for a sync, so the engines' own timers send it.
     await vi.advanceTimersByTimeAsync(50)
-    await Promise.all([engine.sync({ pause: true }), other.sync({ pause: true })])
+    await vi.advanceTimersByTimeAsync(0)
     const paused = [...sent]
     // An action that needs the list sent, as locking it does, sends an edit still in its pause.
     await engine.enqueue({ ...operation(), input: { models: 9 }, createdAt: Date.now() }, { models: 9 })
@@ -142,6 +143,49 @@ it('sends a list saved at every press of a held stepper once the presses pause, 
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('resends a save the service failed once a run of edits to its list pauses, not at every press', async () => {
+  vi.useFakeTimers({ now: 10_000 })
+  try {
+    const storage = memory()
+    const sent: unknown[] = []
+    let failing = true
+    const engine = engineFor(storage, async (saved) => {
+      sent.push(saved.input)
+      if (failing) throw new Error('Service unavailable')
+      return { outcome: 'applied', data: saved.input, serverVersion: 2 }
+    })
+    await engine.enqueue({ ...operation(), input: { models: 6 }, createdAt: Date.now() - 1_000 }, { models: 6 })
+    await engine.sync({ pause: true }).catch(() => {})
+    failing = false
+    // The outage goes on as the player presses again; each press queues behind the failed save.
+    for (const models of [7, 8]) {
+      await engine.enqueue({ ...operation(), input: { models }, createdAt: Date.now() }, { models })
+      await engine.sync({ pause: true }).catch(() => {})
+      await vi.advanceTimersByTimeAsync(80)
+    }
+    const pressing = [...sent]
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    await vi.advanceTimersByTimeAsync(0)
+    expect({ pressing, paused: sent }).toEqual({
+      pressing: [{ models: 6 }],
+      paused: [{ models: 6 }, { models: 6 }, { models: 8 }],
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('counts a roster save a newer one of its list took the place of as replaced, not taken by the service', () => {
+  const unsent = { ...operation(), createdAt: 1 }
+  const newer = { ...operation(), createdAt: 2 }
+  const sentSave = { ...operation(), createdAt: 1, attempted: true }
+  expect({
+    replaced: acknowledgedSince([unsent], [newer]),
+    taken: acknowledgedSince([sentSave], [newer]),
+    alone: acknowledgedSince([unsent], []),
+  }).toEqual({ replaced: [], taken: [sentSave], alone: [unsent] })
 })
 
 it('keeps an attempted save’s identity after an uncertain response', async () => {
