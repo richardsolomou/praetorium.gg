@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.57 (2026-12-23)
+
+### Patch Changes
+
+- 3b88c2e: [rosters] Editing a unit shows the weapon an Enhancement improves inside that weapon's own box, instead of as an extra weapon below.
+
 ## 0.350.56 (2026-12-23)
 
 ### Patch Changes
