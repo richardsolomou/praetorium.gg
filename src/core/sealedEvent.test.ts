@@ -719,7 +719,7 @@ describe('what an event allows', () => {
     expect(sealedEventAllowanceRefusal(roster({ waivedRules: ['points-limit'], units: [unit] }), null)).toBeNull()
   })
 
-  it('refuses a custom unit at every event, one from before allowances were recorded too', () => {
+  it('refuses a custom unit at an event that leaves custom units out, one from before allowances were recorded too', () => {
     const custom = { ...unit, name: 'Intercessor Squad', nickname: 'Champion', nonMatchedPlay: null, custom: true as const }
     const refusal =
       'This event doesn’t allow custom units, such as Champion · Intercessor Squad. Remove their customisation, then seal again.'
