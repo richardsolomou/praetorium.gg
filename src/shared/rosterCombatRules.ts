@@ -54,6 +54,8 @@ import { buildRosterPick, leadsInList, placedUnits, rosterDatasheetContext } fro
 import { vsDefinitionsOf, vsOwnSelections, vsPickKeywords, vsPickModelKeywords, vsUnitIdOf } from './vsDataBuild'
 import { vsLinkedAbilities } from '../core/vsDataRoster'
 import { vsOnlyCarriers, vsOnlyEntryNamed, vsOnlyJoiners, vsOnlyLines, vsOnlySaves, vsOnlySheet } from './vsOnlySheet'
+import { withCustomLines } from './customLines'
+import { customAbilityRules } from '../core/customAbilityRules'
 import { withSaves } from './vsDataSaves'
 import { vsFirstPickOf } from './vsDataPicks'
 import { isVsOnlyEntry, VS_ONLY_ENTRY } from './vsDataPoints'
@@ -385,15 +387,17 @@ function vsFielding(
   carriers: CombatCarrier[],
 ) {
   if (!sheet) return { sheet, carriers }
-  const { entryId } = pick
+  const { entryId, custom } = pick
+  // A custom unit fights on its changed stats, wherever its lines are read (`withCustomLines`).
+  const index = withCustomLines(loaded.vsProfiles, custom)
   // A VS pick VS Data prints lines for fights on them alone, as its sheet does (`combatSheetIn`).
-  const own = built && vsOnlyLines(loaded, catalogueId, entryId, built.unit.unit)
+  const own = built && vsOnlyLines(loaded, catalogueId, entryId, built.unit.unit, custom)
   // Its lines are read by its unit's own entry (`vs:<unit>`), as its panel reads them, which a Legends or Crucible
   // datasheet's catalogue picks keep to the printed datasheet under (`battleFromDatasheet`).
   const linesEntry = own ? `${VS_ONLY_ENTRY}${built.unit.unit}` : entryId
   const firing = vsCarriersFiring(carriers, sheet.profiles.filter(isWeaponProfile), [])
   const fielded = loadoutSheet(sheet, [], firing)
-  const vs = vsDataFiring(loaded.vsProfiles, catalogueId, linesEntry, firing, fielded.profiles.filter(isWeaponProfile), Boolean(own))
+  const vs = vsDataFiring(index, catalogueId, linesEntry, firing, fielded.profiles.filter(isWeaponProfile), Boolean(own))
   const armed = withEnhancementWeapons(
     loaded,
     pick,
@@ -408,11 +412,11 @@ function vsFielding(
         }
       : { sheet: fielded, carriers: vsCarriersOnBearerLines(firing, sheet.profiles, new Map()) },
   )
-  const onLines = onVsLines(loaded.vsProfiles, catalogueId, linesEntry, armed, vsCharacteristicGrants(loaded))
+  const onLines = onVsLines(index, catalogueId, linesEntry, armed, vsCharacteristicGrants(loaded))
   // VS Data gives the order its datasheet prints its weapons in (`asPrinted`).
   const lined = own ? asPrinted(onLines, decidedBy(loaded, built.unit.unit, entryId), vsPrintedOrder(loaded, built.unit.unit)) : onLines
   // A unit no datasheet prints stands on VS Data's lines alone, each model on its own (`vsOnlyCarriers`).
-  const lines = own || vsOnlyLines(loaded, catalogueId, entryId)
+  const lines = own || vsOnlyLines(loaded, catalogueId, entryId, undefined, custom)
   return lines && lined.carriers ? { ...lined, carriers: vsOnlyCarriers(lines, lined.carriers, lined.sheet.profiles) } : lined
 }
 
@@ -448,7 +452,7 @@ function combatSheetIn(
   vs: VsBuiltUnit | undefined,
   context: DatasheetContext | undefined,
 ) {
-  const own = vsOnlySheet(loaded, catalogueId, pick.entryId, vs?.unit)
+  const own = vsOnlySheet(loaded, catalogueId, pick.entryId, vs?.unit, pick.custom)
   if (!own) return null
   // With what the wargear it carries gives its own unit, as its sheet in the list shows (`vsWargearGrantsOf`).
   const sheet = vs ? withVsWargearGrants(loaded, vs.unit, own) : own
@@ -457,7 +461,7 @@ function combatSheetIn(
   // take what the rules it holds and stands with change, as its sheet in the list shows them.
   const fielding = vs ? { ...context, vsUnit: vs.unit } : context
   const granted = withVsLeaderGrants(loaded, catalogueId, fielding, withDetachmentGrants(loaded, catalogueId, fielding, sheet))
-  return withVsShownCharacteristics(loaded, catalogueId, fielding, granted)
+  return withVsShownCharacteristics(loaded, catalogueId, fielding, granted, pick.custom)
 }
 
 /**
@@ -787,7 +791,7 @@ function vsOnlySaved<T extends Parameters<typeof withSaves>[0]>(
   vs: VsBuiltUnit | undefined,
   member: T,
 ) {
-  const lines = isVsOnlyEntry(pick.entryId) || vs ? vsOnlyLines(loaded, catalogueId, pick.entryId, vs?.unit.unit) : undefined
+  const lines = isVsOnlyEntry(pick.entryId) || vs ? vsOnlyLines(loaded, catalogueId, pick.entryId, vs?.unit.unit, pick.custom) : undefined
   return lines ? withSaves(member, vsOnlySaves(lines)) : member
 }
 
@@ -1070,9 +1074,15 @@ function rosterCombatRules(
     )
   }
   withoutRetiredSwitches()
+  // A custom unit's own abilities, which its player wrote, read by the grants they ticked alone (`customAbilityRules`).
+  for (const rule of customAbilityRules(selectedPick.custom, sheet.name)) candidates.push({ ...rule, keywords: sheet.keywords, models })
   for (const { unit, vs, source } of others) {
     if (source) supportKeywords.push({ keywords: source.keywords, ...(sourcePicks ? { pick: unit.pickIndex } : {}) })
     const leads = attached.includes(unit.pickIndex)
+    // A custom member's own abilities reach the attached unit it stands in, their bearer-only effects kept to it (`withBearerEffects`).
+    if (leads && source)
+      for (const rule of customAbilityRules(data.picks[unit.pickIndex]!.custom, source.name, unit.pickIndex))
+        candidates.push({ ...rule, keywords: sheet.keywords, models, ...(sourcePicks ? { sourcePicks: [unit.pickIndex] } : {}) })
     for (const ability of [...(source?.abilities ?? []), ...(source?.enhancements ?? [])]) {
       if (ability.kind === 'core' || ability.kind === 'faction') continue
       // A VS unit's abilities read as VS Data's combat reading states them, where it has one, as its own do.

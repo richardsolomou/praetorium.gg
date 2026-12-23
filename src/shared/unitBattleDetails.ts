@@ -1,7 +1,7 @@
 import { type PrintedTransport, vsTransport } from '../core/transport'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
-import { vsUnitOf } from './vsDataProfiles'
+import { type VsStatValues, vsUnitOf } from './vsDataProfiles'
 
 type VsDetails = { wounds: number | null; transportCapacity?: PrintedTransport; transportAbility?: string }
 /** What a battle freezes of a fielded datasheet, from VS Data. */
@@ -37,6 +37,16 @@ function transportAbilityOf(loaded: LoadedCatalogue, unit: string) {
     ?.data.abilities?.find((id) => names?.[id]?.toLowerCase() === 'transport')
 }
 
+/** The Wounds every model of a unit has, null where its models' differ. */
+function sameWounds(read: readonly number[]) {
+  const wounds = new Set(read.filter((value) => value > 0))
+  return wounds.size === 1 ? [...wounds][0]! : null
+}
+
+/** The Wounds every model standing on VS Data stat lines has, as a battle freezes them, null where the lines differ. */
+export const vsLinesWounds = (lines: readonly { values: VsStatValues }[]) =>
+  sameWounds(lines.map((line) => Number.parseInt(line.values.wounds ?? '', 10)))
+
 /**
  * A fielded datasheet's details from VS Data: every model's wounds on its unit's stat lines, null where they differ, and a
  * transport's typed capacity and the Transport ability whose summary stands for its rule; undefined where VS Data prints
@@ -47,12 +57,10 @@ function vsDetailsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: stri
   const lines = unit ? loaded.vsProfiles?.lines[unit] : undefined
   // A unit with no catalogue datasheet the loader joined stat lines to takes its own profiles.
   const vsOnly = unit && !lines?.unit.length ? vsDefinitionsOf(loaded)?.unitProfilesOf(unit) : undefined
-  const woundsRead = lines?.unit.length
-    ? lines.unit.map((line) => Number.parseInt(line.values.wounds ?? '', 10))
-    : (vsOnly ?? []).map((profile) => profile.data.wounds ?? 0)
-  if (!unit || !woundsRead.length) return undefined
-  const wounds = new Set(woundsRead.filter((value) => value > 0))
-  const details = { wounds: wounds.size === 1 ? [...wounds][0]! : null }
+  if (!unit || !(lines?.unit.length || vsOnly?.length)) return undefined
+  const details = {
+    wounds: lines?.unit.length ? vsLinesWounds(lines.unit) : sameWounds((vsOnly ?? []).map((profile) => profile.data.wounds ?? 0)),
+  }
   const data = vsDefinitionsOf(loaded)?.get('unit', unit)?.data
   if (!data?.keywords?.includes('TRANSPORT')) return details
   // By the unit its book names in the current rules version, as a datasheet several books share is a different unit in each.

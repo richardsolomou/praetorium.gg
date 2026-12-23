@@ -23,6 +23,8 @@ import { actingArmyRules, vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDa
 import { VS_ONLY_ENTRY } from './vsDataPoints'
 import { vsRosterDefinitions } from './vsDataLegality'
 import { unreadableKeyword, vsProfilesIndex, vsUnitOf, type VsProfilesIndex } from './vsDataProfiles'
+import type { CustomUnit } from '../core/customUnits'
+import { withCustomLines } from './customLines'
 
 /**
  * The characteristics a VS Data stat line prints, by the names a datasheet's Unit profile gives them, so a VS pick's panel
@@ -171,16 +173,18 @@ function vsLeadsBeside(loaded: LoadedCatalogue, catalogueId: string, entryId: st
  * The datasheet a VS pick fights from, a unit only VS Data defines or one a catalogue tree stands for alike: its name and
  * keywords, a Unit profile for each of its stat lines, and the abilities the pick holds by their VS Data records
  * (`vsDataId`), its core abilities by name. Its weapons and defence lines are VS Data's, which `vsFielding` reads by its
- * entry ID. Null for a pick with no VS build, and for one whose unit VS Data prints no lines for.
+ * entry ID. Null for a pick with no VS build, and for one whose unit VS Data prints no lines for. A custom unit's lines
+ * take its changed stats (`withCustomLines`).
  */
 export function vsOnlySheet(
   loaded: LoadedCatalogue,
   catalogueId: string,
   entryId: string,
   picked: VsRosterUnit | undefined,
+  custom?: CustomUnit,
 ): Datasheet | null {
   const unit = vsPickUnitOf(loaded, catalogueId, entryId, picked?.unit)
-  const lines = vsOnlyLines(loaded, catalogueId, entryId, picked?.unit)
+  const lines = vsOnlyLines(loaded, catalogueId, entryId, picked?.unit, custom)
   return unit && picked && lines ? vsUnitSheet(loaded, catalogueId, entryId, unit, picked, lines, false) : null
 }
 
@@ -410,14 +414,15 @@ function vsLinesOf(loaded: LoadedCatalogue, release: LoadedCatalogue): VsProfile
  * holding VS Data's lines for the wargear it is and counted from them (`vsWeaponLines`); `available` holds every weapon
  * line of the unit and every ability the wargear it is offered brings. `carriers` stand on its stat lines
  * (`vsOnlyCarriers`). Its unit's lines are read by its VS Data unit, as a `vs:` entry's are, so a frozen entry reads the
- * same lines. Null where that release has no record of the unit.
+ * same lines, with a custom unit's changed stats on them (`withCustomLines`). Null where that release has no record of the
+ * unit.
  */
-export function vsOnlyLoadout(loaded: LoadedCatalogue, catalogueId: string, entryId: string, vs: VsBuiltUnit) {
+export function vsOnlyLoadout(loaded: LoadedCatalogue, catalogueId: string, entryId: string, vs: VsBuiltUnit, custom?: CustomUnit) {
   const release = vsReleaseOf(loaded, vs)
   const unit = vsDefinitionsOf(release)?.get('unit', vs.unit.unit)
   if (!unit) return null
   const vsEntry = `${VS_ONLY_ENTRY}${unit.id}`
-  const index = vsLinesOf(loaded, release)
+  const index = withCustomLines(vsLinesOf(loaded, release), custom)
   const lines = vsUnitOf(index, catalogueId, vsEntry) ? index?.lines[unit.id]?.unit : undefined
   const selected = vsUnitSheet(release, catalogueId, entryId, unit, vs.unit, lines ?? [], false)
   const available = vsUnitSheet(release, catalogueId, entryId, unit, vs.unit, lines ?? [], true)
@@ -441,11 +446,17 @@ const vsPickUnitOf = (loaded: LoadedCatalogue, catalogueId: string, entryId: str
  * `vsUnit` names; none for any other pick. A build's unit stands whatever the index joins its entry to, since it is the
  * unit the pick is priced and armed as: a Legends or Crucible datasheet's, whose catalogue picks keep to the printed
  * datasheet (`battleFromDatasheet`), and a datasheet the catalogue still names `[Legends]` whose VS unit is a current one,
- * which the index won't join to it (`readsVsUnit`), as Damned Legionnaires.
+ * which the index won't join to it (`readsVsUnit`), as Damned Legionnaires. A custom unit's take its changed stats.
  */
-export function vsOnlyLines(loaded: LoadedCatalogue, catalogueId: string, entryId: string, vsUnit?: string): UnitLines | undefined {
+export function vsOnlyLines(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  entryId: string,
+  vsUnit?: string,
+  custom?: CustomUnit,
+): UnitLines | undefined {
   const unit = vsPickUnitOf(loaded, catalogueId, entryId, vsUnit)
-  const index = loaded.vsProfiles
+  const index = withCustomLines(loaded.vsProfiles, custom)
   return unit && (unit.id === vsUnit || vsUnitOf(index, catalogueId, entryId) === unit.id) ? index?.lines[unit.id]?.unit : undefined
 }
 

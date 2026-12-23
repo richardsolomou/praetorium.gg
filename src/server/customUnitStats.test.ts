@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest'
+import { combatMatchup, noExclusions, resolveCombatRequest } from '../core/combatMatchup'
+import { combatRuleNotCalculated } from '../core/combatRules'
+import type { CustomUnit } from '../core/customUnits'
+import type { Datasheet } from '../core/datasheet'
+import type { RosterPick } from '../core/roster'
+import { rosterSnapshot } from '../core/rosterSnapshot'
+import { defaultSnapshot, unitTotal } from '../shared/combatSnapshots'
+import { calculateRosterPrice } from '../shared/pricing'
+import { rosterCombatant } from '../shared/rosterCombatRules'
+import { rosterDatasheet } from '../shared/rosterReads'
+import { vsFirstPickOf } from '../shared/vsDataPicks'
+import {
+  gravisCaptain,
+  gravisCaptainPoints,
+  gravisCaptainRecords,
+  intercessorSquad,
+  joinedRecords,
+  spaceMarines,
+  squadProfileRecords,
+  vsOnlyLoaded,
+  vsOnlyProfiled,
+} from './vsOnly.fixtures'
+
+// A custom unit's changed stat lines and its own abilities, as every reader of its lines and rules sees them.
+const loaded = vsOnlyProfiled(
+  vsOnlyLoaded(
+    joinedRecords(squadProfileRecords, gravisCaptainRecords, {
+      factions: [{ id: spaceMarines.faction, detachments: [], units: [gravisCaptainPoints] }],
+    }),
+  ),
+)
+const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [] as string[], limit: 2000 }
+const squadLine = 'space-marines.intercessor-squad.line'
+const boltRifle = 'space-marines.intercessor-squad.bolt-rifle'
+const pickOf = (entryId: string, custom?: CustomUnit): RosterPick => ({
+  entryId,
+  vs: vsFirstPickOf(loaded, list, entryId)!,
+  ...(custom ? { custom } : {}),
+})
+const valueOf = (sheet: Pick<Datasheet, 'profiles'> | null | undefined, profile: string, name: string) =>
+  sheet?.profiles.find((each) => each.name === profile)?.values.find((value) => value.name === name)?.value
+const fielded = (picks: RosterPick[], pickIndex = 0) => rosterCombatant(loaded, null, { ...list, picks, pickIndex })!
+const frozen = (picks: RosterPick[]) => {
+  const saved = { ...list, disposition: null, units: picks }
+  const priced = calculateRosterPrice(saved, loaded, null)!
+  const roster = rosterSnapshot({ id: 'list', name: 'Crusade', ...list, disposition: null, waivedRules: [], picks }, priced, [])
+  return roster.built!.units
+}
+
+describe('a custom unit’s stat lines', () => {
+  const tough: CustomUnit = {
+    units: { [squadLine]: { toughness: 5, wounds: 3, invulnerable: 4 } },
+    weapons: { [boltRifle]: { strength: 6 } },
+  }
+
+  it('reads the same on its card, in the simulator and in a battle', () => {
+    const card = rosterDatasheet(
+      loaded,
+      { ...list, entryId: intercessorSquad.entryId, picks: [pickOf(intercessorSquad.entryId, tough)], pickIndex: 0 },
+      false,
+      null,
+    )
+    const simulated = fielded([pickOf(intercessorSquad.entryId, tough)]).selected
+    const stats = (sheet: Pick<Datasheet, 'profiles'> | null | undefined) => [
+      valueOf(sheet, 'Intercessor Squad', 'T'),
+      valueOf(sheet, 'Intercessor Squad', 'W'),
+      valueOf(sheet, 'Intercessor Squad', 'InSv'),
+      valueOf(sheet, 'Bolt Rifle', 'S'),
+    ]
+    expect([stats(card), stats(simulated)]).toEqual([
+      ['5', '3', '4+', '6'],
+      ['5', '3', '4+', '6'],
+    ])
+    expect(frozen([pickOf(intercessorSquad.entryId, tough)])[0]?.wounds).toBe(3)
+  })
+
+  it('defends on its changed Wounds in the simulator', () => {
+    const total = (custom?: CustomUnit) => unitTotal(defaultSnapshot(fielded([pickOf(intercessorSquad.entryId, custom)])), 'wounds')
+    expect(total(tough)).toBe((total()! / 2) * 3)
+  })
+
+  it('leaves an identical unit’s Wounds alone', () => {
+    const units = frozen([pickOf(intercessorSquad.entryId, tough), pickOf(intercessorSquad.entryId)])
+    expect(units.map((unit) => unit.wounds)).toEqual([3, 2])
+  })
+})
+
+describe('a custom unit’s own abilities', () => {
+  const lethal = (attachedUnit?: boolean): CustomUnit => ({
+    abilities: [
+      { name: 'Crucible Champion', description: 'Hits hard.', grants: { lethal: true }, ...(attachedUnit ? { attachedUnit } : {}) },
+    ],
+  })
+  // The squad led by its Captain shooting a plain squad, with the Captain's ability its own or the whole unit's.
+  const damageOf = (captain?: CustomUnit) => {
+    const attacker = defaultSnapshot(
+      fielded([pickOf(intercessorSquad.entryId), { ...pickOf(gravisCaptain.entryId, captain), attachedTo: 0 }]),
+    )
+    const defender = defaultSnapshot(fielded([pickOf(intercessorSquad.entryId)]))
+    const request = combatMatchup(attacker, defender, { preferences: {}, excluded: noExclusions(), allocation: [] }).request({})
+    return resolveCombatRequest(request).ranged!.result!.meanDamage
+  }
+
+  it('keeps a grant to its bearer unless it reaches the attached unit', () => {
+    const [none, bearer, unit] = [damageOf(), damageOf(lethal()), damageOf(lethal(true))]
+    expect([bearer > none, unit > bearer]).toEqual([true, true])
+  })
+
+  it('lists an ability that grants nothing as not calculated', () => {
+    const rules = fielded([pickOf(intercessorSquad.entryId, { abilities: [{ name: 'Oath of Moment', description: 'Swears.' }] })]).rules
+    const rule = rules.find((each) => each.name === 'Oath of Moment')!
+    expect(combatRuleNotCalculated(rule, ['attacker', 'defender'])).toBe(true)
+  })
+})
