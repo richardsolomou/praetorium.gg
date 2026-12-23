@@ -2,7 +2,7 @@ import type { LegacyOptions } from '../core/legacyIds'
 import type { RosterPick, VsPick } from '../core/roster'
 import type { TextRosterUnit } from '../core/textRoster'
 import type { Counts, VsDataDefinitions } from '../core/vsDataConstruction'
-import { checkVsRoster, type VsRosterUnit } from '../core/vsDataRoster'
+import { checkVsRoster, modelBounds, type VsRosterUnit } from '../core/vsDataRoster'
 import { vsUnitProblems } from '../core/vsDataUnit'
 import { wargearKey } from '../core/wargearNames'
 import type { VsLoaded } from './vsLoaded'
@@ -17,6 +17,7 @@ import {
   add,
   alikeFirst,
   type Bag,
+  byId,
   joined,
   KEPT,
   type Move,
@@ -160,10 +161,10 @@ export function vsCharacterOf(loaded: VsLoaded, catalogueId: string, entryId: st
 }
 
 /**
- * A word without its plural ending, so Guardsmen read as Guardsman and Scouts as Scout, nor a doubled letter, which lists
+ * A word without its plural ending, so Guardsmen read as Guardsman, Scouts as Scout and Gitz as Git, nor a doubled letter, which lists
  * spell apart from VS Data, as a Heliarch is VS Data's Helliarch.
  */
-const singular = (word: string) => word.replace(/men$/, 'man').replace(/ies$/, 'y').replace(/s$/, '').replace(/(.)\1/g, '$1')
+const singular = (word: string) => word.replace(/men$/, 'man').replace(/ies$/, 'y').replace(/[sz]$/, '').replace(/(.)\1/g, '$1')
 const wordsOf = (name: string) =>
   new Set(
     name
@@ -191,6 +192,108 @@ function modelCalled<T extends { name: string }>(kinds: readonly T[], unitWords:
   const best = Math.max(...sharing.map(score))
   const found = sharing.filter((model) => score(model) === best)
   return found.length === 1 ? found[0] : undefined
+}
+
+/** What a name ends with in brackets, read without a pattern that a line of brackets could make backtrack. */
+const bracketed = (name: string) => (name.includes('(') && name.endsWith(')') ? name.slice(name.indexOf('(') + 1, -1) : undefined)
+/** What a model's name says before the loadout it names, as "Player" of a "Player with Fusion Pistol" or "Player (Fusion Pistol)". */
+const headOf = (name: string) => name.split(/\s(?:with\s|w\/)|\(/i)[0]!.trimEnd()
+/** Whether two lines name one kind of model, whatever loadout each names it with. */
+const calledAlike = (one: string, other: string) => same(headOf(one)) === same(headOf(other))
+/** The loadout a model's name ends with, as the "Fusion Pistol" of a "Player with Fusion Pistol"; undefined where it names none. */
+const loadoutOf = (name: string) => name.match(/\s(?:with\s|w\/)(.+)$/i)?.[1]?.trim() ?? bracketed(name)
+
+/**
+ * The models a line printing `count` of them names in other words than VS Data, as an Interceptor Squad's "Justicar" is
+ * its "Interceptor Justicar": the one whose name holds every word of the line's, or else every word its datasheet's name
+ * lacks, as World Eaters print a "Chaos Terminator", leaving out those another line names (`taken`); several named alike,
+ * each fixed in number, that `count` covers together, as Company Heroes' two "Company Veterans"; or a datasheet's one
+ * kind by the datasheet's own name, as an "Aquilon Terminator" is its Aquilon Custodian. Empty where no one set does.
+ */
+function modelsShortNamed<T extends { name: string; data: { min: number; max: number } }>(
+  kinds: readonly T[],
+  unitWords: ReadonlySet<string>,
+  taken: ReadonlyMap<T, string>,
+  name: string,
+  count: number,
+) {
+  const head = [...wordsOf(headOf(name))]
+  if (!head.length) return []
+  const free = kinds
+    .filter((model) => calledAlike(taken.get(model) ?? name, name))
+    .map((model) => ({ model, own: wordsOf(headOf(model.name)) }))
+  const holding = free.filter(({ own }) => head.every((word) => own.has(word))).map(({ model }) => model)
+  if (holding.length === 1) return holding
+  if (!holding.length) {
+    if (kinds.length === 1 && head.every((word) => unitWords.has(word))) return kinds
+    const sharing = free.filter(
+      ({ own }) => head.some((word) => own.has(word)) && head.every((word) => own.has(word) || unitWords.has(word)),
+    )
+    return sharing.length === 1 ? [sharing[0]!.model] : []
+  }
+  const alike = new Set(holding.map((model) => same(headOf(model.name)))).size === 1
+  const fixed = holding.every((model) => model.data.min === model.data.max)
+  return alike && fixed && holding.reduce((sum, model) => sum + model.data.min, 0) === count ? holding : []
+}
+
+/**
+ * A unit's lines with each model printed beneath another model's line as a model line of its own, and the lines after it
+ * as its own, as a Command Squad's "Tempestor Prime" beneath its Scions; a line heading only model lines, as ListForge
+ * prints a Jakhals' "1 mauler chainblade, 7 chainblades", names no model, so it is left out.
+ */
+function unnested(selections: TextRosterUnit['selections'], isModel: (name: string) => boolean) {
+  const lines: TextRosterUnit['selections'] = []
+  let beneath: { holder: string; model: string } | undefined
+  for (const [at, selection] of selections.entries()) {
+    if (selection.model === undefined) {
+      beneath = undefined
+      const next = selections[at + 1]
+      const heads = next?.model === selection.name && next.name !== selection.name && isModel(next.name) && !isModel(selection.name)
+      if (!heads) lines.push(selection)
+    } else if (selection.name !== selection.model && isModel(selection.name)) {
+      beneath = { holder: selection.model, model: selection.name }
+      lines.push({ name: selection.name, count: selection.count })
+    } else lines.push(beneath?.holder === selection.model ? { ...selection, model: beneath.model } : selection)
+  }
+  return lines
+}
+
+/**
+ * A unit's models with those its datasheet always fields and the list names by another's name, as ten "Possessed" that
+ * are nine and their Champion: moved from the one kind printed past its most by exactly as many. Unchanged elsewhere.
+ */
+function withFixedModels(kinds: ReturnType<VsDataDefinitions['modelsOf']>, models: Counts, total: number): Counts {
+  const bounds = kinds.map((kind) => ({ id: kind.id, ...modelBounds(kind.data, total) }))
+  const missing = bounds.filter(({ id, min, max }) => min === max && min > 0 && !models[id])
+  const over = bounds.filter(({ id, max }) => (models[id] ?? 0) > max)
+  const short = missing.reduce((sum, { min }) => sum + min, 0)
+  const [from] = over
+  if (!short || over.length !== 1 || !from || models[from.id]! - from.max !== short) return models
+  return { ...models, [from.id]: from.max, ...Object.fromEntries(missing.map(({ id, min }) => [id, min])) }
+}
+
+/**
+ * How many of each kind of model a unit of `total` fields where its list names none of them: each kind that starts with
+ * wargear no other carries as often as the list prints it (`printed`), as a Victrix Honour Guard's Blades of Honour say
+ * its Chapter Champion, and the rest of the one kind with none. Null where no one kind is left or a count is out of bounds.
+ */
+function modelsByWargear(
+  kinds: ReturnType<VsDataDefinitions['modelsOf']>,
+  total: number,
+  printed: (kind: (typeof kinds)[number]) => readonly number[],
+): Counts | null {
+  const bounds = kinds.map((kind) => ({
+    id: kind.id,
+    told: printed(kind),
+    ...modelBounds(kind.data, total),
+  }))
+  const untold = bounds.filter(({ told, min, max }) => !told.length && min !== max)
+  const [rest] = untold
+  if (!rest || untold.length > 1) return null
+  const counts = bounds.map((row) => [row.id, row === rest ? 0 : row.told.length ? Math.min(...row.told) : row.min] as const)
+  const left = total - counts.reduce((sum, [, n]) => sum + n, 0)
+  const models: Counts = { ...Object.fromEntries(counts), [rest.id]: left }
+  return bounds.every(({ id, min, max }) => models[id]! >= min && models[id]! <= max) ? models : null
 }
 
 /** A model a list spelled in BSData's names prints by another name than VS Data's, reviewed one by one. */
@@ -231,6 +334,34 @@ function mappedSelections(entry: LegacyOptions[string], entryNames: BsDataNames[
 }
 
 /**
+ * Of answers the print can't tell apart, since they only part in which model carries a piece it names no model for, as a
+ * Crisis team's drones: the first in selection order, with a piece they part on and who it went on as the guess the
+ * player is asked to check. Every answer fields the same wargear at the same points.
+ */
+function unsaidCarrier(
+  definitions: VsDataDefinitions,
+  read: Required<Pick<VsRosterUnit, 'unit' | 'models'>>,
+  tied: readonly { selections: Selections; kinds: ReadonlyMap<string, Bag> }[],
+): { selections: Selections; guessed?: VsPick['carrierGuessed'] } | undefined {
+  const [first, ...others] = tied.toSorted((a, b) => byId(sorted(a.selections), sorted(b.selections)))
+  if (!first) return undefined
+  for (const [option, chosen] of Object.entries(first.selections)) {
+    const carrier = definitions.get('roster-option', option)?.data.carrier
+    if (!carrier || !read.models[carrier]) continue
+    const kind = same(definitions.get('model', carrier)?.name ?? carrier)
+    for (const [choice, n] of Object.entries(chosen)) {
+      const items: Bag = new Map()
+      leaves(definitions, choice, 1, items)
+      const parted = [...items.keys()].some((item) =>
+        others.some(({ kinds }) => (kinds.get(kind)?.get(item) ?? 0) !== (first.kinds.get(kind)?.get(item) ?? 0)),
+      )
+      if (n > 0 && parted) return { selections: first.selections, guessed: { item: choice, kind: carrier } }
+    }
+  }
+  return { selections: first.selections }
+}
+
+/**
  * The one fewest set of selections giving a unit `delta` from its defaults that VS Data's checker accepts, or where none
  * is accepted, the one set a size larger; a tie goes to the set placing each piece on the model the list prints it under
  * (`under`), and then to a reviewed unit's guessed carrier for an item printed under no model, with the guess. Undefined
@@ -245,6 +376,7 @@ function fewestSelections(
   valid: (selections: Selections) => boolean,
   under: ReadonlyMap<string, Bag>,
   alone = false,
+  after: ReadonlyMap<string, Bag> = new Map(),
 ): { selections: Selections; guessed?: VsPick['carrierGuessed'] } | undefined {
   const parts = delta.size ? partsOf(moves, delta) : []
   if (parts.some((part) => !part?.levels.length)) return undefined
@@ -289,10 +421,67 @@ function fewestSelections(
       (kinds) => [...new Set([...kinds.keys(), ...start.keys()])].filter((kind) => differs(kinds.get(kind), start.get(kind))).length,
     )
     const fewest = Math.min(...changed)
-    const least = kept.filter((_, at) => changed[at] === fewest)
-    return least.length === 1 ? { selections: least[0]! } : undefined
+    const least = kept.flatMap((selections, at) => (changed[at] === fewest ? [{ selections, kinds: each[at]! }] : []))
+    // Then to the one giving most pieces to the model whose line they follow, as a Reaver squad's grav talon after its
+    // Arena Champion.
+    const following = ({ kinds }: (typeof least)[number]) =>
+      [...after].reduce(
+        (sum, [kind, bag]) =>
+          sum +
+          [...bag].reduce(
+            (own, [item, n]) => own + Math.min(n, Math.max(0, (kinds.get(kind)?.get(item) ?? 0) - (start.get(kind)?.get(item) ?? 0))),
+            0,
+          ),
+        0,
+      )
+    const most = Math.max(...least.map(following))
+    const nearest = least.filter((answer) => following(answer) === most)
+    const settled = alikeFirst(
+      definitions,
+      read.unit,
+      read.models,
+      defaults,
+      nearest.map(({ selections }) => selections),
+    )
+    if (settled) return { selections: settled }
+    return unsaidCarrier(definitions, read, nearest)
   }
   return undefined
+}
+
+/**
+ * The selections giving each kind of model exactly what the list prints beneath it (`under`), solved for one kind at a
+ * time, which a squad too varied to solve as a whole still is, as ten Chosen in six loadouts. Every answer arms each kind
+ * alike, so the first VS Data's checker accepts stands for them all. Undefined where a kind has none, or none is accepted.
+ */
+function selectionsByKind(
+  definitions: VsDataDefinitions,
+  read: Required<Pick<VsRosterUnit, 'unit' | 'models'>>,
+  defaults: Selections,
+  under: ReadonlyMap<string, Bag>,
+  moves: readonly Move[],
+  valid: (selections: Selections) => boolean,
+): { selections: Selections; guessed?: VsPick['carrierGuessed'] } | undefined {
+  const kindOf = (model: string | undefined) => (model ? same(definitions.get('model', model)?.name ?? model) : '')
+  let combos: Selections[] = [{}]
+  for (const [kind, start] of vsByKind(definitions, read.unit, read.models, defaults)) {
+    // A kind the list prints nothing beneath, as a leader it leaves out, keeps what it starts with.
+    const printed = under.get(kind)
+    if (!printed) continue
+    const own = moves.filter((move) => kindOf(definitions.get('roster-option', move.option)?.data.carrier) === kind)
+    const delta = new Map(printed)
+    for (const [item, n] of start) add(delta, item, -n)
+    // What no option takes from a model it keeps, whether or not the list prints it.
+    for (const [item, n] of [...delta]) if (n < 0 && !own.some(({ change }) => (change.get(item) ?? 0) < 0)) delta.delete(item)
+    for (const part of delta.size ? partsOf(own, delta) : []) {
+      const [fewest] = part?.levels ?? []
+      if (!fewest) return undefined
+      combos = combos.flatMap((combo) => fewest.map((selections) => joined(combo, selections)))
+      if (combos.length > KEPT * KEPT) return undefined
+    }
+  }
+  const selections = combos.toSorted((a, b) => byId(sorted(a), sorted(b))).find(valid)
+  return selections && { selections }
 }
 
 /**
@@ -422,8 +611,12 @@ export function vsPrintReading(
   // A line holding lines of its own is a model however the list names it (`modelCalled`); with no model of that name, it
   // is one printed by its loadout, as New Recruit's Chaos Terminator "Heavy weapon", whose kind only the wargear it
   // holds can say.
-  const holders = new Set(unit.selections.flatMap((selection) => (selection.model ? [selection.model] : [])))
+  const selections = alone
+    ? unnested(unit.selections, (name) => modelNamed(loadoutOf(name) === undefined ? name : headOf(name)) !== undefined)
+    : unit.selections
+  const holders = new Set(selections.flatMap((selection) => (selection.model ? [selection.model] : [])))
   const unitWords = wordsOf(datasheet.name)
+  const unitNamed = wordsOf(headOf(datasheet.name))
   const plural = (name: string) => {
     const key = [...wordsOf(name)].join(' ')
     const found = kinds.filter((model) => [...wordsOf(model.name)].join(' ') === key)
@@ -431,8 +624,38 @@ export function vsPrintReading(
   }
   // A line holding none names a model only with every word of its name, as an "Assault Terminator Sergeant" does, since
   // a line of wargear can share a word with one.
-  const kindOf = (name: string) =>
-    modelNamed(name) ?? (alone ? (plural(name) ?? modelCalled(kinds, unitWords, name, !holders.has(name))) : undefined)
+  // The models lines name, by the line: in full first, then in fewer words, which rules them out for any other line.
+  const taken = new Map<(typeof kinds)[number], string>()
+  const topLines = selections.filter((selection) => !selection.model)
+  for (const { name } of topLines) {
+    const model = modelNamed(name)
+    if (model) taken.set(model, name)
+  }
+  if (alone)
+    for (const { name, count } of topLines) {
+      if ([...taken.values()].some((other) => calledAlike(other, name))) continue
+      const [only, ...rest] = modelsShortNamed(kinds, unitNamed, taken, name, count)
+      if (only && !rest.length && wordsOf(name).size > 1) taken.set(only, name)
+    }
+  const calledKind = (name: string) => {
+    const whole = !holders.has(name)
+    const found =
+      plural(name) ??
+      modelCalled(kinds, unitWords, name, whole) ??
+      modelCalled(
+        kinds.filter((kind) => calledAlike(taken.get(kind) ?? name, name)),
+        unitWords,
+        name,
+        whole,
+      )
+    // A model named by wargear only another kind can carry is that kind, as a Terminator with Ancient's Banner is the Ancient.
+    const loadout = loadoutRead(name)
+    if (!loadout || (found && carries(found, loadout))) return found
+    const able = kinds.filter((kind) => carries(kind, loadout))
+    const shares = [...wordsOf(headOf(name))].some((word) => unitWords.has(word))
+    return able.length === 1 && (found || shares) ? able[0] : found
+  }
+  const kindOf = (name: string) => modelNamed(name) ?? (alone ? calledKind(name) : undefined)
   const pieces = piecesOf(definitions, id, alone)
   const keys = new Set([...pieces.keys()])
   // A model a list spelled in BSData's names prints by its loadout, as a Terminator with Ancient's Banner, is one of the
@@ -464,6 +687,24 @@ export function vsPrintReading(
     for (const [piece, count] of parts) for (const [item, n] of piece!) add(bag, item, n * count)
     return bag
   }
+  /** The wargear a model's name ends with, where VS Data's names read all of it. */
+  const loadoutRead = (name: string) => {
+    const loadout = loadoutOf(name)
+    return loadout === undefined ? undefined : (pieces.get(lineKey(loadout, keys, id)) ?? piecesJoined(loadout))
+  }
+  const carries = (kind: (typeof kinds)[number], bag: Bag) => {
+    const held: Bag = new Map()
+    for (const wargear of Object.keys(kind.data.wargear)) leaves(definitions, wargear, 1, held)
+    for (const option of definitions.optionsOf(id))
+      if (option.data.carrier === kind.id) for (const choice of option.data.choices) leaves(definitions, choice, 1, held)
+    return [...bag.keys()].every((item) => held.has(item))
+  }
+  /** The items a kind of model starts with and no other can carry, as a Shade Runner's paired Hekatarii blades. */
+  const distinctOf = (kind: (typeof kinds)[number]) => {
+    const own: Bag = new Map()
+    for (const wargear of Object.keys(kind.data.wargear)) leaves(definitions, wargear, 1, own)
+    return [...own.keys()].filter((item) => !kinds.some((other) => other !== kind && carries(other, new Map([[item, 1]]))))
+  }
   const named = new Map<string, number>()
   let mapListed = 0
   let loadoutListed = 0
@@ -477,14 +718,21 @@ export function vsPrintReading(
   // With `leaveOut`, a line naming nothing of the unit's is left out of the reading, for the import to say so.
   const leftOut: string[] = []
   const loadoutLines = new Set<string>()
+  // The model lines read by less than VS Data's whole name, whose names can say wargear no line prints.
+  const loadoutNames: Line[] = []
+  // The model a list printing wargear beneath its models prints none beneath: the lines after it are its wargear.
+  let beneath: (typeof kinds)[number] | undefined
   const lines: Line[] = []
   const target: Bag = new Map()
   const under = new Map<string, Bag>()
+  // The loose pieces printed after each model's line, which a list printing none beneath its models leaves to say whose.
+  const after = new Map<string, Bag>()
+  let follows: string | undefined
   const carried = new Set<string>()
   const enhancements: string[] = []
   let allegiance: string | undefined
   let warlord = unit.warlord
-  for (const selection of unit.selections) {
+  for (const selection of selections) {
     const [, special] = selection.name.match(ENHANCEMENT_LINE) ?? []
     // A Detachment's keyword the app prints as an Enhancement, as a Houndpack Lance's "Character", is the allegiance VS
     // Data gives it as: by its whole name, since an Enhancement can end with a god's, as an Eye of Tzeentch does.
@@ -507,6 +755,8 @@ export function vsPrintReading(
       named.set(same(model.name), (named.get(same(model.name)) ?? 0) + selection.count)
       lastBare = bare(selection.name) ? [model, selection.count] : undefined
       if (lastBare) bareModels.push(lastBare)
+      beneath = lastBare?.[0]
+      follows = same(model.name)
       lines.push(selection)
       continue
     }
@@ -526,22 +776,32 @@ export function vsPrintReading(
       allegiance = sworn
       continue
     }
-    if (!piece && !selection.model && [...mapModels].some((option) => bsDataNamed(option, selection.name))) {
-      mapListed += selection.count
+    const called = piece || selection.model ? undefined : kindOf(selection.name)
+    const short =
+      alone && !piece && !selection.model && !called ? modelsShortNamed(kinds, unitNamed, taken, selection.name, selection.count) : []
+    const kindsNamed = called ? [called] : short
+    if (alone && kindsNamed.length) {
+      for (const kind of kindsNamed)
+        named.set(same(kind.name), (named.get(same(kind.name)) ?? 0) + (kindsNamed.length > 1 ? kind.data.min : selection.count))
+      const [only] = kindsNamed
+      lastBare = only && kindsNamed.length === 1 && bare(selection.name) ? [only, selection.count] : undefined
+      if (lastBare) bareModels.push(lastBare)
+      beneath = lastBare?.[0]
+      follows = only && same(only.name)
+      loadoutNames.push(selection)
       lines.push(selection)
       continue
     }
-    const called = piece || selection.model ? undefined : kindOf(selection.name)
-    if (called) {
-      named.set(same(called.name), (named.get(same(called.name)) ?? 0) + selection.count)
-      lastBare = bare(selection.name) ? [called, selection.count] : undefined
-      if (lastBare) bareModels.push(lastBare)
+    if (!piece && !selection.model && [...mapModels].some((option) => bsDataNamed(option, selection.name))) {
+      mapListed += selection.count
+      loadoutNames.push(selection)
       lines.push(selection)
       continue
     }
     if (alone && !piece && !selection.model && holders.has(selection.name)) {
       loadoutListed += selection.count
       loadoutLines.add(selection.name)
+      loadoutNames.push(selection)
       lines.push(selection)
       continue
     }
@@ -558,17 +818,29 @@ export function vsPrintReading(
     lines.push(selection)
     if (lastBare && !selection.model) bareModels.splice(bareModels.indexOf(lastBare), 1)
     if (!selection.model) lastBare = undefined
-    const kind = selection.model ? kindOf(selection.model) : undefined
+    if (selection.model) beneath = undefined
+    const kind = selection.model ? kindOf(selection.model) : beneath
     // A line a parser hung beneath another piece, as a Twin Multi-melta beneath a Twin Icarus Ironhail Heavy Stubber, is
     // a line of its own.
     const heldByPiece = alone && !!selection.model && pieces.has(lineKey(selection.model, keys, id))
     if (selection.model && !kind && !map && !loadoutLines.has(selection.model) && !heldByPiece) return undefined
     for (const [item, n] of piece) {
+      if (!selection.model && follows !== undefined)
+        add(after.get(follows) ?? after.set(follows, new Map()).get(follows)!, item, n * selection.count)
       add(target, item, n * selection.count)
       if (kind) add(under.get(same(kind.name)) ?? under.set(same(kind.name), new Map()).get(same(kind.name))!, item, n * selection.count)
     }
   }
 
+  // Wargear only a model's name says, as a "Sicarian Infiltrator (Taser goad & flechette blaster)" printing no line for it.
+  const said: Bag = new Map()
+  let vague = false
+  for (const { name, count } of loadoutNames) {
+    const loadout = loadoutRead(name)
+    if (loadout) for (const [item, n] of loadout) add(said, item, n * count)
+    else vague ||= loadoutOf(name) !== undefined
+  }
+  if (alone && !holders.size) for (const [item, n] of said) if (n > (target.get(item) ?? 0)) target.set(item, n)
   for (const [model, n] of bareModels) {
     const kind = under.get(same(model.name)) ?? under.set(same(model.name), new Map()).get(same(model.name))!
     for (const [wargear, m] of Object.entries(model.data.wargear)) {
@@ -589,17 +861,43 @@ export function vsPrintReading(
   const listed = [...named.values()].reduce((sum, n) => sum + n, mapListed + loadoutListed)
   const sized = unit.models && unit.models > 1 ? unit.models : 0
   const fixed = kinds.every((model) => model.data.min === model.data.max && !model.data.bySize)
-  if (listed && sized && listed !== sized) return undefined
+  // A list leaving out a model that changed nothing, as New Recruit does a Terminator squad's Justicar, fields it where
+  // the size it states, the sizes its datasheet has or the points it prints say one more.
+  const absent = kinds.filter((model) => !named.has(same(model.name)) && model.data.min === model.data.max && model.data.min > 0)
+  const whole = listed + absent.reduce((sum, model) => sum + model.data.min, 0)
+  const sizes = datasheet.data.sizes
+  const costs = vsMfmUnit(loaded.vsPoints, list.catalogueId, entryId, list.detachmentIds)?.pricing[0]?.costs ?? []
+  const pricedAt = (models: number) => costs.some((cost) => cost.models === models && cost.points === unit.points)
+  const omits =
+    alone &&
+    listed > 0 &&
+    whole > listed &&
+    (sized ? whole === sized : sizes.includes(whole) && (!sizes.includes(listed) || (!pricedAt(listed) && pricedAt(whole))))
+  if (omits) for (const model of absent) named.set(same(model.name), model.data.min)
+  // A list naming every kind but one, as ListForge's short text does a Jakhals', fields the rest of its size of that one:
+  // the size its points price, else the smallest its most numerous wargear leaves room for.
+  const unnamed = kinds.filter((model) => !named.has(same(model.name)))
+  const [rest] = unnamed
+  const priced = sizes.filter(pricedAt)
+  const full = priced.length === 1 ? priced[0]! : sizes.find((most) => most >= listed + Math.max(0, ...target.values()))
+  const fills = alone && !omits && listed > 0 && !sized && unnamed.length === 1 && !sizes.includes(listed) && full !== undefined
+  if (fills && full - listed > rest!.data.max) return undefined
+  if (fills) named.set(same(rest!.name), full - listed)
+  const counting = omits ? whole : fills ? full : listed
+  if (counting && sized && counting !== sized) return undefined
   const total =
-    listed ||
+    counting ||
     sized ||
-    (fixed
-      ? kinds.reduce((sum, model) => sum + model.data.min, 0)
-      : alone
-        ? sizeUnnamed(loaded, list, entryId, unit, datasheet.data.sizes)
-        : 0)
-  const counted = total ? (fielding ?? vsModels(definitions, id, named, total)) : null
-  const models = counted && alone && !fielding ? alikeSpread(kinds, counted, total) : counted
+    (fixed ? kinds.reduce((sum, model) => sum + model.data.min, 0) : alone ? sizeUnnamed(loaded, list, entryId, unit, sizes) : 0)
+  const counted = total
+    ? (fielding ??
+      vsModels(definitions, id, named, total) ??
+      (alone && !listed ? modelsByWargear(kinds, total, (kind) => distinctOf(kind).map((item) => target.get(item) ?? 0)) : null))
+    : null
+  const spread = counted && alone && !fielding ? alikeSpread(kinds, counted, total) : counted
+  const models = spread && alone && !fielding ? withFixedModels(kinds, spread, total) : spread
+  // Models printed as another kind's leave what is printed beneath that kind unsaid between the two.
+  if (models !== spread) for (const kind of kinds) if (spread![kind.id] !== models![kind.id]) under.delete(same(kind.name))
   if (!models || (fielding && Object.values(fielding).reduce((sum, n) => sum + n, 0) !== total)) return undefined
   const fielded = vsModelCount(definitions, id, models)
   const extra = withoutBsdataExtras(target, id, fielded.total, fielded.count)
@@ -621,6 +919,7 @@ export function vsPrintReading(
     models,
     lines,
     under,
+    after,
     mapListed,
     defaults,
     delta,
@@ -630,6 +929,10 @@ export function vsPrintReading(
     allegiance,
     leftOut,
     printsWargear: target.size > 0,
+    /** Whether a model is named by a loadout VS Data's names don't read, which only the wargear lines can then say. */
+    vague,
+    /** Whether every piece the list prints stands beneath the model carrying it. */
+    placed: [...target].every(([item, n]) => [...under.values()].reduce((sum, bag) => sum + (bag.get(item) ?? 0), 0) === n),
     /** What the list prints beyond `bag`, as positive counts, and what `bag` holds beyond the print, as negative ones. */
     apart: (bag: ReadonlyMap<string, number>) => {
       const left = new Map(delta)
@@ -675,7 +978,7 @@ function textPick(loaded: VsLoaded, list: List, entryId: string, unit: TextRoste
   if (!id || !(isVsNative(loaded, id) || isVsOnlyEntry(entryId))) return undefined
   const reading = vsPrintReading(loaded, list, entryId, unit, bsData, undefined, how)
   if (!reading || reading.enhancements.length > 1) return undefined
-  const { definitions, map, bsDataNamed, models, lines, under, mapListed, defaults, delta, moves, warlord } = reading
+  const { definitions, map, bsDataNamed, models, lines, under, after, mapListed, defaults, delta, moves, warlord, vague } = reading
   const leftOut = [...reading.leftOut]
   let { allegiance } = reading
   const vsDetachments = new Set(list.detachmentIds.flatMap((detachment) => loaded.vsRoster?.detachments[detachment] ?? []))
@@ -694,19 +997,28 @@ function textPick(loaded: VsLoaded, list: List, entryId: string, unit: TextRoste
   const mapped = map && bsData ? mappedSelections(map, bsData.entryNames, lines) : null
   const gives = (selections: Selections) => !reading.apart(vsBag(definitions, id, models, joined(defaults, selections))).size
   const byMap = mapped && gives(mapped.selections) && valid(mapped.selections) ? mapped : undefined
-  // A model printed by its loadout states that wargear only through the map, so only the map reads it.
-  if (mapListed && !byMap) return undefined
+  // A model printed by its loadout states that wargear only through the map, so only the map reads it, unless no tree
+  // reads the list instead: then the wargear lines beside it do.
+  if (mapListed && !byMap && !how.alone) return undefined
+  if (vague && !reading.printsWargear) return undefined
   if (byMap) allegiance ??= byMap.allegiance
-  const solved = byMap ? undefined : fewestSelections(definitions, read, defaults, delta, moves, valid, under, how.alone)
+  const solved = byMap
+    ? undefined
+    : ((how.alone && reading.placed ? selectionsByKind(definitions, read, defaults, under, moves, valid) : undefined) ??
+      fewestSelections(definitions, read, defaults, delta, moves, valid, under, how.alone, after))
   // With no tree to read it instead, a list that reads no other way and prints only what a model changed, as a Scout's
   // missile launcher without the boltguns of the Scouts beside him, reads as giving up only what its pieces replace.
-  const implied = !byMap && !solved && how.alone ? impliedDelta(delta, moves) : undefined
-  const retried = solved ?? (implied && fewestSelections(definitions, read, defaults, implied, moves, valid, under, true))
+  const implied = !byMap && !solved && !vague && how.alone ? impliedDelta(delta, moves) : undefined
+  const retried = solved ?? (implied && fewestSelections(definitions, read, defaults, implied, moves, valid, under, true, after))
   // With no tree to read it instead, a list printing a loadout VS Data's current rules refuse, as more power fists than
   // a squad may now take, comes in as printed for the list check to refuse, where one reading gives exactly that; so does
   // one whose readings the rules accept tie, as a Harlequin Troupe's, which the player places in the builder instead.
+  const asPrinted = () => true
+  const refused = !byMap && !retried && how.alone
   const fewest =
-    retried ?? (!byMap && how.alone ? fewestSelections(definitions, read, defaults, delta, moves, () => true, under, true) : undefined)
+    retried ??
+    (refused && reading.placed ? selectionsByKind(definitions, read, defaults, under, moves, asPrinted) : undefined) ??
+    (refused ? fewestSelections(definitions, read, defaults, delta, moves, asPrinted, under, true) : undefined)
   const chosen = byMap?.selections ?? fewest?.selections
   if (!chosen) return undefined
 
@@ -734,11 +1046,11 @@ function textPick(loaded: VsLoaded, list: List, entryId: string, unit: TextRoste
         .map((problem) => problem.message),
     )
   const bare = said({ unit: id, models, options })
-  const refused = (candidate: VsPick) => [...said({ unit: id, ...candidate })].some((message) => !bare.has(message))
-  if (!refused(vs)) return { vs, leftOut }
+  const turnsDown = (candidate: VsPick) => [...said({ unit: id, ...candidate })].some((message) => !bare.has(message))
+  if (!turnsDown(vs)) return { vs, leftOut }
   // An Enhancement the checker refuses the unit, as an earlier release's on a datasheet it now leaves out, is left out.
   const { enhancement: refusedEnhancement, ...without } = vs
-  if (!leaveOut || !refusedEnhancement || refused(without)) return undefined
+  if (!leaveOut || !refusedEnhancement || turnsDown(without)) return undefined
   return { vs: without, leftOut: [...leftOut, printed!] }
 }
 
