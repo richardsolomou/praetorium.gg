@@ -96,6 +96,7 @@ export function nativeNavigation(path: string, search: Record<string, unknown> =
   }
   if (root === 'force-dispositions') return { back: '/missions', section: 'missions', title: 'Force disposition' }
   if (root === 'more') return { title: 'More' }
+  if (root === 'simulator' && id === 'practice') return { back: '/simulator', title: 'Practice drills' }
   if (root === 'simulator') return { back: '/more', title: 'Combat simulator' }
   if (root === 'profile') return { back: '/', title: 'Account settings' }
   if (root === 'leaderboard') return { back: '/more', section: 'leaderboard', title: 'Leaderboard' }

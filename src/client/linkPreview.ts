@@ -440,6 +440,12 @@ const SITE_PAGES = {
     title: 'Combat simulator',
     description: 'Compare Warhammer 40,000 unit loadouts and estimate damage, casualties, and kill probabilities.',
   },
+  '/simulator/practice': {
+    section: 'Tools',
+    name: 'Practice drills',
+    title: 'Practice drills',
+    description: 'Estimate what your Warhammer 40,000 roster does to units from recent tournament lists, then check it with the simulator.',
+  },
   '/search': {
     section: 'Search',
     name: 'Search Praetorium',

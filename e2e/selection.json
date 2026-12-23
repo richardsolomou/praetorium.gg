@@ -111,6 +111,7 @@
     "legal": ["discovery.spec.ts", "parity.spec.ts", "publication-retention.spec.ts"],
     "notifications": ["notifications.spec.ts", "reminders.spec.ts"],
     "onboarding": [],
+    "practice": ["simulator.spec.ts"],
     "profile": [
       "account.spec.ts",
       "admin.spec.ts",

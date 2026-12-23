@@ -114,6 +114,12 @@ export const PRODUCT_DOCS = [
     description: 'Run every unit in one list against every unit in another.',
   },
   {
+    slug: 'practice-drills',
+    section: 'Combat simulator',
+    title: 'Practice drills',
+    description: 'Guess what your units do to units from recent tournament lists, then check.',
+  },
+  {
     slug: 'simulator-problems',
     section: 'Combat simulator',
     title: 'Simulator problems',
