@@ -2223,9 +2223,10 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
         return
       }
       if (command.missed && command.option !== null) {
-        // A use recorded late goes before the rule's first use at a later moment, so the army's keep the order of their
-        // moments, and otherwise last, as a changed use goes; a corrected one leaves its place for it. It is always the
-        // army's (`missedChoiceRefusal`), and readers take the army's and each unit's apart, so a unit's beside it is moot.
+        // A use recorded late goes before the rule's first army use at a later moment, so the army's keep the order of
+        // their moments, and otherwise last, as a changed use goes; a corrected one leaves its place for it. It is always
+        // the army's (`missedChoiceRefusal`). A unit's use never places it: a press moves the army's uses last, past
+        // a unit's that came later.
         const corrected = command.corrects && correctedChoiceUse(player, command, command.corrects)
         const { round, phase, turn } = command.missed
         const late: ArmyChoiceUse = {
@@ -2239,7 +2240,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
         }
         const order = choiceUseOrder(state)
         const uses = player.choiceUses.filter((use) => use !== corrected)
-        const later = uses.findIndex((use) => use.rule === late.rule && order(use) > order(late))
+        const later = uses.findIndex((use) => use.rule === late.rule && use.unitKey === undefined && order(use) > order(late))
         uses.splice(later < 0 ? uses.length : later, 0, late)
         player.choiceUses = uses
         return
@@ -2593,8 +2594,17 @@ function missedChoiceRefusal(
   if (command.option === null || command.alongside)
     return refuse('invalid-correction', 'a use recorded late names one option and keeps no others beside it')
   const now = playedMoment(state)
-  if (!now || !state.players.some((seated) => seated.id === missed.turn) || momentOrder(state, missed) >= momentOrder(state, now))
+  if (!now || !state.players.some((seated) => seated.id === missed.turn))
     return refuse('missed-moment', 'a use recorded late belongs to an earlier moment of this battle')
+  // A move may name this moment, as a Blood Tithe buy recorded in the other player's Command phase belongs in this one:
+  // two commands would do it, but one undo would then take the pick back instead of moving it, and a completed one would
+  // lose its completion. A late use is the same use recorded now, so it names an earlier moment.
+  const order = momentOrder(state, missed) - momentOrder(state, now)
+  if (command.corrects ? order > 0 : order >= 0)
+    return refuse(
+      'missed-moment',
+      command.corrects ? 'a use moves to this moment or an earlier one' : 'a use recorded late belongs to an earlier moment of this battle',
+    )
   const corrected = command.corrects && correctedChoiceUse(player, command, command.corrects)
   if (command.corrects && !corrected) return refuse('nothing-to-correct', `${command.corrects.option} was not used that round`)
   if (corrected?.completed !== undefined && missed.round > corrected.completed)
@@ -2607,7 +2617,8 @@ function missedChoiceRefusal(
     corrected.rolled === command.rolled &&
     corrected.round === missed.round &&
     corrected.phase === missed.phase &&
-    corrected.turn === missed.turn
+    // Allies on one side share their turn, as `momentOrder` reads it.
+    sameSide(state, corrected.turn ?? null, missed.turn)
   return same ? refuse('use-unchanged', 'that use is already recorded so') : null
 }
 
