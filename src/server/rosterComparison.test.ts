@@ -96,10 +96,10 @@ it('refuses a custom ability’s id that names more than one unit’s, and compa
   vsCatalogue = vsOnlyProfiled(vsOnlyLoaded(squadProfileRecords))
   try {
     const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [] }
-    const squadOf = (custom: CustomUnit) => ({
+    const squadOf = (custom?: CustomUnit) => ({
       entryId: intercessorSquad.entryId,
       vs: vsFirstPickOf(vsCatalogue, list, intercessorSquad.entryId)!,
-      custom,
+      ...(custom ? { custom } : {}),
     })
     const lethal: CustomUnit = { abilities: [{ name: 'Veterans', description: 'Steady.', grants: { lethal: true } }] }
     const sustained: CustomUnit = { abilities: [{ name: 'Zealots', description: 'Furious.', grants: { sustained: 1 } }] }
@@ -107,7 +107,7 @@ it('refuses a custom ability’s id that names more than one unit’s, and compa
       compareRosters(
         {
           attacker: { ...roster([], spaceMarines.catalogueId), picks: customs.map(squadOf) },
-          defender: roster(['trooper']),
+          defender: { ...roster([], spaceMarines.catalogueId), picks: [squadOf()] },
           rankBy: 'expectedWoundsLost',
           ...(attackerRules ? { attackerRules } : {}),
         },
@@ -121,10 +121,10 @@ it('refuses a custom ability’s id that names more than one unit’s, and compa
       [lethal, sustained],
     ]) {
       const refused = await compare(customs, { [id]: 0 })
-      expect([refused.isError, refused.content[0]?.text]).toEqual([true, expect.stringContaining('compare those units one at a time')])
+      expect(['isError' in refused, refused.content[0]?.text]).toEqual([true, expect.stringContaining('compare those units one at a time')])
       const compared = await compare(customs)
       const { shooting } = compared.structuredContent as { shooting: { cells: (unknown[] | null)[][] } }
-      expect([compared.isError, shooting.cells.flat().every((cell) => cell !== null)]).toEqual([undefined, true])
+      expect(['isError' in compared, shooting.cells.flat().every((cell) => cell !== null)]).toEqual([false, true])
     }
   } finally {
     vsCatalogue = vsOnlyCatalogue()
