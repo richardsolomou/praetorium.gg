@@ -165,6 +165,9 @@ export function CustomUnitSection({
     <section ref={section} data-custom-unit>
       <h2 className="rubric mb-3 flex items-center gap-2">Custom abilities and points {shown ? <CustomTag /> : null}</h2>
       <div className="space-y-3">
+        {/* Turning the mode on scrolls here, past the statline and weapons a tall pane shows above, so this says where they
+            are, in the words the statline's own hint uses. */}
+        {onChange ? <p className="text-xs text-faint">Tap a figure in the statline above, or a weapon’s Customise, to change it.</p> : null}
         {onChange ? (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium text-dim">Points</span>
