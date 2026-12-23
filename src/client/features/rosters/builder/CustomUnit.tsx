@@ -1,10 +1,11 @@
 import { Plus, Trash2 } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import type { CustomUnit } from '../../../../core/customUnits'
+import { ConfirmDialog } from '../../../components/ConfirmDialog'
 import { CountButton } from '../../../components/Stepper'
 import { signedLabel } from '../../../text'
 import { CUSTOM_POINTS_MAX, shownCustom, typedPoints } from '../customUnitPicks'
@@ -77,22 +78,46 @@ function CustomPoints({ points, onChange }: { points: number; onChange: (points:
 }
 
 /**
+ * Customise mode, a state of the open pane apart from the unit's customisation: on for the unit whose menu turned it on,
+ * off once the player presses Done, opens another unit or closes the pane, so a customised unit opens again as its readers
+ * see it. `openKey` is the key of the unit the pane shows, if any.
+ */
+export function useCustomiseMode(openKey: number | undefined) {
+  const [key, setKey] = useState<number | null>(null)
+  if (key !== null && key !== openKey) setKey(null)
+  const start = useCallback((pickKey: number) => setKey(pickKey), [])
+  const done = useCallback(() => setKey(null), [])
+  return { customising: key !== null && key === openKey, start, done }
+}
+
+/**
  * The points a customisation adds or takes away, and the abilities the player wrote, beside the unit's Enhancements.
- * Without `onChange` it reads them out, as anyone the list is shared with sees them.
+ * Outside customise mode, or without `onChange`, it reads them out, as anyone the list is shared with sees them.
  */
 export function CustomUnitSection({
   custom,
-  onChange,
+  customising = false,
+  onChange: edited,
+  onDone,
+  onRemove,
   reveal = false,
   onRevealed,
 }: {
   custom: CustomUnit
+  /** Customise mode is on for the unit (`useCustomiseMode`), so the section shows its controls. */
+  customising?: boolean
   onChange?: (custom: CustomUnit) => void
+  /** Turns customise mode off, keeping every change. */
+  onDone?: () => void
+  /** Puts the unit back as its datasheet prints it, once the player confirms it. */
+  onRemove?: () => void
   /** Just turned on: the pane, which opens at the top of a tall loadout, scrolls to the fields. */
   reveal?: boolean
   onRevealed?: () => void
 }) {
   const id = useId()
+  const [removing, setRemoving] = useState(false)
+  const onChange = customising ? edited : undefined
   const section = useRef<HTMLElement>(null)
   useEffect(() => {
     if (!reveal) return
@@ -111,10 +136,11 @@ export function CustomUnitSection({
   }
   const change = (position: number, field: 'name' | 'description', value: string) =>
     onChange?.(withAbilities(abilities.map((ability, index) => (index === position ? { ...ability, [field]: value } : ability))))
-  if (!onChange && !shownCustom({ custom })) return null
+  const shown = shownCustom({ custom })
+  if (!onChange && !shown) return null
   return (
     <section ref={section} data-custom-unit>
-      <h2 className="rubric mb-3 flex items-center gap-2">Custom abilities and points {shownCustom({ custom }) ? <CustomTag /> : null}</h2>
+      <h2 className="rubric mb-3 flex items-center gap-2">Custom abilities and points {shown ? <CustomTag /> : null}</h2>
       <div className="space-y-3">
         {onChange ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -170,12 +196,41 @@ export function CustomUnitSection({
             </div>
           ) : null,
         )}
-        {onChange && abilities.length < CUSTOM_ABILITIES_MAX ? (
-          <Button variant="outline" size="sm" onClick={() => onChange(withAbilities([...abilities, { name: '', description: '' }]))}>
-            <Plus aria-hidden /> Add ability
-          </Button>
+        {onChange ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {abilities.length < CUSTOM_ABILITIES_MAX ? (
+              <Button variant="outline" size="sm" onClick={() => onChange(withAbilities([...abilities, { name: '', description: '' }]))}>
+                <Plus aria-hidden /> Add ability
+              </Button>
+            ) : null}
+            {shown && onRemove ? (
+              <Button variant="ghost" size="sm" className="text-discarded" onClick={() => setRemoving(true)}>
+                Remove customisation
+              </Button>
+            ) : null}
+            {onDone ? (
+              <Button variant="outline" size="sm" className="ml-auto" onClick={onDone}>
+                Done
+              </Button>
+            ) : null}
+          </div>
         ) : null}
       </div>
+      {onRemove ? (
+        <ConfirmDialog
+          open={removing}
+          title="Remove this unit’s customisation?"
+          description="Its points change and the abilities you wrote go, and it plays as its datasheet prints it."
+          cancel="Keep customisation"
+          confirm="Remove customisation"
+          destructive
+          onClose={() => setRemoving(false)}
+          onConfirm={() => {
+            setRemoving(false)
+            onRemove()
+          }}
+        />
+      ) : null}
     </section>
   )
 }
