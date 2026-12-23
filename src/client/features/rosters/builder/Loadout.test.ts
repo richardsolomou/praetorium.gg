@@ -12,6 +12,8 @@ import type { LoadoutUnit } from './loadoutModel'
 import type { loadoutDatasheets } from '../../../../server/functions'
 import { datasheetFixture } from '../../../../core/datasheet.fixtures'
 import type { CustomUnit } from '../../../../core/customUnits'
+import { ruleUnitsQuery } from '../../../queries/references'
+import type { VsDataInvulnerableSave } from '../../../../shared/vsData'
 
 /** The loadout panel for a unit whose datasheet carries these profiles. */
 function loadoutMarkup(
@@ -521,14 +523,23 @@ describe('a customised unit in the pane', () => {
       printed = profiles('4', '4+', '4'),
       stored = custom,
       persistedRoster,
+      typed,
     }: {
       shown?: Datasheet['profiles']
       printed?: Datasheet['profiles']
       stored?: CustomUnit
       persistedRoster?: { id: string }
+      /** Saves VS Data holds for the Captain against some attacks, which the statline leaves out. */
+      typed?: VsDataInvulnerableSave[]
     } = {},
   ) {
     const queryClient = new QueryClient()
+    if (typed)
+      queryClient.setQueryData(ruleUnitsQuery(null).queryKey, {
+        units: { captain: { id: 'captain', sizes: [], models: [], options: [], invulnerableSaves: typed } },
+        aliases: {},
+        abilities: {},
+      })
     const sheet = (values: Datasheet['profiles']) => {
       const read = datasheetFixture({ id: 'captain', slug: 'captain', name: 'Captain', points: 90, profiles: values })
       return { selected: read, available: read, carriers: [] }
@@ -555,6 +566,47 @@ describe('a customised unit in the pane', () => {
     )
   }
   const count = (markup: string, text: string) => markup.split(text).length - 1
+  /** The Invuln stepper's count, and whether its Reset and Fewer can be pressed. */
+  const invuln = (markup: string) => {
+    const at = markup.indexOf('data-step="invulnerable save"')
+    const stepper = markup.slice(at, markup.indexOf('aria-label="More invulnerable save"', at))
+    return {
+      count: /aria-label="invulnerable save modifier"[^>]*>(?:<[^>]+>)*([^<]+)</.exec(stepper)?.[1],
+      reset: !/aria-label="Reset invulnerable save"[^>]*disabled/.test(stepper),
+      fewer: !/aria-label="Fewer invulnerable save"[^>]*disabled/.test(stepper),
+    }
+  }
+  /** Each row of the pane's saves, without the ids that differ from render to render. */
+  const savesRows = (markup: string) => {
+    const rows: string[] = []
+    for (let at = markup.indexOf('data-slot="invulnerable-save"'); at >= 0;) {
+      const start = markup.lastIndexOf('<', at)
+      const tag = /^<(\w+)/.exec(markup.slice(start))![1]!
+      const tags = new RegExp(`<(/?)${tag}\\b`, 'g')
+      tags.lastIndex = start
+      let depth = 0
+      let close = start
+      for (let found = tags.exec(markup); found; found = tags.exec(markup)) {
+        depth += found[1] ? -1 : 1
+        close = found.index
+        if (!depth) break
+      }
+      const end = markup.indexOf('>', close) + 1
+      rows.push(markup.slice(start, end).replace(/\s(id|aria-describedby|aria-controls|aria-labelledby)="[^"]*"/g, ''))
+      at = markup.indexOf('data-slot="invulnerable-save"', end)
+    }
+    return rows
+  }
+  /** The Captain's line as read with an Enhancement giving it `roll`, over none it prints. */
+  const enhanced = (roll: string) =>
+    profiles('4', roll, '4').map((profile) => ({
+      ...profile,
+      values: profile.values.map((value) => (value.name === 'InSv' ? { ...value, baseValue: '', modifiers: ['Voidstone'] } : value)),
+    }))
+  const rangedAndMelee: VsDataInvulnerableSave[] = [
+    { profile: 'captain', roll: 6, against: 'ranged' },
+    { profile: 'captain', roll: 4, against: 'melee' },
+  ]
 
   it('reads as main’s pane outside customise mode, its changed figures marked and nothing to change them', () => {
     const markup = pane({ custom })
@@ -566,14 +618,14 @@ describe('a customised unit in the pane', () => {
     expect(count(markup, 'data-slot="invulnerable-save"')).toBe(1)
   })
 
-  it('changes each figure and weapon in customise mode, the invulnerable save set once beside the statline', () => {
+  it('changes each figure and weapon in customise mode, the invulnerable save set beside the statline and shown as outside it', () => {
     const markup = pane({ custom, onChange: () => undefined })
     expect(markup).toContain('aria-label="Change T, 6"')
     // Each weapon figure opens its own stepper, as the statline's do, named by its weapon.
     expect(markup).toContain('aria-label="Change Bolter S, 5"')
     expect(markup).not.toContain('Customis')
-    expect(count(markup, 'Invulnerable save')).toBe(0)
     expect(markup).toContain('>Invuln<')
+    expect(savesRows(markup)).toEqual(savesRows(pane({ custom })))
   })
 
   it('marks a shared list’s changed figures from the datasheet, not from the customised read it shares a key with', () => {
@@ -589,15 +641,28 @@ describe('a customised unit in the pane', () => {
     expect(markup).toMatch(/aria-label="Reset invulnerable save"(?![^>]*disabled)/)
   })
 
-  it('shows the save an Enhancement gives a unit that prints none in customise mode, as outside it', () => {
-    const granted = profiles('4', '5+', '4').map((profile) => ({
-      ...profile,
-      values: profile.values.map((value) => (value.name === 'InSv' ? { ...value, baseValue: '', modifiers: ['Voidstone'] } : value)),
-    }))
-    const markup = pane({ custom: {}, onChange: () => undefined }, { shown: granted, printed: granted, stored: {} })
-    const invuln = markup.slice(markup.indexOf('data-step="invulnerable save"'), markup.indexOf('aria-label="More invulnerable save"'))
-    expect(invuln).toContain('>5+<')
-    expect(invuln).not.toContain('None')
+  it.each(['4+', '3+'])('keeps a stored 4+ changeable in customise mode once an Enhancement gives the unit %s', (roll) => {
+    const stored = { units: { captain: { invulnerable: 4 } } }
+    const markup = pane({ custom: stored, onChange: () => undefined }, { shown: enhanced(roll), printed: enhanced(roll), stored })
+    // The stepper sets the unit's own save, whatever an Enhancement gives: the stored roll, Reset, and None below it.
+    expect(invuln(markup)).toEqual({ count: '4+', reset: true, fewer: true })
+  })
+
+  it('keeps None for a unit holding saves against ranged and melee attacks and given one by an Enhancement', () => {
+    const shown = enhanced('5+')
+    const markup = pane({ custom: {}, onChange: () => undefined }, { shown, printed: shown, stored: {}, typed: rangedAndMelee })
+    expect(invuln(markup)).toMatchObject({ reset: false, fewer: true })
+  })
+
+  it.each([
+    ['an Enhancement’s', enhanced('5+'), undefined],
+    ['an Enhancement’s, beside saves against ranged and melee attacks,', enhanced('5+'), rangedAndMelee],
+    ['saves against ranged and melee attacks', profiles('4', null, '4'), rangedAndMelee],
+  ])('shows %s save in customise mode as outside it', (_, shown, typed) => {
+    const options = { shown, printed: shown, stored: {}, typed }
+    const rows = savesRows(pane({ custom: {} }, options))
+    expect(rows.length).toBeGreaterThan(0)
+    expect(savesRows(pane({ custom: {}, onChange: () => undefined }, options))).toEqual(rows)
   })
 
   it('changes the copy of a weapon an Enhancement improves on its printed line', () => {

@@ -67,15 +67,6 @@ describe('a custom unit’s steppers', () => {
     ])
     expect(invulnerableSteps(undefined)[0]).toEqual([undefined, 'None'])
   })
-
-  it('start from the save an Enhancement gives a unit that prints none, and offer only better ones, which it cannot undo', () => {
-    expect(invulnerableSteps(undefined, undefined, 5)).toEqual([
-      [undefined, '5+'],
-      [4, '4+'],
-      [3, '3+'],
-      [2, '2+'],
-    ])
-  })
 })
 
 describe('a custom unit in the loadout pane', () => {
