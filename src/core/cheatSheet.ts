@@ -53,7 +53,7 @@ const CORE_SLOTS: Record<string, readonly Slot[]> = {
   stealth: [THEIR_SHOOTING],
 }
 /** Abilities that only matter while a list is built or are read off the unit itself. */
-const LIST_ONLY = new Set(['leader', 'support', 'transport'])
+const LIST_ONLY = new Set(['leader', 'support', 'transport', 'supreme-commander', 'unit-composition'])
 
 const PHASE_ORDER: readonly SlotPhase[] = ['deploy', 'any', 'command', 'movement', 'shooting', 'charge', 'fight', 'end', 'other']
 const TURN_ORDER: readonly TurnScope[] = ['your-turn', 'either', 'opponent-turn']
@@ -199,7 +199,7 @@ function conditionOf(
 
 type Placed = { slot: Slot; line: CheatSheetLine }
 
-/** A rule with more readings than this is a menu the player picks from, which the sheet names rather than lists. */
+/** A rule with more readings than this is a menu, as Orders are: the sheet names it when the player picks, not in each phase a pick reaches. */
 const MOST_CHOICES = 3
 
 /** What a rule does, by the phase it does it in. */
@@ -209,7 +209,7 @@ function ruleLines(rule: CombatRule, ability: CheatSheetAbility, attached: boole
   const choices = shownRuleChoices(whole)
   const effects = choices.flatMap((choice) => choice.effects)
   const name = effects.flatMap(effectSlots).map((slot): Placed => ({ slot, line: { role: 'ability', text: ability.name, ability } }))
-  if (rule.reading?.picks || choices.length > MOST_CHOICES) return name
+  if (rule.reading?.picks || choices.length > MOST_CHOICES) return []
   const lines: Placed[] = []
   for (const choice of choices) {
     const when = conditionOf(choice, attached)
@@ -331,6 +331,14 @@ const ofArmy = (kind: string) => kind === 'faction' || kind === 'detachment'
 export function cheatSheet(rows: readonly CheatSheetUnitRow[], projections: readonly CheatSheetProjection[] = []): CheatSheetUnit[] {
   let read = 0
   const army: Placed[] = []
+  // An army rule can also reach a unit whose datasheet doesn't print it, as an Order does, and stays the army's there.
+  const armyRules = new Set(
+    projections.flatMap((projection) =>
+      (projection ? [projection, ...projection.companions] : []).flatMap(({ selected }) =>
+        selected.abilities.flatMap((ability) => (ofArmy(ability.kind) ? [routeSlug(ability.name)] : [])),
+      ),
+    ),
+  )
   const units = rows.flatMap(({ key, name, pickIndex }): CheatSheetUnit[] => {
     if (pickIndex === null) return []
     const projection = projections[read++]
@@ -376,7 +384,7 @@ export function cheatSheet(rows: readonly CheatSheetUnitRow[], projections: read
         const vsDataId = rule.summaryVsDataId ?? rule.vsDataId
         const placed = ruleLines(rule, subject(rule.name, vsDataId ? { vsDataId } : {}), attached, bearer)
         if (placed.length) shown.add(slug)
-        ;(rule.scope === 'detachment' ? army : own).push(...placed)
+        ;(rule.scope === 'detachment' || armyRules.has(slug) ? army : own).push(...placed)
       }
     }
     return own.length ? [{ key, name, count: 1, rows: rowsOf(own) }] : []

@@ -140,6 +140,30 @@ describe('what a unit does in each phase', () => {
   })
 })
 
+it('names a menu of options when the player picks from it, once for the army', () => {
+  const orders = rule(
+    'Orders',
+    ['Move', 'Shoot', 'Fight', 'Duck'].map((label) => ({
+      label,
+      effects: [{ role: 'attacker', phases: ['ranged', 'melee'], keyword: 'Lance' }],
+    })),
+  )
+  const given = ability('Orders', {
+    kind: 'faction',
+    reminder: { timings: [{ moment: 'phase-start', phase: 'command', turn: 'your-turn' }] },
+  })
+  const officer = { ...member('Officer', [given], [orders]), companions: [] }
+  const tank = { ...member('Tank', [ability('Big Gun')], [orders]), companions: [] }
+  const sheet = cheatSheet(
+    ['Officer', 'Tank'].map((name, at) => ({ key: name, name, pickIndex: at })),
+    [officer, tank],
+  )
+  expect(sheet.map((unit) => [unit.name, ...read([unit])])).toEqual([
+    ['Army rules', 'Command: Orders'],
+    ['Tank', 'Other: Big Gun'],
+  ])
+})
+
 it('puts the army’s own rules first, once, and counts identical units together', () => {
   const doctrines = ability('Doctrines', {
     kind: 'faction',
