@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { unitStatsSchema, weaponStatsSchema } from '../../../core/customUnits'
-import { diceSteps, invulnerableSteps, numberSteps, withUnitStat, withWeaponStat } from './customUnitEdits'
+import { type CustomUnit, unitStatsSchema, weaponStatsSchema } from '../../../core/customUnits'
+import { diceSteps, invulnerableSteps, numberSteps, staleLines, withoutLines, withUnitStat, withWeaponStat } from './customUnitEdits'
 
 describe('a custom unit’s steppers', () => {
   it('set a stat on every line that reads alike and put it back without leaving an empty line', () => {
@@ -24,5 +24,18 @@ describe('a custom unit’s steppers', () => {
     ])
     expect(invulnerableSteps('4+').map(([value]) => value)).toEqual([null, 6, 5, undefined, 3, 2])
     expect(invulnerableSteps(undefined)[0]).toEqual([undefined, 'None'])
+  })
+
+  it('name the changed lines the datasheet no longer has, and take away only those', () => {
+    const custom: CustomUnit = {
+      points: 5,
+      units: { kept: { wounds: 4 }, gone: { toughness: 6 } },
+      weapons: { bolter: { ap: -1 }, retired: { strength: 9 } },
+    }
+    const stale = staleLines(custom, { profiles: [{ id: 'vs:kept|bearer' }, { id: 'bolter' }] })
+    expect(stale).toEqual(['gone', 'retired'])
+    expect(withoutLines(custom, stale)).toEqual({ points: 5, units: { kept: { wounds: 4 } }, weapons: { bolter: { ap: -1 } } })
+    // A sheet naming no VS Data line can't tell which lines are gone.
+    expect(staleLines(custom, { profiles: [{ id: 'bolter' }] })).toEqual([])
   })
 })
