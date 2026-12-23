@@ -91,7 +91,9 @@ function accessFor(roster: LocalRoster, state?: LocalState) {
       : (cached?.differences ?? null)
   return {
     ...cached,
-    roster,
+    // A copy an older app left here, without the mark `downloaded` gives, opens as `customUnits: false`: a builder opened
+    // on it says so in every save (`fromOlderCopy`), even once a refetch has marked the device copy under it.
+    roster: (roster as { customUnits?: true }).customUnits === true ? roster : { ...roster, customUnits: false as const },
     editable: true,
     faction: factionFor(roster.catalogueId) ?? cached?.faction ?? null,
     variants: variants.length ? variants : (cached?.variants ?? []),
@@ -232,15 +234,18 @@ export async function sharedRoster(args: Parameters<typeof server.sharedRoster>[
 }
 
 export async function saveRoster(
-  save: Parameters<typeof server.saveRoster>[0],
+  /** `fromOlderCopy`: the picks were built from a copy an older app left on this device, which lacks the customisations. */
+  { fromOlderCopy, ...save }: Parameters<typeof server.saveRoster>[0] & { fromOlderCopy?: boolean },
   reviewed?: RosterInput,
   reviewedOwner?: string | null,
   serverReview?: ReviewedServerSave,
 ): ReturnType<typeof server.saveRoster> {
   // Every save this code makes, sent now or queued for later, says it starts a choice on its printed default, and reads a
-  // unit's customisation unless it edits a copy an older app left on this device; one queued by an older version of the
-  // app says neither, and the server keeps that list's units on their cheapest and keeps their stored customisations.
-  const args = { ...save, data: { ...save.data, printedDefaults: true as const, customUnits: true as const } }
+  // unit's customisation unless its picks come from a copy an older app left on this device; one queued by an older
+  // version of the app says neither, and the server keeps that list's units on their cheapest and keeps their stored
+  // customisations.
+  const customUnits = fromOlderCopy ? undefined : (true as const)
+  const args = { ...save, data: { ...save.data, printedDefaults: true as const, customUnits } }
   const owner = localOwner()?.id
   if (reviewedOwner !== undefined && (owner ?? null) !== reviewedOwner) throw new Error(ACCOUNT_CHANGED_AFTER_REVIEW)
   if (!localEngine()) {
