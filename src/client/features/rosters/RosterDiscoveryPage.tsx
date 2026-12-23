@@ -157,9 +157,10 @@ export function RosterDiscoveryPage({
       from: unit.alliedFaction ? shortName(unit.alliedFaction) : chosenFactions[index]!.displayName,
     })),
   )
-  const unique = uniqueBy(offered, (unit) => unit.id)
+  // An entry ID one chosen army lists and another holds as its unit's second keeps its row.
+  const unique = uniqueBy([...offered.filter((unit) => !unit.listedAs), ...offered.filter((unit) => unit.listedAs)], (unit) => unit.id)
   // The address names units by slug, which the filters read as the IDs of the units the chosen factions offer.
-  const addressing = unitAddressing(unique)
+  const addressing = unitAddressing(offered)
   const search = addressing.read(address)
   const ready = (!search.faction || indexResult.isSuccess) && (!address.unit || unitLists.every((list) => list.isSuccess))
   const filter = discoveryFilter(search, factions)
@@ -224,9 +225,10 @@ export function RosterDiscoveryPage({
   }))
   const chosenUnits = facets.unit?.in ?? []
   const unitValues = [...chosenUnits, ...(facets.unit?.out ?? [])]
-  // Keep a saved filter editable even when its unit's source is hidden for new choices.
+  // Keep a saved filter editable even when its unit's source is hidden for new choices, or no row lists it (`unitAddressing`).
   const selectedUnitIds = new Set(unitValues.map(unitOf))
-  const availableUnits = unique.filter((unit) => selectedUnitIds.has(unit.id) || showsOptionalDatasheet(unit, hidden))
+  const availableUnits = unique.filter((unit) => selectedUnitIds.has(unit.id) || (!unit.listedAs && showsOptionalDatasheet(unit, hidden)))
+  const listedUnits = unique.filter((unit) => !unit.listedAs || selectedUnitIds.has(unit.id))
   const unitName = (id: string) => unique.find((unit) => unit.id === id)?.name
   // The Detachments chosen for one faction, which offer its Enhancements.
   const detachmentsOf = (catalogueId: string) =>
@@ -662,9 +664,9 @@ export function RosterDiscoveryPage({
           catalogueId: faction.id,
           name: faction.displayName,
           // An allied unit prices only within its own army, so its loadout cannot be built here.
-          units: unique.filter((unit) => unit.catalogueId === faction.id && !unit.alliedFaction),
+          units: listedUnits.filter((unit) => unit.catalogueId === faction.id && !unit.alliedFaction),
         }))}
-        offered={unique}
+        offered={listedUnits}
         detachmentsOf={detachmentsOf}
         counting={discover ? discoverCountsFilter(search, factions) : undefined}
         initial={refining ?? ''}

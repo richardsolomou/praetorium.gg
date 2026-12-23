@@ -4,7 +4,7 @@ import { factionIndexFor } from './factionReferences'
 import type { LoadedRules } from './rules'
 import { vsDatasheetName } from './vsDataNames'
 import { vsFirstPickOf } from './vsDataPicks'
-import { vsOnlyUnitOf } from './vsDataOffers'
+import { listedAsIn, vsOnlyUnitOf } from './vsDataOffers'
 import { isVsOnlyEntry, VS_ONLY_ENTRY } from './vsDataPoints'
 import { vsUnitOf } from './vsDataProfiles'
 
@@ -33,6 +33,8 @@ export function combatUnitsFor(loaded: LoadedCatalogue, rules: LoadedRules | nul
       // of the simulator until a pick of it builds from VS Data alone.
       if (!vs) return []
       const appName = vsDatasheetName(loaded, book.id, unit.id)
+      // A saved link can name a unit by any of its entry IDs, so each stays, and a picker lists the one row.
+      const listedAs = listedAsIn(loaded, book.id).get(unit.id)
       // The official app's name, from VS Data, only where it differs, as the whole list goes to every device.
       return [
         {
@@ -43,6 +45,7 @@ export function combatUnitsFor(loaded: LoadedCatalogue, rules: LoadedRules | nul
           ...(unit.nonMatchedPlay ? { nonMatchedPlay: unit.nonMatchedPlay } : {}),
           points: unit.points,
           ...(vs ? { vs } : {}),
+          ...(listedAs ? { listedAs } : {}),
         },
       ]
     }),

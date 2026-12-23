@@ -11,6 +11,7 @@ import {
 } from '../core/rosterDiscovery'
 import { discoveryScope, inDiscoveryScope, namedArmyIds } from '../core/rosterDiscoveryScope'
 import { fieldsLoadout, loadoutFilterActive } from '../core/fieldedUnits'
+import { listedEntriesOf } from '../core/listedUnits'
 import { app } from './app'
 import { listedFactions } from './listFactions'
 import { withRosterEngagement } from './rosterEngagement'
@@ -64,6 +65,7 @@ export async function discoverRosterPage(
         fieldsUnits(
           filter.unit,
           priceable.picks.map((pick) => pick.entryId),
+          listedEntriesOf(indexed, summary),
         ),
     )
     // A loadout filter reads each unit's loadout, which only pricing gives.
@@ -76,7 +78,10 @@ export async function discoverRosterPage(
     for (const [index, { summary, owner, priceable }] of shown.entries()) {
       const { points, problem, assessment } = prices[index]!
       if (pointsKept && !spendsItsPoints(points, summary)) continue
-      if (matchesRosterAssessment(filter, { points, problem }) && (!loadouts || fieldsLoadout(filter, assessment!.fielded)))
+      if (
+        matchesRosterAssessment(filter, { points, problem }) &&
+        (!loadouts || fieldsLoadout(filter, assessment!.fielded, listedEntriesOf(indexed, summary)))
+      )
         found.push({ priceable, entry: { roster: summary, owner, points, problem } })
     }
     // A count of what the database found would include rosters this filter or the range then drops.

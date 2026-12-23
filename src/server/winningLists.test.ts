@@ -463,3 +463,47 @@ it('surfaces partial lists already saved in verdicts-checking before importing m
   await importableLists(directory, 'r', (found) => progress.push(found.lists))
   expect(progress.map((found) => found.map((entry) => entry.id))).toEqual([[id]])
 })
+
+it('counts a list once towards a unit it holds under two entry IDs, and finds it by either', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
+  const book = '36d3-36bc-68dd-40ac'
+  const champion = { unit: 'black-templars.emperors-champion', entryId: 'ce18-4cb9-c844-c869', anointed: '6026-02a5-3a68-b768' }
+  const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
+  const catalogue: LoadedCatalogue = vsOnlyCatalogue(
+    vsOnlyLoaded({
+      definitions: {
+        faction: { 'black-templars': record('Black Templars', { parent: 'space-marines' }) },
+        unit: { [champion.unit]: record("Emperor's Champion", { faction: 'black-templars', keywords: ['INFANTRY'], sizes: [1] }) },
+        model: { [`${champion.unit}.model`]: record("Emperor's Champion", { unit: champion.unit, min: 1, max: 1, wargear: {} }) },
+      },
+      factions: [
+        {
+          id: 'black-templars',
+          detachments: [],
+          units: [{ id: champion.unit, name: "Emperor's Champion", tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 100 }] }] }],
+        },
+      ],
+    }),
+  )
+  const id = '79bd96d67c746de718c92002c798f0ce'
+  const { id: _, placing: __, record: ___, event: ____, ...verdict } = list(id, book, [champion.anointed, champion.entryId])
+  await fs.writeFile(
+    path.join(directory, 'events.json'),
+    JSON.stringify([{ eventId: 'gt', name: 'gt', date: '2026-11-14', players: [{ ranking: 1, record: 'W5 L0 D0', list: id }] }]),
+  )
+  await fs.writeFile(path.join(directory, 'verdicts.json'), JSON.stringify({ revision: catalogue.revision, lists: { [id]: verdict } }))
+  const store = winningListsStore(
+    directory,
+    () => catalogue,
+    (error) => {
+      throw error
+    },
+  )
+  await store.prepare()
+  const taking = (entryId: string) => store.unitLists(book, entryId)?.lists.map(({ id: found, models }) => ({ found, models }))
+  expect({ counts: store.unitCounts(book), listed: taking(champion.entryId), other: taking(champion.anointed) }).toEqual({
+    counts: { lists: 1, units: { [champion.entryId]: 1 } },
+    listed: [{ found: id, models: [5, 5] }],
+    other: [{ found: id, models: [5, 5] }],
+  })
+})

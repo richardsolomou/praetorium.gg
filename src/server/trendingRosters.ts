@@ -1,4 +1,5 @@
 import { fieldsLoadout, loadoutFilterActive } from '../core/fieldedUnits'
+import { listedEntriesOf } from '../core/listedUnits'
 import type { z } from 'zod'
 import { byId } from '../core/collections'
 import { facetMatches } from '../core/listFilter'
@@ -70,6 +71,7 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
           !fieldsUnits(
             community.unit,
             priceable.picks.map((pick) => pick.entryId),
+            listedEntriesOf(indexed, roster),
           ) ||
           (community.q &&
             !matchesSearch(roster.name, community.q) &&
@@ -85,7 +87,7 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
         )[0]!
         return spendsItsPoints(points, roster) &&
           matchesRosterAssessment(community, { points, problem }) &&
-          (!loadouts || fieldsLoadout(community, assessment!.fielded))
+          (!loadouts || fieldsLoadout(community, assessment!.fielded, listedEntriesOf(indexed, roster)))
           ? { source: 'community' as const, entry: { roster, owner, points, problem } }
           : null
       }
@@ -101,6 +103,7 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
           !fieldsUnits(
             playedFilter.unit,
             found.copy.picks.map((pick) => pick.entryId),
+            listedEntriesOf(indexed, found.copied),
           )
         )
           return null
@@ -122,8 +125,9 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
           ])
         )[0]!
         const problem = verdict.problem
-        const { copied: _copied, copy: _copy, ...army } = found
-        return matchesRosterAssessment(playedFilter, { points, problem }) && fieldsLoadout(playedFilter, fielded)
+        const { copied, copy: _copy, ...army } = found
+        return matchesRosterAssessment(playedFilter, { points, problem }) &&
+          fieldsLoadout(playedFilter, fielded, listedEntriesOf(indexed, copied))
           ? { source: 'played' as const, army: { ...army, points, problem } }
           : null
       }

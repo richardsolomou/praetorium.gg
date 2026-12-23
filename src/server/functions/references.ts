@@ -284,7 +284,11 @@ export const datasheetBySlug = createServerFn({ method: 'GET' })
         // Each ability's summary comes with the sheet, so the page renders it on the server rather than after loading every
         // unit of its rules version; an answer saved without it, as an offline download, reads them as before.
         const finder = ruleSummaryFinder(await servedVsDataSummaries())
-        return { ...sheet, abilitySummaries: abilitySummariesById(finder, sheet) }
+        // A unit printed under several entry IDs keeps a page at each, and search engines file them all under its listed one.
+        const listed = (await instance.factionFor(data.catalogueId))?.listedAs?.[sheet.id]
+        const listedSlug =
+          listed && canonical?.datasheets.find((one) => one.catalogueId === sheet.catalogueId && one.id === listed)?.referenceRoute?.slug
+        return { ...sheet, abilitySummaries: abilitySummariesById(finder, sheet), ...(listedSlug ? { listedSlug } : {}) }
       })
     }),
   )
