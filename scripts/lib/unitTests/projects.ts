@@ -10,6 +10,9 @@ const needsDom = /@vitest-environment/
 /** Anything in a test file that can outlast it, for the whole process or in a module other files import. */
 const changesItsWorker = /\bvi\.(?!fn\b|mocked\b|waitFor\b)|\bprocess\.(?:env|chdir|exit|on)\b|\bglobalThis\b|\bdefineProperty\(/
 
+/** Vitest reads a file's name as a pattern, and a route's can hold brackets, such as `openapi[.]json`. */
+const literally = (file: string) => file.replace(/[()[\]{}!*?+@|]/g, '\\$&')
+
 const setup = (name: string) => path.join(import.meta.dirname, `${name}.ts`)
 
 /**
@@ -25,7 +28,7 @@ export function unitProjects(root: string): TestProjectInlineConfiguration[] {
     const source = readFileSync(path.join(root, file), 'utf8')
     const side = client.test(file) ? 'client' : 'server'
     const name = needsDom.test(source) ? `dom-${side}` : `${changesItsWorker.test(source) ? 'mocked' : 'plain'}-${side}`
-    groups.set(name, [...(groups.get(name) ?? []), file])
+    groups.set(name, [...(groups.get(name) ?? []), literally(file)])
   }
   return [...groups].map(([name, include]) => ({
     extends: true,
