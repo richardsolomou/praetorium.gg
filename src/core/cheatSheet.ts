@@ -201,6 +201,7 @@ type Placed = { slot: Slot; line: CheatSheetLine }
 
 /** A rule with more readings than this is a menu, as Orders are: the sheet names it when the player picks, not in each phase a pick reaches. */
 const MOST_CHOICES = 3
+const isMenu = (rule: CombatRule, choices = shownRuleChoices(rule)) => Boolean(rule.reading?.picks) || choices.length > MOST_CHOICES
 
 /** What a rule does, by the phase it does it in. */
 function ruleLines(rule: CombatRule, ability: CheatSheetAbility, attached: boolean, bearer: string | undefined): Placed[] {
@@ -209,7 +210,7 @@ function ruleLines(rule: CombatRule, ability: CheatSheetAbility, attached: boole
   const choices = shownRuleChoices(whole)
   const effects = choices.flatMap((choice) => choice.effects)
   const name = effects.flatMap(effectSlots).map((slot): Placed => ({ slot, line: { role: 'ability', text: ability.name, ability } }))
-  if (rule.reading?.picks || choices.length > MOST_CHOICES) return []
+  if (isMenu(rule, choices)) return []
   const lines: Placed[] = []
   for (const choice of choices) {
     const when = conditionOf(choice, attached)
@@ -270,8 +271,9 @@ function abilityLines(
 /** A name without the use limit the datasheet prints after it, as "Finest Hour (Once per battle, per unit)". */
 const shortName = (name: string) => name.replace(/\s*\(once per [^)]*\)$/i, '')
 const ROLE_ORDER: Record<CheatSheetLine['role'], number> = { attack: 0, defence: 1, penalty: 2, ability: 3 }
-const lineKey = ({ role, text, condition, conditional, bearer }: CheatSheetLine) =>
-  JSON.stringify([role, text, condition, conditional, bearer])
+/** What tells two chips apart, for a list to key them by: two abilities that do the same keep a chip each, as each has its own summary. */
+export const cheatSheetLineKey = ({ role, text, condition, conditional, bearer, ability }: CheatSheetLine) =>
+  JSON.stringify([role, text, condition, conditional, bearer, ability.name])
 
 /** "Shoot & Fight", "Their Shoot", or "Each Command" for one acting in both players' Command phases. */
 function rowLabel(slots: readonly Slot[]) {
@@ -299,7 +301,7 @@ function rowsOf(placed: readonly Placed[]): CheatSheetRow[] {
     const turn = TURNLESS.has(slot.phase) ? 'either' : slot.turn
     const key = `${slot.phase}:${turn}`
     const cell = cells.get(key) ?? { slot: { phase: slot.phase, turn }, lines: new Map<string, CheatSheetLine>() }
-    if (!cell.lines.has(lineKey(line))) cell.lines.set(lineKey(line), line)
+    if (!cell.lines.has(cheatSheetLineKey(line))) cell.lines.set(cheatSheetLineKey(line), line)
     cells.set(key, cell)
   }
   const order = ({ phase, turn }: Slot) => PHASE_ORDER.indexOf(phase) * TURN_ORDER.length + TURN_ORDER.indexOf(turn)
@@ -382,14 +384,18 @@ export function cheatSheet(rows: readonly CheatSheetUnitRow[], projections: read
         const slug = routeSlug(rule.name)
         if (matched.has(rule) || shown.has(slug)) continue
         const vsDataId = rule.summaryVsDataId ?? rule.vsDataId
-        const placed = ruleLines(rule, subject(rule.name, vsDataId ? { vsDataId } : {}), attached, bearer)
+        const of = subject(rule.name, vsDataId ? { vsDataId } : {})
+        const lines = ruleLines(rule, of, attached, bearer)
+        // No ability names a Detachment's menu, so it has no timing: Other names it, unless the army's own row does.
+        const unnamed = !lines.length && isMenu(rule) && !armyRules.has(slug)
+        const placed: Placed[] = unnamed ? [{ slot: OTHER, line: { role: 'ability', text: of.name, ability: of } }] : lines
         if (placed.length) shown.add(slug)
         ;(rule.scope === 'detachment' || armyRules.has(slug) ? army : own).push(...placed)
       }
     }
     return own.length ? [{ key, name, count: 1, rows: rowsOf(own) }] : []
   })
-  const alike = groupBy(units, (unit) => JSON.stringify([unit.name, unit.rows.map((row) => [row.key, row.lines.map(lineKey)])]))
+  const alike = groupBy(units, (unit) => JSON.stringify([unit.name, unit.rows.map((row) => [row.key, row.lines.map(cheatSheetLineKey)])]))
   return [
     ...(army.length ? [{ key: null, name: 'Army rules', count: 1, rows: rowsOf(army) }] : []),
     ...[...alike.values()].map((same) => ({ ...same[0]!, count: same.length })),

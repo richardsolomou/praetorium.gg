@@ -3,7 +3,7 @@ import { Fragment, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import type { Phase } from '../../../core/battlePhases'
-import { type CheatSheetLine, cheatSheetRowNow, type CheatSheetUnit } from '../../../core/cheatSheet'
+import { type CheatSheetLine, cheatSheetLineKey, cheatSheetRowNow, type CheatSheetUnit } from '../../../core/cheatSheet'
 import type { RosterPick } from '../../../core/roster'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { KEYWORD_TAG_CLASS } from '../../components/Keyword'
@@ -101,7 +101,7 @@ function UnitCard({ unit, now, onOpen }: { unit: CheatSheetUnit; now?: CheatShee
                   const Icon = LINE_ICON[line.role]
                   return (
                     <button
-                      key={lineText(line)}
+                      key={cheatSheetLineKey(line)}
                       type="button"
                       className={cn(
                         LINE_CLASS[line.role],

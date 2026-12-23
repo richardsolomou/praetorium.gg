@@ -122,6 +122,12 @@ describe('what a unit does in each phase', () => {
     expect(read(sheetOf([strike], [], [member('Captain', [])]))).toEqual([])
   })
 
+  it('keeps a chip for each of two abilities that do the same', () => {
+    const lance: CombatRuleChoice[] = [{ label: 'Active', effects: [{ role: 'attacker', phases: ['melee'], keyword: 'Lance' }] }]
+    const [unit] = sheetOf([ability('First'), ability('Second')], [rule('First', lance), rule('Second', lance)])
+    expect(unit!.rows.flatMap((row) => row.lines.map((line) => line.ability.name))).toEqual(['First', 'Second'])
+  })
+
   it('says which model of an Attached unit an effect is for, unless the whole unit has it', () => {
     const effects: CombatRuleChoice['effects'] = [{ role: 'attacker', phases: ['melee'], keyword: 'Lance' }]
     const captain = member(
@@ -162,6 +168,9 @@ it('names a menu of options when the player picks from it, once for the army', (
     ['Army rules', 'Command: Orders'],
     ['Tank', 'Other: Big Gun'],
   ])
+  // A Detachment's menu has no ability to be named by.
+  const tank2 = { ...tank, rules: [{ ...orders, name: 'Protocols', scope: 'detachment' as const }] }
+  expect(read(cheatSheet([{ key: 'Tank', name: 'Tank', pickIndex: 0 }], [tank2]))).toEqual(['Other: Protocols', 'Other: Big Gun'])
 })
 
 it('puts the army’s own rules first, once, and counts identical units together', () => {
