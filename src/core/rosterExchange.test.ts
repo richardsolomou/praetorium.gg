@@ -103,7 +103,7 @@ describe('roster exchange codes', () => {
 
   it('refuses a newer format version', async () => {
     const code = await encodeRosterExchange(roster)
-    expect(await problemOf(code.replace(/^PR1\./, 'PR3.'))).toBe('unsupported-version')
+    expect(await problemOf(code.replace(/^PR1\./, 'PR4.'))).toBe('unsupported-version')
   })
 
   it('keeps a roster without a custom points budget in format 1, which older apps read', async () => {

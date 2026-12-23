@@ -400,8 +400,24 @@ it('says whether an attached list is a variant and how big its group is, without
     variant: false,
     has_variants: true,
     variant_group_size: 2,
+    has_custom_units: false,
     delivery: 'direct',
   })
+})
+
+it('says whether an attached list holds a custom unit', async () => {
+  const built = {
+    units: [],
+    picks: [{ entryId: 'plain' }, { entryId: 'champion', custom: { points: 0, abilities: [{ name: 'Oath', description: '' }] } }],
+  }
+  const command = {
+    kind: 'attach-roster',
+    roster: { name: 'List', text: '', built, lentBy: { id: 'opponent', name: 'Opponent' } },
+  } as unknown as Command
+
+  await captureBattleCommand('player', 'battle-id', command, appended, 1, 'direct')
+
+  expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_roster_attached')?.[2]).toMatchObject({ has_custom_units: true })
 })
 
 it('says nothing of the variants of a list a friend lent', async () => {
@@ -415,6 +431,7 @@ it('says nothing of the variants of a list a friend lent', async () => {
 
   expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_roster_attached')?.[2]).toEqual({
     battle_id: 'battle-id',
+    has_custom_units: false,
     delivery: 'direct',
   })
 })
