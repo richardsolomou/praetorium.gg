@@ -71,3 +71,19 @@ it.skipIf(!process.env.DATABASE_URL || !process.env.VALKEY_URL)(
     expect(found).toEqual({ shared: false, fresh: true })
   },
 )
+
+it.skipIf(!process.env.VALKEY_URL)('uses the answer Valkey gave while a build held the thread', async () => {
+  const cache = sharedCacheAt(process.env.VALKEY_URL!, `${randomUUID()}:`)
+  let computed = 0
+  const read = () => cache.read('feed', ['battles'], 60, async () => `answer ${++computed}`)
+  // Stored on the connection the next read uses, so before it.
+  await read()
+  const held = read()
+  setImmediate(() => {
+    const until = performance.now() + 1_200
+    while (performance.now() < until);
+  })
+
+  expect(await held).toBe('answer 1')
+  cache.close()
+})
