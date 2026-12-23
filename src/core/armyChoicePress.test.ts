@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChoiceClock, FrozenChoiceLimit } from './armyChoiceLimits'
-import { armyChoiceClock, armyChoiceCompletion, armyChoicePress, nextPickRound } from './armyChoicePress'
+import { armyChoiceClock, armyChoiceCompletion, armyChoicePress, momentPickRolled, nextPickRound } from './armyChoicePress'
 import type { ArmyChoiceUse, BattleMoment } from './battle'
 import type { BattleChoice, ChoiceSelection } from './battleChoices'
 import { ALICE, BOB } from './battle.fixtures'
@@ -89,6 +89,21 @@ describe('pressing an army pick whose list froze its limits', () => {
 })
 
 describe('the words around an army pick', () => {
+  // The switch follows this: a phase later in the round, both rolled drugs are still the pick of the round's one window.
+  it('reads how the pick window’s pick came through the window’s later phases', () => {
+    const DRUGS = 'Combat Drugs'
+    const selection: ChoiceSelection = {
+      choose: 1,
+      roll: { count: 2, spends: false, duplicates: 'no-effect' },
+      at: [ownCommand],
+      repeat: 'once-per-battle',
+      lasts: 'next-own-command-phase',
+    }
+    const uses = [use(DRUGS, 'Hypex', at(2), { rolled: true }), use(DRUGS, 'Serpentin', at(2), { rolled: true })]
+    const read = (now: BattleMoment) => momentPickRolled(uses, DRUGS, selection, clockAt(now))
+    expect([read(at(2, ALICE, 'movement')), read(at(2, BOB, 'shooting')), read(at(3))]).toEqual([{ rolled: true }, { rolled: true }, null])
+  })
+
   it('names the round Harbingers of Dread picks next, only outside its rounds', () => {
     const harbingers: ChoiceSelection = {
       choose: 1,

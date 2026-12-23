@@ -61,7 +61,7 @@ export function ArmyPickRow({
   const selection = limit.selection
   const labels = choice.options.map(({ label }) => label)
   // Chosen and rolled options never mix at one moment, so once this moment has a pick the switch shows how it came.
-  const picked = selection?.roll ? momentPickRolled(army.choiceUses, rule, clock) : null
+  const picked = selection?.roll ? momentPickRolled(army.choiceUses, rule, selection, clock) : null
   const how = picked ? picked.rolled === true : rolled
   const standing = armyChoiceStanding(limits, rule, army.choiceUses, clock, labels)
   const short = battleChipLabels(rule, choice.options)
@@ -119,7 +119,7 @@ export function ArmyPickRow({
           'gap-1.5',
           blocked && blocked !== 'at-once' && 'disabled:opacity-100',
           blocked === 'spent' && 'border-dashed bg-transparent text-faint',
-          over && 'border-destructive/50 text-destructive',
+          over && 'border-destructive/50 text-destructive aria-pressed:border-destructive/50 aria-pressed:text-destructive',
         )}
         onClick={() => send(label)}
       >
@@ -131,8 +131,10 @@ export function ArmyPickRow({
     )
   }
 
-  // Every option kept active by another rule, as Paragons of Terror keeps every Dread ability: nothing to press.
-  if (!selection || labels.every((label) => active.has(label)))
+  // Every option kept active by another rule, as Paragons of Terror keeps every Dread ability, or by this one from the
+  // start: nothing to press. A rule whose picks made every option active keeps its row, so the latest can be taken back.
+  const starts = new Set(savedBattleChoice(choice, selection?.starts ?? []))
+  if (!selection || limit.allActive || labels.every((label) => starts.has(label)))
     return (
       <fieldset aria-label={groupLabel} className={cn('m-0 border-0 p-0 flex min-w-0 flex-wrap gap-1.5', className)}>
         {labels.map((label) => (
@@ -170,31 +172,6 @@ export function ArmyPickRow({
     </fieldset>
   ) : null
 
-  // Correct is the player's own: the opponent and spectators read the row only.
-  const correct = (place: string) =>
-    disabled || !armyPickCorrectable(army, choice, battle, clock) ? null : (
-      <CorrectArmyPick army={army} choice={choice} battle={battle} clock={clock} onSend={onSend} className={place} />
-    )
-
-  // A pick that holds for the battle, or until it is completed, reads as one line once made.
-  if (standing.locked) {
-    const completion = selection.lasts === 'until-completed' ? armyChoiceCompletion(army.choiceUses, rule) : null
-    return (
-      <div className={cn('flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5', className)}>
-        <fieldset aria-label={groupLabel} className="m-0 border-0 p-0 flex min-w-0 flex-wrap gap-1.5">
-          {labels.filter((label) => active.has(label)).map((label) => chip(label, false))}
-        </fieldset>
-        <span className="text-xs text-dim">{completion ? 'Until completed' : 'All battle'}</span>
-        {completion && !disabled ? (
-          <Button variant="ghost" size="sm" className="ml-auto h-8 px-2 text-xs text-parchment" onClick={() => onSend(completion)}>
-            Completed
-          </Button>
-        ) : null}
-        {correct(completion && !disabled ? '' : 'ml-auto')}
-      </div>
-    )
-  }
-
   const extra = once
     ? standing.extraUses
         .filter(({ left }) => left > 0)
@@ -211,25 +188,59 @@ export function ArmyPickRow({
   const count = how && selection.roll ? selection.roll.count : selection.choose
   const kind = selection.roll ? (how ? 'rolled ' : 'chosen ') : ''
   const overs = labels.filter(overLimit).map((label) => short.get(label) ?? label)
+  const overNote = overs.length ? [`${and(overs)} went over the limit when the picks synced.`] : []
   const notes = [
     ...(full ? [count === 1 ? `The ${kind}option is picked.` : `${count === 2 ? 'Both' : `All ${count}`} ${kind}options are picked.`] : []),
-    ...(overs.length ? [`${and(overs)} went over the limit when the picks synced.`] : []),
+    ...overNote,
     ...(next === null ? [] : [next ? `Next pick in round ${next}` : 'No more picks open this battle']),
     ...extra,
   ]
 
-  const fix = correct('ml-auto shrink-0')
-  const foot =
-    notes.length || fix ? (
-      <div className="flex items-start gap-2">
-        <div className="flex min-w-0 flex-col gap-1">
-          {notes.map((text) => (
-            <p key={text} className="text-xs text-dim">
-              {text}
-            </p>
-          ))}
+  // A Contract not yet completed can be marked so in any round, the one it was picked in too.
+  const completion = selection.lasts === 'until-completed' && !disabled ? armyChoiceCompletion(army.choiceUses, rule) : null
+  const completed = (place: string) =>
+    completion ? (
+      <Button variant="ghost" size="sm" className={cn('h-8 px-2 text-xs text-parchment', place)} onClick={() => onSend(completion)}>
+        Completed
+      </Button>
+    ) : null
+  // Correct is the player's own: the opponent and spectators read the row only.
+  const correct = (place: string) =>
+    disabled || !armyPickCorrectable(army, choice, battle, clock) ? null : (
+      <CorrectArmyPick army={army} choice={choice} battle={battle} clock={clock} onSend={onSend} className={place} />
+    )
+  const lines = (texts: readonly string[]) =>
+    texts.map((text) => (
+      <p key={text} className="text-xs text-dim">
+        {text}
+      </p>
+    ))
+
+  // A pick that holds for the battle, or until it is completed, reads as one line once made, with each open use: one a
+  // device synced over the limit shows beside the pick it couldn't take the place of.
+  if (standing.locked) {
+    const held = labels.filter((label) => active.has(label) || usesOf(label).some((use) => use.completed === undefined))
+    return (
+      <div className={cn('flex min-w-0 flex-col gap-1.5', className)}>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
+          <fieldset aria-label={groupLabel} className="m-0 border-0 p-0 flex min-w-0 flex-wrap gap-1.5">
+            {held.map((label) => chip(label, false))}
+          </fieldset>
+          <span className="text-xs text-dim">{selection.lasts === 'until-completed' ? 'Until completed' : 'All battle'}</span>
+          {completed('ml-auto')}
+          {correct(completion ? '' : 'ml-auto')}
         </div>
-        {fix}
+        {lines(overNote)}
+      </div>
+    )
+  }
+
+  const actions = [completed('ml-auto shrink-0'), correct(completion ? 'shrink-0' : 'ml-auto shrink-0')].filter(Boolean)
+  const foot =
+    notes.length || actions.length ? (
+      <div className="flex items-start gap-2">
+        <div className="flex min-w-0 flex-col gap-1">{lines(notes)}</div>
+        {actions}
       </div>
     ) : null
 
@@ -249,10 +260,11 @@ export function ArmyPickRow({
                 ) : (
                   <span
                     key={label}
-                    aria-label={`${nameOf(label)}, active${usesOf(label)[0] ? `, from round ${usesOf(label)[0]!.round}` : ''}`}
+                    aria-label={`${nameOf(label)}, active${usesOf(label)[0] ? `, from round ${usesOf(label)[0]!.round}` : ''}${overLimit(label) ? ', recorded over the limit' : ''}`}
                     className={cn(
                       pressedClass,
                       'inline-flex items-center gap-1.5 rounded-md border border-primary bg-primary/15 text-primary',
+                      overLimit(label) && 'border-destructive/50 text-destructive',
                     )}
                   >
                     {short.get(label)}
