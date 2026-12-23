@@ -4,6 +4,7 @@ import {
   changeBy,
   choiceRemoval,
   findOption,
+  improvedOnce,
   increaseBlocked,
   loadoutFixedCount,
   type LoadoutChoice,
@@ -28,6 +29,7 @@ import {
   wholeSquadTakes,
 } from './loadoutModel'
 import type { WeaponProfileData } from './loadoutModel'
+import type { WargearPress } from './usePicks'
 import { type OptionNote, PickControl, PoolStepper, type StandingWargear, WargearRow } from './LoadoutControls'
 import { unitOption } from '../../../../shared/vsDataUnitLines'
 import { blocksText } from '../../../components/RuleSummaryText'
@@ -54,12 +56,14 @@ export function ModelCard({
   models,
   onChoose,
   onSpread,
+  priceChange,
   editable,
   controlsDisabled = false,
   showOptions = true,
   optionNote,
   saved,
   standing,
+  improved,
 }: {
   model: LoadoutModel
   choices: LoadoutChoice[]
@@ -75,6 +79,8 @@ export function ModelCard({
   models?: readonly LoadoutModel[]
   onChoose: (key: string, optionId: string) => void
   onSpread: (key: string, update: SpreadUpdate) => void
+  /** What presses made in turn change the unit's points by; undefined where unknown, as for a catalogue pick. */
+  priceChange?: (presses: readonly WargearPress[]) => number | undefined
   editable: boolean
   controlsDisabled?: boolean
   showOptions?: boolean
@@ -82,6 +88,8 @@ export function ModelCard({
   /** The pick's saved counts, which every press folds against. */
   saved?: Record<string, SpreadCounts>
   standing?: StandingWargear
+  /** The profiles of the copy of its weapon an Enhancement improves, where this card shows it (`improvedOnCard`). */
+  improved?: readonly WeaponProfileData[]
 }) {
   const count = modelCount(model, choices)
   const { spend, free } = poolHandlers(model, choices, weapons)
@@ -118,6 +126,7 @@ export function ModelCard({
   const counted = heading()
   if (!showOptions && !count) return null
   const statedInstructions = new Set<string>()
+  const improvedFor = improvedOnce(improved, weapons)
 
   return (
     <section>
@@ -151,6 +160,7 @@ export function ModelCard({
                 key={entry.name}
                 name={entry.name}
                 count={fixedCount}
+                improved={improvedFor(entry, fixedCount)}
                 weapons={weapons}
                 abilities={abilities}
                 rules={rules}
@@ -181,15 +191,31 @@ export function ModelCard({
           const removeDirect = direct
             .map((source) => ({ source, replacement: choiceRemoval(source.choice, source.option, replacesAnotherRow) }))
             .find(({ replacement: candidate }) => candidate !== null)
-          const add =
-            displayed >= count && !addsModelRow && !exceedsModelCount
-              ? undefined
-              : replacement
-                ? () => onChoose(replacement.key, '')
-                : (press(spend(row)) ?? (addDirect ? () => onChoose(addDirect.choice.key, addDirect.option.id) : undefined))
+          const spent = spend(row)
+          const pooled = press(spent)
+          const full = displayed >= count && !addsModelRow && !exceedsModelCount
+          const answer: [string, string] | undefined = replacement
+            ? [replacement.key, '']
+            : addDirect && !pooled
+              ? [addDirect.choice.key, addDirect.option.id]
+              : undefined
+          const add = full ? undefined : answer ? () => onChoose(...answer) : pooled
           const remove =
             press(free(row)) ?? (removeDirect ? () => onChoose(removeDirect.source.choice.key, removeDirect.replacement ?? '') : undefined)
           const picked = choice.uniform || option.wholeSquad || (choice.optional && choice.room === 1 && choice.options.length === 1)
+          const presses: readonly WargearPress[] | undefined = picked
+            ? option.count > 0
+              ? undefined
+              : [[choice.key, () => wholeSquadTakes(choice, option.id)]]
+            : full
+              ? undefined
+              : answer
+                ? [answer]
+                : pooled && spent
+                  ? poolChangeUpdates(spent, choices)
+                  : undefined
+          // What the row's press changes, or its own price where it is held or can't be pressed.
+          const change = editable && presses ? priceChange?.(presses) : undefined
           const putDown = choice.optional ? '' : option.wholeSquad ? choice.options.find((candidate) => candidate.default)?.id : undefined
           // Putting down an option the whole squad took hands every model back its ordinary
           // loadout, a sergeant who took the same wargear beside them included.
@@ -223,7 +249,9 @@ export function ModelCard({
               name={entry.name}
               pieces={pieces}
               count={displayed}
-              points={option.points}
+              improved={improvedFor({ name: entry.name, pieces }, displayed)}
+              points={change ?? option.points}
+              each={!picked || change === undefined}
               weapons={weapons}
               abilities={abilities}
               rules={rules}

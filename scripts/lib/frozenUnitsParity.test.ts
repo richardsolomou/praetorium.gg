@@ -118,6 +118,31 @@ describe('the frozen units gate', () => {
     expect(gate.lines.join('\n')).not.toMatch(/\d/)
   })
 
+  it('names each changed unit once by its VS Data ID, with what changed in any list', () => {
+    const cobra = unit({ entryId: 'player-text-42', vsUnit: 'aeldari-2.cobra' })
+    const mastodon = unit({ entryId: 'host-mastodon', vsUnit: 'space-marines.mastodon' })
+    const typed = { ...mastodon, transportCapacity: { main: 12 } }
+    const gate = frozenGate(
+      compareFrozen(
+        written(
+          current({ one: [mastodon, cobra], two: [mastodon], three: [unit({ entryId: 'player-text-42' })], four: [cobra, mastodon] }),
+        ),
+        current({
+          one: [typed, { ...cobra, wounds: 3 }],
+          two: [{ ...typed, wounds: 3 }],
+          three: [unit({ entryId: 'player-text-42', models: 10 })],
+          four: [mastodon],
+        }),
+      ),
+    )
+    expect(gate.lines.filter((line) => line.includes(': '))).toEqual([
+      '  a unit outside VS Data: models',
+      '  aeldari-2.cobra: missing, wounds',
+      '  space-marines.mastodon: transportCapacity, wounds',
+    ])
+    expect(gate.lines.join('\n')).not.toContain('player-text')
+  })
+
   it('fails on a field the base file never froze', () => {
     const gate = frozenGate(compareFrozen(written({ kept: [unit()], unpriced: null }), current({ kept: [unit()], unpriced: null })))
     expect(gate).toEqual({ failed: true, lines: ['frozen units change:', '  unchecked: startsEmbarkedIn'] })
@@ -203,8 +228,9 @@ describe('freezing a list of units only VS Data defines', () => {
 
   it('freezes each unit by its VS Data entry, wounds, capacity and the transport it starts in', () => {
     expect(
-      frozen.lists[frozenListKey(list)]?.map(({ entryId, models, wounds, startsEmbarkedIn, transportCapacity }) => ({
+      frozen.lists[frozenListKey(list)]?.map(({ entryId, models, wounds, startsEmbarkedIn, transportCapacity, vsUnit }) => ({
         entryId,
+        vsUnit,
         models,
         wounds,
         startsEmbarkedIn,
@@ -213,6 +239,7 @@ describe('freezing a list of units only VS Data defines', () => {
     ).toEqual([
       {
         entryId: 'vs:orks.squiggoth',
+        vsUnit: 'orks.squiggoth',
         models: 1,
         wounds: 18,
         startsEmbarkedIn: undefined,
@@ -220,6 +247,7 @@ describe('freezing a list of units only VS Data defines', () => {
       },
       {
         entryId: 'vs:orks.squiggoth',
+        vsUnit: 'orks.squiggoth',
         models: 1,
         wounds: 18,
         startsEmbarkedIn: '0-vs:orks.squiggoth',

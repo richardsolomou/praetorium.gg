@@ -1,5 +1,33 @@
 # praetorium
 
+## 0.350.57 (2026-12-23)
+
+### Patch Changes
+
+- 3b88c2e: [rosters] Editing a unit shows the weapon an Enhancement improves inside that weapon's own box, instead of as an extra weapon below.
+
+## 0.350.56 (2026-12-23)
+
+### Patch Changes
+
+- 4311a4e: [battles] Battles played before the December tournament layouts now show the map for the deployment they were played on.
+- eeee0b7: [reference] Rules summaries, datasheets and points follow VS Data's newest releases: [rules-mfm-1-7-v1.1.0](https://github.com/richardsolomou/vs-data/releases/tag/rules-mfm-1-7-v1.1.0), [rules-legacy-rosters-v1.1.0](https://github.com/richardsolomou/vs-data/releases/tag/rules-legacy-rosters-v1.1.0), [rules-marine-points-1013-v1.1.0](https://github.com/richardsolomou/vs-data/releases/tag/rules-marine-points-1013-v1.1.0).
+
+## 0.350.55 (2026-12-23)
+
+### Patch Changes
+
+- 1fc5170: [rosters] Plasma Accelerator Rifle, Supernova Launcher and Thermoneutronic Projector now show the weapon they improve on its own line with its better numbers, and the simulator counts them.
+- 0bd4372: [rosters] Loadout options now show how a swap changes the unit's points, so a cheaper weapon shows what it saves.
+
+## 0.350.54 (2026-12-23)
+
+### Patch Changes
+
+- 8ccf538: [rosters] Discover's filter counts keep up with newly published lists while the page is open, so a filter no longer stays unavailable when a list below matches it.
+- b84fcd9: [rosters] King of the Colosseum's limit of two Enhancements now counts one held by a T'au Ethereal, and one a Detachment gives automatically.
+- ad009a0: [battles] Older battles show their battlefield map again.
+
 ## 0.350.53 (2026-12-23)
 
 ### Patch Changes

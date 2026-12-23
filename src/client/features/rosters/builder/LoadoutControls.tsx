@@ -26,6 +26,7 @@ import {
   sameName,
 } from './loadoutModel'
 import type { WeaponProfileData } from './loadoutModel'
+import { upgradedBy, upgradedFrom } from '../../../../core/upgradedWeapon'
 import { ReminderButton, type ReminderControls } from '../ReminderButton'
 import { OUTLINE_TAG } from '../../../components/rosterSetup'
 import { DisclosureChevron } from '../../../components/DisclosureChevron'
@@ -158,6 +159,7 @@ export function WargearRow({
   onSelect,
   pressed,
   title,
+  improved,
 }: Described & {
   name: string
   pieces?: readonly string[]
@@ -185,8 +187,15 @@ export function WargearRow({
   skipAbilities?: readonly string[]
   /** What the row's heading says in place of its name, which still finds its profiles and labels it. */
   title?: ReactNode
+  /** The profiles of the one copy of the row's weapon an Enhancement improves, where this row holds it. */
+  improved?: readonly WeaponProfileData[]
 }) {
-  const matching = weaponProfilesFor({ name, pieces }, weapons)
+  const printed = weaponProfilesFor({ name, pieces }, weapons)
+  const improvedOf = (profile: WeaponProfileData) => improved?.find((candidate) => upgradedFrom(candidate.id) === profile.id)
+  // An only copy fires its improved numbers alone; one of several stands under the numbers the others keep.
+  const matching = count === 1 ? printed.map((profile) => improvedOf(profile) ?? profile) : printed
+  const base = printed.find(improvedOf)
+  const improvement = base && `${count > 1 ? `1 of ${count} improved` : 'Improved'} by ${upgradedBy(improvedOf(base)!.name, base.name)}`
   const carries = (piece: string) => rowCarries({ name, pieces }, piece)
   const fallen = standing?.fallen(carries)
   const compact = useCompactLoadout()
@@ -194,8 +203,25 @@ export function WargearRow({
     ...(matching.some((profile) => profile.type === 'Ranged Weapons') ? ['Ranged'] : []),
     ...(matching.some((profile) => profile.type === 'Melee Weapons') ? ['Melee'] : []),
   ]
+  // Folded profiles would hide which weapon is improved, so a compact row says it beside its name.
+  const improvementInLabel = compact || count === 1
+  const improvementLine = improvement ? <span className="block font-rules text-2xs text-parchment">{improvement}</span> : null
   const profiles = (
-    <WeaponProfiles weapons={matching} rules={rules} showName={weaponProfileGroups(matching).length > 1} showCount={false} embedded />
+    <>
+      <WeaponProfiles weapons={matching} rules={rules} showName={weaponProfileGroups(matching).length > 1} showCount={false} embedded />
+      {improvement && count > 1 ? (
+        <div className="border-t border-edge">
+          {improvementInLabel ? null : <div className="px-2.5 pt-1.5">{improvementLine}</div>}
+          <WeaponProfiles
+            weapons={printed.flatMap((profile) => improvedOf(profile) ?? [])}
+            rules={rules}
+            showName={false}
+            showCount={false}
+            embedded
+          />
+        </div>
+      ) : null}
+    </>
   )
   const label = (
     <span className="min-w-0 flex-1">
@@ -218,6 +244,7 @@ export function WargearRow({
             ))
           : null}
       </span>
+      {improvementInLabel ? improvementLine : null}
       {annotation}
     </span>
   )
@@ -370,14 +397,17 @@ function ChoiceOption({
   )
 }
 
-/** What an option costs, as every wargear and Enhancement row shows it. */
+/** What an option costs or changes, as every wargear and Enhancement row shows it. */
 function PointsBadge({ points, each = false }: { points: number; each?: boolean }) {
   return (
     <span className="chip shrink-0 text-info">
-      +{points} {each ? 'each' : 'pts'}
+      {signedPoints(points)} {each ? 'each' : 'pts'}
     </span>
   )
 }
+
+/** Points an option adds or saves, as its row or menu writes them, with a true minus sign. */
+export const signedPoints = (points: number) => (points < 0 ? `−${-points}` : `+${points}`)
 
 /** Declining an optional group, which is itself one of the answers it offers. */
 function DeclineButton({

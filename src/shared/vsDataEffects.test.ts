@@ -925,3 +925,12 @@ it('reads the weapon a rule gives of one mode, and none it has in place of its o
   expect(given({ profiles: [blade, { ...blade, attacks: 2 }] })).toBeUndefined()
   expect(given({ profiles: [blade], replaces: 'Sword' })).toBeUndefined()
 })
+
+it('leaves no uncalculated reading beside a weapon upgrade, whose own line holds the gain', () => {
+  const weaponUpgrade = { weapon: 'Plasma Rifle', add: { strength: 2 } }
+  const unread = { readings: [{ roles: ['attacker'] }], trees: [[{ reading: 0 }]], contexts: { 'own.many.known': 0 } }
+  expect(textFactsOfVsData({ weaponUpgrade, combat: unread })).toMatchObject({ weaponUpgrade, combat: null })
+  expect(textFactsOfVsData({ combat: unread }).combat).not.toBeNull()
+  // One VS Data holds back may do more than the gain, so it stays uncalculated.
+  expect(textFactsOfVsData({ weaponUpgrade, combat: { unresolved: 'Not read' } }).combat).not.toBeNull()
+})

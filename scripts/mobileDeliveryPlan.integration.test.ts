@@ -147,6 +147,43 @@ test('rejects history that does not contain the delivered revision', () => {
   )
 })
 
+const mobileJobs = (
+  parse(readFileSync(path.join(repository, '.github/workflows/mobile.yml'), 'utf8')) as {
+    jobs: Record<string, { steps: { name?: string; uses?: string; run?: string }[] }>
+  }
+).jobs
+
+/** Runs a job's revision check against a GitHub that answers every comparison with `status`. */
+function requireMainRevision(job: string, revision: string, status: string) {
+  const bin = path.join(root, 'compare-bin')
+  mkdirSync(bin)
+  writeFileSync(
+    path.join(bin, 'gh'),
+    '#!/bin/sh\ncase "$2" in */compare/"$REVISION"...main) printf "%s" "$STATUS" ;; *) exit 24 ;; esac\n',
+    {
+      mode: 0o755,
+    },
+  )
+  return spawnSync('bash', ['-e', '-c', mobileJobs[job]!.steps[0]!.run ?? 'exit 25'], {
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_REPOSITORY: 'test/app', REVISION: revision, STATUS: status },
+  }).status
+}
+
+test.each([
+  ['a commit main contains', 'a'.repeat(40), 'ahead', 0],
+  ["main's newest commit", 'a'.repeat(40), 'identical', 0],
+  ['an unmerged commit', 'a'.repeat(40), 'diverged', 1],
+  ['a commit ahead of main', 'a'.repeat(40), 'behind', 1],
+  ['a branch, which can move after the check', 'fix/feature', 'ahead', 1],
+])('before checkout, both jobs holding store keys judge %s', (_, revision, status, expected) => {
+  const run = (job: string) => {
+    rmSync(path.join(root, 'compare-bin'), { recursive: true, force: true })
+    return requireMainRevision(job, revision, status)
+  }
+  expect({ 'provision-ios': run('provision-ios'), deliver: run('deliver') }).toEqual({ 'provision-ios': expected, deliver: expected })
+})
+
 test('records an accepted OTA update before the store metadata sync that can still fail', () => {
   const workflow = parse(readFileSync(path.join(repository, '.github/workflows/mobile.yml'), 'utf8')) as {
     jobs: { deliver: { steps: { if?: string; run?: string; with?: { kind?: string } }[] } }

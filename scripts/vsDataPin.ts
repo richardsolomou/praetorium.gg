@@ -8,10 +8,13 @@
 //
 //   node scripts/vsDataPin.ts approval <sources.json>
 //   node scripts/vsDataPin.ts verdict <head sha>
+//   node scripts/vsDataPin.ts branch <blob sha of the moved sources.json>
 //   HEAD_SHA=<head sha> node scripts/vsDataPin.ts check <base sources.json> <head sources.json> <pull request number>
 //
-// `verdict` prints the head's latest verdict: none, pending, success or failure. `check` reads the pull request's
-// reviews, and the head's check runs when `$HEAD_SHA` is set, from `$GITHUB_REPOSITORY` with `$GH_TOKEN`.
+// `verdict` prints the head's latest verdict: none, pending, success or failure. `branch` prints the branch VS Data live
+// gives those pins on the checked-out commit's catalogue. `check` reads the pull request's reviews, and the head's check
+// runs when `$HEAD_SHA` is set, from `$GITHUB_REPOSITORY` with `$GH_TOKEN`.
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import { type ReleaseArchive, type ReleasePins, releasesOf } from '../src/server/releasePins.ts'
@@ -22,6 +25,18 @@ export const summaryPinsOf = (sources: { summaries?: ReleasePins }): ReleaseArch
   sources.summaries ? releasesOf(sources.summaries) : []
 
 export const pinDigest = (pins: readonly ReleaseArchive[]) => `sha256:${createHash('sha256').update(JSON.stringify(pins)).digest('hex')}`
+
+/**
+ * The branch VS Data live opens a pin on, named by the Git objects of main's `catalogue/` tree, main's `catalogue.json`
+ * and the moved `sources.json`: once main's catalogue or snapshot pin moves, the same pins get another branch, so a fresh
+ * PR replaces one that now conflicts.
+ */
+export function pinBranch(catalogueTree: string, snapshotPin: string, sources: string) {
+  const objects = [catalogueTree, snapshotPin, sources]
+  // An ID that couldn't be read would name a branch no pin has, and pass for a stale one.
+  for (const id of objects) if (!/^[0-9a-f]{40}$/.test(id)) throw new Error(`not a Git object ID: ${JSON.stringify(id)}`)
+  return `chore/vs-data-${createHash('sha256').update(objects.join(' ')).digest('hex').slice(0, 8)}`
+}
 
 /** The line a review carries to approve the pins of this digest. */
 export const approvalLine = (digest: string) => `vs-data-pin ${digest}`
@@ -189,6 +204,9 @@ if (isEntryPoint(import.meta.url)) {
     console.log(approvalLine(pinDigest(pinsIn(args[0]!))))
   } else if (command === 'verdict' && args.length === 1) {
     console.log(verdictOn(await verdictRunsOf(args[0]!), args[0]!, process.env.GITHUB_REPOSITORY!))
+  } else if (command === 'branch' && args.length === 1) {
+    const objectAtHead = (path: string) => execFileSync('git', ['rev-parse', `HEAD:${path}`], { encoding: 'utf8' }).trim()
+    console.log(pinBranch(objectAtHead('catalogue'), objectAtHead('catalogue.json'), args[0]!))
   } else if (command === 'check' && args.length === 3) {
     const [baseFile, headFile, number] = args as [string, string, string]
     const base = pinsIn(baseFile)
@@ -216,6 +234,8 @@ if (isEntryPoint(import.meta.url)) {
       }
     }
   } else {
-    throw new Error('usage: vsDataPin.ts approval <sources.json> | verdict <head sha> | check <base sources.json> <head sources.json> <pr>')
+    throw new Error(
+      'usage: vsDataPin.ts approval <sources.json> | verdict <head sha> | branch <sources.json blob> | check <base sources.json> <head sources.json> <pr>',
+    )
   }
 }
