@@ -504,7 +504,7 @@ function selectionsByKind(
   under: ReadonlyMap<string, Bag>,
   moves: readonly Move[],
   valid: (selections: Selections) => boolean,
-): { selections: Selections } | undefined {
+): { selections: Selections; guessed?: VsPick['carrierGuessed'] } | undefined {
   const kindOf = (model: string | undefined) => (model ? same(definitions.get('model', model)?.name ?? model) : '')
   let combos: Selections[] = [{}]
   for (const [kind, start] of vsByKind(definitions, read.unit, read.models, defaults)) {
