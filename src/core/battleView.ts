@@ -150,8 +150,9 @@ export type BattleView = {
     total: number
     painted: boolean
     /**
-     * Each round's use of the army's army-wide picks, in the order recorded, with the phase and turn of each and whether it
-     * was rolled; absent from an older server's view, and an older server's uses carry no phase, turn or `rolled`.
+     * Each round's use of the army's army-wide picks, in the order recorded, with the phase and turn of each, whether it
+     * was rolled and the round it was completed in; absent from an older server's view. An older server's uses carry no
+     * phase or turn, `rolled` or `completed`.
      */
     choiceUses?: ArmyChoiceUse[]
     paintedPoints: number
