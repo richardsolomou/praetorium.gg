@@ -8,6 +8,7 @@ import { GainCp } from './SidePanel'
 import { Stratagems } from './Stratagems'
 import { tint } from './battleTints'
 import type { SendCommand } from './useCommand'
+import { PhaseReminders } from './PhaseReminders'
 
 /**
  * A side's command points beside the phase button on a phone, opening what it can spend them on now. Spending CP is the
@@ -70,6 +71,7 @@ export function StratagemDialog({
             writtenFor={(key) => writtenFor(side, key)}
             onRecordMissed={onRecordMissed && ((key) => onRecordMissed(side, key))}
           />
+          <PhaseReminders view={view} side={side} />
         </DialogBody>
         {sides.length > 1 ? (
           <div className="shrink-0 border-t border-edge p-3">
