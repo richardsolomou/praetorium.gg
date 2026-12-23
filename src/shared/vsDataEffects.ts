@@ -913,11 +913,15 @@ const reminderTimingOf = (timing: z.infer<typeof timingSchema>) =>
   }) as ReminderTiming
 const phaseEnd = (phase: ReminderPhase, turn: ReminderTiming['turn']): ReminderTiming => ({ moment: 'phase-end', phase, turn })
 
+type VsDataChoiceMoment = z.infer<typeof choiceMomentSchema>
+type BeforeBattle = Extract<VsDataChoiceMoment, { at: 'battle-formations' | 'battle-start' }>
+const beforeBattle = (moment: VsDataChoiceMoment): moment is BeforeBattle =>
+  moment.at === 'battle-formations' || moment.at === 'battle-start'
 /** A selection with each moment a pick opens in a reminder's terms, so a reader matches it to the battle's moments as alerts are. */
 const choiceSelectionOf = ({ at, ...selection }: z.infer<typeof selectionSchema>): ChoiceSelection => ({
   ...selection,
   at: at.map((moment): ChoiceMoment => {
-    if (moment.at === 'battle-formations' || moment.at === 'battle-start') return { moment: moment.at }
+    if (beforeBattle(moment)) return { moment: moment.at }
     const { rounds, ...timing } = moment
     return { ...reminderTimingOf(timing), ...(rounds ? { rounds } : {}) }
   }),
