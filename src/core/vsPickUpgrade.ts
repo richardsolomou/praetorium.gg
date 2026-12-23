@@ -68,9 +68,11 @@ const SPLIT_DATASHEETS: Readonly<
  */
 function splitPick(unit: string, vs: VsPick): { unit: string; vs: VsPick } | undefined {
   const split = SPLIT_DATASHEETS[unit]
-  const held = split && vs.options[split.option]
+  if (!split) return undefined
+  const { [split.option]: held, ...options } = vs.options
+  // One resized in the builder since holds the other datasheet's models beside the option it was saved with.
+  if (vs.models[split.to.model]) return { unit: split.to.unit, vs: { ...vs, options } }
   if (!held) return undefined
-  const { [split.option]: _swap, ...options } = vs.options
   const known = new Set([split.own, split.swapped, ...split.parts])
   if (Object.entries(held).some(([id, count]) => count > 0 && !known.has(id))) return undefined
   const parts = split.parts.map((id) => held[id] ?? 0)
