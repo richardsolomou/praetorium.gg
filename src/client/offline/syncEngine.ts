@@ -403,7 +403,8 @@ export class SyncEngine {
     this.settled = setTimeout(
       () => {
         // Offline, the save would only be marked tried and fail, so a later edit could not merge into it; reconnecting syncs.
-        if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+        // Node's navigator has no onLine, so only a browser that says it is offline waits.
+        if ((globalThis.navigator?.onLine as boolean | undefined) === false) return
         const sync = () =>
           this.sync({ pause: true }).catch((error: unknown) => {
             this.lastError = error

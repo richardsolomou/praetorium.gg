@@ -133,7 +133,9 @@ it('treats a price the service answers with nothing as failed, keeping the last 
   mocks.price.mockResolvedValueOnce(null)
   await draw([...priced, { key: 2, entryId: 'bastion', catalogueId: 'imperium' }])
   await answered(() => price?.priceOutOfDate === true)
-  const kept = { units: price?.units.length, outOfDate: price?.priceOutOfDate }
+  // Read through a function: after the awaits the type checker would narrow price to its starting null.
+  const latest = () => price
+  const kept = { units: latest()?.units.length, outOfDate: latest()?.priceOutOfDate }
   act(() => root.unmount())
   // A list opened with no price of its own to fall back on.
   const fresh = createRoot(document.createElement('div'))
@@ -146,7 +148,7 @@ it('treats a price the service answers with nothing as failed, keeping the last 
     ),
   )
   await answered(() => price?.priced === null)
-  expect({ kept, never: { priced: price?.priced, outOfDate: price?.priceOutOfDate } }).toEqual({
+  expect({ kept, never: { priced: latest()?.priced, outOfDate: latest()?.priceOutOfDate } }).toEqual({
     kept: { units: 2, outOfDate: true },
     never: { priced: null, outOfDate: false },
   })
