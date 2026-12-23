@@ -191,7 +191,8 @@ export { sideOwes, secondaryDrawTarget, undrawnSecondaries, scoringDue, atBattle
 export { mayRebase, rebasesOver } from './battleRebase'
 export { missedMoments } from './battleMoments'
 
-const COMMAND_PHASE_CP = 1
+/** The CP each side gains in every Command phase (Gain Core CP). */
+export const COMMAND_PHASE_CP = 1
 /** The most CP one gain the rules exempt from the additional-gain limit may record (`adjust-cp` with `exempt`). */
 export const MAX_EXEMPT_CP = 3
 
