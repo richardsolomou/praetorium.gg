@@ -790,9 +790,10 @@ const keywordsBy =
 /**
  * How many Enhancements the roster counts towards a limit, those its Detachments give automatically included, for a format
  * whose limit is no VS Data battle size's. VS Data's checker says only that a limit is broken, never the count, so this is
- * the smallest limit it accepts.
+ * the smallest limit it accepts. Null where it refuses even the most the roster could hold, one for each unit naming an
+ * Enhancement and each its Detachments give automatically: its refusal is then about something other than the count.
  */
-export function countedEnhancements(definitions: VsDataDefinitions, roster: VsRoster): number {
+export function countedEnhancements(definitions: VsDataDefinitions, roster: VsRoster): number | null {
   const checked = checkedBy(definitions)
   const options = { keywords: keywordsBy(definitions, roster) }
   const accepts = (enhancements: number) => {
@@ -800,7 +801,10 @@ export function countedEnhancements(definitions: VsDataDefinitions, roster: VsRo
     const get = ((kind, id) => (kind === 'battle-size' ? size : checked.get(kind, id))) as RosterDefinitions['get']
     return !checkRoster({ ...checked, get }, { ...roster, battleSize: size.id }, options).some(({ code }) => code === 'enhancement-limit')
   }
-  let count = 0
-  while (!accepts(count)) count++
-  return count
+  const named = roster.units.filter((picked) => picked.enhancement).length
+  const automatic = definitions
+    .all('enhancement')
+    .filter(({ data }) => data.automatic && roster.detachments.includes(data.detachment)).length
+  for (let count = 0; count <= named + automatic; count++) if (accepts(count)) return count
+  return null
 }
