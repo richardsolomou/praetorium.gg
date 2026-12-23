@@ -58,6 +58,13 @@ describe('a snapshot with no BSData definitions', () => {
 
       expect(shared).toEqual(read)
       expect(shared.vsRoster).toBe(base.vsRoster)
+      // Its own revision, over the base's prices and stat lines.
+      expect(shared.revision).not.toBe(base.revision)
+      expect([Object.keys(shared.vsPoints?.units ?? {}).length, shared.vsProfiles !== undefined]).toEqual([
+        Object.keys(base.vsPoints!.units).length,
+        true,
+      ])
+      expect(Object.keys(base.vsPoints!.units)).not.toHaveLength(0)
     } finally {
       fs.rmSync(directory, { recursive: true, force: true })
     }
