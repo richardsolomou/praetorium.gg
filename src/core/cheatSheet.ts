@@ -153,9 +153,9 @@ const CONDITION_LENGTH = 48
 /** Labels that say the player uses the ability, or that its summary gives the condition, rather than what the condition is. */
 const UNSTATED = new Set([UNSTATED_CONDITION, ACTIVATED_CONDITION, 'Used in the fight', 'Used in shooting'])
 
-/** When a choice holds, from its label: nothing for one that always does, or that the list's attachments already decide. */
-function conditionOf(label: string): Pick<CheatSheetLine, 'condition' | 'conditional'> {
-  const parts = label.split(' · ').filter((part) => part !== 'Active' && part !== LEADING_CONDITION)
+/** When a choice holds, from its label: nothing for one that always does, or for leading a unit where the unit is Attached. */
+function conditionOf(label: string, attached: boolean): Pick<CheatSheetLine, 'condition' | 'conditional'> {
+  const parts = label.split(' · ').filter((part) => part !== 'Active' && !(attached && part === LEADING_CONDITION))
   if (!parts.length) return {}
   const condition = parts.join(', ')
   if (parts.some((part) => UNSTATED.has(part)) || condition.length > CONDITION_LENGTH) return { conditional: true }
@@ -168,14 +168,14 @@ type Placed = { slot: Slot; line: CheatSheetLine }
 const MOST_CHOICES = 3
 
 /** What a rule does, by the phase it does it in. */
-function ruleLines(rule: CombatRule, ability: CheatSheetAbility, bearer: string | undefined): Placed[] {
+function ruleLines(rule: CombatRule, ability: CheatSheetAbility, attached: boolean, bearer: string | undefined): Placed[] {
   const choices = combatRuleChoices(rule)
   const effects = choices.flatMap((choice) => choice.effects)
   const name = effects.flatMap(effectSlots).map((slot): Placed => ({ slot, line: { role: 'ability', text: ability.name, ability } }))
   if (rule.reading?.picks || choices.length > MOST_CHOICES) return name
   const lines: Placed[] = []
   for (const choice of choices) {
-    const when = conditionOf(choice.label)
+    const when = conditionOf(choice.label, attached)
     // Effects that act together read as one chip, as "+1 S, −1 AP".
     const together = groupBy(choice.effects, (effect) => JSON.stringify([effect.role, worsens(effect), effect.phases, effect.bearerOnly]))
     for (const group of together.values()) {
@@ -275,6 +275,7 @@ export function cheatSheet(rows: readonly CheatSheetUnitRow[], projections: read
     const projection = projections[read++]
     if (!projection) return []
     const own: Placed[] = []
+    const attached = projection.companions.length > 0
     // An Attached unit's sheet can hold one rule on several members, as a leader's: it shows once, by the first to hold it.
     const shown = new Set<string>()
     for (const member of [projection, ...projection.companions]) {
@@ -301,7 +302,7 @@ export function cheatSheet(rows: readonly CheatSheetUnitRow[], projections: read
         const placed = abilityLines(
           ability,
           of,
-          ownRules.flatMap((rule) => ruleLines(rule, of, bearer)),
+          ownRules.flatMap((rule) => ruleLines(rule, of, attached, bearer)),
         )
         ;(ofArmy(ability.kind) ? army : own).push(...placed)
       }
@@ -310,7 +311,7 @@ export function cheatSheet(rows: readonly CheatSheetUnitRow[], projections: read
         const slug = routeSlug(rule.name)
         if (matched.has(rule) || shown.has(slug)) continue
         const vsDataId = rule.summaryVsDataId ?? rule.vsDataId
-        const placed = ruleLines(rule, subject(rule.name, vsDataId ? { vsDataId } : {}), bearer)
+        const placed = ruleLines(rule, subject(rule.name, vsDataId ? { vsDataId } : {}), attached, bearer)
         if (placed.length) shown.add(slug)
         ;(rule.scope === 'detachment' ? army : own).push(...placed)
       }

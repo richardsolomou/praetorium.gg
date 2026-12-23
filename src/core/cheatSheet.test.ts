@@ -100,6 +100,8 @@ describe('what a unit does in each phase', () => {
       ],
     )
     expect(read(sheetOf([], [], [captain]))).toEqual(['Fight: Lance · Captain | Lethal Hits'])
+    // Leading nobody, the Captain has yet to earn what leading a unit gives.
+    expect(read(sheetOf(captain.selected.abilities, captain.rules))).toEqual(['Fight: Lance | Lethal Hits · While leading a unit'])
   })
 })
 
