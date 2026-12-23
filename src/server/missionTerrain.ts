@@ -4,7 +4,7 @@ import { byId } from '../core/collections'
 import type { Deployment, MissionObjective, ObjectivePlayer, TerrainGeometry, TerrainLayout } from '../contracts/terrain'
 import type { VsDataMissionPack, VsDataTerrain } from '../shared/vsData'
 import { objectiveTerrainMarkers, pointInPolygon } from '../shared/terrainObjectives'
-import { vsDataGeometry, vsDataZones, type VsDataDeploymentMap, type VsDataLayout } from './vsDataTerrain'
+import { vsDataGeometry, vsDataZones, zoneDepths, type VsDataDeploymentMap, type VsDataLayout } from './vsDataTerrain'
 
 /**
  * Sorts a layout's markers into the setup the pack publishes for it: a marker in a deployment zone is that player's home,
@@ -99,6 +99,8 @@ export function missionTerrain(packs: readonly VsDataMissionPack[], records: rea
       let geometry = record ? vsDataGeometry(record) : null
       const objectives = geometry && deployment?.zones.length ? missionObjectives(layout.objectiveSetup, geometry, deployment) : null
       if (geometry && objectives) geometry = withCentral(geometry, objectives)
+      // The layout's card prints how deep its deployment zones run, which VS Data keeps as the zones themselves.
+      if (geometry && deployment?.zones.length) geometry = { ...geometry, measurements: zoneDepths(deployment.zones, geometry.board) }
       // The kit letters key the pieces to the instructions only when each letter marks the pair of pieces it names.
       const markers = geometry?.areas.flatMap((area) => area.markers) ?? []
       if (geometry && ['AB', 'CD', 'EF', 'GH'].some((label) => markers.filter((marker) => marker.label === label).length !== 2))
