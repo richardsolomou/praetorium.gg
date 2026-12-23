@@ -34,7 +34,7 @@ export function servedOptions(records: readonly OptionRecord[], unit: UnitOption
     const option: VsDataUnit['options'][number] = {
       ...(data.carrier ? { carrier: names.model(data.carrier) } : {}),
       ...perModels(data.per),
-      choose: data.choose,
+      choose: { min: data.choose.min, max: data.choose.max },
       choices: data.choices.map(names.wargear),
       ...(data.replaces ? { replaces: counted(data.replaces) } : {}),
       ...(data.caps

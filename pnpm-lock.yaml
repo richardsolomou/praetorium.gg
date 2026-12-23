@@ -337,6 +337,9 @@ importers:
       tailwind-merge:
         specifier: ^3.7.3
         version: 3.7.3
+      vs-data:
+        specifier: https://github.com/richardsolomou/vs-data/releases/download/package-v1.0.0/vs-data-1.0.0.tgz
+        version: https://github.com/richardsolomou/vs-data/releases/download/package-v1.0.0/vs-data-1.0.0.tgz
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -7412,6 +7415,11 @@ packages:
 
   vlq@1.0.1:
     resolution: {integrity: sha512-gQpnTgkubC6hQgdIcRdYGDSDc+SaujOdyesZQMv6JlfQee/9Mp0Qhnys6WxDWvQnL5WZdT7o2Ul187aSt0Rq+w==}
+
+  vs-data@https://github.com/richardsolomou/vs-data/releases/download/package-v1.0.0/vs-data-1.0.0.tgz:
+    resolution: {integrity: sha512-oXq4Gs+zDhBg5+TA84wbjRgAO2FmeV6z3MFNBoTwzet9lofPBhmAGwHLAKxx3b2Q0rGrLEhMUNpCHdGo2cYqoQ==, tarball: https://github.com/richardsolomou/vs-data/releases/download/package-v1.0.0/vs-data-1.0.0.tgz}
+    version: 1.0.0
+    engines: {node: '>=24'}
 
   wcwidth@1.0.1:
     resolution: {integrity: sha512-XHPEwS0q6TaxcvG85+8EYkbiCux2XtWG2mkc47Ng2A77BQu9+DqIOJldST4HgPkuea7dvKSj5VgX3P1d4rW8Tg==}
@@ -14598,6 +14606,10 @@ snapshots:
       - msw
 
   vlq@1.0.1: {}
+
+  vs-data@https://github.com/richardsolomou/vs-data/releases/download/package-v1.0.0/vs-data-1.0.0.tgz:
+    dependencies:
+      ajv: 8.20.0
 
   wcwidth@1.0.1:
     dependencies:
