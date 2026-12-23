@@ -29,6 +29,12 @@ export type DigestSeat = {
   copied: { catalogueId: string; detachmentIds: string[] } | null
   /** The datasheets the army fielded, by entry ID. */
   fielded: string[]
+  /**
+   * Whether the army fielded a custom unit, as its units were frozen, which Discover never lists. A digest folded before
+   * this field reads as not custom, so `BATTLE_DIGEST_VERSION` stays: only armies fielded with a custom unit through an
+   * older release lack it.
+   */
+  custom?: true
   unitCount: number
   primary: number
   secondary: number
@@ -108,6 +114,7 @@ export function battleDigest(state: BattleState, log: readonly Pick<LoggedComman
         fielded: [
           ...new Set([...(built?.picks ?? []).map((pick) => pick.entryId), ...(built?.units ?? []).flatMap((unit) => unit.entryId ?? [])]),
         ],
+        ...(built?.units.some((unit) => unit.custom) ? { custom: true as const } : {}),
         unitCount: listUnitCount(built?.picks ?? []),
         primary: player.primary,
         secondary: player.secondary,

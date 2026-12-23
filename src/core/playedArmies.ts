@@ -46,8 +46,8 @@ type PlayedOutcome = {
 /**
  * The catalogue armies a finished battle fielded, one per seat that brought one.
  *
- * A pasted list names no catalogue army and a practice opponent is nobody's, so neither is listed.
- * Who may read the battle is the caller's question: this reads only what was fielded.
+ * A pasted list names no catalogue army and a practice opponent is nobody's, so neither is listed, nor is an army that
+ * fielded a custom unit, which Discover never shows. Who may read the battle is the caller's question: this reads only what was fielded.
  */
 export function playedArmies(
   history: { battle: { token: string; createdAt: number }; players: readonly { id: string; name: string; colour?: string | null }[] },
@@ -61,7 +61,7 @@ export function playedArmies(
     const { built } = seat
     const player = seated.get(seat.id)
     const copied = seat.copied && historyCopy(seat.copied)
-    if (seat.automated || !built || !copied || !seat.unitCount || player === undefined) return []
+    if (seat.automated || seat.custom || !built || !copied || !seat.unitCount || player === undefined) return []
     return [
       {
         battle: history.battle.token,
