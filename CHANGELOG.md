@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.351.3 (2026-12-23)
+
+### Patch Changes
+
+- f8ae004: [battles] A King of the Colosseum battle saved on a Chapter Approved layout shows that layout's map again.
+
 ## 0.351.2 (2026-12-23)
 
 ### Patch Changes
