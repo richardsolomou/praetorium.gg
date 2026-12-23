@@ -46,8 +46,8 @@ const rule = (id: string, name: string, fields: Record<string, unknown>) => ({
 /**
  * Combat Doctrines picked once per battle, a second army rule that keeps both its options active, a Detachment rule that
  * puts its own selection in place and gives an extra use while the army has INFANTRY (and one while it has a VEHICLE),
- * an ability both squads hold that gives one more and holds them to Tactical Doctrine, and a Stratagem of the Detachment
- * that adds an army pick beside the rule's own (one no Detachment of the list holds adds none). The squads have
+ * an ability both squads hold that gives one more, holds them to Tactical Doctrine and adds an army pick beside the
+ * rule's own, and a Stratagem of the Detachment that adds one too (one no Detachment of the list holds adds none). The squads have
  * `squadKeywords` where given, else their own, and the records of `more` join them.
  */
 const loadedWith = (squadKeywords?: string[], more: VsOnlyRecords = {}) =>
@@ -104,12 +104,18 @@ const loadedWith = (squadKeywords?: string[], more: VsOnlyRecords = {}) =>
                   { rule: ref(doctrines), count: 1, whileArmyHas: ['INFANTRY'] },
                   { rule: ref(doctrines), options: ['Devastator Doctrine'], count: 2, whileArmyHas: ['VEHICLE'] },
                 ],
+                // Neither adds an army pick: one goes to a unit, the other replaces the army's.
+                picks: [
+                  { rule: ref(doctrines), to: 'unit', with: 'adds' },
+                  { rule: ref(doctrines), to: 'army', with: 'replaces' },
+                ],
               },
             }),
             rule(discipline, 'Codex Discipline', {
               options: {
                 extraUses: [{ rule: ref(doctrines), options: ['Tactical Doctrine'], count: 1 }],
                 restricts: [{ rule: ref(doctrines), only: ['Tactical Doctrine'], units: ['INTERCESSOR SQUAD'] }],
+                picks: [{ rule: ref(doctrines), to: 'army', with: 'adds' }],
               },
             }),
             ...[surge, elsewhere].map((id) =>
@@ -162,7 +168,7 @@ it('freezes how the army picks its rules’ options from the records its list ho
       ],
       restrictions: [{ source: 'Codex Discipline', only: ['Tactical Doctrine'], units: ['INTERCESSOR SQUAD'] }],
       allActive: 'Codex Paragon',
-      addedBy: ['Doctrinal Surge'],
+      addedBy: ['Codex Discipline', 'Doctrinal Surge'],
     },
   ])
 })
