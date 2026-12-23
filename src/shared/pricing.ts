@@ -71,6 +71,7 @@ import {
   vsDataEnhancementsRefused,
   vsDataCheck,
   vsDataUnheld,
+  isUnnamedWarlordError,
   vsDataPlaces,
   vsDataWithoutDetachments,
   SAVED_CHOICE_UNAVAILABLE,
@@ -974,10 +975,15 @@ function calculateRoster(
     ...savedChanges,
     ...picked.flatMap((unit) => (unpriced.has(unit.key) ? [{ entryId: unit.entryId, entryName: unit.name, message: UNPRICED_PICK }] : [])),
     ...attachmentErrorsSaidOnce,
-    // King of the Colosseum's own Detachment count, which the player can waive, stands for VS Data's.
+    // King of the Colosseum's own Detachment count, which the player can waive, stands for VS Data's, and a list waiving
+    // its Warlord rule is not asked to name the model that must be its Warlord.
     ...(vsData
       ? [
-          ...vsData.filter((error) => !(isKotcLimit(data.limit) && error.message === 'needs one to three Detachments')),
+          ...vsData.filter(
+            (error) =>
+              !(isKotcLimit(data.limit) && error.message === 'needs one to three Detachments') &&
+              !(isUnnamedWarlordError(error) && !enforces(data.waivedRules, isKotcLimit(data.limit) ? 'kotc-warlord' : 'warlord')),
+          ),
           ...vsDataUnofferedAllies(loaded, data.catalogueId, picked),
         ]
       : vsDataRefusedUnits(loaded, data, picked)),
