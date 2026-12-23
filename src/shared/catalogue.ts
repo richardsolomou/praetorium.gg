@@ -47,6 +47,8 @@ import { vsAbilityId, vsBearerLineId, vsHeldCopies } from '../core/vsDataBuild'
 import { bearerOnlyIn } from '../core/combatReading'
 import { plainQuotes } from '../core/text'
 import { compositionLines, unitSize } from './vsDataUnitLines'
+import type { CustomUnit } from '../core/customUnits'
+import { withCustomLines } from './customLines'
 
 export function toughnessOf(profiles: readonly { type: string; values: readonly { name: string; value: string }[] }[]): number | null {
   const values = profiles
@@ -797,16 +799,18 @@ function withGrantedKeywords(sheet: Datasheet, keywords: ReadonlyMap<string, Rea
  * as a datasheet's lines take them (`datasheetIn`): what its carried wargear always changes (`characteristicsInSelectedUnit`)
  * and what VS Data's shown readings change (`vsShownChanges`), as a Destroyer Ankh its bearer's unit's Move. A change only
  * some of a line's models bear prints on a line of their own for them, named for the piece, as a Tomb Blade's Shieldvanes.
+ * A custom unit's lines are its changed ones (`withCustomLines`), as its sheet prints them.
  */
 export function withVsShownCharacteristics(
   loaded: LoadedCatalogue,
   catalogueId: string,
   context: DatasheetContext,
   sheet: Datasheet,
+  custom?: CustomUnit,
 ): Datasheet {
   const at = context.unitSelectionIndex
   const picked = at === undefined ? undefined : context.vsAtSelection?.[at]
-  const lines = sheet.vsUnitId ? loaded.vsProfiles?.lines[sheet.vsUnitId]?.unit : undefined
+  const lines = sheet.vsUnitId ? withCustomLines(loaded.vsProfiles, custom)?.lines[sheet.vsUnitId]?.unit : undefined
   const definitions = vsDefinitionsOf(loaded)
   if (!picked || !lines?.length || !definitions) return sheet
   const units = sheet.profiles.filter((profile) => profile.type === 'Unit')

@@ -1,241 +1,167 @@
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { missionTerrain } from './missionTerrain'
 import { missionPack } from './vsData.fixtures'
-import { battlemasterGeometry } from './rulesTerrain'
-import { vsDataMissionPackSchema } from '../shared/vsData'
+import type { VsDataTerrain } from '../shared/vsData'
 
-let directory: string
-const id = 'terrain-01234567-89ab-cdef-0123-456789abcdef'
-const pack = missionPack({
-  dispositions: [{ id: 'purge-the-foe', name: 'Purge the Foe', aliases: [] }],
-  layouts: [{ id: 'layout-a', name: 'Purge the Foe / Reconnaissance - Layout A', aliases: [], deployments: [] }],
+type Point = { x: number; y: number }
+const rectangle = (left: number, right: number): Point[] => [
+  { x: left, y: 0 },
+  { x: right, y: 0 },
+  { x: right, y: 44 },
+  { x: left, y: 44 },
+]
+const deploymentMap = (
+  territories: { role: 'attacker' | 'defender'; points: Point[] }[] = [{ role: 'attacker', points: rectangle(0, 30) }],
+): VsDataTerrain => ({
+  formatVersion: 1,
+  kind: 'deployment-map',
+  id: 'deployment',
+  name: 'Hammer and Anvil',
+  provenance: {},
+  board: { width: 60, height: 44 },
+  zones: [
+    { role: 'attacker', points: rectangle(0, 15) },
+    { role: 'defender', points: rectangle(45, 60) },
+  ],
+  territories,
+  objectives: [],
 })
-
-beforeEach(() => {
-  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-mission-terrain-'))
-  fs.mkdirSync(path.join(directory, 'layouts'))
-  fs.writeFileSync(path.join(directory, 'catalog.json'), JSON.stringify({ layouts: [{ id }] }))
-  const part = (name: string) => ({
+/** A 5″ by 3″ footprint centred on `at`, holding the named pieces and, given an ID, the objective at its centre. */
+const area = (id: string, at: Point, objective?: string, parts: string[] = ['Ruin corner']) => ({
+  id,
+  footprint: { at: { x: at.x - 2.5, y: at.y - 1.5 }, width: 5, height: 3, rotation: 0 },
+  outline: [
+    { x: 0, y: 0 },
+    { x: 5, y: 0 },
+    { x: 5, y: 3 },
+    { x: 0, y: 3 },
+  ],
+  group: null,
+  objective: objective ? { id: objective, at: { x: 2.5, y: 1.5 } } : null,
+  parts: parts.map((name, index) => ({
+    id: `${id}-part-${index + 1}`,
     name,
-    material: 'solid',
-    hasRoof: false,
-    origin: { x: 0, y: 0 },
-    rotationDeg: 0,
-    mirroredX: false,
-    mirroredY: false,
-    boundsWidthIn: 5,
-    boundsHeightIn: 3,
-    outline: null,
+    density: 'dense',
+    at: { x: 0, y: 0 },
+    rotation: 0,
+    mirror: false,
+    roof: null,
     walls: [
       {
+        id: `${id}-part-${index + 1}-wall-1`,
         points: [
           { x: 0, y: 0 },
           { x: 5, y: 0 },
         ],
-        thicknessIn: 0.25,
+        thickness: 0.25,
       },
     ],
-  })
-  fs.writeFileSync(
-    path.join(directory, 'layouts', `${id}.json`),
-    JSON.stringify({
-      layout: { id, chapterApprovedSlot: { archetypeA: 'purge-the-foe', archetypeB: 'reconnaissance', slotIndex: 1 } },
-      terrain: [
-        {
-          name: 'Area AB',
-          footprint: { origin: { x: 0, y: 0 }, widthIn: 5, heightIn: 3, rotationDeg: 0 },
-          outline: {
-            points: [
-              { x: 0, y: 0 },
-              { x: 5, y: 0 },
-              { x: 5, y: 3 },
-            ],
-          },
-          parts: [part('AB')],
-        },
-      ],
-    }),
-  )
+  })),
 })
-
-afterEach(() => fs.rmSync(directory, { recursive: true, force: true }))
-
-it('leaves a layout unlabelled when a terrain letter does not appear twice', () => {
-  expect(missionTerrain([pack], directory).terrainLayouts[0]?.geometry?.areas[0]?.markers).toEqual([])
+const layoutRecord = (areas: ReturnType<typeof area>[]): VsDataTerrain => ({
+  formatVersion: 1,
+  kind: 'terrain-layout',
+  id: 'layout-a',
+  name: 'Purge the Foe / Reconnaissance - Layout A',
+  provenance: {},
+  board: { width: 60, height: 44 },
+  areas,
 })
-
-it('keeps the shared geometry labelled when one layout drops its letters', () => {
-  missionTerrain([pack], directory)
-  expect(battlemasterGeometry(directory, id)?.areas[0]?.markers.map((marker) => marker.label)).toEqual(['AB'])
-})
-
-it.each([
-  ['shared central marker', 'c1', 'c2', 1, [{ x: 30, y: 22 }]],
-  [
-    'separate central markers',
-    'c',
-    'c',
-    2,
-    [
-      { x: 27, y: 22 },
-      { x: 33, y: 22 },
-    ],
-  ],
-  ['unverified layout', 'c1', 'c2', 2, null],
-  ['incomplete shared central marker', 'c1', undefined, 1, null],
-  ['off-board marker', 'c1', 'c2', 1, null],
-  ['different terrain board frame', 'c1', 'c2', 1, null],
-] as const)('uses the verified objective setup for a layout with %s', (fixture, first, second, central, centralPositions) => {
-  const file = path.join(directory, 'layouts', `${id}.json`)
-  const detail = JSON.parse(fs.readFileSync(file, 'utf8'))
-  const slot = detail.layout.chapterApprovedSlot
-  detail.layout.chapterApprovedDeploymentKey = 1
-  if (fixture === 'different terrain board frame') detail.layout.board = { widthIn: 72, heightIn: 48 }
-  const instances = [
-    [0, -20, 0, 0, 0, 'hb'],
-    [0, 20, 0, 0, 0, 'hr'],
-    [0, -8, 10, 0, 0, 'n'],
-    [0, fixture === 'off-board marker' ? 31 : 8, -10, 0, 0, 'n'],
-    [0, -3, 0, 0, 0, first],
-    [0, 3, 0, 0, 0, second],
-  ] as const
-  detail.terrain = instances.map(([, x, y]) => ({
-    ...detail.terrain[0],
-    footprint: { origin: { x: x - 2.5, y: y - 1.5 }, widthIn: 5, heightIn: 3, rotationDeg: 0 },
-  }))
-  const rectangle = (left: number, right: number) => [
-    { x: left, y: -22 },
-    { x: right, y: -22 },
-    { x: right, y: 22 },
-    { x: left, y: 22 },
-  ]
-  detail.deployment = {
-    name: 'Hammer and Anvil',
-    board: { widthIn: 60, heightIn: 44 },
-    zones: [
-      { role: 'attacker', points: rectangle(-30, -15) },
-      { role: 'defender', points: rectangle(15, 30) },
-    ],
-    territories: [{ role: 'attacker', points: rectangle(-30, 0) }],
-    objectives: Array.from({ length: 5 }, (_unused, index) => ({ center: { x: index, y: 0 } })),
-  }
-  fs.writeFileSync(file, JSON.stringify(detail))
-  const secondId = 'terrain-bbcdef01-2345-6789-abcd-ef0123456789'
-  fs.writeFileSync(path.join(directory, 'catalog.json'), JSON.stringify({ layouts: [{ id }, { id: secondId }] }))
-  fs.writeFileSync(
-    path.join(directory, 'layouts', `${secondId}.json`),
-    JSON.stringify({
-      ...detail,
-      layout: { ...detail.layout, id: secondId, chapterApprovedSlot: { ...slot, slotIndex: 2 } },
-      deployment: {
-        ...detail.deployment,
-        objectives: detail.deployment.objectives.map(({ center }: { center: { x: number; y: number } }) => ({
-          center: { ...center, y: 1 },
-        })),
-      },
-    }),
-  )
-  fs.writeFileSync(
-    path.join(directory, 'layouts', `${id}.lite.json`),
-    JSON.stringify({
-      format: 'battlemaster.tts.chapter-approved-layout-lite',
-      layout: { id, chapterApprovedSlot: slot, chapterApprovedDeploymentKey: 1 },
-      litePayload: {
-        v: 1,
-        k: 'bml',
-        id,
-        b: 'sf60x44',
-        a: 'c',
-        s: ['purge-the-foe', 'reconnaissance', 1, 1],
-        i: instances.map(([piece, x, y, rotation, sides, code]) =>
-          code === undefined ? [piece, x, y, rotation, sides] : [piece, x, y, rotation, sides, code],
-        ),
-      },
-    }),
-  )
-  const source = { title: 'Test Layout', page: '1' }
-  const typedPack = vsDataMissionPackSchema.parse({
-    ...pack,
-    deployments: [{ id: 'deployment', name: 'Hammer and Anvil' }],
+const source = { title: 'Test Layout', page: '1' }
+const pack = (central: number) =>
+  missionPack({
+    dispositions: [{ id: 'purge-the-foe', name: 'Purge the Foe', aliases: [] }],
+    deployments: [{ id: 'deployment', name: 'Hammer and Anvil', aliases: [] }],
     layouts: [
       {
-        ...pack.layouts[0],
+        id: 'layout-a',
+        name: 'Purge the Foe / Reconnaissance - Layout A',
+        aliases: [],
         deployments: ['deployment'],
         objectiveSetup: { home: ['attacker', 'defender'], expansion: ['attacker', 'defender'], central, source },
       },
     ],
   })
-  const layout = missionTerrain([typedPack], directory).terrainLayouts[0]
-  if (!centralPositions) {
-    expect(layout?.objectives).toBeNull()
-    return
-  }
-  expect(layout?.objectiveSource).toEqual(source)
-  expect(layout?.objectives?.map(({ id: _id, ...objective }) => objective)).toEqual([
-    { type: 'home', player: 'attacker', position: { x: 10, y: 22 } },
-    { type: 'home', player: 'defender', position: { x: 50, y: 22 } },
-    { type: 'expansion', player: 'attacker', position: { x: 22, y: 12 } },
-    { type: 'expansion', player: 'defender', position: { x: 38, y: 32 } },
-    ...centralPositions.map((position) => ({ type: 'central', position })),
-  ])
-})
 
-describe('deployment territories', () => {
-  const corner = (x: number, y: number) => [
-    { x, y },
-    { x: x + Math.sign(-x) * 6, y },
-    { x, y: y + Math.sign(-y) * 6 },
+describe('objective setups', () => {
+  const outer = [
+    area('area-1', { x: 10, y: 22 }, 'area-1'),
+    area('area-2', { x: 50, y: 22 }, 'area-2'),
+    area('area-3', { x: 22, y: 12 }, 'area-3'),
+    area('area-4', { x: 38, y: 32 }, 'area-4'),
   ]
-  function attackerTerritory(territories: unknown) {
-    const file = path.join(directory, 'layouts', `${id}.json`)
-    const layout = JSON.parse(fs.readFileSync(file, 'utf8'))
-    layout.deployment = {
-      name: 'Hammer and Anvil',
-      board: { widthIn: 60, heightIn: 44 },
-      zones: [
-        { role: 'attacker', points: corner(-30, 22) },
-        { role: 'defender', points: corner(30, -22) },
-      ],
-      territories,
-      objectives: Array.from({ length: 5 }, (_, index) => ({ center: { x: index, y: 0 } })),
-    }
-    fs.writeFileSync(file, JSON.stringify(layout))
-    return missionTerrain([{ ...pack, deployments: [{ id: 'deployment', name: 'Hammer and Anvil', aliases: [] }] }], directory)
-      .deployments[0]?.attackerTerritory
-  }
-  const westHalf = [
-    { x: -30, y: 22 },
-    { x: 0, y: 22 },
-    { x: 0, y: -22 },
-    { x: -30, y: -22 },
+  const outerObjectives = [
+    { id: 'area-1', type: 'home', player: 'attacker', position: { x: 10, y: 22 } },
+    { id: 'area-2', type: 'home', player: 'defender', position: { x: 50, y: 22 } },
+    { id: 'area-3', type: 'expansion', player: 'attacker', position: { x: 22, y: 12 } },
+    { id: 'area-4', type: 'expansion', player: 'defender', position: { x: 38, y: 32 } },
   ]
+  const layout = (central: number, ...inner: ReturnType<typeof area>[]) =>
+    missionTerrain([pack(central)], [layoutRecord([...outer, ...inner]), deploymentMap()]).terrainLayouts[0]
 
-  it('places the attacker territory on the board', () => {
-    expect(attackerTerritory([{ role: 'attacker', points: westHalf }])).toEqual([
-      { x: 0, y: 0 },
-      { x: 30, y: 0 },
-      { x: 30, y: 44 },
-      { x: 0, y: 44 },
+  it('sorts a group marker the centre footprints share into the published setup, saved under its group', () => {
+    const placed = layout(1, area('area-5', { x: 27, y: 22 }, 'group-center'), area('area-6', { x: 33, y: 22 }, 'group-center'))
+    expect(placed?.objectiveSource).toEqual(source)
+    expect(placed?.objectives).toEqual([...outerObjectives, { id: 'group-center', type: 'central', position: { x: 30, y: 22 } }])
+    expect(placed?.geometry?.areas.map((entry) => entry.objective?.central)).toEqual([false, false, false, false, true, true])
+  })
+
+  it('keeps a marker two footprints share under the footprint its ID names, at their mean', () => {
+    const placed = layout(1, area('area-5', { x: 27, y: 22 }, 'area-6'), area('area-6', { x: 33, y: 22 }, 'area-6'))
+    expect(placed?.objectives?.at(-1)).toEqual({ id: 'area-6', type: 'central', position: { x: 30, y: 22 } })
+    expect(placed?.geometry?.areas.map((entry) => entry.objective && entry.id)).toEqual([
+      'area-1',
+      'area-2',
+      'area-3',
+      'area-4',
+      null,
+      'area-6',
     ])
   })
 
-  it('leaves the territory absent when the source omits it', () => {
-    expect(attackerTerritory(undefined)).toBeNull()
+  it('takes the markers nearest the centre as central ones', () => {
+    const placed = layout(2, area('area-5', { x: 27, y: 22 }, 'area-5'), area('area-6', { x: 33, y: 22 }, 'area-6'))
+    expect(placed?.objectives?.slice(4)).toEqual([
+      { id: 'area-5', type: 'central', position: { x: 27, y: 22 } },
+      { id: 'area-6', type: 'central', position: { x: 33, y: 22 } },
+    ])
   })
 
-  it('leaves the territory absent when the source gives only the defender half', () => {
-    expect(attackerTerritory([{ role: 'defender', points: westHalf }])).toBeNull()
+  it('places no objectives when the markers do not make the published setup', () => {
+    const placed = layout(2, area('area-5', { x: 27, y: 22 }, 'group-center'), area('area-6', { x: 33, y: 22 }, 'group-center'))
+    expect(placed?.objectives).toBeNull()
+    expect(placed?.objectiveSource).toBeUndefined()
+    expect(placed?.geometry?.areas.every((entry) => entry.objective?.central === undefined)).toBe(true)
   })
 
-  it('leaves the territory absent when the source gives more than one', () => {
+  it('places no objectives when a marker is off the board', () => {
+    expect(layout(1, area('area-5', { x: 62, y: 22 }, 'area-5'))?.objectives).toBeNull()
+  })
+})
+
+it('leaves a layout unlabelled when a kit letter does not mark two pieces', () => {
+  const placed = missionTerrain([pack(0)], [layoutRecord([area('area-1', { x: 10, y: 10 }, undefined, ['Ruin AB'])])]).terrainLayouts[0]
+  expect(placed?.geometry?.areas[0]).toMatchObject({ name: 'Ruin AB', markers: [] })
+})
+
+describe('deployments', () => {
+  it('draws zones and the attacker territory from the deployment map the pack names', () => {
+    expect(missionTerrain([pack(0)], [deploymentMap()]).deployments[0]).toMatchObject({
+      zones: [
+        { player: 'attacker', name: 'Attacker Deployment', points: rectangle(0, 15) },
+        { player: 'defender', name: 'Defender Deployment', points: rectangle(45, 60) },
+      ],
+      attackerTerritory: rectangle(0, 30),
+    })
+  })
+
+  it('leaves the territory absent when the map gives only the defender’s', () => {
     expect(
-      attackerTerritory([
-        { role: 'attacker', points: westHalf },
-        { role: 'attacker', points: westHalf },
-      ]),
+      missionTerrain([pack(0)], [deploymentMap([{ role: 'defender', points: rectangle(30, 60) }])]).deployments[0]?.attackerTerritory,
     ).toBeNull()
+  })
+
+  it('keeps a deployment with no map, without inventing its zones', () => {
+    expect(missionTerrain([pack(0)], []).deployments[0]).toMatchObject({ zones: [], attackerTerritory: null, objectives: [] })
   })
 })

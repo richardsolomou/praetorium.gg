@@ -16,6 +16,7 @@ import { nextTask } from './nextTask'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsCarriersFiring, vsDataFiring } from './vsCarrierProfiles'
 import { VS_ONLY_ENTRY } from './vsDataPoints'
+import { withCustomLines } from './customLines'
 
 type LoadoutRequest = {
   catalogueId: string
@@ -111,9 +112,11 @@ export function combatLoadoutSpace(loaded: LoadedCatalogue, request: LoadoutRequ
   // A pick reads its weapon lines by its unit's own entry (`vs:<unit>`) and fires them alone, as its combatant does
   // (`rosterCombatant`).
   const linesEntry = `${VS_ONLY_ENTRY}${base.vs.unit.unit}`
+  // A custom unit's weapons fire on its changed stats in every loadout (`withCustomLines`).
+  const lines = withCustomLines(loaded.vsProfiles, pick.custom)
   const firingOf = (built: BuiltUnit) => {
     const fielded = vsCarriersFiring(built.vs.carriers, [], [])
-    return vsDataFiring(loaded.vsProfiles, data.catalogueId, linesEntry, fielded, [], true) ?? { weapons: [], carriers: fielded }
+    return vsDataFiring(lines, data.catalogueId, linesEntry, fielded, [], true) ?? { weapons: [], carriers: fielded }
   }
   const weapons = firingOf(base).weapons
   const carriersOf = (built: BuiltUnit) => firingOf(built).carriers

@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { listUnitCount } from '../core/attachedUnits'
 import { fieldedUnits } from '../core/fieldedUnits'
 import { editionFamilyId, listFamilyId } from '../core/catalogueEdition'
+import { groupBy } from '../core/collections'
 import { withCurrentFamily } from '../core/retiredCatalogueIds'
 import { historyList } from '../core/historyIds'
 import { rosterUseProblem } from '../core/rosterLegality'
@@ -27,6 +28,7 @@ import type { RosterPick } from '../core/roster'
 import { vsWarlordOf } from '../shared/importedVsPicks'
 import { assumeWarlord } from '../shared/rosterFiles'
 import { vsFrozenDatasheetName } from '../shared/vsDataNames'
+import { listedAsIn, vsOnlyUnitOf, vsUnitName } from '../shared/vsDataOffers'
 import { legacyImportIds } from './legacyNames'
 import { pullWinningListsSource, publishWinningListsSource } from './winningListsSource'
 import type { WinningListsObjects } from './winningListsR2'
@@ -145,6 +147,17 @@ function currentListIds(list: WinningList): WinningList {
     datasheets: list.datasheets.map((datasheet, at) => ({ ...datasheet, id: entryId(at) })),
     fielded: list.fielded.map((unit, at) => ({ ...unit, entryId: entryId(datasheets.length + at) })),
   }
+}
+
+/**
+ * A list's datasheets with a unit its book lists once (`listedAsIn`) held once, under the entry ID its lists show it by, so a
+ * list holding it by two counts once towards it, and its filter finds the list by one choice.
+ */
+function withUnitsOnce(loaded: LoadedCatalogue, list: WinningList): WinningList {
+  const listedAs = listedAsIn(loaded, list.catalogueId)
+  if (!list.datasheets.some(({ id }) => listedAs.has(id))) return list
+  const units = groupBy(list.datasheets, ({ id }) => listedAs.get(id) ?? id)
+  return { ...list, datasheets: [...units].map(([id, held]) => ({ ...held[0]!, id, models: held.flatMap(({ models }) => models) })) }
 }
 
 /** Deploys start the new server before stopping the old one on the same volume, so a file is never left half-written. */
@@ -538,14 +551,24 @@ export function winningListsStore(
   // names tell a name two datasheets share, which would read back as the other. One VS Data has no record for, or
   // shares, keeps the name its verdict stored.
   const named = (stored: WinningList): WinningList => {
-    const list = currentListIds(stored)
+    const current = currentListIds(stored)
     const loaded = catalogue()
-    if (!loaded) return list
+    if (!loaded) return current
+    const list = withUnitsOnce(loaded, current)
+    const shared = new Set(listedAsIn(loaded, list.catalogueId).values())
+    // A unit several datasheets stand for is named as the unit, as its row is, not as the one of them the list held.
+    const unitName = (id: string) => {
+      const unit = shared.has(id) ? vsOnlyUnitOf(loaded, list.catalogueId, id) : undefined
+      return unit && vsUnitName(unit)
+    }
     return {
       ...list,
       datasheets: list.datasheets.map((datasheet) => ({
         ...datasheet,
-        name: vsFrozenDatasheetName(loaded, list.catalogueId, datasheet.id, legacyImportIds.datasheetNames) ?? datasheet.name,
+        name:
+          unitName(datasheet.id) ??
+          vsFrozenDatasheetName(loaded, list.catalogueId, datasheet.id, legacyImportIds.datasheetNames) ??
+          datasheet.name,
       })),
     }
   }
@@ -614,7 +637,9 @@ export function winningListsStore(
     },
     unitLists: (catalogueId: string, entryId: string) => {
       read()
-      return shown?.complete ? unitLists(shown.topFour, catalogueId, entryId) : null
+      const loaded = catalogue()
+      const listed = (loaded && listedAsIn(loaded, catalogueId).get(entryId)) ?? entryId
+      return shown?.complete ? unitLists(shown.topFour, catalogueId, listed) : null
     },
     refresh: async () => {
       await refreshWinningLists(directory, objects)

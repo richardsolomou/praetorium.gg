@@ -30,3 +30,17 @@ test('a choice beside others that must all be carried counts only the lists carr
     bully: 1,
   })
 })
+
+test('a unit an army lists once is counted, and found, by any entry ID its lists hold it under', () => {
+  const fielding = (entryId: string) => ({
+    ...row([]),
+    units: [{ entryId, models: 3, wargear: {}, enhancements: [], unit: 0 }],
+  })
+  const lists = [fielding('grinder'), fielding('old-grinder'), fielding('nobz')]
+  const book = new Map([['orks', { id: 'orks', listedAs: { 'old-grinder': 'grinder' } }]])
+  const unitCounts = (chosen: string) => discoverCounts(lists, { unit: { in: [chosen], out: [] } }, book, 0)
+  expect([unitCounts('grinder'), unitCounts('old-grinder')].map(({ unit, size }) => ({ unit, found: size!['2000'] }))).toEqual([
+    { unit: { grinder: 2, 'old-grinder': 2, nobz: 1 }, found: 2 },
+    { unit: { grinder: 2, 'old-grinder': 2, nobz: 1 }, found: 2 },
+  ])
+})

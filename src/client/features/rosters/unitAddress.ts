@@ -1,4 +1,5 @@
 import { ALONE, isLoadout, parseUnitLike, unitLikeText, type Fielded, type UnitLike } from '../../../core/fieldedUnits'
+import { groupBy } from '../../../core/collections'
 import { datasheetPageBySlug } from '../../../core/datasheetSlug'
 import { routeSlug } from '../../../core/slug'
 import { facetText, parseFacet, type Facet, type FacetAddress } from '../../../core/listFilter'
@@ -8,15 +9,23 @@ import { facetText, parseFacet, type Facet, type FacetAddress } from '../../../c
  * and an address leaves unescaped: `scarab-swarms.size-3.units-2`. The filters read datasheet IDs.
  * A value naming no unit's current slug is read as a datasheet page address is (`datasheetPageBySlug`), so one saved by
  * entry ID, by a retired one, or while its name gained or lost an ID suffix still names its unit, as does one saved by
- * its entry ID as a slug; one naming none of them is read as it is.
+ * its entry ID as a slug; one naming none of them is read as it is. A unit offered under several entry IDs is read as the
+ * one its row shows (`listedAs`), so an address naming another still chooses that row, unless the armies chosen show it by
+ * different ones, as Adepta Sororitas and Astra Militarum do a Ministorum Priest they share: it then stays as named, which
+ * every list still reads as its own army's.
  */
-export function unitAddressing(units: readonly { id: string; slug: string }[]) {
+export function unitAddressing(units: readonly { id: string; slug: string; listedAs?: string }[]) {
+  const rowsById = groupBy(units, (unit) => unit.id)
+  const rowOf = (id: string) => {
+    const rows = new Set((rowsById.get(id) ?? []).map((unit) => unit.listedAs ?? id))
+    return rows.size === 1 ? [...rows][0]! : id
+  }
   const idsBySlug = new Map<string, string[]>()
   for (const unit of units) idsBySlug.set(unit.slug, [...(idsBySlug.get(unit.slug) ?? []), unit.id])
   const slugById = new Map(units.map((unit) => [unit.id, unit.slug]))
   // The tree slugged a datasheet it held no entry for, as a unit only VS Data defines, by its entry ID.
   const byIdSlug = new Map(units.map((unit) => [routeSlug(unit.id), unit.id]))
-  const idsOf = (slug: string) => idsBySlug.get(slug) ?? [datasheetPageBySlug(units, slug)?.id ?? byIdSlug.get(slug) ?? slug]
+  const idsOf = (slug: string) => (idsBySlug.get(slug) ?? [datasheetPageBySlug(units, slug)?.id ?? byIdSlug.get(slug) ?? slug]).map(rowOf)
   const idOf = (slug: string) => idsOf(slug)[0]!
   const slugOf = (id: string) => slugById.get(id) ?? id
 

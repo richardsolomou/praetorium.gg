@@ -58,3 +58,44 @@ export const grenadierRecords: VsDataConstruction['definitions'] = {
     [wargear('heavy-flamer')]: record('Heavy flamer'),
   },
 }
+
+/** Wolf Guard Headtakers as the release records them: three or six alone, or as many Hunting Wolves beside them. */
+export const headtakers = {
+  unit: 'space-wolves.wolf-guard-headtakers',
+  headtaker: 'space-wolves.wolf-guard-headtakers.wolf-guard-headtaker',
+  wolf: 'space-wolves.wolf-guard-headtakers.hunting-wolf',
+  weapons: 'space-wolves.wolf-guard-headtakers.wolf-guard-headtaker-paired-master-crafted-power-weapons',
+  shield: 'space-wolves.wolf-guard-headtakers.master-crafted-power-weapon-and-storm-shield',
+} as const
+
+const pack = (count: number) => ({ min: count, max: count })
+export const headtakerRecords: VsDataConstruction['definitions'] = {
+  faction: { 'space-wolves': record('Space Wolves') },
+  unit: {
+    [headtakers.unit]: record('Wolf Guard Headtakers', {
+      faction: 'space-wolves',
+      keywords: ['INFANTRY'],
+      sizes: [3, 6, 12],
+      compositions: [
+        { [headtakers.headtaker]: pack(3) },
+        { [headtakers.headtaker]: pack(3), [headtakers.wolf]: pack(3) },
+        { [headtakers.headtaker]: pack(6) },
+        { [headtakers.headtaker]: pack(6), [headtakers.wolf]: pack(6) },
+      ],
+    }),
+  },
+  model: {
+    [headtakers.headtaker]: record('Wolf Guard Headtaker', { unit: headtakers.unit, min: 3, max: 6, wargear: {} }),
+    [headtakers.wolf]: record('Hunting Wolf', { unit: headtakers.unit, min: 0, max: 6, wargear: {} }),
+  },
+  'roster-option': {
+    [headtakers.weapons]: record('Paired master-crafted power weapons', {
+      unit: headtakers.unit,
+      carrier: headtakers.headtaker,
+      per: 'carrier',
+      choose: { min: 0, max: 1 },
+      choices: [headtakers.shield],
+    }),
+  },
+  wargear: { [headtakers.shield]: record('Master-crafted power weapon and storm shield') },
+}

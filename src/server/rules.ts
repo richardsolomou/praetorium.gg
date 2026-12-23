@@ -28,13 +28,11 @@ export function loadRules(...args: Parameters<typeof loadRulesSteps>): LoadedRul
 export function* loadRulesSteps(
   directory = catalogueDirectory(),
   {
-    battlemasterDirectory = path.join(directory, 'battlemaster'),
     iconDirectory = fs.existsSync(path.join(directory, 'icons')) ? path.join(directory, 'icons') : path.join(directory, 'faction-icons'),
     snapshotDirectory = directory,
     rulesVersion,
     catalogue,
   }: {
-    battlemasterDirectory?: string
     iconDirectory?: string
     /** The snapshot root, holding the VS Data releases and the composition that says where its files live upstream. */
     snapshotDirectory?: string
@@ -114,13 +112,13 @@ export function* loadRulesSteps(
     }
   }
   yield
-  const { terrainLayouts, deployments } = missionTerrain(packs, battlemasterDirectory)
+  const { terrainLayouts, deployments } = missionTerrain(packs, vsData?.terrain ?? [])
   yield
   for (const kotc of kotcTerrain(vsData?.terrain ?? [])) {
     deployments.push(kotc.deployment)
     terrainLayouts.push(kotc.layout)
   }
-  const patrol = combatPatrolTerrain(packs, battlemasterDirectory)
+  const patrol = combatPatrolTerrain(packs, vsData?.terrain ?? [])
   deployments.push(...patrol.deployments)
   terrainLayouts.push(...patrol.terrainLayouts)
 

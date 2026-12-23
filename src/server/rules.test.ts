@@ -593,108 +593,54 @@ it('keeps a layout unavailable when its exact terrain geometry is missing', () =
   ])
 })
 
-it('matches the pinned Battlemaster slot to its mission pack layout', () => {
-  const id = 'terrain-01234567-89ab-cdef-0123-456789abcdef'
-  write(path.join(directory, 'battlemaster', 'catalog.json'), { layouts: [{ id }] })
-  write(path.join(directory, 'battlemaster', 'layouts', `${id}.json`), {
-    layout: { id, chapterApprovedSlot: { archetypeA: 'disruption', archetypeB: 'take-and-hold', slotIndex: 1 } },
+it('draws a mission pack layout and its deployment from the VS Data terrain records of the same IDs', () => {
+  const point = (x: number, y: number) => ({ x, y })
+  const zone = (left: number, right: number) => [point(left, 0), point(right, 0), point(right, 44), point(left, 44)]
+  release({
     terrain: [
       {
-        name: 'Area AB',
-        footprint: { origin: { x: 0, y: 0 }, widthIn: 4, heightIn: 4, rotationDeg: 0 },
-        outline: {
-          points: [
-            { x: 0, y: 0 },
-            { x: 4, y: 0 },
-            { x: 4, y: 4 },
-          ],
-        },
-        parts: [],
+        formatVersion: 1,
+        kind: 'terrain-layout',
+        id: 'chapter-approved.disruption-take-and-hold-layout-a',
+        name: 'Disruption / Take and Hold - Layout A',
+        provenance: {},
+        board: { width: 60, height: 44 },
+        areas: [
+          {
+            id: 'area-1',
+            footprint: { at: point(30, 22), width: 4, height: 4, rotation: 90 },
+            outline: [point(0, 0), point(4, 0), point(4, 4)],
+            group: null,
+            objective: null,
+            parts: [],
+          },
+        ],
+      },
+      {
+        formatVersion: 1,
+        kind: 'deployment-map',
+        id: 'chapter-approved.tipping-point',
+        name: 'Tipping Point',
+        provenance: {},
+        board: { width: 60, height: 44 },
+        zones: [
+          { role: 'attacker', points: zone(0, 10) },
+          { role: 'defender', points: zone(50, 60) },
+        ],
+        territories: [{ role: 'attacker', points: zone(0, 30) }],
+        objectives: [],
       },
     ],
   })
-  expect(rules().terrainLayouts[0]?.geometry?.areas[0]?.points).toEqual([
-    { x: 30, y: 22 },
-    { x: 34, y: 22 },
-    { x: 34, y: 18 },
-  ])
-})
-
-it('reads deployment zones and objectives from its matched Battlemaster detail', () => {
-  const id = 'terrain-01234567-89ab-cdef-0123-456789abcdef'
-  write(path.join(directory, 'battlemaster', 'catalog.json'), { layouts: [{ id }] })
-  write(path.join(directory, 'battlemaster', 'layouts', `${id}.json`), {
-    layout: { id, chapterApprovedSlot: { archetypeA: 'disruption', archetypeB: 'take-and-hold', slotIndex: 1 } },
-    terrain: [
-      {
-        name: 'Area AB',
-        footprint: { origin: { x: 0, y: 0 }, widthIn: 4, heightIn: 4, rotationDeg: 0 },
-        outline: {
-          points: [
-            { x: 0, y: 0 },
-            { x: 4, y: 0 },
-            { x: 4, y: 4 },
-          ],
-        },
-        parts: [],
-      },
-    ],
-    deployment: {
-      name: 'TIPPING POINT',
-      board: { widthIn: 60, heightIn: 44 },
-      zones: [
-        {
-          role: 'attacker',
-          points: [
-            { x: -30, y: 22 },
-            { x: -20, y: 22 },
-            { x: -30, y: 12 },
-          ],
-        },
-        {
-          role: 'defender',
-          points: [
-            { x: 30, y: -22 },
-            { x: 20, y: -22 },
-            { x: 30, y: -12 },
-          ],
-        },
-      ],
-      objectives: [
-        { center: { x: 0, y: 0 } },
-        { center: { x: -20, y: 12 } },
-        { center: { x: 20, y: -12 } },
-        { center: { x: -10, y: -12 } },
-        { center: { x: 10, y: 12 } },
-      ],
-    },
-  })
-  expect(rules().deployments[0]).toMatchObject({
+  const loaded = rules()
+  // The footprint turns clockwise as drawn about its origin, with y pointing down the board.
+  expect(loaded.terrainLayouts[0]?.geometry?.areas[0]?.points).toEqual([point(30, 22), point(30, 26), point(26, 26)])
+  expect(loaded.deployments[0]).toMatchObject({
     zones: [
-      {
-        player: 'attacker',
-        points: [
-          { x: 0, y: 0 },
-          { x: 10, y: 0 },
-          { x: 0, y: 10 },
-        ],
-      },
-      {
-        player: 'defender',
-        points: [
-          { x: 60, y: 44 },
-          { x: 50, y: 44 },
-          { x: 60, y: 34 },
-        ],
-      },
+      { player: 'attacker', points: zone(0, 10) },
+      { player: 'defender', points: zone(50, 60) },
     ],
-    objectives: [
-      { x: 30, y: 22 },
-      { x: 10, y: 10 },
-      { x: 50, y: 34 },
-      { x: 20, y: 34 },
-      { x: 40, y: 10 },
-    ],
+    attackerTerritory: zone(0, 30),
   })
 })
 

@@ -391,7 +391,12 @@ export function Loadout({
                 {profile ? <UnitLines profile={profile} lines={lines} keywordRules={rules} /> : null}
                 {profile ? (
                   <DatasheetSaves
-                    sheet={{ id: unit.entryId, profiles: lines.length > 1 ? lines : [profile], bearerSaves: sheet.bearerSaves }}
+                    sheet={{
+                      id: unit.entryId,
+                      profiles: lines.length > 1 ? lines : [profile],
+                      bearerSaves: sheet.bearerSaves,
+                      customSaves: sheet.customSaves,
+                    }}
                     look="panel"
                   />
                 ) : null}
@@ -472,6 +477,7 @@ export function Loadout({
                             stands={models.get(model) ?? null}
                             onChoose={onChoose}
                             onSpread={onSpread}
+                            takesSpread={pick ? (updates) => vsTakesSpread(pick, unit, updates) : undefined}
                             priceChange={pick ? (presses) => vsPriceChange(pick, unit, presses) : undefined}
                             editable={editable}
                             controlsDisabled={controlsDisabled}

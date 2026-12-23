@@ -18,10 +18,10 @@ const deployment: Deployment = {
   objectives: Array.from({ length: 5 }, (_, x) => ({ x, y: 22 })),
 }
 
-function render(count: number | null, linked = false, objectives = deployment.objectives) {
+function render(count: number | null, linked = false, objectives = deployment.objectives, layoutId: string | null = 'layout') {
   const commands = log(...started())
   const view = battleView({ token: 'test' }, NAMES, reduceBattle([ALICE, BOB], commands), ALICE)
-  view.settings.terrainLayoutId = 'layout'
+  view.settings.terrainLayoutId = layoutId
   view.players[0]!.disposition = 'purge-the-foe'
   view.players[1]!.disposition = 'reconnaissance'
   const client = new QueryClient()
@@ -77,4 +77,7 @@ it('waits for the saved layout before showing an objective count', () => {
 
 it('shows zero when the saved battlefield has no objectives', () => {
   expect(render(0, false, [])).toBe('BattlefieldHammer and Anvil · 0 objectives')
+})
+it('leaves the count out when no layout is chosen and the deployment places no objectives', () => {
+  expect(render(null, false, [], null)).toBe('BattlefieldHammer and Anvil')
 })

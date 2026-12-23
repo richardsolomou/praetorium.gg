@@ -220,14 +220,19 @@ export function TerrainKey({ layout, deployment, show }: Shown & { show: Measure
             <span className="size-2 bg-measure-mat" /> Across from the left edge · up from the bottom edge
           </span>
         ) : null}
-        {show.includes('published') && measurements.some((measurement) => !measurement.approximate) ? (
+        {show.includes('published') &&
+        measurements.some((measurement) => !measurement.approximate && (layout.publisherUrl || measurement.printed)) ? (
           <span className="flex items-center gap-2">
             <span className="h-px w-4 bg-measure-published" />
-            {layout.publisherUrl
-              ? 'Deployment depth'
-              : measurements.some((measurement) => measurement.printed)
-                ? 'Distance printed on the card'
-                : 'Placement distance · nearest ⅛″'}
+            {layout.publisherUrl ? 'Deployment depth' : 'Distance printed on the card'}
+          </span>
+        ) : null}
+        {/* A card can leave a piece unmeasured; the distances worked out for it are not the card's. */}
+        {show.includes('published') &&
+        !layout.publisherUrl &&
+        measurements.some((measurement) => !measurement.approximate && !measurement.printed) ? (
+          <span className="flex items-center gap-2">
+            <span className="h-px w-4 bg-measure-published" /> Placement distance · nearest ⅛″
           </span>
         ) : null}
         {show.includes('published') && measurements.some((measurement) => measurement.approximate) ? (
@@ -260,8 +265,9 @@ export function TerrainKey({ layout, deployment, show }: Shown & { show: Measure
       {show.includes('published') &&
       !layout.publisherUrl &&
       // Printed card distances give square pieces three or more lines too, and number no corners.
-      !measurements.some((measurement) => measurement.printed) &&
-      layout.geometry?.areas.some((area) => area.measurements.length > 2) ? (
+      layout.geometry?.areas.some(
+        (area) => area.measurements.length > 2 && !area.measurements.some((measurement) => measurement.printed),
+      ) ? (
         <p className="text-xs text-dim">
           For tilted terrain, match the two distances at the first marked corner, then the distance at the second corner.
         </p>

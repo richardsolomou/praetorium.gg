@@ -1,7 +1,8 @@
 import { hash } from 'node:crypto'
 import { publicOrigin } from './origins'
 import { activeReferenceCorpus } from './referenceApi'
-import { publishedRevisions } from './referenceCorpus'
+import { datasheetRoute, publishedRevisions } from './referenceCorpus'
+import { isFull } from './referenceLookups'
 import { app } from './app'
 import { updateId } from './catalogueHistory'
 import { factionsLastUpdated, listedHistory, referencesLastUpdated } from './catalogueChangeLog'
@@ -42,11 +43,18 @@ export async function referenceSitemap(request: Request) {
   }
   for (const doc of PRODUCT_DOCS) add(`/docs/${doc.slug}`)
   // A record of another rules version opens the base's page or its faction's, so only the base's own records are listed.
-  const otherVersions = new Set(
-    ((await app().factionsFor())?.factions ?? []).flatMap((faction) => (faction.isDefault ? [] : [faction.id, faction.slug])),
+  const factions = (await app().factionsFor())?.factions ?? []
+  const otherVersions = new Set(factions.flatMap((faction) => (faction.isDefault ? [] : [faction.id, faction.slug])))
+  // A unit with a page at each of several entry IDs is listed at the one those pages name as canonical.
+  const listedAs = new Map(factions.map((faction) => [faction.id, faction.listedAs]))
+  const otherPages = new Set(
+    corpus.catalogue.datasheets.filter(isFull).flatMap((sheet) => {
+      const route = datasheetRoute(sheet)
+      return listedAs.get(sheet.catalogueId)?.[sheet.id] ? [`datasheet:${route.catalogueId}:${route.slug}`] : []
+    }),
   )
   for (const document of corpus.documents) {
-    if (otherVersions.has(document.id.split(':')[1]!)) continue
+    if (otherVersions.has(document.id.split(':')[1]!) || otherPages.has(document.id)) continue
     add(document.url.split('#')[0]!)
     for (const section of document.sections) add(section.url.split('#')[0]!)
     if (document.kind === 'datasheet' || document.kind === 'detachment') {
