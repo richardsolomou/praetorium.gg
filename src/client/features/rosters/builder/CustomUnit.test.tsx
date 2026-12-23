@@ -95,24 +95,50 @@ it('removes the customisation once the player confirms it, and offers that only 
   expect(button('Remove customisation')).toBeUndefined()
 })
 
+it('puts focus on the points field once the customisation is removed, since its button goes with it', async () => {
+  await mount(<Customising initial={{ points: 37 }} onSaved={() => {}} />)
+  await act(async () => button('Remove customisation')!.focus())
+  await act(async () => button('Remove customisation')!.click())
+  const dialog = document.body.querySelector<HTMLElement>('[role="alertdialog"]')!
+  await act(async () => button('Remove customisation', dialog)!.click())
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+  expect(document.activeElement).toBe(document.body.querySelector('input[aria-label="Points added or taken away"]'))
+})
+
 /** The builder's open pane: one unit open at a time, its customise mode a state of the pane apart from the unit's data. */
 function OpenPane({ custom }: { custom: CustomUnit | undefined }) {
   const [open, setOpen] = useState<number | undefined>(0)
-  const { customising, start, done } = useCustomiseMode(open)
+  // A list taken in afresh, such as another tab's save, numbers its units again from 0.
+  const [takenIn, setTakenIn] = useState(0)
+  const { customising, revealing, start, done, revealed } = useCustomiseMode(open, takenIn)
   return (
-    <>
+    <aside data-pane="loadout">
+      <h2 data-pane-title tabIndex={-1}>
+        Unit
+      </h2>
       <button onClick={() => start(0)}>Customise unit</button>
       <button onClick={() => setOpen(1)}>Open another unit</button>
       <button onClick={() => setOpen(undefined)}>Close the pane</button>
       <button onClick={() => setOpen(0)}>Open the unit</button>
-      {open === 0 ? <CustomUnitSection custom={custom ?? {}} customising={customising} onChange={() => {}} onDone={done} /> : null}
-    </>
+      <button onClick={() => setTakenIn((count) => count + 1)}>Take the list in</button>
+      {open === 0 ? (
+        <CustomUnitSection
+          custom={custom ?? {}}
+          customising={customising}
+          onChange={() => {}}
+          onDone={done}
+          reveal={revealing}
+          onRevealed={revealed}
+        />
+      ) : null}
+    </aside>
   )
 }
 
 it.each([
   ['another unit was opened', ['Open another unit', 'Open the unit']],
   ['the pane was closed', ['Close the pane', 'Open the unit']],
+  ['the list was taken in afresh', ['Take the list in']],
 ])('opens a customised unit without its controls after %s, as its readers see it', async (_left, steps) => {
   await mount(<OpenPane custom={{ points: 37 }} />)
   expect(controls()).toBe(0)
@@ -121,4 +147,34 @@ it.each([
   for (const step of steps) await act(async () => button(step)!.click())
   expect(controls()).toBe(0)
   expect(document.body.textContent).toContain('+37')
+})
+
+it('scrolls to the controls when the mode turns on, and not when the unit opens again after the pane closed', async () => {
+  const scrollIntoView = Element.prototype.scrollIntoView
+  let scrolls = 0
+  Element.prototype.scrollIntoView = () => void scrolls++
+  try {
+    await mount(<OpenPane custom={{ points: 37 }} />)
+    await act(async () => button('Customise unit')!.click())
+    expect(scrolls).toBeGreaterThan(0)
+    // Closed with no tap or key the reveal waits for, such as the phone's back gesture.
+    await act(async () => button('Close the pane')!.click())
+    scrolls = 0
+    await act(async () => button('Open the unit')!.click())
+    expect(scrolls).toBe(0)
+  } finally {
+    Element.prototype.scrollIntoView = scrollIntoView
+  }
+})
+
+it.each([
+  ['the section a customised unit keeps', { points: 37 }, () => document.body.querySelector('[data-custom-unit]')],
+  ["the pane's title when nothing is left to show", undefined, () => document.body.querySelector('[data-pane-title]')],
+])('puts focus on %s once Done takes its button away', async (_target, custom, focused) => {
+  await mount(<OpenPane custom={custom} />)
+  await act(async () => button('Customise unit')!.click())
+  await act(async () => button('Done')!.focus())
+  await act(async () => button('Done')!.click())
+  expect(button('Done')).toBeUndefined()
+  expect(document.activeElement).toBe(focused())
 })
