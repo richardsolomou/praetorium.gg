@@ -25,6 +25,22 @@ export function savedCustom(custom: CustomUnit | undefined): CustomUnit | undefi
   }
 }
 
+/** The most points a customisation adds or takes away, as the stored schema takes it (`customUnitSchema`). */
+export const CUSTOM_POINTS_MAX = 1000
+
+/**
+ * The points a player typed, or null while the entry is no whole number the stored schema takes, such as nothing yet, a
+ * lone minus sign or a decimal: such an entry saves nothing, and leaving the field puts back the points saved.
+ */
+export function typedPoints(text: string): number | null {
+  const trimmed = text.trim()
+  if (!/^[+-]?\d+$/.test(trimmed)) return null
+  const points = Number(trimmed)
+  if (Math.abs(points) > CUSTOM_POINTS_MAX) return null
+  // A typed "-0" is no points, as the stored list keeps it.
+  return points === 0 ? 0 : points
+}
+
 /** Whether a pick shows as a custom unit, reading it as a save would send it. */
 export const shownCustom = (pick: { custom?: CustomUnit } | undefined) => isCustomPick({ custom: savedCustom(pick?.custom) })
 
