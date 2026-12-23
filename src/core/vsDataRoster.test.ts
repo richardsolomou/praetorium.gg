@@ -280,6 +280,44 @@ describe('priceVsRoster', () => {
     expect(priceVsRoster(definitions, roster([{ unit: 'host.captain' }])).points).toBe(80)
   })
 
+  describe('with an item priced through the option that adds it', () => {
+    const spare = 'host.captain.spare'
+    /** The Captain, who carries one Shield and can add another, with the Shield at `prices`. */
+    const book = (prices: { option?: string; points: number }[]) =>
+      vsDataDefinitions({
+        ...construction,
+        definitions: {
+          ...construction.definitions,
+          'roster-option': {
+            [spare]: record('Spare', { unit: 'host.captain', choose: { min: 0, max: 1 }, choices: ['host.captain.shield'] }),
+          },
+        },
+        points: construction.points.map((snapshot) => ({
+          ...snapshot,
+          factions: snapshot.factions.map((faction) => ({
+            ...faction,
+            units: faction.units.map((unit) =>
+              unit.id === 'host.captain' ? { ...unit, wargear: prices.map((price) => ({ item: 'host.captain.shield', ...price })) } : unit,
+            ),
+          })),
+        })),
+      })
+    const plain = { unit: 'host.captain' }
+    const armed = { ...plain, options: { [spare]: { 'host.captain.shield': 1 } } }
+
+    it.each([
+      { shape: 'beside its own price', prices: [{ points: 5 }, { option: spare, points: 20 }], alone: 65, added: 85 },
+      { shape: 'listed before its own price', prices: [{ option: spare, points: 20 }, { points: 5 }], alone: 65, added: 85 },
+      { shape: 'and nowhere else', prices: [{ option: spare, points: 20 }], alone: 60, added: 80 },
+    ])('charges the option’s price $shape for only the copies it adds', ({ prices, alone, added }) => {
+      const priced = book(prices)
+      expect(priceVsRoster(priced, roster([plain])).points).toBe(alone)
+      expect(priceVsRoster(priced, roster([armed])).points).toBe(added)
+      const offered = vsUnitChoices(priced, plain).find((choice) => choice.key === spare)
+      expect(offered?.options).toEqual([expect.objectContaining({ id: 'host.captain.shield', points: 20 })])
+    })
+  })
+
   it('prices a unit at the row naming one of the roster’s Detachments', () => {
     expect(priceVsRoster(definitions, roster([{ unit: 'host.agent' }])).points).toBe(30)
   })
