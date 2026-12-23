@@ -279,6 +279,13 @@ const SELECTIONS: Row[] = [
     null,
   ],
   [
+    'Manifold Maladies takes a pick recorded late into an earlier round of the option a later round picked again',
+    maladies,
+    [gift('Miasma', '2A')],
+    gift('Miasma', '1A'),
+    null,
+  ],
+  [
     'Manifold Maladies picks once as a later round begins',
     maladies,
     [gift('Miasma', '2A')],
@@ -354,6 +361,13 @@ const SELECTIONS: Row[] = [
     [drug('Hypex', '1A', { rolled: true }), drug('Splintermind', '1A', { rolled: true })],
     drug('Frenzon', '1A'),
     null,
+  ],
+  [
+    'A rule whose rolled options are spent too, as Harbingers of Dread’s are, refuses a rolled repeat',
+    limitOf('Combat Drugs', { selection: { ...selectionOf(RECORDED['Combat Drugs']!), roll: roll(true) } }),
+    [drug('Hypex', '1A', { rolled: true })],
+    drug('Hypex', '2A', { rolled: true }),
+    'spent',
   ],
   [
     'Combat Drugs chooses one at one moment',
@@ -1014,12 +1028,14 @@ describe('a pick the battle refuses for its limits', () => {
       ['Raid', 2, 'locked'],
     ]))
 
+  const late = (buy: number): [string, Command] => [
+    ALICE,
+    press('Blood Tithe', `Buy ${buy}`, { missed: { round: 1, phase: 'command', turn: ALICE } }),
+  ]
+  const buys = (count: number) => Array.from({ length: count }, (_, buy) => late(buy))
+
   it('refuses a use past the most a battle can hold of one rule, live or queued', () => {
-    const late = (buy: number): [string, Command] => [
-      ALICE,
-      press('Blood Tithe', `Buy ${buy}`, { missed: { round: 1, phase: 'command', turn: ALICE } }),
-    ]
-    const state = fold(null, ...round(), ...Array.from({ length: 200 }, (_, buy) => late(buy)))
+    const state = fold(null, ...round(), ...buys(200))
     const full = ['choice-uses-full', 'the army has recorded as many uses of Blood Tithe as a battle can hold']
     expect([
       state.players[0]!.choiceUses.length,
@@ -1028,6 +1044,77 @@ describe('a pick the battle refuses for its limits', () => {
       refusal(state, press('Blood Tithe', 'Now')),
     ]).toEqual([200, full, full, full])
   })
+
+  it('takes the last use of a rule a battle can hold, and anything that records no more of it once it holds them', () => {
+    const full = fold(null, ...round(), ...buys(200))
+    // This round's pick is the 200th, which a press replaces or takes back.
+    const atCap = fold(null, ...round(), ...buys(199), [ALICE, press('Blood Tithe', 'Now')])
+    // One an older server took past the most still replaces its round's pick.
+    const past = fold(null, ...round(), ...buys(200), [ALICE, press('Blood Tithe', 'Now')])
+    expect([
+      refusal(fold(null, ...round(), ...buys(199)), late(199)[1]),
+      refusal(atCap, press('Blood Tithe', 'Again')),
+      refusal(atCap, press('Blood Tithe', null)),
+      refusal(atCap, press('Combat Doctrines', 'Devastator')),
+      refusal(full, press('Blood Tithe', 'Own', { unitKey: 'u0' })),
+      // A correction recorded late rewrites its use in its place.
+      refusal(
+        full,
+        press('Blood Tithe', 'Corrected', { corrects: { round: 1, option: 'Buy 0' }, missed: { round: 1, phase: 'command', turn: ALICE } }),
+      ),
+      refusal(past, press('Blood Tithe', 'Again')),
+    ]).toEqual([null, null, null, null, null, null, null])
+  })
+
+  it('counts a Blood Tithe buy in the opponent’s Command phase at that phase, a moment of its own', () => {
+    const tithes = [limitOf('Blood Tithe')]
+    const theirs = [[ALICE, press('Blood Tithe', 'Rage')], ...turns(6, ALICE)] as [string, Command][]
+    const fury = press('Blood Tithe', 'Fury', { alongside: ['Rage'] })
+    expect([
+      refusal(fold(tithes, ...theirs), fury),
+      refusal(fold(tithes, ...theirs, [ALICE, fury]), press('Blood Tithe', 'Wrath', { alongside: ['Rage', 'Fury'] })),
+    ]).toEqual([null, refused('Blood Tithe can’t pick that many options at once')])
+  })
+
+  it('holds a pick from the army’s own Shooting phase until its next turn, through the opponent’s, going second', () => {
+    const drills: FrozenChoiceLimit = {
+      rule: 'Overwatch Drills',
+      selection: {
+        choose: 1,
+        at: [{ moment: 'phase-start', phase: 'shooting', turn: 'your-turn' }],
+        repeat: 'free',
+        lasts: 'next-own-turn',
+      },
+    }
+    // Bob's turn comes first each round: Alice picks in her Shooting phase of round 1, and again in Bob's of round 2.
+    const state = reduceBattle(
+      PLAYERS,
+      log(
+        ...opening([drills], BOB),
+        ...turns(6, BOB),
+        ...turns(2, ALICE),
+        [ALICE, press('Overwatch Drills', 'Steady')],
+        ...turns(4, ALICE),
+        ...turns(2, BOB),
+      ),
+    )
+    expect(refusal(state, press('Overwatch Drills', 'Steady'))).toEqual(refused('Steady is already active'))
+  })
+
+  it('keeps the marks of a battle once it is over', () =>
+    expect(
+      marks(
+        fold(
+          doctrines,
+          ...spentAgain,
+          [ALICE, press('Combat Doctrines', 'Devastator')],
+          [BOB, { kind: 'end-battle', reason: 'conceded', concededBy: BOB }],
+        ),
+      ),
+    ).toEqual([
+      ['Devastator', 1, undefined],
+      ['Devastator', 2, 'spent'],
+    ]))
 
   it('tells a player why each pick is refused, in words they read', () => {
     const agenda = [limitOf('Murderous Agenda')]
