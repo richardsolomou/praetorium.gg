@@ -46,7 +46,8 @@ async function waitOnOldRevision(statuses: (string | Response)[]) {
     },
     request: async () => new Response(null, { headers: { 'x-praetorium-revision': 'old' } }),
     deployment: dokployDeployment('https://dokploy.test', 'key', 'web id', async (input, init) => {
-      asked.push(`${String(input)} ${new Headers(init?.headers).get('x-api-key')}`)
+      const { url, headers } = new Request(input, init)
+      asked.push(`${url} ${headers.get('x-api-key')}`)
       const status = statuses[Math.min(asked.length, statuses.length) - 1]!
       return typeof status === 'string' ? Response.json({ applicationStatus: status, env: 'AUTH_SECRET=hidden' }) : status.clone()
     }),
