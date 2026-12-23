@@ -716,13 +716,13 @@ export function pickEditor(
       }),
 
     /**
-     * The player's own changes to a unit for narrative play. An empty customisation keeps the controls open while the
-     * unit still reads as printed (`isCustomPick`); `undefined` puts it back as its datasheet prints it.
+     * The player's own changes to a unit for narrative play. `undefined`, or a customisation with nothing left changed,
+     * puts it back as its datasheet prints it, so customise mode turned on and left untouched leaves no trace.
      */
     customise: (index: number, custom: CustomUnit | undefined) =>
       editAt(index, (pick) => {
         const { custom: _previous, ...rest } = pick
-        return custom ? { ...rest, custom } : rest
+        return custom && Object.keys(custom).length ? { ...rest, custom } : rest
       }),
 
     /** The player confirming the model a translation put an item on. */

@@ -6,6 +6,7 @@ import {
   PUBLIC_APP_QUERIES,
   PUBLIC_REFERENCE_QUERIES,
   type AppSnapshot,
+  unflaggedRosterRead,
 } from '../../contracts/appSnapshot'
 import { meKey } from '../queries/queryKeys'
 import { queryResource, type LocalState } from '../../contracts/localState'
@@ -31,6 +32,16 @@ function measuredBytes(data: unknown) {
   return bytes
 }
 
+// A server's roster read has no `olderCopy`, and saved without one it would read as an older release's (`parseAppSnapshot`).
+// Kept per answer, so the measured size above is too.
+const flaggedReads = new WeakMap<object, object>()
+function flagged(key: readonly unknown[], data: unknown) {
+  if (!unflaggedRosterRead(key, data)) return data
+  let read = flaggedReads.get(data)
+  if (!read) flaggedReads.set(data, (read = { ...data, olderCopy: false }))
+  return read
+}
+
 export function captureAppSnapshot(client: QueryClient): AppSnapshot | null {
   const me = client.getQueryData<{ id: string; impersonatedBy?: string | null } | null>(meKey())
   if (me === undefined || me?.impersonatedBy) return null
@@ -52,7 +63,7 @@ export function captureAppSnapshot(client: QueryClient): AppSnapshot | null {
   for (const query of candidates) {
     const entry = {
       key: [...query.queryKey],
-      data: query.state.data,
+      data: flagged(query.queryKey, query.state.data),
       updatedAt: query.state.dataUpdatedAt,
     }
     const size = jsonByteLength({ ...entry, data: null }) - 'null'.length + measuredBytes(entry.data)

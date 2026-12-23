@@ -50,9 +50,11 @@ For a narrative game, such as a Crusade champion, open a unit's menu while build
 - **Add ability** writes up to five abilities of your own, each with a name of up to 60 characters and what it does in up to 300. The text is for you and your opponent to read. To have the simulator apply one, pick what it gives under it, such as **Lethal Hits** or **FNP**, and turn on **Reaches the whole attached unit** for a leader's ability that its unit shares; otherwise it is the unit's own. The simulator lists an ability that gives nothing as not calculated.
 - Tap a figure of the unit's statline, such as **T** or **W**, to change it for this unit, and **Invuln** to give it an invulnerable save, change it or take it away. Under each weapon it takes, **Customise** changes that weapon's figures. The unit's card, its battles and the simulator read the changed figures, and wargear and Enhancements still add to them. A change to a line the datasheet no longer has, after a rules update, says it no longer applies, and **Remove** takes it away.
 
+Press **Done** to put the controls away and keep your changes; opening another unit does the same. Turning customisation on and changing nothing leaves the unit as printed. When you open a customised unit again, its pane shows the points and abilities as your opponent reads them; choose **Customise unit** again to change them.
+
 A customised unit shows **Custom** on its card, its list row, its pane, a battle's roster and your opponent's view of it, and the abilities are listed under its Enhancements. Anyone who can read the list sees them in the unit's pane, in a battle too, and on the printed reference pack. The text export adds a **Custom:** line under the unit. **Duplicate unit** keeps the customisation.
 
-Tournaments, sealed events and hidden-list games refuse a list with a custom unit, and Discover leaves it out. Choose **Stop customising** in the unit's menu to put it back as its datasheet prints it.
+Tournaments, sealed events and hidden-list games refuse a list with a custom unit, and Discover leaves it out. To put a unit back as its datasheet prints it, choose **Customise unit**, then **Remove customisation**, and confirm.
 
 ## Unit actions
 

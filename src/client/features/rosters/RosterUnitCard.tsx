@@ -53,7 +53,6 @@ type RosterUnitMenu = {
   onDetachFromUnit?: (index: number) => void
   onReport?: (index: number) => void
   onCustomise?: (index: number) => void
-  customising?: boolean
 }
 
 export function rosterUnitMenu(
@@ -69,7 +68,6 @@ export function rosterUnitMenu(
     onDetachFromUnit,
     onReport,
     onCustomise,
-    customising,
   }: RosterUnitMenu,
 ): UnitMenuActions {
   return {
@@ -83,7 +81,6 @@ export function rosterUnitMenu(
     onDetach: onDetachFromUnit && (() => onDetachFromUnit(index)),
     onReport: onReport && (() => onReport(index)),
     onCustomise: onCustomise && (() => onCustomise(index)),
-    customising,
   }
 }
 
