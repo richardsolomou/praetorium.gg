@@ -570,6 +570,20 @@ const givenWeaponSchema = z.strictObject({
   ]),
 })
 
+/** What an Enhancement adds to one copy of the weapon it names, whichever its bearer has several of. */
+const weaponUpgradeSchema = z.strictObject({
+  weapon: z.string().min(1),
+  add: z.strictObject({
+    range: z.int().optional(),
+    attacks: z.int().optional(),
+    'ballistic-skill': z.int().optional(),
+    'weapon-skill': z.int().optional(),
+    strength: z.int().optional(),
+    'armour-penetration': z.int().optional(),
+    damage: z.int().optional(),
+  }),
+})
+
 /**
  * The wounds a rule heals outside attacks (vs-data#387): a unit's heal, one model's, or wounds more each time the rule it
  * references heals a unit (`additional`), at the moment `when` names, to the rule's unit, the unit its model leads, or
@@ -709,6 +723,7 @@ export const vsDataEffectBlocksSchema = z.object({
   ).optional(),
   upgradesWeapon: orUnresolved(z.literal(true)).optional(),
   givenWeapon: orUnresolved(givenWeaponSchema).optional(),
+  weaponUpgrade: orUnresolved(weaponUpgradeSchema).optional(),
   heals: orUnresolved(healsSchema).optional(),
   restores: orUnresolved(restoresSchema).optional(),
   coreStratagems: orUnresolved(coreStratagemsSchema).optional(),
@@ -763,6 +778,7 @@ export const EFFECT_BLOCKS = [
   'invulnerableSave',
   'upgradesWeapon',
   'givenWeapon',
+  'weaponUpgrade',
   'heals',
   'restores',
   'coreStratagems',
@@ -1466,6 +1482,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const cpGain = blockOf(blocks, 'cpGain')
   const battleShock = blockOf(blocks, 'battleShock')
   const givenWeapon = blockOf(blocks, 'givenWeapon')
+  const weaponUpgrade = blockOf(blocks, 'weaponUpgrade')
   const restores = blockOf(blocks, 'restores')
   const coreStratagems = blockOf(blocks, 'coreStratagems')
   // A rule's own reminder says when a player acts on it; the moves and Battle-shock tests it states say so where it has none.
@@ -1603,6 +1620,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(statChanges.length ? { statChanges } : {}),
     ...(blockOf(blocks, 'upgradesWeapon') ? { linkedWeapon: true } : {}),
     ...(givenWeapon ? { givenWeapon: { weapon: givenWeapon.weapon, profile: givenWeapon.profiles[0] } } : {}),
+    ...(weaponUpgrade ? { weaponUpgrade } : {}),
     // A model return VS Data types stays `modelReturns` alone, so a rule that only returns models still acts outside a
     // fight (`actsOutsideCombat`). A heal acts between attacks, where no fight the simulator runs reaches, so states none.
     ...(restores ? { modelReturns: true } : {}),
@@ -1656,7 +1674,16 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(statesNoCombat ? { noCombat: true } : {}),
     ...(fightBlocks.length ? { fightBlocks } : {}),
     ...(unreadEffects ? { unreadEffects: true } : {}),
-    combat: combat ? combatOf(combat) : unreadCombat ? UNREAD_COMBAT : null,
+    // An improved weapon's own line holds the whole gain (`withWeaponUpgrade`), so the reading VS Data leaves empty beside
+    // it is not a rule the simulator failed to calculate.
+    combat:
+      weaponUpgrade && combat && !combat.readings.some((reading) => reading.choices?.length)
+        ? null
+        : combat
+          ? combatOf(combat)
+          : unreadCombat
+            ? UNREAD_COMBAT
+            : null,
   }
 }
 

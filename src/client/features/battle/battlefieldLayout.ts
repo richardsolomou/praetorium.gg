@@ -24,7 +24,7 @@ function legacyLayout(id: string): { dispositions: [string, string]; variant: nu
   return both ? { dispositions: [both, both], variant: Number(mirrorNumber) } : null
 }
 
-export function battlefieldLayout(id: string | null, layouts: readonly TerrainLayout[] = []): TerrainLayout | null {
+function namedLayout(id: string | null, layouts: readonly TerrainLayout[]): TerrainLayout | null {
   const named = layouts.find((layout) => sameMissionId(layout.id, id))
   if (named) return named
   const legacy = legacyLayout(id ?? '')
@@ -34,6 +34,23 @@ export function battlefieldLayout(id: string | null, layouts: readonly TerrainLa
     (layout) => layout.variant === legacy.variant && layout.matchupId.split('-vs-').sort(compareText).join('|') === matchup,
   )
   return matches.length === 1 ? matches[0]! : null
+}
+
+/**
+ * The layout a battle was played on. The December 2026 Event Companion moved many layouts to another deployment and they
+ * kept their IDs, so where the layout a saved ID names no longer has the saved deployment, the deployment decides: it is
+ * the matchup's only layout on that deployment, or none, since a wrong map is worse than no map.
+ */
+export function battlefieldLayout(
+  id: string | null,
+  deployment: { id: string } | null | undefined,
+  layouts: readonly TerrainLayout[] = [],
+): TerrainLayout | null {
+  const named = namedLayout(id, layouts)
+  if (!named || !deployment) return null
+  if (!named.deploymentId || sameMissionId(named.deploymentId, deployment.id)) return named
+  const played = layouts.filter((layout) => layout.matchupId === named.matchupId && sameMissionId(layout.deploymentId, deployment.id))
+  return played.length === 1 ? played[0]! : null
 }
 
 type MatchupView = {
