@@ -14,8 +14,14 @@ on:
       - catalogue/sources.json
       - package.json
       - pnpm-lock.yaml
+      - src/core/legacyIds.ts
+      - src/core/summaryMarkdown.ts
       - src/core/vsData*.ts
+      - src/server/catalogueComposition.ts
+      - src/server/catalogueSources.ts
       - src/server/legacyNames.ts
+      - src/server/releasePins.ts
+      - src/server/sharedJson.ts
       - src/server/sync.ts
       - src/server/vsData*.ts
       - src/shared/frozenNames.ts
