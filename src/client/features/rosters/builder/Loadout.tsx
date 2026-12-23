@@ -720,7 +720,7 @@ function MeleeByModel({
 }
 
 /** The picks with the one at `index` as its datasheet prints it, its points and abilities kept, for the steppers' printed figures. */
-function withoutCustomStats(picks: RosterPick[], index: number) {
+function withoutCustomStats(picks: readonly RosterPick[], index: number): readonly RosterPick[] {
   const custom = picks[index]?.custom
   if (!custom?.units && !custom?.weapons) return picks
   const { units: _units, weapons: _weapons, ...rest } = custom
