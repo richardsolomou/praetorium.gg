@@ -1,5 +1,21 @@
 # praetorium
 
+## 0.350.53 (2026-12-23)
+
+### Patch Changes
+
+- 2e35ce8: [rosters] Saved Venatari Custodians now open as Venatari with Verutum Lances or Venatari with Kinetic Destroyers to match their weapons, instead of asking you to choose their options again; a squad that mixed the two still asks.
+
+## 0.350.52 (2026-12-23)
+
+### Patch Changes
+
+- 29547eb: [rosters] Imported lists now keep the Crusher Stampede's Enhanced Senses upgrade.
+- 0579408: [rosters] Imported lists now read more squads whose models are named by their loadout, in fewer words or not at all, and large squads with many different loadouts.
+- 5417e9e: [rosters] Imported lists now read wargear and models printed in another language, and wargear printed with its count in words, twice, or as one name for several weapons.
+- 7b9b969: [rosters] Ability and Enhancement alerts you set before December's rules data change show on their units and fire in battle again.
+- 7b9b969: [rosters] A played list whose army no longer offers its Force disposition shows that disposition's name instead of an internal ID.
+
 ## 0.350.51 (2026-12-23)
 
 ### Patch Changes

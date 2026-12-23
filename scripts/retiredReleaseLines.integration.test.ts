@@ -9,6 +9,7 @@ import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { savedVersionOf, vsDefinitionsOf, vsUnitIdOf } from '../src/shared/vsDataBuild'
 import { SAVED_CHOICE_UNAVAILABLE } from '../src/shared/vsDataLegality'
+import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { holdsSummaries } from './lib/vsSnapshotPicks'
 
@@ -73,19 +74,37 @@ describe.skipIf(!holdsSummaries(directory))('saved picks of a retired release li
     expect(errors(custodes, onTheBase(pick))).toContain(SAVED_CHOICE_UNAVAILABLE)
   })
 
-  // A pick filed under the line's prefix of its book but no rules version builds on the base, where its lance option
-  // is retired: it asks to reselect in the book it is built in, rather than standing silently as the first loadout.
-  it('asks to reselect a base pick filed under a retired line’s book', () => {
+  // A pick filed under the line's prefix of its book but no rules version builds on the base, where Venatari Custodians
+  // are a datasheet per loadout.
+  describe('a base Venatari pick filed under a retired line’s book', () => {
     const custodes = '1f19-6509-d906-ca10'
     const unit = 'adeptus-custodes.venatari-with-verutum-lances'
-    const pick = {
-      entryId: '15e2-1903-8d94-f574',
-      catalogueId: `marine-points-1013~${custodes}`,
-      vs: {
-        models: { [`${unit}.venatari`]: 3 },
-        options: { [`${unit}.venatari-custodian-venatari-lance`]: { [`${unit}.kinetic-destroyer-and-tarsis-buckler`]: 3 } },
-      },
-    } satisfies RosterPick
-    expect(errors(custodes, pick)).toContain(SAVED_CHOICE_UNAVAILABLE)
+    const priced = (pick: RosterPick) => {
+      const list = { catalogueId: custodes, detachmentIds: [loaded.detachments.get(custodes)!.options[0]!.id] }
+      return calculateRosterPrice({ ...list, disposition: null, limit: 2000, units: [pick] }, loaded, rules)!
+    }
+    const saved = (swapped: number) =>
+      priced({
+        entryId: '15e2-1903-8d94-f574',
+        catalogueId: `marine-points-1013~${custodes}`,
+        vs: {
+          models: { [`${unit}.venatari`]: 3 },
+          options: { [`${unit}.venatari-custodian-venatari-lance`]: { [`${unit}.kinetic-destroyer-and-tarsis-buckler`]: swapped } },
+        },
+      })
+
+    it.each([
+      [0, 'pc-312dec2428fb16de3cf10023'],
+      [3, 'pc-9d2efb88504315c54ff6d340'],
+    ])('with %i swapped is priced as the datasheet its whole squad was armed as', (swapped, entryId) => {
+      const added = priced({ entryId, vs: vsFirstPickOf(loaded, { catalogueId: custodes, detachmentIds: [] }, entryId)! }).units[0]!
+      const { units, errors: found } = saved(swapped)
+      expect(found).toEqual([])
+      expect(units[0]).toMatchObject({ name: added.name, points: added.points })
+    })
+
+    it('asks to reselect a squad that mixed the two, which no datasheet fields', () => {
+      expect(saved(1).errors.map((error) => error.message)).toContain(SAVED_CHOICE_UNAVAILABLE)
+    })
   })
 })
