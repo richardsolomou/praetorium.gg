@@ -214,9 +214,17 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
       [BOB, { kind: 'advance' }],
       [ALICE, use('Assault Doctrine', { alongside: ['Tactical Doctrine'] })],
     )
-    expect(moments(state)).toEqual([
-      ['Tactical Doctrine', 1, 'command', BOB, false],
-      ['Assault Doctrine', 1, 'movement', BOB, undefined],
+    // A queued command may keep an option another device took back since: it comes back in this moment, without the dice.
+    const revived = after([ALICE, stored(use('Tactical Doctrine', { alongside: ['Devastator Doctrine'], rolled: true }))])
+    expect([moments(state), moments(revived)]).toEqual([
+      [
+        ['Tactical Doctrine', 1, 'command', BOB, false],
+        ['Assault Doctrine', 1, 'movement', BOB, undefined],
+      ],
+      [
+        ['Devastator Doctrine', 1, 'command', ALICE, undefined],
+        ['Tactical Doctrine', 1, 'command', ALICE, true],
+      ],
     ])
   })
 
