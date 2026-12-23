@@ -31,8 +31,8 @@ export function visibleBattleLog(players: Players, log: readonly LoggedCommand[]
 
 /**
  * Whether a device's copy of a command is the one the log holds (`submitBattle`). A list the service fields carries what it
- * froze from its own reads, which the device's queued copy of a connected attach never has: the simulator's freeze and the
- * player's alerts as the service holds them. Each side also fields the list's waivers and notes from its own copy of the
+ * froze from its own reads, which the device's queued copy of a connected attach never has: the simulator's freeze, the
+ * pick limits (a bundle from before them freezes none) and the player's alerts as the service holds them. Each side also fields the list's waivers and notes from its own copy of the
  * saved list, and a referee's copy drops the notes on one side only, so those never count either. A lost attach answer
  * then replays as the command it landed as, and the device takes the service's list, as the answer would have given it,
  * while a list whose units, picks or points changed still differs. Freezing the replay again instead would read today's
@@ -46,7 +46,7 @@ function withoutServiceFreeze(command: Command) {
   if (command.kind !== 'attach-roster') return command
   const { frozenCombat: _combat, reminders: _reminders, remindersEnabled: _enabled, ...roster } = rosterWithoutUnitNotes(command.roster)
   if (!roster.built) return { ...command, roster }
-  const { waivedRules: _waived, ...built } = roster.built
+  const { waivedRules: _waived, choiceLimits: _limits, ...built } = roster.built
   return { ...command, roster: { ...roster, built } }
 }
 
