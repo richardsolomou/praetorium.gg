@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.353.2 (2026-12-23)
+
+### Patch Changes
+
+- f62cbe2: [reference] Rules summaries and datasheets follow VS Data's newest releases: [rules-mfm-1-7-v1.3.0](https://github.com/richardsolomou/vs-data/releases/tag/rules-mfm-1-7-v1.3.0).
+
 ## 0.353.1 (2026-12-23)
 
 ### Patch Changes
