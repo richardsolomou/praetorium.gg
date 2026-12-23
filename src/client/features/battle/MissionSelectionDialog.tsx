@@ -103,7 +103,15 @@ export function MissionSelectionDialog({
         : [],
     ),
   )
-  const marked = new Set(choice.marked?.map((candidate) => candidate.key))
+  // A layout revision can drop the terrain a battle marked an objective by, so a mark the layout no longer has rules out
+  // the objective that now has its name.
+  const marked = new Set(
+    choice.marked?.flatMap(({ key, name }) =>
+      key.startsWith('manual-') || objectives.some((candidate) => candidate.key === key)
+        ? [key]
+        : [key, ...objectives.flatMap((candidate) => (candidate.name === name ? [candidate.key] : []))],
+    ),
+  )
   const maintainControl = choice.kind === 'maintain-control'
   // A download can add centre classifications while the player is naming centres by hand.
   const manualCentreDraft = maintainControl && (manualName.trim() !== '' || manualObjectives.length > 0)
