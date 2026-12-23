@@ -180,7 +180,7 @@ export function useBattleChoices({
   const ownPicks = useStableValue<Record<string, UnitPickShown>>(
     Object.fromEntries(
       choices.flatMap((choice) => {
-        if (!unit || !logged(choice)) return []
+        if (!unit || !armyUses || !logged(choice)) return []
         const rule = choice.rule.name
         const selectionLasts = choiceLimitOf(unit.limits, rule)?.selection?.lasts
         const restriction = unitChoiceRestriction(unit.limits, rule, keywords ?? [])
@@ -188,7 +188,7 @@ export function useBattleChoices({
         const armyPick = picked[rule] ?? []
         const [own] = unitPickGroups(choice, unit.picks, armyPick, selectionLasts, only)
         const lasts = own ? own.lasts : selectionLasts
-        const now = unitPickNow(choice, armyUses!.uses, unit.keys, lasts, unit.clock, armyUses!.round)
+        const now = unitPickNow(choice, armyUses.uses, unit.keys, lasts, unit.clock, armyUses.round)
         // A unit with no pick VS Data records gets one once For this unit opens it, or once a use is recorded for it.
         const group =
           own ??

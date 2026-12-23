@@ -184,7 +184,8 @@ function useUnitChoices(
   const built = army.roster!.built!
   const keys = unitChoiceKeys(army.units, unit.key)
   const fallen = fallenPicks(army.units, priced)
-  const members = keys.flatMap((key) => {
+  // Outside a battle there is no unit pick to read, so no member's datasheet is asked for.
+  const members = (battle ? keys : []).flatMap((key) => {
     const at = army.units.findIndex((candidate) => candidate.key === key)
     const pick = priced[at]
     return pick && pick.entryId === army.units[at]!.entryId ? [{ key, pickIndex: pick.key, entryId: pick.entryId }] : []
