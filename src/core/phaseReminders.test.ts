@@ -229,7 +229,7 @@ describe('which names are worth a line', () => {
     expect([faced('movement', false), faced('movement', true)]).toEqual([['Ambush'], []])
     // The rule its army opens a turn with is worth a warning, a unit's own choice then is not.
     const orks = unitsOf([
-      ability('Waaagh!', { kind: 'faction', ...timed('command', 'either') }),
+      ability('Waaagh!', { kind: 'faction', ...timed('command', 'your-turn') }),
       ability('Mek', timed('command', 'your-turn')),
     ])
     expect([faced('command', true, orks), faced('command', false, orks)]).toEqual([['Waaagh!'], []])
