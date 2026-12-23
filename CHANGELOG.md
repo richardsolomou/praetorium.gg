@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.350.46 (2026-12-23)
+
+### Patch Changes
+
+- 346c7fb: [battles] A side whose mission isn't known yet now shows its mission pack's score limits beside its victory points, 45 for Chapter Approved and Combat Patrol, instead of 50 and 40.
+
 ## 0.350.45 (2026-12-23)
 
 ### Patch Changes
