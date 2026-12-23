@@ -1,7 +1,9 @@
 // Pins each rules version's summaries in catalogue/sources.json to VS Data's newest release of it within the pinned
 // release's MAJOR, by the digest GitHub records for the asset. Prints the releases it moved as a Markdown list, and
-// nothing when every pin is current.
+// nothing when every pin is current. With `--held <file>`, writes there each pin and the newest release above its MAJOR
+// that it holds back, as `<pinned tag> <held tag>` lines.
 import fs from 'node:fs'
+import { parseArgs } from 'node:util'
 import { z } from 'zod'
 import { isEntryPoint } from './lib/entryPoint.ts'
 
@@ -44,6 +46,19 @@ export function nextRelease(pinned: string, tags: readonly string[]): string | n
   return best?.tag ?? null
 }
 
+/** The newest of `tags` on a pin's line with a higher MAJOR than `pinned`, which the updater leaves to a person. */
+export function heldMajor(pinned: string, tags: readonly string[]): string | null {
+  const current = versionOf(pinned)
+  if (!current) return null
+  let best: { tag: string; version: number[] } | null = null
+  for (const tag of tags) {
+    const version = versionOf(tag)
+    if (lineOf(tag) !== lineOf(pinned) || !version || version[0]! <= current[0]!) continue
+    if (!best || newer(version, best.version)) best = { tag, version }
+  }
+  return best?.tag ?? null
+}
+
 async function releasesOf(repository: string, token: string | undefined) {
   const all: Release[] = []
   for (let page = 1; ; page++) {
@@ -58,13 +73,17 @@ async function releasesOf(repository: string, token: string | undefined) {
 }
 
 if (isEntryPoint(import.meta.url)) {
+  const { values } = parseArgs({ options: { held: { type: 'string' } } })
   // Validated, but written back as read, so the file keeps its key order.
   const sources = JSON.parse(fs.readFileSync(SOURCES, 'utf8')) as z.infer<typeof sourcesSchema>
   sourcesSchema.parse(sources)
   const published = await releasesOf(sources.summaries.repository, process.env.GITHUB_TOKEN)
   const tags = published.map((release) => release.tag_name)
   const moved: string[] = []
+  const held: string[] = []
   const update = (pin: Pin) => {
+    const major = heldMajor(pin.release, tags)
+    if (major) held.push(`${pin.release} ${major}`)
     const tag = nextRelease(pin.release, tags)
     const next = tag && published.find((release) => release.tag_name === tag)
     if (!next) return
@@ -79,5 +98,6 @@ if (isEntryPoint(import.meta.url)) {
   sources.summaries.earlier.forEach(update)
 
   if (moved.length) fs.writeFileSync(SOURCES, `${JSON.stringify(sources, null, 2)}\n`)
+  if (values.held) fs.writeFileSync(values.held, held.map((line) => `${line}\n`).join(''))
   for (const line of moved) console.log(line)
 }
