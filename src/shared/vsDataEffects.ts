@@ -17,6 +17,7 @@ import type {
   WrittenAbilityGrant,
 } from '../core/textFacts'
 import type { CoreAbility } from '../core/vsDataConstruction'
+import type { ChoiceMoment, ChoiceSelection } from '../core/battleChoices'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 
 /**
@@ -540,13 +541,71 @@ const allowanceSchema = z
     whileLeading: z.literal(true).optional(),
   })
   .refine((allowance) => [allowance.limit, allowance.extra, allowance.also].filter((given) => given !== undefined).length === 1)
+const optionNamesSchema = z.array(z.string().min(1)).min(1)
+const choiceLastsSchema = z.enum(['phase', 'battle-round', 'next-own-turn', 'next-own-command-phase', 'battle', 'until-completed'])
+/** A moment a new pick opens: a moment of the battle, in some battle rounds alone where `rounds` names them, or one before the first. */
+const choiceMomentSchema = z.union([
+  timingSchema.extend({ rounds: z.array(z.int().min(1)).min(1).optional() }),
+  z.strictObject({ at: z.enum(['battle-formations', 'battle-start']) }),
+])
+const selectionSchema = z.strictObject({
+  choose: z.int().min(1),
+  roll: z.strictObject({ count: z.int().min(1), spends: z.boolean(), duplicates: z.enum(['rerolled', 'no-effect']) }).optional(),
+  at: z.array(choiceMomentSchema).min(1),
+  repeat: z.enum(['free', 'once-per-battle']),
+  lasts: choiceLastsSchema,
+  stacks: z.literal(true).optional(),
+  starts: optionNamesSchema.optional(),
+})
+/**
+ * A rule's options and how they are picked, VS Data's `options`: by the army (`selection`), and by another rule's extra
+ * uses (`extraUses`), unit picks (`picks`, vs-data#471), selection in its place (`overrides`) and limits on some units
+ * (`restricts`). Every `rule` is named as compaction names a reference. Only `offered`, `allowances` and the picks for a
+ * unit or a selected friendly unit are read today; the rest is carried to the facts, so a member an older reader did not
+ * know never holds back the whole block, as it once did on `picks`.
+ */
 const optionsSchema = z.strictObject({
-  offered: z.array(z.string().min(1)).min(1).optional(),
+  offered: optionNamesSchema.optional(),
   allowances: z.array(allowanceSchema).min(1).optional(),
-  // The rules whose options this one gives a unit its own pick of (vs-data#471), each named as compaction names a
-  // reference, and who has the pick: the rule's unit, with any unit its bearer leads, or one friendly unit it selects.
+  selection: selectionSchema.optional(),
+  extraUses: z
+    .array(
+      z.strictObject({
+        rule: z.string().min(1),
+        options: optionNamesSchema.optional(),
+        count: z.int().min(1),
+        whileArmyHas: selectors.optional(),
+      }),
+    )
+    .min(1)
+    .optional(),
   picks: z
-    .array(z.strictObject({ rule: z.string().min(1), to: z.enum(['unit', 'selected-friendly']) }))
+    .array(
+      z
+        .strictObject({
+          rule: z.string().min(1),
+          to: z.enum(['unit', 'selected-friendly', 'target', 'units', 'army']),
+          recipientKeywords: selectors.optional(),
+          with: z.enum(['adds', 'replaces']).optional(),
+          options: optionNamesSchema.optional(),
+          all: z.literal(true).optional(),
+          notArmyPick: z.literal(true).optional(),
+          rolled: z.literal(true).optional(),
+          copies: z.strictObject({ ability: z.string().min(1), keywords: selectors.optional() }).optional(),
+          limit: z.enum(['once-per-turn', 'once-per-round', 'once-per-battle']).optional(),
+          lasts: choiceLastsSchema.optional(),
+        })
+        // Units by keyword name them, and only they do.
+        .refine((pick) => (pick.to === 'units') === (pick.recipientKeywords !== undefined)),
+    )
+    .min(1)
+    .optional(),
+  overrides: z
+    .array(z.strictObject({ rule: z.string().min(1), selection: selectionSchema }))
+    .min(1)
+    .optional(),
+  restricts: z
+    .array(z.strictObject({ rule: z.string().min(1), only: optionNamesSchema, units: selectors }))
     .min(1)
     .optional(),
 })
@@ -853,6 +912,16 @@ const reminderTimingOf = (timing: z.infer<typeof timingSchema>) =>
     ...(timing.firstRoundOnly ? { firstRoundOnly: true } : {}),
   }) as ReminderTiming
 const phaseEnd = (phase: ReminderPhase, turn: ReminderTiming['turn']): ReminderTiming => ({ moment: 'phase-end', phase, turn })
+
+/** A selection with each moment a pick opens in a reminder's terms, so a reader matches it to the battle's moments as alerts are. */
+const choiceSelectionOf = ({ at, ...selection }: z.infer<typeof selectionSchema>): ChoiceSelection => ({
+  ...selection,
+  at: at.map((moment): ChoiceMoment => {
+    if (moment.at === 'battle-formations' || moment.at === 'battle-start') return { moment: moment.at }
+    const { rounds, ...timing } = moment
+    return { ...reminderTimingOf(timing), ...(rounds ? { rounds } : {}) }
+  }),
+})
 
 /** The end of what a Battle-shock entry's own unit does: a unit fights in either player's turn, but shoots and moves in its own. */
 const SHOCK_AFTER = {
@@ -1670,6 +1739,12 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
         }
       : {}),
     ...(options?.picks ? { choicePicks: options.picks } : {}),
+    ...(options?.selection ? { choiceSelection: choiceSelectionOf(options.selection) } : {}),
+    ...(options?.extraUses ? { choiceExtraUses: options.extraUses } : {}),
+    ...(options?.overrides
+      ? { choiceOverrides: options.overrides.map(({ rule, selection }) => ({ rule, selection: choiceSelectionOf(selection) })) }
+      : {}),
+    ...(options?.restricts ? { choiceRestrictions: options.restricts } : {}),
     ...(references ? { references } : {}),
     ...(statesNoCombat ? { noCombat: true } : {}),
     ...(fightBlocks.length ? { fightBlocks } : {}),
