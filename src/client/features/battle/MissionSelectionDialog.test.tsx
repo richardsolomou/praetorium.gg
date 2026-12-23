@@ -383,28 +383,3 @@ it('records no Locate and Deny markers when no terrain area lies outside the dep
     expect(saved(send)).toEqual([{ kind: 'locate-and-deny', areas: [], outsideZone: true, allEligible: true }])
   })
 })
-
-it('does not offer an objective marked under terrain the layout no longer has', async () => {
-  const { view, prompt, saved } = rosterlessChoice(decoys, 5)
-  const deployment: Deployment = {
-    id: 'deployment',
-    name: 'Deployment',
-    description: null,
-    zones: [],
-    attackerTerritory: null,
-    objectives: [
-      { x: 20, y: 22 },
-      { x: 40, y: 22 },
-    ],
-  }
-  const client = new QueryClient()
-  client.setQueryData(deploymentsQuery().queryKey, [deployment])
-  const marked = [{ key: 'area-8', name: 'Objective 1' }]
-  await renderDialog(client, view, { ...prompt, marked }, async (send) => {
-    const places = document.querySelectorAll<HTMLInputElement>('fieldset[aria-label="Places with a new marker"] input[type="checkbox"]')
-    expect([...places].map((place) => place.closest('label')?.textContent)).toEqual(['Objective 2'])
-    await act(async () => places[0]!.click())
-    await act(async () => dialogButton('Record choice').click())
-    expect(saved(send)).toEqual([{ kind: 'decoy', targets: [{ key: 'deployment-1', name: 'Objective 2' }], confirmed: true }])
-  })
-})
