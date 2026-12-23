@@ -14,7 +14,7 @@ import { stepOutput } from './lib/stepOutput.ts'
 const execute = promisify(execFile)
 type Job = { name: string; status: string; conclusion: string | null }
 
-/** Returns once `name` succeeded, and throws when it ends any other way, so a failed release deploys nothing. */
+/** Returns once `name` succeeded, and throws when it ends any other way, so a failed release deploys and publishes nothing. */
 export async function waitForReleaseJob(
   name: string,
   jobs: () => Promise<Job[]>,
@@ -41,34 +41,54 @@ export async function waitForReleaseJob(
     }
     await pause()
   }
-  throw new Error(`Nothing to deploy without the release: ${seen}`)
+  throw new Error(`Nothing to do without the release: ${seen}`)
+}
+
+/** This workflow run's jobs, as GitHub lists them now. */
+export async function runJobs() {
+  const url = `${requiredEnv('GITHUB_API_URL')}/repos/${requiredEnv('GITHUB_REPOSITORY')}/actions/runs/${requiredEnv('GITHUB_RUN_ID')}/jobs?per_page=100`
+  const headers = { authorization: `Bearer ${requiredEnv('GH_TOKEN')}` }
+  const response = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) })
+  if (!response.ok) throw new Error(`GitHub answered ${response.status} for the run's jobs`)
+  return ((await response.json()) as { jobs: Job[] }).jobs
 }
 
 /**
- * The release commit on `merged`, or `merged` itself. The release pushes its commit, with its tag, straight onto the
- * revision it released and stands down once main has moved, so any other commit there means this run released nothing.
+ * The release commit on `merged` once its release job succeeded, or `merged` itself when that job released nothing. The
+ * release pushes its commit and tag together, straight onto the revision it released, unless no changeset was pending
+ * there or main had moved. Anything else means its push can't be seen yet, so this looks again and then throws, since
+ * deploying `merged` would ship a release without its version.
  */
-export async function releasedRevision(merged: string, cwd = process.cwd()) {
+export async function releasedRevision(merged: string, cwd = process.cwd(), { pause = () => delay(3_000), attempts = 10 } = {}) {
   const git = async (...args: string[]) => (await execute('git', args, { cwd })).stdout.trim()
-  await git('fetch', '--quiet', '--tags', 'origin', '+refs/heads/main:refs/remotes/origin/main')
-  const [next] = (await git('rev-list', '--first-parent', '--reverse', `${merged}..origin/main`)).split('\n')
-  if (!next) return merged
-  const parents = await git('show', '--no-patch', '--format=%P', next)
-  // scripts/releaseTag.ts names them.
-  const tags = (await git('tag', '--points-at', next)).split('\n')
-  return parents === merged && tags.some((tag) => /^(?:mobile-)?v\d/.test(tag)) ? next : merged
+  // As ras-stack's release-changesets.yml counts them.
+  const pendingChangesets = (revision: string) =>
+    git('grep', '--files-with-matches', '-E', ': (patch|minor|major)$', revision, '--', ':(glob).changeset/*.md').then(
+      () => true,
+      (error: { code?: number }) => {
+        if (error.code === 1) return false
+        throw error
+      },
+    )
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    if (attempt > 1) await pause()
+    await git('fetch', '--quiet', '--tags', 'origin', '+refs/heads/main:refs/remotes/origin/main')
+    const [next] = (await git('rev-list', '--first-parent', '--reverse', `${merged}..origin/main`)).split('\n')
+    if (next && (await git('show', '--no-patch', '--format=%P', next)) === merged) {
+      // scripts/releaseTag.ts names them.
+      const tags = (await git('tag', '--points-at', next)).split('\n')
+      if (tags.some((tag) => /^(?:mobile-)?v\d/.test(tag))) return next
+    }
+    if (!(await pendingChangesets(merged))) return merged
+    if (next && (await pendingChangesets(next))) return merged
+  }
+  throw new Error(`Nothing to deploy: ${merged} had changesets to release, but main shows no tagged release of them`)
 }
 
 if (isEntryPoint(import.meta.url)) {
   const name = process.argv[2]
   if (!name) throw new Error('Usage: releasedRevision.ts <release job>')
-  const url = `${requiredEnv('GITHUB_API_URL')}/repos/${requiredEnv('GITHUB_REPOSITORY')}/actions/runs/${requiredEnv('GITHUB_RUN_ID')}/jobs?per_page=100`
-  const headers = { authorization: `Bearer ${requiredEnv('GH_TOKEN')}` }
-  await waitForReleaseJob(name, async () => {
-    const response = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) })
-    if (!response.ok) throw new Error(`GitHub answered ${response.status} for the run's jobs`)
-    return ((await response.json()) as { jobs: Job[] }).jobs
-  })
+  await waitForReleaseJob(name, runJobs)
   const revision = await releasedRevision(requiredEnv('GITHUB_SHA'))
   stepOutput({ revision })
   console.log(`Deploying ${revision}`)

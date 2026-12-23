@@ -47,6 +47,7 @@ jobs:
     environment: main-only
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
     env:
       R2_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -70,6 +71,9 @@ jobs:
         run: pnpm exec tsx scripts/prepareLiveCatalogue.ts $SOURCE
         env:
           SOURCE: ${{ matrix.catalogue == 'pinned' && '--pinned' || format('{0} --publish', inputs.environment) }}
+          # Set beside a release, and then nothing is published until that job has succeeded.
+          RELEASE_JOB: ${{ inputs.release-job }}
+          GH_TOKEN: ${{ github.token }}
 
   deploy:
     environment: main-only
