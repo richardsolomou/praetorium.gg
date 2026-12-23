@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.350.59 (2026-12-23)
+
+### Patch Changes
+
+- 904852a: [rosters] Wolf Guard Headtakers, Soul Grinder and seven other units the unit picker listed more than once now have one row each, and every copy in your roster counts towards its limit.
+- 16f3886: [rosters] You can now field six Wolf Guard Headtakers without Hunting Wolves: adding or removing one model moves the unit to its next allowed mix of models.
+
 ## 0.350.58 (2026-12-23)
 
 ### Patch Changes
