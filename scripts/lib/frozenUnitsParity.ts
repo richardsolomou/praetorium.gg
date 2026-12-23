@@ -3,7 +3,7 @@ import { frozenUnits } from '../../src/core/rosterSnapshot'
 import type { LoadedCatalogue } from '../../src/shared/catalogueIndex'
 import { calculateRosterPrice, savedRosterPriceInput } from '../../src/shared/pricing'
 import type { LoadedRules } from '../../src/shared/rules'
-import { unitBattleDetailsIn } from '../../src/shared/unitBattleDetails'
+import { fieldedVsUnitOf, unitBattleDetailsIn } from '../../src/shared/unitBattleDetails'
 import type { SavedList } from './vsDataRosterParity'
 
 /** What the gate compares of each frozen unit, each counted apart when it changes. */
@@ -21,7 +21,8 @@ const FROZEN_FIELDS = [
 type FrozenField = (typeof FROZEN_FIELDS)[number]
 /** What a file written before the gate froze `startsEmbarkedIn` holds: it reads as no embark on every unit. */
 const UNMARKED_FIELDS: readonly FrozenField[] = FROZEN_FIELDS.filter((field) => field !== 'startsEmbarkedIn')
-export type FrozenUnit = Record<FrozenField, unknown>
+/** `vsUnit` is the VS Data unit it is, which only names it in the gate's lines: a change of it alone is no change. */
+export type FrozenUnit = Record<FrozenField, unknown> & { vsUnit?: string }
 /** Each list's frozen units by `frozenListKey`, or `null` for a list its catalogue could not price. */
 export type Frozen = Record<string, FrozenUnit[] | null>
 /**
@@ -63,6 +64,7 @@ function frozenListUnits(saved: SavedList, editions: FrozenEditions): FrozenUnit
       attachedTo,
       startsEmbarkedIn,
       transportCapacity,
+      vsUnit: fieldedVsUnitOf(loaded, saved.catalogueId, entryId),
     }),
   )
 }
@@ -97,9 +99,33 @@ export type FrozenComparison = {
   unbuilt: number
   /** Fields one side never froze, so no list is checked on them: `same` holds only for the rest. */
   unchecked: FrozenField[]
+  /** Each unit that changed in any list, by its VS Data ID, with what changed of it: `<faction>.<unit>: <field>, …`. */
+  units: string[]
 } & Record<FrozenField, number | null>
 
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/** Stands for a changed unit no VS Data record stands for: its own entry ID may come from a player's list, so it is never printed. */
+const UNNAMED = 'a unit outside VS Data'
+
+/**
+ * What changed of each unit of one list, by its VS Data ID. Units pair up by position, so where the list gained or lost
+ * one, only the units it holds more or fewer of are named.
+ */
+function changedUnits(was: readonly FrozenUnit[], now: readonly FrozenUnit[], checked: readonly FrozenField[]): [string, string][] {
+  if (was.length === now.length) {
+    return was.flatMap((unit, at) =>
+      checked
+        .filter((field) => !equal(unit[field], now[at]![field]))
+        .map((field): [string, string] => [unit.vsUnit ?? now[at]!.vsUnit ?? UNNAMED, field]),
+    )
+  }
+  const held = (units: readonly FrozenUnit[], name: string) => units.filter((unit) => (unit.vsUnit ?? UNNAMED) === name).length
+  return [...new Set([...was, ...now].map((unit) => unit.vsUnit ?? UNNAMED))].flatMap((name): [string, string][] => {
+    const change = held(now, name) - held(was, name)
+    return change ? [[name, change < 0 ? 'missing' : 'added']] : []
+  })
+}
 
 /**
  * How many lists freeze the same units before and after, and how many change each field. A list on one side only counts
@@ -119,11 +145,13 @@ export function compareFrozen(beforeFile: FrozenFile, afterFile: FrozenFile): Fr
     built: 0,
     unbuilt: 0,
     unchecked,
+    units: [],
     ...(Object.fromEntries(FROZEN_FIELDS.map((field) => [field, checked.includes(field) ? 0 : null])) as Record<
       FrozenField,
       number | null
     >),
   }
+  const units = new Map<string, Set<string>>()
   for (const key of Object.keys(after)) if (!Object.hasOwn(before, key)) counts.added++
   for (const [key, was] of Object.entries(before)) {
     counts.lists++
@@ -141,7 +169,9 @@ export function compareFrozen(beforeFile: FrozenFile, afterFile: FrozenFile): Fr
     const changed = checked.filter((field) => was.length !== now.length || was.some((unit, at) => !equal(unit[field], now[at]![field])))
     for (const field of changed) counts[field] = (counts[field] ?? 0) + 1
     if (!changed.length) counts.same++
+    else for (const [unit, change] of changedUnits(was, now, checked)) units.set(unit, (units.get(unit) ?? new Set()).add(change))
   }
+  counts.units = [...units].map(([unit, changes]) => `${unit}: ${[...changes].toSorted().join(', ')}`).toSorted()
   return counts
 }
 
@@ -150,8 +180,8 @@ const TOTALS = new Set(['lists', 'same'])
 
 /**
  * The `--gate` verdict: it fails when any list is dropped, added, priced on one side only or freezes another value of any
- * field, when a field goes unchecked, or when there are no lists. Its lines name only the failing fields, never a count, so
- * it can print to a public CI log.
+ * field, when a field goes unchecked, or when there are no lists. Its lines name only the failing fields and the changed
+ * units' public VS Data IDs, never a count or a list, so it can print to a public CI log.
  */
 export function frozenGate(counts: FrozenComparison) {
   // Read from the counts, not a list of names, so a count added to the comparison fails the gate too.
@@ -161,6 +191,6 @@ export function frozenGate(counts: FrozenComparison) {
   if (counts.unchecked.length) failing.push(`unchecked: ${counts.unchecked.join(', ')}`)
   if (!counts.lists) failing.push('no saved lists')
   return failing.length
-    ? { failed: true, lines: ['frozen units change:', ...failing.map((field) => `  ${field}`)] }
+    ? { failed: true, lines: ['frozen units change:', ...[...failing, ...counts.units].map((line) => `  ${line}`)] }
     : { failed: false, lines: ['every saved list freezes the same units'] }
 }

@@ -12,7 +12,8 @@ on:
   # Every three hours, since each pin moves main and makes every open catalogue PR rebase and rebuild its snapshot.
   schedule:
     - cron: '0 */3 * * *'
-  # vs-data-verdicts.yml also dispatches it once it records a pin PR's verdict, rather than leaving it to the next run.
+  # vs-data-verdicts.yml also dispatches it once it records a pin PR's verdict, or finds main's catalogue has moved from
+  # under the PR, rather than leaving it to the next run.
   workflow_dispatch:
     inputs:
       dry_run_branch:
@@ -69,7 +70,6 @@ jobs:
             echo "branch=$DRY_RUN_BRANCH" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          base="$(git rev-parse HEAD:catalogue) $(git hash-object catalogue.json)"
           # The updater names held releases before it moves any pin, so they reach the owner even when a move fails.
           status=0
           moved="$(pnpm exec tsx scripts/updateVsDataPins.ts --held "$RUNNER_TEMP/held")" || status=$?
@@ -83,10 +83,10 @@ jobs:
           [[ "$status" == 0 ]] || exit "$status"
           [ -n "$moved" ] || { echo "Every pin is VS Data's newest release within its MAJOR"; exit 0; }
           pnpm exec oxfmt --write catalogue/sources.json
-          # Named by main's catalogue and snapshot pin too, so once either moves, a fresh PR replaces one that now conflicts.
-          name="$(printf '%s %s' "$base" "$(git hash-object catalogue/sources.json)" | sha256sum | cut -c1-8)"
+          # Named by main's catalogue too; vs-data-verdicts.yml checks a branch against the same name.
+          branch="$(node scripts/vsDataPin.ts branch "$(git hash-object catalogue/sources.json)")"
           {
-            echo "branch=chore/vs-data-$name"
+            echo "branch=$branch"
             echo "moved<<EOF"
             echo "$moved"
             echo "EOF"
@@ -142,13 +142,25 @@ jobs:
           fi
           repository="$(jq -r .summaries.repository catalogue/sources.json)"
           notes="$(sed 's/.* -> //' <<< "$MOVED" | while read -r tag; do echo "[$tag](https://github.com/$repository/releases/tag/$tag)"; done | paste -sd ',' | sed 's/,/, /g')"
+          # Players read the changeset, so it names points only when a moved pin's two releases hold different points
+          # records. The snapshot build checks the archives' digests.
+          points() { gh release download "$1" --repo "$repository" --pattern '*.tar' --output - | tar -xO records/points | sha256sum; }
+          subject='Rules summaries and datasheets follow'
+          while read -r _ pinned _ tag; do
+            was="$(points "$pinned")"
+            now="$(points "$tag")"
+            if [[ "$was" != "$now" ]]; then
+              subject='Rules summaries, datasheets and points follow'
+              break
+            fi
+          done <<< "$MOVED"
           changeset=".changeset/${BRANCH#chore/}.md"
           cat > "$changeset" << EOF
           ---
           'praetorium.gg': patch
           ---
 
-          [reference] Rules summaries, datasheets and points follow VS Data's newest releases: $notes.
+          [reference] $subject VS Data's newest releases: $notes.
           EOF
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
