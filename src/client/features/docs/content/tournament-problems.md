@@ -1,8 +1,8 @@
 ## Common problems
 
-### "This event keeps … on" or "This event doesn't allow Legends datasheets…"
+### "This event keeps … on" or "This event doesn't allow Legends datasheets…" or "…custom units…"
 
-The tournament seals matched-play lists unless its organizer allows more under **House rules**. Switch the restriction back on in the picker's **Format restrictions**, or remove the Legends or Crucible unit, then seal again. The tournament page shows what it allows beside its format.
+The tournament seals matched-play lists unless its organizer allows more under **House rules**. Switch the restriction back on in the picker's **Format restrictions**, remove the Legends or Crucible unit, or remove a unit's customisation, then seal again. The tournament page shows what it allows beside its format.
 
 ### "Choose a Warlord: this list has none"
 

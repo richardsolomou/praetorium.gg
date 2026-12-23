@@ -9,7 +9,7 @@ Before the reveal, only you and the ally you're paired with can read your sealed
 
 If the tournament has a roster deadline, seal before it. After it you can't seal, and once the lists are revealed you're out of the tournament. [Add dates to your calendar](/docs/calendar) to see the deadline and the play day in your own calendar app.
 
-The tournament page shows what it allows beside its format, such as **Matched play** or **Legends allowed · Restrictions off: Warlord**. A roster that breaks those rules can't be sealed.
+The tournament page shows what it allows beside its format, such as **Matched play** or **Legends allowed · Restrictions off: Warlord**. A roster that breaks those rules can't be sealed, and one with a unit you customised seals only where custom units are allowed.
 
 When you play alone and your list offers more than one Force Disposition without naming one, sealing asks which one you play. It's fixed for every game of the tournament.
 
