@@ -64,7 +64,7 @@ function frozenListUnits(saved: SavedList, editions: FrozenEditions): FrozenUnit
       attachedTo,
       startsEmbarkedIn,
       transportCapacity,
-      vsUnit: fieldedVsUnitOf(loaded, saved.catalogueId, entryId),
+      vsUnit: entryId === undefined ? undefined : fieldedVsUnitOf(loaded, saved.catalogueId, entryId),
     }),
   )
 }
