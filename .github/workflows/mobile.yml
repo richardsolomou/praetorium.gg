@@ -75,6 +75,11 @@ jobs:
       matrix:
         platform: [ios, android]
         channel: [canary, stable]
+    # Google Play ends an app's open edit when another opens or commits, so the Android channels take turns. One run
+    # delivers at a time, so at most one of them waits here, and GitHub never cancels it for a newer one.
+    concurrency:
+      group: mobile-delivery-${{ matrix.platform == 'android' && 'android' || format('ios-{0}', matrix.channel) }}
+      cancel-in-progress: false
     environment: main-only
     runs-on: ${{ matrix.platform == 'ios' && 'xcode-27' || 'ubuntu-latest' }}
     timeout-minutes: ${{ matrix.platform == 'ios' && 180 || 90 }}
