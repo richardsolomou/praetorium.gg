@@ -264,7 +264,7 @@ it('cuts a rule’s name down to the length a stored name may have, keeping its 
   ])
 })
 
-it('keeps the limits that parse when one rule’s limits would refuse the list, and caps a rule’s extra uses', () => {
+it('keeps the limits that parse when one rule’s limits would refuse the list, and caps a rule’s extra uses and restrictions', () => {
   const many = catalogueWith(
     ['x.capped', 'x.refused'],
     ['x.giver'],
@@ -274,14 +274,27 @@ it('keeps the limits that parse when one rule’s limits would refuse the list, 
       rule('x.giver', 'Giver', {
         options: {
           extraUses: Array.from({ length: 17 }, () => ({ rule: ref('x.capped'), count: 1 })),
-          // 17 options are more than one restriction may name.
-          restricts: [{ rule: ref('x.refused'), only: Array.from({ length: 17 }, (_, at) => `Option ${at}`), units: ['INFANTRY'] }],
+          restricts: [
+            ...Array.from({ length: 17 }, () => ({ rule: ref('x.capped'), only: ['One'], units: ['INFANTRY'] })),
+            // 17 options are more than one restriction may name.
+            { rule: ref('x.refused'), only: Array.from({ length: 17 }, (_, at) => `Option ${at}`), units: ['INFANTRY'] },
+          ],
         },
       }),
     ],
   )
   const limits = limitsOf(withFrozenChoiceLimits(fielded, many))
-  expect([limits?.map((limit) => limit.rule), limits?.[0]?.extraUses?.length]).toEqual([['Capped'], 16])
+  expect([limits?.map((limit) => limit.rule), limits?.[0]?.extraUses?.length, limits?.[0]?.restrictions?.length]).toEqual([
+    ['Capped'],
+    16,
+    16,
+  ])
+})
+
+it('freezes the limits of as many rules as a list may hold', () => {
+  const ids = Array.from({ length: 25 }, (_, at) => `x.rule-${at}`)
+  const rules = ids.map((id, at) => rule(id, `Rule ${at}`, { options: { selection: free } }))
+  expect(limitsOf(withFrozenChoiceLimits(fielded, catalogueWith(ids, [], rules)))).toHaveLength(24)
 })
 
 it('fields a list with no built army as it came, and one whose rules can’t be read without the sender’s limits', () => {
