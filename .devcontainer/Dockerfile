@@ -1,5 +1,5 @@
 # Keep these pins equal to mise.toml (Node, just) and package.json (pnpm).
-FROM node:24.22.2-bookworm
+FROM node:24.24.0-bookworm
 
 # `just check` runs the Python script tests.
 RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*
