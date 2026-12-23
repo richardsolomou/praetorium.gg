@@ -548,13 +548,16 @@ describe('a customised unit in the pane', () => {
     expect(markup).not.toContain('Customis')
     expect(markup).toContain('T 6, modified from 4 by Custom')
     expect(markup).toContain('S 5, modified from 4 by Custom')
-    expect(count(markup, 'Invulnerable save')).toBe(1)
+    expect(markup).toContain('Invulnerable save 3+, modified from 4+ by Custom')
+    expect(count(markup, 'data-slot="invulnerable-save"')).toBe(1)
   })
 
   it('changes each figure and weapon in customise mode, the invulnerable save set once beside the statline', () => {
     const markup = pane({ custom, onChange: () => undefined })
     expect(markup).toContain('aria-label="Change T, 6"')
-    expect(markup).toContain('Customised')
+    // Each weapon figure opens its own stepper, as the statline's do, named by its weapon.
+    expect(markup).toContain('aria-label="Change Bolter S, 5"')
+    expect(markup).not.toContain('Customis')
     expect(count(markup, 'Invulnerable save')).toBe(0)
     expect(markup).toContain('>Invuln<')
   })

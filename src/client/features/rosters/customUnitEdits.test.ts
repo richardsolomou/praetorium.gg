@@ -118,4 +118,15 @@ describe('a custom unit in the loadout pane', () => {
       ],
     ])
   })
+
+  it('marks an invulnerable save a customisation sets as modified from the printed save, or from none', () => {
+    const custom: CustomUnit = { units: { captain: { invulnerable: 3 }, squad: { invulnerable: 5 } } }
+    const line = (id: string, value: string) => ({ id, name: id, type: 'Unit', values: [{ name: 'InSv', value }] })
+    const printed = { profiles: [line('vs:captain', '4+'), line('vs:squad', '-')] }
+    const sheet = { profiles: [line('vs:captain', '3+'), line('vs:squad', '5+')] }
+    expect(markedCustomFigures(sheet, printed, custom).profiles.map(({ values }) => values)).toEqual([
+      [{ name: 'InSv', value: '3+', baseValue: '4+', modifiers: ['Custom'] }],
+      [{ name: 'InSv', value: '5+', baseValue: '—', modifiers: ['Custom'] }],
+    ])
+  })
 })
