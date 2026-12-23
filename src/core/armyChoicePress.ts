@@ -5,6 +5,7 @@ import {
   choiceChangeBlocks,
   choiceLimitOf,
   type FrozenChoiceLimit,
+  inChoiceWindow,
 } from './armyChoiceLimits'
 import { type ChoiceUseChange, pressedChoiceChange } from './armyChoiceUses'
 import type { ArmyChoiceUse, BattleState, PlayerId } from './battle'
@@ -55,11 +56,9 @@ export function armyChoicePress(
   if (!selection) return { change: pressedChoiceChange(choice, uses.filter((use) => use.round === clock.now.round).map(labelOf), label) }
   const how = selection.roll ? { rolled: Boolean(rolled) } : {}
   const keepsAll = Boolean(selection.stacks || selection.choose > 1 || limit?.addedBy?.length)
-  const severalMoments = selection.at.length > 1 || selection.at.some((moment) => 'turn' in moment && moment.turn === 'either')
-  const atNow = ({ round, phase, turn }: ArmyChoiceUse) =>
-    phase !== undefined && typeof turn === 'string' && clock.order({ round, phase, turn }) === clock.order(clock.now)
+  const inWindow = inChoiceWindow(selection, clock)
   const keeps = (use: ArmyChoiceUse) =>
-    keepsAll || (severalMoments && !atNow(use)) || (selection.roll !== undefined && rolled === true && use.rolled === true)
+    keepsAll || !inWindow(use) || (selection.roll !== undefined && rolled === true && use.rolled === true)
   const pressed = thisRound.find((use) => labelOf(use) === label)
   // Uses are listed in the order the battle holds them, as `alongside` keeps them.
   const stays = pressed ? thisRound.filter((use) => use !== pressed) : thisRound.filter(keeps)
@@ -74,15 +73,12 @@ export function armyChoicePress(
 }
 
 /**
- * How the army's pick of a rule at the moment now came, where it has one: rolled, chosen, or unsaid. Chosen and rolled
- * options never mix at one moment, so the Choose / Rolled switch follows the moment's pick.
+ * How the army's pick of a rule in the pick window now open came, where it has one: rolled, chosen, or unsaid. Chosen and
+ * rolled options never mix at one moment, so the Choose / Rolled switch follows the window's pick through its phases.
  */
-export function momentPickRolled(allUses: readonly ArmyChoiceUse[], rule: string, clock: ChoiceClock) {
-  const now = clock.order(clock.now)
-  const use = armyChoiceUsesOf(allUses, rule).find(
-    ({ round, phase, turn, completed }) =>
-      completed === undefined && phase !== undefined && typeof turn === 'string' && clock.order({ round, phase, turn }) === now,
-  )
+export function momentPickRolled(allUses: readonly ArmyChoiceUse[], rule: string, selection: ChoiceSelection, clock: ChoiceClock) {
+  const inWindow = inChoiceWindow(selection, clock)
+  const use = armyChoiceUsesOf(allUses, rule).find((each) => each.completed === undefined && inWindow(each))
   return use ? { rolled: use.rolled } : null
 }
 

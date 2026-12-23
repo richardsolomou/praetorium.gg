@@ -384,3 +384,18 @@ export function choiceBlockMessage(block: ChoiceBlock, rule: string, option: str
       return `${rule} can’t pick that many options at once`
   }
 }
+
+/**
+ * Whether a use of the army's rule falls in the pick window open at `at` (the moment now unless named), as the authority
+ * places each use: the same battle round, from the latest moment the rule opens a pick at up to `at`'s place, until the
+ * next. A press in a later phase of a round with one opening is that opening's pick, and a round with no opening is one
+ * window.
+ */
+export function inChoiceWindow(selection: ChoiceSelection, clock: ChoiceClock, at: BattleMoment = clock.now) {
+  const places = placesOf(selection, clock)
+  const order = places.placed({ rule: '', option: '', ...at })
+  const opens = places.openings(at.round)
+  const from = Math.max(-Infinity, ...opens.filter((open) => open <= order))
+  const until = Math.min(Infinity, ...opens.filter((open) => open > order))
+  return (use: ArmyChoiceUse) => use.round === at.round && timed(use) && places.placed(use) >= from && places.placed(use) < until
+}
