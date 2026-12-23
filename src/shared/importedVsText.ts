@@ -555,7 +555,8 @@ function impliedDelta(delta: Bag, moves: readonly Move[]): Bag | undefined {
 }
 
 /**
- * The VS Data Enhancements of the list's Detachments a printed name names. A list spelled in BSData's names names one by
+ * The VS Data Enhancements of the list's Detachments a printed name names, one added since BSData's IDs were frozen, as
+ * the Crusher Stampede's "Enhanced Senses", among them. A list spelled in BSData's names names one by
  * the catalogue option VS Data files it under (`bsDataNamed`). VS Data names an upgrade with the "(Upgrade)" the print's
  * line loses to `upgradeName`, as its "Furious Assault (Upgrade)".
  */
@@ -567,17 +568,14 @@ function enhancementsNamed(
   name: string,
 ) {
   const vsDetachments = new Set(list.detachmentIds.flatMap((detachment) => loaded.vsRoster?.detachments[detachment] ?? []))
-  return [
-    ...new Set(
-      Object.entries(loaded.vsRoster?.enhancements ?? {}).flatMap(([key, enhancement]) =>
-        vsDetachments.has(key.slice(0, key.indexOf('/'))) &&
-        (same(upgradeName(definitions.get('enhancement', enhancement)?.name ?? '')) === same(name) ||
-          bsDataNamed(key.slice(key.indexOf('/') + 1), name))
-          ? [enhancement]
-          : [],
-      ),
-    ),
-  ]
+  const called = definitions
+    .all('enhancement')
+    .filter((enhancement) => vsDetachments.has(enhancement.data.detachment) && same(upgradeName(enhancement.name)) === same(name))
+    .map((enhancement) => enhancement.id)
+  const filed = Object.entries(loaded.vsRoster?.enhancements ?? {}).flatMap(([key, enhancement]) =>
+    vsDetachments.has(key.slice(0, key.indexOf('/'))) && bsDataNamed(key.slice(key.indexOf('/') + 1), name) ? [enhancement] : [],
+  )
+  return [...new Set([...called, ...filed])]
 }
 
 /**

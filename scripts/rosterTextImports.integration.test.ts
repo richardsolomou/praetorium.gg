@@ -1503,6 +1503,23 @@ Knight Castellan: 2 shieldbreaker missile launchers and twin siegebreaker cannon
     expect(wargear(file, 'Chosen')).toContain('5x plasma pistol')
   })
 
+  it('gives a unit an upgrade VS Data added after the catalogue IDs were frozen', () => {
+    const result = translated(
+      official(
+        'Tyranids',
+        'Crusher Stampede',
+        `Carnifexes (105 points)
+  • 1x Carnifex
+    • 1x Carnifex crushing claws
+      1x Chitinous claws and teeth
+      1x Heavy venom cannon
+  • Enhancement: Enhanced Senses (Upgrade)`,
+      ),
+    )
+    expect(result.unplaced).toEqual([])
+    expect(result.units[0]?.vs?.enhancement).toBe('tyranids.crusher-stampede.enhanced-senses')
+  })
+
   it('says which lines it left out where a list prints them in a script no name is known in', () => {
     const file = newRecruit('Xenos - Drukhari', '1x Lady Malys (100 pts): Melee Weapons, 未知武器')
     expect(translated(file).unplaced.flatMap((unit) => unit.choices.map((choice) => choice.name))).toEqual(['未知武器'])
