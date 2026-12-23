@@ -169,7 +169,7 @@ export function compareFrozen(beforeFile: FrozenFile, afterFile: FrozenFile): Fr
     const changed = checked.filter((field) => was.length !== now.length || was.some((unit, at) => !equal(unit[field], now[at]![field])))
     for (const field of changed) counts[field] = (counts[field] ?? 0) + 1
     if (!changed.length) counts.same++
-    else for (const [unit, change] of changedUnits(was, now, checked)) units.set(unit, (units.get(unit) ?? new Set()).add(change))
+    else for (const [unit, change] of changedUnits(was, now, checked)) units.set(unit, (units.get(unit) ?? new Set<string>()).add(change))
   }
   counts.units = [...units].map(([unit, changes]) => `${unit}: ${[...changes].toSorted().join(', ')}`).toSorted()
   return counts
