@@ -91,9 +91,11 @@ function accessFor(roster: LocalRoster, state?: LocalState) {
       : (cached?.differences ?? null)
   return {
     ...cached,
-    // A copy an older app left here, without the mark `downloaded` gives, opens as `customUnits: false`: a builder opened
-    // on it says so in every save (`fromOlderCopy`), even once a refetch has marked the device copy under it.
-    roster: (roster as { customUnits?: true }).customUnits === true ? roster : { ...roster, customUnits: false as const },
+    roster,
+    // A copy an older app left here, without the mark `downloaded` gives: a builder opened on it says so in every save
+    // (`fromOlderCopy`), even once a refetch has marked the device copy under it. Beside the roster, not on it, as code
+    // that queues the roster itself would send the flag where no schema takes it.
+    olderCopy: (roster as { customUnits?: true }).customUnits !== true,
     editable: true,
     faction: factionFor(roster.catalogueId) ?? cached?.faction ?? null,
     variants: variants.length ? variants : (cached?.variants ?? []),

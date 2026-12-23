@@ -11,8 +11,7 @@ import { draftKey, type RosterDraft, rosterDraftOf, savedDraft } from './rosterD
 import type { RosterSetup } from './RosterSetupDialog'
 import { saveFailureReason } from './saveFailure'
 
-/** `customUnits: false` is a copy an older app left on this device, without the customisations the server kept. */
-type OpenedRoster = Parameters<typeof savedDraft>[0] & { picks: RosterPick[]; updatedAt?: number; customUnits?: boolean }
+type OpenedRoster = Parameters<typeof savedDraft>[0] & { picks: RosterPick[]; updatedAt?: number }
 type SavedPrep = Parameters<typeof savedDraft>[1]
 
 /**
@@ -23,6 +22,7 @@ type SavedPrep = Parameters<typeof savedDraft>[1]
  */
 export function useRosterAutosave({
   initial,
+  olderCopy = false,
   prep,
   name,
   setup,
@@ -35,6 +35,8 @@ export function useRosterAutosave({
   reload,
 }: {
   initial: OpenedRoster
+  /** `initial` is a copy an older app left on this device, without the customisations the server kept. */
+  olderCopy?: boolean
   prep: SavedPrep
   name: string
   setup: Omit<RosterSetup, 'name'>
@@ -65,7 +67,7 @@ export function useRosterAutosave({
   const savedAt = useRef(initial.updatedAt ?? 0)
   // Whether the picks this page edits came from a copy without the customisations. A refetch can mark the device copy while
   // the page keeps the picks it opened with, so the mark comes from the copy the page last took in, never the device's.
-  const fromOlderCopy = useRef(initial.customUnits === false)
+  const fromOlderCopy = useRef(olderCopy)
   const reportedDiscoverEdit = useRef(false)
   const reportDiscoverEdit = () => {
     if (!discoverySource || reportedDiscoverEdit.current) return
@@ -100,14 +102,19 @@ export function useRosterAutosave({
   useEffect(() => {
     if (!savedId) return
     const incoming = draftKey(savedDraft(initial, prep))
-    if (incoming === lastApplied.current || (initial.updatedAt ?? 0) < savedAt.current) return
+    if (incoming === lastApplied.current) {
+      // The page already shows this copy, so a marked one holds no customisation the page lacks.
+      if (!olderCopy) fromOlderCopy.current = false
+      return
+    }
+    if ((initial.updatedAt ?? 0) < savedAt.current) return
     if (save.isPending || currentDraftKey !== lastSaved.current || settledListName !== listName || settledPicks !== annotated) return
 
     lastApplied.current = incoming
     lastSaved.current = incoming
-    fromOlderCopy.current = initial.customUnits === false
+    fromOlderCopy.current = olderCopy
     adoptSaved()
-  }, [annotated, currentDraftKey, initial, listName, prep, save.isPending, savedId, settledListName, settledPicks])
+  }, [annotated, currentDraftKey, initial, listName, olderCopy, prep, save.isPending, savedId, settledListName, settledPicks])
   const saveDraft = () => {
     if (!editable || !setup.catalogueId) return
     if (currentDraftKey === lastSaved.current) return

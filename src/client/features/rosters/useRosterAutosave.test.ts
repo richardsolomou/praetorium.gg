@@ -20,9 +20,9 @@ vi.mock('../../queries', async (importOriginal) => ({
 
 const prep = { stratagems: [], secondaries: [] }
 const champion = { points: 20, abilities: [{ name: 'Crucible Champion', description: 'Fights first.' }] }
-// A copy as the page opens it: `customUnits: false` is a copy an older app left on this device, without the
-// customisations the server kept; a refetch brings the server's copy with them, which marks it.
-const copy = (updatedAt: number, customUnits: boolean, picks: RosterPick[]) => ({
+// A copy as the page opens it: an older one is a copy an older app left on this device, without the customisations the
+// server kept; a refetch brings the server's copy with them.
+const copy = (updatedAt: number, older: boolean, picks: RosterPick[]) => ({
   id: 'list',
   name: 'Shield Host',
   catalogueId: 'custodes',
@@ -34,10 +34,10 @@ const copy = (updatedAt: number, customUnits: boolean, picks: RosterPick[]) => (
   visibility: 'private' as const,
   source: 'editable' as const,
   updatedAt,
-  customUnits,
+  older,
 })
-const stripped = copy(100, false, [{ entryId: 'captain' }, { entryId: 'guard' }])
-const fetched = (updatedAt: number) => copy(updatedAt, true, [{ entryId: 'captain', custom: champion }, { entryId: 'guard' }])
+const stripped = copy(100, true, [{ entryId: 'captain' }, { entryId: 'guard' }])
+const fetched = (updatedAt: number) => copy(updatedAt, false, [{ entryId: 'captain', custom: champion }, { entryId: 'guard' }])
 
 let edit: (picks: RosterPick[]) => void = () => {}
 let reloads = 0
@@ -51,6 +51,7 @@ function Builder({ initial }: { initial: ReturnType<typeof copy> }) {
   }, [])
   useRosterAutosave({
     initial,
+    olderCopy: initial.older,
     prep,
     name,
     setup,
@@ -115,4 +116,13 @@ it("says a save read the customisations once the builder takes in the server's c
   await act(async () => edit([...fetched(150).picks, { entryId: 'wardens' }]))
   await settle()
   expect({ reloads, sent: sent() }).toEqual({ reloads: 1, sent: [{ fromOlderCopy: false, picks: 3 }] })
+})
+
+it("says a save read the customisations once a refetch shows the server's copy is the one the page holds", async () => {
+  mocks.save.mockResolvedValue({ id: 'list', updatedAt: 300 })
+  await show(stripped)
+  await show({ ...stripped, updatedAt: 150, older: false })
+  await act(async () => edit([...stripped.picks, { entryId: 'wardens' }]))
+  await settle()
+  expect({ reloads, sent: sent() }).toEqual({ reloads: 0, sent: [{ fromOlderCopy: false, picks: 3 }] })
 })
