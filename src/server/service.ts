@@ -16,6 +16,7 @@ import {
   withAuthoritativeAwards,
   hydrateAuthoritativeAwards,
   resolvedMissionForSide,
+  scoreGuides,
   setupReferenceError,
   repairPrepReferenceError,
   setupPrepError,
@@ -1007,7 +1008,7 @@ export class PraetoriumService {
     const fold = battleFoldArgs(history.players, servedBattleLog(history.battle.id, history.log))
     const state = reduceBattle(...fold)
     if (rules) hydrateAuthoritativeAwards(state, rules)
-    const view = battleView(history.battle, history.players, state, userId, refereeName)
+    const view = battleView(history.battle, history.players, state, userId, refereeName, scoreGuides(state.settings, rules))
     const missionForSide = (side: number) => (rules ? resolvedMissionForSide(state, rules, side) : null)
     // A referee's mission is the side they act from, the opener's, as setup completes its steps from it.
     const viewerSide = state.players.find((player) => player.id === actingSeat(state, userId))?.side

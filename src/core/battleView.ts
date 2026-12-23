@@ -209,7 +209,7 @@ export type BattleView = {
     secondaryDrawTarget: number
     secondariesToReview: string[]
   }[]
-  /** The conventional ceilings, for display beside a total. */
+  /** The ceilings shown beside a total whose side's mission states none: its pack's, else the conventional ones. */
   guides: { primary: number; secondary: number }
   deploymentId: string | null
   /** The organizer chose the battlefield, so the setup only shows it. */
@@ -250,6 +250,8 @@ export function battleView(
   viewerId: PlayerId,
   /** The referee's name, which only the account database knows. */
   refereeName: string | null = null,
+  /** The ceilings of the battle's mission pack (`scoreGuides`), which only the rules know. */
+  guides: BattleView['guides'] = { primary: PRIMARY_GUIDE, secondary: SECONDARY_GUIDE },
 ): BattleView {
   const refereeing = refereeSeat(state, viewerId) !== null
   const automated = new Set(players.filter((player) => player.automated).map((player) => player.id))
@@ -388,7 +390,7 @@ export function battleView(
         })),
       }
     }),
-    guides: { primary: PRIMARY_GUIDE, secondary: SECONDARY_GUIDE },
+    guides,
     deploymentId: state.deploymentId,
     battlefieldFixed: state.battlefieldFixed,
     clockFixed: state.clockFixed,

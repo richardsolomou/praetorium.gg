@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { type Command, reduceBattle, sideDisposition, validate } from '../core/battle'
 import { terrainMatchupIds } from '../contracts/terrainReference'
-import { ALICE, BOB, PLAYERS, builtRoster, factionOnly, log } from '../core/battle.fixtures'
+import { ALICE, BOB, NAMES, PLAYERS, builtRoster, factionOnly, log } from '../core/battle.fixtures'
 import type { MissionAward } from '../core/scoring'
 import {
   hydrateAuthoritativeAwards,
@@ -12,6 +12,7 @@ import {
   withAuthoritativeAwards,
 } from './battleRules'
 import type { LoadedRules } from './rules'
+import { workspaceScreen } from './workspaceBattle'
 import type { PrimaryReplacement } from '../contracts/missions'
 
 const award: MissionAward = {
@@ -431,5 +432,42 @@ it('gives each side of a Combat Patrol battle the primary it picked, and holds t
     'missing-deployment',
     'pack-format',
     [null, 'pack-format', 'pack-format'],
+  ])
+})
+
+it('shows the caps of the pack a battle is played under beside its totals, and the conventional guides under none', () => {
+  // A side whose dispositions meet in no mission of the pack reads these, so they come from the pack and not the side.
+  const loaded = {
+    ...rules,
+    missions: new Map([
+      ['pack|purge|purge', { ...rules.missions.get('reconnaissance|reconnaissance')!, gameCap: 40, secondaryGameCap: 35, packId: 'pack' }],
+    ]),
+    // A pack VS Data leaves a cap of `unresolved` compiles it to null, as a download from before the field omits it.
+    detachmentPacks: [
+      { id: 'patrol', name: 'Patrol', roundCap: 15, gameCap: 30, secondaryGameCap: 25, primaries: [] },
+      { id: 'unstated', name: 'Unstated', roundCap: null, gameCap: 30, primaries: [] },
+    ],
+    primaries: [],
+    secondaries: [],
+  } as unknown as LoadedRules
+  const guides = (missionPackId: string | null, manual = false) => {
+    const history = log(
+      [
+        ALICE,
+        { kind: 'configure-battle', limit: 2000, missionPackId, terrainLayoutId: null, twistId: null, clockLimitMinutes: null, manual },
+      ],
+      [ALICE, builtRoster('First', [])],
+      [BOB, builtRoster('Second', [])],
+      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+    )
+    const players = NAMES.map((player, side) => ({ ...player, side, automated: false }))
+    return workspaceScreen({ battle: { id: 'battle', token: 'token', createdAt: 0 }, players, log: history }, ALICE, loaded).view.guides
+  }
+  expect([guides('pack'), guides('patrol'), guides('unstated'), guides(null), guides('pack', true)]).toEqual([
+    { primary: 40, secondary: 35 },
+    { primary: 30, secondary: 25 },
+    { primary: 30, secondary: 40 },
+    { primary: 50, secondary: 40 },
+    { primary: 50, secondary: 40 },
   ])
 })
