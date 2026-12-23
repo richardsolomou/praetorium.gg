@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { armyChoiceStanding, type ChoiceBlock, choiceChangeBlocks, type ChoiceClock, type FrozenChoiceLimit } from './armyChoiceLimits'
+import {
+  armyChoiceStanding,
+  type ChoiceBlock,
+  choiceBlockMessage,
+  choiceChangeBlocks,
+  type ChoiceClock,
+  type FrozenChoiceLimit,
+} from './armyChoiceLimits'
 import { type ArmyChoiceUse, type BattleMoment, type Command, applyEntry, commandRefusal, reduceBattle } from './battle'
 import type { ChoiceMoment, ChoiceSelection } from './battleChoices'
 import { ALICE, BOB, CAROL, PLAYERS, advance, builtRoster, log, roster, turns } from './battle.fixtures'
@@ -369,6 +376,13 @@ const SELECTIONS: Row[] = [
     'locked',
   ],
   [
+    'Murderous Agenda holds a Contract until the round it is completed in',
+    limitOf('Murderous Agenda'),
+    [contract('Cull', '1A', { completed: 3 })],
+    contract('Raid', '2A'),
+    'locked',
+  ],
+  [
     'Murderous Agenda picks any Contract once completed',
     limitOf('Murderous Agenda'),
     [contract('Cull', '1A', { completed: 2 })],
@@ -407,6 +421,21 @@ const SELECTIONS: Row[] = [
     null,
   ],
   ['Blood Tithe keeps an earlier buy, as it stacks', limitOf('Blood Tithe'), [tithe('Rage', '1A')], tithe('Rage', '4B'), 'active'],
+  [
+    'Blood Tithe refuses a buy recorded late of an option it buys later in the battle',
+    limitOf('Blood Tithe'),
+    [tithe('Rage', '3A')],
+    tithe('Rage', '1A'),
+    'active',
+  ],
+  [
+    'Blood Tithe refuses a correction to an option it buys later in the battle',
+    limitOf('Blood Tithe'),
+    [tithe('Fury', '1A'), tithe('Rage', '3A')],
+    tithe('Rage', '1A'),
+    'active',
+    REPLACES,
+  ],
   [
     'Benedictions of the Omnissiah holds for the battle once picked',
     limitOf('Benedictions of the Omnissiah'),
@@ -586,8 +615,8 @@ describe('the pick limits VS Data records for each army rule', () => {
 })
 
 describe('an army’s standing on a rule', () => {
-  const standing = (limit: FrozenChoiceLimit, uses: ArmyChoiceUse[], now: string, options: string[], rolled?: boolean) =>
-    armyChoiceStanding([limit], limit.rule, uses, clockAt(at(now)), options, rolled)
+  const standing = (limit: FrozenChoiceLimit, uses: ArmyChoiceUse[], now: string, options: string[]) =>
+    armyChoiceStanding([limit], limit.rule, uses, clockAt(at(now)), options)
 
   it('always has one Prioritised Efficiency option active, before a pick and long after it', () => {
     const options = ['Hostile Acquisition', 'Reclaim']
@@ -609,7 +638,7 @@ describe('an army’s standing on a rule', () => {
     ]).toEqual([['N/A - Deathly Terror (Aura)', '2 - Doom'], ['Rage', 'Fury'], ['Devastator'], []])
   })
 
-  it('reads each option as a press now would stand, and the extra uses left and their source', () => {
+  it('reads only what is active, whether the pick holds, and the extra uses left and their source', () => {
     const limit = extra({ source: 'Codex Discipline', count: 1 })
     const read = standing(
       { ...limit, restrictions: [{ source: 'Sanguinius’ Fury', only: ['Assault'], units: ['DEATH COMPANY'] }] },
@@ -617,17 +646,7 @@ describe('an army’s standing on a rule', () => {
       '3A',
       ['Assault', 'Devastator'],
     )
-    expect(read).toEqual({
-      limited: true,
-      active: [],
-      options: [
-        { option: 'Assault', active: false },
-        { option: 'Devastator', active: false, blocked: 'spent' },
-      ],
-      locked: false,
-      extraUses: [{ source: 'Codex Discipline', left: 0 }],
-      restrictions: [{ source: 'Sanguinius’ Fury', only: ['Assault'], units: ['DEATH COMPANY'] }],
-    })
+    expect(read).toEqual({ active: [], locked: false, extraUses: [{ source: 'Codex Discipline', left: 0 }] })
   })
 
   it('reads an early press by the army going second as the round’s pick from its Command phase, the last one active until then', () => {
@@ -664,36 +683,13 @@ describe('an army’s standing on a rule', () => {
       { source: 'Assault Mastery', options: ['Assault'], left: 0 },
     ]))
 
-  it('reads a third rolled option as past the limit, as a rolled press keeps the round’s other rolled ones', () =>
-    expect(
-      standing(
-        limitOf('Combat Drugs'),
-        [drug('Hypex', '1A', { rolled: true }), drug('Splintermind', '1A', { rolled: true })],
-        '1A',
-        ['Hypex', 'Splintermind', 'Frenzon'],
-        true,
-      ).options.find((option) => option.option === 'Frenzon'),
-    ).toEqual({ option: 'Frenzon', active: false, blocked: 'at-once' }))
-
   it('reads every option active under a rule that keeps them so, and a unit’s own pick as no use of the army’s', () =>
     expect([
-      standing(limitOf('Harbingers of Dread', { allActive: 'Paragons of Terror' }), [], '1A', ['2 - Doom', '3 - Darkness']).active,
-      standing(limitOf('Combat Doctrines'), [{ ...doctrine('Devastator', '1A'), unitKey: 'u0' }], '2A', ['Devastator']).options,
-    ]).toEqual([['2 - Doom', '3 - Darkness'], [{ option: 'Devastator', active: false }]]))
-
-  it('reads a press this round as replacing its pick, or joining it where the rule takes several at once', () =>
-    expect([
-      standing(limitOf('Combat Doctrines'), [doctrine('Devastator', '1A')], '1A', ['Devastator', 'Tactical']).options,
-      standing(limitOf('Blessings of Khorne'), [blessing('Rage', '1A'), blessing('Fury', '1A')], '1A', ['Rage', 'Wrath']).options,
+      standing(limitOf('Harbingers of Dread', { allActive: 'Paragons of Terror' }), [], '1A', ['2 - Doom', '3 - Darkness']),
+      standing(limitOf('Combat Doctrines'), [{ ...doctrine('Devastator', '1A'), unitKey: 'u0' }], '1A', ['Devastator']),
     ]).toEqual([
-      [
-        { option: 'Devastator', active: true },
-        { option: 'Tactical', active: false },
-      ],
-      [
-        { option: 'Rage', active: true },
-        { option: 'Wrath', active: false, blocked: 'at-once' },
-      ],
+      { active: ['2 - Doom', '3 - Darkness'], locked: false, extraUses: [] },
+      { active: [], locked: false, extraUses: [] },
     ]))
 
   it('reads a locked pick, and none until it is completed', () => {
@@ -703,6 +699,11 @@ describe('an army’s standing on a rule', () => {
       standing(limitOf('Murderous Agenda'), [contract('Cull', '1A', { completed: 3 })], '3A', ['Cull']).locked,
     ]).toEqual([true, true, false])
   })
+
+  it('reads no lock where another rule adds an army pick beside a pick that holds, as the battle takes one', () =>
+    expect(standing(limitOf('Nurgle’s Gift (Aura)', { addedBy: ['Final Ingredient'] }), [gift('Miasma', '1A')], '2A', ['Rot']).locked).toBe(
+      false,
+    ))
 
   it('takes a use an older server folded, with no moment, as one that never blocks and never runs out', () => {
     const { phase: _phase, turn: _turn, ...timeless } = doctrine('Devastator', '1A')
@@ -721,15 +722,16 @@ const press = (rule: string, option: string | null, fields: Partial<Use> = {}): 
   ...fields,
 })
 /** Alice's list, its limits frozen as fielding freezes them, and the battle begun with her going first, or `first`. */
-const opening = (limits: FrozenChoiceLimit[] | null, first = ALICE): [string, Command][] => {
+const fielding = (limits: FrozenChoiceLimit[] | null): Command => {
   const army = builtRoster('Marines', ['Captain', 'Intercessors']) as Extract<Command, { kind: 'attach-roster' }>
   const built = limits ? { ...army.roster.built!, choiceLimits: limits } : army.roster.built!
-  return [
-    [ALICE, { ...army, roster: { ...army.roster, built } }],
-    [BOB, roster('Tyranids')],
-    [ALICE, { kind: 'begin-battle', firstPlayerId: first }],
-  ]
+  return { ...army, roster: { ...army.roster, built } }
 }
+const opening = (limits: FrozenChoiceLimit[] | null, first = ALICE): [string, Command][] => [
+  [ALICE, fielding(limits)],
+  [BOB, roster('Tyranids')],
+  [ALICE, { kind: 'begin-battle', firstPlayerId: first }],
+]
 const round = (): [string, Command][] => [...turns(6, ALICE), ...turns(6, BOB)]
 const fold = (limits: FrozenChoiceLimit[] | null, ...entries: [string, Command][]) =>
   reduceBattle(PLAYERS, log(...opening(limits), ...entries))
@@ -866,6 +868,56 @@ describe('a pick the battle refuses for its limits', () => {
     )
   })
 
+  it('marks a queued use by the limits of the list it is read with, as one fielded again mid-battle changes them', () => {
+    const queued = fold(doctrines, ...spentAgain, [ALICE, press('Combat Doctrines', 'Devastator')])
+    const discipline = [extra({ source: 'Codex Discipline', count: 1 })]
+    expect([
+      marks(queued),
+      marks(fold(doctrines, ...spentAgain, [ALICE, press('Combat Doctrines', 'Devastator')], [ALICE, fielding(discipline)])),
+    ]).toEqual([
+      [
+        ['Devastator', 1, undefined],
+        ['Devastator', 2, 'spent'],
+      ],
+      [
+        ['Devastator', 1, undefined],
+        ['Devastator', 2, undefined],
+      ],
+    ])
+  })
+
+  it('marks a queued Contract a held one kept off, though that one was completed in a later round', () =>
+    expect(
+      marks(
+        fold(
+          [limitOf('Murderous Agenda')],
+          [ALICE, press('Murderous Agenda', 'Cull')],
+          ...round(),
+          [ALICE, press('Murderous Agenda', 'Raid')],
+          ...round(),
+          [ALICE, press('Murderous Agenda', 'Cull', { corrects: { round: 1, option: 'Cull', completes: true } })],
+        ),
+      ),
+    ).toEqual([
+      ['Cull', 1, undefined],
+      ['Raid', 2, 'locked'],
+    ]))
+
+  it('refuses a use past the most a battle can hold of one rule, live or queued', () => {
+    const late = (buy: number): [string, Command] => [
+      ALICE,
+      press('Blood Tithe', `Buy ${buy}`, { missed: { round: 1, phase: 'command', turn: ALICE } }),
+    ]
+    const state = fold(null, ...round(), ...Array.from({ length: 200 }, (_, buy) => late(buy)))
+    const full = ['choice-uses-full', 'the army has recorded as many uses of Blood Tithe as a battle can hold']
+    expect([
+      state.players[0]!.choiceUses.length,
+      refusal(state, late(200)[1]),
+      refusal(state, late(200)[1], true),
+      refusal(state, press('Blood Tithe', 'Now')),
+    ]).toEqual([200, full, full, full])
+  })
+
   it('swaps two recorded doctrines by a take back, a correction and a late add, each allowed', () => {
     const recorded: [string, Command][] = [
       [ALICE, press('Combat Doctrines', 'Devastator')],
@@ -893,8 +945,9 @@ describe('a pick the battle refuses for its limits', () => {
   })
 })
 
-// Every rule shape in the tables, played in random battles: each press the standing reads as open the battle accepts, and
-// each it reads as blocked the battle refuses. Seeded, so every run plays the same battles.
+// Every rule shape in the tables, played in random battles: an option the standing reads as active the battle refuses as
+// active, for a rule that doesn't stack, and while the standing reads the pick as held it refuses another option as
+// locked. Seeded, so every run plays the same battles.
 describe('the standing and the battle agree on each press', () => {
   const seeded = (seed: number) => () => {
     seed = (seed + 0x6d2b79f5) | 0
@@ -945,9 +998,9 @@ describe('the standing and the battle agree on each press', () => {
           order: (moment) => momentOrder(state, moment),
           own: (turn) => sameSide(state, turn, ALICE),
         }
-        const standing = armyChoiceStanding([limit], limit.rule, uses, clock, options, rolled)
+        const standing = armyChoiceStanding([limit], limit.rule, uses, clock, options)
         // A press keeps the round's open picks beside it where the rule takes several at once, and a rolled one the
-        // round's other rolled ones where it rolls several, as the standing reads a press; else it replaces them.
+        // round's other rolled ones where it rolls several, as the panel sends one; else it replaces them.
         const several = selection.stacks || selection.choose > 1 || limit.addedBy?.length
         const rolls = rolled === true && (selection.roll?.count ?? 0) > 1
         const alongside = open.filter((use) => several || (rolls && use.rolled === true)).map((use) => use.option)
@@ -956,9 +1009,15 @@ describe('the standing and the battle agree on each press', () => {
           ...(alongside.length ? { alongside } : {}),
         })
         const refusedNow = commandRefusal(state, ALICE, command, false, false)
-        const blocked = standing.options.find((each) => each.option === option)?.blocked
-        if (Boolean(blocked) !== (refusedNow?.code === 'pick-limit'))
-          disagreements.push({ battle, round: state.round, phase: state.phase, uses: [...uses], command, blocked, refused: refusedNow })
+        const active = standing.active.includes(option)
+        // A press in the other army's turn of a rule picked in the army's own Command phase counts from that phase, where
+        // the pick active now may have run out.
+        const commandOnly = selection.at.every((moment) => 'phase' in moment && moment.phase === 'command' && moment.turn === 'your-turn')
+        const counts = clock.own(clock.now.turn) || !commandOnly
+        const expected: ChoiceBlock | null = active ? (selection.stacks || !counts ? null : 'active') : standing.locked ? 'locked' : null
+        const wanted = expected && refused(choiceBlockMessage(expected, limit.rule, option, selection))
+        if (wanted && (refusedNow?.code !== wanted[0] || refusedNow.message !== wanted[1]))
+          disagreements.push({ battle, round: state.round, phase: state.phase, uses: [...uses], command, expected, refused: refusedNow })
         if (!refusedNow) play(ALICE, command)
       }
     }
