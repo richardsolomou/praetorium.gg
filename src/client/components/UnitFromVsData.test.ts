@@ -97,6 +97,37 @@ it('names the cap within an allowance, as a Sokar-pattern Stormbird’s one Rhin
   ])
 })
 
+it('says a transport seats some models by their Wounds, without the spaces an older reader sizes them by', () => {
+  const unit = vsDataUnitSchema.parse({
+    sizes: [],
+    models: [],
+    options: [],
+    transport: {
+      loads: [[{ count: 'models', limit: 48, selectors: ['T’AU EMPIRE INFANTRY'], byWounds: [{ limit: 6, selectors: ['BATTLESUIT'] }] }]],
+      space: [{ selectors: ['BATTLESUIT'], moreWoundsThan: 3, size: 4 }],
+    },
+  })
+  expect(unitTransport(unit).map((runs) => runs.map((run) => run.text).join(''))).toEqual([
+    'Carries 48 T’AU EMPIRE INFANTRY models (including up to 6 BATTLESUIT models, each taking the space of as many models as its Wounds).',
+  ])
+})
+
+it('names the models a transport sizes apart from their unit', () => {
+  const unit = vsDataUnitSchema.parse({
+    sizes: [],
+    models: [],
+    options: [],
+    transport: {
+      space: [{ selectors: ['DEATH KORPS GRENADIER SQUAD'], size: 2 }],
+      modelSpace: [{ models: ['Grenadier Sergeant', 'Grenadiers'], size: 1 }],
+    },
+  })
+  expect(unitTransport(unit).map((runs) => runs.map((run) => run.text).join(''))).toEqual([
+    'DEATH KORPS GRENADIER SQUAD models take the space of 2 models.',
+    'Models named Grenadier Sergeant or Grenadiers take the space of 1 model, whatever their keywords.',
+  ])
+})
+
 it('leaves a transport’s Firing Deck to its core ability', () => {
   expect(
     unitTransport({
