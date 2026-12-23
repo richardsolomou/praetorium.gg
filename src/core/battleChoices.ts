@@ -24,9 +24,17 @@ export type BattleChoice = {
   /**
    * `summary` is the option's own summary Markdown, where VS Data writes one; `condition`, a switch's condition where its
    * reading names it whole; `name`, what an option VS Data names only by its place, as Option 1, does, which the player
-   * reads in place of its label, the pick's saved name.
+   * reads in place of its label, the pick's saved name. `combines` marks an option another rule makes of several
+   * together, as "Both · Transcendent Cogitation", by that rule's name.
    */
-  options: { label: string; effects: ActiveCombatRule['effects']; summary?: string; condition?: string; name?: string }[]
+  options: {
+    label: string
+    effects: ActiveCombatRule['effects']
+    summary?: string
+    condition?: string
+    name?: string
+    combines?: string
+  }[]
   /** One pick for the whole army, as a Doctrina Imperative; otherwise each unit has its own, as an Order. */
   armyWide: boolean
   /** The keyword a unit gains when the player selects it, as Halo Override; only selected units have the army's pick. */
@@ -169,6 +177,7 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
     const offered = together.map(({ labels, source }) => ({
       label: togetherLabel({ labels, source }),
       effects: battleChoiceEffects(chosen, labels),
+      combines: source,
     }))
     return [{ rule, options: [...chosen, ...offered], armyWide, ...extent }]
   })

@@ -1,0 +1,89 @@
+import { Plus } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+import { type BattleChoice, battleChipLabels } from '../../../../core/battleChoices'
+import { formatList } from '../../../../core/text'
+import { unitPickLasts } from '../../../../core/unitChoicePicks'
+import { pressedClass } from '../../../components/pressedClass'
+import type { UnitPickShown } from './BattleChoices'
+
+const smallChip = `${pressedClass} min-h-6 px-1.5 py-0`
+
+/**
+ * A unit's own pick of an army-wide rule under the army's on its datasheet, named by the ability giving it, as
+ * "Strategic Acumen, this unit only": only the options the unit may take, its pick now pressed, and one line saying
+ * whether it replaces the army's pick or adds to it, and for how long. A unit held to some options says so whatever the
+ * army picks, and one with no pick VS Data records can open one For this unit. `onPress` is absent where this device
+ * only reads the unit, as the opponent's does.
+ */
+export function UnitPick({
+  choice,
+  shown,
+  onPress,
+  onOpen,
+}: {
+  choice: BattleChoice
+  shown: UnitPickShown
+  onPress?: ((label: string) => void) | undefined
+  onOpen?: (() => void) | undefined
+}) {
+  const rule = choice.rule.name
+  const short = battleChipLabels(rule, choice.options)
+  const named = (labels: readonly string[]) => formatList(labels.map((label) => short.get(label) ?? label))
+  const { group, now, armyPick, restriction } = shown
+  const held = restriction ? (
+    <p className="text-xs text-dim">
+      {named(restriction.only)} only, from {restriction.source}
+    </p>
+  ) : null
+  if (!group)
+    return (
+      <>
+        {held}
+        {onOpen ? (
+          <Button variant="ghost" size="sm" className="h-6 self-start px-1.5 text-xs text-parchment" onClick={onOpen}>
+            <Plus className="size-3.5" aria-hidden /> For this unit
+          </Button>
+        ) : null}
+      </>
+    )
+  const name = `${group.source ?? rule}, this unit only`
+  // A pick once per battle made in an earlier round is spent: it still shows while it holds, but can't be made again.
+  const spent = group.once && now.rounds.length > 0 && !now.thisRound.length
+  const lasts = unitPickLasts(group.lasts)
+  const army = armyPick.length ? `the army’s ${named(armyPick)}` : 'the army’s pick'
+  const line = [group.with === 'adds' ? `Adds to ${army}` : `Replaces ${army}`, lasts].filter(Boolean).join(' ')
+  return (
+    <div className="space-y-1">
+      {held}
+      <p className="text-xs text-bone">
+        {name}
+        {group.rolled ? <span className="text-dim">, rolled</span> : null}
+      </p>
+      <fieldset aria-label={`${rule}: ${name}`} className="m-0 flex min-w-0 flex-wrap gap-1 border-0 p-0">
+        {group.options.map((label) => {
+          const pressed = group.all ? now.current.length > 0 : now.current.includes(label)
+          const option = choice.options.find((each) => each.label === label)
+          return (
+            <Button
+              key={label}
+              variant="outline"
+              size="sm"
+              aria-pressed={pressed}
+              aria-label={option?.name ?? label}
+              disabled={!onPress || spent}
+              className={cn(smallChip, 'gap-1.5')}
+              onClick={() => onPress?.(label)}
+            >
+              <span className={pressed ? undefined : 'text-bone'}>{short.get(label) ?? label}</span>
+            </Button>
+          )
+        })}
+      </fieldset>
+      <p className="text-xs text-dim">
+        {line}
+        {spent ? ` · Used ${now.rounds.map((round) => `R${round}`).join(' ')}` : ''}
+      </p>
+    </div>
+  )
+}

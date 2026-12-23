@@ -159,6 +159,7 @@ export const SidePanel = memo(function SidePanel({
              */}
             <ArmyRoster
               token={view.token}
+              battle={view}
               onSimulate={onSimulate}
               army={army}
               finished={view.status === 'finished'}

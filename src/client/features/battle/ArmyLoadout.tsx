@@ -1,12 +1,14 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import type { UnitState } from '../../../core/battle'
 import type { ChoiceUseChange } from '../../../core/armyChoiceUses'
 import type { Army } from '../../sides'
-import { setupPriceQuery } from '../../queries'
+import { combatantDatasheetQuery, setupPriceQuery } from '../../queries'
 import { Loadout } from '../rosters/builder/Loadout'
 import { CustomUnitSection } from '../rosters/builder/CustomUnit'
-import type { ChoiceBattle } from '../rosters/builder/BattleChoices'
+import type { ChoiceBattle, UnitChoiceRead } from '../rosters/builder/BattleChoices'
+import { armyChoiceClock, type ChoiceBattle as ClockBattle } from '../../../core/armyChoicePress'
+import { type HeldChoicePick, unitChoiceKeys } from '../../../core/unitChoicePicks'
 import { sampleChoiceScope } from '../rosters/builder/battleChoicePicks'
 import { isSampleSeat } from '../../../contracts/battles'
 import { normalisePicks } from '../rosters/rosterPicks'
@@ -33,14 +35,20 @@ export function ArmyLoadout({
   seek,
   choiceRound = 0,
   recordChoice,
+  battle,
 }: {
   army: Army
   unit: UnitState
   seek?: { line: number; press: number }
   /** The battle round, 0 in setup, which an army-wide pick made here is this round's use for. */
   choiceRound?: number
-  /** Records the army's use of an army-wide pick this round, where this device plays the army while the battle runs. */
-  recordChoice?: (rule: string, change: ChoiceUseChange) => void
+  /**
+   * Records the army's use of an army-wide pick this round, or with `unitKey` the unit's own, where this device plays the
+   * army while the battle runs.
+   */
+  recordChoice?: (rule: string, change: ChoiceUseChange & { rolled?: true }, unitKey?: string) => void
+  /** The battle's moment and seats, which a unit's own pick is read against: how long it holds. */
+  battle?: ClockBattle
 }) {
   const built = army.roster!.built!
   const picks = normalisePicks(built.picks ?? [])
@@ -50,10 +58,16 @@ export function ArmyLoadout({
   const { data: priced, error, isPending } = useQuery(setupPriceQuery({ ...built, detachmentIds, fielded }, picks))
   const selected = priced?.units[army.units.findIndex((candidate) => candidate.key === unit.key)]
   const standing = standingLoadoutPicks(picks, army.units, priced?.units ?? [])
+  const unitChoices = useUnitChoices(army, unit, standing, priced?.units ?? [], battle, recordChoice)
   const choiceBattle = {
     ...loadoutPicksBattle(picks, army.units, priced?.units ?? [], army.roster!.fieldedAt ?? 0),
     // In a battle the army's army-wide pick is its latest use the battle recorded, never the list's.
-    armyUses: { uses: army.choiceUses, round: choiceRound, record: recordChoice },
+    armyUses: {
+      uses: army.choiceUses,
+      round: choiceRound,
+      ...(recordChoice ? { record: (rule: string, change: ChoiceUseChange) => recordChoice(rule, change) } : {}),
+      unit: unitChoices,
+    },
   }
   const matches = selected?.entryId === unit.entryId
   const scoutsFor = useMemo(
@@ -153,6 +167,56 @@ export function ArmyLoadout({
 }
 
 const ignoreEdit = () => undefined
+
+/**
+ * What the datasheet reads of the unit's own picks (`UnitChoiceRead`): the units it stands for as the battle stands, the
+ * picks each one's abilities give, read from each one's datasheet as the unit's own is read, and the army's clock and
+ * frozen limits. A member whose datasheet hasn't loaded yet gives nothing until it has.
+ */
+function useUnitChoices(
+  army: Army,
+  unit: UnitState,
+  standing: readonly RosterPick[],
+  priced: readonly { key: number; entryId: string }[],
+  battle: ClockBattle | undefined,
+  record: ((rule: string, change: ChoiceUseChange & { rolled?: true }, unitKey?: string) => void) | undefined,
+): UnitChoiceRead {
+  const built = army.roster!.built!
+  const keys = unitChoiceKeys(army.units, unit.key)
+  const fallen = fallenPicks(army.units, priced)
+  const members = keys.flatMap((key) => {
+    const at = army.units.findIndex((candidate) => candidate.key === key)
+    const pick = priced[at]
+    return pick && pick.entryId === army.units[at]!.entryId ? [{ key, pickIndex: pick.key, entryId: pick.entryId }] : []
+  })
+  const reads = useQueries({
+    queries: members.map(({ pickIndex, entryId }) => ({
+      ...combatantDatasheetQuery(
+        built.catalogueId,
+        entryId,
+        built.detachmentIds ?? [],
+        standing,
+        pickIndex,
+        fallen.filter((index) => index !== pickIndex),
+        { at: army.roster!.fieldedAt },
+      ),
+      enabled: standing[pickIndex]?.entryId === entryId,
+    })),
+  })
+  const picks: HeldChoicePick[] = members.flatMap(({ key }, at) =>
+    (reads[at]?.data?.battleChoicePicks ?? []).map((pick) => ({ ...pick, holder: key })),
+  )
+  return {
+    key: unit.key,
+    keys,
+    picks,
+    ...(built.choiceLimits ? { limits: built.choiceLimits } : {}),
+    clock: battle ? armyChoiceClock(battle, army.playerId) : null,
+    ...(record
+      ? { record: (rule: string, change: ChoiceUseChange & { rolled?: true }, unitKey: string) => record(rule, change, unitKey) }
+      : {}),
+  }
+}
 
 /**
  * The list's picks as the battle stands: an attachment holds only while both units stand, so a destroyed leader no longer
