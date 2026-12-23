@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.350.54 (2026-12-23)
+
+### Patch Changes
+
+- 8ccf538: [rosters] Discover's filter counts keep up with newly published lists while the page is open, so a filter no longer stays unavailable when a list below matches it.
+- b84fcd9: [rosters] King of the Colosseum's limit of two Enhancements now counts one held by a T'au Ethereal, and one a Detachment gives automatically.
+- ad009a0: [battles] Older battles show their battlefield map again.
+
 ## 0.350.53 (2026-12-23)
 
 ### Patch Changes

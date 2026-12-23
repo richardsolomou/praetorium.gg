@@ -1,5 +1,11 @@
 # @praetorium/mobile
 
+## 1.6.2
+
+### Patch Changes
+
+- 7ad1d40: Closing a provider's sign-in page now always ends that sign-in, even when its answer reaches the app at the same moment.
+
 ## 1.6.1
 
 ### Patch Changes
