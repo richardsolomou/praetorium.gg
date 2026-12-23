@@ -301,9 +301,12 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
     // Rolled beside a chosen one, as Experimental Augmentations' second, and bought in the other Command phase, as Blood Tithe.
     const state = after(...twoRounds(), [ALICE, late('Assault Doctrine', 1, 'command', BOB, { rolled: true })])
     const before = after(...twoRounds(), [ALICE, late('Assault Doctrine', 1, 'movement', ALICE)])
+    // One recorded late at a moment that already has a use goes after it, and a unit's keeps its unit.
+    const beside = after(...twoRounds(), [ALICE, late('Assault Doctrine', 1, 'command', ALICE, { unitKey: 'u0' })])
     expect([
       moments(state),
       moments(before),
+      uses(beside),
       moments(after(...twoRounds(), [ALICE, older(late('Assault Doctrine', 1, 'command', BOB, { rolled: true }))])),
     ]).toEqual([
       [
@@ -315,6 +318,11 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
         ['Devastator Doctrine', 1, 'command', ALICE, true],
         ['Assault Doctrine', 1, 'movement', ALICE, undefined],
         ['Tactical Doctrine', 2, 'command', ALICE, undefined],
+      ],
+      [
+        ['Devastator Doctrine', 1, undefined],
+        ['Assault Doctrine', 1, 'u0'],
+        ['Tactical Doctrine', 2, undefined],
       ],
       [
         ['Devastator Doctrine', 1, 'command', ALICE, true],
@@ -346,7 +354,17 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
     )
     const state = after(...twoRounds(), [ALICE, complete])
     const completion = (at: ReturnType<typeof after>) => at.players[0]!.choiceUses.map(({ option, completed }) => [option, completed])
-    expect([completion(state), moments(state), moments(after(...twoRounds(), [ALICE, older(complete)]))]).toEqual([
+    const moved = late('Devastator Doctrine', 1, 'command', BOB, { corrects: { round: 1, option: 'Devastator Doctrine' }, rolled: true })
+    expect([
+      completion(state),
+      completion(after(...twoRounds(), [ALICE, complete], [ALICE, moved])),
+      moments(state),
+      moments(after(...twoRounds(), [ALICE, older(complete)])),
+    ]).toEqual([
+      [
+        ['Devastator Doctrine', 2],
+        ['Tactical Doctrine', undefined],
+      ],
       [
         ['Devastator Doctrine', 2],
         ['Tactical Doctrine', undefined],
@@ -369,11 +387,19 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
       check(late('Assault Doctrine', 1, 'command', BOB, { alongside: ['Devastator Doctrine'] })),
       check(late('Assault Doctrine', 1, 'command', BOB, { corrects: { round: 1, option: 'Tactical Doctrine' } })),
       check(late('Devastator Doctrine', 1, 'command', ALICE, { corrects: { round: 1, option: 'Devastator Doctrine' }, rolled: true })),
+      // A move that changes only the phase or only the dice is a change.
+      check(late('Devastator Doctrine', 1, 'movement', ALICE, { corrects: { round: 1, option: 'Devastator Doctrine' }, rolled: true })),
+      check(late('Devastator Doctrine', 1, 'command', ALICE, { corrects: { round: 1, option: 'Devastator Doctrine' }, rolled: false })),
+      check(late('Assault Doctrine', 2, 'command', ALICE)),
+      check(stored(use(null, { missed: { round: 1, phase: 'command', turn: BOB } }))),
       check(complete('Devastator Doctrine', { rolled: true })),
       check(complete('Assault Doctrine')),
       check(complete('Devastator Doctrine')),
       validate(completed, ALICE, complete('Devastator Doctrine', { rolled: true })),
       check(use('Assault Doctrine', { corrects: { round: 1, option: 'Devastator Doctrine', completes: true }, rolled: true })),
+      check(complete('Devastator Doctrine', { rolled: true, alongside: ['Tactical Doctrine'] })),
+      check(complete('Devastator Doctrine', { rolled: true, missed: { round: 1, phase: 'command', turn: BOB } })),
+      check(use('Devastator Doctrine', { corrects: { round: 3, option: 'Devastator Doctrine', completes: true }, rolled: true })),
     ]).toEqual([
       null,
       'that option is already used that round',
@@ -383,10 +409,17 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
       'Tactical Doctrine was not used that round',
       'that use is already recorded so',
       null,
+      null,
+      'a use recorded late belongs to an earlier moment of this battle',
+      'a use recorded late names one option and keeps no others beside it',
+      null,
       'Assault Doctrine was not used that round',
       'a completion keeps how the use was picked',
       'Devastator Doctrine is already completed',
       'a completion names the use it completes and nothing else',
+      'a completion names the use it completes and nothing else',
+      'a completion names the use it completes and nothing else',
+      'that round has not been played yet',
     ])
   })
 })
