@@ -1,4 +1,5 @@
 import { FactionReferenceLink } from '../../components/FactionReferenceLink'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { LoaderCircle } from 'lucide-react'
 import type { ChangeEventHandler, ReactNode } from 'react'
@@ -12,8 +13,9 @@ import { FactionLabel, type FactionPresentation } from '../../components/Faction
 import { WaiverChip } from '../../components/FormatWaivers'
 import { dispositionTag, factionDisposition } from '../../components/rosterSetup'
 import type { CatalogueEdition } from '../../../core/catalogueEdition'
+import { gameReferencesQuery } from '../../queries'
 import { countLabel } from '../../text'
-import { useDispositionNames } from '../battle/setup/chrome'
+import { dispositionIn } from '../battle/setup/chrome'
 import type { RosterLayout } from './rosterArrangement'
 
 export type PresentedFaction = FactionPresentation & {
@@ -66,12 +68,6 @@ type RosterHeaderProps = {
 const ROSTER_MASTHEAD = 'masthead-bleed relative border-b border-edge bg-void px-4 pt-3 pb-2.5 [--band:var(--color-void)]'
 const ROSTER_NAME = 'h-9 font-display text-[1.4375rem] font-bold tracking-heading md:text-2xl'
 
-/** A card no Detachment of the list's faction offers any more, as a played list can hold, by the pack's name; nothing where it has none. */
-function PackDisposition({ id }: { id: string }) {
-  const named = useDispositionNames()(id)
-  return named && <span className={dispositionTag(id)}>{named.name}</span>
-}
-
 export function RosterHeader({
   name,
   nameId,
@@ -96,7 +92,15 @@ export function RosterHeader({
 }: RosterHeaderProps) {
   const { ref: metaRef, style: metaStyle } = useScrollEdges<HTMLSpanElement>('x')
   const hasPoints = points !== null && points !== undefined
-  const shownDispositions = disposition ? [disposition] : dispositions
+  const cards = (disposition ? [disposition] : dispositions).map((id) => ({ id, offered: factionDisposition(faction, id) }))
+  // A played list can hold a card no Detachment of its faction offers any more: the pack names it, and one the pack doesn't
+  // name either is left out, never shown by its ID.
+  const unoffered = Boolean(faction || !factionLoading) && cards.some(({ offered }) => !offered)
+  const { data: references } = useQuery({ ...gameReferencesQuery(), enabled: unoffered })
+  const shownDispositions = cards.flatMap(({ id, offered }) => {
+    const named = offered ?? (unoffered ? dispositionIn(references, id) : null)
+    return named ? [{ id, title: named.name, linked: Boolean(offered) }] : []
+  })
 
   return (
     <header className={ROSTER_MASTHEAD}>
@@ -175,23 +179,24 @@ export function RosterHeader({
                     </span>
                   )
                 }),
-                shownDispositions.length && (faction || !factionLoading) ? (
+                shownDispositions.length ? (
                   <span key="dispositions" className="contents">
-                    {shownDispositions.map((id) => {
-                      const known = factionDisposition(faction, id)
-                      return known ? (
+                    {shownDispositions.map(({ id, title, linked }) =>
+                      linked ? (
                         <Link
                           key={id}
                           to="/force-dispositions/$dispositionId"
-                          params={{ dispositionId: known.id }}
-                          className={`${dispositionTag(known.id)} hover:text-bone`}
+                          params={{ dispositionId: id }}
+                          className={`${dispositionTag(id)} hover:text-bone`}
                         >
-                          {known.name}
+                          {title}
                         </Link>
                       ) : (
-                        <PackDisposition key={id} id={id} />
-                      )
-                    })}
+                        <span key={id} className={dispositionTag(id)}>
+                          {title}
+                        </span>
+                      ),
+                    )}
                   </span>
                 ) : null,
                 hasPoints ? (
