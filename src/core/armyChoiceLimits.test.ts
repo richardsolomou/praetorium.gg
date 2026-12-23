@@ -151,6 +151,13 @@ const SELECTIONS: Row[] = [
     null,
   ],
   [
+    'Harbingers of Dread rolls again in round 2',
+    limitOf('Harbingers of Dread'),
+    [dread('2 - Doom', '1A', { rolled: true })],
+    dread('3 - Darkness', '2A', { rolled: true }),
+    null,
+  ],
+  [
     'Harbingers of Dread refuses a third roll at one moment',
     limitOf('Harbingers of Dread'),
     [dread('2 - Doom', '1A', { rolled: true }), dread('3 - Darkness', '1A', { rolled: true })],
@@ -208,6 +215,13 @@ const SELECTIONS: Row[] = [
     'active',
   ],
   [
+    'Synaptic Imperatives keeps an imperative for the battle round',
+    limitOf('Synaptic Imperatives'),
+    [useOf('Synaptic Imperatives')('Surge', '1A')],
+    useOf('Synaptic Imperatives')('Surge', '1B'),
+    'active',
+  ],
+  [
     'Synaptic Imperatives spends an imperative',
     limitOf('Synaptic Imperatives'),
     [useOf('Synaptic Imperatives')('Surge', '1A')],
@@ -255,6 +269,13 @@ const SELECTIONS: Row[] = [
     [drug('Hypex', '1A', { rolled: false })],
     drug('Splintermind', '1A', { rolled: false }),
     'at-once',
+  ],
+  [
+    'Combat Drugs counts a drug not said to be rolled or chosen against neither at one moment',
+    limitOf('Combat Drugs'),
+    [drug('Hypex', '1A'), drug('Splintermind', '1A', { rolled: true }), drug('Frenzon', '1A', { rolled: true })],
+    drug('Serpentin', '1A'),
+    null,
   ],
   [
     'Tyrannical Motivation picks later in the Command phase’s turn',
@@ -342,6 +363,13 @@ const SELECTIONS: Row[] = [
     [augment('Hyper', '1A', { rolled: true }), augment('Toxic', '1A', { rolled: true })],
     augment('Sinew', '1A', { rolled: true }),
     'at-once',
+  ],
+  [
+    'Experimental Augmentations chooses one beside the two it rolled',
+    limitOf('Experimental Augmentations'),
+    [augment('Hyper', '1A', { rolled: true }), augment('Toxic', '1A', { rolled: true })],
+    augment('Sinew', '1A', { rolled: false }),
+    null,
   ],
   [
     'Experimental Augmentations holds for the battle once picked',
@@ -480,14 +508,16 @@ describe('an army’s standing on a rule', () => {
     expect([
       standing(limitOf('Prioritised Efficiency'), [], '1A', options).active,
       standing(limitOf('Prioritised Efficiency'), [efficiency('Reclaim', '1A')], '5B', options).active,
+      standing(limitOf('Prioritised Efficiency'), [efficiency('Reclaim', '1A'), efficiency('Hostile Acquisition', '2A')], '3A', options)
+        .active,
       standing(overridden('Prioritised Efficiency', 'Ruthless Reinvestment'), [], '1A', options).active,
-    ]).toEqual([['Hostile Acquisition'], ['Reclaim'], ['Hostile Acquisition']])
+    ]).toEqual([['Hostile Acquisition'], ['Reclaim'], ['Hostile Acquisition'], ['Hostile Acquisition']])
   })
 
   it('keeps earlier picks of a rule that stacks, and lets a pick that doesn’t run out', () => {
     expect([
       standing(limitOf('Harbingers of Dread'), [dread('2 - Doom', '1A')], '4A', ['N/A - Deathly Terror (Aura)', '2 - Doom']).active,
-      standing(limitOf('Blood Tithe'), [tithe('Rage', '1A'), tithe('Fury', '2B')], '5A', ['Rage', 'Fury']).active,
+      standing(limitOf('Blood Tithe'), [tithe('Rage', '1A'), tithe('Fury', '2B'), tithe('Rage', '3A')], '5A', ['Rage', 'Fury']).active,
       standing(limitOf('Combat Doctrines'), [doctrine('Devastator', '1A')], '1B', ['Devastator']).active,
       standing(limitOf('Combat Doctrines'), [doctrine('Devastator', '1A')], '2A', ['Devastator']).active,
     ]).toEqual([['N/A - Deathly Terror (Aura)', '2 - Doom'], ['Rage', 'Fury'], ['Devastator'], []])
@@ -513,6 +543,12 @@ describe('an army’s standing on a rule', () => {
       restrictions: [{ source: 'Sanguinius’ Fury', only: ['Assault'], units: ['DEATH COMPANY'] }],
     })
   })
+
+  it('reads every option active under a rule that keeps them so, and a unit’s own pick as no use of the army’s', () =>
+    expect([
+      standing(limitOf('Harbingers of Dread', { allActive: 'Paragons of Terror' }), [], '1A', ['2 - Doom', '3 - Darkness']).active,
+      standing(limitOf('Combat Doctrines'), [{ ...doctrine('Devastator', '1A'), unitKey: 'u0' }], '2A', ['Devastator']).options,
+    ]).toEqual([['2 - Doom', '3 - Darkness'], [{ option: 'Devastator', active: false }]]))
 
   it('reads a locked pick, and none until it is completed', () => {
     expect([
