@@ -48,8 +48,11 @@ export function ArmyPickRow({
   /** The row as it always was, for a rule its list froze no limits for. */
   unlimited: ReactNode
 }) {
-  const [rolled, setRolled] = useState(false)
   const clock = armyChoiceClock(battle, army.playerId)
+  // The switch is set for one moment: the next starts on Choose again, as the mock-up's rounds do.
+  const moment = clock ? clock.order(clock.now) : null
+  const [rolledAt, setRolledAt] = useState<number | null>(null)
+  const rolled = moment !== null && rolledAt === moment
   const limits = army.roster?.built?.choiceLimits
   const rule = choice.rule.name
   const limit = choiceLimitOf(limits, rule)
@@ -151,7 +154,7 @@ export function ArmyPickRow({
           aria-pressed={how === value}
           disabled={disabled || picked !== null}
           className="min-h-8 px-2.5 text-xs text-dim aria-pressed:bg-primary/15 aria-pressed:text-primary"
-          onClick={() => setRolled(value)}
+          onClick={() => setRolledAt(value ? moment : null)}
         >
           {value ? `Rolled ${selection.roll!.count}` : `Choose ${selection.choose}`}
         </button>
