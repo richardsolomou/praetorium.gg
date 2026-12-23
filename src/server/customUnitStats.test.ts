@@ -82,7 +82,8 @@ describe('a custom unit’s stat lines', () => {
 
   it('leaves an identical unit’s Wounds alone', () => {
     const units = frozen([pickOf(intercessorSquad.entryId, tough), pickOf(intercessorSquad.entryId)])
-    expect(units.map((unit) => unit.wounds)).toEqual([3, 2])
+    // The plain one freezes none of its own: its datasheet's printed Wounds decide (`unitBattleDetailsIn`).
+    expect(units.map((unit) => unit.wounds)).toEqual([3, undefined])
   })
 })
 
