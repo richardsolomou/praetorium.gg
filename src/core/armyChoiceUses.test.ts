@@ -454,6 +454,9 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
       check(late('Devastator Doctrine', 1, 'command', ALICE, { corrects: { round: 1, option: 'Devastator Doctrine' }, rolled: false })),
       check(late('Assault Doctrine', 2, 'command', ALICE)),
       check(stored(use(null, { missed: { round: 1, phase: 'command', turn: BOB } }))),
+      // A move may name this moment, as a pick recorded in the other player's Command phase belongs in this one, but no later.
+      check(late('Devastator Doctrine', 2, 'command', ALICE, { corrects: { round: 1, option: 'Devastator Doctrine' }, rolled: true })),
+      check(late('Devastator Doctrine', 2, 'movement', ALICE, { corrects: { round: 1, option: 'Devastator Doctrine' }, rolled: true })),
       // A unit's own pick, recorded late or moved, until unit picks have their own limits.
       check(late('Assault Doctrine', 1, 'command', BOB, { unitKey: 'u0' })),
       check(late('Assault Doctrine', 1, 'command', BOB, { unitKey: 'u0', corrects: { round: 1, option: 'Assault Doctrine' } })),
@@ -492,6 +495,8 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
       null,
       'a use recorded late belongs to an earlier moment of this battle',
       'a use recorded late names one option and keeps no others beside it',
+      null,
+      'a use moves to this moment or an earlier one',
       'a unit’s own use is recorded only as it happens',
       'a unit’s own use is recorded only as it happens',
       null,
