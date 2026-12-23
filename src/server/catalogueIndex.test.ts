@@ -47,6 +47,22 @@ describe('a snapshot with no BSData definitions', () => {
     }
   })
 
+  it('gives the base’s own rules version what the base read, as if it had read the release itself', () => {
+    const directory = vsOnlySnapshot()
+    try {
+      const edition = readCatalogueComposition(directory)!.editions.find((entry) => entry.base)!.edition
+      const base = loadCatalogue(directory)!
+      const { vs: _read, ...read } = loadCatalogue(directory, edition, { snapshotDirectory: directory })!
+      // `vs` holds functions over the same definitions, which never compare equal.
+      const { vs: _shared, ...shared } = loadCatalogue(directory, edition, { snapshotDirectory: directory, base })!
+
+      expect(shared).toEqual(read)
+      expect(shared.vsRoster).toBe(base.vsRoster)
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true })
+    }
+  })
+
   // A snapshot published before the catalogue went VS Data-only still pins and holds BSData's tree: it is read as one without.
   it('serves a snapshot that still holds a BSData tree from VS Data alone', () => {
     const directory = vsOnlySnapshot()
