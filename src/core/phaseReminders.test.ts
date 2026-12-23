@@ -34,6 +34,7 @@ const reading = (phase: Phase, ownTurn: boolean, standing: Partial<UnitStanding>
   phase,
   ownTurn,
   roundEdge: true,
+  round: 1,
   own: true,
   standing: new Map([['0', { ...TABLE, ...standing }]]),
   prompted: new Set(),
@@ -213,6 +214,15 @@ describe('which names are worth a line', () => {
     expect([read(units, 'command'), read(units, 'command', false, {}, { roundEdge: false })]).toEqual([['Waaagh!'], []])
   })
 
+  it('keeps an ability of the first battle round to that round', () => {
+    const units = unitsOf([
+      ability('Singular Purpose', {
+        reminder: { timings: [{ moment: 'round-start', phase: null, turn: 'either', firstRoundOnly: true }] },
+      }),
+    ])
+    expect([read(units, 'command'), read(units, 'command', true, {}, { round: 2 })]).toEqual([['Singular Purpose'], []])
+  })
+
   it('names of an army faced only what it does in the reader’s turn or a fight, and every effect', () => {
     const units = unitsOf(
       [
@@ -267,7 +277,8 @@ it('lists the reactions still to come in the other player’s turn', () => {
     // Protects the unit by itself, so there is nothing to remember to do.
     ability('Stealth', { kind: 'core' }),
   ])
-  const to = (phase: Phase, ownTurn: boolean) => reactionsToCome(units, { phase, ownTurn, roundEdge: false }).map(({ line }) => line.text)
+  const to = (phase: Phase, ownTurn: boolean) =>
+    reactionsToCome(units, { round: 2, phase, ownTurn, roundEdge: false }).map(({ line }) => line.text)
   // They come up as the turn before ends, not in every phase of it.
   expect([to('fight', true), to('end', true)]).toEqual([[], ['Dodge', 'Return Fire']])
   // In that turn, the phase it is in lists its own and only the later ones are to come.

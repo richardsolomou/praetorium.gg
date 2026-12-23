@@ -77,7 +77,7 @@ function ArmyReminders({ view, side, army }: { view: BattleView; side: Side; arm
   )
   // A list frozen before battles kept loadouts, or on a rules version since retired, has no datasheets to read.
   if (!reads || error instanceof RetiredRulesVersion) return null
-  const now = { phase: view.phase, ownTurn: side.isActive, roundEdge: atRoundEdge(view) }
+  const now = { round: view.round, phase: view.phase, ownTurn: side.isActive, roundEdge: atRoundEdge(view) }
   const reminders = phaseReminders(units, { ...now, own: side.isViewer, standing, prompted })
   const reactions = reactionsToCome(units, now)
   const open = (line: PhaseLine) => {

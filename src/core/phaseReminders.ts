@@ -42,7 +42,7 @@ export type PhaseLine = {
   ability: PhaseAbility
 }
 /** `round` keeps it to the turn that opens the battle round, or the one that closes it. */
-type Slot = { phase: Phase | 'any'; turn: TurnScope; round?: true }
+type Slot = { phase: Phase | 'any'; turn: TurnScope; round?: true; firstRoundOnly?: true }
 type Placed = { slot: Slot; line: PhaseLine }
 /** Everything a unit does, by phase. `key` is null for the army's own rules, which come first. */
 export type PhaseUnit = { key: string | null; name: string; placed: readonly Placed[] }
@@ -61,7 +61,10 @@ const CORE_SLOTS: Record<string, { slot: Slot; role: PhaseLine['role'] }> = {
 }
 
 /** A timing as the phase a player looks for it in: a turn starts in its Command phase and ends in its End phase. */
-function timingSlots({ moment, phase, turn }: ReminderTiming): Slot[] {
+function timingSlots({ firstRoundOnly, ...timing }: ReminderTiming): Slot[] {
+  return momentSlots(timing).map((slot) => (firstRoundOnly ? { ...slot, firstRoundOnly: true } : slot))
+}
+function momentSlots({ moment, phase, turn }: Omit<ReminderTiming, 'firstRoundOnly'>): Slot[] {
   if (moment === 'round-start') return [{ ...EACH_COMMAND, round: true }]
   if (moment === 'round-end') return [{ phase: 'end', turn: 'either', round: true }]
   if (moment === 'turn-start') return [{ phase: 'command', turn }]
@@ -348,11 +351,20 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
 /** What to remember of one ability now, with each condition it holds under; none where it always does. */
 export type Reminder = { line: PhaseLine; conditions: readonly string[] }
 export type UnitReminders = { name: string; count: number; reminders: readonly Reminder[] }
-/** The phase a battle is in, whether the army's player has the turn, and whether the round opens or closes in it (`roundReminderMoment`). */
-type Moment = { phase: Phase; ownTurn: boolean; roundEdge: boolean }
+/** The round and phase a battle is in, whether the army's player has the turn, and whether the round opens or closes in it (`roundReminderMoment`). */
+type Moment = { round: number; phase: Phase; ownTurn: boolean; roundEdge: boolean }
 
-const actsNow = ({ phase, turn, round }: Slot, now: Moment) =>
-  (!round || now.roundEdge) && (phase === now.phase || phase === 'any') && (turn === 'either' || (turn === 'your-turn') === now.ownTurn)
+const inRound = ({ firstRoundOnly }: Slot, now: Moment) => !firstRoundOnly || now.round === 1
+
+const actsNow = (slot: Slot, now: Moment) => {
+  const { phase, turn, round } = slot
+  return (
+    inRound(slot, now) &&
+    (!round || now.roundEdge) &&
+    (phase === now.phase || phase === 'any') &&
+    (turn === 'either' || (turn === 'your-turn') === now.ownTurn)
+  )
+}
 
 /** Common conditions as a player says them. */
 const CONDITION_WORDS: Record<string, string> = {
@@ -459,7 +471,7 @@ export function reactionsToCome(units: readonly PhaseUnit[], now: Moment): React
   const found = new Map<string, { line: PhaseLine; phase: Phase | 'any'; units: Set<string> }>()
   for (const { name, placed } of units)
     for (const { slot, line } of placed) {
-      if (slot.turn !== 'opponent-turn' || line.role !== 'ability') continue
+      if (slot.turn !== 'opponent-turn' || line.role !== 'ability' || !inRound(slot, now)) continue
       if (!now.ownTurn && (slot.phase === 'any' || PHASES.indexOf(slot.phase) <= PHASES.indexOf(now.phase))) continue
       const key = `${slot.phase}:${line.text}`
       const kept = found.get(key) ?? { line, phase: slot.phase, units: new Set<string>() }
