@@ -1016,7 +1016,14 @@ export function vsTextPickLeavingOut(loaded: VsLoaded, list: List, entryId: stri
   return textPick(loaded, list, entryId, unit, bsData, { alone: true, leaveOut: true })
 }
 
-function textPick(loaded: VsLoaded, list: List, entryId: string, unit: TextRosterUnit, bsData: BsDataNames | undefined, how: Reading) {
+function textPick(
+  loaded: VsLoaded,
+  list: List,
+  entryId: string,
+  unit: TextRosterUnit,
+  bsData: BsDataNames | undefined,
+  how: Reading,
+): { vs: VsPick; leftOut: string[] } | undefined {
   const { leaveOut } = how
   const id = vsUnitIdOf(loaded, list.catalogueId, entryId)
   // As the builder adds them (`vsFirstPickOf`): a catalogue datasheet VS Data fields natively, or a unit only VS Data
