@@ -46,6 +46,13 @@ const SEEN_ROUND_SUMMARIES = `(() => {
   }
 })()`
 
+/**
+ * A page saves the whole application and its rules for offline use ten seconds after it settles, some 900 files that the
+ * browser fetches, unpacks and stores beside whatever the test is doing. No test needs that unless it is about the saved
+ * copy or the rules on the device, and those ask for it with `downloadOfflineAppAtOnce` or `downloadOfflineAppAfterPause`.
+ */
+const HELD_OFFLINE_DOWNLOAD = 'window.PraetoriumOfflineDownloadDelayMs = 3_600_000'
+
 export const test = base.extend<{ closeOpenedContexts: void }>({
   context: async ({ context, javaScriptEnabled }, use) => {
     // Playwright opens this context through `browser.newContext`, which attaches the wait before this option is known.
@@ -62,6 +69,7 @@ export const test = base.extend<{ closeOpenedContexts: void }>({
         const context = await newContext(options)
         if (options?.javaScriptEnabled !== false) context.on('page', awaitSettled)
         await context.addInitScript({ content: SEEN_ROUND_SUMMARIES })
+        await context.addInitScript({ content: HELD_OFFLINE_DOWNLOAD })
         return context
       }
       await use()

@@ -1,5 +1,5 @@
 import { add } from './builder.harness'
-import { waitForOfflineApp } from './offline'
+import { downloadOfflineAppAfterPause, waitForOfflineApp } from './offline'
 import { expect, test } from './test'
 import {
   createRoster,
@@ -18,8 +18,10 @@ import { battleLog, productOperator, savedWork, lastPathSegment, expectWorkSynce
 import { chooseCombatUnit } from './combat'
 import type { LocalState } from '../src/contracts/localState'
 
-// These tests sync while the offline download runs, so it starts after the pause a player's page takes.
 test.use({ actionTimeout: 15_000 })
+
+// These tests sync while the offline download runs, so it starts after the pause a player's page takes.
+test.beforeEach(({ context }) => downloadOfflineAppAfterPause(context))
 
 test('simulation and loadout optimization work in a cold offline application', async ({ page, context }) => {
   test.setTimeout(240_000)

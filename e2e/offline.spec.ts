@@ -4,6 +4,7 @@ import {
   saveOlderMovingRule,
   savedApplicationDigest,
   savedCore,
+  downloadOfflineAppAfterPause,
   downloadOfflineAppAtOnce,
   waitForOfflineApp,
 } from './offline'
@@ -18,6 +19,7 @@ test('the home page paints before downloading the offline application and keeps 
   request,
 }) => {
   test.setTimeout(240_000)
+  await downloadOfflineAppAfterPause(page)
   const parts: string[] = []
   const downloads: number[] = []
   page.on('request', (assetRequest) => {

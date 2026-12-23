@@ -1,10 +1,11 @@
 import { expect, test } from './test'
 import { seededRoster, signUp, uniqueName, PHONE } from './account'
-import { saveOlderMovingRule, downloadOfflineAppAtOnce, waitForOfflineApp } from './offline'
+import { saveOlderMovingRule, downloadOfflineAppAfterPause, downloadOfflineAppAtOnce, waitForOfflineApp } from './offline'
 import { screenshot } from './screenshots'
 
 test(`factions stay visible with an older native download`, async ({ page }) => {
   test.setTimeout(240_000)
+  await downloadOfflineAppAfterPause(page)
   await page.addInitScript(() => {
     window.PraetoriumReferenceCache = {
       version: 1,
@@ -70,9 +71,7 @@ test('an unopened rule from an older download stays readable throughout hosted r
   // A download the service still publishes answers without revalidating, so this one predates it.
   await saveOlderMovingRule(page, 'Saved Moving')
   // Later pages wait as a player's do, so the older download is still the one saved when the rule opens.
-  await page.addInitScript(() => {
-    delete window.PraetoriumOfflineDownloadDelayMs
-  })
+  await downloadOfflineAppAfterPause(page)
   await page.goto('/')
   const { promise: held, resolve: release } = Promise.withResolvers<void>()
   await page.route('**/_serverFn/**', async (route) => {

@@ -25,6 +25,7 @@ import {
 } from './account'
 import { battleCommands, battleLog, lastPathSegment } from './storage'
 import { expectNoHorizontalOverflow } from './builder.harness'
+import { downloadOfflineAppAfterPause } from './offline'
 import { screenshot } from './screenshots'
 
 test('Cleanse and Centre Ground prompt for scoring on the first turn', async ({ page }) => {
@@ -163,6 +164,7 @@ test('Cleanse and Centre Ground prompt for scoring on the first turn', async ({ 
 })
 
 test('a double tap on the turn control ends one phase', async ({ page }) => {
+  await downloadOfflineAppAfterPause(page)
   await signUp(page, uniqueName('Double tap'))
   const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Double tap roster' })
   await practiceBattle(page, roster)
@@ -275,6 +277,8 @@ test('native battle controls leave the application tabs reachable', async ({ pag
 test('a tactical hand pays out when the card says', async ({ browser }) => {
   const alice = await (await browser.newContext(desktopContext)).newPage()
   const bob = await (await browser.newContext(desktopContext)).newPage()
+  // Its devices must hold the rules before the race it sets up.
+  for (const device of [alice, bob]) await downloadOfflineAppAfterPause(device)
   const aliceName = uniqueName('Alice')
   const bobName = uniqueName('Bob')
 
@@ -634,6 +638,8 @@ test('paired secondary missions may be kept or put back as they are drawn', asyn
 test('a pass answered slowly leaves settling the empty turn to the device that got there first', async ({ browser }) => {
   const alice = await (await browser.newContext(desktopContext)).newPage()
   const bob = await (await browser.newContext(desktopContext)).newPage()
+  // Its devices must hold the rules before the race it sets up.
+  for (const device of [alice, bob]) await downloadOfflineAppAfterPause(device)
   const bobName = uniqueName('Bob')
   await signUp(bob, bobName)
   const bobRoster = await seededRoster(bob, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Necrons' })

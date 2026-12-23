@@ -1,5 +1,5 @@
 import { RULE_OUTLINE } from '../src/contracts/rules'
-import { expect, type Page } from '@playwright/test'
+import { type BrowserContext, expect, type Page } from '@playwright/test'
 
 export const REFERENCE_CACHE = 'praetorium-reference-v3'
 
@@ -16,6 +16,15 @@ export async function savedApplicationDigest(page: Page) {
 export const downloadOfflineAppAtOnce = (page: Page) =>
   page.addInitScript(() => {
     window.PraetoriumOfflineDownloadDelayMs = 0
+  })
+
+/**
+ * Starts each later page's offline download ten seconds after it settles, as a player's page does; `test.ts` holds it off
+ * otherwise. A context's scripts run before its pages' own, and each in the order they were added, so this has the last word.
+ */
+export const downloadOfflineAppAfterPause = (scope: Page | BrowserContext) =>
+  scope.addInitScript(() => {
+    delete window.PraetoriumOfflineDownloadDelayMs
   })
 
 /** Waits until the page has saved a complete download, which it starts using only once every part is stored. */
