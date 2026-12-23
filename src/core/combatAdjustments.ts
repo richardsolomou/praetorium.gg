@@ -47,6 +47,13 @@ export const combatAdjustmentsSchema = z.object({
 })
 export type CombatAdjustments = z.infer<typeof combatAdjustmentsSchema>
 
+/** What an ability a player writes for a custom unit can grant: the simulator's own grants, picked from the schemas above. */
+export const abilityGrantsSchema = z.object({
+  ...weaponAdjustmentSchema.pick({ lethal: true, devastating: true, sustained: true, damageReroll: true }).shape,
+  ...attackAdjustmentSchema.pick({ hitReroll: true, woundReroll: true }).shape,
+  ...combatAdjustmentsSchema.pick({ feelNoPain: true }).shape,
+})
+
 /** A phase chooses its own grants, while numeric modifiers from both scopes cancel or accumulate. */
 export function combineAttackAdjustments(all: AttackAdjustment, phase: AttackAdjustment): AttackAdjustment {
   return {
