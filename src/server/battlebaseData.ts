@@ -5,7 +5,7 @@ import { fetchWithRetry } from './fetch'
 /**
  * BattleBase ships its army data inside its web app's script chunks: the newest data and a
  * few earlier versions that still name what older rosters picked. Ids stay stable across
- * versions, so the names of every chunk together read rosters back to the start of the edition.
+ * versions, so the names of every version together read rosters back to the start of the edition.
  */
 const origin = () => process.env.BATTLEBASE_APP_URL || 'https://www.battlebase.app'
 const HELD_MS = 24 * 60 * 60 * 1000
@@ -28,6 +28,8 @@ const armyData = z.object({
     stratagems: z.array(z.object({ title: z.string() })),
   }),
 })
+/** One chunk's share of a dataset: some of its tables, by name. */
+const datasetPart = z.object({ data: z.record(z.string(), z.unknown()) })
 
 let held: { until: number; names: Promise<BattlebaseNames> } | null = null
 
@@ -50,8 +52,8 @@ async function text(path: string) {
 async function readNames(): Promise<BattlebaseNames> {
   const page = await text('/')
   const main = /src="(\/static\/js\/main\.[\w]+\.js)"/.exec(page)?.[1]
-  const chunks = main ? dataChunks(await text(main)) : []
-  if (!chunks.length) throw new Response('BattleBase changed how it serves its army data, so lists cannot be read.', { status: 502 })
+  const datasets = main ? dataChunks(await text(main)) : []
+  if (!datasets.length) throw new Response('BattleBase changed how it serves its army data, so lists cannot be read.', { status: 502 })
   const names: BattlebaseNames = {
     factions: {},
     datasheets: {},
@@ -64,49 +66,58 @@ async function readNames(): Promise<BattlebaseNames> {
     stratagems: [],
   }
   // Oldest first, so a name the newest data still carries is the one kept.
-  for (const chunk of chunks) {
-    for (const payload of jsonPayloads(await text(chunk))) {
-      const parsed = armyData.safeParse(payload)
-      if (!parsed.success) continue
-      const data = parsed.data.data
-      const items = new Map(data.wargearItems.map((item) => [item.id, item.name]))
-      for (const faction of data.factions) names.factions[faction.id] = faction.alternativeName || faction.name
-      for (const [table, rows] of [
-        [names.datasheets, data.datasheets],
-        [names.models, data.models],
-        [names.enhancements, data.enhancements],
-        [names.detachments, data.detachments],
-        [names.forceDispositions, data.forceDispositions],
-      ] as const)
-        for (const row of rows) table[row.id] = row.name
-      for (const choice of data.rosterUnitWargearEditSetWargearItems) {
-        const item = items.get(choice.wargearItemId)
-        if (item) names.wargear[choice.id] = item
-      }
-      const loadouts = new Map(data.defaultModelWargearLoadouts.map((loadout) => [loadout.id, `${loadout.datasheetId}/${loadout.modelId}`]))
-      for (const selection of data.defaultModelWargearLoadoutWargearSelections) {
-        const loadout = loadouts.get(selection.defaultModelLoadoutId)
-        if (loadout) names.defaults[`${loadout}/${selection.wargearChoiceId}`] = selection.count
-      }
-      names.stratagems = [...new Set([...names.stratagems, ...data.stratagems.map((stratagem) => stratagem.title)])]
+  for (const parts of datasets) {
+    // Each part holds some of the dataset's tables, and the joins below need tables from more than one.
+    const tables: Record<string, unknown> = {}
+    for (const part of parts)
+      for (const payload of jsonPayloads(await text(part))) Object.assign(tables, datasetPart.safeParse(payload).data?.data)
+    const parsed = armyData.safeParse({ data: tables })
+    if (!parsed.success) continue
+    const data = parsed.data.data
+    const items = new Map(data.wargearItems.map((item) => [item.id, item.name]))
+    for (const faction of data.factions) names.factions[faction.id] = faction.alternativeName || faction.name
+    for (const [table, rows] of [
+      [names.datasheets, data.datasheets],
+      [names.models, data.models],
+      [names.enhancements, data.enhancements],
+      [names.detachments, data.detachments],
+      [names.forceDispositions, data.forceDispositions],
+    ] as const)
+      for (const row of rows) table[row.id] = row.name
+    for (const choice of data.rosterUnitWargearEditSetWargearItems) {
+      const item = items.get(choice.wargearItemId)
+      if (item) names.wargear[choice.id] = item
     }
+    const loadouts = new Map(data.defaultModelWargearLoadouts.map((loadout) => [loadout.id, `${loadout.datasheetId}/${loadout.modelId}`]))
+    for (const selection of data.defaultModelWargearLoadoutWargearSelections) {
+      const loadout = loadouts.get(selection.defaultModelLoadoutId)
+      if (loadout) names.defaults[`${loadout}/${selection.wargearChoiceId}`] = selection.count
+    }
+    names.stratagems = [...new Set([...names.stratagems, ...data.stratagems.map((stratagem) => stratagem.title)])]
   }
   if (!Object.keys(names.datasheets).length)
     throw new Response('BattleBase changed how it serves its army data, so lists cannot be read.', { status: 502 })
   return names
 }
 
-/** The chunk files the app names `root` or `rosterData-<date>`, oldest data first and the app's current data last. */
-export function dataChunks(main: string): string[] {
+/**
+ * The chunk files the app names `rosterData-<date>` or `rosterData-latest`, each maybe split into
+ * parts `-<n>`, grouped by dataset: oldest data first and the app's current data last.
+ */
+function dataChunks(main: string): string[][] {
   const map = /\{([^{}]*)\}\[e\]\|\|e\)\+"\."\+\{([^{}]*)\}\[e\]\+"\.chunk\.js"/.exec(main)
   if (!map) return []
   const pairs = (body: string) => new Map([...body.matchAll(/(\d+):"([^"]+)"/g)].map((match) => [match[1]!, match[2]!]))
   const names = pairs(map[1]!)
   const hashes = pairs(map[2]!)
-  return [...names]
-    .filter(([, name]) => name === 'root' || /^rosterData-\d+$/.test(name))
-    .sort(([, left], [, right]) => (left === 'root' ? 1 : right === 'root' ? -1 : left.localeCompare(right)))
-    .flatMap(([key, name]) => (hashes.has(key) ? [`/static/js/${name}.${hashes.get(key)}.chunk.js`] : []))
+  const datasets = new Map<string, string[]>()
+  // Dates sort before `latest`, as digits sort before letters.
+  for (const [key, name] of [...names].sort(([, left], [, right]) => left.localeCompare(right))) {
+    const dataset = /^rosterData-(\d+|latest)(?:-\d+)?$/.exec(name)?.[1]
+    const hash = hashes.get(key)
+    if (dataset && hash) datasets.set(dataset, [...(datasets.get(dataset) ?? []), `/static/js/${name}.${hash}.chunk.js`])
+  }
+  return [...datasets.values()]
 }
 
 /** Every `JSON.parse('…')` argument in a script, decoded as data and never run. */
