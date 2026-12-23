@@ -377,15 +377,30 @@ describe('the moment, the dice and the corrections of an army-wide pick', () => 
         stored({ kind: 'use-army-choice', rule: 'Oath of Moment', option: 'Stalk', missed: { round: 1, phase: 'movement', turn: ALICE } }),
       ],
     )
+    // A unit's use that stands before the army's, as a press moves the army's last, never places the army's late one.
+    const pastUnit = after(
+      [ALICE, use('Devastator Doctrine')],
+      [ALICE, { kind: 'advance' }],
+      [ALICE, { kind: 'advance' }],
+      [ALICE, use('Assault Doctrine', { unitKey: 'u0' })],
+      [ALICE, use('Tactical Doctrine', { alongside: ['Devastator Doctrine'] })],
+      [ALICE, late('Assault Doctrine', 1, 'movement', ALICE)],
+    )
     // A late use that no use of its rule follows goes last.
     const last = after(...twoRounds(), [ALICE, { kind: 'advance' }], [ALICE, late('Assault Doctrine', 2, 'command', ALICE)])
     expect([
       choiceUsesOf(otherLate.players[0]!.choiceUses, 'Oath of Moment').map(({ option, phase }) => [option, phase]),
+      choiceUsesOf(pastUnit.players[0]!.choiceUses, 'Combat Doctrines').map(({ option, phase }) => [option, phase]),
       moments(last),
     ]).toEqual([
       [
         ['Stalk', 'movement'],
         ['Hunt', 'shooting'],
+      ],
+      [
+        ['Devastator Doctrine', 'command'],
+        ['Assault Doctrine', 'movement'],
+        ['Tactical Doctrine', 'shooting'],
       ],
       [
         ['Devastator Doctrine', 1, 'command', ALICE, true],
