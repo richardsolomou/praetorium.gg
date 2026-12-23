@@ -10,6 +10,7 @@ import { type FrozenPick, servedFrozenPick } from '../../../core/frozenPicks'
 import { ARMY_REFUSAL, SAVED_CHOICE_UNAVAILABLE } from '../../../shared/vsDataLegality'
 import { AttachedUnitBlock } from './builder/AttachedUnitBlock'
 import { RosterListRow } from './builder/RosterListRow'
+import { customAbilityNames, shownCustom } from './customUnitPicks'
 import { cardEmbark, type EmbarkCard, embarkRows, NO_EMBARK } from './builder/embarkModel'
 import { Section } from './builder/Section'
 import { frozenAttaches, rosterShelves, type ShelfArrangement, unitRoleRows } from './builder/shelves'
@@ -200,6 +201,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onSaveAttachedUnit,
   onDetach,
   onReport,
+  onCustomise,
   onAttach,
   onEmbark,
   onChooseUnit,
@@ -237,6 +239,8 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onSaveAttachedUnit?: (index: number) => void
   onDetach: (index: number) => void
   onReport: (index: number) => void
+  /** Turns a unit's customisation for narrative play on or off. */
+  onCustomise?: (index: number) => void
   onAttach: (index: number, direction: AttachDirection, choice: AttachChoice) => void
   onEmbark: (passengerKey: number, transportKey: number | undefined) => void
   onChooseUnit: () => void
@@ -269,6 +273,9 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
         !frozen && onSaveAttachedUnit && joinedUnits(picks, pick?.key ?? -1, catalogueId).length ? onSaveAttachedUnit : undefined,
       onDetachFromUnit: !frozen && relationships.get(pick?.key ?? -1)?.joined.some((row) => row.detach === index) ? onDetach : undefined,
       onReport: !frozen || pick ? onReport : undefined,
+      // Only a unit the builder prices can be customised: its points change applies to that price.
+      onCustomise: !frozen && building && pick ? onCustomise : undefined,
+      customising: pick?.custom !== undefined,
     }
   }
   // An unavailable unit is drawn as its card, never selectable, and any unit still attached to it keeps its own row.
@@ -293,7 +300,8 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
               name: nicknamedUnit(name, (frozen ? frozen.units[index] : picks[index])?.nickname),
               models,
               warlord,
-              specials: [...unit.enhancements, ...unit.upgrades],
+              custom: frozen ? Boolean(frozen.units[index]?.custom) : shownCustom(picks[index]),
+              specials: [...unit.enhancements, ...unit.upgrades, ...(frozen ? [] : customAbilityNames(picks[index]?.custom))],
               check: checks[index]?.item,
               refused,
               actions: rosterUnitMenu(index, menuFor(card)),
@@ -315,6 +323,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           unit={card.kept ? unit : { ...unit, points: undefined }}
           nickname={picks[index]?.nickname}
           note={picks[index]?.note}
+          custom={shownCustom(picks[index])}
           selected={false}
           onRemove={() => onRemove(index)}
           canDuplicate={false}
@@ -344,6 +353,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           warlord={warlord}
           nickname={frozen.units[index]?.nickname}
           note={frozen.units[index]?.note}
+          custom={Boolean(frozen.units[index]?.custom)}
           joined={[
             ...(arrangement === 'attached' ? unitRoleRows(joined) : joined),
             ...embarkRows(cardEmbark(frozenEmbarks?.get(index) ?? NO_EMBARK, inUnit)),
@@ -364,6 +374,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           warlord={warlord}
           nickname={picks[index]?.nickname}
           note={picks[index]?.note}
+          custom={picks[index]?.custom}
           check={check && cardCheck(check)}
           status={
             card.refused ? <span className="text-xs text-discarded">Cannot be taken by this army. Choose another unit.</span> : undefined

@@ -1,5 +1,6 @@
 import type { JoinRole, KindLine } from './battle'
 import { groupBy } from './collections'
+import { type CustomUnit, isCustomPick } from './customUnits'
 import { matchedPlayName, nonMatchedPlayKind, type NonMatchedPlayKind } from './name'
 import { countLabel } from './text'
 import { textNickname } from './textRoster'
@@ -58,6 +59,8 @@ export type ListTextUnit = {
   nonMatchedPlay?: NonMatchedPlayKind
   enhancements: readonly string[]
   upgrades: readonly string[]
+  /** What the player's customisation for narrative play changes, as `customTextParts` names it. */
+  custom?: readonly string[]
   allegiance?: string
   /** Each kind of model with what each line carries in all; absent for a unit whose models can't be told apart. */
   modelLines?: readonly { name: string; models: number; wargear: readonly Piece[] }[]
@@ -175,6 +178,19 @@ function dispositionLine(disposition: ListTextRoster['disposition']) {
   return offered.length === 1 ? `Force Disposition: ${offered[0]}` : `Force Dispositions: ${offered.join(', ')}`
 }
 
+/**
+ * What a customisation for narrative play changes, for a text list's "Custom:" line: its points, the abilities the player
+ * wrote, and whether it changes printed stats. None where the pick is no custom unit (`isCustomPick`).
+ */
+export function customTextParts(pick: { custom?: CustomUnit } | undefined): string[] {
+  const custom = pick?.custom
+  if (!custom || !isCustomPick(pick)) return []
+  const changed = custom.points ? [`${custom.points > 0 ? '+' : '-'}${Math.abs(custom.points)} points`] : []
+  const abilities = (custom.abilities ?? []).map((ability) => ability.name.trim()).filter(Boolean)
+  const stats = isCustomPick({ custom: { units: custom.units, weapons: custom.weapons } }) ? ['changed stats'] : []
+  return [...changed, ...abilities, ...stats]
+}
+
 function unitLines(
   unit: ListTextUnit,
   at: number,
@@ -199,6 +215,7 @@ function unitLines(
     ...(unit.allegiance ? [`Allegiance: ${oneLine(unit.allegiance)}`] : []),
     ...unit.enhancements.map((enhancement) => `Enhancement: ${oneLine(enhancement)}`),
     ...unit.upgrades.map(oneLine),
+    ...(unit.custom?.length ? [`Custom: ${unit.custom.map(oneLine).join(', ')}`] : []),
   ]
   const unitWide = unit.wargear.filter((piece) => piece.count > 0)
   const modelLines = unit.modelLines ?? []

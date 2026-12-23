@@ -88,6 +88,8 @@ type Props = {
   optionNote?: OptionNote
   /** Shown below everything else the pane holds. */
   footer?: ReactNode
+  /** The unit's customisation for narrative play, after its Enhancements and upgrades. */
+  custom?: ReactNode
   /** Told the bases the selected pick needs, for the model count beside the pane's title to show. */
   onBases?: (bases: PickBases | null) => void
   /** Whose in-battle picks the pane offers, as a list or an army in a battle, showing the profiles as each leaves them. */
@@ -154,6 +156,7 @@ export function Loadout({
   onBases,
   optionNote,
   footer,
+  custom,
   battleChoices,
   standing,
   slotLabels = true,
@@ -515,6 +518,7 @@ export function Loadout({
                 <div className="grid gap-5">{allegiance.map((choice) => looseChoice(choice, false))}</div>
               </section>
             ) : null}
+            {custom}
             {sheet && reference ? cloneElement(reference, { providedSheet: sheet }) : null}
             {footer}
           </div>
