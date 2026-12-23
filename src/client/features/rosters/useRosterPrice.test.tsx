@@ -135,7 +135,7 @@ it('treats a price the service answers with nothing as failed, keeping the last 
   await answered(() => price?.priceOutOfDate === true)
   // Read through a function: after the awaits the type checker would narrow price to its starting null.
   const latest = () => price
-  const kept = { units: latest()?.units.length, outOfDate: latest()?.priceOutOfDate }
+  const kept = { units: latest()?.units.length, outOfDate: latest()?.priceOutOfDate, failed: latest()?.priceFailed }
   act(() => root.unmount())
   // A list opened with no price of its own to fall back on.
   const fresh = createRoot(document.createElement('div'))
@@ -148,9 +148,9 @@ it('treats a price the service answers with nothing as failed, keeping the last 
     ),
   )
   await answered(() => price?.priced === null)
-  expect({ kept, never: { priced: latest()?.priced, outOfDate: latest()?.priceOutOfDate } }).toEqual({
-    kept: { units: 2, outOfDate: true },
-    never: { priced: null, outOfDate: false },
+  expect({ kept, never: { priced: latest()?.priced, outOfDate: latest()?.priceOutOfDate, failed: latest()?.priceFailed } }).toEqual({
+    kept: { units: 2, outOfDate: true, failed: true },
+    never: { priced: null, outOfDate: false, failed: true },
   })
   act(() => fresh.unmount())
 })

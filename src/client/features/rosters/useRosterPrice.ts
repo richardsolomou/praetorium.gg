@@ -52,7 +52,7 @@ export function useRosterPrice({
     dataUpdatedAt: pricedAt,
     isPlaceholderData,
     isPending: priceLoading,
-    isError: priceFailed,
+    isError: requestFailed,
     refetch: retryPrice,
   } = useQuery({
     ...priceRequest,
@@ -86,7 +86,9 @@ export function useRosterPrice({
   const [last, setLast] = useState<{ answer: NonNullable<typeof answer>; key: readonly unknown[] }>()
   if (answer && !isPlaceholderData && last?.answer !== answer) setLast({ answer, key: priceRequest.queryKey })
   // A price settles as null where the service can't price the list, as without its army's catalogue, which is failing too.
-  const failedFor = !frozen && !answer && (priceFailed || answer === null) ? hashKey(priceRequest.queryKey) : null
+  const failedFor = !frozen && !answer && (requestFailed || answer === null) ? hashKey(priceRequest.queryKey) : null
+  // Both read as failed, so a list holding an earlier price still offers Retry and drops the limits that price no longer proves.
+  const priceFailed = requestFailed || failedFor !== null
   // Worked out again only for another failed request, as the key holds the picks `standIn` reads.
   // oxlint-disable-next-line react/memo-dependencies, react-hooks/exhaustive-deps
   const held = useMemo(() => (failedFor ? standIn(last?.answer, last?.key) : undefined), [failedFor, last])
