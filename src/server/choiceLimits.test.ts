@@ -6,13 +6,18 @@ import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { vsRecord } from './catalogue.fixtures'
 import { withFrozenCombat } from './rosterUsage'
 import {
+  characterRecord,
   gladiusList,
+  gravisCaptain,
+  gravisCaptainRecords,
+  joinedRecords,
   gladiusTaskForce,
   intercessorSquad,
   spaceMarines,
   squadRecordWith,
   vsOnlyCatalogue,
   vsOnlyLoaded,
+  type VsOnlyRecords,
 } from './vsOnly.fixtures'
 
 const doctrines = 'space-marines.combat-doctrines'
@@ -40,58 +45,69 @@ const rule = (id: string, name: string, fields: Record<string, unknown>) => ({
  * Combat Doctrines picked once per battle, a second army rule that keeps both its options active, a Detachment rule that
  * puts its own selection in place and gives an extra use while the army has INFANTRY (and one while it has a VEHICLE),
  * and an ability both squads hold that gives one more and holds them to Tactical Doctrine. The squads have `squadKeywords`
- * where given, else their own.
+ * where given, else their own, and the records of `more` join them.
  */
-const loadedWith = (squadKeywords?: string[]) =>
+const loadedWith = (squadKeywords?: string[], more: VsOnlyRecords = {}) =>
   vsOnlyCatalogue(
-    vsOnlyLoaded({
-      definitions: {
-        faction: { [spaceMarines.faction]: vsRecord('Adeptus Astartes', { armyRules: [doctrines, paragon] }) },
-        detachment: { [gladiusTaskForce.id]: vsRecord('Gladius Task Force', { faction: spaceMarines.faction, rules: [gladius] }) },
-        unit: {
-          [intercessorSquad.unit]: squadRecordWith({ abilities: [discipline], ...(squadKeywords ? { keywords: squadKeywords } : {}) }),
-        },
-      },
-      rules: [
-        rule(doctrines, 'Combat Doctrines', {
-          options: {
-            selection: {
-              choose: 1,
-              at: [{ at: 'phase-start', phase: 'command', turn: 'own' }],
-              repeat: 'once-per-battle',
-              lasts: 'battle-round',
+    vsOnlyLoaded(
+      joinedRecords(
+        {
+          definitions: {
+            faction: { [spaceMarines.faction]: vsRecord('Adeptus Astartes', { armyRules: [doctrines, paragon] }) },
+            detachment: { [gladiusTaskForce.id]: vsRecord('Gladius Task Force', { faction: spaceMarines.faction, rules: [gladius] }) },
+            unit: {
+              [intercessorSquad.unit]: squadRecordWith({ abilities: [discipline], ...(squadKeywords ? { keywords: squadKeywords } : {}) }),
             },
           },
-          combat: combat({ choices: [option('Devastator Doctrine'), option('Tactical Doctrine')], default: 0 }),
-        }),
-        rule(paragon, 'Codex Paragon', {
-          combat: combat({
-            choices: [{ conditions: [], effects: [{ ...reroll, activates: ['Devastator Doctrine', 'Tactical Doctrine'] }] }],
-            default: 1,
-          }),
-        }),
-        rule(gladius, 'Gladius Doctrine', {
-          options: {
-            overrides: [
-              {
-                rule: ref(doctrines),
-                selection: { choose: 1, at: [{ at: 'round-start' }], repeat: 'free', lasts: 'battle-round', starts: ['Tactical Doctrine'] },
+          rules: [
+            rule(doctrines, 'Combat Doctrines', {
+              options: {
+                selection: {
+                  choose: 1,
+                  at: [{ at: 'phase-start', phase: 'command', turn: 'own' }],
+                  repeat: 'once-per-battle',
+                  lasts: 'battle-round',
+                },
               },
-            ],
-            extraUses: [
-              { rule: ref(doctrines), count: 1, whileArmyHas: ['INFANTRY'] },
-              { rule: ref(doctrines), options: ['Devastator Doctrine'], count: 2, whileArmyHas: ['VEHICLE'] },
-            ],
-          },
-        }),
-        rule(discipline, 'Codex Discipline', {
-          options: {
-            extraUses: [{ rule: ref(doctrines), options: ['Tactical Doctrine'], count: 1 }],
-            restricts: [{ rule: ref(doctrines), only: ['Tactical Doctrine'], units: ['INTERCESSOR SQUAD'] }],
-          },
-        }),
-      ],
-    }),
+              combat: combat({ choices: [option('Devastator Doctrine'), option('Tactical Doctrine')], default: 0 }),
+            }),
+            rule(paragon, 'Codex Paragon', {
+              combat: combat({
+                choices: [{ conditions: [], effects: [{ ...reroll, activates: ['Devastator Doctrine', 'Tactical Doctrine'] }] }],
+                default: 1,
+              }),
+            }),
+            rule(gladius, 'Gladius Doctrine', {
+              options: {
+                overrides: [
+                  {
+                    rule: ref(doctrines),
+                    selection: {
+                      choose: 1,
+                      at: [{ at: 'round-start' }],
+                      repeat: 'free',
+                      lasts: 'battle-round',
+                      starts: ['Tactical Doctrine'],
+                    },
+                  },
+                ],
+                extraUses: [
+                  { rule: ref(doctrines), count: 1, whileArmyHas: ['INFANTRY'] },
+                  { rule: ref(doctrines), options: ['Devastator Doctrine'], count: 2, whileArmyHas: ['VEHICLE'] },
+                ],
+              },
+            }),
+            rule(discipline, 'Codex Discipline', {
+              options: {
+                extraUses: [{ rule: ref(doctrines), options: ['Tactical Doctrine'], count: 1 }],
+                restricts: [{ rule: ref(doctrines), only: ['Tactical Doctrine'], units: ['INTERCESSOR SQUAD'] }],
+              },
+            }),
+          ],
+        },
+        more,
+      ),
+    ),
   )
 const loaded = loadedWith()
 
@@ -249,10 +265,31 @@ it('keeps every option of a rule active only where another rule’s starting cho
   expect(limitsOf(withFrozenChoiceLimits(fielded, rules))).toEqual([{ rule: 'Late', allActive: 'Second Start' }])
 })
 
-it('gives an extra use while the army has a unit its keywords name', () =>
-  expect(
-    limitsOf(withFrozenChoiceLimits(fielded, loadedWith(['INFANTRY', 'VEHICLE', 'INTERCESSOR SQUAD'])))?.[0]?.extraUses,
-  ).toContainEqual({ source: 'Gladius Doctrine', options: ['Devastator Doctrine'], count: 2 }))
+it('gives an extra use while the army has a unit its keywords name, however few of its units have them', () => {
+  // A squad without VEHICLE beside a Captain with it.
+  const mixed = loadedWith(
+    undefined,
+    joinedRecords(gravisCaptainRecords, {
+      definitions: { unit: { [gravisCaptain.unit]: characterRecord('Captain in Gravis Armour', ['CHARACTER', 'VEHICLE']) } },
+    }),
+  )
+  const captain = { entryId: gravisCaptain.entryId, vs: vsFirstPickOf(mixed, gladiusList, gravisCaptain.entryId)! }
+  const withCaptain: Roster = {
+    ...fielded,
+    built: {
+      ...fielded.built!,
+      picks: [pick, captain],
+      units: [
+        squad('0-squad'),
+        { key: '1-captain', entryId: gravisCaptain.entryId, name: 'Captain in Gravis Armour', points: 90, models: 1 },
+      ],
+    },
+  }
+  const vehicleUse = { source: 'Gladius Doctrine', options: ['Devastator Doctrine'], count: 2 }
+  const kept = (roster: Roster, catalogue: typeof loaded) =>
+    limitsOf(withFrozenChoiceLimits(roster, catalogue))?.[0]?.extraUses?.some((use) => JSON.stringify(use) === JSON.stringify(vehicleUse))
+  expect([kept(fielded, loadedWith(['INFANTRY', 'VEHICLE', 'INTERCESSOR SQUAD'])), kept(withCaptain, mixed)]).toEqual([true, true])
+})
 
 it('cuts a rule’s name down to the length a stored name may have, keeping its limits', () => {
   const name = `Doctrine ${'of an Unusually Long Name '.repeat(4)}`
