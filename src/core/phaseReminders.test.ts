@@ -128,6 +128,16 @@ describe('what to remember of a unit', () => {
     expect(read(unitsOf([stealth], [support]), 'shooting', false)).toEqual(['Stealth (Smoke Shells)'])
   })
 
+  it('says when an ability granted twice holds, by whether every model needs it', () => {
+    const chip = (name: string, condition?: string) => ability(name, { kind: 'core', ...(condition ? { condition } : {}) })
+    const led = (own: Ability[], leader: Ability[]) => unitsOf(own, [], [member('Leader', leader)])
+    const smoke = chip('Stealth*', 'while Smoke Shells is chosen')
+    // A leader's own Stealth doesn't hide the squad, and the squad's own is no less for a grant beside it.
+    expect(read(led([smoke], [chip('Stealth')]), 'shooting', false)).toEqual(['Stealth (while Smoke Shells is chosen)'])
+    expect(read(unitsOf([smoke, chip('Stealth')]), 'shooting', false)).toEqual(['Stealth'])
+    expect(read(led([chip('Fights First*', 'while Pain applies')], [chip('Fights First')]), 'fight')).toEqual(['Fights First'])
+  })
+
   it('says once who must lead a unit', () => {
     const led = ['Led by NECRONS CHARACTER', 'While leading a unit · Led by NECRONS CHARACTER'].map((label) => ({ label, effects: lance }))
     expect(read(unitsOf([ability('Protocols')], [rule('Protocols', led)]), 'fight')).toEqual(['Lance (led by NECRONS CHARACTER)'])
@@ -331,6 +341,11 @@ it('lists the reactions still to come in the other player’s turn', () => {
     reactionsToCome(units, { round: 2, phase, ownTurn, roundEdge: false }).map(({ line }) => line.text)
   // They come up as the turn before ends, not in every phase of it.
   expect([to('fight', true), to('end', true)]).toEqual([[], ['Dodge', 'Return Fire']])
+  // One granted for a time says when.
+  const vanish = ability('Vanish*', { kind: 'core', condition: 'while Mists applies', ...timed('charge', 'opponent-turn') })
+  expect(reactionsToCome(unitsOf([vanish]), { round: 2, phase: 'end', ownTurn: true, roundEdge: false })).toMatchObject([
+    { line: { text: 'Vanish' }, conditions: ['while Mists applies'] },
+  ])
   // In that turn, the phase it is in lists its own and only the later ones are to come.
   expect([to('command', false), to('movement', false), to('shooting', false)]).toEqual([['Dodge', 'Return Fire'], ['Return Fire'], []])
 })
