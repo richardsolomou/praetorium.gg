@@ -173,7 +173,11 @@ export function discoverCounts(
     valuesOf: (row, facet) => valuesOf(row, facet, factions, filter.unit),
     fits: (row, facet, chosen, values) => fits(row, facet, chosen, values, factions),
   }
-  return { ...countFacets(read, counting), outOf: countedOutOf(read, counting) }
+  const outOf = countedOutOf(read, counting)
+  // Asked for all of its Detachments, each faction's lists answer only to its own, so across factions the total holds the
+  // lists of one while the counts hold every faction's: no one total to share by.
+  if (filter.detachment?.all && filter.detachment.in.length && filter.faction?.in.length !== 1) delete outOf.detachment
+  return { ...countFacets(read, counting), outOf }
 }
 
 const VIEW_FACETS = ['faction', 'detachment', 'unit', 'rules', 'size', 'disposition', 'legality', 'points'] as const
