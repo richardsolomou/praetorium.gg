@@ -14,18 +14,21 @@ declare global {
 }
 type StoredState = { epoch: string; state: LocalState | null }
 let cachedStored: { owner: string; value: StoredState } | undefined
+/** A read under way, which reads asked for meanwhile share: a native shell parses and sends all the saved work for each. */
+let reading: { owner: string; value: Promise<StoredState> } | undefined
+function forgetStored() {
+  cachedStored = undefined
+  reading = undefined
+}
 let watching = false
 function watchStorage() {
   if (watching) return
   watching = true
   window.addEventListener('storage', (event) => {
-    if (event.key === LOCAL_STATE_EVENT) cachedStored = undefined
-  })
-  window.addEventListener(LOCAL_STATE_EVENT, () => {
-    cachedStored = undefined
+    if (event.key === LOCAL_STATE_EVENT) forgetStored()
   })
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') cachedStored = undefined
+    if (document.visibilityState === 'visible') forgetStored()
   })
 }
 const store = createStore('praetorium-work', 'state')
@@ -34,10 +37,23 @@ export const LOCAL_STATE_EVENT = 'praetorium-local-work'
 async function readStoredState(owner: string, allowCached = false): Promise<StoredState> {
   watchStorage()
   if (allowCached && cachedStored?.owner === owner) return cachedStored.value
+  if (allowCached && reading?.owner === owner) return reading.value
+  const started = { owner, value: loadStoredState(owner) }
+  reading = started
+  try {
+    const value = await started.value
+    // A save made since holds newer work, which this older copy must not replace.
+    if (reading === started) cachedStored = { owner, value }
+    return value
+  } finally {
+    if (reading === started) reading = undefined
+  }
+}
+
+async function loadStoredState(owner: string): Promise<StoredState> {
   if (supportsNativeLocalState()) {
     const value = await requestNativeLocalState(owner)
     window.PraetoriumLocalState = value
-    cachedStored = { owner, value }
     return value
   }
   let value = await get<StoredState>(`work:${owner}`, store)
@@ -50,7 +66,6 @@ async function readStoredState(owner: string, allowCached = false): Promise<Stor
       },
       store,
     )
-  cachedStored = { owner, value: value! }
   return value!
 }
 
@@ -64,8 +79,10 @@ function nativeWrite<T>(owner: string, write: () => Promise<T>): Promise<T> {
 
 function notify(owner: string, state: StoredState) {
   window.PraetoriumLocalState = state
-  window.dispatchEvent(new Event(LOCAL_STATE_EVENT))
+  // Before anything hears of the save: whoever it wakes reads the work at once, and would otherwise ask storage for all of it.
+  reading = undefined
   cachedStored = { owner, value: state }
+  window.dispatchEvent(new Event(LOCAL_STATE_EVENT))
   try {
     localStorage.setItem(LOCAL_STATE_EVENT, `${state.epoch}:${state.state?.revision ?? 0}`)
   } catch {

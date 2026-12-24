@@ -185,6 +185,31 @@ it('saves a native change without first reading back the state this screen holds
   await storage.change((state) => ({ ...state, documents: { ...state.documents, second: { data: 2, serverVersion: 1 } } }))
   expect(native.reads).toBe(reads)
 })
+it('reads nothing back from the shell for a screen that a save wakes', async () => {
+  native.enabled = true
+  const storage = localStateStorage(owner)
+  await storage.read()
+  const reads = native.reads
+  const woken: Promise<LocalState>[] = []
+  window.addEventListener(LOCAL_STATE_EVENT, () => woken.push(storage.read()))
+  await storage.change((state) => ({ ...state, documents: { roster: { data: 'Saved army', serverVersion: 1 } } }))
+  expect((await Promise.all(woken)).map((state) => state.documents.roster?.data)).toEqual(['Saved army'])
+  expect(native.reads).toBe(reads)
+})
+it('asks the shell once for reads made together', async () => {
+  native.enabled = true
+  const storage = localStateStorage(owner)
+  await Promise.all([storage.read(), storage.read(), storage.read()])
+  expect(native.reads).toBe(1)
+})
+it('keeps a save made while an older read was on its way back', async () => {
+  native.enabled = true
+  const storage = localStateStorage(owner)
+  const older = storage.read()
+  await storage.change((state) => ({ ...state, documents: { roster: { data: 'Saved army', serverVersion: 1 } } }))
+  await older
+  expect((await storage.read()).documents.roster?.data).toBe('Saved army')
+})
 it("keeps another window's native save when this screen's copy is out of date", async () => {
   native.enabled = true
   const storage = localStateStorage(owner)
