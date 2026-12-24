@@ -21,7 +21,7 @@ import { currentFingerprint, playedFingerprint, pricingFingerprint } from './pri
 import { cachedRosterAssessmentsFor, heldRosterAssessments } from './rosterPrices'
 import { reportServerFailure } from './serverTelemetry'
 import { priceRevisionFor } from './storedRosterPrices'
-import { PICKS_BATCH, pickedArmies, publicRostersOn, type SummarisedArmy } from './summarisedArmies'
+import { PICKS_BATCH, pickedArmies, publicRostersOn, sampledPublicRosters, type SummarisedArmy } from './summarisedArmies'
 import { trackWork } from './workInFlight'
 
 type Priceable = Parameters<typeof cachedRosterAssessmentsFor>[0][number]
@@ -53,13 +53,17 @@ type VersionOf = (catalogueId: string) => SummarisedVersion
  * prices (`playedFingerprint`), which needs no picks; a roster on the current rules version has its own (`currentFingerprint`).
  * Null for a list whose version names no prices revision.
  */
-const fingerprintOf = ({ listing, priceable }: { listing: ArmyListing; priceable: Priceable }, versions: VersionOf) => {
+export const fingerprintOf = ({ listing, priceable }: { listing: ArmyListing; priceable: Priceable }, versions: VersionOf) => {
   if (listing.battleId !== null) return playedFingerprint(listing, priceRevisionFor(listing.catalogueId))
   if (versions(priceable.catalogueId) === 'current') return currentFingerprint(priceable, priceRevisionFor(priceable.catalogueId))
   return pricingFingerprint(priceable, app().pricesRevision(priceable.catalogueId))
 }
 
-const versionsNow = async () => summarisedVersions((await app().factionIndexFor())?.factions ?? [])
+/** Everything but the roster itself that `fingerprintOf` reads for one on this catalogue, so its fingerprint stands while this does. */
+export const fingerprintedUnder = (catalogueId: string, versions: VersionOf) =>
+  [versions(catalogueId), priceRevisionFor(catalogueId), app().pricesRevision(catalogueId)].join('|')
+
+export const versionsNow = async () => summarisedVersions((await app().factionIndexFor())?.factions ?? [])
 
 /**
  * The current version's rosters' summaries this process knows are stored. Discover's counts read every public list each
@@ -77,7 +81,7 @@ async function storeRows(rows: readonly StoredArmySummary[], versions: VersionOf
 }
 
 /** The stored summary that answers for each list now, by position, or undefined for one with none for its fingerprint. */
-async function storedSummaries(lists: readonly { listing: ArmyListing; fingerprint: string | null }[], versions: VersionOf) {
+export async function storedSummaries(lists: readonly { listing: ArmyListing; fingerprint: string | null }[], versions: VersionOf) {
   const summaries: (ArmySummary | undefined)[] = Array(lists.length)
   const kept = lists.flatMap(({ listing, fingerprint }, index) => {
     if (fingerprint === null || !keepsSummary(listing, versions)) return []
@@ -185,47 +189,64 @@ const RECHECK_AFTER_MS = 2 * 60_000
 /** How long the recheck pauses after each page of lists, so requests are served in between. */
 const RECHECK_PAUSE_MS = 100
 
+/** How many lists of each current book a recheck prices before it has found a wrong one, so a change to any faction shows. */
+const RECHECK_SAMPLE = 10
+
 /** How often a recheck that failed runs again, and how long after, so a short database outage doesn't end it. */
 const RECHECK_RETRIES = 2
 const RECHECK_RETRY_MS = 5 * 60_000
 
 /**
- * Prices every public list on the current rules version once per process, from the list alone, and stores again each one
- * whose stored summary differs: a release that changes how a list prices without a new `ASSESSMENT_VERSION` keeps every
- * key, so its rows would otherwise answer until the list or the prices change. How many differed is reported as one
- * warning, since each is a missed version. A list with no row that answers is left to its next reader. It stops once
- * `current` says a newer catalogue replaced its own, whose warm-up then runs it again. Without `built`, its catalogue's
- * build failed and may price a list wrongly without an error, so it leaves the rows to the first later build that succeeds.
+ * Prices a sample of the public lists on the current rules version once per process (`RECHECK_SAMPLE`), from the list
+ * alone, and every one of them once the stored summary of one differs, storing again each that does: a release that
+ * changes how a list prices without a new `ASSESSMENT_VERSION` keeps every key, so its rows would otherwise answer until
+ * the list or the prices change. How many differed is reported as one warning, since each is a missed version. A list with
+ * no row that answers is left to its next reader. It stops once `current` says a newer catalogue replaced its own, whose
+ * warm-up then runs it again. Without `built`, its catalogue's build failed and may price a list wrongly without an error,
+ * so it leaves the rows to the first later build that succeeds.
  * A walk that failed, or could not price every list, runs again `RECHECK_RETRIES` times before it fails.
  */
 export function currentSummariesRecheck() {
   let done = false
-  const run = async (current: () => boolean) => {
+  /** Set by the first wrong summary a sample finds, and kept, so a whole walk that fails is a whole one again. */
+  let whole = false
+  /** Walks the lists once: true when a sample found a wrong summary, which it leaves to a whole walk. */
+  const run = async (current: () => boolean): Promise<boolean> => {
     const startedAt = performance.now()
+    const sampled = !whole
     const versions = await versionsNow()
     let checked = 0
     let corrected = 0
     let failure: { error: unknown } | undefined
     try {
-      for await (const page of publicRostersOn(app().service.rosterService, (catalogueId) => versions(catalogueId) === 'current')) {
-        if (!current()) return
+      const isCurrent = (catalogueId: string) => versions(catalogueId) === 'current'
+      const books = ((await app().factionIndexFor())?.factions ?? []).flatMap(({ id }) => (isCurrent(id) ? [id] : []))
+      const rosters = app().service.rosterService
+      const pages = whole ? publicRostersOn(rosters, isCurrent) : sampledPublicRosters(rosters, books, RECHECK_SAMPLE)
+      for await (const page of pages) {
+        if (!current()) return false
         const { priced, rows, failed } = await recheckedSummaries(page, versions)
         failure ??= failed
         // A catalogue swapped in meanwhile may have priced some of these.
-        if (!current()) return
-        // For the rows found right too, since another server may have corrected one after this process read it.
-        for (const { row, summary } of priced) knownStored.set(storedKey({ id: row.key, userId: row.userId }, row.fingerprint), summary)
-        if (rows.length) await writeInTurn(rows, versions)
+        if (!current()) return false
         checked += priced.length
+        // A row found right may have been corrected by another server after this process read it, and more with it.
+        const known = priced.map(({ row, summary }) => ({ key: storedKey({ id: row.key, userId: row.userId }, row.fingerprint), summary }))
+        const outdated = known.some(({ key, summary }) => knownStored.has(key) && !isDeepStrictEqual(knownStored.get(key), summary))
+        if (sampled && (rows.length || outdated)) return (whole = true)
+        for (const { key, summary } of known) knownStored.set(key, summary)
+        if (rows.length) await writeInTurn(rows, versions)
         corrected += rows.length
         await pause(RECHECK_PAUSE_MS, undefined, { ref: false })
       }
       if (failure) throw failure.error
       done = true
+      return false
     } finally {
       if (corrected) reportServerFailure({ event: 'army_summaries_corrected', summaries: corrected }, 'warn')
       console.info({
         event: 'army_summaries_rechecked',
+        sampled,
         checked,
         corrected,
         finished: done,
@@ -238,7 +259,9 @@ export function currentSummariesRecheck() {
     await pause(RECHECK_AFTER_MS, undefined, { ref: false })
     for (let left = RECHECK_RETRIES; ; left--) {
       try {
-        return await trackWork('army_summaries_recheck', () => run(current))
+        return await trackWork('army_summaries_recheck', async () => {
+          if (await run(current)) await run(current)
+        })
       } catch (error) {
         if (!left) throw error
       }

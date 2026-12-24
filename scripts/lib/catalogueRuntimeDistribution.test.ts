@@ -27,7 +27,13 @@ vi.mock('../../src/server/vsDataPoints', async (importOriginal) => {
       null,
       () => undefined,
     )
-  return { ...original, vsRosterDefinitionsIn: () => ({ ...roster(), rulesVersion: 'test' }) }
+  return {
+    ...original,
+    *vsRosterDefinitionsSteps() {
+      yield
+      return { ...roster(), rulesVersion: 'test' }
+    },
+  }
 })
 
 let root: string

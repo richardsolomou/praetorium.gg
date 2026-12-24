@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import { emptyLocalState } from '../../contracts/localState'
 import { saveRosterSchema } from '../../contracts/schemas'
+import { keepCarriedAnswers } from './accountReads'
 import { rosterAccess, rosterBootstrap, saveRoster, savedRosterSummaries, projectLocalState } from '../functions'
 import { savingAtOnce } from './localState.fixtures'
 import { configureLocalRuntime, localEngine, rememberDocument, stopLocalRuntime } from './localRuntime'
@@ -76,6 +77,54 @@ beforeEach(() => {
 afterEach(() => {
   stopLocalRuntime()
   vi.unstubAllGlobals()
+})
+
+const favourites = ['favourite-factions']
+const keepsFavourites = (data: string[]) => (state.documents['query:["favourite-factions"]'] = { data, serverVersion: null })
+
+it('keeps the account answer a page carried over the older one this device kept', () => {
+  client.setQueryData(favourites, ['new'])
+  keepsFavourites(['old'])
+  projectLocalState(state)
+  // Another tab's save reads the whole store back.
+  projectLocalState(structuredClone(state))
+  expect(client.getQueryData(favourites)).toEqual(['new'])
+})
+
+it('keeps the account answer a page carried on the device, for the next edit and for offline', async () => {
+  client.setQueryData(favourites, ['new'])
+  keepsFavourites(['old'])
+  await keepCarriedAnswers(client)
+  expect(state.documents['query:["favourite-factions"]']?.data).toEqual(['new'])
+})
+
+it('leaves the device’s copy where the page’s is waiting to be read again, or a change still waits', async () => {
+  client.setQueryData(favourites, ['stale'])
+  await client.invalidateQueries({ queryKey: favourites })
+  keepsFavourites(['kept'])
+  await keepCarriedAnswers(client)
+  const beside = state.documents['query:["favourite-factions"]']?.data
+  client.setQueryData(favourites, ['page'])
+  state.operations = [{ resource: 'query:["favourite-factions"]' } as (typeof state.operations)[number]]
+  await keepCarriedAnswers(client)
+  expect([beside, state.documents['query:["favourite-factions"]']?.data]).toEqual([['kept'], ['kept']])
+})
+
+it('shows an account answer only this device holds, and marks it to be read again', () => {
+  keepsFavourites(['old'])
+  projectLocalState(state)
+  expect(client.getQueryState(favourites)).toMatchObject({ data: ['old'], isInvalidated: true })
+})
+
+it.each([
+  ['its own', { resource: 'query:["favourite-factions"]' }],
+  ['one made beside it', { resource: 'query:["collection-wishes"]', related: ['query:["favourite-factions"]'] }],
+])('shows a change that still waits on this device over the answer the page carried, as %s', (_whose, operation) => {
+  client.setQueryData(favourites, ['new'])
+  keepsFavourites(['mine'])
+  state.operations = [operation as (typeof state.operations)[number]]
+  projectLocalState(state)
+  expect(client.getQueryState(favourites)).toMatchObject({ data: ['mine'], isInvalidated: false })
 })
 
 it('keeps refreshed sealed event seals when unrelated saved work is projected online', () => {

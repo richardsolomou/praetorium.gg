@@ -3,8 +3,9 @@ import { localClient, localOwner } from './offline/localRuntime'
 import { cachedRead, cachedPage, filteredPage, isOffline } from './offline/reads'
 import { battleFilterActive, matchesBattle, type BattleFilter } from '../core/battleFilter'
 import type { BattlesCursor } from '../contracts/battles'
-import * as server from '../server/functions'
+import * as server from './offline/sharedReads'
 import { referenceRead } from './offline/runtime'
+import { changes } from './offline/syncEngine'
 import {
   catalogueChangesKey,
   combatUnitsKey,
@@ -87,12 +88,27 @@ export const saveRoster = rosters('saveRoster')
 export const copyRoster = rosters('copyRoster')
 const projectRosterState = rosters('projectLocalState')
 let projectedWork = false
+/** The account answers last taken from this device's store, which each `epoch` names anew. */
+let projectedQueries: { epoch: string; documents: Map<string, unknown> } | undefined
 
 export function projectLocalState(state: LocalState) {
   const client = localClient()
   if (!client || localOwner()?.id !== state.owner) return
+  if (projectedQueries?.epoch !== state.epoch) projectedQueries = { epoch: state.epoch, documents: new Map() }
   for (const [resource, document] of Object.entries(state.documents)) {
-    if (resource.startsWith('query:')) client.setQueryData(JSON.parse(resource.slice(6)), document.data)
+    if (!resource.startsWith('query:')) continue
+    const previous = projectedQueries.documents.get(resource)
+    projectedQueries.documents.set(resource, document)
+    // Read back after another tab saves, every document is a new object, though most say what they did.
+    if (previous === document || JSON.stringify(previous) === JSON.stringify(document)) continue
+    const queryKey = JSON.parse(resource.slice(6)) as unknown[]
+    const held = client.getQueryState(queryKey)
+    const decided = isOffline() || state.operations.some((operation) => changes(operation, resource))
+    // What this device kept before the page opened may be older than what the page carried, unless a change still waits here.
+    if (!decided && !previous && held?.data !== undefined) continue
+    client.setQueryData(queryKey, document.data)
+    if (!decided && (!previous || held?.data === undefined || held.isInvalidated))
+      void client.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false })
   }
   // Online account reads restore independently of the engine. A previously projected queue
   // still needs one final pass after it empties to remove its optimistic rows.

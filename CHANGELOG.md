@@ -1,5 +1,62 @@
 # praetorium
 
+## 0.363.11 (2026-12-24)
+
+### Patch Changes
+
+- 130f88b: [reference] Faction, detachment and rules section pages open with their rules text already there.
+
+## 0.363.10 (2026-12-24)
+
+### Patch Changes
+
+- fa67306: [battles] The leaderboard, your medals and a battle's rating changes no longer keep you waiting after an older battle is reopened or corrected.
+
+## 0.363.9 (2026-12-24)
+
+### Patch Changes
+
+- 4ead284: [rosters] Points and unit limits update sooner after each change to a large roster.
+
+## 0.363.8 (2026-12-24)
+
+### Patch Changes
+
+- e9f6dd0: [rosters] The save icon on a roster you saved from Discover is now green.
+- 1a1fc7e: [app] Changes made on another device while your connection was briefly down all show once it is back, not only the latest one.
+- cc85bc4: [rosters] The Played tab opens sooner.
+- 86feba1: [app] Counting a built or painted model in a large collection shows the new number right away.
+- 86feba1: [app] Your collection opens much faster, however many models you own.
+- 6d77492: [rosters] Your rosters open sooner when you have saved many of them.
+
+## 0.363.7 (2026-12-24)
+
+### Patch Changes
+
+- aa44de6: [events] A player who left a private group no longer sees its games among their events.
+- aa44de6: [events] A player who left a private group is no longer offered its games when starting a battle.
+
+## 0.363.6 (2026-12-24)
+
+### Patch Changes
+
+- 7bc50f9: [assistant] Comparing two rosters through an assistant no longer keeps everybody else waiting for their pages.
+- 0497f08: [rosters] The numbers beside Discover's filters show up sooner.
+- 8e8df2a: [rosters] A unit you have already opened opens again at once after you change another unit in the roster.
+- 543616f: [simulator] A whole list's units load faster, and an assistant finds a unit's best loadout sooner.
+
+## 0.363.5 (2026-12-24)
+
+### Patch Changes
+
+- 0c5e5a3: [events] A player who left a private group no longer sees rosters from its games.
+
+## 0.363.4 (2026-12-24)
+
+### Patch Changes
+
+- ca9ebdd: [reference] Rules text on faction, detachment and datasheet pages, and in a unit's loadout, appears sooner and no longer holds up the page.
+
 ## 0.363.3 (2026-12-24)
 
 ### Patch Changes

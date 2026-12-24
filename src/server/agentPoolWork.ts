@@ -72,11 +72,11 @@ export function deadlineWorkSlots({ running, queued, longestMs, shortestMs }: De
   return { acquire, release }
 }
 
-// Anonymous agents share the calculation workers with the site's simulator; this caps how many of their
-// roster-wide runs hold the pool at once, so they can never fill its queue ahead of the site.
+// Each roster-wide run of an anonymous agent keeps calculation workers of its own busy; this caps how many run at once, so
+// they never crowd out the site's simulator.
 const poolSlots = workSlots(2)
 
-/** Runs roster-wide agent work on the calculation pool, or returns null while too many already run or wait. */
+/** Runs roster-wide agent work, or returns null while too many already run or wait. */
 export async function agentPoolWork<T>(work: () => Promise<T>): Promise<T | null> {
   if (!(await poolSlots.acquire())) return null
   try {

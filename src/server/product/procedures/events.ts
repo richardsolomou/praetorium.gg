@@ -575,10 +575,12 @@ function leagueEnd(
   return allFinished(ends) || null
 }
 
-/** Public tournaments and every event of a player's own, their own first, then newest. */
+/** Public tournaments and the events of a player's own that `listsEvent` lets them find, their own first, then newest. */
 export const sealedEventsVisibleTo = readProcedure({ userId: t.string(), limit: t.u32() }, async (tx, { userId, limit }) => {
   if (userId.length > MAX_ID_LENGTH || limit < 1 || limit > 100) throw new SenderError('Invalid sealed event list')
-  const personal = userId ? await personalEventIds(tx, userId) : new Set<string>()
+  const [personal, groupIds] = userId
+    ? await Promise.all([personalEventIds(tx, userId), memberGroupIds(tx, userId)])
+    : [new Set<string>(), new Set<string>()]
   const all = await tx.db.tournaments.iter()
   if (all.length > 100_000) throw new SenderError('Sealed event list is too large')
   const shown = all.filter((tournament) => tournament.visibility === 'public' || personal.has(tournament.eventId))
@@ -591,7 +593,7 @@ export const sealedEventsVisibleTo = readProcedure({ userId: t.string(), limit: 
         [...ids].flatMap((id) => found.get(id) ?? []),
       )
     ).values(),
-  ]
+  ].filter((host) => listsEvent(host, personal, groupIds))
   hosts.sort((a, b) => Number(personal.has(b.event.id)) - Number(personal.has(a.event.id)) || Number(b.event.createdAt - a.event.createdAt))
   const listed = hosts.slice(0, limit)
   const listedIds = listed.map((host) => host.event.id)
@@ -678,11 +680,19 @@ export const outdatedSealedEventEntriesForRoster = readProcedure(
   },
 )
 
-/** Whether a reader may find an event in lists: a public tournament or group, a group they are in, or one of their own. */
+/**
+ * Whether a reader may find an event in lists: a public tournament or one of their own, or the game of a public group or one
+ * they are in. Entering a private group's game is not enough, since `privateReaders` closes it to a player who has left.
+ */
 function listsEvent(host: EventHost, personal: ReadonlySet<string>, groupIds: ReadonlySet<string>) {
-  if (personal.has(host.event.id)) return true
-  if (host.kind === 'tournament') return host.tournament.visibility === 'public'
-  return host.group.visibility === 'public' || groupIds.has(host.group.id)
+  if (host.kind === 'group') return host.group.visibility === 'public' || groupIds.has(host.group.id)
+  return host.tournament.visibility === 'public' || personal.has(host.event.id)
+}
+
+/** The groups a player is an accepted member of. */
+async function memberGroupIds(ctx: Context, userId: string) {
+  const memberships = await ctx.db.groupMembers.userId.filter(userId)
+  return new Set(memberships.flatMap((member) => (member.status === 'accepted' ? [member.groupId] : [])))
 }
 
 const FRIEND_ROSTERS = 50
@@ -690,12 +700,11 @@ const FRIEND_ROSTERS = 50
 /** Friends' sealed lists from revealed events the viewer can list and that are still on, newest reveal first. */
 export const friendSealedEventRosters = readProcedure({ viewerId: t.string() }, async (tx, { viewerId }) => {
   if (!validId(viewerId)) throw new SenderError('Invalid sealed event roster list')
-  const [personal, friendIds, memberships] = await Promise.all([
+  const [personal, friendIds, groupIds] = await Promise.all([
     personalEventIds(tx, viewerId),
     acceptedFriendIds(tx, viewerId),
-    tx.db.groupMembers.userId.filter(viewerId),
+    memberGroupIds(tx, viewerId),
   ])
-  const groupIds = new Set(memberships.flatMap((member) => (member.status === 'accepted' ? [member.groupId] : [])))
   const entries = await tx.db.sealedEntryHeaders.userId.filterAny([...friendIds])
   if (entries.length > 10_000) throw new SenderError('Too many sealed event entries')
   const accepted = groupBy(
@@ -757,7 +766,7 @@ export const sealedEventBattleCandidates = readProcedure(
       const event = await tx.db.sealedEvents.id.find(own.eventId)
       if (!event || event.revealedAt === undefined) continue
       const host = await hostOfEvent(tx, event)
-      if (!host || (await pastHiddenListGame(tx, host))) continue
+      if (!host || (await pastHiddenListGame(tx, host)) || (await privateReaders(tx, host))?.includes(userId) === false) continue
       const participants = (await sealedEventEntriesFor(tx, event.id)).filter(
         (entry) => participantIds.includes(entry.userId) && entry.status === 'accepted' && entry.rosterSnapshot !== undefined,
       )

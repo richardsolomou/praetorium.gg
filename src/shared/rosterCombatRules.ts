@@ -71,7 +71,7 @@ import { withWeaponUpgrade } from './weaponUpgrade'
 import { isVsOnlyEntry, VS_ONLY_ENTRY } from './vsDataPoints'
 import { vsAbilityId, type VsBuiltUnit } from '../core/vsDataBuild'
 import { attachmentIndexFor } from './vsBookAttachments'
-import { rosterAttachmentErrors } from './pricing'
+import { attachmentErrorsAt } from './pricing'
 import type { LoadedRules } from './rules'
 import { vsSpelledKey, vsWeaponKey } from './wargearSpellings'
 import { isWeaponProfile, loadoutSheet, namespaceCarriers, namespaceSheet } from '../core/combatLoadouts'
@@ -80,15 +80,26 @@ import { byId, remember } from '../core/collections'
 import { normalizeCombatKeyword, WEAPON_ABILITY_KINDS } from '../core/combatKeywords'
 import { rulesNamed } from './catalogueRules'
 
-/**
- * What projections of one built roster can share: each unit's support abilities by its place in that roster, so share
- * it only between projections of the same `prepared` roster.
- */
 /** A datasheet rule or profile by its ID, on the datasheet `sheet` holding it. */
 type Holder = { id: string; sheet: string }
-type RosterProjectionCache = { supportSources: Map<number, ReturnType<typeof vsOnlySource>> }
+/** What projections of one list can share. */
+type RosterProjectionCache = {
+  /** Each unit's support abilities by its place in the built roster, for projections of the same `prepared` roster alone. */
+  supportSources: Map<number, ReturnType<typeof vsOnlySource>>
+  /**
+   * Each built unit's keywords in its list. They follow the unit's own build, the list's Detachments and whether a Warlord
+   * stands in it, so projections that change only units' wargear share them too.
+   */
+  keywords: WeakMap<VsBuiltUnit, string[] | null>
+  /** The army's, its Detachments' and Stratagems' rules as judged, by what the judging reads of a unit, then by rule. */
+  judged: Map<string, Map<string, { by: CombatFacts; rule: CombatRule | null }>>
+}
 
-export const rosterProjectionCache = (): RosterProjectionCache => ({ supportSources: new Map() })
+export const rosterProjectionCache = (): RosterProjectionCache => ({
+  supportSources: new Map(),
+  keywords: new WeakMap(),
+  judged: new Map(),
+})
 
 type Projection = NonNullable<ReturnType<typeof rosterDatasheetContext>> & RosterProjectionCache
 
@@ -538,19 +549,21 @@ function withVsKeywords(
 function vsKeywordsAt(
   loaded: LoadedCatalogue,
   data: Parameters<typeof rosterDatasheetContext>[1],
-  context: Pick<Projection, 'unitSelections'>,
+  context: Pick<Projection, 'unitSelections' | 'keywords'>,
   pickIndex: number,
 ) {
   const placed = placedUnits(context.unitSelections)
   const vsOf = (index: number) => placed.find((unit) => unit.pickIndex === index)?.vs
-  if (!vsOf(pickIndex)) return null
-  // A list's keywords hang on its Detachments and units, never on its points, so the battle size is not read.
-  const list = { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, limit: 0 }
-  return vsPickKeywords(
-    loaded,
-    list,
-    data.picks.map((pick, index) => ({ entryId: pick.entryId, vs: vsOf(index) })),
-    pickIndex,
+  const built = vsOf(pickIndex)
+  if (!built) return null
+  return remember(context.keywords, built, () =>
+    vsPickKeywords(
+      loaded,
+      // A list's keywords hang on its Detachments and units, never on its points, so the battle size is not read.
+      { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, limit: 0 },
+      data.picks.map((pick, index) => ({ entryId: pick.entryId, vs: vsOf(index) })),
+      pickIndex,
+    ),
   )
 }
 
@@ -667,9 +680,11 @@ export function foughtCombatant(
         }),
       ]
     })
+  // The list as the units that could join are checked against it, which nothing else reads.
+  const optionPicks = attachmentChoices ? data.picks : []
   // A VS pick as VS Data builds it, with the wargear it carries, as the list's price check reads it; its catalogue tree
   // holds only the choices a catalogue entry mirrors. Any other pick by its tree.
-  const selections = data.picks.map((pick, index) => {
+  const selections = optionPicks.map((pick, index) => {
     const vs = context.vsUnits[index]
     const own = vs && vsOwnSelections(loaded, pick.entryId, vs)
     if (own) return own
@@ -677,7 +692,7 @@ export function foughtCombatant(
     return unit ? context.selections[unit.selectionIndex] : undefined
   })
   // Each pick's keywords as VS Data fields it in its list, the ones its list gives it among them.
-  const keywords = data.picks.map((_, index) => vsKeywordsAt(loaded, data, context, index) ?? undefined)
+  const keywords = optionPicks.map((_, index) => vsKeywordsAt(loaded, data, context, index) ?? undefined)
   // Each pick's VS Data unit as the list's book names it, which its attachments are matched by (`AttachmentParty.vsUnit`).
   const unitIdsOf = (picks: readonly { entryId: string }[]) => picks.map((pick) => loaded.vs?.saved.unit(data.catalogueId, pick.entryId))
   // Each pick by its VS Data name, as pricing's check reads it.
@@ -699,7 +714,7 @@ export function foughtCombatant(
     vsOwnSelections(loaded, entryId, built.vs)
   // A catalogue host's sheet relates the catalogue's joiners only; VS Data's records name the units only it defines, and
   // let some join hosts they don't name, as an X-101 joins a unit a Tech-Priest leads, which the check below judges.
-  const vsJoiners = hostSheet ? vsOnlyJoiners(loaded, data.catalogueId, hostSheet.name, true) : []
+  const vsJoiners = attachmentChoices && hostSheet ? vsOnlyJoiners(loaded, data.catalogueId, hostSheet.name, true) : []
   // A character the army decides the role of, as Cato Sicarius leading or supporting, is offered once; its role is the list's.
   const optionsFor = (replaceIndex?: number) =>
     uniqueBy(
@@ -804,21 +819,15 @@ export function foughtCombatant(
     attachmentReplacements,
     attachmentErrors: [
       ...projectionErrors,
-      // The list's own check, as pricing reads it, with the names, VS Data units and fielded keywords it gives each unit.
-      ...rosterAttachmentErrors(
-        {
-          catalogueId: data.catalogueId,
-          detachmentIds: data.detachmentIds,
-          disposition: null,
-          waivedRules: ['warlord'],
-          limit: 2000,
-          units: data.picks,
-        },
+      // The list's own check, as pricing reads it, with the names, VS Data units and fielded keywords it gives each unit:
+      // the errors about this unit and those standing with it, by their place in the list, as copies of a datasheet differ.
+      ...attachmentErrorsAt(
         loaded,
-      )
-        // The errors about this unit and those standing with it, by their place in the list, as copies of a datasheet differ.
-        .filter((error) => members.includes(error.position))
-        .map(({ position: _position, kind: _kind, ...error }) => error),
+        { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, units: data.picks },
+        context.vsUnits,
+        (index) => vsKeywordsAt(loaded, data, context, index),
+        members,
+      ).map(({ position: _position, kind: _kind, ...error }) => error),
     ],
   })
 }
@@ -974,12 +983,12 @@ function rosterCombatRules(
    * `holder` is the datasheet rule or profile the description is, which identical words on another datasheet may not read
    * alike; `vsFacts` are the facts of a VS Data ability the catalogue prints no text for, read in place of its words.
    */
-  const add = (
+  const judgedOf = (
     rule: CombatRule,
     judge: Pick<CombatRuleJudge, 'origin' | 'attached' | 'printedOn'>,
     holder?: Holder,
     vsFacts?: TextFacts,
-  ) => {
+  ): CombatRule | null => {
     // A rule asks of the unit, and an Attached unit has every keyword of the units it is made of (VS Data's core rule
     // `keywords-in-attached-units`): a Plasmancer leading Immortals is in a NECRONS BATTLELINE unit, so Illuminor Szeras's
     // aura reaches him as it does them, and a Tech-Priest Dominus leading Skitarii Rangers takes from his own Doctrina
@@ -1008,8 +1017,7 @@ function rosterCombatRules(
     const recorded = vsFacts ? vsFacts.combat : recordedCombat(rule.description, holder)
     // A token or VS Data ability without combat facts does something unknown, which the simulator lists as not calculated.
     if (recorded === undefined && (vsFacts || hasTextTokens(rule.description))) {
-      candidates.push({ ...placed, keywords: sheet.keywords, unrecorded: true })
-      return
+      return { ...placed, keywords: sheet.keywords, unrecorded: true }
     }
     // A record VS Data never wrote, or wrote no combat block for, reads as `UNRECORDED_COMBAT`, a data gap; one whose block
     // VS Data holds back, or that states effects elsewhere (`withUnreadPlacements`), is recorded, so no gap.
@@ -1018,7 +1026,24 @@ function rosterCombatRules(
       placement,
       recorded === undefined ? undefined : recordedCombatText(recorded),
     )
-    if (judged) candidates.push(namedForItsRange(judged))
+    return judged && namedForItsRange(judged)
+  }
+  let listed: ReturnType<Projection['judged']['get']>
+  const add = (...read: Parameters<typeof judgedOf>) => {
+    const [rule, { origin }, , facts] = read
+    const by = origin === 'listed' ? facts?.combat : undefined
+    // The army's, Detachments' and Stratagems' rules read nothing of a unit but what this key holds, which a loadout
+    // seldom changes. They are added last, once every unit's keywords are in `supportKeywords`.
+    if (by)
+      listed ??= remember(
+        context.judged,
+        JSON.stringify([sheet.keywords, sheet.modelKeywords, unitKeywords, supportKeywords, models, modelProfiles]),
+        () => new Map(),
+      )
+    const held = by && listed!.get(rule.id)
+    const judged = held?.by === by && held ? held.rule : judgedOf(...read)
+    if (by) listed!.set(rule.id, { by, rule: judged })
+    if (judged) candidates.push(judged)
   }
   // The unit's own copy of a record, by identity alone: its VS Data id where it has one, else the record VS Data's aliases
   // verify its datasheet profile is (`vsDataRecordOfBsdata`), never a name alike.

@@ -8,7 +8,7 @@ import { routeSlug } from '../../core/slug'
 import type { VsDataInvulnerableSave, VsDataUnit, VsDataUnits } from '../../shared/vsData'
 import { VS_DATA_INDEX, vsDataPart, type VsDataUnitIndex, vsDataPartOf } from '../../shared/vsDataParts'
 import { ruleUnitsPartQuery, ruleUnitsQuery } from '../queries/references'
-import { useAbilitySummaries } from '../ruleSummaries'
+import { useAbilitySummaries, useSentRules } from '../ruleSummaries'
 import { abilityParts, abilitySummaryIn, datasheetAbilitySummary, unitsInBook } from '../../shared/vsDataAbilities'
 import { type Line, sharedLimitLines, transportLines, unitOption } from '../../shared/vsDataUnitLines'
 import { isVsOnlyEntry, VS_ONLY_ENTRY } from '../../shared/vsDataPoints'
@@ -207,7 +207,7 @@ function useAbilitiesById(edition: string | null, ids: readonly string[]) {
 
 /**
  * `useAbilitiesById` in the rules version `catalogueId` is of, then in the current one for each it does not publish or,
- * with `orUnread`, could not be read for.
+ * with `orUnread`, could not be read for. One the page was sent with (`sendAbilityText`) shows until it is read.
  */
 function useAbilitiesThenCurrent(catalogueId: string, ids: readonly (string | undefined)[], orUnread: boolean) {
   const edition = catalogueEditionId(catalogueId)
@@ -215,7 +215,12 @@ function useAbilitiesThenCurrent(catalogueId: string, ids: readonly (string | un
   const own = useAbilitiesById(edition, wanted)
   const isUnpublished = (id: string) => edition !== null && (own(id) === null || (orUnread && own(id) === 'failed'))
   const current = useAbilitiesById(null, wanted.filter(isUnpublished))
-  return (id: string) => (id ? (isUnpublished(id) ? current(id) : own(id)) : null)
+  const sent = useSentRules(edition)
+  return (id: string) => {
+    if (!id) return null
+    const read = isUnpublished(id) ? current(id) : own(id)
+    return read === undefined || read === 'failed' ? (sent?.[id] ?? read) : read
+  }
 }
 
 /**

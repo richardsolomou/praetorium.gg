@@ -1,6 +1,7 @@
-import { useQueryClient } from '@tanstack/react-query'
-import { State, UnauthorizedError, type Subscription } from 'centrifuge'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { State, UnauthorizedError, type Centrifuge, type Subscription } from 'centrifuge'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { LivePositions } from '../contracts/realtime'
 import { battleQuery, battlesQuery } from './queries'
 import {
   batchedInvalidation,
@@ -14,7 +15,7 @@ import { setLiveProductRefresh } from './liveProductRefresh'
 import { holdRealtimeClient, realtimeToken, STATE_INVALIDATED } from './realtime'
 import { watchBattleAnswers } from './offline/confirmedBattles'
 import { battleCommandsSettled } from './pendingWrites'
-import { battleReplayKey, meKey, reportKey, scoringDraftsKey } from './queries/queryKeys'
+import { battleReplayKey, livePositionsKey, meKey, reportKey, scoringDraftsKey } from './queries/queryKeys'
 
 /** How long a realtime battle refresh waits for this device's own command to answer. */
 const COMMAND_ANSWER_WAIT_MS = 3_000
@@ -71,13 +72,26 @@ export function useLiveBattle(token: string) {
             token: first,
             getToken: async () => (await realtimeToken({ battle: token })).token,
           })
+          // A reconnect replays every publication it missed in one task, so they are read as one change.
+          let batch: { changes: Set<string>; seqs: (number | undefined)[] } | undefined
+          const flush = () => {
+            const { changes, seqs } = batch!
+            batch = undefined
+            if (stopped) return
+            if (changes.has('rules')) refreshAll()
+            // A log change that names no command always refetches, whatever the others name.
+            else if (changes.has('log')) refresh(seqs.includes(undefined) ? undefined : Math.max(...(seqs as number[])))
+            else if (changes.has('drafts')) void queryClient.invalidateQueries({ queryKey: scoringDraftsKey(token) })
+          }
           opened.on('publication', ({ data }: { data: { changes?: string[]; seq?: number } }) => {
-            const changes = data.changes ?? []
-            if (changes.includes('rules')) refreshAll()
-            else if (changes.includes('log')) refresh(data.seq)
-            else if (changes.includes('drafts')) void queryClient.invalidateQueries({ queryKey: scoringDraftsKey(token) })
+            if (!batch) {
+              batch = { changes: new Set(), seqs: [] }
+              queueMicrotask(flush)
+            }
+            for (const change of data.changes ?? []) batch.changes.add(change)
+            if (data.changes?.includes('log')) batch.seqs.push(data.seq)
           })
-          // Each subscribe follows a gap the battle may have moved in; a recovered one replays the latest publication itself.
+          // Each subscribe follows a gap the battle may have moved in; a recovered one replays what it missed itself.
           opened.on('subscribed', ({ wasRecovering, recovered }) => {
             setSubscribed(true)
             if (!wasRecovering || !recovered) refreshAll()
@@ -119,6 +133,27 @@ const SIGNAL_WINDOW_MS = 10_000
  */
 const SESSION_SETTLE_MS = 5_000
 
+/** The most a channel keeps (`history_size` in `scripts/realtime.ts`), so a longer gap shows as publications missing. */
+const HISTORY_LIMIT = 100
+
+/**
+ * What was published to each of this viewer's channels since the page was rendered, null for a channel whose history no
+ * longer reaches back that far. Null for them all when the page carries no positions or was rendered for someone else.
+ */
+async function missedSince(client: Centrifuge, queryClient: QueryClient) {
+  const positions = queryClient.getQueryData<LivePositions>(livePositionsKey())
+  const me = queryClient.getQueryData<{ id: string; role: string } | null>(meKey())
+  if (!positions || (me && !positions[`user:${me.id}`]) || (me?.role === 'admin' && !positions['admin:users'])) return null
+  return Promise.all(
+    Object.entries(positions).map(async ([channel, since]) => {
+      const history = await client.history(channel, { since, limit: HISTORY_LIMIT }).catch(() => null)
+      // Fewer than the channel has counted since means some are gone.
+      const complete = history && history.publications.length === history.offset - since.offset
+      return { channel, publications: complete ? history.publications : null }
+    }),
+  )
+}
+
 /** Keeps every page's product queries current from the page's realtime connection, or by polling while it is down. */
 export function LiveProduct({ signedIn }: { signedIn: boolean }) {
   useLiveProduct(signedIn)
@@ -157,22 +192,27 @@ export function useLiveProduct(signedIn: boolean) {
   useEffect(() => {
     // The connection token names who is signed in, so a change of sign-in reconnects with a new one.
     const { client, release } = holdRealtimeClient({ signedIn })
+    let stopped = false
     let synced = false
-    let resyncing = false
+    const unrecovered = new Set<string>()
     let settling: ReturnType<typeof setTimeout> | undefined
-    // Every server-side channel reports its failed recovery separately, and one refetch covers them all.
-    const resync = () => {
-      if (resyncing) return
-      resyncing = true
-      queueMicrotask(() => {
-        resyncing = false
-        refreshEverything()
-      })
+    // Every server-side channel reports its failed recovery separately, and one refetch covers them all. Every public
+    // battle fills the public channels, so a gap too long for those rereads only what they name, not the player's own data.
+    const resync = (channel = '') => {
+      if (!unrecovered.size)
+        queueMicrotask(() => {
+          const publicOnly = [...unrecovered].every((each) => each.startsWith('public:'))
+          unrecovered.clear()
+          if (stopped) return
+          if (publicOnly) refreshPublic()
+          else refreshEverything()
+        })
+      unrecovered.add(channel)
     }
     const joined = () => {
       setConnected(true)
       // What changed between this page's reads and its first connection was never published to it.
-      if (!synced) resync()
+      if (!synced) void catchUp()
       synced = true
     }
     const lost = ({ code }: { code: number }) => {
@@ -182,14 +222,24 @@ export function useLiveProduct(signedIn: boolean) {
       clearTimeout(settling)
       settling = setTimeout(() => void queryClient.invalidateQueries({ queryKey: meKey() }), SESSION_SETTLE_MS)
     }
-    const subscribed = ({ wasRecovering, recovered }: { wasRecovering: boolean; recovered: boolean }) => {
-      if (wasRecovering && !recovered) resync()
+    const subscribed = ({ channel, wasRecovering, recovered }: { channel: string; wasRecovering: boolean; recovered: boolean }) => {
+      if (wasRecovering && !recovered) resync(channel)
     }
     const publication = ({ channel, data }: { channel: string; data: { scope?: string; scopes?: string[] } }) => {
       if (channel.startsWith('user:')) for (const scope of data.scopes ?? []) refresh(scope)
       else if (channel === 'admin:users') void invalidateAdminProductQueries(queryClient, data.scope)
       else if (channel === 'public:signals') refreshPublic(data.scope)
       else if (channel === 'public:discover') refreshActivity()
+    }
+    /** Replays what was published since the server began rendering this page, or refetches everything when that is unknown. */
+    const catchUp = async () => {
+      const missed = await missedSince(client, queryClient)
+      if (stopped) return
+      if (!missed) return resync()
+      for (const { channel, publications } of missed) {
+        if (publications) for (const { data } of publications) publication({ channel, data })
+        else resync(channel)
+      }
     }
     if (client.state === State.Connected) joined()
     client.on('connected', joined)
@@ -204,6 +254,7 @@ export function useLiveProduct(signedIn: boolean) {
       client.off('subscribed', subscribed)
       client.off('publication', publication)
       clearTimeout(settling)
+      stopped = true
       setConnected(false)
       release()
     }

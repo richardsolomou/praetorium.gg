@@ -126,11 +126,19 @@ export function* vsDataSummariesSteps(
     return parsed && parsed.success ? parsed.data : null
   }
   const links = ruleLinks(documents)
+  yield
+  // The current release, which the first read of nearly anything asks for, is read ahead, apart from what is built from it.
+  let first: { edition: string; file: ReturnType<typeof release> } | undefined = {
+    edition: held[0]!.edition.id,
+    file: release(held[0]!.edition.id),
+  }
   const versions = new Map<string, Version | null>()
   const versionOf = (edition: string) => {
     touched?.(edition)
     return remember(versions, edition, () => {
-      const file = release(edition)
+      const file = first?.edition === edition ? first.file : release(edition)
+      // Kept only until the version is built from it.
+      first = undefined
       if (!file) return null
       const index = vsDataIndex(file.entries)
       // A weapon or core ability has no rules entry of its own, so it links to the core rule of its id that prints it.

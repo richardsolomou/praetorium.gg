@@ -1,6 +1,7 @@
 import { currentReference, loadOfflineDatasheets, offlineDatasheets, referenceData } from '../offline/runtime'
 import { infiniteQueryOptions, keepPreviousData, type QueryClient, queryOptions } from '@tanstack/react-query'
 import type { FormatRuleId, OptionalRuleId } from '../../core/battle'
+import { loadoutListRead } from '../../core/loadoutRead'
 import type { RosterPick } from '../../core/roster'
 import type { FactionDatasheet } from '../../contracts/catalogue'
 import type { PlayedArmyFilter, RosterAudience, RosterDiscoveryCursor, RosterDiscoveryFilter } from '../../core/rosterDiscovery'
@@ -413,7 +414,15 @@ export const loadoutDatasheetsQuery = (
   queryOptions({
     queryKey: persistedRoster
       ? ['saved-roster-loadout-datasheets', persistedRoster.id, pickIndex]
-      : ['loadout-datasheets', catalogueId, entryId, detachmentIds, picks, pickIndex, fielded, ...listBook(catalogueId, listCatalogueId)],
+      : [
+          'loadout-datasheets',
+          catalogueId,
+          entryId,
+          detachmentIds,
+          loadoutListRead(picks, pickIndex),
+          fielded,
+          ...listBook(catalogueId, listCatalogueId),
+        ],
     queryFn: async ({ signal }) => {
       const startedAt = performance.now()
       const result =
