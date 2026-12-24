@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { battleSizeLabel, battleSizeText, battlePointsBudget, battleSizeOptionLabel, battleSizeTitle } from '../../../../core/battle'
+import { isPatrolList } from '../../../../core/combatPatrol'
 import { isPracticeSeat } from '../../../../core/newBattle'
 import { clockLimitLabel } from '../../../components/ClockLimitChoice'
 import { battleGroupsQuery, deploymentsQuery } from '../../../queries'
@@ -364,7 +365,7 @@ function ItemRow({ setup, item, settled = false }: { setup: BattleSetup; item: S
 function sizeName({ view }: BattleSetup) {
   const { limit } = view.settings
   if (limit === null) return 'Set by the armies'
-  if (view.settings.teamBattle) return battleSizeText(view)!
+  if (view.settings.teamBattle || view.players.some((player) => isPatrolList(player.roster?.built))) return battleSizeText(view)!
   const budget = battlePointsBudget(view)
   return budget === null ? battleSizeOptionLabel({ name: battleSizeTitle(limit), limit }) : battleSizeLabel(limit, budget)
 }

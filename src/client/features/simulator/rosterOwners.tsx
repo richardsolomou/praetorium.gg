@@ -10,6 +10,7 @@ import {
   savedRosterSummariesQuery,
 } from '../../queries'
 import { nameColour } from '../../playerName'
+import { isPatrolList } from '../../../core/combatPatrol'
 
 export type RosterOwner = { id?: string; name: string; image?: string | null; colour?: string | null }
 
@@ -32,6 +33,8 @@ export const friendSealedEventSource = ({ sealedEventToken: token, eventToken, u
 /** A friend's sealed list named by list, player and tournament. */
 export const friendSealedEventLabel = (entry: FriendSealedEventRoster) =>
   [entry.rosterName || 'Sealed roster', entry.ownerName, entry.sealedEventName].join(' · ')
+
+const simulated = <T extends { detachmentIds: readonly string[] }>(rosters: T[]) => rosters.filter((roster) => !isPatrolList(roster))
 
 type KnownRosters = {
   me: RosterOwner | null | undefined
@@ -59,19 +62,20 @@ export function rosterOwner(source: SimulatorRosterSource | undefined, known: Kn
 /**
  * The rosters a simulator offers to pick from: the player's own, including archived ones,
  * the newest page of friends' public rosters as the roster library's Friends tab lists
- * them, rosters friends have lent the player, and friends' revealed sealed lists from events still on.
+ * them, rosters friends have lent the player, and friends' revealed sealed lists from events still on. Combat Patrols are
+ * left out, as their units have no datasheet to calculate from.
  */
 export function useSimulatorRosters(enabled = true) {
   const me = useQuery({ ...meQuery(), enabled })
   const signedIn = enabled && Boolean(me.data)
-  const saved = useQuery({ ...savedRosterSummariesQuery(), enabled: signedIn })
+  const saved = useQuery({ ...savedRosterSummariesQuery(), enabled: signedIn, select: simulated })
   const friends = useInfiniteQuery({ ...discoveredRostersQuery({}, 'friends', 'updated-desc'), enabled: signedIn })
   const sealedEvents = useQuery({ ...friendSealedEventRostersQuery(), enabled: signedIn })
   const lent = useQuery({ ...rostersLentToMeQuery(), enabled: signedIn })
-  const lentRosters = (lent.data ?? []).map(({ summary, owner }) => ({ roster: summary, owner }))
+  const lentRosters = (lent.data ?? []).flatMap(({ summary, owner }) => (isPatrolList(summary) ? [] : [{ roster: summary, owner }]))
   // A lent roster that is also public is listed once, as lent.
   const lentIds = new Set(lentRosters.map(({ roster }) => roster.id))
-  const friendRosters = (friends.data?.pages[0]?.rosters ?? []).filter(({ roster }) => !lentIds.has(roster.id))
+  const friendRosters = (friends.data?.pages[0]?.rosters ?? []).filter(({ roster }) => !lentIds.has(roster.id) && !isPatrolList(roster))
   return { me, saved, friendRosters, lentRosters, sealedEventRosters: sealedEvents.data ?? [] }
 }
 

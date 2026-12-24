@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { factionColour } from '../../../core/factionColours'
-import { battleSizeLabel, pointsBudgetOf } from '../../../core/battle'
+import { listSizeLabel, pointsBudgetOf } from '../../../core/battle'
+import { isPatrolList } from '../../../core/combatPatrol'
 import { rosterLabel } from '../../../core/rosterLabel'
 import { useDateFormatting } from '../../dates'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -28,7 +29,11 @@ type RosterCardFacts = Pick<
 > &
   Partial<Pick<SavedRoster, 'visibility' | 'locked'>>
 
-export type RosterSummaryFaction = FactionPresentation & { edition?: CatalogueEdition | null; detachments: { id: string; name: string }[] }
+export type RosterSummaryFaction = FactionPresentation & {
+  edition?: CatalogueEdition | null
+  detachments: { id: string; name: string }[]
+  patrolNames?: { id: string; name: string; units: number }[]
+}
 export type RosterProblem = 'over-limit' | 'not-legal'
 
 /** Someone else's rosters, listed as the library lists the player's own: one ruled stack, with a line of who made it and what to do under the summary. */
@@ -90,8 +95,12 @@ export function rosterTitle(roster: RosterCardFacts, faction?: RosterSummaryFact
 
 const detachmentNames = (roster: RosterCardFacts, faction?: RosterSummaryFaction) =>
   roster.detachmentIds
-    .map((id) => faction?.detachments.find((entry) => entry.id === id)?.name)
+    .map((id) => [...(faction?.detachments ?? []), ...(faction?.patrolNames ?? [])].find((entry) => entry.id === id)?.name)
     .filter((name): name is string => Boolean(name))
+
+/** A Combat Patrol saves no units of its own, so its faction says how many it fields. */
+const patrolUnitCount = (roster: RosterCardFacts, faction?: RosterSummaryFaction) =>
+  isPatrolList(roster) ? faction?.patrolNames?.find((patrol) => patrol.id === roster.detachmentIds[0])?.units : undefined
 
 const variantSetup = (roster: RosterCardFacts, faction?: RosterSummaryFaction, dispositionName?: string): VariantSetup => ({
   factionName: faction?.displayName,
@@ -192,7 +201,7 @@ export function RosterSummary({
         <RosterUpdateChips updates={updates} />
       </span>
       <span data-slot="roster-details" className={SUMMARY_DETAILS}>
-        {battleSizeLabel(roster.limit, roster.pointsBudget)} · {countLabel(roster.unitCount, 'unit')} ·{' '}
+        {listSizeLabel(roster)} · {countLabel(patrolUnitCount(roster, faction) ?? roster.unitCount, 'unit')} ·{' '}
         {problem ? (
           <span className="font-semibold text-destructive sm:hidden">{PROBLEM_LABEL[problem]} · </span>
         ) : showLegality && points != null ? (
@@ -352,7 +361,7 @@ function RosterStanding({
     <span className={cn('ml-auto shrink-0 text-right sm:min-w-28', className)}>
       {pointsLoading ? (
         <Skeleton className={`ml-auto w-20 ${compact ? 'h-4' : 'h-6'}`} />
-      ) : (
+      ) : isPatrolList(roster) ? null : (
         <span
           className={`figure block leading-none ${compact ? 'text-lg' : 'text-xl sm:text-2xl'} ${problem === 'over-limit' ? 'text-destructive' : 'text-bone'}`}
         >

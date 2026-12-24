@@ -61,9 +61,9 @@ When the list doesn't say which models carry a piece of wargear, both halves sho
 
 ## Combat Patrol
 
-Choose **Combat Patrol** under **Mission pack**. It is offered in a battle of one army against one, but not at King of the Colosseum.
+Start a battle from a [Combat Patrol list](/docs/start-a-list#combat-patrol) and it already plays the **Combat Patrol** mission pack, with that patrol's primary. In any other battle, choose **Combat Patrol** under **Mission pack**. It is offered in a battle of one army against one, but not at King of the Colosseum.
 
-No Force Disposition sets the primary, though a side whose lists offer more than one still picks the one it plays. Each side picks its own primary in **Missions**, from the primary missions of its faction's Combat Patrols. A side with no list, or whose faction has no Combat Patrol, picks from every faction's. **Read card** opens the one you picked, and you can pick again until the battle starts. A list can't take a Combat Patrol Detachment yet, so pick the one that matches your patrol.
+No Force Disposition sets the primary, though a side whose lists offer more than one still picks the one it plays. A side that brings a Combat Patrol list starts with its patrol's primary, and can pick another. Any other side picks its own primary in **Missions**, from the primary missions of its faction's Combat Patrols. A side with no list, or whose faction has no Combat Patrol, picks from every faction's. **Read card** opens the one you picked, and you can pick again until the battle starts. A list can't take a Combat Patrol Detachment yet, so pick the one that matches your patrol.
 
 The battlefield is one of the Combat Patrol layouts. Combat Patrol has no secondary missions. During the battle, each side scores its own primary, up to the limits the pack prints.
 

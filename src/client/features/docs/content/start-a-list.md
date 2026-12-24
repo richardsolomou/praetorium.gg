@@ -3,7 +3,7 @@ Choose **Build an army** on the home page, or **New roster** on [Rosters](/roste
 ## Fill in the setup
 
 1. Pick your **Faction**, and its **Rules version** if it has more than one.
-2. Pick a **Battle size**: **King of the Colosseum · 600 points**, **Incursion · 1,000 points**, **Strike Force · 2,000 points** or **Onslaught · 3,000 points**.
+2. Pick a **Battle size**: **King of the Colosseum · 600 points**, **Incursion · 1,000 points**, **Strike Force · 2,000 points** or **Onslaught · 3,000 points**. **Combat Patrol** is a [fixed list](/docs/start-a-list#combat-patrol) without points.
 3. Pick up to three **Detachments**, or one at King of the Colosseum. **Find a detachment** filters by name or Force disposition. Titan Legions and Chaos Titan Legions armies take no detachment, borrow none at King of the Colosseum, and their Force disposition is Take and Hold.
 4. Your detachments offer one or more **Force dispositions**, and the card you play decides your primary mission. You choose one before each battle, or when you seal the list for a tournament. Pick one here if you want it chosen already.
 5. With an account, set **Access**: **Private**, **Unlisted** (anyone with the link) or **Public** (listed on your profile and for anyone to find).
@@ -15,6 +15,14 @@ The new roster is named from its army. Change it in **List name** at the top of 
 ![The Create roster dialog for Space Marines with Strike Force, Gladius Task Force and the Take and Hold Force disposition chosen.](screenshot:build-an-army-setup 'The Force disposition choice in the Create roster dialog')
 
 You can also start with **Start a roster** on a faction or detachment page, or **Add to roster** on a datasheet. The end of each of those pages offers the same: **Build a list** on a faction or detachment page, **Add to a list** on a datasheet.
+
+## Combat Patrol
+
+A Combat Patrol is a fixed force, so you pick it whole. Choose **Combat Patrol** as the **Battle size**, then your faction and one of its patrols. A faction with only one has it chosen already, and one without any says so.
+
+The list opens filled in, with its units, loadouts and Warlord set. Only the **Enhancement** is yours to choose, and you can change it at any time. Choose a unit to see its models and what each one carries.
+
+You can save, share, lend, export and print a Combat Patrol, and [bring it to a battle](/docs/set-up-the-table#combat-patrol). Because its units are its own, a Combat Patrol can't be changed into a list of another size, or the other way round. Its units don't count against your [Collection](/collection), the simulator can't calculate them yet, tournaments and leagues don't take them yet, and Discover leaves them out.
 
 ## Detachment points
 

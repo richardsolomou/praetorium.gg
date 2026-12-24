@@ -34,6 +34,8 @@ import { RosterExportDialog } from './RosterExportDialog'
 import { RosterExchangeDialog } from './RosterExchangeDialog'
 import { type RosterShareChoices, RosterShareDialog } from './RosterShareDialog'
 import { useOrigin } from '../../useOrigin'
+import { isPatrolList } from '../../../core/combatPatrol'
+import { PatrolRoster } from './PatrolRoster'
 import { RosterLoanDialog } from './RosterLoanDialog'
 import { SaveListToggle } from './SaveListToggle'
 import { type PresentedFaction, RosterBody, RosterHeader, RosterOutline, RosterShell } from './RosterPresentation'
@@ -196,7 +198,12 @@ function announceSwitchToEdit(unitName: string) {
  * The price and the legality both come from the server, because the catalogue is
  * 90MB and the browser has no business holding it.
  */
-export function ListBuilder({
+/** A Combat Patrol is a fixed force, read on a screen of its own; every other list is built here. */
+export function ListBuilder(props: Props) {
+  return isPatrolList(props.initial) && !props.frozen ? <PatrolRoster {...props} /> : <PointsListBuilder {...props} />
+}
+
+function PointsListBuilder({
   prep,
   initial,
   olderCopy,

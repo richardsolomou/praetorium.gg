@@ -61,6 +61,7 @@ import {
 } from '../../../core/rosterDiscovery'
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { VISIBILITY_NAME } from './visibility'
+import { COMBAT_PATROL, isPatrolList, listSizeKey, PATROL_SIZE_KEY } from '../../../core/combatPatrol'
 import { GAME_SIZES, battleSizeOptionLabel, pointsLabel } from '../../../core/battle'
 import { countBy, toggled } from '../../../core/collections'
 import { tagKey } from '../../../core/rosterTags'
@@ -257,7 +258,7 @@ export function RosterLibraryPage({
       const faction = factionOf(roster)
       return (
         facetMatches(facets.tag, tagActions.filterValuesOf(roster)) &&
-        facetMatches(facets.limit, [String(roster.limit)]) &&
+        facetMatches(facets.limit, [listSizeKey(roster)]) &&
         facetMatches(facets.faction, faction ? [faction.slug] : []) &&
         facetMatches(facets.detachment, roster.detachmentIds) &&
         facetMatches(facets.visibility, [roster.visibility]) &&
@@ -323,6 +324,7 @@ export function RosterLibraryPage({
       return { key: 'earlier', label: 'Played before', rank: 3 }
     }
     if (selectedGrouping === 'size') {
+      if (isPatrolList(roster)) return { key: listSizeKey(roster), label: COMBAT_PATROL, rank: 0 }
       const size = GAME_SIZES.find((entry) => entry.limit === roster.limit)
       return { key: String(roster.limit), label: size ? battleSizeOptionLabel(size) : pointsLabel(roster.limit), rank: roster.limit }
     }
@@ -388,7 +390,7 @@ export function RosterLibraryPage({
             baseRosterId: roster.baseRosterId,
             facts: {
               tag: tagActions.filterValuesOf(roster),
-              limit: [String(roster.limit)],
+              limit: [listSizeKey(roster)],
               faction: available ? (faction ? [faction.slug] : []) : undefined,
               detachment: roster.detachmentIds,
               visibility: [roster.visibility],
@@ -636,7 +638,7 @@ export function RosterLibraryPage({
             <RosterImport onImport={me ? undefined : keepImported} blocked={another} ref={importer} />
             <CreateRoster
               factionOptions={available?.factions ?? []}
-              limit={facets.limit?.in.length === 1 ? Number(facets.limit.in[0]) : undefined}
+              limit={facets.limit?.in.length === 1 ? Number(facets.limit.in[0]) || undefined : undefined}
               blocked={another}
               starting={starting}
               reference={reference}
@@ -1090,7 +1092,10 @@ function RosterLibraryFilters({
       key: 'limit',
       label: 'Battle size',
       pinned: true,
-      groups: ungrouped(GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit) }))),
+      groups: ungrouped([
+        ...(rosters.some(isPatrolList) ? [{ label: COMBAT_PATROL, value: PATROL_SIZE_KEY }] : []),
+        ...GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit) })),
+      ]),
     },
     {
       key: 'visibility',
