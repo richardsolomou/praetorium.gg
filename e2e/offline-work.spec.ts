@@ -10,7 +10,7 @@ import {
   practiceBattle,
   chooseFaction,
   visitorSetup,
-  signOut,
+  pressSignOut,
   PHONE,
   savedArmy,
 } from './account'
@@ -180,7 +180,7 @@ test('conflicting roster edits stay saved and export before choosing the server 
   await context.setOffline(true)
   await page.getByLabel('List name').fill('Plane edit')
   await expect.poll(async () => (await savedWork(page))?.operations.length).toBe(1)
-  await signOut(page)
+  await pressSignOut(page)
   await expect(page.getByRole('dialog', { name: 'Saved changes', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: /Account menu for/ }).first()).toBeVisible()
