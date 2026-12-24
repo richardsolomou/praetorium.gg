@@ -6,7 +6,7 @@ The line under the list's name shows how many entries matched, such as "9 of 10 
 
 **Praetorium total** is what the matched entries cost in Praetorium. **Export total** appears when the export states a different number of points. **Battle size** appears when the text named one.
 
-![The import review for a fully matched list, showing the points total and battle size.](screenshot:import-a-roster-review 'Praetorium total')
+![The import review for a fully matched list, showing the Praetorium and export totals and the battle size.](screenshot:import-a-roster-review 'Praetorium total')
 
 ### Will not be imported
 

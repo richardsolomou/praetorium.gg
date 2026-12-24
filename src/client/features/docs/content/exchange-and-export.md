@@ -1,8 +1,8 @@
-Use an exchange code to pass a list to another Praetorium player. It holds things the text format can't. Use **Export** for other apps and Tabletop Simulator.
+Use an exchange code to pass a list to another Praetorium player. It holds things the text format can't. Use **Export** to send a list as text, such as to an organiser, or to take it to Tabletop Simulator.
 
 ## Exchange codes and QR links
 
-Open a roster's menu, in the builder or on its row in [Rosters](/rosters), and choose **Exchange code**. Send the other player the code with **Copy code**, or let them scan the QR code, which opens the import review. The QR code isn't shown if the list is too long to scan reliably. Pasting the code or the whole link into **Import roster** works too.
+Open a roster's menu, in the builder or on its row in [Rosters](/rosters), and choose **Share…**, then **Exchange code**. Send the other player the code with **Copy code**, or let them scan the QR code, which opens the import review. The QR code isn't shown if the list is too long to scan reliably. Pasting the code or the whole link into **Import roster** works too.
 
 ![The Exchange code dialog with its QR code and the code text.](screenshot:import-a-roster-exchange-code 'Copy code')
 
