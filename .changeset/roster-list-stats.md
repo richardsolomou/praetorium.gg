@@ -2,4 +2,4 @@
 'praetorium.gg': minor
 ---
 
-[rosters] **List stats** in a roster's menu shows its drops, total wounds, saves and the most VP it can give up to Bring It Down and A Grievous Blow.
+[rosters] **List stats** in a roster's menu compares its units, models, wounds and objective control with published tournament lists of the same faction and size, and names the units behind its deployment, Move, durability, points by role and the VP it gives up to kill secondaries.

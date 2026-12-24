@@ -1,105 +1,84 @@
 import { useQuery } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
+import { Calculator } from 'lucide-react'
+import { type ReactNode, useMemo } from 'react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { type InvulnerableSave, type KillScore, killScores, rosterDefences, rosterWounds, saveSpread } from '../../../core/rosterStats'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
+import {
+  countedNames,
+  DEPLOYMENTS,
+  deployments,
+  durability,
+  type InvulnerableSave,
+  type KillScore,
+  killScores,
+  type MeasuredUnit,
+  measuredUnits,
+  rosterDefences,
+  unitsByMove,
+} from '../../../core/rosterStats'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
-import { gameReferencesQuery } from '../../queries'
-import { countLabel } from '../../text'
-import { rosterCombatSnapshot } from '../simulator/rosterCombat'
+import { gameReferencesQuery, tournamentListComparisonQuery } from '../../queries'
+import { countLabel, percentLabel } from '../../text'
+import { rosterShelves } from './builder/shelves'
+import { RosterStatsHeadline } from './RosterStatsHeadline'
+import type { rosterCards } from './RosterUnitShelves'
 import { type ReadRoster, useRosterCombatants } from './useRosterReading'
+import type { useRosterPrice } from './useRosterPrice'
 
-/** What a list is made of, counted from the units it fields. */
+type StatsRoster = ReadRoster & {
+  factionName: string | undefined
+  /** The battle size, whose tournament lists the roster is compared with. */
+  limit: number
+  points: number
+  units: ReturnType<typeof useRosterPrice>['units']
+  cards: ReturnType<typeof rosterCards>
+  /** The transport each pick starts in, by the pick's position; null while the builder still works out which of them fit. */
+  embarks: readonly ({ transport: number; name: string } | undefined)[] | null
+  drops: number | null
+}
+
+/** What a list is made of: its totals beside published tournament lists', then the units behind everything else. */
 export function RosterStatsDialog({
   roster,
-  drops,
+  onTestTargets,
   onClose,
 }: {
-  roster: ReadRoster
-  /** Null while the builder still works out which units start in a transport. */
-  drops: number | null
+  roster: StatsRoster
+  onTestTargets: () => void
   onClose: () => void
 }) {
   const { rows, data, isError, refetch } = useRosterCombatants(roster)
-  const references = useQuery(gameReferencesQuery())
-  const { units, unread } = rosterDefences(
-    data ? rows.map(({ name }, at) => ({ name, unit: data[at] ? rosterCombatSnapshot(data[at], roster.picks) : null })) : [],
-  )
-  const models = units.reduce((count, { groups }) => count + groups.reduce((sum, group) => sum + group.models, 0), 0)
-  const packs = references.data?.packs ?? []
-  const kills = references.data
-    ? killScores(
-        references.data.secondaries,
-        units,
-        (card) => packs.find((pack) => card.startsWith(`${pack.id}.`))?.fixedSecondaryCap ?? null,
-      )
-    : null
+  // Asked for beside the units rather than after them, so the comparison is usually in as they are drawn.
+  useQuery(tournamentListComparisonQuery(roster.catalogueId, roster.limit))
+  const names = rows.map(({ name }) => name)
+  const units = data ? measuredUnits(names, data) : null
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>List stats</DialogTitle>
           <DialogDescription>Counted from the units as the roster fields them.</DialogDescription>
         </DialogHeader>
-        <DialogBody data-roster-stats className="gap-5">
-          {data ? (
+        <DialogBody data-roster-stats className="gap-6">
+          {units ? (
             <>
-              {unread.length ? (
-                <p className="text-sm text-discarded">
-                  Datasheets that could not be read, so only drops and units count them: {unread.join(', ')}.
-                </p>
-              ) : null}
-              <dl className="grid grid-cols-4 divide-x divide-edge rounded-lg border border-edge bg-sunken">
-                <Figure label="Drops" value={drops ?? '–'} />
-                <Figure label="Units" value={rows.length} />
-                <Figure label="Models" value={models} />
-                <Figure label="Wounds" value={rosterWounds(units)} />
-              </dl>
-              <p className="-mt-3 text-xs text-dim">
-                Drops are the units you set up one at a time. An attached unit is one drop, and a unit that starts in a transport goes down
-                with it.
-              </p>
-              <StatsTable title="Saves" columns={['Save', 'Invulnerable', 'Models', 'Wounds']}>
-                {saveSpread(units).map(({ save, invulnerable, models: count, wounds }) => (
-                  <tr key={`${save}:${invulnerable.ranged}:${invulnerable.melee}`} className="border-t border-edge">
-                    <th scope="row" className={CELL}>
-                      {save}+
-                    </th>
-                    <td className={CELL}>{invulnerableLabel(invulnerable)}</td>
-                    <td className={CELL}>{count}</td>
-                    <td className={CELL}>{wounds}</td>
-                  </tr>
-                ))}
-              </StatsTable>
-              {kills?.scores.length ? (
-                <div className="space-y-2">
-                  <StatsTable title="VP given up to kill secondaries" columns={['Card', 'Fixed', 'Tactical']} wide>
-                    {kills.scores.map((score) => (
-                      <tr key={score.key} className="border-t border-edge">
-                        <th scope="row" className="py-1.5 bleed-px-2 text-left text-sm font-semibold text-bone">
-                          {score.name}
-                          <span className="block text-xs font-normal text-dim">{targetsLabel(score)}</span>
-                        </th>
-                        <td className={CELL}>{score.fixed ?? '–'}</td>
-                        <td className={CELL}>{score.tactical ?? '–'}</td>
-                      </tr>
-                    ))}
-                  </StatsTable>
-                  <p className="text-xs text-dim">
-                    Fixed is the most over the whole battle, and Tactical the most each time the card is scored, if everything it counts is
-                    destroyed.
-                  </p>
-                  {kills.uncalculated.length ? (
-                    <p className="text-xs text-dim">
-                      Not calculated: {kills.uncalculated.map(({ name }) => name).join(', ')}. The mission data doesn’t record what these
-                      cards count.
-                    </p>
-                  ) : null}
+              <RosterStatsHeadline
+                catalogueId={roster.catalogueId}
+                factionName={roster.factionName}
+                limit={roster.limit}
+                points={roster.points}
+                units={units}
+              />
+              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-x-8 gap-y-6 sm:grid-cols-2">
+                <div className="space-y-6">
+                  <Deployment roster={roster} rows={rows} />
+                  <Speed units={units} />
                 </div>
-              ) : references.isError ? (
-                <Problem>The secondary missions could not be loaded.</Problem>
-              ) : null}
+                <Defences units={units} />
+                <PointsByRole cards={roster.cards} />
+                <KillSecondaries units={units} />
+              </div>
             </>
           ) : isError ? (
             <div className="space-y-2">
@@ -109,73 +88,253 @@ export function RosterStatsDialog({
               </Button>
             </div>
           ) : (
-            <output className="space-y-3" aria-label="Loading list stats">
-              <Skeleton className="h-16 w-full" />
+            <output className="space-y-6" aria-label="Loading list stats">
+              <Skeleton className="h-72 w-full sm:h-36" />
               <Skeleton className="h-40 w-full" />
             </output>
           )}
         </DialogBody>
+        <DialogFooter className="flex-row items-center justify-between">
+          <span className="min-w-0 text-sm text-dim">See what the list can kill</span>
+          <Button variant="outline" onClick={onTestTargets}>
+            <Calculator /> Test targets
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )
 }
 
-const CELL = 'readout px-1 py-1.5 text-base font-normal last:bleed-px-1'
-const CHARACTERISTICS = { wounds: 'Wounds', 'starting-strength': 'Starting Strength' } as const
-
-/** "5+", or "5+ ranged" where only one kind of attack meets it. */
-function invulnerableLabel({ ranged, melee }: InvulnerableSave) {
-  if (ranged === melee) return ranged ? `${ranged}+` : '–'
-  return [ranged ? `${ranged}+ ranged` : '', melee ? `${melee}+ melee` : ''].filter(Boolean).join(', ')
+const DEPLOYMENT_LABELS: Record<(typeof DEPLOYMENTS)[number], string> = {
+  'deep-strike': 'Deep Strike',
+  infiltrators: 'Infiltrators',
+  scouts: 'Scouts',
+  embarked: 'Starts in a transport',
 }
 
-/** "3 models with Wounds 10+". */
-const targetsLabel = ({ targets, counts: { entity, characteristic, min } }: KillScore) =>
-  `${countLabel(targets, entity)} with ${CHARACTERISTICS[characteristic]} ${min}+`
-
-function Figure({ label, value }: { label: string; value: number | string }) {
+function Deployment({
+  roster: { picks, units, embarks, drops },
+  rows,
+}: {
+  roster: StatsRoster
+  rows: readonly { name: string; pickIndex: number }[]
+}) {
+  const priced = new Map(units.map((unit) => [unit.key, unit]))
+  const held = deployments(
+    picks.map(({ attachedTo }, key) => {
+      const unit = priced.get(key)
+      return {
+        key,
+        attachedTo,
+        embarkedIn: embarks?.[key]?.transport,
+        keywords: unit?.keywords,
+        formationOptions: unit?.formationOptions,
+        prebattleRules: unit?.prebattleRules,
+      }
+    }),
+  )
+  const nameOf = new Map(rows.map(({ name, pickIndex }) => [pickIndex, name]))
+  const found = DEPLOYMENTS.filter((way) => held[way].length)
   return (
-    <div className="flex min-w-0 flex-col px-1 py-2 text-center">
-      <dt className="eyebrow">{label}</dt>
-      <dd className="readout mt-0.5 text-xl font-semibold text-bone">{value}</dd>
-    </div>
+    <StatsSection
+      title="Deployment"
+      detail={drops === null ? undefined : countLabel(drops, 'drop')}
+      note="Drops are the units you set up one at a time. A unit in a transport goes down with it."
+    >
+      {found.length ? (
+        <Rows>
+          {found.map((way) => (
+            <StatRow
+              key={way}
+              label={DEPLOYMENT_LABELS[way]}
+              value={countLabel(held[way].length, 'unit')}
+              names={held[way].map((key) => {
+                const transport = way === 'embarked' ? embarks?.[key] : undefined
+                return `${nameOf.get(key)}${transport ? ` in ${transport.name}` : ''}`
+              })}
+            />
+          ))}
+        </Rows>
+      ) : (
+        <p className="text-sm text-dim">
+          No unit has Deep Strike, Infiltrators or Scouts{embarks === null ? '' : ', and none starts in a transport'}.
+        </p>
+      )}
+    </StatsSection>
   )
 }
 
-/** Figures under a small heading, the table running to a phone's edges as the simulator's defences do. */
-function StatsTable({
-  title,
-  columns,
-  wide = false,
-  children,
+function Speed({ units }: { units: readonly MeasuredUnit[] }) {
+  const moves = unitsByMove(units)
+  return (
+    <StatsSection
+      title="Move"
+      note={
+        moves.some(({ inches }) => !inches)
+          ? 'A unit goes by its slowest model. A dash is a datasheet that prints no Move, as an Aircraft’s.'
+          : 'A unit goes by its slowest model, attached ones included.'
+      }
+    >
+      <Rows>
+        {moves.map(({ move, units: names }) => (
+          <StatRow key={move} label={move} value={countLabel(names.length, 'unit')} names={names} />
+        ))}
+      </Rows>
+    </StatsSection>
+  )
+}
+
+function Defences({ units }: { units: readonly MeasuredUnit[] }) {
+  const { groups, unread, wounds } = useMemo(() => {
+    // A unit whose datasheet can't be read at all is named beside the totals instead.
+    const defences = rosterDefences(units.filter(({ snapshot }) => snapshot))
+    const spread = durability(defences.units)
+    return { groups: spread, unread: defences.unread, wounds: spread.reduce((sum, group) => sum + group.wounds, 0) }
+  }, [units])
+  return (
+    <StatsSection title="Durability" note="The bar is each line’s share of the list’s wounds.">
+      <Rows>
+        {groups.map(({ key, toughness, save, invulnerable, models, wounds: held, datasheets }) => (
+          <StatRow
+            key={key}
+            label={[`T${toughness}`, `Sv ${save}+`, invulnerableLabel(invulnerable)].filter(Boolean).join(' · ')}
+            value={`${countLabel(models, 'model')}, ${countLabel(held, 'wound')}`}
+            names={datasheets}
+            share={wounds ? held / wounds : 0}
+          />
+        ))}
+      </Rows>
+      {unread.length ? <p className="ph-no-capture text-xs text-dim">Not worked out for {countedNames(unread)}.</p> : null}
+    </StatsSection>
+  )
+}
+
+/** The builder's own sections, a leader under its own role whichever unit it joins. */
+function PointsByRole({ cards }: { cards: StatsRoster['cards'] }) {
+  const shelves = rosterShelves<StatsRoster['cards'][number]>(cards, 'role').map(({ id, plural, entries }) => ({
+    id,
+    plural,
+    points: entries.flat().reduce((sum, { unit }) => sum + unit.points, 0),
+    names: entries.flat().map(({ name }) => name),
+  }))
+  const spent = shelves.reduce((sum, { points }) => sum + points, 0)
+  return (
+    <StatsSection title="Points by role">
+      <Rows>
+        {shelves.map(({ id, plural, points, names }) => (
+          <StatRow
+            key={id}
+            label={plural}
+            value={`${points} pts${spent ? `, ${percentLabel(points / spent)}` : ''}`}
+            names={names}
+            share={spent ? points / spent : 0}
+          />
+        ))}
+      </Rows>
+    </StatsSection>
+  )
+}
+
+function KillSecondaries({ units }: { units: readonly MeasuredUnit[] }) {
+  const { data, isError } = useQuery(gameReferencesQuery())
+  const kills = useMemo(
+    () =>
+      data
+        ? killScores(
+            data.secondaries,
+            rosterDefences(units).units,
+            (card) => data.packs.find((pack) => card.startsWith(`${pack.id}.`))?.fixedSecondaryCap ?? null,
+          )
+        : null,
+    [data, units],
+  )
+  if (isError) return <Problem>The secondary missions could not be loaded.</Problem>
+  if (!kills?.scores.length) return null
+  return (
+    <StatsSection
+      title="VP given up to kill secondaries"
+      note="The most a card can score if everything it counts is destroyed: Fixed over the whole battle, Tactical each time it is scored."
+    >
+      <Rows>
+        {kills.scores.map((score) => (
+          <StatRow
+            key={score.key}
+            label={score.name}
+            value={[score.fixed === null ? '' : `Fixed ${score.fixed}`, score.tactical === null ? '' : `Tactical ${score.tactical}`]
+              .filter(Boolean)
+              .join(', ')}
+            names={score.targets}
+            detail={targetsLabel(score)}
+          />
+        ))}
+      </Rows>
+      {kills.uncalculated.length ? (
+        <p className="text-xs text-dim">
+          Not calculated: {kills.uncalculated.map(({ name }) => name).join(', ')}. The mission data doesn’t record what these cards count.
+        </p>
+      ) : null}
+    </StatsSection>
+  )
+}
+
+const CHARACTERISTICS = { wounds: 'Wounds', 'starting-strength': 'Starting Strength' } as const
+/** "3 models with Wounds 10+". */
+const targetsLabel = ({ targets, counts: { entity, characteristic, min } }: KillScore) =>
+  `${targets.length ? countLabel(targets.length, entity) : `No ${entity}`} with ${CHARACTERISTICS[characteristic]} ${min}+`
+
+/** "Inv 5+", or "Inv 5+ ranged" where only one kind of attack meets it. */
+function invulnerableLabel({ ranged, melee }: InvulnerableSave) {
+  if (ranged === melee) return ranged ? `Inv ${ranged}+` : ''
+  return [ranged ? `Inv ${ranged}+ ranged` : '', melee ? `Inv ${melee}+ melee` : ''].filter(Boolean).join(', ')
+}
+
+function StatsSection({ title, detail, note, children }: { title: string; detail?: string; note?: string; children: ReactNode }) {
+  return (
+    <section className="min-w-0 space-y-2">
+      <div>
+        <h3 className="flex items-baseline justify-between gap-3 font-display text-lg leading-tight font-bold text-bone">
+          <span>{title}</span>
+          {detail ? <span className="readout shrink-0">{detail}</span> : null}
+        </h3>
+        {note ? <p className="mt-0.5 text-xs text-dim">{note}</p> : null}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+const Rows = ({ children }: { children: ReactNode }) => (
+  <ul className="phone-bleed divide-y divide-edge border-y border-edge">{children}</ul>
+)
+
+/** One fact a row: what it is, how much of it, the units it comes from, and its share of the list as a thin bar where it has one. */
+function StatRow({
+  label,
+  value,
+  names,
+  detail,
+  share,
 }: {
-  title: string
-  columns: readonly string[]
-  /** Its first column holds names, so it takes the room the figures leave. */
-  wide?: boolean
-  children: ReactNode
+  label: string
+  value: string
+  names: readonly string[]
+  detail?: string
+  share?: number
 }) {
   return (
-    <section className="space-y-2">
-      <h3 className="font-display text-lg leading-tight font-bold text-bone">{title}</h3>
-      <div className="phone-bleed">
-        <table className="w-full table-fixed border-y border-edge text-center">
-          <thead>
-            <tr className="eyebrow">
-              {columns.map((column, at) => (
-                <th
-                  key={column}
-                  scope="col"
-                  className={wide && !at ? 'w-3/5 py-1.5 bleed-px-2 text-left font-normal' : 'px-1 py-1.5 font-normal last:bleed-px-1'}
-                >
-                  {column}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>{children}</tbody>
-        </table>
+    <li className="bleed-px-0 py-2 text-sm">
+      <div className="flex items-baseline gap-3">
+        <span className="min-w-0 flex-1 font-semibold text-bone">{label}</span>
+        <span className="readout shrink-0 text-bone">{value}</span>
       </div>
-    </section>
+      {detail ? <p className="text-xs text-dim">{detail}</p> : null}
+      {/* A player's own nickname can be among the names, so session replays leave them out. */}
+      {names.length ? <p className="ph-no-capture text-xs leading-snug text-dim">{countedNames(names)}</p> : null}
+      {share === undefined ? null : (
+        <span className="mt-1.5 block h-1 bg-edge" aria-hidden>
+          <span className="block h-full bg-info" style={{ width: `${share * 100}%` }} />
+        </span>
+      )}
+    </li>
   )
 }

@@ -884,6 +884,8 @@ export function ListBuilder({
     // As the cards name them, so a unit no longer available keeps its name.
     unitNames: picks.map((_, at) => cards.find(({ index }) => index === at)?.name),
   }
+  // A list with a unit in a transport waits for the builder's judgement of whether it fits.
+  const embarksJudged = Boolean(embarks) || !picks.some((pick) => pick.embarkedIn !== undefined)
   if (overview === 'phases-print')
     return (
       <PhaseSheetPrint
@@ -1369,13 +1371,25 @@ export function ListBuilder({
         ) : null}
         {overview === 'stats' ? (
           <RosterStatsDialog
-            roster={readRoster}
-            // A list with a unit in a transport waits for the builder's judgement of whether it fits.
-            drops={
-              embarks || !picks.some((pick) => pick.embarkedIn !== undefined)
-                ? rosterDrops(picks, (key) => Boolean(embarks?.get(key)?.ridesIn))
-                : null
-            }
+            roster={{
+              ...readRoster,
+              factionName: faction?.displayName,
+              limit,
+              points,
+              units,
+              cards,
+              embarks: embarksJudged
+                ? annotated.map(({ embarkedIn }, at) => {
+                    const ridesIn = embarks?.get(picks[at]!.key)?.ridesIn
+                    return ridesIn && embarkedIn !== undefined ? { transport: embarkedIn, name: ridesIn.name } : undefined
+                  })
+                : null,
+              drops: embarksJudged ? rosterDrops(picks, (key) => Boolean(embarks?.get(key)?.ridesIn)) : null,
+            }}
+            onTestTargets={() => {
+              setOverview(null)
+              openCombat(0, true)
+            }}
             onClose={() => setOverview(null)}
           />
         ) : null}
