@@ -14,6 +14,7 @@ import { ALICE, BOB, builtRoster, log, NAMES } from '../../../core/battle.fixtur
 import { battleView } from '../../../core/battleView'
 import type { MissionAward } from '../../../core/scoring'
 import { deploymentsQuery, gameReferencesQuery, terrainReferencesQuery } from '../../queries'
+import { writeStoredValue } from '../../storedValue'
 import { battleMatchupIds } from './battlefieldLayout'
 import { Tracker } from './Tracker'
 import type { SendCommand } from './useCommand'
@@ -100,6 +101,8 @@ afterEach(async () => {
   // Toasts are kept outside React, so one left open would show in the next test file on this worker.
   toast.dismiss()
   vi.resetAllMocks()
+  // The page remembers what it wrote whatever storage holds, so the next test's battle would open on this one's ticks.
+  for (const key of ['praetorium.deploy-steps.test', 'praetorium.placed.test']) writeStoredValue(key, null)
   localStorage.clear()
 })
 
@@ -303,7 +306,8 @@ it('moves a step the player ticks off under what is left, until another list is 
 })
 
 it('keeps the question open when a start is refused, and closes it once for one that shows', async () => {
-  const { answer, button, open, press, settles } = await renderBattle(armies)
+  // Its cards recorded, as the page holds Start battle until they are.
+  const { answer, button, open, press, settles } = await renderBattle([...armies, [ALICE, prep()], [BOB, prep()]])
   const dialog = () => document.querySelector('[role="dialog"]')
   const starts = () => [...document.querySelectorAll('button')].find((candidate) => candidate.textContent?.startsWith('Start, '))
   await press('Start battle')
