@@ -46,6 +46,9 @@ function authFor(
     captureOAuthStateMissing: async (answered) => {
       events?.push({ userId: '', event: 'oauth_callback_state_missing', properties: { answered } })
     },
+    captureNativeSignIn: async (properties) => {
+      events?.push({ userId: '', event: 'native_sign_in_progressed', properties })
+    },
     deleteUserData: async (userId) => {
       deleted.push(userId)
     },
@@ -1069,16 +1072,17 @@ function fakeAttestation(platforms: NativeAuthPlatform[] = ['ios', 'android']): 
     platforms: new Set(platforms),
     shellSettings: () => ({}),
     registerKey: async ({ attestation, challenge }) => attestation === `attested:${challenge}`,
-    verifyStart: async (_platform, proof, clientData) => proof.assertion === createHash('sha256').update(clientData).digest('base64url'),
+    verifyStart: async (_platform, proof, clientData) =>
+      proof.assertion === createHash('sha256').update(clientData).digest('base64url') ? 'verified' : 'assertion_refused',
   }
 }
 
-/** Posts as the shell's own native code does: JSON, no cookies and no Origin. */
+/** Posts as the shell's own native code does: JSON, its product token, no cookies and no Origin. */
 const nativePost = (auth: ReturnType<typeof authFor>, endpoint: string, body: unknown) =>
   auth.handler(
     new Request(`https://praetorium.gg/api/auth${endpoint}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'user-agent': 'PraetoriumNative/1.6.3' },
       body: JSON.stringify(body),
     }),
   )
@@ -1089,7 +1093,8 @@ const verifiedNonce = async (auth: ReturnType<typeof authFor>, platform: NativeA
 }
 
 it('signs the native shell in only through a start the app proves, and gives the browser nothing to collect', async () => {
-  const auth = authFor(githubEnvironment, [], undefined, undefined, fakeAttestation())
+  const events: AuthEvent[] = []
+  const auth = authFor(githubEnvironment, [], events, undefined, fakeAttestation())
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
     const requestUrl = new URL(input instanceof Request ? input.url : input)
     if (requestUrl.pathname === '/login/oauth/access_token')
@@ -1154,6 +1159,32 @@ it('signs the native shell in only through a start the app proves, and gives the
       .find((value) => value.includes('session_token='))
       ?.split(';')[0]
     const shell = cookie ? await auth.api.getSession({ headers: new Headers({ cookie }) }) : null
+    // The page spends the exchange after a sign-in, and may ask twice.
+    for (const _attempt of [1, 2]) {
+      await auth.handler(
+        new Request('https://praetorium.gg/api/auth/native-auth-token/consume', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: 'https://praetorium.gg', 'user-agent': 'PraetoriumNative/1.6.3' },
+          body: JSON.stringify({ id, token, verifier }),
+        }),
+      )
+    }
+    const progress = events.filter(({ event }) => event === 'native_sign_in_progressed').map(({ properties }) => properties)
+    const shellSaw = { platform: 'ios', app_version: '1.6.3' }
+    const browserSaw = { platform: 'ios', app_version: 'unknown' }
+    // Whole events, so nothing of a token, nonce or person can slip into one.
+    expect(progress).toEqual([
+      { outcome: 'started', ...shellSaw },
+      { outcome: 'refused', reason: 'assertion_refused', ...shellSaw },
+      { outcome: 'refused', reason: 'nonce_expired', ...shellSaw },
+      { outcome: 'started', ...shellSaw },
+      { outcome: 'refused', reason: 'assertion_refused', ...shellSaw },
+      { outcome: 'started', ...shellSaw },
+      { outcome: 'verified', ...shellSaw },
+      { outcome: 'refused', reason: 'exchange_refused', ...browserSaw },
+      { outcome: 'refused', reason: 'exchange_refused', ...browserSaw },
+      { outcome: 'succeeded', ...shellSaw },
+    ])
     expect([
       forged.status,
       replayed.status,
@@ -1214,6 +1245,49 @@ it('keeps verified native sign-in off for an app this server cannot verify or ha
     await verifiedNonce(androidOnly, 'ios'),
     crossed.status,
   ]).toEqual([403, 403, 'string', 403, 403])
+})
+
+it.each([
+  { reason: 'google_unreachable' as const, status: 503 },
+  { reason: 'quota_spent' as const, status: 503 },
+  { reason: 'certificate_mismatch' as const, status: 403 },
+])('answers a start refused for $reason with $status, naming the reason only in its event', async ({ reason, status }) => {
+  const events: AuthEvent[] = []
+  const auth = authFor(githubEnvironment, [], events, undefined, { ...fakeAttestation(), verifyStart: async () => reason })
+  const nonce = String(await verifiedNonce(auth, 'android'))
+  const refused = await nativePost(auth, '/native-auth-token/verified/start', {
+    platform: 'android',
+    action: 'sign-in',
+    provider: 'github',
+    next: '/rosters',
+    requestSignUp: false,
+    challenge: 'c'.repeat(43),
+    nonce,
+    integrityToken: 'token',
+  })
+  expect([refused.status, (await refused.text()).includes(reason)]).toEqual([status, false])
+  expect(events.at(-1)?.properties).toEqual({ outcome: 'refused', reason, platform: 'android', app_version: '1.6.3' })
+})
+
+it.each([
+  { error: 'access_denied', reason: 'provider_cancelled' },
+  { error: 'server_error', reason: 'provider_refused' },
+])('records a provider that answers a verified start with $error as $reason', async ({ error, reason }) => {
+  const events: AuthEvent[] = []
+  const auth = authFor(githubEnvironment, [], events, undefined, { ...fakeAttestation(), verifyStart: async () => 'verified' })
+  const started = await nativePost(auth, '/native-auth-token/verified/start', {
+    platform: 'android',
+    action: 'sign-in',
+    provider: 'github',
+    next: '/rosters',
+    requestSignUp: false,
+    challenge: 'c'.repeat(43),
+    nonce: String(await verifiedNonce(auth, 'android')),
+  })
+  const state = new URL(((await started.json()) as { url: string }).url).searchParams.get('state')!
+  await auth.handler(new Request(`https://praetorium.gg/api/auth/callback/github?state=${encodeURIComponent(state)}&error=${error}`))
+  // The browser the provider answers in names no app version, so the start's is kept for it.
+  expect(events.at(-1)?.properties).toEqual({ outcome: 'refused', reason, platform: 'android', app_version: '1.6.3' })
 })
 
 it("keeps an iOS key only from an attestation of the server's nonce, which it spends", async () => {

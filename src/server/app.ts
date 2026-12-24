@@ -21,6 +21,7 @@ import {
 } from './catalogueSnapshot'
 import type { SyncState } from './sync'
 import { createAuth } from './auth'
+import type { NativeSignInEvent } from './nativeSignInProgress'
 import { rosterReaderKey } from './rosterEngagement'
 import { AccountRepository } from './accountRepository'
 import { connect, databaseUrl, type AppDatabase } from '../db/database'
@@ -614,6 +615,13 @@ export function app(): App {
           distinctId: `oauth_callback_${randomUUID()}`,
           event: 'oauth_callback_state_missing',
           properties: { answered, $process_person_profile: false },
+        }),
+      // The app proves itself before anyone is signed in, so these are anonymous too.
+      captureNativeSignIn: (event: NativeSignInEvent) =>
+        telemetry.posthog.capture({
+          distinctId: `native_sign_in_${randomUUID()}`,
+          event: 'native_sign_in_progressed',
+          properties: { ...event, $process_person_profile: false },
         }),
     }
     const auth = createAuth(database, process.env.AUTH_SECRET ?? '', authOptions)

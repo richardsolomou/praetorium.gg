@@ -81,7 +81,7 @@ describe('verified start proofs', () => {
       await attestation.verifyStart('android', {}, 'the start'),
       await attestation.verifyStart('ios', { integrityToken }, 'the start'),
       attestation.shellSettings('android'),
-    ]).toEqual([true, false, false, false, { cloudProjectNumber: '123456789' }])
+    ]).toEqual(['verified', 'request_mismatch', 'malformed_proof', 'malformed_proof', { cloudProjectNumber: '123456789' }])
   })
 
   it.each([
@@ -108,7 +108,7 @@ describe('verified start proofs', () => {
       const paused = await answer()
       vi.setSystemTime(new Date(reset))
       const resumed = await answer()
-      expect([spent, paused, resumed]).toEqual([false, [[], false], [['android'], true]])
+      expect([spent, paused, resumed]).toEqual(['quota_spent', [[], 'quota_spent'], [['android'], 'verified']])
     },
   )
 
@@ -131,7 +131,7 @@ describe('verified start proofs', () => {
     'refuses %j, which is no integrity token, before asking Play',
     async (token) => {
       const attestation = nativeAttestation(android, noKeys, { decodePlayToken: async () => verdict('the start') })
-      expect(await attestation.verifyStart('android', { integrityToken: token }, 'the start')).toBe(false)
+      expect(await attestation.verifyStart('android', { integrityToken: token }, 'the start')).toBe('malformed_proof')
     },
   )
 })

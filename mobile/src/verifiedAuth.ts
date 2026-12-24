@@ -1,7 +1,13 @@
 import { APP_URL } from './navigation'
 import { localPath, type NativeAuthCallback, type NativeAuthRequest } from './nativeAuth'
 import { SOCIAL_PROVIDERS } from '../../src/authConfig'
-import { NATIVE_AUTH_RETURN_PATH, PKCE_VALUE, verifiedNativeAuthClientData, type NativeAuthPlatform } from '../../src/contracts/nativeAuth'
+import {
+  NATIVE_AUTH_RETURN_PATH,
+  PKCE_VALUE,
+  verifiedNativeAuthClientData,
+  type NativeAuthEnding,
+  type NativeAuthPlatform,
+} from '../../src/contracts/nativeAuth'
 
 const PROVIDERS = new Set<string>(SOCIAL_PROVIDERS)
 const ACTIONS = new Set(['link', 'sign-in'])
@@ -33,7 +39,53 @@ export type VerifiedAuthDevice = {
   }
 }
 
+/** The server refused this app, or this app can't make a proof the server would take: trying again won't help. */
 export class VerifiedAuthRefused extends Error {}
+/** The server answered that it can't check the app just now, or failed. */
+export class VerifiedAuthUnavailable extends Error {}
+/** No answer came back at all. */
+export class VerifiedAuthNetworkError extends Error {}
+
+const INTEGRITY_CODE = /^ERR_APP_INTEGRITY_([A-Z_]{1,60})$/
+const UNAVAILABLE_CODES = new Set(['google_server_unavailable', 'server_unavailable', 'client_transient_error', 'too_many_requests'])
+
+/**
+ * What stopped a verified sign-in, and the integrity module's own code when it had one: a fixed word such as
+ * `play_store_outdated`, never an error's message.
+ */
+export function verifiedAuthFailure(error: unknown): { reason: NativeAuthEnding; code?: string } {
+  if (error instanceof VerifiedAuthRefused) return { reason: 'refused' }
+  if (error instanceof VerifiedAuthUnavailable) return { reason: 'unavailable' }
+  if (error instanceof VerifiedAuthNetworkError) return { reason: 'network' }
+  const code = INTEGRITY_CODE.exec(String((error as { code?: unknown } | null)?.code))?.[1]?.toLowerCase()
+  if (!code) return { reason: 'device' }
+  return { reason: code === 'network_error' ? 'network' : UNAVAILABLE_CODES.has(code) ? 'unavailable' : 'device', code }
+}
+
+/** What the player reads when a verified sign-in stops: a refusal never reads as a lost connection, nor the reverse. */
+export function verifiedAuthAlert(reason: NativeAuthEnding, action: VerifiedAuthRequest['action']): { title: string; message: string } {
+  const otherwise =
+    action === 'link' ? 'or link it from praetorium.gg in your browser.' : 'or sign in with your email and password on this page.'
+  switch (reason) {
+    case 'network':
+      return { title: 'No connection', message: `Praetorium could not be reached. Check your connection and try again.` }
+    case 'refused':
+      return {
+        title: 'This app could not be verified',
+        message:
+          action === 'link'
+            ? "Your connection is fine, but this copy of the app can't link sign-in methods. Install Praetorium from the app store, or link it from praetorium.gg in your browser."
+            : "Your connection is fine, but this copy of the app can't sign in this way. Sign in with your email and password on this page instead. If you have no password, enter your email and choose Forgot password? to set one.",
+      }
+    case 'unavailable':
+      return {
+        title: 'Could not check this app',
+        message: `Praetorium could not check this app just now. Try again in a few minutes, ${otherwise}`,
+      }
+    default:
+      return { title: 'Could not open sign-in', message: `This device could not finish the sign-in check. Try again, ${otherwise}` }
+  }
+}
 
 export function parseVerifiedAuthRequest(message: string): VerifiedAuthRequest | null {
   try {
@@ -125,23 +177,29 @@ function hex(bytes: Uint8Array) {
 
 async function json<T>(response: Response): Promise<T> {
   if (response.status === 403) throw new VerifiedAuthRefused(`Verified sign-in refused (${response.status})`)
-  if (!response.ok) throw new Error(`Verified sign-in failed (${response.status})`)
+  if (!response.ok) throw new VerifiedAuthUnavailable(`Verified sign-in failed (${response.status})`)
   return (await response.json()) as T
 }
 
-const nonce = (device: VerifiedAuthDevice) =>
-  device
-    .post('/api/auth/native-auth-token/verified/nonce', { platform: device.platform })
-    .then((response) => json<{ nonce: string; cloudProjectNumber?: string }>(response))
+/** Posts to a verified endpoint; a request that gets no answer is the network's failure, never the server's refusal. */
+async function ask<T>(device: VerifiedAuthDevice, step: 'nonce' | 'key' | 'start', body: Record<string, unknown>) {
+  const response = await device.post(`/api/auth/native-auth-token/verified/${step}`, body).catch((cause: unknown) => {
+    throw new VerifiedAuthNetworkError(`Verified sign-in got no answer (${step})`, { cause })
+  })
+  return json<T>(response)
+}
+
+const nonce = (device: VerifiedAuthDevice, purpose?: 'key') =>
+  ask<{ nonce: string; cloudProjectNumber?: string }>(device, 'nonce', { platform: device.platform, ...(purpose ? { purpose } : {}) })
 
 /** The App Attest key this app proves its starts with, registering a new one with the server when it has none. */
 async function appAttestKey(device: VerifiedAuthDevice, appAttest: NonNullable<VerifiedAuthDevice['appAttest']>) {
   const stored = await appAttest.storedKey()
   if (stored) return stored
   const keyId = await appAttest.generateKey()
-  const { nonce: challenge } = await nonce(device)
+  const { nonce: challenge } = await nonce(device, 'key')
   const attestation = await appAttest.attestKey(keyId, challenge)
-  await json(await device.post('/api/auth/native-auth-token/verified/key', { nonce: challenge, keyId, attestation }))
+  await ask(device, 'key', { nonce: challenge, keyId, attestation })
   await appAttest.storeKey(keyId)
   return keyId
 }
@@ -198,9 +256,7 @@ async function startOnce(request: VerifiedAuthRequest, device: VerifiedAuthDevic
       integrityToken: await playIntegrityToken(device.playIntegrity, issued.cloudProjectNumber, hex(await device.sha256(clientData))),
     }
   }
-  const started = await json<{ url: string; id: string; token: string }>(
-    await device.post('/api/auth/native-auth-token/verified/start', { ...start, ...proof }),
-  )
+  const started = await ask<{ url: string; id: string; token: string }>(device, 'start', { ...start, ...proof })
   return { ...started, challenge, verifier }
 }
 

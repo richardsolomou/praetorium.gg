@@ -79,14 +79,16 @@ import {
   parseVerifiedAuthRequest,
   parseVerifiedReturn,
   startVerifiedAuth,
+  verifiedAuthAlert,
   verifiedAuthCallback,
+  verifiedAuthFailure,
   type VerifiedAuthRequest,
 } from './src/verifiedAuth'
 import { openVerifiedAuth, VERIFIED_AUTH_CAPABILITY, verifiedAuthDevice } from './src/verifiedAuthDevice'
 import { notificationNoticeId, notificationUrl } from './src/notifications'
 import { pushAnswer } from './src/pushDevice'
 import { NATIVE_USER_AGENT } from './src/version'
-import { isNativeAuthCallback, NATIVE_AUTH_CALLBACK_URL } from '../src/contracts/nativeAuth'
+import { isNativeAuthCallback, NATIVE_AUTH_CALLBACK_URL, type NativeAuthEnding } from '../src/contracts/nativeAuth'
 import { deleteSecureValue, getSecureValue, setSecureValue } from './src/secureStorage'
 import { NATIVE_EVENTS } from '../src/contracts/nativeBridge'
 import { playHaptic } from './src/haptics'
@@ -303,12 +305,19 @@ function AppShell() {
    */
   const openVerifiedNativeAuth = async (request: VerifiedAuthRequest) => {
     authOpen.current = true
+    // The page records how it ended, since it knows what the player asked for.
+    const tellPage = (ending: { reason: NativeAuthEnding; code?: string }) =>
+      webView.current?.injectJavaScript(nativeAnswerScript(NATIVE_EVENTS.authEnded, ending))
     try {
       const start = await startVerifiedAuth(request, verifiedAuthDevice)
       const returned = await openVerifiedAuth(start.url)
-      if (returned === null) return
+      if (returned === null) {
+        tellPage({ reason: 'cancelled' })
+        return
+      }
       const answer = parseVerifiedReturn(returned)
       if (answer?.kind !== 'success') {
+        tellPage({ reason: 'provider' })
         alertProviderRetry()
         return
       }
@@ -317,7 +326,10 @@ function AppShell() {
       commitAndDrain(authReceived(shellRef.current, callback))
     } catch (error) {
       captureNativeException('native_verified_auth', error)
-      Alert.alert('Could not open sign-in', 'Praetorium could not verify this app for sign-in. Try again, or sign in with your password.')
+      const failure = verifiedAuthFailure(error)
+      tellPage(failure)
+      const { title, message } = verifiedAuthAlert(failure.reason, request.action)
+      Alert.alert(title, message)
     } finally {
       authOpen.current = false
     }

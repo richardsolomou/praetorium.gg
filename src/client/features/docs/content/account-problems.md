@@ -58,6 +58,12 @@ Open [Status](/status). It shows whether Praetorium is working, and which releas
 
 The sign-in window closed before handing you back, or its code expired. Return to Praetorium and try the provider again. If it keeps happening, install the latest version of the app, which **Update the app to link GitHub.** also asks for.
 
+### "This app could not be verified"
+
+Before the app opens Apple, Google, Discord or GitHub, it proves that it's the real app from the store. Your connection is fine, but this copy or this phone can't do that. Sign in with your email and password on the same page instead. If you've never set a password, type your email into **Email** and choose **Forgot password?**. A copy installed from anywhere but the App Store or Google Play is always refused, so install the store's.
+
+**Could not check this app** means the check itself was down. Try again in a few minutes. **No connection** means the app couldn't reach Praetorium.
+
 ### My emailed answer to a reply bounced
 
 When you're signed in, the email that tells you about a reply carries it, and you can answer by replying to that email. Your answer joins the conversation as if you wrote it in Praetorium, without the earlier messages your mail program quotes below it. It bounces when it comes from an address other than your account's, when your email provider can't prove it sent it from your address, when it's an automatic answer such as an out-of-office, when Praetorium can't tell your answer apart from the email your mail program copied below it, or when it's longer than the reply box takes. If you signed in with Apple and hid your email, the email only says a reply is waiting. Answer on your [Support](/support) page instead. Feedback you sent while signed out can be answered only there.

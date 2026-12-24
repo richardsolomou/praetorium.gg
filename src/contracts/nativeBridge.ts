@@ -3,12 +3,21 @@ import type { PushPlatform } from '../core/notificationConfig'
 /** The product token the native shell adds to its web view's user agent, the one sign of the app a server request carries. */
 export const NATIVE_USER_AGENT_PRODUCT = 'PraetoriumNative'
 
+const NATIVE_VERSION = new RegExp(`\\b${NATIVE_USER_AGENT_PRODUCT}/(\\d{1,4}(?:\\.\\d{1,4}){0,3})(?![\\w.])`)
+
+/** The app version a user agent names, or `unknown`: any client can send any text there, so only a plain version passes. */
+export function nativeAppVersion(userAgent: string | null | undefined) {
+  return NATIVE_VERSION.exec(userAgent ?? '')?.[1] ?? 'unknown'
+}
+
 /** Events the native shell dispatches on `window` for the web application. */
 export const NATIVE_EVENTS = {
   appBack: 'praetorium-app-back',
   /** The app came back to the foreground; not a network change, which the page hears from the browser itself. */
   appResume: 'praetorium-native-app-resume',
   appSnapshot: 'praetorium-native-app-snapshot',
+  /** A verified sign-in ended in the shell without a session, with the reason. */
+  authEnded: 'praetorium-native-auth-ended',
   capabilities: 'praetorium-native-capabilities',
   exportWork: 'praetorium-native-export-work',
   localState: 'praetorium-native-local-state',

@@ -47,7 +47,7 @@ describe.skipIf(!process.env.DATABASE_URL)('App Attest keys', () => {
       await attestation.verifyStart('ios', { keyId: 'install-replay', assertion: first }, 'the start'),
       await attestation.verifyStart('ios', { keyId: 'unknown', assertion: assertion(privateKey, 2, 'the start') }, 'the start'),
       (await keys.find('install-replay', 'production'))?.counter,
-    ]).toEqual([true, false, false, 1])
+    ]).toEqual(['verified', 'assertion_refused', 'unknown_key', 1])
   })
 
   it("knows no key that Apple's other service attested", async () => {
@@ -59,6 +59,6 @@ describe.skipIf(!process.env.DATABASE_URL)('App Attest keys', () => {
       await attestation.verifyStart('ios', { keyId: 'install-development', assertion: assertion(privateKey, 1, 'the start') }, 'the start'),
       await keys.find('install-development', 'production'),
       (await keys.find('install-development', 'development'))?.counter,
-    ]).toEqual([false, null, 0])
+    ]).toEqual(['unknown_key', null, 0])
   })
 })
