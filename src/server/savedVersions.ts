@@ -13,6 +13,7 @@ export async function loadSavedVersions(
   loaded: LoadedCatalogue | null,
   list: Pick<Parameters<typeof calculateRosterPrice>[0], 'catalogueId' | 'detachmentIds' | 'units'>,
 ) {
-  const versions = loaded && savedVersionsRead(loaded, list, list.units)
-  if (versions?.size) await completeStepsCooperatively(savedVersionSteps(loaded, versions))
+  if (!loaded) return
+  const versions = savedVersionsRead(loaded, list, list.units)
+  if (versions.size) await completeStepsCooperatively(savedVersionSteps(loaded, versions))
 }
