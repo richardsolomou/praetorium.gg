@@ -69,12 +69,9 @@ it('starts again where the log it walked was cut short, rewritten or grew differ
 })
 
 it('goes on from the walk it holds, and holds no more walks than it may', () => {
-  const clocks = new BattleClocks({ walks: 1, bytes: 1_000_000 })
+  const clocks = new BattleClocks(1)
   const first = clocks.walk('one', seats, opening)
   expect(clocks.walk('one', seats, opening)).toBe(first)
   clocks.walk('two', seats, opening)
   expect(clocks.walk('one', seats, opening)).not.toBe(first)
-
-  const small = new BattleClocks({ walks: 10, bytes: 10 })
-  expect(small.walk('one', seats, opening)).not.toBe(small.walk('one', seats, opening))
 })
