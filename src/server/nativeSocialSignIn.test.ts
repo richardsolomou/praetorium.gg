@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { nativePlatform, nativeSocialSignInOff } from './nativeSocialSignIn'
+import { nativePlatform } from '../contracts/nativeBridge'
+import { nativeSocialSignInOff } from './nativeSocialSignIn'
 
 describe('nativeSocialSignInOff', () => {
   it.each([

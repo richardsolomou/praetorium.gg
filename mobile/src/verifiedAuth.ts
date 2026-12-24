@@ -1,7 +1,13 @@
 import { APP_URL } from './navigation'
 import { localPath, type NativeAuthCallback, type NativeAuthRequest } from './nativeAuth'
 import { SOCIAL_PROVIDERS } from '../../src/authConfig'
-import { NATIVE_AUTH_RETURN_PATH, PKCE_VALUE, verifiedNativeAuthClientData, type NativeAuthPlatform } from '../../src/contracts/nativeAuth'
+import {
+  NATIVE_AUTH_RETURN_PATH,
+  PKCE_VALUE,
+  verifiedNativeAuthClientData,
+  type NativeAuthEnding,
+  type NativeAuthPlatform,
+} from '../../src/contracts/nativeAuth'
 
 const PROVIDERS = new Set<string>(SOCIAL_PROVIDERS)
 const ACTIONS = new Set(['link', 'sign-in'])
@@ -33,7 +39,16 @@ export type VerifiedAuthDevice = {
   }
 }
 
-export class VerifiedAuthRefused extends Error {}
+/** A start that stopped for a known reason; the integrity module's own errors pass through as they are. */
+export class VerifiedAuthFailed extends Error {
+  constructor(
+    readonly reason: Extract<NativeAuthEnding, 'app_refused' | 'app_check_unavailable' | 'app_check_failed' | 'network'>,
+    message: string,
+    options?: { cause: unknown },
+  ) {
+    super(message, options)
+  }
+}
 
 export function parseVerifiedAuthRequest(message: string): VerifiedAuthRequest | null {
   try {
@@ -123,25 +138,29 @@ function hex(bytes: Uint8Array) {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-async function json<T>(response: Response): Promise<T> {
-  if (response.status === 403) throw new VerifiedAuthRefused(`Verified sign-in refused (${response.status})`)
-  if (!response.ok) throw new Error(`Verified sign-in failed (${response.status})`)
+/** Posts to a verified endpoint; a request that gets no answer is the network's failure, never the server's refusal. */
+async function ask<T>(device: VerifiedAuthDevice, step: 'nonce' | 'key' | 'start', body: Record<string, unknown>): Promise<T> {
+  const response = await device.post(`/api/auth/native-auth-token/verified/${step}`, body).catch((cause: unknown) => {
+    throw new VerifiedAuthFailed('network', `Verified sign-in got no answer (${step})`, { cause })
+  })
+  const { ok, status } = response
+  if (status === 403) throw new VerifiedAuthFailed('app_refused', `Verified sign-in refused (${status})`)
+  if (status === 429 || status >= 500) throw new VerifiedAuthFailed('app_check_unavailable', `Verified sign-in unavailable (${status})`)
+  if (!ok) throw new VerifiedAuthFailed('app_check_failed', `Verified sign-in failed (${status})`)
   return (await response.json()) as T
 }
 
-const nonce = (device: VerifiedAuthDevice) =>
-  device
-    .post('/api/auth/native-auth-token/verified/nonce', { platform: device.platform })
-    .then((response) => json<{ nonce: string; cloudProjectNumber?: string }>(response))
+const nonce = (device: VerifiedAuthDevice, purpose?: 'key') =>
+  ask<{ nonce: string; cloudProjectNumber?: string }>(device, 'nonce', { platform: device.platform, ...(purpose ? { purpose } : {}) })
 
 /** The App Attest key this app proves its starts with, registering a new one with the server when it has none. */
 async function appAttestKey(device: VerifiedAuthDevice, appAttest: NonNullable<VerifiedAuthDevice['appAttest']>) {
   const stored = await appAttest.storedKey()
   if (stored) return stored
   const keyId = await appAttest.generateKey()
-  const { nonce: challenge } = await nonce(device)
+  const { nonce: challenge } = await nonce(device, 'key')
   const attestation = await appAttest.attestKey(keyId, challenge)
-  await json(await device.post('/api/auth/native-auth-token/verified/key', { nonce: challenge, keyId, attestation }))
+  await ask(device, 'key', { nonce: challenge, keyId, attestation })
   await appAttest.storeKey(keyId)
   return keyId
 }
@@ -182,25 +201,23 @@ async function startOnce(request: VerifiedAuthRequest, device: VerifiedAuthDevic
   const clientData = verifiedNativeAuthClientData({ ...start, origin: new URL(APP_URL).origin })
   let proof: Record<string, string>
   if (device.platform === 'ios') {
-    if (!device.appAttest || !keyId) throw new VerifiedAuthRefused('App Attest is unavailable')
+    if (!device.appAttest || !keyId) throw new VerifiedAuthFailed('app_refused', 'App Attest is unavailable')
     // A reinstall keeps the stored key id but empties the Secure Enclave, so a key App Attest calls invalid counts as
     // refused. Any other failure, such as a passing system one, keeps the key for the next try.
     const assertion = await device.appAttest.generateAssertion(keyId, clientData).catch((error: unknown) => {
       if ((error as { code?: unknown } | null)?.code === 'ERR_APP_INTEGRITY_INVALID_KEY') {
-        throw new VerifiedAuthRefused('App Attest no longer holds its key')
+        throw new VerifiedAuthFailed('app_refused', 'App Attest no longer holds its key')
       }
       throw error
     })
     proof = { keyId, assertion }
   } else {
-    if (!device.playIntegrity || !issued.cloudProjectNumber) throw new VerifiedAuthRefused('Play Integrity is unavailable')
+    if (!device.playIntegrity || !issued.cloudProjectNumber) throw new VerifiedAuthFailed('app_refused', 'Play Integrity is unavailable')
     proof = {
       integrityToken: await playIntegrityToken(device.playIntegrity, issued.cloudProjectNumber, hex(await device.sha256(clientData))),
     }
   }
-  const started = await json<{ url: string; id: string; token: string }>(
-    await device.post('/api/auth/native-auth-token/verified/start', { ...start, ...proof }),
-  )
+  const started = await ask<{ url: string; id: string; token: string }>(device, 'start', { ...start, ...proof })
   return { ...started, challenge, verifier }
 }
 
@@ -214,7 +231,7 @@ export async function startVerifiedAuth(request: VerifiedAuthRequest, device: Ve
   try {
     return await startOnce(request, device)
   } catch (error) {
-    if (!(error instanceof VerifiedAuthRefused) || !hadKey) throw error
+    if (!(error instanceof VerifiedAuthFailed) || error.reason !== 'app_refused' || !hadKey) throw error
     await device.appAttest!.storeKey(null)
     return startOnce(request, device)
   }

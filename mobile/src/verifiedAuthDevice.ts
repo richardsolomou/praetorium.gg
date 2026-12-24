@@ -5,6 +5,7 @@ import * as WebBrowser from 'expo-web-browser'
 import { Platform } from 'react-native'
 import { APP_URL } from './navigation'
 import { deleteSecureValue, getSecureValue, setSecureValue } from './secureStorage'
+import { NATIVE_USER_AGENT } from './version'
 import { verifiedAuthCapability, verifiedReturnUrl, type VerifiedAuthDevice } from './verifiedAuth'
 
 const APP_ATTEST_KEY = 'praetorium.native-auth.app-attest-key'
@@ -39,7 +40,8 @@ export const verifiedAuthDevice: VerifiedAuthDevice = {
     fetch(new URL(path, APP_URL).toString(), {
       method: 'POST',
       credentials: 'omit',
-      headers: { 'content-type': 'application/json', origin: new URL(APP_URL).origin },
+      // The web view's own product token, so the server's events name the app version.
+      headers: { 'content-type': 'application/json', origin: new URL(APP_URL).origin, 'user-agent': NATIVE_USER_AGENT },
       body: JSON.stringify(body),
     }),
   ...(Platform.OS === 'ios'

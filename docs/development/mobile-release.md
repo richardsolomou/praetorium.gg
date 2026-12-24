@@ -29,6 +29,7 @@ Before every submission, check Apple's SDK minimums, Google Play's target API le
 - Every binary, update and listing sync on `main` leaves its own GitHub deployment receipt, and the plan skips what a receipt covers. To retry a failed run, dispatch it with `-f force_build=false`: it redoes only what no receipt covers.
 - A new runtime or app version builds a binary; otherwise compatible JavaScript ships as an OTA update on the channel. The app version is `mobile/package.json`'s, which only a `@praetorium/mobile` changeset raises. Once the App Store releases a version, Apple refuses every new build of it, so iOS delivery fails before building when the App Store already has the app version: add a `@praetorium/mobile` changeset and let the release raise it. Fastlane uploads iOS binaries to TestFlight, Android canaries to Play's internal track and Android stable builds to closed testing, from which Play Console promotes them to production.
 - `-f force_build=false` publishes an OTA update after changing public JavaScript variables in EAS.
+- The shell's own PostHog SDK reads `EXPO_PUBLIC_POSTHOG_API_KEY` and `EXPO_PUBLIC_POSTHOG_HOST` from the EAS `production` and `preview` environments. They must equal the repository variables `VITE_POSTHOG_PROJECT_TOKEN` and `VITE_POSTHOG_HOST`: PostHog drops a revoked key's events without an error, so change both places when the project token changes.
 - When local credentials fail, use the workflow's signing secrets before asking for an Apple login or new key.
 
 ## Production identity checks

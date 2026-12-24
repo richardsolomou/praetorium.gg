@@ -16,6 +16,22 @@ export const NATIVE_AUTH_RETURN_PATH = '/native-auth/return'
 export const NATIVE_AUTH_PLATFORMS = ['ios', 'android'] as const
 export type NativeAuthPlatform = (typeof NATIVE_AUTH_PLATFORMS)[number]
 
+/**
+ * How a verified sign-in ended in the shell without a session, which it tells the page, whose event carries the same word:
+ * the server refused the app, could not check it just now, or could not be reached; the device could not make a proof; the
+ * browser would not open; the provider refused; or the player closed it. Installed shells keep sending these.
+ */
+export const NATIVE_AUTH_ENDINGS = [
+  'app_refused',
+  'app_check_unavailable',
+  'network',
+  'app_check_failed',
+  'browser_failed',
+  'provider_refused',
+  'cancelled',
+] as const
+export type NativeAuthEnding = (typeof NATIVE_AUTH_ENDINGS)[number]
+
 /** What a verified start asks for, each field of which the app's attestation covers. */
 export type VerifiedNativeAuthStart = {
   platform: NativeAuthPlatform

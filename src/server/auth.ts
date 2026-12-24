@@ -31,6 +31,7 @@ import { configuredAuthProviderOptions } from './authProviders'
 import { nativeSocialSignInOff } from './nativeSocialSignIn'
 import { nativeAuthToken } from './nativeAuthToken'
 import { databaseAppAttestKeys, nativeAttestation, type NativeAttestation } from './nativeAttestation'
+import type { NativeSignInEvent } from './nativeSignInProgress'
 import { trustedOrigins } from './origins'
 import { MCP_ACCOUNT_SCOPES } from '../shared/mcpConsent'
 
@@ -65,6 +66,8 @@ type AuthOptions = {
   captureSignInMethodAdded?: (userId: string, provider: SocialAuthProvider) => void | Promise<void>
   /** Called when a provider callback's state is gone; `answered` when it repeated a native callback whose answer was kept. */
   captureOAuthStateMissing?: (answered: boolean) => void | Promise<void>
+  /** Called as a verified native sign-in moves on or is refused, with nothing that names the player or the device. */
+  captureNativeSignIn?: (event: NativeSignInEvent) => void | Promise<void>
   /** Called when a player connects an MCP client to their account or a connection is revoked. */
   captureMcpConnection?: (userId: string, event: McpConnectionEvent, properties: { client: string; write: boolean }) => void | Promise<void>
   /** What proves a verified native start came from the real app; by default the App Attest and Play Integrity the environment configures. */
@@ -373,6 +376,7 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
           if (!createdAccounts.has(context.context)) await captureAuthentication(userId, 'account_signed_in', context)
         },
         stateMissing: options.captureOAuthStateMissing,
+        progressed: options.captureNativeSignIn,
         off: nativeSocialSignInOff(environment.NATIVE_SOCIAL_SIGN_IN_OFF),
         attestation: options.nativeAttestation ?? nativeAttestation(environment, databaseAppAttestKeys(database)),
       }),

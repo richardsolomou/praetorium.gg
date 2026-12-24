@@ -1,6 +1,9 @@
 import { useClientValue } from './useClientValue'
 import type { SocialAuthProvider } from '../authConfig'
 import { nativeBridgeVersion } from './nativeBridge'
+import { posthog } from 'posthog-js'
+import { NATIVE_AUTH_ENDINGS } from '../contracts/nativeAuth'
+import { nativeAppVersion, nativePlatform, NATIVE_EVENTS } from '../contracts/nativeBridge'
 import { toBase64Url } from '../core/base64'
 
 export type NativeAuthAction = 'link' | 'sign-in'
@@ -57,6 +60,34 @@ async function nativeAuthProof() {
  */
 const LINK_SESSION_PLACEHOLDER = 'not-a-session-token'
 
+let stopListening: (() => void) | undefined
+
+/** Records why a verified sign-in ended in the shell, once per request; a shell that never says so records nothing. */
+function recordEnding({ action, provider }: Pick<NativeAuthRequest, 'action' | 'provider'>) {
+  stopListening?.()
+  const listen = (incoming: Event) => {
+    const { reason, code } = ((incoming as CustomEvent<unknown>).detail ?? {}) as { reason?: unknown; code?: unknown }
+    const ending = NATIVE_AUTH_ENDINGS.find((known) => known === reason)
+    if (!ending) return
+    stopListening?.()
+    posthog.capture('account_authentication_failed', {
+      action,
+      method: provider,
+      native: true,
+      verified: true,
+      platform: nativePlatform(navigator.userAgent),
+      app_version: nativeAppVersion(navigator.userAgent),
+      reason: ending,
+      ...(typeof code === 'string' && /^[a-z_]{1,60}$/.test(code) ? { device_code: code } : {}),
+    })
+  }
+  window.addEventListener(NATIVE_EVENTS.authEnded, listen)
+  stopListening = () => {
+    window.removeEventListener(NATIVE_EVENTS.authEnded, listen)
+    stopListening = undefined
+  }
+}
+
 /**
  * Asks the native shell to sign in with a provider. `readVerifiedOnServer` reads `signInOptions`' `verifiedNative` fresh
  * at the tap, so a shell that can prove itself takes the custom scheme only on the server's own answer that it can't
@@ -74,6 +105,7 @@ export async function requestNativeAuth(
   const verifiedOnServer = provable ? await readVerifiedOnServer() : false
   if (signal?.aborted) return true
   if (nativeAuthRoute(verifiedOnServer) === 'verified') {
+    recordEnding(request)
     // The shell makes and keeps its own PKCE pair, and proves the start itself.
     window.ReactNativeWebView.postMessage(JSON.stringify({ version: 3, type: 'native-auth', protocol: 'verified', ...request }))
     return true

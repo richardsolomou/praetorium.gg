@@ -5,7 +5,15 @@ import type { AppDatabase } from '../db/database'
 import { nativeAppKey } from '../db/authSchema'
 import { verifyAppAssertion, verifyAppAttestation, type AppAttestEnvironment, type AttestedKey } from './appAttest'
 import { androidCertificateFingerprints, iosAppId } from './mobileAssociations'
-import { acceptsPlayVerdict, playIntegrityDecoder, PlayQuotaSpent, playServiceAccount, type PlayVerdict } from './playIntegrity'
+import type { NativeProofOutcome } from './nativeSignInProgress'
+import {
+  PlayDecodeFailed,
+  playIntegrityDecoder,
+  PlayQuotaSpent,
+  playServiceAccount,
+  playVerdictOutcome,
+  type PlayVerdict,
+} from './playIntegrity'
 
 const APP_ID = 'gg.praetorium'
 const HOUR_MS = 60 * 60 * 1000
@@ -48,8 +56,11 @@ export type NativeAttestation = {
   shellSettings: (platform: NativeAuthPlatform) => Record<string, string>
   /** Keeps an iOS key whose attestation of `challenge` holds; false for any other. */
   registerKey: (input: { keyId: string; attestation: string; challenge: string }) => Promise<boolean>
-  /** Whether `proof` is the platform's proof of exactly `clientData`, spending what it must so it never counts twice. */
-  verifyStart: (platform: NativeAuthPlatform, proof: NativeStartProof, clientData: string) => Promise<boolean>
+  /**
+   * `verified` only when `proof` is the platform's proof of exactly `clientData`, spending what it must so it never counts
+   * twice, and otherwise why not.
+   */
+  verifyStart: (platform: NativeAuthPlatform, proof: NativeStartProof, clientData: string) => Promise<NativeProofOutcome>
 }
 
 export type AppAttestKeys = {
@@ -92,7 +103,7 @@ const NOTHING: NativeAttestation = {
   platforms: new Set(),
   shellSettings: () => ({}),
   registerKey: async () => false,
-  verifyStart: async () => false,
+  verifyStart: async () => 'malformed_proof',
 }
 
 type Log = (event: string, details?: Record<string, unknown>) => void
@@ -161,12 +172,13 @@ function appAttest(environment: NodeJS.ProcessEnv, keys: AppAttestKeys, log: Log
       await keys.save(key, service)
       return true
     },
-    verify: async (proof: NativeStartProof, clientData: string) => {
-      if (!proof.keyId || !proof.assertion) return false
+    verify: async (proof: NativeStartProof, clientData: string): Promise<NativeProofOutcome> => {
+      if (!proof.keyId || !proof.assertion) return 'malformed_proof'
       const key = await keys.find(proof.keyId, service)
-      if (!key) return false
+      if (!key) return 'unknown_key'
       const counter = verifyAppAssertion({ appId, assertion: proof.assertion, clientData, key })
-      return counter !== null && (await keys.advance(key.keyId, key.counter, counter))
+      if (counter === null) return 'assertion_refused'
+      return (await keys.advance(key.keyId, key.counter, counter)) ? 'verified' : 'assertion_replayed'
     },
   }
 }
@@ -183,23 +195,26 @@ function playIntegrity(environment: NodeJS.ProcessEnv, log: Log, decode?: (token
   const verdictOf = decode ?? playIntegrityDecoder(account, APP_ID)
   return {
     project,
-    verify: async (proof: NativeStartProof, clientData: string) => {
+    verify: async (proof: NativeStartProof, clientData: string): Promise<NativeProofOutcome> => {
       // Each decode spends Play's daily quota, so only a compact JWE, the shape of every integrity token, is sent to it.
-      if (!proof.integrityToken || !COMPACT_JWE.test(proof.integrityToken) || playQuotaPaused()) return false
+      if (!proof.integrityToken || !COMPACT_JWE.test(proof.integrityToken)) return 'malformed_proof'
+      if (playQuotaPaused()) return 'quota_spent'
       const requestHash = createHash('sha256').update(clientData, 'utf8').digest('hex')
       const asked = Date.now()
       try {
-        return acceptsPlayVerdict(await verdictOf(proof.integrityToken), { packageName: APP_ID, requestHash, certificates })
+        return playVerdictOutcome(await verdictOf(proof.integrityToken), { packageName: APP_ID, requestHash, certificates })
       } catch (error) {
         if (error instanceof PlayQuotaSpent) {
           // Until the reset after the request: a pause that ended sooner would offer Android a start that fails again, and
           // one timed from a late answer would skip a reset that already happened.
           playQuotaPausedUntil = Math.max(playQuotaPausedUntil, nextPacificMidnight(asked))
           log('native_play_integrity_quota_spent')
-          return false
+          return 'quota_spent'
         }
-        log('native_play_integrity_failed', { message: error instanceof Error ? error.message : 'unknown' })
-        return false
+        // The reason and status alone: an error's own message can quote the token or Google's answer.
+        const failed = error instanceof PlayDecodeFailed ? error : new PlayDecodeFailed('decode_error')
+        log('native_play_integrity_failed', { reason: failed.reason, status: failed.status })
+        return failed.reason
       }
     },
   }
@@ -221,8 +236,8 @@ export function nativeAttestation(
     shellSettings: (platform): Record<string, string> => (platform === 'android' && android ? { cloudProjectNumber: android.project } : {}),
     registerKey: async (input) => (ios ? ios.register(input) : false),
     verifyStart: async (platform, proof, clientData) => {
-      if (platform === 'ios') return ios ? ios.verify(proof, clientData) : false
-      return android ? android.verify(proof, clientData) : false
+      const app = platform === 'ios' ? ios : android
+      return app ? app.verify(proof, clientData) : 'malformed_proof'
     },
   }
 }

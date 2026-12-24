@@ -1,11 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { posthog } from 'posthog-js'
+import { NATIVE_EVENTS } from '../contracts/nativeBridge'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { parseNativeAuthRequest } from '../../mobile/src/nativeAuth'
 import { canUseGithubAuth, hasNativeAuthBridge, nativeAuthRoute, requestNativeAuth, useGithubAuthAvailability } from './nativeAuth'
 
 describe('native auth web bridge', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
 
   it('offers GitHub only where its authentication handoff is supported', () => {
     vi.stubGlobal('window', undefined)
@@ -45,9 +50,37 @@ describe('native auth web bridge', () => {
     expect(message.challenge).not.toBe(message.verifier)
   })
 
+  it('records once why a verified sign-in ended in the shell, with fixed words only', async () => {
+    const shell = Object.assign(new EventTarget(), {
+      PraetoriumNative: { bridgeVersion: 3, capabilities: ['verified-auth'] },
+      ReactNativeWebView: { postMessage: vi.fn() },
+    })
+    vi.stubGlobal('window', shell)
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Linux; Android 15) PraetoriumNative/1.6.3' })
+    const capture = vi.spyOn(posthog, 'capture').mockReturnValue(undefined)
+    const ended = (detail: unknown) => shell.dispatchEvent(new CustomEvent(NATIVE_EVENTS.authEnded, { detail }))
+    const ask = () => requestNativeAuth({ action: 'sign-in', provider: 'google', next: '/rosters' }, async () => true)
+
+    // The second request replaces the first, so one ending is one event.
+    await ask()
+    await ask()
+    ended({ reason: 'something new' })
+    ended({ reason: 'app_check_failed', code: 'play_store_outdated', message: 'private' })
+    ended({ reason: 'app_refused' })
+    await ask()
+    ended({ reason: 'app_refused', code: 'player@example.com' })
+
+    const context = { action: 'sign-in', method: 'google', native: true, verified: true, platform: 'android', app_version: '1.6.3' }
+    expect(capture.mock.calls).toEqual([
+      ['account_authentication_failed', { ...context, reason: 'app_check_failed', device_code: 'play_store_outdated' }],
+      ['account_authentication_failed', { ...context, reason: 'app_refused' }],
+    ])
+  })
+
   it('asks a verified shell to prove its own start, sending it no PKCE pair', async () => {
     const postMessage = vi.fn()
     vi.stubGlobal('window', {
+      addEventListener: vi.fn(),
       PraetoriumNative: { bridgeVersion: 3, capabilities: ['verified-auth'] },
       ReactNativeWebView: { postMessage },
     })

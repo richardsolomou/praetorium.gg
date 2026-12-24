@@ -8,7 +8,6 @@ import {
   startVerifiedAuth,
   verifiedAuthCallback,
   verifiedAuthCapability,
-  VerifiedAuthRefused,
   type VerifiedAuthDevice,
 } from './verifiedAuth'
 
@@ -232,7 +231,7 @@ describe('verified native sign-in in the shell', () => {
 
   it('stops at a refusal it cannot fix', async () => {
     const { device } = iosDevice(async () => new Response(null, { status: 403 }))
-    await expect(startVerifiedAuth(request, device)).rejects.toBeInstanceOf(VerifiedAuthRefused)
+    await expect(startVerifiedAuth(request, device)).rejects.toMatchObject({ reason: 'app_refused' })
   })
 
   it('proves each start with a Play Integrity token over the hex SHA-256 of what the server rebuilds', async () => {

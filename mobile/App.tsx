@@ -75,13 +75,8 @@ import {
 } from './src/nativeAuth'
 import { nativeAuthAttempts } from './src/nativeAuthAttempts'
 import { parsePendingNativeAuth, pendingNativeAuth, type PendingNativeAuth } from './src/pendingNativeAuth'
-import {
-  parseVerifiedAuthRequest,
-  parseVerifiedReturn,
-  startVerifiedAuth,
-  verifiedAuthCallback,
-  type VerifiedAuthRequest,
-} from './src/verifiedAuth'
+import { parseVerifiedAuthRequest, type VerifiedAuthRequest } from './src/verifiedAuth'
+import { runVerifiedSignIn } from './src/verifiedSignIn'
 import { openVerifiedAuth, VERIFIED_AUTH_CAPABILITY, verifiedAuthDevice } from './src/verifiedAuthDevice'
 import { notificationNoticeId, notificationUrl } from './src/notifications'
 import { pushAnswer } from './src/pushDevice'
@@ -297,27 +292,20 @@ function AppShell() {
     [authAttempts, commitAndDrain, commitShell],
   )
 
-  /**
-   * Proves the start, opens the provider, and on the verified https return collects the session through the same
-   * exchange as the custom-scheme flow. The shell's own PKCE verifier never leaves it.
-   */
   const openVerifiedNativeAuth = async (request: VerifiedAuthRequest) => {
     authOpen.current = true
     try {
-      const start = await startVerifiedAuth(request, verifiedAuthDevice)
-      const returned = await openVerifiedAuth(start.url)
-      if (returned === null) return
-      const answer = parseVerifiedReturn(returned)
-      if (answer?.kind !== 'success') {
-        alertProviderRetry()
-        return
-      }
-      const callback = verifiedAuthCallback(request, start, answer.code)
-      setOfflineView(null)
-      commitAndDrain(authReceived(shellRef.current, callback))
-    } catch (error) {
-      captureNativeException('native_verified_auth', error)
-      Alert.alert('Could not open sign-in', 'Praetorium could not verify this app for sign-in. Try again, or sign in with your password.')
+      await runVerifiedSignIn(request, {
+        device: verifiedAuthDevice,
+        open: openVerifiedAuth,
+        collect: (callback) => {
+          setOfflineView(null)
+          commitAndDrain(authReceived(shellRef.current, callback))
+        },
+        tellPage: (ending) => webView.current?.injectJavaScript(nativeAnswerScript(NATIVE_EVENTS.authEnded, ending)),
+        alert: (title, message) => Alert.alert(title, message),
+        captureException: (error) => captureNativeException('native_verified_auth', error),
+      })
     } finally {
       authOpen.current = false
     }

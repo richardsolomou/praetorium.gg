@@ -21,6 +21,7 @@ import {
 } from './catalogueSnapshot'
 import type { SyncState } from './sync'
 import { createAuth } from './auth'
+import { nativeSignInCapture } from './nativeSignInProgress'
 import { rosterReaderKey } from './rosterEngagement'
 import { AccountRepository } from './accountRepository'
 import { connect, databaseUrl, type AppDatabase } from '../db/database'
@@ -619,6 +620,7 @@ export function app(): App {
           event: 'oauth_callback_state_missing',
           properties: { answered, $process_person_profile: false },
         }),
+      captureNativeSignIn: nativeSignInCapture(telemetry.posthog),
     }
     const auth = createAuth(database, process.env.AUTH_SECRET ?? '', authOptions)
     const instance: App = {
