@@ -407,7 +407,7 @@ export type ShownUnitPick = { group: UnitPickGroup; now: ReturnType<typeof unitP
  */
 export function unitPicksShown(choice: BattleChoice, line: Omit<PickLine, 'name'>, army: PickArmy, read: UnitPickRead): ShownUnitPick[] {
   const host = line.keys[0]!
-  const groupsOf = (unit: PickLine, copied: readonly CopiedPick[]) => {
+  const groupsOf = (unit: Omit<PickLine, 'name'>, copied: readonly CopiedPick[]) => {
     const only = read.only(unit.keywords)
     return [
       ...unitPickGroups(choice, unit.picks, read.armyPick, read.selectionLasts, only),
