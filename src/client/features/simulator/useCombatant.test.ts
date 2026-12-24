@@ -118,9 +118,9 @@ vi.mock('@tanstack/react-query', async (actual) => ({
 }))
 
 // The server's side of an estimate, reading the same book.
-vi.mock('@tanstack/react-start', () => {
+vi.mock('@tanstack/react-start', async (actual) => {
   const builder = () => ({ validator: () => builder(), handler: (handler: unknown) => handler })
-  return { createServerFn: builder }
+  return { ...(await actual<typeof import('@tanstack/react-start')>()), createServerFn: builder }
 })
 vi.mock('@tanstack/react-start/server', () => ({ getRequest: () => ({ signal: new AbortController().signal }) }))
 vi.mock('../../../server/app', () => ({ app: () => ({ catalogueFor: async () => ({}), rulesFor: async () => null }) }))
