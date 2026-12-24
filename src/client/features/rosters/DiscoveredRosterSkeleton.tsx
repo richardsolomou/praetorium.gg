@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Copy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { useLoadNear } from '../../components/LoadMore'
 import { useHydrated } from '../../useClientValue'
 import { ACTIVITY_COUNTS_SLOT } from './RosterActivityCounts'
@@ -58,7 +59,12 @@ export function MoreLists({ loading, onLoad, first }: { loading: boolean; onLoad
   const busy = useHydrated() && loading
   return (
     // Below loaded rows they are rows of the same stack, pulled up past the section's gap to meet the last card's rule.
-    <div ref={setRows} aria-busy={busy} className={first ? BLED_ROWS : `-mt-[calc(0.75rem+1px)] ${BLED_ROWS}`}>
+    // Mostly far down the page, they are styled and laid out only near the screen: on a phone they cost a filter more than its lists.
+    <div
+      ref={setRows}
+      aria-busy={busy}
+      className={cn(BLED_ROWS, !first && '-mt-[calc(0.75rem+1px)] [content-visibility:auto] [contain-intrinsic-block-size:auto_85rem]')}
+    >
       <output className="sr-only">{busy ? 'Loading more lists…' : 'More lists to load'}</output>
       <DiscoveredRosterSkeleton />
     </div>
