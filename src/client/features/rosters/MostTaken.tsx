@@ -36,10 +36,11 @@ export function narrowing<Filters extends { detachment?: Facet | undefined; unit
 }
 
 /**
- * What most of the tournament lists shown take, a line for each kind under the filters it presses. A list has one faction,
- * so that line leaves once one is chosen; it can take several Detachments and units, so those stay to be added to, each
- * then counted among the lists that take what is chosen. With no faction chosen, a Detachment or a unit says how many
- * lists take it, since a share of every army's lists would mostly say how many play its faction.
+ * What most of the lists shown take, a line for each kind under the filters it presses. A list has one faction, so that
+ * line leaves once one is chosen; it can take several Detachments and units, so those stay to be added to, each then
+ * counted among the lists that take what is chosen. Too few lists for a share say how many take each name instead. So does
+ * a Detachment or a unit with no faction chosen, since a share of every army's lists would mostly say how many play its
+ * faction.
  */
 export function MostTaken({
   dimensions,
@@ -64,17 +65,13 @@ export function MostTaken({
         return { option, count, share: dimension?.shares?.of(count, option.value) ?? null }
       })
   }
-  // Too few lists for a share are too few to call anything most taken.
-  const picked = Boolean(value.detachment?.in.length || value.unit?.in.length)
-  // Once a name is chosen every line stays, however few lists are left, so none closes up under the pointer.
-  const enough = picked || optionsOf('faction').some(({ share }) => share)
   const named = KINDS.flatMap(({ key, title }) => {
     const chosen = value[key]?.in ?? []
     if (key === 'faction' && facetActive(value.faction)) return []
     const counted = across && key !== 'faction'
     const all = optionsOf(key).filter(({ option }) => !value[key]?.out.includes(option.value))
     const ranked = all
-      .filter(({ option, count, share }) => !chosen.includes(option.value) && (picked || counted ? enough && count > 0 : share))
+      .filter(({ option, count }) => !chosen.includes(option.value) && count > 0)
       .toSorted((left, right) => right.count - left.count || left.option.label.localeCompare(right.option.label))
     const pressed = held[key]
     const names = pressed && pressed.chosen === chosen.join() ? pressed.names : []
@@ -88,7 +85,10 @@ export function MostTaken({
       pressed: chosen.includes(option.value),
       taken: counted || share === null ? countLabel(count, 'list') : shareLabel(share),
     }))
-    return options.length ? [{ key, title, options }] : []
+    // A share says nothing without how many lists it is of; a count already says it.
+    const lists = dimensions.find((dimension) => dimension.key === key)?.shares?.lists
+    const shared = !counted && lists !== undefined && shown.some(({ share }) => share !== null)
+    return options.length ? [{ key, title: shared ? `${title} of ${countLabel(lists, 'list')}` : title, options }] : []
   })
   if (!named.length) return null
   return (
