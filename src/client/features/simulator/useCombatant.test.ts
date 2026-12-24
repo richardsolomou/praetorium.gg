@@ -4,11 +4,11 @@ import type { UnitState } from '../../../core/battle'
 import { BATTLE_PICK, type CombatRule, type CombatRuleChoice } from '../../../core/combatRules'
 import { datasheetFixture } from '../../../core/datasheet.fixtures'
 import type { RosterPick } from '../../../core/roster'
+import { useLoadoutOptimizer } from './useLoadoutOptimizer'
 import { rosterCombatant } from '../../../shared/rosterCombatRules'
 import { preferenceBook } from '../../../server/combatPreferences.fixtures'
 import { battleCombatRoster } from './battleCombatRoster'
 import { type CombatRoster, useCombatant } from './useCombatant'
-import { useLoadoutOptimizer } from './useLoadoutOptimizer'
 
 const hooks = vi.hoisted(() => ({
   cursor: 0,
@@ -152,6 +152,64 @@ beforeEach(() => {
   hooks.changes = 0
   const book = preferenceBook()
   hooks.sheets.mockImplementation((data) => rosterCombatant(book, null, data))
+})
+
+describe('a loadout search', () => {
+  const chance = (wipe: number) => ({ kills: [], damage: [], wipe, meanKills: 0, meanDamage: 0 })
+  /** A search of the current loadout and two rivals, whose workers answer only when told to. */
+  async function searching() {
+    vi.stubGlobal('navigator', { hardwareConcurrency: 4 })
+    const names = ['current', 'first', 'second']
+    const candidates = names.map((name) => ({ members: [{ pickIndex: 0, pick: { entryId: 'squad', choices: { gun: name } } }] }))
+    hooks.stream.mockReturnValue(
+      new Response(`${JSON.stringify({ candidates, built: 3, scheduled: 3, estimated: 3, done: true, local: false })}\n`),
+    )
+    const asked: { answer: (wipe: number) => void }[] = []
+    hooks.worker.mockImplementation(() => {
+      const worker = {
+        onmessage: null as ((event: { data: unknown }) => void) | null,
+        terminate: () => {},
+        postMessage: ({ space }: { space: { candidates: typeof candidates } }) => {
+          const { pickIndex, pick } = space.candidates[0]!.members[0]!
+          const answer = (wipe: number) => {
+            const best = { picks: [{ pickIndex, pick }], preferences: pick.choices, result: chance(wipe), ranking: chance(wipe) }
+            worker.onmessage?.({ data: { optimized: { best, skipped: 0 } } })
+          }
+          asked.push({ answer })
+        },
+      }
+      return worker
+    })
+    const apply = vi.fn()
+    hooks.optimization = { key: 'matchup', scoring: {}, preferences: {}, excluded: { ranged: [], melee: [] }, results: undefined, apply }
+    const optimizer = useLoadoutOptimizer(render({ ...initial, attached: undefined, preferences: {} }))
+    const finished = optimizer.optimize()
+    // The current loadout is scored alone before its rivals.
+    await vi.waitFor(() => expect(asked).toHaveLength(1))
+    asked[0]!.answer(0.1)
+    await vi.waitFor(() => expect(asked).toHaveLength(3))
+    return { optimizer, finished, first: asked[1]!, second: asked[2]!, apply }
+  }
+  afterEach(() => {
+    hooks.optimization = null
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps the loadout it found first of two that tie, however soon the other is scored', async () => {
+    const { finished, first, second, apply } = await searching()
+    second.answer(0.5)
+    first.answer(0.5)
+    await finished
+    expect(apply).toHaveBeenCalledExactlyOnceWith({ gun: 'first' })
+  })
+
+  it('keeps the best loadout scored when the player cancels before a slower one is', async () => {
+    const { optimizer, second, apply } = await searching()
+    second.answer(0.5)
+    await new Promise((resolve) => setTimeout(resolve))
+    optimizer.cancel()
+    expect(apply).toHaveBeenCalledExactlyOnceWith({ gun: 'second' })
+  })
 })
 
 describe('a link with a unit joined to an attached unit', () => {
@@ -400,62 +458,4 @@ it('restores rule choices to the saved roster unit the link names', () => {
     roster: { id: 'roster-1', pickIndex: 1 },
   }
   expect(useCombatant(savedRoster(1), side).ruleSelections).toEqual({ command: 2 })
-})
-
-describe('a loadout search', () => {
-  const chance = (wipe: number) => ({ kills: [], damage: [], wipe, meanKills: 0, meanDamage: 0 })
-  /** A search of the current loadout and two rivals, whose workers answer only when told to. */
-  async function searching() {
-    vi.stubGlobal('navigator', { hardwareConcurrency: 4 })
-    const names = ['current', 'first', 'second']
-    const candidates = names.map((name) => ({ members: [{ pickIndex: 0, pick: { entryId: 'squad', choices: { gun: name } } }] }))
-    hooks.stream.mockReturnValue(
-      new Response(`${JSON.stringify({ candidates, built: 3, scheduled: 3, estimated: 3, done: true, local: false })}\n`),
-    )
-    const asked: { answer: (wipe: number) => void }[] = []
-    hooks.worker.mockImplementation(() => {
-      const worker = {
-        onmessage: null as ((event: { data: unknown }) => void) | null,
-        terminate: () => {},
-        postMessage: ({ space }: { space: { candidates: typeof candidates } }) => {
-          const { pickIndex, pick } = space.candidates[0]!.members[0]!
-          const answer = (wipe: number) => {
-            const best = { picks: [{ pickIndex, pick }], preferences: pick.choices, result: chance(wipe), ranking: chance(wipe) }
-            worker.onmessage?.({ data: { optimized: { best, skipped: 0 } } })
-          }
-          asked.push({ answer })
-        },
-      }
-      return worker
-    })
-    const apply = vi.fn()
-    hooks.optimization = { key: 'matchup', scoring: {}, preferences: {}, excluded: { ranged: [], melee: [] }, results: undefined, apply }
-    const optimizer = useLoadoutOptimizer(render({ ...initial, attached: undefined, preferences: {} }))
-    const finished = optimizer.optimize()
-    // The current loadout is scored alone before its rivals.
-    await vi.waitFor(() => expect(asked).toHaveLength(1))
-    asked[0]!.answer(0.1)
-    await vi.waitFor(() => expect(asked).toHaveLength(3))
-    return { optimizer, finished, first: asked[1]!, second: asked[2]!, apply }
-  }
-  afterEach(() => {
-    hooks.optimization = null
-    vi.unstubAllGlobals()
-  })
-
-  it('keeps the loadout it found first of two that tie, however soon the other is scored', async () => {
-    const { finished, first, second, apply } = await searching()
-    second.answer(0.5)
-    first.answer(0.5)
-    await finished
-    expect(apply).toHaveBeenCalledExactlyOnceWith({ gun: 'first' })
-  })
-
-  it('keeps the best loadout scored when the player cancels before a slower one is', async () => {
-    const { optimizer, second, apply } = await searching()
-    second.answer(0.5)
-    await new Promise((resolve) => setTimeout(resolve))
-    optimizer.cancel()
-    expect(apply).toHaveBeenCalledExactlyOnceWith({ gun: 'second' })
-  })
 })
