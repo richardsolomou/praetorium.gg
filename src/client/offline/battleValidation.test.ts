@@ -613,6 +613,43 @@ it('has a press on neither the device nor the service until its save starts, whi
   vi.useRealTimers()
 })
 
+it('saves a press made behind one that waits, though the first was answered before its own save started', async () => {
+  const { data } = settlement()
+  const copy = await mocks.document()
+  const { answers, sending } = deviceEngine(copy)
+  mocks.remember.mockImplementation(async (fresh: BattleWorkspace) =>
+    mocks.engine!.storage.change((state) => ({
+      ...state,
+      documents: { ...state.documents, 'battle:battle': { data: fresh, serverVersion: fresh.serverSeq } },
+    })),
+  )
+  // Nothing is drawn yet, so no press's save has started.
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }))
+  vi.stubGlobal('window', new EventTarget())
+  const frames: (() => void)[] = []
+  vi.stubGlobal('requestAnimationFrame', (draw: () => void) => frames.push(draw))
+  const score = { kind: 'score' as const, category: 'primary' as const, delta: 1 }
+  const landed = (seq: number, operationId: string) => ({
+    result: { outcome: 'appended', seq },
+    screen: { kind: 'battle', view: { viewerId: 'alice', seq } },
+    workspace: { ...copy, serverSeq: seq, log: [...copy.log, { seq, by: ALICE, at: 0, command: score, operationId }] },
+  })
+  const first = submit({ data: { ...data, command: score } })
+  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  const second = saveWaitingPress('battle', score)
+  answers[0]!(landed(data.expectedSeq + 1, mocks.submit.mock.calls[0]?.[0].data.operationId))
+  await first
+  void submit({ data: { ...data, expectedSeq: data.expectedSeq + 1, command: score, operationId: second.operationId } })
+  await vi.waitFor(() => expect(answers).toHaveLength(2))
+  const third = saveWaitingPress('battle', score)
+  await vi.waitFor(() =>
+    expect(sending().map(({ id, input }) => [id, input.expectedSeq])).toEqual([
+      [second.operationId, data.expectedSeq + 1],
+      [third.operationId, data.expectedSeq + 2],
+    ]),
+  )
+})
+
 it('takes back a press saved behind one that does not land in the same write', async () => {
   const { data, first, answers, saved } = await twoPresses()
   answers[0]!({ result: { outcome: 'stale', seq: data.expectedSeq + 1 }, screen: null })
