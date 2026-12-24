@@ -29,7 +29,7 @@ const lanes = {
       'scripts/definedEntries.ts',
       'scripts/checkAssessmentVersion.ts',
     ],
-    inputs: [catalogueData, /^src\/shared\/vsNativeUnits\.json$/],
+    inputs: [catalogueData, /^(?:src\/shared\/vsNativeUnits\.json|scripts\/requireAssessmentVersion\.sh)$/],
   },
   e2e: {
     // Every application file is an entry, since only some are reached through imports, plus what the build and the test stack run.

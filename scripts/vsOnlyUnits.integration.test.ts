@@ -157,7 +157,7 @@ describe.skipIf(!holdsVsData(directory))('a unit only VS Data defines', () => {
         )
         return definitions.all('unit').flatMap((unit) => {
           const priced = unitCostRows(definitions.points, unit.data.faction, unit.id)?.length
-          const held = unit.data.legends && unit.data.exact && own.has(unit.data.faction) && !definitions.unavailable.has(unit.id)
+          const held = unit.data.legends && unit.data.exact !== false && own.has(unit.data.faction) && !definitions.unavailable.has(unit.id)
           if (!held || !priced) return []
           const wanted = record.excludedUnits?.includes(unit.id) ? 0 : 1
           const count = rows.filter((id) => id === unit.id).length
@@ -166,6 +166,29 @@ describe.skipIf(!holdsVsData(directory))('a unit only VS Data defines', () => {
       })
       expect(wrong).toEqual([])
     })
+
+    // Read from each picker, so a unit a pin newly offers must also build as a VS pick and keep its points once saved.
+    it(
+      'saves and reopens every one a book offers, as the builder first adds it, at the points its picker shows',
+      { timeout: 60_000 },
+      () => {
+        const offered = loaded.factions.flatMap((book) => {
+          const detachmentIds = (loaded.detachments.get(book.id)?.options ?? []).slice(0, 1).map(({ id }) => id)
+          const list = { catalogueId: book.id, detachmentIds }
+          return pickerUnitsFor(loaded, rules, book.id, '').flatMap((unit) =>
+            unit.nonMatchedPlay === 'legends' ? [{ book: book.name, list, unit }] : [],
+          )
+        })
+        const wrong = offered.flatMap(({ book, list, unit }) => {
+          const vs = vsFirstPickOf(loaded, list, unit.id)
+          const roster = reopen(list, [{ entryId: unit.id, ...(vs ? { vs } : {}) }])
+          const price = calculateRosterPrice(savedRosterPriceInput(roster), loaded, rules)
+          const points = price?.units[0]?.points
+          return vs && price?.builtAsSaved && points === unit.points ? [] : [`${book}: ${unit.id} ${points} of ${unit.points}`]
+        })
+        expect({ some: offered.length > 0, wrong }).toEqual({ some: true, wrong: [] })
+      },
+    )
 
     // Each is saved alone, as the builder first adds it and at its second size, then stored and read back as a row is.
     it.each(savedLegends)(
