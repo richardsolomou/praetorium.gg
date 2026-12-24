@@ -113,6 +113,41 @@ describe('an army-wide pick used during the battle', () => {
     ])
   })
 
+  it('reads each source’s pick of an attached unit under the member holding it, and corrects only the named source’s use', () => {
+    const across = (state: ReturnType<typeof after>) =>
+      choiceUsesAcross(state.players[0]!.choiceUses, 'Combat Doctrines', ['u0', 'u1']).map(({ option, unitKey, source }) => [
+        option,
+        unitKey,
+        source,
+      ])
+    const twice: [string, Command][] = [
+      [ALICE, use('Tactical Doctrine', { unitKey: 'u0', source: 'Master Tactician' })],
+      [ALICE, use('Tactical Doctrine', { unitKey: 'u0', source: 'Author of the Codex' })],
+    ]
+    const corrected = after(...twice, [
+      ALICE,
+      use('Assault Doctrine', { unitKey: 'u0', source: 'Master Tactician', corrects: { round: 1, option: 'Tactical Doctrine' } }),
+    ])
+    expect([
+      across(
+        after(
+          [ALICE, use('Tactical Doctrine', { unitKey: 'u0', source: 'Master Tactician' })],
+          [ALICE, use('Assault Doctrine', { unitKey: 'u1', source: 'Author of the Codex' })],
+        ),
+      ),
+      corrected.players[0]!.choiceUses.map(({ option, source }) => [option, source]),
+    ]).toEqual([
+      [
+        ['Tactical Doctrine', 'u0', 'Master Tactician'],
+        ['Assault Doctrine', 'u1', 'Author of the Codex'],
+      ],
+      [
+        ['Assault Doctrine', 'Master Tactician'],
+        ['Tactical Doctrine', 'Author of the Codex'],
+      ],
+    ])
+  })
+
   // A rule allowing two at once, as Blessings of Khorne, sends the round's other use alongside; before, the second replaced the first.
   it('keeps an option used beside this round’s other, through the stored JSON, and takes one back while keeping the other', () => {
     const stored = (command: Command) => commandSchema.parse(JSON.parse(JSON.stringify(command)))

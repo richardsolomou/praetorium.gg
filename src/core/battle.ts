@@ -2664,8 +2664,14 @@ const correctedChoiceUse = (
   command: Extract<Command, { kind: 'use-army-choice' }>,
   corrects: { round: number; option: string },
 ) =>
+  // A unit's pick given by two sources may hold one option twice in a round; the correction's source names which.
   player.choiceUses.findLast(
-    (use) => use.rule === command.rule && use.unitKey === command.unitKey && use.round === corrects.round && use.option === corrects.option,
+    (use) =>
+      use.rule === command.rule &&
+      use.unitKey === command.unitKey &&
+      use.source === command.source &&
+      use.round === corrects.round &&
+      use.option === corrects.option,
   )
 
 /**
