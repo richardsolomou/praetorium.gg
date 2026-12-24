@@ -205,7 +205,9 @@ describe('a pick another unit gives', () => {
 
   it('gives Calgar’s Master Tactician to the Intercessors, in place of the army’s doctrine', () => {
     const calgar = giver('space-marines.marneus-calgar.master-tactician', 'calgar', 'Marneus Calgar')
-    const shown = shownOn(alpha, { givers: [calgar] }, [use(TACTICAL, 2, 'alpha')], clockAt(2, ALICE, 'shooting'))
+    // Named, as this device records it; an older device's unnamed use is under 'two picks given to one unit'.
+    const tactical = { ...use(TACTICAL, 2, 'alpha'), source: 'Master Tactician' }
+    const shown = shownOn(alpha, { givers: [calgar] }, [tactical], clockAt(2, ALICE, 'shooting'))
     expect(shown.map(({ now }) => now.current)).toEqual([[TACTICAL]])
     expect(unitPicksActive([ASSAULT], shown)).toEqual([TACTICAL])
     expect(unitPickRecord(shown[0]!.group, shown[0]!.now, DEVASTATOR)).toEqual({

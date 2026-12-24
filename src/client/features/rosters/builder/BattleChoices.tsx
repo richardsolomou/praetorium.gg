@@ -259,7 +259,7 @@ export function useBattleChoices({
       const groups = ownPicks[rule]?.groups ?? []
       const shown = groups[index]
       if (!shown || !unit?.record) return
-      const roundUnder = groups.find(({ now }) => now.unnamed && now.recordedUnder)?.now.recordedUnder
+      const roundUnder = groups.find(({ now }) => now.thisRound.length && now.recordedAs === undefined)?.now.recordedUnder
       const { change, unitKey } = unitPickRecord(shown.group, shown.now, label, roundUnder)
       unit.record(rule, change, unitKey)
     },

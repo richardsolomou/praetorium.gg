@@ -293,7 +293,8 @@ export function unitPickNow(
     thisRound: thisRound.map(label),
     recordedUnder: thisRound.at(-1)?.unitKey,
     rounds: [...new Set(own.map((use) => use.round))],
-    unnamed: thisRound.some((use) => use.source === undefined),
+    /** The source this round's pick was recorded under, exactly as recorded: none for one an older press named none for. */
+    recordedAs: thisRound.at(-1)?.source,
   }
 }
 
@@ -339,7 +340,9 @@ export function unitPicksNow(
 
 /**
  * Each group's uses of a rule across the units the datasheet stands for: a use naming a group's source, that group's; the
- * rest by the rounds that are a group's (`unitPickRounds`).
+ * rest by the rounds that are a group's (`unitPickRounds`). A group holds one source's pick a round, its latest use's: a
+ * round where it reads uses recorded under several, as an older device's unnamed use beside a named one, shows the newest
+ * press, which the next press changes (`unitPickRecord`).
  */
 function groupUses(choice: BattleChoice, groups: readonly UnitPickGroup[], uses: readonly ArmyChoiceUse[], keys: readonly string[]) {
   const own = choiceUsesAcross(uses, choice.rule.name, keys)
@@ -352,7 +355,11 @@ function groupUses(choice: BattleChoice, groups: readonly UnitPickGroup[], uses:
     groups,
     own.filter((use) => named(use) < 0),
   )
-  return groups.map((_, index) => own.filter((use) => (named(use) < 0 ? owners.get(use.round) : named(use)) === index))
+  return groups.map((_, index) => {
+    const mine = own.filter((use) => (named(use) < 0 ? owners.get(use.round) : named(use)) === index)
+    const latest = new Map(mine.map((use) => [use.round, use.source]))
+    return mine.filter((use) => use.source === latest.get(use.round))
+  })
 }
 
 /**
@@ -498,17 +505,18 @@ export type UnitPickChange = ChoiceUseChange & { rolled?: true; source?: string 
  * The `use-army-choice` a press of `label` in a unit's group sends (`unitPickPress`), naming the group's source, its
  * ability or Stratagem, so it changes only that source's pick of the round, under the member this round's pick of the
  * group was recorded under, so a press on any member of an attached unit changes the one pick, else the member holding the
- * group. This round's pick recorded with no source, as before presses named one, is changed with none, as the fold keeps
- * it apart from named ones; a press naming none changes the round's unnamed pick whichever group holds it, so it goes under
- * that pick's member (`roundUnder`).
+ * group. Once the group holds a pick this round, the press names the source that pick was recorded under, exactly as the
+ * fold matches it: none for one an older press named none for, or another source the group was read by fit for, as a
+ * Stratagem's where the datasheet offers no group of it, so the press changes the pick the group shows. A press naming none
+ * changes the round's unnamed pick whichever group holds it, so it goes under that pick's member (`roundUnder`).
  */
 export function unitPickRecord(
   group: UnitPickGroup,
-  now: { thisRound: readonly string[]; recordedUnder?: string | undefined; unnamed?: boolean },
+  now: { thisRound: readonly string[]; recordedUnder?: string | undefined; recordedAs?: string | undefined },
   label: string,
   roundUnder?: string,
 ): { change: UnitPickChange; unitKey: string } {
-  const source = now.unnamed ? undefined : group.source
+  const source = now.thisRound.length ? now.recordedAs : group.source
   const unitKey = now.recordedUnder ?? (source === undefined ? roundUnder : undefined) ?? group.holder
   return { change: { ...unitPickPress(group, now.thisRound, label), ...(source === undefined ? {} : { source }) }, unitKey }
 }

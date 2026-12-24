@@ -27,12 +27,16 @@ const choice: BattleChoice = {
 const base = { holder: 'captain', options: labels, with: 'replaces', all: false, rolled: false, once: false } as const
 const acumen: UnitPickGroup = { ...base, source: 'Strategic Acumen', lasts: 'next-own-command-phase' }
 const tome: UnitPickGroup = { ...base, source: 'The Tome of Ectoclades', with: 'adds', all: true, once: true }
-const idle = { current: [], thisRound: [], recordedUnder: undefined, rounds: [] }
+const idle = { current: [], thisRound: [], recordedUnder: undefined, rounds: [], recordedAs: undefined }
 // A Watch Master with Strategic Acumen who bears The Tome of Ectoclades, his Tome used this round.
 const shown: UnitPickShown = {
   groups: [
     { group: acumen, now: idle, heldBy: [] },
-    { group: tome, now: { current: labels, thisRound: labels, recordedUnder: 'captain', rounds: [1] }, heldBy: [] },
+    {
+      group: tome,
+      now: { current: labels, thisRound: labels, recordedUnder: 'captain', rounds: [1], recordedAs: 'The Tome of Ectoclades' },
+      heldBy: [],
+    },
   ],
   armyPick: ['Devastator Doctrine'],
   active: labels,
