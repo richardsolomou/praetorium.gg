@@ -28,6 +28,7 @@ const PLAGUES = ['Skullsquirm Blight', 'Rattlejoint Ague', 'Scabrous Soulrot']
 const BLESSINGS = ['Martial Excellence', 'Warp Blades', 'Decapitating Strikes']
 const ADAPTATIONS = ['Swarming Instincts', 'Hyper-aggression']
 const DOCTRINES = ['Devastator Doctrine', 'Tactical Doctrine', 'Assault Doctrine']
+const DRUGS = ['Adrenalight', 'Hypex', 'Serpentin']
 const ownCommand = { moment: 'phase-start', phase: 'command', turn: 'your-turn' } as unknown as ChoiceMoment
 const oathRoll = { count: 1, spends: true, duplicates: 'no-effect' } as const
 
@@ -85,6 +86,20 @@ const RULES: Record<string, Case> = {
   'Combat Doctrines': {
     options: DOCTRINES,
     limit: { selection: { choose: 1, at: [ownCommand], repeat: 'once-per-battle', lasts: 'next-own-command-phase' } },
+  },
+  // Chosen, or two rolled, in the army's own Command phase; it doesn't stack.
+  'Combat Drugs': {
+    options: DRUGS,
+    picks: 2,
+    limit: {
+      selection: {
+        choose: 1,
+        roll: { count: 2, spends: false, duplicates: 'no-effect' },
+        at: [ownCommand],
+        repeat: 'once-per-battle',
+        lasts: 'next-own-command-phase',
+      },
+    },
   },
 }
 
@@ -254,4 +269,14 @@ it('lights a pick the army going second presses before its own Command phase, so
     datasheet('Combat Doctrines', uses, 2, { first: BOB }).active,
     datasheet('Combat Doctrines', uses, 2, { first: BOB, press: 'Tactical Doctrine' }).recorded,
   ]).toEqual([['Devastator Doctrine', 'Tactical Doctrine'], [{ option: null }]])
+})
+
+it('replaces a chosen drug with each later datasheet press, keeping no other beside it', () => {
+  // The first drug as an app from before `rolled` recorded it, unsaid; the second as the datasheet records one, chosen.
+  const first = use('Combat Drugs', 'Adrenalight', 2)
+  const second = use('Combat Drugs', 'Hypex', 2, { rolled: false })
+  expect([
+    datasheet('Combat Drugs', [first], 2, { press: 'Hypex' }).recorded,
+    datasheet('Combat Drugs', [second], 2, { press: 'Serpentin' }).recorded,
+  ]).toStrictEqual([[{ option: 'Hypex', rolled: false }], [{ option: 'Serpentin', rolled: false }]])
 })
