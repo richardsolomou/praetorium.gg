@@ -51,6 +51,20 @@ export const abilitySections = {
 export const abilitySectionOf = (ability: Pick<Datasheet['abilities'][number], 'kind' | 'factionAbility'>): AbilityKind =>
   ability.factionAbility ? 'faction' : ability.kind
 
+/**
+ * A sheet's picks: each ability that has the player pick from others (`offers`), with those the sheet holds in printed
+ * order, and `always`, the abilities that are neither. A sheet holding none of an ability's options keeps it as any other.
+ */
+export function abilityPicks<T extends { vsDataId?: string; offers?: readonly string[] }>(abilities: readonly T[]) {
+  const held = new Map(abilities.flatMap((ability) => (ability.vsDataId ? [[ability.vsDataId, ability] as const] : [])))
+  const picks = abilities.flatMap((ability) => {
+    const options = (ability.offers ?? []).flatMap((id) => held.get(id) ?? [])
+    return options.length ? [{ ability, options }] : []
+  })
+  const picked = new Set(picks.flatMap(({ ability, options }) => [ability, ...options]))
+  return { picks, always: abilities.filter((ability) => !picked.has(ability)) }
+}
+
 type Profile = Datasheet['profiles'][number]
 type ProfileTableColumn = { key: string; characteristic: Profile['values'][number] }
 

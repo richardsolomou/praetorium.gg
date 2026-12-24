@@ -448,3 +448,16 @@ export const squadCommandAlert: AbilityReminder = {
   description: '',
   timings: [{ moment: 'turn-start', phase: null, turn: 'your-turn' }],
 }
+
+/** The abilities `pickRecords` puts on the squad: `pick` has the player pick one of `options`, in the order it lists them. */
+export const squadPick = { pick: `${squad}.war-rites`, options: [`${squad}.rite-of-iron`, `${squad}.rite-of-ash`] } as const
+const pickRule = (id: string, data = {}) => ({ kind: 'ability', id, aliases: [], name: id, summary: 'A rule.', data })
+
+/** The seed with the squad holding a pick and its options, as The Silent King holds Triarch Abilities (`squadPick`). */
+export const pickRecords: VsOnlyRecords = {
+  rules: [
+    pickRule(squadPick.pick, { offers: squadPick.options.map((id) => ({ kind: 'ability', id })) }),
+    ...squadPick.options.map((id) => pickRule(id)),
+  ],
+  definitions: { unit: { [squad]: squadRecordWith({ abilities: [...squadPick.options, squadPick.pick].toSorted() }) } },
+}

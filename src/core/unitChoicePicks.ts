@@ -1,5 +1,5 @@
 import { type ChoiceClock, choiceLimitOf, type FrozenChoiceLimit } from './armyChoiceLimits'
-import { armyChoicePicks, choiceUsesAcross, type ChoiceUseChange, choiceUseChange } from './armyChoiceUses'
+import { armyPickShown, choiceUsesAcross, type ChoiceUseChange, choiceUseChange } from './armyChoiceUses'
 import { attachedUnits } from './attachedUnits'
 import { armyChoiceClock, type ChoiceBattle } from './armyChoicePress'
 import type { ArmyChoiceUse, PlayerId, StratagemLimit, UnitState } from './battle'
@@ -529,13 +529,6 @@ export function unitChoiceRestriction(limits: readonly FrozenChoiceLimit[] | und
 }
 
 /**
- * The army's pick of a rule a battle records, as a datasheet shows it: its latest round's options, up to as many as the
- * rule allows at once, as Blessings of Khorne does.
- */
-export const armyPickShown = (choice: BattleChoice, uses: readonly ArmyChoiceUse[]) =>
-  savedBattleChoice(choice, armyChoicePicks(uses, choice.rule.name).slice(-choice.limit))
-
-/**
  * What reading a unit's own picks takes: the battle unit, the units it stands for as the battle stands
  * (`unitChoiceKeys`), the picks their abilities give it, the limits its list froze, which hold some units to some options
  * and say how long a pick lasts, and the army's clock.
@@ -567,17 +560,13 @@ export type UnitPickShown = {
 }
 
 /**
- * What a unit has of a rule from the uses a battle records, which its datasheet shows and the simulator fights with. A unit
- * no recorded pick reaches gets one once `opened`, or once a use is recorded for it.
+ * What a unit has of a rule from the uses a battle records, which its datasheet shows and the simulator fights with: the
+ * army's pick as the panel shows it under the list's limits at the army's clock (`armyPickShown`), and the unit's own
+ * beside it. A unit no recorded pick reaches gets one once `opened`, or once a use is recorded for it.
  */
-export function readUnitPick(
-  choice: BattleChoice,
-  uses: readonly ArmyChoiceUse[],
-  unit: UnitPickSource,
-  armyPick: readonly string[],
-  opened = false,
-): UnitPickShown {
+export function readUnitPick(choice: BattleChoice, uses: readonly ArmyChoiceUse[], unit: UnitPickSource, opened = false): UnitPickShown {
   const rule = choice.rule.name
+  const armyPick = armyPickShown(choice, uses, unit.limits, unit.clock)
   const restriction = unitChoiceRestriction(unit.limits, rule, unit.keywords)
   const only = restriction && savedBattleChoice(choice, restriction.only)
   const groups = unitPicksShown(choice, unit, unit.army, {

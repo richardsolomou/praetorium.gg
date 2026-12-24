@@ -237,6 +237,7 @@ function vsUnitSheet(
   const relatedBy = (role: 'leader' | 'support') =>
     joiners.filter((joiner) => joiner.kind === role).map(({ kind: _kind, ...joiner }) => joiner)
   const names = loaded.vsRoster?.abilities?.names ?? {}
+  const offers = loaded.vsRoster?.abilities?.offers ?? {}
   const carried = offered ? vsOfferedAbilities(definitions, unit.id) : vsCarriedAbilities(definitions, picked)
   // Its Damaged ability by the name a datasheet prints it under, with the wounds VS Data types it at.
   const wounds = unit.data.coreAbilities?.flatMap((typed) => (typed.ability === 'damaged' ? [typed.wounds] : []))[0]
@@ -250,6 +251,7 @@ function vsUnitSheet(
     description: null,
     kind,
     vsDataId: id,
+    ...(offers[id] ? { offers: [...offers[id]] } : {}),
   })
   const held = [...new Set([...vsHeldAbilities(definitions, picked), ...(offered ? carried : [])])].filter(
     (id) => id !== picked.enhancement,

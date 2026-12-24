@@ -9,7 +9,17 @@ import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { vsRosterDefinitions } from '../shared/vsDataLegality'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { vsProfilesIndex } from '../shared/vsDataProfiles'
-import { gladiusList, gladiusTaskForce, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import {
+  gladiusList,
+  gladiusTaskForce,
+  intercessorSquad,
+  pickRecords,
+  spaceMarines,
+  squadPick,
+  vsOnlyCatalogue,
+  vsOnlyLoaded,
+  vsOnlyProfiled,
+} from './vsOnly.fixtures'
 
 const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 const captain = 'space-marines.captain-in-gravis-armour'
@@ -913,4 +923,15 @@ describe('a unit only VS Data defines, in a book with no tree', () => {
       (sheet?.abilities ?? []).filter(({ name }) => name === 'Support').map(({ kind, vsDataId }) => `${kind}: ${vsDataId}`)
     expect([support(sheets.selected), support(sheets.available)]).toEqual([[`core: ${cryptek}.support`], [`core: ${cryptek}.support`]])
   })
+})
+
+it('carries the abilities a pick offers onto the unit’s datasheet, so a page can tell them from what it always has', () => {
+  const catalogue = vsOnlyProfiled(vsOnlyLoaded(pickRecords))
+  const list = { catalogueId: gladiusList.catalogueId, detachmentIds: [...gladiusList.detachmentIds] }
+  const vs = vsFirstPickOf(catalogue, list, intercessorSquad.entryId)!
+  const saved = savedPickRead({ ...list, picks: [{ entryId: intercessorSquad.entryId, vs }] }, 0)!
+  const sheet = rosterLoadoutDatasheets(catalogue, saved, null)
+  expect(sheet.selected?.abilities.flatMap(({ vsDataId, offers }) => (offers ? [[vsDataId, offers]] : []))).toEqual([
+    [squadPick.pick, squadPick.options],
+  ])
 })

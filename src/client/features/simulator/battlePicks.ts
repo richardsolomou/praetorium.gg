@@ -4,7 +4,7 @@ import { type BattleChoice, battleChoices, type StratagemChoicePick } from '../.
 import type { BattleView } from '../../../core/battleView'
 import { uniqueBy } from '../../../core/collections'
 import type { CombatRule } from '../../../core/combatRules'
-import { armyPickShown, readUnitPick, unitPickClock } from '../../../core/unitChoicePicks'
+import { readUnitPick, unitPickClock } from '../../../core/unitChoicePicks'
 import { combatantDatasheetQuery } from '../../queries'
 import { armyCombatantsQuery, armyPickSources, fieldedPlacement } from '../battle/armyPickSources'
 
@@ -44,7 +44,7 @@ export function battleUnitPicks(
       const source = { ...line, key: line.keys[0]!, army, limits: built?.choiceLimits, clock, round: view.round }
       const picks = Object.fromEntries(
         choices.flatMap((choice) => {
-          const { active } = readUnitPick(choice, uses, source, armyPickShown(choice, uses))
+          const { active } = readUnitPick(choice, uses, source)
           return active.length ? [[choice.rule.name, eachOption(choice, active)]] : []
         }),
       )
@@ -76,11 +76,18 @@ function eachOption({ options }: BattleChoice, active: readonly string[]) {
 }
 
 /**
- * Each player's units' recorded options (`battleUnitPicks`), by player. An army that recorded none asks for nothing, and
- * one still loading, or whose read failed, has none yet. Every use is one the view already shows this viewer.
+ * Each player's units' recorded options (`battleUnitPicks`), by player. An army that recorded none asks for nothing,
+ * unless its list holds options active with nothing recorded, as Harbingers of Dread's Deathly Terror, which its
+ * datasheets show; one still loading, or whose read failed, has none yet. Every use is one the view already shows this
+ * viewer.
  */
 export function useBattleUnitPicks(view: BattleView): Record<string, BattleUnitPicks> {
-  const armies = view.players.filter((player) => player.choiceUses?.length && player.roster?.built?.picks?.length)
+  const armies = view.players.filter(
+    (player) =>
+      (player.choiceUses?.length ||
+        player.roster?.built?.choiceLimits?.some((limit) => limit.allActive || limit.selection?.starts?.length)) &&
+      player.roster?.built?.picks?.length,
+  )
   const combatants = useQueries({
     queries: armies.map((player) =>
       armyCombatantsQuery({ roster: player.roster, playerId: player.id, rosterSeq: player.rosterSeq }, view.token),
@@ -93,7 +100,7 @@ export function useBattleUnitPicks(view: BattleView): Record<string, BattleUnitP
       const { catalogueId, detachmentIds, picks } = roster!.built!
       return {
         ...combatantDatasheetQuery(catalogueId, picks![0]!.entryId, detachmentIds ?? [], picks!, 0, [], { at: roster!.fieldedAt }),
-        enabled: choiceUses!.some((use) => use.unitKey !== undefined),
+        enabled: (choiceUses ?? []).some((use) => use.unitKey !== undefined),
       }
     }),
   })

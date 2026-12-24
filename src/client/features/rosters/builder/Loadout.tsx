@@ -465,6 +465,7 @@ export function Loadout({
                     chosen={battle.chosen}
                     onChoose={battle.choose}
                     locked={battle.locked}
+                    refused={battle.refused}
                     unitPicks={battle.unitPicks}
                     {...(battle.openUnitPick ? { onUnitPress: battle.pressUnit, onOpenUnitPick: battle.openUnitPick } : {})}
                     rules={rules}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { compositionCount } from '../shared/datacards'
 import {
+  abilityPicks,
   addedKeywords,
   attachmentGroups,
   primaryUnitProfile,
@@ -239,6 +240,24 @@ it('groups rule profiles by their catalogue type', () => {
 })
 
 describe('datasheet abilities', () => {
+  it('sets a pick’s options apart from what the unit always has, in the order the pick lists them', () => {
+    const blades = { name: 'Phaeron of the Blades', vsDataId: 'king.blades' }
+    const stars = { name: 'Phaeron of the Stars', vsDataId: 'king.stars' }
+    const triarch = { name: 'Triarch Abilities', vsDataId: 'king.triarch', offers: ['king.stars', 'king.blades'] }
+    const menhirs = { name: 'Triarchal Menhirs', vsDataId: 'king.menhirs' }
+
+    expect(abilityPicks([blades, stars, triarch, menhirs])).toEqual({
+      picks: [{ ability: triarch, options: [stars, blades] }],
+      always: [menhirs],
+    })
+  })
+
+  it('keeps an ability whose options the sheet does not hold among the others', () => {
+    const triarch = { name: 'Triarch Abilities', vsDataId: 'king.triarch', offers: ['king.stars'] }
+
+    expect(abilityPicks([triarch])).toEqual({ picks: [], always: [triarch] })
+  })
+
   it('keeps attachment keywords on reference datasheets without repeating their rules', () => {
     const abilities = [
       { name: 'Leader', kind: 'core' },
