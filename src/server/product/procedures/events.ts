@@ -62,6 +62,7 @@ import {
   droppedFrom,
   endLeague,
   eventTitle,
+  finishesOf,
   fixClocks,
   gamePastAt,
   gamesPastAt,
@@ -92,7 +93,6 @@ import {
   safeNumber,
   sealedEventCommandIn,
   sealedEventEntriesFor,
-  summariesOf,
   textArg,
   touchEvent,
   touchGroup,
@@ -383,14 +383,6 @@ export async function personalEventIds(ctx: Context, userId: string) {
 export async function finishedAt(ctx: Context, battleId: string) {
   const at = (await battleSummary(ctx, battleId)).finishedAt
   return at === undefined ? null : safeNumber(at)
-}
-
-/** `finishedAt` of each of these battles that exists. */
-async function finishesOf(ctx: Context, battleIds: readonly string[]) {
-  const finishes = new Map<string, number | null>()
-  for (const [battleId, { finishedAt: at }] of await summariesOf(ctx, [...new Set(battleIds)]))
-    finishes.set(battleId, at === undefined ? null : safeNumber(at))
-  return finishes
 }
 
 /** Whether a battle has left setup. */
