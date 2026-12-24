@@ -383,7 +383,8 @@ export const ruleUnits = createServerFn({ method: 'GET' })
     snapshotRpc(async () => {
       const whole = async (): Promise<VsDataUnits> =>
         (await vsDataSummaries())?.unitsIn(edition) ?? { units: {}, abilities: {}, aliases: {} }
-      return part ? memoUntilSnapshotChanges('rule-units', { edition, part }, async () => vsDataPart(await whole(), part)) : whole()
+      // Taking a part out takes a few milliseconds, so it is not kept: a kept one would hold a rules version past its unload.
+      return part ? vsDataPart(await whole(), part) : whole()
     }),
   )
 

@@ -1,4 +1,4 @@
-import { type QueryClient, useQueries, useQueryClient } from '@tanstack/react-query'
+import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext } from 'react'
 import type { RuleSummary, RuleSummaryBlock } from '../../contracts/rules'
 import { catalogueEditionId } from '../../core/catalogueEdition'
@@ -6,7 +6,7 @@ import { remember } from '../../core/collections'
 import { canonicalDetachmentName } from '../../core/detachmentName'
 import { routeSlug } from '../../core/slug'
 import type { VsDataInvulnerableSave, VsDataUnit, VsDataUnits } from '../../shared/vsData'
-import { VS_DATA_INDEX, type VsDataUnitIndex, vsDataPartOf } from '../../shared/vsDataParts'
+import { VS_DATA_INDEX, vsDataPart, type VsDataUnitIndex, vsDataPartOf } from '../../shared/vsDataParts'
 import { ruleUnitsPartQuery, ruleUnitsQuery } from '../queries/references'
 import { useAbilitySummaries } from '../ruleSummaries'
 import { abilityParts, abilitySummaryIn, datasheetAbilitySummary, unitsInBook } from '../../shared/vsDataAbilities'
@@ -18,30 +18,28 @@ type PartAsked = { edition: string | null; part: string }
 type PartRead = { units: VsDataUnits | VsDataUnitIndex | null | undefined; failed: boolean }
 
 const partKey = ({ edition, part }: PartAsked) => `${edition ?? ''}/${part}`
-/** A rules version's whole units where the page holds them, as a roster's print pack reads, which answer every part. */
-const wholeUnits = (client: QueryClient, edition: string | null) => client.getQueryData<VsDataUnits>(ruleUnitsQuery(edition).queryKey)
 
 /** Reads the parts asked for (`vsDataPart`), so a page loads the factions it shows rather than every faction. */
 function useUnitParts(asked: readonly PartAsked[]) {
   const client = useQueryClient()
-  const missing = [...new Map(asked.map((each) => [partKey(each), each]))].filter(([, { edition }]) => !wholeUnits(client, edition))
+  const parts = [...new Map(asked.map((each) => [partKey(each), each]))]
   const reads = useQueries({
-    queries: missing.map(([, { edition, part }]) => ruleUnitsPartQuery(edition, part)),
+    queries: parts.map(([, { edition, part }]) => {
+      const query = ruleUnitsPartQuery(edition, part)
+      // Where the page holds the whole, as a roster's print pack reads it, a part starts from it, as fresh as it is.
+      const whole = client.getQueryState<VsDataUnits>(ruleUnitsQuery(edition).queryKey)
+      const units = whole?.data
+      return units ? { ...query, initialData: () => vsDataPart(units, part), initialDataUpdatedAt: whole.dataUpdatedAt } : query
+    }),
     combine: (answers): Record<string, PartRead> =>
       Object.fromEntries(
         answers.map(({ data, isPending, isError }, at) => [
-          missing[at]![0],
+          parts[at]![0],
           { units: data ?? (isPending ? undefined : null), failed: !data && isError },
         ]),
       ),
   })
-  return useCallback(
-    (each: PartAsked): PartRead => {
-      const whole = wholeUnits(client, each.edition)
-      return whole ? { units: whole, failed: false } : (reads[partKey(each)] ?? { units: undefined, failed: false })
-    },
-    [client, reads],
-  )
+  return useCallback((each: PartAsked): PartRead => reads[partKey(each)] ?? { units: undefined, failed: false }, [reads])
 }
 
 /**
