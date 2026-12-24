@@ -259,10 +259,12 @@ export async function submit(args: Parameters<typeof server.submit>[0]): Promise
   const waiting = args.data.operationId
   let saved!: (workspace: BattleWorkspace | null) => void
   ahead.set(resource, new Promise((resolve) => (saved = resolve)))
+  // The answer can come before the save has started, which then still says what the presses behind are saved against.
+  let saving: Promise<unknown> | undefined
   try {
-    return await submitPress(args, resource, waiting, before, saved)
+    return await submitPress(args, resource, waiting, before, saved, (started) => (saving = started))
   } finally {
-    saved(null)
+    void Promise.resolve(saving).then(() => saved(null))
   }
 }
 
@@ -293,6 +295,8 @@ async function submitPress(
   waiting: string | undefined,
   before: Promise<BattleWorkspace | null>,
   saved: (workspace: BattleWorkspace | null) => void,
+  /** Told of the press's save as it starts, which goes on after the answer. */
+  started: (saving: Promise<unknown>) => void,
 ): Promise<Submitted> {
   const engine = localEngine()
   const owner = localOwner()
@@ -350,7 +354,7 @@ async function submitPress(
     return Boolean(next)
   }
   const saving = connected && playable && sent ? savePress(sent).catch(() => false) : undefined
-  void saving?.then(() => saved(null))
+  if (saving) started(saving)
   if (!saving) saved(null)
   let landed = false
   try {
