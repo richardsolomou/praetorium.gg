@@ -219,7 +219,11 @@ export function DatasheetPanel({
   const unitKey = datasheetUnit(catalogueId, sheet.id)
   const unitContent = <DatasheetUnit.Provider value={unitKey}>{content}</DatasheetUnit.Provider>
   return embedded ? (
-    <div className="phone-bleed border-t border-edge bleed-px-0 pt-4">{unitContent}</div>
+    // Below the loadout, so a phone lays it out only as the player scrolls to it. Wider panes keep it laid out: without the
+    // phone's gutter around it, what it draws past its edge, such as a focus ring, would be cut off.
+    <div className="phone-bleed border-t border-edge bleed-px-0 pt-4 max-sm:[contain-intrinsic-size:auto_40rem] max-sm:[content-visibility:auto]">
+      {unitContent}
+    </div>
   ) : (
     <ScrollArea className="h-full min-w-0 max-w-full overflow-hidden [&_[data-slot=scroll-area-viewport]]:touch-pan-y [&_[data-slot=scroll-area-viewport]]:touch-pinch-zoom [&_[data-slot=scroll-area-viewport]]:!overflow-x-hidden [&_[data-slot=scroll-area-viewport]]:overscroll-x-none [&_[data-slot=scroll-area-viewport]]:p-(--gutter) [--gutter:--spacing(3)]">
       {unitContent}
