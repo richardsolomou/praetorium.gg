@@ -338,3 +338,14 @@ it("keeps a VS-only transport's capacity and Transport ability for a battle, rea
     },
   ])
 })
+
+it('keeps the units a transport splits in two, as its Transport ability states them', () => {
+  const splitsUnit = { selectors: ['TROOPERS'], unsplitOnly: true, oneHalfKeeps: ['Cherub'] }
+  const splitting = shelfOf(bookOf({ selectionEntries }), {
+    'ability:host.rhino.transport': textFactsOfVsData({ roster: { splitsUnit } }),
+  })
+  expect(unitBattleDetailsIn(splitting, 'cat', ['vs:host.rhino'])[0]?.splitsUnit).toEqual({
+    selectors: ['TROOPERS'],
+    oneHalfKeeps: ['Cherub'],
+  })
+})
