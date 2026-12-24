@@ -13,6 +13,7 @@ import { freshDatabase } from '../db/testDatabase'
 import { user } from '../db/authSchema'
 import {
   battleImports,
+  battleUsers,
   derivedState,
   eventBattles,
   groupLeaguePlayers,
@@ -22,6 +23,7 @@ import {
   roundPairings,
   sealedEventEntries,
   sealedEvents,
+  squadMatches,
   tournaments,
 } from '../db/schema'
 import { workspaceScreen } from '../shared/workspaceBattle'
@@ -433,6 +435,16 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
     expect((await service.standingsService.newAchievements(ALICE)).map((achievement) => achievement.id)).toEqual(['field-kit'])
   })
 
+  it('counts a guest who claimed their seat as recruited, unless the battle was copied', async () => {
+    const { operator, conceded } = product()
+    const { database } = fresh
+    for (const id of ['hosted', 'copied']) await conceded(id, ALICE, BOB, NOW)
+    await database.update(battleUsers).set({ claimedSeat: 'guest-seat' }).where(eq(battleUsers.userId, BOB))
+    await database.insert(battleImports).values({ battleId: 'copied', key: JSON.stringify(['bcp', 'copied']) })
+    expect((await operator.achievementFacts(ALICE)).recruits).toEqual([{ userId: BOB, startedAt: expect.any(Number), at: NOW }])
+    expect((await operator.achievementFacts(BOB)).recruits).toEqual([])
+  })
+
   it('reads a league or tournament as played only once each of its battles has ended', async () => {
     const { operator, conceded, reopen } = product()
     const { database } = fresh
@@ -491,6 +503,21 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
     })
     expect((await operator.achievementFacts(CAROL)).tournaments).toEqual([{ ...cup, organised: true, played: true }])
     expect((await operator.achievementFacts(DAVE)).tournaments).toEqual([{ ...cup, organised: false, played: false }])
+
+    // As a team tournament it is over only with each meeting of its last round paired: teams of three play tables 4 to 6 second.
+    await database.update(sealedEvents).set({ teamSize: 3, teamScoring: 'games' }).where(eq(sealedEvents.id, 'cup-event'))
+    const meeting = (table: number) => ({
+      key: `meeting-${table}`,
+      eventId: 'cup-event',
+      round: 1,
+      table,
+      aId: `a${table}`,
+      bId: `b${table}`,
+    })
+    await database.insert(squadMatches).values([meeting(1), meeting(2)])
+    expect((await operator.achievementFacts(ALICE)).tournaments).toEqual([])
+    await database.insert(roundPairings).values({ key: 'cup-3', eventId: 'cup-event', round: 1, table: 4, aId: ALICE })
+    expect((await operator.achievementFacts(ALICE)).tournaments).toHaveLength(1)
 
     await reopen('fixture', ALICE, NOW)
     await reopen('table', ALICE, NOW)
