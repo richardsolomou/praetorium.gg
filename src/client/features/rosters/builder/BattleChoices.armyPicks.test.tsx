@@ -9,6 +9,7 @@ import type { ArmyChoiceUse } from '../../../../core/battle'
 import { ALICE, BOB } from '../../../../core/battle.fixtures'
 import type { ChoiceMoment } from '../../../../core/battleChoices'
 import type { CombatRule } from '../../../../core/combatRules'
+import type { RosterPick } from '../../../../core/roster'
 import { combatantDatasheetQuery, meQuery } from '../../../queries'
 import { type ChoiceBattle, useBattleChoices } from './BattleChoices'
 
@@ -97,7 +98,7 @@ const ruleOf = (name: string): CombatRule => ({
     legacyDefault: 0,
     roles: ['attacker'],
     ...(RULES[name]!.picks ? { picks: RULES[name]!.picks } : {}),
-  } as CombatRule['reading'],
+  },
 })
 
 const use = (rule: string, option: string, round: number, extra: Partial<ArmyChoiceUse> = {}): ArmyChoiceUse => ({
@@ -123,7 +124,7 @@ function datasheet(
   round: number,
   { limits = true, press }: { limits?: boolean; press?: string } = {},
 ) {
-  const picks = [{ entryId: 'unit' }]
+  const picks: RosterPick[] = [{ entryId: 'unit' }]
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   queryClient.setQueryData(meQuery().queryKey, null)
   queryClient.setQueryData(combatantDatasheetQuery('book', 'unit', [], picks, 0, [], { at: undefined }).queryKey, {
