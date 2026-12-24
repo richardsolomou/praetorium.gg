@@ -451,7 +451,8 @@ export function BattleChoices({ choices, chosen, onChoose, locked, unitPicks, on
           if (!unitPick) return row
           const choice = choices.find((each) => each.rule === rule)!
           return (
-            <div key={rule.name} className="space-y-1.5">
+            // The unit's own group sits a block apart from the army's row, as the datasheet's other blocks do.
+            <div key={rule.name} className="space-y-3">
               {row}
               <UnitPick
                 choice={choice}

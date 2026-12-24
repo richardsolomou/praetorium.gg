@@ -37,19 +37,19 @@ export function UnitPick({
     </p>
   ) : null
   if (!groups.length)
-    return (
-      <>
+    return !held && !onOpen ? null : (
+      <div className="flex flex-col items-start gap-1.5">
         {held}
         {onOpen ? (
-          <Button variant="ghost" size="sm" className="h-6 self-start px-1.5 text-xs text-parchment" onClick={onOpen}>
+          <Button variant="ghost" size="sm" className="h-6 px-1.5 text-xs text-parchment" onClick={onOpen}>
             <Plus className="size-3.5" aria-hidden /> For this unit
           </Button>
         ) : null}
-      </>
+      </div>
     )
   const army = armyPick.length ? `the army’s ${named(armyPick)}` : 'the army’s pick'
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-3">
       {held}
       {groups.map(({ group, now }, index) => {
         const name = `${group.source ?? rule}, this unit only`
@@ -58,12 +58,12 @@ export function UnitPick({
         const lasts = unitPickLasts(group.lasts)
         const line = [group.with === 'adds' ? `Adds to ${army}` : `Replaces ${army}`, lasts].filter(Boolean).join(' ')
         return (
-          <div key={group.source ?? group.holder} className="space-y-1">
-            <p className="text-xs text-bone">
+          <div key={group.source ?? group.holder}>
+            <p className="mb-1.5 text-xs text-bone">
               {name}
               {group.rolled ? <span className="text-dim">, rolled</span> : null}
             </p>
-            <fieldset aria-label={`${rule}: ${name}`} className="m-0 flex min-w-0 flex-wrap gap-1 border-0 p-0">
+            <fieldset aria-label={`${rule}: ${name}`} className="m-0 flex min-w-0 flex-wrap gap-1.5 border-0 p-0">
               {group.options.map((label) => {
                 const pressed = group.all ? now.current.length > 0 : now.current.includes(label)
                 const option = choice.options.find((each) => each.label === label)
@@ -83,7 +83,7 @@ export function UnitPick({
                 )
               })}
             </fieldset>
-            <p className="text-xs text-dim">
+            <p className="mt-2 text-xs text-dim">
               {line}
               {spent ? ` · Used ${now.rounds.map((round) => `R${round}`).join(' ')}` : ''}
             </p>
