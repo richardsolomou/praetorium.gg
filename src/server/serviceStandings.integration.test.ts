@@ -181,6 +181,8 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
       userId: BOB,
       opponentIds: [ALICE],
       initialCommands: [
+        builtRoster('Theirs', ['Plague Marines']),
+        { ...builtRoster('Ours', ['Plague Marines']), playerId: ALICE } as Command,
         { kind: 'lock-sealed-event-rosters', sealedEventToken: 'event' },
         { kind: 'report-result', vp: { [ALICE]: 40, [BOB]: 90 } },
       ],
