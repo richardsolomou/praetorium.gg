@@ -82,6 +82,13 @@ export function armyChoiceFix(
           )
         ? 'active'
         : undefined
+  // An option recorded again at a use's moment, as it was: late where that has passed, else pressed now, with its
+  // `rolled` left unsaid where the use never said it.
+  const again = (option: string, moment: BattleMoment, rolled: boolean | undefined, after: readonly ArmyChoiceUse[]): ChoiceFixSend => {
+    if (clock.order(moment) < clock.order(clock.now)) return { option, missed: moment, ...how(rolled) }
+    const { rolled: said, ...pressed } = armyChoicePress(limits, choice, after, clock, option, rolled).change
+    return { ...pressed, ...how(rolled === undefined ? undefined : said) }
+  }
   if (fix.kind === 'take-back') return { sends: [{ option: null, corrects: corrects(fix.use) }] }
   if (fix.kind === 'reopen') {
     // No command takes a completion back, and a move keeps it, so the pick is taken back and recorded again as it was, at
@@ -90,11 +97,10 @@ export function armyChoiceFix(
     const blocked = fix.use.completed === undefined ? 'locked' : blocks([fix.use], [open], fix.use.option)
     const option = labelOf(fix.use.option)
     const after = allUses.filter((each) => each !== fix.use)
-    const again: ChoiceFixSend =
-      timed(fix.use) && clock.order(momentOf(fix.use)) < clock.order(clock.now)
-        ? { option, missed: momentOf(fix.use), ...how(fix.use.rolled) }
-        : armyChoicePress(limits, choice, after, clock, option, fix.use.rolled).change
-    return { sends: [{ option: null, corrects: corrects(fix.use) }, again], ...(blocked ? { blocked } : {}) }
+    const send: ChoiceFixSend = timed(fix.use)
+      ? again(option, momentOf(fix.use), fix.use.rolled, after)
+      : armyChoicePress(limits, choice, after, clock, option, fix.use.rolled).change
+    return { sends: [{ option: null, corrects: corrects(fix.use) }, send], ...(blocked ? { blocked } : {}) }
   }
   if (fix.kind === 'add') {
     const added = { rule, option: fix.option, ...fix.at, ...how(fix.rolled) }
@@ -126,11 +132,8 @@ export function armyChoiceFix(
   const swapBlocked = blocks([use, other], [changed, back], option) ?? blocks([use, other], [changed, back], use.option)
   if (swapBlocked) return { sends: [send], blocked: swapBlocked }
   // The first option goes where the other was: recorded late at an earlier moment, or pressed now at this one.
-  const earlier = clock.order(momentOf(other)) < clock.order(clock.now)
   const after = allUses.filter((each) => each !== other).map((each) => (each === use ? changed : each))
-  const restore: ChoiceFixSend = earlier
-    ? { option: labelOf(use.option), missed: momentOf(other), ...how(other.rolled) }
-    : armyChoicePress(limits, choice, after, clock, labelOf(use.option), other.rolled).change
+  const restore = again(labelOf(use.option), momentOf(other), other.rolled, after)
   return { sends: [{ option: null, corrects: corrects(other) }, send, restore], swapped: other }
 }
 

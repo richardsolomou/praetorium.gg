@@ -107,7 +107,7 @@ export function ArmyPickParts({
     const press = (chip: string) => armyChoicePress(limits, choice, army.choiceUses, clock, chip, rolled)
     const open = (chip: string) => usesOf(chip).findLast((use) => use.completed === undefined)
     const done = (chip: string) => usesOf(chip).findLast((use) => use.completed !== undefined && use.completed <= battle.round)
-    const completion = part.lasts === 'until-completed' && !disabled ? armyChoiceCompletion(army.choiceUses, rule, part.options) : null
+    const completion = part.lasts === 'until-completed' && !disabled ? armyChoiceCompletion(army.choiceUses, rule, part) : null
     const actions = (
       <>
         {completion ? (

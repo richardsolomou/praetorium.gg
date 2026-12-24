@@ -10,8 +10,8 @@ import {
   type ChoiceClock,
   choiceLimitOf,
   inChoiceWindow,
+  inPart,
   partSelection,
-  sameOption,
 } from '../../../core/armyChoiceLimits'
 import type { ChoiceBattle } from '../../../core/armyChoicePress'
 import type { ArmyChoiceUse } from '../../../core/battle'
@@ -47,7 +47,7 @@ const timedOrder = (clock: ChoiceClock, { round, phase, turn }: ArmyChoiceUse) =
   phase !== undefined && typeof turn === 'string' ? clock.order({ round, phase, turn }) : undefined
 
 /** The options of one part of a pick made of parts, as Code Chivalric's Deed, or every option of the rule. */
-const ofPart = (part: ChoicePart | undefined) => (option: string) => !part || part.options.some((each) => sameOption(each, option))
+const ofPart = (part: ChoicePart | undefined) => (option: string) => !part || inPart(part, option)
 
 /**
  * Whether the army has a pick of `choice`, or of one `part` of it, a press can't put right, or an earlier moment to add a
@@ -202,18 +202,15 @@ function CorrectDialog({
   const [when, setWhen] = useState<number | undefined>(undefined)
   // A pick marked completed by mistake is put back as not completed, on its own.
   const [reopen, setReopen] = useState(false)
-  const pick = (next: number | typeof ADD) => {
-    setTarget(next)
-    setOption(undefined)
-    setRolled(undefined)
-    setWhen(undefined)
-    setReopen(false)
-  }
   const reopening = (next: boolean) => {
     setReopen(next)
     setOption(undefined)
     setRolled(undefined)
     setWhen(undefined)
+  }
+  const pick = (next: number | typeof ADD) => {
+    setTarget(next)
+    reopening(false)
   }
   const current = use ? labelOf(use.option) : undefined
   const recorded = use ? timedOrder(clock, use) : undefined
@@ -262,7 +259,7 @@ function CorrectDialog({
   )
   // One group reads on its own, as the mock-up's; beside another, each says what it sets.
   const choosing = picks.length > 1 || (picks.length > 0 && earlier.length > 0)
-  const captioned = choosing || Boolean(selection.roll) || whenChoices.length > 0
+  const captioned = choosing || Boolean(selection.roll) || whenChoices.length > 0 || use?.completed !== undefined
   const group = (label: string, caption: string, children: ReactNode) => (
     <div className="flex flex-col gap-1.5">
       {captioned ? (
@@ -329,14 +326,8 @@ function CorrectDialog({
           : null}
         {selection.roll && target !== null && !reopen
           ? group(`How ${rule} was picked`, 'Picked by', [
-              toggle(how === false, 'Chosen', () => {
-                setReopen(false)
-                setRolled(false)
-              }),
-              toggle(how === true, 'Rolled', () => {
-                setReopen(false)
-                setRolled(true)
-              }),
+              toggle(how === false, 'Chosen', () => setRolled(false)),
+              toggle(how === true, 'Rolled', () => setRolled(true)),
             ])
           : null}
         {target !== null && !reopen
@@ -346,10 +337,7 @@ function CorrectDialog({
                 return toggle(
                   option === label || (option === undefined && label === current),
                   short.get(label) ?? label,
-                  () => {
-                    setReopen(false)
-                    setOption(label)
-                  },
+                  () => setOption(label),
                   { note: label === current ? 'Current' : '', reason: blocked ? BLOCKED[blocked] : '' },
                 )
               }),

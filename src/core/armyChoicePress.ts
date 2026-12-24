@@ -7,13 +7,13 @@ import {
   choiceChangeBlocks,
   choiceLimitOf,
   choicePartOf,
-  sameOption,
+  inPart,
   type FrozenChoiceLimit,
   inChoiceWindow,
 } from './armyChoiceLimits'
 import { type ChoiceUseChange, pressedChoiceChange } from './armyChoiceUses'
 import type { ArmyChoiceUse, BattleState, PlayerId } from './battle'
-import { type BattleChoice, type ChoiceSelection, savedBattleChoice } from './battleChoices'
+import { type BattleChoice, type ChoicePart, type ChoiceSelection, savedBattleChoice } from './battleChoices'
 import { momentOrder } from './battleMoments'
 import { sameSide } from './battlePrimitives'
 
@@ -141,12 +141,11 @@ export function nextPickRound(selection: ChoiceSelection, round: number) {
 
 /**
  * What marks the army's pick of a rule that holds until it is completed, as a Murderous Agenda Contract, completed this
- * round: its latest use not yet completed, of `options` alone where only a part of the pick holds until then, as Code
+ * round: its latest use not yet completed, of `part` alone where only a part of the pick holds until then, as Code
  * Chivalric's Deed, named as its own option with its `rolled` unchanged, as validation requires.
  */
-export function armyChoiceCompletion(allUses: readonly ArmyChoiceUse[], rule: string, options?: readonly string[]) {
-  const within = (use: ArmyChoiceUse) => !options || options.some((option) => sameOption(option, use.option))
-  const use = armyChoiceUsesOf(allUses, rule).findLast((each) => each.completed === undefined && within(each))
+export function armyChoiceCompletion(allUses: readonly ArmyChoiceUse[], rule: string, part?: ChoicePart) {
+  const use = armyChoiceUsesOf(allUses, rule).findLast((each) => each.completed === undefined && (!part || inPart(part, each.option)))
   if (!use) return null
   return {
     option: use.option,
