@@ -157,7 +157,7 @@ describe.skipIf(!holdsVsData(directory))('a unit only VS Data defines', () => {
         )
         return definitions.all('unit').flatMap((unit) => {
           const priced = unitCostRows(definitions.points, unit.data.faction, unit.id)?.length
-          const held = unit.data.legends && unit.data.exact && own.has(unit.data.faction) && !definitions.unavailable.has(unit.id)
+          const held = unit.data.legends && unit.data.exact !== false && own.has(unit.data.faction) && !definitions.unavailable.has(unit.id)
           if (!held || !priced) return []
           const wanted = record.excludedUnits?.includes(unit.id) ? 0 : 1
           const count = rows.filter((id) => id === unit.id).length

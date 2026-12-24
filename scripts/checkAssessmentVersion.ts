@@ -18,8 +18,8 @@ import tournamentLists from './seedPreviewTournamentLists.json' with { type: 'js
 
 /**
  * Finds a change to how a list prices or is judged that left `ASSESSMENT_VERSION` (`src/server/pricingFingerprint.ts`)
- * alone, which would leave stored prices answering the old way. `ci-points.yml` runs each side's own copy of this file on
- * one catalogue and the same generated lists:
+ * alone, which would leave stored prices answering the old way. `requireAssessmentVersion.sh` runs the base's copy of this
+ * file on each side's code, with one catalogue and the same generated lists:
  *
  *   checkAssessmentVersion.ts lists <file>            writes the lists
  *   checkAssessmentVersion.ts price <lists> <out>     writes what is stored of each: points, problem and loadouts
