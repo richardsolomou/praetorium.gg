@@ -278,6 +278,7 @@ export async function warm(
     instance.canonicalCatalogue()
     instance.combatUnits()
   } catch (error) {
+    reportServerFailure({ event: 'catalogue_load_failed', error })
     sync.state = { status: 'failed', detail: error instanceof Error ? error.message : 'army data could not be loaded' }
     return
   }
