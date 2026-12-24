@@ -361,10 +361,12 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
   )
 }
 
-/** The nearest box that scrolls the element, else the window. */
+/** The nearest box that scrolls the element, else the window, or null on a layer fixed to the screen, such as a dialog. */
 function scrollingParent(element: HTMLElement) {
-  for (let node = element.parentElement; node; node = node.parentElement) {
-    if (/auto|scroll/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight) return node
+  for (let node: HTMLElement | null = element; node; node = node.parentElement) {
+    const { overflowY, position } = getComputedStyle(node)
+    if (node !== element && /auto|scroll/.test(overflowY) && node.scrollHeight > node.clientHeight) return node
+    if (position === 'fixed') return null
   }
   return document.scrollingElement
 }
