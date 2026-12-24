@@ -4,13 +4,14 @@ import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { battleSizeLabel, battleSizeText, battlePointsBudget, battleSizeOptionLabel, battleSizeTitle } from '../../../../core/battle'
+import { isPracticeSeat } from '../../../../core/newBattle'
 import { clockLimitLabel } from '../../../components/ClockLimitChoice'
 import { battleGroupsQuery, deploymentsQuery } from '../../../queries'
 import { type Army, formatName, type Side, sideName, sideOf } from '../../../sides'
 import { deploymentFor } from '../../../battleSummary'
 import { formatList } from '../../../text'
 import { GuideHelp } from '../../onboarding/GuideHelp'
-import { ArmySettings } from './ArmySetup'
+import { armySummary } from './ArmySetup'
 import { Ring } from './chrome'
 import { DealMissions } from './DealMissions'
 import type { SetupItem } from './setupItems'
@@ -24,6 +25,7 @@ function Row({
   done,
   next = false,
   value,
+  detail,
   brings,
   action,
   onPress,
@@ -37,6 +39,8 @@ function Row({
   done: boolean
   next?: boolean
   value?: ReactNode
+  /** What was set on it, under its answer. */
+  detail?: ReactNode
   brings?: ReactNode
   /** The word at the row's end; without `onPress` the row only reads. */
   action?: string
@@ -53,6 +57,7 @@ function Row({
           <>
             <span className="block text-xs text-dim">{title}</span>
             <span className="block font-semibold break-words text-bone">{value}</span>
+            {detail ? <span className="block text-xs text-dim">{detail}</span> : null}
           </>
         ) : (
           <>
@@ -160,6 +165,7 @@ function ItemRow({ setup, item }: { setup: BattleSetup; item: SetupItem }) {
         {...row}
         title={armyTitle(setup, army, side)}
         value={army.roster?.name}
+        detail={army.roster ? armySummary(setup, army) : undefined}
         brings={
           mine
             ? army.isViewer
@@ -170,11 +176,18 @@ function ItemRow({ setup, item }: { setup: BattleSetup; item: SetupItem }) {
               : `${army.playerName} still chooses it`
         }
         action={item.done ? 'Change' : 'Choose'}
-        onPress={mine ? () => setup.chooseRoster(army.playerId) : undefined}
+        // An army that is in opens everything about it; one still to come opens the lists it can be.
+        onPress={
+          setup.readOnly
+            ? undefined
+            : army.roster
+              ? () => setup.openDialog(`army-${army.playerId}`)
+              : mine
+                ? () => setup.chooseRoster(army.playerId)
+                : undefined
+        }
       >
-        {army.roster ? (
-          <ArmySettings setup={setup} side={side} army={army} listed />
-        ) : setup.mayChooseFactionOnly(army) ? (
+        {!army.roster && setup.mayChooseFactionOnly(army) ? (
           <Button variant="outline" size="sm" onClick={() => setup.chooseFactionOnly(army.playerId)}>
             Pick faction only
           </Button>
@@ -248,21 +261,13 @@ function DefaultRows({ setup }: { setup: BattleSetup }) {
   const groupable =
     !view.sealedEventToken &&
     !view.referee &&
+    !view.players.some(isPracticeSeat) &&
     settings.missionPackId !== null &&
     // Which groups every player shares is known once they are all at the table.
     Boolean(view.groupId || (!openCount && groups?.options.length))
   return (
     <>
-      {setup.readOnly ? null : (
-        <Row
-          id="format"
-          done
-          title="Format"
-          value={format}
-          className={ON_SIDE_CARD}
-          {...change('format', Boolean(places) && !view.sealedEventToken)}
-        />
-      )}
+      <Row id="format" done title="Format" value={format} {...change('format', Boolean(places) && !view.sealedEventToken)} />
       <Row
         id="pack"
         done

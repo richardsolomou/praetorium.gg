@@ -1,13 +1,15 @@
 import { type ReactNode, useState } from 'react'
+import { Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { factionOnlyFormat } from '../../../../core/battle'
 import { ClockLimitChoice } from '../../../components/ClockLimitChoice'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../../components/Dialog'
-import { type Side, sideName } from '../../../sides'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/Dialog'
+import type { Side } from '../../../sides'
+import type { BattleCombatSelection } from '../../simulator/BattleCombatDialog'
 import { MissionDetailsDialog, type MissionDetails } from '../MissionCards'
 import type { RosterAttachment } from '../useCommand'
 import { ArmyChooser } from './ArmiesStep'
-import { LeaveSeat, OpenPlaces, SideFooter } from './ArmySetup'
+import { ArmyDetails, LeaveSeat, OpenPlaces, SidePlaces } from './ArmySetup'
 import { Battlefield } from './Battlefield'
 import { useDispositionNames } from './chrome'
 import { DefenderStep } from './DefenderStep'
@@ -31,8 +33,10 @@ export function SetupDialogs({
   setup,
   attachRoster,
   problem,
+  onSimulate,
 }: {
   setup: BattleSetup
+  onSimulate: (selection: BattleCombatSelection) => void
   attachRoster: (command: RosterAttachment) => Promise<boolean>
   problem: string | null
 }) {
@@ -40,7 +44,11 @@ export function SetupDialogs({
   const [reading, setReading] = useState<MissionDetails | null>(null)
   const nameDisposition = useDispositionNames()
   const leaving = dialog?.startsWith('remove-') ? view.players.find((player) => `remove-${player.id}` === dialog) : undefined
-  const reserves = dialog?.startsWith('reserves-') ? table.find((side) => `reserves-${side.index}` === dialog) : undefined
+  const settling = dialog?.startsWith('army-')
+    ? table
+        .flatMap((side) => side.armies.map((army) => ({ side, army })))
+        .find(({ army }) => `army-${army.playerId}` === dialog && army.roster)
+    : undefined
   const names = table.map((side) => nameDisposition(side.disposition)?.name)
   const matchup = setup.patrol ? setup.patrol.name : names.length === 2 && names.every(Boolean) ? names.join(' vs ') : undefined
   const mission = setup.standing.sides.find((side) => side.mission)?.mission ?? table.find((side) => side.mission)?.mission
@@ -167,13 +175,50 @@ export function SetupDialogs({
         <GroupChoice view={view} send={(command) => setup.send?.(command)} disabled={setup.busy} />
       </SetupDialog>
       <SetupDialog
-        open={Boolean(reserves)}
+        open={Boolean(settling)}
         size="md"
-        title="Reserves and deployment"
-        description={reserves ? `${sideName(reserves)}. Every unit starts on the battlefield unless you hold it back.` : undefined}
+        title={settling?.army.roster?.name ?? ''}
+        description={
+          settling
+            ? `${settling.army.isViewer ? 'Your army' : `${settling.army.playerName}’s army`}, and what the table sets on it.`
+            : undefined
+        }
+        footer={
+          settling && setup.mayChoose(settling.army) ? (
+            <>
+              {setup.settingUp ? (
+                <Button
+                  variant="ghost"
+                  className="text-destructive sm:mr-auto"
+                  disabled={setup.busy}
+                  aria-label={`Take away the roster for ${settling.army.playerName}`}
+                  onClick={() => {
+                    setup.send?.({ kind: 'detach-roster', playerId: settling.army.playerId })
+                    closeDialog()
+                  }}
+                >
+                  <Trash2 /> Take off the table
+                </Button>
+              ) : null}
+              <Button
+                variant="outline"
+                aria-label={`Change roster for ${settling.army.playerName}`}
+                onClick={() => setup.chooseRoster(settling.army.playerId)}
+              >
+                Change army
+              </Button>
+            </>
+          ) : undefined
+        }
         onClose={closeDialog}
       >
-        {reserves ? <Deployment setup={setup} side={reserves} problem={problem} /> : null}
+        {settling ? (
+          <ArmyDetails setup={setup} side={settling.side} army={settling.army} onSimulate={onSimulate}>
+            {setup.settingUp && settling.army.units.length ? (
+              <Deployment setup={setup} side={settling.side} playerId={settling.army.playerId} problem={problem} />
+            ) : null}
+          </ArmyDetails>
+        ) : null}
       </SetupDialog>
       {reading ? <MissionDetailsDialog details={reading} onOpenChange={(shown) => !shown && setReading(null)} /> : null}
     </>
@@ -185,6 +230,7 @@ function SetupDialog({
   size = 'sm',
   title,
   description,
+  footer,
   onClose,
   children,
 }: {
@@ -192,6 +238,7 @@ function SetupDialog({
   size?: 'sm' | 'md' | 'lg'
   title: string
   description?: string
+  footer?: ReactNode
   onClose: () => void
   children: ReactNode
 }) {
@@ -203,6 +250,7 @@ function SetupDialog({
           {description ? <DialogDescription>{description}</DialogDescription> : null}
         </DialogHeader>
         <DialogBody>{open ? children : null}</DialogBody>
+        {open && footer ? <DialogFooter className="flex-row flex-wrap items-center justify-end">{footer}</DialogFooter> : null}
       </DialogContent>
     </Dialog>
   )
@@ -218,24 +266,26 @@ function PlayerPlaces({ setup, side, seated }: { setup: BattleSetup; side: numbe
           <LeaveSeat setup={setup} side={seated} army={army} last={at === seated.armies.length - 1} />
         </div>
       ))}
-      <OpenPlaces setup={setup} side={side} />
-      <SideFooter setup={setup} side={side} />
+      <OpenPlaces setup={setup} side={side} managed />
+      <SidePlaces setup={setup} side={side} />
     </section>
   )
 }
 
 /** Where a side's units start and what it moves before the first turn: held back, set up in turn, then its Scouts. */
-function Deployment({ setup, side, problem }: { setup: BattleSetup; side: Side; problem: string | null }) {
+function Deployment({ setup, side, playerId, problem }: { setup: BattleSetup; side: Side; playerId: string; problem: string | null }) {
   /** The unit row whose move the latest refusal answers. */
   const [sentFrom, setSentFrom] = useState<string | null>(null)
-  const sides = [side]
+  /** The army alone, where allies share the side. */
+  const alone = [{ ...side, armies: side.armies.filter((army) => army.playerId === playerId) }]
   return (
     <div className="space-y-8">
       <section className="space-y-2">
         <h3 className="text-base font-semibold text-bone">Reserves</h3>
         <ReservesStep
           view={setup.view}
-          sides={sides}
+          only={playerId}
+          sides={[side]}
           send={(command) => setup.send?.(command)}
           problem={problem}
           sentFrom={sentFrom}
@@ -247,12 +297,12 @@ function Deployment({ setup, side, problem }: { setup: BattleSetup; side: Side; 
         <p className="text-sm text-dim">
           Sides alternate setting up one unit at a time, the defender first. Tick them off as they go down.
         </p>
-        <DeployUnits sides={sides} storageKey={`praetorium.placed.${setup.view.token}`} />
+        <DeployUnits sides={alone} storageKey={`praetorium.placed.${setup.view.token}`} />
       </section>
       <section className="space-y-2">
         <h3 className="text-base font-semibold text-bone">Pre-battle moves</h3>
         <p className="text-sm text-dim">Resolved after the first turn is rolled, starting with whoever takes it.</p>
-        <PrebattleUnits sides={sides} />
+        <PrebattleUnits sides={alone} />
       </section>
     </div>
   )

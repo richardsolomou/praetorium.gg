@@ -35,6 +35,8 @@ type Props = {
   /** The unit row that sent the latest move, owned by the page so a move elsewhere clears it. */
   sentFrom: string | null
   onSent: (row: string) => void
+  /** The one army to show, whose allies still share its side's reserve points. */
+  only?: string
 }
 /** Everything a unit row needs to judge and send a move, and to say why one was refused. */
 type Moves = {
@@ -46,7 +48,7 @@ type Moves = {
 }
 
 /** Where every unit starts, with both sides’ units and formation controls always visible. */
-export function ReservesStep({ view, sides, send, problem, sentFrom, onSent }: Props) {
+export function ReservesStep({ view, sides, send, problem, sentFrom, onSent, only }: Props) {
   const moves: Moves = {
     view,
     move: (row, command) => {
@@ -65,14 +67,14 @@ export function ReservesStep({ view, sides, send, problem, sentFrom, onSent }: P
       ) : null}
       <div className={`grid items-start gap-6 ${sides.length > 1 ? 'md:grid-cols-2' : ''}`}>
         {sides.map((side) => (
-          <ReserveSide key={side.index} side={side} moves={moves} />
+          <ReserveSide key={side.index} side={side} moves={moves} only={only} />
         ))}
       </div>
     </div>
   )
 }
 
-function ReserveSide({ side, moves }: { side: Side; moves: Moves }) {
+function ReserveSide({ side, moves, only }: { side: Side; moves: Moves; only?: string }) {
   const totals = side.armies.length > 1 ? strategicReserveSideTotals(side.armies) : null
   return (
     <SetupSidePanel side={side} className="space-y-3">
@@ -81,9 +83,11 @@ function ReserveSide({ side, moves }: { side: Side; moves: Moves }) {
           {totals.points}/{totals.limit} reserve points shared
         </span>
       ) : null}
-      {side.armies.map((army) => (
-        <ArmySetup key={army.playerId} army={army} multiple={side.armies.length > 1} moves={moves} />
-      ))}
+      {side.armies
+        .filter((army) => !only || army.playerId === only)
+        .map((army) => (
+          <ArmySetup key={army.playerId} army={army} multiple={side.armies.length > 1} moves={moves} />
+        ))}
     </SetupSidePanel>
   )
 }

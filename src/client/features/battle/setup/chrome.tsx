@@ -12,11 +12,11 @@ import { capitalised } from '../../../../core/text'
 
 /** The parts a battle's setup is built from: one way of showing a side, of marking a choice and of saying what is in. */
 
-/** Whether a part of the battle is in: a tick, or a ring that turns green where the table is asked for it next. */
+/** Whether a part of the battle is in: a quiet tick, or a ring that turns green where the table is asked for it next. */
 export function Ring({ done, next = false }: { done: boolean; next?: boolean }) {
   return done ? (
-    <span aria-hidden className="grid size-5.5 shrink-0 place-items-center rounded-full bg-parchment text-parchment-ink">
-      <Check className="size-3.5" strokeWidth={3} />
+    <span aria-hidden className="grid size-5.5 shrink-0 place-items-center text-dim">
+      <Check className="size-4" strokeWidth={2.5} />
     </span>
   ) : (
     <span aria-hidden className={cn('size-5.5 shrink-0 rounded-full border-2', next ? 'border-parchment' : 'border-runner-hi')} />

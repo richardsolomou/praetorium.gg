@@ -1,15 +1,15 @@
-import { Check, Crown, Link2, QrCode, Scroll, Smartphone, Trash2, UserRound, UserRoundPlus, X } from 'lucide-react'
-import { Link } from '@tanstack/react-router'
+import { ChevronRight, Crown, Link2, QrCode, Smartphone, UserRound, UserRoundPlus, X } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
-import { storedBattleToken } from '../../../../contracts/battles'
 import { armyPointsFor, type Command, pointsBudgetOf, sharedSidePoints } from '../../../../core/battle'
 import { attachedUnitList } from '../../../../core/attachedUnits'
-import { buttonClass } from '../../../components/buttonClass'
 import { rosterWaivers, WaiverNote } from '../../../components/FormatWaivers'
-import { OUTLINE_TAG } from '../../../components/rosterSetup'
 import { type Army, NO_UNITS, type Side, sideName, unitless } from '../../../sides'
 import { countLabel } from '../../../text'
+import type { BattleCombatSelection } from '../../simulator/BattleCombatDialog'
+import { ArmyRoster } from '../ArmyRoster'
 import { tint } from '../battleTints'
 import { CHOOSABLE, CHOSEN, Ring } from './chrome'
 import { useInvitable } from './OpponentStep'
@@ -64,49 +64,64 @@ export function ArmySetup({ setup, side, army }: { setup: BattleSetup; side: Sid
       </div>
     )
   }
-  const mine = setup.mayChoose(army)
-  return (
-    <div className="mt-2 space-y-2">
-      <div className="flex items-start gap-2.5">
-        <Ring done />
-        <div className="min-w-0 flex-1">
-          <span className="block leading-tight font-semibold break-words">{army.roster.name}</span>
-          <ArmyCost setup={setup} side={side} army={army} />
-        </div>
-        {mine ? (
-          <Button
-            variant="outline"
-            size="xs"
-            aria-label={`Change roster for ${army.playerName}`}
-            onClick={() => setup.chooseRoster(army.playerId)}
-          >
-            Change
-          </Button>
-        ) : null}
-      </div>
-      <ArmySettings setup={setup} side={side} army={army} />
-    </div>
+  return <ArmyLine setup={setup} side={side} army={army} />
+}
+
+/**
+ * An army that is in, as one line to press: its list, what it costs, and what the table set on it. Everything that can still
+ * change about it is behind that press.
+ */
+function ArmyLine({ setup, side, army }: { setup: BattleSetup; side: Side; army: Army }) {
+  const body = (
+    <>
+      <Ring done />
+      <span className="min-w-0 flex-1">
+        <span className="block leading-tight font-semibold break-words text-bone">{army.roster!.name}</span>
+        <span className="readout block text-xs text-dim">{armyCost(setup, side, army)}</span>
+        <span className="block text-xs text-dim">{armySummary(setup, army)}</span>
+        {army.roster!.lentBy ? <span className="block text-xs text-dim">Lent by {army.roster!.lentBy.name}</span> : null}
+        <WaiverNote rules={rosterWaivers(army.roster!.built)} />
+      </span>
+    </>
+  )
+  const row = 'mt-2 flex w-full items-start gap-2 rounded-lg py-1.5 text-left'
+  return setup.readOnly ? (
+    <div className={row}>{body}</div>
+  ) : (
+    <button
+      type="button"
+      aria-label={`${army.roster!.name}: ${armySummary(setup, army)}. Change`}
+      className={`${row} hover:bg-raised`}
+      onClick={() => setup.openDialog(`army-${army.playerId}`)}
+    >
+      {body}
+      <span className="flex shrink-0 items-center gap-1 text-sm text-info">
+        Change <ChevronRight className="size-4" aria-hidden />
+      </span>
+    </button>
   )
 }
 
-function ArmyCost({ setup, side, army }: { setup: BattleSetup; side: Side; army: Army }) {
-  const { view } = setup
+/** What an army costs against its own limit, and how many units it fields. */
+function armyCost({ view }: BattleSetup, side: Side, army: Army) {
   const built = army.roster!.built
-  const shared = sharedSidePoints(view, side.index)
-  const limit = shared !== null ? null : view.settings.teamBattle ? armyPointsFor(view, side.index) : built ? pointsBudgetOf(built) : null
-  return (
-    <>
-      <span className="readout block text-xs text-dim">
-        {!built
-          ? 'Imported army'
-          : unitless(army)
-            ? NO_UNITS
-            : `${points(army.points ?? 0)}${limit === null ? '' : ` of ${points(limit)}`} pts · ${countLabel(army.unitCount, 'unit')}`}
-      </span>
-      {army.roster!.lentBy ? <span className="block text-xs text-dim">Lent by {army.roster!.lentBy.name}</span> : null}
-      <WaiverNote rules={rosterWaivers(built)} />
-    </>
-  )
+  if (!built) return 'Imported army'
+  if (unitless(army)) return NO_UNITS
+  const limit =
+    sharedSidePoints(view, side.index) !== null ? null : view.settings.teamBattle ? armyPointsFor(view, side.index) : pointsBudgetOf(built)
+  return `${points(army.points ?? 0)}${limit === null ? '' : ` of ${points(limit)}`} pts · ${countLabel(army.unitCount, 'unit')}${view.sealedEventToken ? ' · sealed' : ''}`
+}
+
+/** What the table set on an army, in one line. */
+export function armySummary({ settingUp }: BattleSetup, army: Army) {
+  const units = attachedUnitList(army.units)
+  const held = units.filter((unit) => unit.host.formation !== 'battlefield').length
+  return [
+    army.painted ? 'Battle ready' : 'Not battle ready',
+    settingUp && units.length ? (held ? `${held} held back` : 'all deploy') : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /** Whose Warlord leads a side whose allies brought one each. */
@@ -129,93 +144,69 @@ export function WarlordToggle({ side, army, send }: { side: Side; army: Army; se
   )
 }
 
-/** What the table sets on an army: battle ready, whose Warlord leads, and where its units start. */
-export function ArmySettings({
+/** Everything about an army that is in: its list, what the table sets on it, and the ways to replace it or take it away. */
+export function ArmyDetails({
   setup,
   side,
   army,
-  listed = false,
+  onSimulate,
+  children,
 }: {
   setup: BattleSetup
   side: Side
   army: Army
-  /** In a phone's checklist, where no card beside it opens the roster. */
-  listed?: boolean
+  onSimulate: (selection: BattleCombatSelection) => void
+  /** Where its units start, before the first turn. */
+  children?: ReactNode
 }) {
   const { view, standing, send } = setup
-  if (!army.roster) return null
   const seat = standing.seats.find((candidate) => candidate.playerId === army.playerId)
-  const units = attachedUnitList(army.units)
-  const held = units.filter((unit) => unit.host.formation !== 'battlefield').length
   const leads = side.warlordChoices.length > 1 && side.warlordChoices.includes(army.playerId)
-  const settable = send && seat?.maySetPainted
-  const stored = storedBattleToken(view.token)
   return (
-    // Anyone at the table may set these, because one device often stands in for all of them.
-    <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
-      {view.sealedEventToken ? <span className={`${OUTLINE_TAG} border-achieved/60 text-achieved`}>Sealed roster</span> : null}
-      {settable ? (
-        <Button
-          variant="outline"
-          size="xs"
-          disabled={setup.busy}
-          aria-pressed={army.painted}
-          className={cn('gap-1 max-lg:h-9', army.painted ? CHOSEN : CHOOSABLE)}
-          aria-label={`${army.painted ? 'Remove' : 'Add'} the battle ready bonus for ${army.playerName}`}
-          onClick={() => send({ kind: 'set-painted', painted: !army.painted, playerId: army.playerId })}
+    <div className="space-y-6">
+      <div className="space-y-4">
+        <ArmyRoster
+          token={view.token}
+          battle={view}
+          onSimulate={onSimulate}
+          army={army}
+          finished={false}
+          side={side}
+          actionable={!setup.settingUp}
+          pending={setup.pending}
+          send={setup.send!}
+        />
+        <label
+          htmlFor={`battle-ready-${army.playerId}`}
+          className="flex min-h-11 items-center justify-between gap-3 border-y border-edge py-2"
         >
-          {army.painted ? <Check className="size-3" aria-hidden /> : null}
-          Battle ready
-        </Button>
-      ) : army.painted ? (
-        <span className={`${OUTLINE_TAG} border-achieved/60 text-achieved`}>Battle ready</span>
-      ) : null}
-      {leads && send && standing.sides[side.index]?.maySetWarlord ? (
-        <WarlordToggle side={side} army={army} send={(command) => send(command)} />
-      ) : null}
-      {setup.settingUp && units.length ? (
-        send ? (
-          <Button
-            variant="outline"
-            size="xs"
-            className="max-lg:h-9"
-            aria-label={`Reserves and deployment for ${army.playerName}`}
-            onClick={() => setup.openDialog(`reserves-${side.index}`)}
-          >
-            Reserves{held ? ` · ${held} held back` : ''}
-          </Button>
-        ) : (
-          <span className={`${OUTLINE_TAG} border-edge text-dim`}>{held ? `${held} held back` : 'All units deploy'}</span>
-        )
-      ) : null}
-      {listed && stored ? (
-        <Link
-          to="/rosters/$id"
-          params={{ id: army.playerId }}
-          search={{ battle: stored }}
-          className={buttonClass({ variant: 'outline', size: 'xs', className: 'h-9' })}
-        >
-          <Scroll aria-hidden /> Roster
-        </Link>
-      ) : null}
-      {setup.settingUp && setup.mayChoose(army) ? (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="max-lg:size-9"
-          disabled={setup.busy}
-          aria-label={`Take away the roster for ${army.playerName}`}
-          title="Take this army off the table"
-          onClick={() => send?.({ kind: 'detach-roster', playerId: army.playerId })}
-        >
-          <Trash2 />
-        </Button>
-      ) : null}
+          <span>
+            <span className="block text-sm font-medium text-bone">Battle ready</span>
+            <span className="block text-xs text-dim">
+              {side.armies.length > 1 ? '10 VP once every army on the side is painted' : '10 VP for a painted army'}
+            </span>
+          </span>
+          <Switch
+            id={`battle-ready-${army.playerId}`}
+            aria-label={`Battle ready for ${army.playerName}`}
+            checked={army.painted}
+            disabled={setup.busy || !seat?.maySetPainted}
+            onCheckedChange={(painted) => send?.({ kind: 'set-painted', painted, playerId: army.playerId })}
+          />
+        </label>
+        {leads && standing.sides[side.index]?.maySetWarlord ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-medium text-bone">Warlord for the side</span>
+            <WarlordToggle side={side} army={army} send={(command) => send?.(command)} />
+          </div>
+        ) : null}
+      </div>
+      {children}
     </div>
   )
 }
 
-/** What a side's places can still change, and what its armies spend together. */
+/** What a side's armies spend together, and what stops them. */
 export function SideFooter({ setup, side }: { setup: BattleSetup; side: number }) {
   const { view, table } = setup
   if (!setup.settingUp && !setup.byHand) return null
@@ -223,8 +214,6 @@ export function SideFooter({ setup, side }: { setup: BattleSetup; side: number }
   const shared = sharedSidePoints(view, side)
   const spent = armies.reduce((total, army) => total + (army.roster?.built ? (army.points ?? 0) : 0), 0)
   const problem = setup.sideProblem(side)
-  const addAlly = setup.addAlly(side)
-  const inviteInstead = setup.inviteInstead(side)
   return (
     <div className="space-y-2 empty:hidden">
       {shared !== null && setup.settingUp ? (
@@ -233,22 +222,50 @@ export function SideFooter({ setup, side }: { setup: BattleSetup; side: number }
         </p>
       ) : null}
       {problem ? <p className="text-xs text-discarded">{problem}</p> : null}
-      {addAlly || inviteInstead ? (
-        <div className="flex flex-wrap items-center gap-2">
-          {addAlly ? (
-            <Button variant="outline" size="sm" disabled={setup.busy} onClick={addAlly}>
-              <UserRoundPlus /> Add ally
-            </Button>
-          ) : null}
-          {inviteInstead ? (
-            <Button variant="outline" size="sm" disabled={setup.busy} onClick={inviteInstead.run}>
-              <Link2 /> {inviteInstead.label}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
     </div>
   )
+}
+
+/** Who sits across the table and how they joined, with the way to change it for whoever opened the battle. */
+export function SeatLine({ setup, side, army }: { setup: BattleSetup; side: Side; army: Army }) {
+  if (army.isViewer || setup.readOnly) return null
+  const changes = setup.settingUp && !side.isViewer && Boolean(setup.inviteInstead(side.index) || setup.mayRemovePlayer(army.playerId))
+  if (!army.automated && !changes) return null
+  return (
+    <p className="flex items-center gap-2 text-xs text-dim">
+      {army.automated ? 'Tracked on this device' : 'Joined'}
+      {changes ? (
+        <button
+          type="button"
+          className="text-info hover:text-bone"
+          aria-label={`Change ${army.playerName}’s place`}
+          onClick={() => setup.openDialog('opponent')}
+        >
+          Change
+        </button>
+      ) : null}
+    </p>
+  )
+}
+
+/** How a side's places change, in the Format dialog alone: an ally's place, and the places the viewer plays given back. */
+export function SidePlaces({ setup, side }: { setup: BattleSetup; side: number }) {
+  const addAlly = setup.addAlly(side)
+  const inviteInstead = setup.inviteInstead(side)
+  return addAlly || inviteInstead ? (
+    <div className="flex flex-wrap items-center gap-2">
+      {addAlly ? (
+        <Button variant="outline" size="sm" disabled={setup.busy} onClick={addAlly}>
+          <UserRoundPlus /> Add ally
+        </Button>
+      ) : null}
+      {inviteInstead ? (
+        <Button variant="outline" size="sm" disabled={setup.busy} onClick={inviteInstead.run}>
+          <Link2 /> {inviteInstead.label}
+        </Button>
+      ) : null}
+    </div>
+  ) : null
 }
 
 /** The way a player leaves the table, or a place closes, beside the name it takes away. */
@@ -272,7 +289,15 @@ function RemovePlace({ label, onClick, busy }: { label: string; onClick: () => v
 }
 
 /** A place nobody has joined, on its side's card, with every way to fill it. */
-export function OpenPlaces({ setup, side }: { setup: BattleSetup; side: number }) {
+export function OpenPlaces({
+  setup,
+  side,
+  managed = false,
+}: {
+  setup: BattleSetup
+  side: number
+  /** In the Format dialog, which closes places. */ managed?: boolean
+}) {
   const { view, table, draft } = setup
   const people = useInvitable(view, !setup.readOnly)
   const count = setup.settingUp ? setup.open[side]! : 0
@@ -282,7 +307,9 @@ export function OpenPlaces({ setup, side }: { setup: BattleSetup; side: number }
   const name = ally ? 'Ally' : 'Opponent'
   const next = nextFor(setup, `place-${side}`)
   const alone = view.players.length === 1
-  const removePlace = setup.removePlace(side)
+  const removePlace = managed ? setup.removePlace(side) : undefined
+  // One card at a time carries every way in; in a team battle the rest open them, so four places don't shout at once.
+  const full = next || !view.settings.teamBattle
   return (
     <div className="space-y-2">
       <h2 data-open-place className="flex items-center gap-2 font-display text-xl leading-tight font-bold text-dim">
@@ -297,7 +324,11 @@ export function OpenPlaces({ setup, side }: { setup: BattleSetup; side: number }
           <Ring done={false} next={next} />
           {draft?.invite ? 'Waiting for them to join' : 'Nobody here yet'}
         </p>
-        {setup.readOnly ? null : (
+        {setup.readOnly ? null : !full ? (
+          <Button variant="outline" className="h-11 w-full" onClick={() => setup.openDialog('opponent')}>
+            <UserRoundPlus /> Add {count > 1 ? 'them' : `your ${name.toLowerCase()}`}
+          </Button>
+        ) : (
           <>
             <Button
               variant={next && !draft?.invite ? 'default' : 'outline'}

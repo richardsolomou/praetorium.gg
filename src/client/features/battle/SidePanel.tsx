@@ -20,7 +20,7 @@ import { ManualScore } from './ManualScore'
 import { PANEL_BAND } from './panelBand'
 import { PhaseReminders } from './PhaseReminders'
 import { ArmyChoiceUses } from './ArmyChoiceUses'
-import { ArmySetup, LeaveSeat, OpenPlaces, SideFooter } from './setup/ArmySetup'
+import { ArmySetup, OpenPlaces, SeatLine, SideFooter } from './setup/ArmySetup'
 import { useSetup } from './setup/useBattleSetup'
 
 type Props = {
@@ -77,7 +77,8 @@ export const SidePanel = memo(function SidePanel({
     referenceFor,
     guides,
     // The other side's cards are read, not played, so they keep to names and totals.
-    compact: !side.played,
+    // Before the first turn there are no rounds to read either.
+    compact: !side.played || settingUp,
   }
   // The side's command points head what they are spent on, so the count sits beside the stratagems rather than on a row of its own.
   const commandPoints = (
@@ -151,34 +152,35 @@ export const SidePanel = memo(function SidePanel({
        * only place the players are written and the scoreboard is left to the score.
        */}
       <div className="space-y-2">
-        {side.armies.map((army, at) => (
+        {side.armies.map((army) => (
           <div key={army.playerId} className="min-w-0">
             <h2 className={`flex min-w-0 items-baseline gap-2 font-display text-xl leading-tight font-bold ${colours.text}`}>
               <PlayerName army={army} />
               <PlayerRatingChange view={view} playerId={army.playerId} />
-              {setup?.settingUp && !setup.readOnly ? (
-                <LeaveSeat setup={setup} side={side} army={army} last={at === side.armies.length - 1} />
-              ) : null}
             </h2>
+            {setup?.settingUp ? <SeatLine setup={setup} side={side} army={army} /> : null}
             <ArmyIdentity army={army} className="mt-0.5" />
             {/*
              * The list itself, over the battle rather than away from it, and where its
              * losses are recorded. Casualties are a live action, so setup and a finished
              * battle open the same army with nothing to press.
              */}
-            <ArmyRoster
-              token={view.token}
-              battle={view}
-              onSimulate={onSimulate}
-              army={army}
-              finished={view.status === 'finished'}
-              side={side}
-              actionable
-              pending={pending}
-              blocked={blocked}
-              send={send}
-              choiceRound={view.status === 'playing' ? view.round : 0}
-            />
+            {/* Read and recorded during the game; before it, all of this is behind the army's own line below. */}
+            {settingUp && setup ? null : (
+              <ArmyRoster
+                token={view.token}
+                battle={view}
+                onSimulate={onSimulate}
+                army={army}
+                finished={view.status === 'finished'}
+                side={side}
+                actionable
+                pending={pending}
+                blocked={blocked}
+                send={send}
+                choiceRound={view.status === 'playing' ? view.round : 0}
+              />
+            )}
             {setup ? <ArmySetup setup={setup} side={side} army={army} /> : null}
           </div>
         ))}

@@ -1050,7 +1050,9 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
               onSkip={(scope) => rememberReminder(cpGainDismissalKey(cpGainSide.index, cpGainDue.ability), scope, reminderContext)}
             />
           ) : null}
-          {attachRoster && setup.active ? <SetupDialogs setup={setup} attachRoster={attachRoster} problem={problem?.text ?? null} /> : null}
+          {attachRoster && setup.active ? (
+            <SetupDialogs setup={setup} attachRoster={attachRoster} problem={problem?.text ?? null} onSimulate={setCombatSelection} />
+          ) : null}
           {settingUp ? table.map((side) => <RecordPrep key={side.index} setup={setup} side={side} />) : null}
         </main>
       </BattleMinimizeContext.Provider>
