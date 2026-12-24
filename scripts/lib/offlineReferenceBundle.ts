@@ -48,7 +48,6 @@ import { readVsDataRelease, vsDataSummariesSteps } from '../../src/server/vsData
 import { spellingGroups } from '../../src/shared/importNames'
 import { completeSteps } from '../../src/shared/steps'
 import { vsDecidedRoster } from '../../src/shared/vsDataShell'
-import { noDatacards } from '../../src/shared/datacards'
 import type { CatalogueRuntime } from '../../src/server/catalogueRuntime'
 
 /** Gzips one part of the offline download, named by its content, refusing one a device should not decode at once. */
@@ -86,7 +85,6 @@ export function sharedEdition(source: OfflineConstructionSource, base: OfflineCo
       ) as (typeof source.files)[number]
     }),
     definitionFacts: shareRuntimeData(source.definitionFacts!, base.definitionFacts!),
-    ...(source.datacards && base.datacards ? { datacards: shareRuntimeData(source.datacards, base.datacards) } : {}),
     mfm: shareRuntimeData(source.mfm, base.mfm),
     ...(source.vsPoints && base.vsPoints ? { vsPoints: shareRuntimeData(source.vsPoints, base.vsPoints) } : {}),
     ...(source.vsRoster && base.vsRoster ? { vsRoster: shareRuntimeData(source.vsRoster, base.vsRoster) } : {}),
@@ -150,8 +148,6 @@ export function constructionPart(selectedCatalogue: LoadedCatalogue, selectedRul
     // No rules text is downloaded any more, so no text's facts are; the part stays, empty, as a tab on an earlier release
     // may read it.
     definitionFacts: packRuntimeData(downloadedTextFacts(new Map())),
-    // No catalogue reads a card any more; the empty part stays, as a tab on a release from before requires one.
-    datacards: packRuntimeData(noDatacards()),
     ...(selectedCatalogue.keywords ? { keywords: [...selectedCatalogue.keywords] } : {}),
     ...(selectedCatalogue.baseSizes ? { baseSizes: { ...selectedCatalogue.baseSizes } } : {}),
     // No catalogue reads the field manual fork any more; the empty part stays, as a device checks that a download has one.
