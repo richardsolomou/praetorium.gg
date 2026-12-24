@@ -1,6 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { shutDownGlobalSingletons } from '../lib/globalSingleton'
-import { combatFreezeQueue, serverFreezeQueue, SWEEP_PAGE, sweepPendingFreezes } from './combatFreezeQueue'
+import { combatFreezeQueue, SWEEP_PAGE, sweepPendingFreezes } from './combatFreezeQueue'
 
 it('freezes one battle at a time, never queues the same one twice while it waits, and goes on past a failure', async () => {
   const order: string[] = []
@@ -49,15 +48,6 @@ it('finishes what waits when the server is told to stop, without its rests, and 
   await vi.advanceTimersByTimeAsync(1_000)
   await expect(stopped).resolves.toBeUndefined()
   vi.useRealTimers()
-})
-
-it('freezes what still waits as the server shuts down', async () => {
-  const frozen: string[] = []
-  const queue = serverFreezeQueue(async (battleId) => void frozen.push(battleId))
-  queue('first')
-  queue('second')
-  await shutDownGlobalSingletons(1_000)
-  expect(frozen).toEqual(['first', 'second'])
 })
 
 it('queues every pending freeze by its own key, a page at a time after the last key of the page before', async () => {

@@ -64,7 +64,7 @@ import { catalogueEditionLoaders, ON_DEMAND_VERSIONS } from './catalogueEditions
 import { type VsDataSummaries, vsDataSummariesSteps } from './vsDataSummaries'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { freezeFieldedLater, freezeFieldedRoster, unheldRulesVersion, withCurrentAlliedBooks } from './rosterUsage'
-import { serverFreezeQueue, sweepPendingFreezes } from './combatFreezeQueue'
+import { combatFreezeQueue, sweepPendingFreezes } from './combatFreezeQueue'
 import { reportRuntimeMetrics } from './runtimeMetrics'
 import type { BattleFaction } from '../shared/battleSummary'
 import { type Steps, stepThrough, stepwise } from '../shared/steps'
@@ -546,7 +546,8 @@ export function app(): App {
     const accounts = new AccountRepository(database)
     const repository = new ProductRepository(accounts, operator)
     // Armies fielded without a freeze freeze one battle at a time, off the player's click.
-    const freezeLater = serverFreezeQueue(freezeFieldedLater)
+    // A singleton of its own, so `shutdown.ts` finishes what waits before the server stops.
+    const freezeLater = globalSingleton('praetorium.combat-freezes', () => combatFreezeQueue(freezeFieldedLater))
     const discordRole = discordSupporterRoleSync(discordRoleConfig(), {
       supporters: (now) => accounts.publicSupporterDiscordIds(now),
       granted: () => accounts.discordSupporterGrants(),
