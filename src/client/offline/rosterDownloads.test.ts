@@ -5,7 +5,7 @@ import { saveRosterSchema } from '../../contracts/schemas'
 import { rosterAccess, rosterBootstrap, saveRoster, savedRosterSummaries, projectLocalState } from '../functions'
 import { savingAtOnce } from './localState.fixtures'
 import { configureLocalRuntime, localEngine, rememberDocument, stopLocalRuntime } from './localRuntime'
-import { savedRosterPageKey } from '../queries/queryKeys'
+import { savedRosterPageKey, savedRosterSummariesKey } from '../queries/queryKeys'
 import { savedRosterPageQuery } from '../queries/rosters'
 
 const mocks = vi.hoisted(() => ({
@@ -226,4 +226,15 @@ it('opens a saved roster without waiting for its download to be saved', async ()
   stopLocalRuntime()
   configureLocalRuntime(client, projectLocalState)
   expect((await rosterBootstrap({ data: { id: 'army' } }))?.roster.updatedAt).toBe(2)
+})
+
+it('puts an unsynced edit over the library and points the server sent with the page', () => {
+  const sent = { ...original, id: 'other', name: 'Other', updatedAt: 3, unitCount: 0 }
+  client.setQueryData(savedRosterSummariesKey(), [sent, { ...original, unitCount: 0 }])
+  client.setQueryData(savedRosterPageKey('army'), { id: 'army', points: 500 })
+  state.documents['roster:army'] = { data: { ...original, name: 'Edited here', updatedAt: 5 }, serverVersion: 1 }
+  state.operations = [{ id: 'edit', resource: 'roster:army', kind: 'saveRoster' }] as unknown as typeof state.operations
+  projectLocalState(state)
+  expect(client.getQueryData<{ name: string }[]>(savedRosterSummariesKey())?.map(({ name }) => name)).toEqual(['Edited here', 'Other'])
+  expect(client.getQueryState(savedRosterPageKey('army'))?.isInvalidated).toBe(true)
 })
