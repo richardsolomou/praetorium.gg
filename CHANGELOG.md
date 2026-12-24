@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.362.0 (2026-12-24)
+
+### Minor Changes
+
+- 9e68fe4: [battles] You can split a unit between transports, such as Kabalite Warriors in a Venom, choose which models form each half, and track the halves as two units for the rest of the battle.
+
 ## 0.361.2 (2026-12-24)
 
 ### Patch Changes
