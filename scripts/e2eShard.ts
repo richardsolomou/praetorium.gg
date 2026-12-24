@@ -65,11 +65,10 @@ export function medianDurations(reports: readonly Report[]): Durations {
 }
 
 /**
- * Seconds of tests each worker of a runner takes on, set so the full suite fills the 14 runners ci-browser-build.yml allows.
- * That many ends first both alone and beside another pull request's run, although each runner's setup and stack startup cost
- * about 80 seconds more.
+ * Seconds of tests each worker of a runner takes on, set so the full suite fills the 18 runners ci-browser-build.yml allows,
+ * although each runner spends about a minute more on its setup and stack.
  */
-export const runnerSeconds = 120
+export const runnerSeconds = 93
 /** Tests a runner has going at once. A third shortens a runner's tests by about 8%, since two leave its processors idle a quarter of the time. */
 export const runnerWorkers = 3
 
