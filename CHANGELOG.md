@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.366.2 (2026-12-24)
+
+### Patch Changes
+
+- 30a8abd: [events] A sealed list you open by its own link stays saved on your device for offline use.
+
 ## 0.366.1 (2026-12-24)
 
 ### Patch Changes
