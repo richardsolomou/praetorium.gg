@@ -25,17 +25,6 @@ export function pressedFacet(facet: Facet | undefined, pressed: string): Facet {
 }
 
 /**
- * The filters as the lines count under them. One choice finds the same lists whether the filter asks for any or all of its
- * choices, but pressing a name beside it asks for both, so the others are counted among the lists that take it.
- */
-export function narrowing<Filters extends { detachment?: Facet | undefined; unit?: Facet | undefined }>(filters: Filters): Filters {
-  const alone = (facet: Facet | undefined) => facet?.in.length === 1 && !facet.all
-  if (!alone(filters.detachment) && !alone(filters.unit)) return filters
-  const together = (facet: Facet | undefined) => (facet && alone(facet) ? { ...facet, all: true } : facet)
-  return { ...filters, detachment: together(filters.detachment), unit: together(filters.unit) }
-}
-
-/**
  * What most of the tournament lists shown take, a line for each kind under the filters it presses. A list has one faction,
  * so that line leaves once one is chosen; it can take several Detachments and units, so those stay to be added to, each
  * then counted among the lists that take what is chosen. With no faction chosen, a Detachment or a unit says how many

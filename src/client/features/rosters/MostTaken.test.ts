@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { narrowing, pressedFacet } from './MostTaken'
+import { narrowing } from '../../../core/winningListCounts'
+import { pressedFacet } from './MostTaken'
 
 it('narrows to lists that take every name pressed, and lets one go on a second press', () => {
   const one = pressedFacet(undefined, 'gretchin')
