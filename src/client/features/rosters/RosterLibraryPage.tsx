@@ -183,10 +183,10 @@ export function RosterLibraryPage({
   const account = useAccountPrompt()
   const saved = me ? ((drawn ? savedResult.data : undefined) ?? []) : guest ? [guestRosterSummary(guest)] : []
   const available = drawn ? availableResult.data : undefined
-  const listFactions = useListFactions(available, hydrated ? saved.map((roster) => roster.catalogueId) : [])
-  // The server sends no book the index leaves out, so a list on one waits for the browser to read it.
-  const factionPending = (roster: SavedRoster) =>
-    hydrated ? listFactions.pending(roster.catalogueId) : !listFactions.factionOf(roster.catalogueId)
+  const listFactions = useListFactions(
+    available,
+    saved.map((roster) => roster.catalogueId),
+  )
   const navigate = useNavigate()
   const { favourites } = useFavouriteFactions(Boolean(me))
   const tagOwner = me?.id
@@ -293,7 +293,7 @@ export function RosterLibraryPage({
   )
   const libraryPending =
     (me ? !drawn || savedResult.isPending || tagActions.pending : Boolean(device?.pending)) ||
-    (needsFactions && (!drawn || availableResult.isPending || saved.some(factionPending))) ||
+    (needsFactions && (!drawn || availableResult.isPending || saved.some((roster) => listFactions.pending(roster.catalogueId)))) ||
     (needsChanged && changedResult.isPending) ||
     (needsPlays && playsResult.isPending) ||
     (needsAssessment && (guest ? guestRow.pending : assessed.results.some((result) => result.isPending)))
@@ -548,7 +548,7 @@ export function RosterLibraryPage({
         points={pageById.get(roster.id)?.points}
         label={pageById.get(roster.id)?.label}
         dispositionName={nameDisposition(roster.disposition)?.name}
-        factionLoading={availableResult.isPending || factionPending(roster)}
+        factionLoading={availableResult.isPending || listFactions.pending(roster.catalogueId)}
         pointsLoading={guest ? guestRow.pending : pages.pending(index)}
         problem={pageById.get(roster.id)?.problem ?? null}
         differences={pageById.get(roster.id)?.differences}
