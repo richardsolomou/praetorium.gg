@@ -69,9 +69,9 @@ function alwaysActivated(facts: TextFacts | undefined) {
  * its `whileArmyHas` names (or one whose keywords can't be read); the options some units are held to; the rule that keeps
  * every option active; and the rules and bought Stratagems that add an army pick of it. Whatever a sender put there is
  * dropped, and a rules version that records none, or a list that places no units, freezes none. A unit's own pick of an
- * army rule's options is left to its unit.
+ * army rule's options is left to its unit. `recordsOf` is as `withFrozenCpGains` takes it.
  */
-export function withFrozenChoiceLimits<T extends Roster>(roster: T, loaded: LoadedCatalogue): T {
+export function withFrozenChoiceLimits<T extends Roster>(roster: T, loaded: LoadedCatalogue, recordsOf = heldRecordsOf): T {
   const built = roster.built
   if (!built) return roster
   const { choiceLimits: _sent, ...kept } = built
@@ -81,7 +81,7 @@ export function withFrozenChoiceLimits<T extends Roster>(roster: T, loaded: Load
     const current = currentRosterIds({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks })
     const list = { catalogueId: current.catalogueId, detachmentIds: current.detachmentIds, picks: current.picks ?? [] }
     const rules = listRules(loaded, list)
-    const { held, placed } = heldRecordsOf(loaded, list)
+    const { held, placed } = recordsOf(loaded, list)
     // Each record a unit holds once, however many units hold it: two Captains give Codex Discipline's extra use once.
     const seen = new Set<string>()
     const unitRecords: Held[] = []

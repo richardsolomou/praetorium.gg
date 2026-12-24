@@ -4,6 +4,7 @@ import { type ArmyChoiceUse, type BattleMoment, type Command, type Roster, comma
 import { PHASES } from '../core/battlePhases'
 import { ALICE, BOB, PLAYERS, log, roster as opponentList, turns } from '../core/battle.fixtures'
 import { commandSchema } from '../core/commands'
+import { withFrozenCpGains } from '../shared/abilityCpGains'
 import { withFrozenChoiceLimits } from '../shared/choiceLimits'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { vsRecord } from './catalogue.fixtures'
@@ -498,6 +499,20 @@ it('fields a list with no built army as it came, and one whose rules can’t be 
 it('freezes the army’s pick limits on every list the service fields', async () =>
   // The sender's own limit names Forged Rule; the frozen one names Codex Paragon.
   expect((await withFrozenCombat(fielded, loaded, null)).built?.choiceLimits?.map((limit) => limit.allActive)).toEqual(['Codex Paragon']))
+
+it('fields a list with the CP gains and pick limits that reading its units for each would freeze', async () => {
+  const vox = 'space-marines.vox-relay'
+  const both = loadedWith(undefined, {
+    definitions: { unit: { [intercessorSquad.unit]: squadRecordWith({ abilities: [discipline, vox] }) } },
+    rules: [rule(vox, 'Vox Relay', { cpGain: { timing: { at: 'round-start' } } })],
+  })
+  const { frozenCombat: _combat, ...list } = await withFrozenCombat(fielded, both, null)
+  expect(list).toEqual(withFrozenChoiceLimits(withFrozenCpGains(fielded, both), both))
+  expect([
+    list.built?.units.map((unit) => unit.cpGains?.map((gain) => gain.ability)),
+    list.built?.choiceLimits?.flatMap((limit) => limit.extraUses ?? []).some((use) => use.source === 'Codex Discipline'),
+  ]).toEqual([[['Vox Relay'], ['Vox Relay']], true])
+})
 
 it('keeps a selection at a battle moment and a roll whose duplicates have no effect through the stored log', () => {
   const selection = {
