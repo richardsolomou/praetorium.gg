@@ -260,15 +260,24 @@ function SideScore({
         {clock ? (
           <p
             data-turn-time
-            className={`readout mt-1 flex flex-wrap items-center gap-x-1 text-2xs ${end ? 'justify-end' : ''} ${holds ? 'text-bone' : 'text-dim'}`}
+            className={`readout mt-1 flex flex-wrap items-center gap-x-1 text-2xs max-sm:gap-x-2 ${end ? 'justify-end' : ''} ${holds ? 'text-bone' : 'text-dim'}`}
           >
-            {paused ? <Pause aria-hidden className="size-3" /> : <Timer aria-hidden className="size-3" />}
+            {paused ? (
+              <Pause aria-hidden className="size-3" />
+            ) : (
+              <Timer aria-hidden className={cn('size-3', clock.limitMs && 'max-sm:hidden')} />
+            )}
             <span className="sr-only">{side.isActive ? (paused ? 'This turn, paused:' : 'This turn:') : 'Last turn:'}</span>
             <Elapsed clock={clock} match={turnRound === null ? { side: side.index } : { side: side.index, round: turnRound }} />
-            {/* The chess clock, once the table set a limit: what this side has left for the rest of the battle. */}
+            {/*
+             * The chess clock, once the table set a limit: what this side has left for the rest of the battle. A phone
+             * drops the icon and the dot, so both times usually fit one line and a wrap leaves no stray dot.
+             */}
             {clock.limitMs ? (
               <>
-                <span aria-hidden>·</span>
+                <span aria-hidden className="max-sm:hidden">
+                  ·
+                </span>
                 <span className="sr-only">{holds ? 'Clock running:' : 'Clock:'}</span>
                 <Remaining clock={clock} side={side.index} className="font-semibold" />
                 {playing ? <BehindPace clock={clock} side={side.index} className="basis-full font-semibold" /> : null}
