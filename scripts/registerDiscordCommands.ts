@@ -20,7 +20,9 @@ export async function registerDiscordCommands({ applicationId, clientSecret, req
       () => null,
     )
     if (!response?.ok) throw new Error(`${step} failed: Discord answered ${response ? `HTTP ${response.status}` : 'nothing'}`)
-    return response.json()
+    return response.json().catch(() => {
+      throw new Error(`${step} failed: Discord’s answer was not JSON`)
+    })
   }
   const granted = await send('Signing in as the application', '/oauth2/token', {
     method: 'POST',

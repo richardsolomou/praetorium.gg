@@ -104,6 +104,10 @@ describe.skipIf(!exists)('the Discord rules bot on the synced catalogue', () => 
     })
   })
 
+  it('says a force disposition it cannot find is not one, and lists nothing', async () => {
+    expect(await discordAnswer('mission', { you: 'Take and Hold', opponent: 'zzqx' }, ORIGIN)).toMatchObject({ outcome: 'not_found' })
+  })
+
   it('completes names, misspelt ones too, while the reference itself cannot be read', async () => {
     const readable = snapshot.value!
     snapshot.value = {

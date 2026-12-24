@@ -23,11 +23,10 @@ it('replaces the application’s commands with the token its own credentials get
   })
 })
 
-it('names the step and status of a refusal, never the secret or what Discord wrote', async () => {
-  const refusal = registerDiscordCommands({
-    applicationId,
-    clientSecret,
-    request: async () => Response.json({ error: `bad ${clientSecret}` }, { status: 401 }),
-  })
-  await expect(refusal).rejects.toThrow(/^Signing in as the application failed: Discord answered HTTP 401$/)
+it.each([
+  ['a refusal', () => Response.json({ error: `bad ${clientSecret}` }, { status: 401 }), 'Discord answered HTTP 401'],
+  ['an answer that is not JSON', () => new Response(clientSecret), 'Discord’s answer was not JSON'],
+])('names the step of %s, never the secret or what Discord wrote', async (_name, answer, reason) => {
+  const refusal = registerDiscordCommands({ applicationId, clientSecret, request: async () => answer() })
+  await expect(refusal).rejects.toThrow(new Error(`Signing in as the application failed: ${reason}`))
 })

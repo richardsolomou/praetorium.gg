@@ -72,9 +72,9 @@ export function PrivacyPolicy() {
           notifications for it, and when it was last seen. Turning them off, signing out or deleting your account removes them.
         </p>
         <p>
-          If you use Praetorium's bot on Discord, Discord sends us each command with your Discord user ID and, in a server, that server's
-          ID. We use both only to limit how often one person or server can ask, and hold them in memory without storing them. We don't keep
-          what you looked up.
+          If you use Praetorium's bot on Discord, Discord sends us each command with your Discord profile, such as your name and avatar, and
+          the server and channel you ran it in. We read only your Discord user ID and the server's ID, to limit how often one person or
+          server can ask, and hold them in memory without storing them. We keep none of the rest, or what you looked up.
         </p>
         <h3 className="text-sm tracking-label text-bone">Usage data</h3>
         <p>

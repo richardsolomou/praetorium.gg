@@ -5,7 +5,6 @@ import type { ReferenceDocument } from '../contracts/reference'
 import { momentsLabel } from '../core/awardTiming'
 import { PHASES, TURN_SCOPES } from '../core/battlePhases'
 import { uniqueBy } from '../core/collections'
-import { diceExpression } from '../core/combat'
 import { costConditions } from '../core/datasheet'
 import { withoutFactionPrefix } from '../core/name'
 import { stratagemTiming } from '../core/reminders'
@@ -74,7 +73,8 @@ export async function discordAnswer(command: DiscordCommand, options: DiscordOpt
   const resolve = (option: string) => resolveName(held.names, typedName(String(options[option] ?? '')))
   if (command === 'mission' || command === 'layout') {
     const [you, opponent] = [resolve('you'), resolve('opponent')]
-    if (!('found' in you) || !('found' in opponent)) return unmatched(held.kind, held.names, links)
+    if ('candidates' in you) return unmatched(held.kind, you.candidates, links)
+    if ('candidates' in opponent) return unmatched(held.kind, opponent.candidates, links)
     return command === 'mission'
       ? missionAnswer(you.found, opponent.found, links)
       : layoutAnswer(you.found, opponent.found, options.layout, links)
@@ -104,7 +104,7 @@ function unmatched(kind: NameKind, candidates: readonly DiscordName[], links: Li
       url: links('/search'),
       blocks: [
         { entries: ['Run the command again and pick one from the list as you type.'] },
-        { entries: candidates.slice(0, 10).map((entry) => `- ${link(entry.label, links(entry.url))}`) },
+        { entries: candidates.map((entry) => `- ${link(entry.label, links(entry.url))}`) },
       ],
     }),
   }
@@ -269,10 +269,11 @@ function detachmentAnswer(detachment: Detachment, document: ReferenceDocument, f
 
 function ruleAnswer(document: ReferenceDocument, found: DiscordName, links: Links): DiscordAnswer {
   const { sections, attribution } = withRuleSummaries(document)
-  const [rule, ...others] = sections
-  if (!rule) return unavailable
+  // A rule with no number, cost or summary has no section of its own, and a clarification's must not stand in for it.
+  const rule = sections.find((section) => section.url === document.url)
+  const others = sections.filter((section) => section !== rule)
   // A rule's own text is its number and cost; what it does is only ever its VS Data summary.
-  const cost = rule.text.split('\n').find((text) => /^\d+ CP$/.test(text))
+  const cost = rule?.text.split('\n').find((text) => /^\d+ CP$/.test(text))
   return answered(
     {
       title: found.code ? `${found.code} ${found.name}` : found.name,
@@ -280,7 +281,7 @@ function ruleAnswer(document: ReferenceDocument, found: DiscordName, links: Link
       attribution,
       blocks: [
         { entries: [line(found.context, cost)] },
-        { entries: [rule.ruleSummary?.text ?? NO_SUMMARY] },
+        { entries: [rule?.ruleSummary?.text ?? NO_SUMMARY] },
         {
           heading: 'Clarifications',
           entries: others.flatMap((section) => (section.ruleSummary ? [explained({ ...section, name: section.title })] : [])),
@@ -376,16 +377,29 @@ async function layoutAnswer(
   )
 }
 
-function rolled({ dice, target }: DiscordOptions): DiscordAnswer {
-  const expression = diceExpression(String(dice ?? ''))
-  if (!expression?.dice) return { outcome: 'invalid', text: 'Roll up to 10 D6 or D3, with an optional bonus, such as 5D6 or D3+1.' }
-  const { sides, bonus } = expression
-  const rolls = Array.from({ length: expression.dice }, () => randomInt(1, sides + 1)).toSorted((left, right) => right - left)
-  const lines = [`${rolls.map((value) => `**${value}**`).join(' ')}${bonus ? ` + ${bonus}` : ''}`]
-  if (rolls.length > 1 || bonus) lines.push(`Total ${rolls.reduce((sum, value) => sum + value, bonus)}`)
-  if (typeof target === 'number') lines.push(`${rolls.filter((value) => value >= target).length} of ${rolls.length} rolled ${target}+`)
-  return {
-    outcome: 'answered',
-    embed: { title: `${expression.dice}D${sides}${bonus ? `+${bonus}` : ''}`, description: lines.join('\n') },
-  }
+/** The most dice one roll takes, and the most it lists one by one rather than counting each face. */
+const DICE_MAX = 100
+const DICE_LISTED = 10
+
+/** A dice expression to roll. The simulator's `diceExpression` stops at 10 dice, the most a weapon's odds are worked out for. */
+function diceToRoll(typed: string) {
+  const match = /^(\d{0,3})D([36])(?:\+(\d{1,2}))?$/i.exec(typed.replaceAll(/\s/g, ''))
+  const dice = Number(match?.[1] || 1)
+  return match && dice >= 1 && dice <= DICE_MAX ? { dice, sides: Number(match[2]), bonus: Number(match[3] ?? 0) } : null
+}
+
+function rolled({ dice: typed, target }: DiscordOptions): DiscordAnswer {
+  const expression = diceToRoll(String(typed ?? ''))
+  if (!expression) return { outcome: 'invalid', text: `Roll up to ${DICE_MAX} D6 or D3, with an optional bonus, such as 5D6 or D3+1.` }
+  const { dice, sides, bonus } = expression
+  const rolls = Array.from({ length: dice }, () => randomInt(1, sides + 1)).toSorted((left, right) => right - left)
+  const faces = Array.from({ length: sides }, (_, at) => sides - at)
+  const shown =
+    dice > DICE_LISTED
+      ? faces.map((face) => `**${face}** × ${rolls.filter((value) => value === face).length}`).join(' · ')
+      : rolls.map((value) => `**${value}**`).join(' ')
+  const lines = [`${shown}${bonus ? ` + ${bonus}` : ''}`]
+  if (dice > 1 || bonus) lines.push(`Total ${rolls.reduce((sum, value) => sum + value, bonus)}`)
+  if (typeof target === 'number') lines.push(`${rolls.filter((value) => value >= target).length} of ${dice} rolled ${target}+`)
+  return { outcome: 'answered', embed: { title: `${dice}D${sides}${bonus ? `+${bonus}` : ''}`, description: lines.join('\n') } }
 }

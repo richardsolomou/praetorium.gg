@@ -47,7 +47,7 @@ const COMMANDS = [
     name: 'roll',
     description: 'Roll dice',
     options: [
-      { type: STRING, name: 'dice', description: 'Up to 10 dice, such as 5D6 or D3+1', required: true, max_length: 20 },
+      { type: STRING, name: 'dice', description: 'Up to 100 dice, such as 5D6 or D3+1', required: true, max_length: 20 },
       { type: INTEGER, name: 'target', description: 'Count the dice that roll this or higher', min_value: 2, max_value: 6 },
     ],
   },

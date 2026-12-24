@@ -50,6 +50,14 @@ it.each<[string, Signing]>([
   expect(await deliver({ type: 1 }, signing)).toMatchObject({ status: 401, answer: null })
 })
 
+it.each<[string, Record<string, string>]>([
+  ['with no signature', {}],
+  ['with a signature that is not one', { 'x-signature-ed25519': 'zz', 'x-signature-timestamp': String(NOW / 1000) }],
+])('answers 401 to a request %s, as Discord sends to test the address', async (_name, headers) => {
+  const request = new Request('https://praetorium.gg/api/discord/interactions', { method: 'POST', headers, body: '{"type":1}' })
+  expect((await discordInteractionResponse(request, { key, capture: () => undefined, now: () => NOW })).status).toBe(401)
+})
+
 it('refuses a body larger than any interaction', async () => {
   expect((await deliver({ type: 1, padding: 'x'.repeat(65_536) })).status).toBe(413)
 })
@@ -67,8 +75,22 @@ it('posts a roll to the channel, with nothing in it able to notify anyone', asyn
   expect(events).toEqual([{ command: 'roll', outcome: 'answered', install: 'server', duration_ms: expect.any(Number) }])
 })
 
+it('counts each face of a roll too long to list, up to 100 dice', async () => {
+  const { answer } = await deliver(command('roll', { dice: '100d6', target: 4 }, 'horde'))
+  const { description } = (answer!.data.embeds as { description: string }[])[0]!
+  const faces = [...description.matchAll(/\*\*([1-6])\*\* × (\d+)/g)].map(([, face, count]) => ({
+    face: Number(face),
+    count: Number(count),
+  }))
+  const counted = (from: number) => faces.reduce((sum, { face, count }) => sum + (face >= from ? count : 0), 0)
+  expect(faces.map(({ face }) => face)).toEqual([6, 5, 4, 3, 2, 1])
+  expect(counted(1)).toBe(100)
+  expect(description).toContain(`Total ${faces.reduce((sum, { face, count }) => sum + face * count, 0)}\n${counted(4)} of 100 rolled 4+`)
+})
+
 it.each([
   ['a dice expression it cannot roll', command('roll', { dice: '@everyone 99d100' }, 'typist'), 'invalid'],
+  ['more dice than it rolls', command('roll', { dice: '101D6' }, 'greedy'), 'invalid'],
   ['a lookup while the reference loads', command('unit', { name: '@everyone' }, 'early'), 'unavailable'],
 ])('tells only the asker about %s, without repeating what they typed', async (_name, interaction, outcome) => {
   const { answer, events } = await deliver(interaction)
