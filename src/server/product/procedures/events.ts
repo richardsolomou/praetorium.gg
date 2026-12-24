@@ -1,3 +1,4 @@
+import { count, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { detachmentIds } from '../../../core/savedRoster'
 import { pointsBudgetError, pointsSpent, POINTS_BUDGET_MAX, POINTS_BUDGET_MIN, type FormatRuleId, type Roster } from '../../../core/battle'
@@ -29,6 +30,7 @@ import {
   GROUP_DESCRIPTION_MAX_LENGTH,
   GROUP_MEMBER_MAX,
   GROUP_NAME_MAX_LENGTH,
+  hiddenListGameOpen,
   isGroupOrganizer,
   type GroupMemberStatus,
   type GroupRole,
@@ -46,8 +48,9 @@ import {
 } from '../../../core/groupLeague'
 import { groupBy } from '../../../core/collections'
 import { TABLE_SHAPES, type TableShape } from '../../../core/tableShape'
-import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
+import { SenderError, t, type Context, type RowOf, type SealedEntryHeader, procedure, readProcedure } from '../runtime'
 import type * as schema from '../../../db/schema'
+import { sealedEventEntries } from '../../../db/schema'
 import {
   acceptedFriendIds,
   answeredInSealedEvent,
@@ -61,10 +64,12 @@ import {
   eventTitle,
   fixClocks,
   gamePastAt,
+  gamesPastAt,
   groupBattlesRevision,
   hiddenListGameHosts,
   hostOfEvent,
   hostOrganizerIds,
+  hostsOf,
   hostToken,
   idInput,
   isGroupMember,
@@ -117,13 +122,11 @@ export async function latestSwissRound(ctx: Context, event: SealedEventRow) {
 /** Each team's players at a team tournament, in the order they joined; only an accepted entrant plays for one. */
 export async function squadMembers(ctx: Context, eventId: string) {
   const entries = await sealedEventEntriesFor(ctx, eventId)
-  return new Map(
-    (await ctx.db.eventSquads.eventId.filter(eventId)).map((squad): [string, string[]] => [
-      squad.id,
-      entries.filter((entry) => entry.status === 'accepted' && entry.squadId === squad.id).map((entry) => entry.userId),
-    ]),
-  )
+  return new Map((await ctx.db.eventSquads.eventId.filter(eventId)).map((squad) => [squad.id, squadPlayers(entries, squad.id)]))
 }
+
+const squadPlayers = (entries: readonly SealedEntryHeader[], squadId: string) =>
+  entries.filter((entry) => entry.status === 'accepted' && entry.squadId === squadId).map((entry) => entry.userId)
 
 /** Takes an entrant off their team; a team nobody plays for any more is gone, so its name is free again. */
 export async function leaveSquad(ctx: Context, entry: SealedEventEntryRow) {
@@ -216,58 +219,82 @@ export async function swissEnds(ctx: Context, events: readonly SealedEventRow[])
 }
 
 /**
- * Whether an event is still on: a hidden-list game while it is open or a battle it started is still going, as its group page
- * shows it, and a Swiss tournament until it is over. Other tournaments have no end, so they stay on.
+ * Which of these events are still on: a hidden-list game while it is open or a battle it started is still going, as its group
+ * page shows it, and a Swiss tournament until it is over. Other tournaments have no end, so they stay on.
  */
-export async function eventOn(ctx: Context, host: EventHost) {
-  if (host.kind === 'tournament') return !(await swissEnds(ctx, [host.event])).has(host.event.id)
-  if (!(await pastHiddenListGame(ctx, host))) return true
-  for (const row of await ctx.db.eventBattles.eventId.filter(host.event.id))
-    if ((await ctx.db.battles.id.find(row.battleId)) && (await finishedAt(ctx, row.battleId)) === null) return true
-  return false
+export async function eventsOn(ctx: Context, hosts: readonly EventHost[]) {
+  const ends = await swissEnds(
+    ctx,
+    hosts.flatMap((host) => (host.kind === 'tournament' ? [host.event] : [])),
+  )
+  const games = hosts.filter((host) => host.kind === 'group')
+  const pastAt = await gamesPastAt(ctx, games)
+  const now = safeNumber(nowMs(ctx))
+  const past = new Set(games.flatMap(({ event }) => (hiddenListGameOpen({ pastAt: pastAt.get(event.id)! }, now) ? [] : [event.id])))
+  const started = await ctx.db.eventBattles.eventId.filterAny([...past])
+  const finishes = await finishesOf(
+    ctx,
+    started.map((row) => row.battleId),
+  )
+  const playing = new Set(started.flatMap((row) => (finishes.get(row.battleId) === null ? [row.eventId] : [])))
+  return new Set(hosts.flatMap(({ event: { id } }) => (ends.has(id) || (past.has(id) && !playing.has(id)) ? [] : [id])))
 }
 
 /** Who hosts an event, as every read names it: a tournament with its admins, or the group whose game it is. */
-export async function hostFields(ctx: Context, host: EventHost) {
+export function hostFields(host: EventHost, adminIds: string[]) {
   return {
     kind: host.kind,
     token: hostToken(host),
-    tournament: host.kind === 'tournament' ? { ...host.tournament, adminIds: await tournamentAdminIds(ctx, host.tournament.id) } : null,
+    tournament: host.kind === 'tournament' ? { ...host.tournament, adminIds } : null,
     group: host.kind === 'group' ? { token: host.group.token, name: host.group.name } : null,
     event: host.event,
   }
 }
 
-export async function eventRecord(ctx: Context, host: EventHost) {
+async function eventRecord(ctx: Context, host: EventHost, lists: boolean) {
   const { event } = host
-  const pairings = []
-  for (const pairing of await roundPairings(ctx, event.id)) pairings.push(await pairingView(ctx, pairing))
-  const squads = []
-  for (const [id, memberIds] of await squadMembers(ctx, event.id))
-    squads.push({ id, name: (await ctx.db.eventSquads.id.find(id))!.name, memberIds })
+  // Independent reads go out together, so the transaction's connection pipelines them instead of waiting on each.
+  const [adminIds, organizerIds, entries, teams, teamWarlords, pairings, squads, matches, picks, battlefields, privateTo] =
+    await Promise.all([
+      host.kind === 'tournament' ? tournamentAdminIds(ctx, host.tournament.id) : [],
+      hostOrganizerIds(ctx, host),
+      lists
+        ? sealedEventEntriesFor(ctx, event.id)
+        : ctx.db.sealedEntryHeaders.eventId
+            .filter(event.id)
+            .then((rows) => rows.sort(byJoined).map((row) => ({ ...row, rosterSnapshot: undefined }))),
+      ctx.db.sealedEventTeams.eventId.filter(event.id),
+      ctx.db.sealedEventTeamWarlords.eventId.filter(event.id),
+      roundPairings(ctx, event.id).then((rows) => pairingViews(ctx, rows)),
+      ctx.db.eventSquads.eventId.filter(event.id),
+      squadMatchRows(ctx, event.id),
+      squadPickRows(ctx, event.id),
+      ctx.db.eventBattlefields.eventId.filter(event.id),
+      privateReaders(ctx, host),
+    ])
   return {
-    ...(await hostFields(ctx, host)),
-    organizerIds: await hostOrganizerIds(ctx, host),
-    entries: await sealedEventEntriesFor(ctx, event.id),
-    teams: (await ctx.db.sealedEventTeams.eventId.filter(event.id)).map(({ teamId, disposition }) => ({ teamId, disposition })),
-    teamWarlords: (await ctx.db.sealedEventTeamWarlords.eventId.filter(event.id)).map(({ teamId, userId }) => ({ teamId, userId })),
+    ...hostFields(host, adminIds),
+    organizerIds,
+    entries,
+    teams: teams.map(({ teamId, disposition }) => ({ teamId, disposition })),
+    teamWarlords: teamWarlords.map(({ teamId, userId }) => ({ teamId, userId })),
     pairings,
-    squads,
-    squadMatches: (await squadMatchRows(ctx, event.id)).map((match) => ({
+    squads: squads.map(({ id, name }) => ({ id, name, memberIds: squadPlayers(entries, id) })),
+    squadMatches: matches.map((match) => ({
       round: match.round,
       table: match.table,
       aId: match.aId,
       bId: match.bId ?? null,
     })),
     // Every pick, chosen or revealed: the server shows a team its own and everyone only what both teams have revealed.
-    squadPicks: (await squadPickRows(ctx, event.id)).map(({ key: _key, eventId: _eventId, ...pick }) => pick),
-    battlefields: (await ctx.db.eventBattlefields.eventId.filter(event.id)).map((row) => ({
+    squadPicks: picks.map(({ key: _key, eventId: _eventId, ...pick }) => pick),
+    battlefields: battlefields.map((row) => ({
       round: row.round,
       table: row.table,
       patternId: row.patternId,
       terrainLayoutId: row.terrainLayoutId,
     })),
-    privateTo: await privateReaders(ctx, host),
+    privateTo,
   }
 }
 
@@ -279,22 +306,28 @@ export async function privateReaders(ctx: Context, host: EventHost) {
     .map((member) => member.userId)
 }
 
-export async function pairingView(ctx: Context, pairing: RowOf<typeof schema.roundPairings>) {
-  return {
+export async function pairingViews(ctx: Context, pairings: readonly RowOf<typeof schema.roundPairings>[]) {
+  const battles = await ctx.db.battles.id.filterAny(pairings.flatMap((pairing) => pairing.battleId ?? []))
+  const tokens = new Map(battles.map((battle) => [battle.id, battle.token]))
+  return pairings.map((pairing) => ({
     key: pairing.key,
     round: pairing.round,
     table: pairing.table,
     aId: pairing.aId,
     bId: pairing.bId ?? null,
-    battleToken: pairing.battleId ? ((await ctx.db.battles.id.find(pairing.battleId))?.token ?? null) : null,
-  }
+    battleToken: (pairing.battleId && tokens.get(pairing.battleId)) || null,
+  }))
 }
 
-export const sealedEventByToken = readProcedure({ token: t.string(), eventToken: t.string() }, async (tx, { token, eventToken }) => {
-  if (token.length > MAX_ID_LENGTH || eventToken.length > MAX_ID_LENGTH) throw new SenderError('Invalid sealed event token')
-  const host = await namedHost(tx, token, eventToken)
-  return host ? await eventRecord(tx, host) : null
-})
+/** An event as its page reads it; without `lists`, every entry reads as if it had sealed none, for a reader of its tables alone. */
+export const sealedEventByToken = readProcedure(
+  { token: t.string(), eventToken: t.string(), lists: t.bool() },
+  async (tx, { token, eventToken, lists }) => {
+    if (token.length > MAX_ID_LENGTH || eventToken.length > MAX_ID_LENGTH) throw new SenderError('Invalid sealed event token')
+    const host = await namedHost(tx, token, eventToken)
+    return host ? await eventRecord(tx, host, lists) : null
+  },
+)
 
 /**
  * Where an old link lands: the event its `?event=` names, a tournament, a group (once a league), or a hidden-list game by its
@@ -550,34 +583,53 @@ function leagueEnd(
 export const sealedEventsVisibleTo = readProcedure({ userId: t.string(), limit: t.u32() }, async (tx, { userId, limit }) => {
   if (userId.length > MAX_ID_LENGTH || limit < 1 || limit > 100) throw new SenderError('Invalid sealed event list')
   const personal = userId ? await personalEventIds(tx, userId) : new Set<string>()
-  const hosts: EventHost[] = []
-  let scanned = 0
-  for (const tournament of await tx.db.tournaments.iter()) {
-    if (++scanned > 100_000) throw new SenderError('Sealed event list is too large')
-    if (tournament.visibility !== 'public' && !personal.has(tournament.eventId)) continue
-    const event = await tx.db.sealedEvents.id.find(tournament.eventId)
-    if (event) hosts.push({ kind: 'tournament', tournament, event })
-  }
-  for (const eventId of personal) {
-    const event = await tx.db.sealedEvents.id.find(eventId)
-    const host = event && (await hostOfEvent(tx, event))
-    if (host?.kind === 'group') hosts.push(host)
-  }
+  const all = await tx.db.tournaments.iter()
+  if (all.length > 100_000) throw new SenderError('Sealed event list is too large')
+  const shown = all.filter((tournament) => tournament.visibility === 'public' || personal.has(tournament.eventId))
+  const ids = new Set([...shown.map((tournament) => tournament.eventId), ...personal])
+  const found = new Map((await tx.db.sealedEvents.id.filterAny([...ids])).map((event) => [event.id, event]))
+  const hosts = [
+    ...(
+      await hostsOf(
+        tx,
+        [...ids].flatMap((id) => found.get(id) ?? []),
+      )
+    ).values(),
+  ]
   hosts.sort((a, b) => Number(personal.has(b.event.id)) - Number(personal.has(a.event.id)) || Number(b.event.createdAt - a.event.createdAt))
-  const listed = []
-  for (const host of hosts.slice(0, limit)) {
-    const entries = await sealedEventEntriesFor(tx, host.event.id)
-    listed.push({
-      ...(await hostFields(tx, host)),
-      personal: personal.has(host.event.id),
-      joined: entries.length,
-      accepted: entries.filter((entry) => entry.status === 'accepted').length,
-      occupied: entries.filter((entry) => entry.status !== 'rejected').length,
-      ownEntry: entries.find((entry) => entry.userId === userId) ?? null,
-      pastAt: host.kind === 'group' ? await gamePastAt(tx, host) : null,
-    })
-  }
-  return listed
+  const listed = hosts.slice(0, limit)
+  const listedIds = listed.map((host) => host.event.id)
+  const [admins, entrants, own, pastAt] = await Promise.all([
+    tx.db.tournamentAdmins.tournamentId.filterAny(listed.flatMap((host) => (host.kind === 'tournament' ? [host.tournament.id] : []))),
+    // Counted in the database: every entrant's row holds the whole list they sealed.
+    tx.sql
+      .select({ eventId: sealedEventEntries.eventId, status: sealedEventEntries.status, entrants: count() })
+      .from(sealedEventEntries)
+      .where(inArray(sealedEventEntries.eventId, listedIds))
+      .groupBy(sealedEventEntries.eventId, sealedEventEntries.status),
+    tx.db.sealedEventEntries.key.filterAny(userId ? listedIds.map((id) => JSON.stringify([id, userId])) : []),
+    gamesPastAt(
+      tx,
+      listed.filter((host) => host.kind === 'group'),
+    ),
+  ])
+  return listed.map((host) => {
+    const eventId = host.event.id
+    const entered = (test: (status: string) => boolean) =>
+      entrants.reduce((sum, row) => (row.eventId === eventId && test(row.status) ? sum + row.entrants : sum), 0)
+    return {
+      ...hostFields(
+        host,
+        admins.flatMap((row) => (host.kind === 'tournament' && row.tournamentId === host.tournament.id ? [row.userId] : [])),
+      ),
+      personal: personal.has(eventId),
+      joined: entered(() => true),
+      accepted: entered((status) => status === 'accepted'),
+      occupied: entered((status) => status !== 'rejected'),
+      ownEntry: own.find((entry) => entry.eventId === eventId) ?? null,
+      pastAt: pastAt.get(eventId) ?? null,
+    }
+  })
 })
 
 /** The saved list behind each of a player's own sealed entries, by its event and by the host its battles name. */
@@ -630,45 +682,66 @@ export const outdatedSealedEventEntriesForRoster = readProcedure(
   },
 )
 
-/** Whether a reader may find an event in lists: a public tournament or group, or one of their own. */
-export async function listsEvent(ctx: Context, host: EventHost, readerId: string, personal: ReadonlySet<string>) {
+/** Whether a reader may find an event in lists: a public tournament or group, a group they are in, or one of their own. */
+function listsEvent(host: EventHost, personal: ReadonlySet<string>, groupIds: ReadonlySet<string>) {
   if (personal.has(host.event.id)) return true
   if (host.kind === 'tournament') return host.tournament.visibility === 'public'
-  return host.group.visibility === 'public' || (await isGroupMember(ctx, host.group.id, readerId))
+  return host.group.visibility === 'public' || groupIds.has(host.group.id)
 }
+
+const FRIEND_ROSTERS = 50
 
 /** Friends' sealed lists from revealed events the viewer can list and that are still on, newest reveal first. */
 export const friendSealedEventRosters = readProcedure({ viewerId: t.string() }, async (tx, { viewerId }) => {
   if (!validId(viewerId)) throw new SenderError('Invalid sealed event roster list')
-  const personal = await personalEventIds(tx, viewerId)
-  const on = new Map<string, boolean>()
+  const [personal, friendIds, memberships] = await Promise.all([
+    personalEventIds(tx, viewerId),
+    acceptedFriendIds(tx, viewerId),
+    tx.db.groupMembers.userId.filter(viewerId),
+  ])
+  const groupIds = new Set(memberships.flatMap((member) => (member.status === 'accepted' ? [member.groupId] : [])))
+  const entries = await tx.db.sealedEntryHeaders.userId.filterAny([...friendIds])
+  if (entries.length > 10_000) throw new SenderError('Too many sealed event entries')
+  const accepted = groupBy(
+    entries.filter((entry) => entry.status === 'accepted'),
+    (entry) => entry.userId,
+  )
+  const events = await tx.db.sealedEvents.id.filterAny([...new Set([...accepted.values()].flat().map((entry) => entry.eventId))])
+  const hosts = await hostsOf(
+    tx,
+    events.filter((event) => event.revealedAt !== undefined),
+  )
+  const listed = [...hosts.values()].filter((host) => listsEvent(host, personal, groupIds))
+  const on = await eventsOn(tx, listed)
+  const shown = [...friendIds]
+    .flatMap((friendId) => accepted.get(friendId) ?? [])
+    .flatMap((entry) => {
+      const host = on.has(entry.eventId) ? hosts.get(entry.eventId) : undefined
+      return host ? [{ entry, host, revealedAt: host.event.revealedAt! }] : []
+    })
+    .sort((a, b) => Number(b.revealedAt - a.revealedAt))
   const rosters = []
-  let scanned = 0
-  for (const friendId of await acceptedFriendIds(tx, viewerId)) {
-    for (const entry of await tx.db.sealedEventEntries.userId.filter(friendId)) {
-      if (++scanned > 10_000) throw new SenderError('Too many sealed event entries')
-      if (entry.status !== 'accepted' || entry.rosterSnapshot === undefined) continue
-      const event = await tx.db.sealedEvents.id.find(entry.eventId)
-      if (!event || event.revealedAt === undefined) continue
-      const host = await hostOfEvent(tx, event)
-      if (!host || !(await listsEvent(tx, host, viewerId, personal))) continue
-      if (!on.has(event.id)) on.set(event.id, await eventOn(tx, host))
-      if (!on.get(event.id)) continue
-      const catalogueId = rosterSnapshotOrNull(entry.rosterSnapshot)?.built?.catalogueId
+  // The lists themselves are read last, only from revealed events, and only until enough of them name an army.
+  for (let at = 0; at < shown.length && rosters.length < FRIEND_ROSTERS; at += FRIEND_ROSTERS) {
+    const page = shown.slice(at, at + FRIEND_ROSTERS)
+    const sealed = new Map(
+      (await tx.db.sealedEventEntries.key.filterAny(page.map(({ entry }) => entry.key))).map((row) => [row.key, row.rosterSnapshot]),
+    )
+    for (const { entry, host, revealedAt } of page) {
+      const catalogueId = rosterSnapshotOrNull(sealed.get(entry.key))?.built?.catalogueId
       if (!catalogueId) continue
       rosters.push({
         hostToken: hostToken(host),
         hostName: eventTitle(host),
-        eventToken: event.token,
-        userId: friendId,
+        eventToken: host.event.token,
+        userId: entry.userId,
         rosterName: entry.rosterName ?? '',
         catalogueId,
-        revealedAt: event.revealedAt,
+        revealedAt,
       })
     }
   }
-  rosters.sort((a, b) => Number(b.revealedAt - a.revealedAt))
-  return rosters.slice(0, 50)
+  return rosters.slice(0, FRIEND_ROSTERS)
 })
 
 export const sealedEventBattleCandidates = readProcedure(
@@ -1529,7 +1602,7 @@ async function pastGroupLeagues(tx: Context, group: GroupRow) {
         endedAt: league.endedAt,
         players: JSON.parse(league.players) as { userId: string; withdrawn: boolean }[],
         game,
-        fixtures: await Promise.all(pairings.map((pairing) => pairingView(tx, pairing))),
+        fixtures: await pairingViews(tx, pairings),
       }
     }),
   )

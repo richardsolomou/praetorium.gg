@@ -344,8 +344,8 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
       return rosterSnapshotOrNull(snapshot)?.built?.limit ?? null
     }
 
-    async sealedEventByToken(token: string, viewerId: string | null = null, eventToken?: string) {
-      const record = await this.product.sealedEventByToken(token, eventToken)
+    async sealedEventByToken(token: string, viewerId: string | null = null, eventToken?: string, lists = true) {
+      const record = await this.product.sealedEventByToken(token, eventToken, lists)
       if (!record || (record.privateTo && !record.privateTo.includes(viewerId ?? ''))) return undefined
       const { kind, tournament, group, event, organizerIds, entries, teams, teamWarlords, pairings, squadPicks } = record
       const profiles = await this.accounts.profilesByIds([
