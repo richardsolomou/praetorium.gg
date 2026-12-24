@@ -32,6 +32,7 @@ import {
   opponentsQuery,
 } from '../queries'
 import { refreshBattleFeed } from './refreshBattleFeed'
+import { keepCarriedAnswers } from './accountReads'
 import { prepareBattles } from './prepareBattles'
 import { prepareRosters } from './prepareRosters'
 import { prepareSealedEvents } from './prepareSealedEvents'
@@ -194,6 +195,7 @@ export function AppPersistence() {
         }
         ready = true
         save()
+        void keepCarriedAnswers(client).catch(() => {})
       })
     })
     const cancelPreparation = afterInitialScreen(router, () => void refresh(), 10_000)
