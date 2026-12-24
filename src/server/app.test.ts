@@ -1,5 +1,5 @@
-import { afterEach, expect, it, vi } from 'vitest'
-import { readiness, warm } from './app'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { onceReady, readiness, warm } from './app'
 import { prepareReference } from './referenceApi'
 import type { Steps } from '../shared/steps'
 
@@ -109,6 +109,91 @@ it('still answers startup readiness when the reference cannot be prepared', asyn
   await expect(warm({ ...projections(), construction: construction(0).steps }, true)).resolves.toBeUndefined()
 })
 
+describe('a first build that fails', () => {
+  const failing = () => ({
+    ...projections(),
+    *construction(): Steps<void> {
+      yield
+      throw new Error('edition has no catalogue data')
+    },
+  })
+  /** Another server that answers until `gone`, asked again at once, and how often it was asked. */
+  function otherServer() {
+    const state = { gone: false, asked: 0 }
+    servers.push(state)
+    const answers = async () => {
+      state.asked++
+      return !state.gone
+    }
+    return { state, answers, askAgain: () => new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 0)) }
+  }
+  const settles = (warming: Promise<void>) => {
+    const outcome = { ready: false }
+    holds.push(warming.then(() => (outcome.ready = true)))
+    return outcome
+  }
+  // A held start asks until it is let go, and the test files after this one share its process and its timers.
+  const servers: { gone: boolean }[] = []
+  const holds: Promise<unknown>[] = []
+  beforeEach(() => void vi.spyOn(console, 'error').mockImplementation(() => {}))
+  afterEach(async () => {
+    for (const server of servers.splice(0)) server.gone = true
+    await Promise.all(holds.splice(0))
+    vi.restoreAllMocks()
+  })
+
+  it('never finishes the start while another server answers, and serves what it can once none does', async () => {
+    const other = otherServer()
+    const outcome = settles(warm(failing(), true, undefined, other))
+    await turns(20)
+    const whileAnswering = outcome.ready
+    other.state.gone = true
+    await turns(20)
+    expect({ whileAnswering, afterwards: outcome.ready }).toEqual({ whileAnswering: false, afterwards: true })
+  })
+
+  it('asks this server’s public address, which nothing routes to it before it is ready', async () => {
+    vi.stubEnv('APP_URL', 'https://example.test')
+    const asked: string[] = []
+    vi.stubGlobal('fetch', async (input: URL) => {
+      asked.push(input.href)
+      return new Response(null, { status: 200 })
+    })
+    const instance = failing()
+    let ready = false
+    void warm(instance, true).then(() => (ready = true))
+    await turns(20)
+    // Its next look, seconds after this test, finds a newer catalogue and asks no more.
+    instance.construction = construction(0).steps
+    vi.unstubAllGlobals()
+    // Asked once, and waiting before it asks again.
+    expect({ asked, ready }).toEqual({ asked: ['https://example.test/api/health'], ready: false })
+  })
+
+  it('starts no other warm read while it is held', async () => {
+    const reads = vi.fn(async () => {})
+    settles(warm(failing(), true, reads, otherServer()))
+    await turns(20)
+    expect(reads).not.toHaveBeenCalled()
+  })
+
+  it('lets go once a newer catalogue replaces the one that failed', async () => {
+    const instance = failing()
+    const outcome = settles(warm(instance, true, undefined, otherServer()))
+    await turns(20)
+    instance.construction = construction(0).steps
+    await turns(20)
+    expect(outcome.ready).toBe(true)
+  })
+
+  it('asks nothing for a server already serving, whose catalogue swap failed', async () => {
+    const other = otherServer()
+    await warm(failing(), false, undefined, other)
+    await turns(5)
+    expect(other.state.asked).toBe(0)
+  })
+})
+
 it('serves other work while startup readiness waits for construction', async () => {
   let answered = false
   const warming = warm({ ...projections(), construction: construction(50, 5).steps }, true).then(() => (answered = true))
@@ -210,4 +295,36 @@ it('answers readiness without waiting for the build of a swap on a replica alrea
   void startup.ready().then(() => (answered = true))
   await turns(2)
   expect(answered).toBe(true)
+})
+
+it('tells the reads after the serving build once a newer catalogue replaced theirs', async () => {
+  const instance = { ...projections(), construction: construction(0).steps }
+  const seen: boolean[] = []
+  await warm(instance, true, async (current) => {
+    seen.push(current())
+    instance.construction = construction(0).steps
+    seen.push(current())
+  })
+  expect(seen).toEqual([true, false])
+})
+
+it('starts what follows a warm-up only once the server is ready, and again after each swap', async () => {
+  const happened: string[] = []
+  const finish: (() => void)[] = []
+  const startup = readiness(async () => {
+    await turns(1)
+    onceReady(Promise.resolve(), startup.ready, async () => happened.push('pickers'))
+    await new Promise<void>((resolve) => finish.push(resolve))
+  })
+  startup.warm()
+  void startup.ready().then(() => happened.push('ready'))
+  await turns(5)
+  const whileWarming = [...happened]
+  finish[0]!()
+  await turns(5)
+  // A swap on a server already serving, whose own warm-up it does not wait for.
+  startup.warm()
+  await turns(5)
+
+  expect({ whileWarming, happened }).toEqual({ whileWarming: [], happened: ['ready', 'pickers', 'pickers'] })
 })

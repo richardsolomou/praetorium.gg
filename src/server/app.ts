@@ -69,6 +69,7 @@ import { reportRuntimeMetrics } from './runtimeMetrics'
 import type { BattleFaction } from '../shared/battleSummary'
 import { type Steps, stepThrough, stepwise } from '../shared/steps'
 import { planBattlefieldDigest } from './planBattlefields'
+import { anotherServerAnswers } from './otherServer'
 import { startup as timed } from './startupTimings'
 
 export type App = {
@@ -225,6 +226,8 @@ const sync = {
 }
 
 const SLICE_MS = 20
+/** How long a start whose first build failed waits before it asks again whether another server still answers. */
+const ASK_AGAIN_MS = 15_000
 // An unref'd immediate lets the loop sleep until some other event wakes it; an unref'd timer wakes it within a millisecond.
 const nextTurn = () => yieldToEventLoop(0, undefined, { ref: false })
 
@@ -236,12 +239,19 @@ const nextTurn = () => yieldToEventLoop(0, undefined, { ref: false })
  * With `untilBuilt`, the returned promise also waits for the serving build, the reference corpus, and the reads
  * `afterServing` warms, so a replica takes traffic only once nothing most players open is cold; `readiness` decides
  * when. A rules version that is not the default loads only when a request reads it.
+ *
+ * A first build that fails leaves pages broken, so a start does not finish while another server still answers
+ * (`otherServer`), which it would replace: that one keeps serving. Once none does, serving the rest beats serving nothing.
  */
 export async function warm(
   instance: Pick<App, 'searchIndexFor' | 'canonicalCatalogue' | 'combatUnits' | 'catalogue' | 'construction' | 'servingEditions'>,
   untilBuilt = false,
-  /** Reads that are slow cold and want the serving build, started once it is built; they never reject. */
-  afterServing: () => Promise<unknown> = async () => undefined,
+  /**
+   * Reads that are slow cold and want the serving build, started once it is built; they never reject. `current` says
+   * whether this warm-up's catalogue still serves.
+   */
+  afterServing: (current: () => boolean) => Promise<unknown> = async () => undefined,
+  otherServer = { answers: () => anotherServerAnswers(), askAgain: () => yieldToEventLoop(ASK_AGAIN_MS, undefined, { ref: false }) },
 ) {
   await nextTurn()
   try {
@@ -258,7 +268,16 @@ export async function warm(
   }
   const { construction } = instance
   const current = () => instance.construction === construction
-  const failed = (error: unknown) => reportServerFailure({ event: 'catalogue_construction_failed', error })
+  const failed = async (error: unknown) => {
+    reportServerFailure({ event: 'catalogue_construction_failed', error })
+    if (!untilBuilt) return
+    let held = false
+    while (current() && (await otherServer.answers())) {
+      if (!held) reportServerFailure({ event: 'start_held_for_other_server' }, 'warn')
+      held = true
+      await otherServer.askAgain()
+    }
+  }
   // A browser-test stack opens a few factions, and building all of them starves the browsers sharing its runner. It
   // still loads the default rules versions, which take about 20 s cold, before it answers readiness, so the first spec
   // to read one is not left waiting past its assertion's timeout.
@@ -269,7 +288,7 @@ export async function warm(
   }
   const serving = inBackground(construction(), current).catch(failed)
   const prepared = untilBuilt ? serving.then(() => timed.time('reference corpus', prepareReference)) : serving
-  const warmed = serving.then(afterServing)
+  const warmed = serving.then(() => afterServing(current))
   if (untilBuilt) await Promise.all([prepared, warmed])
 }
 
@@ -286,11 +305,16 @@ const warmDiscoverCounts = () =>
     .then(([{ discoverCountsFor }, { discoverCountsSchema }]) => discoverCountsFor(discoverCountsSchema.parse({}), null, { warm: true }))
     .catch((error: unknown) => reportServerFailure({ event: 'discover_counts_warm_failed', error }, 'warn'))
 
-// Every start and catalogue swap begins with no roster's picker built, and a first build takes seconds.
+// Every start and catalogue swap begins with no roster's picker built. One takes well under a tenth of a second, but the
+// store keeps up to 200, so they are built once the server answers, between its requests, and never hold it back.
 const prepareRecentPickers = (current: () => boolean) =>
   import('./rosterPicker')
     .then((picker) => picker.prepareRecentPickers(current))
     .catch((error: unknown) => reportServerFailure({ event: 'recent_pickers_warm_failed', error }, 'warn'))
+
+/** Starts `work` once a warm-up's `reads` are done and the server is ready; neither waits for it. */
+export const onceReady = (reads: Promise<unknown>, ready: () => Promise<void>, work: () => Promise<unknown>) =>
+  void Promise.all([reads, ready()]).then(work)
 
 const prepareReference = () =>
   import('./referenceApi')
@@ -535,15 +559,13 @@ export function app(): App {
     const screening = process.env.TYPESAFE_API_KEY?.trim() ? photoScreening(process.env.TYPESAFE_API_KEY.trim()) : null
     const startup = readiness((untilBuilt) =>
       trackWork('catalogue_warm', () =>
-        warm(instance, untilBuilt, () => {
-          const { construction } = instance
-          return Promise.all([
-            Promise.all([
-              timed.time('played armies', warmPlayedArmies),
-              timed.time('winning lists', () => instance.winningLists.prepare()),
-            ]).then(() => timed.time('discover counts', warmDiscoverCounts)),
-            timed.time('recent pickers', () => prepareRecentPickers(() => instance.construction === construction)),
-          ])
+        warm(instance, untilBuilt, (current) => {
+          const reads = Promise.all([
+            timed.time('played armies', warmPlayedArmies),
+            timed.time('winning lists', () => instance.winningLists.prepare()),
+          ]).then(() => timed.time('discover counts', warmDiscoverCounts))
+          onceReady(reads, startup.ready, () => trackWork('recent_pickers', () => prepareRecentPickers(current)))
+          return reads
         }),
       ),
     )

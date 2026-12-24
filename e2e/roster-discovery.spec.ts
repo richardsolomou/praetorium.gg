@@ -194,7 +194,8 @@ test('Trending keeps unranked rosters and loads more of them on scroll', async (
   const product = await productOperator()
   const source = (await product.roster('preview-necrons-cursed-skyshroud'))!
   const prefix = uniqueName('Scrolled army')
-  const now = Date.now() - 25
+  // A day old, so they don't fill the first page that another test looks for its own newest list on.
+  const now = Date.now() - 86_400_000
   for (let index = 0; index < 25; index += 1) {
     await product.saveRoster({
       ...source,

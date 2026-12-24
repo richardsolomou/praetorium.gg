@@ -30,7 +30,9 @@ export default defineConfig({
   use: {
     baseURL,
     reducedMotion: 'reduce',
-    trace: process.env.PLAYWRIGHT_TRACE ? 'on' : 'retain-on-failure',
+    // Every test records a trace, since a first failure rarely repeats on its retry. The film strip is left out: it slows the
+    // suite by about 7%, and the trace's page snapshots show the same moments.
+    trace: process.env.PLAYWRIGHT_TRACE ? 'on' : { mode: 'retain-on-failure', screenshots: false },
     screenshot: 'only-on-failure',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } }],
