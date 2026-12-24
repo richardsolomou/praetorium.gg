@@ -279,7 +279,7 @@ it('moves a step the player ticks off under what is left, until another list is 
   const left = () => document.querySelector('[data-start-battle]')!.textContent
   const first = rows()
   expect(first.indexOf('reserves')).toBeLessThan(first.indexOf('deploy'))
-  const count = Number(/(\d+) left/.exec(left()!)![1])
+  const count = Number(/(\d+) left/.exec(left())![1])
 
   await open('reserves')
   await settles(() => expect(rows().indexOf('reserves')).toBeGreaterThan(rows().indexOf('deploy')))
