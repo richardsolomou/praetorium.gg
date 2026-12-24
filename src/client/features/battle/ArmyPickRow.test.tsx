@@ -42,7 +42,7 @@ const carried = [use('Rattlejoint Ague', 1), use('Rattlejoint Ague', 2, { carrie
 let unmount = () => {}
 afterEach(() => unmount())
 
-async function row(limits: FrozenChoiceLimit[], uses: ArmyChoiceUse[], round: number) {
+async function row(limits: FrozenChoiceLimit[], uses: ArmyChoiceUse[], round: number, choice = gift) {
   const army = { playerId: ALICE, choiceUses: uses, roster: { built: { choiceLimits: limits } }, units: [] } as unknown as Army
   const battle = {
     status: 'playing',
@@ -61,10 +61,10 @@ async function row(limits: FrozenChoiceLimit[], uses: ArmyChoiceUse[], round: nu
     root.render(
       <ArmyPickRow
         army={army}
-        choice={gift}
+        choice={choice}
         battle={battle}
         disabled={false}
-        groupLabel={`${RULE} for the army`}
+        groupLabel={`${choice.rule.name} for the army`}
         onSend={() => {}}
         unlimited={null}
       />,
@@ -100,4 +100,17 @@ it('names the round a carried Gift was picked in, through every round that carri
 it('holds the only standing Gift under Manifold Maladies only until another is picked', async () => {
   const chip = await row(limitsOf(true), [use('Rattlejoint Ague', 1)], 2)
   expect(chip('Rattlejoint Ague')).toEqual({ name: 'Rattlejoint Ague, held until another is picked', pressable: false })
+})
+
+it('says a pick of a first-round-only rule holds for the battle, though one synced over the limit replaced it', async () => {
+  const vows = {
+    ...gift,
+    rule: { name: 'Vows' },
+    options: ['Abhor the Witch', 'Suffer Not the Unclean'].map((label) => ({ label, effects: [] })),
+  } as BattleChoice
+  const firstRoundOnly = { moment: 'round-start', phase: null, turn: 'either', firstRoundOnly: true } as unknown as ChoiceMoment
+  const limits: FrozenChoiceLimit[] = [{ rule: 'Vows', selection: { choose: 1, at: [firstRoundOnly], repeat: 'free', lasts: 'battle' } }]
+  const uses = [use('Abhor the Witch', 1, { rule: 'Vows' }), use('Suffer Not the Unclean', 2, { rule: 'Vows', overLimit: true })]
+  const chip = await row(limits, uses, 2, vows)
+  expect(chip('Abhor the Witch')).toEqual({ name: 'Abhor the Witch, held for the battle', pressable: false })
 })
