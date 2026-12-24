@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { medianDurations, planShards, recordedDurations, runnerSeconds, testTitles } from './e2eShard'
+import { medianDurations, planShards, recordedDurations, runnerSeconds, runnerWorkers, testTitles } from './e2eShard'
 
 const report = (results: { status: string; duration: number }[]) => ({
   suites: [
@@ -30,7 +30,7 @@ it('weighs a test by its median across runs', () => {
   expect(medianDurations(runs)['battle.spec.ts › opens a battle']).toBe(12)
 })
 
-const full = runnerSeconds * 2
+const full = runnerSeconds * runnerWorkers
 
 it('keeps the two longest tests on different runners', () => {
   const durations = { a: full, b: 1, c: 1, d: full - 1, e: 1 }
