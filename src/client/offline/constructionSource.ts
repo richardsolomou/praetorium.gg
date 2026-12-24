@@ -32,12 +32,8 @@ const sharedSources = new WeakMap<OfflineConstructionBase | OfflineConstructionS
  */
 export function buildConstruction(saved: OfflineConstructionSource, data?: OfflineConstructionData) {
   const vsProfiles = saved.vsProfiles ? unpackRuntimeData<NonNullable<LoadedCatalogue['vsProfiles']>>(saved.vsProfiles) : undefined
-  const vsRoster = saved.vsRoster
-    ? savedRoster(
-        saved.vsRoster,
-        saved.edition?.id ?? data?.editions?.find((entry): entry is OfflineConstructionBase => 'base' in entry)?.edition.id,
-      )
-    : undefined
+  const current = data?.editions?.find((entry): entry is OfflineConstructionBase => 'base' in entry)?.edition.id
+  const vsRoster = saved.vsRoster ? savedRoster(saved.vsRoster, saved.edition?.id ?? current) : undefined
   const vsLoaded = {
     ...(saved.keywords ? { keywords: saved.keywords } : {}),
     ...(saved.baseSizes ? { baseSizes: saved.baseSizes } : {}),
@@ -45,7 +41,11 @@ export function buildConstruction(saved: OfflineConstructionSource, data?: Offli
     ...(vsProfiles ? { vsProfiles } : {}),
     ...(saved.edition ? { edition: saved.edition } : {}),
   }
-  const savedIn = data && !saved.edition ? { vsRosterIn: (rulesVersion: string) => savedVersionRoster(data, rulesVersion) } : {}
+  // By the plain book IDs or their version's own, as the service reads both.
+  const savedIn =
+    data && (!saved.edition || saved.edition.id === current)
+      ? { vsRosterIn: (rulesVersion: string) => savedVersionRoster(data, rulesVersion) }
+      : {}
   // Built from VS Data alone, as the service builds it, its books carrying the rules version's own IDs. A download saved
   // while the catalogue still read BSData's tree carries its files too, which nothing reads any more.
   const catalogue = treelessCatalogue({ ...vsLoaded, ...(vsRoster ? { vsRoster } : {}), ...savedIn }, saved.revision)

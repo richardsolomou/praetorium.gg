@@ -155,12 +155,23 @@ export function noticeRecipients(notice: Notice): string[] {
  *
  * Only what the recipient can already read: a name any player may see, a sealed event
  * or group they entered, and a path the page behind it would show them anyway.
+ *
+ * `inBattle` says the reader already sits in the battle an invitation was for, so it leads to the battle: its link
+ * stops joining once every army is in.
  */
-export function noticeMessage(notice: StoredNotice, names: { actor?: string; sealedEvent?: string; group?: string }): NoticeMessage | null {
+export function noticeMessage(
+  notice: StoredNotice & { inBattle?: boolean },
+  names: { actor?: string; sealedEvent?: string; group?: string },
+): NoticeMessage | null {
   const actor = names.actor ?? 'A player'
   switch (notice.kind) {
     case 'battle-created':
-      if (notice.invite) return { title: 'Battle invite', body: `${actor} invited you to a battle.`, path: battleInvitePath(notice.invite) }
+      if (notice.invite)
+        return {
+          title: 'Battle invite',
+          body: `${actor} invited you to a battle.`,
+          path: notice.inBattle ? battlePath(notice.battleToken) : battleInvitePath(notice.invite),
+        }
       if (notice.refereed)
         return { title: 'New battle', body: `${actor} set up a battle for you and is refereeing it.`, path: battlePath(notice.battleToken) }
       return {

@@ -931,13 +931,21 @@ export async function noticeSubjectExists(ctx: Context, notice: NoticeSubject) {
   return true
 }
 
+/** Whether `userId` already sits in the battle an invitation was for, whose link may have stopped joining since. */
+async function inInvitedBattle(ctx: Context, notice: NoticeSubject, userId: string) {
+  if (notice.kind !== 'battle-created' || !notice.invite) return false
+  const battle = await ctx.db.battles.token.find(notice.battleToken)
+  return Boolean(battle && (await ctx.db.battleUsers.key.find(JSON.stringify([battle.id, userId]))))
+}
+
 /** A player's notices, newest first, without those whose subject has gone; reading also drops the expired ones. */
 export const noticesByUser = procedure({ userId: t.string(), now: t.u64() }, async (tx, { userId, now }) => {
   await pruneNotices(tx, userId, now)
   const notices = []
   for (const row of (await tx.db.notices.userId.filter(userId)).sort(newestNoticeFirst)) {
     const notice = JSON.parse(row.notice) as NoticeSubject
-    if (await noticeSubjectExists(tx, notice)) notices.push({ ...notice, id: String(row.id), at: row.at, readAt: row.readAt })
+    if (!(await noticeSubjectExists(tx, notice))) continue
+    notices.push({ ...notice, inBattle: await inInvitedBattle(tx, notice, userId), id: String(row.id), at: row.at, readAt: row.readAt })
   }
   return notices
 })

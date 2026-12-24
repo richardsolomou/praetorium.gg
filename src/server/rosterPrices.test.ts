@@ -1,6 +1,10 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { bookOf } from './catalogue.fixtures'
 import type { RosterPick } from '../core/roster'
+import type { LoadedCatalogue } from '../shared/catalogueIndex'
+import { calculateRosterPrice, SAVED_DATASHEET_UNAVAILABLE, savedRosterPriceInput } from '../shared/pricing'
 import {
   cachedRosterAssessmentsFor,
   cachedRosterPrice,
@@ -10,7 +14,9 @@ import {
   heldRosterAssessments,
 } from './rosterPrices'
 import { armySummariesFor } from './armySummaries'
+import { loadCatalogue, savedVersionSteps } from './catalogueIndex'
 import { pricingFingerprint } from './pricingFingerprint'
+import { gladiusList, intercessorSquad, VS_ONLY_RULES_VERSION, vsOnlySnapshot } from './vsOnly.fixtures'
 
 const reads = vi.hoisted(() => ({
   factionIndexFor: vi.fn(),
@@ -190,4 +196,46 @@ it('lets other work in after a list that used up the slice, before pricing the n
   await cachedRosterAssessmentsFor(lists)
   now.mockRestore()
   expect((await between!).map(Boolean)).toEqual([true, false])
+})
+
+describe('a list holding a pick only an earlier rules version builds', () => {
+  const { entryId, unit, sergeant, intercessor, wargearOption, grenadeLauncher } = intercessorSquad
+  const kept: RosterPick = {
+    entryId,
+    vs: { models: { [sergeant]: 1, [intercessor]: 4 }, options: { [wargearOption]: { [`${unit}.earlier-launcher`]: 1 } } },
+    rulesVersion: 'earlier-rules',
+  }
+  const saved = (id: string) => ({ ...priceable(id), ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], picks: [kept] })
+  let loaded: LoadedCatalogue
+
+  beforeEach(() => {
+    const directory = vsOnlySnapshot()
+    onTestFinished(() => fs.rmSync(directory, { recursive: true, force: true }))
+    const file = (rulesVersion: string) => path.join(directory, 'summaries', `${rulesVersion}.construction.json`)
+    // The earlier version gave the squad a launcher the current one lacks, and charged 90 points for it.
+    const earlier = fs.readFileSync(file(VS_ONLY_RULES_VERSION), 'utf8').replaceAll(grenadeLauncher, `${unit}.earlier-launcher`)
+    fs.writeFileSync(file('earlier-rules'), earlier.replaceAll('"points":85', '"points":90'))
+    loaded = loadCatalogue(directory)!
+    reads.catalogueFor.mockResolvedValue(loaded)
+  })
+
+  it.each([
+    ['a library price', async () => (await cachedRosterAssessmentsFor([saved('kept-assessment')]))[0]?.points],
+    ['its totals', async () => (await cachedRosterTotalsFor([saved('kept-totals')]))[0]?.points],
+    ['its page', async () => (await cachedRosterPrice(saved('kept-price')))?.points],
+  ])('lets other requests in while it reads that version for %s', async (_, points) => {
+    let answered = false
+    setImmediate(() => (answered = true))
+    expect(await points()).toBe(90)
+    expect(answered).toBe(true)
+  })
+
+  it('prices the same for a read that comes while the version is half read', () => {
+    const steps = savedVersionSteps(loaded, ['earlier-rules'])
+    steps.next()
+    steps.next()
+    const price = calculateRosterPrice(savedRosterPriceInput(saved('kept-midway')), loaded, null)!
+    expect(price.points).toBe(90)
+    expect(price.errors.map(({ message }) => message)).not.toContain(SAVED_DATASHEET_UNAVAILABLE)
+  })
 })

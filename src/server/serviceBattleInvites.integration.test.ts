@@ -2,11 +2,13 @@ import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Command } from '../core/battle'
+import type { Notice } from '../core/notifications'
 import { builtRoster } from '../core/battle.fixtures'
 import { scoringMoment } from '../core/scoringDraft'
 import { user } from '../db/authSchema'
 import { freshDatabase } from '../db/testDatabase'
 import { AccountRepository } from './accountRepository'
+import type { Signals } from './product/runtime'
 import { ProductOperator } from './productOperator'
 import { ProductRepository } from './productRepository'
 import { PraetoriumService } from './service'
@@ -28,7 +30,10 @@ describe.skipIf(!process.env.DATABASE_URL)('joining a battle through its link', 
 
   /** Alice's 2000-point draft for two, with Bob, Carol and Dan holding accounts and Alice's accepted `friends` among them. */
   async function aliceDraft({ friends = ['Bob', 'Dan'] } = {}) {
-    const operator = new ProductOperator(fresh.database)
+    const signals: Signals[] = []
+    const operator = new ProductOperator(fresh.database, (one) => signals.push(one))
+    /** The scopes signalled to `userId` since the last call. */
+    const signalledTo = (userId: string) => [...new Set(signals.splice(0).flatMap((one) => [...(one.users.get(userId) ?? [])]))]
     const repository = new ProductRepository(new AccountRepository(fresh.database), operator)
     const notices: unknown[] = []
     const service = new PraetoriumService(
@@ -84,7 +89,7 @@ describe.skipIf(!process.env.DATABASE_URL)('joining a battle through its link', 
       await send(ids.Bob, builtRoster('Orks', ['Boyz']))
       await send(ids.Alice, { kind: 'begin-battle', firstPlayerId: ids.Alice })
     }
-    return { service, operator, repository, notices, ids, battleId: battle.id, token: battle.token, send, begin }
+    return { service, operator, repository, notices, ids, battleId: battle.id, token: battle.token, send, begin, signalledTo }
   }
 
   it('shows a stranger the table a link joins, then seats them on the side they chose', async () => {
@@ -188,6 +193,38 @@ describe.skipIf(!process.env.DATABASE_URL)('joining a battle through its link', 
     expect(await service.battleInvitation(invite, ids.Bob)).toBeNull()
     expect(await refusal(service.joinBattle(invite, ids.Bob, 1))).toEqual({ status: 404, text: 'this link no longer joins a battle' })
     expect(await service.battleDraft(token, ids.Alice)).toEqual({ draft: true, invite: null })
+  })
+
+  it('leads an invited player who joined to the battle from their notice, once its link has gone', async () => {
+    const { service, repository, notices, ids, token, begin, signalledTo } = await aliceDraft()
+    const { invite } = await service.inviteToBattle(token, ids.Alice, ids.Bob)
+    await service.inviteToBattle(token, ids.Alice, ids.Dan)
+    await repository.storeNotices(notices as Notice[], Date.now())
+    const listed = async (userId: string) => (await service.preferencesService.notices(userId)).map(({ title, path }) => ({ title, path }))
+    // Bob opens the invitation from the notice, which reads it, so joining leaves no unread notice to answer.
+    const [held] = await service.preferencesService.notices(ids.Bob)
+    await service.preferencesService.markNoticesRead(ids.Bob, [held!.id])
+    signalledTo(ids.Bob)
+    await service.joinBattle(invite, ids.Bob, 1)
+    // The list Bob already holds still has to learn the notice now leads to the battle.
+    expect(signalledTo(ids.Bob)).toContain('notifications')
+    await begin()
+    // Every army in retired the link, so only the battle itself still opens.
+    expect(await service.battleInvitation(invite, ids.Bob)).toBeNull()
+    expect(await listed(ids.Bob)).toEqual([{ title: 'Battle invite', path: `/battles/${token}` }])
+    // Dan never joined: the battle is not theirs to open, and the link's page says it no longer works.
+    expect(await listed(ids.Dan)).toEqual([{ title: 'Battle invite', path: `/battles/join/${invite}` }])
+  })
+
+  it('stops leading a player to a battle the opener took them out of', async () => {
+    const { service, repository, notices, ids, token, signalledTo } = await aliceDraft()
+    const { invite } = await service.inviteToBattle(token, ids.Alice, ids.Bob)
+    await repository.storeNotices(notices as Notice[], Date.now())
+    await service.joinBattle(invite, ids.Bob, 1)
+    signalledTo(ids.Bob)
+    await service.removeBattlePlayer(token, ids.Alice, ids.Bob)
+    expect(signalledTo(ids.Bob)).toContain('notifications')
+    expect((await service.preferencesService.notices(ids.Bob)).map(({ path }) => path)).toEqual([`/battles/join/${invite}`])
   })
 
   it('keeps a seated player’s unconfirmed scoring answers for the table, and refuses anyone else', async () => {
