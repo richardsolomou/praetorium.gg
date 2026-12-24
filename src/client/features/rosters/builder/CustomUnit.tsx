@@ -64,27 +64,53 @@ export function UnitPoints({
 }: {
   /** What the unit costs, as priced. */
   points: number
-  /** What it costs without its customisation's points, as priced (`printedPoints`). */
-  printed: number
+  /**
+   * What it costs without its customisation's points, as priced (`printedPoints`). Absent where that isn't known, as for a
+   * unit nothing prices or a price saved by an earlier release, so its points read plainly and take no total.
+   */
+  printed?: number
   custom?: CustomUnit
   /** Given while customise mode is on and the list's price is its own, not an earlier one kept when pricing failed. */
   onChange?: (custom: CustomUnit) => void
   /**
    * Whether the list's latest edit is priced. Until it is, `printed` can be from before a change of models or wargear, so
-   * the stepper waits to open; once open, its own steps reprice nothing it reads.
+   * the stepper doesn't open; once open, its own steps reprice nothing it reads.
    */
   settled?: boolean
 }) {
+  if (onChange && printed !== undefined) return <PointsControl printed={printed} custom={custom} onChange={onChange} settled={settled} />
+  return (
+    <span className={`${POINTS_FIGURE} text-bone`}>
+      {/* Marked from the price itself, so a step whose price hasn't come back reads as the price it still shows. */}
+      {printed !== undefined && points !== printed ? (
+        <ModifiedMark name="Points" value={String(points)} from={String(printed)} sources={[CUSTOM_MODIFIER]} />
+      ) : (
+        points
+      )}
+      <span className="sr-only"> pts</span>
+    </span>
+  )
+}
+
+const POINTS_FIGURE = 'figure ml-auto pl-3 text-2xl leading-none'
+
+/**
+ * The points as a control, drawn only while they take a total, so whether its stepper is open never outlasts that: one
+ * left open when a failed price takes the control away can't reopen by itself on a price from before another edit.
+ */
+function PointsControl({
+  printed,
+  custom,
+  onChange,
+  settled,
+}: {
+  printed: number
+  custom?: CustomUnit
+  onChange: (custom: CustomUnit) => void
+  settled: boolean
+}) {
   const [open, setOpen] = useState(false)
   const changed = Boolean(custom?.points)
-  const figure = 'figure ml-auto pl-3 text-2xl leading-none'
-  if (!onChange)
-    return (
-      <span className={`${figure} text-bone`}>
-        {changed ? <ModifiedMark name="Points" value={String(points)} from={String(printed)} sources={[CUSTOM_MODIFIER]} /> : points}
-        <span className="sr-only"> pts</span>
-      </span>
-    )
   // From the customisation itself, so a step shows at once rather than once the list is priced again.
   const total = Math.max(0, printed + (custom?.points ?? 0))
   return (
@@ -94,7 +120,10 @@ export function UnitPoints({
           <button
             type="button"
             aria-label={`Change points, ${total}`}
-            className={`${figure} -my-1 -mr-1 rounded-sm py-1 pr-1 outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-primary aria-expanded:bg-raised ${changed ? 'bg-custom/10 text-custom' : 'text-bone'}`}
+            // Until the latest edit is priced, a press opens nothing, and says so.
+            aria-disabled={settled ? undefined : true}
+            aria-busy={settled ? undefined : true}
+            className={`${POINTS_FIGURE} -my-1 -mr-1 rounded-sm py-1 pr-1 outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-primary aria-busy:cursor-wait aria-expanded:bg-raised ${changed ? 'bg-custom/10 text-custom' : 'text-bone'}`}
           />
         }
       >
@@ -204,7 +233,7 @@ export function useWrittenAbilities(written: { custom: CustomUnit; onChange?: (c
       action: null,
       cards: named.map((ability, position) => (
         // oxlint-disable-next-line react/no-array-index-key -- The player names abilities freely, so two can share a name.
-        <article key={position} data-written-ability className="relative border-b border-edge bleed-px-2 py-2.5">
+        <article key={position} data-written-ability className="ph-no-capture relative border-b border-edge bleed-px-2 py-2.5">
           <h3 className="text-xs text-custom">{ability.name}</h3>
           {ability.description ? <p className="mt-2 font-rules text-sm whitespace-pre-line text-dim">{ability.description}</p> : null}
         </article>

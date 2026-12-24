@@ -576,21 +576,35 @@ export function ListBuilder({
   // replaces the last. The menu's Customise on a unit the pane isn't showing draws the pane afresh instead, at its top,
   // where the statline it changes first sits.
   const [paneDrawn, setPaneDrawn] = useState(0)
+  // Read from a ref so the menu's handlers keep one identity as the selection moves, and the unit cards they reach
+  // aren't drawn again on every selection.
+  const pane = useRef({ selected, showing, preview, takenIn })
+  useLayoutEffect(() => {
+    pane.current = { selected, showing, preview, takenIn }
+  }, [selected, showing, preview, takenIn])
   const customise = useCallback(
     (index: number) => {
       const key = selection.current.picks[index]?.key
       if (key === undefined) return
-      if (index !== selected || showing !== 'loadout' || preview !== null) setPaneDrawn((drawn) => drawn + 1)
+      const { selected: open, showing: view, preview: previewing } = pane.current
+      if (index !== open || view !== 'loadout' || previewing !== null) setPaneDrawn((drawn) => drawn + 1)
       selectUnit(index)
       startCustomising(key)
     },
-    [selectUnit, startCustomising, selected, showing, preview],
+    [selectUnit, startCustomising],
   )
   // The unit's menu asks before removing a customisation. Asked while that unit is open in customise mode, the mode and
   // the pane stay, showing it as printed, and focus goes back to the menu's button.
   const [removingCustom, setRemovingCustom] = useState<{ key: number; takenIn: number } | null>(null)
   // A list taken in afresh numbers its units anew, so the key asked about may since name another unit.
   const removingAt = removingCustom && removingCustom.takenIn === takenIn ? picks.findIndex((pick) => pick.key === removingCustom.key) : -1
+  const removeCustom = useCallback(
+    (index: number) => {
+      const key = selection.current.picks[index]?.key
+      if (key !== undefined) setRemovingCustom({ key, takenIn: pane.current.takenIn })
+    },
+    [setRemovingCustom],
+  )
   const reportUnit = useCallback(
     (index: number) => {
       const { picks: currentPicks, units: currentUnits, faction: rosterFaction, factions: books } = selection.current
@@ -1141,10 +1155,7 @@ export function ListBuilder({
             onDetach={detach}
             onReport={reportUnit}
             onCustomise={customise}
-            onRemoveCustom={(index) => {
-              const key = picks[index]?.key
-              if (key !== undefined) setRemovingCustom({ key, takenIn })
-            }}
+            onRemoveCustom={removeCustom}
             onAttach={attach}
             onEmbark={embark}
             onChooseUnit={openPicker}

@@ -233,7 +233,8 @@ function unitPointsOf(
   vsPrices: ReadonlyMap<number, number>,
 ) {
   const points = new Map<number, number>()
-  // What a pick whose customisation changes its points costs without that change, for the points stepper to show the total.
+  // What each priced pick costs without its customisation's points, for the points stepper to show the total. A pick nothing
+  // prices has none, so its points take no total against a cost the list never charges.
   const printed = new Map<number, number>()
   let adjustment = 0
   // Each pick nothing prices, by position.
@@ -258,7 +259,7 @@ function unitPointsOf(
     const custom = customPointsOf(data.units[unit.key])
     const cost = priced === null ? 0 : Math.max(0, priced + custom)
     points.set(unit.key, cost)
-    if (custom && priced !== null) printed.set(unit.key, priced)
+    if (priced !== null) printed.set(unit.key, priced)
     adjustment += cost
   }
   return { points, printed, adjustment, unpriced }

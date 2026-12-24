@@ -126,6 +126,38 @@ it('closes the points stepper on Escape, back onto the points', async () => {
   expect(document.activeElement).toBe(pointsFigure())
 })
 
+it('opens the stepper only on a priced list, and never again by itself once a failed price takes it away', async () => {
+  function Pricing() {
+    const [settled, setSettled] = useState(false)
+    const [live, setLive] = useState(true)
+    return (
+      <>
+        <button onClick={() => setSettled((now) => !now)}>Toggle priced</button>
+        <button onClick={() => setLive((now) => !now)}>Toggle failed</button>
+        <UnitPoints points={100} printed={100} custom={{}} onChange={live ? () => {} : undefined} settled={settled} />
+      </>
+    )
+  }
+  const stepper = () => document.body.querySelector('input[aria-label="Points"]')
+  await mount(<Pricing />)
+  await openPoints()
+  expect(stepper()).toBeNull()
+  await act(async () => button('Toggle priced')!.click())
+  await openPoints()
+  expect(stepper()).not.toBeNull()
+  await act(async () => button('Toggle failed')!.click())
+  await act(async () => button('Toggle priced')!.click())
+  await act(async () => button('Toggle failed')!.click())
+  await settle()
+  expect(stepper()).toBeNull()
+})
+
+it('reads a unit with no price to total against as its points alone, even while customising', async () => {
+  await mount(<UnitPoints points={0} custom={{ points: 20 }} onChange={() => {}} />)
+  expect(document.body.querySelector('button[aria-label^="Change points"]')).toBeNull()
+  expect(document.body.querySelector('.figure')!.innerHTML).toBe('0<span class="sr-only"> pts</span>')
+})
+
 it('marks changed points outside customise mode, naming the customisation, and leaves unchanged ones as they were', async () => {
   await mount(
     <>

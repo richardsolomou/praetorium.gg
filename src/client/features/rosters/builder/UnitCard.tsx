@@ -367,9 +367,9 @@ const NONE: never[] = []
 const ROW = 'flex items-center -mt-1.5 pb-1.5'
 /** `px-2`, widened on each side by the bleed of a `phone-bleed` shelf the row sits in. */
 const BLEED_PX_2 = 'pr-[calc(--spacing(2)+var(--phone-bleed,0px))] pl-[calc(--spacing(2)+var(--phone-bleed-start,var(--phone-bleed,0px)))]'
-// As wide as its longest item, so "Remove customisation" stays on one line, up to the screen's width, past which a long
-// custom name wraps.
-const MENU = 'w-max max-w-[calc(100vw-1rem)]'
+// As wide as its longest item, so "Remove customisation" stays on one line, up to 16rem or the screen's width, past
+// which a long item such as a limit's reason wraps.
+const MENU = 'w-max max-w-[min(16rem,calc(100vw-1rem))]'
 
 export function UnitActionMenu({ name, className, children }: { name: string; className?: string; children: ReactNode }) {
   return (

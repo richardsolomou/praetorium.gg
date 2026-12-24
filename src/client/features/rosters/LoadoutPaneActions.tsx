@@ -92,16 +92,16 @@ export function LoadoutPaneActions({
     pickBases && unit && pickBases.entryId === unit.entryId && pickBases.pick === selected && pickBases.models === models
       ? pickBases.needs
       : null
-  // A fielded unit keeps only its total, so what it printed at is the total less the customisation's points, unless that
-  // total was held at 0, below which the printed cost can't be told; that one reads plainly, its Custom tag aside.
-  const frozenCustom =
-    frozenUnit && (frozenUnit.points > 0 || (customisation?.custom?.points ?? 0) >= 0) ? customisation?.custom : undefined
+  // A fielded unit keeps only its total, so what it printed at is the total less the customisation's points. That can't
+  // be told for a total held at 0, as by a cut below the printed cost or for a unit nothing priced, so that one reads plainly,
+  // its Custom tag aside.
+  const frozenPrinted = frozenUnit ? frozenUnit.points - (customisation?.custom?.points ?? 0) : 0
   const points = preview ? null : frozenUnit ? (
-    <UnitPoints points={frozenUnit.points} printed={frozenUnit.points - (frozenCustom?.points ?? 0)} custom={frozenCustom} />
+    <UnitPoints points={frozenUnit.points} printed={frozenUnit.points > 0 && frozenPrinted >= 0 ? frozenPrinted : undefined} />
   ) : unit ? (
     <UnitPoints
       points={unit.points}
-      printed={unit.printedPoints ?? unit.points}
+      printed={unit.printedPoints}
       custom={customisation?.custom}
       onChange={customisation?.onChange}
       settled={customisation?.settled}
