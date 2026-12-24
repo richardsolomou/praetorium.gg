@@ -233,15 +233,30 @@ it('seals a list without its player’s alerts', async () => {
   expect(snapshot.reminders).toEqual([])
 })
 
-it('freezes an army after its answer from the catalogue it was fielded on, though another has replaced it since', async () => {
+describe('the freeze that follows a fielded list’s answer', () => {
   const { fielded, later } = ledSquadReleases()
   const picks = [{ entryId: intercessorSquad.entryId, vs: vsFirstPickOf(fielded, list, intercessorSquad.entryId)! }]
-  const storeCombatFreeze = vi.fn<(battleId: string, seq: number, frozen: FrozenCombat) => Promise<string>>(async () => 'stored')
-  const deferCombatFreeze = vi.fn(async () => 'deferred')
-  const log: { seq: number; command: unknown }[] = []
-  const serving = (catalogue: typeof fielded) =>
-    vi.mocked(app).mockReturnValue({
+  const rules = { core: [], factionKeys: new Map(), detachmentReferences: new Map(), detachmentDetails: new Map() }
+
+  /**
+   * A server on `fielded` as `revision`, its own so no test holds another's, which `swap` moves to `later`, all its
+   * catalogue's reads at once, as a refresh does. `whileRulesLoad` runs as a list's rules load.
+   */
+  function server(revision: string, whileRulesLoad: (swap: () => void) => void = () => {}) {
+    const storeCombatFreeze = vi.fn<(battleId: string, seq: number, frozen: FrozenCombat) => Promise<string>>(async () => 'stored')
+    const deferCombatFreeze = vi.fn(async () => 'deferred')
+    const log: { seq: number; command: unknown }[] = []
+    const reads = (catalogue: typeof fielded) => ({
       catalogueGeneration: {},
+      catalogueFor: async () => catalogue,
+      rulesFor: async () => {
+        whileRulesLoad(swap)
+        return rules
+      },
+      vsDataSummaries: async () => null,
+    })
+    const instance = {
+      ...reads({ ...fielded, revision }),
       repository: {
         abilityRemindersByUser: async () => [],
         pendingCombatFreezes: async () => [{ key: 'key', battleId: 'battle', rosterSeq: 1 }],
@@ -250,21 +265,39 @@ it('freezes an army after its answer from the catalogue it was fielded on, thoug
         deferCombatFreeze,
       },
       service: { rosterService: { usableRoster: async () => ({ roster: { ...lentRoster, picks }, lentBy: null }) } },
-      catalogueFor: async () => catalogue,
-      rulesFor: async () => ({ core: [], factionKeys: new Map(), detachmentReferences: new Map(), detachmentDetails: new Map() }),
-      vsDataSummaries: async () => null,
-    } as never)
-  serving(fielded)
-  const { snapshot } = await rosterForUse('player', 'roster')
-  expect(snapshot).not.toHaveProperty('frozenCombat')
-  log.push({ seq: 1, command: { kind: 'attach-roster', roster: snapshot } })
+    }
+    const swap = () => void Object.assign(instance, reads(later))
+    vi.mocked(app).mockReturnValue(instance as never)
+    return {
+      storeCombatFreeze,
+      deferCombatFreeze,
+      swap,
+      field: async () => {
+        const { snapshot } = await rosterForUse('player', 'roster')
+        log.push({ seq: 1, command: { kind: 'attach-roster', roster: snapshot } })
+        return snapshot
+      },
+    }
+  }
 
-  serving(later)
-  await freezeFieldedLater('battle', 1)
-  expect(deferCombatFreeze).not.toHaveBeenCalled()
-  const frozen = JSON.stringify(storeCombatFreeze.mock.calls[0]?.[2])
-  expect(frozen).toContain('Bolt Rifle')
-  expect(frozen).not.toContain('Bolt Rifle Mk II')
+  it('reads the catalogue the list was fielded on, though another has replaced it since', async () => {
+    const { storeCombatFreeze, deferCombatFreeze, swap, field } = server('held')
+    expect(await field()).not.toHaveProperty('frozenCombat')
+    swap()
+    await freezeFieldedLater('battle', 1)
+    expect(deferCombatFreeze).not.toHaveBeenCalled()
+    const frozen = JSON.stringify(storeCombatFreeze.mock.calls[0]?.[2])
+    expect(frozen).toContain('Bolt Rifle')
+    expect(frozen).not.toContain('Bolt Rifle Mk II')
+  })
+
+  it('keeps nothing of a catalogue replaced while the list’s rules loaded, so no freeze mixes the two', async () => {
+    const { storeCombatFreeze, deferCombatFreeze, field } = server('replaced', (swap) => swap())
+    await field()
+    await freezeFieldedLater('battle', 1)
+    expect(storeCombatFreeze).not.toHaveBeenCalled()
+    expect(deferCombatFreeze).toHaveBeenCalledOnce()
+  })
 })
 
 it('fields alerts set after a list was sealed', async () => {

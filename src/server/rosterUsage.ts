@@ -76,8 +76,10 @@ async function frozenRoster(
   settings: readonly AbilityReminder[],
   options: { sealing?: boolean; factionOnly?: boolean } = {},
 ) {
-  const catalogue = await requireCatalogue(saved.catalogueId)
-  const rules = await app().rulesFor(saved.catalogueId)
+  // Read together, since a catalogue swapped in while one of them loads replaces them all.
+  const { catalogueGeneration, catalogueFor, rulesFor, vsDataSummaries } = app()
+  const catalogue = await requireCatalogue(saved.catalogueId, catalogueFor)
+  const rules = await rulesFor(saved.catalogueId)
   if (!rules) throw new Response('army rules data is not available', { status: 409 })
   // A sealed list is copied out as readable text, so it is priced as an export prices it, with its units' models by kind.
   const priced = (options.sealing ? calculateRosterExportPrice : calculateRosterPrice)(savedRosterPriceInput(saved), catalogue, rules)
@@ -109,7 +111,8 @@ async function frozenRoster(
   if (options.sealing) return snapshot
   // Freezing what the simulator reads takes most of fielding and holds the thread, so the append marks the list `pending`
   // and it freezes once the player has their answer, from this same catalogue (`freezeFieldedLater`).
-  holdFielded(saved.catalogueId, catalogue, rules)
+  // One swapped in meanwhile leaves the freeze to what the server then serves, checked as any later freeze is.
+  if (app().catalogueGeneration === catalogueGeneration) holdFielded(saved.catalogueId, { catalogue, rules, vsDataSummaries })
   return withFrozenPicks(snapshot, catalogue)
 }
 
@@ -125,9 +128,8 @@ const fieldedKey = (catalogueId: string, revision: string) => JSON.stringify([ca
  * retires with it, never changes what the simulator reads of the army. It is the catalogue the server already holds, so it
  * takes memory of its own only after a swap, and then for a minute at most.
  */
-function holdFielded(catalogueId: string, catalogue: LoadedCatalogue, rules: LoadedRules | null) {
-  const key = fieldedKey(catalogueId, catalogue.revision)
-  const held = { catalogue, rules, vsDataSummaries: app().vsDataSummaries }
+function holdFielded(catalogueId: string, held: FieldedFrom) {
+  const key = fieldedKey(catalogueId, held.catalogue.revision)
   fieldedFrom.set(key, held)
   setTimeout(() => {
     if (fieldedFrom.get(key) === held) fieldedFrom.delete(key)
@@ -239,7 +241,7 @@ async function freezeFieldedArmy(battleId: string, seq: number, command: Command
     ? [held.rules, await held.vsDataSummaries()]
     : await Promise.all([rulesFor(built.catalogueId), vsDataSummaries()])
   const frozen = await frozenCombatOf(built, catalogue, rules, 'background', summaries, stopping)
-  // What fielding held is of one generation already; what is read here may not be.
+  // What fielding held was read from one generation (`frozenRoster`); what is read here may not be.
   if (!held && app().catalogueGeneration !== catalogueGeneration) return putOff('the catalogue refreshed mid-freeze')
   if (!frozen) return repository.refuseCombatFreeze(battleId, seq)
   const stored = await repository.storeCombatFreeze(battleId, seq, frozen)

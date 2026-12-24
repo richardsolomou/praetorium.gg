@@ -46,6 +46,35 @@ it('starts the first job at once when the server is ready, then one at a time, p
   finish()
 })
 
+it('starts one job at a time however long the server takes to be ready', async () => {
+  vi.useFakeTimers()
+  try {
+    let answer!: () => void
+    const ready = new Promise<void>((resolve) => (answer = resolve))
+    const atStart = startupJobs(
+      () => ready,
+      (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    )
+    const started: string[] = []
+    for (const name of ['ratings', 'prices', 'reminders'])
+      atStart(name, () => {
+        started.push(name)
+        return new Promise((resolve) => setTimeout(resolve, 5_000))
+      })
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(started).toEqual([])
+    answer()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(started).toEqual(['ratings'])
+    await vi.advanceTimersByTimeAsync(7_000)
+    expect(started).toEqual(['ratings', 'prices'])
+    await vi.advanceTimersByTimeAsync(7_000)
+    expect(started).toEqual(['ratings', 'prices', 'reminders'])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('goes on without a job that hangs', async () => {
   const { pause, end } = pauses()
   const atStart = startupJobs(async () => {}, pause)

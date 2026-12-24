@@ -20,17 +20,20 @@ export function startupJobs(
   let last: Promise<unknown> | undefined
   return (name: string, work: () => unknown) => {
     const before = last
-    const run = async () => {
-      await ready()
-      await trackWork(name, async () => work())
-    }
     const start = async () => {
       if (before) {
         await before
         await pause(PAUSE_MS)
       }
-      const done = run().catch((error: unknown) => reportServerFailure({ event: `${name}_failed`, error }, 'warn'))
-      await Promise.race([done, pause(MOST_MS)])
+      const failed = (error: unknown) => reportServerFailure({ event: `${name}_failed`, error }, 'warn')
+      try {
+        // Before the job's own time starts: a start can take minutes to be ready, and jobs let go by the limit meanwhile
+        // would all begin together once it is.
+        await ready()
+      } catch (error) {
+        return failed(error)
+      }
+      await Promise.race([trackWork(name, async () => work()).catch(failed), pause(MOST_MS)])
     }
     last = start()
   }
