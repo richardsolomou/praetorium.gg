@@ -134,6 +134,45 @@ describe('a custom unit’s stat lines', () => {
   })
 })
 
+describe('a custom unit’s weapon range and abilities', () => {
+  const chainsword = 'space-marines.intercessor-squad.chainsword'
+  const shooting = (custom: CustomUnit | undefined, distance?: number) => {
+    const attacker = defaultSnapshot(fielded([pickOf(intercessorSquad.entryId, custom)]))
+    const defender = defaultSnapshot(fielded([pickOf(intercessorSquad.entryId)]))
+    const request = combatMatchup(attacker, defender, { preferences: {}, excluded: noExclusions(), allocation: [] }).request(
+      distance === undefined ? {} : { ranged: { distance } },
+    )
+    return resolveCombatRequest(request).ranged?.result?.meanDamage ?? 0
+  }
+  const rifle = (stats: NonNullable<CustomUnit['weapons']>[string]): CustomUnit => ({ weapons: { [boltRifle]: stats }, weaponRows: true })
+
+  it('print on its card, and leave a melee weapon its reach', () => {
+    const custom: CustomUnit = {
+      weapons: { [boltRifle]: { range: 30, keywords: ['Sustained Hits 1', 'Anti-Monster 4+'] }, [chainsword]: { range: 12 } },
+    }
+    const sheet = rosterDatasheet(
+      loaded,
+      { ...list, entryId: intercessorSquad.entryId, picks: [pickOf(intercessorSquad.entryId, custom)], pickIndex: 0 },
+      true,
+      null,
+    )
+    expect([
+      valueOf(sheet, 'Bolt Rifle', 'Range'),
+      valueOf(sheet, 'Bolt Rifle', 'Keywords'),
+      valueOf(sheet, 'Chainsword', 'Range'),
+    ]).toEqual(['30"', 'Sustained Hits 1, Anti-Monster 4+', 'Melee'])
+  })
+
+  it('count in the simulator: Sustained Hits adds hits, Anti answers its target alone, and the range decides who shoots', () => {
+    const plain = shooting(undefined)
+    expect(shooting(rifle({ keywords: ['Sustained Hits 1'] }))).toBeGreaterThan(plain)
+    expect(shooting(rifle({ keywords: ['Anti-Infantry 2+'] }))).toBeGreaterThan(plain)
+    expect(shooting(rifle({ keywords: ['Anti-Monster 2+'] }))).toBeCloseTo(plain)
+    expect(shooting(undefined, 28)).toBe(0)
+    expect(shooting(rifle({ range: 30 }), 28)).toBeGreaterThan(0)
+  })
+})
+
 describe('a custom unit’s own abilities', () => {
   const lethal = (attachedUnit?: boolean): CustomUnit => ({
     abilities: [

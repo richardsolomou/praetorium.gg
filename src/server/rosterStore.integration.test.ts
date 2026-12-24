@@ -948,6 +948,36 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     ])
   })
 
+  it("keeps a weapon's custom range and abilities through saves from an app that drops them, until this one takes them away", async () => {
+    const store = new ProductOperator(fresh.database)
+    const weapons = { rifle: { strength: 5, range: 30, keywords: ['Sustained Hits 1'] }, pistol: { keywords: [] } }
+    const custom = { points: 10, weapons, weaponRows: true }
+    const input = { ...lockedInput(randomUUID()), customUnits: true }
+    let now = input.now
+    /** The Captain's customisation as stored after a save sending `sent`. */
+    const saved = async (sent: object | undefined) => {
+      now += 1
+      expect(await store.saveRoster({ ...input, picks: JSON.stringify([{ entryId: 'captain', custom: sent }]), now })).toMatch(
+        /created|updated/,
+      )
+      return (JSON.parse((await store.roster(input.id))!.picks) as RosterPick[])[0]!.custom
+    }
+    await saved(custom)
+    // As the app before parses it: what it can't read is gone, the mark too, and it changes the Strength it can.
+    expect(await saved({ points: 10, weapons: { rifle: { strength: 6 }, pistol: {} } })).toEqual({
+      ...custom,
+      weapons: { ...weapons, rifle: { ...weapons.rifle, strength: 6 } },
+    })
+    expect(await saved({ weaponRows: true, points: 10, weapons: { rifle: { strength: 6 } } })).toEqual({
+      points: 10,
+      weapons: { rifle: { strength: 6 } },
+      weaponRows: true,
+    })
+    // Removing the whole customisation removes it from either app.
+    await saved(custom)
+    expect(await saved(undefined)).toBeUndefined()
+  })
+
   it("keeps each unit's customisation through a device's queued save that can't read it, past a locked list's check", async () => {
     const store = new ProductOperator(fresh.database)
     const userId = randomUUID()

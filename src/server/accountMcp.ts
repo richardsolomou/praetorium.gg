@@ -271,7 +271,11 @@ export function registerAccountMcpTools(server: AgentTools, userId: string | nul
     },
     ({ baseUpdatedAt, ...sent }) =>
       resultOf(async () => {
-        const data = { ...sent, picks: await withSentTranslations(sent) }
+        // This server reads a weapon's range and abilities, so a customisation sent without some takes them away.
+        const picks = (await withSentTranslations(sent)).map((pick) =>
+          pick.custom ? { ...pick, custom: { ...pick.custom, weaponRows: true as const } } : pick,
+        )
+        const data = { ...sent, picks }
         // Checked without the translations get_my_roster served, kept or not, as a translation the save keeps beside an
         // unchanged pick is: a frozen translation VS Data has moved past is the reader's to reset, never a refusal.
         const dropped = await rosterSaveCheck({ ...sent, picks: sent.picks.map(withoutTranslation) })

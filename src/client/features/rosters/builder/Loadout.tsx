@@ -4,6 +4,7 @@ import { usePostHog } from '@posthog/react'
 import { cloneElement, type ReactElement, type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react'
 import { EditPencil } from './EditPencil'
 import { CustomStatline, customWeaponFigures } from './CustomStats'
+import { customWeaponAbilities } from './CustomWeaponAbilities'
 import { markedCustomFigures } from '../customUnitEdits'
 import { type CustomUnit, isCustomPick } from '../../../../core/customUnits'
 import type { Datasheet } from '../../../../contracts/catalogue'
@@ -20,7 +21,7 @@ import { useSettled } from '../../../useSettled'
 import {
   distinctUnitLines,
   UnitLines,
-  WeaponFigureControl,
+  WeaponControl,
   type WeaponMark,
   WeaponProfiles,
   WeaponSlotLabel,
@@ -305,13 +306,11 @@ export function Loadout({
   const onCustomChange = customStats?.onChange
   const customising = customisation && onCustomChange ? { custom: customisation, onChange: onCustomChange } : undefined
   const printedSheet = customising ? printedSheets?.selected : undefined
-  const weaponFigures = useMemo(
-    () =>
-      customisation && onCustomChange && printedSheet
-        ? customWeaponFigures({ custom: customisation, onChange: onCustomChange, printed: printedSheet })
-        : null,
-    [customisation, onCustomChange, printedSheet],
-  )
+  const weaponControl = useMemo(() => {
+    if (!customisation || !onCustomChange || !printedSheet) return null
+    const edit = { custom: customisation, onChange: onCustomChange, printed: printedSheet }
+    return { figure: customWeaponFigures(edit), abilities: customWeaponAbilities(edit) }
+  }, [customisation, onCustomChange, printedSheet])
 
   if (loading) return <LoadoutLoading />
   if (!unit) {
@@ -442,7 +441,7 @@ export function Loadout({
           }
         >
           <div className="w-full min-w-0 space-y-4">
-            <WeaponFigureControl.Provider value={weaponFigures}>
+            <WeaponControl.Provider value={weaponControl}>
               {controlsOnly ? null : (
                 <div className="space-y-1.5">
                   {customising && printedSheet && profile ? (
@@ -605,7 +604,7 @@ export function Loadout({
                 </section>
               ) : null}
               {custom}
-            </WeaponFigureControl.Provider>
+            </WeaponControl.Provider>
             {sheet && reference ? cloneElement(reference, { providedSheet: sheet }) : null}
             {footer}
           </div>

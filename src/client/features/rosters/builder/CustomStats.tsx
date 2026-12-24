@@ -13,6 +13,9 @@ import { Chip } from '../../simulator/CombatControls'
 import { ChipFamily, hitRerolls, StepModifier, sustainedAmounts, woundRerolls } from '../../simulator/ManualModifiers'
 import { grants, sustainedKey } from '../../simulator/matchupModifiers'
 import {
+  DICE_KINDS,
+  diceCountSteps,
+  diceKind,
   diceSteps,
   invulnerableSteps,
   numberSteps,
@@ -21,6 +24,7 @@ import {
   UNIT_STAT_OF,
   unitLineOf,
   WEAPON_STAT_OF,
+  withDiceKind,
   withoutLines,
   withUnitStat,
   withWeaponStat,
@@ -31,7 +35,7 @@ type Edit = { custom: CustomUnit; onChange: (custom: CustomUnit) => void }
 type Ability = NonNullable<CustomUnit['abilities']>[number]
 
 /** A figure as printed, before what wargear or an Enhancement adds, which a custom value replaces. */
-const printedValue = (profile: Profile | undefined, kind: string) => {
+export const printedValue = (profile: Profile | undefined, kind: string) => {
   const value = profile?.values.find((each) => datasheetCharacteristicKindOf(each) === kind)
   return value && (value.baseValue ?? value.value)
 }
@@ -185,7 +189,7 @@ function FigureStepper({
   )
 }
 
-/** Each figure of each weapon the unit takes, as a figure to tap and change, as the statline's are (`WeaponFigureControl`). */
+/** Each figure of each weapon the unit takes, as a figure to tap and change, as the statline's are (`WeaponControl`). */
 export function customWeaponFigures({ printed, custom, onChange }: Edit & { printed: Pick<Datasheet, 'profiles'> }) {
   const printedOf = new Map(printed.profiles.map((profile) => [profile.id, profile]))
   return (weapon: Profile, value: Profile['values'][number]): ReactNode => {
@@ -194,7 +198,8 @@ export function customWeaponFigures({ printed, custom, onChange }: Edit & { prin
     const kind = datasheetCharacteristicKindOf(value)
     const stat = WEAPON_STAT_OF[kind]
     const from = base && printedValue(base, kind)
-    if (!stat || from === undefined) return null
+    // A melee weapon keeps its reach, which is no number of inches to change.
+    if (!stat || from === undefined || (stat === 'range' && !/\d/.test(from))) return null
     // The copy of a weapon an Enhancement improves changes with its printed line, which the customisation names.
     const line = upgradedFrom(weapon.id) ?? weapon.id
     const stored = custom.weapons?.[line]
@@ -203,11 +208,10 @@ export function customWeaponFigures({ printed, custom, onChange }: Edit & { prin
     return (
       <FigureStepper name={value.name} label={label} value={value.value} changed={stored?.[stat] !== undefined} className="w-full py-0.5">
         {stat === 'attacks' || stat === 'damage' ? (
-          <StepModifier
+          <DiceFigure
             name={value.name}
             label={label}
-            tone="custom"
-            options={diceSteps(from, stored?.[stat])}
+            printed={from}
             value={stored?.[stat]}
             onChange={(next) => onChange(withWeaponStat(custom, line, stat, next))}
           />
@@ -224,6 +228,37 @@ export function customWeaponFigures({ printed, custom, onChange }: Edit & { prin
       </FigureStepper>
     )
   }
+}
+
+/** Attacks or Damage: flat or dice, how many dice, and the figure itself, stepped by what is added to them. */
+function DiceFigure({
+  name,
+  label,
+  printed,
+  value,
+  onChange,
+}: {
+  name: string
+  label: string
+  printed: string
+  value: string | undefined
+  onChange: (value: string | undefined) => void
+}) {
+  const kind = diceKind(printed, value)
+  const counts = diceCountSteps(printed, value)
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <fieldset className="flex gap-1.5" aria-label={`Dice for ${label}`}>
+        {DICE_KINDS.map(([each, title]) => (
+          <Chip key={title} label={title} checked={kind === each} onChange={() => onChange(withDiceKind(printed, value, each))} />
+        ))}
+      </fieldset>
+      {counts.length ? (
+        <StepModifier name="Dice" label={`${label} dice`} tone="custom" options={counts} value={value} onChange={onChange} />
+      ) : null}
+      <StepModifier name={name} label={label} tone="custom" wide options={diceSteps(printed, value)} value={value} onChange={onChange} />
+    </div>
+  )
 }
 
 /**
