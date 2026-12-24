@@ -13,11 +13,11 @@ export const Route = createFileRoute('/rosters/winning/$listId')({
     ])
     if (!found) return { preview: null }
     const listed = index?.factions.find((entry) => entry.id === found.list.catalogueId)
-    // A navigation draws the page without holding it for a whole faction; only a page the server sends waits for the list's
-    // units. Its faction read also names a list on a book the index leaves out, as only an older rules version has it.
-    const faction = import.meta.env.SSR
-      ? await (await import('../client/features/rosters/winningListRouteData')).loadWinningListUnits(context.queryClient, found)
-      : null
+    const { loadWinningListFaction, seedWinningListPrice } = await import('../client/features/rosters/winningListRouteData')
+    seedWinningListPrice(context.queryClient, found)
+    // A navigation draws the page without holding it for a whole faction; only a page the server sends waits for it, to hold
+    // the list's units. It also names a list on a book the index leaves out, as only an older rules version has it.
+    const faction = import.meta.env.SSR ? await loadWinningListFaction(context.queryClient, found) : null
     return { preview: winningListPreview(found.list, listed ?? faction) }
   },
   head: ({ loaderData, match, params }) => {

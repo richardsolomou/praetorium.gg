@@ -21,14 +21,15 @@ export const openedWinningList = ({ list, units }: Found) => ({
 })
 
 /**
- * Reads what the roster screen draws a list from, its army and its price, so a page the server sends holds the list's
- * units rather than an outline of them. Either that fails is left for the page to ask for again.
+ * Puts the price a list came with where the roster screen asks for it, so the screen opens on the list's units rather than
+ * an outline of them. A list read from an older release has none, and the screen asks for its own.
  */
-export async function loadWinningListUnits(queryClient: QueryClient, found: Found) {
+export function seedWinningListPrice(queryClient: QueryClient, found: Found) {
   const opened = openedWinningList(found)
-  const [faction] = await Promise.all([
-    queryClient.query({ ...factionQuery(opened.catalogueId), staleTime: 'static' }).catch(() => null),
-    queryClient.query({ ...setupPriceQuery(opened, normalisePicks(opened.picks)), staleTime: 'static' }).catch(() => null),
-  ])
-  return faction
+  const { queryKey } = setupPriceQuery(opened, normalisePicks(opened.picks))
+  if (found.price && queryClient.getQueryData(queryKey) === undefined) queryClient.setQueryData(queryKey, found.price)
 }
+
+/** The army of a list a page is sent with, which its units and heading are drawn from; null where it can't be read. */
+export const loadWinningListFaction = (queryClient: QueryClient, { list }: Found) =>
+  queryClient.query({ ...factionQuery(list.catalogueId), staleTime: 'static' }).catch(() => null)
