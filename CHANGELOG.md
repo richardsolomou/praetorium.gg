@@ -1,5 +1,14 @@
 # praetorium
 
+## 0.353.8 (2026-12-24)
+
+### Patch Changes
+
+- 0b6e2bd: [rosters] Changing a unit's wargear and changing it back in quick succession always saves.
+- 817c14a: [battles] A battle says why it refused an action every time, even when you try the same thing twice.
+- 50574fc: [app] Signing out still goes through if you close or leave the page while it finishes.
+- d90431f: [battles] Starting a battle no longer fails with an error while many other battles are being played.
+
 ## 0.353.7 (2026-12-24)
 
 ### Patch Changes
