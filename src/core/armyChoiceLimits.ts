@@ -608,7 +608,7 @@ export function armyChoiceActive(
 }
 
 /**
- * Each part's standing (`ArmyPartStanding`) at `now`:a part is locked once its picks take every pick the parts held until
+ * Each part's standing (`ArmyPartStanding`) at `now`: a part is locked once its picks take every pick the parts held until
  * completed allow (`partPicks`), or, where no part holds until completed, as a rule of its own would be.
  */
 function partStandings(selection: ChoiceSelection, added: boolean, uses: readonly ArmyChoiceUse[], places: Places, now: Point) {

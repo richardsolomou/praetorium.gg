@@ -27,6 +27,9 @@ const QUALITIES = [
 const PLAGUES = ['Skullsquirm Blight', 'Rattlejoint Ague', 'Scabrous Soulrot']
 const BLESSINGS = ['Martial Excellence', 'Warp Blades', 'Decapitating Strikes']
 const ADAPTATIONS = ['Swarming Instincts', 'Hyper-aggression']
+const DOCTRINES = ['Devastator Doctrine', 'Tactical Doctrine', 'Assault Doctrine']
+const DRUGS = ['Adrenalight', 'Hypex', 'Serpentin']
+const ownCommand = { moment: 'phase-start', phase: 'command', turn: 'your-turn' } as unknown as ChoiceMoment
 const oathRoll = { count: 1, spends: true, duplicates: 'no-effect' } as const
 
 type Case = { options: string[]; picks?: number; limit?: Omit<FrozenChoiceLimit, 'rule'> }
@@ -80,6 +83,23 @@ const RULES: Record<string, Case> = {
     options: ADAPTATIONS,
     limit: { selection: { choose: 1, at: [roundStart({ firstRoundOnly: true })], repeat: 'free', lasts: 'battle' } },
   },
+  'Combat Doctrines': {
+    options: DOCTRINES,
+    limit: { selection: { choose: 1, at: [ownCommand], repeat: 'once-per-battle', lasts: 'next-own-command-phase' } },
+  },
+  'Combat Drugs': {
+    options: DRUGS,
+    picks: 2,
+    limit: {
+      selection: {
+        choose: 1,
+        roll: { count: 2, spends: false, duplicates: 'no-effect' },
+        at: [ownCommand],
+        repeat: 'once-per-battle',
+        lasts: 'next-own-command-phase',
+      },
+    },
+  },
 }
 
 /** The rule as a unit's datasheet reads it: every option for the whole army, each its own pick. */
@@ -114,15 +134,15 @@ let unmount = () => {}
 afterEach(() => unmount())
 
 /**
- * A unit's datasheet in Alice's battle, in her Movement phase of `round`, holding `rule`, with the limits her list froze
- * for it unless it was fielded without them: what it shows as the army's pick, the options it refuses, and what pressing
- * `press` records.
+ * A unit's datasheet in Alice's battle, in the Movement phase of `round` of the turn of the player going `first`, holding
+ * `rule`, with the limits her list froze for it unless it was fielded without them: what it shows as the army's pick, the
+ * options it refuses, and what pressing `press` records.
  */
 function datasheet(
   rule: string,
   uses: ArmyChoiceUse[],
   round: number,
-  { limits = true, press }: { limits?: boolean; press?: string } = {},
+  { limits = true, press, first = ALICE }: { limits?: boolean; press?: string; first?: string } = {},
 ) {
   const picks: RosterPick[] = [{ entryId: 'unit' }]
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -136,8 +156,8 @@ function datasheet(
       status: 'playing',
       round,
       phase: 'movement',
-      activePlayerId: ALICE,
-      firstPlayerId: ALICE,
+      activePlayerId: first,
+      firstPlayerId: first,
       players: [
         { id: ALICE, side: 0 },
         { id: BOB, side: 1 },
@@ -237,4 +257,23 @@ it('shows the valid Hyper-adaptation over one synced past the limit, and records
     { active: ['Swarming Instincts'], refused: ADAPTATIONS, recorded: [] },
     [{ option: 'Hyper-aggression' }],
   ])
+})
+
+it('lights a pick the army going second presses before its own Command phase, so a second press takes it back knowingly', () => {
+  const uses = [
+    use('Combat Doctrines', 'Devastator Doctrine', 1),
+    use('Combat Doctrines', 'Tactical Doctrine', 2, { phase: 'movement', turn: BOB }),
+  ]
+  expect([
+    datasheet('Combat Doctrines', uses, 2, { first: BOB }).active,
+    datasheet('Combat Doctrines', uses, 2, { first: BOB, press: 'Tactical Doctrine' }).recorded,
+  ]).toEqual([['Devastator Doctrine', 'Tactical Doctrine'], [{ option: null }]])
+})
+
+it('leaves a dice rule’s press unsaid, so both options a player rolled are recorded from the datasheet', () => {
+  const first = use('Combat Drugs', 'Adrenalight', 2)
+  expect([
+    datasheet('Combat Drugs', [], 2, { press: 'Adrenalight' }).recorded,
+    datasheet('Combat Drugs', [first], 2, { press: 'Hypex' }).recorded,
+  ]).toEqual([[{ option: 'Adrenalight' }], [{ option: 'Hypex', alongside: ['Adrenalight'] }]])
 })

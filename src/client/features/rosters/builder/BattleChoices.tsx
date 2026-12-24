@@ -28,6 +28,7 @@ import { type PicksBattle, unitPicksOf, withUnitPicks } from '../../../../core/b
 import type { ArmyChoiceUse } from '../../../../core/battle'
 import { armyPickShown, choiceUsesOf, datasheetChoiceChange, recordsArmyUses } from '../../../../core/armyChoiceUses'
 import { type ArmyChoicePress, datasheetArmyPress } from '../../../../core/armyChoicePress'
+import { choiceLimitOf } from '../../../../core/armyChoiceLimits'
 import {
   type PickArmy,
   type UnitPickChange,
@@ -162,8 +163,24 @@ export function useBattleChoices({
       choice.selected && !unitPick(choice)?.length ? undefined : choice.armyWide ? stored.picks.army[choice.rule.name] : unitPick(choice)
     return saved && savedBattleChoice(choice, saved)
   }
+  // What the chips light: what is active, and beside it, as the panel's row lights it, an option this device pressed this
+  // round that isn't active yet, as the player going second presses a pick before the army's own Command phase, so the
+  // chip shows the press and pressing it again takes it back knowingly; one synced past the limits stays unlit, as the
+  // valid pick holds. The unit's effects read only what is active.
+  const litOf = (choice: BattleChoice) => {
+    const shown = pickOf(choice)
+    const rule = choice.rule.name
+    if (!logged(choice) || !armyUses?.record || !choiceLimitOf(unit?.limits, rule)?.selection) return shown
+    const pressed = choiceUsesOf(armyUses.uses, rule).flatMap((use) =>
+      use.round === armyUses.round && use.completed === undefined && !use.overLimit ? [use.option] : [],
+    )
+    return [...new Set([...(shown ?? []), ...savedBattleChoice(choice, pressed)])]
+  }
   const picked = useStableValue<Record<string, readonly string[]>>(
     Object.fromEntries(choices.flatMap((choice) => (pickOf(choice)?.length ? [[choice.rule.name, pickOf(choice)!]] : []))),
+  )
+  const lit = useStableValue<Record<string, readonly string[]>>(
+    Object.fromEntries(choices.flatMap((choice) => (litOf(choice)?.length ? [[choice.rule.name, litOf(choice)!]] : []))),
   )
   // An option the panel refuses a press of is refused here too, for the same reason (`datasheetArmyPress`).
   const refused = useStableValue<Record<string, readonly string[]>>(
@@ -216,7 +233,7 @@ export function useBattleChoices({
   )
   return {
     choices,
-    chosen: picked,
+    chosen: lit,
     unitPicks: ownPicks,
     /** Presses an option of one of the unit's own picks of a rule, its `index`th group. */
     pressUnit: (rule: string, index: number, label: string) => {
@@ -236,7 +253,7 @@ export function useBattleChoices({
       if (logged(choice)) {
         // The one option the press added, or else took off, pressed as on the side panel, which sends nothing its
         // limits refuse.
-        const shown = pickOf(choice) ?? []
+        const shown = litOf(choice) ?? []
         const label = options.findLast((option) => !shown.includes(option)) ?? shown.find((option) => !options.includes(option))
         const limited = label === undefined ? null : press(choice, label)
         if (limited) {

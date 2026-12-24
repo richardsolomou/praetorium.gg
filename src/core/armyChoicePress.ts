@@ -36,8 +36,8 @@ export function armyChoiceClock(battle: ChoiceBattle, playerId: PlayerId): Choic
 export type ArmyChoicePress = { change: ChoiceUseChange & { rolled?: boolean }; blocked?: ChoiceBlock }
 
 /**
- * What pressing `label` of the army's `choice` sends now, `rolled` or chosen where the rule has a dice alternative, and
- * why its limits block it. Pressing an option used this round takes it back. A rule fielded without limits presses as it
+ * What pressing `label` of the army's `choice` sends now, `rolled` or chosen where the rule has a dice alternative, or
+ * unsaid where `rolled` is left out, and why its limits block it. Pressing an option used this round takes it back. A rule fielded without limits presses as it
  * always has. A rule that allows one pick at a time replaces the round's in its own window, keeping any use at another of
  * the round's moments where the rule picks at several (as Blood Tithe) and the other rolled options beside a rolled one;
  * a completed use stays as the battle holds it, so it is neither kept nor replaced here. A rule that allows several,
@@ -59,13 +59,16 @@ export function armyChoicePress(
   const labelOf = (use: ArmyChoiceUse) => savedBattleChoice(choice, [use.option])[0]!
   if (!selection) return { change: pressedChoiceChange(choice, uses.filter((use) => use.round === clock.now.round).map(labelOf), label) }
   // A part of a pick made of parts is chosen or rolled on its own, as Code Chivalric's Deed and Quality.
-  const how = (choicePartOf(selection, label)?.roll ?? selection.roll) ? { rolled: Boolean(rolled) } : {}
+  const how = (choicePartOf(selection, label)?.roll ?? selection.roll) && rolled !== undefined ? { rolled } : {}
   if (limit && !selection.stacks && !limit.allActive && limit.addedBy?.length)
     return setPress(limits, limit, choice, allUses, thisRound, clock, label, how)
   const keepsAll = Boolean(selection.stacks || selection.choose > 1 || limit?.addedBy?.length)
   const inWindow = inChoiceWindow(selection, clock)
+  // A rolled press keeps the window's other rolled options, and an unsaid one, as the datasheet's, its other unsaid ones.
   const keeps = (use: ArmyChoiceUse) =>
-    keepsAll || !inWindow(use) || (selection.roll !== undefined && rolled === true && use.rolled === true)
+    keepsAll ||
+    !inWindow(use) ||
+    (selection.roll !== undefined && (rolled === true ? use.rolled === true : rolled === undefined && use.rolled === undefined))
   const pressed = thisRound.find((use) => labelOf(use) === label)
   // Uses are listed in the order the battle holds them, as `alongside` keeps them.
   const stays = pressed ? thisRound.filter((use) => use !== pressed) : thisRound.filter(keeps)
@@ -82,8 +85,9 @@ export function armyChoicePress(
 /**
  * What pressing `label` of the army's `choice` on a unit's datasheet sends, and why the limits block it, as the panel
  * presses it (`armyChoicePress`), or null for a rule its list froze no limits for. The datasheet has no Choose / Rolled
- * switch, so the press is chosen unless the window's pick of the rule, or of the option's part, came rolled, as the
- * panel's switch follows that pick.
+ * switch, so the press comes as the window's pick of the rule, or of the option's part, came, as the panel's switch
+ * follows that pick, and leaves `rolled` unsaid where the window has no pick yet: the limits never hold an unsaid pick to
+ * `choose`, so a player who rolled two options can record both here, and it spends only where a roll spends too.
  */
 export function datasheetArmyPress(
   limits: readonly FrozenChoiceLimit[] | undefined,
@@ -102,7 +106,7 @@ export function datasheetArmyPress(
   const picked = armyChoiceUsesOf(allUses, rule).find(
     (use) => use.completed === undefined && inWindow(use) && (!part || inPart(part, use.option)),
   )
-  return armyChoicePress(limits, choice, allUses, clock, label, picked?.rolled === true)
+  return armyChoicePress(limits, choice, allUses, clock, label, picked?.rolled)
 }
 
 /**
