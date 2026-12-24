@@ -36,9 +36,9 @@ afterEach(() => vi.useRealTimers())
 async function openSheet() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const list = { catalogueId: 'cat', detachmentIds: ['warhost'], picks: [], pickIndices: [], inactivePicks: [] }
-  client.setQueryData<unknown>(combatantDatasheetsQuery(list).queryKey, [])
-  client.setQueryData<unknown>(detachmentRulesQuery('cat', ['Warhost']).queryKey, { stratagems: [], core: [] })
-  client.setQueryData<unknown>(detachmentDetailQuery('cat', 'warhost').queryKey, {
+  client.setQueryData(combatantDatasheetsQuery(list).queryKey, [])
+  client.setQueryData(detachmentRulesQuery('cat', ['Warhost']).queryKey, { stratagems: [], core: [] })
+  client.setQueryData(detachmentDetailQuery('cat', 'warhost').queryKey, {
     rules: [{ name: 'Fury', description: null, vsDataId: 'host.warhost.fury' }],
     stratagems: [],
   })
