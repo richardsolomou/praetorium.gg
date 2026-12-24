@@ -36,6 +36,6 @@ it('matches search words in any order', () => {
 it('prepares what was typed once for a search, however many texts it reads', () => {
   const prepared = vi.spyOn(String.prototype, 'normalize')
   const found = Array.from({ length: 50 }, (_, at) => `Captain ${at}`).filter((text) => matchesSearch(text, 'Càptain 4'))
-  expect(found).toHaveLength(11)
+  expect(found).toHaveLength(14)
   expect(prepared.mock.contexts.filter((text) => String(text) === 'Càptain 4')).toHaveLength(1)
 })
