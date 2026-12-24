@@ -25,7 +25,7 @@ import { Choice } from '../../components/Choice'
 import { toast } from 'sonner'
 import { countLabel } from '../../text'
 import { RosterAppImport } from './RosterAppImport'
-import { localEngine } from '../../offline/localRuntime'
+import { hasLocalChanges, localEngine } from '../../offline/localRuntime'
 import { prepareImported } from './prepareImported'
 import { reportImportFailure } from './importReport'
 
@@ -153,8 +153,10 @@ export function RosterImport({
           missing_count: imported.unknown.length,
           unplaced_count: imported.unplaced.length,
         })
-      // A list this device keeps refreshed the library when the service took it, so only a device keeping none asks here.
+      // The service taking the list refreshed every page that shows it. One this device still holds back opens at once, and
+      // the pages read it from here; a device that keeps no lists reads them before it opens.
       if (!localEngine()) await invalidateSavedRosters(queryClient)
+      else if (await hasLocalChanges(`roster:${id}`)) void invalidateSavedRosters(queryClient)
       setOpen(false)
       setText('')
       await navigate({ to: '/rosters/$id', params: { id }, state: winningId ? { discoverySource: 'tournament' } : {} })
