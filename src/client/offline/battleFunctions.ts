@@ -66,13 +66,19 @@ async function screenOf(workspace: BattleWorkspace, viewerId: string) {
   return workspaceScreen(workspace, viewerId)
 }
 
-/** The part of a read `cachedRead` keeps: the screen, without what comes beside it for this page alone. */
+/** A whole answer's screen, and what may come beside it, which stays out of the query cache. */
+type WholeRead = BattleScreen & Pick<Extract<AnsweredBattle, { screen: BattleScreen }>, 'marks' | 'workspace'>
+
 function answeredRead(answer: NonNullable<Awaited<ReturnType<typeof server.openBattle>>>): AnsweredBattle | null {
   if (answer.kind === 'unavailable') return null
   if (answer.kind === 'changes') return { changes: answer.changes }
-  const { marks, workspace, ...screen } = answer
+  const whole: WholeRead = answer
+  const { marks, workspace, ...screen } = whole
   return { screen, marks, workspace }
 }
+
+/** A battle read from the service with a seat's history, that its reader has none to see, or null where there is none. */
+type ReadBattle = { screen: BattleScreen; workspace?: BattleWorkspace } | 'unavailable' | null
 
 /**
  * Reads a battle from the service, and with it the history a seat's device keeps: only what changed since the confirmed
@@ -80,10 +86,14 @@ function answeredRead(answer: NonNullable<Awaited<ReturnType<typeof server.openB
  * changes, or with them off, gives the history in a read of its own, asked for alongside where the device already
  * keeps the battle, as this account then sits in it.
  */
-async function readBattle(args: Parameters<typeof server.openBattle>[0], owner: string | null, kept: 'saved' | 'unsaved') {
+async function readBattle(
+  args: Parameters<typeof server.openBattle>[0],
+  owner: string | null,
+  kept: 'saved' | 'unsaved',
+): Promise<ReadBattle> {
   const { token } = args.data
   const seatable = Boolean(owner && localEngine())
-  const read = async () => {
+  const read = async (): Promise<ReadBattle | 'mismatched'> => {
     const request = battleRequest(token, owner)
     const since = battleSince(request, seatable)
     const download = !since && seatable && kept === 'saved' ? battleWorkspace({ ...args, data: { token } }) : undefined
@@ -92,10 +102,10 @@ async function readBattle(args: Parameters<typeof server.openBattle>[0], owner: 
     const answered = answer && answeredRead(answer)
     if (!answered) {
       forgetBattleAnswers(token)
-      return answer && { kind: 'unavailable' as const }
+      return answer ? 'unavailable' : null
     }
     let whole = wholeAnswer(request, answered, 'refetch')
-    if (!whole) return 'mismatched' as const
+    if (!whole) return 'mismatched'
     const seated = seatable && whole.screen.kind === 'battle' && whole.screen.view.viewerId === owner
     if (seated && !whole.workspace) whole = await (download ?? battleWorkspace({ ...args, data: { token } }))
     const newest = newestAnswer(request, whole)
@@ -122,7 +132,7 @@ export async function openBattle(args: Parameters<typeof server.openBattle>[0]):
     const result = await cachedRead(battleKey(args.data.token), async () => {
       const read = await readBattle(args, owner?.id ?? null, workspace ? 'saved' : 'unsaved')
       if (!read) return null
-      if (!('screen' in read)) return read
+      if (read === 'unavailable') return { kind: 'unavailable' as const }
       if (read.workspace && owner) {
         await rememberBattle(read.workspace, owner.id)
         if (await hasSyncableChanges(resource)) {
@@ -326,6 +336,7 @@ async function submitPress(
       connected,
       playable,
       operationId,
+      asked: sent?.kind ?? 'unknown',
       saving,
       answered: () => (answered = true),
     })
@@ -439,12 +450,15 @@ async function submitSaved(
     connected,
     playable,
     operationId,
+    asked,
     saving,
     answered,
   }: {
     connected: boolean
     playable: boolean
     operationId: string
+    /** The command's kind, which a mismatched answer is counted under. */
+    asked: string
     /** The press's save on the device, under way beside its request. */
     saving: Promise<void> | undefined
     /** Called once the service answers, after which a save not yet begun has nothing left to keep. */
@@ -480,13 +494,13 @@ async function submitSaved(
       await settle()
       return { result, screen: answer.screen ?? null }
     }
-    const whole = wholeAnswer(request, answer, args.data.command.kind)
+    const whole = wholeAnswer(request, answer, asked)
     // Changes that don't add up are read again whole before anything is decided from them. A result this device worked out
     // stays on the screen meanwhile, and so does the next press's.
     const read = whole ?? (await readBattle({ data: { token: args.data.token } }, ownerId, 'saved'))
-    if (!read || !('screen' in read) || read.screen.kind !== 'battle') {
+    if (!read || read === 'unavailable' || read.screen.kind !== 'battle') {
       await settle()
-      return { result, screen: read && 'screen' in read ? read.screen : read }
+      return { result, screen: read === 'unavailable' ? { kind: 'unavailable' } : (read?.screen ?? null) }
     }
     const complete = read.workspace ? read : await battleWorkspace({ data: { token: args.data.token } })
     // A refetch that started before the command can have landed first with another seat's later one.
