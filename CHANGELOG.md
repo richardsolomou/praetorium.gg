@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.363.14 (2026-12-24)
+
+### Patch Changes
+
+- 90a4474: [battles] An action in a battle just after the site was updated no longer takes up to a second to land.
+
 ## 0.363.13 (2026-12-24)
 
 ### Patch Changes
