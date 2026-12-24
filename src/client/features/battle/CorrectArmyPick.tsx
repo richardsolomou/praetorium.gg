@@ -264,11 +264,15 @@ function CorrectDialog({
         // army's picks, list and moment read as the step ahead of it left them, and says what was saved if it doesn't land.
         const sends = result?.sends ?? []
         // Once the other round's pick is taken back, this option is no longer spent, so correcting again is a plain change
-        // and never restores that round: its pick comes back only through "Add a forgotten pick".
+        // and never restores that round. Its pick comes back as the swap's last step would have sent it: through "Add a
+        // forgotten pick" for an earlier moment, or a press in the row where that moment is now, which Add never offers.
+        const late = sends.at(-1)?.missed !== undefined
         const notes =
           swappedWith && use
             ? (() => {
-                const restore = `add round ${swappedWith.round}'s ${shortOf(use.option)} with Add a forgotten pick`
+                const restore = late
+                  ? `add round ${swappedWith.round}'s ${shortOf(use.option)} with Add a forgotten pick`
+                  : `press ${shortOf(use.option)} in the row`
                 return [
                   `round ${swappedWith.round}'s ${shortOf(swappedWith.option)} was taken back, but round ${use.round} still reads ${shortOf(use.option)}. To finish, correct round ${use.round} to ${shortOf(option ?? use.option)} again, then ${restore}`,
                   `round ${use.round} now reads ${shortOf(option ?? use.option)}, but round ${swappedWith.round} doesn't read ${shortOf(use.option)} yet. To finish, ${restore}`,

@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[app] A pick that holds for the battle stays lit when a later one synced over the limit, and the later one is no longer shown as active.
+[app] A pick that holds for the battle, such as a Hyper-adaptation, stays lit when a later one synced over the limit.
