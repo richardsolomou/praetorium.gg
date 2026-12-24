@@ -17,7 +17,7 @@ Use the **+** beside the side's name. It only lists units that can legally join.
 
 ## Attack with several units
 
-Choose the first attacker, then **Add another attacker**, up to six in all. Each has its own unit, members, loadout and detachments, and can come from a roster. **Attacks in** says whether it shoots, fights or does both, and **Rules & buffs** under it holds its own rules.
+Choose the first attacker, then **Add another attacker**, up to six in all. Each has its own unit, members, loadout and detachments, and can come from a roster. **Attacks in** says whether each added unit shoots, fights or does both. While several units attack, **Rules & buffs** sits under each unit and holds its own rules, the defender's too.
 
 Every unit shoots in the order listed, then every unit fights in the same order. The arrow beside **Attacker 3** and later moves that unit one place earlier. Each one attacks whatever the units before it might leave, with the exact chance of each outcome.
 

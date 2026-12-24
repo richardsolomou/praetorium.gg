@@ -20,7 +20,19 @@ import type { Combatant } from './useCombatant'
 import { Problem } from '../../components/Problem'
 import { formatList } from '../../text'
 
-export function CombatBuffControls({ side, combatant, opponent }: { side: string; combatant: Combatant; opponent: Combatant }) {
+export function CombatBuffControls({
+  side,
+  combatant,
+  opponent,
+  headed = true,
+}: {
+  side: string
+  combatant: Combatant
+  opponent: Combatant
+  /** Whether to name the side, which a list under its own unit has no need to. */
+  headed?: boolean
+}) {
+  const Heading = headed ? 'h4' : 'h3'
   const role = side === 'Defender' ? 'defender' : 'attacker'
   const opposingKeywords = opponent.snapshot ? combatUnitKeywords(opponent.snapshot) : undefined
   // Leaders join their bodyguard as members, so each member's enhancements are offered, not only the bodyguard's.
@@ -93,7 +105,7 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
   return (
     <section aria-label={`${side} buffs`} className="min-w-0">
       <section aria-label={`${side} rules`} className="space-y-3">
-        <h3 className="rubric">{side}</h3>
+        {headed ? <h3 className="rubric">{side}</h3> : null}
         {combatant.detachmentNames.length ? (
           <p className="text-xs text-dim">
             {combatant.detachmentNames.length > 1 ? 'Detachments' : 'Detachment'} · {formatList(combatant.detachmentNames)}
@@ -130,7 +142,7 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
               aria-label={`${side} ${title.toLowerCase()}`}
               className="phone-bleed space-y-2 border-t border-edge bleed-px-0 pt-3"
             >
-              <h4 className="eyebrow text-faint">{title}</h4>
+              <Heading className="eyebrow text-faint">{title}</Heading>
               {group.map(({ rule, picks, picked, selected, choices }) => {
                 const holder = holderOf(rule)
                 const labelContent = (

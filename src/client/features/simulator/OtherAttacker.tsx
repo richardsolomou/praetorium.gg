@@ -3,7 +3,6 @@ import { ArrowUp, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { AttackerPhases } from '../../../contracts/simulatorState'
 import { ControlTooltip } from '../../components/ControlTooltip'
-import { DisclosureChevron } from '../../components/DisclosureChevron'
 import { useStableValue } from '../../useStableValue'
 import { hasUnloadedMember } from './attachmentProblems'
 import { CombatantCard } from './CombatantCard'
@@ -13,6 +12,7 @@ import { combatantPoints, joinedUnitName, totalPoints } from './combatantSummary
 import { CompareRostersContext, type RosterNavigation } from './SideUnitPicker'
 import type { SessionSide } from './simulatorSession'
 import { type Combatant, type CombatRoster, useCombatant } from './useCombatant'
+import { UnitBuffs } from './UnitBuffs'
 import type { JoiningAttacker } from './useFocusFire'
 
 /** What the matchup and its link read of a unit attacking after the first. */
@@ -133,15 +133,9 @@ export function OtherAttacker({
         />
         <Choice inline label="Attacks in" ariaLabel={`${side} attacks in`} value={phases} choices={PHASE_CHOICES} onChange={onPhases} />
         {unit ? (
-          <details>
-            <summary className="flex cursor-pointer list-none min-h-11 items-center gap-1.5 text-xs text-dim sm:min-h-9 outline-none hover:text-bone focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
-              <DisclosureChevron className="size-3.5" />
-              Rules & buffs
-            </summary>
-            <div className="pt-1 pb-2">
-              <CombatBuffControls side={side} combatant={combatant} opponent={defender} />
-            </div>
-          </details>
+          <UnitBuffs>
+            <CombatBuffControls side={side} combatant={combatant} opponent={defender} headed={false} />
+          </UnitBuffs>
         ) : null}
       </section>
     </CompareRostersContext.Provider>

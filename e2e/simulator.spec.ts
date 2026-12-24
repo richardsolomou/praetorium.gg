@@ -1629,3 +1629,27 @@ test('Defiler can optimize ranged attacks instead of its stronger combined loado
   await expect(attacker.getByRole('alert')).toHaveCount(0)
   await expect(melee).toContainText('Electroscourge')
 })
+
+test('several attackers and their defender each hold their own rules and buffs', async ({ page }) => {
+  await page.goto('/simulator')
+  await chooseCombatUnit(page, 'Attacker', 'Space Marines', 'Intercessor Squad')
+  await chooseCombatUnit(page, 'Defender', 'Space Marines', 'Land Raider')
+  const shared = page.locator('[data-combat-buffs]')
+  await expect(shared).toBeVisible()
+  await page.getByRole('button', { name: 'Add another attacker', exact: true }).click()
+  await expect(shared).toHaveCount(0)
+  const attacker = page.getByRole('region', { name: 'Attacker', exact: true }).locator('[data-unit-buffs]')
+  await expect(attacker).toHaveCount(1)
+  await expect(page.getByRole('region', { name: 'Defender', exact: true }).locator('[data-unit-buffs]')).toHaveCount(1)
+  const overwatch = page.getByRole('switch', { name: 'Attacker 1 Fire Overwatch', exact: true })
+  // The shared section stands open here by default, which opens neither unit's list.
+  await expect(attacker).not.toHaveAttribute('open')
+  await attacker.locator('summary').click()
+  await overwatch.click()
+  await expect(overwatch).toBeChecked()
+  // A choice made under the unit is the matchup's own, and outlives the unit that moved it there.
+  await page.getByRole('button', { name: 'Remove attacker 2 from this attack', exact: true }).click()
+  await expect(attacker).toHaveCount(0)
+  if (!(await shared.evaluate((element) => (element as HTMLDetailsElement).open))) await shared.locator('summary').click()
+  await expect(page.getByRole('switch', { name: 'Attacker Fire Overwatch', exact: true })).toBeChecked()
+})
