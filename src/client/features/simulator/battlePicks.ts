@@ -47,7 +47,7 @@ export function battleUnitPicks(
       const picks = Object.fromEntries(
         choices.flatMap((choice) => {
           const { active } = readUnitPick(choice, uses, source, armyPickShown(choice, uses))
-          return active.length && choice.rule.id === '' ? [[choice.rule.name, eachOption(choice, active)]] : []
+          return active.length ? [[choice.rule.name, eachOption(choice, active)]] : []
         }),
       )
       return Object.keys(picks).length ? line.keys.map((key) => [key, picks] as const) : []

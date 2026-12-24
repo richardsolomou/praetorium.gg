@@ -608,7 +608,7 @@ export function withBattlePicks(
 ): CombatRule[] {
   return rules.map((rule) => {
     const options = rule.scope === 'stratagem' ? undefined : picks?.[rule.name]
-    const battlePick = options?.length && rule.id === '' ? battlePickOf(rule, options) : null
+    const battlePick = options?.length ? battlePickOf(rule, options) : null
     return battlePick ? { ...rule, battlePick } : rule
   })
 }
