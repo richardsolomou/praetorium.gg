@@ -52,6 +52,37 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     expect((await store.rosterSummariesByUser(userId))[0]?.unitCount).toBe(2)
   })
 
+  it('knows a revision that moved no points mark as an earlier one, so a rollback to it stores nothing', async () => {
+    const store = new ProductOperator(fresh.database)
+    const id = randomUUID()
+    const userId = randomUUID()
+    const now = Date.now()
+    await store.saveRoster({
+      id,
+      userId,
+      name: 'Marked',
+      catalogueId: 'catalogue-proof',
+      detachmentId: null,
+      disposition: null,
+      limit: 1_000,
+      picks: '[]',
+      prep: null,
+      tags: '[]',
+      waivedRules: '[]',
+      optionalRules: '[]',
+      borrowedDetachmentId: null,
+      visibility: 'private',
+      source: 'editable',
+      now,
+    })
+    const mark = (points: number) => ({ rosterId: id, userId, revision: `prices-${points}`, updatedAt: now, points })
+    const [unmoved, corrected] = [randomUUID(), randomUUID()]
+    await store.replaceRosterPointsMarks(unmoved, [])
+    await store.replaceRosterPointsMarks(corrected, [mark(1_010)])
+    const rolledBack = await store.replaceRosterPointsMarks(unmoved, [mark(1_000)])
+    expect([rolledBack, await store.replaceRosterPointsMarks(corrected, [mark(1_010)])]).toEqual([[], [mark(1_010)]])
+  })
+
   it('keeps roster writes atomic and owned', async () => {
     const store = new ProductOperator(fresh.database)
     const id = randomUUID()

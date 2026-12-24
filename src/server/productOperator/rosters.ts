@@ -351,8 +351,8 @@ export function withRosters<B extends ProductBase>(Base: B) {
       )
     }
 
+    /** Records the revision even with no marks to store. */
     async replaceRosterPointsMarks(catalogueRevision: string, marks: readonly RosterPointsMark[]) {
-      if (!marks.length) return []
       return this.read('replace_roster_points_marks', [catalogueRevision, JSON.stringify(marks)], z.array(rosterPointsMark))
     }
   }
