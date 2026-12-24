@@ -78,6 +78,30 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+const favourites = ['favourite-factions']
+const keepsFavourites = (data: string[]) => (state.documents['query:["favourite-factions"]'] = { data, serverVersion: null })
+
+it('keeps the account answer a page carried over the older one this device kept', () => {
+  client.setQueryData(favourites, ['new'])
+  keepsFavourites(['old'])
+  projectLocalState(state)
+  expect(client.getQueryData(favourites)).toEqual(['new'])
+})
+
+it('shows an account answer only this device holds, and marks it to be read again', () => {
+  keepsFavourites(['old'])
+  projectLocalState(state)
+  expect(client.getQueryState(favourites)).toMatchObject({ data: ['old'], isInvalidated: true })
+})
+
+it('shows a change that still waits on this device over the answer the page carried', () => {
+  client.setQueryData(favourites, ['new'])
+  keepsFavourites(['mine'])
+  state.operations = [{ resource: 'query:["favourite-factions"]' } as (typeof state.operations)[number]]
+  projectLocalState(state)
+  expect(client.getQueryState(favourites)).toMatchObject({ data: ['mine'], isInvalidated: false })
+})
+
 it('keeps refreshed sealed event seals when unrelated saved work is projected online', () => {
   const fresh = { eventToken: 'event', entries: [{ userId: 'alice', submitted: true }] }
   client.setQueryData(['sealed-event', 'tournament', 'current'], fresh)
