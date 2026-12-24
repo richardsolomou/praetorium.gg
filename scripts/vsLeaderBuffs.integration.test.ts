@@ -1,5 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { activeCombatRules, combatRuleKey, combatRuleOptions, combatRuleProfiles, type CombatRule } from '../src/core/combatRules'
+import {
+  activeCombatRules,
+  battlePickOf,
+  combatRuleKey,
+  combatRuleOptions,
+  combatRuleProfiles,
+  type CombatRule,
+} from '../src/core/combatRules'
 import type { RosterPick } from '../src/core/roster'
 import { pickCpGains } from '../src/shared/abilityCpGains'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
@@ -107,6 +114,36 @@ describe.skipIf(!holdsVsData(directory))('what a leader brings the unit it leads
       grantRecord: 'thousand-sons.changehost-of-deceit.mortal-sorcery-aura',
       grantStatedIn: undefined,
       gains: undefined,
+    })
+  })
+
+  // An Attached unit has every keyword of the units it is made of, and its models none but their own.
+  describe('reading its own abilities by the keywords of the unit it leads', () => {
+    const ruleOf = (member: { rules: readonly CombatRule[] } | undefined, name: string) => member?.rules.find((rule) => rule.name === name)
+
+    it('gives a leader what Doctrina Imperatives add for a BATTLELINE unit only while it leads one', () => {
+      const list = led(/Adeptus Mechanicus/, 'Skitarii Rangers', 'Tech-Priest Dominus')
+      const alone = { ...list, picks: [{ ...list.picks[1]!, attachedTo: undefined }] }
+      const conqueror = (member: { rules: readonly CombatRule[] }) =>
+        battlePickOf(ruleOf(member, 'Doctrina Imperatives')!, ['CONQUEROR IMPERATIVE'])?.effects.flatMap(({ characteristic }) =>
+          characteristic ? [characteristic.kind] : [],
+        )
+      expect([conqueror(combatantOf(list).companions[0]!), conqueror(combatantOf(alone))]).toEqual([
+        ['weapon-skill', 'armour-penetration'],
+        ['weapon-skill'],
+      ])
+    })
+
+    it('keeps an ability for the models with a keyword off a leader without it', () => {
+      const datasmith = combatantOf(led(/Adeptus Mechanicus/, 'Kastelan Robots', 'Cybernetica Datasmith')).companions[0]
+      const reached = ruleOf(datasmith, 'Battle Protocols')?.reading?.compiled?.choices.flatMap(({ effects }) => effects)
+      expect(reached?.map(({ modelKeywords }) => modelKeywords)).toEqual([['KASTELAN ROBOTS'], ['KASTELAN ROBOTS'], ['KASTELAN ROBOTS']])
+    })
+
+    // For the Greater Good leaves out the datasheets that don't print it, as Aun'Shi's.
+    it('keeps an army rule a unit prints while a leader whose datasheet prints none leads it', () => {
+      const strikeTeam = combatantOf(led(/T'au Empire/, 'Strike Team', 'Aun’Shi [Legends]'))
+      expect([strikeTeam, strikeTeam.companions[0]].map((member) => Boolean(ruleOf(member, 'For the Greater Good')))).toEqual([true, false])
     })
   })
 

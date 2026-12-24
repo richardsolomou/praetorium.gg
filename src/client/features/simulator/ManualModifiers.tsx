@@ -446,7 +446,7 @@ export function StepModifier<T>({
 }: {
   name: string
   label: string
-  /** Worst to best, including `undefined` for the unit's own value. */
+  /** Worst to best, including `undefined` for the unit's own value unless `value` is one these don't reach it from. */
   options: readonly (readonly [T | undefined, string])[]
   value: T | undefined
   onChange: (value: T | undefined) => void
@@ -473,7 +473,7 @@ export function StepModifier<T>({
           type="button"
           aria-label={`Reset ${label}`}
           disabled={!changed}
-          onClick={() => set(neutral)}
+          onClick={() => onChange(undefined)}
           className={`h-full rounded-l-md pr-0.5 pl-2.5 text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-primary ${changed ? `${CHANGED[tone].name} hover:text-bone` : 'text-dim'}`}
         >
           {name}

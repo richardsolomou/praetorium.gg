@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { type CustomUnit, unitStatsSchema, weaponStatsSchema } from '../../../core/customUnits'
 import {
+  diceCountSteps,
+  diceKind,
   diceSteps,
   invulnerableSteps,
   markedCustomFigures,
@@ -8,8 +10,10 @@ import {
   paneCustomStats,
   staleLines,
   typedSaves,
+  withDiceKind,
   withoutLines,
   withUnitStat,
+  withWeaponKeywords,
   withWeaponStat,
 } from './customUnitEdits'
 
@@ -33,8 +37,44 @@ describe('a custom unit’s steppers', () => {
       [undefined, 'D6+1'],
       ['D6+2', 'D6+2'],
     ])
+    const ranges = numberSteps('range', '24"', undefined).map(([value]) => value)
+    expect(ranges).toEqual([3, 6, 9, 12, 15, 18, 21, undefined, 27, 30, 33, 36, 39, 42, 45, 48])
     expect(invulnerableSteps('4+').map(([value]) => value)).toEqual([null, 6, 5, undefined, 3, 2])
     expect(invulnerableSteps(undefined)[0]).toEqual([undefined, 'None'])
+  })
+
+  it('turn a D3 into a flat 3, a D3+1 or two dice, and back to the printed D3', () => {
+    const flat = withDiceKind('D3', undefined, 0)
+    expect([flat, diceKind('D3', flat)]).toEqual(['3', 0])
+    // Flat, the figure steps through flat numbers, none of them the printed one, and offers no count of dice.
+    expect(diceSteps('D3', flat).slice(0, 3)).toEqual([
+      ['1', '1'],
+      ['2', '2'],
+      ['3', '3'],
+    ])
+    expect(diceCountSteps('D3', flat)).toEqual([])
+    expect(diceSteps('D3', undefined).slice(0, 2)).toEqual([
+      [undefined, 'D3'],
+      ['D3+1', 'D3+1'],
+    ])
+    expect(diceCountSteps('D3', 'D3+1').slice(0, 2)).toEqual([
+      ['D3+1', '1'],
+      ['2D3+1', '2'],
+    ])
+    expect([withDiceKind('D3', flat, 3), withDiceKind('D3', undefined, 6), withDiceKind('2', undefined, 3)]).toEqual([
+      undefined,
+      'D6',
+      'D3',
+    ])
+  })
+
+  it('give and take away weapon abilities, and leave none stored once they are the printed ones again', () => {
+    const printed = ['ASSAULT', 'Heavy']
+    const changed = withWeaponKeywords({}, 'rifle', printed, ['Heavy', 'Sustained Hits 1'])
+    expect(changed).toEqual({ weapons: { rifle: { keywords: ['Heavy', 'Sustained Hits 1'] } } })
+    expect(withWeaponKeywords(changed, 'rifle', printed, ['Heavy', 'Assault'])).toEqual({})
+    expect(withWeaponKeywords({}, 'mortar', ['BLAST'], ['Blast 1'])).toEqual({})
+    expect(withWeaponKeywords({}, 'rifle', printed, []).weapons).toEqual({ rifle: { keywords: [] } })
   })
 
   it('name the changed lines the datasheet no longer has, and take away only those', () => {
@@ -146,6 +186,24 @@ describe('a custom unit in the loadout pane', () => {
     expect(markedCustomFigures(sheet, printed, custom).profiles.map(({ values }) => values)).toEqual([
       [{ name: 'InSv', value: '3+', baseValue: '4+', modifiers: ['Custom'] }],
       [{ name: 'InSv', value: '5+', baseValue: '—', modifiers: ['Custom'] }],
+    ])
+  })
+
+  it('marks the abilities a customisation gives a weapon or takes away, even where one side has none', () => {
+    const rifle = (...keywords: string[]) => ({
+      profiles: [{ id: 'rifle', name: 'Rifle', type: 'Ranged Weapons', values: keywords.map((value) => ({ name: 'Keywords', value })) }],
+    })
+    const marked = (shown: string, keywords: string[], ...printed: string[]) =>
+      markedCustomFigures(rifle(...(shown ? [shown] : [])), rifle(...printed), { weapons: { rifle: { keywords } } }).profiles[0]!.values
+    expect(marked('Lethal Hits', ['Lethal Hits'])).toEqual([
+      { name: 'Keywords', value: 'Lethal Hits', baseValue: '', modifiers: ['Custom'] },
+    ])
+    expect(marked('Heavy', ['Heavy'], 'Assault, Heavy')).toEqual([
+      { name: 'Keywords', value: 'Heavy', baseValue: 'Assault, Heavy', modifiers: ['Custom'] },
+    ])
+    expect(marked('', [], 'Assault, Heavy')).toEqual([{ name: 'Keywords', value: '', baseValue: 'Assault, Heavy', modifiers: ['Custom'] }])
+    expect(marked('Heavy, Anti-Monster 4+', ['Heavy', 'Anti-Monster 4+'], 'Heavy')).toEqual([
+      { name: 'Keywords', value: 'Heavy, Anti-Monster 4+', baseValue: 'Heavy', modifiers: ['Custom'] },
     ])
   })
 

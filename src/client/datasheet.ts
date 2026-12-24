@@ -1,3 +1,5 @@
+import { combatKeywordKey } from '../core/combatKeywords'
+import { CUSTOM_MODIFIER } from '../core/customUnits'
 import { printedWeaponName, sameWargear, wargearBaseName } from '../core/wargearNames'
 import { splitWeaponKeywords as splitKeywords } from '../core/ruleReference'
 import { datasheetCharacteristicKindOf, datasheetProfileKindOf, weaponShaped } from '../core/datasheetStructure'
@@ -110,6 +112,13 @@ export function addedKeywords(keywords: { value: string; baseValue?: string }): 
   if (keywords.baseValue === undefined) return []
   const printed = new Set(splitKeywords(keywords.baseValue))
   return splitKeywords(keywords.value).filter((keyword) => !printed.has(keyword))
+}
+
+/** The abilities a weapon's datasheet prints that its player's customisation took away. */
+export function removedKeywords(keywords: { value: string; baseValue?: string; modifiers?: readonly string[] }): string[] {
+  if (keywords.baseValue === undefined || !keywords.modifiers?.includes(CUSTOM_MODIFIER)) return []
+  const kept = new Set(splitKeywords(keywords.value).map(combatKeywordKey))
+  return splitKeywords(keywords.baseValue).filter((keyword) => !kept.has(combatKeywordKey(keyword)))
 }
 
 export { splitKeywords }

@@ -1,5 +1,17 @@
 # praetorium
 
+## 0.359.0 (2026-12-24)
+
+### Minor Changes
+
+- fa84277: [rosters] A customised unit's weapons can now have their range changed and abilities such as Sustained Hits or Anti-Monster added or taken away, and a weapon that rolls dice for its Attacks or Damage can have a flat number instead.
+
+## 0.358.5 (2026-12-24)
+
+### Patch Changes
+
+- ab85fdc: [rosters] A character leading a unit now gets what its own abilities give for that unit's keywords, on its datasheet and in the simulator, such as the Conqueror Imperative's extra AP for a Tech-Priest Dominus leading Battleline Skitarii Rangers.
+
 ## 0.358.4 (2026-12-24)
 
 ### Patch Changes

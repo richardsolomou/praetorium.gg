@@ -1,7 +1,9 @@
-import { diceExpression } from '../../../core/combat'
+import { diceExpression, type DiceExpression } from '../../../core/combat'
+import { combatKeywordKey } from '../../../core/combatKeywords'
 import { CUSTOM_MODIFIER, type CustomUnit, isCustomPick } from '../../../core/customUnits'
 import type { Datasheet, DatasheetCharacteristicKind } from '../../../contracts/catalogue'
 import { datasheetCharacteristicKindOf } from '../../../core/datasheetStructure'
+import { splitWeaponKeywords } from '../../../core/ruleReference'
 import { upgradedFrom } from '../../../core/upgradedWeapon'
 import type { VsDataInvulnerableSave } from '../../../shared/vsData'
 
@@ -21,7 +23,8 @@ export const UNIT_STAT_OF: Partial<Record<DatasheetCharacteristicKind, Exclude<U
   leadership: 'leadership',
   'objective-control': 'objectiveControl',
 }
-export const WEAPON_STAT_OF: Partial<Record<DatasheetCharacteristicKind, WeaponStat>> = {
+export const WEAPON_STAT_OF: Partial<Record<DatasheetCharacteristicKind, Exclude<WeaponStat, 'keywords'>>> = {
+  range: 'range',
   attacks: 'attacks',
   'ballistic-skill': 'skill',
   'weapon-skill': 'skill',
@@ -41,6 +44,7 @@ const NUMBERS = {
   skill: { min: 2, max: 6, reach: 4, label: (value: number) => `${value}+`, lowerIsBetter: true },
   strength: { min: 1, max: 30, reach: 6, label: String },
   ap: { min: -10, max: 0, reach: 4, label: String, lowerIsBetter: true },
+  range: { min: 1, max: 999, reach: 24, step: 3, label: (value: number) => `${value}"` },
 } as const
 
 const printedNumber = (value: string | undefined) => {
@@ -53,11 +57,18 @@ const printedNumber = (value: string | undefined) => {
  * every value within reach of it inside the schema's bounds, with the stored one kept wherever an agent put it.
  */
 export function numberSteps(stat: keyof typeof NUMBERS, printed: string | undefined, current: number | undefined): Step<number>[] {
-  const { min, max, reach, label, ...order } = NUMBERS[stat] as (typeof NUMBERS)[keyof typeof NUMBERS] & { lowerIsBetter?: boolean }
+  const {
+    min,
+    max,
+    reach,
+    label,
+    step = 1,
+    ...order
+  } = NUMBERS[stat] as (typeof NUMBERS)[keyof typeof NUMBERS] & { lowerIsBetter?: boolean; step?: number }
   const base = printedNumber(printed)
-  const from = Math.max(min, (base ?? min) - reach)
-  const to = Math.min(max, (base ?? min) + reach)
-  const values = new Set(Array.from({ length: to - from + 1 }, (_, at) => from + at))
+  // Counted from the printed value, so a range moves by the 3" datasheets print ranges in and passes back through its own.
+  const around = Array.from({ length: (2 * reach) / step + 1 }, (_, at) => (base ?? min) - reach + at * step)
+  const values = new Set(around.filter((value) => value >= min && value <= max))
   if (current !== undefined) values.add(current)
   const ascending = [...values].toSorted((a, b) => a - b)
   const steps = ascending.map((value): Step<number> => (value === base ? [undefined, printed ?? label(value)] : [value, label(value)]))
@@ -68,13 +79,66 @@ export function numberSteps(stat: keyof typeof NUMBERS, printed: string | undefi
 const diceText = ({ dice, sides, bonus }: { dice: number; sides: number; bonus: number }) =>
   dice ? `${dice > 1 ? dice : ''}D${sides}${bonus ? `+${bonus}` : ''}` : String(bonus)
 
-/** Attacks or Damage, a flat number or dice: the printed dice plus a bonus, or a flat value, up to a few above it. */
+/** The dice an Attacks or Damage figure rolls, as the simulator reads them, or none for a flat number. */
+export const DICE_KINDS = [
+  [0, 'Flat'],
+  [3, 'D3'],
+  [6, 'D6'],
+] as const
+export type DiceKind = (typeof DICE_KINDS)[number][0]
+const MOST_DICE = 6
+
+const readDice = (printed: string | undefined, current: string | undefined): DiceExpression =>
+  diceExpression(current ?? '') ?? diceExpression(printed ?? '') ?? { dice: 0, sides: 6, bonus: 1 }
+
+export const diceKind = (printed: string | undefined, current: string | undefined): DiceKind => {
+  const { dice, sides } = readDice(printed, current)
+  return dice ? sides : 0
+}
+
+/** `dice` as a customisation stores it: nothing where it is the printed figure. */
+const storedDice = (printed: string | undefined, dice: DiceExpression) => {
+  const base = diceExpression(printed ?? '')
+  const text = diceText(dice)
+  return base && diceText(base) === text ? undefined : text
+}
+
+/** The figure rolled as another kind: dice become the most they roll, a flat number becomes one die, and a D3 and a D6 swap. */
+export function withDiceKind(printed: string | undefined, current: string | undefined, kind: DiceKind): string | undefined {
+  const { dice, sides, bonus } = readDice(printed, current)
+  if (kind === 0) return storedDice(printed, { dice: 0, sides: 6, bonus: Math.min(100, dice * sides + bonus) })
+  return storedDice(printed, dice ? { dice, sides: kind, bonus } : { dice: 1, sides: kind, bonus: 0 })
+}
+
+/** A stored figure as the steps below write it, since an agent can send a D6 as `1d6`; nothing where it is the printed one. */
+export const dicedValue = (printed: string | undefined, current: string | undefined) =>
+  current === undefined ? undefined : storedDice(printed, readDice(printed, current))
+
+/** Each of `values` as a step, the printed one as no change. */
+const diceStepsOf = (printed: string | undefined, values: DiceExpression[]) =>
+  values.map((dice): Step<string> => [storedDice(printed, dice), diceText(dice)])
+
+/** Attacks or Damage as the dice it rolls now, plus a bonus, or as a flat number, up to a few above the one it has. */
 export function diceSteps(printed: string | undefined, current: string | undefined): Step<string>[] {
-  const base = printed === undefined ? null : diceExpression(printed)
-  const at = base ?? { dice: 0, sides: 6, bonus: 1 }
-  const values = Array.from({ length: at.bonus + 7 }, (_, bonus) => diceText({ ...at, bonus })).filter((value) => value !== '0')
-  if (current !== undefined && !values.includes(current)) values.push(current)
-  return values.map((value): Step<string> => (base && value === diceText(base) ? [undefined, printed!] : [value, value]))
+  const at = readDice(printed, current)
+  const base = diceExpression(printed ?? '')
+  const most = Math.max(at.bonus, base?.bonus ?? 0) + 6
+  const bonuses = Array.from({ length: Math.min(100, most) + 1 }, (_, bonus) => bonus).filter((bonus) => at.dice || bonus || !at.bonus)
+  return diceStepsOf(
+    printed,
+    bonuses.map((bonus) => ({ ...at, bonus })),
+  )
+}
+
+/** How many dice the figure rolls, from one up; none for a flat number, which rolls none. */
+export function diceCountSteps(printed: string | undefined, current: string | undefined): Step<string>[] {
+  const at = readDice(printed, current)
+  if (!at.dice) return []
+  const counts = Array.from({ length: Math.max(MOST_DICE, at.dice) }, (_, more) => more + 1)
+  return diceStepsOf(
+    printed,
+    counts.map((dice) => ({ ...at, dice })),
+  ).map(([value], index) => [value, String(counts[index])])
 }
 
 /**
@@ -126,6 +190,12 @@ export const withUnitStat = <S extends UnitStat>(custom: CustomUnit, ids: readon
 export const withWeaponStat = <S extends WeaponStat>(custom: CustomUnit, id: string, stat: S, value: WeaponStats[S] | undefined) =>
   withLines(custom, 'weapons', withField(custom.weapons, [id], stat, value))
 
+/** A weapon's abilities, or none of its own where they are the printed ones again, in whatever order. */
+export function withWeaponKeywords(custom: CustomUnit, id: string, printed: readonly string[], keywords: string[]): CustomUnit {
+  const key = (list: readonly string[]) => JSON.stringify(list.map(combatKeywordKey).toSorted())
+  return withWeaponStat(custom, id, 'keywords', key(printed) === key(keywords) ? undefined : keywords)
+}
+
 /** The VS Data line a sheet's profile stands for: a unit line under `vs:<line>`, a bearer's under `vs:<line>|<held>`. */
 export const unitLineOf = (profileId: string) => (profileId.startsWith('vs:') ? profileId.slice(3).split('|')[0]! : null)
 
@@ -168,6 +238,16 @@ const MARKED_UNIT_STATS: Partial<Record<DatasheetCharacteristicKind, UnitStat>> 
   'invulnerable-save': 'invulnerable',
 }
 
+const MARKED_WEAPON_STATS: Partial<Record<DatasheetCharacteristicKind, WeaponStat>> = { ...WEAPON_STAT_OF, keywords: 'keywords' }
+
+/** A weapon's abilities marked as changed from the printed ones, where the customisation adds or takes away any. */
+function markedKeywords(value: Datasheet['profiles'][number]['values'][number], printed: string) {
+  const held = new Set(splitWeaponKeywords(printed).map(combatKeywordKey))
+  const own = splitWeaponKeywords(value.baseValue ?? value.value)
+  if (held.size === own.length && own.every((keyword) => held.has(combatKeywordKey(keyword)))) return value
+  return { ...value, baseValue: printed, modifiers: [CUSTOM_MODIFIER, ...(value.modifiers ?? [])] }
+}
+
 const kindsOf = <S extends string>(of: Partial<Record<DatasheetCharacteristicKind, S>>, stats: object | undefined) =>
   new Set(
     (Object.entries(of) as [DatasheetCharacteristicKind, S][]).flatMap(([kind, stat]) =>
@@ -193,15 +273,24 @@ export function markedCustomFigures<S extends Pick<Datasheet, 'profiles'>>(
       const line = unitLineOf(profile.id)
       // The copy of a weapon an Enhancement improves changes with its printed line, as the customisation names it.
       const weapon = upgradedFrom(profile.id) ?? profile.id
-      const changed = line ? kindsOf(MARKED_UNIT_STATS, custom.units?.[line]) : kindsOf(WEAPON_STAT_OF, custom.weapons?.[weapon])
+      const changed = line ? kindsOf(MARKED_UNIT_STATS, custom.units?.[line]) : kindsOf(MARKED_WEAPON_STATS, custom.weapons?.[weapon])
       const base = printedOf.get(profile.id)
       if (!changed.size || !base) return profile
+      const printedKeywords = base.values.find((each) => datasheetCharacteristicKindOf(each) === 'keywords')
+      // One left with no abilities prints none, so the ones taken away stand as they were printed.
+      const emptied =
+        changed.has('keywords') && printedKeywords && !profile.values.some((each) => datasheetCharacteristicKindOf(each) === 'keywords')
+      const values = emptied
+        ? [...profile.values, { ...printedKeywords, value: '', baseValue: undefined, modifiers: undefined }]
+        : profile.values
       return {
         ...profile,
-        values: profile.values.map((value) => {
+        values: values.map((value) => {
           const kind = datasheetCharacteristicKindOf(value)
           const from = base.values.find((each) => datasheetCharacteristicKindOf(each) === kind)
           const printedValue = from && (from.baseValue ?? from.value)
+          // A weapon given abilities prints none before them.
+          if (kind === 'keywords') return changed.has(kind) ? markedKeywords(value, printedValue ?? '') : value
           // A unit can be given an invulnerable save its datasheet doesn't print, so the save is changed from none.
           const baseValue = kind === 'invulnerable-save' && (!printedValue || printedValue === '-') ? '—' : printedValue
           if (!changed.has(kind) || !baseValue) return value

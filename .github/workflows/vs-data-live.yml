@@ -1,13 +1,13 @@
 name: VS Data live
 
 # While the VS_DATA_LIVE variable is true, opens a PR pinning each rules version's summaries to VS Data's newest release
-# within the pinned release's MAJOR (`scripts/updateVsDataPins.ts`), with a changeset linking the release notes, and
-# merges it once its snapshot is pinned, no VS Data coverage count falls and a passed `verdicts` run on its head
-# (`vs-data-verdicts.yml`) satisfies the required `approval` check (`vs-data-pin.yml`). It posts no review: a failed
-# verdict, a fallen coverage count or a branch that changes more than the pin leaves the PR open with a comment for the
-# owner, who approves it with a review carrying the pins' digest. Turning the PR into a draft holds its merge. A newer
-# release above a pin's MAJOR gets an issue asking the owner to pin it by hand. Unset it to pin by hand; the rollback
-# runbook is in docs/development/catalogue-data.md.
+# within the pinned release's MAJOR (`scripts/updateVsDataPins.ts`), and merges it once its snapshot is pinned, no VS
+# Data coverage count falls and a passed `verdicts` run on its head (`vs-data-verdicts.yml`) satisfies the required
+# `approval` check (`vs-data-pin.yml`). The pin has no changeset, so its merge deploys with no changelog entry or
+# Discord post. It posts no review: a failed verdict, a fallen coverage count or a branch that changes more than the pin
+# leaves the PR open with a comment for the owner, who approves it with a review carrying the pins' digest. Turning the
+# PR into a draft holds its merge. A newer release above a pin's MAJOR gets an issue asking the owner to pin it by hand.
+# Unset it to pin by hand; the rollback runbook is in docs/development/catalogue-data.md.
 on:
   # Every three hours, since each pin moves main and makes every open catalogue PR rebase and rebuild its snapshot.
   schedule:
@@ -144,32 +144,10 @@ jobs:
             echo "$BRANCH has no pin PR"
             exit 0
           fi
-          repository="$(jq -r .summaries.repository catalogue/sources.json)"
-          notes="$(sed 's/.* -> //' <<< "$MOVED" | while read -r tag; do echo "[$tag](https://github.com/$repository/releases/tag/$tag)"; done | paste -sd ',' | sed 's/,/, /g')"
-          # Players read the changeset, so it names points only when a moved pin's two releases hold different points
-          # records. The snapshot build checks the archives' digests.
-          points() { gh release download "$1" --repo "$repository" --pattern '*.tar' --output - | tar -xO records/points | sha256sum; }
-          subject='Rules summaries and datasheets follow'
-          while read -r _ pinned _ tag; do
-            was="$(points "$pinned")"
-            now="$(points "$tag")"
-            if [[ "$was" != "$now" ]]; then
-              subject='Rules summaries, datasheets and points follow'
-              break
-            fi
-          done <<< "$MOVED"
-          changeset=".changeset/${BRANCH#chore/}.md"
-          cat > "$changeset" << EOF
-          ---
-          'praetorium.gg': patch
-          ---
-
-          [reference] $subject VS Data's newest releases: $notes.
-          EOF
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git switch --create "$BRANCH"
-          git add catalogue/sources.json "$changeset"
+          git add catalogue/sources.json
           git commit --message "chore(catalogue): pin VS Data's newest releases"
           git push --force "https://x-access-token:$PIN_TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:$BRANCH"
           body="$(printf "Pins VS Data's newest releases within their MAJOR while VS_DATA_LIVE is on:\n\n%s\n\nVS Data live merges it once its snapshot is pinned, no VS Data coverage count falls and its \`verdicts\` run passes, and otherwise asks the owner here.\n" "$MOVED")"
@@ -190,13 +168,13 @@ jobs:
             echo "$BRANCH has no snapshot of its catalogue yet"
             exit 0
           fi
-          # Only the pin, the snapshot pin and the pin's changeset, against where the branch left main, so the verdict
-          # and coverage judge the releases alone and the coverage check below runs main's code.
+          # Only the pin and the snapshot pin, against where the branch left main, so the verdict and coverage judge the
+          # releases alone and the coverage check below runs main's code.
           merge_base="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$HEAD_SHA" --jq .merge_base_commit.sha)"
           git fetch --quiet --depth=1 origin "$merge_base"
           # Without renames, so a file renamed onto an allowed name lists its old path too.
           changed="$(git diff --no-renames --name-only "$merge_base" HEAD)"
-          other="$(grep -vxF -e catalogue/sources.json -e catalogue.json -e ".changeset/${BRANCH#chore/}.md" <<< "$changed" | paste -sd ',' | sed 's/,/, /g' || true)"
+          other="$(grep -vxF -e catalogue/sources.json -e catalogue.json <<< "$changed" | paste -sd ',' | sed 's/,/, /g' || true)"
           if [[ -z "$other" ]] && ! diff <(git show "$merge_base:catalogue/sources.json" | jq -S 'del(.summaries)') <(jq -S 'del(.summaries)' catalogue/sources.json) > /dev/null; then
             other='catalogue/sources.json outside its summaries'
           fi

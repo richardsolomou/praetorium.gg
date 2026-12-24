@@ -14,6 +14,10 @@ import { Chip } from '../../simulator/CombatControls'
 import { ChipFamily, hitRerolls, StepModifier, sustainedAmounts, woundRerolls } from '../../simulator/ManualModifiers'
 import { grants, sustainedKey } from '../../simulator/matchupModifiers'
 import {
+  DICE_KINDS,
+  diceCountSteps,
+  dicedValue,
+  diceKind,
   diceSteps,
   invulnerableSteps,
   numberSteps,
@@ -22,6 +26,7 @@ import {
   UNIT_STAT_OF,
   unitLineOf,
   WEAPON_STAT_OF,
+  withDiceKind,
   withoutLines,
   withUnitStat,
   withWeaponStat,
@@ -32,7 +37,7 @@ type Edit = { custom: CustomUnit; onChange: (custom: CustomUnit) => void }
 type Ability = NonNullable<CustomUnit['abilities']>[number]
 
 /** A figure as printed, before what wargear or an Enhancement adds, which a custom value replaces. */
-const printedValue = (profile: Profile | undefined, kind: string) => {
+export const printedValue = (profile: Profile | undefined, kind: string) => {
   const value = profile?.values.find((each) => datasheetCharacteristicKindOf(each) === kind)
   return value && (value.baseValue ?? value.value)
 }
@@ -135,6 +140,7 @@ function FigureStepper<T>({
   tone = 'custom',
   note,
   printedAs,
+  controls,
 }: {
   name: string
   /** What the figure is, said with its value to a screen reader: the stat, and on a weapon the weapon's name before it. */
@@ -155,6 +161,8 @@ function FigureStepper<T>({
   note?: ReactNode
   /** What the datasheet prints, where its step's own words are too short to say it, as a starred save is. */
   printedAs?: string
+  /** What changes the figure in place of its one stepper, as dice take more than one. */
+  controls?: ReactNode
 }) {
   const [open, setOpen] = useState(false)
   const changed = stored !== undefined
@@ -184,7 +192,9 @@ function FigureStepper<T>({
       </PopoverTrigger>
       <PopoverContent align="center" side="bottom" className="w-auto max-w-72 p-2.5 text-bone">
         <PopoverTitle className="sr-only">Change {label}</PopoverTitle>
-        <StepModifier name={name} label={label} tone="custom" wide={!eyebrow} options={options} value={stored} onChange={onChange} />
+        {controls ?? (
+          <StepModifier name={name} label={label} tone="custom" wide={!eyebrow} options={options} value={stored} onChange={onChange} />
+        )}
         {note}
         {was === undefined ? null : (
           // Closing the stepper behind it, as the button itself goes once the figure is back, and focus with it.
@@ -212,7 +222,7 @@ export function BackTo({ printed, onClick }: { printed: string; onClick: () => v
   )
 }
 
-/** Each figure of each weapon the unit takes, as a figure to tap and change, as the statline's are (`WeaponFigureControl`). */
+/** Each figure of each weapon the unit takes, as a figure to tap and change, as the statline's are (`WeaponControl`). */
 export function customWeaponFigures({ printed, custom, onChange }: Edit & { printed: Pick<Datasheet, 'profiles'> }) {
   const printedOf = new Map(printed.profiles.map((profile) => [profile.id, profile]))
   return (weapon: Profile, value: Profile['values'][number]): ReactNode => {
@@ -221,7 +231,8 @@ export function customWeaponFigures({ printed, custom, onChange }: Edit & { prin
     const kind = datasheetCharacteristicKindOf(value)
     const stat = WEAPON_STAT_OF[kind]
     const from = base && printedValue(base, kind)
-    if (!stat || from === undefined) return null
+    // A melee weapon keeps its reach, which is no number of inches to change.
+    if (!stat || from === undefined || (stat === 'range' && !/\d/.test(from))) return null
     // The copy of a weapon an Enhancement improves changes with its printed line, which the customisation names.
     const line = upgradedFrom(weapon.id) ?? weapon.id
     const stored = custom.weapons?.[line]
@@ -231,17 +242,26 @@ export function customWeaponFigures({ printed, custom, onChange }: Edit & { prin
       name: value.name,
       label,
       value: value.value,
-      // Its padding taken back out of the row, so its figures sit level with a figure no stepper changes, as Range.
+      // Its padding taken back out of the row, so its figures sit level with a figure no stepper changes, as a melee weapon's Range.
       className: '-my-0.5 w-full items-center rounded-sm py-0.5',
     }
-    return stat === 'attacks' || stat === 'damage' ? (
-      <FigureStepper
-        {...figure}
-        options={diceSteps(from, stored?.[stat])}
-        stored={stored?.[stat]}
-        onChange={(next) => onChange(withWeaponStat(custom, line, stat, next))}
-      />
-    ) : (
+    if (stat === 'attacks' || stat === 'damage') {
+      const dice = {
+        options: diceSteps(from, stored?.[stat]),
+        stored: dicedValue(from, stored?.[stat]),
+        onChange: (next: string | undefined) => onChange(withWeaponStat(custom, line, stat, next)),
+      }
+      return (
+        <FigureStepper
+          {...figure}
+          {...dice}
+          // A figure turned flat has no printed dice among its steps to say.
+          printedAs={from}
+          controls={<DiceControls name={value.name} label={label} printed={from} {...dice} />}
+        />
+      )
+    }
+    return (
       <FigureStepper
         {...figure}
         options={numberSteps(stat, from, stored?.[stat])}
@@ -250,6 +270,39 @@ export function customWeaponFigures({ printed, custom, onChange }: Edit & { prin
       />
     )
   }
+}
+
+/** Attacks or Damage: flat or dice, how many dice, and the figure itself, stepped by what is added to them. */
+function DiceControls({
+  name,
+  label,
+  printed,
+  options,
+  stored,
+  onChange,
+}: {
+  name: string
+  label: string
+  printed: string
+  options: ReturnType<typeof diceSteps>
+  stored: string | undefined
+  onChange: (value: string | undefined) => void
+}) {
+  const kind = diceKind(printed, stored)
+  const counts = diceCountSteps(printed, stored)
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <fieldset className="flex gap-1.5" aria-label={`Dice for ${label}`}>
+        {DICE_KINDS.map(([each, title]) => (
+          <Chip key={title} label={title} checked={kind === each} onChange={() => onChange(withDiceKind(printed, stored, each))} />
+        ))}
+      </fieldset>
+      {counts.length ? (
+        <StepModifier name="Dice" label={`${label} dice`} tone="custom" options={counts} value={stored} onChange={onChange} />
+      ) : null}
+      <StepModifier name={name} label={label} tone="custom" wide options={options} value={stored} onChange={onChange} />
+    </div>
+  )
 }
 
 /**
