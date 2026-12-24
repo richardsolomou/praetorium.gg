@@ -330,8 +330,8 @@ export function contextualUnitLimit(
 ) {
   const ruled = vsAllowanceOf(loaded, catalogueId, entryId, vsLimitsRoster(checked))
   if (!ruled) return { limit: 0, unlockedBy: null }
-  // A list playing without the list rules takes any number of a datasheet its army offers it.
-  const allowance = ruled.limit && !enforces(waivedRules, 'list-rules') ? { limit: null, unlockedBy: null } : ruled
+  // A list playing without the list rules takes any number of a datasheet its army offers it, whatever else it holds.
+  const allowance = !enforces(waivedRules, 'list-rules') ? { limit: null, unlockedBy: null } : ruled
   if (!isKotcLimit(battleSize)) return allowance
   // Read by its VS Data unit in the list, as the picker reads it (`constructionFactsOf`).
   const listed = constructionFactsOf(loaded, catalogueId, entryId, checked)

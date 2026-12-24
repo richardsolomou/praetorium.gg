@@ -568,12 +568,12 @@ function described(
   const text = message[problem.code] ?? (unit?.vs ? unitWords(problem, named) : undefined)
   if (!text) return null
   const error = { ...owner, message: text }
-  return NOT_WAIVABLE.has(problem.code) || isUnnamedWarlordError(error) ? error : { ...error, waivable: true }
+  return NOT_WAIVABLE.has(problem.code) ? error : { ...error, waivable: true }
 }
 
 /**
  * The problems a list playing without the list rules is still held to: what this rules version can't read, so can't
- * field, and how many Detachments the list has. The Warlord is waived by its own rule (`isUnnamedWarlordError`).
+ * field, how many Detachments the list has, and its Warlord, which its own rule waives (`isUnnamedWarlordError`).
  */
 const NOT_WAIVABLE: ReadonlySet<VsProblemCode> = new Set([
   'missing-definition',
@@ -583,6 +583,8 @@ const NOT_WAIVABLE: ReadonlySet<VsProblemCode> = new Set([
   'option-choice',
   'option-quantity',
   'detachment-count',
+  'warlord-ineligible',
+  'warlord-required',
 ])
 
 const UNNAMED_WARLORD = ' as its Warlord'

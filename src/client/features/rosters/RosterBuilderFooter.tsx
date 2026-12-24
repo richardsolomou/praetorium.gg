@@ -92,10 +92,13 @@ export function RosterBuilderFooter({
     }
   }, [])
   const blocking = blockingErrors(errors, waivedRules)
-  const waived = errors.filter((error) => !blocking.includes(error))
+  const waived = groupBy(
+    errors.filter((error) => !blocking.includes(error)),
+    (error) => error.message,
+  )
   const [showWaived, setShowWaived] = useState(false)
   const waivedId = useId()
-  const waivedShown = !frozen && showWaived && waived.length > 0
+  const waivedShown = !frozen && showWaived && waived.size > 0
   // Whether the list is legal is only known from its own price, so a total from an earlier one says only that.
   const status = unchecked
     ? { label: 'Could not check', tone: 'text-discarded' }
@@ -107,7 +110,7 @@ export function RosterBuilderFooter({
           ? { label: 'Not legal', tone: 'text-destructive' }
           : !hasUnits
             ? { label: '', tone: 'text-dim' }
-            : waived.length
+            : waived.size
               ? { label: 'Rules off', tone: 'text-dim' }
               : points > limit
                 ? { label: 'Limit off', tone: 'text-dim' }
@@ -133,7 +136,7 @@ export function RosterBuilderFooter({
                     ? 'Over the points limit'
                     : illegal
                       ? 'Roster is not legal'
-                      : waived.length
+                      : waived.size
                         ? 'Roster breaks list rules it has switched off'
                         : points > limit
                           ? 'Points limit switched off'
@@ -175,7 +178,7 @@ export function RosterBuilderFooter({
               </span>
             )}
             <WaiverChip rules={waivers} />
-            {!frozen && waived.length ? (
+            {!frozen && waived.size ? (
               // The player chose to play past these, so they take no room until asked for.
               <button
                 type="button"
@@ -185,7 +188,7 @@ export function RosterBuilderFooter({
                 onClick={() => setShowWaived((shown) => !shown)}
               >
                 <DisclosureChevron open={showWaived} className="size-3.5" />
-                {countLabel(waived.length, 'broken rule')}
+                {countLabel(waived.size, 'broken rule')}
               </button>
             ) : null}
             {sealedEventWarning}
@@ -250,7 +253,7 @@ export function RosterBuilderFooter({
       ) : null}
       {waivedShown ? (
         <ul id={waivedId} className="mt-2 space-y-0.5 text-xs text-dim">
-          {[...groupBy(waived, (error) => error.message)].map(([message, broken]) => (
+          {[...waived].map(([message, broken]) => (
             <li key={message}>
               {formatList(broken.map((error) => error.entryName))}: {message}
             </li>

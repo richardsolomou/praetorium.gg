@@ -1,3 +1,4 @@
+import { blockingErrors } from '../../../core/rosterLegality'
 import { useQuery } from '@tanstack/react-query'
 import { factionQuery } from '../../queries'
 import { rulesVersionLabel } from '../../../core/catalogueEdition'
@@ -62,11 +63,13 @@ export function SetupConsequences({ review, guest }: { review: Review; guest: bo
   const addedDetachments = after.detachments.filter((entry) => !before.detachments.some((prior) => prior.name === entry.name))
   const budget = pointsBudgetOf(candidate)
   const overBudget = after.points > budget && enforces(candidate.waivedRules, 'points-limit')
+  // What the list switched off is its player's choice, so the review leaves it to the footer's count.
+  const blocking = blockingErrors(after.errors, candidate.waivedRules)
   const problems = [
     ...(overBudget ? [`Over budget by ${after.points - budget} points.`] : []),
     after.detachmentError,
     after.borrowedError,
-    ...after.errors.map((entry) => `${entry.entryName}: ${entry.message}`),
+    ...blocking.map((entry) => `${entry.entryName}: ${entry.message}`),
   ].filter(Boolean)
   const keptUnits = new Map(after.units.map((unit) => [unit.key, unit]))
   // An unbuilt datasheet's error says which picks it stands for, as copies of one datasheet can differ in name and state.
@@ -90,7 +93,7 @@ export function SetupConsequences({ review, guest }: { review: Review; guest: bo
           }) ?? [])
     // A pick the data no longer builds is matched by its own position: a built copy may share its ID, and the name recovered
     // for it may be another built unit's. The catalogue's other errors keep matching by ID or name.
-    const illegal = after.errors.some((error) =>
+    const illegal = blocking.some((error) =>
       error.message === SAVED_DATASHEET_UNAVAILABLE
         ? unbuiltAt(error, key, prior.entryId)
         : error.entryId === prior.entryId || error.entryName === unit?.name,
