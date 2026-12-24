@@ -100,6 +100,7 @@ describe('live positions', () => {
     ['a channel is refused', async () => Response.json({ replies: [{ error: { code: 102 } }, { history: { epoch: 'b' } }] })],
     ['Centrifugo is down', async () => Promise.reject(new TypeError('fetch failed'))],
   ])('answers none when %s, so the page still opens', async (_reason, answer) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.stubGlobal('fetch', vi.fn(answer))
     expect(await livePositions(environment, null)).toBeNull()
   })

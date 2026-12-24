@@ -1,6 +1,7 @@
 import { offlineData } from './offline/runtime'
 import { MutationCache, QueryCache, QueryClient, type Query } from '@tanstack/react-query'
 import { posthog } from 'posthog-js'
+import { factTasksFinished, type OnboardingProgress } from '../core/onboarding'
 import { isSignedOut } from '../core/session'
 import { CONNECTION_LOST_MESSAGE, HttpStatusError, isFetchNetworkFailure } from './networkErrors'
 import { OfflineRefusal } from './offline/offlineRefusal'
@@ -10,7 +11,6 @@ import { writeAppSnapshot } from './offline/appStorage'
 import { configureLocalRuntime } from './offline/localRuntime'
 import { projectLocalState } from './functions'
 import { forgetFrozenScreens } from './features/shell/frozenScreen'
-import { liveProductConnected } from './liveProductRefresh'
 import { SETTLE_MS } from './useSettled'
 import {
   favouriteDatasheetsKey,
@@ -33,10 +33,15 @@ export function createQueryClient() {
   // A run of edits each kept on the device as it is made (`meta.settles`) refreshes these once the edits pause, as one save
   // per pause did, so a held stepper reads onboarding once, and the next edit's write never waits on the snapshot's.
   let afterEdits: ReturnType<typeof setTimeout> | undefined
+  // A task undone, as by deleting an only list, still arrives as a signal.
+  const refreshOnboarding = () => {
+    const progress = client.getQueryData<OnboardingProgress | null>(onboardingKey())
+    if (!progress || !factTasksFinished(progress)) void client.invalidateQueries({ queryKey: onboardingKey() })
+  }
   const refreshAfterEdits = () => {
     clearTimeout(afterEdits)
     afterEdits = setTimeout(() => {
-      if (!liveProductConnected()) void client.invalidateQueries({ queryKey: onboardingKey() })
+      refreshOnboarding()
       void writeAppSnapshot(captureAppSnapshot(client)).catch(() => {})
     }, SETTLE_MS)
   }
@@ -47,13 +52,12 @@ export function createQueryClient() {
       mutations: { networkMode: 'always' },
     },
     queryCache: new QueryCache({ onError: reportQueryFailure, onSuccess: (_data, query) => void failing.delete(query) }),
-    // Onboarding progress is folded from rows many writes reach, and each of those signals it; without a connection to
-    // carry the signal, any successful write may have finished a task.
+    // Onboarding progress is folded from rows anything can write, so any successful write may have finished a task.
     // A save made offline posts nothing, so frozen copies of screens are dropped here as well as by `holdingSave`.
     mutationCache: new MutationCache({
       onMutate: forgetFrozenScreens,
       onSuccess: (_data, _variables, _result, mutation) => {
-        if (!mutation.meta?.settles && !liveProductConnected()) void client.invalidateQueries({ queryKey: onboardingKey() })
+        if (!mutation.meta?.settles) refreshOnboarding()
       },
       onSettled: async (_data, error, _variables, _result, mutation) => {
         forgetFrozenScreens()

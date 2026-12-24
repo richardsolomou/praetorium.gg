@@ -45,17 +45,29 @@ test('a list renamed on one device is renamed in the library open on another', a
   expect(socket.heard(/^user:/).flatMap(({ data }) => data.scopes as string[])).toContain('rosters')
 })
 
-/** Holds a page's realtime socket shut until `open`, and drops it again with `drop`, as a weak connection would. */
+/**
+ * Holds a page's realtime socket shut until `open`, and drops it again with `drop`, as a weak connection would. `heard`
+ * is everything the server sent since the last `open`.
+ */
 async function heldSocket(page: Page) {
   let held = true
+  let heard = ''
   let live: WebSocketRoute | undefined
   await page.routeWebSocket(/\/connection\/websocket/, (socket) => {
     if (held) return void socket.close()
     live = socket
-    socket.connectToServer()
+    const server = socket.connectToServer()
+    server.onMessage((message) => {
+      heard += String(message)
+      socket.send(message)
+    })
   })
   return {
-    open: () => (held = false),
+    heard: () => heard,
+    open: () => {
+      heard = ''
+      held = false
+    },
     drop: async () => {
       held = true
       await live?.close()
@@ -82,6 +94,8 @@ test('changes made before a page connects, and while its connection is down, sho
   const early = await rename(uniqueName('Early'))
   socket.open()
   await expect(early).toBeVisible()
+  // Told what it missed, rather than rereading everything for want of an answer, which would show the rename too.
+  expect(socket.heard()).toMatch(/"history":\{"publications":\[[^\]]*"rosters"/)
 
   await socket.drop()
   const away = await rename(uniqueName('Away'))
@@ -89,4 +103,13 @@ test('changes made before a page connects, and while its connection is down, sho
   await operator.signalPlayer(userId, 'favourites')
   socket.open()
   await expect(away).toBeVisible()
+  expect(socket.heard()).toMatch(/"rosters"[^]*"favourites"/)
+})
+
+test('a visitor’s page is told what it missed before it connected', async ({ page }) => {
+  const socket = await heldSocket(page)
+  await page.goto('/')
+  socket.open()
+  await expect.poll(() => socket.heard().match(/"history":/g)?.length).toBe(2)
+  expect(socket.heard()).not.toContain('"error"')
 })

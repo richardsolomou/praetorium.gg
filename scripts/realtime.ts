@@ -16,7 +16,12 @@ const recovered = {
   force_recovery_mode: 'stream',
   allow_history_for_subscriber: true,
 }
-const namespaces = ['user', 'admin', 'public', 'battle'].map((name) => ({ name, ...recovered }))
+const namespaces = ['user', 'admin', 'public', 'battle'].map((name) => ({
+  name,
+  ...recovered,
+  // A visitor's connection has no user, and follows only the public channels.
+  ...(name === 'public' ? { allow_history_for_anonymous: true } : {}),
+}))
 
 /**
  * Centrifugo's whole configuration, as environment variables so a Dokploy service needs no config file. `REALTIME_SECRET`
