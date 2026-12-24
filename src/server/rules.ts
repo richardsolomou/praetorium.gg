@@ -11,7 +11,7 @@ import { readVsDataRelease } from './vsDataSummaries'
 import { vsDataMissions } from './vsDataMissions'
 import { unfiledStratagems, vsDataStratagems } from './vsDataStratagems'
 import { vsDefinitionsOf } from '../shared/vsDataBuild'
-import { importNamesOf } from '../shared/importNames'
+import { freezesOwnIds, importNamesOf } from '../shared/importNames'
 import { legacyImportIds } from './legacyNames'
 import { vsDataRuleDocuments } from '../shared/ruleDocuments'
 import { formerRuleIds } from '../core/legacyRuleIds'
@@ -32,6 +32,7 @@ export function* loadRulesSteps(
     snapshotDirectory = directory,
     rulesVersion,
     catalogue,
+    base: baseRules,
   }: {
     iconDirectory?: string
     /** The snapshot root, holding the VS Data releases and the composition that says where its files live upstream. */
@@ -40,8 +41,11 @@ export function* loadRulesSteps(
     rulesVersion?: string
     /** The catalogue already read: its VS Data records, which every faction and Detachment is. */
     catalogue?: Pick<LoadedCatalogue, 'vsRoster'>
+    /** The base's rules, for the rules version that is the base's own: its cards and packs are from the same release. */
+    base?: LoadedRules | null
   } = {},
 ): Steps<LoadedRules | null> {
+  if (baseRules && rulesVersion && !freezesOwnIds(legacyImportIds, rulesVersion)) return baseRules
   // Missions are the current pack's whatever the rules version. Stratagems are the rules version's own, each Detachment's
   // the ones its release lists for it; a listed card its release does not type plays as the base release types it. No
   // card is read here: a Stratagem's or Enhancement's words are its VS Data summary, and its combat is its record's facts.

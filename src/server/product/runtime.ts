@@ -281,6 +281,9 @@ export type Context = {
 // is the same race seen from the index, and a genuine duplicate fails again on every attempt.
 const RETRIED = new Set(['40001', '40P01', '23505'])
 const ATTEMPTS = 8
+// Every battle write reads the newest `battle_changes` revision, so one that commits meanwhile aborts any slower one, which
+// loses each attempt for as long as others keep writing. From this attempt a write holds the others back until it is done.
+const TURN_ATTEMPT = 4
 
 function errorCode(error: unknown): string | undefined {
   for (let current = error; current && typeof current === 'object'; current = (current as { cause?: unknown }).cause)
@@ -306,6 +309,8 @@ export async function inTransaction<T>(database: AppDatabase, run: (tx: Context)
         // Drizzle reads the pool's type parsers from `client.options`, which a transaction handle does not carry.
         const sql = drizzle({ client: Object.assign(raw, { options: database.$client.options }) as unknown as Sql })
         const beforeCommit = new Map<string, () => Promise<void>>()
+        // Before anything else, since the first query fixes the snapshot and `lock table` takes none.
+        if (mode === WRITE && attempt >= TURN_ATTEMPT) await raw`lock table battle_changes in share row exclusive mode`
         const result = await run({ db: tableDatabase(raw, sql), now: BigInt(Date.now()), signals, sql, beforeCommit })
         for (const finish of beforeCommit.values()) await finish()
         return result

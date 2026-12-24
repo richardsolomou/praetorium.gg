@@ -39,12 +39,14 @@ async function wishRow() {
 async function move(container: HTMLElement) {
   const button = [...container.querySelectorAll('button')].find((candidate) => candidate.textContent === 'Move Immortals to shelf')
   await act(async () => button!.click())
-  await vi.waitFor(() => expect(button!.disabled).toBe(false))
+  return button!
 }
 
 const alert = () => document.body.querySelector('[role="alert"]')?.textContent
 
 it('says beside the button when moving the one wanted model fails', async () => {
-  await move(await wishRow())
-  expect(alert()).toBe('The server is unavailable. Try again.')
+  const button = await move(await wishRow())
+  // The button is also enabled for a moment before the move starts, so wait for what the move ends with.
+  await vi.waitFor(() => expect(alert()).toBe('The server is unavailable. Try again.'))
+  expect(button.disabled).toBe(false)
 })

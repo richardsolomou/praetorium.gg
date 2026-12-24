@@ -11,11 +11,14 @@ import { reportServerFailure } from './serverTelemetry'
 export class SharedCache {
   private readonly flights = new Map<string, Promise<unknown>>()
 
-  /** Settles once the first connection attempt has, so commands sent at startup are not refused for want of one. */
+  /**
+   * Settles once the first connection attempt has, or has had `CONNECT_MS`, so commands sent at startup are not refused
+   * for want of one. A Valkey that accepts a connection and says nothing would otherwise hold every read and write.
+   */
   private readonly connected: Promise<unknown>
 
   constructor(private readonly valkey: Redis) {
-    this.connected = valkey.status === 'wait' ? valkey.connect().catch(() => {}) : Promise.resolve()
+    this.connected = valkey.status === 'wait' ? within(valkey.connect(), CONNECT_MS).catch(() => {}) : Promise.resolve()
   }
 
   async read<T>(key: string, scopes: readonly string[], ttlSeconds: number, compute: () => Promise<T>): Promise<T> {
@@ -23,9 +26,9 @@ export class SharedCache {
     let held: string | null
     await this.connected
     try {
-      const generations = await this.answered(this.valkey.mget(scopes.map(scopeKey)))
+      const generations = await within(this.valkey.mget(scopes.map(scopeKey)))
       stored = `answer:${key}:${generations.map((generation) => generation ?? 0).join(':')}`
-      held = await this.answered(this.valkey.get(stored))
+      held = await within(this.valkey.get(stored))
     } catch (error) {
       reportServerFailure({ event: 'shared_cache_failed', error }, 'warn')
       return compute()
@@ -37,7 +40,7 @@ export class SharedCache {
     this.flights.set(stored, answer)
     void answer.then(
       (value) =>
-        this.answered(this.valkey.set(stored, JSON.stringify(value), 'EX', ttlSeconds)).catch((error: unknown) => {
+        within(this.valkey.set(stored, JSON.stringify(value), 'EX', ttlSeconds)).catch((error: unknown) => {
           reportServerFailure({ event: 'shared_cache_failed', error }, 'warn')
         }),
       () => {},
@@ -51,30 +54,10 @@ export class SharedCache {
     if (keys.length === 0) return
     await this.connected
     try {
-      await this.answered(keys.reduce((pipeline, key) => pipeline.incr(key), this.valkey.multi()).exec())
+      await within(keys.reduce((pipeline, key) => pipeline.incr(key), this.valkey.multi()).exec())
     } catch (error) {
       reportServerFailure({ event: 'shared_cache_failed', error }, 'warn')
     }
-  }
-
-  /**
-   * `command`'s answer, or a failure once Valkey has had `COMMAND_MS` to give it. Not ioredis's `commandTimeout`: while
-   * a long build holds the thread, an answer that arrived waits unread, and that timer fires before it is read. A timer
-   * that fires late says the thread was held, so the wait starts once more and the loop reads what came in meanwhile.
-   */
-  private answered<T>(command: Promise<T>): Promise<T> {
-    return new Promise((resolve, reject) => {
-      let timer: NodeJS.Timeout
-      const wait = (again: boolean) => {
-        const due = performance.now() + COMMAND_MS
-        timer = setTimeout(
-          () => (again && performance.now() - due > HELD_MS ? wait(false) : reject(new Error('Command timed out'))),
-          COMMAND_MS,
-        )
-      }
-      wait(true)
-      command.then(resolve, reject).finally(() => clearTimeout(timer))
-    })
   }
 
   close() {
@@ -83,8 +66,31 @@ export class SharedCache {
 }
 
 const COMMAND_MS = 500
+const CONNECT_MS = 1_500
+/**
+ * When ioredis gives up on a command itself, so a silent handshake is dropped and dialled again and no hung command is
+ * kept. Longer than a start holds the thread for its catalogue, which would otherwise end a handshake that was answered.
+ */
+const ABANDON_MS = 10_000
 /** How late a timer fires before the thread, and not Valkey, is what took the time. */
 const HELD_MS = 50
+
+/**
+ * What `work` settles as, or a failure once Valkey has had `ms` for it. Not ioredis's `commandTimeout`: while a long
+ * build holds the thread, an answer that arrived waits unread, and that timer fires before it is read. A timer that
+ * fires late says the thread was held, so the wait starts once more and the loop reads what came in meanwhile.
+ */
+function within<T>(work: Promise<T>, ms = COMMAND_MS): Promise<T> {
+  return new Promise((resolve, reject) => {
+    let timer: NodeJS.Timeout
+    const wait = (again: boolean) => {
+      const due = performance.now() + ms
+      timer = setTimeout(() => (again && performance.now() - due > HELD_MS ? wait(false) : reject(new Error('Command timed out'))), ms)
+    }
+    wait(true)
+    work.then(resolve, reject).finally(() => clearTimeout(timer))
+  })
+}
 
 const scopeKey = (scope: string) => `scope:${scope}`
 
@@ -99,6 +105,7 @@ export function sharedCacheAt(url: string, keyPrefix = '') {
     connectTimeout: 1_000,
     enableOfflineQueue: false,
     maxRetriesPerRequest: 1,
+    commandTimeout: ABANDON_MS,
   })
   valkey.on('error', () => {})
   return new SharedCache(valkey)

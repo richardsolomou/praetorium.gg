@@ -38,7 +38,12 @@ const ids: VsDataIds = {
  * A rules version's VS Data prices, from the construction file its own release keeps beside its summaries in the
  * snapshot `directory` is, or is under for a rules version; null where the snapshot has none.
  */
-export function vsPointsIn(directory: string, nameOf: EntryName, editionId?: string): VsPointsIndex | null {
+export function vsPointsIn(
+  directory: string,
+  nameOf: EntryName,
+  editionId?: string,
+  constructionIn = constructionReader(),
+): VsPointsIndex | null {
   const found = constructionIn(directory, editionId)
   if (found) return vsPointsIndex(vsDataDefinitions(found.construction), ids, found.entry.base ? null : found.entry.edition.id, nameOf)
   // A rules version VS Data folded into another's release keeps its own unit prices,
@@ -59,7 +64,8 @@ export function vsProfilesIn(
   directory: string,
   nameOf: EntryName,
   glossary: readonly string[],
-  editionId?: string,
+  editionId: string | undefined,
+  constructionIn: ReturnType<typeof constructionReader>,
   reads: (entry: ConstructionEntry) => boolean = (entry) => Boolean(entry.base),
 ): VsProfilesIndex | null {
   const found = constructionIn(directory, editionId)
@@ -122,7 +128,8 @@ const RELEASE_LINE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
  * reads its own file where the snapshot pins its release (`summaries.earlier`), so a saved pick holding its VS IDs is
  * built as it was; nothing lists the version, so it is never offered.
  */
-function constructionIn(
+function readConstruction(
+  constructions: Map<string, VsDataConstruction>,
   directory: string,
   editionId: string | undefined,
   folded = false,
@@ -141,9 +148,18 @@ function constructionIn(
     `${entry.base || folded ? (entry.summaries ?? entry.edition.id) : entry.edition.id}.construction.json`,
   )
   if (!fs.existsSync(file)) return null
-  const construction = vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')))
-  for (const records of Object.values(construction.definitions)) shareRecords(records)
+  const construction = remember(constructions, file, () => {
+    const parsed = vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')))
+    for (const records of Object.values(parsed.definitions)) shareRecords(records)
+    return parsed
+  })
   return { entry, construction }
+}
+
+/** Reads construction files, each parsed once however many reads of it one load makes. */
+export function constructionReader() {
+  const constructions = new Map<string, VsDataConstruction>()
+  return (directory: string, editionId: string | undefined, folded = false) => readConstruction(constructions, directory, editionId, folded)
 }
 
 // The shell reads the construction file only through its shared takers, so a snapshot with the same ones shares it.
@@ -166,7 +182,12 @@ const legacyAllegiances = legacyIdsSchema.parse(rawUnits).allegiances ?? {}
  * priced from, with the datasheets sworn to one god there, and the current version's shell (`vsShellOf`), the only one
  * the options map covers.
  */
-export function vsRosterDefinitionsIn(directory: string, nameOf: EntryName, editionId?: string): VsRosterWithShell | null {
+export function vsRosterDefinitionsIn(
+  directory: string,
+  nameOf: EntryName,
+  editionId?: string,
+  constructionIn = constructionReader(),
+): VsRosterWithShell | null {
   const found = constructionIn(directory, editionId)
   if (!found) return null
   const edition = found.entry.base ? null : found.entry.edition.id
