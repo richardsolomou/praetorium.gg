@@ -88,6 +88,45 @@ describe('pressing an army pick whose list froze its limits', () => {
   })
 })
 
+describe('pressing a pick made of parts', () => {
+  const RULE = 'Code Chivalric'
+  const roll = { count: 1, spends: true, duplicates: 'no-effect' } as const
+  const oath = choiceOf(RULE, ['First Deed', 'Second Deed', 'First Quality', 'Second Quality'])
+  const limits = limited(RULE, {
+    choose: 2,
+    at: [{ moment: 'battle-formations' }],
+    repeat: 'free',
+    lasts: 'battle',
+    parts: [
+      { name: 'Deed', options: ['First Deed', 'Second Deed'], choose: 1, roll, lasts: 'until-completed' },
+      { name: 'Quality', options: ['First Quality', 'Second Quality'], choose: 1, roll, lasts: 'battle' },
+    ],
+  })
+
+  // Each part is chosen or rolled on its own, and a press of one keeps the other part's pick beside it.
+  it('records each part rolled or chosen on its own, keeping the other part’s pick', () => {
+    const deed = use(RULE, 'First Deed', at(1), { rolled: true })
+    expect([
+      armyChoicePress(limits, oath, [], clockAt(at(1)), 'First Deed', true),
+      armyChoicePress(limits, oath, [deed], clockAt(at(1)), 'First Quality', false),
+      armyChoicePress(limits, oath, [deed], clockAt(at(1)), 'Second Deed', false),
+    ]).toEqual([
+      { change: { option: 'First Deed', rolled: true } },
+      { change: { option: 'First Quality', alongside: ['First Deed'], rolled: false } },
+      { change: { option: 'Second Deed', alongside: ['First Deed'], rolled: false }, blocked: 'locked' },
+    ])
+  })
+
+  it('completes the Deed alone, never the Quality picked after it', () => {
+    const uses = [use(RULE, 'First Deed', at(1), { rolled: false }), use(RULE, 'First Quality', at(1), { rolled: true })]
+    expect(armyChoiceCompletion(uses, RULE, ['First Deed', 'Second Deed'])).toEqual({
+      option: 'First Deed',
+      corrects: { round: 1, option: 'First Deed', completes: true },
+      rolled: false,
+    })
+  })
+})
+
 describe('pressing Nurgle’s Gift while Final Ingredient adds a Gift', () => {
   const GIFT = 'Nurgle’s Gift (Aura)'
   const gifts = choiceOf(GIFT, ['Miasma', 'Rot', 'Plague'])

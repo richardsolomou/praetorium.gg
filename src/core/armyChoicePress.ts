@@ -140,7 +140,7 @@ export function nextPickRound(selection: ChoiceSelection, round: number) {
  * What marks the army's pick of a rule that holds until it is completed, as a Murderous Agenda Contract, completed this
  * round: its latest use not yet completed, named as its own option with its `rolled` unchanged, as validation requires.
  */
-export function armyChoiceCompletion(allUses: readonly ArmyChoiceUse[], rule: string) {
+export function armyChoiceCompletion(allUses: readonly ArmyChoiceUse[], rule: string, _options?: readonly string[]) {
   const use = armyChoiceUsesOf(allUses, rule).findLast((each) => each.completed === undefined)
   if (!use) return null
   return {

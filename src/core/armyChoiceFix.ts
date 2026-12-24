@@ -28,6 +28,7 @@ export type ChoiceFixSend = {
 export type ChoiceFix =
   | { kind: 'change'; use: ArmyChoiceUse; option: string; rolled?: boolean }
   | { kind: 'take-back'; use: ArmyChoiceUse }
+  | { kind: 'reopen'; use: ArmyChoiceUse }
   | { kind: 'move'; use: ArmyChoiceUse; to: BattleMoment }
   | { kind: 'add'; option: string; at: BattleMoment; rolled?: boolean }
 
@@ -81,6 +82,7 @@ export function armyChoiceFix(
         ? 'active'
         : undefined
   if (fix.kind === 'take-back') return { sends: [{ option: null, corrects: corrects(fix.use) }] }
+  if (fix.kind === 'reopen') return { sends: [] }
   if (fix.kind === 'add') {
     const added = { rule, option: fix.option, ...fix.at, ...how(fix.rolled) }
     const blocked = placed(fix.option, fix.at.round) ?? blocks([], [added], fix.option)

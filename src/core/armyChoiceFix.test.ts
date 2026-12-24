@@ -157,3 +157,64 @@ describe('the moments a correction can name', () => {
     ])
   })
 })
+
+// Code Chivalric's Oath as fielding freezes it (`choiceSelectionOf`): a Deed held until completed and a Quality for the
+// battle, each chosen or rolled on its own before the battle. The option names are placeholders.
+describe('correcting a pick made of parts', () => {
+  const RULE = 'Code Chivalric'
+  const roll = { count: 1, spends: true, duplicates: 'no-effect' } as const
+  const oath = choiceOf(RULE, ['First Deed', 'Second Deed', 'First Quality', 'Second Quality'])
+  const limits = limited(RULE, {
+    choose: 2,
+    at: [{ moment: 'battle-formations' }],
+    repeat: 'free',
+    lasts: 'battle',
+    parts: [
+      { name: 'Deed', options: ['First Deed', 'Second Deed'], choose: 1, roll, lasts: 'until-completed' },
+      { name: 'Quality', options: ['First Quality', 'Second Quality'], choose: 1, roll, lasts: 'battle' },
+    ],
+  })
+  const deed = use(RULE, 'First Deed', at(1), { rolled: true })
+  const now = clockAt(at(3, ALICE, 'movement'))
+
+  it('adds a forgotten Quality while the Deed stands, and no second Deed', () => {
+    expect([
+      armyChoiceFix(limits, oath, [deed], now, { kind: 'add', option: 'First Quality', at: at(1), rolled: false }),
+      armyChoiceFix(limits, oath, [deed], now, { kind: 'add', option: 'Second Deed', at: at(1), rolled: false }).blocked,
+    ]).toEqual([{ sends: [{ option: 'First Quality', missed: at(1), rolled: false }] }, 'locked'])
+  })
+
+  // No command takes a completion back and a move keeps it, so the Deed is taken back and recorded again as it was.
+  it('takes back a mistaken Completed of a Deed, and of a Murderous Agenda Contract', () => {
+    const completed = { ...deed, completed: 2 }
+    const AGENDA = 'Murderous Agenda'
+    const contracts = choiceOf(AGENDA, ['Cull', 'Raid'])
+    const agenda = limited(AGENDA, {
+      choose: 1,
+      at: [{ moment: 'round-start', phase: null, turn: 'either', firstRoundOnly: true }],
+      repeat: 'free',
+      lasts: 'until-completed',
+    })
+    const cull = use(AGENDA, 'Cull', at(1), { completed: 2 })
+    expect([
+      armyChoiceFix(limits, oath, [completed], now, { kind: 'reopen', use: completed }),
+      armyChoiceFix(agenda, contracts, [cull], now, { kind: 'reopen', use: cull }),
+      // A Contract picked since the completion would be held off by the one put back.
+      armyChoiceFix(agenda, contracts, [cull, use(AGENDA, 'Raid', at(3))], now, { kind: 'reopen', use: cull }).blocked,
+    ]).toEqual([
+      {
+        sends: [
+          { option: null, corrects: { round: 1, option: 'First Deed' } },
+          { option: 'First Deed', missed: at(1), rolled: true },
+        ],
+      },
+      {
+        sends: [
+          { option: null, corrects: { round: 1, option: 'Cull' } },
+          { option: 'Cull', missed: at(1) },
+        ],
+      },
+      'locked',
+    ])
+  })
+})
