@@ -3,10 +3,8 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { type BattleChoice, battleChipLabels } from '../../../../core/battleChoices'
 import { formatList } from '../../../../core/text'
-import { unitPickLasts } from '../../../../core/unitChoicePicks'
+import { type PickWindow, type UnitPickGroup, unitPickLasts, type UnitPickShown } from '../../../../core/unitChoicePicks'
 import { pressedClass } from '../../../components/pressedClass'
-import type { UnitPickShown } from './BattleChoices'
-import type { PickWindow, UnitPickGroup } from '../../../../core/unitChoicePicks'
 
 const smallChip = `${pressedClass} min-h-6 px-1.5 py-0`
 

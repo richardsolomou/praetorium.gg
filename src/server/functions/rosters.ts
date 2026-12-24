@@ -9,6 +9,7 @@ import { requireCatalogue } from '../requireCatalogue'
 import { currentUserId, forSignedIn, requireUserId } from '../playerSession'
 import { calculateRosterPrice } from '../../shared/pricing'
 import { cachedRosterAssessmentsFor, cachedRosterPrice, cachedRosterTotalsFor, cachedRosterVerdictsFor } from '../rosterPrices'
+import { loadSavedVersions } from '../savedVersions'
 import { type RosterPrice, rosterPricesFor } from '../storedRosterPrices'
 import { mutationRpc, rpc } from '../rpc'
 import { importPointsMismatch, pricedRosterExport } from '../../shared/rosterFiles'
@@ -74,6 +75,7 @@ export const priceRoster = createServerFn({ method: 'POST' })
       const instance = app()
       const loaded = await instance.catalogueFor(data.catalogueId)
       const rules = await instance.rulesFor(data.catalogueId)
+      await loadSavedVersions(loaded, data)
       const result = calculateRosterPrice(data, loaded, rules)
       const userId = await currentUserId()
       if (userId && Math.random() < ROSTER_PRICED_SAMPLE_RATE)

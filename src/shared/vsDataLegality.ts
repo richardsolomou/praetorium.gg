@@ -14,6 +14,7 @@ import { heldRecordCombat } from './vsDataEffects'
 import { vsDataRecordOfBsdata, type BsdataRecords } from './vsData'
 import { hasWarlordToggle, type UnitChoice, type UnitToggle } from '../core/unitChoices'
 import { remember } from '../core/collections'
+import { completeSteps, type Steps } from './steps'
 import { migratedDatasheetIds } from '../core/retiredCatalogueIds'
 import type { VsAttachment } from '../core/attach'
 import { vsAttachmentHosts, vsAttachmentsIndex } from './vsDataAttachments'
@@ -151,7 +152,18 @@ export function vsRosterData(
   edition: string | null,
   nameOf: (id: string) => string | undefined,
 ): VsRosterData {
+  return completeSteps(vsRosterDataSteps(construction, ids, edition, nameOf))
+}
+
+/** `vsRosterData`, pausing between its slow parts. */
+export function* vsRosterDataSteps(
+  construction: VsDataConstruction,
+  ids: VsDataIds,
+  edition: string | null,
+  nameOf: (id: string) => string | undefined,
+): Steps<VsRosterData> {
   const definitions = vsDataDefinitions(construction)
+  yield
   const units: VsRosterData['units'] = {}
   for (const [entryId, saved] of idsIn(ids.units, edition)) {
     const id = definitions.current(saved)
@@ -170,6 +182,9 @@ export function vsRosterData(
   alliedUnits(definitions, units, books)
   // A datasheet only another rules version's keys map, which no name of this one stands for, as a codex replaced.
   for (const [key, saved] of retiredUnitKeys(definitions, ids.units, edition, books)) units[key] = definitions.current(saved)
+  yield
+  const attachments = vsAttachmentsIndex(definitions, ids, edition, nameOf)
+  yield
   return {
     construction,
     books,
@@ -177,7 +192,7 @@ export function vsRosterData(
     units,
     enhancements: Object.fromEntries(idsIn(ids.enhancements, edition)),
     ...(edition === null && ids.retiredEnhancements ? { retiredEnhancements: Object.keys(ids.retiredEnhancements) } : {}),
-    attachments: vsAttachmentsIndex(definitions, ids, edition, nameOf),
+    attachments,
     attachmentHosts: vsAttachmentHosts(definitions, ids.units, edition, nameOf),
   }
 }

@@ -12,9 +12,11 @@ Choose **Simulate** on a player's army, or on one of its units to start with tha
 
 Each unit fights with the stats, weapons and rules it had when its army was fielded, so a rules update during the battle doesn't change them.
 
+An [army-wide pick](/docs/play-the-game#army-wide-picks) recorded in the battle, such as a Doctrina Imperative or **Combat Doctrines**, is already chosen in **Rules & buffs**, marked **Picked in this battle**. Each unit starts on the options its datasheet shows as active, whether your army, the unit itself, another unit or a Stratagem picked them, and more than one where a pick adds to your army's. Change it there to try another option; the battle's record stays as it is. An option that also depends on something the battle doesn't record, such as a charge, a range or an afflicted target, stays off until you switch it on, and so does anything only your own datasheets keep, such as an Order.
+
 To try a different state, change the model count or **Wounded model · wounds left**. If losses could have come from different models, **Survivors** lets you choose who's left. A unit whose fallen models were removed by kind in the battle starts with exactly those survivors.
 
-The pairing joins your **Recent simulations** too, but it reopens at full strength.
+The pairing joins your **Recent simulations** too, but it reopens at full strength and without the battle's picks.
 
 ## From a tournament
 

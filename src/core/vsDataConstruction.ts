@@ -1,5 +1,8 @@
 import { z } from 'zod'
 
+/** One kind's records in a construction file, by ID. */
+export const vsDataRecordsSchema = z.record(z.string(), z.object({ name: z.string(), data: z.record(z.string(), z.unknown()) }))
+
 /**
  * What list building and datasheets read from one rules version's VS Data release: every roster definition and datasheet
  * profile by kind and ID, with its name, the Enhancements by their rule facts, the units it marks absent or retired and
@@ -9,7 +12,7 @@ import { z } from 'zod'
 export const vsDataConstructionSchema = z.object({
   release: z.string(),
   rulesVersion: z.object({ edition: z.string(), update: z.string() }),
-  definitions: z.record(z.string(), z.record(z.string(), z.object({ name: z.string(), data: z.record(z.string(), z.unknown()) }))),
+  definitions: z.record(z.string(), vsDataRecordsSchema),
   /** Units the rules version does not have, though other sources name them: no roster may hold them. */
   unavailable: z.array(z.string()).default([]),
   /** The one unit each retired unit is replaced by, where it names one, which a list holding the retired unit reads as. */

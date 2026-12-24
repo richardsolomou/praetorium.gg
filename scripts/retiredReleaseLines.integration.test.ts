@@ -1,9 +1,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { editionCatalogueId } from '../src/core/catalogueEdition'
 import type { RosterPick, VsPick } from '../src/core/roster'
 import { vsFirstPick } from '../src/core/unitChoices'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
+import { loadCatalogue } from '../src/server/catalogueIndex'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
@@ -40,9 +42,9 @@ describe.skipIf(!holdsSummaries(directory))('saved picks of a retired release li
     })
     return { entryId, vs: { ...held, models, options: { ...first, ...options } }, rulesVersion } satisfies RosterPick
   }
-  const errors = (catalogueId: string, pick: RosterPick) => {
-    const list = { catalogueId, detachmentIds: [loaded.detachments.get(catalogueId)!.options[0]!.id] }
-    return calculateRosterPrice({ ...list, disposition: null, limit: 2000, units: [pick] }, loaded, rules)!.errors.map(
+  const errors = (catalogueId: string, pick: RosterPick, catalogue = loaded) => {
+    const list = { catalogueId, detachmentIds: [catalogue.detachments.get(catalogueId)!.options[0]!.id] }
+    return calculateRosterPrice({ ...list, disposition: null, limit: 2000, units: [pick] }, catalogue, rules)!.errors.map(
       (error) => error.message,
     )
   }
@@ -65,6 +67,13 @@ describe.skipIf(!holdsSummaries(directory))('saved picks of a retired release li
     })
     expect(errors(marines, pick)).toEqual([])
     expect(errors(marines, onTheBase(pick))).toContain(SAVED_CHOICE_UNAVAILABLE)
+
+    // A list on the current version's own ID of the book reads that version's own catalogue.
+    const { edition } = readCatalogueComposition(directory)!.editions.find((entry) => entry.base)!
+    const own = loadCatalogue(directory, edition, { snapshotDirectory: directory, base: loaded })!
+    const ownBook = editionCatalogueId(edition.id, marines)
+    expect(errors(ownBook, pick, own)).toEqual([])
+    expect(errors(ownBook, onTheBase(pick), own)).toContain(SAVED_CHOICE_UNAVAILABLE)
   })
 
   it('builds a marine-points-1013 Custodes Witchseeker Squad', () => {

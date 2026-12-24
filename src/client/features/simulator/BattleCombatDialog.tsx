@@ -4,6 +4,7 @@ import { rosterSourceKey } from '../../../contracts/simulatorState'
 import { SimulatorBody } from './CombatSimulator'
 import { CombatDialog } from './RosterCombatDialog'
 import { battleCombatRoster } from './battleCombatRoster'
+import { useBattleUnitPicks } from './battlePicks'
 import { localRosterKey, rosterUnitSide, type SessionState, type SimulatorContext } from './simulatorSession'
 import { storedBattleToken } from '../../../contracts/battles'
 
@@ -21,9 +22,10 @@ export function BattleCombatDialog({
 }) {
   const [comparing, setComparing] = useState(false)
   const stored = storedBattleToken(view.token)
+  const recorded = useBattleUnitPicks(view)
   const fielded = view.players.map((player) => ({
     player,
-    roster: battleCombatRoster(player, view.status === 'finished', stored),
+    roster: battleCombatRoster(player, view.status === 'finished', stored, recorded[player.id]),
     // A battle stored nowhere, such as the sample, holds its armies only in this simulator, so a matchup from it is
     // never linked; `ephemeral` below keeps it out of the player's recent matchups too.
     key: stored ? rosterSourceKey({ battle: { token: view.token, playerId: player.id } }) : localRosterKey(`${view.token}:${player.id}`),

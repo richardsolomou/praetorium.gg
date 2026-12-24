@@ -8,6 +8,7 @@ import {
   combatRuleDefault,
   combatRuleProfiles,
   shownRuleChoices,
+  standingReading,
   woundsRemainingRange,
 } from './combatRules'
 import type { StratagemLimit } from './battle'
@@ -132,7 +133,7 @@ const unconditional = (effect: Effect) =>
 /**
  * Each rule with two or more named options a unit can be in, every option once under its own name, and each rule off
  * until its condition is met as one switch. An option's condition, as being near a Battleline unit, is the player's to
- * check, so each option is read without it where its words allow.
+ * check, so each option is read without it where its words allow (`standingReading`).
  */
 export function battleChoices(rules: readonly CombatRule[], allowances: readonly BattleChoiceAllowance[] = []): BattleChoice[] {
   const shown = new Map(rules.map((rule) => [rule, shownRuleChoices(rule)]))
@@ -153,11 +154,12 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
     for (const choice of shown.get(rule)!) {
       armyWide ||= Boolean(choice.armyWide)
       selected ??= choice.selected
-      if (!choice.option) continue
-      const label = optionLabel(choice.option)
-      const summary = rule.reading?.optionSummaries?.[choice.option]
-      if (!options.has(label) || choice.label === choice.option)
-        options.set(label, { label, effects: unshoutedKeywords(choice.effects), ...(summary ? { summary } : {}) })
+      const label = choice.option && optionLabel(choice.option)
+      if (!label || options.has(label)) continue
+      const named = shown.get(rule)!.filter(({ option }) => option && optionLabel(option) === label)
+      const { option, effects } = standingReading(rule, named) ?? choice
+      const summary = rule.reading?.optionSummaries?.[option!]
+      options.set(label, { label, effects: unshoutedKeywords(effects), ...(summary ? { summary } : {}) })
     }
     const chosen = namedByEffects([...options.values()])
     if (chosen.length < 2) {

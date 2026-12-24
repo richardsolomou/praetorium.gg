@@ -183,6 +183,17 @@ describe('a first build that fails', () => {
     expect(outcome.ready).toBe(true)
   })
 
+  it('tells what follows it that nothing was built, unlike a later build that succeeds', async () => {
+    const instance = failing()
+    const seen: boolean[] = []
+    const follow = async (_current: () => boolean, built: boolean) => void seen.push(built)
+    const nobody = { answers: async () => false, askAgain: async () => undefined }
+    await warm(instance, true, follow, nobody)
+    instance.construction = construction(0).steps
+    await warm(instance, true, follow, nobody)
+    expect(seen).toEqual([false, true])
+  })
+
   it('asks nothing for a server already serving, whose catalogue swap failed', async () => {
     const other = otherServer()
     await warm(failing(), false, undefined, other)

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SimulatorSide } from '../../../contracts/simulatorState'
+import { BATTLE_PICK, type CombatRule, type CombatRuleChoice } from '../../../core/combatRules'
+import { datasheetFixture } from '../../../core/datasheet.fixtures'
 import type { RosterPick } from '../../../core/roster'
 import { rosterCombatant } from '../../../shared/rosterCombatRules'
 import { preferenceBook } from '../../../server/combatPreferences.fixtures'
@@ -229,6 +231,67 @@ it('detaches a leader the battle reports destroyed', () => {
   renderBattle(attached({ entryId: 'leader' }))
   hooks.effects.forEach((effect) => effect())
   expect(renderBattle(attached({ entryId: 'leader' })).picks.positioned[1]?.attachedTo).toBeUndefined()
+})
+
+describe('a rule whose option the battle recorded for the unit', () => {
+  const option = (name: string, keyword: string): CombatRuleChoice => ({
+    label: name,
+    option: name,
+    armyWide: true,
+    effects: [{ role: 'attacker', phases: ['ranged'], keyword }],
+  })
+  const doctrines: CombatRule = {
+    id: 'doctrines',
+    name: 'Combat Doctrines',
+    source: 'Army',
+    scope: 'unit',
+    description: '',
+    reading: {
+      compiled: { choices: [option('Devastator Doctrine', 'Assault'), option('Tactical Doctrine', 'Heavy')], defaultChoice: 0 },
+      legacy: [],
+      legacyDefault: 0,
+      roles: ['attacker'],
+    },
+  }
+  const recorded = (name: string): CombatRoster => {
+    const roster = battleRoster(0, [{ models: 5 }, { models: 1 }])
+    return {
+      ...roster,
+      picks: [{ entryId: 'squad' }, { entryId: 'leader', attachedTo: 0 }],
+      battle: { units: roster.battle!.units.map((unit) => ({ ...unit, picks: { 'Combat Doctrines': [name] } })) },
+    }
+  }
+  const given = ({ snapshot }: ReturnType<typeof renderBattle>) =>
+    [snapshot!, ...snapshot!.companions].map(({ rules }) => rules.flatMap(({ effects }) => effects.map(({ keyword }) => keyword)))
+  const member = (name: string, models: number) => ({
+    selected: datasheetFixture({ id: name, name }),
+    models,
+    carriers: [{ name, models, weapons: [] }],
+    rules: [doctrines],
+  })
+  beforeEach(() => {
+    hooks.sheets.mockReturnValue({
+      ...member('Squad', 5),
+      companions: [{ ...member('Leader', 1), pickIndex: 1 }],
+      attachmentErrors: [],
+      attachmentOptions: [],
+    })
+  })
+
+  it('starts on it for the whole attached unit, and follows a new one', () => {
+    expect(given(renderBattle(recorded('Devastator Doctrine')))).toEqual([['Assault'], ['Assault']])
+    renderBattle(recorded('Tactical Doctrine'))
+    expect(given(renderBattle(recorded('Tactical Doctrine')))).toEqual([['Heavy'], ['Heavy']])
+  })
+
+  it('keeps the player’s own choice until it is put back on the battle’s, which nothing shares', () => {
+    const roster = recorded('Devastator Doctrine')
+    renderBattle(roster).selectRule('doctrines', 0)
+    expect(given(renderBattle(roster))).toEqual([[], []])
+    renderBattle(roster).selectRule('doctrines', BATTLE_PICK)
+    const back = renderBattle(roster)
+    expect([given(back), back.shared?.rules]).toEqual([[['Assault'], ['Assault']], {}])
+  })
 })
 
 function savedRoster(pickIndex: number): CombatRoster {
