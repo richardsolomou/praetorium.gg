@@ -628,8 +628,14 @@ test('an unread reply marks send feedback until the player reads it', async ({ p
   await dialog.getByRole('button', { name: 'Send feedback', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  // The reply comes once the app has read the conversation without it. Sent sooner, it could show between the check and the
+  // press below, and that press would open the reply and mark it read.
+  await openFeedback(page)
+  await expect(dialog.getByRole('button', { name: 'Your conversations' })).toBeVisible()
   const [ticket] = await support.tickets()
   await support.reply(ticket.id, 'Fixed, thanks')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 
   // Opening feedback rereads the list once it is stale, and send feedback then leads to the reply. The open dialog
   // hides the rest of the page from the accessibility tree, and its own Send feedback stays on screen while it fades

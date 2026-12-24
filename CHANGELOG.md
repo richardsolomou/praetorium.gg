@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.355.1 (2026-12-24)
+
+### Patch Changes
+
+- 36c827b: [battles] Correcting or taking back a Nurgle's Gift now also changes or removes it in the later rounds that kept it beside the one Final Ingredient added.
+- 7d2fcf1: [battles] A Nurgle's Gift that can't come off this round now shows as held instead of a button that does nothing, and a Gift kept from an earlier round names the round it was picked in.
+
 ## 0.355.0 (2026-12-24)
 
 ### Minor Changes
