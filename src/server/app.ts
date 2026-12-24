@@ -745,7 +745,7 @@ export function app(): App {
     // Previews, browser tests and CI each start with an empty cache, so only production and local development fetch.
     if (deploymentHost() === 'praetorium.gg' || process.env.NODE_ENV === 'development') {
       // After the catalogue is ready, because the first refresh also starts the first import.
-      atStart('winning_lists_refresh', refreshWinningLists)
+      atStart('winning_lists_refresh', refreshWinningLists, 'warn')
       setInterval(() => void refreshWinningLists(), 6 * 60 * 60 * 1000).unref()
     }
     // Also at start, because deploys can arrive more often than hourly and restart the timer.
@@ -816,7 +816,7 @@ export function app(): App {
         },
       )
     if (sync.state.status === 'ready') startup.warm()
-    atStart('roster_prices_refill', repriceRosters)
+    atStart('roster_prices_refill', repriceRosters, 'warn')
     // Hourly too, so prices an older release leaves behind while it still serves during a deploy are swept within the hour.
     setInterval(() => void repriceRosters(), 60 * 60 * 1000).unref()
     atStart('league_deadline_reminders', remindLeagueDeadlines)
