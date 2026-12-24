@@ -4,7 +4,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Copy, ExternalLink, Trophy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { type Facet, facetMatches, facetText, periodBounds, withinPeriod } from '../../../core/listFilter'
+import { type Facet, facetActive, facetMatches, facetText, periodBounds, withinPeriod } from '../../../core/listFilter'
 import { editionFamilyId, listFamilyId } from '../../../core/catalogueEdition'
 import { groupBy } from '../../../core/collections'
 import { routeSlug } from '../../../core/slug'
@@ -49,11 +49,18 @@ import { RosterViews } from './RosterViews'
 import { TournamentListSources } from './TournamentListSources'
 import { openWinningImport } from './winningListImport'
 import { WINNING_FACETS, type DiscoverSearch, type WinningSearch } from './rosterSearch'
-import { winningListCounts, winningListFilters, winningListMatches, winningListTotals, type WinningListFacts } from './winningListCounts'
+import {
+  listsOffering,
+  winningListCounts,
+  winningListFilters,
+  winningListMatches,
+  winningListTotals,
+  type WinningListFacts,
+} from './winningListCounts'
 import { NO_MATCHES_BESIDE_FILTERS } from './RosterFilters'
 import { SaveListToggle } from './SaveListToggle'
 import { MostTaken } from './MostTaken'
-import { showsShares, tournamentShares } from './tournamentShares'
+import { sharesByFaction, showsShares, tournamentShares } from './tournamentShares'
 
 export type WinningList = NonNullable<QueryData<typeof winningListsQuery>['lists']>[number]
 
@@ -128,6 +135,18 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
           .includes(query)),
   )
   const shown = searched.filter(({ facts }) => winningListMatches(facts, filters))
+  // Which factions offer each Detachment, so one shared by several chapters is read among all of theirs.
+  const offeredBy = new Map<string, Set<string>>()
+  for (const { slug, detachments } of families)
+    for (const { name } of detachments) offeredBy.set(routeSlug(name), (offeredBy.get(routeSlug(name)) ?? new Set()).add(slug))
+  /** A Detachment's faction or, where several offer it, the book they share a heading with. */
+  const emblemOf = (detachment: string) => {
+    const offering = offeredBy.get(detachment)
+    const shelves = factionGroups.filter(({ items }) => items.some(({ value }) => offering?.has(value)))
+    if (offering?.size === 1) return shelves[0]?.items.find(({ value }) => offering.has(value))?.faction
+    return shelves.length === 1 ? shelves[0]!.items.find(({ label }) => label === shelves[0]!.label)?.faction : undefined
+  }
+  const acrossFactions = !facets.faction?.in.length
   // A detachment's choices follow the factions chosen, and one several chapters share is one choice.
   const detachmentChoices = [
     ...new Map(
@@ -136,7 +155,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
         .flatMap(({ detachments }) => detachments.map((detachment) => [detachment.slug, detachment.name] as const)),
     ),
   ]
-    .map(([value, label]) => ({ value, label }))
+    .map(([value, label]) => ({ value, label, faction: acrossFactions ? emblemOf(value) : undefined }))
     .toSorted((left, right) => left.label.localeCompare(right.label))
   // Units follow the factions chosen too, so the choices are what those lists field, once each, and an ID a link chose.
   const chosenUnits = new Set([...(facets.unit?.in ?? []), ...(facets.unit?.out ?? [])])
@@ -184,7 +203,12 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
       dimension,
       counts?.[key],
       NO_MATCHES_BESIDE_FILTERS,
-      showsShares(key, facets.faction) ? tournamentShares(totals?.[key]) : undefined,
+      showsShares(key, facets.faction)
+        ? tournamentShares(totals?.[key])
+        : // Choosing one Detachment changes what the others are counted among, so then only the numbers are said.
+          key === 'detachment' && countable && !facetActive(filters.detachment)
+          ? sharesByFaction(listsOffering(countable, filters, offeredBy))
+          : undefined,
     )
   })
   const active = Object.values(search).some(Boolean)

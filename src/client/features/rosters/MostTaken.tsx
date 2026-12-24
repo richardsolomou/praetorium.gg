@@ -25,7 +25,7 @@ export function MostTaken({
     const options = groups
       .flatMap((group) => group.items)
       .flatMap((option) => {
-        const share = shares!.of(Number(option.detail))
+        const share = shares!.of(Number(option.detail), option.value)
         return share ? [{ option, share }] : []
       })
       .toSorted((left, right) => right.share - left.share || left.option.label.localeCompare(right.option.label))

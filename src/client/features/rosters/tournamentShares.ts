@@ -24,3 +24,9 @@ export function tournamentShares(lists: number | undefined): FilterShares | unde
       : `Share of ${lists} published top finishes`,
   }
 }
+
+/** With no faction chosen, each Detachment's share is of the lists of the factions that offer it, `lists` by its value. */
+export const sharesByFaction = (lists: Readonly<Record<string, number>>): FilterShares => ({
+  of: (count, value) => (Object.hasOwn(lists, value) && lists[value]! >= SHARE_SAMPLE ? count / lists[value]! : null),
+  note: 'Share of its own faction’s published top finishes',
+})

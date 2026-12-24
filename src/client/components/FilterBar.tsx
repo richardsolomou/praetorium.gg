@@ -60,7 +60,7 @@ export type FilterDimension = {
   /** For a filter over published lists: how much of them takes each value, null where they are too few to say. */
   shares?: FilterShares
 }
-export type FilterShares = { of: (count: number) => number | null; note: string }
+export type FilterShares = { of: (count: number, value: string) => number | null; note: string }
 
 const SEARCHABLE_FROM = 8
 const SEARCH_SETTLE_MS = 250
@@ -498,7 +498,7 @@ function FacetChoices({
   const allRefused = included.some((value) => refusalOf(value, true))
   // What was already chosen leads, read once as the choices open, so pressing a row never moves it out from under the pointer.
   const [held] = useState(() => new Set([...included, ...excluded]))
-  const shareOf = (option: SearchableOption) => dimension.shares?.of(Number(option.detail)) ?? null
+  const shareOf = (option: SearchableOption) => dimension.shares?.of(Number(option.detail), option.value) ?? null
   // Bars compare the choices with each other: among dozens of factions even the most taken is a sliver of the whole.
   const longest = Math.max(0, ...optionsOf(dimension.groups).map((option) => shareOf(option) ?? 0))
   const seen = new Set<string>()

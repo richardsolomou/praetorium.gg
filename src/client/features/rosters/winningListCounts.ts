@@ -28,3 +28,21 @@ export const winningListCounts = (lists: readonly WinningListFacts[], filters: W
 /** How many lists each filter's counts are out of. */
 export const winningListTotals = (lists: readonly WinningListFacts[], filters: WinningFilters) =>
   countedOutOf(lists, { keys: WINNING_FACETS, chosen: filters, valuesOf: (list, key) => list[key] })
+
+/**
+ * How many lists each Detachment could have been taken by, beside the other filters: those of the factions offering it, by
+ * Detachment slug with the slugs of those factions.
+ */
+export function listsOffering(
+  lists: readonly WinningListFacts[],
+  filters: WinningFilters,
+  offeredBy: ReadonlyMap<string, ReadonlySet<string>>,
+): Record<string, number> {
+  const kept = lists.filter((list) => WINNING_FACETS.every((key) => key === 'detachment' || facetMatches(filters[key], list[key])))
+  return Object.fromEntries(
+    [...offeredBy].map(([detachment, factions]) => [
+      detachment,
+      kept.filter((list) => list.faction.some((faction) => factions.has(faction))).length,
+    ]),
+  )
+}
