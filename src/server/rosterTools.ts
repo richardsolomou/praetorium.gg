@@ -236,6 +236,7 @@ export async function rosterSummary(roster: SummarisedRoster, written: readonly 
 /** A Combat Patrol as `rosterSummary` gives any other list: its units come with the patrol, so none is a pick to change. */
 function patrolSummary(roster: SummarisedRoster, patrol: CombatPatrol, loaded: LoadedCatalogue) {
   const enhancement = patrolEnhancement(patrol, roster.picks)
+  const leftOff: ReturnType<typeof wargearLeftOff> = { freeWargearLeftOut: [], wargearTradeOffs: [] }
   return {
     name: roster.name,
     faction: vsFactionName(loaded, roster.catalogueId),
@@ -258,6 +259,7 @@ function patrolSummary(roster: SummarisedRoster, patrol: CombatPatrol, loaded: L
     records: [{ kind: 'combat-patrol', id: patrolVsId(patrol.id) }],
     problems: [],
     unchecked: [],
+    ...leftOff,
   }
 }
 

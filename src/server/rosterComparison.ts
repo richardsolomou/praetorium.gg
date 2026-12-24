@@ -627,7 +627,7 @@ export function registerRosterComparisonTools(tools: AgentTools, reader: Private
       const defending = patchedRoster(defenderRead!, defenderPatch)
       if ('refusal' in attacking) return refusedSide('Attacking', attacking.refusal)
       if ('refusal' in defending) return refusedSide('Defending', defending.refusal)
-      if (readsPatrol(attacking) || readsPatrol(defending)) return toolError('unsupported', PATROL_SIMULATOR_REFUSAL)
+      if (readsPatrol(attacking) || readsPatrol(defending)) return toolError('refused', PATROL_SIMULATOR_REFUSAL)
       const rosters = { ...input, attacker: attacking.roster, defender: defending.roster }
       const compared = await agentPoolWork(() => compareRosters(rosters, AbortSignal.timeout(COMPARISON_TIMEOUT_MS)))
       if (!compared) return toolError('unavailable', 'The simulator is busy with other roster comparisons just now. Try again shortly.')

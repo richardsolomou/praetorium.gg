@@ -437,7 +437,7 @@ const withStoredPatrol = (current: StoredRoster, input: ReturnType<typeof parseR
   picksMoved: false,
   waivedRules: current.waivedRules,
   optionalRules: current.optionalRules,
-  automaticName: input.automaticName && current.automaticName,
+  automaticName: input.automaticName && current.automaticName === true,
   name: input.automaticName ? current.name : input.name,
 })
 

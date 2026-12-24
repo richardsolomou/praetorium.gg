@@ -26,6 +26,7 @@ describe('roster telemetry properties', () => {
   it('keeps the battle size when catalogue data is unavailable', () => {
     expect(rosterTelemetryProperties({ catalogueId: 'cat', detachmentIds: ['plague-host'], limit: 2_000 }, null, rules)).toEqual({
       limit: 2_000,
+      has_combat_patrol: false,
     })
   })
 })

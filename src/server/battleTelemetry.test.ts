@@ -433,6 +433,7 @@ it('says whether an attached list is a variant and how big its group is, without
     has_variants: true,
     variant_group_size: 2,
     has_custom_units: false,
+    has_combat_patrol: false,
     delivery: 'direct',
   })
 })
@@ -464,6 +465,7 @@ it('says nothing of the variants of a list a friend lent', async () => {
   expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_roster_attached')?.[2]).toEqual({
     battle_id: 'battle-id',
     has_custom_units: false,
+    has_combat_patrol: false,
     delivery: 'direct',
   })
 })

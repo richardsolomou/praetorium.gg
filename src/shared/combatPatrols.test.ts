@@ -35,7 +35,7 @@ const chosen = [
 /** A book playing `faction`, where Marines have a patrol and Scars, their chapter, have none. */
 const loadedAs = (faction: string, enhancements: Parameters<typeof patrol>[0] = chosen) =>
   onRoster(
-    bookOf({ id: 'cat', name: 'Test Book', selectionEntries: [] }),
+    bookOf({ id: 'cat', name: 'Test Book', selectionEntries: [{ id: 'squad', name: 'Test Squad', type: 'unit' }] }),
     testVsRoster(
       {
         definitions: {
