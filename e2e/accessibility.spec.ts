@@ -58,10 +58,17 @@ test('reduced motion removes meaningful transitions', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/battles')
 
-  const duration = await page
-    .getByRole('button', { name: 'New battle' })
-    .evaluate((element) => getComputedStyle(element).transitionDuration)
+  const button = page.getByRole('button', { name: 'New battle' })
+  const duration = await button.evaluate((element) => getComputedStyle(element).transitionDuration)
   expect(Number.parseFloat(duration)).toBeLessThanOrEqual(0.00001)
+  // Even the shortest transition draws the old value first, so a new size has to apply at once.
+  const sizes = await button.evaluate((element) => {
+    const before = getComputedStyle(element).fontSize
+    element.style.fontSize = '40px'
+    return { before, after: getComputedStyle(element).fontSize }
+  })
+  expect(sizes.before).not.toBe('40px')
+  expect(sizes.after).toBe('40px')
 })
 
 test('rendered controls do not reuse ids', async ({ page }) => {
