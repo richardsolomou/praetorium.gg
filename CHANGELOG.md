@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.363.10 (2026-12-24)
+
+### Patch Changes
+
+- fa67306: [battles] The leaderboard, your medals and a battle's rating changes no longer keep you waiting after an older battle is reopened or corrected.
+
 ## 0.363.9 (2026-12-24)
 
 ### Patch Changes
