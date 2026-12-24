@@ -1,5 +1,5 @@
 import { type BattleState, emptyBattle, replay, standingBattle, type LoggedCommand, type Phase, type PlayerId } from './battle'
-import { type AdvanceTimes, type BattleClock, walkClock } from './battleClock'
+import { type BattleClock, walkClock } from './battleClock'
 import { type ReportEntry, reportWriter } from './battleReport'
 import { battleFoldArgs } from './offlineBattle'
 
@@ -13,17 +13,9 @@ export function battleTimeline(
   automatedPlayerIds: readonly PlayerId[] = [],
 ): Omit<ReplayPoint, 'text'>[] {
   const state = emptyBattle(playerIds, playerSides, automatedPlayerIds)
-  const moments: Moments = new Map()
+  const moments = new Map<number, { round: number; phase: Phase }>()
   for (const { entry } of replay(state, log)) moments.set(entry.seq, { round: state.round, phase: state.phase })
-  return timelineOf(log, moments, state.phase)
-}
-
-/** The round and phase each standing command left the battle in, by its seq. */
-type Moments = Map<number, { round: number; phase: Phase }>
-
-/** `phase` is the one the battle now stands in, which a stop before any standing command takes. */
-function timelineOf(log: readonly LoggedCommand[], moments: Moments, phase: Phase): Omit<ReplayPoint, 'text'>[] {
-  let last = { round: 0, phase }
+  let last = { round: 0, phase: state.phase }
   return log.map((entry) => {
     last = moments.get(entry.seq) ?? last
     return {
@@ -34,30 +26,6 @@ function timelineOf(log: readonly LoggedCommand[], moments: Moments, phase: Phas
       activity: entry.command.kind === 'advance' ? ('phase' as const) : ('action' as const),
     }
   })
-}
-
-/** A battle's report with the timeline that names each stop by its line, both from one fold of the log. */
-export function reportWithTimeline(
-  players: Parameters<typeof drawMoments>[0],
-  log: readonly LoggedCommand[],
-  elapsed: AdvanceTimes,
-  references: Parameters<typeof reportWriter>[3],
-): { report: ReportEntry[]; timeline: ReplayPoint[] } {
-  const [playerIds, , sides, automated] = battleFoldArgs(players, log)
-  const state = emptyBattle(playerIds, sides, automated)
-  const { entries: report, write } = reportWriter(players, state, elapsed, references)
-  const moments: Moments = new Map()
-  for (const step of replay(state, log)) {
-    write(step)
-    moments.set(step.entry.seq, { round: state.round, phase: state.phase })
-  }
-  const labels = new Map(report.map((entry) => [entry.seq, entry.text]))
-  const undos = new Set(log.flatMap((entry) => (entry.command.kind === 'undo' ? [entry.seq] : [])))
-  const timeline = timelineOf(log, moments, state.phase).map((point) => ({
-    ...point,
-    text: labels.get(point.seq) ?? (undos.has(point.seq) ? 'Undoes the previous action' : 'Action later undone'),
-  }))
-  return { report, timeline }
 }
 
 export function battleLogThroughSeq(log: readonly LoggedCommand[], seq: number): LoggedCommand[] {

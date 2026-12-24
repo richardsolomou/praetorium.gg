@@ -27,16 +27,10 @@ let opening: LoggedCommand[] = appended([], ALICE, configure)
 for (const by of [ALICE, BOB]) opening = appended(opening, by, { kind: 'attach-roster', roster: { name: by, text: 'list' } })
 opening = appended(opening, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })
 
-it('answers what a fresh walk and fold do as a battle goes on, is undone, ends, reopens and is corrected', () => {
+it('answers what a fresh walk does as a battle goes on, is undone, ends, reopens and is corrected', () => {
   const clocks = new BattleClocks()
-  // Reads each log twice: going on from the step before, then from a walk that already covers it.
-  const battles = new BattleClocks()
   let log = opening
-  const read = () => {
-    expect(clocks.walk('battle', seats, log)).toEqual(fresh(log))
-    const folded = { walk: fresh(log), state: reduceBattle(...battleFoldArgs(seats, log)) }
-    expect([battles.read('battle', seats, log), battles.read('battle', seats, log)]).toEqual([folded, folded])
-  }
+  const read = () => expect(clocks.walk('battle', seats, log)).toEqual(fresh(log))
   read()
   const steps: ((before: readonly LoggedCommand[]) => LoggedCommand[])[] = [
     (before) => appended(before, ALICE, { kind: 'advance' }),

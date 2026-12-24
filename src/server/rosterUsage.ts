@@ -118,7 +118,7 @@ async function frozenRoster(
   // A sealed list is shown as sealed, so it takes its freeze only when a battle fields it (`freezeFieldedRoster`).
   if (options.sealing) return snapshot
   // Freezing what the simulator reads takes most of fielding and holds the thread, so the append marks the list `pending`
-  // and it freezes once the player has their answer, from this same catalogue (`freezeFieldedLater`).
+  // and it freezes a moment later (`ANSWER_FIRST_MS`), from this same catalogue (`freezeFieldedLater`).
   // One swapped in meanwhile leaves the freeze to what the server then serves, checked as any later freeze is.
   if (app().catalogueGeneration === catalogueGeneration) holdFielded(saved.catalogueId, { catalogue, rules, vsDataSummaries })
   return withFrozenPicks(snapshot, catalogue)

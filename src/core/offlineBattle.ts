@@ -14,13 +14,8 @@ export function battleFoldArgs(seats: readonly { id: string; side: number; autom
   ] as const
 }
 
-/** The log as `viewerId` may read it: only their own alerts and unit notes. `state` is its fold, where the caller has it. */
-export function visibleBattleLog(
-  players: Players,
-  log: readonly LoggedCommand[],
-  viewerId: string,
-  state = localBattleState(players, log),
-): LoggedCommand[] {
+export function visibleBattleLog(players: Players, log: readonly LoggedCommand[], viewerId: string): LoggedCommand[] {
+  const state = localBattleState(players, log)
   return log.map((entry) => {
     if (entry.command.kind !== 'attach-roster') return entry
     // What the simulator froze of an army stays on the server, which answers it through the battle read.

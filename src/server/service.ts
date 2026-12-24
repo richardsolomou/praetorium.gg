@@ -49,10 +49,10 @@ import {
 } from '../core/battle'
 import { splitUnitPicks } from '../core/unitSplit'
 import { type BattleView, battleView, saysOffLeaderboard } from '../core/battleView'
-import { battleReport } from '../core/battleReport'
-import type { BattleClock, ClockWalk } from '../core/battleClock'
+import { battleReport, type ReportEntry } from '../core/battleReport'
+import { type BattleClock } from '../core/battleClock'
 import { ROSTER_NOT_USABLE } from '../core/rosterUse'
-import { battleLogThroughSeq, drawMoments, type ReplayPoint, reportWithTimeline } from '../core/battleReplay'
+import { battleLogThroughSeq, battleTimeline, drawMoments, type ReplayPoint } from '../core/battleReplay'
 import { compactSentFrames, type SentFrame, sentFrame } from '../core/replayFrames'
 import type { WebPushSubscription } from '../core/notifications'
 import { refuse } from '../core/battlePrimitives'
@@ -695,7 +695,7 @@ export class PraetoriumService {
    */
   async screen(token: string, userId: string | null, rules?: BattleReadRules | null): Promise<BattleScreen> {
     const history = await mustFindBattle(this.repository, token)
-    return (await this.visibleScreen(history, userId, rules)).screen
+    return this.visibleScreen(history, userId, rules)
   }
 
   /** `screen`, and with `log` the reader's own copy of the history where they act in the battle, both of one read. */
@@ -706,9 +706,9 @@ export class PraetoriumService {
     { log }: { log: boolean },
   ): Promise<{ screen: BattleScreen; workspace?: BattleWorkspace }> {
     const history = await mustFindBattle(this.repository, token)
-    const { screen, state, refereeName } = await this.visibleScreen(history, userId, rules)
-    if (!log || !userId || !state || screen.kind !== 'battle') return { screen }
-    return { screen, workspace: this.workspace(history, userId, refereeName, screen, state) }
+    const screen = await this.visibleScreen(history, userId, rules)
+    if (!log || !userId || screen.kind !== 'battle') return { screen }
+    return { screen, workspace: this.workspace(history, userId, await this.refereeName(history), screen) }
   }
 
   /** Who reads this battle, `SPECTATOR_ID` for anyone who doesn't act in it, or null where they may not see it at all. */
@@ -721,20 +721,21 @@ export class PraetoriumService {
     return { viewerId, refereeName: await this.refereeName(history) }
   }
 
-  /** The screen this reader sees, with the fold it was drawn from. */
-  private async visibleScreen(
-    history: BattleHistory,
-    userId: string | null,
-    rules?: BattleReadRules | null,
-  ): Promise<{ screen: BattleScreen; state?: BattleState; refereeName: string | null }> {
+  private async visibleScreen(history: BattleHistory, userId: string | null, rules?: BattleReadRules | null): Promise<BattleScreen> {
     const reader = await this.reader(history, userId)
-    if (!reader) return { screen: { kind: 'unavailable' }, refereeName: null }
+    if (!reader) return { kind: 'unavailable' }
     const { viewerId, refereeName } = reader
-    if (viewerId !== SPECTATOR_ID) return { ...this.seatedScreen(history, viewerId, rules, refereeName), refereeName }
-    const { screen, state, walk } = this.battleScreen(history, viewerId, rules, refereeName)
-    const { view, clock, missions } = screen
-    const told = reportWithTimeline(history.players, history.log, walk.advances, rules)
-    return { screen: { kind: 'spectator', view, clock, missions, ...told }, state, refereeName }
+    if (viewerId !== SPECTATOR_ID) return this.seatedScreen(history, viewerId, rules, refereeName).screen
+    const { screen } = this.battleScreen(history, viewerId, rules, refereeName)
+    const report = this.viewerReport(history, rules)
+    return {
+      kind: 'spectator',
+      view: screen.view,
+      clock: screen.clock,
+      missions: screen.missions,
+      report,
+      timeline: this.replayTimeline(history, report),
+    }
   }
 
   /**
@@ -771,6 +772,26 @@ export class PraetoriumService {
     return { view, clock }
   }
 
+  private viewerReport(history: BattleHistory, rules?: BattleReadRules | null) {
+    return battleReport(
+      history.players,
+      history.log,
+      history.players.map((player) => player.id),
+      history.players.map((player) => player.side),
+      rules,
+      this.clocks.walk(history.battle.id, history.players, history.log).advances,
+    )
+  }
+
+  private replayTimeline(history: BattleHistory, report: readonly ReportEntry[]): ReplayPoint[] {
+    const labels = new Map(report.map((entry) => [entry.seq, entry.text]))
+    const kinds = new Map(history.log.map((entry) => [entry.seq, entry.command.kind]))
+    return battleTimeline(...battleFoldArgs(history.players, history.log)).map((point) => ({
+      ...point,
+      text: labels.get(point.seq) ?? (kinds.get(point.seq) === 'undo' ? 'Undoes the previous action' : 'Action later undone'),
+    }))
+  }
+
   async replayAt(token: string, userId: string | null, seq: number, rules?: BattleReadRules | null) {
     const result = await this.replayBatch(token, userId, [seq], rules)
     return result.kind === 'unavailable' ? result : result.first
@@ -796,14 +817,7 @@ export class PraetoriumService {
   /** A readable account of the battle. Derived from the log, so nothing is stored for it. */
   async report(token: string, userId: string, rules?: BattleReadRules | null) {
     const { history } = await this.mustAct(token, userId)
-    return battleReport(
-      history.players,
-      history.log,
-      history.players.map((player) => player.id),
-      history.players.map((player) => player.side),
-      rules,
-      this.clocks.walk(history.battle.id, history.players, history.log).advances,
-    )
+    return this.viewerReport(history, rules)
   }
 
   /** The seated screen with the fold it was drawn from, so a reader can ask `validate` what the battle accepts next. */
@@ -819,8 +833,8 @@ export class PraetoriumService {
   ): Promise<{ workspace: BattleWorkspace; screen: SeatedScreen }> {
     const { history } = await this.mustAct(token, userId)
     const refereeName = await this.refereeName(history)
-    const { screen, state } = this.seatedScreen(history, userId, rules, refereeName)
-    const workspace = this.workspace(history, userId, refereeName, screen, state)
+    const { screen } = this.seatedScreen(history, userId, rules, refereeName)
+    const workspace = this.workspace(history, userId, refereeName, screen)
     if (!workspace) throw new Response('this battle exceeds the offline history limit', { status: 409 })
     return { workspace, screen }
   }
@@ -831,13 +845,11 @@ export class PraetoriumService {
     userId: string,
     refereeName: string | null,
     { view }: SeatedScreen,
-    /** The fold `view` was drawn from. */
-    state: BattleState,
   ): BattleWorkspace | undefined {
     if (history.log.length > 10_000) return undefined
     return {
       ...history,
-      log: visibleBattleLog(history.players, servedBattleLog(history.battle.id, history.log), userId, state),
+      log: visibleBattleLog(history.players, servedBattleLog(history.battle.id, history.log), userId),
       serverSeq: history.log.at(-1)?.seq ?? 0,
       serverNow: this.clock(),
       ...(refereeName ? { refereeName } : {}),
@@ -857,15 +869,15 @@ export class PraetoriumService {
   /** The answer with the submitting device's copy of the history, so it is saved without a second download. */
   async submitWithWorkspace(...args: SubmitArgs): Promise<SubmitAnswer & { workspace?: BattleWorkspace }> {
     const [, userId] = args
-    const { answer, history, refereeName, state } = await this.answer(args)
-    return { ...answer, workspace: this.workspace(history, userId, refereeName, answer.screen, state) }
+    const { answer, history, refereeName } = await this.answer(args)
+    return { ...answer, workspace: this.workspace(history, userId, refereeName, answer.screen) }
   }
 
   /** The one place a command's answer is built, with the history it was drawn from for the device's copy. */
   private async answer(args: SubmitArgs) {
     const [, userId, , command, rules] = args
     const { result, previous, history, application, listed, refereeName } = await this.append(...args)
-    const { screen, state } = this.seatedScreen(history, userId, rules, refereeName)
+    const { screen } = this.seatedScreen(history, userId, rules, refereeName)
     const answer: SubmitAnswer = {
       result,
       screen,
@@ -875,7 +887,7 @@ export class PraetoriumService {
       ...(listed ? { filled: listed } : {}),
       ...dealing(result, command),
     }
-    return { answer, history, refereeName, state }
+    return { answer, history, refereeName }
   }
 
   /** Appends as the sender's seat, which for the battle's referee is its opener's, so the fold and its rules need no other actor. */
@@ -953,21 +965,27 @@ export class PraetoriumService {
     rules?: BattleReadRules | null,
     refereeName: string | null = null,
   ): { screen: SeatedScreen; state: BattleState } {
-    const { screen, state, walk } = this.battleScreen(history, userId, rules, refereeName)
-    if (screen.view.status !== 'finished') return { screen, state }
-    return { screen: { ...screen, timeline: reportWithTimeline(history.players, history.log, walk.advances, rules).timeline }, state }
+    const { screen, state } = this.battleScreen(history, userId, rules, refereeName)
+    return {
+      screen:
+        screen.view.status === 'finished'
+          ? { ...screen, timeline: this.replayTimeline(history, this.viewerReport(history, rules)) }
+          : screen,
+      state,
+    }
   }
 
-  /** The battle's screen as it stands, with the fold and the clock's walk it was drawn from. */
+  /** The battle's screen as it stands, with the fold it was drawn from. */
   private battleScreen(
     history: BattleHistory,
     userId: string,
     rules?: BattleReadRules | null,
     refereeName: string | null = null,
-  ): { screen: SeatedScreen; state: BattleState; walk: ClockWalk } {
-    const { players, log } = history
-    const { walk, state } = this.clocks.read(history.battle.id, players, log, servedBattleLog(history.battle.id, log))
-    return { screen: this.drawScreen(history, state, walk.clock, userId, rules, refereeName), state, walk }
+  ): { screen: SeatedScreen; state: BattleState } {
+    const state = reduceBattle(...battleFoldArgs(history.players, servedBattleLog(history.battle.id, history.log)))
+    // The stored log, not the served one: serving only gives a pick its `vs`, which the fold copies and never reads.
+    const { clock } = this.clocks.walk(history.battle.id, history.players, history.log)
+    return { screen: this.drawScreen(history, state, clock, userId, rules, refereeName), state }
   }
 
   /** The only place a visibility-filtered battle view is built, from a fold it gives the rules' own cards. */
