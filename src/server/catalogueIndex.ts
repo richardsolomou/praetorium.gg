@@ -1,19 +1,18 @@
 import { hash } from 'node:crypto'
 import { compactReleaseIn } from './absentAbilities'
-import { vsRuleRecordsIn } from './vsDataEffects'
+import { vsRuleRecordsSteps } from './vsDataEffects'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { CatalogueEdition } from '../core/catalogueEdition'
 import { remember } from '../core/collections'
 import {
   baseRulesVersionIn,
-  constructionReader,
+  constructionReaderSteps,
   frozenNameIn,
   legacyUnitIds,
   loadedEditionIn,
   vsPointsIn,
   vsProfilesIn,
-  vsRosterDefinitionsIn,
   vsRosterDefinitionsSteps,
 } from './vsDataPoints'
 import { baseSizesByEntry } from '../shared/vsDataBaseSizes'
@@ -30,6 +29,10 @@ export function catalogueDirectory(dataDirectory = process.env.DATA_DIR ?? '/dat
   const live = liveCatalogueRevision()
   return live ? path.join(live.directory, 'catalogue') : (process.env.CATALOGUE_DIR ?? path.join(path.resolve(dataDirectory), 'catalogue'))
 }
+
+/** Whether `directory` holds a snapshot, before anything of it is read. */
+export const catalogueInstalled = (directory: string) => fs.existsSync(path.join(directory, 'revision.json'))
+
 export function loadCatalogue(
   directory = catalogueDirectory(),
   edition?: CatalogueEdition,
@@ -54,7 +57,7 @@ export function* loadCatalogueSteps(
     base,
   }: { snapshotDirectory?: string; base?: LoadedCatalogue } = {},
 ): Steps<LoadedCatalogue | null> {
-  if (!fs.existsSync(path.join(directory, 'revision.json'))) return null
+  if (!catalogueInstalled(directory)) return null
   const revision = readRevisions(directory)
   const named = catalogueRevision({ ...revision, ...(edition ? { edition: edition.id } : {}) })
   if (base && edition && !freezesOwnIds(legacyImportIds, edition.id)) {
@@ -75,17 +78,19 @@ export function* loadCatalogueSteps(
   const current = baseRulesVersionIn(snapshotDirectory)
   const names = frozenNameIn(edition?.id ?? current)
   // One parse of the release's construction file, which each of these reads.
-  const constructions = constructionReader()
-  const vsRoster = vsRosterDefinitionsIn(directory, names, edition?.id, constructions)
+  const constructions = yield* constructionReaderSteps(directory, edition?.id)
+  const vsRoster = yield* vsRosterDefinitionsSteps(directory, names, edition?.id, constructions)
   if (!vsRoster) return null
   yield
   // What every rule record does, from VS Data's effect blocks where the snapshot keeps them.
-  const rules = vsRuleRecordsIn(snapshotDirectory, edition?.id)
+  const rules = yield* vsRuleRecordsSteps(snapshotDirectory, edition?.id)
   if (rules) Object.assign(vsRoster, rules)
+  yield
   const release = compactReleaseIn(directory, edition?.id)
   const keywords = Object.values(release?.keywords ?? {})
   yield
   const vsPoints = vsPointsIn(directory, names, edition?.id, constructions)
+  yield
   const vsProfiles = vsProfilesIn(directory, names, keywords, edition?.id, constructions)
   yield
   return treelessCatalogue(

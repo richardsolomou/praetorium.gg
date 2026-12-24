@@ -3,7 +3,8 @@ import path from 'node:path'
 import { createHash, hash } from 'node:crypto'
 import { z } from 'zod'
 import { CANONICAL_CATALOGUE_COMPILER_VERSION } from './canonicalCatalogue'
-import { parseSharedJson } from './sharedJson'
+import { completeSteps, type Steps, stepThrough, stepwise } from '../shared/steps'
+import { parseSharedJsonSteps } from './sharedJson'
 import type { CanonicalCatalogue, UnitSummary } from '../contracts/catalogue'
 import { isFull, type ServingCatalogue } from './referenceLookups'
 import type { GlobalSearchIndex } from '../core/referenceSearch'
@@ -62,6 +63,8 @@ type RuntimeValue<K extends RuntimeKey> = K extends 'startup'
 
 export type CatalogueRuntime = {
   read: <K extends RuntimeKey>(key: K) => RuntimeValue<K>
+  /** `read` for the startup reference, by far the largest file, a step at a time. */
+  startupSteps: () => Steps<RuntimeStartup>
 }
 
 export function catalogueRuntimeFingerprint(directory: string) {
@@ -79,8 +82,9 @@ export function readCatalogueRuntime(directory: string, output: string): Catalog
   const manifest = runtimeManifestSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')))
   if (manifest.fingerprint !== catalogueRuntimeFingerprint(directory))
     throw new Error('Catalogue runtime does not match its snapshot/compiler')
-  let startup: RuntimeStartup | undefined
-  const read = (key: RuntimeKey): RuntimeStartup | Map<string, ConstructionSummaries> | RuntimeShells | CanonicalCatalogue => {
+  // Read once, however many readers continue it: every other file's indexes point into the same records.
+  const startup = stepwise(() => contentSteps('startup') as Steps<RuntimeStartup>)
+  function* contentSteps(key: RuntimeKey): Steps<unknown> {
     const entry = manifest.files[key]
     if (!entry) throw new Error(`Catalogue runtime is missing ${key}`)
     const target = path.join(output, `${key}.json`)
@@ -88,8 +92,12 @@ export function readCatalogueRuntime(directory: string, output: string): Catalog
     const content = fs.readFileSync(target)
     if (content.length !== entry.bytes || hash('sha256', content) !== entry.sha256)
       throw new Error(`Catalogue runtime verification failed for ${key}`)
-    const parsed = parseSharedJson(content)
-    if (key === 'startup') return (startup = parsed as RuntimeStartup)
+    yield
+    return yield* parseSharedJsonSteps(content)
+  }
+  function* readSteps(key: RuntimeKey): Steps<RuntimeStartup | Map<string, ConstructionSummaries> | RuntimeShells | CanonicalCatalogue> {
+    if (key === 'startup') return yield* stepThrough(startup)
+    const parsed = yield* contentSteps(key)
     if (key === 'shells') return parsed as RuntimeShells
     const restore = <T>(indexes: number[], records: T[]) =>
       indexes.map((index) => {
@@ -110,14 +118,15 @@ export function readCatalogueRuntime(directory: string, output: string): Catalog
       return selected
     }
     const { indexed: _indexed, ...rest } = selected
-    const reference = (startup ?? (read('startup') as RuntimeStartup)).canonical
+    const reference = (yield* stepThrough(startup)).canonical
     const datasheets = restore(selected.datasheets, reference.datasheets)
     const detachments = restore(selected.detachments, reference.detachments)
     if (!datasheets.every(isFull) || !detachments.every(isFull)) throw new Error(`Catalogue runtime indexes a lookup in ${key}`)
     return { ...rest, datasheets, detachments, issues: restore(selected.issues, reference.issues) }
   }
   return {
-    read: <K extends RuntimeKey>(key: K): RuntimeValue<K> => read(key) as RuntimeValue<K>,
+    read: <K extends RuntimeKey>(key: K): RuntimeValue<K> => completeSteps(readSteps(key)) as RuntimeValue<K>,
+    startupSteps: () => stepThrough(startup),
   }
 }
 
