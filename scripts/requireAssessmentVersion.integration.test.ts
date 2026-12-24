@@ -62,15 +62,18 @@ async function required(files: Record<string, string>) {
 
 describe.concurrent('the ASSESSMENT_VERSION check', () => {
   it.each([
-    ['prices a list differently', dearer],
-    ['prices a list differently and edits the check so it sees none', { ...dearer, [CHECK]: blindCheck }],
+    ['prices a list differently', dearer, ''],
+    ['prices a list differently and edits the check so it sees none', { ...dearer, [CHECK]: blindCheck }, "the base's copy decides"],
     [
       'prices a list differently by a name the base’s check does not know',
       { 'src/price.ts': 'export const cost = 90\n', [CHECK]: check.replace('{ price }', '{ cost as price }') },
+      '::warning file=scripts/checkAssessmentVersion.ts::',
     ],
-  ])('fails a change that %s', { timeout: 60_000 }, async (_, files) => {
+  ])('fails a change that %s', { timeout: 60_000 }, async (_, files, said) => {
     const { passed, output } = await required(files)
-    expect({ passed, output }).toEqual({ passed: false, output: expect.stringContaining('Bump ASSESSMENT_VERSION') })
+    // The error names the lists; what the step prints about an edited check asks for a bump too.
+    expect({ passed, output }).toEqual({ passed: false, output: expect.stringContaining('are judged differently than on the base') })
+    expect(output).toContain(said)
   })
 
   it.each([

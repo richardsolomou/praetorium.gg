@@ -37,4 +37,8 @@ if ! price "$copy"; then
   price "$check"
 fi
 wait $!
+# A rename of something the check reads can look like a difference to the base's copy. It fails too, as nothing here can
+# tell it from a hidden one, and a bump only reprices the stored lists.
+git diff --quiet "$GITHUB_SHA^1" "$GITHUB_SHA" -- "$check" ||
+  echo "This change edits the check, so the base's copy decides: a difference it reports needs a bump, even one only a rename causes."
 (cd "$base" && node --import tsx "$check" compare "$out/base.json" "$out/head.json")
