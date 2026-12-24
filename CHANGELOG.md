@@ -1,5 +1,24 @@
 # praetorium
 
+## 0.354.0 (2026-12-24)
+
+### Minor Changes
+
+- ab10e9d: [rosters] **List stats** in a roster's menu compares its units, models, wounds and objective control with published tournament lists of the same faction and size, and names the units behind its deployment, Move, durability, points by role and the VP it gives up to kill secondaries.
+- ab10e9d: [rosters] **Phase sheet** in a roster's menu lists its abilities and Stratagems by phase, for your turn and your opponent's, to read or print before a game.
+- 4ecf91a: [simulator] Results show the wounds lost for every 100 points attacking and the enemy points removed.
+- 4ecf91a: [simulator] **Add another attacker** sends up to six units against one target and shows each unit’s share of the damage.
+- 4ecf91a: [simulator] **Breakdown** follows each weapon from attacks to hits, wounds, unsaved wounds and damage, in shooting and in melee.
+- c178b5b: [rosters] Filtering tournament lists shows the share of them that takes each faction, Detachment and unit, and lines under the filters name the most taken of each.
+- 37284cd: [rosters] Deleting a unit from a roster shows **Undo** for a few seconds, which puts it back where it was with its wargear, attachments and Warlord.
+
+### Patch Changes
+
+- 37284cd: [rosters] The roster's points total stays in view while you add units on a phone or tablet.
+- f1f3ca9: [rosters] Discover no longer has a **Rules version** filter.
+- 34bc89c: [app] Lists and simulator results stay still while they update, fading slightly instead of showing **Updating…**.
+- 37284cd: [simulator] Pressing Enter in the simulator's unit search chooses the first match, and a mistyped name such as **helblaster** still finds its unit.
+
 ## 0.353.8 (2026-12-24)
 
 ### Patch Changes
