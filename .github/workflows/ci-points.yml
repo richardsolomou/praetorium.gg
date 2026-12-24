@@ -67,9 +67,10 @@ jobs:
           fi
           export CATALOGUE_DIR="$PWD/catalogue-data"
           out="$(mktemp -d)"
+          # Not `pnpm exec`, which may install, and the base's node_modules can be this checkout's own.
           # The base writes the lists, since the stored prices are of lists its code saved.
-          (cd "$base" && pnpm exec tsx "$check" lists "$out/lists.json")
-          (cd "$base" && pnpm exec tsx "$check" price "$out/lists.json" "$out/base.json") &
-          pnpm exec tsx "$check" price "$out/lists.json" "$out/head.json"
+          (cd "$base" && node --import tsx "$check" lists "$out/lists.json")
+          (cd "$base" && node --import tsx "$check" price "$out/lists.json" "$out/base.json") &
+          node --import tsx "$check" price "$out/lists.json" "$out/head.json"
           wait $!
-          pnpm exec tsx "$check" compare "$out/base.json" "$out/head.json"
+          node --import tsx "$check" compare "$out/base.json" "$out/head.json"
