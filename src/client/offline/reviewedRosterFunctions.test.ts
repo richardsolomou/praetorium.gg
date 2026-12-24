@@ -4,6 +4,7 @@ import { emptyLocalState } from '../../contracts/localState'
 import { saveRosterSchema } from '../../contracts/schemas'
 import { saveRoster, sharedRoster } from '../functions'
 import { reviewRosterSetup } from '../features/rosters/rosterSetupReview'
+import { savingAtOnce } from './localState.fixtures'
 import { configureLocalRuntime, stopLocalRuntime } from './localRuntime'
 
 const mocks = vi.hoisted(() => ({
@@ -19,7 +20,7 @@ vi.mock('../functions', async (importOriginal) => ({
   priceRoster: mocks.price,
 }))
 vi.mock('../../server/functions', () => ({ saveRoster: mocks.directSave, sharedRoster: mocks.shared }))
-vi.mock('./localStorage', () => ({ localStateStorage: mocks.storage }))
+vi.mock('./localStorage', () => ({ localStateStorage: (owner: string) => savingAtOnce(mocks.storage(owner)) }))
 vi.mock('./construction', () => ({ localConstruction: () => null }))
 vi.mock('../nativeBridge', () => ({ nativeBridgeVersion: () => mocks.native, supportsNativeLocalState: () => false }))
 vi.mock('../../server/functions/offline', () => ({ syncRoster: mocks.sync, syncAction: vi.fn(), syncBattleCommand: vi.fn() }))

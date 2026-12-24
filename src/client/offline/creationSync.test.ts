@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import { emptyLocalState } from '../../contracts/localState'
+import { savingAtOnce } from './localState.fixtures'
 import { configureLocalRuntime, localEngine, stopLocalRuntime } from './localRuntime'
 const mocks = vi.hoisted(() => ({ storage: vi.fn(), syncAction: vi.fn(), syncBattleCommand: vi.fn(), workspace: vi.fn() }))
-vi.mock('./localStorage', () => ({ localStateStorage: mocks.storage }))
+vi.mock('./localStorage', () => ({ localStateStorage: (owner: string) => savingAtOnce(mocks.storage(owner)) }))
 vi.mock('../nativeBridge', () => ({ nativeBridgeVersion: () => undefined }))
 vi.mock('../../server/functions/offline', () => ({
   syncRoster: vi.fn(),

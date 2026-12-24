@@ -20,6 +20,7 @@ import { saveRosterSchema } from '../../contracts/schemas'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
 import { openBattle, saveWaitingPress, submit } from './battleFunctions'
 import { watchBattleAnswers } from './confirmedBattles'
+import { savingAtOnce } from './localState.fixtures'
 import { ALICE, BOB, log, started, turns } from '../../core/battle.fixtures'
 import type { Command } from '../../core/battle'
 import { SyncEngine } from './syncEngine'
@@ -535,10 +536,10 @@ async function twoPresses() {
   const { data } = settlement()
   const copy = await mocks.document()
   let state: LocalState = { ...emptyLocalState('alice'), documents: { 'battle:battle': { data: copy, serverVersion: copy.serverSeq } } }
-  const storage = {
+  const storage = savingAtOnce({
     read: async () => structuredClone(state),
     change: async (update: (current: LocalState) => LocalState) => (state = update(state)),
-  }
+  })
   mocks.engine = new SyncEngine(
     storage,
     async () => ({ outcome: 'refused' }) as never,
@@ -660,10 +661,10 @@ it('takes back a press saved behind one that does not land in the same write', a
 /** A device engine over an in-memory state holding `copy`, whose submits wait until the test answers them. */
 function deviceEngine(copy: BattleWorkspace) {
   let state: LocalState = { ...emptyLocalState('alice'), documents: { 'battle:battle': { data: copy, serverVersion: copy.serverSeq } } }
-  const storage = {
+  const storage = savingAtOnce({
     read: async () => structuredClone(state),
     change: async (update: (current: LocalState) => LocalState) => (state = update(state)),
-  }
+  })
   mocks.engine = new SyncEngine(
     storage,
     async () => ({ outcome: 'refused' }) as never,

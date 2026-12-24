@@ -3,11 +3,12 @@ import { emptyLocalState, queryResource, type LocalOperation, type LocalState } 
 import { collectionCountsAsKey, collectionCountsKey, collectionKey, collectionProgressKey, collectionWishesKey } from '../queries/queryKeys'
 import { acknowledgedSince, discardLocalResource, hasSyncableWork, SyncEngine, type LocalStateStorage } from './syncEngine'
 import { SETTLE_MS } from '../useSettled'
+import { savingAtOnce } from './localState.fixtures'
 
 function memory(initial = emptyLocalState('player')): LocalStateStorage {
   let state = structuredClone(initial)
   let pending = Promise.resolve()
-  return {
+  return savingAtOnce({
     read: async () => structuredClone(state),
     change: async (update) => {
       let result!: LocalState
@@ -19,7 +20,7 @@ function memory(initial = emptyLocalState('player')): LocalStateStorage {
       await work
       return result
     },
-  }
+  })
 }
 const engineFor = (storage: LocalStateStorage, send: ConstructorParameters<typeof SyncEngine>[1]) => new SyncEngine(storage, send, () => {})
 const operation = (resource = 'roster:one'): LocalOperation => ({

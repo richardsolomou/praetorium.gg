@@ -259,7 +259,7 @@ export async function rememberDocument(
     }
     return { ...state, documents: { ...state.documents, [resource]: { data, serverVersion } } }
   }
-  if (later && engine.storage.defer) {
+  if (later) {
     await engine.storage.read()
     assertAccount()
     return (await engine.storage.defer(update)).documents[resource]
