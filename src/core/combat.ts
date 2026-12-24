@@ -10,6 +10,12 @@ export type CombatPhase = (typeof COMBAT_PHASES)[number]
 const diceSchema = z.object({ dice: z.int().min(0).max(10), sides: z.union([z.literal(3), z.literal(6)]), bonus: z.int().min(0).max(100) })
 const amountSchema = z.union([z.int().min(0).max(100), diceSchema])
 const rollTarget = z.int().min(2).max(6)
+/**
+ * Snap Shooting, as Fire Overwatch shoots: the unmodified Hit roll that hits, and how far away its target may be, in inches.
+ * VS Data's `core-rule` record `snap-shooting` (15.09) states both (`hit.requiresNaturalRoll`, `selection.rangeInches`),
+ * but a rules version compacts no core rule's detail, so they are held here. An ability that hits on more gives its own roll.
+ */
+export const SNAP_SHOOTING = { hitsOn: 6, range: 24 } as const
 const reroll = z.enum(['none', 'ones', 'failed'])
 const modifier = z.int().min(-100).max(100)
 const mortalWoundsSchema = z
@@ -76,7 +82,8 @@ export const combatSchema = z.object({
       z.object({
         count: z.int().min(1).max(100),
         attacks: diceSchema,
-        skill: rollTarget,
+        /** Up to one step past 2+ or 6+, where its modifiers take it there: Cover and Plunging Fire change it before that limit. */
+        skill: z.int().min(1).max(7),
         strength: z.int().min(1).max(100),
         ap: z.int().min(-10).max(0),
         damage: diceSchema,
@@ -132,6 +139,13 @@ export const combatSchema = z.object({
     /** The target has Stealth, against which [Ignores Cover] has no effect (Core Rules 24.18), so its cover holds. */
     stealth: z.boolean().optional(),
     indirectFire: z.enum(['direct', 'unobserved', 'spotted']).optional(),
+    /** The attacker is placed for Plunging Fire (Core Rules 22.05), which improves BS by 1. */
+    plungingFire: z.boolean().optional(),
+    /**
+     * The attack is Snap Shooting: only an unmodified Hit roll of this or more hits, whatever the BS and modifiers. It is
+     * never re-rolled or a Critical Hit, and the target is within `SNAP_SHOOTING.range`.
+     */
+    snapShooting: rollTarget.optional(),
     halfRange: z.boolean(),
     /** Inches to the target: weapons that cannot reach it stay out, and each weapon is within half range on its own Range. */
     distance: z.int().min(1).max(200).optional(),
@@ -245,13 +259,24 @@ export const saveSucceeds = (value: number, critical: boolean, group: CombatTarg
 
 function hitRolls(weapon: CombatWeapon, options: CombatOptions) {
   const ranged = options.phase === 'ranged'
+  if (ranged && options.snapShooting)
+    return { skill: options.snapShooting, hitBonus: 0, hitMinimum: options.snapShooting, rerolls: false, criticals: false }
   const indirect = ranged && weapon.indirectFire === true && (options.indirectFire === 'unobserved' || options.indirectFire === 'spotted')
   // [Ignores Cover] has no effect at all against a target with Stealth (Core Rules 24.18), whatever gives it cover.
   const cover = ranged && (options.cover || indirect) && (!weapon.ignoresCover || options.stealth === true) && !weapon.psychic
-  const skill =
-    weapon.ignoreSkillModifiers || (ranged && weapon.psychic)
-      ? Math.min(weapon.baseSkill ?? weapon.skill, weapon.skill)
-      : Math.min(6, weapon.skill + Number(cover))
+  // Plunging Fire needs a target its attacker sees, which Indirect Fire does without.
+  const plunging = Number(ranged && options.plungingFire === true && !indirect)
+  // BS is kept between 2+ and 6+ after a manual step, Cover and Plunging Fire, so a step past 2+ still offsets Cover. A rule's
+  // own change is kept there before it gets here (`adjustedCharacteristic`).
+  const skill = Math.max(
+    2,
+    Math.min(
+      6,
+      (weapon.ignoreSkillModifiers || (ranged && weapon.psychic)
+        ? Math.min(weapon.baseSkill ?? weapon.skill, weapon.skill)
+        : weapon.skill + Number(cover)) - plunging,
+    ),
+  )
   const hitBonus = cappedModifier(
     (weapon.psychic || weapon.ignoreHitModifiers ? (options.psychicHitModifier ?? Math.max(0, options.hitModifier)) : options.hitModifier) +
       Number(ranged && weapon.heavy && options.heavy) +
@@ -260,7 +285,8 @@ function hitRolls(weapon: CombatWeapon, options: CombatOptions) {
         : (weapon.hitModifier ?? 0)),
   )
   const hitMinimum = indirect ? (options.indirectFire === 'spotted' ? 4 : 6) : 2
-  return { indirect, skill, hitBonus, hitMinimum }
+  // Indirect fire forbids re-rolling hit rolls, single-die re-rolls included.
+  return { skill, hitBonus, hitMinimum, rerolls: !indirect, criticals: true }
 }
 
 export function attackRolls(weapon: CombatWeapon, options: CombatOptions, toughness: number) {
@@ -331,6 +357,12 @@ export function criticalThresholdMatters(current: CombatInput, previous: CombatI
   })
 }
 
+/** The modifiers Snap Shooting takes none of, since each changes a Hit roll or what one scores: the attack's, and the weapon's. */
+export const SNAP_SHOOTING_IGNORES = {
+  options: ['hitModifier', 'psychicHitModifier', 'hitReroll', 'cover', 'stealth', 'plungingFire', 'heavy', 'indirectFire', 'lethal'],
+  weapon: ['skill', 'criticalHit', 'sustained', 'lethal'],
+} as const
+
 /** Compare the effective re-roll after datasheet and situational rules combine. */
 export function rerollAdjustmentMatters(current: CombatInput, previous: CombatInput, kind: 'hit' | 'wound') {
   return current.weapons.some((weapon, index) => {
@@ -395,7 +427,9 @@ export function atHalfRange(weapon: CombatWeapon, options: CombatOptions) {
 }
 
 export const inRange = (weapon: CombatWeapon, options: CombatOptions) =>
-  options.phase !== 'ranged' || options.distance === undefined || weapon.range === undefined || options.distance <= weapon.range
+  options.phase !== 'ranged' ||
+  options.distance === undefined ||
+  options.distance <= Math.min(weapon.range ?? Infinity, options.snapShooting ? SNAP_SHOOTING.range : Infinity)
 
 export function halfRangeMatters(input: CombatInput) {
   return input.weapons.some((weapon) => maximum(weapon.rapidFire) > 0 || maximum(weapon.melta) > 0 || weapon.conversion)
@@ -759,7 +793,7 @@ function attackCounts(weapon: CombatWeapon, models: number, halfRange: boolean) 
 function weaponPlan(weapon: CombatWeapon, input: CombatInput, toughness: number, models = targetModels(input.target)) {
   const { target, options } = input
   const halfRange = atHalfRange(weapon, options)
-  const { indirect, skill, hitBonus, hitMinimum, woundBonus, wound } = attackRolls(weapon, options, toughness)
+  const { skill, hitBonus, hitMinimum, rerolls: hitRerolls, criticals, woundBonus, wound } = attackRolls(weapon, options, toughness)
   const single = singleRerollCounts(options)
   const six = weapon.unmodifiedSix
   let [miss, hit, criticalHit] = [0, weapon.torrent ? 1 : 0, 0]
@@ -767,23 +801,23 @@ function weaponPlan(weapon: CombatWeapon, input: CombatInput, toughness: number,
   let rerolledMisses = 0
   if (!weapon.torrent) {
     const succeeds = (value: number) => rollSucceeds(value, skill, hitBonus, weapon.criticalHit ?? 6, hitMinimum)
-    const rerolls = indirect ? 'none' : bestReroll(options.hitReroll, weapon.hitReroll)
+    const rerolls = hitRerolls ? bestReroll(options.hitReroll, weapon.hitReroll) : 'none'
     const again = rerollsDie(rerolls, succeeds)
     const kind = (value: number) =>
       !succeeds(value)
         ? 0
-        : (value !== 1 && value >= (weapon.criticalHit ?? 6)) ||
-            (weapon.successfulCriticalHit && value >= weapon.successfulCriticalHit) ||
-            weapon.allHitsCritical
+        : criticals &&
+            ((value !== 1 && value >= (weapon.criticalHit ?? 6)) ||
+              (weapon.successfulCriticalHit && value >= weapon.successfulCriticalHit) ||
+              weapon.allHitsCritical)
           ? 2
           : 1
     ;[miss, hit, criticalHit] = tally(rerolledFaces(again), kind, 3) as [number, number, number]
-    // Indirect fire forbids re-rolling hit rolls, single-die re-rolls included.
-    if (single.hit && !indirect) {
+    if (single.hit && hitRerolls) {
       freshHits = tally(singleFaces, kind, 3)
       rerolledMisses = unrerolledFailures(again, succeeds)
     } else if (six === 'hit') {
-      // Changing a result is not a re-roll, so it also takes a re-rolled or indirect miss.
+      // Changing a result is not a re-roll, so it also takes a miss that was re-rolled or could not be.
       freshHits = sixFace(kind, 3)
       rerolledMisses = miss
     }

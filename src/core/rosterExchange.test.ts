@@ -103,7 +103,7 @@ describe('roster exchange codes', () => {
 
   it('refuses a newer format version', async () => {
     const code = await encodeRosterExchange(roster)
-    expect(await problemOf(code.replace(/^PR1\./, 'PR4.'))).toBe('unsupported-version')
+    expect(await problemOf(code.replace(/^PR1\./, 'PR5.'))).toBe('unsupported-version')
   })
 
   it('keeps a roster without a custom points budget in format 1, which older apps read', async () => {
@@ -112,6 +112,17 @@ describe('roster exchange codes', () => {
 
   it('writes a custom points budget in format 2, which older apps refuse rather than drop', async () => {
     expect((await encodeRosterExchange({ ...roster, pointsBudget: 1500 })).startsWith('PR2.')).toBe(true)
+  })
+
+  it('writes a weapon’s custom range or abilities in format 4, which an app that would drop them refuses, and reads them back', async () => {
+    const customised = (weapon: object) => ({
+      ...roster,
+      picks: [{ entryId: 'overlord', custom: { weapons: { voidscythe: weapon } } }],
+    })
+    const abilities = customised({ range: 18, keywords: ['Sustained Hits 1'] })
+    const code = await encodeRosterExchange(abilities)
+    expect([code.slice(0, 4), (await decodeRosterExchange(code)).picks]).toEqual(['PR4.', abilities.picks])
+    expect((await encodeRosterExchange(customised({ strength: 9 }))).startsWith('PR3.')).toBe(true)
   })
 
   it('round-trips a custom points budget beside the battle size', async () => {

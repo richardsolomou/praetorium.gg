@@ -3,6 +3,7 @@ import {
   criticalThresholdMatters,
   DEFAULT_COMBAT_OPTIONS,
   halfRangeMatters,
+  hitRollNeeded,
   rerollAdjustmentMatters,
   rollAdjustmentMatters,
   saveAdjustmentMatters,
@@ -125,8 +126,10 @@ describe('critical threshold effect', () => {
 })
 
 describe('weapon adjustments', () => {
-  it('improves skill without passing 2+', () => expect(adjustCombatWeapon(weapon({ skill: 2 }), { skill: 1 }).skill).toBe(2))
-  it('worsens skill without passing 6+', () => expect(adjustCombatWeapon(weapon({ skill: 6 }), { skill: -1 }).skill).toBe(6))
+  it('improves skill without passing 2+', () =>
+    expect(hitRollNeeded(adjustCombatWeapon(weapon({ skill: 2 }), { skill: 1 }), DEFAULT_COMBAT_OPTIONS)).toBe(2))
+  it('worsens skill without passing 6+', () =>
+    expect(hitRollNeeded(adjustCombatWeapon(weapon({ skill: 6 }), { skill: -1 }), DEFAULT_COMBAT_OPTIONS)).toBe(6))
   it('keeps strength at least 1', () => expect(adjustCombatWeapon(weapon({ strength: 1 }), { strength: -1 }).strength).toBe(1))
   it('adds attacks to the flat part of a dice value', () =>
     expect(adjustCombatWeapon(weapon({ attacks: { dice: 1, sides: 6, bonus: 0 } }), { attacks: 1 }).attacks).toEqual({

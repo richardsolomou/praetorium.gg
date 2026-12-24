@@ -1,6 +1,7 @@
 import {
   COMBAT_PHASES,
   DEFAULT_COMBAT_OPTIONS,
+  SNAP_SHOOTING_IGNORES,
   calculateCombat,
   calculateCombatSequence,
   calculateCombatSteps,
@@ -15,10 +16,18 @@ import {
   type CombatWorkBudget,
 } from './combat'
 import { uniqueBy } from './collections'
-import { adjustCombatTarget, combineAttackAdjustments, combineWeaponAdjustments, type CombatAdjustments } from './combatAdjustments'
+import { without as withoutFields } from './combatAdjustmentEffects'
+import {
+  adjustCombatTarget,
+  combineAttackAdjustments,
+  combineWeaponAdjustments,
+  type CombatAdjustments,
+  type WeaponAdjustment,
+} from './combatAdjustments'
 import { compareOrders, compareOutcomes, EXHAUSTIVE_SEQUENCE, insertions, permutations, type LoadoutSides } from './combatLoadouts'
 import { SHOOTING_TYPE_KEY, type CombatWeaponChoice } from './combatProfiles'
-import { combatRuleOptions, ruleInSequence, withMemberAttacks } from './combatRules'
+import { combatTextKey } from './combatRuleCompiler'
+import { combatRuleOptions, ruleInSequence, snapShootingRoll, withMemberAttacks } from './combatRules'
 import { combatAttackInput, combatAttacks, sequenceKey, sequencePreference, withoutAttackOrder } from './combatScenario'
 import { combatUnitKeywords, combatUnitSequenceError, combatUnitTarget, type CombatMember } from './combatUnit'
 
@@ -456,6 +465,9 @@ function phaseMatchup(
     return singleRerolls ? { singleRerolls } : {}
   }
   const attackOptions = { ranged: unitAttackOptions('ranged'), melee: unitAttackOptions('melee') }
+  const snapShooting = attacker ? snapShootingRoll(attacker) : undefined
+  // Plunging Fire has no effect where either unit is an AIRCRAFT unit (Core Rules 23.03).
+  const aircraft = [...attackerKeywords, ...targetKeywords].some((keyword) => combatTextKey(keyword) === 'aircraft')
   const defenceOptions = {
     ranged: combatRuleOptions(defenceRules, 'defender', 'ranged', attackerKeywords),
     melee: combatRuleOptions(defenceRules, 'defender', 'melee', attackerKeywords),
@@ -487,9 +499,10 @@ function phaseMatchup(
       ...(base.singleRerolls ?? []),
       ...(adjustments.target?.commandReroll || extra.commandReroll === 'save' ? (['save'] as const) : []),
     ]
-    return {
+    const resolvedOptions: CombatOptions = {
       ...base,
       cover: base.cover || Boolean(extra.cover),
+      ...(phase === 'ranged' && extra.plungingFire && !aircraft ? { plungingFire: true } : {}),
       halfRange: base.halfRange || Boolean(extra.halfRange),
       ...(extra.distance ? { distance: extra.distance } : {}),
       heavy: base.heavy || Boolean(extra.heavy),
@@ -514,10 +527,14 @@ function phaseMatchup(
         Math.max(0, specific.hitModifier ?? 0),
       phase,
     }
+    return phase === 'ranged' && snapShooting ? asSnapShooting(resolvedOptions, snapShooting) : resolvedOptions
   }
   const attacks = attacker ? combatAttacks(attacker, { keywords: targetKeywords, rules: defenceRules }, preferences, excluded) : null
-  const weaponAdjustment = (phase: CombatPhase, adjustments: CombatAdjustments) =>
-    combineWeaponAdjustments(adjustments.weapons?.all ?? {}, adjustments.weapons?.[phase] ?? {})
+  const weaponAdjustment = (phase: CombatPhase, adjustments: CombatAdjustments): WeaponAdjustment => {
+    const adjustment = combineWeaponAdjustments(adjustments.weapons?.all ?? {}, adjustments.weapons?.[phase] ?? {})
+    if (phase !== 'ranged' || !snapShooting) return adjustment
+    return withoutFields(adjustment, ...SNAP_SHOOTING_IGNORES.weapon)
+  }
   const scenario = (phase: CombatPhase, adjustments: CombatAdjustments): CombatInput | null => {
     const defences = defencesIn(phase, adjustments)
     if (!attacks || attacker?.allocationRequired || attacker?.companions?.some((member) => member.allocationRequired) || !defences)
@@ -573,6 +590,7 @@ function phaseMatchup(
     defencesIn,
     inheritedOptions,
     options,
+    aircraft,
     attacks,
     plans: { ranged: attacks?.ranged.plan ?? null, melee: attacks?.melee.plan ?? null },
     scenario,
@@ -580,6 +598,21 @@ function phaseMatchup(
     weaponNames,
     phaseSetup,
     sequenceError: defender ? combatUnitSequenceError(defender, target?.target?.groups) : undefined,
+  }
+}
+
+/**
+ * The options as Snap Shooting takes them, without those that change a Hit roll it makes on its own terms, so one that does
+ * nothing leaves the calculation as it was and is told apart as such.
+ */
+function asSnapShooting({ commandReroll, singleRerolls, ...options }: CombatOptions, hitsOn: number): CombatOptions {
+  const rerolls = singleRerolls?.filter((kind) => kind !== 'hit') ?? []
+  return {
+    ...DEFAULT_COMBAT_OPTIONS,
+    ...withoutFields(options, ...SNAP_SHOOTING_IGNORES.options),
+    snapShooting: hitsOn,
+    ...(commandReroll && commandReroll !== 'hit' ? { commandReroll } : {}),
+    ...(rerolls.length ? { singleRerolls: rerolls } : {}),
   }
 }
 

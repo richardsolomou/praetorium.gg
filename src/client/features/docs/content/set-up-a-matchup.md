@@ -22,8 +22,9 @@ Choose the first attacker, then **Add another attacker**, up to six in all. Each
 Every unit shoots in the order listed, then every unit fights in the same order. The arrow beside **Attacker 3** and later moves that unit one place earlier. Each one attacks whatever the units before it might leave, with the exact chance of each outcome.
 
 - Weapon choices on the added units take the option that does most against the defender.
-- **Manual modifiers** to attacks, such as **Cover**, apply to **Attacker 1** only. The ones under **Defender** apply against every unit, apart from its **Command Re-roll**, which is spent against the first.
+- **Manual modifiers** to attacks, such as **Cover** and **Plunging Fire**, apply to **Attacker 1** only. The ones under **Defender** apply against every unit, apart from its **Command Re-roll**, which is spent against the first.
 - A stratagem can be used once in a phase, so turn it on for one attacker.
+- **Fire Overwatch** happens in your opponent's turn, so no other unit can shoot alongside it. Make that unit **Attacker 1** and set the others to **Melee only**.
 
 Swapping sides leaves the added units behind, and swapping back brings them back.
 

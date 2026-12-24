@@ -194,7 +194,9 @@ export type CombatRuleEffect = {
   targetToughness?: number
   targetSaveModifier?: number
   damageDivisor?: number
-  options?: Partial<Pick<CombatOptions, 'hitModifier' | 'woundModifier' | 'hitReroll' | 'woundReroll' | 'cover' | 'singleRerolls'>>
+  options?: Partial<
+    Pick<CombatOptions, 'hitModifier' | 'woundModifier' | 'hitReroll' | 'woundReroll' | 'cover' | 'singleRerolls' | 'snapShooting'>
+  >
   feelNoPain?: number
   psychicFeelNoPain?: number
   mortalFeelNoPain?: number
@@ -1243,6 +1245,17 @@ const weaponScoped = (effect: CombatRuleEffect) =>
 const reachesWeapon = (effect: CombatRuleEffect, name: string) =>
   (!effect.weapon || weaponKey(effect.weapon) === weaponKey(name)) &&
   !effect.excludedWeapons?.some((excluded) => weaponKey(excluded) === weaponKey(name))
+
+/** The unmodified Hit roll an attacking unit's Snap Shooting hits on, where one of its members' active rules has it shoot so. */
+export function snapShootingRoll(attacker: {
+  rules?: readonly ActiveCombatRule[]
+  companions?: readonly { rules?: readonly ActiveCombatRule[] }[]
+}) {
+  const rolls = [attacker, ...(attacker.companions ?? [])].flatMap(({ rules = [] }) =>
+    rules.flatMap(({ effects }) => effects.flatMap((effect) => (effect.role === 'attacker' ? (effect.options?.snapShooting ?? []) : []))),
+  )
+  return rolls.length ? Math.min(...rolls) : undefined
+}
 
 const STEALTH = /^stealth$/i
 

@@ -153,6 +153,7 @@ describe('a customisation the builder writes in any order', () => {
       (custom) => withUnitStat(custom, ['squad'], 'invulnerable', 4),
       (custom) => withWeaponStat(custom, 'bolter', 'damage', '2'),
       (custom) => withWeaponStat(custom, 'bolter', 'attacks', '3'),
+      (custom) => withWeaponStat(custom, 'bolter', 'keywords', ['Lethal Hits']),
     ]
     const orders = (left: number[]): number[][] =>
       left.length ? left.flatMap((first) => orders(left.filter((each) => each !== first)).map((rest) => [first, ...rest])) : [[]]

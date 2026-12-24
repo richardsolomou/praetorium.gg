@@ -1,5 +1,22 @@
 # praetorium
 
+## 0.360.0 (2026-12-24)
+
+### Minor Changes
+
+- 6220933: [simulator] Switch on Fire Overwatch under Stratagems to see what a unit does when it only hits on 6s, or on the better roll its abilities give it.
+- 6220933: [simulator] Add Plunging Fire (+1 BS) to an attacker's shooting, beside Cover.
+
+### Patch Changes
+
+- 6220933: [simulator] A manual +1 BS on a weapon that already hits on 2+ now cancels out Cover instead of being lost.
+
+## 0.359.0 (2026-12-24)
+
+### Minor Changes
+
+- fa84277: [rosters] A customised unit's weapons can now have their range changed and abilities such as Sustained Hits or Anti-Monster added or taken away, and a weapon that rolls dice for its Attacks or Damage can have a flat number instead.
+
 ## 0.358.5 (2026-12-24)
 
 ### Patch Changes

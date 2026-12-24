@@ -30,6 +30,7 @@ export function Keyword({
   condition,
   grantSource,
   highlightNote = true,
+  custom = false,
   summaryKey,
   record,
   grantRecord,
@@ -52,6 +53,8 @@ export function Keyword({
   grantSource?: string
   /** Whether an added rule uses the stronger derived-value colour. */
   highlightNote?: boolean
+  /** Whether its player's customisation alone put it here, which reads in the customised colour. */
+  custom?: boolean
   /** The VS Data ability the keyword is, as a faction ability VS Data gives the unit, whose summary its tooltip reads. */
   record?: KeywordRecord
   /** The VS Data ability a Detachment's grant links the keyword to, read where no weapon or core ability has its name. */
@@ -67,7 +70,7 @@ export function Keyword({
 
   return (
     <HoverTooltip
-      className={`${className} ${note && highlightNote ? 'font-semibold text-info' : 'text-parchment'} hover:text-bone`}
+      className={`${className} ${note && highlightNote ? `font-semibold ${custom ? 'text-custom' : 'text-info'}` : 'text-parchment'} hover:text-bone`}
       title={rule?.name ?? shown}
       body={
         <KeywordExplanation
@@ -233,6 +236,7 @@ export function KeywordList({
   className,
   added = nothingAdded,
   note,
+  custom,
 }: {
   value: string
   rules: KeywordRule[]
@@ -241,12 +245,21 @@ export function KeywordList({
   added?: readonly string[]
   /** What added them, said once and shown on each. */
   note?: string
+  /** Whether the player's customisation alone added them (`Keyword`). */
+  custom?: boolean
 }) {
   // Each keyword reads its VS Data record by key once the abilities are answered (`useProfileKeywords`).
   return useProfileKeywords(value).map(({ key, label }, index) => (
     <span key={label}>
       {index ? ', ' : null}
-      <Keyword name={label} rules={rules} className={className} note={added.includes(label) ? note : undefined} summaryKey={key} />
+      <Keyword
+        name={label}
+        rules={rules}
+        className={className}
+        note={added.includes(label) ? note : undefined}
+        custom={custom}
+        summaryKey={key}
+      />
     </span>
   ))
 }

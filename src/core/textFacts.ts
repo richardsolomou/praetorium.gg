@@ -87,6 +87,12 @@ export type StatChange = ShownChangeScope & {
   inCombat?: true
 }
 
+/**
+ * A Hit roll Fire Overwatch hits on by one rule: `when` words what the player confirms, `led` needs the rule's holder leading
+ * a unit and `keywords` a unit matching one of them. `more` marks a rule with terms only its summary gives.
+ */
+export type OverwatchHit = { hitsOn: number; when?: string; led?: true; keywords?: string[]; more?: true }
+
 export type TextFacts = {
   weaponGrants?: WeaponAbilityGrant[]
   reserveSelectors?: string[]
@@ -188,6 +194,8 @@ export type TextFacts = {
    * enemy can be targeted with them.
    */
   coreStratagemChanges?: true
+  /** The unmodified Hit rolls the rule has its unit's Fire Overwatch attacks hit on, in place of Snap Shooting's 6. */
+  overwatchHits?: OverwatchHit[]
   /** Null where the words take no part in combat. */
   combat?: CombatFacts | null
   /**

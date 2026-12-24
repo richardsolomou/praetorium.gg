@@ -87,7 +87,8 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
     } as unknown as CombatFacts,
   }
   // Oath, Muster and Withdraw act wholly outside a fight, Feint's record holds no facts yet, and Ambush's holds its combat
-  // block back. Of the core Stratagems, Rapid Ingress's record writes no combat and Fire Overwatch has none. Brood fights,
+  // block back. Of the core Stratagems, Rapid Ingress's record writes no combat, and nor does Fire Overwatch's, which shoots
+  // all the same. Brood fights,
   // but only under another Army Faction than this list's.
   const outside = textFactsOfVsData({ combat: null })
   const vsRoster = released.vsRoster!
@@ -166,6 +167,7 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
       ['Feint', 'Stratagem'],
       ['Ambush', 'Stratagem'],
       ['Command Re-roll', '1 CP'],
+      ['Fire Overwatch', '1 CP'],
     ]))
 
   it('fights a core Stratagem in the phases its VS Data record reaches, whatever phase its card is used in', () => {

@@ -34,6 +34,14 @@ describe('simulator links', () => {
     const all: SimulatorState = { ...state, sides: [{ ...state.sides[0]!, rules: { drugs: 31 } }, state.sides[1]] }
     expect(decodeSimulatorState(encodeSimulatorState(all))).toEqual(all)
   })
+  it('keep Fire Overwatch and Plunging Fire switched on', () => {
+    const overwatch: SimulatorState = {
+      ...state,
+      sides: [{ ...state.sides[0]!, rules: { 'stratagem:core.fire-overwatch': 1 } }, state.sides[1]],
+      matchup: { ...state.matchup!, adjustments: { ranged: { plungingFire: true } } },
+    }
+    expect(decodeSimulatorState(encodeSimulatorState(overwatch))).toEqual(overwatch)
+  })
   it('stay safe to put in a URL', () => {
     expect(encodeSimulatorState(state)).toMatch(/^[\w-]+$/)
   })
