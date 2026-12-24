@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.362.1 (2026-12-24)
+
+### Patch Changes
+
+- 0cc7c0d: [rosters] Importing a list whose enhancements come from more than three detachments now keeps the first three and names the ones it left out.
+
 ## 0.362.0 (2026-12-24)
 
 ### Minor Changes
