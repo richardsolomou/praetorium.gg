@@ -49,7 +49,7 @@ import { RosterLoanDialog } from './RosterLoanDialog'
 import { SaveListToggle } from './SaveListToggle'
 import { type PresentedFaction, RosterBody, RosterHeader, RosterOutline, RosterShell } from './RosterPresentation'
 import { type AttachDirection, useCardRelationships } from './RosterUnitCard'
-import type { AttachChoice } from './builder/UnitCard'
+import { type AttachChoice, PricedMenu } from './builder/UnitCard'
 import { currentRulesFor } from '../../../core/currentRules'
 import { OutdatedSealedEventRosters } from './OutdatedSealedEventRosters'
 import { DueSealedEventRosters } from './DueSealedEventRosters'
@@ -666,6 +666,15 @@ export function ListBuilder({
     [attachCandidates, pickerFilters, held, limitUnlocks, unitLimits, room],
   )
   const cardRelationships = useCardRelationships(picks, pickUnits, attachDiscovery, embarks)
+  const listFrozen = Boolean(frozen)
+  const pricedMenu = useCallback(
+    (entryId: string) => ({
+      canDuplicate: !listFrozen && !pricePending && canAddCopy(entryId, held[entryId] ?? 0, unitLimits),
+      duplicateLimit: listFrozen ? null : unitLimitMessage(entryId, held[entryId] ?? 0, unitLimits, limitUnlocks),
+      canSave: !pricePending,
+    }),
+    [held, limitUnlocks, listFrozen, pricePending, unitLimits],
+  )
   const { openSetup, convertSetup, setupDialog, pendingSetupKey } = useRosterSetupEditor({
     workspacePath,
     editable,
@@ -1190,47 +1199,45 @@ export function ListBuilder({
             </div>
           ) : null}
 
-          <RosterUnitShelves
-            cards={cards}
-            arrangement={arrangement}
-            layout={layout}
-            frozen={frozen}
-            frozenEmbarks={frozenEmbarks}
-            picks={picks}
-            checks={checks}
-            units={units}
-            catalogueId={catalogueId}
-            factions={factionIndex?.factions}
-            relationships={cardRelationships}
-            selected={selected}
-            loadoutAvailable={loadoutAvailable}
-            editable={editable}
-            building={building}
-            loading={rosterLoading}
-            priceFailed={!frozen && priceUnanswered}
-            onRetryPrice={() => void retryPrice()}
-            showReadiness={Boolean(me && !frozen && !guest && !print)}
-            reminderCounts={reminders.countsByUnit}
-            pricePending={pricePending}
-            held={held}
-            unitLimits={unitLimits}
-            limitUnlocks={limitUnlocks}
-            onSelect={selectUnit}
-            onRemove={drop}
-            onDuplicate={duplicate}
-            onSaveLoadout={pricePending ? undefined : guest ? askForLoadoutAccount : me ? openSaveLoadout : undefined}
-            onSaveAttachedUnit={pricePending ? undefined : guest ? askForLoadoutAccount : me ? openSaveAttachedUnit : undefined}
-            onDetach={detach}
-            onReport={reportUnit}
-            onCustomise={customise}
-            onRemoveCustom={removeCustom}
-            onAttach={attach}
-            onEmbark={embark}
-            onChooseUnit={openPicker}
-            onReselect={pricePending ? undefined : edit.reselect}
-            canReselect={edit.canReselect}
-            marks={variantCompare.marks}
-          />
+          <PricedMenu value={pricedMenu}>
+            <RosterUnitShelves
+              cards={cards}
+              arrangement={arrangement}
+              layout={layout}
+              frozen={frozen}
+              frozenEmbarks={frozenEmbarks}
+              picks={picks}
+              checks={checks}
+              units={units}
+              catalogueId={catalogueId}
+              factions={factionIndex?.factions}
+              relationships={cardRelationships}
+              selected={selected}
+              loadoutAvailable={loadoutAvailable}
+              editable={editable}
+              building={building}
+              loading={rosterLoading}
+              priceFailed={!frozen && priceUnanswered}
+              onRetryPrice={() => void retryPrice()}
+              showReadiness={Boolean(me && !frozen && !guest && !print)}
+              reminderCounts={reminders.countsByUnit}
+              onSelect={selectUnit}
+              onRemove={drop}
+              onDuplicate={duplicate}
+              onSaveLoadout={guest ? askForLoadoutAccount : me ? openSaveLoadout : undefined}
+              onSaveAttachedUnit={guest ? askForLoadoutAccount : me ? openSaveAttachedUnit : undefined}
+              onDetach={detach}
+              onReport={reportUnit}
+              onCustomise={customise}
+              onRemoveCustom={removeCustom}
+              onAttach={attach}
+              onEmbark={embark}
+              onChooseUnit={openPicker}
+              onReselect={pricePending ? undefined : edit.reselect}
+              canReselect={edit.canReselect}
+              marks={variantCompare.marks}
+            />
+          </PricedMenu>
 
           {loadoutAvailable ? (
             <Pane

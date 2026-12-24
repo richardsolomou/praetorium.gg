@@ -12,7 +12,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { Fragment, type ReactElement, type ReactNode, useId } from 'react'
+import { createContext, Fragment, type ReactElement, type ReactNode, useContext, useId } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ContextMenu, ContextMenuContent, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
@@ -85,6 +85,8 @@ type Editing = {
   canDuplicate: boolean
   /** Why another copy would break the unit's limit, said under the disabled Duplicate unit. */
   duplicateLimit: string | null
+  /** The datasheet `PricedMenu` answers for, in place of `canDuplicate`, `duplicateLimit` and whether to offer saving. */
+  pricedAs?: string
   /** Absent for a visitor, who has no account to keep a loadout in. */
   onSaveLoadout?: () => void
   /** Absent for a unit standing alone, which has nothing to save with it. */
@@ -132,6 +134,7 @@ export function UnitCard({
   onDuplicate = noop,
   canDuplicate = true,
   duplicateLimit = null,
+  pricedAs,
   onSaveLoadout,
   onSaveAttachedUnit,
   onDetach,
@@ -166,6 +169,7 @@ export function UnitCard({
     onDuplicate,
     canDuplicate,
     duplicateLimit,
+    pricedAs,
     onSaveLoadout,
     onSaveAttachedUnit,
     onDetach,
@@ -563,6 +567,7 @@ export type UnitMenuActions = Pick<
   | 'onDuplicate'
   | 'canDuplicate'
   | 'duplicateLimit'
+  | 'pricedAs'
   | 'onSaveLoadout'
   | 'onSaveAttachedUnit'
   | 'onDetach'
@@ -573,6 +578,14 @@ export type UnitMenuActions = Pick<
 > & {
   editable: boolean
 }
+
+/**
+ * What the list's price lets the menu of a unit of this datasheet do now. Only an open menu reads it: every edit prices the
+ * list again, and handing the answer to each card would redraw them all for menus nobody has open.
+ */
+export const PricedMenu = createContext<
+  (entryId: string) => Pick<UnitMenuActions, 'canDuplicate' | 'duplicateLimit'> & { canSave: boolean }
+>(() => ({ canDuplicate: true, duplicateLimit: null, canSave: true }))
 
 type MenuMember = { index: number; name: string; actions: UnitMenuActions }
 
@@ -591,7 +604,14 @@ export function UnitContextMenu({ members, row, children }: { members: MenuMembe
   )
 }
 
-export function UnitMenuItems({ members, context = false }: { members: MenuMember[]; context?: boolean }) {
+export function UnitMenuItems({ members: given, context = false }: { members: MenuMember[]; context?: boolean }) {
+  const priced = useContext(PricedMenu)
+  const members = given.map((member) => {
+    if (member.actions.pricedAs === undefined) return member
+    const { canSave, ...duplicating } = priced(member.actions.pricedAs)
+    const saving = canSave ? {} : { onSaveLoadout: undefined, onSaveAttachedUnit: undefined }
+    return { ...member, actions: { ...member.actions, ...duplicating, ...saving } }
+  })
   const parts = context ? CONTEXT_PARTS : DROPDOWN_PARTS
   const { Separator } = parts
   const saveAttachedAt = members.findIndex(({ actions }) => actions.onSaveAttachedUnit)
