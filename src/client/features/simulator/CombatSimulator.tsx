@@ -1,6 +1,6 @@
 import { noExclusions } from '../../../core/combatMatchup'
 import { GuideHelp } from '../onboarding/GuideHelp'
-import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { posthog } from 'posthog-js'
 import { ArrowLeftRight, Plus } from 'lucide-react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -81,6 +81,8 @@ export const CombatSimulator = memo(function CombatSimulator({
   const [session, setSession] = useState(() => ({ key: 0, shared }))
   const units = useQuery(combatUnitsQuery())
   const example = units.data ? exampleMatchup(units.data) : null
+  // The offers its units open with, read before the example is asked for.
+  useOfferedSides(example?.sides, units)
   const restore = (value: string) => {
     if (!decodeSimulatorState(value)) return
     // A whole new matchup mounts, so it renders after the tap's frame is painted.
@@ -530,6 +532,10 @@ export function CombatSimulatorMatchup({
   )
   const [reversed, setReversed] = useState(initial?.swapped ?? false)
   const [attacker, defender] = reversed ? [second, first] : [first, second]
+  const reads = useMemo(
+    () => (attacker.request && defender.request ? { attacker: attacker.request, defender: defender.request } : undefined),
+    [attacker.request, defender.request],
+  )
   const checkpoints = useRef(new Set<string>())
   const failed = attacker.price.isError || attacker.sheets.isError || defender.price.isError || defender.sheets.isError
   useEffect(() => {
@@ -688,6 +694,7 @@ export function CombatSimulatorMatchup({
         attacker: hasUnloadedMember(attacker.sheets.data?.attachmentErrors),
         defender: hasUnloadedMember(defender.sheets.data?.attachmentErrors),
       }}
+      reads={reads}
       inDialog={inDialog}
       loadoutSpace={attacker.loadoutSpace}
       attackerControl={

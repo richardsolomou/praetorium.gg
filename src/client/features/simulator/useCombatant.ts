@@ -6,6 +6,7 @@ import type { RosterPick, VsPick } from '../../../core/roster'
 import { combatAtHealth, lineSurvivors } from '../../../core/combatSurvivors'
 import type { CombatCarrier } from '../../../core/combatLoadout'
 import { BATTLE_PICK, combatDamageStateSelections, combatRuleSelections, withBattlePicks } from '../../../core/combatRules'
+import { standaloneSnapshot } from '../../../core/combatantSnapshot'
 import { hasUnloadedMember } from './attachmentProblems'
 import { RetiredRulesVersion } from '../../offline/offlineRefusal'
 import { combatLoadoutsQuery, combatantDatasheetQuery, factionQuery, priceQuery } from '../../queries'
@@ -235,12 +236,8 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
     ...(sheets.data?.companions ?? []).map((member) => combatDamageStateSelections(member.rules, memberHealth(member.pickIndex))),
     selectedRules[identity],
   )
-  const {
-    rules: allRules,
-    choices: ruleChoices,
-    active,
-    appliedDefenceSources,
-  } = combatRuleSelections([...ruled.rules, ...ruled.companions.flat()], ruleSelections)
+  const selections = combatRuleSelections([...ruled.rules, ...ruled.companions.flat()], ruleSelections)
+  const { rules: allRules, choices: ruleChoices, active, appliedDefenceSources } = selections
   const activeRules = active(ruled.rules)
   const companions = (sheets.data?.companions ?? []).map((member, at) => {
     const battleMember = battleMemberAt(member.pickIndex)
@@ -329,24 +326,33 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
   }, [ready, setWeaponPreferences])
   // Kept while it reads the same, so the matchup worked out from it is not worked out again on every redraw of the page.
   const snapshot = useStableValue(
-    unit && sheets.data?.selected
-      ? {
-          sheet: liveUnit?.sheet ?? sheets.data.selected,
-          bodyguard: pick?.attachedTo === undefined,
-          startingModels: battleUnit?.split ? battleUnit.startingModels : unit.size.models,
-          models: battleUnit ? models : unit.size.models,
-          damage,
-          carriers: survivors ?? [],
-          // An illegal pairing, such as a Support unit standing alone, is still worked out as set up: the card shows the broken rule.
-          allocationRequired: !survivors || hasUnloadedMember(sheets.data.attachmentErrors),
-          rules: activeRules,
-          ruleChoices,
-          appliedDefenceSources: appliedDefenceSources(sheets.data?.rules ?? []),
-          companions,
-        }
-      : null,
+    !unit || !sheets.data?.selected
+      ? null
+      : !roster?.battle
+        ? standaloneSnapshot(sheets.data, { picks: picks.positioned, pickIndex, models: unit.size.models }, selections)
+        : {
+            sheet: liveUnit?.sheet ?? sheets.data.selected,
+            bodyguard: pick?.attachedTo === undefined,
+            startingModels: battleUnit?.split ? battleUnit.startingModels : unit.size.models,
+            models: battleUnit ? models : unit.size.models,
+            damage,
+            carriers: survivors ?? [],
+            // An illegal pairing, such as a Support unit standing alone, is still worked out as set up: the card shows the broken rule.
+            allocationRequired: !survivors || hasUnloadedMember(sheets.data.attachmentErrors),
+            rules: activeRules,
+            ruleChoices,
+            appliedDefenceSources: appliedDefenceSources(sheets.data?.rules ?? []),
+            companions,
+          },
+  )
+  /** The unit as the server reads it for `estimateMatchup`; undefined for a battle's, which it reads as the battle froze it. */
+  const request = useStableValue(
+    roster?.battle || !entryId || entryId !== settled[pickIndex]?.entryId
+      ? undefined
+      : { catalogueId, entryId, detachmentIds: [...detachmentIds], picks: [...fielded], pickIndex, rules: selectedRules[identity] ?? {} },
   )
   return {
+    request,
     catalogueId,
     faction,
     battleUnit,
