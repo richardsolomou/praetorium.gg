@@ -72,7 +72,9 @@ export function armyPickCorrectable(army: Army, choice: BattleChoice, battle: Ch
  * The earlier moments a forgotten pick, of one `part` where named, could be added at: none while a pick holds so no other
  * may be made, as the authority reads it (`armyChoiceStanding`), and only moments whose pick window has no pick yet where
  * the rule takes one at a time, so a Hyper-adaptation already picked offers nothing to add. A part holds on its own, so a
- * forgotten Quality is added while the Deed stands.
+ * forgotten Quality is added while the Deed stands. A moment where the authority would refuse every option is no place to
+ * add one either, as round 1 once a Hyper-adaptation was first recorded in round 2: its pick there would come before the
+ * one that holds.
  */
 function addMoments(
   army: Army,
@@ -91,7 +93,21 @@ function addMoments(
   const uses = armyChoiceUsesOf(army.choiceUses, rule).filter((use) => ofPart(part)(use.option))
   const several = selection.stacks || selection.choose > 1 || selection.roll !== undefined
   const now = clock.order(clock.now)
-  return moments.filter(({ moment }) => clock.order(moment) < now && (several || !uses.some(inChoiceWindow(selection, clock, moment))))
+  const hows = selection.roll ? [false, true] : [undefined]
+  // Only the part's own options can be added to it.
+  const addable = (at: PickMoment['moment']) =>
+    labels
+      .filter(ofPart(part))
+      .some((option) =>
+        hows.some(
+          (rolled) =>
+            armyChoiceFix(limits, choice, army.choiceUses, clock, { kind: 'add', option, at, ...(rolled === undefined ? {} : { rolled }) })
+              .blocked === undefined,
+        ),
+      )
+  return moments.filter(
+    ({ moment }) => clock.order(moment) < now && (several || !uses.some(inChoiceWindow(selection, clock, moment))) && addable(moment),
+  )
 }
 
 /**
@@ -289,14 +305,31 @@ function CorrectDialog({
         // In order: a swap takes one pick back before the other can take its option. Each later step goes only while the
         // army's picks, list and moment read as the step ahead of it left them, and says what was saved if it doesn't land.
         const sends = result?.sends ?? []
+        // Once the other round's pick is taken back, this option is no longer spent, so correcting again is a plain change
+        // and never restores that round. Its pick comes back as the swap's last step would have sent it: through "Add a
+        // forgotten pick" for an earlier moment, or a press in the row where that moment is now, which Add never offers.
+        const late = sends.at(-1)?.missed !== undefined
         const notes =
           swappedWith && use
-            ? [
-                `round ${swappedWith.round}'s ${shortOf(swappedWith.option)} was taken back, but round ${use.round} still reads ${shortOf(use.option)}`,
-                `round ${use.round} now reads ${shortOf(option ?? use.option)}, but round ${swappedWith.round} doesn't read ${shortOf(use.option)} yet`,
-              ]
+            ? (() => {
+                const restore = late
+                  ? `add round ${swappedWith.round}'s ${shortOf(use.option)} with Add a forgotten pick`
+                  : `press ${shortOf(use.option)} in the row`
+                return [
+                  `round ${swappedWith.round}'s ${shortOf(swappedWith.option)} was taken back, but round ${use.round} still reads ${shortOf(use.option)}. To finish, correct round ${use.round} to ${shortOf(option ?? use.option)} again, then ${restore}`,
+                  `round ${use.round} now reads ${shortOf(option ?? use.option)}, but round ${swappedWith.round} doesn't read ${shortOf(use.option)} yet. To finish, ${restore}`,
+                ]
+              })()
             : reopen && use
-              ? [`round ${use.round}'s ${shortOf(use.option)} was taken back, but not recorded again yet`]
+              ? // Not completed's re-add lands the pick again as it was: where it didn't, it comes back as that step would
+                // have sent it, as the swap's last step does.
+                [
+                  `round ${use.round}'s ${shortOf(use.option)} was taken back, but not recorded again yet. To finish, ${
+                    late
+                      ? `add round ${use.round}'s ${shortOf(use.option)} with Add a forgotten pick`
+                      : `press ${shortOf(use.option)} in the row`
+                  }`,
+                ]
               : []
         sends.forEach((send, index) => {
           const saved = index > 0 ? notes[index - 1] : undefined
@@ -305,7 +338,7 @@ function CorrectDialog({
             index > 0
               ? {
                   holds: pickStanding(army),
-                  ...(saved ? { failed: `Only part of that correction was saved: ${saved}. Correct it again to finish.` } : {}),
+                  ...(saved ? { failed: `Only part of that correction was saved: ${saved}.` } : {}),
                 }
               : undefined,
           )

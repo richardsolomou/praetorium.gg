@@ -4,6 +4,8 @@ import { addUnit, desktopContext, playerPanel, retryUntilVisible, seededRoster, 
 const ARMY = 'Combat Doctrines for the army'
 /** A unit's own pick on its datasheet, named by the rule that gives it, as "Strategic Acumen, this unit only". */
 const OWN = /^Combat Doctrines: .+, this unit only$/
+/** A pick opened For this unit, where nothing the unit holds gives one, named by the rule itself. */
+const OPENED = 'Combat Doctrines: Combat Doctrines, this unit only'
 
 /** An option's chip in a group of the side panel's row, as a screen reader names it: the option, then any rounds it was used in. */
 const chip = (row: Locator, group: string, option: string) =>
@@ -27,8 +29,10 @@ const armyRow = (sheet: Locator) => sheet.getByRole('group', { name: 'Combat Doc
 
 /**
  * Combat Doctrines is an army-wide pick a battle records round by round: the player's side panel records, replaces and
- * takes back this round's use, a Captain's Strategic Acumen records its own pick on its datasheet, the opponent reads the
- * same uses without changing them, and a datasheet shows the army's latest use in place of any pick the list keeps.
+ * takes back this round's use, a Captain's Strategic Acumen records its own pick on its datasheet, a squad gets one For
+ * this unit, the opponent reads the same uses without changing them, and a datasheet shows the army's latest use in place
+ * of any pick the list keeps. Tactical Brethren has Combat Doctrines without Gladius Task Force's Adaptive Strategy, which
+ * gives every unit a pick of its own, so the squad's datasheet offers For this unit.
  */
 test('a player records each round of an army-wide pick and the opponent reads it', async ({ browser }) => {
   const alice = await (await browser.newContext(desktopContext)).newPage()
@@ -36,7 +40,7 @@ test('a player records each round of an army-wide pick and the opponent reads it
   await signUp(bob, uniqueName('Bob'))
   const bobRoster = await seededRoster(bob, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Necrons' })
   await signUp(alice, uniqueName('Alice'))
-  const aliceRoster = await seededRoster(alice, { faction: 'Space Marines', detachment: 'Gladius Task Force', name: 'Space Marines' })
+  const aliceRoster = await seededRoster(alice, { faction: 'Space Marines', detachment: 'Tactical Brethren', name: 'Space Marines' })
   await addUnit(alice, 'Captain')
   await addUnit(alice, 'Intercessor Squad')
   await setupBattle(alice, bob, { hostRoster: aliceRoster, guestRoster: bobRoster })
@@ -81,7 +85,20 @@ test('a player records each round of an army-wide pick and the opponent reads it
   const own = await datasheet(alice, aliceRoster, 'Intercessor Squad')
   await expect(armyRow(own).getByRole('button', { name: 'Devastator Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(armyRow(own).getByRole('button', { name: 'Tactical Doctrine', exact: true })).toBeEnabled()
+  // The squad, which holds no pick of its own, gets one For this unit; the army's row stays as it was on other datasheets.
+  await own.getByRole('button', { name: 'For this unit', exact: true }).click()
+  const squads = own.getByRole('group', { name: OPENED, exact: true }).getByRole('button', { name: 'Tactical Doctrine', exact: true })
+  await squads.click()
+  await expect(squads).toHaveAttribute('aria-pressed', 'true')
+  const captains = armyRow(await datasheet(alice, aliceRoster, 'Captain'))
+  await expect(captains.getByRole('button', { name: 'Devastator Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(captains.getByRole('button', { name: 'Tactical Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'false')
   const opponents = await datasheet(bob, aliceRoster, 'Intercessor Squad')
   await expect(armyRow(opponents).getByRole('button', { name: 'Devastator Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(armyRow(opponents).getByRole('button', { name: 'Tactical Doctrine', exact: true })).toBeDisabled()
+  const theirSquad = opponents
+    .getByRole('group', { name: OPENED, exact: true })
+    .getByRole('button', { name: 'Tactical Doctrine', exact: true })
+  await expect(theirSquad).toHaveAttribute('aria-pressed', 'true')
+  await expect(theirSquad).toBeDisabled()
 })

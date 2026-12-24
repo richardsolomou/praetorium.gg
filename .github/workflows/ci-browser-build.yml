@@ -146,9 +146,9 @@ jobs:
         if: steps.scope.outputs.needed == 'true'
         id: runners
         env:
-          # Two runs at their busiest fit the 40 jobs the account was measured to run at once (2026-12-23), the other
-          # lanes holding about six each while the runners start.
-          MOST_RUNNERS: ${{ inputs.e2e-runners || '14' }}
+          # The account was measured to run 40 jobs at once (2026-12-23), releases included. With 16 runners each, two
+          # overlapping runs end sooner than with 14 and still leave a release its machines; with 18, a deploy can wait.
+          MOST_RUNNERS: ${{ inputs.e2e-runners || '16' }}
           SPECS: ${{ steps.scope.outputs.specs }}
           # Uploaded with the plan for the runners, which load the same specs.
           PWTEST_CACHE_DIR: ${{ runner.temp }}/e2e-shards/compiled-specs

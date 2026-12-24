@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.356.1 (2026-12-24)
+
+### Patch Changes
+
+- 15d0588: [battles] The side panel's army-wide pick row now shows only your army's pick, since each unit's own pick is made on its datasheet.
+
 ## 0.356.0 (2026-12-24)
 
 ### Minor Changes
