@@ -16,7 +16,9 @@ const TEXT_BUDGET_MS = 500
 async function send(queryClient: QueryClient, edition: string | null, read: Promise<Record<string, RuleSummary>>) {
   const late = new Promise<null>((resolve) => setTimeout(resolve, TEXT_BUDGET_MS, null))
   const summaries = await Promise.race([read.catch(() => null), late])
-  if (summaries && Object.keys(summaries).length) queryClient.setQueryData(sentRulesKey(edition), offlineSummaries(summaries))
+  // The page then loads its text itself, so nothing else says how often it goes out without it.
+  if (!summaries) console.warn({ event: 'rule_text_left_to_browser', edition })
+  else if (Object.keys(summaries).length) queryClient.setQueryData(sentRulesKey(edition), offlineSummaries(summaries))
 }
 
 const found = (ids: readonly (string | undefined)[], summaryOf: (id: string) => RuleSummary | undefined) =>

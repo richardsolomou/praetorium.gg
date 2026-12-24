@@ -18,7 +18,11 @@ vi.mock('../../functions', async (actual) => ({
 }))
 
 beforeEach(() => vi.stubEnv('SSR', true))
-afterEach(() => vi.unstubAllEnvs())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+})
 
 const shown = (client: QueryClient, id: string) =>
   renderToStaticMarkup(
@@ -45,10 +49,18 @@ it('shows the text a page was sent with until its faction is read, and keeps it 
   expect(shown(client, 'orks.waaagh')).toContain('Charge further.')
 })
 
-it('leaves the text to the browser where the server cannot read it, and on a move within the app', async () => {
+it('leaves the text to the browser where the server cannot read it, or not in time, and on a move within the app', async () => {
   const client = new QueryClient()
+  const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
   server.units.mockRejectedValue(new Error('Reference data is unavailable. Try again shortly.'))
   await sendAbilityText(client, 'cat', ['orks.waaagh'])
+  vi.useFakeTimers()
+  server.units.mockReturnValue(new Promise(() => {}))
+  const slow = sendAbilityText(client, 'cat', ['orks.waaagh'])
+  await vi.advanceTimersByTimeAsync(500)
+  await slow
+  vi.useRealTimers()
+  expect(warned).toHaveBeenCalledTimes(2)
   vi.stubEnv('SSR', false)
   server.units.mockResolvedValue(units({ 'orks.waaagh': said('Charge.') }))
   await sendAbilityText(client, 'cat', ['orks.waaagh'])
