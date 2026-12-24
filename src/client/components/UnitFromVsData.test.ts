@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
-import { ruleUnitsQuery } from '../queries/references'
+import { ruleUnitsPartQuery, ruleUnitsQuery } from '../queries/references'
 import { vsDataUnitSchema } from '../../shared/vsData'
 import { SummaryById } from './RuleText'
 import { unitOption } from '../../shared/vsDataUnitLines'
@@ -219,7 +219,7 @@ it('reads the current release’s summary where a rules version failed to load, 
   // Not retried on mount, so the failed read shows as failed rather than as asked again.
   const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } })
   const id = 'world-eaters.berzerker-warband.blood-tithe'
-  const failed = client.getQueryCache().build(client, { queryKey: ruleUnitsQuery('old').queryKey })
+  const failed = client.getQueryCache().build(client, { queryKey: ruleUnitsPartQuery('old', 'world-eaters').queryKey })
   failed.setState({ ...failed.state, status: 'error', error: new Error('offline'), errorUpdateCount: 1, fetchStatus: 'idle' })
   client.setQueryData(ruleUnitsQuery(null).queryKey, {
     units: {},

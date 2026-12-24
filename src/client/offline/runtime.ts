@@ -139,7 +139,7 @@ const unheldUnits = (saved: OfflineReferenceData, key: readonly unknown[]) =>
  * names that version, so a download saved before a newer one reports that version's units unavailable.
  */
 const heldUnitsKey = (key: readonly unknown[], index: FactionIndex | undefined) =>
-  index?.factions.some((faction) => faction.edition?.default && faction.edition.id === key[1]) ? ['rule-units', null] : key
+  index?.factions.some((faction) => faction.edition?.default && faction.edition.id === key[1]) ? ['rule-units', null, ...key.slice(2)] : key
 
 /** The parts holding a query: one, or each slice of one a download splits (`isSlicedQuery`), which a read joins. */
 const queryAssets = (saved: OfflineReferenceData, key: readonly unknown[]) => {
@@ -147,16 +147,17 @@ const queryAssets = (saved: OfflineReferenceData, key: readonly unknown[]) => {
   return part === null ? [saved.download.reference.core] : partAssets(saved.download.reference.parts, part)
 }
 
-const loadQuery = (assets: readonly string[], key: readonly unknown[]) =>
-  remember(
+/** A read of one part of the units, which the download holds whole, asks its reader for that part of them alone. */
+const loadQuery = (assets: readonly string[], key: readonly unknown[]) => {
+  const part = key[0] === 'rule-units' && typeof key[2] === 'string' ? key[2] : undefined
+  const read = (asset: string) => readSavedQuery(asset, part ? key.slice(0, 2) : key, partsReachable(), part)
+  return remember(
     queries,
     `${assets.join(' ')} ${JSON.stringify(key)}`,
-    () =>
-      assets.length === 1
-        ? readSavedQuery(assets[0]!, key, partsReachable())
-        : Promise.all(assets.map((asset) => readSavedQuery(asset, key, partsReachable()))).then(joinSlices),
+    () => (assets.length === 1 ? read(assets[0]!) : Promise.all(assets.map(read)).then(joinSlices)),
     MAX_SAVED_QUERIES,
   )
+}
 
 /** One saved query's data once read; otherwise undefined, and it starts reading for the next render. */
 export function savedQuery<T>(saved: OfflineReferenceData | undefined, key: readonly unknown[]): T | undefined {
