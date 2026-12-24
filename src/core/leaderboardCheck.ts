@@ -93,7 +93,7 @@ export type LeaderboardCheckFacts = {
 /** Every battle a check found something in, the most suspicious first: more reasons lead, then the more extreme ones. */
 export function leaderboardChecks({ battles, pairs, climbers }: LeaderboardCheckFacts) {
   const found = new Map<string, Checked & { weight: number; hints: LeaderboardHint[] }>()
-  const add = ({ battleId, finishedAt }: Checked, finding: Finding<LeaderboardHint['kind']> | null) => {
+  const add = ({ battleId, finishedAt }: Checked, finding: { hint: LeaderboardHint; weight: number } | null) => {
     if (!finding) return
     const known = found.get(battleId) ?? { battleId, finishedAt, weight: 0, hints: [] }
     known.weight += finding.weight
