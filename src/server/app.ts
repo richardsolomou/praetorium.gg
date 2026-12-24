@@ -270,6 +270,7 @@ export async function warm(
   const current = () => instance.construction === construction
   let built = true
   const failed = async (error: unknown) => {
+    built = false
     reportServerFailure({ event: 'catalogue_construction_failed', error })
     if (!untilBuilt) return
     let held = false

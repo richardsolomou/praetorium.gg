@@ -234,7 +234,7 @@ export function currentSummariesRecheck() {
     }
   }
   return async (current: () => boolean, built: boolean) => {
-    if (done) return
+    if (done || !built) return
     await pause(RECHECK_AFTER_MS, undefined, { ref: false })
     for (let left = RECHECK_RETRIES; ; left--) {
       try {
