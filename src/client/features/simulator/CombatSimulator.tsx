@@ -28,7 +28,15 @@ import {
   simulatorLinkFits,
   type SimulatorRosterSource,
 } from '../../../contracts/simulatorState'
-import { battleQuery, combatUnitsQuery, factionIndexQuery, sealedEventRosterQuery, sharedRosterQuery } from '../../queries'
+import type { MatchupEstimateRequest } from '../../../contracts/combatCalculation'
+import {
+  battleQuery,
+  combatUnitsQuery,
+  factionIndexQuery,
+  matchupEstimateQuery,
+  sealedEventRosterQuery,
+  sharedRosterQuery,
+} from '../../queries'
 import { useOfferedSides } from './offeredSides'
 import { rosterTitle } from '../rosters/RosterSummary'
 import { exampleMatchup, useMatchupHistory } from './matchupHistory'
@@ -507,6 +515,7 @@ export function CombatSimulatorMatchup({
   ephemeral?: boolean
 }) {
   const opened = useRef(false)
+  const queryClient = useQueryClient()
   const history = useMatchupHistory()
   const remember = ephemeral ? undefined : history.remember
   useEffect(() => {
@@ -533,8 +542,14 @@ export function CombatSimulatorMatchup({
   const [reversed, setReversed] = useState(initial?.swapped ?? false)
   const [attacker, defender] = reversed ? [second, first] : [first, second]
   const reads = useMemo(
-    () => (attacker.request && defender.request ? { attacker: attacker.request, defender: defender.request } : undefined),
-    [attacker.request, defender.request],
+    () =>
+      attacker.request && defender.request
+        ? {
+            units: { attacker: attacker.request, defender: defender.request },
+            ask: (request: MatchupEstimateRequest) => queryClient.query(matchupEstimateQuery(request)),
+          }
+        : undefined,
+    [attacker.request, defender.request, queryClient],
   )
   const checkpoints = useRef(new Set<string>())
   const failed = attacker.price.isError || attacker.sheets.isError || defender.price.isError || defender.sheets.isError

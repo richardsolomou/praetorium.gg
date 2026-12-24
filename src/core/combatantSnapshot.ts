@@ -53,11 +53,11 @@ export function defaultSnapshot(projection: FieldedCombatant) {
 export function standaloneSnapshot(
   read: FieldedMember & {
     companions: readonly (FieldedMember & { pickIndex: number })[]
-    attachmentErrors: readonly { unloaded?: true }[]
+    attachmentErrors: readonly { message: string; unloaded?: true }[]
   },
   { picks, pickIndex, models }: { picks: readonly { attachedTo?: number }[]; pickIndex: number; models: number },
   { choices, active, appliedDefenceSources }: ReturnType<typeof combatRuleSelections>,
-): CombatantSnapshot {
+) {
   const joinsNothing = (index: number) => picks[index]?.attachedTo === undefined
   return {
     sheet: read.selected,
@@ -81,7 +81,7 @@ export function standaloneSnapshot(
       rules: active(member.rules),
       appliedDefenceSources: appliedDefenceSources(member.rules),
     })),
-  }
+  } satisfies CombatantSnapshot
 }
 
 /** A printed characteristic as a number, where a dash is none of it, as an Aircraft's objective control. */

@@ -3,14 +3,15 @@ import type { CombatPhase } from '../../../core/combat'
 import type { CombatAdjustments } from '../../../core/combatAdjustments'
 import { strongestWeaponPreferences, type CombatantSnapshot } from '../../../core/combatMatchup'
 import { combatCalculator } from './combatCalculation'
-import { useQueryClient } from '@tanstack/react-query'
 import type { CombatAnswer } from '../../../core/combatMatchup'
 import type { MatchupEstimateRequest } from '../../../contracts/combatCalculation'
 import { matchupInputs } from '../../../shared/matchupInputs'
-import { matchupEstimateQuery } from '../../queries'
 
-/** The units facing each other as the server reads them, so it can work the matchup out while they load here. */
-export type MatchupReads = Pick<MatchupEstimateRequest, 'attacker' | 'defender'>
+/** The units facing each other as the server reads them, and the way to ask it to work them out while they load here. */
+export type MatchupReads = {
+  units: Pick<MatchupEstimateRequest, 'attacker' | 'defender'>
+  ask: (request: MatchupEstimateRequest) => Promise<{ inputs: string; preferences: Record<string, string>; answer: CombatAnswer } | null>
+}
 /** How long the units, once loaded, wait for an estimate still on its way before they are calculated here step by step. */
 const ESTIMATE_WAIT_MS = 1_500
 
@@ -43,12 +44,11 @@ export function useStrongestPreferences({
   reads?: MatchupReads
 }) {
   const [strongest, setStrongest] = useState<{ key: string; preferences: Record<string, string>; answer?: CombatAnswer } | null>(null)
-  const queryClient = useQueryClient()
   const estimateKey = useMemo(
     () =>
       reads && !retry
         ? JSON.stringify({
-            ...reads,
+            ...reads.units,
             preferences,
             excluded: excludedWeapons,
             allocation: [...allocation],
@@ -57,10 +57,10 @@ export function useStrongestPreferences({
         : null,
     [reads, retry, preferences, excludedWeapons, allocation, adjustments],
   )
-  const estimate = (key: string) => queryClient.query(matchupEstimateQuery(JSON.parse(key) as MatchupEstimateRequest)).catch(() => null)
+  const estimate = (key: string) => reads!.ask(JSON.parse(key) as MatchupEstimateRequest).catch(() => null)
   useEffect(() => {
     if (estimateKey && navigator.onLine) void estimate(estimateKey)
-    // Asked once for each matchup; the client that asks never changes.
+    // Asked once for each matchup; how it is asked never changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [estimateKey])
   const strongestKey = useMemo(

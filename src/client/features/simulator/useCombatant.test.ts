@@ -8,6 +8,17 @@ import { rosterCombatant } from '../../../shared/rosterCombatRules'
 import { preferenceBook } from '../../../server/combatPreferences.fixtures'
 import { battleCombatRoster } from './battleCombatRoster'
 import { type CombatRoster, useCombatant } from './useCombatant'
+import { matchupEstimateSchema } from '../../../contracts/combatCalculation'
+import {
+  type CombatAnswer,
+  type CombatRequest,
+  combatMatchup,
+  noExclusions,
+  resolveCombatRequest,
+  strongestWeaponPreferences,
+} from '../../../core/combatMatchup'
+import { estimateMatchup } from '../../../server/functions/simulation'
+import { matchupInputs } from '../../../shared/matchupInputs'
 
 const hooks = vi.hoisted(() => ({
   cursor: 0,
@@ -100,6 +111,19 @@ vi.mock('@tanstack/react-query', async (actual) => ({
     isPlaceholderData: false,
     isError: false,
   }),
+}))
+
+// The server's side of an estimate, reading the same book.
+vi.mock('@tanstack/react-start', () => {
+  const builder = () => ({ validator: () => builder(), handler: (handler: unknown) => handler })
+  return { createServerFn: builder }
+})
+vi.mock('@tanstack/react-start/server', () => ({ getRequest: () => ({ signal: new AbortController().signal }) }))
+vi.mock('../../../server/app', () => ({ app: () => ({ catalogueFor: async () => preferenceBook(), rulesFor: async () => null }) }))
+vi.mock('../../../server/rpc', () => ({ rpc: (work: () => unknown) => work(), mutationRpc: (work: () => unknown) => work() }))
+vi.mock('../../../server/servedVsData', () => ({ servedVsDataUnits: async () => null }))
+vi.mock('../../../server/combatCalculationPool', () => ({
+  combatCalculationPool: { calculate: async (request: CombatRequest) => resolveCombatRequest(request) },
 }))
 
 const initial: SimulatorSide = {
@@ -399,4 +423,34 @@ it('restores rule choices to the saved roster unit the link names', () => {
     roster: { id: 'roster-1', pickIndex: 1 },
   }
   expect(useCombatant(savedRoster(1), side).ruleSelections).toEqual({ command: 2 })
+})
+
+it('is worked out by the server from the units the screen fields, with the choices and result the screen would reach', async () => {
+  const side = (over: Partial<SimulatorSide>) => {
+    hooks.slots = []
+    hooks.dependencies = []
+    return render({ ...initial, preferences: {}, ...over })
+  }
+  const attacker = side({})
+  const defender = side({ attached: [{ entryId: 'leader' }] })
+  const settings = { preferences: {}, excluded: noExclusions(), allocation: [], adjustments: { all: { hitModifier: 1 } } }
+  const estimate = estimateMatchup as unknown as (input: {
+    data: unknown
+  }) => Promise<{ inputs: string; preferences: Record<string, string>; answer: CombatAnswer } | null>
+  const found = await estimate({
+    data: matchupEstimateSchema.parse({ ...settings, attacker: attacker.request, defender: defender.request }),
+  })
+  expect(found?.inputs).toBe(await matchupInputs(attacker.snapshot!, defender.snapshot!, settings, settings.adjustments))
+  const preferences = await strongestWeaponPreferences(
+    attacker.snapshot,
+    defender.snapshot,
+    settings,
+    settings.adjustments,
+    async (requests) => requests.map((request) => resolveCombatRequest(request)),
+  )
+  // The support's plasma has a mode to pick, so the choices are the search's own.
+  expect(Object.keys(preferences)).not.toEqual([])
+  expect(found?.preferences).toEqual(preferences)
+  const matchup = combatMatchup(attacker.snapshot, defender.snapshot, { ...settings, preferences })
+  expect(found?.answer).toEqual(resolveCombatRequest({ ...matchup.request(settings.adjustments), breakdown: true }))
 })

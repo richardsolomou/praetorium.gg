@@ -1,5 +1,6 @@
 import type { CombatAdjustments } from '../core/combatAdjustments'
 import type { CombatantSnapshot, CombatMatchupChoices } from '../core/combatMatchup'
+import { compareText } from '../core/text'
 
 /**
  * A digest of everything a matchup's weapon choices and result are worked out from. The screen takes a result the server
@@ -14,7 +15,7 @@ export async function matchupInputs(
   const inputs = JSON.stringify([
     attacker,
     defender,
-    Object.entries(preferences).toSorted(),
+    Object.entries(preferences).toSorted(([left], [right]) => compareText(left, right)),
     excluded.ranged,
     excluded.melee,
     allocation,
