@@ -1,5 +1,49 @@
 # praetorium
 
+## 0.357.0 (2026-12-24)
+
+### Minor Changes
+
+- 92e15ae: [battles] Code Chivalric's Oath shows its Deed and Quality as two parts, each chosen or rolled and limited on its own, Heroes of Legend opens a new Oath once the Deed is completed, and Correct can take back a Completed pressed by mistake.
+
+### Patch Changes
+
+- 08003ff: [battles] An army pick's Completed and Correct stay in place, greyed out, while a press is being saved, instead of disappearing until it lands.
+
+## 0.356.2 (2026-12-24)
+
+### Patch Changes
+
+- fa9122f: [app] **Correct** no longer offers **Add a forgotten pick** for a round where every option would be refused.
+- fa9122f: [app] When a swap in **Correct** is only half saved, the message says how to finish it, including how to put the other round's pick back.
+- fa9122f: [app] A pick that holds for the battle, such as a Hyper-adaptation, stays lit when a later one synced over the limit.
+
+## 0.356.1 (2026-12-24)
+
+### Patch Changes
+
+- 15d0588: [battles] The side panel's army-wide pick row now shows only your army's pick, since each unit's own pick is made on its datasheet.
+
+## 0.356.0 (2026-12-24)
+
+### Minor Changes
+
+- 9251b9e: [battles] A pick that copies another unit's, such as a Lieutenant's Demi-company Commander, offers the option the Captain holds now.
+- 9251b9e: [battles] A pick another unit gives, such as Marneus Calgar's Master Tactician, shows on each unit it can go to, named after the unit giving it, and says which unit has it this round.
+- 9251b9e: [battles] A Stratagem that changes one unit's pick, such as Adaptive Strategy or Transcendent Cogitation, records it on its target's datasheet, for that unit alone.
+
+### Patch Changes
+
+- 9251b9e: [battles] A battle conceded during the first player's turn still shows the second player's unit picks that held when it ended.
+- f0c2b34: [battles] A unit shown as its list recorded, once its battle's rules version has retired, still shows its own in-battle picks, and you can record and take them back.
+
+## 0.355.1 (2026-12-24)
+
+### Patch Changes
+
+- 36c827b: [battles] Correcting or taking back a Nurgle's Gift now also changes or removes it in the later rounds that kept it beside the one Final Ingredient added.
+- 7d2fcf1: [battles] A Nurgle's Gift that can't come off this round now shows as held instead of a button that does nothing, and a Gift kept from an earlier round names the round it was picked in.
+
 ## 0.355.0 (2026-12-24)
 
 ### Minor Changes

@@ -1,6 +1,6 @@
 import type { ArmyChoiceUse, BattleMoment, PlayerId } from './battle'
 import { PHASES, type Phase } from './battlePhases'
-import type { ChoiceSelection } from './battleChoices'
+import type { ChoicePart, ChoiceSelection } from './battleChoices'
 import { foldedText } from './text'
 
 /** Spent options of a rule the army may pick again, `count` times between them, as a Detachment's rule gives them. */
@@ -49,7 +49,7 @@ const momentOf = ({ round, phase, turn }: Timed): BattleMoment => ({ round, phas
 
 /** Option names as the panel and VS Data both print them, compared without case or typographic quotes. */
 const key = (name: string) => foldedText(name).replaceAll(/\s+/g, ' ').trim()
-const sameOption = (left: string, right: string) => key(left) === key(right)
+export const sameOption = (left: string, right: string) => key(left) === key(right)
 // Folds each name once, as a rule at its most uses runs this for each use against the ones before it.
 const unique = (names: readonly string[]) => {
   const seen = new Set<string>()
@@ -185,6 +185,37 @@ export function carriedOver(limit: FrozenChoiceLimit | undefined, uses: () => re
   return (option: string) => active.some((each) => sameOption(each, option))
 }
 
+/**
+ * What a correction of an army use to `option` (null: taken back), or a move of it into battle round `movedTo`, does to the
+ * copies later rounds carried of it (`carriedOver`), as the picked option still standing there: each later round with uses
+ * of the rule that carries its option holds one, until a round with uses of the rule carries none, as where the option
+ * was dropped or picked again, which starts a chain of its own. A round with no uses of the rule leaves the pick standing,
+ * so the chain goes on past it. Each copy follows the use to its new option, and goes where the use is taken back, where
+ * its round already has that option, or where a move leaves it before the use: null in the map.
+ */
+export function correctedCarries(
+  allUses: readonly ArmyChoiceUse[],
+  use: ArmyChoiceUse | undefined,
+  option: string | null,
+  movedTo?: number,
+): Map<ArmyChoiceUse, ArmyChoiceUse | null> {
+  const changes = new Map<ArmyChoiceUse, ArmyChoiceUse | null>()
+  if (!use || use.unitKey !== undefined) return changes
+  const uses = armyChoiceUsesOf(allUses, use.rule)
+  const rounds = [...new Set(uses.map((each) => each.round))].filter((round) => round > use.round).sort((left, right) => left - right)
+  for (const round of rounds) {
+    const copy = uses.find((each) => each.round === round && each.carried && sameOption(each.option, use.option))
+    if (!copy) break
+    const held = option !== null && uses.some((each) => each !== copy && each.round === round && sameOption(each.option, option))
+    if (option === null || held || (movedTo !== undefined && round <= movedTo)) changes.set(copy, null)
+    else if (!sameOption(copy.option, option)) {
+      const { overLimit: _stale, ...kept } = copy
+      changes.set(copy, { ...kept, option })
+    }
+  }
+  return changes
+}
+
 /** Whether a use spends its option: a once-per-battle rule's, unless it was rolled, or may have been, where a roll spends nothing. */
 const spends = (use: ArmyChoiceUse, selection: ChoiceSelection) =>
   selection.repeat === 'once-per-battle' && (!selection.roll || selection.roll.spends || use.rolled === false)
@@ -234,9 +265,96 @@ function locked(selection: ChoiceSelection, uses: readonly ArmyChoiceUse[], roun
   if (!latest.length) return false
   // Once completed, any option may be picked again, from the round it was completed in.
   if (selection.lasts === 'until-completed') return latest.some((use) => !completedBy(use, round))
+  return picksOnlyAtStart(selection)
+}
+
+/** Whether a rule picks only in the first battle round or before it, so its pick holds for the battle. */
+export function picksOnlyAtStart(selection: ChoiceSelection) {
   return selection.at.every(
     (moment) => !('phase' in moment) || moment.firstRoundOnly || Boolean(moment.rounds?.every((only) => only === 1)),
   )
+}
+
+/** Whether `option` is one of a part's, as a Deed of Code Chivalric's Deed. */
+export const inPart = (part: ChoicePart, option: string) => part.options.some((each) => sameOption(each, option))
+
+/** The part of a pick made of parts that holds `option`, as Code Chivalric's Deed or Quality, if the rule has parts. */
+export const choicePartOf = (selection: ChoiceSelection | undefined, option: string) =>
+  selection?.parts?.find((part) => inPart(part, option))
+
+/** A part's own pick in the terms the authority reads a rule's: the rule's moments and repeat, the part's pick and how long it holds. */
+export function partSelection(selection: ChoiceSelection, part: ChoicePart): ChoiceSelection {
+  const { parts: _parts, roll: _roll, ...rest } = selection
+  return { ...rest, choose: part.choose, ...(part.roll ? { roll: part.roll } : {}), lasts: part.lasts }
+}
+
+/** The uses of one part's options. */
+const partUses = (part: ChoicePart, uses: readonly ArmyChoiceUse[]) => uses.filter((use) => inPart(part, use.option))
+
+/** How many of the sorted values are at most `limit`. */
+const countUpTo = (sorted: readonly number[], limit: number) => {
+  let low = 0
+  let high = sorted.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (sorted[middle]! <= limit) low = middle + 1
+    else high = middle
+  }
+  return low
+}
+
+/**
+ * How many picks a part's options take: each pick takes `choose` options chosen or `roll.count` rolled, never a mix. One
+ * the player didn't say was chosen or rolled, as a list or bundle from before parts records, fills the room a pick has
+ * left first, then takes picks of the larger size, so it counts for no more picks than it could have been, and never none.
+ */
+function picksOf(part: ChoicePart, chosen: number, rolled: number, unsaid: number) {
+  const count = part.roll?.count ?? 1
+  const chosenPicks = Math.ceil(chosen / part.choose)
+  const rolledPicks = part.roll ? Math.ceil(rolled / count) : 0
+  const room = chosenPicks * part.choose - chosen + (part.roll ? rolledPicks * count - rolled : 0)
+  const largest = Math.max(part.choose, part.roll ? count : 0)
+  return chosenPicks + rolledPicks + Math.ceil(Math.max(0, unsaid - room) / largest)
+}
+
+/**
+ * The picks of each part of a pick made of parts, read once from `uses`, so the authority asks them at each moment for
+ * the cost of a search: `needed` is how many of a part's picks the uses placed up to `at` take, a completed pick still
+ * counting as the pick it was, and `allowed` how many picks each part may take by battle round `round`: one where the
+ * rule picks only in the first battle round or before it, as Code Chivalric's Oath, its Deed completed or not; else one
+ * more for each pick of a part held until completed that is completed by then, as Heroes of Legend sets up a new Oath
+ * once the Deed is completed. `allowed` is null where no part holds until completed: each part then reads as a rule of
+ * its own.
+ */
+function partPicks(
+  selection: ChoiceSelection,
+  uses: readonly ArmyChoiceUse[],
+  places: Places,
+  partOf: (option: string) => ChoicePart | undefined = (option) => choicePartOf(selection, option),
+) {
+  const parts = selection.parts ?? []
+  const placed = new Map(parts.map((part) => [part, { chosen: [] as number[], rolled: [] as number[], unsaid: [] as number[] }]))
+  const completions: number[] = []
+  for (const use of uses) {
+    const part = partOf(use.option)
+    if (!part) continue
+    if (part.lasts === 'until-completed' && use.completed !== undefined) completions.push(use.completed)
+    if (!timed(use) || use.carried) continue
+    const how = !part.roll || use.rolled === false ? 'chosen' : use.rolled ? 'rolled' : 'unsaid'
+    placed.get(part)![how].push(places.placed(use))
+  }
+  const ascending = (left: number, right: number) => left - right
+  for (const each of placed.values()) for (const list of Object.values(each)) list.sort(ascending)
+  completions.sort(ascending)
+  const leads = parts.some((part) => part.lasts === 'until-completed')
+  const once = picksOnlyAtStart(selection)
+  return {
+    needed: (part: ChoicePart, at: number) => {
+      const { chosen, rolled, unsaid } = placed.get(part)!
+      return picksOf(part, countUpTo(chosen, at), countUpTo(rolled, at), countUpTo(unsaid, at))
+    },
+    allowed: (round: number) => (!leads ? null : once ? 1 : 1 + countUpTo(completions, round)),
+  }
 }
 
 /**
@@ -260,10 +378,62 @@ export function choiceChangeBlocks(
   const added = Boolean(limit.addedBy?.length)
   const places = selection && placesOf(selection, clock)
   for (const use of change.added) {
-    const block = addedBlock(use)
+    const block = selection?.parts && !allActive ? partBlock(selection, use) : addedBlock(use)
     if (block) blocks.set(use.option, block)
   }
   return blocks
+
+  /**
+   * A pick made of parts, as Code Chivalric's Deed and Quality: each part is limited as a rule of its own, from its own
+   * options, chosen or rolled on its own and holding as long as it says, and takes no more picks than the parts held
+   * until completed allow (`partPicks`): one for the battle, or another once the Deed is completed where a rule opens
+   * more, as Heroes of Legend. An option in no part, as one an older list names, is never blocked.
+   */
+  function partBlock(whole: ChoiceSelection, use: ArmyChoiceUse): ChoiceBlock | null {
+    const part = choicePartOf(whole, use.option)
+    if (!part || !places || !timed(use) || use.carried) return null
+    const own = partSelection(whole, part)
+    const of = (among: readonly ArmyChoiceUse[]) => partUses(part, among)
+    const alone = choiceChangeBlocks({ ...limit, selection: own }, of(uses), clock, {
+      removed: of(change.removed),
+      added: [use],
+    }).get(use.option)
+    if (alone === 'active' || alone === 'spent' || alone === 'always-active') return alone
+    // Each option's part found once, as a rule at its most uses runs this for each use against the ones before it.
+    const found = new Map<string, ChoicePart | undefined>()
+    const partOf = (option: string) => {
+      if (!found.has(option)) found.set(option, choicePartOf(whole, option))
+      return found.get(option)
+    }
+    const after = partPicks(whole, candidate, places, partOf)
+    if (after.allowed(use.round) === null) return alone ?? null
+    const without = partPicks(
+      whole,
+      candidate.filter((other) => other !== use),
+      places,
+      partOf,
+    )
+    const unchanged = partPicks(whole, recorded, places, partOf)
+    const from = places.placed(use)
+    // Each moment a pick of any part is placed at is checked: this part's from this use on, as one recorded late counts
+    // towards the picks after it too, and every other part's, as a change that takes a Deed's completion back leaves
+    // room for fewer Qualities. A part already over before the change is the synced picks' to mark, not this change's.
+    const moments = new Map<number, number>()
+    for (const other of candidate)
+      if (timed(other) && !other.carried && partOf(other.option)) moments.set(places.placed(other), other.round)
+    for (const [at, round] of [...moments].sort(([left], [right]) => left - right)) {
+      const allowed = after.allowed(round)!
+      if (at >= from) {
+        const need = after.needed(part, at)
+        const before = without.needed(part, at)
+        if (need > allowed && need > before) return before >= allowed ? 'locked' : 'at-once'
+      }
+      const was = unchanged.allowed(round)!
+      if (whole.parts!.some((other) => other !== part && after.needed(other, at) > allowed && unchanged.needed(other, at) <= was))
+        return 'locked'
+    }
+    return null
+  }
 
   function addedBlock(use: ArmyChoiceUse): ChoiceBlock | null {
     if (allActive) return 'always-active'
@@ -365,7 +535,14 @@ export type ArmyChoiceStanding = {
   active: string[]
   locked: boolean
   extraUses: { source: string; options?: string[]; left: number }[]
+  /** Each part of a pick made of parts, as Code Chivalric's Deed and Quality, read as a rule of its own. */
+  parts?: ArmyPartStanding[]
 }
+/**
+ * One part of a pick made of parts as the battle stands: what of it is active now, whether no new pick of it may be made
+ * now (`locked`), and whether a pick of it now would be one past the first, as an extra Oath under Heroes of Legend.
+ */
+export type ArmyPartStanding = { part: ChoicePart; active: string[]; locked: boolean; extra: boolean }
 
 /**
  * The army's standing on one rule (`ArmyChoiceStanding`), from the limits its list froze, every use the battle recorded
@@ -385,17 +562,47 @@ export function armyChoiceStanding(
   const places = selection && placesOf(selection, clock)
   const added = Boolean(limit?.addedBy?.length)
   const now = { round: clock.now.round, order: clock.order(clock.now) }
+  const parts = selection?.parts && places && !limit?.allActive ? partStandings(selection, added, uses, places, now) : undefined
   return {
-    active: limit?.allActive ? [...options] : selection && places ? activeAt(selection, added, uses, places, now) : [],
+    active: limit?.allActive
+      ? [...options]
+      : parts
+        ? unique(parts.flatMap((part) => part.active))
+        : selection && places
+          ? activeAt(selection, added, uses, places, now)
+          : [],
     // A rule another adds an army pick of picks past one that holds, as the authority takes it (`choiceChangeBlocks`).
-    locked: Boolean(selection && !added && locked(selection, uses.filter(timed), clock.now.round)),
+    locked: parts
+      ? parts.every((part) => part.locked)
+      : Boolean(selection && !added && locked(selection, uses.filter(timed), clock.now.round)),
     extraUses: (limit?.extraUses ?? []).map(({ source, options: only, count }, at) => ({
       source,
       ...(only ? { options: only } : {}),
       // Of the uses with a moment, as a use with none never runs out (`choiceChangeBlocks`).
       left: selection ? matchedRepeats(uses.filter(timed), selection, limit.extraUses!).left[at]! : count,
     })),
+    ...(parts ? { parts } : {}),
   }
+}
+
+/**
+ * Each part's standing (`ArmyPartStanding`) at `now`: a part is locked once its picks take every pick the parts held until
+ * completed allow (`partPicks`), or, where no part holds until completed, as a rule of its own would be.
+ */
+function partStandings(selection: ChoiceSelection, added: boolean, uses: readonly ArmyChoiceUse[], places: Places, now: Point) {
+  const picks = partPicks(selection, uses.filter(timed), places)
+  const allowed = picks.allowed(now.round)
+  return selection.parts!.map((part): ArmyPartStanding => {
+    const own = partSelection(selection, part)
+    const of = partUses(part, uses)
+    const need = picks.needed(part, Infinity)
+    return {
+      part,
+      active: activeAt(own, added, of, places, now),
+      locked: allowed === null ? locked(own, of.filter(timed), now.round) : need >= allowed,
+      extra: allowed !== null && allowed > 1 && need < allowed,
+    }
+  })
 }
 
 /** What a player reads when a pick is refused for its limit. */
@@ -405,10 +612,18 @@ export function choiceBlockMessage(block: ChoiceBlock, rule: string, option: str
       return `${option} is always active, so there is nothing to pick`
     case 'active':
       return `${option} is already active`
-    case 'locked':
+    case 'locked': {
+      // A part of a pick made of parts says which part holds, and what it waits on where a rule opens another pick.
+      const part = choicePartOf(selection, option)
+      const lead = selection?.parts?.find((each) => each.lasts === 'until-completed')
+      if (part && selection && lead)
+        return picksOnlyAtStart(selection)
+          ? `the ${rule} ${part.name} holds for the whole battle; correct it only if it was recorded by mistake`
+          : `a new ${rule} ${part.name} waits until the ${lead.name} is completed`
       return selection?.lasts === 'until-completed'
         ? `the ${rule} pick stays until it is completed`
         : `the ${rule} pick holds for the whole battle; correct it only if it was recorded by mistake`
+    }
     case 'spent':
       return `${option} was already used this battle, and no extra use is left`
     case 'at-once':

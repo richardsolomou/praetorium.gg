@@ -15,7 +15,7 @@ A list sealed for a tournament or hidden-list game keeps the units and points it
 
 A played battle keeps its moves, score and result, and each army keeps the units, wargear and points it was fielded with and the faction, Detachments and Stratagems it played under. A rules update doesn't change any of them.
 
-Once the rules version a battle was played on retires, its Stratagems, faction and Detachments, and the **Roster** view of each army's list, still show them as played. Other views read the current rules instead: opening one of its units shows that unit's datasheet on the current rules, or what the list recorded if the current rules no longer have that unit, and the **Played** tab shows its army at current points.
+Once the rules version a battle was played on retires, its Stratagems, faction and Detachments, and the **Roster** view of each army's list, still show them as played. Other views read the current rules instead: opening one of its units shows that unit's datasheet on the current rules, or what the list recorded if the current rules no longer have that unit, and the **Played** tab shows its army at current points. Under what the list recorded, the unit's in-battle picks, such as its own Combat Doctrine, still show from the battle's own copy of the army, and you can record and take them back while the battle runs.
 
 ## Links and codes
 

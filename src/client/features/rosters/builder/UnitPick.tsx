@@ -6,6 +6,7 @@ import { formatList } from '../../../../core/text'
 import { unitPickLasts } from '../../../../core/unitChoicePicks'
 import { pressedClass } from '../../../components/pressedClass'
 import type { UnitPickShown } from './BattleChoices'
+import type { PickWindow, UnitPickGroup } from '../../../../core/unitChoicePicks'
 
 const smallChip = `${pressedClass} min-h-6 px-1.5 py-0`
 
@@ -51,14 +52,22 @@ export function UnitPick({
   return (
     <div className="space-y-3">
       {held}
-      {groups.map(({ group, now }, index) => {
-        const name = `${group.source ?? rule}, this unit only`
+      {groups.map(({ group, now, heldBy }, index) => {
+        const name = groupName(rule, group)
         // A pick once per battle made in an earlier round is spent: it still shows while it holds, but can't be made again.
         const spent = group.once && now.rounds.length > 0 && !now.thisRound.length
+        // A giver's pick another unit holds in its window can't go to this one too, and a fallen giver gives nothing new.
+        const elsewhere = heldBy.length > 0 && !now.thisRound.length
+        const gone = Boolean(group.from && 'unit' in group.from && group.from.destroyed)
         const lasts = unitPickLasts(group.lasts)
         const line = [group.with === 'adds' ? `Adds to ${army}` : `Replaces ${army}`, lasts].filter(Boolean).join(' ')
+        const notes = [
+          group.copies ? copiedLine(group.copies) : null,
+          elsewhere ? `${formatList(heldBy)} ${heldBy.length > 1 ? 'have' : 'has'} it ${windowWords(group.window)}` : null,
+          gone ? `${group.from && 'unit' in group.from ? group.from.name : 'Its giver'} is destroyed` : null,
+        ].filter(Boolean)
         return (
-          <div key={group.source ?? group.holder}>
+          <div key={`${name}:${group.holder}`}>
             <p className="mb-1.5 text-xs text-bone">
               {name}
               {group.rolled ? <span className="text-dim">, rolled</span> : null}
@@ -74,7 +83,7 @@ export function UnitPick({
                     size="sm"
                     aria-pressed={pressed}
                     aria-label={option?.name ?? label}
-                    disabled={!onPress || spent}
+                    disabled={!onPress || spent || elsewhere || gone}
                     className={cn(smallChip, 'gap-1.5')}
                     onClick={() => onPress?.(index, label)}
                   >
@@ -83,6 +92,11 @@ export function UnitPick({
                 )
               })}
             </fieldset>
+            {notes.map((note) => (
+              <p key={note} className="mt-2 text-xs text-dim">
+                {note}
+              </p>
+            ))}
             <p className="mt-2 text-xs text-dim">
               {line}
               {spent ? ` · Used ${now.rounds.map((round) => `R${round}`).join(' ')}` : ''}
@@ -92,4 +106,32 @@ export function UnitPick({
       })}
     </div>
   )
+}
+
+/**
+ * A group as its heading names it: the unit's own, "Strategic Acumen, this unit only"; another unit's, "Master Tactician,
+ * from Marneus Calgar"; a Stratagem's, "Adaptive Strategy, Stratagem".
+ */
+function groupName(rule: string, group: UnitPickGroup) {
+  const source = group.source ?? rule
+  if (!group.from) return `${source}, this unit only`
+  return 'unit' in group.from ? `${source}, from ${group.from.name}` : `${source}, Stratagem`
+}
+
+/** What a pick copying another unit's says it copies, and from whom, or that nobody holds one to copy yet. */
+const copiedLine = ({ ability, from }: { ability: string; from: string[] }) =>
+  from.length ? `Copies ${ability} from ${formatList(from)}` : `Copies ${ability}: no unit holds one now`
+
+/** The window a giver's pick another unit holds is spent for, as the line under it says it. */
+function windowWords(window: PickWindow | undefined) {
+  switch (window) {
+    case 'phase':
+      return 'this phase'
+    case 'turn':
+      return 'this turn'
+    case 'battle':
+      return 'for the battle'
+    default:
+      return 'this battle round'
+  }
 }

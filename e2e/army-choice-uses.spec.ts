@@ -2,8 +2,10 @@ import { expect, test, type Locator, type Page } from './test'
 import { addUnit, desktopContext, playerPanel, retryUntilVisible, seededRoster, setupBattle, signUp, uniqueName } from './account'
 
 const ARMY = 'Combat Doctrines for the army'
-const CAPTAIN = 'Combat Doctrines for Captain'
-const SQUAD = 'Combat Doctrines for Intercessor Squad'
+/** A unit's own pick on its datasheet, named by the rule that gives it, as "Strategic Acumen, this unit only". */
+const OWN = /^Combat Doctrines: .+, this unit only$/
+/** A pick opened For this unit, where nothing the unit holds gives one, named by the rule itself. */
+const OPENED = 'Combat Doctrines: Combat Doctrines, this unit only'
 
 /** An option's chip in a group of the side panel's row, as a screen reader names it: the option, then any rounds it was used in. */
 const chip = (row: Locator, group: string, option: string) =>
@@ -27,9 +29,10 @@ const armyRow = (sheet: Locator) => sheet.getByRole('group', { name: 'Combat Doc
 
 /**
  * Combat Doctrines is an army-wide pick a battle records round by round: the player's side panel records, replaces and
- * takes back this round's use, a Captain's Strategic Acumen gives it its own line, another unit gets one through For a
- * unit, the opponent reads the same uses without changing them, and a datasheet shows the army's latest use in place of
- * any pick the list keeps.
+ * takes back this round's use, a Captain's Strategic Acumen records its own pick on its datasheet, a squad gets one For
+ * this unit, the opponent reads the same uses without changing them, and a datasheet shows the army's latest use in place
+ * of any pick the list keeps. Tactical Brethren has Combat Doctrines without Gladius Task Force's Adaptive Strategy, which
+ * gives every unit a pick of its own, so the squad's datasheet offers For this unit.
  */
 test('a player records each round of an army-wide pick and the opponent reads it', async ({ browser }) => {
   const alice = await (await browser.newContext(desktopContext)).newPage()
@@ -37,7 +40,7 @@ test('a player records each round of an army-wide pick and the opponent reads it
   await signUp(bob, uniqueName('Bob'))
   const bobRoster = await seededRoster(bob, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Necrons' })
   await signUp(alice, uniqueName('Alice'))
-  const aliceRoster = await seededRoster(alice, { faction: 'Space Marines', detachment: 'Gladius Task Force', name: 'Space Marines' })
+  const aliceRoster = await seededRoster(alice, { faction: 'Space Marines', detachment: 'Tactical Brethren', name: 'Space Marines' })
   await addUnit(alice, 'Captain')
   await addUnit(alice, 'Intercessor Squad')
   await setupBattle(alice, bob, { hostRoster: aliceRoster, guestRoster: bobRoster })
@@ -61,21 +64,12 @@ test('a player records each round of an army-wide pick and the opponent reads it
   await devastator.click()
   await expect(devastator).toHaveAccessibleName('Devastator Doctrine, used in round 1')
 
-  // The Captain's Strategic Acumen gives it a line of its own from the start, which the player can't remove.
-  await expect(row.getByRole('group', { name: CAPTAIN, exact: true })).toBeVisible()
-  await expect(row.getByRole('button', { name: "Remove Captain's Combat Doctrines" })).toHaveCount(0)
-
-  // A line the player adds can be removed until it holds a use; after that the battle keeps it.
-  await row.getByRole('button', { name: 'For a unit' }).click()
-  await alice.getByRole('menuitem', { name: 'Intercessor Squad', exact: true }).click()
-  const remove = row.getByRole('button', { name: "Remove Intercessor Squad's Combat Doctrines" })
-  await expect(remove).toBeVisible()
-  const assault = chip(row, SQUAD, 'Assault')
+  // The Captain's Strategic Acumen is picked on its datasheet, and its pick leaves the army's as it was.
+  const captain = await datasheet(alice, aliceRoster, 'Captain')
+  const assault = captain.getByRole('group', { name: OWN }).getByRole('button', { name: 'Assault Doctrine', exact: true })
   await assault.click()
-  await expect(assault).toHaveAccessibleName('Assault Doctrine, used in round 1')
-  await expect(remove).toHaveCount(0)
-  // The unit's use is its own: the army's stays as it was.
-  await expect(devastator).toHaveAttribute('aria-pressed', 'true')
+  await expect(assault).toHaveAttribute('aria-pressed', 'true')
+  await expect(armyRow(captain).getByRole('button', { name: 'Devastator Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
 
   // The opponent sees the same uses, with nothing to press.
   const read = playerPanel(bob, 0)
@@ -83,19 +77,28 @@ test('a player records each round of an army-wide pick and the opponent reads it
   await expect(theirs).toHaveAccessibleName('Devastator Doctrine, used in round 1')
   await expect(theirs).toHaveAttribute('aria-pressed', 'true')
   await expect(theirs).toBeDisabled()
-  await expect(chip(read, SQUAD, 'Assault')).toHaveAccessibleName('Assault Doctrine, used in round 1')
-  await expect(chip(read, SQUAD, 'Assault')).toBeDisabled()
-  await expect(chip(read, CAPTAIN, 'Assault')).toBeDisabled()
-  await expect(read.getByRole('button', { name: 'For a unit' })).toHaveCount(0)
+  const theirCaptain = (await datasheet(bob, aliceRoster, 'Captain')).getByRole('group', { name: OWN })
+  await expect(theirCaptain.getByRole('button', { name: 'Assault Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(theirCaptain.getByRole('button', { name: 'Assault Doctrine', exact: true })).toBeDisabled()
 
   // A datasheet shows the army's latest use, which only the army's player can change there.
   const own = await datasheet(alice, aliceRoster, 'Intercessor Squad')
   await expect(armyRow(own).getByRole('button', { name: 'Devastator Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(armyRow(own).getByRole('button', { name: 'Tactical Doctrine', exact: true })).toBeEnabled()
-  // The squad's own use this round shows beside the army's, in its own group.
-  const squads = own.getByRole('group', { name: 'Combat Doctrines: Combat Doctrines, this unit only', exact: true })
-  await expect(squads.getByRole('button', { name: 'Assault Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  // The squad, which holds no pick of its own, gets one For this unit; the army's row stays as it was on other datasheets.
+  await own.getByRole('button', { name: 'For this unit', exact: true }).click()
+  const squads = own.getByRole('group', { name: OPENED, exact: true }).getByRole('button', { name: 'Tactical Doctrine', exact: true })
+  await squads.click()
+  await expect(squads).toHaveAttribute('aria-pressed', 'true')
+  const captains = armyRow(await datasheet(alice, aliceRoster, 'Captain'))
+  await expect(captains.getByRole('button', { name: 'Devastator Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(captains.getByRole('button', { name: 'Tactical Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'false')
   const opponents = await datasheet(bob, aliceRoster, 'Intercessor Squad')
   await expect(armyRow(opponents).getByRole('button', { name: 'Devastator Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(armyRow(opponents).getByRole('button', { name: 'Tactical Doctrine', exact: true })).toBeDisabled()
+  const theirSquad = opponents
+    .getByRole('group', { name: OPENED, exact: true })
+    .getByRole('button', { name: 'Tactical Doctrine', exact: true })
+  await expect(theirSquad).toHaveAttribute('aria-pressed', 'true')
+  await expect(theirSquad).toBeDisabled()
 })

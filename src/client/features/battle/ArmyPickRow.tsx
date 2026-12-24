@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { armyChoiceStanding, armyChoiceUsesOf, choiceLimitOf } from '../../../core/armyChoiceLimits'
+import { armyChoiceStanding, armyChoiceUsesOf, choiceLimitOf, picksOnlyAtStart } from '../../../core/armyChoiceLimits'
 import {
   armyChoiceClock,
   armyChoiceCompletion,
@@ -14,6 +14,7 @@ import type { ArmyChoiceUse, Command } from '../../../core/battle'
 import { type BattleChoice, battleChipLabels, savedBattleChoice } from '../../../core/battleChoices'
 import { pressedClass } from '../../components/pressedClass'
 import { armyPickCorrectable, CorrectArmyPick } from './CorrectArmyPick'
+import { ArmyPickParts } from './ArmyPickParts'
 import type { Army } from '../../sides'
 import type { SendCommand } from './useCommand'
 
@@ -37,6 +38,7 @@ export function ArmyPickRow({
   choice,
   battle,
   disabled,
+  pending = false,
   groupLabel,
   onSend,
   className,
@@ -45,8 +47,13 @@ export function ArmyPickRow({
   army: Army
   choice: BattleChoice
   battle: ChoiceBattle
-  /** Whether this device can't record now: it doesn't play the army, or a command is on its way. */
+  /** Whether this device can't record: it doesn't play the army, or the battle isn't running. Its actions are hidden. */
   disabled: boolean
+  /**
+   * Whether a command is on its way: every control stays where it is, disabled, so Completed and Correct don't vanish
+   * and come back on each press.
+   */
+  pending?: boolean
   groupLabel: string
   onSend: SendPick
   className?: string
@@ -54,6 +61,7 @@ export function ArmyPickRow({
   unlimited: ReactNode
 }) {
   const clock = armyChoiceClock(battle, army.playerId)
+  const inert = disabled || pending
   // The switch is set for one moment: the next starts on Choose again, as the mock-up's rounds do.
   const moment = clock ? clock.order(clock.now) : null
   const [rolledAt, setRolledAt] = useState<number | null>(null)
@@ -62,6 +70,22 @@ export function ArmyPickRow({
   const rule = choice.rule.name
   const limit = choiceLimitOf(limits, rule)
   if (!clock || !limit || (!limit.selection && !limit.allActive)) return unlimited
+  // A pick made of parts, as Code Chivalric's Deed and Quality, has a row of its own.
+  if (limit.selection?.parts && !limit.allActive)
+    return (
+      <ArmyPickParts
+        army={army}
+        choice={choice}
+        battle={battle}
+        clock={clock}
+        limit={{ ...limit, selection: limit.selection }}
+        disabled={disabled}
+        pending={pending}
+        groupLabel={groupLabel}
+        onSend={onSend}
+        className={className}
+      />
+    )
   const selection = limit.selection
   const labels = choice.options.map(({ label }) => label)
   // Chosen and rolled options never mix at one moment, so once this moment has a pick the switch shows how it came.
@@ -72,12 +96,36 @@ export function ArmyPickRow({
   const nameOf = (label: string) => choice.options.find((option) => option.label === label)?.name ?? label
   const uses = armyChoiceUsesOf(army.choiceUses, rule)
   const usesOf = (label: string) => uses.filter((use) => savedBattleChoice(choice, [use.option])[0] === label)
-  const active = new Set(savedBattleChoice(choice, standing.active))
+  // The authority lets a later pick stand even where it synced over the limit, as a Hyper-adaptation recorded offline in
+  // round 2 past round 1's, so a rule that doesn't build up reads active what stands without such picks: the valid one
+  // stays lit, and the one over the limit is marked red. Picks that build up keep one over the limit beside the rest, and
+  // a Contract reads as the authority does, since Completed marks its latest open use, over the limit or not.
+  const valid =
+    selection?.stacks || selection?.lasts === 'until-completed'
+      ? standing
+      : armyChoiceStanding(
+          limits,
+          rule,
+          army.choiceUses.filter((use) => !use.overLimit),
+          clock,
+          labels,
+        )
+  const active = new Set(savedBattleChoice(choice, valid.active))
   const thisRound = (label: string) => usesOf(label).some((use) => use.round === battle.round && use.completed === undefined)
   const overLimit = (label: string) => usesOf(label).some((use) => use.overLimit)
   const press = (label: string) => armyChoicePress(limits, choice, army.choiceUses, clock, label, how)
   const send = (label: string) => onSend(press(label).change)
   const once = selection?.repeat === 'once-per-battle'
+  // Why a held option holds: until it is completed; for the battle where the battle locks it or the rule picks only
+  // in the first battle round or before it, as round 1's Gift under Final Ingredient alone, whose lock the added pick
+  // lifts; else it is the only one standing of a rule that picks again, as Manifold Maladies' Gift, and comes off once
+  // another stands beside it.
+  const heldFor =
+    selection?.lasts === 'until-completed'
+      ? 'held until completed'
+      : standing.locked || (selection && picksOnlyAtStart(selection))
+        ? 'held for the battle'
+        : 'held until another is picked'
 
   /**
    * An option as a chip: pressed where used this round, struck where spent, dimmed while this moment is full. Only the
@@ -86,7 +134,9 @@ export function ArmyPickRow({
    */
   const chip = (label: string, history: boolean) => {
     const pressed = thisRound(label)
-    const blocked = pressed ? undefined : press(label).blocked
+    // A pressed option is asked too: one only carried into this round, as round 1's Gift held for the battle beside the
+    // one Final Ingredient added, can't be taken off, so it reads held.
+    const blocked = press(label).blocked
     // A roll that spends nothing, as Combat Drugs', leaves the option open: its rounds read "Rolled", not "Used".
     const earlier = history ? usesOf(label).filter((use) => use.round < battle.round) : []
     const free = (use: ArmyChoiceUse) => use.rolled === true && selection?.roll?.spends === false
@@ -98,7 +148,17 @@ export function ArmyPickRow({
     const over = overLimit(label)
     // Its name also says this round's use, as every pick row's does, though the chip shows it only as pressed.
     const current = pressed ? usesOf(label).filter((use) => use.round === battle.round && use.completed === undefined) : []
-    const used = [...shown, ...(current.some((use) => !free(use)) ? [battle.round] : [])]
+    // A copy carried into this round names the round its option was picked in, the latest one not carried before it.
+    const pickedIn = (use: ArmyChoiceUse) =>
+      use.carried
+        ? Math.max(
+            ...usesOf(label)
+              .filter((each) => !each.carried && each.round < use.round)
+              .map((each) => each.round),
+            0,
+          ) || use.round
+        : use.round
+    const used = [...new Set([...shown, ...current.filter((use) => !free(use)).map(pickedIn)])].sort((left, right) => left - right)
     const rolledOpen = [...rolledIn, ...(current.length && current.every(free) ? [battle.round] : [])]
     const name = [
       nameOf(label),
@@ -108,10 +168,28 @@ export function ArmyPickRow({
       blocked === 'active' ? 'already active' : '',
       blocked === 'at-once' ? 'too many picked at once' : '',
       blocked === 'always-active' ? 'always active' : '',
+      blocked === 'locked' ? heldFor : '',
       over ? 'recorded over the limit' : '',
     ]
       .filter(Boolean)
       .join(', ')
+    // A held option that stands can't change: it reads as the active chips of a pick that builds up do, with nothing to
+    // press. One held but not lit, as a Contract a later one synced over the limit replaced (`valid`), stays a disabled chip.
+    if (blocked === 'locked' && (pressed || active.has(label)))
+      return (
+        <span
+          key={label}
+          aria-label={name}
+          className={cn(
+            pressedClass,
+            'inline-flex items-center gap-1.5 rounded-md border border-primary bg-primary/15 text-primary',
+            over && 'border-destructive/50 text-destructive',
+          )}
+        >
+          {short.get(label)}
+          {mark ? <span className="text-[0.6875rem] opacity-75">{mark}</span> : null}
+        </span>
+      )
     return (
       <Button
         key={label}
@@ -119,7 +197,7 @@ export function ArmyPickRow({
         size="sm"
         aria-pressed={pressed || active.has(label)}
         aria-label={name}
-        disabled={disabled || Boolean(blocked)}
+        disabled={inert || Boolean(blocked)}
         // A blocked option keeps its look, so a spent one reads struck and an active one lit; one left over in a full
         // moment dims, as any disabled button does.
         className={cn(
@@ -170,7 +248,7 @@ export function ArmyPickRow({
           key={String(value)}
           type="button"
           aria-pressed={how === value}
-          disabled={disabled || picked !== null}
+          disabled={inert || picked !== null}
           className="min-h-8 px-2.5 text-xs text-dim aria-pressed:bg-primary/15 aria-pressed:text-primary"
           onClick={() => setRolledAt(value ? moment : null)}
         >
@@ -208,14 +286,20 @@ export function ArmyPickRow({
   const completion = selection.lasts === 'until-completed' && !disabled ? armyChoiceCompletion(army.choiceUses, rule) : null
   const completed = (place: string) =>
     completion ? (
-      <Button variant="ghost" size="sm" className={cn('h-8 px-2 text-xs text-parchment', place)} onClick={() => onSend(completion)}>
+      <Button
+        variant="ghost"
+        size="sm"
+        className={cn('h-8 px-2 text-xs text-parchment', place)}
+        disabled={pending}
+        onClick={() => onSend(completion)}
+      >
         Completed
       </Button>
     ) : null
   // Correct is the player's own: the opponent and spectators read the row only.
   const correct = (place: string) =>
     disabled || !armyPickCorrectable(army, choice, battle, clock) ? null : (
-      <CorrectArmyPick army={army} choice={choice} battle={battle} clock={clock} onSend={onSend} className={place} />
+      <CorrectArmyPick army={army} choice={choice} battle={battle} clock={clock} onSend={onSend} className={place} disabled={pending} />
     )
   const lines = (texts: readonly string[]) =>
     texts.map((text) => (
