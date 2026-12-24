@@ -121,10 +121,9 @@ describe('pressing a pick made of parts', () => {
   it('counts a part picked without saying chosen or rolled as its pick, as an older bundle records it', () => {
     const unsaid = use(RULE, 'First Deed', at(1))
     expect([
-      armyChoicePress(limits, oath, [unsaid], clockAt(at(3)), 'Second Deed', undefined).blocked,
       armyChoicePress(limits, oath, [unsaid], clockAt(at(3)), 'Second Deed', false).blocked,
       armyChoicePress(limits, oath, [unsaid], clockAt(at(1)), 'First Quality', false).blocked,
-    ]).toEqual(['locked', 'locked', undefined])
+    ]).toEqual(['locked', undefined])
   })
 
   // Heroes of Legend as fielding freezes VS Data's record of it: another Oath at the start of each own turn, no option

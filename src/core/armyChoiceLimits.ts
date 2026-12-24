@@ -291,7 +291,7 @@ export function partSelection(selection: ChoiceSelection, part: ChoicePart): Cho
 /** The uses of one part's options. */
 const partUses = (part: ChoicePart, uses: readonly ArmyChoiceUse[]) => uses.filter((use) => inPart(part, use.option))
 
-/** The last index of a sorted list whose value is at most `limit`, plus one: how many of the values are at most `limit`. */
+/** How many of the sorted values are at most `limit`. */
 const countUpTo = (sorted: readonly number[], limit: number) => {
   let low = 0
   let high = sorted.length
