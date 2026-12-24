@@ -157,16 +157,13 @@ describe('a first build that fails', () => {
     const asked: string[] = []
     vi.stubGlobal('fetch', async (input: URL) => {
       asked.push(input.href)
-      return new Response(null, { status: 200 })
+      return new Response(null, { status: 200, headers: { 'x-praetorium-revision': 'abc' } })
     })
-    const instance = failing()
     let ready = false
-    void warm(instance, true).then(() => (ready = true))
+    void warm(failing(), true).then(() => (ready = true))
     await turns(20)
-    // Its next look, seconds after this test, finds a newer catalogue and asks no more.
-    instance.construction = construction(0).steps
     vi.unstubAllGlobals()
-    // Asked once, and waiting before it asks again.
+    // Asked once, and waiting before it asks again; by then this test's address is gone, so it asks nobody and lets go.
     expect({ asked, ready }).toEqual({ asked: ['https://example.test/api/health'], ready: false })
   })
 
@@ -308,23 +305,28 @@ it('tells the reads after the serving build once a newer catalogue replaced thei
   expect(seen).toEqual([true, false])
 })
 
-it('starts what follows a warm-up only once the server is ready, and again after each swap', async () => {
+it('starts what follows a warm-up only once the server is ready, and after a swap without waiting for its reads', async () => {
   const happened: string[] = []
-  const finish: (() => void)[] = []
+  const reads: (() => void)[] = []
   const startup = readiness(async () => {
     await turns(1)
-    onceReady(Promise.resolve(), startup.ready, async () => happened.push('pickers'))
-    await new Promise<void>((resolve) => finish.push(resolve))
+    await onceReady(new Promise<void>((resolve) => reads.push(resolve)), startup.ready, async () => happened.push('pickers'))
+    happened.push('warmed')
   })
   startup.warm()
   void startup.ready().then(() => happened.push('ready'))
   await turns(5)
   const whileWarming = [...happened]
-  finish[0]!()
+  reads[0]!()
   await turns(5)
-  // A swap on a server already serving, whose own warm-up it does not wait for.
+  const started = [...happened]
   startup.warm()
   await turns(5)
 
-  expect({ whileWarming, happened }).toEqual({ whileWarming: [], happened: ['ready', 'pickers', 'pickers'] })
+  expect({ whileWarming, started, happened }).toEqual({
+    whileWarming: [],
+    started: ['warmed', 'ready', 'pickers'],
+    happened: ['warmed', 'ready', 'pickers', 'pickers'],
+  })
+  reads[1]!()
 })
