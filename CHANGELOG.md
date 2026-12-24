@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.357.2 (2026-12-24)
+
+### Patch Changes
+
+- b09c8e2: [battles] A battle invite you already joined opens the battle from your notifications, instead of a page saying the link no longer works.
+- a636a45: [battles] Tracking a battle from a roster that can't join it now says why, instead of opening setup with no army and no word.
+
 ## 0.357.1 (2026-12-24)
 
 ### Patch Changes
