@@ -5,6 +5,7 @@ import { gunzipSync } from 'node:zlib'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { decodeReferencePart } from '../src/contracts/offlineReference'
 import { compileCanonicalCatalogueFromSnapshot, loadCanonicalCatalogue } from '../src/server/canonicalCatalogue'
+import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { loadCatalogue } from '../src/server/catalogueIndex'
 import { compiledGlobalSearchIndex, publishedSearchIndex } from '../src/server/globalSearch'
 import { referenceDatasheetBySlug, referenceRuleIndex, referenceRuleSection } from '../src/server/referenceCatalogue'
@@ -20,7 +21,7 @@ import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { rosterLoadoutDatasheets } from '../src/shared/rosterReads'
 import { checkoutReferenceKey } from './lib/checkoutReferenceKey'
 import { prepareReferenceBundle } from './lib/offlineReferenceCache'
-import { namesIn, normal, rulesTexts, sourceProse, stringsIn, textCharacteristicTypes } from './lib/sourceProse.fixtures'
+import { composedIn, namesIn, normal, OFFICIAL_DATASHEET_WORDING, sentence, stringsIn, vsDataWording } from './lib/sourceProse.fixtures'
 import { PUBLIC_REFERENCE_QUERIES } from '../src/contracts/appSnapshot'
 import { holdsSummaries } from './lib/vsSnapshotPicks'
 
@@ -35,28 +36,19 @@ const root = exists ? fs.realpathSync(source) : source
 type Payload = { name: string; value: unknown }
 
 /**
- * What the browser receives: published pages, and the construction data a device computes from. Neither
- * carries either source's rules text; the device computes from the facts recorded beside each token.
+ * What the browser receives: published pages, and the construction data a device computes from. Every sentence in either
+ * is VS Data's, whose own checks keep the official wording out of a release, or Praetorium's own, so text that reached
+ * a payload any other way, as from the community translations, fails here.
  */
 describe.skipIf(!exists)('what the browser gets from Praetorium', () => {
   const published: Payload[] = []
   const construction: Payload[] = []
-  let definitionRules: Set<string>
 
   beforeAll(async () => {
     const catalogue = loadCatalogue(root)!
     const rules = loadRules(root, { iconDirectory: path.join(root, 'faction-icons'), catalogue })!
     const canonical = loadCanonicalCatalogue(root) ?? compileCanonicalCatalogueFromSnapshot(catalogue, rules, root)
     const sources = { catalogue: () => catalogue, rules: () => rules, canonicalCatalogue: () => canonical }
-    // A VS-only snapshot holds no tree, so it has no BSData prose to leak; an older snapshot still does.
-    const definitionFiles = fs.existsSync(path.join(root, 'definitions'))
-      ? fs
-          .readdirSync(path.join(root, 'definitions'))
-          .map((name) => JSON.parse(fs.readFileSync(path.join(root, 'definitions', name), 'utf8')) as unknown)
-      : []
-    const textTypes = textCharacteristicTypes(definitionFiles)
-    definitionRules = sourceProse(root, ['definitions'], (parsed) => rulesTexts(parsed, textTypes))
-
     published.push({ name: 'factionIndex', value: factionIndexFor(catalogue, rules) })
     for (const faction of factionsFor(catalogue, rules).factions) published.push({ name: `faction ${faction.id}`, value: faction })
     published.push({ name: 'gameReferences', value: gameReferencesFor(rules) })
@@ -113,17 +105,6 @@ describe.skipIf(!exists)('what the browser gets from Praetorium', () => {
     }
   }, 1_800_000)
 
-  const leaks = (payloads: Payload[], prose: Set<string>) => {
-    const names = new Set(payloads.flatMap(({ value }) => [...namesIn(value)]))
-    const found = new Map<string, string>()
-    for (const { name, value } of payloads)
-      for (const text of stringsIn(value)) {
-        const words = normal(text)
-        if (prose.has(words) && !names.has(words) && !found.has(words)) found.set(words, `${name}: ${words.slice(0, 120)}`)
-      }
-    return [...found.values()]
-  }
-
   it('audits every public payload family', () => {
     expect([...new Set(published.map(({ name }) => name.split(' ')[0]!))].sort((left, right) => left.localeCompare(right))).toEqual([
       'datasheetBySlug',
@@ -152,7 +133,27 @@ describe.skipIf(!exists)('what the browser gets from Praetorium', () => {
     ])
   })
 
-  it('carries no BSData rules text anywhere', { timeout: 120_000 }, () => {
-    expect(leaks([...published, ...construction], definitionRules).slice(0, 20)).toEqual([])
+  it('says nothing VS Data or Praetorium did not write', { timeout: 120_000 }, () => {
+    const payloads = [...published, ...construction]
+    const isVsData = vsDataWording(root)
+    const own = new Set([
+      ...payloads.flatMap(({ value }) => [...namesIn(value), ...composedIn(value)]),
+      ...(readCatalogueComposition(root)?.editions ?? []).map(({ edition }) => normal(edition.description)),
+    ])
+    const foreign = new Map<string, string>()
+    for (const { name, value } of payloads)
+      for (const text of stringsIn(value)) {
+        const words = normal(text)
+        if (sentence(words) && !own.has(words) && !foreign.has(words) && !isVsData(text))
+          foreign.set(words, `${name}: ${words.slice(0, 40)}…`)
+      }
+    expect([...foreign.values()].slice(0, 20)).toEqual([])
+  })
+
+  it('words its own datasheet lines unlike the official ones', () => {
+    const composed = [...published, ...construction].flatMap(({ name, value }) => [...composedIn(value)].map((line) => ({ name, line })))
+    expect(composed).not.toEqual([])
+    const official = composed.filter(({ line }) => OFFICIAL_DATASHEET_WORDING.test(line))
+    expect(official.slice(0, 20).map(({ name, line }) => `${name}: ${line.slice(0, 40)}…`)).toEqual([])
   })
 })

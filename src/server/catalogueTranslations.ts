@@ -9,6 +9,14 @@ const languageFile = z.record(z.string(), z.string())
 /** Longer strings are descriptions, which nothing matches a list against. */
 const NAME_MAX_LENGTH = 200
 
+const wordCount = (text: string) => text.trim().split(/\s+/).length
+/**
+ * Whether a translation describes what the English only names: the community files give a few names a whole sentence, once
+ * a rule's own text, which Praetorium never serves. A name printed with a full stop keeps about as many words.
+ */
+const describes = (english: string, translated: string) =>
+  /[.。]$/.test(translated) && !english.endsWith('.') && wordCount(translated) > 2 * wordCount(english)
+
 /**
  * Every name the official app prints in another language, from the base rules version's VS Data release, and every
  * translation New Recruit's community gives a catalogue name, or none for a snapshot published without either.
@@ -32,7 +40,7 @@ export function loadCatalogueTranslations(directory: string): CatalogueTranslati
     .filter((name) => name.endsWith('.json'))
     .toSorted()) {
     for (const [english, translated] of Object.entries(languageFile.parse(JSON.parse(fs.readFileSync(path.join(folder, file), 'utf8'))))) {
-      if (english.length > NAME_MAX_LENGTH || translated.length > NAME_MAX_LENGTH) continue
+      if (english.length > NAME_MAX_LENGTH || translated.length > NAME_MAX_LENGTH || describes(english, translated)) continue
       add(english, translated)
       // Faction keywords name every army, where translations of the catalogues' own names are patchy.
       const keyword = /^Faction: (.+)$/.exec(english)?.[1]
