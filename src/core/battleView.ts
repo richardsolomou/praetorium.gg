@@ -101,6 +101,11 @@ export type BattleView = {
   attackerId: PlayerId | null
   /** Who takes the first turn, from the roll-off recorded before the battle begins. */
   firstPlayerId: PlayerId | null
+  /**
+   * Whose turn a finished battle ended in, which reopening it resumes; null before it ends. Absent from an older server's
+   * view, which a reader takes as not said.
+   */
+  resumePlayerId?: PlayerId | null
   settlementRound: number | null
   /** The side captain whose previous-turn scoring is being settled, visible to every seat. */
   settlementPlayerId: PlayerId | null
@@ -286,6 +291,7 @@ export function battleView(
     activePlayerId: state.activePlayerId,
     attackerId: state.attackerId,
     firstPlayerId: state.firstPlayerId,
+    resumePlayerId: state.status === 'finished' ? state.resumePlayerId : null,
     settlementRound: state.pendingSettlement?.round ?? null,
     settlementPlayerId: state.pendingSettlement?.playerId ?? null,
     advanceRequested: state.advanceRequested,

@@ -22,7 +22,7 @@ import { ArmyLoadout, standingWargearCounts } from './ArmyLoadout'
 import { ArmyThreats } from './ArmyThreats'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { storedBattleToken } from '../../../contracts/battles'
-import type { ChoiceBattle } from '../../../core/armyChoicePress'
+import type { unitPickClock } from '../../../core/unitChoicePicks'
 
 type Props = {
   army: Army
@@ -40,8 +40,8 @@ type Props = {
   token: string
   /** The round a running battle is in, which an army-wide pick on a datasheet records this round's use for; 0 records none. */
   choiceRound?: number
-  /** The battle's moment and seats, which a unit's own pick on its datasheet is read against. */
-  battle?: ChoiceBattle
+  /** The battle's moment and seats, and whose turn it ended in, which a unit's own pick on its datasheet is read against. */
+  battle?: Parameters<typeof unitPickClock>[0]
 }
 
 type CasualtyCommand = Parameters<typeof casualtyOutcome>[1]
@@ -281,6 +281,7 @@ export function ArmyRoster({
                     seek={seek?.key === selected.key ? seek : undefined}
                     choiceRound={choiceRound}
                     {...(battle ? { battle } : {})}
+                    token={token}
                     recordChoice={
                       army.played && actionable && !finished && !blocked && !pending && choiceRound > 0
                         ? (rule, change, unitKey) =>
