@@ -7,10 +7,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
-import { reduceBattle, type Command } from '../../../core/battle'
+import { reduceBattle, type Command, type Secondary } from '../../../core/battle'
 import { battleClock } from '../../../core/battleClock'
 import { ALICE, BOB, builtRoster, log, NAMES } from '../../../core/battle.fixtures'
 import { battleView } from '../../../core/battleView'
+import type { MissionAward } from '../../../core/scoring'
 import { deploymentsQuery, gameReferencesQuery, terrainReferencesQuery } from '../../queries'
 import { battleMatchupIds } from './battlefieldLayout'
 import { Tracker } from './Tracker'
@@ -43,7 +44,16 @@ const layout: TerrainLayout = {
   pieces: [],
   geometry: { board: { width: 44, height: 60 }, areas: [] },
 }
-const card = (key: string) => ({ key, name: key, awards: [{ vp: 5, per: null, max: null, mode: 'fixed', group: null, criteria: 'Held.' }] })
+const award: MissionAward = {
+  vp: 5,
+  per: null,
+  max: null,
+  mode: 'fixed',
+  group: null,
+  criteria: 'Held.',
+  trigger: { timing: 'end-of-turn', phase: null, playerTurn: null, roundMin: null, roundMax: null },
+}
+const card = (key: string): Secondary => ({ key, name: key, awards: [award] })
 const deck = [card('alpha'), card('beta')]
 const mission = { id: 'mission', name: 'Mission', deploymentIds: [after.id] }
 const pack = { id: 'pack', name: 'Pack', twists: [], fixedSecondaryCap: null, missions: [{ ...mission, card: card('mission') }] }
@@ -65,16 +75,16 @@ const armies: Entries = [
   [ALICE, builtRoster('Ours', ['Plague Marines'])],
   [BOB, builtRoster('Theirs', ['Plague Marines'])],
 ]
-const prep = (over: object = {}): Command =>
-  ({
-    kind: 'set-prep',
-    stratagems: [],
-    secondaries: [],
-    secondaryDeck: deck,
-    primary: card('mission'),
-    secondaryMode: 'tactical',
-    ...over,
-  }) as Command
+type Prep = Extract<Command, { kind: 'set-prep' }>
+const prep = (over: Partial<Prep> = {}): Prep => ({
+  kind: 'set-prep',
+  stratagems: [],
+  secondaries: [],
+  secondaryDeck: deck,
+  primary: card('mission'),
+  secondaryMode: 'tactical',
+  ...over,
+})
 const later: Entries = [...armies, [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE, missions: 'later' }]]
 
 let unmount = async () => {}
@@ -198,7 +208,7 @@ it('holds Start battle on a layout a revision moved, until the table uses the up
 })
 
 it('deals both sides’ missions only by the press that asks for it, whatever was owed or kept by hand before', async () => {
-  const short: Entries = [...later, [ALICE, prep({ secondaryMode: 'fixed', secondaries: [deck[0]], primary: null })]]
+  const short: Entries = [...later, [ALICE, prep({ secondaryMode: 'fixed', secondaries: deck.slice(0, 1), primary: null })]]
   const { sent, show, button, press, settles, page } = await renderBattle(short)
   await settles(() => expect(button('Settle it now')).toBeDefined())
   expect(button('Deal mission cards')).toBeUndefined()
