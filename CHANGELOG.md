@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.363.4 (2026-12-24)
+
+### Patch Changes
+
+- ca9ebdd: [reference] Rules text on faction, detachment and datasheet pages, and in a unit's loadout, appears sooner and no longer holds up the page.
+
 ## 0.363.3 (2026-12-24)
 
 ### Patch Changes
