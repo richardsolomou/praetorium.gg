@@ -20,6 +20,7 @@ import { Missions } from './Missions'
 import { OpponentStep, RemovePlayerDialog, type Way } from './OpponentStep'
 import { DeployUnits, PrebattleUnits } from './PrebattleUnits'
 import { ReservesStep } from './ReservesStep'
+import { type DeployStep, isDeployStep, placedKey } from './deploySteps'
 import { StartDialog } from './StartBattle'
 import type { BattleSetup } from './useBattleSetup'
 
@@ -221,14 +222,9 @@ export function SetupDialogs({
         }
         onClose={closeDialog}
       >
-        {settling ? (
-          <ArmyDetails setup={setup} side={settling.side} army={settling.army} onSimulate={onSimulate}>
-            {setup.settingUp && settling.army.units.length ? (
-              <Deployment setup={setup} side={settling.side} playerId={settling.army.playerId} problem={problem} />
-            ) : null}
-          </ArmyDetails>
-        ) : null}
+        {settling ? <ArmyDetails setup={setup} side={settling.side} army={settling.army} onSimulate={onSimulate} /> : null}
       </SetupDialog>
+      <DeployStepDialog setup={setup} problem={problem} />
       {reading ? <MissionDetailsDialog details={reading} onOpenChange={(shown) => !shown && setReading(null)} /> : null}
     </>
   )
@@ -281,38 +277,63 @@ function PlayerPlaces({ setup, side, seated }: { setup: BattleSetup; side: numbe
   )
 }
 
-/** Where a side's units start and what it moves before the first turn: held back, set up in turn, then its Scouts. */
-function Deployment({ setup, side, playerId, problem }: { setup: BattleSetup; side: Side; playerId: string; problem: string | null }) {
+const STEP_DIALOGS: Record<DeployStep, { title: string; description: string }> = {
+  reserves: {
+    title: 'Reserves',
+    description: 'Hold units back, and say how they arrive. Anything you leave alone starts on the battlefield.',
+  },
+  deploy: {
+    title: 'Deployment',
+    description: 'Sides alternate setting up one unit at a time, the defender first. Tick them off as they go down.',
+  },
+  moves: { title: 'Pre-battle moves', description: 'Resolved after the first turn is rolled, starting with whoever takes it.' },
+}
+
+/** One deployment step for every army on the table, the viewer's side first, with the press that ticks it off the list. */
+function DeployStepDialog({ setup, problem }: { setup: BattleSetup; problem: string | null }) {
+  const { dialog, table, view, closeDialog, tick } = setup
   /** The unit row whose move the latest refusal answers. */
   const [sentFrom, setSentFrom] = useState<string | null>(null)
-  /** The army alone, where allies share the side. */
-  const alone = [{ ...side, armies: side.armies.filter((army) => army.playerId === playerId) }]
+  const step = setup.items.find((item) => item.id === dialog && isDeployStep(item.kind))
+  const kind = step && isDeployStep(step.kind) ? step.kind : undefined
+  const sides = table
+    .filter((side) => side.armies.some((army) => army.units.length))
+    .toSorted((left, right) => Number(right.isViewer) - Number(left.isViewer))
   return (
-    <div className="space-y-8">
-      <section className="space-y-2">
-        <h3 className="text-base font-semibold text-bone">Reserves</h3>
+    <SetupDialog
+      open={Boolean(kind)}
+      size={sides.length > 1 ? 'lg' : 'md'}
+      title={kind ? STEP_DIALOGS[kind].title : ''}
+      description={kind && STEP_DIALOGS[kind].description}
+      footer={
+        kind && !step?.done ? (
+          <Button
+            className="h-11 w-full sm:w-auto"
+            onClick={() => {
+              tick(kind, true)
+              closeDialog()
+            }}
+          >
+            Done
+          </Button>
+        ) : undefined
+      }
+      onClose={closeDialog}
+    >
+      {kind === 'reserves' ? (
         <ReservesStep
-          view={setup.view}
-          only={playerId}
-          sides={[side]}
+          view={view}
+          sides={sides}
           send={(command) => setup.send?.(command)}
           problem={problem}
           sentFrom={sentFrom}
           onSent={setSentFrom}
         />
-      </section>
-      <section className="space-y-2">
-        <h3 className="text-base font-semibold text-bone">Deploy</h3>
-        <p className="text-sm text-dim">
-          Sides alternate setting up one unit at a time, the defender first. Tick them off as they go down.
-        </p>
-        <DeployUnits sides={alone} storageKey={`praetorium.placed.${setup.view.token}`} />
-      </section>
-      <section className="space-y-2">
-        <h3 className="text-base font-semibold text-bone">Pre-battle moves</h3>
-        <p className="text-sm text-dim">Resolved after the first turn is rolled, starting with whoever takes it.</p>
-        <PrebattleUnits sides={alone} />
-      </section>
-    </div>
+      ) : kind === 'deploy' ? (
+        <DeployUnits sides={sides} storageKey={placedKey(view.token)} onAllPlaced={(placed) => tick('deploy', placed)} />
+      ) : (
+        <PrebattleUnits sides={sides} />
+      )}
+    </SetupDialog>
   )
 }

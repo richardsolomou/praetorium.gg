@@ -1,16 +1,5 @@
 import { expect, type Page, test } from './test'
-import {
-  addUnit,
-  seededRoster,
-  closeSetup,
-  openArmy,
-  signUp,
-  uniqueName,
-  waitForRosterSave,
-  practiceBattle,
-  PHONE,
-  desktopContext,
-} from './account'
+import { addUnit, seededRoster, openSetup, signUp, uniqueName, waitForRosterSave, practiceBattle, PHONE, desktopContext } from './account'
 import { annotateUnit, attach, expectNoHorizontalOverflow, shot, closePicker } from './builder.harness'
 import { screenshot } from './screenshots'
 
@@ -35,7 +24,8 @@ test('the deployment checklist identifies two Land Raiders by their passengers',
     )
   }
   await practiceBattle(page, roster)
-  const deploy = await openArmy(page)
+  // Both sides play the list, yours first.
+  const deploy = (await openSetup(page, 'deploy')).locator('article').first()
   const first = deploy.getByRole('button', { name: `Land Raider #1 Embarked: ${SQUAD}`, exact: true })
   const second = deploy.getByRole('button', { name: 'Land Raider #2 Embarked: Terminator Squad', exact: true })
   await expect(first).toBeVisible()
@@ -105,7 +95,7 @@ test('custom names distinguish embarked squads and attached units on a phone', a
   await page.evaluate(() => (document.documentElement.style.fontSize = ''))
 
   await practiceBattle(page, roster)
-  const reserves = await openArmy(page)
+  const reserves = (await openSetup(page, 'reserves')).locator('article').first()
   await expect(reserves.getByText(`Embarked: Alpha · ${SQUAD} #1 with Commander · Captain`, { exact: true }).first()).toBeVisible()
   await expect(reserves.getByText('Embarked in Ironclad · Rhino', { exact: true })).toHaveCount(1)
   await shot(reserves, 'roster-embark-custom-setup-phone.png')
@@ -134,7 +124,8 @@ test('a unit embarked in the builder starts in its transport at battle setup', a
   await expect(rhino.getByRole('button', { name: 'Disembark', exact: true })).toBeVisible()
 
   await practiceBattle(page, roster)
-  const reserves = await openArmy(page)
+  const both = (await openSetup(page, 'reserves')).locator('article')
+  const reserves = both.first()
   await expect(reserves.getByText('Embarked in Rhino')).toHaveCount(1)
   await shot(reserves, `roster-embark-setup.png`)
 
@@ -144,8 +135,7 @@ test('a unit embarked in the builder starts in its transport at battle setup', a
     .click()
   await expect(reserves.getByText('Embarked in Rhino')).toHaveCount(0)
   // Each army starts its own units, so the other side's keep the start their list gave them.
-  await closeSetup(reserves)
-  await expect((await openArmy(page, 1)).getByText('Embarked in Rhino')).toHaveCount(1)
+  await expect(both.nth(1).getByText('Embarked in Rhino')).toHaveCount(1)
 })
 
 test('an attached unit is joined and embarked from its outline, not its cards', async ({ browser }) => {

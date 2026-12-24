@@ -1,29 +1,20 @@
 import { Check } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { z } from 'zod'
 import { attachedUnitList, joinedWith, type AttachedUnit } from '../../../../core/attachedUnits'
 import { canTransport, transportLabel } from '../../../../core/battle'
 import { formatList } from '../../../../core/text'
 import { FilterChip } from '../../../components/FilterChip'
-import { type Army, NO_UNITS, type Side, unitless } from '../../../sides'
+import { type Army, NO_UNITS, type Side, sideName, unitless } from '../../../sides'
 import { parseStored, useStoredValue, writeStoredValue } from '../../../storedValue'
 import { shelvesOf } from '../../../unitGroups'
 import { formationLabel, SetupSidePanel } from './chrome'
+import { onTable, placedId, placedSchema, unitsWith } from './deploySteps'
 import { reserveUnitLabel } from './reservesModel'
 import { OUTLINE_TAG } from '../../../components/rosterSetup'
 
 type Rule = 'infiltrators' | 'scouts'
 
-// A unit held back is not on the table to do any of this, and a character and the
-// unit he joined are one unit doing it together or not at all.
-const onTable = (unit: Standing) => unit.host.formation === 'battlefield'
 type Standing = AttachedUnit<Army['units'][number]>
-
-/** How many of a side's units start on the table, and how many of those carry the rule. */
-export function prebattleCounts(side: Side, rule: Rule) {
-  const units = side.armies.flatMap((army) => attachedUnitList(army.units).filter(onTable))
-  return { onTable: units.length, carrying: units.filter((unit) => unit.prebattleRules.includes(rule)).length }
-}
 
 /**
  * Every unit on the table with Scouts, side by side: a move made after both armies are down.
@@ -62,10 +53,35 @@ export function PrebattleUnits({ sides }: { sides: Side[] }) {
   )
 }
 
-type Shown = 'all' | 'waiting' | 'placed'
+/** The units that move once the first turn is settled, by side, asked with who takes it; nothing where no unit does. */
+export function PrebattleMoves({ sides }: { sides: Side[] }) {
+  const moving = sides.map((side) => ({ side, units: unitsWith([side], 'scouts') })).filter(({ units }) => units.length)
+  if (!moving.length) return null
+  return (
+    <section data-prebattle-moves className="space-y-2 border-t border-edge pt-4">
+      <h3 className="text-base font-semibold text-bone">Pre-battle moves</h3>
+      <p className="text-sm text-dim">Move these before you start, beginning with whoever goes first.</p>
+      {moving.map(({ side, units }) => (
+        <div key={side.index}>
+          <p className="text-xs text-dim">{side.isViewer ? 'Your side' : sideName(side)}</p>
+          <ul>
+            {units.map(({ army, unit, name }) => (
+              <li
+                key={placedId(army, unit)}
+                className="flex flex-wrap items-center justify-between gap-2 py-1 text-sm font-medium text-bone"
+              >
+                {name}
+                <span className={`${OUTLINE_TAG} border-discarded/60 text-discarded`}>{formationLabel('scouts')}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  )
+}
 
-const placedSchema = z.array(z.string())
-const placedId = (army: Army, unit: Standing) => `${army.playerId}|${unit.host.key}`
+type Shown = 'all' | 'waiting' | 'placed'
 
 /**
  * Every unit starting on the table, ticked off as it is set up so the table can see what is
@@ -74,13 +90,31 @@ const placedId = (army: Army, unit: Standing) => `${army.playerId}|${unit.host.k
  * The ticks stay on this device: setting up changes nothing the battle keeps, and the
  * models on the board are the record either side trusts.
  */
-export function DeployUnits({ sides, storageKey }: { sides: Side[]; storageKey: string }) {
+export function DeployUnits({
+  sides,
+  storageKey,
+  onAllPlaced,
+}: {
+  sides: Side[]
+  storageKey: string
+  /** Told when the last unit goes down, and when one comes back up. */
+  onAllPlaced: (placed: boolean) => void
+}) {
   const placed = new Set(parseStored(placedSchema, useStoredValue(storageKey)))
   const [shown, setShown] = useState<Shown>('all')
   const toggle = (id: string) => {
     const next = new Set(placed)
     if (!next.delete(id)) next.add(id)
     writeStoredValue(storageKey, next.size ? JSON.stringify([...next]) : null)
+    const all = sides.flatMap((side) =>
+      side.armies.flatMap((army) =>
+        attachedUnitList(army.units)
+          .filter(onTable)
+          .map((unit) => placedId(army, unit)),
+      ),
+    )
+    const down = (ticks: ReadonlySet<string>) => all.every((unit) => ticks.has(unit))
+    if (down(next) !== down(placed)) onAllPlaced(down(next))
   }
   const show = (choice: Exclude<Shown, 'all'>) => setShown(shown === choice ? 'all' : choice)
 

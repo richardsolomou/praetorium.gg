@@ -271,3 +271,26 @@ it('goes back to the checklist once every side is tracked on this device', async
   await settles(() => expect(dialog()).toBeNull())
   expect(page()).toContain('Set up the battle')
 })
+
+it('moves a step the player ticks off under what is left, until another list is on the table', async () => {
+  const { open, show, settles, press } = await renderBattle(armies)
+  const rows = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-setup-checklist] [data-setup-row]')].map((row) => row.dataset.setupRow)
+  const left = () => document.querySelector('[data-start-battle]')!.textContent
+  const first = rows()
+  expect(first.indexOf('reserves')).toBeLessThan(first.indexOf('deploy'))
+  const count = Number(/(\d+) left/.exec(left()!)![1])
+
+  await open('reserves')
+  await settles(() => expect(rows().indexOf('reserves')).toBeGreaterThan(rows().indexOf('deploy')))
+  expect(left()).toContain(`${count - 1} left`)
+
+  // Its window ticks it off as its box does.
+  await act(async () => document.querySelectorAll<HTMLButtonElement>('[data-setup-row="deploy"] button')[1]!.click())
+  await settles(() => expect(document.querySelector('[role="dialog"]')?.textContent).toContain('0 of 1 placed'))
+  await press('Done')
+  await settles(() => expect(left()).toContain(`${count - 2} left`))
+
+  await show([...armies, [BOB, builtRoster('Another list', ['Plague Marines'])]])
+  await settles(() => expect(left()).toContain(`${count} left`))
+})
