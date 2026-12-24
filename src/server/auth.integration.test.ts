@@ -1293,7 +1293,12 @@ it.each([
 })
 
 it.each<{ answers: string; token?: () => Response; user?: object; emails?: object[]; error: string; reason: string }>([
-  { answers: 'an error for the code', token: () => Response.json({}, { status: 500 }), error: 'provider_refused', reason: 'provider_refused' },
+  {
+    answers: 'an error for the code',
+    token: () => Response.json({}, { status: 500 }),
+    error: 'provider_refused',
+    reason: 'provider_refused',
+  },
   {
     answers: 'nothing at all',
     token: () => {
@@ -1311,8 +1316,19 @@ it.each<{ answers: string; token?: () => Response; user?: object; emails?: objec
     reason: 'provider_refused',
   },
   { answers: 'no user', user: undefined, error: 'provider_refused', reason: 'provider_refused' },
-  { answers: 'a user without an id', user: { login: 'nobody', name: 'Nobody', avatar_url: null }, error: 'provider_refused', reason: 'provider_refused' },
-  { answers: 'a user without an email', user: { id: 9181, login: 'quiet', name: 'Quiet', email: null, avatar_url: null }, emails: [], error: 'email_not_found', reason: 'account_refused' },
+  {
+    answers: 'a user without an id',
+    user: { login: 'nobody', name: 'Nobody', avatar_url: null },
+    error: 'provider_refused',
+    reason: 'provider_refused',
+  },
+  {
+    answers: 'a user without an email',
+    user: { id: 9181, login: 'quiet', name: 'Quiet', email: null, avatar_url: null },
+    emails: [],
+    error: 'email_not_found',
+    reason: 'account_refused',
+  },
   {
     answers: "someone else's unverified email",
     user: { id: 9182, login: 'other', name: 'Other', email: 'native-taken@example.com', avatar_url: null },
