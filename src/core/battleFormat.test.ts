@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { detachmentPointBudget, detachmentPointsError, factionOnlyFormat, formatRules } from './battleFormat'
+import {
+  battleSizeText,
+  detachmentPointBudget,
+  detachmentPointsError,
+  factionOnlyFormat,
+  fitsBattleSize,
+  formatRules,
+  rosterBattleFormat,
+} from './battleFormat'
 
 const recorded = [{ points: 2_000, detachmentPoints: 1, enhancements: 4 }]
 
@@ -12,6 +20,35 @@ describe('battle sizes', () => {
     expect(formatRules(2_000, null, recorded).find((rule) => rule.id === 'detachment-points')?.hint).toBe(
       'Take one detachment at any cost, or multiple for up to 1 DP total',
     )
+  })
+})
+
+describe('Combat Patrol battles', () => {
+  const patrol = { limit: 0, detachmentIds: ['combat-patrol:necrons.amonhotekhs-guard'] }
+  const points = { limit: 2_000, detachmentIds: ['necrons.awakened-dynasty'] }
+  const sized = { limit: null, teamBattle: false, sizeFromRosters: true }
+
+  it('takes a patrol only where the lists set the size, never at a size the table names or in a team battle', () => {
+    const fits = (settings: Parameters<typeof fitsBattleSize>[0]) => fitsBattleSize(settings, patrol)
+    expect([
+      fits(sized),
+      fits({ ...sized, limit: 0 }),
+      fits({ limit: 1_000, teamBattle: false }),
+      fits({ limit: 2_000, teamBattle: true }),
+    ]).toEqual([true, true, false, false])
+  })
+
+  it('plays patrols only against each other, and names the size by them', () => {
+    const table = (...lists: { limit: number; detachmentIds: string[] }[]) =>
+      ({
+        settings: { ...sized, playerCount: 2 },
+        players: lists.map((built, side) => ({ side, roster: { built } })),
+      }) as unknown as Parameters<typeof rosterBattleFormat>[0]
+    expect([rosterBattleFormat(table(patrol, patrol)).problem, rosterBattleFormat(table(patrol, points)).problem]).toEqual([
+      null,
+      'mismatch',
+    ])
+    expect(battleSizeText(table(patrol, patrol))).toBe('Combat Patrol')
   })
 })
 

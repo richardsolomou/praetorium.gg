@@ -1,0 +1,181 @@
+import type { BuiltRoster, Roster, SubmittedUnit } from './battle'
+import type { RosterPick } from './roster'
+import type { TextRoster } from './textRoster'
+import type { CombatPatrolData } from './vsDataConstruction'
+
+/** A patrol a list can take, each Enhancement with the VS Data ID a list saves. */
+export type CombatPatrol = {
+  /** The Detachment ID a list saves for it (`savedPatrolId`). */
+  id: string
+  name: string
+  units: CombatPatrolData['units']
+  enhancements: { id: string; name: string; default?: true }[]
+}
+
+export const COMBAT_PATROL = 'Combat Patrol'
+
+const PATROL = 'combat-patrol:'
+/** The ID a list saves as its one Detachment: marked, so the list says it is a Combat Patrol wherever its IDs are read. */
+export const savedPatrolId = (vsId: string) => `${PATROL}${vsId}`
+export const patrolVsId = (id: string) => id.slice(PATROL.length)
+
+type SavedList = { detachmentIds?: readonly string[] | null }
+
+/**
+ * The patrol a list takes, or null for any other list. Its Detachment is the only thing that says so: a patrol has no
+ * points, and a size of 0 already means no size to the code that reads one.
+ */
+export const patrolIdOf = (list: SavedList | null | undefined): string | null =>
+  list?.detachmentIds?.find((id) => id.startsWith(PATROL)) ?? null
+export const isPatrolList = (list: SavedList | null | undefined) => patrolIdOf(list) !== null
+
+/**
+ * What a patrol list stores in the size every saved list must state. Nothing reads it, and an app from before Combat
+ * Patrols takes such a list for one that fits no battle.
+ */
+export const PATROL_LIMIT = 0
+
+/** The value a size filter or group files a list under: its points, or the patrols' own. */
+export const PATROL_SIZE_KEY = 'combat-patrol'
+export const listSizeKey = (list: SavedList & { limit: number }) => (isPatrolList(list) ? PATROL_SIZE_KEY : String(list.limit))
+
+/** The one entry a patrol list saves, which holds the Enhancement chosen: its units are the patrol's own. */
+export const patrolPick = (patrolId: string, enhancement?: string): RosterPick => ({
+  entryId: patrolId,
+  vs: { models: {}, options: {}, ...(enhancement ? { enhancement } : {}) },
+})
+
+/** What a list starts with: its patrol's one entry where it is a Combat Patrol, else nothing. */
+export const startingPicks = (list: SavedList): RosterPick[] => {
+  const id = patrolIdOf(list)
+  return id ? [patrolPick(id)] : []
+}
+
+const defaultEnhancement = (patrol: CombatPatrol) => patrol.enhancements.find((each) => each.default) ?? patrol.enhancements[0]
+
+/** The Enhancement a list plays: the one it saved, else the one its patrol starts with. */
+export const patrolEnhancement = (patrol: CombatPatrol, picks: readonly Pick<RosterPick, 'vs'>[]) =>
+  patrol.enhancements.find((each) => picks.some((pick) => pick.vs?.enhancement === each.id)) ?? defaultEnhancement(patrol)
+
+export const patrolModels = (unit: CombatPatrol['units'][number]) => unit.models.reduce((total, model) => total + model.count, 0)
+
+/** A unit's wargear as its card lists it: each item with how many the whole unit has. */
+export function patrolWargear(unit: CombatPatrol['units'][number]) {
+  const held = new Map<string, number>()
+  for (const model of unit.models)
+    for (const item of model.wargear) held.set(item.name, (held.get(item.name) ?? 0) + item.count * model.count)
+  return [...held].map(([name, count]) => ({ name, count }))
+}
+
+/**
+ * The patrol's units as a battle freezes them. Each is keyed by its place in the patrol and names no datasheet, since VS
+ * Data keeps no unit's ID and many run past the length a battle's log holds.
+ */
+const patrolUnits = (patrol: CombatPatrol): SubmittedUnit[] =>
+  patrol.units.map((unit, at) => ({
+    key: `${at}-patrol`,
+    name: unit.name,
+    points: 0,
+    models: patrolModels(unit),
+    ...(unit.models.length > 1
+      ? {
+          modelLines: unit.models.map((model) => ({
+            name: model.name,
+            models: model.count,
+            wargear: model.wargear.map((item) => ({ name: item.name, count: item.count * model.count })),
+          })),
+        }
+      : {}),
+    group: 'other',
+    warlord: unit.warlord === true,
+    warlordEligible: unit.warlord === true,
+    nonMatchedPlay: null,
+    wargear: patrolWargear(unit),
+    enhancements: [],
+    upgrades: [],
+    joined: [],
+  }))
+
+/**
+ * A Combat Patrol list as a battle fields it. It freezes no picks, which are what the simulator, a freeze and a copy of a
+ * played army read units from: a patrol's units have no datasheet for any of them.
+ */
+export function patrolSnapshot(
+  saved: { id: string; name: string; catalogueId: string; picks: readonly RosterPick[] },
+  patrol: CombatPatrol,
+  { revision, edition }: { revision: string; edition?: BuiltRoster['edition'] },
+): Roster {
+  const enhancement = patrolEnhancement(patrol, saved.picks)
+  return {
+    name: saved.name || patrol.name,
+    id: saved.id,
+    remindersEnabled: true,
+    text: [
+      `${COMBAT_PATROL}: ${patrol.name}`,
+      ...(enhancement ? [`Enhancement: ${enhancement.name}`] : []),
+      '',
+      ...patrol.units.map((unit) => `${unit.name}${patrolModels(unit) > 1 ? ` (${patrolModels(unit)})` : ''}`),
+    ].join('\n'),
+    built: {
+      catalogueId: saved.catalogueId,
+      ...(edition ? { edition: { id: edition.id, name: edition.name, status: edition.status } } : {}),
+      revision,
+      limit: PATROL_LIMIT,
+      detachment: patrol.name,
+      detachments: [{ name: patrol.name, points: null }],
+      disposition: null,
+      dispositions: [],
+      detachmentIds: [patrol.id],
+      ...(enhancement ? { patrolEnhancement: enhancement.name } : {}),
+      waivedRules: [],
+      units: patrolUnits(patrol),
+    },
+  }
+}
+
+const oneLine = (value: string) => value.replace(/\s+/g, ' ').trim()
+const ENHANCEMENT_LINE = /^Enhancement: (.+)$/m
+const EXPORTED = /^Exported with Praetorium\.gg v/m
+
+/**
+ * A Combat Patrol list as readable text, laid out as `toListText` lays out any other. It writes no points, and says it is
+ * a Combat Patrol where another list says its size.
+ */
+export function patrolListText(
+  list: { name: string; faction: string; picks: readonly Pick<RosterPick, 'vs'>[] },
+  patrol: CombatPatrol,
+  version: string,
+): string {
+  const enhancement = patrolEnhancement(patrol, list.picks)
+  const lines = [oneLine(list.name) || oneLine(patrol.name), '', oneLine(list.faction), oneLine(patrol.name), COMBAT_PATROL]
+  if (enhancement) lines.push(`Enhancement: ${oneLine(enhancement.name)}`)
+  lines.push('', 'UNITS')
+  for (const unit of patrol.units) {
+    lines.push('', oneLine(unit.name), ...(unit.warlord ? ['  • Warlord'] : []))
+    for (const model of unit.models)
+      lines.push(
+        `  • ${model.count}x ${oneLine(model.name)}`,
+        ...model.wargear.map((item) => `     ◦ ${item.count * model.count}x ${oneLine(item.name)}`),
+      )
+  }
+  lines.push('', `Exported with Praetorium.gg v${version}`)
+  return `${lines.join('\n')}\n`
+}
+
+/** `patrolListText` read back: its army, its patrol and its Enhancement, which say all a Combat Patrol list saves. */
+export function fromPatrolListText(text: string): TextRoster | null {
+  const file = text.replaceAll('\r', '')
+  if (!EXPORTED.test(file)) return null
+  const [name, faction, patrol, size] = file.split('\n').filter((line) => line.trim())
+  if (!name || !faction || !patrol || size?.trim() !== COMBAT_PATROL) return null
+  return {
+    name: name.trim(),
+    faction: faction.trim(),
+    detachment: null,
+    disposition: null,
+    limit: PATROL_LIMIT,
+    native: true,
+    units: [],
+    patrol: { name: patrol.trim(), enhancement: ENHANCEMENT_LINE.exec(file)?.[1]?.trim() ?? null },
+  }
+}

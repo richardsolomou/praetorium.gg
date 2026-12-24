@@ -4,6 +4,7 @@ import { projectBattles } from './battleFunctions'
 import { accountChanged, accountGuard, cachedRead, isOffline } from './reads'
 import { hasLocalChanges, localOwner, syncLocalWork } from './localRuntime'
 import { byId } from '../../core/collections'
+import { isPatrolList } from '../../core/combatPatrol'
 import { lockedRosterRefusal } from '../../core/rosterLock'
 import { ROSTER_BATCH_CHANGES } from '../../core/rosterLibrary'
 import { rosterDifferences } from '../../core/rosterDifferences'
@@ -127,7 +128,8 @@ function pricedRoster(roster: LocalRoster) {
  * A roster from a server read as this device keeps it, marked as read by code that knows customisations, so an edit of
  * it says so (`saveRoster`). A copy an older app saved has no mark, since it lacks the customisations the server kept.
  */
-const downloaded = (roster: LocalRoster | undefined) => (roster ? { ...roster, customUnits: true as const } : null)
+const downloaded = (roster: LocalRoster | undefined) =>
+  roster ? { ...roster, customUnits: true as const, combatPatrols: true as const } : null
 
 /** A read answered from this device says beside its roster whether an older app left that copy (`accessFor`). */
 type DeviceRead<T> = T extends object ? T & { olderCopy?: boolean } : T
@@ -257,7 +259,7 @@ export async function saveRoster(
   // version of the app says neither, and the server keeps that list's units on their cheapest and keeps their stored
   // customisations.
   const customUnits = fromOlderCopy ? undefined : (true as const)
-  const args = { ...save, data: { ...save.data, printedDefaults: true as const, customUnits } }
+  const args = { ...save, data: { ...save.data, printedDefaults: true as const, customUnits, combatPatrols: true as const } }
   const owner = localOwner()?.id
   if (reviewedOwner !== undefined && (owner ?? null) !== reviewedOwner) throw new Error(ACCOUNT_CHANGED_AFTER_REVIEW)
   if (!localEngine()) {
@@ -302,6 +304,8 @@ export async function saveRoster(
   // A copy an older app saved here lacks the customisations the server kept, so an edit of it says nothing of them and
   // the server keeps them; only a copy this code downloaded or saved carries the mark (`downloaded`).
   if (previous && (previous as { customUnits?: true }).customUnits !== true) delete input.customUnits
+  // An app from before Combat Patrols can only have taken one apart, so a copy it left here that is still one is whole.
+  if (previous && (previous as { combatPatrols?: true }).combatPatrols !== true && !isPatrolList(previous)) delete input.combatPatrols
   const now = Math.max(Date.now(), (previous?.updatedAt ?? 0) + 1)
   const roster: LocalRoster = {
     ...input,

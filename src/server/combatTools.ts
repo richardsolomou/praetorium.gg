@@ -36,6 +36,7 @@ import {
 import { unquotedLabel } from '../core/combatReading'
 import { combatUnitKeywords, type CombatMember } from '../core/combatUnit'
 import type { RosterPick } from '../core/roster'
+import { PATROL_SIMULATOR_REFUSAL } from '../core/rosterUse'
 import { MODEL_LINES_MAX, rosterPickSchema, vsPickSchema } from '../core/commands'
 import { DETACHMENTS_MAX, detachmentPointBudget, detachmentPointsError, largestDetachmentPointBudget } from '../core/battleFormat'
 import { vsUnitProblems } from '../core/vsDataUnit'
@@ -56,7 +57,7 @@ import { TOOL_ERROR_TYPE_META, type ToolErrorType } from '../contracts/agentTool
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import { app, type App } from './app'
 import { combatantSnapshot } from '../shared/combatSnapshots'
-import { NO_PRIVATE_READER, rosterIdOf, rostersOfSources, type PrivateRosterReader } from './rosterSources'
+import { NO_PRIVATE_READER, readsPatrol, rosterIdOf, rostersOfSources, type PrivateRosterReader } from './rosterSources'
 import { datasheetProfilesByKind } from '../core/datasheetStructure'
 import { wargearKey } from '../core/wargearNames'
 import {
@@ -1148,6 +1149,7 @@ async function savedRosters(
     return {
       error: refusal.refusal._meta[TOOL_ERROR_TYPE_META] === 'not_found' ? toolError('not_found', ROSTER_NOT_FOUND) : refusal.refusal,
     }
+  if (reads.some(readsPatrol)) return { error: toolError('unsupported', PATROL_SIMULATOR_REFUSAL) }
   let next = 0
   const rosters = sources.map((source) => {
     if (source === undefined) return undefined

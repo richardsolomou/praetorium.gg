@@ -23,6 +23,8 @@ export type TextRoster = {
   borrowedDetachment?: string
   unread?: string[]
   units: TextRosterUnit[]
+  /** The Combat Patrol the list takes whole, and the Enhancement it names, in place of units. */
+  patrol?: { name: string; enhancement: string | null }
 }
 
 export type TextRosterUnit = {

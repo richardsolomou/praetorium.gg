@@ -2,6 +2,7 @@ import { sidePlayers } from './battlePrimitives'
 import type { BattleSettings } from './battle'
 import { battleCapacity } from './battleSeats'
 import { isGuestSeat, isPracticeSeat } from './newBattle'
+import { COMBAT_PATROL, isPatrolList, listSizeKey, PATROL_LIMIT, PATROL_SIZE_KEY } from './combatPatrol'
 
 /** How many detachments one roster may hold whatever its size says, and so how many names a pooled card may name. */
 export const DETACHMENTS_MAX = 3
@@ -107,6 +108,20 @@ export const battleSizeLabel = (limit: number, pointsBudget?: number | null): st
   pointsBudget === null || pointsBudget === undefined
     ? battleSizeName(limit)
     : `${battleSizeName(limit)} · ${pointsSize(pointsBudget)} budget`
+
+/** A list's size as its screens name it: a Combat Patrol's own, or `battleSizeLabel`'s. */
+export const listSizeLabel = (list: { limit: number; pointsBudget?: number | null; detachmentIds?: readonly string[] }): string =>
+  isPatrolList(list) ? COMBAT_PATROL : battleSizeLabel(list.limit, list.pointsBudget)
+
+/** The sizes among these lists, smallest first, each with the `listSizeKey` a filter files it under. */
+export function listSizeChoices(
+  lists: readonly { limit: number; detachmentIds?: readonly string[] }[],
+): { value: string; label: string }[] {
+  const held = new Set(lists.map(listSizeKey))
+  return [{ value: PATROL_SIZE_KEY, label: COMBAT_PATROL }, ...matchedPlaySizeChoices()].filter(({ value }) => held.has(value))
+}
+
+const matchedPlaySizeChoices = () => GAME_SIZES.map((size) => ({ value: String(size.limit), label: battleSizeOptionLabel(size) }))
 
 /** Name every waivable format restriction here so legality and picker filtering read the same roster waiver. */
 export const FORMAT_RULE_IDS = [
@@ -280,6 +295,7 @@ export function detachmentPointsError(
 
 type TableBuilt = {
   limit: number
+  detachmentIds?: readonly string[]
   pointsBudget?: number | null
   waivedRules?: readonly string[] | null
   units?: readonly { points: number }[]
@@ -294,9 +310,14 @@ type TableArmies = { players: readonly { side: number; roster: { built?: TableBu
  * points limit may be built bigger. A duel in an older log, or at King of the Colosseum's fixed totals, plays lists built
  * at exactly its size.
  */
-export function fitsBattleSize(settings: Pick<BattleSettings, 'limit' | 'teamBattle' | 'sizeFromSides'>, built: TableBuilt): boolean {
+export function fitsBattleSize(
+  settings: Pick<BattleSettings, 'limit' | 'teamBattle' | 'sizeFromSides' | 'sizeFromRosters'>,
+  built: TableBuilt,
+): boolean {
   const { limit, teamBattle } = settings
   if (limit === null) return true
+  // A Combat Patrol has no points to measure against a size the table names, so it plays only where the lists set it.
+  if (isPatrolList(built)) return Boolean(settings.sizeFromRosters)
   if (!teamBattle && (!settings.sizeFromSides || isKotcLimit(limit) || isKotcLimit(built.limit))) return built.limit === limit
   return built.limit <= limit || !enforces(built.waivedRules, 'points-limit')
 }
@@ -472,6 +493,11 @@ export function rosterBattleFormat(state: TableArmies & { settings: BattleSettin
   if (state.players.length !== battleCapacity(state.settings) || state.players.some((player) => !player.roster))
     return { limit: null, problem: 'missing' }
   if (state.players.some((player) => !player.roster?.built)) return { limit: null, problem: 'manual' }
+  const patrols = state.players.filter((player) => isPatrolList(player.roster?.built)).length
+  if (patrols)
+    return patrols === state.players.length && !state.settings.teamBattle
+      ? { limit: PATROL_LIMIT, problem: null }
+      : { limit: null, problem: 'mismatch' }
   const limits = state.players.map((player) => player.roster!.built!.limit)
   if (state.settings.teamBattle) {
     // The biggest list sets a team battle's size, which every other list may be built at or below.
@@ -511,6 +537,7 @@ export function armyPointsText(state: TableArmies & { settings: BattleSettings }
 
 /** A battle's size as its screens name it: its points, or its size beside the custom budget its armies agree on. */
 export function battleSizeText(state: TableArmies & { settings: BattleSettings }): string | null {
+  if (state.players.some((player) => isPatrolList(player.roster?.built))) return COMBAT_PATROL
   if (!state.settings.limit) return null
   if (state.settings.teamBattle) return `${battleSizeName(state.settings.limit)} · ${armyPointsText(state)}`
   const budget = battlePointsBudget(state)

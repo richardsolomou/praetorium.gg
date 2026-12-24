@@ -317,7 +317,7 @@ export type CombatPatrolData = {
     models: { name: string; count: number; wargear: { name: string; count: number }[] }[]
   }[]
   /** The Enhancements a player picks one of; `default` marks the one selected until they do. */
-  enhancements: { name: string; default?: true }[]
+  enhancements: { id?: string; name: string; default?: true }[]
   stratagems: string[]
 }
 

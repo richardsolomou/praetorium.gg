@@ -4,6 +4,7 @@ import { byId } from './collections'
 import { facetActive, facetMatches, periodBounds, withinPeriod } from './listFilter'
 import type { PlayedArmyFilter } from './rosterDiscovery'
 import type { RosterPick } from './roster'
+import { isPatrolList } from './combatPatrol'
 import { historyCopy } from './historyIds'
 import { copiedArmy } from './rosterCopies'
 import { matchesSearch } from './text'
@@ -47,7 +48,7 @@ type PlayedOutcome = {
  * The catalogue armies a finished battle fielded, one per seat that brought one.
  *
  * A pasted list names no catalogue army and a practice opponent is nobody's, so neither is listed, nor is an army that
- * fielded a custom unit, which Discover never shows. Who may read the battle is the caller's question: this reads only what was fielded.
+ * fielded a custom unit or is a Combat Patrol, which Discover never shows. Who may read the battle is the caller's question: this reads only what was fielded.
  */
 export function playedArmies(
   history: { battle: { token: string; createdAt: number }; players: readonly { id: string; name: string; colour?: string | null }[] },
@@ -61,7 +62,7 @@ export function playedArmies(
     const { built } = seat
     const player = seated.get(seat.id)
     const copied = seat.copied && historyCopy(seat.copied)
-    if (seat.automated || seat.custom || !built || !copied || !seat.unitCount || player === undefined) return []
+    if (seat.automated || seat.custom || isPatrolList(built) || !built || !copied || !seat.unitCount || player === undefined) return []
     return [
       {
         battle: history.battle.token,

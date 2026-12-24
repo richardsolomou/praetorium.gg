@@ -59,6 +59,7 @@ import { tournamentListIdSchema } from '../core/tournamentDiscovery'
 import { isPlayerDefaults } from '../core/playerDefaults'
 import { recentMatchupSchema } from '../core/recentMatchups'
 import { simulatorPairing } from './simulatorState'
+import { isPatrolList } from '../core/combatPatrol'
 import {
   isTeamFormat,
   SEALED_EVENT_ADMISSIONS,
@@ -674,6 +675,11 @@ export const saveRosterSchema = rosterContentSchema
       .literal(true)
       .optional()
       .describe("Sent by code that reads a unit's customisation; a save without it keeps each unit's stored one."),
+    // Kept out of the content a review compares too.
+    combatPatrols: z
+      .literal(true)
+      .optional()
+      .describe('Sent by code that reads Combat Patrol lists; a save without it changes nothing a stored one fields.'),
   })
   .overwrite(sentRosterIds)
 
@@ -848,5 +854,10 @@ export type PriceInput = z.infer<typeof priceSchema>
 export const exportRosterSchema = priceSchema
   .safeExtend({ name: z.string().trim().min(1).max(120), pointsBudget, format: z.enum(['readable', 'ros']).optional() })
   .superRefine(validatePointsBudget)
+  .superRefine(({ format, detachmentIds }, context) => {
+    // Tabletop Simulator files are built from datasheets, and a patrol's units have none.
+    if (format === 'ros' && isPatrolList({ detachmentIds }))
+      context.addIssue({ code: 'custom', path: ['format'], message: 'A Combat Patrol has no Tabletop Simulator file. Export it as text.' })
+  })
   .overwrite(withStandardBudget)
 export type ExportRosterInput = z.infer<typeof exportRosterSchema>

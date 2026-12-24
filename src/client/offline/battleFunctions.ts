@@ -23,6 +23,7 @@ import { rosterUseError } from '../../core/rosterLegality'
 import { calculateRosterPrice, savedRosterPriceInput } from '../../shared/pricing'
 import type { LoadedRules } from '../../shared/rules'
 import { unitBattleDetailsIn } from '../../shared/unitBattleDetails'
+import { fieldedPatrol } from '../../shared/combatPatrols'
 import { withFrozenCpGains } from '../../shared/abilityCpGains'
 import { withFrozenChoiceLimits } from '../../shared/choiceLimits'
 import { appendWithRules, workspaceReport, workspaceScreen as sharedWorkspaceScreen } from '../../shared/workspaceBattle'
@@ -631,20 +632,23 @@ async function fieldOnDevice(
     // neither the referee's alerts nor the list's notes, which are owner-only; the service freezes the player's own alerts
     // onto it as it syncs.
     const forPlayer = refereeSeat(state, ownerId) !== null
-    const fielded = rosterSnapshot(
-      {
-        ...capturedRoster,
-        reminders: forPlayer
-          ? []
-          : fieldingReminders(catalogue, selected.rules, capturedRoster, priced.units, await savedAbilityReminders()),
-      },
-      priced,
-      unitBattleDetailsIn(
-        catalogue,
-        capturedRoster.catalogueId,
-        capturedRoster.picks.map((pick) => pick.entryId),
-      ),
-    )
+    const patrol = fieldedPatrol(catalogue, capturedRoster)
+    const fielded =
+      patrol ??
+      rosterSnapshot(
+        {
+          ...capturedRoster,
+          reminders: forPlayer
+            ? []
+            : fieldingReminders(catalogue, selected.rules, capturedRoster, priced.units, await savedAbilityReminders()),
+        },
+        priced,
+        unitBattleDetailsIn(
+          catalogue,
+          capturedRoster.catalogueId,
+          capturedRoster.picks.map((pick) => pick.entryId),
+        ),
+      )
     // The service freezes its CP gains and pick limits again as it syncs; frozen here too, the device's own fold offers and
     // limits them while offline.
     const withGains = withFrozenChoiceLimits(withFrozenCpGains(fielded, catalogue), catalogue)

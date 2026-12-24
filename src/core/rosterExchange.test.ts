@@ -9,6 +9,7 @@ import {
   rosterExchangeLink,
   RosterExchangeError,
 } from './rosterExchange'
+import { patrolPick } from './combatPatrol'
 
 const roster = {
   name: 'Szarekhan Dynasty 2k',
@@ -103,7 +104,7 @@ describe('roster exchange codes', () => {
 
   it('refuses a newer format version', async () => {
     const code = await encodeRosterExchange(roster)
-    expect(await problemOf(code.replace(/^PR1\./, 'PR5.'))).toBe('unsupported-version')
+    expect(await problemOf(code.replace(/^PR1\./, 'PR6.'))).toBe('unsupported-version')
   })
 
   it('keeps a roster without a custom points budget in format 1, which older apps read', async () => {
@@ -123,6 +124,19 @@ describe('roster exchange codes', () => {
     const code = await encodeRosterExchange(abilities)
     expect([code.slice(0, 4), (await decodeRosterExchange(code)).picks]).toEqual(['PR4.', abilities.picks])
     expect((await encodeRosterExchange(customised({ strength: 9 }))).startsWith('PR3.')).toBe(true)
+  })
+
+  it('writes a Combat Patrol in format 5, which an app from before them refuses rather than reads as one missing unit', async () => {
+    const id = 'combat-patrol:necrons.amonhotekhs-guard'
+    const patrol = {
+      ...roster,
+      detachmentIds: [id],
+      limit: 0,
+      points: 0,
+      picks: [patrolPick(id, 'necrons.amonhotekhs-guard.metalline-might')],
+    }
+    const code = await encodeRosterExchange(patrol)
+    expect([code.slice(0, 4), await decodeRosterExchange(code)]).toEqual(['PR5.', patrol])
   })
 
   it('round-trips a custom points budget beside the battle size', async () => {

@@ -3,6 +3,7 @@ import { servedVsDataUnits } from './servedVsData'
 import { withVsDataSaves } from '../shared/vsDataSaves'
 import { saveRosterSchema } from '../contracts/schemas'
 import { combatRuleChoiceSchema } from '../contracts/simulatorState'
+import { PATROL_SIMULATOR_REFUSAL } from '../core/rosterUse'
 import { uniqueBy } from '../core/collections'
 import type { CombatResult } from '../core/combat'
 import { ignoredAdjustments, type IgnoredAdjustment } from '../core/combatAdjustmentEffects'
@@ -41,6 +42,7 @@ import {
   NO_PRIVATE_READER,
   patchedRoster,
   rosterReadFacts,
+  readsPatrol,
   rostersOfSources,
   rosterPatchSchema,
   rosterSourceSchema,
@@ -625,6 +627,7 @@ export function registerRosterComparisonTools(tools: AgentTools, reader: Private
       const defending = patchedRoster(defenderRead!, defenderPatch)
       if ('refusal' in attacking) return refusedSide('Attacking', attacking.refusal)
       if ('refusal' in defending) return refusedSide('Defending', defending.refusal)
+      if (readsPatrol(attacking) || readsPatrol(defending)) return toolError('unsupported', PATROL_SIMULATOR_REFUSAL)
       const rosters = { ...input, attacker: attacking.roster, defender: defending.roster }
       const compared = await agentPoolWork(() => compareRosters(rosters, AbortSignal.timeout(COMPARISON_TIMEOUT_MS)))
       if (!compared) return toolError('unavailable', 'The simulator is busy with other roster comparisons just now. Try again shortly.')

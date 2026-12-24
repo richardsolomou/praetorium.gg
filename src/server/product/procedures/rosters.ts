@@ -18,6 +18,7 @@ import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
 import { picksHoldingRecords } from '../../../core/frozenPicks'
 import { picksKeepingCustom } from '../../../core/customUnits'
+import { isPatrolList } from '../../../core/combatPatrol'
 import { orderVariantGroup } from '../../../core/rosterVariants'
 import { picksSchema } from '../../../contracts/schemas'
 import type * as schema from '../../../db/schema'
@@ -93,9 +94,15 @@ export const discoverRosters = readProcedure({ payload: t.string() }, async (tx,
   const { audience, viewerId, inPointsRangeUnder } = query
   if (audience === 'friends' && !viewerId) throw new SenderError('Invalid roster discovery')
   const outside = inPointsRangeUnder ? await outsidePointsRange(tx, inPointsRangeUnder) : null
-  // A list with a custom unit stays on its owner's profile and link but is never discovered, counted or trending.
+  // A list with a custom unit stays on its owner's profile and link but is never discovered, counted or trending. A Combat
+  // Patrol is nobody's own list, so Discover leaves it out too, while friends still see each other's.
   const rows = (await tx.db.rosterHeaders.visibility.filter('public'))
-    .filter((row) => !row.hasCustomUnits && !outside?.has(row.id))
+    .filter(
+      (row) =>
+        !row.hasCustomUnits &&
+        !outside?.has(row.id) &&
+        !(audience === 'public' && isPatrolList({ detachmentIds: detachmentIds(row.detachmentId) })),
+    )
     .map((row) => ({ ...row, createdAt: safeNumber(row.createdAt), updatedAt: safeNumber(row.updatedAt) }))
   const page = discoveryPage(rows, query, audience === 'friends' ? await acceptedFriendIds(tx, viewerId!) : undefined)
   const full = await rostersInOrder(
@@ -414,6 +421,27 @@ export async function variantGroupOf(tx: Context, userId: string, baseRosterId: 
 }
 
 /**
+ * A save from an app that can't read Combat Patrols, which shows one as a list with a single unavailable unit and no
+ * points: removing that unit, changing the setup or adding units there would destroy the list, so only the name and what
+ * else says nothing of the force are taken.
+ */
+const withStoredPatrol = (current: StoredRoster, input: ReturnType<typeof parseRoster>) => ({
+  ...input,
+  catalogueId: current.catalogueId,
+  detachmentId: current.detachmentId ?? '[]',
+  disposition: current.disposition ?? null,
+  borrowedDetachmentId: current.borrowedDetachmentId ?? null,
+  limit: current.limit,
+  pointsBudget: null,
+  picks: current.picks,
+  picksMoved: false,
+  waivedRules: current.waivedRules,
+  optionalRules: current.optionalRules,
+  automaticName: input.automaticName && current.automaticName,
+  name: input.automaticName ? current.name : input.name,
+})
+
+/**
  * A save of a stored roster with each pick's record as the roster stores it in this transaction (`picksHoldingRecords`),
  * so a record the capture wrote after the server read the roster is kept, and a locked list saved unchanged still is.
  * A save from a client that can't read customisations keeps each unit's stored one (`picksKeepingCustom`), checked
@@ -421,6 +449,7 @@ export async function variantGroupOf(tx: Context, userId: string, baseRosterId: 
  */
 function withStoredRecords(current: StoredRoster | null, input: ReturnType<typeof parseRoster>) {
   if (!current) return input
+  if (!input.combatPatrols && isPatrolList({ detachmentIds: detachmentIds(current.detachmentId) })) return withStoredPatrol(current, input)
   const picks = picksHoldingRecords(input.picks, current.picks)
   return { ...input, picks: input.customUnits ? picks : picksKeepingCustom(picks, current.picks, input.catalogueId) }
 }

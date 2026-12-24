@@ -22,7 +22,17 @@ import { currentRosterIds } from '../core/retiredCatalogueIds'
 import { withHeldVs, withoutTranslation } from '../core/savedPicks'
 import { calculateRosterPrice, SAVED_DATASHEET_UNAVAILABLE, savedRosterPriceInput, unavailablePriceSelections } from '../shared/pricing'
 import { pricedDispositionNames, readableRoster } from '../shared/rosterFiles'
-import { datasheetName, vsDatasheetName, vsUnitName } from '../shared/vsDataNames'
+import { datasheetName, vsDatasheetName, vsFactionName, vsUnitName } from '../shared/vsDataNames'
+import {
+  COMBAT_PATROL,
+  type CombatPatrol,
+  isPatrolList,
+  patrolEnhancement,
+  patrolModels,
+  patrolVsId,
+  patrolWargear,
+} from '../core/combatPatrol'
+import { listPatrol } from '../shared/combatPatrols'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import { app } from './app'
 import { CombatRefusal, detachmentId, namedUnit } from './combatTools'
@@ -63,6 +73,8 @@ function strayIds(loaded: LoadedCatalogue, catalogueId: string, pick: RosterPick
  * each ID the unit doesn't offer instead, with those it does, as the caller wrote the ID and can correct it.
  */
 function listProblems(roster: SummarisedRoster, priced: Priced, loaded: LoadedCatalogue, written: readonly number[]) {
+  // A patrol its book no longer offers has said so, and names no unit to count as missing.
+  if (isPatrolList(roster)) return rosterProblems(priced, roster).map((problem) => problem.message)
   const strays = new Map(
     written.flatMap((at) => {
       const named = strayIds(loaded, roster.catalogueId, roster.picks[at]!)
@@ -202,6 +214,8 @@ export async function rosterSummary(roster: SummarisedRoster, written: readonly 
   const input = savedRosterPriceInput(roster)
   const priced = calculateRosterPrice(input, loaded, rules)
   if (!priced) return null
+  const patrol = listPatrol(loaded, roster)
+  if (patrol) return patrolSummary(roster, patrol, loaded)
   const records = vsRecordsOf(loaded, priced.detachments)
   return {
     ...readableRoster(
@@ -216,6 +230,34 @@ export async function rosterSummary(roster: SummarisedRoster, written: readonly 
     // What the builder warns under "Could not check every rule": not proven illegal, so not a problem.
     unchecked: priced.unhandled,
     ...wargearLeftOff(roster, loaded, rules, priced.units),
+  }
+}
+
+/** A Combat Patrol as `rosterSummary` gives any other list: its units come with the patrol, so none is a pick to change. */
+function patrolSummary(roster: SummarisedRoster, patrol: CombatPatrol, loaded: LoadedCatalogue) {
+  const enhancement = patrolEnhancement(patrol, roster.picks)
+  return {
+    name: roster.name,
+    faction: vsFactionName(loaded, roster.catalogueId),
+    combatPatrol: {
+      name: patrol.name,
+      enhancement: enhancement?.name ?? null,
+      enhancementChoices: patrol.enhancements.map(({ id, name }) => ({ id, name })),
+    },
+    size: COMBAT_PATROL,
+    limit: null,
+    points: 0,
+    detachments: [{ name: patrol.name, points: null }],
+    dispositions: [],
+    units: patrol.units.map((unit) => ({
+      name: unit.name,
+      models: patrolModels(unit),
+      warlord: unit.warlord === true,
+      wargear: patrolWargear(unit),
+    })),
+    records: [{ kind: 'combat-patrol', id: patrolVsId(patrol.id) }],
+    problems: [],
+    unchecked: [],
   }
 }
 

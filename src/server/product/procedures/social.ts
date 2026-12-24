@@ -925,6 +925,8 @@ export const rosterInput = z
     printedDefaults: z.literal(true).optional(),
     // Sent by clients that read a unit's customisation; a save from an older one keeps each unit's stored one.
     customUnits: z.literal(true).optional(),
+    // Sent by clients that read Combat Patrol lists; a save from an older one keeps what a stored one fields.
+    combatPatrols: z.literal(true).optional(),
     /** The version a save was written against; `saveRoster` refuses it over a roster saved since. */
     expectedUpdatedAt: z.number().int().nonnegative().optional(),
     now: z.number().int().nonnegative(),
