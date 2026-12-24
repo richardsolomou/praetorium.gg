@@ -373,6 +373,9 @@ export function importRosterFile(
   }
 }
 
+const MAX_ENTRIES = 100
+const TOO_MANY_ENTRIES = `An imported roster can contain at most ${MAX_ENTRIES} entries.`
+
 /** A list already read into army text matched unit by unit, for a caller that prices it itself. */
 export function matchParsedRoster(
   parsed: TextRoster,
@@ -395,7 +398,7 @@ export function matchParsedRoster(
     officialApp?: boolean
   } = {},
 ) {
-  if (parsed.units.length > 100) throw new Error('An imported roster can contain at most 100 entries.')
+  if (parsed.units.length > MAX_ENTRIES) throw new Error(TOO_MANY_ENTRIES)
   // A device's download from an earlier release can carry fewer of the names.
   return importTextRoster(parsed, loaded, factionNames, {
     translations,
@@ -517,7 +520,6 @@ export function importParsedRoster(
     reportedPoints: parsed.reportedPoints ?? null,
     currentPoints: final?.points ?? null,
     olderPoints,
-    sourceUnitCount: parsed.units.length,
   }
 }
 
@@ -821,6 +823,7 @@ function importTextRoster(
       unplaced: [],
       prints: [],
       keptSizes: new Set<number>(),
+      sourceUnitCount: parsed.units.length,
     }
   }
 
@@ -960,6 +963,21 @@ function importTextRoster(
   // Some apps print a "Soul Grinder" with no allegiance at all, so the unit still comes in, as the first god's, for the player to check.
   const allegiancesOf = (name: string, ally?: string | null) =>
     CHAOS_GODS.flatMap((god) => datasheetNamed(`${god} ${normalized(name)}`, ally) ?? [])
+  // A number typed before a unit's name is its models where its datasheet fields that many, as "20 Termagants", else that
+  // many units sharing the points printed, as "2 Exocrine (280 points)". Beside a stated size it can only count units.
+  const counted = parsed.units.map((unit) => {
+    const { count, ...rest } = unit
+    if (!count) return { unit, copies: 1 }
+    const entryId = namedInAnyLanguage(normalized(unit.name)) ?? allegiancesOf(unit.name)[0]
+    const sizes = entryId ? vsSizesOf(loaded, faction.id, entryId) : []
+    const isSize = unit.models ? unit.models === count : !sizes.length || (count >= sizes[0]! && count <= sizes.at(-1)!)
+    if (isSize) return { unit: { ...rest, models: count }, copies: 1 }
+    const { points, ...unpriced } = rest
+    const each = points === undefined ? undefined : points / count
+    return { unit: each !== undefined && Number.isInteger(each) ? { ...unpriced, points: each } : unpriced, copies: count }
+  })
+  if (counted.reduce((sum, { copies }) => sum + copies, 0) > MAX_ENTRIES) throw new Error(TOO_MANY_ENTRIES)
+  parsed = { ...parsed, units: counted.flatMap(({ unit, copies }) => Array.from({ length: copies }, () => unit)) }
   // A unit's lines as its datasheet names them: in English, and one a piece.
   const upgradeNames = new Set(
     (vsDefinitionsOf(loaded)?.all('enhancement') ?? []).map((enhancement) => normalized(upgradeName(enhancement.name))),
@@ -1255,6 +1273,7 @@ function importTextRoster(
     olderData,
     prints,
     keptSizes,
+    sourceUnitCount: parsed.units.length,
   }
 }
 
@@ -1304,10 +1323,15 @@ function importedBattleSize(parsed: TextRoster, unknown: UnmatchedName[]): { lim
   return { limit: null, pointsBudget: null }
 }
 
+/** The model counts VS Data fields a datasheet at, smallest first; none where it defines none. */
+function vsSizesOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+  const unit = vsUnitIdOf(loaded, catalogueId, entryId)
+  return [...new Set(unit ? (vsDefinitionsOf(loaded)?.get('unit', unit)?.data.sizes ?? []) : [])].toSorted((a, b) => a - b)
+}
+
 /** A size a VS pick fields that its VS Data datasheet does not, as four Custodian Wardens from older app data, for the list check to refuse. */
 function vsSizeRefused(loaded: LoadedCatalogue, catalogueId: string, entryId: string, vs: VsPick): UnplacedChoice[] {
-  const unit = vsUnitIdOf(loaded, catalogueId, entryId)
-  const sizes = [...new Set(unit ? (vsDefinitionsOf(loaded)?.get('unit', unit)?.data.sizes ?? []) : [])].toSorted((a, b) => a - b)
+  const sizes = vsSizesOf(loaded, catalogueId, entryId)
   const models = Object.values(vs.models).reduce((total, n) => total + n, 0)
   if (!sizes.length || sizes.includes(models)) return []
   const [min = 0, max = 0] = [sizes[0], sizes.at(-1)]

@@ -251,4 +251,43 @@ AUTRES UNITÉS
   ])('reads nothing from %s', (_, text) => {
     expect(fromPlainListText(text)).toBeNull()
   })
+
+  it('reads bracket-priced units straight under a battle size, with no section heading', () => {
+    const parsed = fromPlainListText(`Tyranids
+Invasion Fleet
+Strike Force - 2000 Points
+
+Hive Tyrant (195 points)
+Warlord
+Painted green
+20 Termagants (120 points)
+2x Exocrine (280 points)`)
+
+    expect(parsed).toMatchObject({
+      faction: 'Tyranids',
+      detachment: 'Invasion Fleet',
+      limit: 2000,
+      units: [
+        { name: 'Hive Tyrant', points: 195, warlord: true },
+        { name: 'Termagants', points: 120, count: 20 },
+        { name: 'Exocrine', points: 280, count: 2 },
+      ],
+      unread: ['Painted green'],
+    })
+    expect(parsed!.units[0]).not.toHaveProperty('unread')
+  })
+
+  it('reads a battle size whose points are in brackets', () => {
+    expect(fromPlainListText('Necrons\nStrike Force (2000 Points)\nOverlord (85 pts)\nLokhust Lord (80 pts)')).toMatchObject({
+      faction: 'Necrons',
+      limit: 2000,
+      units: [{ name: 'Overlord' }, { name: 'Lokhust Lord' }],
+    })
+  })
+
+  it('reads no headingless text with one priced line, or with no battle size', () => {
+    expect(fromPlainListText('We play Strike Force - 2000 Points\nHive Tyrant (195 points)\nExocrine (140 points)')).toBeNull()
+    expect(fromPlainListText('Strike Force - 2000 Points\nHive Tyrant (195 points)')).toBeNull()
+    expect(fromPlainListText('Tyranids\nHive Tyrant (195 points)\nExocrine (140 points)')).toBeNull()
+  })
 })

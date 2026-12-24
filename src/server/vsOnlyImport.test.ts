@@ -273,4 +273,30 @@ ${footer}`,
       ])
     })
   })
+
+  describe('a number typed before a unit', () => {
+    const typed = (...units: string[]) =>
+      importRosterFile(
+        { file: ['Space Marines', 'Gladius Task Force', 'Strike Force - 2000 Points', '', ...units].join('\n') },
+        loaded,
+        undefined,
+        rules,
+      )
+    const sizes = (imported: ReturnType<typeof typed>) =>
+      imported.units.map((unit) => Object.values(unit.vs?.models ?? {}).reduce((sum, models) => sum + models, 0))
+
+    it('is its models where the datasheet fields that many, else that many units', () => {
+      const imported = typed(
+        '10 Intercessor Squad (170 points)',
+        '2 Intercessor Squad (170 points)',
+        '3 Intercessor Squad (10) (510 points)',
+      )
+      expect(sizes(imported)).toEqual([10, 5, 5, 10, 10, 10])
+      expect(imported).toMatchObject({ sourceUnitCount: 6, unknown: [], unplaced: [] })
+    })
+
+    it('cannot take the list past the entries an import holds', () => {
+      expect(() => typed('Intercessor Squad (85 points)', '99999999999 Intercessor Squad (85 points)')).toThrow('at most 100 entries')
+    })
+  })
 })
