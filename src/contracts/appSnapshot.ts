@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { olderCopyOf } from '../core/customUnits'
+import { olderCopyOf } from '../core/savedRoster'
 import { predatesEventHosts } from './savedSealedEvents'
 
 export const MAX_APP_SNAPSHOT_BYTES = 10_000_000

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { posthog } from 'posthog-js'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import type { OlderCopy } from '../../../core/customUnits'
+import type { OlderCopy } from '../../../core/savedRoster'
 import type { RosterPick } from '../../../core/roster'
 import type { DiscoverList } from '../../../core/rosterTrending'
 import { saveRoster } from '../../functions'
