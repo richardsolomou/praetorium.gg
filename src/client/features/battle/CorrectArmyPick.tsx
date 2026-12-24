@@ -10,11 +10,13 @@ import {
   type ChoiceClock,
   choiceLimitOf,
   inChoiceWindow,
+  partSelection,
+  sameOption,
 } from '../../../core/armyChoiceLimits'
 import type { ChoiceBattle } from '../../../core/armyChoicePress'
 import type { ArmyChoiceUse } from '../../../core/battle'
 import type { BattleView } from '../../../core/battleView'
-import { type BattleChoice, type ChoiceSelection, battleChipLabels, savedBattleChoice } from '../../../core/battleChoices'
+import { type BattleChoice, type ChoicePart, type ChoiceSelection, battleChipLabels, savedBattleChoice } from '../../../core/battleChoices'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { pressedClass } from '../../components/pressedClass'
 import type { Army } from '../../sides'
@@ -44,34 +46,49 @@ const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(
 const timedOrder = (clock: ChoiceClock, { round, phase, turn }: ArmyChoiceUse) =>
   phase !== undefined && typeof turn === 'string' ? clock.order({ round, phase, turn }) : undefined
 
+/** The options of one part of a pick made of parts, as Code Chivalric's Deed, or every option of the rule. */
+const ofPart = (part: ChoicePart | undefined) => (option: string) => !part || part.options.some((each) => sameOption(each, option))
+
 /**
- * Whether the army has a pick of `choice` a press can't put right, or an earlier moment to add a forgotten one at: a rule
- * that spends its options, holds a pick for the battle or builds up. A rule that repeats freely is put right by pressing.
+ * Whether the army has a pick of `choice`, or of one `part` of it, a press can't put right, or an earlier moment to add a
+ * forgotten one at: a rule that spends its options, holds a pick for the battle or builds up. A rule that repeats freely
+ * is put right by pressing.
  */
-export function armyPickCorrectable(army: Army, choice: BattleChoice, battle: ChoiceBattle, clock: ChoiceClock) {
+export function armyPickCorrectable(army: Army, choice: BattleChoice, battle: ChoiceBattle, clock: ChoiceClock, part?: ChoicePart) {
   const limits = army.roster?.built?.choiceLimits
-  const selection = choiceLimitOf(limits, choice.rule.name)?.selection
-  if (!selection) return false
+  const whole = choiceLimitOf(limits, choice.rule.name)?.selection
+  if (!whole) return false
+  const selection = part ? partSelection(whole, part) : whole
   if (selection.repeat === 'free' && !selection.stacks && selection.lasts !== 'battle' && selection.lasts !== 'until-completed')
     return false
-  const uses = armyChoiceUsesOf(army.choiceUses, choice.rule.name)
+  const uses = armyChoiceUsesOf(army.choiceUses, choice.rule.name).filter((use) => ofPart(part)(use.option))
   return (
     uses.length > 0 ||
-    addMoments(army, choice, selection, choicePickMoments(choice, limits, battle, army.playerId, clock), clock).length > 0
+    addMoments(army, choice, selection, choicePickMoments(choice, limits, battle, army.playerId, clock), clock, part).length > 0
   )
 }
 
 /**
- * The earlier moments a forgotten pick could be added at: none while a pick holds so no other may be made, as the
- * authority reads it (`armyChoiceStanding`), and only moments whose pick window has no pick yet where the rule takes one
- * at a time, so a Hyper-adaptation already picked offers nothing to add.
+ * The earlier moments a forgotten pick, of one `part` where named, could be added at: none while a pick holds so no other
+ * may be made, as the authority reads it (`armyChoiceStanding`), and only moments whose pick window has no pick yet where
+ * the rule takes one at a time, so a Hyper-adaptation already picked offers nothing to add. A part holds on its own, so a
+ * forgotten Quality is added while the Deed stands.
  */
-function addMoments(army: Army, choice: BattleChoice, selection: ChoiceSelection, moments: readonly PickMoment[], clock: ChoiceClock) {
+function addMoments(
+  army: Army,
+  choice: BattleChoice,
+  selection: ChoiceSelection,
+  moments: readonly PickMoment[],
+  clock: ChoiceClock,
+  part?: ChoicePart,
+) {
   const rule = choice.rule.name
   const labels = choice.options.map(({ label }) => label)
   const limits = army.roster?.built?.choiceLimits
-  if (!selection.stacks && armyChoiceStanding(limits, rule, army.choiceUses, clock, labels).locked) return []
-  const uses = armyChoiceUsesOf(army.choiceUses, rule)
+  const standing = armyChoiceStanding(limits, rule, army.choiceUses, clock, labels)
+  const held = part ? standing.parts?.find((each) => each.part.name === part.name)?.locked : standing.locked
+  if (!selection.stacks && held) return []
+  const uses = armyChoiceUsesOf(army.choiceUses, rule).filter((use) => ofPart(part)(use.option))
   const several = selection.stacks || selection.choose > 1 || selection.roll !== undefined
   const now = clock.order(clock.now)
   return moments.filter(({ moment }) => clock.order(moment) < now && (several || !uses.some(inChoiceWindow(selection, clock, moment))))
@@ -89,6 +106,7 @@ export function CorrectArmyPick({
   clock,
   onSend,
   className,
+  part,
 }: {
   army: Army
   choice: BattleChoice
@@ -96,11 +114,13 @@ export function CorrectArmyPick({
   clock: ChoiceClock
   onSend: SendPick
   className?: string
+  /** The one part of a pick made of parts it corrects, as Code Chivalric's Deed. */
+  part?: ChoicePart
 }) {
   const [open, setOpen] = useState(false)
   const limits = army.roster?.built?.choiceLimits
   // A Gift carried into a round beside Final Ingredient's is no pick of its own: the round that picked it is the one to correct.
-  const uses = armyChoiceUsesOf(army.choiceUses, choice.rule.name).filter((use) => !use.carried)
+  const uses = armyChoiceUsesOf(army.choiceUses, choice.rule.name).filter((use) => !use.carried && ofPart(part)(use.option))
   const moments = choicePickMoments(choice, limits, battle, army.playerId, clock)
   return (
     <>
@@ -108,6 +128,7 @@ export function CorrectArmyPick({
         variant="ghost"
         size="sm"
         className={cn('h-8 px-2 text-xs text-dim underline underline-offset-2', className)}
+        aria-label={part ? `Correct ${choice.rule.name}’s ${part.name}` : undefined}
         onClick={() => setOpen(true)}
       >
         Correct
@@ -121,6 +142,7 @@ export function CorrectArmyPick({
           moments={moments}
           onSend={onSend}
           onClose={() => setOpen(false)}
+          part={part}
         />
       ) : null}
     </>
@@ -135,6 +157,7 @@ function CorrectDialog({
   moments,
   onSend,
   onClose,
+  part,
 }: {
   army: Army
   choice: BattleChoice
@@ -143,16 +166,19 @@ function CorrectDialog({
   moments: readonly PickMoment[]
   onSend: SendPick
   onClose: () => void
+  part?: ChoicePart
 }) {
   const rule = choice.rule.name
   const limits = army.roster?.built?.choiceLimits
-  const selection = choiceLimitOf(limits, rule)!.selection!
-  const labels = choice.options.map(({ label }) => label)
+  const whole = choiceLimitOf(limits, rule)!.selection!
+  // One part is corrected as a rule of its own: its options, and its own choose or roll.
+  const selection = part ? partSelection(whole, part) : whole
+  const labels = choice.options.map(({ label }) => label).filter(ofPart(part))
   const short = battleChipLabels(rule, choice.options)
   const labelOf = (option: string) => savedBattleChoice(choice, [option])[0]!
   const shortOf = (option: string) => short.get(labelOf(option)) ?? option
   // A late pick names an earlier moment; a move may also name the one now.
-  const earlier = addMoments(army, choice, selection, moments, clock)
+  const earlier = addMoments(army, choice, selection, moments, clock, part)
   // Where the rule picks once a round, the round names the moment; where it picks at several, the turn and phase do too.
   const roundly = new Set(moments.map(({ moment }) => moment.round)).size === moments.length
   const momentName = ({ moment, own }: PickMoment) =>
@@ -174,8 +200,17 @@ function CorrectDialog({
   const [option, setOption] = useState<string | null | undefined>(undefined)
   const [rolled, setRolled] = useState<boolean | undefined>(undefined)
   const [when, setWhen] = useState<number | undefined>(undefined)
+  // A pick marked completed by mistake is put back as not completed, on its own.
+  const [reopen, setReopen] = useState(false)
   const pick = (next: number | typeof ADD) => {
     setTarget(next)
+    setOption(undefined)
+    setRolled(undefined)
+    setWhen(undefined)
+    setReopen(false)
+  }
+  const reopening = (next: boolean) => {
+    setReopen(next)
     setOption(undefined)
     setRolled(undefined)
     setWhen(undefined)
@@ -192,6 +227,7 @@ function CorrectDialog({
   const fixOf = (chosen: string | null | undefined): ChoiceFix | null => {
     if (target === ADD) return chosen && at ? { kind: 'add', option: chosen, at, ...withHow } : null
     if (!use) return null
+    if (reopen) return { kind: 'reopen', use }
     if (chosen === null) return { kind: 'take-back', use }
     if (changes(chosen)) return { kind: 'change', use, option: chosen ?? current!, ...withHow }
     return at ? { kind: 'move', use, to: at } : null
@@ -201,10 +237,12 @@ function CorrectDialog({
     return fix ? armyChoiceFix(limits, choice, army.choiceUses, clock, fix) : null
   }
   const result = fixed(option)
+  const reopenBlocked =
+    use?.completed !== undefined ? armyChoiceFix(limits, choice, army.choiceUses, clock, { kind: 'reopen', use }).blocked : undefined
   // A move is one change on its own: offered while the option and how it was picked stand as recorded, wherever another
   // moment is open to it, a pick recorded later than its only moment too.
   const moving = use !== undefined && !changes(option) && moments.some(({ moment }) => clock.order(moment) !== recorded)
-  const whenChoices = target === ADD ? earlier : moving ? moments : []
+  const whenChoices = target === ADD ? earlier : moving && !reopen ? moments : []
   const swappedWith = result?.swapped
 
   const toggle = (active: boolean, label: string, onClick: () => void, { note = '', reason = '' } = {}) => (
@@ -240,7 +278,7 @@ function CorrectDialog({
 
   return (
     <ConfirmDialog
-      title={`Correct ${rule}?`}
+      title={part ? `Correct ${rule}’s ${part.name}?` : `Correct ${rule}?`}
       description="Only for a pick recorded by mistake. The battle log shows the change."
       cancel="Cancel"
       confirm="Correct"
@@ -256,7 +294,9 @@ function CorrectDialog({
                 `round ${swappedWith.round}'s ${shortOf(swappedWith.option)} was taken back, but round ${use.round} still reads ${shortOf(use.option)}`,
                 `round ${use.round} now reads ${shortOf(option ?? use.option)}, but round ${swappedWith.round} doesn't read ${shortOf(use.option)} yet`,
               ]
-            : []
+            : reopen && use
+              ? [`round ${use.round}'s ${shortOf(use.option)} was taken back, but not recorded again yet`]
+              : []
         sends.forEach((send, index) => {
           const saved = index > 0 ? notes[index - 1] : undefined
           onSend(
@@ -279,20 +319,37 @@ function CorrectDialog({
               ...(earlier.length ? [toggle(target === ADD, 'Add a forgotten pick', () => pick(ADD))] : []),
             ])
           : null}
-        {selection.roll && target !== null
-          ? group(`How ${rule} was picked`, 'Picked by', [
-              toggle(how === false, 'Chosen', () => setRolled(false)),
-              toggle(how === true, 'Rolled', () => setRolled(true)),
+        {use?.completed !== undefined
+          ? group(`Whether ${shortOf(use.option)} was completed`, 'Completed', [
+              toggle(!reopen, `Completed R${use.completed}`, () => reopening(false), { note: 'Current' }),
+              toggle(reopen, 'Not completed', () => reopening(true), {
+                reason: reopenBlocked ? BLOCKED[reopenBlocked] : '',
+              }),
             ])
           : null}
-        {target !== null
+        {selection.roll && target !== null && !reopen
+          ? group(`How ${rule} was picked`, 'Picked by', [
+              toggle(how === false, 'Chosen', () => {
+                setReopen(false)
+                setRolled(false)
+              }),
+              toggle(how === true, 'Rolled', () => {
+                setReopen(false)
+                setRolled(true)
+              }),
+            ])
+          : null}
+        {target !== null && !reopen
           ? group(`What ${rule} should be`, 'Should be', [
               ...labels.map((label) => {
                 const blocked = label === current ? undefined : fixed(label)?.blocked
                 return toggle(
                   option === label || (option === undefined && label === current),
                   short.get(label) ?? label,
-                  () => setOption(label),
+                  () => {
+                    setReopen(false)
+                    setOption(label)
+                  },
                   { note: label === current ? 'Current' : '', reason: blocked ? BLOCKED[blocked] : '' },
                 )
               }),

@@ -14,6 +14,7 @@ import type { ArmyChoiceUse, Command } from '../../../core/battle'
 import { type BattleChoice, battleChipLabels, savedBattleChoice } from '../../../core/battleChoices'
 import { pressedClass } from '../../components/pressedClass'
 import { armyPickCorrectable, CorrectArmyPick } from './CorrectArmyPick'
+import { ArmyPickParts } from './ArmyPickParts'
 import type { Army } from '../../sides'
 import type { SendCommand } from './useCommand'
 
@@ -62,6 +63,21 @@ export function ArmyPickRow({
   const rule = choice.rule.name
   const limit = choiceLimitOf(limits, rule)
   if (!clock || !limit || (!limit.selection && !limit.allActive)) return unlimited
+  // A pick made of parts, as Code Chivalric's Deed and Quality, has a row of its own.
+  if (limit.selection?.parts && !limit.allActive)
+    return (
+      <ArmyPickParts
+        army={army}
+        choice={choice}
+        battle={battle}
+        clock={clock}
+        limit={{ ...limit, selection: limit.selection }}
+        disabled={disabled}
+        groupLabel={groupLabel}
+        onSend={onSend}
+        className={className}
+      />
+    )
   const selection = limit.selection
   const labels = choice.options.map(({ label }) => label)
   // Chosen and rolled options never mix at one moment, so once this moment has a pick the switch shows how it came.

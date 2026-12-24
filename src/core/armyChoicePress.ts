@@ -6,6 +6,8 @@ import {
   type ChoiceClock,
   choiceChangeBlocks,
   choiceLimitOf,
+  choicePartOf,
+  sameOption,
   type FrozenChoiceLimit,
   inChoiceWindow,
 } from './armyChoiceLimits'
@@ -56,7 +58,8 @@ export function armyChoicePress(
   const thisRound = uses.filter((use) => use.round === clock.now.round && use.completed === undefined)
   const labelOf = (use: ArmyChoiceUse) => savedBattleChoice(choice, [use.option])[0]!
   if (!selection) return { change: pressedChoiceChange(choice, uses.filter((use) => use.round === clock.now.round).map(labelOf), label) }
-  const how = selection.roll ? { rolled: Boolean(rolled) } : {}
+  // A part of a pick made of parts is chosen or rolled on its own, as Code Chivalric's Deed and Quality.
+  const how = (choicePartOf(selection, label)?.roll ?? selection.roll) ? { rolled: Boolean(rolled) } : {}
   if (limit && !selection.stacks && !limit.allActive && limit.addedBy?.length)
     return setPress(limits, limit, choice, allUses, thisRound, clock, label, how)
   const keepsAll = Boolean(selection.stacks || selection.choose > 1 || limit?.addedBy?.length)
@@ -138,10 +141,12 @@ export function nextPickRound(selection: ChoiceSelection, round: number) {
 
 /**
  * What marks the army's pick of a rule that holds until it is completed, as a Murderous Agenda Contract, completed this
- * round: its latest use not yet completed, named as its own option with its `rolled` unchanged, as validation requires.
+ * round: its latest use not yet completed, of `options` alone where only a part of the pick holds until then, as Code
+ * Chivalric's Deed, named as its own option with its `rolled` unchanged, as validation requires.
  */
-export function armyChoiceCompletion(allUses: readonly ArmyChoiceUse[], rule: string, _options?: readonly string[]) {
-  const use = armyChoiceUsesOf(allUses, rule).findLast((each) => each.completed === undefined)
+export function armyChoiceCompletion(allUses: readonly ArmyChoiceUse[], rule: string, options?: readonly string[]) {
+  const within = (use: ArmyChoiceUse) => !options || options.some((option) => sameOption(option, use.option))
+  const use = armyChoiceUsesOf(allUses, rule).findLast((each) => each.completed === undefined && within(each))
   if (!use) return null
   return {
     option: use.option,

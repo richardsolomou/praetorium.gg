@@ -23,7 +23,8 @@ export type ChoiceFixSend = {
 
 /**
  * A pick recorded by mistake and what it should have been: another option or the same one picked the other way
- * (`change`), no pick at all (`take-back`), the moment it was really picked (`move`), or a pick never recorded (`add`).
+ * (`change`), no pick at all (`take-back`), the moment it was really picked (`move`), a pick never recorded (`add`), or a
+ * pick marked completed by mistake, as a Murderous Agenda Contract or Code Chivalric's Deed, not completed (`reopen`).
  */
 export type ChoiceFix =
   | { kind: 'change'; use: ArmyChoiceUse; option: string; rolled?: boolean }
@@ -82,7 +83,19 @@ export function armyChoiceFix(
         ? 'active'
         : undefined
   if (fix.kind === 'take-back') return { sends: [{ option: null, corrects: corrects(fix.use) }] }
-  if (fix.kind === 'reopen') return { sends: [] }
+  if (fix.kind === 'reopen') {
+    // No command takes a completion back, and a move keeps it, so the pick is taken back and recorded again as it was, at
+    // its own moment: late where that has passed, else pressed now.
+    const { completed: _completed, overLimit: _stale, ...open } = fix.use
+    const blocked = fix.use.completed === undefined ? 'locked' : blocks([fix.use], [open], fix.use.option)
+    const option = labelOf(fix.use.option)
+    const after = allUses.filter((each) => each !== fix.use)
+    const again: ChoiceFixSend =
+      timed(fix.use) && clock.order(momentOf(fix.use)) < clock.order(clock.now)
+        ? { option, missed: momentOf(fix.use), ...how(fix.use.rolled) }
+        : armyChoicePress(limits, choice, after, clock, option, fix.use.rolled).change
+    return { sends: [{ option: null, corrects: corrects(fix.use) }, again], ...(blocked ? { blocked } : {}) }
+  }
   if (fix.kind === 'add') {
     const added = { rule, option: fix.option, ...fix.at, ...how(fix.rolled) }
     const blocked = placed(fix.option, fix.at.round) ?? blocks([], [added], fix.option)
