@@ -273,4 +273,64 @@ ${footer}`,
       ])
     })
   })
+
+  describe('a number typed before a unit', () => {
+    const typed = (...units: string[]) =>
+      importRosterFile(
+        { file: ['Space Marines', 'Gladius Task Force', 'Strike Force - 2000 Points', '', ...units].join('\n') },
+        loaded,
+        undefined,
+        rules,
+      )
+    const sizes = (imported: ReturnType<typeof typed>) =>
+      imported.units.map((unit) => Object.values(unit.vs?.models ?? {}).reduce((sum, models) => sum + models, 0))
+
+    it('is its models where the datasheet fields that many, else that many units', () => {
+      const imported = typed(
+        '10 Intercessor Squad (170 points)',
+        '2 Intercessor Squad (170 points)',
+        '3 Intercessor Squad (10) (510 points)',
+      )
+      expect(sizes(imported)).toEqual([10, 5, 5, 10, 10, 10])
+      expect(imported).toMatchObject({ sourceUnitCount: 6, unknown: [], unplaced: [] })
+    })
+
+    it('is its models under a section heading too', () => {
+      expect(sizes(typed('BATTLELINE', '- 10x Intercessor Squad – 170 pts'))).toEqual([10])
+    })
+
+    it('reports a squad over its largest size instead of adding a squad a model', () => {
+      const imported = typed('Intercessor Squad (85 points)', '20 Intercessor Squad (340 points)')
+      expect(imported.units).toHaveLength(2)
+      expect(imported.unplaced).toHaveLength(1)
+    })
+
+    it('reports more models than a squad of one fixed size, instead of importing its own size', () => {
+      const unit = { [intercessorSquad.unit]: record('Intercessor Squad', { faction: spaceMarines.faction, keywords: [], sizes: [5] }) }
+      const imported = importRosterFile(
+        { file: 'Space Marines\nStrike Force - 2000 Points\nBATTLELINE\n5 Intercessor Squad\n10 Intercessor Squad' },
+        vsOnlyCatalogue(vsOnlyLoaded({ definitions: { unit } })),
+        undefined,
+        rules,
+      )
+      expect(sizes(imported)).toEqual([5])
+      expect(imported.unknown).toMatchObject([{ name: '10 Intercessor Squad' }])
+    })
+
+    it('shares the wargear between the units', () => {
+      const imported = typed('2 Intercessor Squad (170 points)', '10x Bolt Rifle', 'Intercessor Squad (85 points)')
+      expect(sizes(imported)).toEqual([5, 5, 5])
+      expect(imported.unplaced).toEqual([])
+    })
+
+    it.each(['Warlord', '1x Warlord', 'Enhancement: Artificer Armour'])('gives a line taken once to the first of the units: %s', (line) => {
+      // Neither is one this squad can take, so each unit given the line is reported.
+      const imported = typed('2 Intercessor Squad (170 points)', line, 'Intercessor Squad (85 points)')
+      expect(imported.unplaced.map(({ unit }) => unit)).toEqual(['Intercessor Squad (entry 1)'])
+    })
+
+    it('cannot take the list past the entries an import holds', () => {
+      expect(() => typed('Intercessor Squad (85 points)', '99999999999 Intercessor Squad (10) (170 points)')).toThrow('at most 100 entries')
+    })
+  })
 })
