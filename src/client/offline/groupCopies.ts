@@ -1,5 +1,7 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
 import type { LocalState } from '../../contracts/localState'
+import { SAVED_COPIES_BATCH } from '../../contracts/savedCopies'
+import { chunks } from '../../core/collections'
 import { hiddenFromViewer } from '../../core/group'
 import { openGroup, openSealedEvent } from '../functions'
 import { groupsQuery } from '../queries/groups'
@@ -20,30 +22,41 @@ const groupOf = (data: unknown) => (data as { group?: { token: string } | null }
 /** The event's own answer, as against its lists, battles and results. */
 const isEvent = ({ queryKey }: { queryKey: QueryKey }) => queryKey[0] === 'sealed-event' && queryKey[2] !== 'results'
 
+/** The tokens a saved event read names. An old link names a group, whose token covers each of its games, beside the event's own. */
+function eventIn([name, token, ...rest]: QueryKey): { token: string; eventToken: string | undefined } {
+  const named = name === 'sealed-event' && rest[0] === 'results' ? rest[1] : rest[0]
+  return { token: String(token), eventToken: typeof named === 'string' && named !== 'current' ? named : undefined }
+}
+type EventNames = ReturnType<typeof eventIn>
+const eventId = ({ token, eventToken }: EventNames) => JSON.stringify([token, eventToken ?? null])
+
+/** What this device holds of the event itself: the answer under its own token, or the one event its host's address opens. */
+const heldEvent = (client: QueryClient, { token, eventToken }: EventNames) =>
+  client.getQueryData(sealedEventKey(token, eventToken)) ?? client.getQueryData(sealedEventKey(token))
+
+async function inBatches<T>(all: Iterable<T>, ask: (one: T) => Promise<void>) {
+  for (const batch of chunks([...all], SAVED_COPIES_BATCH)) await Promise.all(batch.map(ask))
+}
+
 /**
- * The events whose answer says the player may not open them. A list, battles or results can be saved without the event they
- * belong to, as a list opened by its own link is, so that event is asked for; one that can't be asked about stays.
+ * The events, by `eventId`, whose answer says the player may not open them. A list, battles or results can be saved without
+ * the event they belong to, as a list opened by its own link is, so that event is asked for; one that can't be asked about
+ * stays.
  */
 async function closedEvents(client: QueryClient) {
-  const saved = client.getQueryCache().getAll()
-  const known = new Set(saved.filter((query) => isEvent(query) && query.state.data).map(({ queryKey }) => queryKey[1]))
-  // An old link names a group beside its event, so the event's own token goes with the question.
-  const unknown = new Map<string, string | undefined>()
-  for (const query of saved) {
-    const [name, token, ...rest] = query.queryKey as (string | null | undefined)[]
-    if (EVENT_READS.has(String(name)) && !isEvent(query) && token && !known.has(token))
-      unknown.set(token, (name === 'sealed-event' ? rest[1] : rest[0]) ?? undefined)
+  const unknown = new Map<string, EventNames>()
+  for (const query of client.getQueryCache().getAll()) {
+    if (!EVENT_READS.has(String(query.queryKey[0])) || isEvent(query)) continue
+    const event = eventIn(query.queryKey)
+    if (!heldEvent(client, event)) unknown.set(eventId(event), event)
   }
-  const closed = new Set<unknown>()
+  const closed = new Set<string>()
   // The answer is saved beside what was read under it, so the next check need not ask again.
-  await Promise.all(
-    [...unknown].map(async ([token, eventToken]) => {
-      const queryKey = sealedEventKey(token, eventToken)
-      const queryFn = () => openSealedEvent({ data: { token, eventToken } })
-      const event = await client.query({ queryKey, queryFn, staleTime: 0 }).catch(() => undefined)
-      if (event === null) closed.add(token)
-    }),
-  )
+  await inBatches(unknown.values(), async (event) => {
+    const queryKey = sealedEventKey(event.token, event.eventToken)
+    const answer = await client.query({ queryKey, queryFn: () => openSealedEvent({ data: event }), staleTime: 0 }).catch(() => undefined)
+    if (answer === null) closed.add(eventId(event))
+  })
   return closed
 }
 
@@ -83,13 +96,13 @@ export async function dropClosedGroups(client: QueryClient, staleTime: number) {
   // Another account's screens are not judged by what this one may open.
   if ((!closed.size && !events.size) || player()?.id !== me?.id) return
   // What was read under an event goes with it.
-  for (const query of cache.getAll()) if (isEvent(query) && closed.has(groupOf(query.state.data))) events.add(query.queryKey[1])
+  const closedEvent = (event: EventNames) => events.has(eventId(event)) || closed.has(groupOf(heldEvent(client, event)))
   client.removeQueries({
     type: 'inactive',
     predicate: ({ queryKey }) =>
       GROUP_READS.has(String(queryKey[0]))
         ? groupsIn(queryKey).some((token) => closed.has(token))
-        : EVENT_READS.has(String(queryKey[0])) && events.has(queryKey[1]),
+        : EVENT_READS.has(String(queryKey[0])) && closedEvent(eventIn(queryKey)),
   })
   const gone = ([, { data }]: (typeof documents)[number]) => closed.has(groupOf(data))
   if (!documents.some(gone)) return
@@ -112,13 +125,11 @@ async function closedGroups(client: QueryClient, saved: ReadonlySet<unknown>, me
     client.query({ ...sealedEventsQuery(), staleTime }).catch(() => null),
   ])
   const closed = new Set<unknown>()
-  await Promise.all(
-    [...saved].map(async (token) => {
-      const line = groups.find((group) => group.token === token)
-      if (line ? line.visibility === 'public' || line.ownMember?.status === 'accepted' : await opens(String(token), me)) return
-      closed.add(token)
-    }),
-  )
+  await inBatches(saved, async (token) => {
+    const line = groups.find((group) => group.token === token)
+    const open = line ? line.visibility === 'public' || line.ownMember?.status === 'accepted' : await opens(String(token), me)
+    if (!open) closed.add(token)
+  })
   return closed
 }
 

@@ -152,7 +152,13 @@ it('keeps a list saved without its event until the event itself says the player 
     return token === 'mine' && eventToken === 'mine-game' ? { group: { token: 'mine' } } : null
   })
   const lists = (['cup', 'unreachable', 'mine', 'closed'] as const).map((token) => sealedEventRosterKey(token, `${token}-game`, 'rival'))
-  const others = [sealedEventBattlesKey('closed', 'closed-game'), sealedEventResultsKey('closed', 'closed-game')]
+  const others = [
+    sealedEventBattlesKey('closed', 'closed-game'),
+    sealedEventResultsKey('closed', 'closed-game'),
+    // Another game of the same group, deleted since: it goes alone.
+    sealedEventRosterKey('mine', 'deleted-game', 'rival'),
+    sealedEventResultsKey('mine', 'deleted-game'),
+  ]
   save([...lists, ...others].map((key) => [key, {}]))
 
   await dropClosedGroups(client, 0)
