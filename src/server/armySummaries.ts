@@ -1,4 +1,5 @@
-import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
+import { setImmediate as yieldToEventLoop, setTimeout as pause } from 'node:timers/promises'
+import { isDeepStrictEqual } from 'node:util'
 import {
   ARMY_SUMMARIES_MAX,
   type ArmyListing,
@@ -20,7 +21,7 @@ import { currentFingerprint, playedFingerprint, pricingFingerprint } from './pri
 import { cachedRosterAssessmentsFor, heldRosterAssessments } from './rosterPrices'
 import { reportServerFailure } from './serverTelemetry'
 import { priceRevisionFor } from './storedRosterPrices'
-import { PICKS_BATCH, pickedArmies, publicRostersOn } from './summarisedArmies'
+import { PICKS_BATCH, pickedArmies, publicRostersOn, type SummarisedArmy } from './summarisedArmies'
 
 type Priceable = Parameters<typeof cachedRosterAssessmentsFor>[0][number]
 type PlayedArmies = Parameters<ReturnType<typeof app>['service']['battleFeedService']['playedArmyPicks']>[0]
@@ -91,7 +92,10 @@ async function storedSummaries(lists: readonly { listing: ArmyListing; fingerpri
       if (!row || !servesListing(row, fingerprint!, versions)) continue
       const summary = { points: row.points, problem: row.problem, fielded: row.fielded }
       summaries[index] = summary
-      if (listing.battleId === null && versions(row.catalogueId) === 'current') knownStored.set(storedKey(listing, fingerprint!), summary)
+      if (listing.battleId !== null || versions(row.catalogueId) !== 'current') continue
+      // One known already was stored while this row was read, so it may correct it (`currentSummariesRecheck`).
+      const key = storedKey(listing, fingerprint!)
+      if (!knownStored.has(key)) knownStored.set(key, summary)
     }
   }
   return summaries
@@ -143,6 +147,12 @@ async function summarise(lists: readonly ArmyPricing[], { warm = false }: Summar
 /** One write after another, since a read that priced every list, after a points update, would otherwise take the whole pool. */
 let writing: Promise<unknown> = Promise.resolve()
 
+function writeInTurn(rows: readonly StoredArmySummary[], versions: VersionOf) {
+  const written = writing.then(() => storeRows(rows, versions))
+  writing = written.catch(() => undefined)
+  return written
+}
+
 /**
  * Each list's summary, by position. A public roster on the current rules version or an earlier one, and a finished battle's
  * army on any, reads the summary stored for the same fingerprint, and is priced when none is: so a new server prices no
@@ -158,10 +168,84 @@ export async function armySummariesFor(lists: readonly ArmyPricing[], reading: S
   // the request, rewriting one changes nothing, and the write checks in its own transaction that each list is still public.
   const rosters = rows.filter(({ battleId }) => battleId === null)
   for (const batch of chunks(rosters, ARMY_SUMMARIES_MAX))
-    writing = writing
-      .then(() => storeRows(batch, versions))
-      .catch((error: unknown) => reportServerFailure({ event: 'army_summaries_store_failed', error }, 'warn'))
+    void writeInTurn(batch, versions).catch((error: unknown) =>
+      reportServerFailure({ event: 'army_summaries_store_failed', error }, 'warn'),
+    )
   return summaries
+}
+
+/**
+ * How long after its start the recheck waits. The server it replaces runs until the first health probe the new one
+ * answers, at most 20 seconds, and Docker's ten-second grace period. It may price as an older release did, so what it
+ * stored last is there to correct once this has passed, and it stores nothing after.
+ */
+const RECHECK_AFTER_MS = 2 * 60_000
+
+/** How long the recheck pauses after each page of lists, so requests are served in between. */
+const RECHECK_PAUSE_MS = 100
+
+/**
+ * Prices every public list on the current rules version once per process, from the list alone, and stores again each one
+ * whose stored summary differs: a release that changes how a list prices without a new `ASSESSMENT_VERSION` keeps every
+ * key, so its rows would otherwise answer until the list or the prices change. How many differed is reported as one
+ * warning, since each is a missed version. A list with no row that answers is left to its next reader. It stops once
+ * `current` says a newer catalogue replaced its own, whose warm-up then runs it again.
+ */
+export function currentSummariesRecheck() {
+  let done = false
+  return async (current: () => boolean) => {
+    if (done) return
+    await pause(RECHECK_AFTER_MS, undefined, { ref: false })
+    const startedAt = performance.now()
+    const versions = await versionsNow()
+    let checked = 0
+    let corrected = 0
+    try {
+      for await (const page of publicRostersOn(app().service.rosterService, (catalogueId) => versions(catalogueId) === 'current')) {
+        if (!current()) return
+        const { answered, rows } = await wrongSummaries(page, versions)
+        // A catalogue swapped in meanwhile may have priced some of these.
+        if (!current()) return
+        if (rows.length) await writeInTurn(rows, versions)
+        checked += answered
+        corrected += rows.length
+        await pause(RECHECK_PAUSE_MS, undefined, { ref: false })
+      }
+      done = true
+    } finally {
+      if (corrected) reportServerFailure({ event: 'army_summaries_corrected', summaries: corrected }, 'warn')
+      console.info({
+        event: 'army_summaries_rechecked',
+        checked,
+        corrected,
+        finished: done,
+        duration_ms: Math.round(performance.now() - startedAt),
+      })
+    }
+  }
+}
+
+/** How many of these lists a stored summary answers for, and the row to store for each whose summary differs from its price now. */
+async function wrongSummaries(lists: readonly SummarisedArmy[], versions: VersionOf) {
+  const lookups = lists.map(({ listing }) => ({ key: listing.id, userId: listing.userId }))
+  // From storage, since what this process knows is stored is what it read there.
+  const stored = new Map((await app().repository.armySummaries(lookups)).map((row) => [row.key, row]))
+  const answered = lists.flatMap(({ listing, priceable }) => {
+    const row = stored.get(listing.id)
+    const fingerprint = fingerprintOf({ listing, priceable }, versions)
+    return row && fingerprint !== null && servesListing(row, fingerprint, versions) ? [{ row, priceable }] : []
+  })
+  // Uncached, so no price held or stored answers for the one being checked.
+  const priced = await cachedRosterAssessmentsFor(
+    answered.map(({ priceable }) => priceable),
+    { cache: false },
+  )
+  const rows = answered.flatMap(({ row }, index) => {
+    const now = { ...row, ...summaryOf(priced[index]!) }
+    // A list with no total could not be priced at all, which says nothing of the one stored.
+    return now.points === null || isDeepStrictEqual(now, { ...row }) ? [] : [now]
+  })
+  return { answered: answered.length, rows }
 }
 
 /**
