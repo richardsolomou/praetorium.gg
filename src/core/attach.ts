@@ -1,4 +1,4 @@
-import { uniqueBy } from './collections'
+import { remember, uniqueBy } from './collections'
 import { normalizedName, withoutFactionPrefix } from './name'
 import type { EvaluationError, Selection } from './roster'
 import { sameText } from './text'
@@ -264,17 +264,16 @@ const uniqueNormalizedNames = (values: readonly string[]) => uniqueBy(values, no
  * its Warlord say so, which no datasheet link records.
  */
 export function admitsHost(attachment: Attachment, hostName: string, hostKeywords?: readonly string[], hostUnit?: string): boolean {
+  const host = normalizedName(hostName)
   // A name the record types stands only for its units, where the host's own is known (`hostUnits`).
-  const standsFor = (target: string) => {
-    const units = hostUnit ? attachment.hostUnits?.[normalizedName(target)] : undefined
-    return !units || units.includes(hostUnit!)
-  }
-  const named = (targets: readonly string[] = []) => targets.some((target) => sameText(target, hostName) && standsFor(target))
-  const held = new Set((hostKeywords ?? []).map(heldKeyword))
+  const units = hostUnit ? attachment.hostUnits?.[host] : undefined
+  const standsFor = !units || units.includes(hostUnit!)
+  const named = (targets: readonly string[] = []) => standsFor && normalizedNames(targets).has(host)
+  const held = heldKeywords(hostKeywords ?? [])
   const holds = (keywords: readonly string[] = [], excluded: readonly string[] = []) =>
     keywords.length > 0 &&
-    keywords.every((keyword) => held.has(heldKeyword(keyword))) &&
-    !excluded.some((keyword) => held.has(heldKeyword(keyword)))
+    [...heldKeywords(keywords)].every((keyword) => held.has(keyword)) &&
+    ![...heldKeywords(excluded)].some((keyword) => held.has(keyword))
   return (
     named(attachment.targets) ||
     (attachment.roles ?? []).some((role) => named(role.targets)) ||
@@ -291,6 +290,15 @@ export function admitsHost(attachment: Attachment, hostName: string, hostKeyword
 }
 
 const heldKeyword = (keyword: string) => withoutFactionPrefix(normalizedName(keyword))
+
+/**
+ * Each list of names or keywords, normalised once however many units it is judged against: the builder judges every unit
+ * of a list against every datasheet of its book after each edit.
+ */
+const normalizedLists = new WeakMap<readonly string[], ReadonlySet<string>>()
+const heldLists = new WeakMap<readonly string[], ReadonlySet<string>>()
+const normalizedNames = (names: readonly string[]) => remember(normalizedLists, names, () => new Set(names.map(normalizedName)))
+const heldKeywords = (keywords: readonly string[]) => remember(heldLists, keywords, () => new Set(keywords.map(heldKeyword)))
 
 /**
  * The place `attachment` takes in `host`: the role a rule it holds names for that host (`roles`), else one joined as part
@@ -383,8 +391,7 @@ const leadsBeside = (attachment: Attachment | null | undefined, host: Attachment
   )
 
 /** Whether a unit holds a keyword in this list, or might: one whose keywords are not known is not refused for it. */
-const holdsKeyword = (party: AttachmentParty, keyword: string) =>
-  !party.keywords || party.keywords.some((held) => heldKeyword(held) === heldKeyword(keyword))
+const holdsKeyword = (party: AttachmentParty, keyword: string) => !party.keywords || heldKeywords(party.keywords).has(heldKeyword(keyword))
 
 /** Why a unit may not join `host` as part of it: no join of its admits the host, or its leader, or a unit joined there already. */
 function joinRefusals<T extends AttachmentParty>(

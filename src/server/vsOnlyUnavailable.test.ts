@@ -212,6 +212,7 @@ describe('a saved pick nothing builds, beside the picks it joins', () => {
       entryId: intercessorSquad.entryId,
       entryName: 'Intercessor Squad',
       message: 'has 2 enhancements, but a unit, attached or not, can have only one',
+      waivable: true,
     })
   })
 
@@ -222,6 +223,7 @@ describe('a saved pick nothing builds, beside the picks it joins', () => {
       entryId: intercessorSquad.entryId,
       entryName: 'Intercessor Squad',
       message: 'has 2 enhancements, but a unit, attached or not, can have only one',
+      waivable: true,
     })
   })
 

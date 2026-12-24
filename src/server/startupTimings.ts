@@ -18,13 +18,6 @@ export function startupTimings({
     print(`Node startup: ${stage} took ${Math.round(to - from)}ms${held}, from ${Math.round(from)}ms to ${Math.round(to)}ms`)
   }
   return {
-    /** A stage that holds the thread from start to end. */
-    held: <T>(stage: string, work: () => T): T => {
-      const from = now()
-      const result = work()
-      report(stage, from, now() - from)
-      return result
-    },
     time: async <T>(stage: string, work: () => T | Promise<T>): Promise<T> => {
       const from = now()
       try {

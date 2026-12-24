@@ -70,6 +70,7 @@ const combatSheet = (sheet: Datasheet): Datasheet => ({
   loadout: null,
   wargearOptions: [],
   wargearGroups: undefined,
+  removedAbilities: undefined,
   baseSize: null,
   transport: null,
   costs: [],

@@ -14,9 +14,8 @@ import { showsOptionalDatasheet, type SourceTaggedDatasheet, useHiddenDatasheetS
 type Sheet = SourceTaggedDatasheet & { id: string }
 
 /** The other datasheets a player says these models also count as, such as a magnetised kit's builds; nothing shows without any. */
-export function CollectionCountsAs({ entryId, candidates }: { entryId: string; candidates: readonly Sheet[] }) {
-  const { data } = useQuery(collectionCountsAsQuery())
-  const saved = data?.[entryId] ?? []
+export function CollectionCountsAs({ saved, candidates }: { saved?: readonly string[]; candidates: readonly Sheet[] }) {
+  if (!saved?.length) return null
   const names = candidates.filter((sheet) => saved.includes(sheet.id)).map((sheet) => sheet.name)
   return names.length ? (
     <p data-counts-as className="text-xs break-words text-dim">

@@ -1,4 +1,5 @@
 import { MAX_REFERENCE_PART_BYTES, queryIndex } from '../../contracts/offlineReference'
+import { savedAnswer } from '../../shared/vsDataParts'
 import type { ReferenceWorkerAnswer, ReferenceWorkerRequest } from './reference.worker'
 import { readPart } from './referenceStore'
 
@@ -8,8 +9,8 @@ let worker: Promise<Worker | null> | undefined
 const pending = new Map<number, Pending>()
 let requests = 0
 
-const decodeInPage = async (asset: string, key: string, network: boolean) =>
-  queryIndex(await readPart(asset, MAX_REFERENCE_PART_BYTES, network)).get(key)
+const decodeInPage = async (asset: string, key: string, network: boolean, part?: string) =>
+  savedAnswer(queryIndex(await readPart(asset, MAX_REFERENCE_PART_BYTES, network)).get(key), part)
 
 /** The worker that decodes parts, or null where none can run, which leaves the page to decode them itself. */
 function referenceWorker() {
@@ -41,15 +42,15 @@ function referenceWorker() {
 
 /**
  * One saved query from a downloaded part, decoded in a worker so a page that opens on a tap never parses a whole
- * part; only the query's own data crosses back.
+ * part; only the query's own data crosses back, or where `part` is given, only that part of its units (`vsDataPart`).
  */
-export async function readSavedQuery(asset: string, key: readonly unknown[], network: boolean): Promise<unknown> {
+export async function readSavedQuery(asset: string, key: readonly unknown[], network: boolean, part?: string): Promise<unknown> {
   const json = JSON.stringify(key)
   const reader = await referenceWorker()
-  if (!reader) return decodeInPage(asset, json, network)
+  if (!reader) return decodeInPage(asset, json, network, part)
   return new Promise((resolve, reject) => {
     const id = ++requests
-    pending.set(id, { resolve, reject, inPage: () => decodeInPage(asset, json, network).then(resolve, reject) })
-    reader.postMessage({ id, asset: new URL(asset, location.href).href, key: json, network } satisfies ReferenceWorkerRequest)
+    pending.set(id, { resolve, reject, inPage: () => decodeInPage(asset, json, network, part).then(resolve, reject) })
+    reader.postMessage({ id, asset: new URL(asset, location.href).href, key: json, network, part } satisfies ReferenceWorkerRequest)
   })
 }

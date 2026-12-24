@@ -48,6 +48,8 @@ type RosterUnitMenu = {
   onDuplicate: (index: number) => void
   canDuplicate: boolean
   duplicateLimit: string | null
+  /** As the card's own (`UnitCard`). */
+  pricedAs?: string
   onSaveLoadout?: (index: number) => void
   onSaveAttachedUnit?: (index: number) => void
   onDetachFromUnit?: (index: number) => void
@@ -64,6 +66,7 @@ export function rosterUnitMenu(
     onDuplicate,
     canDuplicate,
     duplicateLimit,
+    pricedAs,
     onSaveLoadout,
     onSaveAttachedUnit,
     onDetachFromUnit,
@@ -78,6 +81,7 @@ export function rosterUnitMenu(
     onDuplicate: () => onDuplicate(index),
     canDuplicate,
     duplicateLimit,
+    pricedAs,
     onSaveLoadout: onSaveLoadout && (() => onSaveLoadout(index)),
     onSaveAttachedUnit: onSaveAttachedUnit && (() => onSaveAttachedUnit(index)),
     onDetach: onDetachFromUnit && (() => onDetachFromUnit(index)),

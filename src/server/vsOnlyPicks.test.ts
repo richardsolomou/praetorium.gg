@@ -60,7 +60,9 @@ describe('a native VS pick with no BSData definitions', () => {
     const { built, points, errors } = fielded(launchers(3))
     expect(built.size.models).toBe(10)
     expect(points).toBe(170)
-    expect(errors).toEqual([{ entryId, entryName: 'Intercessor Squad', message: 'takes at most 2 Grenade Launcher, has 3' }])
+    expect(errors).toEqual([
+      { entryId, entryName: 'Intercessor Squad', message: 'takes at most 2 Grenade Launcher, has 3', waivable: true },
+    ])
     expect(fielded(launchers(2)).errors).toEqual([])
   })
 

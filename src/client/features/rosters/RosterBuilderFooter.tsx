@@ -1,12 +1,24 @@
+import { DisclosureChevron } from '../../components/DisclosureChevron'
 import { WaiverChip } from '../../components/FormatWaivers'
+import { countLabel, formatList } from '../../text'
+import { groupBy } from '../../../core/collections'
 import type { FormatRule } from '../../../core/battle'
-import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
+import { blockingErrors } from '../../../core/rosterLegality'
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { UnavailableSelection } from '../../../core/rosterSelections'
 import { requestNativeHaptic } from '../../nativeBridge'
 import { advanceOnboarding } from '../onboarding/onboarding'
+
+type RosterError = {
+  entryId: string
+  entryName: string
+  message: string
+  waivable?: true
+  unavailable?: readonly UnavailableSelection[]
+}
 
 type Props = {
   loading: boolean
@@ -26,7 +38,8 @@ type Props = {
   onRetrySave: () => void
   /** A visitor's way to keep the list, which takes them through signing up. */
   onSave?: () => void
-  errors: readonly { entryId: string; entryName: string; message: string; unavailable?: readonly UnavailableSelection[] }[]
+  errors: readonly RosterError[]
+  waivedRules: readonly string[]
   /** Drops saved selections the editor cannot show, so they cannot be cleared there. */
   onResetOptions?: (unavailable: readonly UnavailableSelection[]) => void
   unhandled: readonly string[]
@@ -51,6 +64,7 @@ export function RosterBuilderFooter({
   onRetrySave,
   onSave,
   errors,
+  waivedRules,
   onResetOptions,
   unhandled,
   frozen,
@@ -77,6 +91,14 @@ export function RosterBuilderFooter({
       root.removeProperty('--roster-footer-height')
     }
   }, [])
+  const blocking = blockingErrors(errors, waivedRules)
+  const waived = groupBy(
+    errors.filter((error) => !blocking.includes(error)),
+    (error) => error.message,
+  )
+  const [showWaived, setShowWaived] = useState(false)
+  const waivedId = useId()
+  const waivedShown = !frozen && showWaived && waived.size > 0
   // Whether the list is legal is only known from its own price, so a total from an earlier one says only that.
   const status = unchecked
     ? { label: 'Could not check', tone: 'text-discarded' }
@@ -88,9 +110,11 @@ export function RosterBuilderFooter({
           ? { label: 'Not legal', tone: 'text-destructive' }
           : !hasUnits
             ? { label: '', tone: 'text-dim' }
-            : points > limit
-              ? { label: 'Limit off', tone: 'text-dim' }
-              : { label: 'Legal', tone: 'text-achieved' }
+            : waived.size
+              ? { label: 'Rules off', tone: 'text-dim' }
+              : points > limit
+                ? { label: 'Limit off', tone: 'text-dim' }
+                : { label: 'Legal', tone: 'text-achieved' }
   return (
     <footer ref={footer} data-roster-footer className="@container sticky bottom-0 z-20 border-t border-edge bg-void px-4 pt-3.5 pb-2.5">
       {/* Along the top edge, over the border, so it takes no line of its own. */}
@@ -112,9 +136,11 @@ export function RosterBuilderFooter({
                     ? 'Over the points limit'
                     : illegal
                       ? 'Roster is not legal'
-                      : points > limit
-                        ? 'Points limit switched off'
-                        : 'Within the points limit'}
+                      : waived.size
+                        ? 'Roster breaks list rules it has switched off'
+                        : points > limit
+                          ? 'Points limit switched off'
+                          : 'Within the points limit'}
             </span>
           )}
           <span className="flex flex-wrap items-baseline gap-x-3">
@@ -152,6 +178,19 @@ export function RosterBuilderFooter({
               </span>
             )}
             <WaiverChip rules={waivers} />
+            {!frozen && waived.size ? (
+              // The player chose to play past these, so they take no room until asked for.
+              <button
+                type="button"
+                className="flex items-center gap-0.5 text-2xs whitespace-nowrap text-dim hover:text-bone"
+                aria-expanded={showWaived}
+                aria-controls={waivedShown ? waivedId : undefined}
+                onClick={() => setShowWaived((shown) => !shown)}
+              >
+                <DisclosureChevron open={showWaived} className="size-3.5" />
+                {countLabel(waived.size, 'broken rule')}
+              </button>
+            ) : null}
             {sealedEventWarning}
           </span>
         </span>
@@ -195,9 +234,9 @@ export function RosterBuilderFooter({
           </Button>
         </div>
       ) : null}
-      {!frozen && errors.length ? (
+      {!frozen && blocking.length ? (
         <ul className="mt-2 space-y-1 rounded-lg border border-destructive/40 bg-destructive/5 p-2.5 text-xs text-destructive">
-          {errors.slice(0, 8).map((error) => (
+          {blocking.slice(0, 8).map((error) => (
             // Copies of one datasheet can be named apart, each a line of its own.
             <li key={`${error.entryId}-${error.entryName}-${error.message}`} className="flex items-center gap-2">
               <span className="min-w-0 flex-1">
@@ -208,6 +247,15 @@ export function RosterBuilderFooter({
                   Reset options
                 </Button>
               ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {waivedShown ? (
+        <ul id={waivedId} className="mt-2 space-y-0.5 text-xs text-dim">
+          {[...waived].map(([message, broken]) => (
+            <li key={message}>
+              {formatList(broken.map((error) => error.entryName))}: {message}
             </li>
           ))}
         </ul>

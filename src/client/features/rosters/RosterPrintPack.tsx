@@ -12,6 +12,7 @@ import { nicknamedUnit } from '../../../core/unitNotes'
 import { customTextParts } from '../../../core/listText'
 import { savedCustom } from './customUnitPicks'
 import type { FormatRuleId, OptionalRuleId } from '../../../core/battle'
+import { blockingErrors } from '../../../core/rosterLegality'
 import { enforces, fieldedUnits, pickedOptionalRules, pointsBudgetOf, startingEmbarks, waivedFormatRules } from '../../../core/battle'
 import { factionQuery, detachmentRulesQuery, loadoutDatasheetsQuery, priceQuery, unitBattleDetailsQuery } from '../../queries'
 import { ruleAbilitySummariesQuery, ruleUnitsQuery } from '../../queries/references'
@@ -258,7 +259,9 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
   const disposition = factionDisposition(data.faction, input.price.disposition)
   const warnings = [
     ...(input.draft ? ['Unsaved draft on this device.'] : []),
-    ...(input.price.errors.length ? ['Resolve roster validation messages before playing this list.'] : []),
+    ...(blockingErrors(input.price.errors, input.waivedRules).length
+      ? ['Resolve roster validation messages before playing this list.']
+      : []),
     ...(enforces(input.waivedRules, 'points-limit') && input.price.points > budget ? ['Over the points limit.'] : []),
     ...(input.price.unhandled.length ? ['Some restrictions could not be checked. Read the source rules before playing.'] : []),
     ...waivedFormatRules(input.limit, input.waivedRules, input.pointsBudget).map((rule) => `Waived rule: ${rule.label}`),

@@ -93,6 +93,16 @@ it.each(['rosters', 'sealed-events'] as const)('refreshes sealed event roster sh
   expect(client.getQueryState(key)?.isInvalidated).toBe(true)
 })
 
+it.each(['sealed-events', 'sealed-event', 'sealed-event-battle-options', 'friend-sealed-event-rosters'])(
+  'rereads %s once the events a player may find change',
+  async (family) => {
+    const client = new QueryClient()
+    client.setQueryData([family, 'token'], [])
+    await batchedInvalidation(client)(productFamilies('sealed-events'))
+    expect(client.getQueryState([family, 'token'])?.isInvalidated).toBe(true)
+  },
+)
+
 it('refreshes opponent choices when a practice account is removed', async () => {
   const client = new QueryClient()
   client.setQueryData(['opponents'], [])
@@ -215,10 +225,11 @@ describe('coalesced signal refreshes', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 
-  it('refreshes at once, then once more for every burst inside the window', () => {
+  it('refreshes at once, then once more for every burst inside the window', async () => {
     const run = vi.fn()
     const refresh = coalescedBy(10_000, run)
     refresh('battles')
+    await Promise.resolve()
     refresh('battles')
     refresh('battles')
     expect(run).toHaveBeenCalledTimes(1)
@@ -236,10 +247,20 @@ describe('coalesced signal refreshes', () => {
     expect(run.mock.calls).toEqual([['battles'], ['standings']])
   })
 
-  it('drops a pending refresh when cancelled', () => {
+  it('refreshes once for the signals a reconnect replays together', () => {
     const run = vi.fn()
     const refresh = coalescedBy(10_000, run)
     refresh('battles')
+    refresh('battles')
+    vi.advanceTimersByTime(10_000)
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops a pending refresh when cancelled', async () => {
+    const run = vi.fn()
+    const refresh = coalescedBy(10_000, run)
+    refresh('battles')
+    await Promise.resolve()
     refresh('battles')
     refresh.cancel()
     vi.advanceTimersByTime(10_000)

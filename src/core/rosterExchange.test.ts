@@ -102,9 +102,9 @@ describe('roster exchange codes', () => {
     ).toEqual([true, true, false])
   })
 
-  it('refuses a newer format version', async () => {
+  it.each([7])('refuses format %i, which it does not read', async (version) => {
     const code = await encodeRosterExchange(roster)
-    expect(await problemOf(code.replace(/^PR1\./, 'PR6.'))).toBe('unsupported-version')
+    expect(await problemOf(code.replace(/^PR1\./, `PR${version}.`))).toBe('unsupported-version')
   })
 
   it('keeps a roster without a custom points budget in format 1, which older apps read', async () => {
@@ -137,6 +137,13 @@ describe('roster exchange codes', () => {
     }
     const code = await encodeRosterExchange(patrol)
     expect([code.slice(0, 4), await decodeRosterExchange(code)]).toEqual(['PR5.', patrol])
+  })
+
+  it('writes a printed ability taken away in format 6, whatever else the unit changes, and reads it back', async () => {
+    const custom = { weapons: { voidscythe: { range: 18 } }, removed: [{ id: 'core-ability:deep-strike', name: 'Deep Strike' }] }
+    const changed = { ...roster, picks: [{ entryId: 'overlord', custom }] }
+    const code = await encodeRosterExchange(changed)
+    expect([code.slice(0, 4), (await decodeRosterExchange(code)).picks]).toEqual(['PR6.', changed.picks])
   })
 
   it('round-trips a custom points budget beside the battle size', async () => {

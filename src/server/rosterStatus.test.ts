@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FormatRuleId } from '../core/battle'
 import { catalogueChanges, changesTouching } from '../core/catalogueChanges'
+import { rosterUseError } from '../core/rosterLegality'
 import { bookOf, points } from './catalogue.fixtures'
 import { calculateRosterAssessment, calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
 import type { LoadedRules } from '../shared/rules'
@@ -75,6 +76,20 @@ describe('the verdict on a saved list', () => {
 
   it('names a list within its limit that breaks a datasheet limit as not legal', () => {
     expect(judged(saved(['lord', 'lord'])).problem).toBe('not-legal')
+  })
+
+  it('fields a list playing without the list rules, but still calls it not legal', () => {
+    const roster = { ...saved(['lord', 'lord']), waivedRules: ['warlord', 'list-rules'] as FormatRuleId[] }
+    const errors = [{ entryName: 'Lord', message: 'is limited to 1 per roster', waivable: true as const }]
+    const priced = { points: 200, detachmentError: null, errors, units: [] }
+    expect([rosterUseError(priced, roster), rosterVerdict(roster, priced).problem]).toEqual([null, 'not-legal'])
+  })
+
+  it('never fields a datasheet the data no longer builds, whatever the list waives', () => {
+    const roster = { ...saved(['retired']), waivedRules: ['warlord', 'list-rules'] as FormatRuleId[] }
+    expect(rosterUseError(calculateRosterPrice(savedRosterPriceInput(roster), loaded, rulesWithout)!, roster)).toContain(
+      'this saved datasheet is no longer available',
+    )
   })
 
   it('judges nothing about a list it could not price', () => {

@@ -173,6 +173,8 @@ export class RosterService {
       source: RosterSource
       /** Sent by code that starts a choice on its printed default; without it the product database keeps each unit on its cheapest. */
       printedDefaults?: true
+      /** Sent by code that reads the abilities a customisation takes away; without it the product database keeps the stored ones. */
+      removedAbilities?: true
       /** Sent by code that reads a unit's customisation; without it the product database keeps each unit's stored one. */
       customUnits?: true
       /** Sent by code that reads Combat Patrol lists; without it the product database keeps what a stored one fields. */
@@ -246,6 +248,17 @@ export class RosterService {
       total,
       nextCursor,
     }
+  }
+
+  /** Every public roster anyone can find, by ID and version, newest save first, to read in batches with `discoverableRosters`. */
+  async discoverableRosterVersions() {
+    return this.repository.discoverableRosterVersions()
+  }
+
+  /** Those of these rosters anyone can still find, each with whose it is. */
+  async discoverableRosters(ids: readonly string[]) {
+    const rows = await this.repository.discoverableRostersByIds(ids)
+    return rows.map((row) => ({ userId: row.userId, priceable: rosterFromRow(row) }))
   }
 
   async discoverRoster(id: string, viewerId: string | null) {

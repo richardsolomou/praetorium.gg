@@ -1,4 +1,4 @@
-import { partialMatchKey, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import { partialMatchKey, type Query, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { MAX_LOCAL_OPERATIONS, type LocalOperation } from '../contracts/localState'
 import type { OfflineActionKind } from '../contracts/offlineActions'
 import { adminKey, battleKey, reportKey } from './queries/queryKeys'
@@ -75,6 +75,8 @@ const queryFamilies = {
     'sealed-event-roster',
     'sealed-event-roster-sharing',
     'sealed-event-battles',
+    'sealed-event-battle-options',
+    'friend-sealed-event-rosters',
     'opponents',
     'achievement-news',
     // A deleted sealed event or group takes its notices with it.
@@ -248,6 +250,31 @@ export const AFTER_WRITE = { cancelRefetch: false } as const
 export const productFamilies = (scope?: string): readonly string[] =>
   scope && scope in queryFamilies ? queryFamilies[scope as ProductScope] : Object.values(queryFamilies).flat()
 
+/** Whether live signals keep this query current, or its fallback refresh while there is no connection. */
+export const isSignalled = inFamilies(
+  new Set<string>([...Object.values(queryFamilies).flat(), ...Object.values(publicQueryFamilies).flat()]),
+)
+
+/** The player's own lists and battles, as the screens show them, and an order that moves with opens and copies, unsignalled. */
+const rereadOnReturn = new Set<string>([
+  'battles',
+  'home-rosters',
+  'roster-access',
+  'roster-bootstrap',
+  'saved-roster-page',
+  'saved-roster-summaries',
+  'shared-roster',
+  'trending-rosters',
+])
+
+/**
+ * Whether a return to the page leaves this query to the live connection, which says what changed meanwhile. Reread at once
+ * instead are the player's own lists and battles, since a change made on another device then shows before the connection is
+ * back, and a query that failed or was due before the player left, which nothing published later would name.
+ */
+export const waitsForSignals = (query: Pick<Query, 'queryKey' | 'state'>) =>
+  isSignalled(query) && !inFamilies(rereadOnReturn)(query) && !query.state.isInvalidated && query.state.status !== 'error'
+
 export const publicProductFamilies = (scope?: string): readonly string[] =>
   scope && scope in publicQueryFamilies
     ? publicQueryFamilies[scope as keyof typeof publicQueryFamilies]
@@ -297,10 +324,12 @@ export function invalidateAdminProductQueries(queryClient: QueryClient, scope?: 
  * feed on each one.
  */
 export function coalescedBy(windowMs: number, run: (scope?: string) => void) {
-  const windows = new Map<string, { pending: boolean; timer: ReturnType<typeof setTimeout> }>()
+  const windows = new Map<string, { opening: boolean; pending: boolean; timer: ReturnType<typeof setTimeout> }>()
   const open = (key: string, scope?: string) => {
     run(scope)
     const entry = {
+      // A reconnect replays what it missed in one task, before any refetch starts, so the first run covers it all.
+      opening: true,
       pending: false,
       timer: setTimeout(() => {
         windows.delete(key)
@@ -308,16 +337,23 @@ export function coalescedBy(windowMs: number, run: (scope?: string) => void) {
       }, windowMs),
     }
     windows.set(key, entry)
+    queueMicrotask(() => (entry.opening = false))
   }
   const coalesced = (scope?: string) => {
     const key = scope ?? ''
     const held = windows.get(key)
-    if (held) held.pending = true
-    else open(key, scope)
+    if (!held) open(key, scope)
+    else if (!held.opening) held.pending = true
   }
   coalesced.cancel = () => {
     for (const { timer } of windows.values()) clearTimeout(timer)
     windows.clear()
+  }
+  /** Runs what is still waiting for its window and ends every window, so the next signal runs at once. */
+  coalesced.flush = () => {
+    const waiting = [...windows].filter(([, { pending }]) => pending)
+    coalesced.cancel()
+    for (const [key] of waiting) run(key || undefined)
   }
   return coalesced
 }

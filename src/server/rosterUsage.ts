@@ -5,7 +5,7 @@ import { rosterWithoutUnitNotes } from '../core/unitNotes'
 import { splittablePicks } from '../core/unitSplit'
 import type { AbilityReminder } from '../core/reminders'
 import { fieldingReminders } from '../shared/reminderAbilities'
-import { withFrozenCpGains } from '../shared/abilityCpGains'
+import { heldRecordsOf, withFrozenCpGains } from '../shared/abilityCpGains'
 import { withFrozenChoiceLimits } from '../shared/choiceLimits'
 import { PATROL_EVENT_REFUSAL, ROSTER_NOT_USABLE } from '../core/rosterUse'
 import { app } from './app'
@@ -154,7 +154,10 @@ function holdFielded(catalogueId: string, held: FieldedFrom) {
  * command on, so every path that fields a list freezes them before it is appended, whatever the combat freeze does.
  */
 function withFrozenPicks<T extends Roster>(snapshot: T, catalogue: LoadedCatalogue) {
-  const { frozenCombat: _stale, ...list } = withFrozenChoiceLimits(withFrozenCpGains(snapshot, catalogue), catalogue)
+  // Both read the records the same picks hold, which cost more to find than the rest of fielding a list.
+  let records: ReturnType<typeof heldRecordsOf> | undefined
+  const recordsOf: typeof heldRecordsOf = (...read) => (records ??= heldRecordsOf(...read))
+  const { frozenCombat: _stale, ...list } = withFrozenChoiceLimits(withFrozenCpGains(snapshot, catalogue, recordsOf), catalogue, recordsOf)
   return list
 }
 

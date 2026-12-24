@@ -8,7 +8,7 @@ Each group on the page shows the armies of its latest games faint behind it. Und
 
 ## Set up a group
 
-Under **Who can find it**, **Public** lists the group on the groups page. **Private link** keeps it to people you send the link to, and only members can see its leaderboard.
+Under **Who can find it**, **Public** lists the group on the groups page. **Private link** keeps it to people you send the link to, and only members can see its games, leagues and leaderboard.
 
 Under **Who gets in**, choose **Anyone who joins** or **You approve**. Requests wait at the top of the group page under **Asking to join**. Switching to **Anyone who joins** lets in everyone waiting.
 
@@ -113,6 +113,6 @@ To have everyone commit to one army for the whole league, turn on **Seal lists b
 
 ## Leave or delete a group
 
-**Leave group** takes you off the leaderboard and out of a hidden-list game that hasn't revealed its lists. Your games still count for your opponents, and your results come back if you rejoin. The owner can't leave their own group.
+**Leave group** takes you off the leaderboard and out of a hidden-list game that hasn't revealed its lists. Your games still count for your opponents, and your results come back if you rejoin. Leaving a private group also closes its hidden-list games and their lists to you. The owner can't leave their own group.
 
 **Delete group** removes the group, its members, its leaderboard, its league and its hidden-list games. Its battles stay.

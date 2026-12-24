@@ -14,6 +14,8 @@ async function run(
     integrity?: () => Promise<string>
     open?: () => Promise<string | null>
     action?: 'link' | 'sign-in'
+    /** What throws in the shell itself, as `injectJavaScript` can when the web view is gone. */
+    broken?: 'collect' | 'page'
   } = {},
 ) {
   const seen = { page: [] as unknown[], alerts: [] as string[][], collected: [] as unknown[], exceptions: 0 }
@@ -26,8 +28,14 @@ async function run(
       playIntegrity: { prepare: async () => {}, request: options.integrity ?? (async () => 'token') },
     },
     open: options.open ?? (async () => `https://praetorium.gg/native-auth/return?code=${code}`),
-    collect: (callback) => seen.collected.push(callback),
-    tellPage: (ending) => seen.page.push(ending),
+    collect: (callback) => {
+      if (options.broken === 'collect') throw new Error('no web view')
+      seen.collected.push(callback)
+    },
+    tellPage: (ending) => {
+      if (options.broken === 'page') throw new Error('no web view')
+      seen.page.push(ending)
+    },
     alert: (title, message) => seen.alerts.push([title, message]),
     captureException: () => (seen.exceptions += 1),
   }
@@ -50,6 +58,7 @@ describe('a verified sign-in in the shell', () => {
     ['the server refuses the app', { post: answers(403) }, { reason: 'app_refused' }, 'This app could not be verified'],
     ['the server cannot check it', { post: answers(503) }, { reason: 'app_check_unavailable' }, 'Could not check this app'],
     ['the rate limit is spent', { post: answers(429) }, { reason: 'app_check_unavailable' }, 'Could not check this app'],
+    ['the nonce ran out or the proof was unreadable', { post: answers(409) }, { reason: 'app_check_failed' }, 'Could not open sign-in'],
     ['the server rejects the request itself', { post: answers(400) }, { reason: 'app_check_failed' }, 'Could not open sign-in'],
     [
       'no answer comes back',
@@ -92,6 +101,16 @@ describe('a verified sign-in in the shell', () => {
     const seen = await run(options)
     expect(seen).toMatchObject({ page: [ending], collected: [], alerts: [[title, expect.any(String)]] })
     expect(seen.exceptions).toBe(ending.reason === 'provider_refused' ? 0 : 1)
+  })
+
+  it('tells the page and the player when the answer cannot be collected', async () => {
+    const alerts = [['Sign-in did not finish', expect.any(String)]]
+    expect(await run({ broken: 'collect' })).toEqual({ page: [{ reason: 'collect_failed' }], alerts, collected: [], exceptions: 1 })
+  })
+
+  it('still tells the player when the page cannot be told', async () => {
+    const alerts = [['This app could not be verified', expect.any(String)]]
+    expect(await run({ post: answers(403), broken: 'page' })).toEqual({ page: [], alerts, collected: [], exceptions: 2 })
   })
 
   it('says nothing to a player who closed the browser, and tells the page', async () => {

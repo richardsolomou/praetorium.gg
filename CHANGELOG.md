@@ -1,5 +1,181 @@
 # praetorium
 
+## 0.366.1 (2026-12-24)
+
+### Patch Changes
+
+- 92a0419: [rosters] An ability you take away right after the app updates no longer comes back when another device had already taken one away from the same unit.
+
+## 0.366.0 (2026-12-24)
+
+### Minor Changes
+
+- 7cffb2d: [rosters] Customise unit can now take away an ability the datasheet prints, such as Deep Strike, and put it back with another tap.
+
+### Patch Changes
+
+- 0a7a605: [events] Open lists of games now follow at once when a group switches between public and private.
+- bd335d6: [app] Coming back to the app or its tab no longer loads everything on screen again when nothing has changed.
+- 0a7a605: [events] The games saved on your device for offline use now follow the groups you're in.
+
+## 0.365.0 (2026-12-24)
+
+### Minor Changes
+
+- ec4caf7: [rosters] Discover now names the most taken factions, Detachments and units across every list, and choosing a source narrows them to it.
+
+### Patch Changes
+
+- ec4caf7: [rosters] The most taken Detachments and units now show for factions with only a few lists, such as Genestealer Cults and White Scars.
+
+## 0.364.3 (2026-12-24)
+
+### Patch Changes
+
+- 2f868c7: [events] Lists of events and games already open now follow at once when you join, leave or are removed from a group.
+
+## 0.364.2 (2026-12-24)
+
+### Patch Changes
+
+- b2bf565: [events] A group's games and leagues now read the same way on every screen.
+
+## 0.364.1 (2026-12-24)
+
+### Patch Changes
+
+- 7ec23f6: [rosters] Going back from an opened list to Tournament lists or Discover returns you to the row you were on.
+
+## 0.364.0 (2026-12-24)
+
+### Minor Changes
+
+- 2a199f8: [rosters] Untick **List rules** in Format restrictions to play a list that breaks its army's rules, such as one with a Support unit and no unit to attach it to.
+
+## 0.363.14 (2026-12-24)
+
+### Patch Changes
+
+- 90a4474: [battles] An action in a battle just after the site was updated no longer takes up to a second to land.
+
+## 0.363.13 (2026-12-24)
+
+### Patch Changes
+
+- 46825d7: [battles] Stepping back through a battle loads its earlier moments faster.
+
+## 0.363.12 (2026-12-24)
+
+### Patch Changes
+
+- 01709e1: [events] A player who left a public group is no longer offered its games when starting a battle.
+
+## 0.363.11 (2026-12-24)
+
+### Patch Changes
+
+- 130f88b: [reference] Faction, detachment and rules section pages open with their rules text already there.
+
+## 0.363.10 (2026-12-24)
+
+### Patch Changes
+
+- fa67306: [battles] The leaderboard, your medals and a battle's rating changes no longer keep you waiting after an older battle is reopened or corrected.
+
+## 0.363.9 (2026-12-24)
+
+### Patch Changes
+
+- 4ead284: [rosters] Points and unit limits update sooner after each change to a large roster.
+
+## 0.363.8 (2026-12-24)
+
+### Patch Changes
+
+- e9f6dd0: [rosters] The save icon on a roster you saved from Discover is now green.
+- 1a1fc7e: [app] Changes made on another device while your connection was briefly down all show once it is back, not only the latest one.
+- cc85bc4: [rosters] The Played tab opens sooner.
+- 86feba1: [app] Counting a built or painted model in a large collection shows the new number right away.
+- 86feba1: [app] Your collection opens much faster, however many models you own.
+- 6d77492: [rosters] Your rosters open sooner when you have saved many of them.
+
+## 0.363.7 (2026-12-24)
+
+### Patch Changes
+
+- aa44de6: [events] A player who left a private group no longer sees its games among their events.
+- aa44de6: [events] A player who left a private group is no longer offered its games when starting a battle.
+
+## 0.363.6 (2026-12-24)
+
+### Patch Changes
+
+- 7bc50f9: [assistant] Comparing two rosters through an assistant no longer keeps everybody else waiting for their pages.
+- 0497f08: [rosters] The numbers beside Discover's filters show up sooner.
+- 8e8df2a: [rosters] A unit you have already opened opens again at once after you change another unit in the roster.
+- 543616f: [simulator] A whole list's units load faster, and an assistant finds a unit's best loadout sooner.
+
+## 0.363.5 (2026-12-24)
+
+### Patch Changes
+
+- 0c5e5a3: [events] A player who left a private group no longer sees rosters from its games.
+
+## 0.363.4 (2026-12-24)
+
+### Patch Changes
+
+- ca9ebdd: [reference] Rules text on faction, detachment and datasheet pages, and in a unit's loadout, appears sooner and no longer holds up the page.
+
+## 0.363.3 (2026-12-24)
+
+### Patch Changes
+
+- eae851c: [rosters] A roster with many units opens and takes your changes faster on a phone.
+
+## 0.363.2 (2026-12-24)
+
+### Patch Changes
+
+- 9d2e749: [events] The tournaments list, tournament results and your friends' revealed lists load several times faster, and tournament pages a little faster.
+- 753ff17: [rosters] An imported roster opens sooner after you save it.
+- cff54bb: [app] Your notifications and the groups list load faster.
+- 799cda7: [app] Pages no longer pause for up to a second while the picture of a shared link is being drawn.
+- 2620793: [rosters] Your rosters are there as soon as the page opens, instead of placeholders that fill in seconds later on a phone.
+- 01de381: [rosters] A tournament list opened from a link shows its units as soon as the page opens.
+
+## 0.363.1 (2026-12-24)
+
+### Patch Changes
+
+- 46fb724: [app] Checking for new medals after you save a roster or update your collection is several times faster.
+- f5227e5: [simulator] Optimizing a loadout finishes much sooner and finds the same loadout.
+- 77a04e2: [simulator] A matchup shows its result sooner when you pick a unit, change its size or set a modifier.
+
+## 0.363.0 (2026-12-24)
+
+### Minor Changes
+
+- e971ff7: [battles] With a chess clock set, the scoreboard now says how many minutes you are behind pace, and your time left turns amber for the last 10 minutes and red once you are over time.
+
+## 0.362.11 (2026-12-24)
+
+### Patch Changes
+
+- 8efc291: [simulator] Abilities that only issue Orders, gain tokens or dice, or give a unit a status are no longer listed as not calculated.
+
+## 0.362.10 (2026-12-24)
+
+### Patch Changes
+
+- 3999674: [app] When the check before signing in with Apple, Google, Discord or GitHub takes too long, the app now asks you to try again instead of saying this copy can't sign in.
+
+## 0.362.9 (2026-12-24)
+
+### Patch Changes
+
+- 9c27051: [battles] **Don't forget**, **Watch out for** and a roster's phase sheet now say when an ability holds if a rule gives it only for a time, such as Lone Operative for Lion El'Jonson.
+
 ## 0.362.8 (2026-12-24)
 
 ### Patch Changes
