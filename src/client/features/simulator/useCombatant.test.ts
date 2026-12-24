@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SimulatorSide } from '../../../contracts/simulatorState'
 import { BATTLE_PICK, type CombatRule, type CombatRuleChoice } from '../../../core/combatRules'
+import { datasheetFixture } from '../../../core/datasheet.fixtures'
 import type { RosterPick } from '../../../core/roster'
 import { rosterCombatant } from '../../../shared/rosterCombatRules'
 import { preferenceBook } from '../../../server/combatPreferences.fixtures'
@@ -262,12 +263,20 @@ describe('a rule whose option the battle recorded for the unit', () => {
   }
   const given = ({ snapshot }: ReturnType<typeof renderBattle>) =>
     [snapshot!, ...snapshot!.companions].map(({ rules }) => rules.flatMap(({ effects }) => effects.map(({ keyword }) => keyword)))
-  beforeEach(() =>
-    hooks.sheets.mockImplementation((data) => {
-      const read = rosterCombatant(preferenceBook(), null, data)!
-      return { ...read, rules: [doctrines], companions: read.companions.map((member) => ({ ...member, rules: [doctrines] })) }
-    }),
-  )
+  const member = (name: string, models: number) => ({
+    selected: datasheetFixture({ id: name, name }),
+    models,
+    carriers: [{ name, models, weapons: [] }],
+    rules: [doctrines],
+  })
+  beforeEach(() => {
+    hooks.sheets.mockReturnValue({
+      ...member('Squad', 5),
+      companions: [{ ...member('Leader', 1), pickIndex: 1 }],
+      attachmentErrors: [],
+      attachmentOptions: [],
+    })
+  })
 
   it('starts on it for the whole attached unit, and follows a new one', () => {
     expect(given(renderBattle(recorded('Devastator Doctrine')))).toEqual([['Assault'], ['Assault']])
