@@ -56,7 +56,11 @@ describe('Combat Patrol battles', () => {
       { limit: null, problem: 'mismatch' },
       { limit: null, problem: 'mismatch' },
     ])
-    expect(battleSizeText(table({}, patrol, patrol))).toBe('Combat Patrol')
+    const sizeOf = (limit: number | null, other: typeof points) => {
+      const state = table({}, patrol, other)
+      return battleSizeText({ ...state, settings: { ...state.settings, limit } })
+    }
+    expect([sizeOf(0, patrol), sizeOf(null, points)]).toEqual(['Combat Patrol', null])
   })
 })
 

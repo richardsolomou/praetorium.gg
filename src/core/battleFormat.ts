@@ -535,7 +535,7 @@ export function armyPointsText(state: TableArmies & { settings: BattleSettings }
 
 /** A battle's size as its screens name it: its points, or its size beside the custom budget its armies agree on. */
 export function battleSizeText(state: TableArmies & { settings: BattleSettings }): string | null {
-  if (state.players.some((player) => isPatrolList(player.roster?.built))) return COMBAT_PATROL
+  if (state.settings.limit === PATROL_LIMIT && state.players.some((player) => isPatrolList(player.roster?.built))) return COMBAT_PATROL
   if (!state.settings.limit) return null
   if (state.settings.teamBattle) return `${battleSizeName(state.settings.limit)} · ${armyPointsText(state)}`
   const budget = battlePointsBudget(state)
