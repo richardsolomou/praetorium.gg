@@ -3,7 +3,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, jwtVerify, SignJWT } fro
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { APIError, createEmailVerificationToken } from 'better-auth/api'
-import { account, deletedUser, twoFactor, user } from '../db/authSchema'
+import { account, deletedUser, session, twoFactor, user } from '../db/authSchema'
 import { mcpClientUse, oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from '../db/oauthSchema'
 import { AccountRepository } from './accountRepository'
 import type { ProductOperator } from './productOperator'
@@ -1372,6 +1372,62 @@ it.each<{ answers: string; token?: () => Response; user?: object; emails?: objec
     expect(events.at(-1)?.properties).toEqual({
       outcome: 'refused',
       reason: provider.reason,
+      platform: 'android',
+      app_version: '1.6.3',
+    })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it.each<{ after: string; id: number; token?: string; change?: (userId: string) => Promise<unknown> }>([
+  { after: 'naming another exchange', id: 9191, token: 'x'.repeat(43) },
+  { after: 'its session ended', id: 9192, change: (userId) => local.database.delete(session).where(eq(session.userId, userId)) },
+  { after: 'the provider was unlinked', id: 9193, change: (userId) => local.database.delete(account).where(eq(account.userId, userId)) },
+])('refuses to collect a verified sign-in after $after, and records it', async ({ id: githubId, token, change }) => {
+  const events: AuthEvent[] = []
+  const auth = authFor(githubEnvironment, [], events, undefined, { ...fakeAttestation(), verifyStart: async () => 'verified' })
+  const email = `native-collect-${githubId}@example.com`
+  vi.stubGlobal('fetch', async (input: string | URL | Request) => {
+    const { pathname } = new URL(input instanceof Request ? input.url : input)
+    if (pathname === '/login/oauth/access_token') return Response.json({ access_token: 'github-test-token', token_type: 'bearer' })
+    if (pathname === '/user') return Response.json({ id: githubId, login: 'collect', name: 'Collect', email, avatar_url: null })
+    return Response.json([{ email, primary: true, verified: true }])
+  })
+  try {
+    const verifier = randomBytes(32).toString('base64url')
+    const started = await nativePost(auth, '/native-auth-token/verified/start', {
+      platform: 'android',
+      action: 'sign-in',
+      provider: 'github',
+      next: '/rosters',
+      requestSignUp: true,
+      challenge: createHash('sha256').update(verifier).digest('base64url'),
+      nonce: String(await verifiedNonce(auth, 'android')),
+    })
+    const start = (await started.json()) as { url: string; id: string; token: string }
+    const state = new URL(start.url).searchParams.get('state')!
+    const callback = await auth.handler(
+      new Request(`https://praetorium.gg/api/auth/callback/github?state=${encodeURIComponent(state)}&code=github-test-code`),
+    )
+    const code = new URL(callback.headers.get('location')!).searchParams.get('code')
+    const [player] = await local.database.select({ id: user.id }).from(user).where(eq(user.email, email))
+    await change?.(player!.id)
+    const collected = await auth.handler(
+      new Request('https://praetorium.gg/api/auth/native-auth-token/exchange', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: 'https://praetorium.gg',
+          'user-agent': 'Mozilla/5.0 (Linux; Android 15) PraetoriumNative/1.6.3',
+        },
+        body: JSON.stringify({ id: start.id, token: token ?? start.token, verifier, code }),
+      }),
+    )
+    expect([collected.status, collected.headers.getSetCookie().some((value) => value.includes('session_token='))]).toEqual([400, false])
+    expect(events.at(-1)?.properties).toEqual({
+      outcome: 'refused',
+      reason: 'exchange_refused',
       platform: 'android',
       app_version: '1.6.3',
     })
