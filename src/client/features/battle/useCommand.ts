@@ -56,8 +56,8 @@ type QueuedCommand = {
   byHand?: boolean
   /** How many times a stale later step was sent again (`holds`). */
   tries?: number
-  /** The operation ID a press made while another waited on its answer was saved on the device under (`saveWaitingPress`). */
-  saved?: Promise<string | null>
+  /** A press made while another waited on its answer, saved on the device under the operation ID it is sent with. */
+  saved?: ReturnType<typeof saveWaitingPress>
 }
 type Prediction = NonNullable<ReturnType<typeof predictedBattle>>
 /** The newest screen worked out on this device as the cache holds it, and the service's screen to return to if a command throws. */
@@ -185,7 +185,8 @@ export function afterFailedCommand<T extends Pick<QueuedCommand, 'basedOn' | 'ba
 /** Ends a queued command the page won't send, taking back the copy saved on the device while it waited. */
 function drop(item: QueuedCommand) {
   item.complete?.(false)
-  void item.saved?.then((id) => (id ? forgetWaitingPress(id) : undefined)).catch(() => {})
+  const { saved } = item
+  if (saved) void saved.saving.then(() => forgetWaitingPress(saved.operationId)).catch(() => {})
 }
 
 /**
@@ -230,13 +231,11 @@ async function sendQueued({
       if (!item) break
       seen.current = Math.max(seen.current, item.basedOn)
       try {
-        // Only a press saved while it waited yields first: any other is sent in this tick, so a command queued right after
-        // it, as an effect queues one, finds it ahead (`saveWaitingPress`).
-        const operationId = item.saved ? ((await item.saved.catch(() => null)) ?? undefined) : undefined
+        // Sent in this tick, so a command queued right after it, as an effect queues one, finds it ahead (`saveWaitingPress`).
         const expected = item.holds && answered ? item.holds(answered) : undefined
         if (expected !== undefined) item.onlyAt = answered!.seq
         const expectedSeq = item.onlyAt ?? seen.current
-        const answer = await submit({ data: { token, expectedSeq, command: item.command, operationId } })
+        const answer = await submit({ data: { token, expectedSeq, command: item.command, operationId: item.saved?.operationId } })
         const { result, screen } = answer
         const again =
           result.outcome === 'stale' &&

@@ -475,7 +475,7 @@ it('saves a connected press on the device before the service answers it', async 
   let answer!: (value: unknown) => void
   mocks.submit.mockReturnValue(new Promise((resolve) => (answer = resolve)))
   const pressing = submit(input)
-  await vi.waitFor(() => expect(mocks.submit).toHaveBeenCalled())
+  await vi.waitFor(() => expect(mocks.send).toHaveBeenCalled())
   // The app can close now, and the next launch syncs the press under the ID the service may already hold it by.
   const sent = mocks.submit.mock.calls[0]?.[0].data.operationId
   expect(mocks.send.mock.calls[0]?.[0]).toMatchObject({
@@ -508,15 +508,17 @@ async function twoPresses() {
   mocks.submit.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
   const score = { kind: 'score' as const, category: 'primary' as const, delta: 1 }
   const first = submit({ data: { ...data, command: score } })
-  const behind = await saveWaitingPress('battle', score)
+  const { operationId: behind } = saveWaitingPress('battle', score)
   await vi.waitFor(() => expect(answers).toHaveLength(1))
   const saved = () => (state.sending ?? []).map(({ operation }) => [operation.id, (operation.input as { expectedSeq: number }).expectedSeq])
   const ahead = mocks.submit.mock.calls[0]?.[0].data.operationId
   // Both are on the device before the service answers, the second expecting the sequence after the first.
-  expect(saved()).toEqual([
-    [ahead, data.expectedSeq],
-    [behind, data.expectedSeq + 1],
-  ])
+  await vi.waitFor(() =>
+    expect(saved()).toEqual([
+      [ahead, data.expectedSeq],
+      [behind, data.expectedSeq + 1],
+    ]),
+  )
   return { data, score, first, behind, answers, saved }
 }
 
@@ -524,15 +526,28 @@ it('sends a press saved while the one ahead waited as saved once that one lands'
   const { data, score, first, behind, answers, saved } = await twoPresses()
   answers[0]!({ result: { outcome: 'appended', seq: data.expectedSeq + 1 }, screen: null })
   await first
-  const second = submit({ data: { ...data, expectedSeq: data.expectedSeq + 1, command: score, operationId: behind! } })
+  const second = submit({ data: { ...data, expectedSeq: data.expectedSeq + 1, command: score, operationId: behind } })
   await vi.waitFor(() => expect(answers).toHaveLength(2))
-  expect({ sentAs: mocks.submit.mock.calls[1]?.[0].data.operationId, saved: saved() }).toEqual({
-    sentAs: behind,
-    saved: [[behind, data.expectedSeq + 1]],
-  })
+  expect(mocks.submit.mock.calls[1]?.[0].data.operationId).toBe(behind)
+  await vi.waitFor(() => expect(saved()).toEqual([[behind, data.expectedSeq + 1]]))
   answers[1]!({ result: { outcome: 'appended', seq: data.expectedSeq + 2 }, screen: null })
   await second
-  expect(saved()).toEqual([])
+  await vi.waitFor(() => expect(saved()).toEqual([]))
+})
+
+it('sends a press without waiting for the device to save it, and queues it once when the connection is lost', async () => {
+  const input = settlement()
+  vi.stubGlobal('navigator', { onLine: true })
+  let save!: () => void
+  mocks.send.mockReturnValue(new Promise((resolve) => (save = () => resolve(true))))
+  mocks.submit.mockRejectedValue(new TypeError('Failed to fetch'))
+  const pressing = submit(input)
+  await vi.waitFor(() => expect(mocks.send).toHaveBeenCalled())
+  // Sent, and lost, while the device is still saving it: the queue waits to take that save's place.
+  expect({ sent: mocks.submit.mock.calls.length, queued: mocks.queue.mock.calls.length }).toEqual({ sent: 1, queued: 0 })
+  save()
+  await pressing
+  expect(mocks.queue.mock.calls.map((call) => call[3].id)).toEqual([mocks.submit.mock.calls[0]?.[0].data.operationId])
 })
 
 it('takes back a press saved behind one that does not land in the same write', async () => {
@@ -594,9 +609,9 @@ function tacticalDeck() {
 
 it('saves a connected card draw on the device before the service answers it', async () => {
   const { copy, data } = tacticalDeck()
-  const { answers, sending } = deviceEngine(copy)
+  const { sending } = deviceEngine(copy)
   void submit({ data: { ...data, command: { kind: 'draw-secondaries', secondaries: CARDS.slice(0, 2) } } })
-  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  await vi.waitFor(() => expect(sending()).toHaveLength(1))
   // The device draws its own cards, as it would had the connection failed; the service acknowledges the ID if it drew first.
   expect(sending().map(({ id, input }) => [id, input.expectedSeq, input.command.secondaries?.length])).toEqual([
     [mocks.submit.mock.calls[0]?.[0].data.operationId, data.expectedSeq, 2],
@@ -607,9 +622,8 @@ it('saves a press made behind a card draw, and again on the service’s cards on
   const { copy, data } = tacticalDeck()
   const { answers, sending } = deviceEngine(copy)
   const first = submit({ data: { ...data, command: { kind: 'draw-secondaries', secondaries: CARDS.slice(0, 2) } } })
-  const behind = await saveWaitingPress('battle', { kind: 'acknowledge-draw' })
-  await vi.waitFor(() => expect(answers).toHaveLength(1))
-  expect(behind).toEqual(expect.any(String))
+  const { operationId: behind } = saveWaitingPress('battle', { kind: 'acknowledge-draw' })
+  await vi.waitFor(() => expect(sending()).toHaveLength(2))
   const operationId = mocks.submit.mock.calls[0]?.[0].data.operationId
   // The service drew the other two cards.
   const drawn = { kind: 'draw-secondaries' as const, secondaries: CARDS.slice(2, 4) }
@@ -621,21 +635,23 @@ it('saves a press made behind a card draw, and again on the service’s cards on
   })
   await first
   // Only the press behind is left, saved after the service's draw, never the one this device worked out.
-  expect(
-    sending().map(({ id, input, log: saved }) => [
-      id,
-      input.expectedSeq,
-      saved.map((entry) => entry.command.kind === 'draw-secondaries' && entry.command.secondaries),
-    ]),
-  ).toEqual([[behind, data.expectedSeq + 1, [...copy.log.map(() => false), CARDS.slice(2, 4), false]]])
+  await vi.waitFor(() =>
+    expect(
+      sending().map(({ id, input, log: saved }) => [
+        id,
+        input.expectedSeq,
+        saved.map((entry) => entry.command.kind === 'draw-secondaries' && entry.command.secondaries),
+      ]),
+    ).toEqual([[behind, data.expectedSeq + 1, [...copy.log.map(() => false), CARDS.slice(2, 4), false]]]),
+  )
 })
 
 it('takes back a press saved behind a card draw the service logged at a later sequence', async () => {
   const { copy, data } = tacticalDeck()
   const { answers, sending } = deviceEngine(copy)
   const first = submit({ data: { ...data, command: { kind: 'draw-secondaries', secondaries: CARDS.slice(0, 2) } } })
-  await saveWaitingPress('battle', { kind: 'acknowledge-draw' })
-  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  saveWaitingPress('battle', { kind: 'acknowledge-draw' })
+  await vi.waitFor(() => expect(sending()).toHaveLength(2))
   const operationId = mocks.submit.mock.calls[0]?.[0].data.operationId
   // Another command reached the service first, so the draw and the press behind it no longer sit where they were saved.
   const ahead = { seq: data.expectedSeq + 1, by: BOB, at: 0, command: { kind: 'adjust-cp' as const, delta: 1 } }
@@ -647,7 +663,7 @@ it('takes back a press saved behind a card draw the service logged at a later se
     workspace: answered,
   })
   await first
-  expect(sending()).toEqual([])
+  await vi.waitFor(() => expect(sending()).toEqual([]))
 })
 
 it('sends a connected roster attach at once, unsaved, when its army rules are not built on this device yet', async () => {
@@ -656,14 +672,15 @@ it('sends a connected roster attach at once, unsaved, when its army rules are no
   const { answers, sending } = deviceEngine(workspace)
   void attach()
   await vi.waitFor(() => expect(answers).toHaveLength(1))
+  await vi.waitFor(() => expect(mocks.built).toHaveBeenCalled())
   expect({ saved: sending(), built: mocks.building.mock.calls.length }).toEqual({ saved: [], built: 0 })
 })
 
 it('saves a connected roster attach on the device, with the list it fields, before the service answers it', async () => {
   prepare(80)
-  const { answers, sending } = deviceEngine(workspace)
+  const { sending } = deviceEngine(workspace)
   void attach()
-  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  await vi.waitFor(() => expect(sending()).toHaveLength(1))
   expect(sending().map(({ input, dependencies }) => [input.command.kind, input.capturedRoster?.id, dependencies])).toEqual([
     ['attach-roster', 'roster', ['roster:roster']],
   ])

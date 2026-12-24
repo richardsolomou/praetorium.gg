@@ -223,7 +223,7 @@ describe('a later step of a correction the other seat wrote ahead of', () => {
     ...first,
     holds: ((view: { picks: string }) => view.picks) as never,
     failed: 'Only part of that correction was saved.',
-    saved: Promise.resolve('saved-behind'),
+    saved: { operationId: 'saved-behind', saving: Promise.resolve() },
     complete,
   })
   const sent = () => submit.mock.calls.map(([{ data }]) => [data.expectedSeq, data.operationId])

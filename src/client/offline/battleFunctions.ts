@@ -41,6 +41,7 @@ import {
 } from './localRuntime'
 import { battleRules, builtConstruction, hasLocalConstruction, loadLocalRules, localConstruction, localRules } from './construction'
 import { cachedRead, cachedPage, filteredPage } from './reads'
+import { afterPaint } from '../afterPaint'
 import { isFetchNetworkFailure } from '../networkErrors'
 import { battleKey, battlesKey, meKey, opponentsKey, reportKey } from '../queries/queryKeys'
 import { battleFilterActive, matchesBattle, type BattleFilter } from '../../core/battleFilter'
@@ -106,10 +107,22 @@ const breaks = new Map<string, number>()
  * Takes back a send once it is answered or abandoned. One that didn't land takes back the presses saved behind it in
  * the same write, so a window closed before the page drops them never syncs one against a history that never happened,
  * and presses made next are not saved against that history either. One that landed, given the history the service
- * answered with, saves the presses behind it again against that history (`rebaseBehind`).
+ * answered with, saves the presses behind it again against that history (`rebaseBehind`), once its own save (`saving`) is
+ * done.
  */
-async function settleSend(engine: SyncEngine, resource: string, operationId: string, landed: boolean, answered?: BattleWorkspace) {
-  if (landed) return answered ? rebaseBehind(engine, resource, operationId, answered) : engine.settle(operationId, true)
+async function settleSend(
+  engine: SyncEngine,
+  resource: string,
+  operationId: string,
+  landed: boolean,
+  answered?: BattleWorkspace,
+  saving?: Promise<void>,
+) {
+  if (landed && answered) return rebaseBehind(engine, resource, operationId, answered, saving)
+  if (landed) {
+    await saving
+    return engine.settle(operationId, true)
+  }
   breaks.set(resource, (breaks.get(resource) ?? 0) + 1)
   ahead.set(resource, Promise.resolve(null))
   return engine.settleFrom(operationId)
@@ -122,8 +135,15 @@ async function settleSend(engine: SyncEngine, resource: string, operationId: str
  * be saved at its own turn. In the chain of saves, so a press saved meanwhile is saved first and is saved again with
  * them, and one made next follows them.
  */
-function rebaseBehind(engine: SyncEngine, resource: string, operationId: string, answered: BattleWorkspace) {
+function rebaseBehind(
+  engine: SyncEngine,
+  resource: string,
+  operationId: string,
+  answered: BattleWorkspace,
+  saving: Promise<void> | undefined,
+) {
   const rebased = (ahead.get(resource) ?? Promise.resolve(null)).then(async (last) => {
+    await saving
     const owner = localOwner()
     const rules = localRules()?.rules
     const reappend = (history: unknown, operation: LocalOperation) => {
@@ -155,22 +175,46 @@ function rebaseBehind(engine: SyncEngine, resource: string, operationId: string,
 
 export async function submit(args: Parameters<typeof server.submit>[0]): ReturnType<typeof server.submit> {
   const resource = `battle:${args.data.token}`
+  // The presses saved so far, and the answers that rework them, which this one's save comes after.
+  const before = ahead.get(resource) ?? Promise.resolve(null)
   // A press saved while it waited on the one ahead of it carries that save's operation ID; every other press starts the
   // chain the presses behind it are saved against.
   const waiting = args.data.operationId
   let saved: ((workspace: BattleWorkspace | null) => void) | undefined
   if (!waiting) ahead.set(resource, new Promise((resolve) => (saved = resolve)))
   try {
-    return await submitPress(args, resource, waiting, (workspace) => saved?.(workspace))
+    return await submitPress(args, resource, waiting, before, (workspace) => saved?.(workspace))
   } finally {
     saved?.(null)
   }
+}
+
+/** How long a press's save waits for its result to be drawn, where the browser draws nothing. */
+const DRAWN_MS = 500
+
+/** Resolves once a press's result can have been drawn, or at once when the page hides or nothing draws it. */
+function resultDrawn() {
+  if (typeof document === 'undefined' || document.visibilityState === 'hidden') return Promise.resolve()
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', done)
+      window.removeEventListener('pagehide', done)
+      resolve()
+    }
+    const timer = setTimeout(done, DRAWN_MS)
+    document.addEventListener('visibilitychange', done)
+    window.addEventListener('pagehide', done)
+    // One frame for the result to be worked out in, and one for it to be drawn.
+    void afterPaint().then(afterPaint).then(done)
+  })
 }
 
 async function submitPress(
   args: Parameters<typeof server.submit>[0],
   resource: string,
   waiting: string | undefined,
+  before: Promise<unknown>,
   saved: (workspace: BattleWorkspace | null) => void,
 ): ReturnType<typeof server.submit> {
   const engine = localEngine()
@@ -201,27 +245,43 @@ async function submitPress(
   // as the command it holds, never a second copy or a conflict.
   const operationId = waiting ?? crypto.randomUUID()
   const connected = !playable || (navigator.onLine && !edited && !(await hasSyncableChanges(resource)))
-  let sending = false
+  let answered = false
+  /** Saves the press on the device beside its request, unless it is saved already or the answer comes first. */
+  const savePress = async (command: NonNullable<typeof sent>) => {
+    await before.catch(() => null)
+    // A press saved behind the one ahead of it stays as saved when that one landed; otherwise it is saved again here.
+    if (waiting && (await engine.holds(waiting, args.data.expectedSeq))) return
+    await resultDrawn()
+    if (answered) return
+    if (waiting) await settleSend(engine, resource, waiting, false)
+    const workspace = await localDocument<BattleWorkspace>(resource)
+    saved((workspace && (await saveBeforeAnswer(engine, owner.id, workspace, args.data, command, operationId))) || null)
+  }
+  const saving =
+    connected && playable && sent
+      ? savePress(sent)
+          .catch(() => {})
+          .finally(() => saved(null))
+      : undefined
+  if (!saving) saved(null)
   let landed = false
   try {
-    if (connected && playable && sent) {
-      // A press saved behind the one ahead of it is sent as saved when that one landed; otherwise it is saved again here.
-      sending = !!waiting && (await engine.holds(waiting, args.data.expectedSeq))
-      if (!sending) {
-        if (waiting) await settleSend(engine, resource, waiting, false)
-        const workspace = await localDocument<BattleWorkspace>(resource)
-        const next = workspace && (await saveBeforeSending(engine, owner.id, workspace, args.data, sent, operationId))
-        saved(next || null)
-        sending = !!next
-      }
-    }
-    saved(null)
-    const answer = await submitSaved(args, engine, owner.id, { connected, playable, operationId, sending })
+    const answer = await submitSaved(args, engine, owner.id, {
+      connected,
+      playable,
+      operationId,
+      saving,
+      answered: () => (answered = true),
+    })
     landed = answer.result.outcome === 'appended'
     return answer
   } finally {
-    // Whatever answered it, the press is no longer waiting on the service; a lost connection queued it in its place.
-    if (sending || waiting) await settleSend(engine, resource, operationId, landed).catch(() => {})
+    // Whatever answered it, the press is no longer waiting on the service; a lost connection queued it in its place. One
+    // that landed is taken back beside its answer (`submitSaved`).
+    if (!landed && (saving || waiting)) {
+      await saving
+      await settleSend(engine, resource, operationId, false).catch(() => {})
+    }
   }
 }
 
@@ -229,13 +289,15 @@ async function submitPress(
  * Saves a press made while the one ahead of it waits on its answer, against the history that one leaves, before it
  * waits in the page's queue (`useCommand`). Its expected sequence is the one after the press ahead, so a page closed
  * before either answer syncs both in order on the next launch (`SyncEngine.adopt`), and the second goes to review if
- * the first does not land. The operation ID it was saved under, which its send reuses, or null when it isn't saved: a
- * press ahead that wasn't, a press the device can't show ahead of the service, or a write that holds only elsewhere.
+ * the first does not land. Gives the operation ID it is saved under, which its send uses without waiting for the save.
+ * Not every press is saved: not one behind a press that wasn't, one the device can't show ahead of the service, or a
+ * write that holds only elsewhere. Those are saved at their own turn, where they can be.
  */
-export function saveWaitingPress(token: string, command: unknown, onlyAt?: number): Promise<string | null> {
+export function saveWaitingPress(token: string, command: unknown, onlyAt?: number): { operationId: string; saving: Promise<void> } {
   const resource = `battle:${token}`
+  const operationId = crypto.randomUUID()
   const chain = breaks.get(resource)
-  const saving = (ahead.get(resource) ?? Promise.resolve(null))
+  const saved = (ahead.get(resource) ?? Promise.resolve(null))
     .then(async (base) => {
       const engine = localEngine()
       const owner = localOwner()
@@ -245,16 +307,11 @@ export function saveWaitingPress(token: string, command: unknown, onlyAt?: numbe
       const data = { token, expectedSeq, command }
       const sent = submitSchema.safeParse(data).data?.command
       if (!sent || (onlyAt !== undefined && onlyAt !== expectedSeq)) return null
-      const operationId = crypto.randomUUID()
-      const workspace = await saveBeforeSending(engine, owner.id, base, data, sent, operationId)
-      return workspace ? { operationId, workspace } : null
+      return saveBeforeAnswer(engine, owner.id, base, data, sent, operationId)
     })
     .catch(() => null)
-  ahead.set(
-    resource,
-    saving.then((press) => press?.workspace ?? null),
-  )
-  return saving.then((press) => press?.operationId ?? null)
+  ahead.set(resource, saved)
+  return { operationId, saving: saved.then(() => {}) }
 }
 
 /** Takes back a press `saveWaitingPress` saved that the page dropped unsent, as one behind a refused press is. */
@@ -263,15 +320,16 @@ export async function forgetWaitingPress(operationId: string) {
 }
 
 /**
- * Saves a connected press on the device before it is sent, as the command it would queue had the connection failed, so
- * an app closed before the answer syncs it on its next launch under the same operation ID (`SyncEngine.adopt`). A press
+ * Saves a connected press on the device beside its request, as the command it would queue had the connection failed, so an
+ * app closed before the answer syncs it on its next launch under the same operation ID (`SyncEngine.adopt`). The request
+ * never waits for the save, which can take the device long: whichever of the two gets there keeps the press. A press
  * that draws cards or fields a list is saved with the cards drawn and the list fielded here, as offline, though the
  * screen still waits for the service's: if the service took it first, its copy stands when the next launch syncs, and
  * once it answers here, the presses saved behind it are saved again against its history (`settleSend`). A list is
  * fielded only from army rules already built here, and an army built from its faction alone is never saved, since only
  * the service builds one.
  */
-async function saveBeforeSending(
+async function saveBeforeAnswer(
   engine: SyncEngine,
   viewerId: string,
   workspace: BattleWorkspace,
@@ -321,7 +379,21 @@ async function submitSaved(
   args: Parameters<typeof server.submit>[0],
   engine: SyncEngine,
   ownerId: string,
-  { connected, playable, operationId, sending }: { connected: boolean; playable: boolean; operationId: string; sending: boolean },
+  {
+    connected,
+    playable,
+    operationId,
+    saving,
+    answered,
+  }: {
+    connected: boolean
+    playable: boolean
+    operationId: string
+    /** The press's save on the device, under way beside its request. */
+    saving: Promise<void> | undefined
+    /** Called once the service answers, after which a save not yet begun has nothing left to keep. */
+    answered: () => void
+  },
 ): ReturnType<typeof server.submit> {
   const resource = `battle:${args.data.token}`
   let unreachable: unknown
@@ -333,18 +405,29 @@ async function submitSaved(
       })
     : null
   if (answer) {
+    answered()
     const landed = answer.result.outcome === 'appended'
+    // One that landed is taken back once its save is done, which neither its answer nor the next press waits for. One that
+    // didn't is taken back first, with the presses saved behind it, before the page hears of it.
+    const settle = async (history?: BattleWorkspace) => {
+      if (!saving) return
+      if (landed) return void settleSend(engine, resource, operationId, true, history, saving).catch(() => {})
+      await saving
+      await settleSend(engine, resource, operationId, false)
+    }
     if (answer.screen?.kind !== 'battle' || answer.screen.view.viewerId !== ownerId) {
-      if (sending) await settleSend(engine, resource, operationId, landed)
+      await settle()
       return answer
     }
     const fresh = answer.workspace ?? (await battleWorkspace({ data: { token: args.data.token } })).workspace
-    if (sending) await settleSend(engine, resource, operationId, landed, fresh)
+    await settle(fresh)
     await rememberBattle(fresh, ownerId)
     // A newer acknowledged copy saved meanwhile came with its own screen, which the command queue keeps over this one.
     const current = (await hasSyncableChanges(resource)) && (await localDocument<BattleWorkspace>(resource))
     return { result: answer.result, screen: current ? await screenOf(current, ownerId) : answer.screen }
   }
+  // The queue takes the place of the press's save, so it comes after it.
+  await saving
   const workspace = await localDocument<BattleWorkspace>(resource)
   if (!workspace) throw new OfflineRefusal('Open this battle online once before making offline changes.')
   if (
