@@ -17,12 +17,14 @@ const unitValues = (stats: UnitStats): VsStatValues => ({
 })
 
 // VS Data prints a weapon's skill under both kinds (`vsWeaponValues`), so a changed one replaces both.
-const weaponValues = (stats: WeaponStats): VsStatValues => ({
+const weaponValues = (stats: WeaponStats, melee: boolean): VsStatValues => ({
+  ...(stats.range === undefined || melee ? {} : { range: `${stats.range}"` }),
   ...(stats.attacks === undefined ? {} : { attacks: stats.attacks }),
   ...(stats.skill === undefined ? {} : { 'ballistic-skill': `${stats.skill}+`, 'weapon-skill': `${stats.skill}+` }),
   ...(stats.strength === undefined ? {} : { strength: String(stats.strength) }),
   ...(stats.ap === undefined ? {} : { 'armour-penetration': String(stats.ap) }),
   ...(stats.damage === undefined ? {} : { damage: stats.damage }),
+  ...(stats.keywords === undefined ? {} : { keywords: stats.keywords.join(', ') }),
 })
 
 function customised(lines: Lines, custom: CustomUnit): Lines | null {
@@ -40,7 +42,7 @@ function customised(lines: Lines, custom: CustomUnit): Lines | null {
       return { ...line, values: { ...line.values, ...unitValues(stats) }, saves }
     }),
     weapons: lines.weapons.map((line) =>
-      Object.hasOwn(weapons, line.id) ? { ...line, values: { ...line.values, ...weaponValues(weapons[line.id]!) } } : line,
+      Object.hasOwn(weapons, line.id) ? { ...line, values: { ...line.values, ...weaponValues(weapons[line.id]!, line.melee) } } : line,
     ),
   }
 }

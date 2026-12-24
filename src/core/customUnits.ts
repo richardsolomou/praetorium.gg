@@ -38,6 +38,17 @@ export const weaponStatsSchema = z
     strength: z.int().min(1).max(30),
     ap: z.int().min(-10).max(0),
     damage: dice,
+    /** Inches, on a ranged weapon alone: a melee one keeps its reach. */
+    range: z.int().min(1).max(999),
+    /** Every ability the weapon has, as its keywords print, in place of the printed ones: one left out is taken away. */
+    keywords: z
+      .array(
+        z
+          .string()
+          .trim()
+          .regex(/^[^,;.[\]]{1,80}$/, 'One weapon ability, as its keyword prints it'),
+      )
+      .max(20),
   })
   .partial()
 
@@ -72,6 +83,10 @@ export const isCustomPick = (pick: { custom?: CustomUnit } | undefined): boolean
   if (!custom) return false
   return Boolean(custom.points) || Boolean(custom.abilities?.length) || changesLine(custom.units) || changesLine(custom.weapons)
 }
+
+/** Whether a pick changes a weapon's range or abilities, which an app from before they could change can't read. */
+export const changesWeaponRows = (pick: { custom?: CustomUnit }) =>
+  Object.values(pick.custom?.weapons ?? {}).some(({ range, keywords }) => range !== undefined || keywords !== undefined)
 
 /** Whether a list's picks as stored hold a custom unit, which a roster's `hasCustomUnits` column keeps for Discover. */
 export const savedListIsCustom = (picks: string) =>

@@ -14,15 +14,17 @@ import { detachmentIdSchema, idSchema as id, rosterLimitSchema, rosterPickSchema
 import { sentRosterIds } from './retiredCatalogueIds'
 import type { RosterPick } from './roster'
 import { withoutUnitNotes } from './unitNotes'
-import { isCustomPick } from './customUnits'
+import { changesWeaponRows, isCustomPick } from './customUnits'
 
 /**
  * Format 2 adds a custom points budget and format 3 custom units, so a code with neither stays format 1 and older apps
- * still read it, and an older app refuses a custom unit's code rather than dropping the customisation.
+ * still read it, and an older app refuses a custom unit's code rather than dropping the customisation. Format 4 is one
+ * whose weapons have a custom range or abilities, which an app that reads format 3 would drop.
  */
-const ROSTER_EXCHANGE_VERSION = 3
+const ROSTER_EXCHANGE_VERSION = 4
 const ROSTER_EXCHANGE_BUDGET_VERSION = 2
 const ROSTER_EXCHANGE_CUSTOM_VERSION = 3
+const ROSTER_EXCHANGE_WEAPON_ROWS_VERSION = 4
 /** Longer codes are refused before decompression; QR codes hold far less. */
 export const ROSTER_EXCHANGE_MAX_CODE_LENGTH = 12_000
 /** Longer links make QR codes too dense for a phone camera to read from another screen. */
@@ -107,11 +109,13 @@ export async function encodeRosterExchange(roster: {
     picks: withoutUnitNotes(roster.picks),
   })
   const compressed = await transform(new TextEncoder().encode(JSON.stringify(payload)), new CompressionStream('deflate-raw'))
-  const version = payload.picks.some(isCustomPick)
-    ? ROSTER_EXCHANGE_CUSTOM_VERSION
-    : pointsBudget === null
-      ? 1
-      : ROSTER_EXCHANGE_BUDGET_VERSION
+  const version = payload.picks.some(changesWeaponRows)
+    ? ROSTER_EXCHANGE_WEAPON_ROWS_VERSION
+    : payload.picks.some(isCustomPick)
+      ? ROSTER_EXCHANGE_CUSTOM_VERSION
+      : pointsBudget === null
+        ? 1
+        : ROSTER_EXCHANGE_BUDGET_VERSION
   return `${PREFIX}${version}.${toBase64Url(compressed)}`
 }
 
