@@ -9,6 +9,7 @@ import { useRuleEntrySummaries } from '../../../ruleSummaries'
 import { PageContent, PageHeader } from '../../../components/Page'
 import { revealHashTarget } from '../../../hashTarget'
 import { BackLink } from '../BackLink'
+import { sectionRuleIds } from '../sentRuleText'
 
 /**
  * One section of one rules document, which is as much as anybody reads at a time: each rule's name and number,
@@ -20,9 +21,9 @@ import { BackLink } from '../BackLink'
 export function RuleSectionPage({ documentId, sectionId }: { documentId: string; sectionId: string }) {
   const { data: index } = useQuery(ruleIndexQuery())
   const { data } = useQuery(ruleSectionQuery(documentId, sectionId))
-  const { summaryOf, settled } = useRuleEntrySummaries()
   const hash = useLocation({ select: (location) => location.hash })
   const shown = data?.section
+  const { summaryOf, settled } = useRuleEntrySummaries(shown ? sectionRuleIds(shown) : [])
   // The server cannot know the address, so the rule or clarification it names is brought into view in the browser,
   // and again once the summaries above it have arrived and moved it down.
   useEffect(() => {
