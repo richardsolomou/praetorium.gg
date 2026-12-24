@@ -18,6 +18,7 @@ export function tournamentShares(lists: number | undefined): FilterShares | unde
   if (!lists) return undefined
   const few = lists < SHARE_SAMPLE
   return {
+    lists,
     of: (count) => (few ? null : count / lists),
     note: few
       ? `${countLabel(lists, 'published top finish', 'published top finishes')}, too few for shares`

@@ -232,6 +232,9 @@ type PickedUnit = { key: number; entryId: string }
 // book defining the entry is often one the army imports, such as a chapter's Space Marines.
 const unitCatalogueId = (data: PriceInput, unit: PickedUnit) => data.units[unit.key]?.catalogueId ?? data.catalogueId
 
+/** Errors that say the list breaks a rule rather than that it can't be read, so a roster may waive them (`list-rules`). */
+const waivable = <E extends object>(errors: readonly E[]) => errors.map((error) => ({ ...error, waivable: true as const }))
+
 /** One error's identity, so a sentence about the same entry is said once. */
 const errorKey = (error: { entryId: string; entryName: string; message: string }) =>
   JSON.stringify([error.entryId, error.entryName, error.message])
@@ -975,16 +978,20 @@ function calculateRoster(
   // A saved choice or datasheet the data no longer offers: the list is priced as it can now be built instead.
   const savedChanges: SavedChange[] = savedSelectionErrors(data, picked, loaded, rules?.importNames?.datasheetNames)
   // The list's attachment check, which the simulator reads too (`attachmentErrorsAt`), each error said once.
+  const placedAttachmentErrors = listAttachmentErrorsOf(loaded, data, picked, reads, rules?.importNames?.datasheetNames)
   const attachmentErrorsSaidOnce = uniqueBy(
-    listAttachmentErrorsOf(loaded, data, picked, reads, rules?.importNames?.datasheetNames).map(
-      ({ position: _position, kind: _kind, ...error }) => error,
-    ),
+    placedAttachmentErrors.map(({ position: _position, kind: _kind, ...error }) => error),
     errorKey,
   )
+  // A link to itself or to no unit is damage to the saved list, not a rule it breaks.
+  const attachmentProblems = placedAttachmentErrors.map(({ position, kind: _kind, ...error }) => {
+    const host = data.units[position]?.attachedTo
+    return host !== undefined && (host === position || !data.units[host]) ? error : { ...error, waivable: true as const }
+  })
   const reported = [
     ...savedChanges,
     ...picked.flatMap((unit) => (unpriced.has(unit.key) ? [{ entryId: unit.entryId, entryName: unit.name, message: UNPRICED_PICK }] : [])),
-    ...attachmentErrorsSaidOnce,
+    ...attachmentProblems,
     // King of the Colosseum's own Detachment count, which the player can waive, stands for VS Data's, and a list waiving
     // its Warlord rule is not asked to name the model that must be its Warlord.
     ...(vsData
@@ -994,17 +1001,17 @@ function calculateRoster(
               !(isKotcLimit(data.limit) && error.message === 'needs one to three Detachments') &&
               !(isUnnamedWarlordError(error) && !enforces(data.waivedRules, isKotcLimit(data.limit) ? 'kotc-warlord' : 'warlord')),
           ),
-          ...vsDataUnofferedAllies(loaded, data.catalogueId, picked),
+          ...waivable(vsDataUnofferedAllies(loaded, data.catalogueId, picked)),
         ]
-      : vsDataRefusedUnits(loaded, data, picked)),
+      : waivable(vsDataRefusedUnits(loaded, data, picked))),
     ...(isKotcLimit(data.limit)
       ? kotcViolations(stored.length, constructionUnits, data.limit, data.waivedRules ?? [], enhancementsHeld)
       : []),
     ...(!isKotcLimit(data.limit) && enforces(data.waivedRules, 'warlord') ? armyWarlordErrors(picked) : []),
-    ...detachmentLocks,
+    ...waivable(detachmentLocks),
     ...(vsData === null ? vsPickErrors(loaded.vsRoster, withBought(loaded, data), checkedUnits) : []),
     ...savedVersionErrors(loaded, data, picked, checkedUnits),
-    ...enhancementsPerUnitErrors,
+    ...waivable(enhancementsPerUnitErrors),
   ]
   // One fact, said once. A limit on a shared entry is broken by each selection of it,
   // and every one of them reports the same sentence about the same count.

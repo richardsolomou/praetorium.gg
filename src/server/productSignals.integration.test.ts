@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import { freshDatabase } from '../db/testDatabase'
 import type { Signals } from './product/runtime'
 import { ProductOperator } from './productOperator'
@@ -74,6 +75,48 @@ describe.skipIf(!process.env.DATABASE_URL)('product signals', () => {
       ],
       other: [],
       request: [expect.arrayContaining(['friends']), ['friends', 'onboarding']],
+    })
+  })
+
+  it('signals a player’s events as they come into a group or go out of it, and nobody else’s', async () => {
+    const [ownerId, memberId, userId] = [randomUUID(), randomUUID(), randomUUID()]
+    const token = randomUUID()
+    const terms = { name: 'Crew', description: '', visibility: 'private' }
+    const command = (input: Record<string, unknown>) =>
+      operator.groupCommand({ token, actorId: ownerId, userId, now: Date.now(), ...input }, z.unknown())
+    await command({ op: 'create', id: randomUUID(), ownerId, ...terms, admission: 'automatic' })
+    await command({ op: 'join', userId: memberId })
+    published.length = 0
+
+    const signalledEvents: Record<string, boolean[]> = {}
+    for (const [step, input] of Object.entries({
+      joins: { op: 'join' },
+      leaves: { op: 'leave' },
+      rejoins: { op: 'join' },
+      'is removed': { op: 'remove' },
+      'closes the door': { op: 'update', ...terms, admission: 'approval' },
+      asks: { op: 'join' },
+      'is accepted': { op: 'moderate', accept: true },
+      'leaves again': { op: 'leave' },
+      'asks again': { op: 'join' },
+      'opens the door': { op: 'update', ...terms, admission: 'automatic' },
+    })) {
+      const signals = await signalled(() => command(input))
+      signalledEvents[step] = [userId, memberId, ownerId].map((id) => scopes(signals, id).includes('sealed-events'))
+    }
+    const own = [true, false, false]
+    const none = [false, false, false]
+    expect(signalledEvents).toEqual({
+      joins: own,
+      leaves: own,
+      rejoins: own,
+      'is removed': own,
+      'closes the door': none,
+      asks: none,
+      'is accepted': own,
+      'leaves again': own,
+      'asks again': none,
+      'opens the door': own,
     })
   })
 
