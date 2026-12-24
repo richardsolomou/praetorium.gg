@@ -1,4 +1,4 @@
-import { countFacets } from '../../../core/facetCounts'
+import { countedOutOf, countFacets } from '../../../core/facetCounts'
 import { facetMatches, type Facet } from '../../../core/listFilter'
 import { WINNING_FACETS } from './rosterSearch'
 
@@ -24,3 +24,7 @@ export const winningListMatches = (list: WinningListFacts, filters: WinningFilte
 /** How many lists each choice would show beside the other filters, as `winningListFilters` reads them. */
 export const winningListCounts = (lists: readonly WinningListFacts[], filters: WinningFilters) =>
   countFacets(lists, { keys: WINNING_FACETS, chosen: filters, valuesOf: (list, key) => list[key] })
+
+/** How many lists each filter's counts are out of. */
+export const winningListTotals = (lists: readonly WinningListFacts[], filters: WinningFilters) =>
+  countedOutOf(lists, { keys: WINNING_FACETS, chosen: filters, valuesOf: (list, key) => list[key] })

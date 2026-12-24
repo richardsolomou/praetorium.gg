@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { listFamilyId } from './catalogueEdition'
-import { countFacets } from './facetCounts'
+import { countedOutOf, countFacets, type FacetCounting } from './facetCounts'
 import {
   facetActive,
   facetMatches,
@@ -52,7 +52,10 @@ export const DISCOVER_COUNT_FACETS = [
   'players',
 ] as const
 type CountFacet = (typeof DISCOVER_COUNT_FACETS)[number]
-export type DiscoverCounts = Partial<Record<CountFacet, Record<string, number>>>
+export type DiscoverCounts = Partial<Record<CountFacet, Record<string, number>>> & {
+  /** How many lists each filter's counts are out of; a server from before shares sends none. */
+  outOf?: Partial<Record<CountFacet, number>>
+}
 
 /** One list any of Discover's feeds could show, with what each filter reads from it. */
 export type DiscoverRow = {
@@ -162,13 +165,15 @@ export function discoverCounts(
   factions: ReadonlyMap<string, IndexedFaction>,
   now: number,
 ): DiscoverCounts {
+  const read = searched(rows, filter, now)
   // Every fact a Discover row holds is known, so every filter gets a count.
-  return countFacets(searched(rows, filter, now), {
+  const counting: FacetCounting<DiscoverRow, CountFacet> = {
     keys: DISCOVER_COUNT_FACETS,
     chosen: filter,
     valuesOf: (row, facet) => valuesOf(row, facet, factions, filter.unit),
     fits: (row, facet, chosen, values) => fits(row, facet, chosen, values, factions),
-  })
+  }
+  return { ...countFacets(read, counting), outOf: countedOutOf(read, counting) }
 }
 
 const VIEW_FACETS = ['faction', 'detachment', 'unit', 'rules', 'size', 'disposition', 'legality', 'points'] as const

@@ -238,7 +238,8 @@ export const playerBattles = (args: Parameters<typeof server.playerBattles>[0]) 
 export const winningLists = () => server.winningLists()
 export const winningList = (args: Parameters<typeof server.winningList>[0]) => server.winningList(args)
 export const topFourUnitCounts = (args: Parameters<typeof server.topFourUnitCounts>[0]) => server.topFourUnitCounts(args)
-export const tournamentUnitPages = (args: Parameters<typeof server.tournamentUnitPages>[0]) => server.tournamentUnitPages(args)
+export const tournamentListComparison = (args: Parameters<typeof server.tournamentListComparison>[0]) =>
+  server.tournamentListComparison(args)
 export const topFourUnitLists = (args: Parameters<typeof server.topFourUnitLists>[0]) => server.topFourUnitLists(args)
 export const standings = () => cachedRead(standingsKey(), () => server.standings())
 export const playerRosters = (args: Parameters<typeof server.playerRosters>[0]) =>

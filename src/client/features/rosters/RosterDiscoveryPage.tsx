@@ -12,7 +12,7 @@ import {
   type RosterAudience,
   type RulesVersionStatus,
 } from '../../../core/rosterDiscovery'
-import { facetText, parseFacet } from '../../../core/listFilter'
+import { type Facet, facetText, parseFacet } from '../../../core/listFilter'
 import { byId, chunks, groupBy, uniqueBy } from '../../../core/collections'
 import { ROSTER_PICKS_MAX } from '../../../core/roster'
 import { detachmentRefusal } from '../../components/rosterSetup'
@@ -93,6 +93,8 @@ import {
 import { PLACING_GROUPS, PLAYERS_GROUPS, WinningListCard, type WinningList } from './WinningListsPage'
 import { openWinningImport } from './winningListImport'
 import { TournamentListSources } from './TournamentListSources'
+import { MostTaken } from './MostTaken'
+import { SHARED_FACETS, tournamentShares } from './tournamentShares'
 import { useLoadNear } from '../../components/LoadMore'
 import { VirtualRosterRows } from './VirtualRosterRows'
 import { ROSTER_ACTIVITY_BATCH_SIZE, ROSTER_ENGAGEMENT_DAYS, type DiscoverList, type RosterActivity } from '../../../core/rosterTrending'
@@ -350,6 +352,9 @@ export function RosterDiscoveryPage({
     Object.fromEntries(families.map((faction) => [faction.slug, tallyOf(tally, faction.family)]))
   // Every choice says how many lists it finds, nought included, and one that finds none cannot be chosen. A filter the
   // tally leaves uncounted, while a list it could count is not priced yet, says no number and refuses nothing.
+  // Published lists alone also say what share takes each choice; mixed with other players' it would say little.
+  const totals: Partial<Record<string, number>> | undefined =
+    discover && sources.tournament && !sources.community && !sources.played ? discoverTally?.outOf : undefined
   const counted = dimensions.map((dimension) => {
     const tally = counts?.[dimension.key]
     if (!tally) return dimension
@@ -357,6 +362,7 @@ export function RosterDiscoveryPage({
       dimension,
       dimension.key === 'faction' || dimension.key === 'against' ? bySlug(tally) : tally,
       NO_MATCHES_BESIDE_FILTERS,
+      SHARED_FACETS.has(dimension.key) ? tournamentShares(totals?.[dimension.key]) : undefined,
     )
   })
   const sort = search.sort ?? 'updated-desc'
@@ -373,6 +379,13 @@ export function RosterDiscoveryPage({
       },
       replace: true,
       resetScroll: false,
+    })
+  const chooseFacet = (key: string, facet: Facet | undefined) =>
+    choose({
+      ...search,
+      [key]: facetText(facet),
+      // A detachment belongs to the factions chosen, so it goes when they do.
+      ...(key === 'faction' && !facet?.in.length ? { detachment: undefined } : {}),
     })
   const { sort: _sort, order: _order, ...filtersAddress } = address
   const active = Object.values(filtersAddress).filter(Boolean).length
@@ -458,62 +471,63 @@ export function RosterDiscoveryPage({
       </PageHeader>
       <PageContent className="space-y-6">
         {saved ? null : (
-          <FilterBar
-            scope={`rosters:${view}`}
-            onboarding="discover-filters"
-            label="Roster"
-            query={search.q ?? ''}
-            onQuery={(next) => choose({ ...search, q: next.trim() || undefined })}
-            placeholder={
-              discover
-                ? 'Search lists…'
-                : played
-                  ? 'Search armies, players, factions, opponents…'
-                  : 'Search rosters, players, factions, detachments…'
-            }
-            maxQueryLength={ROSTER_SEARCH_MAX_LENGTH}
-            dimensions={counted}
-            value={facets}
-            onChange={(key, facet) =>
-              choose({
-                ...search,
-                [key]: facetText(facet),
-                // A detachment belongs to the factions chosen, so it goes when they do.
-                ...(key === 'faction' && !facet?.in.length ? { detachment: undefined } : {}),
-              })
-            }
-            period={
-              played
-                ? {
-                    label: 'Played',
-                    value: dates,
-                    onChange: (next) => choose({ ...search, period: undefined, from: undefined, to: undefined, ...next }),
-                  }
-                : undefined
-            }
-            onClear={() => choose({})}
-            sort={
-              discover ? (
-                <DiscoverSortMenu trending={trending} onChange={(ranked) => choose(search, ranked)} />
-              ) : played ? null : (
-                <RosterSortMenu
-                  value={sort}
-                  onChange={(chosen) => choose({ ...search, sort: chosen === 'updated-desc' ? undefined : chosen })}
-                />
-              )
-            }
-            summary={
-              // Only feeds these filters read can be updating; one they leave out keeps its last results until it is read again.
-              (discover
-                ? [sources.community && result, sources.played && playedResult, sources.tournament && tournament, trending && trendingRows]
-                : [played ? playedResult : result]
-              ).some((query) => query && query.isPlaceholderData)
-                ? 'Updating…'
-                : !discover && !played && active > 0 && total !== null
-                  ? countLabel(total, 'roster')
-                  : null
-            }
-          />
+          <div className="space-y-2">
+            <FilterBar
+              scope={`rosters:${view}`}
+              onboarding="discover-filters"
+              label="Roster"
+              query={search.q ?? ''}
+              onQuery={(next) => choose({ ...search, q: next.trim() || undefined })}
+              placeholder={
+                discover
+                  ? 'Search lists…'
+                  : played
+                    ? 'Search armies, players, factions, opponents…'
+                    : 'Search rosters, players, factions, detachments…'
+              }
+              maxQueryLength={ROSTER_SEARCH_MAX_LENGTH}
+              dimensions={counted}
+              value={facets}
+              onChange={chooseFacet}
+              period={
+                played
+                  ? {
+                      label: 'Played',
+                      value: dates,
+                      onChange: (next) => choose({ ...search, period: undefined, from: undefined, to: undefined, ...next }),
+                    }
+                  : undefined
+              }
+              onClear={() => choose({})}
+              sort={
+                discover ? (
+                  <DiscoverSortMenu trending={trending} onChange={(ranked) => choose(search, ranked)} />
+                ) : played ? null : (
+                  <RosterSortMenu
+                    value={sort}
+                    onChange={(chosen) => choose({ ...search, sort: chosen === 'updated-desc' ? undefined : chosen })}
+                  />
+                )
+              }
+              summary={
+                // Only feeds these filters read can be updating; one they leave out keeps its last results until it is read again.
+                (discover
+                  ? [
+                      sources.community && result,
+                      sources.played && playedResult,
+                      sources.tournament && tournament,
+                      trending && trendingRows,
+                    ]
+                  : [played ? playedResult : result]
+                ).some((query) => query && query.isPlaceholderData)
+                  ? 'Updating…'
+                  : !discover && !played && active > 0 && total !== null
+                    ? countLabel(total, 'roster')
+                    : null
+              }
+            />
+            <MostTaken dimensions={counted} value={facets} onChange={chooseFacet} />
+          </div>
         )}
         {duplicate.isError ? <Problem>Could not duplicate that roster: {errorMessage(duplicate.error)}</Problem> : null}
         {copyPlayed.isError ? <Problem>Could not copy that army: {errorMessage(copyPlayed.error)}</Problem> : null}
@@ -831,17 +845,7 @@ function DiscoverResults({
   return (
     <section ref={results} data-onboarding="discover-results" className="space-y-3">
       <SectionHeading title={trending ? 'Trending' : 'Recent activity'} />
-      <p className="text-xs text-dim">
-        <span>Copies and opens in the last {ROSTER_ENGAGEMENT_DAYS} days.</span>
-        {sources.tournament ? (
-          <>
-            {' '}
-            <Link to="/rosters" search={{ view: 'tournament-lists' }} className="text-info underline">
-              See which Detachments and units tournament lists take
-            </Link>
-          </>
-        ) : null}
-      </p>
+      <p className="text-xs text-dim">Copies and opens in the last {ROSTER_ENGAGEMENT_DAYS} days.</p>
       {failures.map(({ label, query }) => (
         <div key={label} className="flex items-center gap-3">
           <Problem>Could not load {label}.</Problem>

@@ -36,9 +36,9 @@ A list leaves the tab when a points or datasheet update means it no longer impor
 
 ### See what tournament lists take
 
-[Tournament lists](/rosters?view=tournament-lists) shows those lists on their own. Open **Detachments and units taken** above them to see how many take each Detachment, most first. Once the lists are all one faction's, it counts each unit too. Choose a name to read its page.
+With **Tournament lists** as the only source, the **Faction**, **Detachment** and **Unit** filters show how many lists take each choice and their share, in the usual order. A line under the filters names the most taken factions or, once you choose a faction, its Detachments and units. Choose one to see only the lists that take it. [Tournament lists](/rosters?view=tournament-lists) shows the same on its own page, where you can also filter by the date played.
 
-- The counts follow your search and filters, and always say how many lists they come from. Lists that are no longer legal count unless you set **Legality** to **Legal today**.
+- The counts and shares follow your search and other filters. Lists that are no longer legal count unless you filter them out with **Legality**.
 - A list counts once for a unit, however many copies it takes. A list can take several Detachments, so their shares can add up to more than 100%.
 - With fewer than 20 lists you see only the counts, as one list would move a percentage too far.
 - These are published top finishes, not every list played. They show what those lists take, not how well it does.

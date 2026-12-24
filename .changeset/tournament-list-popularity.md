@@ -2,4 +2,4 @@
 'praetorium.gg': minor
 ---
 
-[rosters] The tournament lists page shows how many of the lists you've filtered to take each Detachment and, for one faction, each unit.
+[rosters] Filtering tournament lists shows the share of them that takes each faction, Detachment and unit, and a line under the filters names the most taken.

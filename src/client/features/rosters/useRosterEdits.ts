@@ -21,6 +21,7 @@ import { advanceOnboarding } from '../onboarding/onboarding'
 import { editedPicks, embarkCards, putBacks } from './builder/embarkModel'
 import { samePriceContext } from './builder/pricePlaceholder'
 import { removedUnit } from './builder/removedUnit'
+import { offerUndo } from './builder/offerUndo'
 import { type AttachLink, batchFits, heldWith, pickEditor, requestedUnit } from './builder/usePicks'
 import type { FrozenRoster } from './ListBuilder'
 import type { KeyedPick } from './rosterPicks'
@@ -197,20 +198,13 @@ export function useRosterEdits({
       const id = `removed-unit-${removed.pick.key}`
       const warlord = Boolean(removed.pick.vs?.warlord ?? unit?.toggles.some((toggle) => toggle.name === 'Warlord' && toggle.selected))
       undoable.current.add(id)
-      toast(`${removed.pick.nickname || unit?.name || 'Unit'} deleted`, {
-        id,
-        duration: 8000,
-        action: {
-          label: 'Undo',
-          onClick: () => {
-            if (listed.current.picks.length >= 100) {
-              setRequestRefusal('A roster can hold up to 100 units.')
-              return
-            }
-            editor.current.restore(removed, warlord)
-            reporting.current = { event: 'roster_unit_restored' }
-          },
-        },
+      offerUndo(id, removed.pick.nickname || unit?.name || 'Unit', () => {
+        if (listed.current.picks.length >= 100) {
+          setRequestRefusal('A roster can hold up to 100 units.')
+          return
+        }
+        editor.current.restore(removed, warlord)
+        reporting.current = { event: 'roster_unit_restored' }
       })
     },
     [setSelected],

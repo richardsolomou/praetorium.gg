@@ -4,7 +4,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Copy, ExternalLink, Trophy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { facetMatches, facetText, periodBounds, withinPeriod } from '../../../core/listFilter'
+import { type Facet, facetMatches, facetText, periodBounds, withinPeriod } from '../../../core/listFilter'
 import { editionFamilyId, listFamilyId } from '../../../core/catalogueEdition'
 import { groupBy } from '../../../core/collections'
 import { routeSlug } from '../../../core/slug'
@@ -49,10 +49,11 @@ import { RosterViews } from './RosterViews'
 import { TournamentListSources } from './TournamentListSources'
 import { openWinningImport } from './winningListImport'
 import { WINNING_FACETS, type DiscoverSearch, type WinningSearch } from './rosterSearch'
-import { winningListCounts, winningListFilters, winningListMatches, type WinningListFacts } from './winningListCounts'
+import { winningListCounts, winningListFilters, winningListMatches, winningListTotals, type WinningListFacts } from './winningListCounts'
 import { NO_MATCHES_BESIDE_FILTERS } from './RosterFilters'
 import { SaveListToggle } from './SaveListToggle'
-import { WinningListPopularity } from './WinningListPopularity'
+import { MostTaken } from './MostTaken'
+import { SHARED_FACETS, tournamentShares } from './tournamentShares'
 
 export type WinningList = NonNullable<QueryData<typeof winningListsQuery>['lists']>[number]
 
@@ -174,19 +175,22 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
     },
   ]
   // Counted once every list is checked and the factions are in, so a list still arriving never makes a choice nought.
-  const counts =
-    lists && !checking && factionIndex.isSuccess
-      ? winningListCounts(
-          searched.map(({ facts }) => facts),
-          filters,
-        )
-      : undefined
-  const counted = dimensions.map((dimension) =>
-    countedDimension(dimension, counts?.[dimension.key as (typeof WINNING_FACETS)[number]], NO_MATCHES_BESIDE_FILTERS),
-  )
+  const countable = lists && !checking && factionIndex.isSuccess ? searched.map(({ facts }) => facts) : undefined
+  const counts = countable && winningListCounts(countable, filters)
+  const totals = countable && winningListTotals(countable, filters)
+  const counted = dimensions.map((dimension) => {
+    const key = dimension.key as (typeof WINNING_FACETS)[number]
+    return countedDimension(
+      dimension,
+      counts?.[key],
+      NO_MATCHES_BESIDE_FILTERS,
+      SHARED_FACETS.has(key) ? tournamentShares(totals?.[key]) : undefined,
+    )
+  })
   const active = Object.values(search).some(Boolean)
   const choose = (next: WinningSearch) =>
     void navigate({ to: '/rosters', search: { view: 'tournament-lists', ...next }, replace: true, resetScroll: false })
+  const chooseFacet = (key: string, facet: Facet | undefined) => choose({ ...search, [key]: facetText(facet) })
 
   const create = useNewRoster()
   const draft = useClientValue(peekGuestDraft, null)
@@ -213,25 +217,28 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
         <RosterViews view="tournament-lists" />
       </PageHeader>
       <PageContent className="space-y-6">
-        <FilterBar
-          scope="rosters:winning"
-          onboarding="discover-filters"
-          label="List"
-          query={search.q ?? ''}
-          onQuery={(next) => choose({ ...search, q: next.trim() || undefined })}
-          placeholder="Search lists, events, units…"
-          maxQueryLength={ROSTER_SEARCH_MAX_LENGTH}
-          dimensions={counted}
-          value={facets}
-          onChange={(key, facet) => choose({ ...search, [key]: facetText(facet) })}
-          period={{
-            label: 'Played',
-            value: periodSearch(search),
-            onChange: (next) => choose({ ...search, period: undefined, from: undefined, to: undefined, ...next }),
-          }}
-          onClear={() => choose({})}
-          summary={active && lists ? countLabel(shown.length, 'list') : null}
-        />
+        <div className="space-y-2">
+          <FilterBar
+            scope="rosters:winning"
+            onboarding="discover-filters"
+            label="List"
+            query={search.q ?? ''}
+            onQuery={(next) => choose({ ...search, q: next.trim() || undefined })}
+            placeholder="Search lists, events, units…"
+            maxQueryLength={ROSTER_SEARCH_MAX_LENGTH}
+            dimensions={counted}
+            value={facets}
+            onChange={chooseFacet}
+            period={{
+              label: 'Played',
+              value: periodSearch(search),
+              onChange: (next) => choose({ ...search, period: undefined, from: undefined, to: undefined, ...next }),
+            }}
+            onClear={() => choose({})}
+            summary={active && lists ? countLabel(shown.length, 'list') : null}
+          />
+          <MostTaken dimensions={counted} value={facets} onChange={chooseFacet} />
+        </div>
         {open.isError ? <Problem>Could not open that list: {errorMessage(open.error)}</Problem> : null}
         {create.saveError ? <Problem>{create.saveError}</Problem> : null}
         <section data-onboarding="discover-results">
@@ -240,8 +247,6 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
             Browse published top-ten lists from Warhammer 40,000 tournaments with at least 16 players and top-four lists from smaller
             events. Sources include <TournamentListSources />. Lists that are no longer legal are marked.
           </p>
-          {/* Counted once every list is checked, as the filters' own counts are, so no share comes from part of the lists. */}
-          {counts ? <WinningListPopularity sample={shown} /> : null}
           <div className="mt-3 space-y-3">
             {result.isError ? (
               <PageState

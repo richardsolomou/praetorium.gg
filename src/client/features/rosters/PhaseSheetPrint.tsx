@@ -68,8 +68,8 @@ export function PhaseSheetPrint({
       </div>
     )
   const firstPhase = printedIn(sheet)
-  const text = (key: string, at: string, summary: ReactNode) =>
-    firstPhase.get(key) === at ? summary : <p className="pack-meta">Text under {firstPhase.get(key)}.</p>
+  /** Where a rule's text is, when that is not the phase being printed. */
+  const elsewhere = (key: string, at: string) => (firstPhase.get(key) === at ? undefined : firstPhase.get(key))
   return (
     <div className="min-h-0 flex-1 overflow-y-auto" data-roster-print-screen>
       <div className="flex gap-2 p-3" data-print-hide>
@@ -92,57 +92,54 @@ export function PhaseSheetPrint({
           {sheet.phases.map(({ phase, groups }) => (
             <section key={phase} className="pack-section">
               <h2>{sheetPhaseTitle(phase)}</h2>
-              <div className="pack-columns">
-                {groups.map(({ turn, entries: rows, stratagems }) => (
-                  <section key={turn}>
-                    <h3 className="pack-subhead">{TURN_LABELS[turn]}</h3>
-                    {rows.map((entry) => (
+              {groups.map(({ turn, entries: rows, stratagems }) => (
+                <section key={turn}>
+                  <h3 className="pack-subhead">{TURN_LABELS[turn]}</h3>
+                  {rows.map((entry) => {
+                    const under = entry.partial ? elsewhere(entryKey(entry), sheetPhaseTitle(phase)) : undefined
+                    return (
                       <PrintedEntry
                         key={entry.key}
                         entry={entry}
+                        under={under}
                         summary={
-                          entry.partial
-                            ? text(
-                                entryKey(entry),
-                                sheetPhaseTitle(phase),
-                                <EntrySummary entry={entry} catalogueId={catalogueId} summary={named.summaryOf(sourced(entry))} />,
-                              )
-                            : null
+                          entry.partial && !under ? (
+                            <EntrySummary entry={entry} catalogueId={catalogueId} summary={named.summaryOf(sourced(entry))} />
+                          ) : null
                         }
                       />
-                    ))}
-                    {stratagems.map((stratagem) => (
+                    )
+                  })}
+                  {stratagems.map((stratagem) => {
+                    const under = elsewhere(stratagemKey(stratagem), sheetPhaseTitle(phase))
+                    return (
                       <section key={stratagem.key} className="pack-rule pack-stratagem">
                         <h3>
                           <span>{stratagem.name}</span>
                           <span className="pack-cp">{stratagem.cp} CP</span>
                         </h3>
-                        <p className="pack-meta">{stratagemNote(stratagem)}</p>
-                        {text(
-                          stratagemKey(stratagem),
-                          sheetPhaseTitle(phase),
-                          <SummaryById catalogueId={catalogueId} id={currentStratagemId(stratagem.key)} className={PRINTED_RULE} />,
+                        <PrintedNote note={stratagemNote(stratagem)} under={under} />
+                        {under ? null : (
+                          <SummaryById catalogueId={catalogueId} id={currentStratagemId(stratagem.key)} className={PRINTED_RULE} />
                         )}
                       </section>
-                    ))}
-                  </section>
-                ))}
-              </div>
+                    )
+                  })}
+                </section>
+              ))}
             </section>
           ))}
           {sheet.untimed.length ? (
             <section className="pack-section">
               <h2>{UNTIMED_TITLE}</h2>
               <p className="pack-meta">{UNTIMED_NOTE}</p>
-              <div className="pack-columns">
-                {sheet.untimed.map((entry) => (
-                  <PrintedEntry
-                    key={entry.key}
-                    entry={entry}
-                    summary={<EntrySummary entry={entry} catalogueId={catalogueId} summary={named.summaryOf(sourced(entry))} />}
-                  />
-                ))}
-              </div>
+              {sheet.untimed.map((entry) => (
+                <PrintedEntry
+                  key={entry.key}
+                  entry={entry}
+                  summary={<EntrySummary entry={entry} catalogueId={catalogueId} summary={named.summaryOf(sourced(entry))} />}
+                />
+              ))}
             </section>
           ) : null}
         </div>
@@ -184,11 +181,24 @@ function EntrySummary({
   )
 }
 
-function PrintedEntry({ entry: { name, rule, effects, limit, holders }, summary }: { entry: SheetEntry; summary: ReactNode }) {
+/** Whose it is and when, then the phase its text is under where that is another. */
+function PrintedNote({ note, under }: { note: string; under?: string }) {
+  return <p className="pack-meta">{[note, under && `text under ${under}`].filter(Boolean).join(' · ')}</p>
+}
+
+function PrintedEntry({
+  entry: { name, rule, effects, limit, holders },
+  under,
+  summary,
+}: {
+  entry: SheetEntry
+  under?: string
+  summary: ReactNode
+}) {
   return (
     <section className="pack-rule">
       <h3 className={rule.words === undefined ? undefined : 'ph-no-capture'}>{name}</h3>
-      <p className="pack-meta">{[holders.join(', '), limit].filter(Boolean).join(' · ')}</p>
+      <PrintedNote note={[holders.join(', '), limit].filter(Boolean).join(' · ')} under={under} />
       {effects.map(({ role, text, note }) => (
         <p key={`${role}:${text}:${note}`}>
           <strong>{text}</strong>

@@ -29,7 +29,7 @@ import {
   discoverTrendingRosters,
   topFourUnitCounts,
   topFourUnitLists,
-  tournamentUnitPages,
+  tournamentListComparison,
   winningList,
   winningLists,
   rosterViewCounts,
@@ -196,12 +196,14 @@ export const topFourUnitListsQuery = (catalogueId: string, entryId: string) =>
     staleTime: SSR_STALE_TIME,
   })
 
-/** The page of each unit a faction's tournament lists field, by datasheet id; null while the server can't read them. */
-export const tournamentUnitPagesQuery = (catalogueId: string) =>
+/** How the faction's published tournament lists at a battle size compare with a roster; null while the server is still reading them. */
+export const tournamentListComparisonQuery = (catalogueId: string, battleSize: number) =>
   queryOptions({
-    queryKey: ['tournament-unit-pages', catalogueId],
-    queryFn: () => tournamentUnitPages({ data: { catalogueId } }),
+    queryKey: ['tournament-list-comparison', catalogueId, battleSize],
+    queryFn: () => tournamentListComparison({ data: { catalogueId, battleSize } }),
     staleTime: SSR_STALE_TIME,
+    // The first reader of a faction after a release waits while its lists are measured in the background.
+    refetchInterval: ({ state: { data } }) => (data === null ? 15_000 : data?.waiting ? 2000 : false),
   })
 
 /** One winning list as it imports today, with its units to read and its text to import. */

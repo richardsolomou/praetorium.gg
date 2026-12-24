@@ -4,7 +4,6 @@ import { app } from '../app'
 import { listedFactions } from '../listFactions'
 import { rpc } from '../rpc'
 import { WINNING_LIST_GONE } from '../winningLists'
-import { winningListUnitPages } from '../winningListPages'
 import { tournamentDiscoverySchema } from '../../core/tournamentDiscovery'
 import { tournamentDiscoveryPage } from '../tournamentDiscoveryPage'
 import { withRosterEngagement } from '../rosterEngagement'
@@ -35,10 +34,10 @@ export const topFourUnitLists = createServerFn({ method: 'GET' })
   .validator(z.object({ catalogueId: heldListBookSchema, entryId: z.string().max(80) }))
   .handler(({ data }) => rpc(async () => app().winningLists.unitLists(data.catalogueId, data.entryId)))
 
-/** Where each unit a faction's tournament lists field is read, by datasheet id; one with no page is left out. */
-export const tournamentUnitPages = createServerFn({ method: 'GET' })
-  .validator(z.object({ catalogueId: heldListBookSchema }))
-  .handler(({ data }) => rpc(() => winningListUnitPages(data.catalogueId)))
+/** How a faction's published lists at one battle size spread in the figures a roster is compared by, never a list itself. */
+export const tournamentListComparison = createServerFn({ method: 'GET' })
+  .validator(z.object({ catalogueId: heldListBookSchema, battleSize: z.number().int().positive().max(100_000) }))
+  .handler(({ data }) => rpc(() => app().winningLists.comparison(data.catalogueId, data.battleSize)))
 
 /** One placing's list as it imports today, to read before importing, with its army text for the import review. */
 export const winningList = createServerFn({ method: 'GET' })
