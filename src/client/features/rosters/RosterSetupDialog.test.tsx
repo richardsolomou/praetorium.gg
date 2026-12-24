@@ -4,6 +4,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import type { CombatPatrol } from '../../../core/combatPatrol'
+import { meQuery } from '../../queries'
 import { EMPTY_SETUP } from './guestDraft'
 import { type RosterSetup, RosterSetupDialog, type RosterSetupFaction } from './RosterSetupDialog'
 
@@ -42,6 +43,7 @@ vi.mock('../../functions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../functions')>()),
   faction: async ({ data }: { data: { catalogueId: string } }) => factions.find((each) => each.id === data.catalogueId) ?? null,
   favouriteFactions: async () => [],
+  favouriteDetachments: async () => [],
   prepareFactionUnits: () => {},
 }))
 
@@ -49,7 +51,9 @@ it('creates a Combat Patrol once one is chosen, and goes back to a points list t
   const saved: RosterSetup[] = []
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  // Signed in, so a Detachment's heart is a toggle and not a link that needs a router.
+  client.setQueryData(meQuery().queryKey, { id: 'me', name: 'Vex' } as never)
   await act(async () =>
     root.render(
       <QueryClientProvider client={client}>
