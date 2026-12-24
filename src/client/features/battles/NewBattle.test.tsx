@@ -2,7 +2,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { reduceBattle, type LoggedCommand } from '../../../core/battle'
 import { ALICE, NAMES, PLAYERS, builtRoster, log } from '../../../core/battle.fixtures'
 import { battleView } from '../../../core/battleView'
@@ -29,6 +30,8 @@ const service = vi.hoisted(() => ({
   refused: { 'saved-unnamed': 'name your army' } as Record<string, string>,
 }))
 beforeEach(() => Object.assign(service, { history: [] }))
+// Toasts outlive the page that raised them, as in the app, so a test's toast would show in the next one's.
+afterEach(() => toast.dismiss())
 const screen = () => ({ kind: 'battle', view: battleView({ token: TOKEN }, NAMES, reduceBattle(PLAYERS, service.history), ALICE) })
 vi.mock('../../functions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../functions')>()),
@@ -97,7 +100,7 @@ async function startFromRoster(rosterId: string) {
   })
   // A toast shows on the tick after it is raised.
   await act(() => new Promise((resolve) => setTimeout(resolve)))
-  const told = [...document.querySelectorAll('[data-sonner-toast]')].map((toast) => toast.textContent)
+  const told = [...document.querySelectorAll('[data-sonner-toast]')].map((shown) => shown.textContent)
   await act(async () => root.unmount())
   container.remove()
   client.clear()
