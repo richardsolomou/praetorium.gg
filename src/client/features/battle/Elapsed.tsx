@@ -1,6 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
-import { type BattleClock, type ClockMatch, clockMs, remainingMs, runsIn } from '../../../core/battleClock'
+import { type BattleClock, type ClockMatch, behindPaceMs, clockMs, remainingMs, runsIn } from '../../../core/battleClock'
 import { formatDuration } from './turnTime'
 
 const second = () => Math.floor(Date.now() / 1000) * 1000
@@ -27,14 +27,29 @@ export function Remaining({ clock, side, className = '' }: { clock: BattleClock;
   )
 }
 
+const MINUTE = 60_000
+const LOW_MS = 10 * MINUTE
+
 function timeLeft(ms: number): ReactNode {
-  return ms > 0 ? (
-    formatDuration(ms)
-  ) : (
-    <span className="text-discarded">
-      <span className="sr-only">Out of time by </span>−{formatDuration(-ms)}
-    </span>
-  )
+  if (ms <= 0) return <span className="text-destructive">{formatDuration(-ms)} over time</span>
+  return <span className={ms <= LOW_MS ? 'text-discarded' : undefined}>{formatDuration(ms)} left</span>
+}
+
+type PaceProps = { clock: BattleClock; side: number; className?: string }
+
+/** How many whole minutes a side is behind the pace its limit allows, or nothing while it keeps up. */
+export function BehindPace(props: PaceProps) {
+  return runsIn(props.clock, { side: props.side }) ? <TickingPace {...props} /> : <Pace {...props} now={null} />
+}
+
+function TickingPace(props: PaceProps) {
+  const now = useSecond()
+  return now === null ? null : <Pace {...props} now={now} />
+}
+
+function Pace({ clock, side, now, className = '' }: PaceProps & { now: number | null }) {
+  const minutes = Math.floor((behindPaceMs(clock, now, side) ?? 0) / MINUTE)
+  return minutes > 0 ? <span className={cn('text-discarded', className)}>{minutes} min behind pace</span> : null
 }
 
 type ReadoutProps = { running: boolean; ms: (now: number | null) => number; format: (ms: number) => ReactNode; className: string }

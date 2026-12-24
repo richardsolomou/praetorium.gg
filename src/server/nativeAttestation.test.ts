@@ -129,6 +129,7 @@ describe('verified start proofs', () => {
 
   it.each([
     { error: new PlayDecodeFailed('credential_refused', 403), outcome: 'credential_refused', status: 403 },
+    { error: new PlayDecodeFailed('unreadable_token', 400), outcome: 'unreadable_token', status: 400 },
     { error: new Error('unexpected answer quoting the-token'), outcome: 'decode_error', status: undefined },
   ])("refuses a start Google gave no verdict on as $outcome, logging no error's text", async ({ error, outcome, status }) => {
     const logged: unknown[] = []

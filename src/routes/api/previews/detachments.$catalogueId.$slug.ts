@@ -3,7 +3,7 @@ import { detachmentPreview } from '../../../client/linkPreview'
 import { app } from '../../../server/app'
 import { detachmentReference } from '../../../shared/detachmentReference'
 import { previewFactions } from '../../../server/previewFaction'
-import { previewResponse } from '../../../server/previewImage'
+import { previewResponse } from '../../../server/previewResponse'
 import { detachmentDetailSchema } from '../../../contracts/schemas'
 
 /** A detachment changes only when a release installs another snapshot. */

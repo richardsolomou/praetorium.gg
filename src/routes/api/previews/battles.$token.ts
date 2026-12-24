@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { battlePreview } from '../../../client/battlePreview'
 import { app } from '../../../server/app'
 import { previewFactions } from '../../../server/previewFaction'
-import { previewResponse } from '../../../server/previewImage'
+import { previewResponse } from '../../../server/previewResponse'
 import { tokenSchema } from '../../../contracts/schemas'
 
 export const Route = createFileRoute('/api/previews/battles/$token')({

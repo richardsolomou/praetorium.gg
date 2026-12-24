@@ -29,7 +29,7 @@ import {
 import { productOperator, productSql, userIdFor, lastPathSegment } from './storage'
 import { screenshot } from './screenshots'
 
-test('the roster library reserves its rows while the first page loads', async ({ browser, page: savedPage }) => {
+test('the server sends the roster library’s rows, and a move to it reserves them while they load', async ({ browser, page: savedPage }) => {
   await signUp(savedPage, 'Loading')
   const rosterName = await seededRoster(savedPage, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Loading roster' })
 
@@ -38,13 +38,17 @@ test('the roster library reserves its rows while the first page loads', async ({
   await firstFrame.goto('/rosters')
   const firstFrameRubric = firstFrame.locator('main section').last().locator('.rubric')
   await expect(firstFrameRubric.getByText('Rosters', { exact: true })).toBeVisible()
-  await expect(firstFrameRubric.getByLabel('Loading roster count')).toBeVisible()
+  await expect(firstFrameRubric.locator('.readout')).toHaveText('1')
+  const sentRow = firstFrame.locator(`[data-roster="${rosterName}"]`)
+  await expect(sentRow).toContainText('Necrons · Awakened Dynasty')
+  await expect(sentRow).toContainText('Take and Hold')
+  await expect(sentRow).toContainText(/\d+\/\d{4}/)
   await expect(firstFrame.getByRole('button', { name: 'New roster', exact: true })).toBeVisible()
   await expect(firstFrame.getByLabel('Loading roster creation options')).toHaveCount(0)
-  await screenshot(firstFrame, 'loading-roster-library-no-js.png', { fullPage: true })
+  await screenshot(firstFrame, 'roster-library-no-js.png', { fullPage: true })
   await firstFrame.setViewportSize(PHONE)
   await expectNoPageOverflow(firstFrame)
-  await screenshot(firstFrame, 'loading-roster-library-no-js-phone.png', { fullPage: true })
+  await screenshot(firstFrame, 'roster-library-no-js-phone.png', { fullPage: true })
   await firstFrameContext.close()
 
   const coldContext = await browser.newContext({ storageState: await savedPage.context().storageState() })
