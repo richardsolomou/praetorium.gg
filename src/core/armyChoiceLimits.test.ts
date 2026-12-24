@@ -1284,11 +1284,21 @@ describe('a pick the battle refuses for its limits', () => {
       armyChoiceStanding(brewed, rule, state.players[0]!.choiceUses, clockOf(state), []).extraUses
     // The active Gift pressed again as the press's own option, refused live and taken from a queue, is a new pick.
     const again = press(rule, 'Rattlejoint')
+    // So too beside a Gift the round hasn't used: only the options a press keeps beside its own can carry.
+    const beside = press(rule, 'Rattlejoint', { alongside: ['Skullsquirm'] })
     expect([
       left(fold(brewed, ...first, [ALICE, press(rule, 'Skullsquirm', { alongside: ['Rattlejoint'] })])),
       refusal(fold(brewed, ...first), again),
       left(fold(brewed, ...first, [ALICE, again])),
-    ]).toEqual([[{ source: 'Plague Brewers', left: 1 }], refused('Rattlejoint is already active'), [{ source: 'Plague Brewers', left: 0 }]])
+      refusal(fold(brewed, ...first), beside),
+      left(fold(brewed, ...first, [ALICE, beside])),
+    ]).toEqual([
+      [{ source: 'Plague Brewers', left: 1 }],
+      refused('Rattlejoint is already active'),
+      [{ source: 'Plague Brewers', left: 0 }],
+      refused('Rattlejoint is already active'),
+      [{ source: 'Plague Brewers', left: 0 }],
+    ])
   })
 
   it('names the spent option a press records beside an unspent one', () => {
