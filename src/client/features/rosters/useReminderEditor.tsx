@@ -36,28 +36,33 @@ export function useReminderEditor({
 }) {
   const [editing, setEditing] = useState<{ draft: ReminderDraft; rule: ReactNode } | null>(null)
   const resetAbilityAlert = abilityAlerts.reset
-  const controls = {
-    active: (subject: ReminderSubject) => subjectReminder(abilityAlerts.settings, subject) !== undefined,
-    onSelect: (subject: ReminderSubject, rule: ReactNode) => {
-      const key = reminderKey(subject)
-      // What the rule's producer suggests from its VS Data record or its text's facts (`reminderSuggestionOf`): an empty
-      // list it records stays empty, and the editor never reads the rule's words itself.
-      const suggested: ReminderSuggestion = subject.reminder ?? { timings: [] }
-      resetAbilityAlert()
-      // An alert saved on a copy the sheet merged into this one opens under its own key, so saving it replaces it.
-      const saved = subjectReminder(abilityAlerts.settings, subject)
-      const draft: ReminderDraft = saved
-        ? { ...saved, description: subject.description ?? saved.description }
-        : {
-            key,
-            ability: subject.name,
-            description: subject.description ?? '',
-            timings: suggested.timings,
-            ...(!armyReminder(subject) && suggested.whileDestroyed ? { whileDestroyed: true } : {}),
-          }
-      setEditing({ draft, rule })
-    },
-  }
+  const { settings } = abilityAlerts
+  // Kept while the player's alerts are, as every rule of an open unit reads it.
+  const controls = useMemo(
+    () => ({
+      active: (subject: ReminderSubject) => subjectReminder(settings, subject) !== undefined,
+      onSelect: (subject: ReminderSubject, rule: ReactNode) => {
+        const key = reminderKey(subject)
+        // What the rule's producer suggests from its VS Data record or its text's facts (`reminderSuggestionOf`): an empty
+        // list it records stays empty, and the editor never reads the rule's words itself.
+        const suggested: ReminderSuggestion = subject.reminder ?? { timings: [] }
+        resetAbilityAlert()
+        // An alert saved on a copy the sheet merged into this one opens under its own key, so saving it replaces it.
+        const saved = subjectReminder(settings, subject)
+        const draft: ReminderDraft = saved
+          ? { ...saved, description: subject.description ?? saved.description }
+          : {
+              key,
+              ability: subject.name,
+              description: subject.description ?? '',
+              timings: suggested.timings,
+              ...(!armyReminder(subject) && suggested.whileDestroyed ? { whileDestroyed: true } : {}),
+            }
+        setEditing({ draft, rule })
+      },
+    }),
+    [resetAbilityAlert, settings],
+  )
   const { data: reminderAbilities } = useQuery({
     ...reminderAbilitiesQuery(catalogueId, detachmentIds, positioned),
     enabled: editable && abilityAlerts.settings.length > 0 && Boolean(catalogueId && positioned.length),

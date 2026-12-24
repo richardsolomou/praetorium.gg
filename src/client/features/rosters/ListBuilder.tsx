@@ -17,7 +17,6 @@ import { factionIndexQuery, factionQuery, type Fielded, meQuery, setupPriceQuery
 import { errorMessage } from '../../queryClient'
 import { readStoredValue, useStoredValue, writeStoredValue } from '../../storedValue'
 import { DatasheetPanel } from './builder/DatasheetPanel'
-import { Loadout } from './builder/Loadout'
 import { changedDraftSpreadCounts, changedDraftVsCounts, withDraftSpreadCounts } from './builder/loadoutModel'
 import { Picker, type PickerFilter } from './builder/Picker'
 import { shownKind } from './builder/pickerRows'
@@ -26,7 +25,6 @@ import { keepHiddenDatasheetSources, useHiddenDatasheetSources } from '../../dat
 import { SaveLoadoutDialog } from './builder/SaveLoadoutDialog'
 import { Pane } from './builder/Pane'
 import { useRosterPanes } from './builder/useRosterPanes'
-import { UnitPhoto } from './builder/UnitPhoto'
 import { detachmentRuleOwners, useDetachmentRules } from './builder/useDetachmentRules'
 import { canAddCopy, draftModelKinds, draftModels, heldCopies, unitLimitMessage, usePicks } from './builder/usePicks'
 import type { RosterSetup, RosterSetupFaction } from './RosterSetupDialog'
@@ -36,6 +34,7 @@ import { type RosterShareChoices, RosterShareDialog } from './RosterShareDialog'
 import { useOrigin } from '../../useOrigin'
 import { RosterLoanDialog } from './RosterLoanDialog'
 import { SaveListToggle } from './SaveListToggle'
+import { SelectedLoadout } from './SelectedLoadout'
 import { type PresentedFaction, RosterBody, RosterHeader, RosterOutline, RosterShell } from './RosterPresentation'
 import { type AttachDirection, useCardRelationships } from './RosterUnitCard'
 import { type AttachChoice, PricedMenu } from './builder/UnitCard'
@@ -83,7 +82,6 @@ import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
 import { RemoveCustomisation, useCustomiseMode } from './builder/CustomUnit'
 import { shownCustom } from './customUnitPicks'
-import { paneCustomStats } from './customUnitEdits'
 import { LoadoutPaneActions, LoadoutPaneTools } from './LoadoutPaneActions'
 import type { PickBases } from './builder/BaseSizes'
 import { useCompactLoadout, useRosterArrangement, useRosterLayout } from './rosterArrangement'
@@ -174,6 +172,8 @@ export type FrozenRoster = {
 
 const READ_ONLY_PREFERENCE = 'praetorium.roster-read-only'
 const NO_VARIANTS: readonly RosterVariant[] = []
+
+const leaveRead = () => writeStoredValue(READ_ONLY_PREFERENCE, 'false')
 
 /** Leaves Read for Edit, and says so, when the player adds a unit to a list they are reading. */
 function switchToEditToAdd(unitName: string) {
@@ -289,7 +289,7 @@ export function ListBuilder({
   const { isLoading: factionLoading } = factionRead
   const faction = factionRead.data ?? (initialFaction?.id === catalogueId ? initialFaction : null)
   const detachmentRules = useDetachmentRules(catalogueId, faction?.detachments, detachmentIds)
-  const ruleOwners = detachmentRuleOwners(catalogueId, faction)
+  const ruleOwners = useMemo(() => detachmentRuleOwners(catalogueId, faction), [catalogueId, faction])
   const currentRules = currentRulesFor(catalogueId, factionIndex?.factions ?? [])
   // Read simplifies the owner's roster cards and loadouts without taking away
   // their unit picker. Other readers still get the roster without builder controls.
@@ -358,7 +358,7 @@ export function ListBuilder({
   const variantDisposition = factionDisposition(faction, disposition)
 
   const deviceCopyTakenIn = useDeviceCopyTakenIn(me && editable && !guest ? savedId : undefined, initial.updatedAt)
-  const fielding: Fielded = frozen ? { at: frozen.fieldedAt } : false
+  const fielding = useMemo((): Fielded => (frozen ? { at: frozen.fieldedAt } : false), [frozen])
   const price = useRosterPrice({ setup, picks, positioned, editable, frozen: fielding, selected, setPicks, settles: deviceCopyTakenIn })
   const {
     priced,
@@ -487,7 +487,7 @@ export function ListBuilder({
     onRequestedAdd,
     setSelected,
   })
-  const toEdit = reading ? () => setReadOnlyMode(false) : undefined
+  const toEdit = reading ? leaveRead : undefined
   // Stable while the mode holds, as `add` is, so a keystroke in the picker's search does not redraw every row it lists.
   const addUnit = useCallback(
     (entryId: string, unitName: string) => {
@@ -504,15 +504,21 @@ export function ListBuilder({
     [applyLoadout, reading],
   )
   const priceLoadouts = useCallback((loadouts: readonly RosterPick[]) => setupPriceQuery(setup, loadouts), [setup])
+  const factions = factionIndex?.factions
+  const selection = useRef({ picks, updateLoadoutHistory, workspacePath, units: pickUnits, faction, factions })
+  useLayoutEffect(() => {
+    selection.current = { picks, updateLoadoutHistory, workspacePath, units: pickUnits, faction, factions }
+  }, [picks, updateLoadoutHistory, workspacePath, pickUnits, faction, factions])
   const inspect = useCallback(
     (previewCatalogueId: string, entryId: string, unitName: string) => {
       const nextPreview = { catalogueId: previewCatalogueId, entryId, name: unitName }
       setPreview(nextPreview)
       setSelected(null)
       setShowing('loadout')
-      updateLoadoutHistory({ workspace: workspacePath, pane: 'loadout', preview: nextPreview })
+      const { updateLoadoutHistory: updateHistory, workspacePath: currentWorkspace } = selection.current
+      updateHistory({ workspace: currentWorkspace, pane: 'loadout', preview: nextPreview })
     },
-    [setPreview, setSelected, setShowing, updateLoadoutHistory, workspacePath],
+    [setPreview, setSelected, setShowing],
   )
   const previewUnit = useCallback((entryId: string, unitName: string) => inspect(catalogueId, entryId, unitName), [catalogueId, inspect])
   // A preview reads as the list's next pick, so it shows what the detachment and the list would give it.
@@ -534,11 +540,6 @@ export function ListBuilder({
   const openSaveAttachedUnit = useCallback((index: number) => setSavingLoadout({ index, whole: true }), [setSavingLoadout])
   const { ask: askAccount } = account
   const askForLoadoutAccount = useCallback(() => askAccount('loadout'), [askAccount])
-  const factions = factionIndex?.factions
-  const selection = useRef({ picks, updateLoadoutHistory, workspacePath, units: pickUnits, faction, factions })
-  useLayoutEffect(() => {
-    selection.current = { picks, updateLoadoutHistory, workspacePath, units: pickUnits, faction, factions }
-  }, [picks, updateLoadoutHistory, workspacePath, pickUnits, faction, factions])
   const detach = useCallback((index: number) => join(index, undefined), [join])
   const attach = useCallback(
     (index: number, direction: AttachDirection, choice: AttachChoice) => {
@@ -713,6 +714,43 @@ export function ListBuilder({
     priceFailed: priceUnanswered,
     retryPrice,
   })
+  const selectedUnit = selected === null ? null : (pickUnits[selected] ?? null)
+  const selectedPick = selected === null ? null : (picks[selected] ?? null)
+  const evaluatedPick = selectedPick ? (evaluatedPicks.current.get(selectedPick.key) ?? null) : null
+  const selectedModels = selectedPick && selectedUnit ? draftModels(selectedPick, selectedUnit) : undefined
+  const loadoutConstraintsPending = Boolean(selectedUnit && selectedModels !== undefined && selectedModels !== selectedUnit.size.models)
+  // Kept while nothing it is made from changes, as the loadout draws again for each new one.
+  const optimisticUnit = useMemo(
+    () =>
+      selectedUnit && selectedPick
+        ? {
+            ...selectedUnit,
+            size: { ...selectedUnit.size, models: selectedModels ?? selectedUnit.size.models },
+            // A VS pick's model cards are drawn from its draft too, so wargear a press replaces leaves them at once.
+            models: (pricePending && draftModelKinds(selectedPick, selectedUnit)) || selectedUnit.models,
+            // Pending counts build on the draft; the evaluated allocation wins once
+            // it arrives because changing one group can rebalance another.
+            choices: withDraftSpreadCounts(
+              selectedUnit.choices.map((choice) => ({
+                ...choice,
+                chosen: Object.hasOwn(selectedPick.choices ?? {}, choice.key) ? (selectedPick.choices?.[choice.key] ?? '') : choice.chosen,
+              })),
+              !pricePending
+                ? undefined
+                : selectedPick.vs && selectedUnit.vs
+                  ? changedDraftVsCounts(selectedPick.vs, evaluatedPick?.vs)
+                  : changedDraftSpreadCounts(selectedPick.spreads, evaluatedPick?.spreads),
+            ),
+            toggles: selectedUnit.toggles.map((toggle) => ({
+              ...toggle,
+              selected: Object.hasOwn(selectedPick.toggles ?? {}, toggle.key)
+                ? Boolean(selectedPick.toggles?.[toggle.key])
+                : toggle.selected,
+            })),
+          }
+        : selectedUnit,
+    [evaluatedPick, pricePending, selectedModels, selectedPick, selectedUnit],
+  )
   if (army === 'loading') return <RosterOutline editable={editable} guest={Boolean(guest)} layout={layout} />
   if (army !== 'ready')
     return (
@@ -734,12 +772,10 @@ export function ListBuilder({
   // The shelves draw a card per datasheet; the header says how many units the list
   // brings, which is the same fold the library and the battle count it by.
   const fieldedUnitCount = frozen ? attachedUnitCount(frozen.units) : attachedUnitCount(picks)
-  const selectedUnit = selected === null ? null : (pickUnits[selected] ?? null)
   const frozenSelected = frozen && selected !== null ? (frozen.units[selected] ?? null) : null
   // Frozen selections are what a datasheet is applied to; a log written without them
   // leaves cards that say what was fielded and nothing to open behind them.
   const loadoutAvailable = !frozen || picks.length > 0
-  const selectedPick = selected === null ? null : (picks[selected] ?? null)
   // The units the selected transport starts with whose Scouts move it makes, by the embarks its card shows.
   const selectedScoutsFor =
     selected === null ? undefined : (frozen ? frozenEmbarks?.get(selected) : embarks?.get(selectedPick?.key ?? -1))?.scoutsFor
@@ -748,35 +784,6 @@ export function ListBuilder({
   // A unit no price answered for draws nothing more until one does, rather than loading for good.
   const selectedUnitUnpriced = selected !== null && !selectedUnit && !fieldedFallback && !frozen && priceUnanswered
   const selectedUnitLoading = selected !== null && !selectedUnit && !fieldedFallback && !selectedUnitUnpriced
-  const evaluatedPick = selectedPick ? (evaluatedPicks.current.get(selectedPick.key) ?? null) : null
-  const selectedModels = selectedPick && selectedUnit ? draftModels(selectedPick, selectedUnit) : undefined
-  const loadoutConstraintsPending = Boolean(selectedUnit && selectedModels !== undefined && selectedModels !== selectedUnit.size.models)
-  const optimisticUnit =
-    selectedUnit && selectedPick
-      ? {
-          ...selectedUnit,
-          size: { ...selectedUnit.size, models: selectedModels ?? selectedUnit.size.models },
-          // A VS pick's model cards are drawn from its draft too, so wargear a press replaces leaves them at once.
-          models: (pricePending && draftModelKinds(selectedPick, selectedUnit)) || selectedUnit.models,
-          // Pending counts build on the draft; the evaluated allocation wins once
-          // it arrives because changing one group can rebalance another.
-          choices: withDraftSpreadCounts(
-            selectedUnit.choices.map((choice) => ({
-              ...choice,
-              chosen: Object.hasOwn(selectedPick.choices ?? {}, choice.key) ? (selectedPick.choices?.[choice.key] ?? '') : choice.chosen,
-            })),
-            !pricePending
-              ? undefined
-              : selectedPick.vs && selectedUnit.vs
-                ? changedDraftVsCounts(selectedPick.vs, evaluatedPick?.vs)
-                : changedDraftSpreadCounts(selectedPick.spreads, evaluatedPick?.spreads),
-          ),
-          toggles: selectedUnit.toggles.map((toggle) => ({
-            ...toggle,
-            selected: Object.hasOwn(selectedPick.toggles ?? {}, toggle.key) ? Boolean(selectedPick.toggles?.[toggle.key]) : toggle.selected,
-          })),
-        }
-      : selectedUnit
   const waivers = waivedFormatRules(limit, waivedRules, pointsBudget)
   // A unit the data requires as Warlord holds the crown, so no other unit can claim it and it cannot be given up.
   const requiredWarlord = units.find((unit) =>
@@ -835,59 +842,35 @@ export function ListBuilder({
       </Button>
     </Problem>
   ) : (
-    <Loadout
+    <SelectedLoadout
       key={paneDrawn}
-      rosterEditor
-      battleChoices={`roster:${savedId || draftId}`}
-      catalogueId={loadoutCatalogueId}
-      listCatalogueId={catalogueId}
+      catalogueId={catalogueId}
+      unitCatalogueId={loadoutCatalogueId}
       unit={optimisticUnit}
       loading={selectedUnitLoading}
-      detachmentIds={detachmentIds}
+      selected={selected}
+      custom={selectedPick?.custom}
       picks={positioned}
-      pickIndex={selected}
-      onChoose={(key, optionId) => selected !== null && edit.choose(selected, key, optionId)}
-      onSpread={(key, update) => selected !== null && edit.spread(selected, key, update)}
-      editable={building}
-      controlsDisabled={loadoutConstraintsPending}
-      showOptions={building}
-      onEdit={toEdit}
-      persistedRoster={editable || !resolvePersistedRoster ? undefined : { id: savedId }}
+      detachmentIds={detachmentIds}
+      frozen={Boolean(frozen)}
+      frozenUnit={frozenSelected}
       fielded={fielding}
-      unavailable={frozenSelected ? <FieldedUnit unit={frozenSelected} /> : undefined}
+      editable={editable}
+      building={building}
+      customising={customising}
+      controlsDisabled={loadoutConstraintsPending}
+      battleChoices={`roster:${savedId || draftId}`}
+      savedRow={editable || !resolvePersistedRoster ? undefined : savedId}
+      edit={edit}
+      onEdit={toEdit}
       reminders={building && selected !== null ? reminders.controls : undefined}
       onBases={setPickBases}
-      customStats={
-        selected !== null && !frozen
-          ? paneCustomStats(selectedPick?.custom, customising ? (custom) => edit.customise(selected, custom) : undefined)
-          : undefined
-      }
-      footer={optimisticUnit ? <UnitPhoto entryId={optimisticUnit.entryId} name={optimisticUnit.name} /> : undefined}
-      reference={
-        <DatasheetPanel
-          catalogueId={datasheetCatalogueId}
-          listCatalogueId={catalogueId}
-          entryId={selectedUnit?.entryId ?? null}
-          detachmentIds={detachmentIds}
-          picks={positioned}
-          pickIndex={selected}
-          embedded
-          hiddenAttachmentSources={editable ? hiddenSources : undefined}
-          onRelationshipSelect={(entryId, unitName) => inspect(datasheetCatalogueId, entryId, unitName)}
-          onReferenceRoute={setReference}
-          abilityReminders={building && selected !== null ? reminders.controls : undefined}
-          detachmentRules={detachmentRules}
-          detachmentRuleOwners={ruleOwners}
-          fielded={fielding}
-          scoutsFor={selectedScoutsFor}
-          written={
-            selected !== null && selectedPick && (customising || selectedPick.custom)
-              ? // A battle's frozen list keeps each unit's customisation whole, so its readers see the abilities too.
-                { custom: selectedPick.custom ?? {}, onChange: customising ? (custom) => edit.customise(selected, custom) : undefined }
-              : undefined
-          }
-        />
-      }
+      hiddenAttachmentSources={hiddenSources}
+      onInspect={inspect}
+      onReferenceRoute={setReference}
+      detachmentRules={detachmentRules}
+      detachmentRuleOwners={ruleOwners}
+      scoutsFor={selectedScoutsFor}
     />
   )
   const datasheet = (

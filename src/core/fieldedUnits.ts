@@ -133,14 +133,26 @@ export function likesFitted(units: readonly FieldedUnit[], likes: readonly strin
   })
 }
 
+/** The entry IDs each list's units were last found by, as Discover's counts ask for those of every list on each read. */
+const entryIdsFound = new WeakMap<readonly FieldedUnit[], { listedAs: ListedEntries | undefined; entryIds: readonly string[] }>()
+
+function fieldedEntryIds(units: readonly FieldedUnit[], listedAs: ListedEntries | undefined) {
+  const found = entryIdsFound.get(units)
+  if (found && found.listedAs === listedAs) return found.entryIds
+  const entryIds = [...new Set(units.flatMap((fielded) => unitEntryIds(fielded.entryId, listedAs)))]
+  entryIdsFound.set(units, { listedAs, entryIds })
+  return entryIds
+}
+
 /**
  * What the Unit filter finds in a list: its datasheets, each by every entry ID its book names the unit by (`listedAs`), so
  * a filter by any of them finds and counts the same lists, and each loadout asked for that its units fit.
  */
-export const unitValues = (units: readonly FieldedUnit[], unit: Facet | undefined, listedAs?: ListedEntries) => [
-  ...new Set(units.flatMap((fielded) => unitEntryIds(fielded.entryId, listedAs))),
-  ...likesFitted(units, loadoutsIn(unit), listedAs),
-]
+export function unitValues(units: readonly FieldedUnit[], unit: Facet | undefined, listedAs?: ListedEntries): readonly string[] {
+  const entryIds = fieldedEntryIds(units, listedAs)
+  const loadouts = loadoutsIn(unit)
+  return loadouts.length ? [...entryIds, ...likesFitted(units, loadouts, listedAs)] : entryIds
+}
 
 /** Whether the Unit filter asks for a loadout, which a list's price is needed to judge. */
 export const loadoutFilterActive = (filter: { unit?: Facet }) => loadoutsIn(filter.unit).length > 0
