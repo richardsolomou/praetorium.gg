@@ -135,15 +135,15 @@ function* constructionSteps(file: string): Steps<VsDataConstruction> {
   const json: unknown = JSON.parse(text)
   yield
   // The definitions are nearly all of the file, so they are checked a kind at a time, and the rest as the whole file is.
-  const { definitions: unread, ...rest } = constructionPartsSchema.parse(json)
+  const parts = constructionPartsSchema.parse(json)
   const definitions: VsDataConstruction['definitions'] = {}
-  for (const [kind, records] of Object.entries(unread)) {
+  for (const [kind, records] of Object.entries(parts.definitions)) {
     yield
     definitions[kind] = vsDataRecordsSchema.parse(records)
     yield
     yield* shareRecordsSteps(definitions[kind])
   }
-  return { ...rest, definitions }
+  return { ...parts, definitions }
 }
 
 /**
