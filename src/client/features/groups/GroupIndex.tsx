@@ -31,7 +31,7 @@ export function GroupIndex() {
   // Each read takes a few groups at a time, as home asks for them, so a long list asks in batches.
   const summaries = useQueries({ queries: batches(accepted).map((tokens) => homeGroupsQuery(tokens)) })
   // Every other line, a public group or one the reader has only asked to join, still shows what its latest games played.
-  const others = groups.filter((group) => group.ownMember?.status !== 'accepted' && group.battleCount > 0).map((group) => group.token)
+  const others = groups.filter((group) => group.ownMember?.status !== 'accepted' && group.battleCount).map((group) => group.token)
   const armies = useQueries({ queries: batches(others).map((tokens) => groupArmiesQuery(tokens)) })
   const standing = new Map<string, Standing>([
     ...armies.flatMap(({ data }) => data ?? []).map((line) => [line.token, { ...line, place: null, fixture: null }] as const),
@@ -106,7 +106,7 @@ function GroupShelf({
         {groups.map((group) => {
           const own = standing?.get(group.token)
           return (
-            <article key={group.id} data-group={group.token} className={SEALED_EVENT_CARD}>
+            <article key={group.token} data-group={group.token} className={SEALED_EVENT_CARD}>
               <Link
                 to="/groups/$token"
                 params={{ token: group.token }}
@@ -160,7 +160,9 @@ function GroupShelf({
                         #{own.place.place} of {own.place.of} ·{' '}
                       </span>
                     ) : null}
-                    {countLabel(group.memberCount, 'member')} · {countLabel(group.battleCount, 'game')}
+                    {countLabel(group.memberCount, 'member')}
+                    {/* A private group says how much it plays to its members alone, so not to a player still asking to join. */}
+                    {group.battleCount === null ? null : ` · ${countLabel(group.battleCount, 'game')}`}
                   </span>
                 </div>
               </Link>

@@ -1,12 +1,46 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { randomToken } from '../random'
-import { byLatestGame, isGroupOrganizer, visibleGroupMembers } from '../../core/group'
+import { byLatestGame, hiddenFromViewer, isGroupOrganizer, visibleGroupMembers } from '../../core/group'
 import { GROUP_LEAGUE_PLAYERS_MAX, GROUP_LEAGUE_PLAYERS_MIN, GROUP_LEAGUE_SEED_MAX } from '../../core/groupLeague'
 import type { SealedEventAdmission, SealedEventVisibility } from '../../core/sealedEvent'
 import type { Notifier } from '../pushNotifier'
 import type { RepositoryPort } from '../productRepository'
 
 type GroupDetails = { name: string; description: string; visibility: SealedEventVisibility; admission: SealedEventAdmission }
+
+type GroupRecord = Omit<NonNullable<Awaited<ReturnType<RepositoryPort['groupByToken']>>>, 'id' | 'league' | 'battlesRevision'>
+
+/**
+ * A group as its link shows it to a reader it keeps its games from: whose it is and how to join it, with nothing it plays.
+ * Named field by field, so a field added to a group is its members' alone until it is named here too.
+ */
+const invitationOf = ({
+  token,
+  ownerId,
+  ownerName,
+  ownerImage,
+  ownerColour,
+  name,
+  description,
+  visibility,
+  admission,
+  createdAt,
+  members,
+}: GroupRecord): GroupRecord => ({
+  token,
+  ownerId,
+  ownerName,
+  ownerImage,
+  ownerColour,
+  name,
+  description,
+  visibility,
+  admission,
+  createdAt,
+  members,
+  games: [],
+  pastLeagues: [],
+})
 
 export class GroupService {
   constructor(
@@ -179,19 +213,38 @@ export class GroupService {
   }
 
   async groups(userId: string | null) {
-    return (await this.repository.groupsVisibleTo(userId)).toSorted(byLatestGame)
+    const groups = await this.repository.groupsVisibleTo(userId)
+    return groups
+      .map(({ id: _id, ...group }) => {
+        const members = userId && group.ownMember ? [{ userId, status: group.ownMember.status }] : []
+        return hiddenFromViewer({ visibility: group.visibility, members }, userId)
+          ? { ...group, battleCount: null, lastBattleAt: null }
+          : group
+      })
+      .toSorted(byLatestGame)
   }
 
   async group(token: string, viewerId: string | null) {
     return (await this.groupWithLeague(token, viewerId))?.group ?? null
   }
 
-  /** The group as `group` reads it, and its league for the reads that check or present one. */
+  /**
+   * The group as `group` reads it, beside what only the server's own reads need: the id its battles name it by, its league
+   * and its battles' revision. Every read of one group goes through here, so a private group keeps its games and leagues
+   * from everybody but its accepted members in all of them.
+   */
   async groupWithLeague(token: string, viewerId: string | null) {
     const record = await this.repository.groupByToken(token)
     if (!record) return null
-    const { league, battlesRevision, ...group } = record
+    const { id, league, battlesRevision, ...group } = record
     const organizer = isGroupOrganizer(group, group.members, viewerId)
-    return { group: { ...group, organizer, members: visibleGroupMembers(group.members, organizer, viewerId) }, league, battlesRevision }
+    const hidden = hiddenFromViewer(group, viewerId)
+    const members = visibleGroupMembers(group.members, organizer, viewerId)
+    return {
+      id,
+      group: { ...(hidden ? invitationOf(group) : group), organizer, members },
+      league: hidden ? null : league,
+      battlesRevision,
+    }
   }
 }
