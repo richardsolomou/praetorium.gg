@@ -3,7 +3,7 @@ import { type Command, reduceBattle } from './battle'
 import type { FrozenChoiceLimit } from './armyChoiceLimits'
 import { battleClock } from './battleClock'
 import { battleReport } from './battleReport'
-import { battleLogThroughSeq, battleTimeline, drawMoments } from './battleReplay'
+import { battleLogThroughSeq, battleTimeline, drawMoments, reportWithTimeline } from './battleReplay'
 import { ALICE, BOB, builtRoster, log, NAMES, PLAYERS, started, turns } from './battle.fixtures'
 
 const fiveRounds = () =>
@@ -38,6 +38,24 @@ describe('battle replay timeline', () => {
     expect(reduceBattle(PLAYERS, battleLogThroughSeq(history, 5)).players[0]?.primary).toBe(0)
     expect(battleTimeline(PLAYERS, history)).toHaveLength(5)
   })
+})
+
+it('names each stop of a finished battle by its line, an undone action and its undo included', () => {
+  const history = log(
+    ...started(),
+    [ALICE, { kind: 'advance' }],
+    [ALICE, { kind: 'undo', target: 4 }],
+    [BOB, { kind: 'end-battle', reason: 'conceded', concededBy: BOB }],
+  )
+  const seats = NAMES.map((name, side) => ({ ...name, side, automated: false }))
+  const { report, timeline } = reportWithTimeline(seats, history, new Map(), null)
+  expect(report).toEqual(battleReport(seats, history, PLAYERS, [0, 1], null, new Map()))
+  expect(timeline.map(({ text: _text, ...stop }) => stop)).toEqual(battleTimeline(PLAYERS, history))
+  expect(timeline.slice(3).map((stop) => [stop.seq, stop.round, stop.phase, stop.text])).toEqual([
+    [4, 1, 'command', 'Action later undone'],
+    [5, 1, 'command', 'Undoes the previous action'],
+    [6, 1, 'command', 'Bob concedes'],
+  ])
 })
 
 describe('replay moments', () => {

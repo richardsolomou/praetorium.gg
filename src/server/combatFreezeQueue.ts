@@ -1,14 +1,16 @@
 /**
  * How long a freeze waits from when it is queued, as its army is appended. Freezing takes several times the thread that
- * answering the player who chose the army does, so begun at once it runs into that answer.
+ * answering the player who chose the army does, so begun at once it runs into that answer. The wait is a fixed one, so an
+ * answer slower than it still shares the thread.
  */
 export const ANSWER_FIRST_MS = 250
 
 /**
- * Runs `freeze` for one battle's fielded armies at a time, off the player's click (`freezeFieldedLater`) and once they have
- * their answer (`ANSWER_FIRST_MS`): a request already waiting is not queued twice, and a failed freeze is logged and leaves the queue running. A server told to stop finishes
- * what waits (`shutdown`), since the next one may serve another catalogue and could not freeze it. What a crash or the
- * deadline drops stays `pending`, and a sweep queues it again (`sweepPendingFreezes`).
+ * Runs `freeze` for one battle's fielded armies at a time, off the player's click (`freezeFieldedLater`) and after a wait
+ * that lets their answer go first (`ANSWER_FIRST_MS`): a request already waiting is not queued twice, and a failed freeze
+ * is logged and leaves the queue running. A server told to stop finishes what waits (`shutdown`), since the next one may
+ * serve another catalogue and could not freeze it. What a crash or the deadline drops stays `pending`, and a sweep queues
+ * it again (`sweepPendingFreezes`).
  */
 export function combatFreezeQueue(freeze: (battleId: string, rosterSeq: number | undefined, stopping: AbortSignal) => Promise<void>) {
   const stopping = new AbortController()

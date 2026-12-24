@@ -124,7 +124,7 @@ async function frozenRoster(
   return withFrozenPicks(snapshot, catalogue)
 }
 
-/** How long fielding's catalogue is kept for the freeze that follows it, which starts as soon as the list is appended. */
+/** How long fielding's catalogue is kept for the freeze that follows it, which starts `ANSWER_FIRST_MS` after the list is appended. */
 const FIELDED_HELD_MS = 60_000
 
 type FieldedFrom = { catalogue: LoadedCatalogue; rules: LoadedRules | null; vsDataSummaries: () => Promise<VsDataSummaries | null> }
