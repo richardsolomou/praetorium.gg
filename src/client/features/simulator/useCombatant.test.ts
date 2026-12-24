@@ -37,10 +37,9 @@ const hooks = vi.hoisted(() => ({
   calculating: 0,
   waiting: 0,
 }))
-vi.mock('../../functions', async (actual) => ({
-  ...(await actual<typeof import('../../functions')>()),
-  loadoutSearch: async () => hooks.stream(),
-}))
+// Only what the loadout search takes from each: the real modules load every server function, past the server's stubs below.
+vi.mock('../../functions', () => ({ loadoutSearch: async () => hooks.stream() }))
+vi.mock('../../queryClient', () => ({ errorMessage: (cause: Error) => cause.message }))
 vi.mock('./combatWorker', () => ({
   default: function CombatWorker() {
     return hooks.worker()
@@ -118,9 +117,9 @@ vi.mock('@tanstack/react-query', async (actual) => ({
 }))
 
 // The server's side of an estimate, reading the same book.
-vi.mock('@tanstack/react-start', async (actual) => {
+vi.mock('@tanstack/react-start', () => {
   const builder = () => ({ validator: () => builder(), handler: (handler: unknown) => handler })
-  return { ...(await actual<typeof import('@tanstack/react-start')>()), createServerFn: builder }
+  return { createServerFn: builder }
 })
 vi.mock('@tanstack/react-start/server', () => ({ getRequest: () => ({ signal: new AbortController().signal }) }))
 vi.mock('../../../server/app', () => ({ app: () => ({ catalogueFor: async () => ({}), rulesFor: async () => null }) }))
