@@ -12,7 +12,8 @@ import {
   savedRosterPageQuery,
   savedRosterSummariesQuery,
 } from '../../queries'
-import { warnIfSlow } from '../shell/slowLoader'
+import { SSR_STALE_TIME } from '../../queries/shared'
+import { FIRST_FRAME_LOCALE } from '../../useClientValue'
 
 /** How long the server waits, from the loader's start, for the library before leaving it to the browser. */
 const LIBRARY_BUDGET_MS = 500
@@ -33,7 +34,7 @@ export async function loadLibrary(queryClient: QueryClient, sort: RosterSort) {
   const late = new Promise<null>((resolve) => setTimeout(resolve, LIBRARY_BUDGET_MS, null))
   const summaries = savedRosterSummaries()
   const prices = summaries.then(async (rosters) => {
-    const active = sortRosters(rosters, sort).filter((roster) => !roster.archived)
+    const active = sortRosters(rosters, sort, FIRST_FRAME_LOCALE).filter((roster) => !roster.archived)
     const ids = variantGroups(active)
       .slice(0, ROSTER_LIBRARY_BATCH_SIZE)
       .map(({ roster }) => roster.id)
@@ -52,7 +53,9 @@ export async function loadLibrary(queryClient: QueryClient, sort: RosterSort) {
     inTime(prices),
     inTime(books),
   ])
-  warnIfSlow('slow_library_loader', startedAt)
+  // The page then loads these itself, so nothing else says how often it goes out without them.
+  const missing = Object.entries({ library, points: priced, books: unlisted }).flatMap(([part, read]) => (read ? [] : [part]))
+  if (missing.length) console.warn({ event: 'library_left_to_browser', missing, duration_ms: Math.round(performance.now() - startedAt) })
   if (!library) return false
   const [rosters, tags, factions, references] = library
   // Startup data the server has yet to read is null, and the page asks again until it is there.
@@ -60,7 +63,9 @@ export async function loadLibrary(queryClient: QueryClient, sort: RosterSort) {
   // A player whose only roster is still on its way from their device would read that they have none.
   if (!rosters.length) return false
   queryClient.setQueryData(savedRosterSummariesQuery().queryKey, rosters)
-  queryClient.setQueryData(rosterTagsQuery().queryKey, tags)
+  // Already due another read, which the page makes as it opens: this device then puts its own copy over these, and that can
+  // be older (`projectLocalState`).
+  queryClient.setQueryData(rosterTagsQuery().queryKey, tags, { updatedAt: Date.now() - SSR_STALE_TIME })
   queryClient.setQueryData(factionIndexQuery().queryKey, factions)
   queryClient.setQueryData(gameReferencesQuery().queryKey, references)
   for (const [catalogueId, book] of unlisted ?? []) queryClient.setQueryData(factionQuery(catalogueId).queryKey, book)
