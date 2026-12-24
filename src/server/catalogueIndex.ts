@@ -69,7 +69,7 @@ export function* loadCatalogueSteps(
   const revision = readRevisions(directory)
   const named = catalogueRevision({ ...revision, ...(edition ? { edition: edition.id } : {}) })
   if (base && edition && !freezesOwnIds(legacyImportIds, edition.id)) {
-    const { vsRoster, keywords, vsPoints, vsProfiles, baseSizes } = base
+    const { vsRoster, keywords, vsPoints, vsProfiles, baseSizes, vsRosterIn } = base
     return treelessCatalogue(
       {
         ...loadedEditionIn(snapshotDirectory, edition),
@@ -78,11 +78,13 @@ export function* loadCatalogueSteps(
         ...(vsPoints ? { vsPoints } : {}),
         ...(vsProfiles ? { vsProfiles } : {}),
         ...(baseSizes ? { baseSizes } : {}),
+        ...(vsRosterIn ? { vsRosterIn } : {}),
       },
       named,
     )
   }
-  const names = frozenNameIn(edition?.id ?? baseRulesVersionIn(snapshotDirectory))
+  const current = baseRulesVersionIn(snapshotDirectory)
+  const names = frozenNameIn(edition?.id ?? current)
   // One parse of the release's construction file, which each of these reads.
   const constructions = constructionReader()
   const vsRoster = vsRosterDefinitionsIn(directory, names, edition?.id, constructions)
@@ -108,8 +110,9 @@ export function* loadCatalogueSteps(
       ...(release?.units
         ? { baseSizes: baseSizesByEntry({ units: release.units, entries: release.entries }, idsIn(legacyUnitIds, edition?.id ?? null)) }
         : {}),
-      // The current rules read a pick saved in an earlier rules version there, by that version's own release.
-      ...(edition ? {} : { vsRosterIn: savedVersionsIn(snapshotDirectory) }),
+      // The current rules, under their plain book IDs or their version's own, read a pick saved in an earlier rules
+      // version there, by that version's own release.
+      ...(!edition || edition.id === current ? { vsRosterIn: savedVersionsIn(snapshotDirectory) } : {}),
     },
     named,
   )
