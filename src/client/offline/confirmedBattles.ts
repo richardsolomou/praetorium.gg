@@ -1,12 +1,41 @@
+import { posthog } from 'posthog-js'
+import { bundledPostHog } from '../../contracts/posthog'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
+import type { BattleClock } from '../../core/battleClock'
+import type { BattleView } from '../../core/battleView'
+import {
+  applyChanges,
+  BATTLE_PARTS_VERSION,
+  type BattleChanges,
+  type BattleMarks,
+  type BattleSince,
+  heldFrom,
+  type HeldBattle,
+  sinceOf,
+} from '../../core/battleParts'
 import type * as Server from '../../server/functions'
 
-export type BattleScreen = Extract<NonNullable<Awaited<ReturnType<typeof Server.openBattle>>>, { view: unknown }>
-/** What the service answers about a battle: its screen, and for a seat the history the device keeps. */
-export type BattleAnswer = { screen: BattleScreen; workspace?: BattleWorkspace }
-/** A request that will bring a battle's screen, whether it sends a command or only reads. */
-export type BattleRequest = { token: string; owner: string | null; order: number }
+type Copy = Omit<BattleWorkspace, 'log'>
+type Drawn = { view: BattleView; clock: BattleClock; missions: readonly unknown[] }
+/** A battle's screen as the service answers it, without what comes beside it for this page alone. */
+export type BattleScreen = Omit<
+  Extract<NonNullable<Awaited<ReturnType<typeof Server.openBattle>>>, { view: unknown }>,
+  'marks' | 'workspace'
+> &
+  Drawn & { kind: 'battle' | 'spectator' }
+type Held = HeldBattle<BattleScreen, Copy>
+/** What the service answers about a battle: its screen, for a seat the history the device keeps, and what the next answer can start from. */
+export type BattleAnswer = { screen: BattleScreen; workspace?: BattleWorkspace; held?: Held | null }
+/** A request that will bring a battle's screen, whether it sends a command or only reads, and the answer it starts from. */
+export type BattleRequest = { token: string; owner: string | null; order: number; base: Held | null }
+/** The service's answer in either form: a whole screen, or only what changed since the one the request started from. */
+export type AnsweredBattle =
+  | { screen: BattleScreen; marks?: BattleMarks; workspace?: BattleWorkspace; changes?: undefined }
+  | { changes: BattleChanges<Copy> }
 
+/** Failed checks after which this page stops asking for changes, until it is loaded again. */
+const FAILURES_MAX = 2
+let failures = 0
 let requests = 0
 const watched = new Map<string, number>()
 const confirmed = new Map<string, BattleAnswer & Pick<BattleRequest, 'owner' | 'order'>>()
@@ -26,8 +55,39 @@ export function watchBattleAnswers(token: string) {
   }
 }
 
-/** Numbers a request as it starts, which decides between two answers at the same sequence. */
-export const battleRequest = (token: string, owner: string | null): BattleRequest => ({ token, owner, order: ++requests })
+/** Numbers a request as it starts, which decides between two answers at the same sequence, and notes the answer it starts from. */
+export function battleRequest(token: string, owner: string | null): BattleRequest {
+  const held = confirmed.get(token)
+  return { token, owner, order: ++requests, base: (held?.owner === owner && held.held) || null }
+}
+
+/**
+ * What to ask the service to answer from: only what changed since the confirmed answer the request starts from, or the
+ * whole battle with its history, in one read. Undefined asks for the answer as it was before changes were sent, wherever
+ * the `small-battle-answers` flag is off. A page PostHog hasn't reached asks for changes.
+ */
+export function battleSince({ base }: BattleRequest, log: boolean): BattleSince | undefined {
+  if (failures >= FAILURES_MAX || (bundledPostHog && posthog.isFeatureEnabled('small-battle-answers') === false)) return undefined
+  return sinceOf(base, { log })
+}
+
+/**
+ * The whole answer `answer` stands for: changes are joined onto the confirmed answer the request was sent with, never onto
+ * a prediction or whatever has landed since. Null when they don't add up to what the service compared, which shows
+ * nothing, forgets the battle's answers, and is counted under `asked`, the command or read that was answered.
+ */
+export function wholeAnswer({ token, base }: BattleRequest, answer: AnsweredBattle, asked: string): BattleAnswer | null {
+  if (!answer.changes) {
+    const { screen, marks, workspace } = answer
+    return { screen, workspace, held: heldFrom<BattleScreen, Copy>({ screen, marks, workspace }) }
+  }
+  const held = base && applyChanges(base, answer.changes)
+  if (held) return { screen: held.screen, workspace: held.log && held.copy ? { ...held.copy, log: [...held.log] } : undefined, held }
+  failures++
+  confirmed.delete(token)
+  posthog.capture('battle_answer_mismatched', { asked, parts_version: BATTLE_PARTS_VERSION })
+  return null
+}
 
 /**
  * The newer of `answer` and the newest one before it. The command queue and a refetch can both be asking, and either can

@@ -1,5 +1,25 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { type BattleAnswer, battleRequest, forgetBattleAnswers, newestAnswer, watchBattleAnswers } from './confirmedBattles'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { screenChanges } from '../../core/battleParts'
+import { ALICE, BOB, log, NAMES, started } from '../../core/battle.fixtures'
+import type { Command, LoggedCommand } from '../../core/battle'
+import { workspaceScreen } from '../../shared/workspaceBattle'
+import {
+  type BattleAnswer,
+  battleRequest,
+  type BattleScreen,
+  battleSince,
+  forgetBattleAnswers,
+  newestAnswer,
+  watchBattleAnswers,
+  wholeAnswer,
+} from './confirmedBattles'
+
+const posthog = vi.hoisted(() => ({ capture: vi.fn(), isFeatureEnabled: vi.fn((): boolean | undefined => undefined) }))
+vi.mock('posthog-js', () => ({ posthog }))
+vi.mock('../../contracts/posthog', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  bundledPostHog: { projectToken: 'test' },
+}))
 
 const answer = (seq: number, said: string) => ({ screen: { kind: 'battle', view: { seq, said } } }) as unknown as BattleAnswer
 const said = ({ screen }: BattleAnswer) => (screen.view as unknown as { said: string }).said
@@ -36,4 +56,78 @@ it('forgets a battle its page has left', () => {
   leave()
   leave = watchBattleAnswers('token')
   expect(said(newestAnswer(battleRequest('token', 'alice'), answer(4, 'after')))).toBe('after')
+})
+
+describe('an answer that sends only what changed', () => {
+  const history = (...more: [string, Command][]) => log(...started(), ...more)
+  const drawn = (entries: LoggedCommand[]) => {
+    const players = NAMES.map((player, side) => ({ ...player, side, automated: false }))
+    const screen = workspaceScreen({ battle: { id: 'battle', token: 'token', createdAt: 0 }, players, log: entries }, ALICE, undefined)
+    return screen as unknown as BattleScreen
+  }
+  const first = history()
+  const second = history([ALICE, { kind: 'adjust-cp', delta: 1 }])
+  const copy = { battle: { id: 'battle', token: 'token', createdAt: 0 }, players: [], serverSeq: first.length, serverNow: 1 }
+  const full = (entries: LoggedCommand[]) => {
+    const screen = drawn(entries)
+    const mark = { seq: entries.length, digest: `digest ${entries.length}` }
+    return {
+      screen,
+      marks: { v: 1 as const, parts: screenChanges(screen, undefined).marks, log: mark },
+      workspace: { ...copy, log: entries },
+    }
+  }
+  /** What the service sends a page that holds `held` once the battle reads `now`. */
+  const changed = (held: LoggedCommand[], now: LoggedCommand[]) => ({
+    changes: {
+      ...screenChanges(drawn(now), full(held).marks.parts, 1).changes!,
+      log: { from: held.length, entries: now.slice(held.length), seq: now.length, count: now.length, digest: `digest ${now.length}` },
+      copy: { ...copy, serverSeq: now.length },
+    },
+  })
+  const answered = (entries: LoggedCommand[]) => {
+    const request = battleRequest('token', ALICE)
+    newestAnswer(request, wholeAnswer(request, full(entries), 'refetch')!)
+  }
+
+  it('gives the screen and history a whole answer would', () => {
+    answered(first)
+    const whole = wholeAnswer(battleRequest('token', ALICE), changed(first, second), 'adjust-cp')
+    expect({ screen: whole?.screen, log: whole?.workspace?.log }).toEqual({ screen: drawn(second), log: second })
+  })
+
+  it('is joined onto the answer its request started from, though another landed since', () => {
+    answered(first)
+    const request = battleRequest('token', ALICE)
+    answered(history([BOB, { kind: 'adjust-cp', delta: 1 }], [BOB, { kind: 'adjust-cp', delta: 1 }]))
+    expect(wholeAnswer(request, changed(first, second), 'adjust-cp')?.screen).toEqual(drawn(second))
+  })
+
+  it('starts the next request from nothing when it does not add up, and says which command it answered', () => {
+    answered(first)
+    const { changes } = changed(first, second)
+    expect(wholeAnswer(battleRequest('token', ALICE), { changes: { ...changes, digest: 'elsewhere' } }, 'adjust-cp')).toBeNull()
+    expect(battleSince(battleRequest('token', ALICE), true)).toEqual({ v: 1, log: true })
+    expect(posthog.capture.mock.lastCall).toEqual(['battle_answer_mismatched', { asked: 'adjust-cp', parts_version: 1 }])
+  })
+
+  it('asks for whole answers once changes failed twice in a page’s life', async () => {
+    vi.resetModules()
+    const page = await import('./confirmedBattles')
+    const asked = [0, 1, 2].map(() => {
+      const since = page.battleSince(page.battleRequest('token', ALICE), true)
+      page.wholeAnswer(page.battleRequest('token', ALICE), changed(first, second), 'refetch')
+      return since !== undefined
+    })
+    expect(asked).toEqual([true, true, false])
+  })
+
+  it.each([
+    ['on where PostHog has not loaded', undefined, true],
+    ['on', true, true],
+    ['off', false, false],
+  ])('is asked for with the flag %s', (_, flag, asked) => {
+    posthog.isFeatureEnabled.mockReturnValueOnce(flag)
+    expect(battleSince(battleRequest('token', ALICE), true) !== undefined).toBe(asked)
+  })
 })
