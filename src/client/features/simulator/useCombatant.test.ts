@@ -119,7 +119,11 @@ vi.mock('@tanstack/react-start', () => {
   return { createServerFn: builder }
 })
 vi.mock('@tanstack/react-start/server', () => ({ getRequest: () => ({ signal: new AbortController().signal }) }))
-vi.mock('../../../server/app', () => ({ app: () => ({ catalogueFor: async () => preferenceBook(), rulesFor: async () => null }) }))
+vi.mock('../../../server/app', () => ({ app: () => ({ catalogueFor: async () => ({}), rulesFor: async () => null }) }))
+vi.mock('../../../shared/rosterCombatRules', async (actual) => ({
+  ...(await actual<typeof import('../../../shared/rosterCombatRules')>()),
+  datasheetCombatant: (_loaded: unknown, _rules: unknown, data: unknown) => hooks.sheets(data),
+}))
 vi.mock('../../../server/rpc', () => ({ rpc: (work: () => unknown) => work(), mutationRpc: (work: () => unknown) => work() }))
 vi.mock('../../../server/servedVsData', () => ({ servedVsDataUnits: async () => null }))
 vi.mock('../../../server/combatCalculationPool', () => ({
@@ -426,6 +430,51 @@ it('restores rule choices to the saved roster unit the link names', () => {
 })
 
 it('is worked out by the server from the units the screen fields, with the choices and result the screen would reach', async () => {
+  const weapon = (id: string, name: string, type: string, values: Record<string, string>) => ({
+    id,
+    name,
+    type,
+    count: 1,
+    values: Object.entries({ A: '2', [type === 'Melee Weapons' ? 'WS' : 'BS']: '3+', S: '5', AP: '-1', D: '1', ...values }).map(
+      ([characteristic, value]) => ({ name: characteristic, value }),
+    ),
+  })
+  const member = (name: string) => ({
+    selected: datasheetFixture({
+      id: name,
+      name,
+      profiles: [
+        {
+          id: `${name}-model`,
+          name,
+          type: 'Unit',
+          values: Object.entries({ T: '4', Sv: '3+', W: '2' }).map(([characteristic, value]) => ({ name: characteristic, value })),
+        },
+        weapon(`${name}-wide`, '➤ Plasma - wide', 'Ranged Weapons', { A: '4' }),
+        weapon(`${name}-tight`, '➤ Plasma - tight', 'Ranged Weapons', { AP: '-3', D: '2' }),
+        weapon(`${name}-blade`, 'Blade', 'Melee Weapons', {}),
+      ],
+    }),
+    models: 1,
+    carriers: [
+      {
+        name,
+        models: 1,
+        modelProfileIds: [`${name}-model`],
+        weapons: [
+          { name: 'Plasma', count: 1 },
+          { name: 'Blade', count: 1 },
+        ],
+      },
+    ],
+    rules: [],
+  })
+  hooks.sheets.mockImplementation(({ picks }: { picks: readonly RosterPick[] }) => ({
+    ...member(picks[0]!.entryId),
+    companions: picks.slice(1).map(({ entryId }, at) => ({ ...member(entryId), pickIndex: at + 1 })),
+    attachmentErrors: [],
+    attachmentOptions: [],
+  }))
   const side = (over: Partial<SimulatorSide>) => {
     hooks.slots = []
     hooks.dependencies = []
@@ -440,6 +489,7 @@ it('is worked out by the server from the units the screen fields, with the choic
   const found = await estimate({
     data: matchupEstimateSchema.parse({ ...settings, attacker: attacker.request, defender: defender.request }),
   })
+  expect(attacker.snapshot?.companions).toHaveLength(2)
   expect(found?.inputs).toBe(await matchupInputs(attacker.snapshot!, defender.snapshot!, settings, settings.adjustments))
   const preferences = await strongestWeaponPreferences(
     attacker.snapshot,
@@ -448,7 +498,7 @@ it('is worked out by the server from the units the screen fields, with the choic
     settings.adjustments,
     async (requests) => requests.map((request) => resolveCombatRequest(request)),
   )
-  // The support's plasma has a mode to pick, so the choices are the search's own.
+  // Each member's plasma has a mode to pick, so the choices are the search's own.
   expect(Object.keys(preferences)).not.toEqual([])
   expect(found?.preferences).toEqual(preferences)
   const matchup = combatMatchup(attacker.snapshot, defender.snapshot, { ...settings, preferences })
