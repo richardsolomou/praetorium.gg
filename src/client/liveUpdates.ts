@@ -14,6 +14,7 @@ import {
 import { setLiveProductRefresh } from './liveProductRefresh'
 import { holdRealtimeClient, realtimeToken, STATE_INVALIDATED } from './realtime'
 import { watchBattleAnswers } from './offline/confirmedBattles'
+import { dropClosedGroups } from './offline/groupCopies'
 import { battleCommandsSettled } from './pendingWrites'
 import { battleReplayKey, livePositionsKey, meKey, reportKey, scoringDraftsKey } from './queries/queryKeys'
 
@@ -163,12 +164,14 @@ export function LiveProduct({ signedIn }: { signedIn: boolean }) {
 export function useLiveProduct(signedIn: boolean) {
   const queryClient = useQueryClient()
   const [connected, setConnected] = useState(false)
-  const { refresh, refreshPublic, refreshActivity } = useMemo(() => {
+  const { refresh, refreshPublic, refreshActivity, refreshCopies } = useMemo(() => {
     const invalidate = batchedInvalidation(queryClient)
     return {
       refresh: coalescedBy(SIGNAL_WINDOW_MS, (scope?: string) => void invalidate(productFamilies(scope))),
       refreshPublic: coalescedBy(SIGNAL_WINDOW_MS, (scope?: string) => void invalidate(publicProductFamilies(scope))),
       refreshActivity: coalescedBy(500, () => void invalidate(publicProductFamilies('discover-activity'))),
+      // The lists it reads must be as new as the signal, whatever this page still holds. A failed read leaves the next refresh to it.
+      refreshCopies: coalescedBy(SIGNAL_WINDOW_MS, () => void dropClosedGroups(queryClient, 0).catch(() => {})),
     }
   }, [queryClient])
   useEffect(
@@ -176,8 +179,9 @@ export function useLiveProduct(signedIn: boolean) {
       refresh.cancel()
       refreshPublic.cancel()
       refreshActivity.cancel()
+      refreshCopies.cancel()
     },
-    [refresh, refreshPublic, refreshActivity],
+    [refresh, refreshPublic, refreshActivity, refreshCopies],
   )
   // Either the signals or the fallback refresh below keeps product data current, so feeds need no timer of their own.
   useEffect(() => {
@@ -205,7 +209,10 @@ export function useLiveProduct(signedIn: boolean) {
           unrecovered.clear()
           if (stopped) return
           if (publicOnly) refreshPublic()
-          else refreshEverything()
+          else {
+            refreshEverything()
+            refreshCopies()
+          }
         })
       unrecovered.add(channel)
     }
@@ -226,8 +233,12 @@ export function useLiveProduct(signedIn: boolean) {
       if (wasRecovering && !recovered) resync(channel)
     }
     const publication = ({ channel, data }: { channel: string; data: { scope?: string; scopes?: string[] } }) => {
-      if (channel.startsWith('user:')) for (const scope of data.scopes ?? []) refresh(scope)
-      else if (channel === 'admin:users') void invalidateAdminProductQueries(queryClient, data.scope)
+      if (channel.startsWith('user:')) {
+        const scopes = data.scopes ?? []
+        for (const scope of scopes) refresh(scope)
+        // Coming into a group or going out of it says both, as a change to a group's game does.
+        if (scopes.includes('groups') && scopes.includes('sealed-events')) refreshCopies()
+      } else if (channel === 'admin:users') void invalidateAdminProductQueries(queryClient, data.scope)
       else if (channel === 'public:signals') refreshPublic(data.scope)
       else if (channel === 'public:discover') refreshActivity()
     }
@@ -258,7 +269,7 @@ export function useLiveProduct(signedIn: boolean) {
       setConnected(false)
       release()
     }
-  }, [queryClient, refresh, refreshActivity, refreshEverything, refreshPublic, signedIn])
+  }, [queryClient, refresh, refreshActivity, refreshCopies, refreshEverything, refreshPublic, signedIn])
 
   useEffect(() => {
     if (connected) return

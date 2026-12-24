@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
     history: ReturnType<typeof vi.fn>
   },
   subscriptions: [] as (Emitter & { subscribe: ReturnType<typeof vi.fn> })[],
+  dropClosedGroups: vi.fn(async () => {}),
 }))
 
 vi.mock('react', () => ({
@@ -43,6 +44,7 @@ vi.mock('./queries', () => ({
   battleQuery: (token: string) => ({ queryKey: ['battle', token] }),
   battlesQuery: () => ({ queryKey: ['battles'] }),
 }))
+vi.mock('./offline/groupCopies', () => ({ dropClosedGroups: mocks.dropClosedGroups }))
 vi.mock('./realtime', () => ({
   STATE_INVALIDATED: 3014,
   holdRealtimeClient: () => ({ client: mocks.client, release: vi.fn() }),
@@ -179,6 +181,17 @@ async function joinWith(history: (channel: string, options: Since) => unknown, m
   await openProduct()
   return [['friendships'], ['public-battles'], ['collection']].map(refetched)
 }
+
+it.each([
+  ['a change to the player’s groups that moves their events', { scopes: ['groups', 'sealed-events'] }, 1],
+  ['a change to their tournaments', { scopes: ['sealed-events', 'onboarding'] }, 0],
+  ['a change to a group alone', { scopes: ['groups'] }, 0],
+])('checks the saved groups after %s', async (_change, data, checks) => {
+  await openProduct()
+  mocks.dropClosedGroups.mockClear()
+  mocks.client.emit('publication', { channel: 'user:player-1', data })
+  expect(mocks.dropClosedGroups).toHaveBeenCalledTimes(checks)
+})
 
 it('refetches nothing on joining when nothing was published since the page was rendered', async () => {
   expect(await joinWith((_channel, { since }) => ({ publications: [], offset: since.offset }))).toEqual([false, false, false])

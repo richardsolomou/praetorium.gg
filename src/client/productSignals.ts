@@ -137,6 +137,7 @@ const publicQueryFamilies = {
     'sealed-event-roster',
     'sealed-event-roster-sharing',
     'sealed-event-battles',
+    'friend-sealed-event-rosters',
     'player-achievements',
   ],
   groups: ['groups', 'group', 'group-standings', 'group-league', 'battle-groups', 'player-achievements'],

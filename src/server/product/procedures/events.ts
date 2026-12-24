@@ -97,6 +97,7 @@ import {
   touchEvent,
   touchGroup,
   touchProduct,
+  touchPublic,
   tournamentAdminIds,
   unfinishedPlayers,
   validId,
@@ -1275,6 +1276,8 @@ export async function groupCommandIn(tx: Context, args: unknown[]) {
     await touchGroup(tx, group.id)
     const admittedIds = admitted.map((member) => member.userId)
     for (const userId of admittedIds) await touchMembership(tx, userId)
+    // Who may find the group's games changed for everybody, not only for its members.
+    if (input.visibility !== group.visibility) await touchPublic(tx, 'sealed-events')
     await resolveGroupRequests(tx, group, admittedIds)
     return { admitted: admittedIds }
   }

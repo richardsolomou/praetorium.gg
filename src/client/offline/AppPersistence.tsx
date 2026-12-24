@@ -36,6 +36,7 @@ import { copied } from './copying'
 import { keepCarriedAnswers } from './accountReads'
 import { prepareBattles } from './prepareBattles'
 import { prepareRosters } from './prepareRosters'
+import { dropClosedGroups } from './groupCopies'
 import { prepareSealedEvents } from './prepareSealedEvents'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../../core/rosterLibrary'
 import type { SavedCopyRead } from '../../server/functions/savedCopies'
@@ -152,6 +153,7 @@ export function AppPersistence() {
                 copy('listSealedEvents', () => client.query({ ...sealedEventsQuery(), staleTime: Infinity })).then((sealedEvents) =>
                   prepareSealedEvents(client, sealedEvents, me.id, () => stillSignedInAs(me.id), idle),
                 ),
+                dropClosedGroups(client, Infinity),
                 copy('collection', () => client.query({ ...collectionQuery(), staleTime: Infinity })),
                 copy('collectionCounts', () => client.query({ ...collectionCountsQuery(), staleTime: Infinity })),
                 copy('collectionProgress', () => client.query({ ...collectionProgressQuery(), staleTime: Infinity })),
