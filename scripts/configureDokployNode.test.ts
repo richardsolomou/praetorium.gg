@@ -81,6 +81,11 @@ it('gives production its own key to the catalogue bucket', () => {
 const github = { GITHUB_CLIENT_ID: 'github-id', GITHUB_CLIENT_SECRET: 'github-secret', GITHUB_SPONSORS_TOKEN: 'sponsors-token' }
 const apple = { APPLE_CLIENT_ID: 'apple', APPLE_TEAM_ID: 'team', APPLE_KEY_ID: 'key', APPLE_PRIVATE_KEY: 'private' }
 
+it('names each deploy attempt, so the server can tell a redeploy from a restart', () => {
+  const run = (attempt: string) => nodeEnvironment({ ...environment, GITHUB_RUN_ID: '42', GITHUB_RUN_ATTEMPT: attempt }, 'staging')
+  expect([run('1'), run('2')].map((config) => config.match(/^DEPLOY_RUN=.*$/m)?.[0])).toEqual(['DEPLOY_RUN=42.1', 'DEPLOY_RUN=42.2'])
+})
+
 it('publishes the live catalogue for releases from production only', () => {
   expect(
     [nodeEnvironment({ ...environment, ...apple }, 'production'), nodeEnvironment(environment, 'staging')].map((config) =>
