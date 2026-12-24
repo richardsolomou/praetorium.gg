@@ -485,9 +485,26 @@ test('what a player opens or sets while a new unit loads stays once its figures 
   }
   await expect(figures).not.toHaveText(before)
   await expect(estimate).toHaveAttribute('aria-busy', 'false')
-  await expect(search).toHaveValue('Terminator')
   await expect(breakdown).toHaveAttribute('open')
+  await expect(search).toHaveValue('Terminator')
   await expect(cover).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await expect(search).toBeHidden()
+  // Swapping keeps the page too, though each way round has its own modifiers and weapon switches.
+  const knives = page.getByRole('region', { name: 'Melee results' }).getByRole('switch').first()
+  await knives.click()
+  const swap = page.getByRole('button', { name: 'Swap attacker and defender' })
+  await swap.click()
+  await expect(cover).toHaveAttribute('aria-pressed', 'false')
+  await expect(knives).toBeChecked()
+  await swap.click()
+  await expect(cover).toHaveAttribute('aria-pressed', 'true')
+  await expect(knives).not.toBeChecked()
+  // The switch belonged to the attacker that leaves, and the modifier to the situation.
+  await chooseCatalogueUnit(page, 'Attacker', 'Space Marines', 'Heavy Intercessor Squad')
+  await expect(knives).toBeChecked()
+  await expect(cover).toHaveAttribute('aria-pressed', 'true')
+  await expect(breakdown).toHaveAttribute('open')
 })
 
 test('simulator first frame reserves its layout', async ({ browser, baseURL }) => {
