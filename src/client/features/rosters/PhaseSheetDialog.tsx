@@ -180,7 +180,10 @@ function Untimed({ entries, roster, open }: { entries: readonly SheetEntry[]; ro
               <span className="font-display text-xl leading-tight font-bold text-bone">{UNTIMED_TITLE}</span>
               <span className="readout text-sm font-semibold text-faint">{entries.length}</span>
             </span>
-            <span className="mt-1 block font-sans text-sm leading-snug font-normal text-dim group-data-panel-open:hidden">
+            {/* A player's own ability is named here too, and its name is theirs, so session replays leave the names out. */}
+            <span
+              className={`mt-1 block font-sans text-sm leading-snug font-normal text-dim group-data-panel-open:hidden ${entries.some(({ rule }) => rule.words !== undefined) ? 'ph-no-capture' : ''}`}
+            >
               {[...new Set(entries.map(({ name }) => name))].join(', ')}
             </span>
           </span>

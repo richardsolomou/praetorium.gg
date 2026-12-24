@@ -141,12 +141,14 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
     for (const { name } of detachments) offeredBy.set(routeSlug(name), (offeredBy.get(routeSlug(name)) ?? new Set()).add(slug))
   /** A Detachment's faction or, where several offer it, the book they share a heading with. */
   const emblemOf = (detachment: string) => {
-    const offering = offeredBy.get(detachment)
+    const every = offeredBy.get(detachment)
+    // Among the factions chosen it wears theirs, where one alone offers it.
+    const own = [...(every ?? [])].filter((slug) => facets.faction?.in.includes(slug))
+    const offering = own.length ? new Set(own) : every
     const shelves = factionGroups.filter(({ items }) => items.some(({ value }) => offering?.has(value)))
     if (offering?.size === 1) return shelves[0]?.items.find(({ value }) => offering.has(value))?.faction
     return shelves.length === 1 ? shelves[0]!.items.find(({ label }) => label === shelves[0]!.label)?.faction : undefined
   }
-  const acrossFactions = !facets.faction?.in.length
   // A detachment's choices follow the factions chosen, and one several chapters share is one choice.
   const detachmentChoices = [
     ...new Map(
@@ -155,7 +157,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
         .flatMap(({ detachments }) => detachments.map((detachment) => [detachment.slug, detachment.name] as const)),
     ),
   ]
-    .map(([value, label]) => ({ value, label, faction: acrossFactions ? emblemOf(value) : undefined }))
+    .map(([value, label]) => ({ value, label, faction: emblemOf(value) }))
     .toSorted((left, right) => left.label.localeCompare(right.label))
   // Units follow the factions chosen too, so the choices are what those lists field, once each, and an ID a link chose.
   const chosenUnits = new Set([...(facets.unit?.in ?? []), ...(facets.unit?.out ?? [])])

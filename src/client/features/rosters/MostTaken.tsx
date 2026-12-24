@@ -20,7 +20,7 @@ export function MostTaken({
   onChange: (key: string, facet: Facet) => void
 }) {
   const open = dimensions.filter((dimension) => dimension.shares && !facetActive(value[dimension.key]))
-  const kinds = facetActive(value.faction) ? open : open.filter(({ key }) => key === 'faction')
+  const kinds = value.faction?.in.length ? open : open.filter(({ key }) => key === 'faction')
   const named = kinds.flatMap(({ key, label, groups, shares }) => {
     const options = groups
       .flatMap((group) => group.items)
@@ -33,15 +33,6 @@ export function MostTaken({
     return options.length ? [{ key, label, options }] : []
   })
   if (!named.length) return null
-  // Detachments and units have no emblem of their own, so the one faction they belong to leads them.
-  const chosen = value.faction?.in ?? []
-  const army =
-    chosen.length === 1
-      ? dimensions
-          .find(({ key }) => key === 'faction')
-          ?.groups.flatMap((group) => group.items)
-          .find((option) => option.value === chosen[0])?.faction
-      : undefined
   return (
     <fieldset
       aria-label="Most taken in these lists"
@@ -50,10 +41,7 @@ export function MostTaken({
     >
       {named.map(({ key, label, options }, at) => (
         <span key={key} className="flex shrink-0 items-center gap-x-4 text-dim">
-          <span aria-hidden className="flex items-center gap-1.5">
-            {army && !at ? <FactionMark faction={army} size="sm" /> : null}
-            {at ? `${label}s` : `Most taken ${key === 'faction' ? 'factions' : `${label}s`}`}
-          </span>
+          <span aria-hidden>{at ? `${label}s` : `Most taken ${key === 'faction' ? 'factions' : `${label}s`}`}</span>
           {options.map(({ option, share }) => (
             <button
               key={option.value}

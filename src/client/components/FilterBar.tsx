@@ -498,7 +498,9 @@ function FacetChoices({
   const allRefused = included.some((value) => refusalOf(value, true))
   // What was already chosen leads, read once as the choices open, so pressing a row never moves it out from under the pointer.
   const [held] = useState(() => new Set([...included, ...excluded]))
-  const shareOf = (option: SearchableOption) => dimension.shares?.of(Number(option.detail), option.value) ?? null
+  // What is ruled out is no part of the lists the shares are of, so it says only its count.
+  const shareOf = (option: SearchableOption) =>
+    excluded.includes(option.value) ? null : (dimension.shares?.of(Number(option.detail), option.value) ?? null)
   // Bars compare the choices with each other: among dozens of factions even the most taken is a sliver of the whole.
   const longest = Math.max(0, ...optionsOf(dimension.groups).map((option) => shareOf(option) ?? 0))
   const seen = new Set<string>()

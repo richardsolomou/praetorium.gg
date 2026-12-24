@@ -183,6 +183,11 @@ export function RosterDiscoveryPage({
   const families = factionFamilies(factions)
   const details = useQueries({ queries: chosenFactions.map((faction) => factionQuery(faction.id)) })
   // Each faction's detachments with what its own data says they cost, and the battle sizes that price them.
+  const factionGroups = factionSelectGroups(
+    families.map((faction) => ({ ...faction, id: faction.slug })),
+    new Set(families.filter((faction) => favourites.has(faction.id)).map((faction) => faction.slug)),
+  )
+  const emblems = new Map(factionGroups.flatMap(({ items }) => items.map(({ value, faction }) => [value, faction] as const)))
   const offeredDetachments = byId(
     chosenFactions.flatMap((faction, index) => {
       const detail = details[index]?.data
@@ -192,6 +197,7 @@ export function RosterDiscoveryPage({
         id,
         name,
         faction: faction.displayName,
+        emblem: emblems.get(faction.slug),
         battleSizes: detail?.battleSizes,
       }))
     }),
@@ -210,9 +216,10 @@ export function RosterDiscoveryPage({
     label,
     items: detachments
       .toSorted((left, right) => (left.points ?? Infinity) - (right.points ?? Infinity) || left.name.localeCompare(right.name))
-      .map(({ id, name, points }) => ({
+      .map(({ id, name, points, emblem }) => ({
         label: name,
         value: id,
+        faction: emblem,
         ...(points == null
           ? {}
           : {
@@ -275,10 +282,6 @@ export function RosterDiscoveryPage({
       label,
       items: units.map(({ id, name }) => ({ label: name, value: id })).toSorted((left, right) => left.label.localeCompare(right.label)),
     }))
-  const factionGroups = factionSelectGroups(
-    families.map((faction) => ({ ...faction, id: faction.slug })),
-    new Set(families.filter((faction) => favourites.has(faction.id)).map((faction) => faction.slug)),
-  )
   const dimensions: FilterDimension[] = [
     ...(discover ? [{ key: 'source', label: 'Source', groups: ungrouped([...DISCOVER_SOURCES]), pinned: true }] : []),
     { key: 'faction', label: 'Faction', groups: factionGroups, pinned: true },
