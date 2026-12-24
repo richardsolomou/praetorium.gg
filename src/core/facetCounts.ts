@@ -118,7 +118,11 @@ export function addTallies(tallies: readonly Readonly<Record<string, number>>[])
 export function addFacetCounts<Key extends string>(keys: readonly Key[], slices: readonly FacetCounts<Key>[]): FacetCounts<Key> {
   const counts: FacetCounts<Key> = {}
   for (const key of keys) {
-    const tallies = slices.flatMap((slice) => slice[key] ?? [])
+    const tallies: Record<string, number>[] = []
+    for (const slice of slices) {
+      const tally = slice[key]
+      if (tally) tallies.push(tally)
+    }
     if (tallies.length === slices.length) counts[key] = addTallies(tallies)
   }
   return counts
