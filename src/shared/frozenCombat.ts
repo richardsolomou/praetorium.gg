@@ -24,7 +24,7 @@ const MOST_PROJECTIONS = 1_000
  * How far a freeze may go: its list's units, how long it may take, and whether a unit with no projection freezes as none
  * (`unavailable`) rather than refusing the list.
  */
-export type FreezeLimits = { picks: number; ms: number; unavailable?: true }
+export type FreezeLimits = { picks: number; ms: number; unavailable?: true; stopping?: AbortSignal }
 /**
  * Fielding's limits, an occasional click: a list past 30 units is not frozen, since its first projection reads every other
  * unit's abilities in one step no deadline can cut short, about a second at this size, and more past it; and fielding
@@ -121,15 +121,23 @@ export function frozenCombatIn(...args: Parameters<typeof frozenCombatSteps>): F
 }
 
 /**
+ * How long a freeze off the click rests after each step, which takes up to 20 ms. A request needs a dozen or more turns of
+ * the event loop, one for each query, so giving way for one turn a step held a press for nearly as long as the freeze ran.
+ */
+const TURN_REST_MS = 16
+
+/**
  * `frozenCombatIn`, giving way to the server's other work before each list cut and each projection, for a freeze that runs
  * off the player's click (`combatFreezeQueue`) and must not hold up their requests.
  */
 export async function frozenCombatInTurns(...args: Parameters<typeof frozenCombatSteps>): Promise<FrozenCombat> {
   const steps = frozenCombatSteps(...args)
+  const stopping = args[4]?.stopping
   for (;;) {
     const step = steps.next()
     if (step.done) return step.value
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    // A server that is stopping answers no more requests, and has two seconds to finish what waits.
+    await new Promise((resolve) => setTimeout(resolve, stopping?.aborted ? 0 : TURN_REST_MS))
   }
 }
 

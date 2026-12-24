@@ -986,6 +986,7 @@ export class PraetoriumService {
     userId: string,
     rules?: BattleReadRules | null,
     refereeName: string | null = null,
+    // The stored log, not the served one: serving only gives a pick its `vs`, which the fold copies and never reads.
     walk = this.clocks.walk(history.battle.id, history.players, history.log),
   ): { screen: SeatedScreen; state: BattleState } {
     const fold = battleFoldArgs(history.players, servedBattleLog(history.battle.id, history.log))

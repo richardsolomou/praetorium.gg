@@ -166,6 +166,7 @@ async function frozenCombatOf(
   rules: LoadedRules | null,
   when: 'fielding' | 'background',
   summaries?: VsDataSummaries | null,
+  stopping?: AbortSignal,
 ): Promise<FrozenCombat | null> {
   const picks = fieldedPicks(built)
   if (!picks?.length) return null
@@ -178,7 +179,7 @@ async function frozenCombatOf(
       const frozen =
         when === 'fielding'
           ? frozenCombatIn(catalogue, rules, list, decorate)
-          : await frozenCombatInTurns(catalogue, rules, list, decorate, BACKGROUND_FREEZE)
+          : await frozenCombatInTurns(catalogue, rules, list, decorate, { ...BACKGROUND_FREEZE, stopping })
       describe({ when, outcome: 'frozen' })
       return frozen
     } catch (error) {
@@ -195,7 +196,7 @@ async function frozenCombatOf(
  * one at `rosterSeq`, or every one), into the cache the simulator's battle read joins (`storeCombatFreeze`). Each army
  * freezes on its own (`freezeFieldedArmy`): one that fails is logged, stays pending for the sweep, and leaves the others.
  */
-export async function freezeFieldedLater(battleId: string, rosterSeq?: number) {
+export async function freezeFieldedLater(battleId: string, rosterSeq?: number, stopping?: AbortSignal) {
   const { repository } = app()
   const pending = (await repository.pendingCombatFreezes({ battleId })).filter(
     (row) => rosterSeq === undefined || row.rosterSeq === rosterSeq,
@@ -205,7 +206,7 @@ export async function freezeFieldedLater(battleId: string, rosterSeq?: number) {
   const commands = new Map((history?.log ?? []).map(({ seq, command }) => [seq, command]))
   for (const { rosterSeq: seq } of pending) {
     try {
-      await freezeFieldedArmy(battleId, seq, commands.get(seq))
+      await freezeFieldedArmy(battleId, seq, commands.get(seq), stopping)
     } catch (error) {
       console.error({ event: 'combat_freeze_failed', when: 'background', error })
     }
@@ -219,7 +220,7 @@ export async function freezeFieldedLater(battleId: string, rosterSeq?: number) {
  * (`deferCombatFreeze`), which refuses it only once that has gone on for a day. A list that can't be frozen whole is
  * refused for good at once, and keeps reading the catalogue, as before.
  */
-async function freezeFieldedArmy(battleId: string, seq: number, command: Command | undefined) {
+async function freezeFieldedArmy(battleId: string, seq: number, command: Command | undefined, stopping?: AbortSignal) {
   const { catalogueGeneration, catalogueFor, rulesFor, vsDataSummaries, repository } = app()
   const built = command?.kind === 'attach-roster' && !command.roster.frozenCombat ? command.roster.built : undefined
   if (!built) return repository.refuseCombatFreeze(battleId, seq)
@@ -237,7 +238,7 @@ async function freezeFieldedArmy(battleId: string, seq: number, command: Command
   const [rules, summaries] = held
     ? [held.rules, await held.vsDataSummaries()]
     : await Promise.all([rulesFor(built.catalogueId), vsDataSummaries()])
-  const frozen = await frozenCombatOf(built, catalogue, rules, 'background', summaries)
+  const frozen = await frozenCombatOf(built, catalogue, rules, 'background', summaries, stopping)
   // What fielding held is of one generation already; what is read here may not be.
   if (!held && app().catalogueGeneration !== catalogueGeneration) return putOff('the catalogue refreshed mid-freeze')
   if (!frozen) return repository.refuseCombatFreeze(battleId, seq)
