@@ -958,7 +958,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     const saved = async (sent: object | undefined) => {
       now += 1
       expect(await store.saveRoster({ ...input, picks: JSON.stringify([{ entryId: 'captain', custom: sent }]), now })).toMatch(
-        /created|updated/,
+        /inserted|updated/,
       )
       return (JSON.parse((await store.roster(input.id))!.picks) as RosterPick[])[0]!.custom
     }
