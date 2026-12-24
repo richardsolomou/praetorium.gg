@@ -11,10 +11,12 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('../../server/functions', () => mocks)
 
+const askedFor = ({ data }: { data: { reads: string } }) => JSON.parse(data.reads) as [string, { id?: string } | null][]
+
 beforeEach(() => {
   vi.resetAllMocks()
-  mocks.savedCopies.mockImplementation(async ({ data }: { data: { reads: { read: string; data?: { id?: string } }[] } }) =>
-    data.reads.map(({ read, data: input }) => (input?.id === 'broken' ? { failed: 'Not now' } : { answer: `${read} ${input?.id}` })),
+  mocks.savedCopies.mockImplementation(async (request: { data: { reads: string } }) =>
+    askedFor(request).map(([read, input]) => (input?.id === 'broken' ? { failed: 'Not now' } : { answer: `${read} ${input?.id}` })),
   )
 })
 
@@ -42,7 +44,7 @@ it('sends a read a player waits on alone, even while the copy refreshes others',
   const copying = copied('openBattle', { token: 'other' }, () => openBattle({ data: { token: 'other' } }))
   expect(await openBattle({ data: { token: 'open' } })).toBe('at once')
   await copying
-  expect(mocks.savedCopies.mock.calls[0]![0].data.reads).toEqual([{ read: 'openBattle', data: { token: 'other' } }])
+  expect(askedFor(mocks.savedCopies.mock.calls[0]![0])).toEqual([['openBattle', { token: 'other' }]])
 })
 
 it('lets a filtered feed go at once while the copy refreshes the whole feed', async () => {
@@ -50,7 +52,14 @@ it('lets a filtered feed go at once while the copy refreshes the whole feed', as
   const copying = copied('publicBattles', undefined, () => publicBattles({ data: { before: null } }))
   expect(await publicBattles({ data: { before: null, filter: { status: 'finished' } } })).toBe('filtered')
   await copying
-  expect(mocks.savedCopies.mock.calls[0]![0].data.reads).toHaveLength(1)
+  expect(askedFor(mocks.savedCopies.mock.calls[0]![0])).toHaveLength(1)
+})
+
+it('sends a read too long for a shared address alone', async () => {
+  mocks.openBattle.mockResolvedValue('alone')
+  const data = { token: 'open', since: { v: 1, parts: 'x'.repeat(4_000) } } as Parameters<typeof openBattle>[0]['data']
+  expect(await copied('openBattle', data, () => openBattle({ data }))).toBe('alone')
+  expect(mocks.savedCopies).not.toHaveBeenCalled()
 })
 
 it('fails every read of a batch whose connection drops, and one whose time runs out', async () => {

@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
-import { SAVED_COPIES_BATCH } from '../../contracts/savedCopies'
+import { SAVED_COPIES_BATCH, SAVED_COPY_LENGTH } from '../../contracts/savedCopies'
 import { inTurn, rpc } from '../rpc'
 import {
   collection,
@@ -55,7 +55,7 @@ export type SavedCopyRead = keyof typeof functions
 type Answer = { [Read in SavedCopyRead]: Awaited<ReturnType<(typeof functions)[Read]>> }[SavedCopyRead]
 
 const reads = z
-  .array(z.object({ read: z.enum(Object.keys(functions) as [SavedCopyRead, ...SavedCopyRead[]]), data: z.unknown() }))
+  .array(z.tuple([z.enum(Object.keys(functions) as [SavedCopyRead, ...SavedCopyRead[]]), z.unknown()]))
   .min(1)
   .max(SAVED_COPIES_BATCH)
 
@@ -64,12 +64,12 @@ const reads = z
  * who is asking exactly as it does alone. Other requests run between them, and one that fails leaves the rest. Not
  * streamed: an answer cut off halfway leaves its later promises waiting forever.
  */
-export const savedCopies = createServerFn({ method: 'POST' })
-  .validator(z.object({ reads }))
+export const savedCopies = createServerFn({ method: 'GET' })
+  .validator(z.object({ reads: z.string().max(SAVED_COPIES_BATCH * (SAVED_COPY_LENGTH + 1) + 2) }))
   .handler(({ data }) =>
     rpc(() =>
       Promise.all(
-        inTurn(data.reads, async ({ read, data: input }): Promise<{ answer: Answer } | { failed: string }> => {
+        inTurn(reads.parse(JSON.parse(data.reads)), async ([read, input]): Promise<{ answer: Answer } | { failed: string }> => {
           const answer = functions[read] as unknown as (input: { data: unknown }) => Promise<Answer>
           try {
             return { answer: await answer({ data: input }) }

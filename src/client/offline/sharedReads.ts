@@ -1,4 +1,4 @@
-import { SAVED_COPIES_BATCH } from '../../contracts/savedCopies'
+import { SAVED_COPIES_BATCH, SAVED_COPY_LENGTH } from '../../contracts/savedCopies'
 import { chunks } from '../../core/collections'
 import * as server from '../../server/functions'
 import type { SavedCopyRead } from '../../server/functions/savedCopies'
@@ -11,8 +11,8 @@ export * from '../../server/functions'
 const GATHER_MS = 50
 
 type Waiting = {
-  read: SavedCopyRead
-  data: unknown
+  /** The read and its input, as the batch sends them. */
+  asked: string
   signal?: AbortSignal
   resolve: (answer: unknown) => void
   reject: (error: unknown) => void
@@ -23,7 +23,7 @@ function send() {
   const gathered = waiting.filter(({ signal }) => !signal?.aborted)
   waiting = []
   for (const batch of chunks(gathered, SAVED_COPIES_BATCH)) {
-    server.savedCopies({ data: { reads: batch.map(({ read, data }) => ({ read, data })) } }).then(
+    server.savedCopies({ data: { reads: `[${batch.map(({ asked }) => asked).join()}]` } }).then(
       (answers) => {
         for (const [index, { resolve, reject }] of batch.entries()) {
           const result = answers[index]!
@@ -41,14 +41,15 @@ function send() {
 /** `alone` looks its function up on each call, as a direct call would. */
 const shared = <Read extends SavedCopyRead>(read: Read, alone: () => (typeof server)[Read]) =>
   ((args?: { data?: unknown; signal?: AbortSignal }) => {
-    if (!isCopying(read, args?.data)) return (alone() as unknown as (input?: unknown) => Promise<unknown>)(args)
-    const { data, signal } = args ?? {}
+    const asked = isCopying(read, args?.data) ? JSON.stringify([read, args?.data]) : ''
+    if (!asked || asked.length > SAVED_COPY_LENGTH) return (alone() as unknown as (input?: unknown) => Promise<unknown>)(args)
+    const signal = args?.signal
     return new Promise((resolve, reject) => {
       signal?.throwIfAborted()
       // A read's own time limit still ends its wait, and its caller falls back to what the device holds.
       signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
       if (!waiting.length) setTimeout(send, GATHER_MS)
-      waiting.push({ read, data, signal, resolve, reject })
+      waiting.push({ asked, signal, resolve, reject })
     })
   }) as unknown as (typeof server)[Read]
 
