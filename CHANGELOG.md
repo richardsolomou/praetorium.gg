@@ -1,5 +1,15 @@
 # praetorium
 
+## 0.365.0 (2026-12-24)
+
+### Minor Changes
+
+- ec4caf7: [rosters] Discover now names the most taken factions, Detachments and units across every list, and choosing a source narrows them to it.
+
+### Patch Changes
+
+- ec4caf7: [rosters] The most taken Detachments and units now show for factions with only a few lists, such as Genestealer Cults and White Scars.
+
 ## 0.364.3 (2026-12-24)
 
 ### Patch Changes
