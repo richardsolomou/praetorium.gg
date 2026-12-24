@@ -18,7 +18,19 @@ const LINE: Record<Stage, { line: 'done' | 'todo'; style?: CSSProperties }> = {
  * A small pile gets one tick per model so a player can count it; a large one is split by share. The counts beside it carry
  * the same figures in words, so the line is hidden from screen readers.
  */
-export function ShelfLine({ owned, built, painted }: { owned: number; built: number; painted: number }) {
+export function ShelfLine({
+  owned,
+  built,
+  painted,
+  ticked = true,
+}: {
+  owned: number
+  built: number
+  painted: number
+  /** False draws even a small pile by share, in three segments at most. */
+  ticked?: boolean
+}) {
+  const ticks = ticked && owned <= TICKED_MODELS
   const progress = boundedProgress(owned, { built, painted })
   const stages: [Stage, number][] = [
     ['painted', progress.painted],
@@ -26,14 +38,17 @@ export function ShelfLine({ owned, built, painted }: { owned: number; built: num
     ['unbuilt', owned - progress.built],
   ]
   return (
-    <span aria-hidden className={cn('flex h-1.5 w-full gap-0.5', owned > TICKED_MODELS && 'gap-1')}>
-      {owned > TICKED_MODELS
+    <span aria-hidden className={cn('flex h-1.5 w-full gap-0.5', !ticks && 'gap-1')}>
+      {!ticks
         ? stages.map(([stage, count]) =>
             count ? (
               <span
                 key={stage}
                 data-line={LINE[stage].line}
-                className="line-segment min-w-1 transition-[flex-grow] duration-300 ease-settle motion-reduce:transition-none"
+                className={cn(
+                  'line-segment min-w-1',
+                  ticked && 'transition-[flex-grow] duration-300 ease-settle motion-reduce:transition-none',
+                )}
                 style={{ ...LINE[stage].style, flexGrow: count }}
               />
             ) : null,
