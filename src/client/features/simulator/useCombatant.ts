@@ -18,6 +18,7 @@ import { survivingUnits } from '../rosters/builder/pricePlaceholder'
 import type { KeyedPick } from '../rosters/rosterPicks'
 import { draftModels, pickEditor, usePicks } from '../rosters/builder/usePicks'
 import { attachedHost, attachedUnit, attachmentHost, withoutUnit } from '../../../core/attachedUnits'
+import { inactivePicks, unitPick, unitPicks } from './battleUnits'
 import { restoreWeaponPreferences, storeWeaponPreferences, type PreferenceMember, type StoredWeaponPreferences } from './combatPreferences'
 
 export type CombatRoster = {
@@ -26,6 +27,7 @@ export type CombatRoster = {
   disposition: string | null
   limit: number
   picks: readonly RosterPick[]
+  /** The place of the unit it fields: in a battle, in `battle.units`, elsewhere in `picks` (`unitPick`). */
   pickIndex: number
   waivedRules: readonly FormatRuleId[]
   borrowedDetachmentId: string | null
@@ -37,6 +39,7 @@ export type CombatRoster = {
   /** Whose list this is, when a comparison fields more than one roster on a side. */
   owner?: RosterOwner
   battle?: {
+    /** The army's units, each at its pick's place, with the second half of each split one after them. */
     units: {
       available: boolean
       key: string
@@ -50,6 +53,10 @@ export type CombatRoster = {
       wargear?: { name: string; count: number }[]
       /** The options of its army-wide rules the battle recorded for the unit, by rule, which those rules start on. */
       picks?: Readonly<Record<string, readonly string[]>>
+      /** Set on both halves of a split unit: the pick they were fielded from, and this half's points. */
+      split?: { pickIndex: number; points: number }
+      /** The place of the half this unit joined, where the unit it joined was split. */
+      joins?: number
     }[]
     /** A retired rules version's army names the faction its battle froze, which the catalogue no longer answers for. */
     faction?: ReturnType<typeof frozenFaction>
@@ -101,13 +108,19 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
   const [selectedPreferences, setSelectedPreferences] = useState<StoredWeaponPreferences | null>(null)
   const [health, setHealth] = useState<Record<string, { models: number; damage: number }>>({})
   const [allocations, setAllocations] = useState<Record<string, CombatCarrier[]>>({})
+  // Which of them a split unit's half is joined by depends on the half chosen.
+  const rosterPicks = roster && unitPicks(roster, chosenIndex)
   const picks = usePicks(
-    roster?.picks ??
+    rosterPicks ??
       (initial ? [initial.pick, ...(initial.attached ?? []).map((pick) => ({ ...pick, attachedTo: pick.attachedTo ?? 0 }))] : []),
   )
   // An attached unit is fielded from its bodyguard, so a leader's own roster entry opens the whole unit the same way.
-  const pickIndex = attachmentHost(picks.positioned, chosenIndex)
-  const battlePicks = useStableValue(roster?.battle ? roster.picks : null)
+  const chosenPick = roster ? unitPick(roster, chosenIndex) : chosenIndex
+  const pickIndex = attachmentHost(picks.positioned, chosenPick)
+  /** Where the unit at `pickIndex` stands in the battle, which only a split unit's second half has apart from its pick. */
+  const unitIndex = pickIndex === chosenPick ? chosenIndex : (roster?.battle?.units[chosenIndex]?.joins ?? pickIndex)
+  const battleMemberAt = (index: number) => roster?.battle?.units[index === pickIndex ? unitIndex : index]
+  const battlePicks = useStableValue(roster?.battle ? rosterPicks! : null)
   const { resetPicks } = picks
   useEffect(() => {
     if (battlePicks) resetPicks(battlePicks)
@@ -133,11 +146,15 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
   const pick = picks.positioned[pickIndex]
   const faction = pick?.catalogueId ?? catalogueId
   const entryId = pick?.entryId
-  const identityAt = (index: number) =>
-    `${picks.positioned[index]?.catalogueId ?? catalogueId}:${picks.picks[index]?.key}:${picks.positioned[index]?.entryId}`
+  const identityOf = (unit: number) => {
+    const index = roster ? unitPick(roster, unit) : unit
+    const key = index === unit ? picks.picks[index]?.key : unit
+    return `${picks.positioned[index]?.catalogueId ?? catalogueId}:${key}:${picks.positioned[index]?.entryId}`
+  }
+  const identityAt = (index: number) => identityOf(index === pickIndex ? unitIndex : index)
   const identity = identityAt(pickIndex)
   const healthKey = (index: number) => {
-    const member = roster?.battle?.units[index]
+    const member = battleMemberAt(index)
     return member ? JSON.stringify([identityAt(index), member.models, member.damage]) : identityAt(index)
   }
   const price = useQuery({
@@ -169,7 +186,7 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
       detachmentIds,
       fielded,
       pickIndex,
-      roster?.battle?.units.flatMap((member, index) => (member.available ? [] : [index])),
+      roster?.battle && inactivePicks(roster),
       // A battle's army is a fielded list, which the server reads through the history reader as it reads the freeze.
       roster?.battle?.army ? {} : false,
       roster?.battle?.army,
@@ -185,7 +202,7 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
     enabled: Boolean(loadoutContext),
     placeholderData: (previous, query) => (query?.queryKey[4] === pickIndex && query.queryKey[1] === catalogueId ? previous : undefined),
   })
-  const battleUnit = roster?.battle?.units[pickIndex]
+  const battleUnit = battleMemberAt(pickIndex)
   // An attached unit is one unit, so its members' copies of a rule all start on its host's recorded options.
   const recorded = useStableValue(battleUnit?.picks)
   const ruled = useMemo(
@@ -209,9 +226,9 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
       : null
   const survivors = sheets.data ? (liveUnit ? (liveUnit.allocationRequired ? null : liveUnit.carriers) : sheets.data.carriers) : null
   const memberHealth = (index: number) => ({
-    models: health[healthKey(index)]?.models ?? roster?.battle?.units[index]?.models ?? 0,
-    damage: health[healthKey(index)]?.damage ?? roster?.battle?.units[index]?.damage ?? 0,
-    wounds: roster?.battle?.units[index]?.wounds,
+    models: health[healthKey(index)]?.models ?? battleMemberAt(index)?.models ?? 0,
+    damage: health[healthKey(index)]?.damage ?? battleMemberAt(index)?.damage ?? 0,
+    wounds: battleMemberAt(index)?.wounds,
   })
   const ruleSelections: Record<string, number> = Object.assign(
     combatDamageStateSelections(sheets.data?.rules ?? [], memberHealth(pickIndex)),
@@ -226,7 +243,7 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
   } = combatRuleSelections([...ruled.rules, ...ruled.companions.flat()], ruleSelections)
   const activeRules = active(ruled.rules)
   const companions = (sheets.data?.companions ?? []).map((member, at) => {
-    const battleMember = roster?.battle?.units[member.pickIndex]
+    const battleMember = battleMemberAt(member.pickIndex)
     const memberModels = health[healthKey(member.pickIndex)]?.models ?? battleMember?.models ?? member.models
     const memberKey = JSON.stringify([identityAt(member.pickIndex), memberModels, member.carriers])
     const projected = {
@@ -273,7 +290,10 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
     ),
   )
   const preferenceKey = JSON.stringify(preferenceMembers)
-  const preferenceRoster = useStableValue(picks.picks.map((_, index) => identityAt(index)))
+  const preferenceRoster = useStableValue([
+    ...picks.picks.map((_, index) => identityOf(index)),
+    ...(roster?.battle?.units ?? []).flatMap((_, index) => (index < picks.picks.length ? [] : [identityOf(index)])),
+  ])
   const weaponPreferences = useMemo(
     () => (selectedPreferences ? restoreWeaponPreferences(selectedPreferences, preferenceMembers, ready) : initialPreferences),
     [selectedPreferences, preferenceMembers, initialPreferences, ready],
@@ -313,7 +333,7 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
       ? {
           sheet: liveUnit?.sheet ?? sheets.data.selected,
           bodyguard: pick?.attachedTo === undefined,
-          startingModels: unit.size.models,
+          startingModels: battleUnit?.split ? battleUnit.startingModels : unit.size.models,
           models: battleUnit ? models : unit.size.models,
           damage,
           carriers: survivors ?? [],
@@ -330,7 +350,10 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
     catalogueId,
     faction,
     battleUnit,
-    availableUnits: roster?.battle?.units.map((member) => member.available),
+    /** The battle army the unit is chosen from, and its place in it; `availablePicks` says which of its picks still have a unit. */
+    fielded: roster?.battle && { picks: roster.picks, battle: roster.battle },
+    unitIndex,
+    availablePicks: roster?.battle && picks.positioned.map((_, index) => battleMemberAt(index)?.available ?? false),
     models,
     damage,
     survivors,
@@ -411,6 +434,7 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
       weaponPreferences,
       picks.picks,
       detachmentIds,
+      unitIndex,
     ),
     /** What recent simulations keep: `shared`, except that a roster only this simulator holds, such as an unsaved draft, is kept as a lone unit. */
     remembered: shareable(
@@ -499,6 +523,8 @@ function shareable(
   preferences: Record<string, string>,
   picks: readonly KeyedPick[],
   detachmentIds: readonly string[],
+  /** The unit's place in its battle, which only the open simulator keeps: a link opens the list as fielded, whole. */
+  unitIndex = pickIndex,
 ): SessionSide | null {
   if (!catalogueId || !pick) return null
   const { key: _key, attachedTo: _attachedTo, note: _note, ...shared } = pick
@@ -508,7 +534,7 @@ function shareable(
       pick: shared,
       rules,
       ...(Object.keys(preferences).length ? { preferences } : {}),
-      roster: { ...roster.saved.source, pickIndex },
+      roster: { ...roster.saved.source, pickIndex, ...(unitIndex === pickIndex ? {} : { unitIndex }) },
     }
   const members = picks.filter((member) => member !== pick && attachedHost(picks, member) === pick)
   const attached = members.map(({ key: _memberKey, attachedTo: host, ...member }) => {

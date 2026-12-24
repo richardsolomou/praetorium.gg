@@ -7,6 +7,7 @@ import {
   type SimulatorState,
 } from '../../../contracts/simulatorState'
 import type { RosterOwner } from './rosterOwners'
+import { unitPick } from './battleUnits'
 import type { CombatRoster } from './useCombatant'
 
 /**
@@ -14,7 +15,8 @@ import type { CombatRoster } from './useCombatant'
  * unsaved draft. A held roster is never written into a link.
  */
 export type SessionRosterSource = SimulatorRosterSource | { local: string }
-export type SessionSide = Omit<SimulatorSide, 'roster'> & { roster?: SessionRosterSource & { pickIndex: number } }
+/** `unitIndex` is the unit's place in a battle's army where it isn't its pick's, as a split unit's second half; no link carries it. */
+export type SessionSide = Omit<SimulatorSide, 'roster'> & { roster?: SessionRosterSource & { pickIndex: number; unitIndex?: number } }
 /** Another unit attacking the target, its side null until the player picks it. */
 export type OtherAttacker = { side: SessionSide | null; phases: AttackerPhases }
 export type SessionState = Omit<SimulatorState, 'sides' | 'others'> & {
@@ -37,7 +39,17 @@ export function sessionSourceFromKey(key: string): SessionRosterSource {
 export function linkableState({ others, ...state }: SessionState): SimulatorState | null {
   const chosen = (others ?? []).filter((other) => other.side)
   if ([...state.sides, ...chosen.map(({ side }) => side)].some((side) => side?.roster && 'local' in side.roster)) return null
-  return { ...state, ...(chosen.length ? { others: chosen } : {}) } as SimulatorState
+  return {
+    ...state,
+    sides: state.sides.map(linkedSide),
+    ...(chosen.length ? { others: chosen.map((other) => ({ ...other, side: linkedSide(other.side) })) } : {}),
+  } as SimulatorState
+}
+
+function linkedSide(side: SessionSide | null): SessionSide | null {
+  if (side?.roster?.unitIndex === undefined) return side
+  const { unitIndex: _unit, ...roster } = side.roster
+  return { ...side, roster }
 }
 
 /**
@@ -53,9 +65,15 @@ export type SimulatorContext = {
 }
 
 /** One of a roster's units as a side, fielded with the roster's detachments and gear. */
-export function rosterUnitSide(roster: CombatRoster, key: string, pickIndex: number): SessionSide | null {
+export function rosterUnitSide(roster: CombatRoster, key: string, unitIndex: number): SessionSide | null {
+  const pickIndex = unitPick(roster, unitIndex)
   const chosen = roster.picks[pickIndex]
   if (!chosen) return null
   const { attachedTo: _attachedTo, note: _note, ...pick } = chosen
-  return { catalogueId: roster.catalogueId, pick, rules: {}, roster: { ...sessionSourceFromKey(key), pickIndex } }
+  return {
+    catalogueId: roster.catalogueId,
+    pick,
+    rules: {},
+    roster: { ...sessionSourceFromKey(key), pickIndex, ...(unitIndex === pickIndex ? {} : { unitIndex }) },
+  }
 }
