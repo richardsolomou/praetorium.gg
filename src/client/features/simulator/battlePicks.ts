@@ -10,9 +10,7 @@ import { armyCombatantsQuery, armyPickSources, fieldedPlacement } from '../battl
 
 type Player = BattleView['players'][number]
 type Combatants = Parameters<typeof armyPickSources>[2]
-type RuledCombatant =
-  | (Combatants[number] & { rules: readonly CombatRule[]; battleChoiceAllowances?: readonly BattleChoiceAllowance[] })
-  | null
+type RuledCombatant = (Combatants[number] & { rules: readonly CombatRule[] }) | null
 
 /** The options each battle unit has now of the army-wide rules whose picks the battle records, by its key, then by rule. */
 export type BattleUnitPicks = Record<string, Record<string, string[]>>
