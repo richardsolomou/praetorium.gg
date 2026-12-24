@@ -1,6 +1,12 @@
 import { createStore, get, update } from 'idb-keyval'
-import { emptyLocalState, MAX_LOCAL_STATE_BYTES, parseLocalState, type LocalState } from '../../contracts/localState'
-import { jsonByteLength } from '../../core/json'
+import {
+  emptyLocalState,
+  localStateBytes,
+  MAX_LOCAL_STATE_BYTES,
+  parseChangedState,
+  parseLocalState,
+  type LocalState,
+} from '../../contracts/localState'
 import { requestNativeLocalState, supportsNativeLocalState } from '../nativeBridge'
 import type { LocalChange, LocalStateStorage } from './syncEngine'
 import { holdingReload } from '../pendingWrites'
@@ -174,7 +180,7 @@ export function localStateStorage(owner: string): LocalStateStorage {
         change(
           waited.reduce((current, late) => {
             const next = late(current)
-            if (next === current || jsonByteLength(next) <= MAX_LOCAL_STATE_BYTES) return next
+            if (next === current || localStateBytes(next) <= MAX_LOCAL_STATE_BYTES) return next
             lost.push(late)
             return current
           }, saved),
@@ -211,14 +217,17 @@ export function localStateStorage(owner: string): LocalStateStorage {
           const changed = change(current)
           if (changed === current) return current
           const next = { ...changed, revision: current.revision + 1 }
-          if (!parseLocalState(next)) throw new Error(STORAGE_LIMIT_MESSAGE)
+          const checked = parseChangedState(next, current)
+          if (!checked) throw new Error(STORAGE_LIMIT_MESSAGE)
           const answer = await requestNativeLocalState(owner, {
             state: next,
             epoch: saved.epoch,
             expectedRevision: saved.state?.revision ?? 0,
           })
           if (answer.saved) {
-            notify(owner, answer)
+            const kept = { epoch: answer.epoch, state: answer.state }
+            if (answer.state === next) verified = { saved: kept, state: checked }
+            notify(owner, kept)
             if (!next.sending || answer.state?.sending) return next
             // A shell built before sends existed stores the state without them, so say so to the window that saved one.
             const { sending: _dropped, ...stored } = next
@@ -242,7 +251,7 @@ export function localStateStorage(owner: string): LocalStateStorage {
           return previous
         }
         const next = { ...changed, revision: current.revision + 1 }
-        checked = parseLocalState(next)
+        checked = parseChangedState(next, current)
         if (!checked) throw new Error(STORAGE_LIMIT_MESSAGE)
         result = { epoch: previous.epoch, state: next }
         return result

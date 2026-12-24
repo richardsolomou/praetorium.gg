@@ -328,3 +328,19 @@ it('says a battle copy had no room, without costing the save it joined its own',
   expect(Object.keys((await localStateStorage(owner).read()).documents)).toEqual(['roster:one'])
   expect(failed).toHaveBeenCalledExactlyOnceWith('Saved work exceeds this device’s storage limit.')
 })
+
+it.each(['browser', 'native'])('refuses a damaged change to %s work, checking only what changed', async (surface) => {
+  native.enabled = surface === 'native'
+  const storage = localStateStorage(owner)
+  await storage.change(saveRoster)
+  const twice = { id: crypto.randomUUID(), resource: 'roster:one', kind: 'saveRoster', input: {}, createdAt: 1, status: 'pending' as const }
+  await expect(storage.change((state) => ({ ...state, operations: [twice, twice] }))).rejects.toThrow()
+  await expect(
+    storage.change((state) => ({ ...state, documents: { ...state.documents, 'roster:two': { data: {}, serverVersion: -1 } } })),
+  ).rejects.toThrow()
+  expect(await localStateStorage(owner).read()).toMatchObject({
+    revision: 1,
+    operations: [],
+    documents: { 'roster:one': { data: 'Saved army' } },
+  })
+})

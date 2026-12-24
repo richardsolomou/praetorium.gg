@@ -1,9 +1,9 @@
 import { posthog } from 'posthog-js'
-import { jsonByteLength } from '../../core/json'
 import {
   MAX_LOCAL_OPERATIONS,
   MAX_LOCAL_SENDS,
   MAX_LOCAL_STATE_BYTES,
+  localStateBytes,
   type LocalOperation,
   type LocalSend,
   type LocalState,
@@ -255,7 +255,7 @@ export class SyncEngine {
       // A send whose answer never came is saved in its place.
       const sending = (current.sending ?? []).filter((send) => send.operation.id !== operation.id)
       const next = withSends({ ...current, operations: [...operations, saved], documents }, sending)
-      if (jsonByteLength(next) > MAX_LOCAL_STATE_BYTES) throw new OfflineRefusal(NO_ROOM_MESSAGE)
+      if (localStateBytes(next) > MAX_LOCAL_STATE_BYTES) throw new OfflineRefusal(NO_ROOM_MESSAGE)
       return next
     })
     this.changed(state)
@@ -283,7 +283,7 @@ export class SyncEngine {
       )
         return current
       const next = withSends(current, [...sending, { holder: this.holder, operation, data }])
-      return jsonByteLength(next) > MAX_LOCAL_STATE_BYTES ? current : next
+      return localStateBytes(next) > MAX_LOCAL_STATE_BYTES ? current : next
     })
     // Read from what storage kept, as a phone shell built before sends existed stores the state without them.
     return !!state.sending?.some((send) => send.holder === this.holder && send.operation.id === operation.id)
@@ -353,7 +353,7 @@ export class SyncEngine {
       }
       const next = withSends(current, kept)
       // With no room for the new copies, the presses behind are taken back, as at a refusal, and saved at their own turn.
-      if (jsonByteLength(next) <= MAX_LOCAL_STATE_BYTES) return next
+      if (localStateBytes(next) <= MAX_LOCAL_STATE_BYTES) return next
       end = null
       return withSends(
         current,

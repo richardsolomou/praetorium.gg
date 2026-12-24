@@ -26,16 +26,24 @@ type DeferredInput = { input: unknown; identifiers: Record<string, string> }
 let client: QueryClient | undefined
 let runtime: { owner: string; engine: SyncEngine } | undefined
 let projected: string | undefined
+let projectedWork: LocalState | undefined
 let changed: ((state: LocalState) => void) | undefined
 
 export function configureLocalRuntime(queryClient: QueryClient, project: (state: LocalState) => void) {
   if (typeof window === 'undefined') return
   client = queryClient
+  projectedWork = undefined
+  // Comparing all the saved work with its last copy, part by part, costs more than anything that reads it.
+  queryClient.setQueryDefaults(localWorkKey(), { structuralSharing: false })
   changed = (state) => {
     const stamp = `${state.owner}:${state.epoch}:${state.revision}`
     if (projected === stamp) return
     projected = stamp
     const previous = client?.getQueryData<LocalState>(localWorkKey())
+    // A press on its way to the service changes neither what waits to sync nor what a screen shows.
+    const shown = projectedWork
+    projectedWork = state
+    if (shown?.epoch === state.epoch && shown.operations === state.operations && shown.documents === state.documents) return
     const acknowledged = previous?.owner === state.owner ? acknowledgedSince(previous.operations, state.operations) : []
     client?.setQueryData(localWorkKey(), state)
     project(state)
@@ -70,6 +78,7 @@ export function stopLocalRuntime() {
   runtime?.engine.stop()
   runtime = undefined
   projected = undefined
+  projectedWork = undefined
 }
 
 /** Whether a change made on this device, not adopted from a closed window, waits behind `operation` on its battle. */

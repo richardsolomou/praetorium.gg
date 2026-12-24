@@ -9,7 +9,7 @@ import { applyReferenceData } from './referenceData'
 import { saveReference, savedReference, storePart, storesEvery } from './referenceStore'
 import { offlineAppVersion, offlineApplication, offlineReferenceVersion } from './download'
 import { failureName, refreshFailureReason } from './downloadFailure'
-import { cataloguesIn, cataloguesInUse } from './cataloguesInUse'
+import { cataloguesInUse, cataloguesOf } from './cataloguesInUse'
 import { PUBLIC_REFERENCE_QUERIES } from '../../contracts/appSnapshot'
 import type { OfflineReferenceData, OfflineReferenceVersion } from '../../contracts/offlineReference'
 import { catalogueEditionId } from '../../core/catalogueEdition'
@@ -190,7 +190,7 @@ export function OfflineReference() {
       if (event.type !== 'updated' || event.action.type !== 'success' || !published) return
       if (PUBLIC_REFERENCE_QUERIES.has(String(event.query.queryKey[0]))) return
       const held = new Set(referenceData()?.editions)
-      const wanted = editionsFor(published, [], cataloguesIn(event.query.state.data)).filter((id) => !held.has(id) && !requested.has(id))
+      const wanted = editionsFor(published, [], cataloguesOf(event.query)).filter((id) => !held.has(id) && !requested.has(id))
       if (!wanted.length) return
       for (const id of wanted) requested.add(id)
       void refresh(true)
