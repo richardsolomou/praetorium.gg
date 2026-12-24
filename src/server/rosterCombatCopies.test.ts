@@ -204,6 +204,7 @@ describe('a squad split from a Leader still on the table', () => {
       units: { '0:apart': _apart, ...units },
     } = freeze([0])
     expect(freeze([]).units).toEqual(units)
+    expect(frozenCombatIn(loaded, rules, { ...list, picks }).units).toEqual(units)
     expect(frozenCombatants(freeze([]), picks, [0], [], { picks: apart, split: [] })?.[0]?.companions).toHaveLength(1)
   })
 })

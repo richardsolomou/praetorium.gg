@@ -214,6 +214,8 @@ describe('splitting a unit in setup', () => {
 
   it('puts the fielded unit back on the battlefield, whether it is rejoined or the split is undone', () => {
     const before = units(move(SQUAD, 'strategic-reserves'))
+    // Only the unit and those attached to it are fielded afresh.
+    expect(units(move(RAIDER, 'strategic-reserves'), split(), rejoin)).toEqual(units(move(RAIDER, 'strategic-reserves')))
     expect(units(split(), move(SECOND_HALF, 'strategic-reserves'), rejoin)).toEqual(units())
     expect(units(move(SQUAD, 'strategic-reserves'), split(), { kind: 'undo', target: 3 })).toEqual(before)
   })
@@ -297,7 +299,9 @@ describe('reading a split', () => {
     const picks = army().roster.built!.units.map((each) => ({ entryId: each.entryId! }))
     const found = (...commands: Command[]) => splitUnitPicks(entries(...commands), ALICE, 1, picks)
     expect([found(), found(split()), found(split(), rejoin), found(split(), { kind: 'undo', target: 2 })]).toEqual([[], [0], [], []])
+    // A list attached again has its own splits: neither attachment reads the other's.
     expect(splitUnitPicks(entries(split(), army()), ALICE, 3, picks)).toEqual([])
+    expect(splitUnitPicks(entries(army(), split()), ALICE, 1, picks)).toEqual([])
     expect(splitUnitPicks(entries(split()), BOB, 1, picks)).toEqual([])
   })
 

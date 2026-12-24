@@ -58,6 +58,11 @@ describe('what to remember of a unit', () => {
     const projection = { ...member('Squad', abilities), companions: [] }
     const half = phaseUnits([{ key: '0', name: 'Squad, half 1', pickIndex: 0, lost: ['Cherub'] }], [projection])
     expect([read(unitsOf(abilities), 'command'), read(half, 'command')]).toEqual([['Cherub', 'Icon'], ['Icon']])
+    // A rule of that name no ability prints, as a Detachment's copy, goes with it.
+    const blessed = rule('Cherub', [{ label: 'Active', effects: lance }])
+    const rulesOf = (lost: string[]) =>
+      phaseUnits([{ key: '0', name: 'Squad', pickIndex: 0, lost }], [{ ...member('Squad', [], [blessed]), companions: [] }])
+    expect([read(rulesOf([]), 'fight').length, read(rulesOf(['Cherub']), 'fight').length]).toEqual([1, 0])
   })
 
   it('says an effect only in the phases it acts in, with every condition it holds under', () => {

@@ -13,7 +13,7 @@ vi.mock('./app', () => ({ app: vi.fn() }))
 vi.mock('./servedVsData', () => ({ servedVsDataUnits: async () => null }))
 
 // A led squad whose battle has a transport that splits it, read through the service once the catalogue renamed its guns.
-it('reads the half of a split squad its Leader isn’t with as the battle froze it', async () => {
+it.each(['the command', 'the freeze cache'])('reads the half of a split squad its Leader isn’t with as %s froze it', async (from) => {
   const { fielded: fieldedBook, later } = ledSquadReleases()
   const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [] as string[] }
   const pickOf = (entryId: string): RosterPick => ({ entryId, vs: vsFirstPickOf(fieldedBook, list, entryId)! })
@@ -27,17 +27,18 @@ it('reads the half of a split squad its Leader isn’t with as the battle froze 
   ]
   const picks = [squad, { ...captain, attachedTo: 0 }]
   const built = { ...command.roster.built!, ...list, revision: fieldedBook.revision, printedDefaults: true as const, picks, units }
-  const roster = await withFrozenCombat({ ...command.roster, built }, fieldedBook, null)
+  const { frozenCombat, ...roster } = await withFrozenCombat({ ...command.roster, built }, fieldedBook, null)
+  const own = from === 'the command'
   const history = {
     battle: { id: 'battle', token: 'token', createdAt: 0 },
     players: NAMES.map((player, side) => ({ ...player, side, automated: false })),
     log: log(
-      [ALICE, { ...command, roster }],
+      [ALICE, { ...command, roster: own ? { ...roster, frozenCombat } : roster }],
       [ALICE, { kind: 'split-unit', unitKey: units[0]!.key, split: { transportKey: transport!.key, models: [3], joined: [] } }],
     ),
   }
   const service = new PraetoriumService(
-    { battleHistoryByToken: async () => history } as never,
+    { battleHistoryByToken: async () => history, combatFreeze: async () => ({ status: 'stored', frozen: frozenCombat }) } as never,
     () => 10,
     () => 0,
   )

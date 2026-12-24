@@ -7,7 +7,7 @@ import { sealedTextFacts } from '../shared/rosterFiles'
 import { rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
 import { vsCurrentOf } from '../shared/vsCurrent'
-import { textFactsOfVsData } from '../shared/vsDataEffects'
+import { actsOutsideCombat, textFactsOfVsData } from '../shared/vsDataEffects'
 import { vsRosterData, vsRosterDefinitions } from '../shared/vsDataLegality'
 import { vsTransportsIndex } from '../shared/vsDataAttachments'
 import { vsProfilesIndex } from '../shared/vsDataProfiles'
@@ -341,6 +341,9 @@ it("keeps a VS-only transport's capacity and Transport ability for a battle, rea
 
 it('keeps the units a transport splits in two, as its Transport ability states them', () => {
   const splitsUnit = { selectors: ['TROOPERS'], unsplitOnly: true, oneHalfKeeps: ['Cherub'] }
+  // It stays a rule the simulator lists as not calculated, as it was before Praetorium read it.
+  expect(actsOutsideCombat(textFactsOfVsData({ roster: { splitsUnit, movement: ['advance-and-charge'] } }))).toBe(true)
+  expect(actsOutsideCombat(textFactsOfVsData({ roster: { splitsUnit } }))).toBe(false)
   const splitting = shelfOf(bookOf({ selectionEntries }), {
     'ability:host.rhino.transport': textFactsOfVsData({ roster: { splitsUnit } }),
   })
