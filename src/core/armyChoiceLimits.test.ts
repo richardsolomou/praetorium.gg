@@ -6,10 +6,11 @@ import {
   choiceChangeBlocks,
   type ChoiceClock,
   type FrozenChoiceLimit,
+  type FrozenChoiceSelection,
   overLimitUses,
 } from './armyChoiceLimits'
 import { type ArmyChoiceUse, type BattleMoment, type Command, applyEntry, commandRefusal, reduceBattle, validate } from './battle'
-import type { ChoiceMoment, ChoiceSelection } from './battleChoices'
+import type { ChoiceMoment } from './battleChoices'
 import { ALICE, BOB, CAROL, PLAYERS, advance, builtRoster, log, roster, turns } from './battle.fixtures'
 import { momentOrder } from './battleMoments'
 import { PHASES, type Phase } from './battlePhases'
@@ -17,7 +18,7 @@ import { sameSide } from './battlePrimitives'
 
 // Each rule's selection as VS Data records it (vs-data-tools#567, pipeline/effects/pick-limits.json), by rule name only.
 type VsMoment = { at: string; phase?: string; turn?: string; firstRoundOnly?: true; rounds?: number[] }
-type VsSelection = Omit<ChoiceSelection, 'at'> & { at: VsMoment[] }
+type VsSelection = Omit<FrozenChoiceSelection, 'at'> & { at: VsMoment[] }
 const ownCommand = { at: 'phase-start', phase: 'command', turn: 'own' }
 const roundStart = { at: 'round-start' }
 const firstRound = { at: 'round-start', firstRoundOnly: true } as const
@@ -69,7 +70,7 @@ const compacted = ({ at, phase, turn, ...rest }: VsMoment): ChoiceMoment =>
   at === 'battle-formations' || at === 'battle-start'
     ? { moment: at }
     : ({ moment: at, phase: phase ?? null, turn: turn === 'own' ? 'your-turn' : 'either', ...rest } as ChoiceMoment)
-const selectionOf = ({ at, ...rest }: VsSelection): ChoiceSelection => ({ ...rest, at: at.map(compacted) })
+const selectionOf = ({ at, ...rest }: VsSelection): FrozenChoiceSelection => ({ ...rest, at: at.map(compacted) })
 const limitOf = (rule: string, extra: Omit<FrozenChoiceLimit, 'rule'> = {}): FrozenChoiceLimit => ({
   rule,
   selection: selectionOf(RECORDED[rule]!),

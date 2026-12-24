@@ -12,6 +12,8 @@ export type FrozenChoiceRestriction = { source: string; only: string[]; units: s
  * its own yet: the authority reads the whole selection around the parts, written so it limits no less than they do.
  */
 export type FrozenChoicePart = { name: string; options: string[]; choose: number; roll?: ChoiceSelection['roll']; lasts: ChoiceLasts }
+/** A selection as fielding froze it (`FrozenChoiceLimit.selection`): each part with its own pick. */
+export type FrozenChoiceSelection = Omit<ChoiceSelection, 'parts'> & { parts?: FrozenChoicePart[] }
 /**
  * How the army picks one rule's options, as fielding froze it from the rules its list holds (`withFrozenChoiceLimits`):
  * the rule's selection, or the one another rule puts in its place (`selectionFrom`); the extra uses of spent options its
@@ -20,7 +22,7 @@ export type FrozenChoicePart = { name: string; options: string[]; choose: number
  */
 export type FrozenChoiceLimit = {
   rule: string
-  selection?: Omit<ChoiceSelection, 'parts'> & { parts?: FrozenChoicePart[] }
+  selection?: FrozenChoiceSelection
   selectionFrom?: string
   extraUses?: FrozenExtraUse[]
   restrictions?: FrozenChoiceRestriction[]

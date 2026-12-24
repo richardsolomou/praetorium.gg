@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { armyChoiceFix, choicePickMoments } from './armyChoiceFix'
-import type { ChoiceClock, FrozenChoiceLimit } from './armyChoiceLimits'
+import type { ChoiceClock, FrozenChoiceLimit, FrozenChoiceSelection } from './armyChoiceLimits'
 import type { ChoiceBattle } from './armyChoicePress'
 import type { ArmyChoiceUse, BattleMoment } from './battle'
-import type { BattleChoice, ChoiceSelection } from './battleChoices'
+import type { BattleChoice } from './battleChoices'
 import { ALICE, BOB } from './battle.fixtures'
 import { PHASES, type Phase } from './battlePhases'
 
@@ -23,7 +23,7 @@ const use = (rule: string, option: string, moment: BattleMoment, extra: Partial<
 })
 const ownCommand = { moment: 'phase-start', phase: 'command', turn: 'your-turn' } as const
 const either = { moment: 'phase-start', phase: 'command', turn: 'either' } as const
-const limited = (rule: string, selection: ChoiceSelection): FrozenChoiceLimit[] => [{ rule, selection }]
+const limited = (rule: string, selection: FrozenChoiceSelection): FrozenChoiceLimit[] => [{ rule, selection }]
 
 const DOCTRINES = 'Combat Doctrines'
 const doctrines = choiceOf(DOCTRINES, ['Assault', 'Devastator', 'Tactical'])
@@ -139,7 +139,7 @@ describe('the moments a correction can name', () => {
       { id: BOB, side: 1 },
     ],
   } as ChoiceBattle
-  const moments = (rule: string, selection: ChoiceSelection) =>
+  const moments = (rule: string, selection: FrozenChoiceSelection) =>
     choicePickMoments(choiceOf(rule, ['One', 'Two']), limited(rule, selection), battle, ALICE, clockAt(at(2, BOB, 'movement')))
 
   it('lists each player’s Command phase up to now for a rule picked in either, and the first one for a pick before the battle', () => {
