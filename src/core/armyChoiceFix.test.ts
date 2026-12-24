@@ -50,7 +50,35 @@ describe('correcting an army pick whose list froze its limits', () => {
         { option: 'Tactical', corrects: { round: 2, option: 'Assault' } },
         { option: 'Assault', missed: at(1) },
       ],
+      swapped: tactical,
     })
+  })
+
+  // The dialog names the round the other pick moves to from `swapped`, which must be the use the steps take back.
+  it('swaps with the latest other use of the option, and a build-up rule swaps an option another round holds', () => {
+    const again = use(DOCTRINES, 'Tactical', at(2))
+    const late = use(DOCTRINES, 'Assault', at(3))
+    const extra = [{ ...doctrineLimits[0]!, extraUses: [{ source: 'Codex Discipline', count: 1 }] }]
+    const HARBINGERS = 'Harbingers of Dread'
+    const harbingers = choiceOf(HARBINGERS, ['Despair', 'Doom', 'Dread'])
+    const stacking = limited(HARBINGERS, { choose: 1, at: [ownCommand], repeat: 'once-per-battle', stacks: true, lasts: 'battle' })
+    const despair = use(HARBINGERS, 'Despair', at(1))
+    const doom = use(HARBINGERS, 'Doom', at(2))
+    const now = clockAt(at(3, ALICE, 'movement'))
+    expect([
+      armyChoiceFix(extra, doctrines, [tactical, again, late], now, { kind: 'change', use: late, option: 'Tactical' }).swapped,
+      armyChoiceFix(stacking, harbingers, [despair, doom], now, { kind: 'change', use: doom, option: 'Despair' }),
+    ]).toEqual([
+      again,
+      {
+        sends: [
+          { option: null, corrects: { round: 1, option: 'Despair' } },
+          { option: 'Despair', corrects: { round: 2, option: 'Doom' } },
+          { option: 'Doom', missed: at(1) },
+        ],
+        swapped: despair,
+      },
+    ])
   })
 
   it('adds a forgotten pick at an earlier moment, but not where that round already has the option', () => {

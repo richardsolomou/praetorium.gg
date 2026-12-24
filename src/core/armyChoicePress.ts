@@ -1,10 +1,13 @@
 import {
+  armyChoiceStanding,
   armyChoiceUsesOf,
+  carriedOver,
   type ChoiceBlock,
   type ChoiceClock,
   choiceChangeBlocks,
   choiceLimitOf,
   type FrozenChoiceLimit,
+  inChoiceWindow,
 } from './armyChoiceLimits'
 import { type ChoiceUseChange, pressedChoiceChange } from './armyChoiceUses'
 import type { ArmyChoiceUse, BattleState, PlayerId } from './battle'
@@ -54,12 +57,12 @@ export function armyChoicePress(
   const labelOf = (use: ArmyChoiceUse) => savedBattleChoice(choice, [use.option])[0]!
   if (!selection) return { change: pressedChoiceChange(choice, uses.filter((use) => use.round === clock.now.round).map(labelOf), label) }
   const how = selection.roll ? { rolled: Boolean(rolled) } : {}
+  if (limit && !selection.stacks && !limit.allActive && limit.addedBy?.length)
+    return setPress(limits, limit, choice, allUses, thisRound, clock, label, how)
   const keepsAll = Boolean(selection.stacks || selection.choose > 1 || limit?.addedBy?.length)
-  const severalMoments = selection.at.length > 1 || selection.at.some((moment) => 'turn' in moment && moment.turn === 'either')
-  const atNow = ({ round, phase, turn }: ArmyChoiceUse) =>
-    phase !== undefined && typeof turn === 'string' && clock.order({ round, phase, turn }) === clock.order(clock.now)
+  const inWindow = inChoiceWindow(selection, clock)
   const keeps = (use: ArmyChoiceUse) =>
-    keepsAll || (severalMoments && !atNow(use)) || (selection.roll !== undefined && rolled === true && use.rolled === true)
+    keepsAll || !inWindow(use) || (selection.roll !== undefined && rolled === true && use.rolled === true)
   const pressed = thisRound.find((use) => labelOf(use) === label)
   // Uses are listed in the order the battle holds them, as `alongside` keeps them.
   const stays = pressed ? thisRound.filter((use) => use !== pressed) : thisRound.filter(keeps)
@@ -74,15 +77,50 @@ export function armyChoicePress(
 }
 
 /**
- * How the army's pick of a rule at the moment now came, where it has one: rolled, chosen, or unsaid. Chosen and rolled
- * options never mix at one moment, so the Choose / Rolled switch follows the moment's pick.
+ * A press of a rule that doesn't stack where another adds a pick of it, as Nurgle's Gift with Final Ingredient, whose
+ * round's uses are the whole active set: it puts one option on or takes it off, keeping every other active option beside
+ * it, where one an earlier round picked carries over (`carriedOver`), and is checked as the battle checks it. Taking off
+ * an option the rule still holds, as round 1's Gift for the battle, leaves it active, so it is blocked as held.
  */
-export function momentPickRolled(allUses: readonly ArmyChoiceUse[], rule: string, clock: ChoiceClock) {
-  const now = clock.order(clock.now)
-  const use = armyChoiceUsesOf(allUses, rule).find(
-    ({ round, phase, turn, completed }) =>
-      completed === undefined && phase !== undefined && typeof turn === 'string' && clock.order({ round, phase, turn }) === now,
-  )
+function setPress(
+  limits: readonly FrozenChoiceLimit[] | undefined,
+  limit: FrozenChoiceLimit,
+  choice: BattleChoice,
+  allUses: readonly ArmyChoiceUse[],
+  thisRound: readonly ArmyChoiceUse[],
+  clock: ChoiceClock,
+  label: string,
+  how: { rolled?: boolean },
+): ArmyChoicePress {
+  const rule = choice.rule.name
+  const labelOf = (option: string) => savedBattleChoice(choice, [option])[0]!
+  const activeIn = (uses: readonly ArmyChoiceUse[]) => armyChoiceStanding(limits, rule, uses, clock, []).active.map(labelOf)
+  const active = activeIn(allUses)
+  const others = active.filter((option) => option !== label)
+  const option = active.includes(label) ? null : label
+  const change = { option, ...(others.length ? { alongside: others } : {}), ...(option === null ? {} : how) }
+  const kept = (use: ArmyChoiceUse) => others.includes(labelOf(use.option))
+  const carry = carriedOver(limit, () => armyChoiceUsesOf(allUses, rule), clock)
+  const carried = others
+    .filter((other) => !thisRound.some((use) => labelOf(use.option) === other))
+    .map((other): ArmyChoiceUse => ({ rule, option: other, ...clock.now, ...(carry(other) ? { carried: true } : {}) }))
+  if (option === null) {
+    const after = [...allUses.filter((use) => !thisRound.includes(use)), ...thisRound.filter(kept), ...carried]
+    return activeIn(after).includes(label) ? { change, blocked: 'locked' } : { change }
+  }
+  const added: ArmyChoiceUse = { rule, option, ...clock.now, ...how }
+  const removed = thisRound.filter((use) => !kept(use))
+  const blocked = choiceChangeBlocks(limit, armyChoiceUsesOf(allUses, rule), clock, { removed, added: [added, ...carried] }).get(option)
+  return { change, ...(blocked ? { blocked } : {}) }
+}
+
+/**
+ * How the army's pick of a rule in the pick window now open came, where it has one: rolled, chosen, or unsaid. Chosen and
+ * rolled options never mix at one moment, so the Choose / Rolled switch follows the window's pick through its phases.
+ */
+export function momentPickRolled(allUses: readonly ArmyChoiceUse[], rule: string, selection: ChoiceSelection, clock: ChoiceClock) {
+  const inWindow = inChoiceWindow(selection, clock)
+  const use = armyChoiceUsesOf(allUses, rule).find((each) => each.completed === undefined && inWindow(each))
   return use ? { rolled: use.rolled } : null
 }
 

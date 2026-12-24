@@ -15,9 +15,13 @@ import { type BattleChoice, battleChipLabels, savedBattleChoice } from '../../..
 import { pressedClass } from '../../components/pressedClass'
 import { armyPickCorrectable, CorrectArmyPick } from './CorrectArmyPick'
 import type { Army } from '../../sides'
+import type { SendCommand } from './useCommand'
 
 /** The fields of a `use-army-choice` for the army that a row sends. */
 export type ArmyPickFields = Omit<Extract<Command, { kind: 'use-army-choice' }>, 'kind' | 'rule' | 'unitKey' | 'playerId'>
+/** What a later step of a pick sent as several commands relies on, and what the player is told if it doesn't land. */
+export type PickStep = Pick<NonNullable<Parameters<SendCommand>[1]>, 'holds' | 'failed'>
+export type SendPick = (fields: ArmyPickFields, step?: PickStep) => void
 
 const rounds = (marks: readonly number[]) => marks.map((round) => `R${round}`).join(' ')
 const and = (items: readonly string[]) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : (items[0] ?? ''))
@@ -44,7 +48,7 @@ export function ArmyPickRow({
   /** Whether this device can't record now: it doesn't play the army, or a command is on its way. */
   disabled: boolean
   groupLabel: string
-  onSend: (fields: ArmyPickFields) => void
+  onSend: SendPick
   className?: string
   /** The row as it always was, for a rule its list froze no limits for. */
   unlimited: ReactNode
@@ -61,7 +65,7 @@ export function ArmyPickRow({
   const selection = limit.selection
   const labels = choice.options.map(({ label }) => label)
   // Chosen and rolled options never mix at one moment, so once this moment has a pick the switch shows how it came.
-  const picked = selection?.roll ? momentPickRolled(army.choiceUses, rule, clock) : null
+  const picked = selection?.roll ? momentPickRolled(army.choiceUses, rule, selection, clock) : null
   const how = picked ? picked.rolled === true : rolled
   const standing = armyChoiceStanding(limits, rule, army.choiceUses, clock, labels)
   const short = battleChipLabels(rule, choice.options)
@@ -92,10 +96,14 @@ export function ArmyPickRow({
       .filter(Boolean)
       .join(' · ')
     const over = overLimit(label)
+    // Its name also says this round's use, as every pick row's does, though the chip shows it only as pressed.
+    const current = pressed ? usesOf(label).filter((use) => use.round === battle.round && use.completed === undefined) : []
+    const used = [...shown, ...(current.some((use) => !free(use)) ? [battle.round] : [])]
+    const rolledOpen = [...rolledIn, ...(current.length && current.every(free) ? [battle.round] : [])]
     const name = [
       nameOf(label),
-      shown.length ? `used in round${shown.length > 1 ? 's' : ''} ${shown.join(', ')}` : '',
-      rolledIn.length ? `rolled in round${rolledIn.length > 1 ? 's' : ''} ${rolledIn.join(', ')}, so still open` : '',
+      used.length ? `used in round${used.length > 1 ? 's' : ''} ${used.join(', ')}` : '',
+      rolledOpen.length ? `rolled in round${rolledOpen.length > 1 ? 's' : ''} ${rolledOpen.join(', ')}, so still open` : '',
       blocked === 'spent' ? 'already used this battle, with no extra use left' : '',
       blocked === 'active' ? 'already active' : '',
       blocked === 'at-once' ? 'too many picked at once' : '',
@@ -119,7 +127,7 @@ export function ArmyPickRow({
           'gap-1.5',
           blocked && blocked !== 'at-once' && 'disabled:opacity-100',
           blocked === 'spent' && 'border-dashed bg-transparent text-faint',
-          over && 'border-destructive/50 text-destructive',
+          over && 'border-destructive/50 text-destructive aria-pressed:border-destructive/50 aria-pressed:text-destructive',
         )}
         onClick={() => send(label)}
       >
@@ -131,8 +139,10 @@ export function ArmyPickRow({
     )
   }
 
-  // Every option kept active by another rule, as Paragons of Terror keeps every Dread ability: nothing to press.
-  if (!selection || labels.every((label) => active.has(label)))
+  // Every option kept active by another rule, as Paragons of Terror keeps every Dread ability, or by this one from the
+  // start: nothing to press. A rule whose picks made every option active keeps its row, so the latest can be taken back.
+  const starts = new Set(savedBattleChoice(choice, selection?.starts ?? []))
+  if (!selection || limit.allActive || labels.every((label) => starts.has(label)))
     return (
       <fieldset aria-label={groupLabel} className={cn('m-0 border-0 p-0 flex min-w-0 flex-wrap gap-1.5', className)}>
         {labels.map((label) => (
@@ -170,31 +180,6 @@ export function ArmyPickRow({
     </fieldset>
   ) : null
 
-  // Correct is the player's own: the opponent and spectators read the row only.
-  const correct = (place: string) =>
-    disabled || !armyPickCorrectable(army, choice, battle, clock) ? null : (
-      <CorrectArmyPick army={army} choice={choice} battle={battle} clock={clock} onSend={onSend} className={place} />
-    )
-
-  // A pick that holds for the battle, or until it is completed, reads as one line once made.
-  if (standing.locked) {
-    const completion = selection.lasts === 'until-completed' ? armyChoiceCompletion(army.choiceUses, rule) : null
-    return (
-      <div className={cn('flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5', className)}>
-        <fieldset aria-label={groupLabel} className="m-0 border-0 p-0 flex min-w-0 flex-wrap gap-1.5">
-          {labels.filter((label) => active.has(label)).map((label) => chip(label, false))}
-        </fieldset>
-        <span className="text-xs text-dim">{completion ? 'Until completed' : 'All battle'}</span>
-        {completion && !disabled ? (
-          <Button variant="ghost" size="sm" className="ml-auto h-8 px-2 text-xs text-parchment" onClick={() => onSend(completion)}>
-            Completed
-          </Button>
-        ) : null}
-        {correct(completion && !disabled ? '' : 'ml-auto')}
-      </div>
-    )
-  }
-
   const extra = once
     ? standing.extraUses
         .filter(({ left }) => left > 0)
@@ -211,24 +196,60 @@ export function ArmyPickRow({
   const count = how && selection.roll ? selection.roll.count : selection.choose
   const kind = selection.roll ? (how ? 'rolled ' : 'chosen ') : ''
   const overs = labels.filter(overLimit).map((label) => short.get(label) ?? label)
+  const overNote = overs.length ? [`${and(overs)} went over the limit when the picks synced.`] : []
   const notes = [
     ...(full ? [count === 1 ? `The ${kind}option is picked.` : `${count === 2 ? 'Both' : `All ${count}`} ${kind}options are picked.`] : []),
-    ...(overs.length ? [`${and(overs)} went over the limit when the picks synced.`] : []),
+    ...overNote,
     ...(next === null ? [] : [next ? `Next pick in round ${next}` : 'No more picks open this battle']),
     ...extra,
   ]
 
-  const fix = correct('ml-auto shrink-0')
-  const foot =
-    notes.length || fix ? (
-      <div className="flex items-start gap-2">
-        <div className="flex min-w-0 flex-col gap-1">
-          {notes.map((text) => (
-            <p key={text} className="text-xs text-dim">
-              {text}
-            </p>
-          ))}
+  // A Contract not yet completed can be marked so in any round, the one it was picked in too.
+  const completion = selection.lasts === 'until-completed' && !disabled ? armyChoiceCompletion(army.choiceUses, rule) : null
+  const completed = (place: string) =>
+    completion ? (
+      <Button variant="ghost" size="sm" className={cn('h-8 px-2 text-xs text-parchment', place)} onClick={() => onSend(completion)}>
+        Completed
+      </Button>
+    ) : null
+  // Correct is the player's own: the opponent and spectators read the row only.
+  const correct = (place: string) =>
+    disabled || !armyPickCorrectable(army, choice, battle, clock) ? null : (
+      <CorrectArmyPick army={army} choice={choice} battle={battle} clock={clock} onSend={onSend} className={place} />
+    )
+  const lines = (texts: readonly string[]) =>
+    texts.map((text) => (
+      <p key={text} className="text-xs text-dim">
+        {text}
+      </p>
+    ))
+
+  // A pick that holds for the battle, or until it is completed, reads as one line once made, with each open use: one a
+  // device synced over the limit shows beside the pick it couldn't take the place of.
+  if (standing.locked) {
+    const held = labels.filter((label) => active.has(label) || usesOf(label).some((use) => use.completed === undefined))
+    return (
+      <div className={cn('flex min-w-0 flex-col gap-1.5', className)}>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
+          <fieldset aria-label={groupLabel} className="m-0 border-0 p-0 flex min-w-0 flex-wrap gap-1.5">
+            {held.map((label) => chip(label, false))}
+          </fieldset>
+          <span className="text-xs text-dim">{selection.lasts === 'until-completed' ? 'Until completed' : 'All battle'}</span>
+          {completed('ml-auto')}
+          {correct(completion ? '' : 'ml-auto')}
         </div>
+        {lines(overNote)}
+      </div>
+    )
+  }
+
+  const done = completed('ml-auto shrink-0')
+  const fix = correct(done ? 'shrink-0' : 'ml-auto shrink-0')
+  const foot =
+    notes.length || done || fix ? (
+      <div className="flex items-start gap-2">
+        <div className="flex min-w-0 flex-col gap-1">{lines(notes)}</div>
+        {done}
         {fix}
       </div>
     ) : null
@@ -249,10 +270,11 @@ export function ArmyPickRow({
                 ) : (
                   <span
                     key={label}
-                    aria-label={`${nameOf(label)}, active${usesOf(label)[0] ? `, from round ${usesOf(label)[0]!.round}` : ''}`}
+                    aria-label={`${nameOf(label)}, active${usesOf(label)[0] ? `, from round ${usesOf(label)[0]!.round}` : ''}${overLimit(label) ? ', recorded over the limit' : ''}`}
                     className={cn(
                       pressedClass,
                       'inline-flex items-center gap-1.5 rounded-md border border-primary bg-primary/15 text-primary',
+                      overLimit(label) && 'border-destructive/50 text-destructive',
                     )}
                   >
                     {short.get(label)}
