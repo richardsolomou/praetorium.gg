@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.363.0 (2026-12-24)
+
+### Minor Changes
+
+- e971ff7: [battles] With a chess clock set, the scoreboard now says how many minutes you are behind pace, and your time left turns amber for the last 10 minutes and red once you are over time.
+
 ## 0.362.11 (2026-12-24)
 
 ### Patch Changes
