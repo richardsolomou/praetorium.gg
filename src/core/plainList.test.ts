@@ -285,6 +285,12 @@ Painted green
     })
   })
 
+  it('keeps the detachment under a faction line that prints its total in brackets', () => {
+    expect(
+      fromPlainListText('Necrons (1995 pts)\nPantheon of Woe\nStrike Force – 2000 Points\n\nCHARACTERS\n- Overlord – 85 pts'),
+    ).toMatchObject({ detachment: 'Pantheon of Woe', limit: 2000 })
+  })
+
   it('reads no headingless text with one priced line, or with no battle size', () => {
     expect(fromPlainListText('We play Strike Force - 2000 Points\nHive Tyrant (195 points)\nExocrine (140 points)')).toBeNull()
     expect(fromPlainListText('Strike Force - 2000 Points\nHive Tyrant (195 points)')).toBeNull()

@@ -62,7 +62,7 @@ export function fromPlainListText(input: string): TextRoster | null {
     .map((raw) => ({ indent: raw.search(/\S/), text: raw.trim().replaceAll(/\s+/g, ' ') }))
   const firstSection = lines.findIndex(({ text }) => isSection(text))
   const headed = firstSection >= 0
-  const sizeAt = headed ? -1 : lines.findIndex(({ text }) => battleSize(headerParts(text)[0]))
+  const sizeAt = headed ? -1 : lines.findIndex(({ text }) => battleSize(sizeParts(text)[0]))
   if (!headed && sizeAt < 0) return null
   const firstUnit = headed ? firstSection : lines.findIndex(({ text }, at) => at > sizeAt && bracketedPrice.test(text))
   if (firstUnit < 0) return null
@@ -81,14 +81,15 @@ export function fromPlainListText(input: string): TextRoster | null {
       detachmentNext = true
       continue
     }
-    const [left, right] = headerParts(text)
-    const sized = battleSize(left)
+    const [sizeName, stated] = sizeParts(text)
+    const sized = battleSize(sizeName)
     if (sized) {
       size = sized
-      if (right && pointsOnly.test(right)) size.limit = pointsIn(right)
-      else if (right) disposition = right
+      if (stated && pointsOnly.test(stated)) size.limit = pointsIn(stated)
+      else if (stated) disposition = stated
       continue
     }
+    const [left, right] = splitAtDash(text)
     if (detachmentNext) {
       headedDetachment = text
       detachmentNext = false
@@ -155,8 +156,8 @@ export function fromPlainListText(input: string): TextRoster | null {
   }
 }
 
-/** A line above the units split at its first spaced dash, its points read alike in brackets, as "Strike Force (2000 Points)". */
-const headerParts = (text: string) => splitAtDash(text.replace(bracketedPrice, ' – $1 pts'))
+/** A battle size line split at its first spaced dash, its points read alike in brackets, as "Strike Force (2000 Points)". */
+const sizeParts = (text: string) => splitAtDash(text.replace(bracketedPrice, ' – $1 pts'))
 
 /** A line split at its first spaced dash, or whole. */
 function splitAtDash(text: string, separator = dash): [string, string | undefined] {

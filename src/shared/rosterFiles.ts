@@ -963,21 +963,18 @@ function importTextRoster(
   // Some apps print a "Soul Grinder" with no allegiance at all, so the unit still comes in, as the first god's, for the player to check.
   const allegiancesOf = (name: string, ally?: string | null) =>
     CHAOS_GODS.flatMap((god) => datasheetNamed(`${god} ${normalized(name)}`, ally) ?? [])
-  // A number typed before a unit's name is its models where its datasheet fields that many, as "20 Termagants", else that
-  // many units sharing the points printed, as "2 Exocrine (280 points)". Beside a stated size it can only count units.
+  // A number typed before a unit's name counts units, as "2 Exocrine", where its datasheet fields one model or never so
+  // few, else its models, as "20 Termagants", so a squad over its size is reported. Beside a stated size it counts units.
   const counted = parsed.units.map((unit) => {
     const { count, ...rest } = unit
     if (!count) return { unit, copies: 1 }
     const entryId = namedInAnyLanguage(normalized(unit.name)) ?? allegiancesOf(unit.name)[0]
     const sizes = entryId ? vsSizesOf(loaded, faction.id, entryId) : []
-    const isSize = unit.models ? unit.models === count : !sizes.length || (count >= sizes[0]! && count <= sizes.at(-1)!)
-    if (isSize) return { unit: { ...rest, models: count }, copies: 1 }
-    const { points, ...unpriced } = rest
-    const each = points === undefined ? undefined : points / count
-    return { unit: each !== undefined && Number.isInteger(each) ? { ...unpriced, points: each } : unpriced, copies: count }
+    const isSize = unit.models ? unit.models === count : !sizes.length || (sizes.at(-1)! > 1 && count >= sizes[0]!)
+    return isSize ? { unit: { ...rest, models: count }, copies: 1 } : { unit: rest, copies: count }
   })
   if (counted.reduce((sum, { copies }) => sum + copies, 0) > MAX_ENTRIES) throw new Error(TOO_MANY_ENTRIES)
-  parsed = { ...parsed, units: counted.flatMap(({ unit, copies }) => Array.from({ length: copies }, () => unit)) }
+  parsed = { ...parsed, units: counted.flatMap(({ unit, copies }) => copiesOf(unit, copies)) }
   // A unit's lines as its datasheet names them: in English, and one a piece.
   const upgradeNames = new Set(
     (vsDefinitionsOf(loaded)?.all('enhancement') ?? []).map((enhancement) => normalized(upgradeName(enhancement.name))),
@@ -1321,6 +1318,25 @@ function importedBattleSize(parsed: TextRoster, unknown: UnmatchedName[]): { lim
     reason: 'this battle size is not supported; choose a supported size in setup',
   })
   return { limit: null, pointsBudget: null }
+}
+
+/**
+ * The units one line lists together, as "2 Exocrine (280 points)", sharing its points and any wargear count that divides
+ * between them; another count is each unit's. Its Warlord and Enhancement, which a list takes once, go to the first.
+ */
+function copiesOf(unit: TextRosterUnit, copies: number): TextRosterUnit[] {
+  if (copies === 1) return [unit]
+  const share = (total: number) => (total % copies ? undefined : total / copies)
+  const { points, ...unpriced } = unit
+  const each = points === undefined ? undefined : share(points)
+  return Array.from({ length: copies }, (_, at) => ({
+    ...unpriced,
+    ...(each === undefined ? {} : { points: each }),
+    warlord: unit.warlord && at === 0,
+    selections: unit.selections
+      .filter((selection) => at === 0 || !/^Enhancements?:/i.test(selection.name))
+      .map((selection) => ({ ...selection, count: share(selection.count) ?? selection.count })),
+  }))
 }
 
 /** The model counts VS Data fields a datasheet at, smallest first; none where it defines none. */
