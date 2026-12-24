@@ -57,7 +57,7 @@ export function LentRosterList({
               >
                 {content}
                 {summary.id === busyId ? (
-                  <LoaderCircle className="absolute top-3 right-3 size-5 animate-spin text-parchment" aria-hidden />
+                  <LoaderCircle className="absolute right-4 bottom-2.5 size-5 animate-spin text-parchment" aria-hidden />
                 ) : null}
               </button>
             ) : (

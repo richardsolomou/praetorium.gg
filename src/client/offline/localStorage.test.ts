@@ -304,6 +304,19 @@ describe.each(['browser', 'native'])('a change %s storage may save later', (surf
     })
   })
 
+  it('is saved for its own account alone when another signs in first', async () => {
+    const storage = localStateStorage(owner)
+    await settled(storage.defer!(answered(1)))
+    const next = crypto.randomUUID()
+    await settled(localStateStorage(next).change(saveRoster))
+    // As leaving the account does (`SyncEngine.stop`).
+    storage.flush!()
+    await vi.advanceTimersByTimeAsync(50)
+    const mine = Object.keys(await settled(onDisk()))
+    const theirs = Object.keys((await settled(localStateStorage(next).read())).documents)
+    expect({ mine, theirs }).toEqual({ mine: ['battle:one'], theirs: ['roster:one'] })
+  })
+
   it('does not come back for an account signed out before it was saved', async () => {
     const storage = localStateStorage(owner)
     const failed = vi.fn()

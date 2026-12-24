@@ -568,3 +568,40 @@ it('deals a battle scored by hand only the primary its matchup sets, on a device
   expect(dealt).toMatchObject({ setup: { scoring: 'dealt', dealtFrom: { round: 1, phase: 'command', turn: ALICE } } })
   expect(dealt).not.toHaveProperty('settings.manual')
 })
+
+it('fills in mission cards without writing to the saved history it reads, which a page starts its next answer from', () => {
+  const frozen = <T>(value: T): T => {
+    if (value && typeof value === 'object' && !Object.isFrozen(value)) Object.values(Object.freeze(value)).forEach(frozen)
+    return value
+  }
+  const cards = [{ key: 'deck-card', name: 'Deck card' }]
+  const held = frozen({
+    battle: { id: 'battle', token: 'token', createdAt: 0 },
+    players: NAMES.map((player, side) => ({ ...player, side, automated: false })),
+    log: log(
+      [ALICE, builtRoster('First', [])],
+      [BOB, builtRoster('Second', [])],
+      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+      [
+        ALICE,
+        {
+          kind: 'set-prep',
+          stratagems: [],
+          primary: { key: 'mission', name: 'Mission' },
+          secondaryMode: 'tactical',
+          secondaries: [],
+          secondaryDeck: cards,
+        },
+      ],
+    ),
+  })
+  const loaded = {
+    ...rules,
+    deployments: [],
+    terrainLayouts: [],
+    secondaries: [{ ...cards[0], awards: [award] }],
+  } as unknown as LoadedRules
+  const appended = appendWithRules(held, ALICE, { kind: 'adjust-cp', delta: 1 }, loaded, 1, () => 0)
+  if (!('log' in appended) || !appended.log) throw new Error('The command was refused.')
+  expect(workspaceScreen({ ...held, log: appended.log }, ALICE, loaded).view.seq).toBe(held.log.length + 1)
+})

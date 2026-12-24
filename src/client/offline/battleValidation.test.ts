@@ -169,7 +169,7 @@ it.each([false, true])('keeps a signed-in guest command online-only with returne
   mocks.workspace.mockRejectedValue(new Error('you are not in this battle'))
   const answer = await submit({ data: { token: 'battle', expectedSeq: 0, command: { kind: 'set-attacker', attackerId: 'bob' } } })
   expect({ answer, downloaded: mocks.workspace.mock.calls, saved: mocks.remember.mock.calls }).toEqual({
-    answer: authoritative,
+    answer: { result: authoritative.result, screen: authoritative.screen },
     downloaded: [],
     saved: [],
   })
@@ -550,6 +550,28 @@ it('sends a press without waiting for the device to save it, and queues it once 
   expect(mocks.queue.mock.calls.map((call) => call[3].id)).toEqual([mocks.submit.mock.calls[0]?.[0].data.operationId])
 })
 
+it('has a press on neither the device nor the service until its save starts, which hiding the page does at once', async () => {
+  const input = settlement()
+  vi.useFakeTimers()
+  const page = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+  vi.stubGlobal('document', page)
+  vi.stubGlobal('window', new EventTarget())
+  // The page is still working the result out, so nothing is drawn.
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  vi.stubGlobal('navigator', { onLine: true })
+  mocks.send.mockResolvedValue(true)
+  mocks.submit.mockReturnValue(new Promise(() => {}))
+  void submit(input)
+  await vi.advanceTimersByTimeAsync(50)
+  // Sent, but a request lost now with the app killed now leaves no trace of the press: this is the moment it can be lost.
+  expect({ sent: mocks.submit.mock.calls.length, saved: mocks.send.mock.calls.length }).toEqual({ sent: 1, saved: 0 })
+  page.visibilityState = 'hidden'
+  page.dispatchEvent(new Event('visibilitychange'))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(mocks.send).toHaveBeenCalledOnce()
+  vi.useRealTimers()
+})
+
 it('takes back a press saved behind one that does not land in the same write', async () => {
   const { data, first, answers, saved } = await twoPresses()
   answers[0]!({ result: { outcome: 'stale', seq: data.expectedSeq + 1 }, screen: null })
@@ -686,6 +708,21 @@ it('saves a connected roster attach on the device, with the list it fields, befo
   ])
 })
 
+it('reads the battle whole, once, before it says what a press came to when the changes answering it don’t add up', async () => {
+  const input = settlement()
+  vi.stubGlobal('window', {})
+  vi.stubGlobal('navigator', { onLine: true })
+  const fresh = { ...workspace, log: log([ALICE, { kind: 'set-attacker', attackerId: BOB }]), serverSeq: 1 }
+  const screen = { kind: 'battle', view: { viewerId: 'alice', seq: 1 } }
+  mocks.submit.mockResolvedValue({
+    result: { outcome: 'stale', seq: 1 },
+    changes: { v: 1, parts: {}, digest: 'of a screen this page never held' },
+  })
+  mocks.open.mockResolvedValue({ ...screen, workspace: fresh })
+  expect(await submit(input)).toEqual({ result: { outcome: 'stale', seq: 1 }, screen })
+  expect({ read: mocks.open.mock.calls.length, saved: mocks.remember.mock.calls }).toEqual({ read: 1, saved: [[fresh, 'alice']] })
+})
+
 it('blames the lost connection rather than an earlier conflict the connected battle never waited on', async () => {
   prepare(80)
   vi.stubGlobal('navigator', { onLine: true })
@@ -706,7 +743,7 @@ it('returns a competing connected defender choice without retaining a durable co
   const answer = await submit(input)
   expect({ answer, writes: mocks.submit.mock.calls, queued: mocks.queue.mock.calls }).toEqual({
     answer: authoritative,
-    writes: [[{ data: { ...input.data, workspace: true, operationId: expect.any(String) } }]],
+    writes: [[{ data: { ...input.data, workspace: true, operationId: expect.any(String), since: { v: 1, log: true } } }]],
     queued: [],
   })
 })

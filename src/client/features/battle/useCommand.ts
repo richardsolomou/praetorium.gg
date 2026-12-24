@@ -452,7 +452,8 @@ export function useCommand(token: string, seq: number) {
       const event = lastClick
       if (blocking && unshown.current.size && event !== press.current) {
         setWorking(true)
-        requestNativeHaptic('warning')
+        // The second tap of a double tap is no press of its own, so it isn't felt as one refused.
+        if (!event || !press.current || event.timeStamp - press.current.timeStamp > DOUBLE_TAP_MS) requestNativeHaptic('warning')
         return options?.complete?.(false)
       }
       const item: QueuedCommand = {

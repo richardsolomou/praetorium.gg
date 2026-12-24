@@ -7,7 +7,6 @@ import { REPLAY_BATCH_SIZE } from '../../contracts/battles'
 import { buildSealedEventBattle, openPairing } from '../../shared/sealedEventBattle'
 import { battleSummary } from '../../shared/battleSummary'
 import { battleDigest } from '../../core/battleDigest'
-import type * as Server from '../../server/functions'
 import * as server from '../../server/functions'
 import { battleWorkspace } from '../../server/functions/offline'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
@@ -41,16 +40,22 @@ import {
 } from './localRuntime'
 import { battleRules, builtConstruction, hasLocalConstruction, loadLocalRules, localConstruction, localRules } from './construction'
 import { cachedRead, cachedPage, filteredPage } from './reads'
+import {
+  type AnsweredBattle,
+  type BattleScreen,
+  battleRequest,
+  battleSince,
+  forgetBattleAnswers,
+  newestAnswer,
+  wholeAnswer,
+} from './confirmedBattles'
 import { afterPaint } from '../afterPaint'
 import { isFetchNetworkFailure } from '../networkErrors'
 import { battleKey, battlesKey, meKey, opponentsKey, reportKey } from '../queries/queryKeys'
 import { battleFilterActive, matchesBattle, type BattleFilter } from '../../core/battleFilter'
 import { withoutTranslation } from '../../core/savedPicks'
 
-export function workspaceScreen(
-  workspace: BattleWorkspace,
-  viewerId: string,
-): NonNullable<Awaited<ReturnType<typeof Server.openBattle>>> & { kind: 'battle' } {
+export function workspaceScreen(workspace: BattleWorkspace, viewerId: string): Extract<BattleScreen, { kind: 'battle' }> {
   return sharedWorkspaceScreen(workspace, viewerId, localRules()?.rules)
 }
 
@@ -60,7 +65,53 @@ async function screenOf(workspace: BattleWorkspace, viewerId: string) {
   return workspaceScreen(workspace, viewerId)
 }
 
-export async function openBattle(args: Parameters<typeof server.openBattle>[0]): ReturnType<typeof server.openBattle> {
+/** The part of a read `cachedRead` keeps: the screen, without what comes beside it for this page alone. */
+function answeredRead(answer: NonNullable<Awaited<ReturnType<typeof server.openBattle>>>): AnsweredBattle | null {
+  if (answer.kind === 'unavailable') return null
+  if (answer.kind === 'changes') return { changes: answer.changes }
+  const { marks, workspace, ...screen } = answer
+  return { screen, marks, workspace }
+}
+
+/**
+ * Reads a battle from the service, and with it the history a seat's device keeps: only what changed since the confirmed
+ * answer this page holds, where it holds one. Changes that don't add up are read again whole, once. A service from before
+ * changes, or with them off, gives the history in a read of its own, asked for alongside where the device already
+ * keeps the battle, as this account then sits in it.
+ */
+async function readBattle(args: Parameters<typeof server.openBattle>[0], owner: string | null, kept: 'saved' | 'unsaved') {
+  const { token } = args.data
+  const seatable = Boolean(owner && localEngine())
+  const read = async () => {
+    const request = battleRequest(token, owner)
+    const since = battleSince(request, seatable)
+    const download = !since && seatable && kept === 'saved' ? battleWorkspace({ ...args, data: { token } }) : undefined
+    download?.catch(() => {})
+    const answer = await server.openBattle({ ...args, data: { token, since } })
+    const answered = answer && answeredRead(answer)
+    if (!answered) {
+      forgetBattleAnswers(token)
+      return answer && { kind: 'unavailable' as const }
+    }
+    let whole = wholeAnswer(request, answered, 'refetch')
+    if (!whole) return 'mismatched' as const
+    const seated = seatable && whole.screen.kind === 'battle' && whole.screen.view.viewerId === owner
+    if (seated && !whole.workspace) whole = await (download ?? battleWorkspace({ ...args, data: { token } }))
+    const newest = newestAnswer(request, whole)
+    return { screen: newest.screen, workspace: seated ? (newest.workspace ?? whole.workspace) : undefined }
+  }
+  const answer = await read()
+  if (answer !== 'mismatched') return answer
+  // Asked from nothing, so it can only come whole.
+  const again = await read()
+  if (again === 'mismatched') throw new Error('The battle could not be read.')
+  return again
+}
+
+/** A battle as its page shows it, or that its reader has none to see. */
+export type OpenedBattle = BattleScreen | { kind: 'unavailable' }
+
+export async function openBattle(args: Parameters<typeof server.openBattle>[0]): Promise<OpenedBattle | null> {
   const owner = localOwner()
   const resource = `battle:${args.data.token}`
   const workspace = await localDocument<BattleWorkspace | null>(resource)
@@ -68,20 +119,17 @@ export async function openBattle(args: Parameters<typeof server.openBattle>[0]):
   if (workspace && owner && (!navigator.onLine || (await hasSyncableChanges(resource)))) return screenOf(workspace, owner.id)
   try {
     const result = await cachedRead(battleKey(args.data.token), async () => {
-      // A battle saved on this device is one this account sits in, so its history downloads alongside the screen.
-      const download = workspace && localEngine() ? battleWorkspace(args) : undefined
-      download?.catch(() => {})
-      const screen = await server.openBattle(args)
-      if (screen?.kind === 'battle' && owner && screen.view.viewerId === owner.id && localEngine()) {
-        const fresh = await (download ?? battleWorkspace(args))
-        await rememberBattle(fresh.workspace, owner.id)
+      const read = await readBattle(args, owner?.id ?? null, workspace ? 'saved' : 'unsaved')
+      if (!read) return null
+      if (!('screen' in read)) return read
+      if (read.workspace && owner) {
+        await rememberBattle(read.workspace, owner.id)
         if (await hasSyncableChanges(resource)) {
           const current = await localDocument<BattleWorkspace>(resource)
           if (current && localOwner()?.id === owner.id) return screenOf(current, owner.id)
         }
-        return fresh.screen
       }
-      return screen
+      return read.screen
     })
     return result
   } catch (error) {
@@ -173,7 +221,11 @@ function rebaseBehind(
   return rebased.then(() => {})
 }
 
-export async function submit(args: Parameters<typeof server.submit>[0]): ReturnType<typeof server.submit> {
+type Submission = Awaited<ReturnType<typeof server.submit>>
+/** What a press came to, and the battle as it now stands: whole, however the service sent it. */
+type Submitted = { result: Submission['result']; screen: OpenedBattle | null }
+
+export async function submit(args: Parameters<typeof server.submit>[0]): Promise<Submitted> {
   const resource = `battle:${args.data.token}`
   // The presses saved so far, and the answers that rework them, which this one's save comes after.
   const before = ahead.get(resource) ?? Promise.resolve(null)
@@ -216,7 +268,7 @@ async function submitPress(
   waiting: string | undefined,
   before: Promise<unknown>,
   saved: (workspace: BattleWorkspace | null) => void,
-): ReturnType<typeof server.submit> {
+): Promise<Submitted> {
   const engine = localEngine()
   const owner = localOwner()
   // A command that does not parse fields no list here, and the service refuses it.
@@ -228,7 +280,10 @@ async function submitPress(
   // Commands this battle saved on the device go first, or this one overtakes them, and so does that edit.
   if (engine && navigator.onLine && ((await hasSyncableChanges(resource)) || (fieldedList && (await hasSyncableChanges(fieldedList)))))
     await attemptLocalSync()
-  if (!engine || !owner) return server.submit(args)
+  if (!engine || !owner) {
+    const { result, screen } = await server.submit(args)
+    return { result, screen: screen ?? null }
+  }
   // Without its rules the device cannot record a command, but the saved history still follows the service's so play
   // can continue offline once they download.
   const playable = hasLocalConstruction()
@@ -394,19 +449,23 @@ async function submitSaved(
     /** Called once the service answers, after which a save not yet begun has nothing left to keep. */
     answered: () => void
   },
-): ReturnType<typeof server.submit> {
+): Promise<Submitted> {
   const resource = `battle:${args.data.token}`
   let unreachable: unknown
+  const request = battleRequest(args.data.token, ownerId)
   const answer = connected
-    ? await server.submit({ ...args, data: { ...args.data, workspace: true, operationId } }).catch((error: unknown) => {
-        if (!playable || !isFetchNetworkFailure(error)) throw error
-        unreachable = error
-        return null
-      })
+    ? await server
+        .submit({ ...args, data: { ...args.data, workspace: true, operationId, since: battleSince(request, true) } })
+        .catch((error: unknown) => {
+          if (!playable || !isFetchNetworkFailure(error)) throw error
+          unreachable = error
+          return null
+        })
     : null
   if (answer) {
     answered()
-    const landed = answer.result.outcome === 'appended'
+    const { result } = answer
+    const landed = result.outcome === 'appended'
     // One that landed is taken back once its save is done, which neither its answer nor the next press waits for. One that
     // didn't is taken back first, with the presses saved behind it, before the page hears of it.
     const settle = async (history?: BattleWorkspace) => {
@@ -415,16 +474,27 @@ async function submitSaved(
       await saving
       await settleSend(engine, resource, operationId, false)
     }
-    if (answer.screen?.kind !== 'battle' || answer.screen.view.viewerId !== ownerId) {
+    if (!answer.changes && (answer.screen?.kind !== 'battle' || answer.screen.view.viewerId !== ownerId)) {
+      forgetBattleAnswers(args.data.token)
       await settle()
-      return answer
+      return { result, screen: answer.screen ?? null }
     }
-    const fresh = answer.workspace ?? (await battleWorkspace({ data: { token: args.data.token } })).workspace
+    const whole = wholeAnswer(request, answer, args.data.command.kind)
+    // Changes that don't add up are read again whole before anything is decided from them. A result this device worked out
+    // stays on the screen meanwhile, and so does the next press's.
+    const read = whole ?? (await readBattle({ data: { token: args.data.token } }, ownerId, 'saved'))
+    if (!read || !('screen' in read) || read.screen.kind !== 'battle') {
+      await settle()
+      return { result, screen: read && 'screen' in read ? read.screen : read }
+    }
+    const complete = read.workspace ? read : await battleWorkspace({ data: { token: args.data.token } })
+    // A refetch that started before the command can have landed first with another seat's later one.
+    const { screen, workspace: fresh = complete.workspace! } = whole ? newestAnswer(request, { ...whole, ...complete }) : complete
     await settle(fresh)
     await rememberBattle(fresh, ownerId)
     // A newer acknowledged copy saved meanwhile came with its own screen, which the command queue keeps over this one.
     const current = (await hasSyncableChanges(resource)) && (await localDocument<BattleWorkspace>(resource))
-    return { result: answer.result, screen: current ? await screenOf(current, ownerId) : answer.screen }
+    return { result, screen: current ? await screenOf(current, ownerId) : screen }
   }
   // The queue takes the place of the press's save, so it comes after it.
   await saving
@@ -701,7 +771,7 @@ export function projectBattles(state: LocalState) {
       continue
     }
     const workspace = document.data as BattleWorkspace
-    const visible = client.getQueryData<Awaited<ReturnType<typeof server.openBattle>>>(battleKey(workspace.battle.token))
+    const visible = client.getQueryData<OpenedBattle>(battleKey(workspace.battle.token))
     if (visible?.kind === 'battle' && visible.view.seq > (workspace.log.at(-1)?.seq ?? 0)) continue
     const key = `${state.owner}:${resource}`
     const stamp = JSON.stringify(document.data)
