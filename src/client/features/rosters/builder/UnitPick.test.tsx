@@ -31,8 +31,8 @@ const idle = { current: [], thisRound: [], recordedUnder: undefined, rounds: [] 
 // A Watch Master with Strategic Acumen who bears The Tome of Ectoclades, his Tome used this round.
 const shown: UnitPickShown = {
   groups: [
-    { group: acumen, now: idle },
-    { group: tome, now: { current: labels, thisRound: labels, recordedUnder: 'captain', rounds: [1] } },
+    { group: acumen, now: idle, heldBy: [] },
+    { group: tome, now: { current: labels, thisRound: labels, recordedUnder: 'captain', rounds: [1] }, heldBy: [] },
   ],
   armyPick: ['Devastator Doctrine'],
   active: labels,
@@ -56,6 +56,50 @@ it('gives the opponent nothing to press', () => {
   expect(buttons().every((button) => button.disabled)).toBe(true)
   mount({ ...shown, groups: [] })
   expect(document.body.textContent).not.toContain('For this unit')
+})
+
+it('names a pick another unit or a Stratagem gives, and who holds it now', () => {
+  const calgar: UnitPickGroup = {
+    ...acumen,
+    source: 'Master Tactician',
+    holder: 'squad',
+    from: { unit: 'calgar', name: 'Marneus Calgar', destroyed: false },
+    window: 'round',
+  }
+  const strategy: UnitPickGroup = {
+    ...acumen,
+    source: 'Adaptive Strategy',
+    holder: 'squad',
+    from: { stratagem: 'adaptive-strategy' },
+    window: 'phase',
+  }
+  mount(
+    {
+      ...shown,
+      groups: [
+        { group: calgar, now: idle, heldBy: ['Intercessor Squad (Bravo)'] },
+        { group: strategy, now: idle, heldBy: [] },
+      ],
+    },
+    vi.fn(),
+  )
+  expect([...document.body.querySelectorAll('fieldset')].map((group) => group.getAttribute('aria-label'))).toEqual([
+    'Combat Doctrines: Master Tactician, from Marneus Calgar',
+    'Combat Doctrines: Adaptive Strategy, Stratagem',
+  ])
+  expect(document.body.textContent).toContain('Intercessor Squad (Bravo) has it this battle round')
+  expect(buttons().map((button) => button.disabled)).toEqual([true, true, true, false, false, false])
+})
+
+it('says what a pick copies, and from whom', () => {
+  const demi: UnitPickGroup = {
+    ...acumen,
+    source: 'Demi-company Commander',
+    options: ['Tactical Doctrine'],
+    copies: { ability: 'Strategic Acumen', from: ['Captain'] },
+  }
+  mount({ ...shown, groups: [{ group: demi, now: idle, heldBy: [] }] }, vi.fn())
+  expect(document.body.textContent).toContain('Copies Strategic Acumen from Captain')
 })
 
 function mount(value: UnitPickShown, onPress?: (index: number, label: string) => void) {
