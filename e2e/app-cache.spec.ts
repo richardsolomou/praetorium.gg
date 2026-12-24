@@ -108,7 +108,7 @@ test(
     await expect(reopened.getByRole('heading', { name: 'Battles', exact: true })).toBeVisible()
     await expect(reopened.getByRole('main').locator(`a[href="${battlePath}"]`).first()).toBeVisible()
     await reopened.goto(battlePath)
-    await expect(reopened.getByText(roster, { exact: true }).first()).toBeVisible()
+    await expect(reopened.getByText(roster, { exact: true }).filter({ visible: true }).first()).toBeVisible()
     await reopened.goto('/')
     await context.setOffline(false)
     const other = await context.newPage()

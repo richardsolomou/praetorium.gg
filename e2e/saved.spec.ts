@@ -516,7 +516,7 @@ test('a battle’s roster chooser tells a variant apart from its base', async ({
   await expect(chooser).toBeHidden()
 
   await attachRoster(page, 'Dynasty 2k · 2')
-  await (await openArmy(page)).getByRole('button', { name: /^Change roster for / }).click()
+  await (await openArmy(page)).getByRole('button', { name: /^Change army for / }).click()
   await expect(chooser.locator('[data-roster="Dynasty 2k · 2"]')).toHaveAttribute('aria-pressed', 'true')
   await expect(chooser.locator('[data-roster="Dynasty 2k"]')).toHaveAttribute('aria-pressed', 'false')
 })

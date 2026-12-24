@@ -544,7 +544,7 @@ test('paired secondary missions may be kept or put back as they are drawn', asyn
   await attachRoster(alice, aliceRoster)
   await attachRoster(bob, bobRoster)
   // The battlefield follows from both dispositions, so the host has to have seen both armies.
-  await expect(sideCard(alice, 1).getByText(bobRoster, { exact: true })).toBeVisible()
+  await expect(sideCard(alice, 1).getByRole('button', { name: /Open$/ })).toContainText(bobRoster)
   // Bob takes the first turn, so his is the hand dealt as the battle opens.
   await startBattle(alice, bobName, false)
 

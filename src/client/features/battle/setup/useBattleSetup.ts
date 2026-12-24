@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect } from 'react'
 import {
   allowsFactionOnly,
   armyPointsFor,
+  type Command,
   GAME_SIZES,
   openPlaces,
   pointsLabel,

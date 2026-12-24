@@ -127,9 +127,9 @@ test('a 2v1 draws the allied pair as one side with one pool, whichever side open
   // The opener and the partner who joined them are one side, named as one.
   await expect(sideCard(ally, 0)).toContainText(allyName)
   await expect(sideCard(ally, 0)).toContainText(partnerName)
-  await expect(partner.getByText(allyRoster, { exact: true }).first()).toBeVisible()
+  await expect(sideCard(partner, 0).getByText(allyRoster, { exact: true })).toBeVisible()
   // The battlefield follows from both sides' dispositions, so the opener has to have seen every army first.
-  await expect(ally.getByText(partnerRoster, { exact: true }).first()).toBeVisible()
+  await expect(sideCard(ally, 0).getByText(partnerRoster, { exact: true })).toBeVisible()
   // Shared by the pair, which is what says who is allied.
   await expect(sideCard(ally, 0).getByText(/ of 2,000 pts shared/)).toBeVisible()
 

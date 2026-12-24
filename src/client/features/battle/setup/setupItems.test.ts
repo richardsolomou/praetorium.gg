@@ -83,9 +83,9 @@ describe('what a battle still has to set up', () => {
     expect(list.map((item) => item.id)).toEqual([`army-${BOB}`, 'battlefield', 'attacker'])
   })
 
-  it('has nothing to say in a battle tracked by hand from before battles could start early', () => {
+  it('has nothing to say in a battle set to be tracked by hand for good, whichever way it began', () => {
     const manual = configure({ missionPackId: null, manual: true, limit: 2000 })
-    const list = items(
+    const old = items(
       [ALICE, BOB],
       [
         [ALICE, manual],
@@ -94,6 +94,14 @@ describe('what a battle still has to set up', () => {
         [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
       ],
     )
-    expect(list).toEqual([])
+    const begunEarly = items(
+      [ALICE, BOB],
+      [
+        [ALICE, manual],
+        [ALICE, army],
+        [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE, missions: 'later' }],
+      ],
+    )
+    expect([old, begunEarly]).toEqual([[], []])
   })
 })

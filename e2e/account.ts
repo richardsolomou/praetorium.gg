@@ -823,7 +823,7 @@ export async function attachRoster(page: Page, name: string, { forPlayer, side }
       else {
         if (!(await army.isVisible()))
           await place.getByRole('button', { name: /Open$/ }).first().dispatchEvent('click', undefined, { timeout: 1_000 })
-        await army.getByRole('button', { name: /^Change roster for / }).click({ timeout: 2_000 })
+        await army.getByRole('button', { name: /^Change army for / }).click({ timeout: 2_000 })
       }
     }
     await choice.click({ timeout: 5_000 })

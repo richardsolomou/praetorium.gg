@@ -199,7 +199,7 @@ export function SetupDialogs({
                   variant="ghost"
                   className="text-destructive sm:mr-auto"
                   disabled={setup.busy}
-                  aria-label={`Take away the roster for ${settling.army.playerName}`}
+                  aria-label={`Take off the table: ${settling.army.playerName}’s army`}
                   onClick={() => {
                     setup.send?.({ kind: 'detach-roster', playerId: settling.army.playerId })
                     closeDialog()
@@ -210,7 +210,7 @@ export function SetupDialogs({
               ) : null}
               <Button
                 variant="outline"
-                aria-label={`Change roster for ${settling.army.playerName}`}
+                aria-label={`Change army for ${settling.army.playerName}`}
                 onClick={() => setup.chooseRoster(settling.army.playerId)}
               >
                 Change army

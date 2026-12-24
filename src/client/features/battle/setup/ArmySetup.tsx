@@ -90,12 +90,7 @@ function ArmyLine({ setup, side, army }: { setup: BattleSetup; side: Side; army:
   return setup.readOnly ? (
     <div className={row}>{body}</div>
   ) : (
-    <button
-      type="button"
-      aria-label={`${army.roster!.name}: ${armySummary(setup, army)}. Open`}
-      className={`${row} hover:bg-raised`}
-      onClick={() => setup.openDialog(`army-${army.playerId}`)}
-    >
+    <button type="button" className={`${row} hover:bg-raised`} onClick={() => setup.openDialog(`army-${army.playerId}`)}>
       {body}
       <span className="flex shrink-0 items-center gap-1 text-sm text-info">
         Open <ChevronRight className="size-4" aria-hidden />
@@ -239,7 +234,7 @@ export function SeatLine({ setup, side, army }: { setup: BattleSetup; side: Side
       {changes ? (
         <button
           type="button"
-          className="text-info hover:text-bone"
+          className="min-h-6 px-1 text-info hover:text-bone"
           aria-label={`Change ${army.playerName}’s place`}
           onClick={() => setup.openDialog('opponent')}
         >

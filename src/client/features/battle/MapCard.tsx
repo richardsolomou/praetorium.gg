@@ -26,7 +26,6 @@ export function MapCard({ view }: { view: BattleView }) {
       <button
         type="button"
         data-map-card
-        aria-label={`Open the map: ${deployment.name}`}
         className="flex w-full items-center gap-3 rounded-lg border border-edge p-2 text-left hover:bg-raised"
         onClick={() => setOpen(true)}
       >

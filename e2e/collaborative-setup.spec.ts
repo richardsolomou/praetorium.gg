@@ -96,7 +96,7 @@ test('battle setup stays shared and does not wait for the other device', async (
   await attachRoster(alice, aliceRoster)
   await expect(setupRow(bob, 'size')).toContainText('2,000 points')
 
-  await (await openArmy(alice)).getByRole('button', { name: `Change roster for ${aliceName}` }).click()
+  await (await openArmy(alice)).getByRole('button', { name: `Change army for ${aliceName}` }).click()
   const rosterChooserAgain = alice.getByRole('dialog', { name: 'Choose your roster' })
   await expect(rosterChooserAgain).toBeVisible()
   await expect(rosterChooserAgain.getByText(/^Necrons\b/).first()).toBeVisible()
