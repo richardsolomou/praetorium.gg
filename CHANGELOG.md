@@ -1,5 +1,17 @@
 # praetorium
 
+## 0.363.13 (2026-12-24)
+
+### Patch Changes
+
+- 46825d7: [battles] Stepping back through a battle loads its earlier moments faster.
+
+## 0.363.12 (2026-12-24)
+
+### Patch Changes
+
+- 01709e1: [events] A player who left a public group is no longer offered its games when starting a battle.
+
 ## 0.363.11 (2026-12-24)
 
 ### Patch Changes
