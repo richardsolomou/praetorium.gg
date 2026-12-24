@@ -5,6 +5,8 @@ const mocks = vi.hoisted(() => ({
   pages: vi.fn(),
   stored: vi.fn(),
   summaryVersions: vi.fn(),
+  under: vi.fn(),
+  lists: vi.fn(),
   versions: vi.fn(),
   community: vi.fn(),
   owners: vi.fn(),
@@ -23,7 +25,7 @@ vi.mock('./app', () => ({
       battleFeedService: { playedArmyPages: mocks.pages },
       socialService: { friendships: mocks.friends },
     },
-    winningLists: { lists: () => ({ lists: [] }) },
+    winningLists: { lists: mocks.lists },
     repository: { profilesByIds: mocks.owners, armySummaryVersions: mocks.summaryVersions },
   }),
 }))
@@ -32,7 +34,7 @@ vi.mock('./armySummaries', () => ({
   storedPlayedSummaries: mocks.stored,
   storedSummaries: mocks.kept,
   versionsNow: async () => () => 'current',
-  fingerprintedUnder: () => 'revision',
+  fingerprintedUnder: mocks.under,
   fingerprintOf: ({ listing }: { listing: { id: string } }) => listing.id,
 }))
 
@@ -72,6 +74,8 @@ beforeEach(() => {
   mocks.summaryVersions
     .mockReset()
     .mockImplementation(async (lookups: readonly { key: string }[]) => lookups.map(({ key }) => ({ key, version: '1' })))
+  mocks.under.mockReset().mockReturnValue('revision')
+  mocks.lists.mockReset().mockReturnValue({ lists: [] })
   mocks.versions.mockReset().mockResolvedValue([])
   mocks.owners.mockReset().mockImplementation(async (ids: readonly string[]) => new Map(ids.map((id) => [id, { id, name: id }])))
   mocks.kept.mockReset().mockImplementation(async (lists: readonly unknown[]) => lists.map(() => undefined))
@@ -122,6 +126,23 @@ it('answers no counts when the response leaves after the Played read’s minute,
   vi.advanceTimersByTime(61_000)
   finish([])
   expect(await answer).toBeNull()
+})
+
+it('answers no counts when the counting ends after the Played read’s minute', async () => {
+  const { counts: read } = await load()
+  // The tournament lists are taken once the reads are checked against that minute, just before the counting.
+  mocks.lists.mockImplementationOnce(() => {
+    vi.advanceTimersByTime(61_000)
+    return { lists: [] }
+  })
+  expect(await read()).toBeNull()
+  // A search reads the army's name while it counts.
+  const slow = { ...army, outcome: { result: 'won', opponents: [] }, detachments: [] }
+  Object.defineProperty(slow, 'name', { get: () => (vi.advanceTimersByTime(61_000), 'Slow army') })
+  mocks.pages.mockImplementation(async function* () {
+    yield { armies: [{ seated: ['alice', 'bob'], army: slow }] }
+  })
+  expect(await viewCounts({ view: 'played', q: 'slow' })).toBeNull()
 })
 
 /** A public roster of `owner`'s, 1,000 points short of its 2,000-point limit unless it says otherwise. */
@@ -246,4 +267,23 @@ it("reads a battle's army's summary again only once it was stored again, its bat
   mocks.summaryVersions.mockResolvedValue([])
   expect(await points()).toEqual({})
   expect(mocks.stored).toHaveBeenCalledTimes(3)
+})
+
+it('reads every roster and battle summary again once the prices they were stored under move', async () => {
+  publicRosters(roster('friend', 'Full', 1990))
+  mocks.kept.mockImplementation(async (lists: readonly unknown[]) => lists.map(() => summary))
+  const read = async () => {
+    vi.advanceTimersByTime(61_000)
+    await viewCounts({ view: 'public' })
+    await counts()
+    return { rosters: mocks.community.mock.calls.length, battles: mocks.stored.mock.calls.length }
+  }
+  expect(await read()).toEqual({ rosters: 1, battles: 1 })
+  expect(await read()).toEqual({ rosters: 1, battles: 1 })
+  mocks.under.mockReturnValue('new prices')
+  await read()
+  // The reader is answered from the last finished read while the next one runs.
+  await vi.waitFor(() =>
+    expect({ rosters: mocks.community.mock.calls.length, battles: mocks.stored.mock.calls.length }).toEqual({ rosters: 2, battles: 2 }),
+  )
 })

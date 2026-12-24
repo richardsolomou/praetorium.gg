@@ -63,12 +63,10 @@ const named = (
   detachmentIds: readonly string[],
 ) => [faction?.displayName, ...(faction?.detachments.filter(({ id }) => detachmentIds.includes(id)).map(({ name }) => name) ?? [])]
 
-/** What counting reads of a public roster, kept from one read to the next with the fingerprint its summary is stored under. */
-type KeptRoster = Pick<DiscoverRow, 'catalogueId' | 'detachmentIds' | 'limit' | 'disposition'> & {
-  id: string
+type ReadRoster = Awaited<ReturnType<ReturnType<typeof app>['service']['rosterService']['discoverableRosters']>>[number]
+/** A public roster without its units, kept from one read to the next with the fingerprint its summary is stored under. */
+type KeptRoster = Omit<ReadRoster['priceable'], 'picks'> & {
   userId: string
-  name: string
-  pointsBudget: number | null
   /** The version of the row it was read from (`discoverableRosterVersions`). */
   version: string
   fingerprint: string | null
@@ -83,7 +81,12 @@ function fingerprintsUnder(versions: Awaited<ReturnType<typeof versionsNow>>) {
   return (catalogueId: string) => remember(revisions, catalogueId, () => fingerprintedUnder(catalogueId, versions))
 }
 
-const listingOf = ({ id, userId, catalogueId }: KeptRoster) => ({ id, userId, battleId: null, catalogueId })
+const listingOf = ({ id, userId, catalogueId }: Pick<KeptRoster, 'id' | 'userId' | 'catalogueId'>) => ({
+  id,
+  userId,
+  battleId: null,
+  catalogueId,
+})
 
 /**
  * Each listed roster with its summary now, null for one a warm-up leaves unpriced. Reading and parsing thousands of
@@ -108,13 +111,11 @@ async function summarisedRosters(listed: readonly { id: string; version: string 
   const versionOf = new Map(unread.map(({ id, version }) => [id, version]))
   for (const batch of chunks(unread, ROSTER_DISCOVERY_MAX_PAGE_SIZE)) {
     const lists = (await rosterService.discoverableRosters(batch.map(({ id }) => id))).map(({ userId, priceable }) => {
-      const { id, name, catalogueId, detachmentIds, limit, disposition, pointsBudget } = priceable
-      const listing = { id, userId, battleId: null, catalogueId }
-      const under = underNow(catalogueId)
+      const { picks: _picks, ...facts } = priceable
+      const listing = listingOf({ ...facts, userId })
+      const under = underNow(facts.catalogueId)
       const fingerprint = fingerprintOf({ listing, priceable }, versions)
-      const version = versionOf.get(id)!
-      const roster = { id, userId, name, catalogueId, detachmentIds, limit, disposition, pointsBudget, version, fingerprint, under }
-      return { roster, listing, priceable, whole: true }
+      return { roster: { ...facts, userId, version: versionOf.get(facts.id)!, fingerprint, under }, listing, priceable, whole: true }
     })
     const summaries = await armySummariesFor(lists, reading)
     for (const [index, { roster }] of lists.entries()) found.set(roster.id, { roster, summary: summaries[index] ?? null })

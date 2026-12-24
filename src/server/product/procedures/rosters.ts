@@ -63,7 +63,6 @@ export const rosterById = readProcedure({ id: t.string() }, async (tx, { id }) =
   return await tx.db.rosters.id.find(id)
 })
 
-// Every roster column but the saved list itself, for reads that sort or filter many lists and return few of them.
 /** The full rows of these rosters, in the order given. */
 async function rostersInOrder(ctx: Context, ids: readonly string[]) {
   const found = new Map((await ctx.db.rosters.id.filterAny(ids)).map((row) => [row.id, row]))
