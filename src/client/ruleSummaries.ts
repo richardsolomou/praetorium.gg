@@ -1,7 +1,8 @@
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MISSION_SUMMARIES, RULE_SUMMARIES, type RuleSummary } from '../contracts/rules'
 import { keywordRecordKey, type ProfileKeyword, profileKeywords } from '../core/datasheet'
 import { abilityKeysNamed } from '../shared/ruleSummaries'
+import { sentRulesKey } from './queries/queryKeys'
 import { ruleAbilitySummariesQuery, ruleCoreSummaryQuery, ruleSummariesQuery } from './queries/references'
 
 const unique = <T>(values: readonly T[]) => [...new Set(values)]
@@ -15,13 +16,19 @@ export function useMissionSummary(kind: MissionKind, id: string | undefined) {
   return { summary: data?.records[`${kind}:${id}`] ?? null, pending: isPending }
 }
 
+/** The rule summaries this page was sent with, which stand in for the answer they are part of until it is read. */
+export const useSentRules = (edition: string | null) =>
+  useQueryClient().getQueryData<Readonly<Record<string, RuleSummary>>>(sentRulesKey(edition))
+
 /**
  * The summaries of the rules documents' rules and clarifications, by VS Data id, and whether they have been answered, as
- * they lengthen the page they arrive on.
+ * they lengthen the page they arrive on. A page sent with every one of `rules` has them from its first frame.
  */
-export function useRuleEntrySummaries() {
+export function useRuleEntrySummaries(rules: readonly string[]) {
   const { data, isFetched } = useQuery(ruleSummariesQuery(RULE_SUMMARIES))
-  return { settled: isFetched, summaryOf: (rule: string): RuleSummary | undefined => data?.records[`core-rule:${rule}`] }
+  const sent = useSentRules(null)
+  const summaryOf = (rule: string): RuleSummary | undefined => (data?.records ?? sent)?.[`core-rule:${rule}`]
+  return { settled: isFetched || (rules.length > 0 && rules.every(summaryOf)), summaryOf }
 }
 
 /**
