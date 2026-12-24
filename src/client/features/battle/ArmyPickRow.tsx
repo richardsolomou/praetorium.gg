@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { armyChoiceStanding, armyChoiceUsesOf, choiceLimitOf } from '../../../core/armyChoiceLimits'
+import { armyChoiceStanding, armyChoiceUsesOf, choiceLimitOf, picksOnlyAtStart } from '../../../core/armyChoiceLimits'
 import {
   armyChoiceClock,
   armyChoiceCompletion,
@@ -78,14 +78,16 @@ export function ArmyPickRow({
   const press = (label: string) => armyChoicePress(limits, choice, army.choiceUses, clock, label, how)
   const send = (label: string) => onSend(press(label).change)
   const once = selection?.repeat === 'once-per-battle'
-  // Why a held option holds, as the authority's lock says: a pick that holds for the battle or until it is completed, or
-  // else the only one standing of a rule that picks again, as Manifold Maladies' Gift, which comes off once another stands
-  // beside it.
-  const heldFor = standing.locked
-    ? selection?.lasts === 'until-completed'
+  // Why a held option holds: until it is completed; for the battle where the battle locks it or the rule picks only
+  // in the first battle round or before it, as round 1's Gift under Final Ingredient alone, whose lock the added pick
+  // lifts; else it is the only one standing of a rule that picks again, as Manifold Maladies' Gift, and comes off once
+  // another stands beside it.
+  const heldFor =
+    selection?.lasts === 'until-completed'
       ? 'held until completed'
-      : 'held for the battle'
-    : 'held until another is picked'
+      : standing.locked || (selection && picksOnlyAtStart(selection))
+        ? 'held for the battle'
+        : 'held until another is picked'
 
   /**
    * An option as a chip: pressed where used this round, struck where spent, dimmed while this moment is full. Only the

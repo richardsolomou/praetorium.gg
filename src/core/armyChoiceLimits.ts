@@ -265,6 +265,11 @@ function locked(selection: ChoiceSelection, uses: readonly ArmyChoiceUse[], roun
   if (!latest.length) return false
   // Once completed, any option may be picked again, from the round it was completed in.
   if (selection.lasts === 'until-completed') return latest.some((use) => !completedBy(use, round))
+  return picksOnlyAtStart(selection)
+}
+
+/** Whether a rule picks only in the first battle round or before it, so its pick holds for the battle. */
+export function picksOnlyAtStart(selection: ChoiceSelection) {
   return selection.at.every(
     (moment) => !('phase' in moment) || moment.firstRoundOnly || Boolean(moment.rounds?.every((only) => only === 1)),
   )

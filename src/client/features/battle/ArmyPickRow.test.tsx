@@ -107,10 +107,10 @@ it('says a pick of a first-round-only rule holds for the battle, though one sync
     ...gift,
     rule: { name: 'Vows' },
     options: ['Abhor the Witch', 'Suffer Not the Unclean'].map((label) => ({ label, effects: [] })),
-  } as BattleChoice
+  } as unknown as BattleChoice
   const firstRoundOnly = { moment: 'round-start', phase: null, turn: 'either', firstRoundOnly: true } as unknown as ChoiceMoment
   const limits: FrozenChoiceLimit[] = [{ rule: 'Vows', selection: { choose: 1, at: [firstRoundOnly], repeat: 'free', lasts: 'battle' } }]
-  const uses = [use('Abhor the Witch', 1, { rule: 'Vows' }), use('Suffer Not the Unclean', 2, { rule: 'Vows', overLimit: true })]
+  const uses = [use('Abhor the Witch', 1, { rule: 'Vows' }), use('Suffer Not the Unclean', 2, { rule: 'Vows', overLimit: 'locked' })]
   const chip = await row(limits, uses, 2, vows)
   expect(chip('Abhor the Witch')).toEqual({ name: 'Abhor the Witch, held for the battle', pressable: false })
 })
