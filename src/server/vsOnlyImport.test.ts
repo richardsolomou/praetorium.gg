@@ -318,7 +318,7 @@ ${footer}`,
     })
 
     it('cannot take the list past the entries an import holds', () => {
-      expect(() => typed('Intercessor Squad (85 points)', '99999999999 Intercessor Squad (85 points)')).toThrow('at most 100 entries')
+      expect(() => typed('Intercessor Squad (85 points)', '99999999999 Intercessor Squad (10) (170 points)')).toThrow('at most 100 entries')
     })
   })
 })
