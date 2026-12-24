@@ -1310,6 +1310,88 @@ describe('a pick the battle refuses for its limits', () => {
   })
 })
 
+// A Gift a later round carried beside Final Ingredient's is the picked Gift still standing, so a correction of the pick takes it.
+describe('a correction of a Gift later rounds carried', () => {
+  const rule = 'Nurgle’s Gift (Aura)'
+  const brewed = [{ ...maladies, addedBy: ['Final Ingredient'] }]
+  const gifts = (state: ReturnType<typeof fold>) => state.players[0]!.choiceUses.map((use) => [use.option, use.round, use.carried])
+  const active = (state: ReturnType<typeof fold>) =>
+    armyChoiceStanding(brewed, rule, state.players[0]!.choiceUses, clockOf(state), []).active
+  // Rattlejoint picked in round 1, then Final Ingredient adding Skullsquirm in round 2's Fight phase, Rattlejoint carried.
+  const added: [string, Command][] = [
+    [ALICE, press(rule, 'Rattlejoint')],
+    ...round(),
+    ...turns(4, ALICE),
+    [ALICE, press(rule, 'Skullsquirm', { alongside: ['Rattlejoint'] })],
+  ]
+  const fix = (option: string | null) => press(rule, option, { corrects: { round: 1, option: 'Rattlejoint' } })
+
+  it('changes the carried copy to the corrected Gift, and takes it back with the pick', () =>
+    expect([
+      refusal(fold(brewed, ...added), fix('Scabrous')),
+      gifts(fold(brewed, ...added, [ALICE, fix('Scabrous')])),
+      active(fold(brewed, ...added, [ALICE, fix('Scabrous')])),
+      gifts(fold(brewed, ...added, [ALICE, fix(null)])),
+      active(fold(brewed, ...added, [ALICE, fix(null)])),
+    ]).toEqual([
+      null,
+      [
+        ['Scabrous', 1, undefined],
+        ['Scabrous', 2, true],
+        ['Skullsquirm', 2, undefined],
+      ],
+      ['Scabrous', 'Skullsquirm'],
+      [['Skullsquirm', 2, undefined]],
+      ['Skullsquirm'],
+    ]))
+
+  it('refuses live a correction to a Gift the carrying round picked, and drops the copy where a queue sends it', () =>
+    expect([
+      refusal(fold(brewed, ...added), fix('Skullsquirm')),
+      refusal(fold(brewed, ...added), fix('Skullsquirm'), true),
+      gifts(fold(brewed, ...added, [ALICE, fix('Skullsquirm')])),
+    ]).toEqual([
+      refused('Skullsquirm is already active'),
+      null,
+      [
+        ['Skullsquirm', 1, undefined],
+        ['Skullsquirm', 2, undefined],
+      ],
+    ]))
+
+  it('leaves a copy carried from the Gift picked again in a later round', () => {
+    // Round 3 picks Rattlejoint again from a queue, Skullsquirm carried, and round 4 carries both beside Scabrous.
+    const again: [string, Command][] = [
+      ...added,
+      ...turns(2, ALICE),
+      ...turns(6, BOB),
+      [ALICE, press(rule, 'Rattlejoint', { alongside: ['Skullsquirm'] })],
+      ...round(),
+      [ALICE, press(rule, 'Scabrous', { alongside: ['Rattlejoint', 'Skullsquirm'] })],
+    ]
+    expect(gifts(fold(brewed, ...again, [ALICE, fix(null)]))).toEqual([
+      ['Skullsquirm', 2, undefined],
+      ['Skullsquirm', 3, true],
+      ['Rattlejoint', 3, undefined],
+      ['Rattlejoint', 4, true],
+      ['Skullsquirm', 4, true],
+      ['Scabrous', 4, undefined],
+    ])
+  })
+
+  it('drops a copy carried in a round before the one the Gift moves to', () => {
+    const later: [string, Command][] = [...added, ...turns(2, ALICE), ...turns(6, BOB)]
+    const moved = press(rule, 'Rattlejoint', {
+      corrects: { round: 1, option: 'Rattlejoint' },
+      missed: { round: 3, phase: 'command', turn: ALICE },
+    })
+    expect(gifts(fold(brewed, ...later, ...turns(1, ALICE), [ALICE, moved]))).toEqual([
+      ['Skullsquirm', 2, undefined],
+      ['Rattlejoint', 3, undefined],
+    ])
+  })
+})
+
 // Every rule shape in the tables, played in random battles: an option the standing reads as active the battle refuses as
 // active, for a rule that doesn't stack, and while the standing reads the pick as held it refuses another option as
 // locked; it never refuses an option a press keeps beside its own as active, and the standing never reads one active
