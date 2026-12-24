@@ -7,6 +7,7 @@ import { app } from './app'
 import { calculateRosterAssessment, calculateRosterPrice, calculateRosterTotals, savedRosterPriceInput } from '../shared/pricing'
 import { type RosterVerdict, rosterAssessment } from './rosterStatus'
 import { pricingFingerprint } from './pricingFingerprint'
+import { loadSavedVersions } from './savedVersions'
 import type { FieldedUnit } from '../core/fieldedUnits'
 
 /**
@@ -66,19 +67,16 @@ export async function cachedRosterTotalsFor(rosters: readonly TotalsRoster[]) {
     const rules = await app().rulesFor(catalogueId)
     for (const index of positions) {
       const roster = rosters[index]!
-      const totals = calculateRosterTotals(
-        {
-          catalogueId: roster.catalogueId,
-          detachmentIds: roster.detachmentIds,
-          disposition: roster.disposition,
-          limit: roster.limit,
-          units: roster.picks,
-          waivedRules: roster.waivedRules,
-        },
-        loaded,
-        rules,
-        roster.name,
-      )
+      const input = {
+        catalogueId: roster.catalogueId,
+        detachmentIds: roster.detachmentIds,
+        disposition: roster.disposition,
+        limit: roster.limit,
+        units: roster.picks,
+        waivedRules: roster.waivedRules,
+      }
+      await loadSavedVersions(loaded, input)
+      const totals = calculateRosterTotals(input, loaded, rules, roster.name)
       values[index] = totals
       rosterTotalsCache.set(keys[index]!, totals)
     }
@@ -122,6 +120,7 @@ async function pricedOnce(roster: PricedRoster, variant: string, input: Paramete
   const cached = rosterPriceCache.get(key)
   if (cached !== undefined) return cached
   const [catalogue, rules] = await Promise.all([app().catalogueFor(roster.catalogueId), app().rulesFor(roster.catalogueId)])
+  await loadSavedVersions(catalogue, input)
   const held = rosterPriceCache.get(key)
   if (held !== undefined) return held
   const price = calculateRosterPrice(input, catalogue, rules)
@@ -164,6 +163,8 @@ export async function cachedRosterAssessmentsFor(rosters: readonly PricedRoster[
       // Kept only when the catalogue just loaded is still the one the keys name, as a live refresh may land meanwhile.
       const keep = cache && (await catalogueRevision()) === revision
       for (const [position, index] of positions.entries()) {
+        const input = savedRosterPriceInput(rosters[index]!)
+        if (!prices[position]) await loadSavedVersions(loaded, input)
         if (performance.now() >= deadline) {
           await yieldToEventLoop()
           deadline = performance.now() + 8
@@ -176,7 +177,7 @@ export async function cachedRosterAssessmentsFor(rosters: readonly PricedRoster[
           values[index] = held
           continue
         }
-        const priced = rules ? (prices[position] ?? calculateRosterAssessment(savedRosterPriceInput(roster), loaded, rules)) : null
+        const priced = rules ? (prices[position] ?? calculateRosterAssessment(input, loaded, rules)) : null
         const assessment = rosterAssessment(roster, priced)
         values[index] = assessment
         if (keep) rosterVerdictCache.set(key, assessment)
