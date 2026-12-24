@@ -26,8 +26,8 @@ import { useStableValue } from '../../../useStableValue'
 import { useBattleChoicePicks } from './battleChoicePicks'
 import { type PicksBattle, unitPicksOf, withUnitPicks } from '../../../../core/battleChoicePicks'
 import type { ArmyChoiceUse } from '../../../../core/battle'
-import { armyChoicePicks, choiceUsesAcross, choiceUsesOf, datasheetChoiceChange, recordsArmyUses } from '../../../../core/armyChoiceUses'
-import { armyChoiceActive, type ChoiceClock, choiceLimitOf, type FrozenChoiceLimit } from '../../../../core/armyChoiceLimits'
+import { armyPickShown, choiceUsesAcross, choiceUsesOf, datasheetChoiceChange, recordsArmyUses } from '../../../../core/armyChoiceUses'
+import { type ChoiceClock, choiceLimitOf, type FrozenChoiceLimit } from '../../../../core/armyChoiceLimits'
 import { type ArmyChoicePress, datasheetArmyPress } from '../../../../core/armyChoicePress'
 import {
   type HeldChoicePick,
@@ -181,14 +181,8 @@ export function useBattleChoices({
   const press = (choice: BattleChoice, label: string) =>
     clock && armyUses ? datasheetArmyPress(unit?.limits, choice, armyUses.uses, clock, label) : null
   const pickOf = (choice: BattleChoice) => {
-    if (logged(choice)) {
-      // What is active as the panel shows it, picks that build up and ended ones alike (`armyChoiceActive`). A rule its
-      // list froze no limits for keeps the options of its latest round, up to its limit, as Blessings of Khorne's two.
-      const rule = choice.rule.name
-      const labels = choice.options.map(({ label }) => label)
-      const active = clock && armyChoiceActive(unit?.limits, rule, armyUses!.uses, clock, labels)
-      return savedBattleChoice(choice, active ?? armyChoicePicks(armyUses!.uses, rule).slice(-choice.limit))
-    }
+    // What is active as the panel shows it, picks that build up and ended ones alike (`armyPickShown`).
+    if (logged(choice)) return armyPickShown(choice, armyUses!.uses, unit?.limits, clock)
     // Only the units a player selected for a rule such as Noospheric Transference have the army's pick.
     const saved =
       choice.selected && !unitPick(choice)?.length ? undefined : choice.armyWide ? stored.picks.army[choice.rule.name] : unitPick(choice)
