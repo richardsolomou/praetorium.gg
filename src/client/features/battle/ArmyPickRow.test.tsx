@@ -7,7 +7,7 @@ import type { ArmyChoiceUse } from '../../../core/battle'
 import { ALICE, BOB } from '../../../core/battle.fixtures'
 import type { BattleChoice, ChoiceMoment } from '../../../core/battleChoices'
 import type { Army } from '../../sides'
-import { ArmyPickRow } from './ArmyPickRow'
+import { ArmyPickRow, type SendPick } from './ArmyPickRow'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -42,7 +42,7 @@ const carried = [use('Rattlejoint Ague', 1), use('Rattlejoint Ague', 2, { carrie
 let unmount = () => {}
 afterEach(() => unmount())
 
-async function row(limits: FrozenChoiceLimit[], uses: ArmyChoiceUse[], round: number, choice = gift) {
+async function row(limits: FrozenChoiceLimit[], uses: ArmyChoiceUse[], round: number, choice = gift, onSend: SendPick = () => {}) {
   const army = { playerId: ALICE, choiceUses: uses, roster: { built: { choiceLimits: limits } }, units: [] } as unknown as Army
   const battle = {
     status: 'playing',
@@ -65,7 +65,7 @@ async function row(limits: FrozenChoiceLimit[], uses: ArmyChoiceUse[], round: nu
         battle={battle}
         disabled={false}
         groupLabel={`${choice.rule.name} for the army`}
-        onSend={() => {}}
+        onSend={onSend}
         unlimited={null}
       />,
     ),
@@ -113,4 +113,76 @@ it('says a pick of a first-round-only rule holds for the battle, though one sync
   const uses = [use('Abhor the Witch', 1, { rule: 'Vows' }), use('Suffer Not the Unclean', 2, { rule: 'Vows', overLimit: 'locked' })]
   const chip = await row(limits, uses, 2, vows)
   expect(chip('Abhor the Witch')).toEqual({ name: 'Abhor the Witch, held for the battle', pressable: false })
+})
+
+it('says a Contract holds until it is completed', async () => {
+  const AGENDA = 'Murderous Agenda'
+  const agenda = {
+    ...gift,
+    rule: { name: AGENDA },
+    options: ['Cull', 'Raid'].map((label) => ({ label, effects: [] })),
+  } as unknown as BattleChoice
+  const firstRoundOnly = { moment: 'round-start', phase: null, turn: 'either', firstRoundOnly: true } as unknown as ChoiceMoment
+  const limits: FrozenChoiceLimit[] = [
+    { rule: AGENDA, selection: { choose: 1, at: [firstRoundOnly], repeat: 'free', lasts: 'until-completed' } },
+  ]
+  const chip = await row(limits, [use('Cull', 1, { rule: AGENDA })], 2, agenda)
+  expect(chip('Cull')).toEqual({ name: expect.stringMatching(/, held until completed$/), pressable: false })
+})
+
+// Code Chivalric's Oath as fielding freezes it: a Deed held until completed and a Quality for the battle, each chosen or
+// rolled on its own before the battle. The option names are placeholders.
+const OATH = 'Code Chivalric'
+const oath = {
+  ...gift,
+  rule: { name: OATH },
+  options: ['First Deed', 'Second Deed', 'First Quality', 'Second Quality'].map((label) => ({ label, effects: [] })),
+} as unknown as BattleChoice
+const partRoll = { count: 1, spends: true, duplicates: 'no-effect' } as const
+const oathLimits: FrozenChoiceLimit[] = [
+  {
+    rule: OATH,
+    selection: {
+      choose: 2,
+      at: [formations],
+      repeat: 'free',
+      lasts: 'battle',
+      parts: [
+        { name: 'Deed', options: ['First Deed', 'Second Deed'], choose: 1, roll: partRoll, lasts: 'until-completed' },
+        { name: 'Quality', options: ['First Quality', 'Second Quality'], choose: 1, roll: partRoll, lasts: 'battle' },
+      ],
+    },
+  },
+]
+
+it('limits each part of the Oath on its own: the Deed held until completed, the Quality still open', async () => {
+  const chip = await row(oathLimits, [use('First Deed', 1, { rule: OATH, rolled: true })], 1, oath)
+  expect([chip('First Deed'), chip('First Quality'), document.querySelector('[aria-label^="Second Deed"]')]).toEqual([
+    { name: 'First Deed, until completed, rolled', pressable: false },
+    { name: 'First Quality', pressable: true },
+    null,
+  ])
+})
+
+// No command takes a completion back, so Not completed takes the Deed back and records it again at its own moment; the
+// second step carries what was saved, for the page to say where it doesn't land.
+it('takes back a mistaken Completed from the Deed’s own Correct, in two steps', async () => {
+  const sent: Parameters<SendPick>[] = []
+  const uses = [use('First Deed', 1, { rule: OATH, rolled: true, completed: 2 }), use('First Quality', 1, { rule: OATH, rolled: false })]
+  await row(oathLimits, uses, 3, oath, (...args) => void sent.push(args))
+  await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Correct Code Chivalric’s Deed"]')!.click())
+  const dialog = document.querySelector('[role="alertdialog"], [role="dialog"]')!
+  const button = (name: string) =>
+    [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(
+      (each) => (each.getAttribute('aria-label') ?? each.textContent) === name,
+    )!
+  await act(async () => button('Not completed').click())
+  await act(async () => button('Correct').click())
+  expect(sent).toEqual([
+    [{ option: null, corrects: { round: 1, option: 'First Deed' } }, undefined],
+    [
+      { option: 'First Deed', missed: { round: 1, phase: 'command', turn: ALICE }, rolled: true },
+      expect.objectContaining({ failed: expect.stringContaining('was taken back, but not recorded again yet') }),
+    ],
+  ])
 })

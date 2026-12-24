@@ -217,4 +217,49 @@ describe('correcting a pick made of parts', () => {
       'locked',
     ])
   })
+
+  // Heroes of Legend opens a new Oath once the Deed is completed, so a Quality picked from it relies on that completion.
+  it('refuses to take back a Completed that an extra Quality relies on, and keeps a Deed never said rolled unsaid', () => {
+    const heroes = limited(RULE, { ...limits[0]!.selection!, at: [{ moment: 'battle-formations' }, ownCommand] })
+    const completed = { ...deed, completed: 2 }
+    const quality = use(RULE, 'First Quality', at(1), { rolled: false })
+    const extra = use(RULE, 'Second Quality', at(3), { rolled: true })
+    const unsaid = use(RULE, 'First Deed', at(3), { completed: 3 })
+    expect([
+      armyChoiceFix(heroes, oath, [completed, quality, extra], now, { kind: 'reopen', use: completed }).blocked,
+      armyChoiceFix(heroes, oath, [completed, quality], now, { kind: 'reopen', use: completed }).blocked,
+      armyChoiceFix(heroes, oath, [unsaid], clockAt(at(3)), { kind: 'reopen', use: unsaid }).sends,
+    ]).toEqual(['locked', undefined, [{ option: null, corrects: { round: 3, option: 'First Deed' } }, { option: 'First Deed' }]])
+  })
+})
+
+// A Gift a later round carried beside Final Ingredient's is the picked Gift still standing (`correctedCarries`).
+describe('correcting a Gift a later round carried', () => {
+  const RULE = 'Nurgle’s Gift (Aura)'
+  const gifts = choiceOf(RULE, ['Rattlejoint', 'Skullsquirm', 'Scabrous'])
+  const limits: FrozenChoiceLimit[] = [
+    {
+      rule: RULE,
+      selection: {
+        choose: 1,
+        at: [{ moment: 'battle-formations' }, { moment: 'round-start', phase: null, turn: 'either' }],
+        repeat: 'free',
+        lasts: 'battle',
+      },
+      addedBy: ['Final Ingredient'],
+    },
+  ]
+  // Rattlejoint picked in round 1, then Final Ingredient adding Skullsquirm in round 2's Fight phase, Rattlejoint carried.
+  const picked = use(RULE, 'Rattlejoint', at(1))
+  const uses = [picked, use(RULE, 'Rattlejoint', at(2, ALICE, 'fight'), { carried: true }), use(RULE, 'Skullsquirm', at(2, ALICE, 'fight'))]
+  const fix = (change: Parameters<typeof armyChoiceFix>[4]) =>
+    armyChoiceFix(limits, gifts, uses, clockAt(at(3, ALICE, 'movement')), change).blocked
+
+  it('moves the copy with the Gift, and refuses a change to the Gift the carrying round picked', () => {
+    expect([
+      fix({ kind: 'move', use: picked, to: at(3) }),
+      fix({ kind: 'change', use: picked, option: 'Skullsquirm' }),
+      fix({ kind: 'change', use: picked, option: 'Scabrous' }),
+    ]).toEqual([undefined, 'active', undefined])
+  })
 })

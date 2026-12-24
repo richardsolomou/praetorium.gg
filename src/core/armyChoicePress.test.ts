@@ -117,6 +117,16 @@ describe('pressing a pick made of parts', () => {
     ])
   })
 
+  // A list or bundle from before parts sends no `rolled`, yet its pick still takes the part's one pick for the battle.
+  it('counts a part picked without saying chosen or rolled as its pick, as an older bundle records it', () => {
+    const unsaid = use(RULE, 'First Deed', at(1))
+    expect([
+      armyChoicePress(limits, oath, [unsaid], clockAt(at(3)), 'Second Deed', undefined).blocked,
+      armyChoicePress(limits, oath, [unsaid], clockAt(at(3)), 'Second Deed', false).blocked,
+      armyChoicePress(limits, oath, [unsaid], clockAt(at(1)), 'First Quality', false).blocked,
+    ]).toEqual(['locked', 'locked', undefined])
+  })
+
   it('completes the Deed alone, never the Quality picked after it', () => {
     const uses = [use(RULE, 'First Deed', at(1), { rolled: false }), use(RULE, 'First Quality', at(1), { rolled: true })]
     expect(armyChoiceCompletion(uses, RULE, ['First Deed', 'Second Deed'])).toEqual({
