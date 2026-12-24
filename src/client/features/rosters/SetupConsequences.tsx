@@ -173,6 +173,8 @@ export function SetupConsequences({ review, guest }: { review: Review; guest: bo
           ) : null}
           <p className="text-xs text-dim">Illegal units stay in the roster for you to fix.</p>
         </section>
+      ) : after.errors.length ? (
+        <p className="text-dim">Breaks only the list rules it has switched off.</p>
       ) : (
         <p className="text-achieved">No reported legality problems.</p>
       )}

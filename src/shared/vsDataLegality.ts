@@ -573,7 +573,8 @@ function described(
 
 /**
  * The problems a list playing without the list rules is still held to: what this rules version can't read, so can't
- * field, how many Detachments the list has, and its Warlord, which its own rule waives (`isUnnamedWarlordError`).
+ * field, how many Detachments the list has, and its Warlord. The Warlord's own rule
+ * waives only naming none (`isUnnamedWarlordError`), never a wrong one.
  */
 const NOT_WAIVABLE: ReadonlySet<VsProblemCode> = new Set([
   'missing-definition',

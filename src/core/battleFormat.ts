@@ -153,7 +153,7 @@ export function formatRules(limit: number | null, pointsBudget?: number | null, 
   const listRules: FormatRule = {
     id: 'list-rules',
     label: 'List rules',
-    hint: 'Attachments, unit limits, allies, wargear and Enhancements follow the rules',
+    hint: 'Attachments, unit limits, allies, Detachments, wargear and Enhancements follow the rules',
   }
   if (isKotcLimit(limit)) {
     return [
