@@ -932,7 +932,7 @@ export async function noticeSubjectExists(ctx: Context, notice: NoticeSubject) {
 }
 
 /** Whether `userId` already sits in the battle an invitation was for, whose link may have stopped joining since. */
-async function seatedByInvite(ctx: Context, notice: NoticeSubject, userId: string) {
+async function inInvitedBattle(ctx: Context, notice: NoticeSubject, userId: string) {
   if (notice.kind !== 'battle-created' || !notice.invite) return false
   const battle = await ctx.db.battles.token.find(notice.battleToken)
   return Boolean(battle && (await ctx.db.battleUsers.key.find(JSON.stringify([battle.id, userId]))))
@@ -945,7 +945,7 @@ export const noticesByUser = procedure({ userId: t.string(), now: t.u64() }, asy
   for (const row of (await tx.db.notices.userId.filter(userId)).sort(newestNoticeFirst)) {
     const notice = JSON.parse(row.notice) as NoticeSubject
     if (!(await noticeSubjectExists(tx, notice))) continue
-    notices.push({ ...notice, seated: await seatedByInvite(tx, notice, userId), id: String(row.id), at: row.at, readAt: row.readAt })
+    notices.push({ ...notice, inBattle: await inInvitedBattle(tx, notice, userId), id: String(row.id), at: row.at, readAt: row.readAt })
   }
   return notices
 })
