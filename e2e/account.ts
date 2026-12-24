@@ -691,7 +691,8 @@ export async function playBothSides(page: Page) {
     } else await page.getByRole('button', { name: 'Track here', exact: true }).first().click({ timeout: 1_000 })
     await expect(openPlaces(page)).toHaveCount(0, { timeout: 5_000 })
   }).toPass({ timeout: 30_000 })
-  if (await dialog.isVisible()) await closeSetup(dialog)
+  // Choosing it closes the dialog by itself, back to the checklist.
+  await expect(dialog).toBeHidden()
 }
 
 /**

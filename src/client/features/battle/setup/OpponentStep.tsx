@@ -105,12 +105,15 @@ export function OpponentStep({
   draft,
   both,
   asked = null,
+  onTracked,
 }: {
   view: BattleView
   open: number
   draft: Draft | undefined
   both: ReturnType<typeof usePlayEverySide>
   asked?: Way | null
+  /** Runs once every place is the viewer's own, which leaves nothing more to choose here. */
+  onTracked: () => void
 }) {
   const queryClient = useQueryClient()
   const token = view.token
@@ -134,8 +137,16 @@ export function OpponentStep({
   const choose = (next: Way) => {
     setWay(next)
     if (next === 'link' && !invite) share.mutate()
-    if (next === 'both') both.mutate(undefined, { onSuccess: () => posthog.capture('battle_both_sides_played') })
+    if (next === 'both')
+      both.mutate(undefined, {
+        onSuccess: () => {
+          posthog.capture('battle_both_sides_played')
+          onTracked()
+        },
+      })
   }
+  // The table fills before the press that filled it is done, so the way back to inviting players doesn't show in between.
+  if (chosenWay === 'both' && both.isPending) return <output className="block text-sm text-dim">Setting up every side…</output>
   if (playingAll) return <PlayingEverySide view={view} pending={both.isPending} error={both.error} onStopped={refresh} />
   return (
     <div className="space-y-4">

@@ -259,3 +259,15 @@ it('says when a press on the opponent’s card fails', async () => {
   await settles(() => expect(document.querySelector('[data-sonner-toast]')?.textContent).toContain('Nobody else can join'))
   expect(button('Track here')?.disabled).toBe(false)
 })
+
+it('goes back to the checklist once every side is tracked on this device', async () => {
+  service.playBothSides.mockResolvedValue(null)
+  const { open, settles, page } = await renderBattle([[ALICE, configure]], { players: [ALICE] })
+  const dialog = () => document.querySelector('[role="dialog"]')
+  const track = () => [...(dialog()?.querySelectorAll('button') ?? [])].find((row) => row.textContent?.startsWith('Track on this device'))
+  await open('place-1')
+  await settles(() => expect(track()).toBeDefined())
+  await act(async () => track()!.click())
+  await settles(() => expect(dialog()).toBeNull())
+  expect(page()).toContain('Set up the battle')
+})

@@ -83,6 +83,7 @@ export function SetupDialogs({
           draft={setup.draft}
           both={setup.fill}
           asked={WAY[dialog ?? ''] ?? null}
+          onTracked={closeDialog}
         />
       </SetupDialog>
       <SetupDialog
