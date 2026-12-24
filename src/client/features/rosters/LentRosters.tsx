@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import { LoaderCircle } from 'lucide-react'
 import type { rostersLentToMe } from '../../functions'
 import { factionIndexQuery } from '../../queries'
 import { useListFactions } from '../../listFactions'
@@ -16,11 +17,14 @@ export function LentRosterList({
   rosters,
   selectedId = null,
   disabled = false,
+  busyId = null,
   onChoose,
 }: {
   rosters: readonly OthersRoster[]
   selectedId?: string | null
   disabled?: boolean
+  /** The list whose choice is still on its way. */
+  busyId?: string | null
   onChoose?: (roster: SavedRoster) => void
 }) {
   const { data: index } = useQuery(factionIndexQuery())
@@ -46,11 +50,15 @@ export function LentRosterList({
               <button
                 type="button"
                 aria-pressed={selected}
+                aria-busy={summary.id === busyId || undefined}
                 disabled={disabled}
-                className={`${className} disabled:opacity-60`}
+                className={`${className} relative disabled:opacity-60`}
                 onClick={() => onChoose(summary)}
               >
                 {content}
+                {summary.id === busyId ? (
+                  <LoaderCircle className="absolute top-3 right-3 size-5 animate-spin text-parchment" aria-hidden />
+                ) : null}
               </button>
             ) : (
               <Link to="/rosters/$id" params={{ id: summary.id }} className={className}>

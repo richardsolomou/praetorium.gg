@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { CircleCheck } from 'lucide-react'
+import { CircleCheck, LoaderCircle } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../../../core/rosterLibrary'
@@ -36,6 +36,7 @@ export function RosterChoices({
   selectedId,
   sort,
   disabled = false,
+  busyId = null,
   onSelect,
 }: {
   /** Already narrowed to the lists that may be chosen. */
@@ -43,6 +44,8 @@ export function RosterChoices({
   selectedId: string | null
   sort: RosterSort
   disabled?: boolean
+  /** The list whose choice is still on its way, which spins where a chosen one is ticked. */
+  busyId?: string | null
   /** Passes what the library already knows is wrong with the list, if its row has been priced. */
   onSelect: (roster: SavedRoster, problem: RosterProblem | null) => void
 }) {
@@ -78,6 +81,7 @@ export function RosterChoices({
         key={roster.id}
         type="button"
         aria-pressed={selected}
+        aria-busy={roster.id === busyId || undefined}
         data-roster={rosterTitle(roster, faction, page?.label)}
         data-variant={layout === 'variant' || undefined}
         disabled={disabled}
@@ -95,7 +99,11 @@ export function RosterChoices({
             <RosterSummary {...summary} factionLoading={indexLoading || factions.pending(roster.catalogueId)} />
           )}
         </span>
-        <CircleCheck className={`size-5 shrink-0 ${selected ? 'text-parchment' : 'text-transparent'}`} aria-hidden />
+        {roster.id === busyId ? (
+          <LoaderCircle className="size-5 shrink-0 animate-spin text-parchment" aria-hidden />
+        ) : (
+          <CircleCheck className={`size-5 shrink-0 ${selected ? 'text-parchment' : 'text-transparent'}`} aria-hidden />
+        )}
       </button>
     )
   }
