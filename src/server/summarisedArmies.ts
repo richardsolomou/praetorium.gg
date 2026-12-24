@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto'
 import { type ArmyListing, playedListing } from '../core/armySummaries'
+import { editionFamilyId } from '../core/catalogueEdition'
 import { chunks } from '../core/collections'
 import { playedPriceable } from '../core/playedArmies'
 import { ROSTER_DISCOVERY_MAX_PAGE_SIZE, type RosterDiscoveryCursor } from '../core/rosterDiscovery'
@@ -61,7 +62,8 @@ export async function* sampledPublicRosters(
       audience: 'public',
       viewerId: null,
       sort: ROSTER_SORTS[randomInt(ROSTER_SORTS.length)]!,
-      catalogueIds: [catalogueId],
+      // A list saved under the bare ID of a book its rules version overrides reads that version too.
+      catalogueIds: [catalogueId, editionFamilyId(catalogueId)],
       detachmentIds: null,
       before: null,
       limit: count,
