@@ -65,7 +65,7 @@ export function ArmyLoadout({
     armyUses: {
       uses: army.choiceUses,
       round: choiceRound,
-      ...(recordChoice ? { record: (rule: string, change: ChoiceUseChange) => recordChoice(rule, change) } : {}),
+      ...(recordChoice ? { record: recordChoice } : {}),
       unit: unitChoices,
     },
   }
