@@ -1,4 +1,4 @@
-import { useContext } from 'react'
+import { type ReactNode, useContext } from 'react'
 import type { RuleSummary } from '../../contracts/rules'
 import type { Datasheet } from '../../core/datasheet'
 import { datasheetCharacteristicKind, datasheetProfileKind } from '../../core/datasheetStructure'
@@ -19,6 +19,8 @@ export type ShownSave = {
   summary?: RuleSummary
   /** The save the datasheet prints where only a customisation for narrative play changed it, which marks it as changed. */
   customFrom?: string
+  /** The VS Data line a typed save is printed on. */
+  line?: string
 }
 
 const vsDataSaveShown = (save: VsDataInvulnerableSave): ShownSave => ({
@@ -27,6 +29,7 @@ const vsDataSaveShown = (save: VsDataInvulnerableSave): ShownSave => ({
   value: `${save.roll}+`,
   scope: invulnerableSaveScope(save),
   summary: save.summary,
+  line: save.profile,
 })
 
 /**
@@ -92,7 +95,19 @@ const LOOKS = {
 }
 
 /** Each save with the model it is for, the attacks it is against and its condition, read the same wherever it shows. */
-export function InvulnerableSaves({ saves, look = 'datasheet' }: { saves: readonly ShownSave[]; look?: keyof typeof LOOKS | 'print' }) {
+export function InvulnerableSaves({
+  saves,
+  look = 'datasheet',
+  figure,
+}: {
+  saves: readonly ShownSave[]
+  look?: keyof typeof LOOKS | 'print'
+  /**
+   * A save's value as a control, as customising a unit makes it, or null where it stays as it reads. With it, each save
+   * keeps its own row rather than sharing a table's cell, so each is the one save its control changes.
+   */
+  figure?: (save: ShownSave) => ReactNode
+}) {
   // A printed pack sets each save on one line at the pack's own size, as it does an ability.
   if (look === 'print')
     return (
@@ -109,7 +124,7 @@ export function InvulnerableSaves({ saves, look = 'datasheet' }: { saves: readon
       </div>
     )
   const classes = LOOKS[look]
-  const table = saveTable(saves)
+  const table = figure ? null : saveTable(saves)
   const list = table ? (
     <SaveTable table={table} />
   ) : (
@@ -123,11 +138,12 @@ export function InvulnerableSaves({ saves, look = 'datasheet' }: { saves: readon
               {save.scope ? <p className="text-sm text-dim">{save.scope}</p> : null}
             </div>
             <span className={classes.value}>
-              {save.customFrom ? (
-                <ModifiedMark name="Invulnerable save" value={save.value} from={save.customFrom} sources={[CUSTOM_MODIFIER]} />
-              ) : (
-                save.value
-              )}
+              {figure?.(save) ??
+                (save.customFrom ? (
+                  <ModifiedMark name="Invulnerable save" value={save.value} from={save.customFrom} sources={[CUSTOM_MODIFIER]} />
+                ) : (
+                  save.value
+                ))}
             </span>
           </div>
           {save.summary ? <RuleSummaryText summary={save.summary} className="mt-1" /> : null}

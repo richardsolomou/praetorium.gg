@@ -83,7 +83,7 @@ it('sets a weapon’s Attacks flat or as dice, starting from a figure an agent s
   document.body.append(container)
   root = createRoot(container)
   await act(async () => root.render(<Editor />))
-  await press('Change Gun A, 2')
+  await press('Change Gun A, 2, was 2')
   await press('More Gun A')
   expect(stored).toBe('D6+1')
   await press('D3')

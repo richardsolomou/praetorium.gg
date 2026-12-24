@@ -4,7 +4,6 @@ import type { UnitState } from '../../../core/battle'
 import type { Army } from '../../sides'
 import { combatantDatasheetQuery, setupPriceQuery } from '../../queries'
 import { Loadout } from '../rosters/builder/Loadout'
-import { customAbilities } from '../rosters/builder/CustomUnit'
 import { BattleChoices, type ChoiceBattle, type FrozenFrom, type UnitChoiceRead, useBattleChoices } from '../rosters/builder/BattleChoices'
 import { type HeldChoicePick, type UnitPickChange, unitChoiceKeys, unitPickClock } from '../../../core/unitChoicePicks'
 import { fieldedPlacement, useArmyPickSources } from './armyPickSources'
@@ -172,7 +171,7 @@ export function ArmyLoadout({
                 fielded={fielded}
                 scoutsFor={scoutsFor}
                 // The fielded list keeps each unit's customisation whole, which `normalisePicks` leaves to the save.
-                customAbilities={customAbilities({ custom: matches ? built.picks?.[selected!.key]?.custom : undefined, showPoints: true })}
+                written={matches && built.picks?.[selected!.key]?.custom ? { custom: built.picks[selected!.key]!.custom! } : undefined}
               />
             }
           />

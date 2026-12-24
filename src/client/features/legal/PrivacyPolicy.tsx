@@ -3,7 +3,7 @@ import { LegalLinks, LegalPage, LegalSection, PrivacyEmail } from './LegalPage'
 
 export function PrivacyPolicy() {
   return (
-    <LegalPage title="Privacy policy" updated="19 December 2026">
+    <LegalPage title="Privacy policy" updated="24 December 2026">
       <LegalSection title="Scope">
         <p>
           Praetorium builds Warhammer 40,000 army lists and tracks battles between the players seated at them. This policy covers the
@@ -71,6 +71,11 @@ export function PrivacyPolicy() {
           If you turn on notifications in a browser, we store the address your browser's push service gave it, the keys that encrypt
           notifications for it, and when it was last seen. Turning them off, signing out or deleting your account removes them.
         </p>
+        <p>
+          If you use Praetorium's bot on Discord, Discord sends us each command with your Discord profile, such as your name and avatar, and
+          the server and channel you ran it in. We read only your Discord user ID and the server's ID, to limit how often one person or
+          server can ask, and hold them in memory without storing them. We keep none of the rest, or what you looked up.
+        </p>
         <h3 className="text-sm tracking-label text-bone">Usage data</h3>
         <p>
           We measure how the product is used through PostHog: pages visited, buttons used, actions such as creating a roster, errors, and
@@ -84,6 +89,10 @@ export function PrivacyPolicy() {
           worked, how long it took and how many results it found, never what it asked for or what came back. A call that fails unexpectedly
           also sends where in our code it failed. Calls within one conversation are linked to each other. Connecting or disconnecting an
           assistant, and calls made with your sign-in, count towards your account’s profile, like your visits to the site.
+        </p>
+        <p>
+          When a command runs in our Discord bot, we record which command it was, whether it was answered, how long it took and whether the
+          bot was added to a server or an account, never who asked, where, or for what.
         </p>
         <p>
           Feedback you send, and our replies to it, are stored in PostHog with any email address you add, and the page and replay of the
@@ -146,6 +155,7 @@ export function PrivacyPolicy() {
             us.
           </li>
           <li>Apple, Google, Discord or GitHub, when you use one of them to sign in.</li>
+          <li>Discord, which receives our bot's answer to each command you run there.</li>
           <li>BattleBase, which receives the BattleBase username you enter when you import your games from it.</li>
           <li>
             Best Coast Pairings, which receives the Best Coast Pairings user ID in the profile link you enter when you import your games

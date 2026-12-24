@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -26,7 +26,6 @@ export function ConfirmDialog({
   error = null,
   onClose,
   onConfirm,
-  finalFocus,
 }: {
   open?: boolean
   title: string
@@ -42,12 +41,10 @@ export function ConfirmDialog({
   error?: Error | null
   onClose: () => void
   onConfirm: () => void
-  /** Where focus goes once the dialog closes, for an action that takes away the control that opened it. */
-  finalFocus?: ComponentProps<typeof AlertDialogContent>['finalFocus']
 }) {
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && !pending && onClose()}>
-      <AlertDialogContent aria-busy={pending} finalFocus={finalFocus}>
+      <AlertDialogContent aria-busy={pending}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>

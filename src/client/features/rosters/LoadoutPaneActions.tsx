@@ -24,7 +24,8 @@ import {
   type UnitAnnotationsProps,
 } from './builder/UnitAnnotations'
 import { usePaneToolsFolded } from './builder/Pane'
-import { CustomTag, focusAfterCustomising, UnitCost } from './builder/CustomUnit'
+import { CustomTag, focusAfterCustomising, UnitPoints } from './builder/CustomUnit'
+import type { CustomUnit } from '../../../core/customUnits'
 
 type LoadoutUnit = ReturnType<typeof useRosterPrice>['units'][number]
 
@@ -49,8 +50,7 @@ export function LoadoutPaneActions({
   edit,
   onEdit,
   custom = false,
-  customPoints,
-  onCustomPoints,
+  customisation,
   onDone,
 }: {
   preview: { entryId: string } | null
@@ -70,10 +70,8 @@ export function LoadoutPaneActions({
   onEdit?: () => void
   /** The selected unit is customised for narrative play. */
   custom?: boolean
-  /** The points its customisation adds or takes away, which its cost counts. */
-  customPoints?: number
-  /** Changes those points; given only in customise mode. */
-  onCustomPoints?: (points: number) => void
+  /** The selected unit's customisation, whose points its cost shows, and while customising changes (`onChange`). */
+  customisation?: { custom?: CustomUnit; onChange?: (custom: CustomUnit) => void; settled?: boolean }
   /**
    * Turns customise mode off, keeping every change: given while it is on, here in the header so it stays in reach from
    * the statline at the top of a tall pane.
@@ -94,6 +92,40 @@ export function LoadoutPaneActions({
     pickBases && unit && pickBases.entryId === unit.entryId && pickBases.pick === selected && pickBases.models === models
       ? pickBases.needs
       : null
+  // A fielded unit keeps only its total, so what it printed at is the total less the customisation's points. That can't
+  // be told for a total held at 0, as by a cut below the printed cost or for a unit nothing priced, so that one reads plainly,
+  // its Custom tag aside.
+  const frozenPrinted = frozenUnit ? frozenUnit.points - (customisation?.custom?.points ?? 0) : 0
+  const points = preview ? null : frozenUnit ? (
+    <UnitPoints points={frozenUnit.points} printed={frozenUnit.points > 0 && frozenPrinted >= 0 ? frozenPrinted : undefined} />
+  ) : unit ? (
+    <UnitPoints
+      points={unit.points}
+      printed={unit.printedPoints}
+      custom={customisation?.custom}
+      onChange={customisation?.onChange}
+      settled={customisation?.settled}
+    />
+  ) : null
+  // Done, or the Custom tag outside the mode, follows the model count a step further off than the row's gap, so it reads
+  // apart from the count, and turning the mode on or off swaps one for the other in place.
+  const mark = preview ? null : onDone ? (
+    <Button
+      variant="outline"
+      size="sm"
+      // As tall as the model stepper's buttons beside it, so the row's controls share their top and bottom. Custom Gold, as the
+      // pane's top edge is while customising.
+      className="ml-1 h-6 border-custom bg-custom px-2 font-semibold text-void hover:bg-custom/85 hover:text-void dark:border-custom dark:bg-custom dark:hover:bg-custom/85"
+      onClick={(event) => {
+        focusAfterCustomising(event.currentTarget)
+        onDone()
+      }}
+    >
+      Done
+    </Button>
+  ) : custom ? (
+    <CustomTag className="ml-1" />
+  ) : null
   return (
     <>
       {preview && (building || onEdit) ? (
@@ -153,33 +185,19 @@ export function LoadoutPaneActions({
               ) : null}
             </span>
           )}
+          {mark}
         </span>
       ) : frozenUnit ? (
         // The list as fought, before the price behind it has said anything.
         <span className="flex shrink-0 flex-wrap items-center justify-start gap-x-3 gap-y-1.5">
           <span className="text-sm text-dim">{countLabel(frozenUnit.models, 'model')}</span>
+          {mark}
         </span>
-      ) : null}
-      {/* `ml-2` over the row's tight gap is the gap between the figures before it. */}
-      {/* The cost is last and pushed to the row's end, so a cost that changes with the model count moves nothing beside it. */}
-      {!preview && onDone ? (
-        <Button
-          variant="outline"
-          size="sm"
-          className="ml-2 px-2"
-          onClick={(event) => {
-            focusAfterCustomising(event.currentTarget)
-            onDone()
-          }}
-        >
-          Done
-        </Button>
-      ) : !preview && custom ? (
-        <CustomTag className="ml-2" />
-      ) : null}
-      {!preview && (unit || frozenUnit) ? (
-        <UnitCost points={frozenUnit?.points ?? unit!.points} custom={customPoints} onChange={onCustomPoints} />
-      ) : null}
+      ) : (
+        // Before the unit is priced, Done stays in reach on its own.
+        mark
+      )}
+      {points}
     </>
   )
 }

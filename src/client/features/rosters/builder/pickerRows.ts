@@ -1,5 +1,5 @@
 import { groupBy } from '../../../../core/collections'
-import { matchSearchText } from '../../../../core/datasheetSearch'
+import { matchSearchText, queryWords } from '../../../../core/datasheetSearch'
 import type { NonMatchedPlayKind } from '../../../../core/name'
 import type { RosterPick } from '../../../../core/roster'
 
@@ -63,8 +63,9 @@ export function pickerRows<U extends { id: string; points: number | null }>({
 }: Options<U>) {
   const searched = new Set(found.map((unit) => unit.id))
   const offered = new Set(units.map((unit) => unit.id))
+  const words = queryWords(query)
   const listed = (loadout: PickerLoadout) =>
-    (!query.trim() || searched.has(rowOf(loadout.picks[0].entryId)) || matchSearchText(query, loadout.name) !== null) &&
+    (!query.trim() || searched.has(rowOf(loadout.picks[0].entryId)) || matchSearchText(words, loadout.name) !== null) &&
     keeps(loadout.picks[0].entryId, loadout.points)
   const kept = loadouts.filter(listed)
   const available = (loadout: PickerLoadout) => loadout.picks.every((pick) => offered.has(rowOf(pick.entryId)))
