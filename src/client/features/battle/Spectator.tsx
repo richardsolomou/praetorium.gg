@@ -196,9 +196,11 @@ export function Spectator({
             </dl>
             {view.settings.manual ? (
               <p className="text-xs text-dim">
-                {view.settings.missionsLater && missionPack
-                  ? 'Scored by hand until both armies are in and the mission cards are dealt.'
-                  : MANUAL_TRACKING_LIMITS}
+                {view.status === 'finished'
+                  ? 'Scored by hand, without mission cards.'
+                  : view.settings.missionsLater && missionPack
+                    ? 'Scored by hand until both armies are in and the mission cards are dealt.'
+                    : MANUAL_TRACKING_LIMITS}
               </p>
             ) : null}
             {currentView.status === 'finished' ? null : (
