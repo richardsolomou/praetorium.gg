@@ -1,10 +1,11 @@
 import { type ReactNode, useState } from 'react'
+import type { Datasheet } from '../../../contracts/catalogue'
 import type { SubmittedUnit } from '../../../core/battle'
 import { type CombatPatrol, fieldedPatrolUnit, type PatrolUnit, patrolModels, patrolWargear } from '../../../core/combatPatrol'
-import { vsDataBaseSizeSchema } from '../../../shared/vsData'
 import { countLabel } from '../../text'
 import { BaseSizes } from './builder/BaseSizes'
 import { baseNeeds } from './builder/baseNeeds'
+import { profilesCarry } from './builder/loadoutModel'
 import { Pane } from './builder/Pane'
 import { Section } from './builder/Section'
 import { UnitCard } from './builder/UnitCard'
@@ -55,10 +56,7 @@ export const frozenForce = (units: readonly SubmittedUnit[], patrol: CombatPatro
 /** The bases its models stand on, as any other unit's model count opens them; none where VS Data leaves one of them out. */
 const basesOf = ({ models, patrolUnit }: ForceUnit) =>
   baseNeeds(
-    patrolUnit?.models.map(({ name, baseSize }) => {
-      const size = vsDataBaseSizeSchema.safeParse(baseSize)
-      return { models: [name], size: size.success ? size.data : null }
-    }),
+    patrolUnit?.models.map(({ name, baseSize }) => ({ models: [name], size: baseSize ?? null })),
     patrolUnit?.models.map(({ name, count }) => ({ name, count, holding: () => null })) ?? [],
     models,
   )
@@ -130,15 +128,19 @@ export function PatrolForce({
             key={unit.key}
             catalogueId={catalogueId}
             sheet={sheet}
-            models={unit.kinds.map((kind) => (
-              <div key={kind.name}>
-                <h3 className="eyebrow mb-1.5 flex items-baseline justify-between gap-2 text-bone">
-                  <span className="min-w-0">{kind.name}</span>
-                  <span className="readout normal-case text-dim">{kind.count}</span>
-                </h3>
-                <Pieces wargear={kind.wargear} />
-              </div>
-            ))}
+            models={
+              carriedApart(unit.kinds, sheet)
+                ? unit.kinds.map((kind) => (
+                    <div key={kind.name}>
+                      <h3 className="eyebrow mb-1.5 flex items-baseline justify-between gap-2 text-bone">
+                        <span className="min-w-0">{kind.name}</span>
+                        <span className="readout normal-case text-dim">{kind.count}</span>
+                      </h3>
+                      <Pieces wargear={kind.wargear} />
+                    </div>
+                  ))
+                : null
+            }
           />
         ) : unit ? (
           <div className="px-3 pb-3 [--gutter:--spacing(3)]">
@@ -157,6 +159,10 @@ export function PatrolForce({
     </RosterBody>
   )
 }
+
+/** Whether its weapons don't already say what each model carries: several kinds of model, or a piece with no stat line. */
+const carriedApart = (kinds: ForceUnit['kinds'], sheet: Datasheet) =>
+  kinds.length > 1 || kinds.some(({ wargear }) => wargear.some(({ name }) => !profilesCarry(sheet.profiles, name)))
 
 const Pieces = ({ wargear }: { wargear: readonly Piece[] }) => (
   <ul className="space-y-0.5 text-sm text-dim">

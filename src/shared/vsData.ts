@@ -254,7 +254,7 @@ const plainBaseSchema = z.union([
   z.object({ diameter: z.number(), approximate: z.literal(true).optional(), flying: z.literal(true).optional() }),
   z.object({ length: z.number(), width: z.number(), approximate: z.literal(true).optional(), flying: z.literal(true).optional() }),
 ])
-const singleBaseSchema = z.union([plainBaseSchema, z.object({ alternatives: z.array(plainBaseSchema).min(1) })])
+export const singleBaseSchema = z.union([plainBaseSchema, z.object({ alternatives: z.array(plainBaseSchema).min(1) })])
 /**
  * A base VS Data types, with models and wargear by name: one size, sizes it leaves to the player, a size for each of a
  * profile's models, or a size the model takes with some wargear in place of its own.

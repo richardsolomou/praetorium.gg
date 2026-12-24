@@ -3,7 +3,7 @@ import { groupBy, uniqueBy } from '../core/collections'
 import { coreAbilityName } from '../core/coreAbilityName'
 import type { Datasheet } from '../core/datasheet'
 import type { CombatPatrolData } from '../core/vsDataConstruction'
-import { vsDataBaseSizeSchema } from './vsData'
+import { singleBaseSchema } from './vsData'
 import { lineBaseText } from './vsDataBaseSizes'
 import { vsUnitValues, vsWeaponValues, weaponModeName } from './vsDataProfiles'
 import { vsWeaponLineProfile } from './vsCarrierProfiles'
@@ -28,7 +28,7 @@ export function patrolUnitsOf(units: CombatPatrolData['units'], glossary: readon
         count,
         wargear,
         ...(profile?.wounds ? { wounds: profile.wounds } : {}),
-        ...(profile?.baseSize ? { baseSize: profile.baseSize } : {}),
+        ...(baseOf(profile) ? { baseSize: baseOf(profile) } : {}),
       })),
       ...(sheet ? { sheet } : {}),
     }
@@ -95,11 +95,14 @@ function unitLines(unit: UnitData): Datasheet['profiles'] {
   })
 }
 
+/** A model's base, or none where VS Data leaves it out. */
+const baseOf = (profile: ModelData['profile']) => singleBaseSchema.safeParse(profile?.baseSize).data
+
 /** The base these models stand on, or null where VS Data leaves one of theirs out. */
 function baseText(models: readonly ModelData[]): string | null {
   const texts = models.map(({ profile }) => {
-    const base = vsDataBaseSizeSchema.safeParse(profile?.baseSize)
-    return base.success ? lineBaseText(base.data, undefined) : null
+    const base = baseOf(profile)
+    return base ? lineBaseText(base, undefined) : null
   })
   return texts.includes(null) ? null : [...new Set(texts)].join(' / ')
 }

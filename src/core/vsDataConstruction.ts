@@ -304,6 +304,15 @@ export type EnhancementData = {
   }
 }
 
+type PlainBase =
+  | 'hull'
+  | 'unique'
+  | { flyingBase: 'large' | 'small'; diameter?: number }
+  | { diameter: number; approximate?: true; flying?: true }
+  | { length: number; width: number; approximate?: true; flying?: true }
+/** The base a kind of model stands on, or the sizes the sources leave to the player. */
+export type ModelBase = PlainBase | { alternatives: PlainBase[] }
+
 /**
  * A Combat Patrol: a fixed force a player takes whole, under the ID of its Detachment. Its units are no `unit` definitions,
  * so no army is offered them, and VS Data keeps no unit's ID, so nothing may save one.

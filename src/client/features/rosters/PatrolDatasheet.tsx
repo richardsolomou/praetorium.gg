@@ -22,7 +22,7 @@ export function PatrolDatasheet({
 }: {
   catalogueId: string
   sheet: Datasheet
-  /** Its kinds of model with what each carries, over the weapons. */
+  /** Its kinds of model with what each carries, under the weapons. */
   models?: ReactNode
   /** What a battle knows of its models still standing. */
   standing?: StandingWargear
@@ -42,9 +42,9 @@ export function PatrolDatasheet({
       <div>
         <h2 className="rubric mb-3">Loadout</h2>
         <div className="space-y-4">
-          {models}
           {ranged.length ? <WeaponSummary title="Ranged" label weapons={ranged} rules={sheet.keywordRules} mark={mark} /> : null}
           {melee.length ? <WeaponSummary title="Melee" label weapons={melee} rules={sheet.keywordRules} mark={mark} /> : null}
+          {models}
         </div>
       </div>
       <DatasheetPanel

@@ -2,6 +2,7 @@ import type { BuiltRoster, Roster, SubmittedUnit } from './battle'
 import type { Datasheet } from './datasheet'
 import type { RosterPick } from './roster'
 import type { TextRoster } from './textRoster'
+import type { ModelBase } from './vsDataConstruction'
 
 /** One of a patrol's units, with the datasheet it prints where VS Data's release records one. */
 export type PatrolUnit = {
@@ -9,8 +10,8 @@ export type PatrolUnit = {
   name: string
   /** On the one unit that holds the Warlord. */
   warlord?: true
-  /** Each kind of model with what one of them carries; `baseSize` as VS Data types it. */
-  models: { name: string; count: number; wargear: { name: string; count: number }[]; wounds?: number; baseSize?: unknown }[]
+  /** Each kind of model with what one of them carries. */
+  models: { name: string; count: number; wargear: { name: string; count: number }[]; wounds?: number; baseSize?: ModelBase }[]
   sheet?: Datasheet
 }
 
