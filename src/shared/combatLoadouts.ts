@@ -1,4 +1,6 @@
 import { canonicalJson } from '../core/text'
+import { remember } from '../core/collections'
+import type { CombatRule } from '../core/combatRules'
 import { toBase64 } from '../core/base64'
 import { type LoadoutBatch, type LoadoutCandidate, type LoadoutOption, type LoadoutSpace } from '../core/combatLoadouts'
 import { type Selection } from '../core/roster'
@@ -288,7 +290,7 @@ export async function* combatLoadoutCandidates(
   const memberSelectionIndexes = new Set(memberSelections.map((unit) => unit!.selectionIndex))
   // Read once per search: only the members' wargear changes, and reading every other unit per candidate makes a
   // full army's search several times slower.
-  const outsideSupport = rosterProjectionCache().supportSources
+  const { supportSources: outsideSupport, ...shared } = rosterProjectionCache()
   // The roster as built for a candidate, reusing the members just built and every other unit as the roster built it.
   const prepared = (built: BuiltUnit[]) => {
     const replaced = new Map(memberSelections.map((unit, at) => [unit!.selectionIndex, built[at]!]))
@@ -318,6 +320,10 @@ export async function* combatLoadoutCandidates(
   const requested = new Set([requestKey(start.picks)])
   const seen = new Set<string>()
   const equipment = new Set<string>()
+  // Loadouts share most of their rules, whose text is most of a loadout's, so each is written out once and then named.
+  const ruleKeys = new WeakMap<CombatRule, number>()
+  const rulesHeld = new Map<string, number>()
+  const ruleKey = (rule: CombatRule) => remember(ruleKeys, rule, () => remember(rulesHeld, JSON.stringify(rule), () => rulesHeld.size))
   let candidates: LoadoutCandidate[] = []
   let attempts = 1
   let expanded = 0
@@ -354,7 +360,7 @@ export async function* combatLoadoutCandidates(
     if (!isLegal) return
     const updates = new Map(indexes.map((pickIndex, at) => [pickIndex, resolved[at]!]))
     const roster = data.picks.map((pick, pickIndex) => updates.get(pickIndex) ?? pick)
-    const cache = { supportSources: new Map(outsideSupport) }
+    const cache = { ...shared, supportSources: new Map(outsideSupport) }
     const projected = foughtCombatant(loaded, rules, { ...data, picks: roster }, prepared(built), {
       attachmentChoices: false,
       cache,
@@ -398,7 +404,7 @@ export async function* combatLoadoutCandidates(
     // Wargear the simulator cannot see leaves the equipment alike, so what it adds and costs keeps both loadouts.
     const equipmentKey = await digest(
       JSON.stringify([
-        candidate.members.map(({ pick: _pick, ...description }) => description),
+        candidate.members.map(({ pick: _pick, rules: held, ...description }) => ({ ...description, rules: held.map(ruleKey) })),
         candidate.freeAdditions,
         candidate.wargearPoints,
       ]),

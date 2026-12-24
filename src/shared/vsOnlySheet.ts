@@ -83,6 +83,11 @@ const roleOf = (record: VsAttachment) => record.kind ?? (record.joins ? 'support
  * whose records let them join hosts they don't name. The list's own check still judges each.
  */
 export function vsOnlyJoiners(loaded: LoadedCatalogue, catalogueId: string, name: string, unnamed = false): DatasheetRelationship[] {
+  return cachedIn(joiners, loaded, `${catalogueId}:${unnamed}:${name}`, () => joinersOf(loaded, catalogueId, name, unnamed))
+}
+const joiners = new WeakMap<LoadedCatalogue, Map<string, DatasheetRelationship[]>>()
+
+function joinersOf(loaded: LoadedCatalogue, catalogueId: string, name: string, unnamed: boolean): DatasheetRelationship[] {
   const wanted = unitNameKey(name)
   const records = attachmentIndexFor(loaded, catalogueId).attachments ?? {}
   return vsOnlyUnitsIn(loaded, catalogueId).flatMap(({ entryId, unit }) => {
@@ -233,9 +238,9 @@ function vsUnitSheet(
   if (!definitions) return null
   const unitName = vsUnitName(unit)
   // Who may join it: the units VS Data's records let.
-  const joiners = vsOnlyJoiners(loaded, catalogueId, unitName).filter((joiner) => joiner.entryId !== entryId)
+  const joining = vsOnlyJoiners(loaded, catalogueId, unitName).filter((joiner) => joiner.entryId !== entryId)
   const relatedBy = (role: 'leader' | 'support') =>
-    joiners.filter((joiner) => joiner.kind === role).map(({ kind: _kind, ...joiner }) => joiner)
+    joining.filter((joiner) => joiner.kind === role).map(({ kind: _kind, ...joiner }) => joiner)
   const names = loaded.vsRoster?.abilities?.names ?? {}
   const offers = loaded.vsRoster?.abilities?.offers ?? {}
   const carried = offered ? vsOfferedAbilities(definitions, unit.id) : vsCarriedAbilities(definitions, picked)
