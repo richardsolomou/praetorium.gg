@@ -56,7 +56,7 @@ async function openSection(sent?: Record<string, RuleSummary>) {
   client.setQueryData(ruleSectionQuery('core-rules', 'moving').queryKey, {
     document: document_,
     section: { id: 'moving', slug: 'moving', title: 'Moving', entries: [entry] },
-  } as never)
+  })
   if (sent) client.setQueryData(sentRulesKey(null), sent)
   const container = document.createElement('div')
   document.body.append(container)
