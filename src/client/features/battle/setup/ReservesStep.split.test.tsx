@@ -59,7 +59,7 @@ function Setup({ start = army() }: { start?: Command }) {
     sent.push(command)
     setCommands((current) => [...current, command])
   }
-  return <ReservesStep view={view} sides={sides(view)} send={send} problem={null} sentFrom={null} onSent={() => {}} />
+  return <ReservesStep view={view} sides={sides(view)} busy={false} send={send} problem={null} sentFrom={null} onSent={() => {}} />
 }
 
 beforeEach(async () => {
@@ -197,9 +197,17 @@ describe('a split the service doesn’t take', () => {
     const { data } = useQuery({ ...battleQuery('sample'), enabled: false })
     const { view } = data as ReturnType<typeof screen>
     const [sentFrom, setSentFrom] = useState<string | null>(null)
-    const { send, problem } = useCommand('sample', view.seq)
+    const { send, problem, pending } = useCommand('sample', view.seq)
     return (
-      <ReservesStep view={view} sides={sides(view)} send={send} problem={problem?.text ?? null} sentFrom={sentFrom} onSent={setSentFrom} />
+      <ReservesStep
+        view={view}
+        sides={sides(view)}
+        busy={pending}
+        send={send}
+        problem={problem?.text ?? null}
+        sentFrom={sentFrom}
+        onSent={setSentFrom}
+      />
     )
   }
   const openTable = (commands: Command[]) => {

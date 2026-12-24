@@ -1,4 +1,4 @@
-import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
+import { setImmediate as yieldToEventLoop, setTimeout as rest } from 'node:timers/promises'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { RecentlyUsed, remember } from '../core/collections'
 import type { RosterPick } from '../core/roster'
@@ -133,8 +133,17 @@ async function pricedOnce(roster: PricedRoster, variant: string, input: Paramete
 type RosterAssessment = { verdict: RosterVerdict; points: number | null; fielded: FieldedUnit[] }
 const rosterVerdictCache = new RecentlyUsed<string, RosterAssessment>(10_000)
 
-/** Each list's assessment, by position; `cache: false` neither reads nor keeps one, for an input that may not be whole. */
-export async function cachedRosterAssessmentsFor(rosters: readonly PricedRoster[], { cache = true } = {}) {
+/**
+ * How long pricing nobody waits for rests after each 8 ms of work. A request takes a dozen or more turns of the event
+ * loop, one for each query, so work that only gave way for one turn at a time held a press for nearly as long as it ran.
+ */
+const BACKGROUND_REST_MS = 16
+
+/**
+ * Each list's assessment, by position; `cache: false` neither reads nor keeps one, for an input that may not be whole.
+ * `background` rests between slices of the work, for a job no reader waits for.
+ */
+export async function cachedRosterAssessmentsFor(rosters: readonly PricedRoster[], { cache = true, background = false } = {}) {
   if (!rosters.length) return []
   const revision = await catalogueRevision()
   const keys = rosters.map((roster) => inputKey(roster, revision))
@@ -166,7 +175,7 @@ export async function cachedRosterAssessmentsFor(rosters: readonly PricedRoster[
         const input = savedRosterPriceInput(rosters[index]!)
         if (!prices[position]) await loadSavedVersions(loaded, input)
         if (performance.now() >= deadline) {
-          await yieldToEventLoop()
+          await (background ? rest(BACKGROUND_REST_MS, undefined, { ref: false }) : yieldToEventLoop())
           deadline = performance.now() + 8
         }
         const roster = rosters[index]!

@@ -26,7 +26,7 @@ export type PointsNoticeReads = {
 const appReads: PointsNoticeReads = {
   factionIndex: () => app().factionIndexFor(),
   pricesRevision: (catalogueId) => app().pricesRevision(catalogueId),
-  assess: (rosters) => cachedRosterAssessmentsFor(rosters),
+  assess: (rosters) => cachedRosterAssessmentsFor(rosters, { background: true }),
 }
 
 /**

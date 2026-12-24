@@ -2,9 +2,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { LocalState } from '../../contracts/localState'
 import { localWorkKey } from '../queries/queryKeys'
+import { LOCAL_SAVE_FAILED_EVENT } from './localStorage'
 import { SyncStatus } from './SyncStatus'
 
 const local = vi.hoisted(() => ({ state: null as LocalState | null }))
@@ -77,4 +79,11 @@ it('hides the status once the waiting change syncs', async () => {
     await vi.advanceTimersByTimeAsync(0)
   })
   expect(banner()).toBeNull()
+})
+
+it('says why a save nothing was waiting on failed', () => {
+  const shown = vi.spyOn(toast, 'error').mockReturnValue('local-save')
+  window.dispatchEvent(new CustomEvent(LOCAL_SAVE_FAILED_EVENT, { detail: new Error('Changes could not be saved on this device.') }))
+  expect(shown.mock.lastCall?.[0]).toBe('Changes could not be saved on this device.')
+  shown.mockRestore()
 })

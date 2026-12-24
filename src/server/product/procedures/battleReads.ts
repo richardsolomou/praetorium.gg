@@ -9,7 +9,7 @@ import { commandSchema } from '../../../core/commands'
 import { standingsViewQuery, compareStandings, currentRating } from '../../../core/standings'
 import { isGuestSeat } from '../../../core/newBattle'
 import { claimedLog } from '../../../core/guestSession'
-import { groupBy } from '../../../core/collections'
+import { groupBy, remember } from '../../../core/collections'
 import { historyCopy } from '../../../core/historyIds'
 import { IMPORT_SOURCES } from '../../../core/importSources'
 import { battleResultWriteSchema } from '../../../contracts/battleResults'
@@ -85,28 +85,33 @@ export type BattleSeats = Awaited<ReturnType<typeof battleSeats>>
 
 export async function battleData(ctx: Context, battleId: string, seated?: BattleSeats) {
   const { battle, rows, seats } = seated ?? (await battleSeats(ctx, battleId))
-  return { battle, seats, log: battleLog(await ctx.db.commands.battleId.filter(battleId), rows) }
+  return { battle, seats, log: battleLog(await ctx.db.commands.battleId.filter(battleId), rows, parsedIn(ctx)) }
+}
+
+type ParsedCommand = { command: Command; operationId?: string } | null
+const parsedCommands = new WeakMap<Context, Map<string, ParsedCommand>>()
+/** The stored commands this transaction has parsed, by their text, since a write folds its battle's log again as it commits. */
+const parsedIn = (ctx: Context) => remember(parsedCommands, ctx, () => new Map<string, ParsedCommand>())
+
+/** A stored command as its schema reads it, or null for one it can't, which every reader leaves out of the log. */
+function parsedCommand(stored: string): ParsedCommand {
+  const body: unknown = JSON.parse(stored)
+  const command = commandSchema.safeParse(body)
+  const operationId = (body as { $sync?: Partial<BattleSync> }).$sync?.operationId
+  return command.success ? { command: command.data, ...(operationId ? { operationId } : {}) } : null
 }
 
 /** A battle's log from its command rows, in order, with each claimed guest seat's commands under the account that claimed it. */
-export function battleLog(commands: readonly RowOf<typeof schema.commands>[], rows: readonly SeatRow[]) {
+export function battleLog(
+  commands: readonly RowOf<typeof schema.commands>[],
+  rows: readonly SeatRow[],
+  parsed = new Map<string, ParsedCommand>(),
+) {
   const written = [...commands]
     .sort((left, right) => left.seq - right.seq)
     .flatMap((row): LoggedCommand[] => {
-      const body: unknown = JSON.parse(row.body)
-      const command = commandSchema.safeParse(body)
-      const metadata = (body as { $sync?: Partial<BattleSync> }).$sync
-      return command.success
-        ? [
-            {
-              seq: row.seq,
-              by: row.userId,
-              at: safeNumber(row.at),
-              command: command.data,
-              ...(metadata?.operationId ? { operationId: metadata.operationId } : {}),
-            },
-          ]
-        : []
+      const read = remember(parsed, row.body, () => parsedCommand(row.body))
+      return read ? [{ seq: row.seq, by: row.userId, at: safeNumber(row.at), ...read }] : []
     })
   // Every product read of a battle passes through here, so no reader sees a claimed guest seat by its old name.
   return claimedLog(

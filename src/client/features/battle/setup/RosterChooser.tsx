@@ -29,6 +29,7 @@ export function RosterChooser({
   selectedId,
   loading,
   pending,
+  busyId,
   onChoose,
   onChangeSize,
   error,
@@ -49,6 +50,8 @@ export function RosterChooser({
   selectedId: string | null
   loading: boolean
   pending: boolean
+  /** The list being fielded now, whose row shows it. */
+  busyId: string | null
   onChoose: (roster: SavedRoster, problem?: RosterProblem | null) => void
   /** Hands over to the battle's size, when no list fits the one it has. */
   onChangeSize: () => void
@@ -87,7 +90,7 @@ export function RosterChooser({
             <>
               <SectionHeading title={`${forPlayer}’s public rosters`} count={playerLists.length} className="mb-0" />
               <div className="phone-bleed">
-                <LentRosterList rosters={playerLists} selectedId={selectedId} disabled={pending} onChoose={onChoose} />
+                <LentRosterList rosters={playerLists} selectedId={selectedId} disabled={pending} busyId={busyId} onChoose={onChoose} />
               </div>
             </>
           ) : null}
@@ -143,7 +146,14 @@ export function RosterChooser({
           ) : filter.rosters.length ? (
             <>
               <SectionHeading title="Rosters" count={filter.rosters.length} className="mb-0" />
-              <RosterChoices rosters={filter.rosters} sort={filter.sort} selectedId={selectedId} disabled={pending} onSelect={onChoose} />
+              <RosterChoices
+                rosters={filter.rosters}
+                sort={filter.sort}
+                selectedId={selectedId}
+                disabled={pending}
+                busyId={busyId}
+                onSelect={onChoose}
+              />
             </>
           ) : filter.lent.length ? null : (
             <NoFilterMatches>No rosters match these filters.</NoFilterMatches>
@@ -152,7 +162,7 @@ export function RosterChooser({
             <>
               <SectionHeading title="Lent by friends" count={filter.lent.length} className="mb-0" />
               <div className="phone-bleed">
-                <LentRosterList rosters={filter.lent} selectedId={selectedId} disabled={pending} onChoose={onChoose} />
+                <LentRosterList rosters={filter.lent} selectedId={selectedId} disabled={pending} busyId={busyId} onChoose={onChoose} />
               </div>
             </>
           ) : null}

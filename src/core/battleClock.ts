@@ -29,6 +29,13 @@ function position(state: BattleState): Omit<ClockSpan, 'ms'> | null {
 /** What a phase advance closed: the phase's time so far and, where the turn ended with it, the turn's. */
 export type AdvanceTime = { phase: number; turn: number | null }
 
+export type AdvanceTimes = ReadonlyMap<number, AdvanceTime>
+
+/** What a walk of a log's first `through` entries found: read-only, and small beside the battle it walked. */
+export type ClockWalk = { readonly through: number; readonly clock: BattleClock; readonly advances: AdvanceTimes }
+
+const spanKey = ({ side, round, phase }: Omit<ClockSpan, 'ms'>) => `${side}:${round}:${phase}`
+
 type Seats = [
   playerIds: readonly PlayerId[],
   log: readonly LoggedCommand[],
@@ -43,18 +50,23 @@ type Seats = [
  * the side whose turn it was rewound from. This walks every logged command instead,
  * undone ones included, and gives each gap between commands to wherever the battle
  * stood during it. Returning to a phase adds to its time rather than restarting it.
- * Each undo refolds the log so far, which bounds the work by undos times log length.
+ * Each undo refolds the log so far, which bounds the work by undos times log length. `from`, the walk of this same log's
+ * first entries, spares the undos among them: one fold stands the battle where that walk left it. A walk is never changed.
  */
-function walk(...[playerIds, log, playerSides, automatedPlayerIds = []]: Seats) {
-  let state = emptyBattle(playerIds, playerSides, automatedPlayerIds)
-  const spans = new Map<string, ClockSpan>()
-  const advances = new Map<number, AdvanceTime>()
-  let running: BattleClock['running'] = null
-  let stood: Omit<ClockSpan, 'ms'> | null = null
-  let holder: number | null = null
-  for (const [index, entry] of log.entries()) {
+export function walkClock([playerIds, log, playerSides, automatedPlayerIds = []]: Seats, from?: ClockWalk): ClockWalk {
+  if (from?.through === log.length) return from
+  let state = from
+    ? reduceBattle(playerIds, log.slice(0, from.through), playerSides, automatedPlayerIds)
+    : emptyBattle(playerIds, playerSides, automatedPlayerIds)
+  const spans = new Map(from?.clock.spans.map((span) => [spanKey(span), { ...span }]))
+  const advances = new Map(from?.advances)
+  let running = from?.clock.running ?? null
+  let holder = from?.clock.holder ?? null
+  let stood = from ? position(state) : null
+  for (const [offset, entry] of log.slice(from?.through ?? 0).entries()) {
+    const index = (from?.through ?? 0) + offset
     if (running) {
-      const key = `${running.side}:${running.round}:${running.phase}`
+      const key = spanKey(running)
       const span = spans.get(key) ?? { side: running.side, round: running.round, phase: running.phase, ms: 0 }
       span.ms += Math.max(0, entry.at - running.since)
       spans.set(key, span)
@@ -75,13 +87,13 @@ function walk(...[playerIds, log, playerSides, automatedPlayerIds = []]: Seats) 
     running = at && holder !== null && !state.clockPaused ? { ...at, side: holder, since: entry.at } : null
   }
   const limitMs = state.settings.clockLimitMinutes ? state.settings.clockLimitMinutes * 60_000 : null
-  return { clock: { spans: [...spans.values()], running, paused: state.clockPaused, holder, limitMs }, advances }
+  return { through: log.length, clock: { spans: [...spans.values()], running, paused: state.clockPaused, holder, limitMs }, advances }
 }
 
-export const battleClock = (...seats: Seats): BattleClock => walk(...seats).clock
+export const battleClock = (...seats: Seats): BattleClock => walkClock(seats).clock
 
 /** What each phase advance closed, by its sequence number, for the report to say beside it. */
-export const advanceTimes = (...seats: Seats): ReadonlyMap<number, AdvanceTime> => walk(...seats).advances
+export const advanceTimes = (...seats: Seats): AdvanceTimes => walkClock(seats).advances
 
 export type ClockMatch = Partial<Omit<ClockSpan, 'ms'>>
 

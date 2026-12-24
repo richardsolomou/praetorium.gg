@@ -3,6 +3,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { emptyLocalState } from '../../contracts/localState'
 import { saveRosterSchema } from '../../contracts/schemas'
 import { rosterAccess, rosterBootstrap, saveRoster, savedRosterSummaries, projectLocalState } from '../functions'
+import { savingAtOnce } from './localState.fixtures'
 import { configureLocalRuntime, localEngine, rememberDocument, stopLocalRuntime } from './localRuntime'
 import { savedRosterPageKey } from '../queries/queryKeys'
 import { savedRosterPageQuery } from '../queries/rosters'
@@ -24,7 +25,7 @@ vi.mock('../../server/functions', () => ({
   savedRosterSummaries: mocks.summaries,
 }))
 vi.mock('../../server/functions/offline', () => ({ syncRoster: mocks.syncRoster, syncAction: vi.fn(), syncBattleCommand: vi.fn() }))
-vi.mock('./localStorage', () => ({ localStateStorage: mocks.storage }))
+vi.mock('./localStorage', () => ({ localStateStorage: (owner: string) => savingAtOnce(mocks.storage(owner)) }))
 vi.mock('../nativeBridge', () => ({ nativeBridgeVersion: () => undefined }))
 vi.mock('./construction', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./construction')>()),

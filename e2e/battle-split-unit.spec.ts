@@ -4,7 +4,7 @@ import {
   addUnit,
   chooseBattlefield,
   closeSetup,
-  openArmy,
+  openSetup,
   playerPanel,
   practiceBattle,
   seededRoster,
@@ -28,7 +28,9 @@ test('a squad splits between a Venom and the table, changes, rejoins, and plays 
   await waitForRosterSave(page, () => page.getByRole('menu').getByRole('menuitem', { name: SQUAD, exact: true }).click())
   await practiceBattle(page, roster)
   await chooseBattlefield(page)
-  const army = await openArmy(page)
+  // Both sides play the list, yours first.
+  const reserves = await openSetup(page, 'reserves')
+  const army = reserves.locator('article').first()
 
   await row(army, SQUAD)
     .getByRole('button', { name: `Split ${SQUAD}`, exact: true })
@@ -64,7 +66,7 @@ test('a squad splits between a Venom and the table, changes, rejoins, and plays 
   await changing.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(second).toContainText('with Archon')
 
-  await closeSetup(army)
+  await closeSetup(reserves)
   await startBattle(page)
   await playerPanel(page, 0)
     .getByRole('button', { name: `Units: ${roster}`, exact: true })

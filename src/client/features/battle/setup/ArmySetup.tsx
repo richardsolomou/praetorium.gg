@@ -1,5 +1,4 @@
 import { ChevronRight, Crown, Link2, QrCode, Smartphone, UserRound, UserRoundPlus, X } from 'lucide-react'
-import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
@@ -122,7 +121,18 @@ export function armySummary({ settingUp }: BattleSetup, army: Army) {
 }
 
 /** Whose Warlord leads a side whose allies brought one each. */
-export function WarlordToggle({ side, army, send }: { side: Side; army: Army; send: (command: Command) => void }) {
+export function WarlordToggle({
+  side,
+  army,
+  busy,
+  send,
+}: {
+  side: Side
+  army: Army
+  /** While another press is worked out, when one more would be ignored. */
+  busy: boolean
+  send: (command: Command) => void
+}) {
   const unit = army.units.find((candidate) => candidate.warlord)?.name ?? 'Warlord'
   const leads = side.warlord === army.playerId
   return (
@@ -130,6 +140,7 @@ export function WarlordToggle({ side, army, send }: { side: Side; army: Army; se
       variant="outline"
       size="xs"
       aria-pressed={leads}
+      disabled={busy}
       aria-label={`Make ${army.playerName}’s ${unit} the Warlord for ${sideName(side)}`}
       title={leads ? 'This Warlord leads the side' : 'Lead the side with this Warlord'}
       className={`gap-1 ${leads ? CHOSEN : CHOOSABLE}`}
@@ -147,14 +158,11 @@ export function ArmyDetails({
   side,
   army,
   onSimulate,
-  children,
 }: {
   setup: BattleSetup
   side: Side
   army: Army
   onSimulate: (selection: BattleCombatSelection) => void
-  /** Where its units start, before the first turn. */
-  children?: ReactNode
 }) {
   const { view, standing, send } = setup
   const seat = standing.seats.find((candidate) => candidate.playerId === army.playerId)
@@ -194,11 +202,10 @@ export function ArmyDetails({
         {leads && standing.sides[side.index]?.maySetWarlord ? (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-medium text-bone">Warlord for the side</span>
-            <WarlordToggle side={side} army={army} send={(command) => send?.(command)} />
+            <WarlordToggle side={side} army={army} busy={setup.busy} send={(command) => send?.(command)} />
           </div>
         ) : null}
       </div>
-      {children}
     </div>
   )
 }

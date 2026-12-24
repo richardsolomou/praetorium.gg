@@ -1,7 +1,7 @@
 import type { AppDatabase } from '../../db/database'
 import * as definitions from './procedures'
 import { productValue } from './procedures'
-import { decodeArguments, isProcedure, SenderError, type Procedure, type Signals } from './runtime'
+import { decodeArguments, isProcedure, SenderError, type Procedure, type Signals, type TransactionTiming } from './runtime'
 
 /** A product call the caller got wrong, such as a refused action; `status` is the HTTP status it answers with. */
 export class ProductRequestError extends Error {
@@ -31,11 +31,12 @@ export async function callProduct(
   publish: (signals: Signals) => void | Promise<void>,
   name: string,
   args: unknown[],
+  timing?: TransactionTiming,
 ) {
   const procedure = procedures.get(name)
   if (!procedure) throw new Error(`No product procedure ${name}`)
   try {
-    const { value, signals } = await procedure.run(database, decodeArguments(procedure.spec, args) as never)
+    const { value, signals } = await procedure.run(database, decodeArguments(procedure.spec, args) as never, timing)
     await publish(signals)
     return productValue(value)
   } catch (error) {

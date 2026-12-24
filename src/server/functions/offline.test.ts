@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { syncAction, syncBattleCommand } from './offline'
 import { builtRoster } from '../../core/battle.fixtures'
 import { emptyLocalState, type LocalState } from '../../contracts/localState'
+import { savingAtOnce } from '../../client/offline/localState.fixtures'
 import { SyncEngine } from '../../client/offline/syncEngine'
 import { ANNA, begun } from '../referee.fixtures'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
@@ -68,7 +69,7 @@ it.each(['createBattle', 'createSealedEventBattle'] as const)(
     let state = emptyLocalState('actor')
     const data = creation(kind)
     const engine = new SyncEngine(
-      { read: async () => state, change: async (update) => (state = update(state)) },
+      savingAtOnce({ read: async () => state, change: async (update) => (state = update(state)) }),
       async (operation) => {
         if (operation.kind === 'saveRoster') return { outcome: 'applied', data: 'Saved roster' }
         const answer = await invokeAction({ data })
@@ -250,7 +251,7 @@ it('syncs an unrelated roster after retaining a deleted battle command for revie
   let state = emptyLocalState('actor')
   const data = input()
   const engine = new SyncEngine(
-    { read: async () => state, change: async (update) => (state = update(state)) },
+    savingAtOnce({ read: async () => state, change: async (update) => (state = update(state)) }),
     async (operation) => {
       if (operation.kind !== 'battleCommand') return { outcome: 'applied', data: { name: 'Saved army' } }
       const answer = await invoke({ data })
@@ -283,7 +284,7 @@ async function syncQueued(workspace: BattleWorkspace, operationId: string, queue
   const resource = `battle:${workspace.battle.token}`
   let state: LocalState = { ...emptyLocalState(ANNA), documents: { [resource]: { data: workspace, serverVersion: workspace.serverSeq } } }
   const engine = new SyncEngine(
-    { read: async () => state, change: async (update) => (state = update(state)) },
+    savingAtOnce({ read: async () => state, change: async (update) => (state = update(state)) }),
     async (operation, current) => {
       const saved = operation.input as Omit<Parameters<typeof syncBattleCommand>[0]['data'], 'owner' | 'operationId'>
       const answer = await invoke({ data: { ...saved, owner: current.owner, operationId: operation.id } })

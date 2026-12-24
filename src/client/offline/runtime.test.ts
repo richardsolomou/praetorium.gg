@@ -15,6 +15,7 @@ import {
   offlineSearch,
   referenceRead,
   referenceData,
+  referenceRestored,
   searchDownload,
   setPublishedReference,
 } from './runtime'
@@ -296,4 +297,22 @@ it('searches the download together with the player’s own loaded lists', async 
       battles: undefined,
     })?.map((result) => result.href),
   ).toEqual(['/rosters/army', '/factions/necrons/datasheets/1'])
+})
+
+it('has a first tap wait for the saved download to be put back, though never for one that is not', async () => {
+  vi.stubGlobal('window', {})
+  vi.useFakeTimers()
+  const settled = vi.fn()
+  void referenceRestored().then(settled)
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(settled).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(settled).toHaveBeenCalledOnce()
+  vi.resetModules()
+  const page = await import('./runtime')
+  void page.referenceRestored().then(settled)
+  page.savedReferenceLookedFor()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(settled).toHaveBeenCalledTimes(2)
+  vi.useRealTimers()
 })

@@ -12,6 +12,7 @@ import {
 } from './productSignals'
 import { setLiveProductRefresh } from './liveProductRefresh'
 import { holdRealtimeClient, realtimeToken, STATE_INVALIDATED } from './realtime'
+import { watchBattleAnswers } from './offline/confirmedBattles'
 import { battleCommandsSettled } from './pendingWrites'
 import { battleReplayKey, meKey, reportKey, scoringDraftsKey } from './queries/queryKeys'
 
@@ -24,6 +25,7 @@ const BATTLE_RETRY_MS = 10_000
 export function useLiveBattle(token: string) {
   const queryClient = useQueryClient()
   const [subscribed, setSubscribed] = useState(false)
+  useEffect(() => watchBattleAnswers(token), [token])
   const refresh = useCallback(
     function refreshBattle(seq?: number, waited = false) {
       // This device's own command signals before its answer arrives, so the answer is awaited rather than fetched twice;

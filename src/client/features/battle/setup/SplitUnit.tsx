@@ -69,6 +69,7 @@ export function SplitUnitPanel({
   view,
   army,
   unit,
+  busy,
   onSave,
   onCancel,
 }: {
@@ -76,6 +77,8 @@ export function SplitUnitPanel({
   army: Army
   /** The whole unit, or its first half to change how it is split. */
   unit: Unit
+  /** While another press is worked out, when one more would be ignored. */
+  busy: boolean
   onSave: (command: SplitCommand) => void
   onCancel: () => void
 }) {
@@ -189,7 +192,7 @@ export function SplitUnitPanel({
           </Button>
           <Button
             size="xs"
-            disabled={refusal !== null || loading}
+            disabled={busy || refusal !== null || loading}
             aria-describedby={id}
             onClick={() => onSave({ kind: 'split-unit', unitKey: unit.key, split, playerId: army.playerId })}
           >

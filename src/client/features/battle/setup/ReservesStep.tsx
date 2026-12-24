@@ -20,7 +20,8 @@ import type { BattleView } from '../../../../core/battleView'
 import { RuleText, SummaryById, SummaryByName } from '../../../components/RuleText'
 import { DatasheetUnit, datasheetUnit } from '../../../components/UnitFromVsData'
 import { type Army, NO_UNITS, type Side, unitless } from '../../../sides'
-import { formationLabel, SetupNote, SetupSidePanel } from './chrome'
+import { cn } from '@/lib/utils'
+import { formationLabel, offPhone, SetupNote, SetupSidePanel } from './chrome'
 import { reserveSections, reserveUnitLabel } from './reservesModel'
 import { halfModels, type SplitCommand, splitsOpen, SplitUnitPanel, transportsSplitting } from './SplitUnit'
 import { asSentence, countLabel } from '../../../text'
@@ -37,12 +38,15 @@ type Props = {
   /** The unit row that sent the latest move, owned by the page so a move elsewhere clears it. */
   sentFrom: string | null
   onSent: (row: string) => void
-  /** The one army to show, whose allies still share its side's reserve points. */
-  only?: string
+  /** The side a phone shows, where a wide screen shows both. */
+  shown?: number
+  /** While another press is worked out, when one more would be ignored. */
+  busy: boolean
 }
 /** Everything a unit row needs to judge and send a move, and to say why one was refused. */
 type Moves = {
   view: BattleView
+  busy: boolean
   /** Sends a move, remembering which unit row it came from. */
   move: (row: string, command: FormationCommand | PickCommand | SplitCommand) => void
   /** The server's refusal of the latest move, for the row it came from. */
@@ -52,10 +56,11 @@ type Moves = {
 }
 
 /** Where every unit starts, with both sides’ units and formation controls always visible. */
-export function ReservesStep({ view, sides, send, problem, sentFrom, onSent, only }: Props) {
+export function ReservesStep({ view, sides, send, problem, sentFrom, onSent, shown, busy }: Props) {
   const refocusRef = useRef<string | null>(null)
   const moves: Moves = {
     view,
+    busy,
     refocusRef,
     move: (row, command) => {
       onSent(row)
@@ -73,27 +78,25 @@ export function ReservesStep({ view, sides, send, problem, sentFrom, onSent, onl
       ) : null}
       <div className={`grid items-start gap-6 ${sides.length > 1 ? 'md:grid-cols-2' : ''}`}>
         {sides.map((side) => (
-          <ReserveSide key={side.index} side={side} moves={moves} only={only} />
+          <ReserveSide key={side.index} side={side} moves={moves} className={offPhone(side, shown)} />
         ))}
       </div>
     </div>
   )
 }
 
-function ReserveSide({ side, moves, only }: { side: Side; moves: Moves; only?: string }) {
+function ReserveSide({ side, moves, className }: { side: Side; moves: Moves; className: string }) {
   const totals = side.armies.length > 1 ? strategicReserveSideTotals(side.armies) : null
   return (
-    <SetupSidePanel side={side} className="space-y-3">
+    <SetupSidePanel side={side} className={cn('space-y-3', className)}>
       {totals ? (
         <span className="block text-xs text-dim">
           {totals.points}/{totals.limit} reserve points shared
         </span>
       ) : null}
-      {side.armies
-        .filter((army) => !only || army.playerId === only)
-        .map((army) => (
-          <ArmySetup key={army.playerId} army={army} multiple={side.armies.length > 1} moves={moves} />
-        ))}
+      {side.armies.map((army) => (
+        <ArmySetup key={army.playerId} army={army} multiple={side.armies.length > 1} moves={moves} />
+      ))}
     </SetupSidePanel>
   )
 }
@@ -256,6 +259,7 @@ function UnitFormationRow({
               <Button
                 variant="outline"
                 size="xs"
+                disabled={moves.busy}
                 aria-label={`Rejoin ${host.name}`}
                 onClick={() => {
                   closePanel()
@@ -272,7 +276,7 @@ function UnitFormationRow({
                   key={formation}
                   variant="outline"
                   size="xs"
-                  disabled={refusal !== null}
+                  disabled={moves.busy || refusal !== null}
                   aria-describedby={refusal ? `${reasonId}-${reasons.indexOf(refusal)}` : undefined}
                   aria-label={`${returning ? 'Redeploy' : 'Start'} ${host.name} ${returning ? 'into' : 'in'} ${formationLabel(formation)}`}
                   onClick={() => moves.move(row, command)}
@@ -296,6 +300,7 @@ function UnitFormationRow({
           view={moves.view}
           army={army}
           unit={host}
+          busy={moves.busy}
           onCancel={closePanel}
           onSave={(command) => {
             closePanel()
@@ -343,7 +348,7 @@ function GrantPicks({ army, unit, row, moves }: { army: Army; unit: AttachedUnit
               variant={picked ? 'secondary' : 'outline'}
               size="xs"
               aria-pressed={picked}
-              disabled={reason !== null}
+              disabled={moves.busy || reason !== null}
               aria-describedby={reason || offer.limited ? `${reasonId}-${index}` : undefined}
               aria-label={`${picked ? 'Take back' : 'Pick'} ${unit.host.name} for ${offer.rule}`}
               onClick={() => moves.move(row, command)}
@@ -446,7 +451,7 @@ function TransportBoarding({
                       <Button
                         variant={embarked ? 'secondary' : 'outline'}
                         size="xs"
-                        disabled={refusal !== null}
+                        disabled={moves.busy || refusal !== null}
                         aria-describedby={refusal ? `${reasonId}-${unit.host.key}` : undefined}
                         aria-label={`${embarked ? 'Disembark' : 'Embark'} ${reserveUnitLabel(units, unit)} ${embarked ? 'from' : 'in'} ${name}`}
                         onClick={() => moves.move(row, command)}

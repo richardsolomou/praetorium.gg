@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { commands } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
 import { ProductOperator } from './productOperator'
 import { attachedRoster, builtRoster } from '../core/battle.fixtures'
@@ -12,6 +14,39 @@ describe.skipIf(!process.env.DATABASE_URL)('battle store', () => {
     fresh = await freshDatabase()
   })
   afterAll(() => fresh?.close())
+
+  it('leaves a stored command it can’t read, and fields it doesn’t know, out of a read and of a command’s answer', async () => {
+    const operator = new ProductOperator(fresh.database)
+    const battleId = randomUUID()
+    const token = randomUUID()
+    const creatorId = randomUUID()
+    await operator.createBattle({ id: battleId, token, userId: creatorId, opponentIds: [randomUUID()], now: Date.now() })
+    const note = (expectedSeq: number, text: string) =>
+      operator.submit({ battleId, userId: creatorId, expectedSeq, command: { kind: 'add-note', text }, now: Date.now() })
+    await operator.submit({ battleId, userId: creatorId, expectedSeq: 0, command: builtRoster('Mine', ['Squad']), now: Date.now() })
+    const stored = (seq: number, body: object) =>
+      fresh.database
+        .update(commands)
+        .set({ body: JSON.stringify(body) })
+        .where(eq(commands.key, JSON.stringify([battleId, seq])))
+    await operator.submit({ battleId, userId: creatorId, expectedSeq: 1, command: { kind: 'set-painted', painted: true }, now: Date.now() })
+    await operator.submit({
+      battleId,
+      userId: creatorId,
+      expectedSeq: 2,
+      command: { kind: 'set-painted', painted: false },
+      now: Date.now(),
+    })
+    await stored(2, { kind: 'set-painted', painted: 'yes' })
+    await stored(3, { kind: 'set-painted', painted: false, unknown: 'field' })
+    const kept = [1, 3]
+    const read = (await operator.battleByToken(token))!.log
+    expect(read.map(({ seq }) => seq)).toEqual(kept)
+    expect(read[1]!.command).toEqual({ kind: 'set-painted', painted: false })
+    const { result, log } = await note(3, 'refused during setup')
+    expect(result.outcome).toBe('refused')
+    expect(log).toEqual(read)
+  })
 
   it('serializes mission nominations and restores their original identity after undo', async () => {
     const operator = new ProductOperator(fresh.database)

@@ -23,6 +23,15 @@ export function Ring({ done, next = false }: { done: boolean; next?: boolean }) 
   )
 }
 
+/** {@link Ring} for a part the player ticks off: square, so it reads as a box to press. */
+export function TickBox({ done, next = false }: { done: boolean; next?: boolean }) {
+  return done ? (
+    <Ring done />
+  ) : (
+    <span aria-hidden className={cn('size-5.5 shrink-0 rounded-md border-2', next ? 'border-parchment' : 'border-runner-hi')} />
+  )
+}
+
 /** Something the step says in passing: what a rule implies, or who may do this. */
 export function SetupNote({ children, className = '' }: { children: ReactNode; className?: string }) {
   return <p className={cn('border-l-2 border-edge pl-3 text-xs text-dim', className)}>{children}</p>
@@ -52,6 +61,9 @@ export function SetupSidePanel({
     </div>
   )
 }
+
+/** Hides a side a phone's switch isn't on; from `md` a dialog lists both beside each other. */
+export const offPhone = (side: Side, shown: number | undefined) => (shown === undefined || side.index === shown ? '' : 'max-md:hidden')
 
 /**
  * How a chosen thing looks, wherever setup asks for one.

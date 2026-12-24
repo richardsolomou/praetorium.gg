@@ -1,7 +1,6 @@
 import { Button } from '@/components/ui/button'
 import { FIXED_SECONDARIES } from '../../../../core/battle'
 import { sameMissionId } from '../../../../core/legacyIds'
-import type { Side } from '../../../sides'
 import { asSentence } from '../../../text'
 import type { MissionDetails } from '../MissionCards'
 import { useArmyRules } from '../sideRules'
@@ -72,7 +71,7 @@ export function Missions({ setup, onRead }: { setup: BattleSetup; onRead: (detai
               {!patrol || side.dispositionChoices.length > 1 ? (
                 <SideDispositionChoice side={side} nameDisposition={nameDisposition} send={send} />
               ) : null}
-              {side.warlordChoices.length > 1 && state.maySetWarlord ? <Warlords side={side} send={send} /> : null}
+              {side.warlordChoices.length > 1 && state.maySetWarlord ? <Warlords side={side} busy={setup.busy} send={send} /> : null}
               {patrol ? null : (
                 <div className="space-y-2">
                   <h4 className="text-sm font-medium text-dim">Secondary missions</h4>
@@ -106,14 +105,14 @@ export function Missions({ setup, onRead }: { setup: BattleSetup; onRead: (detai
   )
 }
 
-function Warlords({ side, send }: { side: Side; send: Parameters<typeof WarlordToggle>[0]['send'] }) {
+function Warlords({ side, busy, send }: Pick<Parameters<typeof WarlordToggle>[0], 'side' | 'busy' | 'send'>) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="text-sm font-medium text-dim">Warlord</span>
       {side.armies
         .filter((army) => side.warlordChoices.includes(army.playerId))
         .map((army) => (
-          <WarlordToggle key={army.playerId} side={side} army={army} send={send} />
+          <WarlordToggle key={army.playerId} side={side} army={army} busy={busy} send={send} />
         ))}
     </div>
   )

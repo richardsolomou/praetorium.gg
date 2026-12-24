@@ -41,6 +41,19 @@ describe('what a battle still has to set up', () => {
     expect(nextItem(list)?.id).toBe(`army-${ALICE}`)
   })
 
+  it('asks for reserves and deployment once an army with units is in, of a player who can tick them off', () => {
+    const none: [string, Command][] = [[ALICE, configure()]]
+    const one: [string, Command][] = [...none, [ALICE, army]]
+    const steps = (list: ReturnType<typeof items>) =>
+      list.map((item) => item.id).filter((id) => ['reserves', 'deploy', 'moves'].includes(id))
+    const ticked = (step: string) => step === 'reserves'
+    expect(steps(items([ALICE, BOB], none, { ticked }))).toEqual([])
+    // No unit of this army moves before the battle, so there is nothing to tick off for that.
+    expect(steps(items([ALICE, BOB], one, { ticked }))).toEqual(['reserves', 'deploy'])
+    expect(items([ALICE, BOB], one, { ticked }).find((item) => item.id === 'reserves')?.done).toBe(true)
+    expect(steps(items([ALICE, BOB], one))).toEqual([])
+  })
+
   it('leaves the battlefield until both armies are in, so it is never what comes next', () => {
     const list = items(
       [ALICE, BOB],

@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import { emptyLocalState } from '../../contracts/localState'
+import { savingAtOnce } from './localState.fixtures'
 import { configureLocalRuntime, localEngine, stopLocalRuntime } from './localRuntime'
 const mocks = vi.hoisted(() => ({ storage: vi.fn(), syncAction: vi.fn(), syncBattleCommand: vi.fn(), workspace: vi.fn() }))
-vi.mock('./localStorage', () => ({ localStateStorage: mocks.storage }))
+vi.mock('./localStorage', () => ({ localStateStorage: (owner: string) => savingAtOnce(mocks.storage(owner)) }))
 vi.mock('../nativeBridge', () => ({ nativeBridgeVersion: () => undefined }))
 vi.mock('../../server/functions/offline', () => ({
   syncRoster: vi.fn(),
@@ -62,6 +63,7 @@ it.each(['createBattle', 'createSealedEventBattle'] as const)(
 
 it.each([
   ['keeps the service’s copy of a press it took before the window closed', undefined, 'none left'],
+  ['leaves that press for review when another account’s copy is what it reads', 'as bob', 'conflict'],
   ['leaves that press for review once the player went on from the device’s copy', 'before', 'conflict'],
   ['leaves that press for review when the player goes on while it syncs', 'during', 'conflict'],
 ] as const)('%s', async (_name, continued, outcome) => {
@@ -80,7 +82,7 @@ it.each([
   const goOn = () => ({ ...queued(crypto.randomUUID(), false), input: { token: 'battle', expectedSeq: 5 } })
   mocks.workspace.mockImplementation(async () => {
     if (continued === 'during') state = { ...state, operations: [...state.operations, goOn()] }
-    return { workspace: service }
+    return { workspace: service, screen: { kind: 'battle', view: { viewerId: continued === 'as bob' ? 'bob' : 'alice' } } }
   })
   state = {
     ...state,

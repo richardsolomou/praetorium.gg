@@ -80,7 +80,7 @@ function Offer({ setup, item, sides }: { setup: BattleSetup; item: SetupItem; si
           {side.armies
             .filter((army) => side.warlordChoices.includes(army.playerId))
             .map((army) => (
-              <WarlordToggle key={army.playerId} side={side} army={army} send={(command) => send?.(command)} />
+              <WarlordToggle key={army.playerId} side={side} army={army} busy={setup.busy} send={(command) => send?.(command)} />
             ))}
         </div>
       ))}

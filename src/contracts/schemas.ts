@@ -1,3 +1,4 @@
+import { BATTLE_PARTS_VERSION } from '../core/battleParts'
 import { MISSION_SUMMARIES, RULE_SUMMARIES } from './rules'
 import { ADMIN_USER_ROLES, ADMIN_USER_SORTS } from '../admin'
 import { z } from 'zod'
@@ -113,6 +114,18 @@ const withStandardBudget = <T extends { limit: number; pointsBudget?: number | n
 const battlesCursor = z.object({ at: z.number().int().min(0), id })
 
 export const tokenSchema = z.object({ token })
+/**
+ * What a page holds of a battle (`BattleSince`), to be answered with only what differs. Any other version, or marks too long
+ * for a read's address, reads as nothing sent, which is answered in full.
+ */
+export const battleSinceSchema = z
+  .object({
+    v: z.literal(BATTLE_PARTS_VERSION),
+    parts: z.string().max(4_000).optional(),
+    log: z.union([z.literal(true), z.object({ seq: z.number().int().min(0), digest: z.string().max(64) })]).optional(),
+  })
+  .optional()
+  .catch(undefined)
 export const battleReplaySchema = z.object({ token, seq: z.number().int().min(1) })
 export const battleReplayBatchSchema = z.object({ token, seqs: z.array(z.number().int().min(1)).min(1).max(REPLAY_BATCH_SIZE) })
 const tournamentFields = {

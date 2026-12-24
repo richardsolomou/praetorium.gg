@@ -3,11 +3,12 @@ import { emptyLocalState, queryResource, type LocalOperation, type LocalState } 
 import { collectionCountsAsKey, collectionCountsKey, collectionKey, collectionProgressKey, collectionWishesKey } from '../queries/queryKeys'
 import { acknowledgedSince, discardLocalResource, hasSyncableWork, SyncEngine, type LocalStateStorage } from './syncEngine'
 import { SETTLE_MS } from '../useSettled'
+import { savingAtOnce } from './localState.fixtures'
 
 function memory(initial = emptyLocalState('player')): LocalStateStorage {
   let state = structuredClone(initial)
   let pending = Promise.resolve()
-  return {
+  return savingAtOnce({
     read: async () => structuredClone(state),
     change: async (update) => {
       let result!: LocalState
@@ -19,7 +20,7 @@ function memory(initial = emptyLocalState('player')): LocalStateStorage {
       await work
       return result
     },
-  }
+  })
 }
 const engineFor = (storage: LocalStateStorage, send: ConstructorParameters<typeof SyncEngine>[1]) => new SyncEngine(storage, send, () => {})
 const operation = (resource = 'roster:one'): LocalOperation => ({
@@ -332,6 +333,47 @@ it('saves a press made behind an unanswered one and syncs both in order once the
     log: { log: [...firstLog, { seq: 8, operationId: second.id }] },
   })
 })
+it.each([
+  ['the service took', true],
+  ['the page dropped', false],
+])('leaves nothing to land twice or replay from a press %s, in a window killed right after', async (_, landed) => {
+  const storage = memory()
+  // Killed before anything it deferred reaches the disk.
+  const page = engineFor(
+    { ...storage, defer: async (update) => update(await storage.read()), flush: () => {} },
+    async () => new Promise<never>(() => {}),
+  )
+  const press = operation('battle:one')
+  await page.send(press, { log: [{ seq: 1 }] })
+  await page.settle(press.id, landed)
+  page.stop()
+  const sent: string[] = []
+  // The service knows a press it took by its operation ID, and acknowledges it rather than taking it again.
+  await engineFor(storage, async ({ id }) => (sent.push(id), { outcome: 'applied', data: 'acknowledged' })).sync()
+  expect({ sent, queued: (await storage.read()).operations }).toEqual({ sent: landed ? [press.id] : [], queued: [] })
+})
+it('saves a press on its way at once, and has another window neither send nor drop it while its answer waits to be saved', async () => {
+  const storage = memory()
+  const waiting: ((state: LocalState) => LocalState)[] = []
+  const later: LocalStateStorage = {
+    ...storage,
+    defer: async (update) => (waiting.push(update), update(await storage.read())),
+    flush: () => {},
+  }
+  const page = engineFor(later, async () => new Promise<never>(() => {}))
+  const press = operation('battle:one')
+  await page.send(press, { log: [{ seq: 1 }] })
+  const saved = async () => (await storage.read()).sending?.map((send) => send.operation.id)
+  expect({ deferred: waiting.length, saved: await saved() }).toEqual({ deferred: 0, saved: [press.id] })
+  // The service took it, and taking it back waits for the next save.
+  await page.settle(press.id, true)
+  const sent: string[] = []
+  await engineFor(storage, async ({ id }) => (sent.push(id), { outcome: 'applied', data: 'synced' })).sync()
+  expect({ sent, queued: (await storage.read()).operations, saved: await saved() }).toEqual({ sent: [], queued: [], saved: [press.id] })
+  for (const update of waiting) await storage.change(update)
+  expect(await saved()).toBeUndefined()
+  page.stop()
+})
 it('takes back the presses saved behind one that is taken back, keeping one another page saved without it', async () => {
   const storage = memory()
   await storage.change((state) => ({ ...state, documents: { 'battle:one': { data: { log: [{ seq: 6 }] }, serverVersion: 6 } } }))
@@ -372,14 +414,14 @@ it('keeps a battle history downloaded after a press was sent, dropping the press
 })
 it('reports a press as unsaved when storage drops sends, as an older phone shell does', async () => {
   const storage = memory()
-  const shell: LocalStateStorage = {
+  const shell = savingAtOnce({
     read: () => storage.read(),
     change: (update) =>
       storage.change((state) => {
         const { sending: _dropped, ...kept } = update(state)
         return kept
       }),
-  }
+  })
   expect(await engineFor(shell, async () => new Promise<never>(() => {})).send(operation('battle:one'), { log: [] })).toBe(false)
 })
 it('refuses a concurrent local battle append without replacing the saved history', async () => {
@@ -458,10 +500,10 @@ function olderShell(): LocalStateStorage {
     ...state,
     operations: state.operations.map(({ related: _related, ...kept }) => kept),
   })
-  return {
+  return savingAtOnce({
     read: async () => parsedByOlderShell(await saved.read()),
     change: (update) => saved.change((state) => update(parsedByOlderShell(state))),
-  }
+  })
 }
 
 it('holds a shelf count typed after a move an older mobile shell saved, until the refused move is discarded', async () => {

@@ -9,7 +9,7 @@
  * here is English about a command the domain has already accepted and applied.
  */
 
-import { type AdvanceTime, advanceTimes } from './battleClock'
+import { type AdvanceTime, type AdvanceTimes, advanceTimes } from './battleClock'
 import { sidePlayers } from './battlePrimitives'
 import {
   type BattleMoment,
@@ -83,6 +83,8 @@ export function battleReport(
   playerIds: readonly PlayerId[] = players.map((player) => player.id),
   playerSides?: readonly number[],
   references?: BattleReportReferences | null,
+  /** What each phase advance closed, where the caller has already walked this log's clock. */
+  elapsed: AdvanceTimes = advanceTimes(playerIds, log, playerSides),
 ): ReportEntry[] {
   const deployments = new Map(references?.deployments.map((deployment) => [deployment.id, deployment.name]))
   const state = emptyBattle(
@@ -91,7 +93,6 @@ export function battleReport(
     players.filter((player) => player.automated).map((player) => player.id),
   )
   const entries: ReportEntry[] = []
-  const elapsed = advanceTimes(playerIds, log, playerSides)
   let returned: { entry: ReportEntry; targetId: PlayerId; by: PlayerId } | null = null
   let current = seatNames(players, state)
 

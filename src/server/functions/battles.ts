@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { app } from '../app'
 import { currentUserId, forSignedIn, requireUserId } from '../playerSession'
 import { BATTLES_PAGE } from '../services/battleFeedService'
+import { answerSince, type ScreenAnswer } from '../battleAnswer'
 import { submitBattleCommand } from '../battleSubmission'
 import { mutationRpc, rpc } from '../rpc'
 import { fixedWindowRateLimit } from '../rateLimit'
@@ -21,6 +22,7 @@ import {
 } from '../mutationTelemetry'
 import {
   battleCountsSchema,
+  battleSinceSchema,
   battlesFeedSchema,
   battleReplaySchema,
   battleReplayBatchSchema,
@@ -197,12 +199,25 @@ export const battleRatingChanges = createServerFn({ method: 'GET' })
   .validator(tokenSchema)
   .handler(({ data }) => rpc(async () => app().service.standingsService.battleRatingChanges(data.token)))
 
+/**
+ * A battle's screen. A page that sends `since` gets what differs from the copy it holds (`kind: 'changes'`), or the
+ * screen with its marks and, where it asked for the log, its copy of the history beside it.
+ */
 export const openBattle = createServerFn({ method: 'GET' })
-  .validator(tokenSchema)
-  .handler(({ data }) =>
+  .validator(tokenSchema.extend({ since: battleSinceSchema }))
+  .handler(({ data: { token, since } }) =>
     rpc(async () => {
       const userId = await currentUserId()
-      return orNull(async () => app().service.screen(data.token, userId, await app().rulesFor()))
+      return orNull(async () => {
+        const { service } = app()
+        const rules = await app().rulesFor()
+        if (!since) return service.screen(token, userId, rules)
+        const { screen, workspace } = await service.openedBattle(token, userId, rules, { log: Boolean(since.log) })
+        if (screen.kind === 'unavailable') return screen
+        const answer = answerSince(since, screen, workspace)
+        if (answer.changes) return { kind: 'changes' as const, changes: answer.changes }
+        return { ...answer.screen, marks: answer.marks, ...(answer.workspace ? { workspace: answer.workspace } : {}) }
+      })
     }),
   )
 
@@ -238,8 +253,16 @@ export const deleteBattle = createServerFn({ method: 'POST' })
 
 export const submit = createServerFn({ method: 'POST' })
   // A device that may queue the command if the answer is lost names it, so the queued replay lands as this command.
-  .validator(submitSchema.extend({ workspace: z.boolean().optional(), operationId: z.uuid().optional() }))
-  .handler(({ data }) => mutationRpc(async () => submitBattleCommand(await requireUserId(), data)))
+  .validator(submitSchema.extend({ workspace: z.boolean().optional(), operationId: z.uuid().optional(), since: battleSinceSchema }))
+  .handler(({ data: { since, ...data } }) =>
+    mutationRpc(async () => {
+      const userId = await requireUserId()
+      const answer = await submitBattleCommand(userId, { ...data, workspace: since ? Boolean(since.log) : data.workspace })
+      const { screen, workspace, ...outcome } = answer
+      const answered: ScreenAnswer<typeof screen> = since ? answerSince(since, screen, workspace) : { screen, workspace }
+      return { ...outcome, ...answered }
+    }),
+  )
 
 export const saveScoringDraft = createServerFn({ method: 'POST' })
   .validator(saveScoringDraftSchema)

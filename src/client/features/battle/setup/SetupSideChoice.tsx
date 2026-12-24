@@ -49,7 +49,8 @@ export function SetupSideChoice({
               variant="outline"
               aria-pressed={picked}
               disabled={disabled}
-              className={`h-auto min-w-0 flex-col items-stretch gap-1.5 border-t-2 px-3 py-2.5 text-left whitespace-normal ${tint(side.index).edge} ${
+              // A button keeps its background inside its border, which would clip away the side's line drawn there.
+              className={`h-auto min-w-0 flex-col items-stretch gap-1.5 border-t-2 bg-clip-border px-3 py-2.5 text-left whitespace-normal ${tint(side.index).edge} ${
                 picked ? CHOSEN : CHOOSABLE
               }`}
               onClick={() => onChoose(side.index)}
