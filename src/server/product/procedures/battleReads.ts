@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, exists, gte, inArray, isNull, lt, ne, notExists, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, exists, getTableColumns, gte, inArray, isNull, lt, ne, notExists, or, sql, type SQL } from 'drizzle-orm'
 import type { PgColumn } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import { reduceBattle, type Command, type LoggedCommand } from '../../../core/battle'
@@ -1029,9 +1029,15 @@ export const saveRatingSteps = procedure({ payload: t.string() }, async (tx, { p
   if (rows.length) {
     const keys = rows.map((row) => row.key)
     await tx.sql.delete(ratingSteps).where(anyOf(ratingSteps.key, keys))
-    // One parameter for them all: naming each value cost the thread more than rating the battles did.
+    // One parameter for them all: naming each value cost the thread more than rating the battles did. The columns are named,
+    // so one a later release adds takes its default while this release still serves.
+    const columns = sql.join(
+      Object.values(getTableColumns(ratingSteps)).map((column) => sql.identifier(column.name)),
+      sql`, `,
+    )
     await tx.sql.execute(
-      sql`insert into ${ratingSteps} select * from json_populate_recordset(null::${ratingSteps}, ${JSON.stringify(rows)}::text::json)`,
+      sql`insert into ${ratingSteps} (${columns})
+        select ${columns} from json_populate_recordset(null::${ratingSteps}, ${JSON.stringify(rows)}::text::json)`,
     )
   }
   if (holders.size) await settleStandings(tx, [...holders])

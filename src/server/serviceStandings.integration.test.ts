@@ -229,7 +229,8 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
 
   it('rates two battles that ended in the same moment in the order a full replay does', async () => {
     const { service, conceded, replay, tables, replayed } = product()
-    // The database's language sorts 'a' before 'B', where the replay's code points sort it after.
+    // As a database that sorts text by language does: 'a' before 'B', where the replay's code points sort it after.
+    await fresh.database.execute(sql`alter table rating_steps alter column battle_id type text collate "en-x-icu"`)
     await conceded('B', ALICE, BOB, NOW - 2_000)
     await conceded('a', BOB, ALICE, NOW - 2_000)
     expect(tables(await service.standingsService.standings())).toEqual(replayed(await replay()))
@@ -243,7 +244,17 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
     await conceded('two', BOB, CAROL, NOW - 2_000)
     await service.standingsService.standings()
     await reopen('one', ALICE, NOW - 1_000)
-    vi.spyOn(repository, 'finishStandingsRefresh').mockRejectedValueOnce(new Error('lost the database'))
+    const write = repository.saveRatingSteps.bind(repository)
+    vi.spyOn(repository, 'saveRatingSteps')
+      .mockImplementationOnce(async (input) => {
+        await write({ ...input, steps: input.steps.slice(0, 1) })
+        throw new Error('lost the database')
+      })
+      // Then in two writes, as a replay of many battles is.
+      .mockImplementationOnce(async (input) => {
+        await write({ ...input, steps: input.steps.slice(0, 1) })
+        return write({ ...input, first: false, steps: input.steps.slice(1) })
+      })
     await expect(service.standingsService.standings()).rejects.toThrow('lost the database')
     expect(tables(await service.standingsService.standings())).toEqual(replayed(await replay()))
   })
