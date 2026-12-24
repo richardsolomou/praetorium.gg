@@ -541,7 +541,7 @@ function leagueEnd(
   finishes: ReadonlyMap<string, number | null>,
 ) {
   const ends = pairings.map(({ aId, bId, battleId }) =>
-    bId === undefined || withdrawn.has(aId) || withdrawn.has(bId) ? 0 : ((battleId && finishes.get(battleId)) ?? null),
+    bId === undefined || withdrawn.has(aId) || withdrawn.has(bId) ? 0 : battleId === undefined ? null : (finishes.get(battleId) ?? null),
   )
   return allFinished(ends) || null
 }
