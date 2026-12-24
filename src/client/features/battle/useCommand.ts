@@ -447,9 +447,14 @@ export function useCommand(token: string, seq: number) {
         return options?.complete?.(false)
       }
       const blocking = !options?.background && options?.blocking !== false
-      // The controls stay enabled until a result shows, so a second tap on them would act on a screen the first already changed.
+      // The controls stay enabled until a result shows, so a second tap on them would act on a screen the first already
+      // changed. It is refused where the player can see it: every control greys until the first tap's result shows.
       const event = lastClick
-      if (blocking && unshown.current.size && event !== press.current) return options?.complete?.(false)
+      if (blocking && unshown.current.size && event !== press.current) {
+        setWorking(true)
+        requestNativeHaptic('warning')
+        return options?.complete?.(false)
+      }
       const item: QueuedCommand = {
         command,
         basedOn: seq,
