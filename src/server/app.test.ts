@@ -118,21 +118,29 @@ describe('a first build that fails', () => {
     },
   })
   /** Another server that answers until `gone`, asked again at once, and how often it was asked. */
-  function otherServer(gone = false) {
-    const state = { gone, asked: 0 }
+  function otherServer() {
+    const state = { gone: false, asked: 0 }
+    servers.push(state)
     const answers = async () => {
       state.asked++
       return !state.gone
     }
-    return { state, answers, askAgain: () => new Promise<void>((resolve) => setTimeout(resolve, 0)) }
+    return { state, answers, askAgain: () => new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 0)) }
   }
   const settles = (warming: Promise<void>) => {
     const outcome = { ready: false }
-    void warming.then(() => (outcome.ready = true))
+    holds.push(warming.then(() => (outcome.ready = true)))
     return outcome
   }
+  // A held start asks until it is let go, and the test files after this one share its process and its timers.
+  const servers: { gone: boolean }[] = []
+  const holds: Promise<unknown>[] = []
   beforeEach(() => void vi.spyOn(console, 'error').mockImplementation(() => {}))
-  afterEach(() => void vi.restoreAllMocks())
+  afterEach(async () => {
+    for (const server of servers.splice(0)) server.gone = true
+    await Promise.all(holds.splice(0))
+    vi.restoreAllMocks()
+  })
 
   it('never finishes the start while another server answers, and serves what it can once none does', async () => {
     const other = otherServer()
@@ -151,11 +159,15 @@ describe('a first build that fails', () => {
       asked.push(input.href)
       return new Response(null, { status: 200 })
     })
-    const outcome = settles(warm(failing(), true))
+    const instance = failing()
+    let ready = false
+    void warm(instance, true).then(() => (ready = true))
     await turns(20)
+    // Its next look, seconds after this test, finds a newer catalogue and asks no more.
+    instance.construction = construction(0).steps
     vi.unstubAllGlobals()
     // Asked once, and waiting before it asks again.
-    expect({ asked, ready: outcome.ready }).toEqual({ asked: ['https://example.test/api/health'], ready: false })
+    expect({ asked, ready }).toEqual({ asked: ['https://example.test/api/health'], ready: false })
   })
 
   it('starts no other warm read while it is held', async () => {
