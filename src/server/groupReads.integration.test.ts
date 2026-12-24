@@ -124,7 +124,10 @@ describe.skipIf(!process.env.DATABASE_URL)('reading a group', () => {
       gameCounts: await service.sealedEventResultsService.sealedEventBattleCounts(game, game, {}, undefined, undefined, viewerId),
       results: await service.sealedEventResultsService.sealedEventResults(game, game, undefined, undefined, viewerId),
     })
-    return { service, ids, token, groupId, game, leagues: [league, pastLeague], battles, answers }
+    /** The counts of an event nobody played a battle in. */
+    const countsOfNothing = (viewerId: string | null) =>
+      service.sealedEventResultsService.sealedEventBattleCounts(randomUUID(), randomUUID(), {}, undefined, undefined, viewerId)
+    return { countsOfNothing, service, ids, token, groupId, game, leagues: [league, pastLeague], battles, answers }
   }
   type Setup = Awaited<ReturnType<typeof group>>
 
@@ -181,7 +184,7 @@ describe.skipIf(!process.env.DATABASE_URL)('reading a group', () => {
         pastLeague: null,
         game: null,
         gameBattles: { battles: [], nextCursor: null },
-        gameCounts: expect.anything(),
+        gameCounts: await setup.countsOfNothing(viewerId),
         results: null,
       })
       const text = JSON.stringify(answers)
@@ -216,6 +219,7 @@ describe.skipIf(!process.env.DATABASE_URL)('reading a group', () => {
       game: { token: game },
       gameBattles: { battles: [{ token: battles[0] }] },
     })
+    expect(answers.gameCounts).not.toEqual(await setup.countsOfNothing(null))
     expect(answers.battles.battles.map((battle) => battle.token).toSorted()).toEqual(battles.toSorted())
     expect(answers.standings).not.toBeNull()
   })
