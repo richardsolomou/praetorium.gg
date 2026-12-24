@@ -924,27 +924,12 @@ describe('a unit only VS Data defines, in a book with no tree', () => {
 })
 
 it('carries the abilities a pick offers onto the unit’s datasheet, so a page can tell them from what it always has', () => {
-  const [triarch, stars, blades] = ['triarch-abilities', 'phaeron-of-the-stars-aura', 'phaeron-of-the-blades-aura'].map(
-    (rule) => `${intercessorSquad.unit}.${rule}`,
-  ) as [string, string, string]
-  const rule = (id: string, data = {}) => ({ kind: 'ability', id, aliases: [], name: id, summary: 'A rule.', data })
-  const squad = intercessorSquad.unit
-  const { definitions } = vsOnlyLoaded().vsRoster!.construction
-  const catalogue = vsOnlyProfiled(
-    vsOnlyLoaded({
-      rules: [rule(triarch, { offers: [stars, blades].map((id) => ({ kind: 'ability', id })) }), rule(stars), rule(blades)],
-      definitions: {
-        unit: {
-          [squad]: { ...definitions.unit![squad]!, data: { ...definitions.unit![squad]!.data, abilities: [blades, stars, triarch] } },
-        },
-      },
-    }),
-  )
+  const catalogue = vsOnlyProfiled(vsOnlyLoaded(pickRecords))
   const list = { catalogueId: gladiusList.catalogueId, detachmentIds: [...gladiusList.detachmentIds] }
   const vs = vsFirstPickOf(catalogue, list, intercessorSquad.entryId)!
   const saved = savedPickRead({ ...list, picks: [{ entryId: intercessorSquad.entryId, vs }] }, 0)!
   const sheet = rosterLoadoutDatasheets(catalogue, saved, null)
   expect(sheet.selected?.abilities.flatMap(({ vsDataId, offers }) => (offers ? [[vsDataId, offers]] : []))).toEqual([
-    [triarch, [stars, blades]],
+    [squadPick.pick, squadPick.options],
   ])
 })
