@@ -1,7 +1,7 @@
 import { createHash, generateKeyPairSync } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nativeAttestation, resetPlayQuotaPause, verifiedNativePlatforms, type AppAttestKeys } from './nativeAttestation'
-import { PlayQuotaSpent, type PlayVerdict } from './playIntegrity'
+import { PlayDecodeFailed, PlayQuotaSpent, type PlayVerdict } from './playIntegrity'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -125,6 +125,19 @@ describe('verified start proofs', () => {
     await attestation.verifyStart('android', { integrityToken }, 'the start')
 
     expect([...verifiedNativePlatforms(android)]).toEqual(['android'])
+  })
+
+  it.each([
+    { error: new PlayDecodeFailed('credential_refused', 403), outcome: 'credential_refused', status: 403 },
+    { error: new Error('unexpected answer quoting the-token'), outcome: 'decode_error', status: undefined },
+  ])("refuses a start Google gave no verdict on as $outcome, logging no error's text", async ({ error, outcome, status }) => {
+    const logged: unknown[] = []
+    const attestation = nativeAttestation(android, noKeys, {
+      log: (event, details) => logged.push({ event, ...details }),
+      decodePlayToken: () => Promise.reject(error),
+    })
+    expect(await attestation.verifyStart('android', { integrityToken }, 'the start')).toBe(outcome)
+    expect(logged).toEqual([{ event: 'native_play_integrity_failed', reason: outcome, status }])
   })
 
   it.each(['token', 'a.b.c', 'a.b.c.d.e.f', 'a.b.c.d.e f', ''])(
