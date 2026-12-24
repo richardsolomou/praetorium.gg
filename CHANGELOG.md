@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.358.4 (2026-12-24)
+
+### Patch Changes
+
+- f8b36bd: [rosters] Customising a unit now happens in its pane: tap its points, figures or invulnerable save to change them, see what each changed figure was and put it back, and add abilities under Abilities, with no separate section.
+
 ## 0.358.3 (2026-12-24)
 
 ### Patch Changes
