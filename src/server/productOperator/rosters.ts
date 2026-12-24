@@ -96,6 +96,8 @@ type SaveRosterInput = {
   printedDefaults?: boolean
   /** Sent by code that reads a unit's customisation; without it the product database keeps each unit's stored one. */
   customUnits?: boolean
+  /** Sent by code that reads the abilities a customisation takes away; without it the product database keeps the stored ones. */
+  removedAbilities?: boolean
   visibility: RosterVisibility
   source: RosterSource
   /** The version the save was written against; a roster saved since comes back `stale` and is left as it is. */
@@ -224,6 +226,7 @@ export function withRosters<B extends ProductBase>(Base: B) {
             borrowedDetachmentId: input.borrowedDetachmentId ?? null,
             printedDefaults: input.printedDefaults === true ? true : undefined,
             customUnits: input.customUnits === true ? true : undefined,
+            removedAbilities: input.removedAbilities === true ? true : undefined,
           }),
         ],
         z.enum(['inserted', 'updated', 'forbidden', 'locked', 'stale']),

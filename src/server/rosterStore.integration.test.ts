@@ -1042,6 +1042,35 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     ])
   })
 
+  it('keeps the abilities a customisation takes away through saves from an app that reads the rest of it', async () => {
+    const store = new ProductOperator(fresh.database)
+    const removed = [{ id: 'core-ability:deep-strike', name: 'Deep Strike' }]
+    const picks = (captain?: object, squad?: object) =>
+      JSON.stringify([
+        { entryId: 'captain', ...(captain ? { custom: captain } : {}) },
+        { entryId: 'squad', ...(squad ? { custom: squad } : {}) },
+      ])
+    const input = {
+      ...lockedInput(randomUUID()),
+      customUnits: true,
+      removedAbilities: true,
+      picks: picks({ points: 20, removed }, { removed }),
+    }
+    await store.saveRoster(input)
+    const { removedAbilities: _reads, ...older } = input
+    const stored = async () => (JSON.parse((await store.roster(input.id))!.picks) as RosterPick[]).map((pick) => pick.custom ?? null)
+
+    // It changes the Captain's points, and reads the squad as customised in nothing.
+    expect(await store.saveRoster({ ...older, picks: picks({ points: 30 }, {}), now: input.now + 1 })).toBe('updated')
+    expect(await stored()).toEqual([{ points: 30, removed }, { removed }])
+    // Its Remove customisation takes the Captain's off whole.
+    expect(await store.saveRoster({ ...older, picks: picks(), now: input.now + 2 })).toBe('updated')
+    expect(await stored()).toEqual([null, { removed }])
+    // This app puts the squad's back.
+    expect(await store.saveRoster({ ...input, picks: picks(), now: input.now + 3 })).toBe('updated')
+    expect(await stored()).toEqual([null, null])
+  })
+
   it("keeps each unit's customisation through a device's queued save that can't read it, past a locked list's check", async () => {
     const store = new ProductOperator(fresh.database)
     const userId = randomUUID()

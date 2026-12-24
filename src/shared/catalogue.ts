@@ -39,8 +39,8 @@ import {
   type VsRosterUnit,
   vsAbilityBearers,
   vsAbilityShare,
+  vsActingAbilities,
   vsCarriedAbilities,
-  vsHeldAbilities,
   vsLinkedAbilities,
 } from '../core/vsDataRoster'
 import { vsAbilityId, vsBearerLineId, vsHeldCopies } from '../core/vsDataBuild'
@@ -259,7 +259,7 @@ export function contextualAbilitiesIn(
   // (`vsOnlySheet`), as an Inquisitor's Authority of the Inquisition, which lets it embark with the unit it leads.
   const picked = context.unitSelectionIndex === undefined ? undefined : context.vsAtSelection?.[context.unitSelectionIndex]
   const vsDefinitions = ownRules && picked ? (context.vsDefinitions ?? vsDefinitionsOf(loaded)) : null
-  const vsOwn = vsDefinitions ? [...vsHeldAbilities(vsDefinitions, picked!)].map((id) => loaded.vsRoster?.abilities?.names[id] ?? id) : []
+  const vsOwn = vsDefinitions ? [...vsActingAbilities(vsDefinitions, picked!)].map((id) => loaded.vsRoster?.abilities?.names[id] ?? id) : []
   return distinct([
     ...vsOwn.filter((name) => !removed.has(abilityKey(name))).map((name) => ({ name })),
     ...(vsOnly
@@ -1171,7 +1171,7 @@ function vsHoldingAt(loaded: LoadedCatalogue, context: Pick<DatasheetContext, 's
   const definitions = picked ? vsDefinitionsOf(loaded) : null
   const links = loaded.vsRoster?.abilities
   if (!picked || !definitions || !links) return null
-  const held = vsHeldAbilities(definitions, picked)
+  const held = vsActingAbilities(definitions, picked)
   const carried = vsCarriedAbilities(definitions, picked)
   const linked = vsLinkedAbilities(definitions, picked.unit)
   const sheet = context.selections[at]?.id

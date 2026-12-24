@@ -13,7 +13,7 @@ import { reminderKey } from '../core/reminders'
 import type { VsRecordFacts } from '../core/textFacts'
 import { currentRosterIds } from '../core/retiredCatalogueIds'
 import type { RosterPick } from '../core/roster'
-import { vsHeldAbilities } from '../core/vsDataRoster'
+import { vsActingAbilities, vsHeldAbilities } from '../core/vsDataRoster'
 import { vsDetachmentRules } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { rosterDatasheetSelections } from './rosterDatasheetContext'
@@ -63,10 +63,12 @@ export function heldRecordsOf(loaded: LoadedCatalogue, roster: GainRoster) {
     if (!pick) continue
     const records: HeldRecord[] = []
     const vsUnit = unit.vs?.unit.unit ?? inBook(loaded.vsRoster?.units, pick.catalogueId ?? data.catalogueId, pick.entryId)
-    const shared = (vsUnit && links.shared?.[vsUnit]) || []
+    const shared = ((vsUnit && links.shared?.[vsUnit]) || []).filter((id) => !unit.vs?.unit.without?.includes(id))
     // A pick holds what its VS build gives it, and the army rules its sheet lists (`vsOnlyArmyRules`), as Transhuman Strategist.
+    // An ability its player took away gives nothing, and still stands for the army rule of its name the sheet prints.
     const own = unit.vs && definitions ? [...vsHeldAbilities(definitions, unit.vs.unit)] : []
-    for (const id of own) records.push({ record: `ability:${id}`, name: links.names[id] ?? id })
+    for (const id of unit.vs && definitions ? vsActingAbilities(definitions, unit.vs.unit) : [])
+      records.push({ record: `ability:${id}`, name: links.names[id] ?? id })
     const definition = unit.vs && definitions?.get('unit', unit.vs.unit.unit)
     for (const id of definition ? vsOnlyArmyRules(loaded, pick.catalogueId ?? data.catalogueId, definition, own) : [])
       records.push({ record: `ability:${id}`, name: links.names[id] ?? id, kind: 'faction' })
