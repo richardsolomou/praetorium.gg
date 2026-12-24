@@ -59,17 +59,17 @@ test('a 2v1 draws the allied pair as one side with one pool, whichever side open
   await createBattle(host, { opponent: ally, ally: partner })
 
   await attachRoster(host, hostRoster)
-  await expect(ally.getByText(hostRoster, { exact: true }).first()).toBeVisible()
+  await expect(sideCard(ally, 0).getByText(hostRoster, { exact: true })).toBeVisible()
   await attachRoster(ally, allyRoster)
-  await expect(partner.getByText(allyRoster, { exact: true }).first()).toBeVisible()
+  await expect(sideCard(partner, 1).getByText(allyRoster, { exact: true })).toBeVisible()
   await attachRoster(partner, partnerRoster)
   // Setup groups the allies on one side rather than listing three players flat.
   const allied = sideCard(host, 1)
   await expect(allied).toContainText(allyName)
   await expect(allied).toContainText(partnerName)
   // The battlefield follows from both sides' dispositions, so the host has to have seen both armies first.
-  await expect(host.getByText(allyRoster, { exact: true }).first()).toBeVisible()
-  await expect(host.getByText(partnerRoster, { exact: true }).first()).toBeVisible()
+  await expect(allied.getByText(allyRoster, { exact: true })).toBeVisible()
+  await expect(allied.getByText(partnerRoster, { exact: true })).toBeVisible()
   // The pair shares its side's points, which says who is allied.
   await expect(sideCard(ally, 1).getByText(/ of 2,000 pts shared/)).toBeVisible()
 

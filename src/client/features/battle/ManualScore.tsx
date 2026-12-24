@@ -65,7 +65,7 @@ export function ManualScore({ side, actionable, pending, send }: Props) {
                 most={MOST[row.unit]}
                 value={row.value}
                 held={pending}
-                record={(delta, settled) => send(row.change(delta), { blocking: false, shown: settled, complete: settled })}
+                record={(delta, settled) => send(row.change(delta), { blocking: false, byHand: true, shown: settled, complete: settled })}
               />
             </li>
           ))}

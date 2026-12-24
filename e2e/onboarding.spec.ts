@@ -12,6 +12,7 @@ import {
   uniqueName,
   waitForRosterSave,
   makeWarlord,
+  playBothSides,
   chooseFaction,
   chooseOption,
   desktopContext,
@@ -45,12 +46,12 @@ async function practiceBattleGuide(page: Page, name: string, width: number) {
   await page.setViewportSize({ width, height: 900 })
   await launch(page, '/battles', 'Battle guide')
   await expect(prompt(page)).toContainText('Open a table')
-  await createBattle(page, { practice: true })
-  await expect(prompt(page)).toContainText('Fill in what you like')
-  await attachRoster(page, name)
-  await attachRoster(page, name, { side: 1 })
+  await createBattle(page)
   // Nothing in setup is required, so the guide points at the list once and then at the button that starts the battle.
   await next(page, 'Fill in what you like')
+  await playBothSides(page)
+  await attachRoster(page, name)
+  await attachRoster(page, name, { side: 1 })
   await expect(prompt(page)).toContainText('Start when you are ready')
   await expect(page.locator('[data-start-battle]')).not.toContainText('Dealing')
   await beginBattle(page)

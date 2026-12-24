@@ -19,6 +19,7 @@ import {
   PHONE,
   uploadAvatar,
   newBattle,
+  closeSetup,
   openSetup,
   setupRow,
   sideCard,
@@ -1744,11 +1745,13 @@ test('a 2v1 event assigns entrant sizes, filters rosters, and prepares a battle'
   const ownerSides = owner.locator('[data-panel="player"]')
   await expect(ownerSides.filter({ hasText: alliedName }).getByText(alliedName, { exact: true })).toHaveCount(2)
   await expect(ownerSides.filter({ hasText: ownerName })).toHaveCount(1)
-  // The pair plays the one card the event settled, not the two its lists chose.
-  await expect(ownerSides.filter({ hasText: alliedName })).toContainText('Priority Assets')
-  await expect(owner.locator('main')).not.toContainText('Purge the Foe')
   const battleUrl = owner.url()
   const battlePath = new URL(battleUrl).pathname
+  // The pair plays the one Force Disposition the event settled, not the two its lists chose.
+  const missions = await openSetup(owner, 'missions')
+  await expect(missions.getByText('Priority Assets', { exact: true })).toBeVisible()
+  await expect(missions.getByText('Purge the Foe', { exact: true })).toHaveCount(0)
+  await closeSetup(missions)
 
   const spectatorContext = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const spectator = await spectatorContext.newPage()
@@ -2028,13 +2031,13 @@ test('a doubles event pairs teams, filters half-size rosters, and starts a four-
   await expect(sides).toHaveCount(2)
   await expect(sides.nth(0)).toContainText(names[0])
   await expect(sides.nth(0)).toContainText(names[1])
-  // Each pair plays the one card the event settled for its side.
-  await expect(sides.filter({ hasText: 'Priority Assets' })).toHaveCount(1)
-  await expect(sides.filter({ hasText: 'Purge the Foe' })).toHaveCount(1)
-  await expect(sides.getByText('Take and Hold', { exact: true })).toHaveCount(0)
   await expect(sides.nth(1)).toContainText(names[2])
   await expect(sides.nth(1)).toContainText(names[3])
   await expectWithinPage(owner)
+  // Each pair plays the one Force Disposition the event settled for its side.
+  const missions = await openSetup(owner, 'missions')
+  for (const settled of ['Priority Assets', 'Purge the Foe']) await expect(missions.getByText(settled, { exact: true })).toHaveCount(1)
+  await expect(missions.getByText('Take and Hold', { exact: true })).toHaveCount(0)
 
   await Promise.all(contexts.map((context) => context.close()))
 })

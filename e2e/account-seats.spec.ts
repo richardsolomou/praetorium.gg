@@ -35,7 +35,7 @@ test('New battle seats only accounts', async ({ page }) => {
       await retryUntilVisible(dialog, () => setupRow(page, 'place-1').getByRole('button').click())
       await expect(dialog.getByRole('listitem').getByRole('button')).toHaveText([/^Share a link/, /^Track on this device/])
       await closeSetup(dialog)
-    } else await expect(sideCard(page, 1).getByRole('button')).toHaveText([/^Share a link/, /^Track here/])
+    } else await expect(sideCard(page, 1).getByRole('button')).toHaveText([/Share a link/, /Track here/])
     await expect(page.locator('main')).not.toContainText('Guest')
     await screenshot(page, `new-battle-${viewport.width}.png`)
   }

@@ -1,5 +1,16 @@
 import { expect, test, type Page } from './test'
-import { closeSetup, openArmy, seededRoster, setupRow, signUp, startBattle, expectNoPageOverflow, practiceBattle, PHONE } from './account'
+import {
+  addUnit,
+  closeSetup,
+  openArmy,
+  seededRoster,
+  setupRow,
+  signUp,
+  startBattle,
+  expectNoPageOverflow,
+  practiceBattle,
+  PHONE,
+} from './account'
 import { chooseCombatUnit, openCombatBreakdown } from './combat'
 import { screenshot } from './screenshots'
 
@@ -160,6 +171,7 @@ test.describe('a touch device', () => {
   test('keeps reserve counts, the battle scoreboard and phase control readable at double text size', async ({ page }) => {
     await signUp(page, 'Large text battle')
     const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty' })
+    await addUnit(page, 'Immortals')
     await practiceBattle(page, roster)
     await doubleText(page)
     const reserves = await openArmy(page)

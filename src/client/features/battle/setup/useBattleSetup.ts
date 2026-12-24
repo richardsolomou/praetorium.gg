@@ -22,7 +22,7 @@ import { battleQuery, gameReferencesQuery } from '../../../queries'
 import { type Army, type Side, sideName, unitless } from '../../../sides'
 import { useStoredValue, writeStoredValue } from '../../../storedValue'
 import { useHistoryDialog } from '../../../useHistoryDialog'
-import type { SendCommand } from '../useCommand'
+import { choiceStands, type SendCommand } from '../useCommand'
 import { useUpdatedBattlefield } from './Battlefield'
 import { refreshTable, playsEverySide, useDraft, useInvitePlayersInstead, usePlayEverySide, useShareBattle } from './OpponentStep'
 import { patrolPlayable, usePatrolPack } from './patrol'
@@ -251,6 +251,11 @@ export function useBattleSetup({
     twists,
     primaryShared,
     battlefieldMoved,
+    /** Whether the battle as last answered already holds what the command asked for, whoever recorded it. */
+    stands: (command: Command) => {
+      const held = queryClient.getQueryData(battleQuery(token).queryKey)
+      return held?.kind === 'battle' && choiceStands(held.view, command)
+    },
     configure,
     handScoring,
     keepHandScoring: (keep: boolean) => writeStoredValue(handScoringKey(token), keep ? 'yes' : null),

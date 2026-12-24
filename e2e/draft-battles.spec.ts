@@ -94,7 +94,7 @@ test('a draft battle fills through its link and leaves the drafts once every arm
   await expect(host.locator('[data-start-battle]')).toContainText('5 left to set up')
   for (const id of ['pack', 'size', 'clock', 'format']) await expect(setupRow(host, id)).toHaveAttribute('data-done', 'true')
   // Without friends, the opponent comes through a link, or the host tracks every side on this device.
-  await expect(sideCard(host, 1).getByRole('button')).toHaveText([/^Share a link/, /^Track here/])
+  await expect(sideCard(host, 1).getByRole('button')).toHaveText([/Share a link/, /Track here/])
   await attachRoster(host, hostRoster)
 
   // A draft with an army is offered back from the battles page, and stays out of the battles in progress.

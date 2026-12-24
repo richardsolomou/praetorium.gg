@@ -140,7 +140,8 @@ export function SetupDialogs({
           sides={table}
           attackerId={view.attackerId}
           disabled={setup.busy}
-          send={(command) => setup.send?.(command, { complete: (appended) => appended && closeDialog() })}
+          // The other device may have made the same choice first, which answers this one too.
+          send={(command) => setup.send?.(command, { complete: (appended) => (appended || setup.stands(command)) && closeDialog() })}
         />
       </SetupDialog>
       <SetupDialog
