@@ -119,6 +119,15 @@ describe('what to remember of a unit', () => {
     expect(opened(beside('Active', cover))).toEqual([own, ['Benefit of Cover', 'Braziers']])
   })
 
+  it('says when an ability granted for a time holds, and leaves it to its rule where the unit lists that', () => {
+    const condition = 'while Smoke Shells is chosen'
+    const stealth = ability('Stealth*', { kind: 'core', condition, source: 'Artillery Support' })
+    expect(read(unitsOf([stealth]), 'shooting', false)).toEqual([`Stealth (${condition})`])
+    const effects = [{ role: 'defender' as const, phases: ['ranged' as const], options: { cover: true }, ability: 'Stealth' }]
+    const support = rule('Artillery Support', [{ label: 'Smoke Shells', effects }])
+    expect(read(unitsOf([stealth], [support]), 'shooting', false)).toEqual(['Stealth (smoke Shells)'])
+  })
+
   it('says once who must lead a unit', () => {
     const led = ['Led by NECRONS CHARACTER', 'While leading a unit · Led by NECRONS CHARACTER'].map((label) => ({ label, effects: lance }))
     expect(read(unitsOf([ability('Protocols')], [rule('Protocols', led)]), 'fight')).toEqual(['Lance (led by NECRONS CHARACTER)'])

@@ -290,11 +290,16 @@ function abilityLines(
   )
   const always = CORE_SLOTS[core]
   const used = [...(always ? [always.slot] : []), ...timed].filter((slot) => !does.some((placed) => sameSlot(placed.slot, slot)))
+  // One granted for a time, as while an option is chosen, holds then alone.
+  const when = ability.condition ? { condition: ability.condition } : {}
   return [
     ...does,
-    ...used.map((slot): Placed => ({ slot, line: { role: always?.role ?? 'ability', text: subject.name, ability: subject } })),
+    ...used.map((slot): Placed => ({ slot, line: { role: always?.role ?? 'ability', text: subject.name, ...when, ability: subject } })),
   ]
 }
+
+const saysSame = (one: Placed, other: Placed) =>
+  sameSlot(one.slot, other.slot) && one.line.role === other.line.role && one.line.text === other.line.text
 
 /** Whether a line gives the whole unit, whatever else holds, what another line does whenever that one acts. */
 const alwaysGives = ({ slot, line }: Placed, other: Placed) =>
@@ -303,13 +308,13 @@ const alwaysGives = ({ slot, line }: Placed, other: Placed) =>
   !line.bearer &&
   !slot.round &&
   !slot.firstRoundOnly &&
-  slot.phase === other.slot.phase &&
   (slot.turn === 'either' || slot.turn === other.slot.turn) &&
-  line.role === other.line.role &&
-  line.text === other.line.text
+  saysSame({ slot, line }, other)
 
 /** A name without the use limit the datasheet prints after it, as "Finest Hour (Once per battle, per unit)". */
 const shortName = (name: string) => name.replace(/\s*\(once per [^)]*\)$/i, '')
+/** A granted ability's name without the star the catalogue marks a condition with, which its line gives in words. */
+const unstarred = ({ name, condition }: Datasheet['abilities'][number]) => (condition ? name.replace(/\*$/, '') : name)
 const RULE_SCOPES = new Set<CombatRule['scope']>(['unit', 'attached', 'detachment'])
 const ofArmy = (kind: string) => kind === 'faction' || kind === 'detachment'
 
@@ -347,7 +352,8 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
     const projection = projections[read++]
     if (!projection) return []
     const own: Placed[] = []
-    const ofCore = new Set<Placed>()
+    /** Each core ability's lines, with the rules that grant it, by name. */
+    const ofCore = new Map<Placed, readonly string[]>()
     const untimed: PhaseAbility[] = []
     const attached = projection.companions.length > 0
     // An Attached unit can hold one rule on several members, as a leader's: it shows once, by the first to hold it.
@@ -372,9 +378,10 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
         for (const rule of ownRules) matched.add(rule)
         if (shown.has(slug)) continue
         shown.add(slug)
-        const of = subject(ability.name, {
+        const vsDataId = ability.vsDataId ?? (ability.condition ? ability.grantRecord : undefined)
+        const of = subject(unstarred(ability), {
           ...(ability.kind === 'core' || ability.kind === 'faction' ? {} : { abilityId: ability.id }),
-          ...(ability.vsDataId ? { vsDataId: ability.vsDataId } : {}),
+          ...(vsDataId ? { vsDataId } : {}),
           ...(ability.kind === 'faction' ? { armyRule: true as const } : {}),
         })
         const placed = abilityLines(
@@ -384,7 +391,7 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
           members,
         )
         ;(ofArmy(ability.kind) ? army : own).push(...placed)
-        if (ability.kind === 'core') for (const each of placed) ofCore.add(each)
+        if (ability.kind === 'core') for (const each of placed) ofCore.set(each, ability.source?.split(', ') ?? [])
         if (!placed.length && !settledBefore(ability)) (ofArmy(ability.kind) ? armyUntimed : untimed).push(of)
       }
       // Rules the unit holds that none of its abilities names, as a Detachment's or its leader's.
@@ -404,7 +411,13 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
     }
     // A core ability another of the unit's rules grants, as Braziers of Judgement does Stealth, is said by that rule alone.
     const granting = own.filter((placed) => !ofCore.has(placed))
-    const said = own.filter((placed) => !ofCore.has(placed) || !granting.some((other) => alwaysGives(other, placed)))
+    const said = own.filter((placed) => {
+      const grantedBy = ofCore.get(placed)
+      return (
+        !grantedBy ||
+        !granting.some((other) => alwaysGives(other, placed) || (saysSame(other, placed) && grantedBy.includes(other.line.ability.name)))
+      )
+    })
     return [{ key, name, placed: said, untimed }]
   })
   return [{ key: null, name: 'Army rules', placed: army, untimed: armyUntimed }, ...units]
