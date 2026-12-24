@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { z } from 'zod'
 import rawBooks from '../../catalogue/legacy-ids/books.json' with { type: 'json' }
 import rawDetachments from '../../catalogue/legacy-ids/detachments.json' with { type: 'json' }
 import rawEnhancements from '../../catalogue/legacy-ids/enhancements.json' with { type: 'json' }
@@ -9,18 +10,18 @@ import rawUnits from '../../catalogue/legacy-ids/units.json' with { type: 'json'
 import type { CatalogueEdition } from '../core/catalogueEdition'
 import { remember } from '../core/collections'
 import { legacyIdsSchema, legacyOptionsSchema, legacySharedOptionsSchema } from '../core/legacyIds'
-import { type VsDataConstruction, vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
+import { type VsDataConstruction, vsDataConstructionSchema, vsDataDefinitions, vsDataRecordsSchema } from '../core/vsDataConstruction'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { idsIn, type VsDataIds, type VsPointsIndex, vsPointsIndex } from '../shared/vsDataPoints'
 import { frozenNameOf } from '../shared/frozenNames'
-import { vsRosterData } from '../shared/vsDataLegality'
+import { vsRosterDataSteps } from '../shared/vsDataLegality'
 import { type VsProfilesIndex, vsProfilesIndex } from '../shared/vsDataProfiles'
 import { vsTransportsIndex } from '../shared/vsDataAttachments'
 import { type VsRosterWithShell, vsShellOf, vsSwornDatasheets } from '../shared/vsDataShell'
 import { type VsCurrent, vsCurrentOf } from '../shared/vsCurrent'
 import { type CatalogueComposition, readCatalogueComposition } from './catalogueComposition'
 import { definedEntries, legacyImportIds } from './legacyNames'
-import { shareRecords } from './sharedJson'
+import { shareRecordsSteps } from './sharedJson'
 import { completeSteps, type Steps } from '../shared/steps'
 
 /** The frozen map from each BSData datasheet, or `<book>/<datasheet>`, to its VS Data unit (`catalogue/legacy-ids/units.json`). */
@@ -123,18 +124,26 @@ type ConstructionEntry = Pick<CatalogueComposition['editions'][number], 'base' |
 /** A release line's ID, as `summaries/<id>.construction.json` names its file. */
 const RELEASE_LINE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
+const constructionPartsSchema = vsDataConstructionSchema.extend({ definitions: z.record(z.string(), z.unknown()) })
+
 /** Reads and checks a construction file, sharing its records with the other releases read so far. */
 function* constructionSteps(file: string): Steps<VsDataConstruction> {
-  const text = fs.readFileSync(file, 'utf8')
+  const content = fs.readFileSync(file)
+  yield
+  const text = content.toString('utf8')
   yield
   const json: unknown = JSON.parse(text)
   yield
-  const parsed = vsDataConstructionSchema.parse(json)
-  for (const records of Object.values(parsed.definitions)) {
+  // The definitions are nearly all of the file, so they are checked a kind at a time, and the rest as the whole file is.
+  const { definitions: unread, ...rest } = constructionPartsSchema.parse(json)
+  const definitions: VsDataConstruction['definitions'] = {}
+  for (const [kind, records] of Object.entries(unread)) {
     yield
-    shareRecords(records)
+    definitions[kind] = vsDataRecordsSchema.parse(records)
+    yield
+    yield* shareRecordsSteps(definitions[kind])
   }
-  return parsed
+  return { ...rest, definitions }
 }
 
 /**
@@ -201,11 +210,27 @@ export function vsRosterDefinitionsIn(
   constructionIn = constructionReader(),
 ): VsRosterWithShell | null {
   const found = constructionIn(directory, editionId)
+  return found && completeSteps(rosterDefinitionsSteps(found, nameOf))
+}
+
+/** `vsRosterDefinitionsIn` for one rules version, a step at a time from reading its construction file on. */
+export function* vsRosterDefinitionsSteps(directory: string, nameOf: EntryName, editionId: string): Steps<VsRosterWithShell | null> {
+  const found = constructionFileIn(directory, editionId)
   if (!found) return null
-  const edition = found.entry.base ? null : found.entry.edition.id
-  const data = vsRosterData(found.construction, ids, edition, nameOf)
+  const construction = yield* constructionSteps(found.file)
+  yield
+  return yield* rosterDefinitionsSteps({ entry: found.entry, construction }, nameOf)
+}
+
+function* rosterDefinitionsSteps(
+  { entry, construction }: { entry: ConstructionEntry; construction: VsDataConstruction },
+  nameOf: EntryName,
+): Steps<VsRosterWithShell> {
+  const edition = entry.base ? null : entry.edition.id
+  const data = yield* vsRosterDataSteps(construction, ids, edition, nameOf)
+  yield
   const allegiances = vsSwornDatasheets(Object.fromEntries(idsIn(ids.units, edition)), legacyAllegiances)
-  const takers = found.entry.base ? takersIn(found.construction) : undefined
+  const takers = entry.base ? takersIn(construction) : undefined
   const shell =
     takers &&
     remember(shells, JSON.stringify(takers), () =>
@@ -213,17 +238,8 @@ export function vsRosterDefinitionsIn(
     )
   return {
     ...data,
-    rulesVersion: found.entry.edition.id,
+    rulesVersion: entry.edition.id,
     ...shell,
     ...(Object.keys(allegiances).length ? { allegiances } : {}),
   }
-}
-
-/** `vsRosterDefinitionsIn` for one rules version, a step at a time: most of it is reading the construction file. */
-export function* vsRosterDefinitionsSteps(directory: string, nameOf: EntryName, editionId: string): Steps<VsRosterWithShell | null> {
-  const found = constructionFileIn(directory, editionId)
-  if (!found) return null
-  const construction = yield* constructionSteps(found.file)
-  yield
-  return vsRosterDefinitionsIn(directory, nameOf, editionId, () => ({ entry: found.entry, construction }))
 }

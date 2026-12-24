@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import { hash } from 'node:crypto'
+import { completeSteps, type Steps } from '../shared/steps'
 
 /** Values parsed from each file content that something still holds, keyed by that content's hash. */
 const parsedFiles = new Map<string, WeakRef<object>>()
@@ -63,7 +64,20 @@ function shareStrings(value: unknown, strings: Map<string, string>): unknown {
  * as read-only.
  */
 export function shareRecords<T extends object>(records: Record<string, T>) {
+  return completeSteps(shareRecordsSteps(records))
+}
+
+/** How many records are shared between two steps: a few milliseconds' work. */
+const RECORDS_PER_STEP = 200
+
+/** `shareRecords`, some records at a time. */
+export function* shareRecordsSteps<T extends object>(records: Record<string, T>): Steps<Record<string, T>> {
+  let left = RECORDS_PER_STEP
   for (const [key, record] of Object.entries(records)) {
+    if (!left--) {
+      left = RECORDS_PER_STEP
+      yield
+    }
     const content = hash('sha256', JSON.stringify(record), 'base64')
     const kept = sharedRecords.get(content)?.deref() as T | undefined
     if (kept) records[key] = kept
