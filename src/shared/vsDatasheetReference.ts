@@ -1,21 +1,5 @@
 import type { LoadedCatalogue } from './catalogueIndex'
-import { listsEveryHost } from './vsAttachmentView'
 import { transportLines } from './vsDataUnitLines'
-
-/**
- * The VS Data attachment record that decides who a datasheet joins, if any, as it decides a list's (`listsEveryHost`): a
- * record with a gap where it names hosts, of a unit VS Data has no roster definition for yet, that both leads and supports,
- * or that names no host decides nothing.
- */
-function vsJoiningOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
-  const unit = loaded.vs?.saved.unit(catalogueId, entryId)
-  const read = unit ? loaded.vs!.attachment(unit) : undefined
-  return read && listsEveryHost(read) ? read : undefined
-}
-
-/** Whether VS Data alone names who a datasheet joins and who joins it. */
-export const vsDecidesJoining = (loaded: LoadedCatalogue, catalogueId: string, entryId: string) =>
-  Boolean(vsJoiningOf(loaded, catalogueId, entryId))
 
 /**
  * What a datasheet's transport carries in the current rules version, as plain lines in Praetorium's words

@@ -7,6 +7,10 @@ on:
         description: Most browser runners, for a timing comparison
         type: string
         required: false
+      plan:
+        description: Whether to plan the browser tests, which only their runners need
+        type: boolean
+        default: true
     outputs:
       needed:
         description: Whether the change can affect any browser spec
@@ -90,6 +94,7 @@ jobs:
   # Beside the build rather than in it: neither needs the other, and together they would share four processors.
   browser-plan:
     name: Browser-test plan
+    if: inputs.plan
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -141,7 +146,8 @@ jobs:
         if: steps.scope.outputs.needed == 'true'
         id: runners
         env:
-          # The account runs 20 jobs at once, and the other lanes hold about six while the runners start.
+          # Two runs at their busiest fit the 40 jobs the account was measured to run at once (2026-12-23), the other
+          # lanes holding about six each while the runners start.
           MOST_RUNNERS: ${{ inputs.e2e-runners || '14' }}
           SPECS: ${{ steps.scope.outputs.specs }}
           # Uploaded with the plan for the runners, which load the same specs.

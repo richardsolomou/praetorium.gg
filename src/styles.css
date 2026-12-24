@@ -193,12 +193,14 @@
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* None at all: `transition-property` starts as `all`, so any duration here makes every element draw its old size
+     * for a few frames after a resize. */
+    transition-duration: 0s !important;
   }
 
   /* Its own rule: a browser without this pseudo-element would drop the whole list above. */
   ::details-content {
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
   }
 }
 

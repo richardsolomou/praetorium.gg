@@ -552,7 +552,8 @@ export function catalogueEditionLoaders(
      * One revision of what every rules version in this snapshot prices from, which moves with a correction to any of them
      * and with how each is set up: its status, whether it is default or the base, which VS Data release it reads, and
      * which books it holds, since those decide how a version's picks are read and checked. A list can price a pick in
-     * the earlier rules version it was saved in, so a price stored for it answers under this too. A version's name or
+     * the earlier rules version it was saved in, so a price stored for it answers under this too, and so does the release
+     * pinned for a version no longer listed (`summaries.earlier`), which such a pick still builds on. A version's name or
      * description moves nothing.
      */
     everyPricesRevision: () => {
@@ -572,7 +573,10 @@ export function catalogueEditionLoaders(
             ] as const,
         )
         .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      every ??= hash('sha256', JSON.stringify([byId, setUp]), 'base64url')
+      const retired = (composition?.baseSources?.summaries?.earlier ?? [])
+        .map(({ release, revision }) => [release, revision] as const)
+        .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      every ??= hash('sha256', JSON.stringify([byId, setUp, retired]), 'base64url')
       return every
     },
     battleFactions: () => {
