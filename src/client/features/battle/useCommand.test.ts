@@ -304,6 +304,13 @@ describe('a command shown before the service answers', () => {
     expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(6))
   })
 
+  it('gives way to the service’s answer once nothing else is queued', async () => {
+    const { client, projection } = await predicted(5, 6)
+    submit.mockResolvedValueOnce({ result: { outcome: 'appended' }, screen: screen(5) })
+    await drainTaps(client, projection, 1)
+    expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(5))
+  })
+
   it('counts the shown screen as confirmed when the service’s answer matches it', async () => {
     const { client, projection } = await predicted(5)
     submit.mockResolvedValueOnce({ result: { outcome: 'appended' }, screen: screen(5) })

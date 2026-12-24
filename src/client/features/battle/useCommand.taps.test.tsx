@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DOUBLE_TAP_MS, useCommand } from './useCommand'
 
 const service = vi.hoisted(() => ({ submit: vi.fn() }))
@@ -20,14 +20,20 @@ vi.mock('posthog-js', () => ({ posthog: { capture: () => {}, captureException: (
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let root: Root
+let client: QueryClient
 const refused = vi.fn()
 const screen = (seq: number) => ({ kind: 'battle', view: { seq } })
 function Page() {
   const { send, pending } = useCommand('token', 4)
   return (
-    <button disabled={pending} onClick={() => send({ kind: 'advance' }, { complete: (appended) => appended || refused() })}>
-      End the phase
-    </button>
+    <>
+      <button disabled={pending} onClick={() => send({ kind: 'advance' }, { complete: (appended) => appended || refused() })}>
+        End the phase
+      </button>
+      <button data-score onClick={() => send({ kind: 'score', category: 'primary', delta: 1 }, { blocking: false })}>
+        More VP
+      </button>
+    </>
   )
 }
 const button = () => document.querySelector('button')!
@@ -36,7 +42,7 @@ const tap = () => act(async () => button().click())
 beforeEach(async () => {
   vi.useFakeTimers()
   vi.clearAllMocks()
-  const client = new QueryClient()
+  client = new QueryClient()
   client.setQueryData(['battle', 'token'], screen(4))
   device.savedBattleAt.mockResolvedValue({ workspace: {}, viewerId: 'alice' })
   // The service never answers here: what shows comes from this device.
@@ -87,4 +93,35 @@ it.each([
   await at(1_000)
   await at(1_000 + apart)
   expect({ greyed: button().disabled, felt: feel.mock.calls.length }).toEqual({ greyed: true, felt })
+})
+
+describe('presses the service settles while the first one’s result still waits for the rules', () => {
+  const at = (outcome: string, seq: number) => ({
+    result: { outcome, seq, reason: 'No.' },
+    screen: { kind: 'battle', view: { seq, status: 'playing' } },
+  })
+  it.each([
+    ['both land', [at('appended', 5), at('appended', 6)], 6],
+    ['the first lands and the second is refused', [at('appended', 5), at('refused', 5)], 5],
+    ['the first is stale, which drops the second', [at('stale', 5)], 5],
+  ])('shows neither again on top of the answers when %s', async (_, answers, shown) => {
+    let ready!: () => void
+    device.savedBattleAt.mockReturnValue(new Promise((resolve) => (ready = () => resolve({ workspace: {}, viewerId: 'alice' }))))
+    device.saveWaitingPress.mockReturnValue({ operationId: 'behind', saving: Promise.resolve() })
+    device.forgetWaitingPress.mockResolvedValue(undefined)
+    device.predictedBattle.mockResolvedValue({ workspace: {}, viewerId: 'alice', screen: { kind: 'battle', view: { seq: shown + 1 } } })
+    service.submit.mockReset()
+    for (const answer of answers) service.submit.mockResolvedValueOnce(answer)
+    const score = document.querySelector<HTMLButtonElement>('[data-score]')!
+    await act(async () => {
+      score.click()
+      score.click()
+    })
+    await act(async () => vi.advanceTimersByTimeAsync(100))
+    device.savedBattleAt.mockResolvedValue({ workspace: {}, viewerId: 'alice' })
+    await act(async () => ready())
+    await act(async () => vi.advanceTimersByTimeAsync(100))
+    expect(client.getQueryData<{ view: { seq: number } }>(['battle', 'token'])?.view.seq).toBe(shown)
+    expect(service.submit).toHaveBeenCalledTimes(answers.length)
+  })
 })

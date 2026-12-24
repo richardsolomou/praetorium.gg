@@ -58,6 +58,8 @@ type QueuedCommand = {
   tries?: number
   /** A press made while another waited on its answer, saved on the device under the operation ID it is sent with. */
   saved?: ReturnType<typeof saveWaitingPress>
+  /** Answered or dropped, so whatever the screen shows by now already accounts for it. */
+  settled?: boolean
 }
 type Prediction = NonNullable<Awaited<ReturnType<typeof predictedBattle>>>
 /** The newest screen worked out on this device as the cache holds it, and the service's screen to return to if a command throws. */
@@ -184,6 +186,7 @@ export function afterFailedCommand<T extends Pick<QueuedCommand, 'basedOn' | 'ba
 
 /** Ends a queued command the page won't send, taking back the copy saved on the device while it waited. */
 function drop(item: QueuedCommand) {
+  item.settled = true
   item.complete?.(false)
   const { saved } = item
   if (saved) void saved.saving.then(() => forgetWaitingPress(saved.operationId)).catch(() => {})
@@ -245,13 +248,16 @@ async function sendQueued({
           item.holds!(screen.view) === expected
         const problem = again || result.outcome === 'appended' ? null : (item.failed ?? explain(answer, item, queued.current))
         if (!again && (!item.background || result.outcome === 'refused')) setProblem(problem)
+        // Before the screen shows the answer, so a result still being worked out for this command never goes on top of it.
+        if (!again) item.settled = true
         // A realtime refetch that landed while this command was in flight can hold a newer screen than its answer, and so can
-        // the predictions of commands queued behind it, unless this one failed and they are about to be dropped.
+        // the predictions of commands queued behind it, unless this one failed and they are about to be dropped. With none
+        // queued, no prediction outlives the answer.
         const shown = queryClient.setQueryData(battleQuery(token).queryKey, (held) =>
           held?.kind === 'battle' &&
           screen?.kind === 'battle' &&
           held.view.seq > screen.view.seq &&
-          (result.outcome === 'appended' || !predictions.has(held))
+          (!predictions.has(held) || (result.outcome === 'appended' && queued.current.length > 0))
             ? held
             : screen,
         )
@@ -338,18 +344,24 @@ async function sendQueued({
   }
 }
 
-/** Shows `command`'s result from the history on this device, on top of any result already shown ahead of the service. */
+/**
+ * Shows `command`'s result from the history on this device, on top of any result already shown ahead of the service. One
+ * `settled` meanwhile shows nothing: its turn can come after the service has answered it, as while the rules are still
+ * being read, and the screen then already holds it, or never will.
+ */
 export async function showPrediction(
   { token, queryClient, projection }: { token: string; queryClient: QueryClient; projection: RefObject<Projection | null> },
   command: Command,
+  settled: () => boolean = () => false,
 ) {
+  if (settled()) return false
   const key = battleQuery(token).queryKey
   const held = queryClient.getQueryData(key)
   if (held?.kind !== 'battle') return false
   const base = projection.current?.shown === held ? projection.current.battle : await savedBattleAt(token, held.view.seq)
   const battle = base && (await predictedBattle(base, command))
   // The service answered meanwhile, so its screen stays.
-  if (!battle || queryClient.getQueryData(key) !== held) return false
+  if (!battle || settled() || queryClient.getQueryData(key) !== held) return false
   const confirmed = predictions.has(held) ? projection.current?.confirmed : held
   // The cache keeps its own copy of what it is given.
   const shown = queryClient.setQueryData(key, battle.screen)!
@@ -480,11 +492,11 @@ export function useCommand(token: string, seq: number) {
       }
       if (!options?.background)
         predicting.current = predicting.current
-          .then(() => showPrediction({ token, queryClient, projection }, command))
+          .then(() => showPrediction({ token, queryClient, projection }, command, () => Boolean(item.settled)))
           .catch(() => false)
           .then((shown) => {
             if (shown) options?.shown?.()
-            if (!shown) {
+            if (!shown && !item.settled) {
               // Disabled controls take over from here; controls that ignore `pending` keep queueing their presses.
               if (!unshown.current.delete(item)) return
               awaiting.current = true
