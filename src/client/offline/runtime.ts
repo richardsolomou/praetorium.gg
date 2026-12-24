@@ -43,6 +43,22 @@ export function referenceData(): OfflineReferenceData | undefined {
   return offlineData() ?? (cached?.version === 2 ? (cached as OfflineReferenceData) : undefined)
 }
 
+/** The longest anything waits for the saved download, once in a page's life, as where the page can't look for one. */
+const RESTORE_WAIT_MS = 3_000
+let looked!: () => void
+const lookedForSaved = new Promise<void>((resolve) => (looked = resolve))
+let waited: Promise<void> | undefined
+
+/** Says that this page has looked for the download its device saved, and uses it if there was one. */
+export const savedReferenceLookedFor = () => looked()
+
+/** Resolves once `referenceData` can say whether this device holds a download, which a page looks for after its first paint. */
+export function referenceRestored() {
+  if (referenceData()) return Promise.resolve()
+  waited ??= Promise.race([lookedForSaved, new Promise<void>((resolve) => setTimeout(resolve, RESTORE_WAIT_MS))])
+  return waited
+}
+
 let published: string | null = null
 const referenceListeners = new Set<() => void>()
 

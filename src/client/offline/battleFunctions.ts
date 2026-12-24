@@ -40,6 +40,7 @@ import {
 } from './localRuntime'
 import { battleRules, builtConstruction, hasLocalConstruction, loadLocalRules, localConstruction, localRules } from './construction'
 import { cachedRead, cachedPage, filteredPage } from './reads'
+import { referenceRestored } from './runtime'
 import {
   type AnsweredBattle,
   type BattleScreen,
@@ -638,7 +639,9 @@ const rulesFor = (state: ReturnType<typeof localBattleState>, kind: string) =>
 /** The saved history a connected command can be shown from before the service answers, when it matches the screen at `seq`. */
 export async function savedBattleAt(token: string, seq: number) {
   const owner = localOwner()
-  if (!navigator.onLine || !localEngine() || !owner || !hasLocalConstruction()) return null
+  if (!navigator.onLine || !localEngine() || !owner) return null
+  await referenceRestored()
+  if (!hasLocalConstruction()) return null
   const workspace = await localDocument<BattleWorkspace | null>(`battle:${token}`)
   return workspace && localBattleState(workspace.players, workspace.log).seq === seq ? { workspace, viewerId: owner.id } : null
 }
