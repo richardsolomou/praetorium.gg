@@ -169,8 +169,8 @@ export function withRosters<B extends ProductBase>(Base: B) {
       )
     }
 
-    async discoverableRosterIds() {
-      return this.read('discoverable_roster_ids', [], z.array(z.string()))
+    async discoverableRosterVersions() {
+      return this.read('discoverable_roster_versions', [], z.array(z.object({ id: z.string(), version: z.string() })))
     }
 
     async discoverableRostersByIds(ids: readonly string[]) {

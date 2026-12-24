@@ -109,18 +109,19 @@ export const discoverRosters = readProcedure({ payload: t.string() }, async (tx,
 /**
  * Every public roster `discoverRosters` lists for a signed-out reader, by ID, most recently saved first, for a reader of
  * them all to take a batch at a time with `discoverableRostersByIds`: a page of `discoverRosters` reads every public
- * roster's columns to find its own.
+ * roster's columns to find its own. `version` is the transaction that last wrote the row, so a reader that kept what it
+ * read at one version has it still: `updatedAt` stays when a roster's translations rewrite its picks.
  */
-export const discoverableRosterIds = readProcedure({}, async (tx) => {
+export const discoverableRosterVersions = readProcedure({}, async (tx) => {
   const { id, name, limit, createdAt, updatedAt } = rosters
   const found = await tx.sql
-    .select({ id, name, limit, createdAt, updatedAt })
+    .select({ id, name, limit, createdAt, updatedAt, version: sql<string>`xmin::text` })
     .from(rosters)
     .where(and(eq(rosters.visibility, 'public'), sql`${rosters.hasCustomUnits} is not true`))
   return found
     .map((row) => ({ ...row, createdAt: Number(row.createdAt), updatedAt: Number(row.updatedAt) }))
     .sort(compareRosters('updated-desc'))
-    .map((row) => row.id)
+    .map((row) => ({ id: row.id, version: row.version }))
 })
 
 /** Those of these rosters `discoverRosters` would still list, in the order given: one made private or deleted since is left out. */

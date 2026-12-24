@@ -1,5 +1,6 @@
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
-import { chunks } from '../core/collections'
+import type { ArmySummary } from '../core/armySummaries'
+import { chunks, remember } from '../core/collections'
 import {
   addDiscoverCounts,
   addRosterViewCounts,
@@ -16,7 +17,15 @@ import { againstFamilies, namedArmyIds } from '../core/rosterDiscoveryScope'
 import { matchesSearch } from '../core/text'
 import { tournamentEventSize } from '../core/tournamentDiscovery'
 import { app } from './app'
-import { armySummariesFor, storedPlayedSummaries, type SummaryReading } from './armySummaries'
+import {
+  armySummariesFor,
+  fingerprintedUnder,
+  fingerprintOf,
+  storedPlayedSummaries,
+  storedSummaries,
+  type SummaryReading,
+  versionsNow,
+} from './armySummaries'
 import { matchesTournamentSearch } from './tournamentDiscoveryPage'
 import { HeldRead } from './heldRead'
 import { listedFactions, listFactionsFor } from './listFactions'
@@ -26,6 +35,8 @@ import { reportServerFailure } from './serverTelemetry'
 const COMMUNITY_HOLD_MS = 60_000
 /** The most public rosters counted; past it the counts are left out rather than undercounted. */
 const COMMUNITY_MAX = 20_000
+/** The owners named in one read. */
+const OWNERS_BATCH = 500
 /** The lists counted before other requests get a turn, which takes a few milliseconds. */
 const COUNT_SLICE = 1_000
 
@@ -52,52 +63,101 @@ const named = (
   detachmentIds: readonly string[],
 ) => [faction?.displayName, ...(faction?.detachments.filter(({ id }) => detachmentIds.includes(id)).map(({ name }) => name) ?? [])]
 
+/** What counting reads of a public roster, kept from one read to the next with the fingerprint its summary is stored under. */
+type KeptRoster = Pick<DiscoverRow, 'catalogueId' | 'detachmentIds' | 'limit' | 'disposition'> & {
+  id: string
+  userId: string
+  name: string
+  pointsBudget: number | null
+  /** The version of the row it was read from (`discoverableRosterVersions`). */
+  version: string
+  fingerprint: string | null
+  /** `fingerprintedUnder` when `fingerprint` was made. */
+  under: string
+}
+let keptRosters: ReadonlyMap<string, KeptRoster> = new Map()
+
+const listingOf = ({ id, userId, catalogueId }: KeptRoster) => ({ id, userId, battleId: null, catalogueId })
+
+/**
+ * Each listed roster with its summary now, null for one a warm-up leaves unpriced. Reading and parsing thousands of
+ * rosters is most of a read's work, so only those whose row changed since the last read, or with no stored summary for
+ * their fingerprint, are read whole. The summaries themselves are looked up each time, so one stored again counts.
+ */
+async function summarisedRosters(listed: readonly { id: string; version: string }[], reading: SummaryReading) {
+  const { rosterService } = app().service
+  const versions = await versionsNow()
+  const revisions = new Map<string, string>()
+  const underNow = (catalogueId: string) => remember(revisions, catalogueId, () => fingerprintedUnder(catalogueId, versions))
+  const found = new Map<string, { roster: KeptRoster; summary: ArmySummary | null }>()
+  const kept = listed.flatMap(({ id, version }) => {
+    const roster = keptRosters.get(id)
+    return roster?.version === version && roster.under === underNow(roster.catalogueId) ? [roster] : []
+  })
+  const stored = await storedSummaries(
+    kept.map((roster) => ({ listing: listingOf(roster), fingerprint: roster.fingerprint })),
+    versions,
+  )
+  for (const [index, roster] of kept.entries()) if (stored[index]) found.set(roster.id, { roster, summary: stored[index] })
+  const unread = listed.filter(({ id }) => !found.has(id))
+  const versionOf = new Map(unread.map(({ id, version }) => [id, version]))
+  for (const batch of chunks(unread, ROSTER_DISCOVERY_MAX_PAGE_SIZE)) {
+    const lists = (await rosterService.discoverableRosters(batch.map(({ id }) => id))).map(({ userId, priceable }) => {
+      const { id, name, catalogueId, detachmentIds, limit, disposition, pointsBudget } = priceable
+      const listing = { id, userId, battleId: null, catalogueId }
+      const under = underNow(catalogueId)
+      const fingerprint = fingerprintOf({ listing, priceable }, versions)
+      const version = versionOf.get(id)!
+      const roster = { id, userId, name, catalogueId, detachmentIds, limit, disposition, pointsBudget, version, fingerprint, under }
+      return { roster, listing, priceable, whole: true }
+    })
+    const summaries = await armySummariesFor(lists, reading)
+    for (const [index, { roster }] of lists.entries()) found.set(roster.id, { roster, summary: summaries[index] ?? null })
+  }
+  keptRosters = new Map([...found].map(([id, { roster }]) => [id, roster]))
+  return listed.flatMap(({ id }) => found.get(id) ?? [])
+}
+
 async function readCommunity(indexed: ReadonlyMap<string, Faction>, reading: SummaryReading): Promise<CommunityRead | null> {
+  const listed = await app().service.rosterService.discoverableRosterVersions()
+  const rosters = await summarisedRosters(listed.slice(0, COMMUNITY_MAX), reading)
+  // Read every time, as a player can change their name or delete their account without touching a roster.
+  const owners = new Map<string, { name: string }>()
+  for (const ids of chunks([...new Set(rosters.map(({ roster }) => roster.userId))], OWNERS_BATCH))
+    for (const [id, owner] of await app().repository.profilesByIds(ids)) owners.set(id, owner)
+  const factionOf = await listFactionsFor(
+    indexed,
+    rosters.map(({ roster }) => roster.catalogueId),
+  )
   const rows: CommunityRow[] = []
   let whole = true
-  const { rosterService } = app().service
-  const ids = await rosterService.discoverableRosterIds()
-  for (const batch of chunks(ids.slice(0, COMMUNITY_MAX), ROSTER_DISCOVERY_MAX_PAGE_SIZE)) {
-    const rosters = await rosterService.discoverableRosters(batch)
-    const summaries = await armySummariesFor(
-      rosters.map(({ priceable, owner }) => ({
-        listing: { id: priceable.id, userId: owner.id, battleId: null, catalogueId: priceable.catalogueId },
-        priceable,
-        whole: true,
-      })),
-      reading,
-    )
-    const factionOf = await listFactionsFor(
-      indexed,
-      rosters.map(({ summary }) => summary.catalogueId),
-    )
-    for (const [index, { summary, owner }] of rosters.entries()) {
-      // A list a warm-up left unpriced counts from the first read a reader makes.
-      const priced = summaries[index]
-      if (!priced) {
-        whole = false
-        continue
-      }
-      const { points, problem, fielded: built } = priced
-      const words = [summary.name, owner.name, ...named(factionOf(summary.catalogueId), summary.detachmentIds)]
-      rows.push({
-        source: 'community',
-        ownerId: owner.id,
-        name: summary.name,
-        inRange: spendsItsPoints(points, summary),
-        catalogueId: summary.catalogueId,
-        detachmentIds: summary.detachmentIds,
-        units: built,
-        limit: summary.limit,
-        disposition: summary.disposition ?? null,
-        points,
-        problem,
-        matches: (q) => words.some((word) => word !== undefined && matchesSearch(word, q)),
-      })
+  for (const { roster, summary } of rosters) {
+    const owner = owners.get(roster.userId)
+    if (!owner) continue
+    // A list a warm-up left unpriced counts from the first read a reader makes.
+    if (!summary) {
+      whole = false
+      continue
     }
+    const { name, catalogueId, detachmentIds, limit, disposition } = roster
+    const words = [name, owner.name, ...named(factionOf(catalogueId), detachmentIds)]
+    rows.push({
+      source: 'community',
+      ownerId: roster.userId,
+      name,
+      inRange: spendsItsPoints(summary.points, roster),
+      catalogueId,
+      detachmentIds,
+      units: summary.fielded,
+      limit,
+      disposition,
+      points: summary.points,
+      problem: summary.problem,
+      matches: (q) => words.some((word) => word !== undefined && matchesSearch(word, q)),
+    })
   }
   // Too many to count, but the most recent still serve a reader that can do with some, such as wishlist suggestions.
-  const capped = ids.length > COMMUNITY_MAX
+  const capped = listed.length > COMMUNITY_MAX
   return { rows, whole: whole && !capped, capped }
 }
 
