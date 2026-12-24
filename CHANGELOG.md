@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.362.5 (2026-12-24)
+
+### Patch Changes
+
+- abe2451: [app] A one-off tip on Ko-fi now always counts towards the **Supporter** badge, even if Ko-fi changes what it calls one.
+
 ## 0.362.4 (2026-12-24)
 
 ### Patch Changes
