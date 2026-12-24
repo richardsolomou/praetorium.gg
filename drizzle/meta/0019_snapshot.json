@@ -1,5 +1,5 @@
 {
-  "id": "4da6641b-6cda-4de9-b1c0-c09a6a57d3e7",
+  "id": "7ff0ae25-88f2-4067-a17a-df6a7e507028",
   "prevId": "05cc7979-68f1-489a-a640-517e5bb3e5df",
   "version": "7",
   "dialect": "postgresql",
@@ -567,36 +567,6 @@
           "columns": [
             {
               "expression": "finished_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "battle_results_hand_points_idx": {
-          "name": "battle_results_hand_points_idx",
-          "columns": [
-            {
-              "expression": "hand_points",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "battle_results_played_ms_idx": {
-          "name": "battle_results_played_ms_idx",
-          "columns": [
-            {
-              "expression": "played_ms",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -2624,6 +2594,43 @@
         },
         "excluded_at": {
           "name": "excluded_at",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.leaderboard_reviews": {
+      "name": "leaderboard_reviews",
+      "schema": "",
+      "columns": {
+        "battle_id": {
+          "name": "battle_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "reasons": {
+          "name": "reasons",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reviewed_by": {
+          "name": "reviewed_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reviewed_at": {
+          "name": "reviewed_at",
           "type": "bigint",
           "primaryKey": false,
           "notNull": true

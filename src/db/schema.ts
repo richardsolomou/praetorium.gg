@@ -698,11 +698,7 @@ export const battleResults = pgTable(
     /** From the start of play to the last command; null for a score entered without a game tracked here. */
     playedMs: bigint('played_ms', { mode: 'bigint' }),
   },
-  (table) => [
-    index('battle_results_finished_at_idx').on(table.finishedAt),
-    index('battle_results_hand_points_idx').on(table.handPoints),
-    index('battle_results_played_ms_idx').on(table.playedMs),
-  ],
+  (table) => [index('battle_results_finished_at_idx').on(table.finishedAt)],
 )
 
 /**
