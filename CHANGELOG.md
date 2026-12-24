@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.358.0 (2026-12-24)
+
+### Minor Changes
+
+- 9a7ef76: [simulator] The simulator opened from a battle starts each unit on the Combat Doctrine, Doctrina Imperative or other army-wide option the battle has recorded for it, whether your army, the unit, another unit or a Stratagem picked it.
+
 ## 0.357.4 (2026-12-24)
 
 ### Patch Changes
