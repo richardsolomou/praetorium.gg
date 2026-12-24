@@ -69,11 +69,6 @@ export type CustomUnit = {
   units?: Record<string, z.infer<typeof unitStatsSchema>>
   /** By VS Data weapon-line ID. */
   weapons?: Record<string, z.infer<typeof weaponStatsSchema>>
-  /**
-   * Set on every customisation begun, or given a weapon's range or abilities, by code that reads those. An app that can't
-   * drops this with them, so one sent without it came through such an app, or was made before (`picksKeepingWeaponRows`).
-   */
-  weaponRows?: true
 }
 
 const changesLine = (lines: Record<string, object> | undefined) =>
@@ -89,7 +84,7 @@ export const isCustomPick = (pick: { custom?: CustomUnit } | undefined): boolean
   return Boolean(custom.points) || Boolean(custom.abilities?.length) || changesLine(custom.units) || changesLine(custom.weapons)
 }
 
-/** Whether a pick changes a weapon's range or abilities, which an app from before `weaponRows` can't read. */
+/** Whether a pick changes a weapon's range or abilities, which an app from before they could change can't read. */
 export const changesWeaponRows = (pick: { custom?: CustomUnit }) =>
   Object.values(pick.custom?.weapons ?? {}).some(({ range, keywords }) => range !== undefined || keywords !== undefined)
 
@@ -118,18 +113,7 @@ export function pricedCustom(custom: CustomUnit | undefined): CustomUnit | undef
  */
 export function picksKeepingCustom(picks: string, stored: string, listCatalogueId: string) {
   if (!picks.includes('"custom"') && !stored.includes('"custom"')) return picks
-  return withStoredCustom(picks, stored, listCatalogueId, (_sent, kept) => kept)
-}
-
-type StoredPick = { entryId: string; catalogueId?: string; custom?: CustomUnit }
-
-/** Picks as sent, each with the customisation `merge` makes of the one it sent and the one its stored copy holds. */
-function withStoredCustom(
-  picks: string,
-  stored: string,
-  listCatalogueId: string,
-  merge: (sent: CustomUnit | undefined, kept: CustomUnit | undefined) => CustomUnit | undefined,
-) {
+  type StoredPick = { entryId: string; catalogueId?: string; custom?: CustomUnit }
   const list = editionFamilyId(listCatalogueId)
   const copyKey = (pick: StoredPick, copies: Map<string, number>) => {
     const book = pick.catalogueId ? editionFamilyId(pick.catalogueId) : null
@@ -147,32 +131,9 @@ function withStoredCustom(
   const sentCopies = new Map<string, number>()
   return JSON.stringify(
     (JSON.parse(picks) as StoredPick[]).map((pick) => {
-      const { custom: sent, ...rest } = pick
-      const custom = merge(sent, kept.get(copyKey(pick, sentCopies)))
+      const { custom: _sent, ...rest } = pick
+      const custom = kept.get(copyKey(pick, sentCopies))
       return custom ? { ...rest, custom } : rest
     }),
   )
-}
-
-/**
- * Picks from a client that reads customisations, with the weapon ranges and abilities the roster stores put back on each
- * customisation sent without `weaponRows`, as an app from before them sends one: it drops what it can't read and saves
- * the rest. Copies match as `picksKeepingCustom` matches them. A pick sent with no customisation had it removed, since
- * that app still sends one it dropped figures from, so nothing comes back on it. One the roster stores just as it was
- * sent was made before the mark and lost nothing: it only stands where another copy did, which moved or was deleted.
- */
-export function picksKeepingWeaponRows(picks: string, stored: string, listCatalogueId: string) {
-  if (!stored.includes('"weaponRows"')) return picks
-  const unmarked = new Set(
-    (JSON.parse(stored) as StoredPick[]).flatMap(({ custom }) => (custom && !custom.weaponRows ? [JSON.stringify(custom)] : [])),
-  )
-  return withStoredCustom(picks, stored, listCatalogueId, (sent, kept) => {
-    if (!sent || sent.weaponRows || !kept?.weaponRows || unmarked.has(JSON.stringify(sent))) return sent
-    const weapons = { ...sent.weapons }
-    for (const [line, { range, keywords }] of Object.entries(kept.weapons ?? {})) {
-      if (range === undefined && keywords === undefined) continue
-      weapons[line] = { ...weapons[line], ...(range === undefined ? {} : { range }), ...(keywords === undefined ? {} : { keywords }) }
-    }
-    return { ...sent, ...(Object.keys(weapons).length ? { weapons } : {}), weaponRows: true }
-  })
 }

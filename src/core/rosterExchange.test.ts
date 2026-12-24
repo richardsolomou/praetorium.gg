@@ -117,7 +117,7 @@ describe('roster exchange codes', () => {
   it('writes a weapon’s custom range or abilities in format 4, which an app that would drop them refuses, and reads them back', async () => {
     const customised = (weapon: object) => ({
       ...roster,
-      picks: [{ entryId: 'overlord', custom: { weapons: { voidscythe: weapon }, weaponRows: true as const } }],
+      picks: [{ entryId: 'overlord', custom: { weapons: { voidscythe: weapon } } }],
     })
     const abilities = customised({ range: 18, keywords: ['Sustained Hits 1'] })
     const code = await encodeRosterExchange(abilities)

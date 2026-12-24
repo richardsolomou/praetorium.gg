@@ -144,7 +144,7 @@ describe('a custom unit’s weapon range and abilities', () => {
     )
     return resolveCombatRequest(request).ranged?.result?.meanDamage ?? 0
   }
-  const rifle = (stats: NonNullable<CustomUnit['weapons']>[string]): CustomUnit => ({ weapons: { [boltRifle]: stats }, weaponRows: true })
+  const rifle = (stats: NonNullable<CustomUnit['weapons']>[string]): CustomUnit => ({ weapons: { [boltRifle]: stats } })
 
   it('print on its card, and leave a melee weapon its reach', () => {
     const custom: CustomUnit = {

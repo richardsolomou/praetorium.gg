@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { battleFilterSchema } from '../core/battleFilter'
-import { changesWeaponRows } from '../core/customUnits'
 import { facetSchema } from '../core/listFilter'
 import { battleOutcome } from '../core/standings'
 import { withoutTranslation } from '../core/savedPicks'
@@ -272,11 +271,7 @@ export function registerAccountMcpTools(server: AgentTools, userId: string | nul
     },
     ({ baseUpdatedAt, ...sent }) =>
       resultOf(async () => {
-        // An older app saving over the weapon ranges and abilities an agent wrote must keep them (`picksKeepingWeaponRows`).
-        const picks = (await withSentTranslations(sent)).map((pick) =>
-          changesWeaponRows(pick) ? { ...pick, custom: { ...pick.custom, weaponRows: true as const } } : pick,
-        )
-        const data = { ...sent, picks }
+        const data = { ...sent, picks: await withSentTranslations(sent) }
         // Checked without the translations get_my_roster served, kept or not, as a translation the save keeps beside an
         // unchanged pick is: a frozen translation VS Data has moved past is the reader's to reset, never a refusal.
         const dropped = await rosterSaveCheck({ ...sent, picks: sent.picks.map(withoutTranslation) })

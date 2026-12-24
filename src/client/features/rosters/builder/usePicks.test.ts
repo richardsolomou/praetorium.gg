@@ -1306,11 +1306,7 @@ describe('customising a unit', () => {
     edit.customise(0, {})
     expect(picks()[0]).toEqual({ key: 0, entryId: 'squad', catalogueId: 'imperium' })
     edit.customise(0, { points: 15 })
-    expect(picks()[0]?.custom).toEqual({ points: 15, weaponRows: true })
-    // Every change stepped back leaves no trace either.
-    edit.customise(0, { weaponRows: true })
-    expect(picks()[0]).toEqual({ key: 0, entryId: 'squad', catalogueId: 'imperium' })
-    edit.customise(0, { points: 15 })
+    expect(picks()[0]?.custom).toEqual({ points: 15 })
     edit.customise(0, undefined)
     expect(picks()[0]).toEqual({ key: 0, entryId: 'squad', catalogueId: 'imperium' })
   })
