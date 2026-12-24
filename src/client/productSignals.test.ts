@@ -93,6 +93,16 @@ it.each(['rosters', 'sealed-events'] as const)('refreshes sealed event roster sh
   expect(client.getQueryState(key)?.isInvalidated).toBe(true)
 })
 
+it.each(['sealed-events', 'sealed-event', 'sealed-event-battle-options', 'friend-sealed-event-rosters'])(
+  'rereads %s once the events a player may find change',
+  async (family) => {
+    const client = new QueryClient()
+    client.setQueryData([family, 'token'], [])
+    await batchedInvalidation(client)(productFamilies('sealed-events'))
+    expect(client.getQueryState([family, 'token'])?.isInvalidated).toBe(true)
+  },
+)
+
 it('refreshes opponent choices when a practice account is removed', async () => {
   const client = new QueryClient()
   client.setQueryData(['opponents'], [])
