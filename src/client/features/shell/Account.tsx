@@ -37,7 +37,13 @@ function useAccountControls() {
 
   const signOut = () => {
     void (async () => {
-      if (await hasLocalChanges()) {
+      // Storage that cannot be read must not keep a player signed in. What it holds is unknown, so it is left where it is,
+      // under this account, rather than cleared.
+      const unsynced = await hasLocalChanges().catch((error: unknown) => {
+        posthog.captureException(error, { operation: 'sign_out_read_local_work' })
+        return null
+      })
+      if (unsynced) {
         window.dispatchEvent(new CustomEvent(OPEN_SYNC_EVENT, { detail: 'sign-out' }))
         return
       }
@@ -49,7 +55,7 @@ function useAccountControls() {
       if (result.error) throw new Error('Sign-out failed. Your saved work is still on this device. Try again.')
       stopLocalRuntime()
       clearWatchBattle()
-      if (owner)
+      if (owner && unsynced === false)
         await clearLocalState(owner).catch((error: unknown) => posthog.captureException(error, { operation: 'sign_out_local_work' }))
       forgetDeviceFilterPreferences()
       reconcileAppAccount(queryClient, null)

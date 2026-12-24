@@ -6,6 +6,7 @@
     "browser-compatibility.spec.ts",
     "caching.spec.ts",
     "first-session.spec.ts",
+    "hydration.spec.ts",
     "navigation.spec.ts",
     "offline-loading.spec.ts",
     "offline-work.spec.ts",

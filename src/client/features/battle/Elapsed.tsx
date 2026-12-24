@@ -10,6 +10,9 @@ function everySecond(tick: () => void) {
   return () => window.clearInterval(timer)
 }
 
+/** The reader's clock, on every second: null on the server and while hydrating, as the server cannot know it. */
+export const useSecond = () => useSyncExternalStore(everySecond, second, () => null)
+
 type Props = { clock: BattleClock; match: ClockMatch; className?: string }
 
 /** The time a side, round or phase has taken, counting up while the battle is in it. */
@@ -44,8 +47,8 @@ function Readout({ running, ms, format, className }: ReadoutProps) {
   )
 }
 
-/** The server cannot know the reader's clock, so the first frame holds a placeholder of the same width. */
+/** The first frame holds a placeholder of the same width. */
 function Ticking({ ms, format, className }: Omit<ReadoutProps, 'running'>) {
-  const now = useSyncExternalStore(everySecond, second, () => null)
+  const now = useSecond()
   return <span className={cn('readout', className)}>{now === null ? '–:––' : format(ms(now))}</span>
 }

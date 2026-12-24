@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { ArrowLeftRight, Timer } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
@@ -8,6 +8,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Problem } from '../../components/Problem'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { setRoundTimer, swapTableSeats } from '../../functions'
+import { useSecond } from '../battle/Elapsed'
 import { useSealedEventRefresh } from './sealedEvent'
 
 const DEFAULT_ROUND_MINUTES = '180'
@@ -17,6 +18,13 @@ const clock = (ms: number) => {
   const hours = Math.floor(seconds / 3600)
   const minutes = String(Math.floor((seconds % 3600) / 60)).padStart(2, '0')
   return `${hours}:${minutes}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+/** The first frame holds a placeholder of the same width, as the battle clock's does. */
+function TimeLeft({ endsAt }: { endsAt: number }) {
+  const now = useSecond()
+  if (now === null) return '–:––:––'
+  return now >= endsAt ? 'Time' : clock(endsAt - now)
 }
 
 /** What everyone counts down to, and the organizer's start, extend and stop. */
@@ -31,14 +39,8 @@ export function RoundClock({
   endsAt: number | null
   organizes: boolean
 }) {
-  const [now, setNow] = useState(() => Date.now())
   const [minutes, setMinutes] = useState(DEFAULT_ROUND_MINUTES)
   const refresh = useSealedEventRefresh(token)
-  useEffect(() => {
-    if (endsAt === null) return
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [endsAt])
   const set = useMutation({
     mutationFn: (change: { minutes: number | null; fromEnd: number | null }) => setRoundTimer({ data: { token, eventToken, ...change } }),
     onSettled: refresh,
@@ -50,7 +52,7 @@ export function RoundClock({
       {endsAt !== null ? (
         <p className="readout text-lg font-semibold text-bone" aria-label="Time left in this round">
           <Timer className="mr-1.5 inline size-4" aria-hidden />
-          {now >= endsAt ? 'Time' : clock(endsAt - now)}
+          <TimeLeft endsAt={endsAt} />
         </p>
       ) : null}
       {organizes && endsAt === null ? (

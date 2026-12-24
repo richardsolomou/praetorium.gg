@@ -1,4 +1,4 @@
-import { test as base, type Page, type Response } from '@playwright/test'
+import { expect, test as base, type Page, type Response } from '@playwright/test'
 
 /**
  * Resolves a page load once the app has hydrated, as `AppShell` marks the document,
@@ -41,6 +41,13 @@ function awaitSettled(page: Page) {
   }
 }
 
+/** What React reports, in a production build, when the browser's first render differs from the page the server drew. */
+const HYDRATION_ERROR = /Minified React error #(?:418|423|425);/
+
+/** Resolves once React holds the screen's own elements, later than the shell's `data-hydrated`, whether it hydrated them or drew them again. */
+export const screenHydrated = (page: Page) =>
+  page.waitForFunction(() => Object.keys(document.querySelector('main') ?? {}).some((key) => key.startsWith('__reactFiber$')))
+
 export const roundSummary = (page: Page) => page.locator('[data-round-summary]')
 
 /**
@@ -78,13 +85,22 @@ export const test = base.extend<{ closeOpenedContexts: void }>({
     if (javaScriptEnabled) context.on('page', awaitSettled)
     await use(context)
   },
-  /** Closes the contexts a test opens with `browser.newContext()`; Playwright closes only those its fixtures create. */
+  /**
+   * Closes the contexts a test opens with `browser.newContext()`; Playwright closes only those its fixtures create. Also
+   * fails a test that opened a page React drew again because it did not match the server's, whatever else the test checks:
+   * the page flashes and drops any press on it.
+   */
   closeOpenedContexts: [
     async ({ browser }, use) => {
       const existing = new Set(browser.contexts())
       const newContext = browser.newContext.bind(browser)
+      const redrawn: string[] = []
       browser.newContext = async (options) => {
         const context = await newContext(options)
+        context.on('weberror', (error) => {
+          const { message } = error.error()
+          if (HYDRATION_ERROR.test(message)) redrawn.push(`${error.page()?.url()}: ${message}`)
+        })
         if (options?.javaScriptEnabled !== false) context.on('page', awaitSettled)
         await context.addInitScript({ content: SEEN_ROUND_SUMMARIES })
         if (!process.env.DOCS_SCREENSHOTS) await context.addInitScript({ content: NO_BACKDROP_BLUR })
@@ -98,6 +114,7 @@ export const test = base.extend<{ closeOpenedContexts: void }>({
           .filter((context) => !existing.has(context))
           .map((context) => context.close()),
       )
+      expect(redrawn, 'pages drawn again because they did not match what the server drew').toEqual([])
     },
     { auto: true },
   ],
