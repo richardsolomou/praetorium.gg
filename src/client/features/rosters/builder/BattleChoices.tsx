@@ -188,7 +188,7 @@ export function useBattleChoices({
           keywords: [...new Set([...(data?.selected?.keywords ?? []), ...unit.keywords])],
           army: { ...unit.army, stratagems: data?.stratagemChoicePicks ?? [] },
         }
-        const shown = readUnitPick(choice, armyUses.uses, source, picked[rule] ?? [], opened.has(`${unit.key}:${rule}`))
+        const shown = readUnitPick(choice, armyUses.uses, source, opened.has(`${unit.key}:${rule}`))
         return [[rule, shown]]
       }),
     ),

@@ -4,7 +4,6 @@ import { type BattleChoice, battleChoices, type StratagemChoicePick } from '../.
 import type { BattleView } from '../../../core/battleView'
 import { uniqueBy } from '../../../core/collections'
 import type { CombatRule } from '../../../core/combatRules'
-import { armyPickShown } from '../../../core/armyChoiceUses'
 import { readUnitPick, unitPickClock } from '../../../core/unitChoicePicks'
 import { combatantDatasheetQuery } from '../../queries'
 import { armyCombatantsQuery, armyPickSources, fieldedPlacement } from '../battle/armyPickSources'
@@ -45,7 +44,7 @@ export function battleUnitPicks(
       const source = { ...line, key: line.keys[0]!, army, limits: built?.choiceLimits, clock, round: view.round }
       const picks = Object.fromEntries(
         choices.flatMap((choice) => {
-          const { active } = readUnitPick(choice, uses, source, armyPickShown(choice, uses, undefined, null))
+          const { active } = readUnitPick(choice, uses, source)
           return active.length ? [[choice.rule.name, eachOption(choice, active)]] : []
         }),
       )
