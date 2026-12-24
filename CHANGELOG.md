@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.354.1 (2026-12-24)
+
+### Patch Changes
+
+- f5787e3: [battles] An army-wide pick the rule doesn't allow, such as a once-per-battle Combat Doctrine used again, is now refused with the reason, unless the battle was fielded before Praetorium knew the rule's limits.
+
 ## 0.354.0 (2026-12-24)
 
 ### Minor Changes
