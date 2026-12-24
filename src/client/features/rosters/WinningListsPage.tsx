@@ -1,5 +1,5 @@
 import { GuideHelp } from '../onboarding/GuideHelp'
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { hashKey, keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef } from 'react'
 import { Copy, ExternalLink, Trophy } from 'lucide-react'
@@ -283,6 +283,8 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
                   </p>
                 ) : null}
                 <WinningListRows
+                  // Another filter's lists are drawn afresh: moved into the rows of the last ones, each is drawn twice.
+                  key={hashKey([first?.asked])}
                   shown={shown}
                   // By its own book, else its family's where the index leaves that rules version out.
                   factionOf={(list) => factionById.get(list.catalogueId) ?? factionById.get(listFamilyId(list))}
@@ -297,8 +299,9 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
                   <Button variant="outline" onClick={loadMore}>
                     Retry loading more lists
                   </Button>
-                ) : canFetch ? (
-                  <MoreLists loading={result.isFetching} onLoad={loadMore} first={false} />
+                ) : pages.at(-1)?.next ? (
+                  // They stay while a filter's lists are on their way, as laying them out again holds a phone longer than the lists do.
+                  <MoreLists loading={result.isFetching || updating} onLoad={loadMore} first={false} />
                 ) : null}
               </>
             ) : active ? (

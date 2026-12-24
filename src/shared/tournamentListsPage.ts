@@ -109,8 +109,8 @@ export type TournamentListsPage = {
   next: string | null
   checking: boolean
   total?: number
-  /** The filters the rest is counted under, as they were asked for. */
-  asked?: WinningFilters
+  /** What the rest is counted under, as it was asked for. */
+  asked?: Omit<TournamentListsAsked, 'after'>
   choices?: {
     /** `by` holds the slugs of the factions that offer the Detachment. */
     detachments: [slug: string, name: string, by: string[]][]
@@ -192,7 +192,7 @@ function readPage(
   return {
     ...page,
     total: shown.length,
-    asked,
+    asked: { q, period, from, to, ...asked },
     choices: {
       detachments: [...detachments].map(([slug, name]) => [slug, name, [...(offeredBy.get(slug) ?? [])]]),
       units: [...units].map(([id, name]) => [id, name, [...(fieldedBy.get(id) ?? [])]]),
