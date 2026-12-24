@@ -46,6 +46,7 @@ export function vsRuleRecordsIn(
       names,
       successors: successorAbilitiesIn(release),
       unitRules,
+      ...(release.offers ? { offers: release.offers } : {}),
       shared: Object.fromEntries(
         Object.entries(release.units).flatMap(([unit, held]) => (held.shared?.length ? [[unit, held.shared]] : [])),
       ),

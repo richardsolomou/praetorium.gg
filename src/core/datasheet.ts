@@ -51,6 +51,11 @@ export type Datasheet = {
      * reference sheet, every ability VS Data links, whose summary the page and search read by it.
      */
     vsDataId?: string
+    /**
+     * The abilities of this sheet it has the player pick from, by VS Data id in printed order, as Triarch Abilities offers
+     * Phaeron of the Stars: the unit has each only while it is picked, so a sheet lists them apart (`abilityPicks`).
+     */
+    offers?: string[]
     /** The keyword a granted ability is limited to, when only some models in the unit have it. */
     models?: string
     /**

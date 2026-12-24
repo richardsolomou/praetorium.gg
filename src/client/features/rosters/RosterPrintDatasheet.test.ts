@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest'
 import type { Datasheet } from '../../../contracts/catalogue'
 import { ruleUnitsQuery } from '../../queries/references'
 import type { VsDataUnits } from '../../../shared/vsData'
+import { datasheetFixture } from '../../../core/datasheet.fixtures'
 import { RosterPrintDatasheet } from './RosterPrintDatasheet'
 
 // Summaries link to the core rules they name.
@@ -55,4 +56,34 @@ it('prints VS Data’s summary of an ability a VS pick holds by its VS Data id a
     ),
   )
   expect(shown).toContain('It strafes as it moves.')
+})
+
+it('names a pick on each of the options it prints, so none reads as always active', () => {
+  const ability = (id: string, name: string, offers?: string[]) => ({
+    id,
+    name,
+    description: null,
+    kind: 'datasheet' as const,
+    vsDataId: id,
+    ...(offers ? { offers } : {}),
+  })
+  const sheet = datasheetFixture({
+    abilities: [
+      ability('altar', 'Column from the Major Altar'),
+      ability('relics', 'Temple Relics', ['altar']),
+      ability('litany', 'Litanies'),
+    ],
+  })
+  const shown = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client: new QueryClient() },
+      createElement(RosterPrintDatasheet, { sheet, catalogueId: 'cat', summaryOf: () => null }),
+    ),
+  )
+  expect([...shown.matchAll(/<dt>(.*?)<\/dt>/g)].map(([, name]) => name)).toEqual([
+    'Litanies',
+    'Temple Relics',
+    'Temple Relics: Column from the Major Altar',
+  ])
 })

@@ -9,7 +9,15 @@ import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { vsRosterDefinitions } from '../shared/vsDataLegality'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { vsProfilesIndex } from '../shared/vsDataProfiles'
-import { gladiusList, gladiusTaskForce, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import {
+  gladiusList,
+  gladiusTaskForce,
+  intercessorSquad,
+  spaceMarines,
+  vsOnlyCatalogue,
+  vsOnlyLoaded,
+  vsOnlyProfiled,
+} from './vsOnly.fixtures'
 
 const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 const captain = 'space-marines.captain-in-gravis-armour'
@@ -913,4 +921,33 @@ describe('a unit only VS Data defines, in a book with no tree', () => {
       (sheet?.abilities ?? []).filter(({ name }) => name === 'Support').map(({ kind, vsDataId }) => `${kind}: ${vsDataId}`)
     expect([support(sheets.selected), support(sheets.available)]).toEqual([[`core: ${cryptek}.support`], [`core: ${cryptek}.support`]])
   })
+})
+
+it('carries the abilities a pick offers onto the unit’s datasheet, so a page can tell them from what it always has', () => {
+  const [triarch, stars, blades] = ['triarch-abilities', 'phaeron-of-the-stars-aura', 'phaeron-of-the-blades-aura'].map(
+    (rule) => `${intercessorSquad.unit}.${rule}`,
+  ) as [string, string, string]
+  const rule = (id: string, data = {}) => ({ kind: 'ability', id, aliases: [], name: id, summary: 'A rule.', data })
+  const squad = intercessorSquad.unit
+  const { definitions } = vsOnlyLoaded().vsRoster!.construction
+  const catalogue = vsOnlyProfiled(
+    vsOnlyLoaded({
+      rules: [rule(triarch, { offers: [stars, blades].map((id) => ({ kind: 'ability', id })) }), rule(stars), rule(blades)],
+      definitions: {
+        unit: {
+          [squad]: { ...definitions.unit![squad]!, data: { ...definitions.unit![squad]!.data, abilities: [blades, stars, triarch] } },
+        },
+      },
+    }),
+  )
+  const roster = { ...gladiusList, picks: [{ entryId: intercessorSquad.entryId }] }
+  const vs = vsFirstPickOf(catalogue, { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds] }, intercessorSquad.entryId)!
+  const sheet = rosterLoadoutDatasheets(
+    catalogue,
+    savedPickRead({ ...roster, picks: [{ entryId: intercessorSquad.entryId, vs }] }, 0)!,
+    null,
+  )
+  expect(sheet.selected?.abilities.flatMap(({ vsDataId, offers }) => (offers ? [[vsDataId, offers]] : []))).toEqual([
+    [triarch, [stars, blades]],
+  ])
 })
