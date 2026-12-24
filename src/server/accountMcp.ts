@@ -285,6 +285,7 @@ export function registerAccountMcpTools(server: AgentTools, userId: string | nul
         const { id, updatedAt, created } = await rosterActions.save(owner(), {
           ...data,
           printedDefaults: true,
+          removedAbilities: true,
           customUnits: true,
           expectedUpdatedAt: baseUpdatedAt,
         })

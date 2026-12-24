@@ -11,7 +11,7 @@ import { blockingErrors } from '../../../core/rosterLegality'
 import { enforces, type OptionalRuleId, ROSTER_NAME_MAX_LENGTH, waivedFormatRules } from '../../../core/battle'
 import type { RosterPick } from '../../../core/roster'
 import { useAbilityReminders } from './useAbilityReminders'
-import type { RosterSource, RosterVisibility } from '../../../core/savedRoster'
+import type { OlderCopy, RosterSource, RosterVisibility } from '../../../core/savedRoster'
 import type { Datasheet } from '../../../contracts/catalogue'
 import { rosterMatchup, type SimulatorRosterSource } from '../../../contracts/simulatorState'
 import { factionIndexQuery, factionQuery, type Fielded, meQuery, setupPriceQuery, unitsQuery } from '../../queries'
@@ -113,8 +113,8 @@ type Props = {
     updatedAt?: number
     archived?: boolean
   }
-  /** `initial` is a copy an older app left on this device, without the customisations the server kept. */
-  olderCopy?: boolean
+  /** Whether `initial` is a copy an older app left on this device, and what of the server's it lacks. */
+  olderCopy?: OlderCopy
   initialFaction?: RosterSetupFaction | null
   snapshotEdition?: Pick<CatalogueEdition, 'id' | 'name' | 'status'> | null
   /**

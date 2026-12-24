@@ -930,6 +930,8 @@ export const rosterInput = z
     source: z.enum(ROSTER_SOURCES),
     // Sent by servers that start a choice on its printed default; a save from an older one keeps its units' cheapest.
     printedDefaults: z.literal(true).optional(),
+    // Sent by clients that read the printed abilities a customisation takes away; a save from an older one keeps them.
+    removedAbilities: z.literal(true).optional(),
     // Sent by clients that read a unit's customisation; a save from an older one keeps each unit's stored one.
     customUnits: z.literal(true).optional(),
     /** The version a save was written against; `saveRoster` refuses it over a roster saved since. */

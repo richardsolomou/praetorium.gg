@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import type { Datasheet } from '../../../contracts/catalogue'
 import { abilityRecordKey } from '../../../core/datasheet'
 import { splitWeaponKeywords } from '../../../core/ruleReference'
@@ -136,6 +136,7 @@ export function RosterPrintDatasheet({
   const extras = ruleProfileSections(sheet.profiles)
   // A pick prints with its options after it, each named for it, so none reads as always active.
   const { picks, always } = abilityPicks(own)
+  const removed = sheet.removedAbilities ?? []
   const printed = [
     ...always.map((ability) => ({ ability, name: ability.name })),
     ...picks.flatMap(({ ability, options }) => [
@@ -165,7 +166,7 @@ export function RosterPrintDatasheet({
           <WeaponRows label="Melee" weapons={melee} />
         </table>
       ) : null}
-      {own.length || written?.length || shared.length || extras.length ? (
+      {own.length || written?.length || removed.length || shared.length || extras.length ? (
         <dl className="pack-abilities">
           {printed.map(({ ability, name }) => (
             <div key={ability.id}>
@@ -186,6 +187,19 @@ export function RosterPrintDatasheet({
               <dd className="whitespace-pre-line">{ability.description}</dd>
             </div>
           ))}
+          {removed.length ? (
+            <div data-print-removed-abilities>
+              <dt>Removed (Custom)</dt>
+              <dd>
+                {removed.map(({ ability }, at) => (
+                  <Fragment key={ability.id}>
+                    {at ? ', ' : null}
+                    <s>{ability.name}</s>
+                  </Fragment>
+                ))}
+              </dd>
+            </div>
+          ) : null}
           {extras.flatMap((section) =>
             section.profiles.map((profile) => (
               <div key={profile.id}>

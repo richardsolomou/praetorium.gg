@@ -17,7 +17,7 @@ import { lockedRosterRefusal, storedRosterContent } from '../../../core/rosterLo
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
 import { picksHoldingRecords } from '../../../core/frozenPicks'
-import { picksKeepingCustom } from '../../../core/customUnits'
+import { picksKeepingCustom, picksKeepingRemoved } from '../../../core/customUnits'
 import { orderVariantGroup } from '../../../core/rosterVariants'
 import { picksSchema } from '../../../contracts/schemas'
 import type * as schema from '../../../db/schema'
@@ -433,13 +433,14 @@ export async function variantGroupOf(tx: Context, userId: string, baseRosterId: 
 /**
  * A save of a stored roster with each pick's record as the roster stores it in this transaction (`picksHoldingRecords`),
  * so a record the capture wrote after the server read the roster is kept, and a locked list saved unchanged still is.
- * A save from a client that can't read customisations keeps each unit's stored one (`picksKeepingCustom`), checked
- * before the lock, so it neither drops one nor reads as an edit of a locked list.
+ * A save from a client that can't read customisations keeps each unit's stored one (`picksKeepingCustom`), and one from a
+ * client that can't read the abilities they take away keeps those (`picksKeepingRemoved`), both checked before the lock, so it neither drops one nor reads as an edit of a locked list.
  */
 function withStoredRecords(current: StoredRoster | null, input: ReturnType<typeof parseRoster>) {
   if (!current) return input
   const picks = picksHoldingRecords(input.picks, current.picks)
-  return { ...input, picks: input.customUnits ? picks : picksKeepingCustom(picks, current.picks, input.catalogueId) }
+  if (!input.customUnits) return { ...input, picks: picksKeepingCustom(picks, current.picks, input.catalogueId) }
+  return { ...input, picks: input.removedAbilities ? picks : picksKeepingRemoved(picks, current.picks, input.catalogueId) }
 }
 
 export async function saveRosterIn(tx: Context, sent: ReturnType<typeof parseRoster>) {

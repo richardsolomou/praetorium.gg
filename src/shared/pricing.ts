@@ -1183,7 +1183,8 @@ function calculateRoster(
       const deployment = deploymentRules(
         contextualAbilityNamesIn(loaded, catalogueId, unit.entryId, abilityContext),
         own && {
-          own,
+          // A core ability its player took away deploys nothing; one another unit or a rule gives it still does.
+          own: own.filter(({ ability }) => !unit.vs.unit.without?.includes(`core-ability:${ability}`)),
           granted: [
             ...contextualAbilitiesIn(loaded, catalogueId, unit.entryId, abilityContext, { ownRules: false }),
             ...vsEnhancementGrantsOf(loaded, unit.vs.unit),

@@ -34,7 +34,7 @@ import { MISSION_SELECTION_KINDS } from './missionSelections'
 import { UNIT_NICKNAME_MAX_LENGTH, UNIT_NOTE_MAX_LENGTH } from './unitNotes'
 import { PROFILE_NAME_MAX_LENGTH } from './profileName'
 import { frozenPickSchema } from './frozenPicks'
-import { atMost, customAbilitySchema, unitStatsSchema, weaponStatsSchema } from './customUnits'
+import { atMost, customAbilitySchema, REMOVED_ABILITIES_MAX, removedAbilitySchema, unitStatsSchema, weaponStatsSchema } from './customUnits'
 import { abilityGrantsSchema } from './combatAdjustments'
 
 const id = z.string().min(1).max(64)
@@ -141,6 +141,8 @@ export const customUnitSchema = z.object({
   abilities: z.array(customAbilitySchema).max(5).optional(),
   units: z.record(vsId, unitStatsSchema).refine(atMost(10)).optional(),
   weapons: z.record(vsId, weaponStatsSchema).refine(atMost(30)).optional(),
+  // Last, as a save from an app that can't read it gets it back after the rest (`picksKeepingRemoved`).
+  removed: z.array(removedAbilitySchema).max(REMOVED_ABILITIES_MAX).optional(),
 })
 
 /** `custom` as an agent sends it: a key it doesn't take is refused by name at every level, as the agent's pick refuses one. */
@@ -152,6 +154,7 @@ export const agentCustomUnitSchema = customUnitSchema
       .optional(),
     units: z.record(vsId, unitStatsSchema.strict()).refine(atMost(10)).optional(),
     weapons: z.record(vsId, weaponStatsSchema.strict()).refine(atMost(30)).optional(),
+    removed: z.array(removedAbilitySchema.strict()).max(REMOVED_ABILITIES_MAX).optional(),
   })
   .strict()
 export const vsPickSchema = z.object({
@@ -220,7 +223,7 @@ export const rosterPickSchema = z.object({
   custom: customUnitSchema
     .optional()
     .describe(
-      "The player's own changes for narrative play: points added or taken away, abilities they wrote, and unit and weapon stat lines, keyed by VS Data line ID, that replace the printed ones. Keep it as read.",
+      "The player's own changes for narrative play: points added or taken away, abilities they wrote, and unit and weapon stat lines, keyed by VS Data line ID, that replace the printed ones, and printed abilities taken away, each by its VS Data ID and name. Keep it as read.",
     ),
   floor: z
     .literal(true)

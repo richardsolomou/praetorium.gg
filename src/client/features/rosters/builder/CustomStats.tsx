@@ -105,19 +105,27 @@ export function CustomStatline({
     <>
       {lines}
       {stale.length ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge bleed-px-2 py-1.5">
-          <span className="text-xs text-faint">
-            {stale.length === 1 ? 'A changed line no longer applies' : `${stale.length} changed lines no longer apply`}: the datasheet no
-            longer has {stale.length === 1 ? 'it' : 'them'}
-          </span>
-          <Button variant="outline" size="xs" onClick={() => onChange(withoutLines(custom, stale))}>
-            Remove
-          </Button>
-        </div>
+        <StaleChanges
+          what={stale.length === 1 ? 'A changed line' : `${stale.length} changed lines`}
+          count={stale.length}
+          onRemove={() => onChange(withoutLines(custom, stale))}
+        />
       ) : null}
     </>
   )
 }
+
+/** Says that changes name what the datasheet no longer has, as after a rules update, and takes them off. */
+export const StaleChanges = ({ what, count, onRemove }: { what: string; count: number; onRemove: () => void }) => (
+  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge bleed-px-2 py-1.5">
+    <span className="min-w-0 flex-1 text-xs text-faint">
+      {what} no longer {count === 1 ? 'applies' : 'apply'}: the datasheet no longer has {count === 1 ? 'it' : 'them'}
+    </span>
+    <Button variant="outline" size="xs" onClick={onRemove}>
+      Remove
+    </Button>
+  </div>
+)
 
 /** A figure to tap while customising, as the model count is a figure to hover; Custom Gold, as the mode is. */
 export const TAPPABLE = 'underline decoration-custom/60 decoration-dotted underline-offset-4'

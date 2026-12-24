@@ -47,6 +47,12 @@ export type VsRosterUnit = {
   enhancement?: string
   warlord?: string
   allegiance?: string
+  /**
+   * The printed abilities the player took away from a custom unit (`removedAbilityIds`), by VS Data ID, a typed core
+   * ability's as `core-ability:<ability>`. Only what its abilities do reads it (`vsActingAbilities`): VS Data's checks, who
+   * may join whom and the unit's own keywords stand as printed.
+   */
+  without?: readonly string[]
 }
 export type VsRoster = {
   faction: string
@@ -645,9 +651,24 @@ const keywordNames = (keywords: readonly string[]) =>
  * (`abilities`) but any the wargear it can take brings, which it holds only with that choice, and its Enhancement.
  */
 export function vsHeldAbilities(definitions: VsDataDefinitions, picked: VsRosterUnit): Set<string> {
-  const bound = choiceBound(definitions, picked.unit)
-  const own = (definitions.get('unit', picked.unit)?.data.abilities ?? []).filter((id) => !bound.has(id))
-  return new Set([...own, ...vsCarriedAbilities(definitions, picked), ...(picked.enhancement ? [picked.enhancement] : [])])
+  return new Set([
+    ...vsOwnAbilities(definitions, picked.unit),
+    ...vsCarriedAbilities(definitions, picked),
+    ...(picked.enhancement ? [picked.enhancement] : []),
+  ])
+}
+
+/** A unit's own abilities, whatever wargear it takes: those its record links that no wargear it can take brings. */
+export function vsOwnAbilities(definitions: VsDataDefinitions, unit: string): string[] {
+  const bound = choiceBound(definitions, unit)
+  return (definitions.get('unit', unit)?.data.abilities ?? []).filter((id) => !bound.has(id))
+}
+
+/** The abilities a picked unit holds (`vsHeldAbilities`) but those its player took away (`VsRosterUnit.without`). */
+export function vsActingAbilities(definitions: VsDataDefinitions, picked: VsRosterUnit): Set<string> {
+  const held = vsHeldAbilities(definitions, picked)
+  for (const id of picked.without ?? []) held.delete(id)
+  return held
 }
 
 /** The abilities the wargear a picked unit carries brings (`rules`). */
