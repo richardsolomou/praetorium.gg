@@ -191,26 +191,30 @@ export async function swissEnds(ctx: Context, events: readonly SealedEventRow[])
   ])
   const pairingsOf = groupBy(allPairings, (pairing) => pairing.eventId)
   const matchesOf = groupBy(allMatches, (match) => match.eventId)
+  // Only an event with its final round paired can be over, so no other has its battles read.
+  const paired = swiss.filter(({ id, rounds, teamSize }) => {
+    const pairings = pairingsOf.get(id) ?? []
+    const matches = matchesOf.get(id) ?? []
+    if (Math.max(0, ...(teamSize === undefined ? pairings : matches).map((row) => row.round)) !== rounds) return false
+    return teamSize === undefined || meetingsPaired(matches, pairings, teamSize, rounds)
+  })
   const dropped = new Set(entrants.flatMap((entry) => (entry.droppedAt === undefined ? [] : [entry.key])))
   const hasDropped = (eventId: string, userId: string) => dropped.has(JSON.stringify([eventId, userId]))
   const finishes = await finishesOf(
     ctx,
-    allPairings.flatMap((pairing) => pairing.battleId ?? []),
+    paired.flatMap(({ id }) => (pairingsOf.get(id) ?? []).flatMap((pairing) => pairing.battleId ?? [])),
   )
   const ends = new Map<string, number>()
-  for (const event of swiss) {
-    const pairings = pairingsOf.get(event.id) ?? []
-    const matches = matchesOf.get(event.id) ?? []
-    if (Math.max(0, ...(event.teamSize === undefined ? pairings : matches).map((row) => row.round)) !== event.rounds) continue
-    if (event.teamSize !== undefined && !meetingsPaired(matches, pairings, event.teamSize, event.rounds)) continue
+  for (const { id } of paired) {
+    const pairings = pairingsOf.get(id) ?? []
     const over = pairings.every(
       ({ aId, bId, battleId }) =>
         bId === undefined ||
-        hasDropped(event.id, aId) ||
-        hasDropped(event.id, bId) ||
+        hasDropped(id, aId) ||
+        hasDropped(id, bId) ||
         (battleId !== undefined && typeof finishes.get(battleId) === 'number'),
     )
-    if (over) ends.set(event.id, Math.max(0, ...pairings.map(({ battleId }) => (battleId && finishes.get(battleId)) || 0)))
+    if (over) ends.set(id, Math.max(0, ...pairings.map(({ battleId }) => (battleId && finishes.get(battleId)) || 0)))
   }
   return ends
 }
@@ -367,7 +371,7 @@ export const allFinished = (finishes: readonly (number | null)[]) =>
 
 /**
  * Everything but battle results that `src/core/achievements.ts` reads for one player, each as the time it happened. Each
- * kind of row is read once for everything the player has, since a check reads it all and an active player has hundreds.
+ * kind of row is read for everything the player has at once, since a check reads it all and an active player has hundreds.
  */
 export const achievementFactsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   if (!validId(userId)) throw new SenderError('Invalid user ID')
