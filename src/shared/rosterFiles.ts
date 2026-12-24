@@ -373,6 +373,9 @@ export function importRosterFile(
   }
 }
 
+const MAX_ENTRIES = 100
+const TOO_MANY_ENTRIES = `An imported roster can contain at most ${MAX_ENTRIES} entries.`
+
 /** A list already read into army text matched unit by unit, for a caller that prices it itself. */
 export function matchParsedRoster(
   parsed: TextRoster,
@@ -395,7 +398,7 @@ export function matchParsedRoster(
     officialApp?: boolean
   } = {},
 ) {
-  if (parsed.units.length > 100) throw new Error('An imported roster can contain at most 100 entries.')
+  if (parsed.units.length > MAX_ENTRIES) throw new Error(TOO_MANY_ENTRIES)
   // A device's download from an earlier release can carry fewer of the names.
   return importTextRoster(parsed, loaded, factionNames, {
     translations,
@@ -517,7 +520,6 @@ export function importParsedRoster(
     reportedPoints: parsed.reportedPoints ?? null,
     currentPoints: final?.points ?? null,
     olderPoints,
-    sourceUnitCount: parsed.units.length,
   }
 }
 
@@ -821,6 +823,7 @@ function importTextRoster(
       unplaced: [],
       prints: [],
       keptSizes: new Set<number>(),
+      sourceUnitCount: parsed.units.length,
     }
   }
 
@@ -960,6 +963,21 @@ function importTextRoster(
   // Some apps print a "Soul Grinder" with no allegiance at all, so the unit still comes in, as the first god's, for the player to check.
   const allegiancesOf = (name: string, ally?: string | null) =>
     CHAOS_GODS.flatMap((god) => datasheetNamed(`${god} ${normalized(name)}`, ally) ?? [])
+  // A number typed before a unit's name counts units, as "2 Exocrine", where its datasheet fields one model or never so
+  // few, else its models, as "20 Termagants", so a squad over its size is reported. Beside a stated size it counts units.
+  const counted = parsed.units.map((unit) => {
+    const { count, ...rest } = unit
+    if (!count) return { unit, copies: 1 }
+    const entryId = namedInAnyLanguage(normalized(unit.name)) ?? allegiancesOf(unit.name)[0]
+    const sizes = entryId ? vsSizesOf(loaded, faction.id, entryId) : []
+    // A squad of one fixed size reads any other as its own, so a line of more models keeps its number, to be reported.
+    if (!unit.models && sizes.length === 1 && sizes[0]! > 1 && count > sizes[0]!)
+      return { unit: { ...rest, name: `${count} ${unit.name}` }, copies: 1 }
+    const isSize = unit.models ? unit.models === count : !sizes.length || (sizes.at(-1)! > 1 && count >= sizes[0]!)
+    return isSize ? { unit: { ...rest, models: count }, copies: 1 } : { unit: rest, copies: count }
+  })
+  if (counted.reduce((sum, { copies }) => sum + copies, 0) > MAX_ENTRIES) throw new Error(TOO_MANY_ENTRIES)
+  parsed = { ...parsed, units: counted.flatMap(({ unit, copies }) => copiesOf(unit, copies)) }
   // A unit's lines as its datasheet names them: in English, and one a piece.
   const upgradeNames = new Set(
     (vsDefinitionsOf(loaded)?.all('enhancement') ?? []).map((enhancement) => normalized(upgradeName(enhancement.name))),
@@ -1255,6 +1273,7 @@ function importTextRoster(
     olderData,
     prints,
     keptSizes,
+    sourceUnitCount: parsed.units.length,
   }
 }
 
@@ -1304,10 +1323,34 @@ function importedBattleSize(parsed: TextRoster, unknown: UnmatchedName[]): { lim
   return { limit: null, pointsBudget: null }
 }
 
+/**
+ * The units one line lists together, as "2 Exocrine (280 points)", sharing its points and any wargear count that divides
+ * between them; another count is each unit's. Its Warlord and Enhancement, which a list takes once, go to the first.
+ */
+function copiesOf(unit: TextRosterUnit, copies: number): TextRosterUnit[] {
+  if (copies === 1) return [unit]
+  const share = (total: number) => (total % copies ? undefined : total / copies)
+  const { points, ...unpriced } = unit
+  const each = points === undefined ? undefined : share(points)
+  return Array.from({ length: copies }, (_, at) => ({
+    ...unpriced,
+    ...(each === undefined ? {} : { points: each }),
+    warlord: unit.warlord && at === 0,
+    selections: unit.selections
+      .filter((selection) => at === 0 || !/^(?:Enhancements?:|Warlord$)/i.test(selection.name))
+      .map((selection) => ({ ...selection, count: share(selection.count) ?? selection.count })),
+  }))
+}
+
+/** The model counts VS Data fields a datasheet at, smallest first; none where it defines none. */
+function vsSizesOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+  const unit = vsUnitIdOf(loaded, catalogueId, entryId)
+  return [...new Set(unit ? (vsDefinitionsOf(loaded)?.get('unit', unit)?.data.sizes ?? []) : [])].toSorted((a, b) => a - b)
+}
+
 /** A size a VS pick fields that its VS Data datasheet does not, as four Custodian Wardens from older app data, for the list check to refuse. */
 function vsSizeRefused(loaded: LoadedCatalogue, catalogueId: string, entryId: string, vs: VsPick): UnplacedChoice[] {
-  const unit = vsUnitIdOf(loaded, catalogueId, entryId)
-  const sizes = [...new Set(unit ? (vsDefinitionsOf(loaded)?.get('unit', unit)?.data.sizes ?? []) : [])].toSorted((a, b) => a - b)
+  const sizes = vsSizesOf(loaded, catalogueId, entryId)
   const models = Object.values(vs.models).reduce((total, n) => total + n, 0)
   if (!sizes.length || sizes.includes(models)) return []
   const [min = 0, max = 0] = [sizes[0], sizes.at(-1)]

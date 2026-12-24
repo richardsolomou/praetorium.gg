@@ -21,7 +21,7 @@ If the switch can't be changed and says your browser blocks notifications, you t
 ## What you hear about
 
 - **Friends:** someone asks to be your friend, or accepts your request.
-- **Battles:** someone starts a battle with you, or a friend invites you to join theirs. An invitation opens the page where you join.
+- **Battles:** someone starts a battle with you, or a friend invites you to join theirs. An invitation opens the page where you join, and the battle itself once you're in it.
 - **Groups:** a player asks to join a group you run, or you're let into one; and a reminder a day before a league round's deadline while your game in it is unfinished.
 - **Lists:** an army data update changes the points of a list you saved, if notifications are on in the app on your phone. Archived lists never send one. Unarchiving a list counts as changing it, and never brings back a notification it missed.
 - **Units to reselect:** once, when units in your lists are kept as last built because new data can't carry their options over. It names the lists and units, and opens the list, or your rosters when there are several. Archived lists aren't included.

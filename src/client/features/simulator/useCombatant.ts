@@ -5,7 +5,7 @@ import type { FormatRuleId, OptionalRuleId } from '../../../core/battle'
 import type { RosterPick, VsPick } from '../../../core/roster'
 import { combatAtHealth, lineSurvivors } from '../../../core/combatSurvivors'
 import type { CombatCarrier } from '../../../core/combatLoadout'
-import { combatDamageStateSelections, combatRuleSelections } from '../../../core/combatRules'
+import { BATTLE_PICK, combatDamageStateSelections, combatRuleSelections, withBattlePicks } from '../../../core/combatRules'
 import { hasUnloadedMember } from './attachmentProblems'
 import { RetiredRulesVersion } from '../../offline/offlineRefusal'
 import { combatLoadoutsQuery, combatantDatasheetQuery, factionQuery, priceQuery } from '../../queries'
@@ -48,6 +48,8 @@ export type CombatRoster = {
       /** Which of the unit's models still stand, where the battle records them by kind, and the wargear its lines were drawn from. */
       lines?: { name: string; models: number; alive: number }[]
       wargear?: { name: string; count: number }[]
+      /** The options of its army-wide rules the battle recorded for the unit, by rule, which those rules start on. */
+      picks?: Readonly<Record<string, readonly string[]>>
     }[]
     /** A retired rules version's army names the faction its battle froze, which the catalogue no longer answers for. */
     faction?: ReturnType<typeof frozenFaction>
@@ -184,6 +186,15 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
     placeholderData: (previous, query) => (query?.queryKey[4] === pickIndex && query.queryKey[1] === catalogueId ? previous : undefined),
   })
   const battleUnit = roster?.battle?.units[pickIndex]
+  // An attached unit is one unit, so its members' copies of a rule all start on its host's recorded options.
+  const recorded = useStableValue(battleUnit?.picks)
+  const ruled = useMemo(
+    () => ({
+      rules: withBattlePicks(sheets.data?.rules ?? [], recorded),
+      companions: (sheets.data?.companions ?? []).map((member) => withBattlePicks(member.rules, recorded)),
+    }),
+    [sheets.data, recorded],
+  )
   const currentHealth = health[healthKey(pickIndex)] ?? battleUnit
   const models = currentHealth?.models ?? (pick && draftModels(pick, currentUnit ? unit : undefined)) ?? unit?.size.models ?? 0
   const damage = currentHealth?.damage ?? 0
@@ -212,12 +223,9 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
     choices: ruleChoices,
     active,
     appliedDefenceSources,
-  } = combatRuleSelections(
-    [...(sheets.data?.rules ?? []), ...(sheets.data?.companions ?? []).flatMap((member) => member.rules)],
-    ruleSelections,
-  )
-  const activeRules = active(sheets.data?.rules ?? [])
-  const companions = (sheets.data?.companions ?? []).map((member) => {
+  } = combatRuleSelections([...ruled.rules, ...ruled.companions.flat()], ruleSelections)
+  const activeRules = active(ruled.rules)
+  const companions = (sheets.data?.companions ?? []).map((member, at) => {
     const battleMember = roster?.battle?.units[member.pickIndex]
     const memberModels = health[healthKey(member.pickIndex)]?.models ?? battleMember?.models ?? member.models
     const memberKey = JSON.stringify([identityAt(member.pickIndex), memberModels, member.carriers])
@@ -229,7 +237,7 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
       damage: health[healthKey(member.pickIndex)]?.damage ?? battleMember?.damage ?? 0,
       carriers: member.carriers,
       allocationRequired: false,
-      rules: active(member.rules),
+      rules: active(ruled.companions[at]!),
       appliedDefenceSources: appliedDefenceSources(member.rules),
     }
     return battleMember
@@ -365,7 +373,11 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
     })),
     setAllocation: (key: string, carriers: CombatCarrier[]) => setAllocations((current) => ({ ...current, [key]: carriers })),
     selectRule: (id: string, choice: number) =>
-      setSelectedRules((current) => ({ ...current, [identity]: { ...current[identity], [id]: choice } })),
+      setSelectedRules((current) => {
+        const { [id]: _replaced, ...others } = current[identity] ?? {}
+        // A rule put back on the battle's pick follows the battle again, so no link or recent matchup saves it.
+        return { ...current, [identity]: choice === BATTLE_PICK ? others : { ...others, [id]: choice } }
+      }),
     ready,
     snapshot,
     /** Undefined while another loadout's options are still being built. */

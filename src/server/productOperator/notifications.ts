@@ -10,6 +10,8 @@ const storedNotice = noticeSubjectSchema.and(
     id: z.string(),
     actorId: z.string(),
     subjectName: z.string().optional(),
+    /** The reader sits in the battle an invitation was for. */
+    inBattle: z.boolean().optional(),
     at: z.number().int(),
     readAt: z.number().int().nullable(),
   }),

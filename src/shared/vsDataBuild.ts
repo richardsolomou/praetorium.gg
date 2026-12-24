@@ -164,6 +164,19 @@ export function savedVersionOf(loaded: LoadedCatalogue, rulesVersion: string): L
   return versions.get(rulesVersion) ?? null
 }
 
+/** The datasheet and `vs` a VS pick is read as in `loaded`'s VS Data (`vsPickReadIn`); undefined where it does not hold the pick. */
+function vsPickHeld(loaded: LoadedCatalogue, pick: RosterPick, list: PickList) {
+  if (!pick.vs) return undefined
+  const saved = vsUnitIdOf(loaded, list.unitCatalogueId ?? pickBookOf(list.catalogueId, pick.catalogueId), pick.entryId)
+  const definitions = saved ? vsDefinitionsOf(loaded) : null
+  // A datasheet split since it was saved is built as the one its wargear is on now.
+  return saved && definitions ? vsPickReadIn(definitions, saved, pick.vs) : undefined
+}
+
+/** The earlier rules versions `buildPick` reads these picks in: those of the picks `loaded`'s own VS Data does not hold. */
+export const savedVersionsRead = (loaded: LoadedCatalogue, list: PickList, picks: readonly RosterPick[]) =>
+  new Set(picks.flatMap((pick) => (pick.vs && pick.rulesVersion && !vsPickHeld(loaded, pick, list) ? [pick.rulesVersion] : [])))
+
 /**
  * A VS pick built by `loaded`'s VS Data (`buildVsUnit`); undefined where this VS Data does not hold the pick, as a pick
  * moved from another rules version or datasheet.
@@ -175,11 +188,8 @@ function builtVsPick(
   context: ChoiceOptions,
   bought: BoughtEnhancements | null = null,
 ): BuiltUnit | undefined {
-  const book = list.unitCatalogueId ?? pickBookOf(list.catalogueId, pick.catalogueId)
-  const saved = pick.vs && vsUnitIdOf(loaded, book, pick.entryId)
-  const definitions = saved ? vsDefinitionsOf(loaded) : null
-  // A datasheet split since it was saved is built as the one its wargear is on now.
-  const read = pick.vs && definitions && saved ? vsPickReadIn(definitions, saved, pick.vs) : undefined
+  const read = vsPickHeld(loaded, pick, list)
+  const definitions = read ? vsDefinitionsOf(loaded) : null
   const unit = read?.unit
   const found = read?.vs
   // The release that builds the pick reads its Enhancement, and the list's bought Detachments through its own map.

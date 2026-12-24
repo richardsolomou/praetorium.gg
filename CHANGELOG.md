@@ -1,5 +1,36 @@
 # praetorium
 
+## 0.358.1 (2026-12-24)
+
+### Patch Changes
+
+- feedcad: [reference] Rules summaries and datasheets follow VS Data's newest releases: [rules-mfm-1-7-v1.4.1](https://github.com/richardsolomou/vs-data/releases/tag/rules-mfm-1-7-v1.4.1).
+
+## 0.358.0 (2026-12-24)
+
+### Minor Changes
+
+- 9a7ef76: [simulator] The simulator opened from a battle starts each unit on the Combat Doctrine, Doctrina Imperative or other army-wide option the battle has recorded for it, whether your army, the unit, another unit or a Stratagem picked it.
+
+## 0.357.4 (2026-12-24)
+
+### Patch Changes
+
+- 8efefe7: [rosters] A list typed by hand now imports without section headings when it names its battle size and gives each unit's points in brackets.
+
+## 0.357.3 (2026-12-24)
+
+### Patch Changes
+
+- 0d72eff: [rosters] A unit kept from an older rules version no longer shows as unavailable in some lists on the current rules.
+
+## 0.357.2 (2026-12-24)
+
+### Patch Changes
+
+- b09c8e2: [battles] A battle invite you already joined opens the battle from your notifications, instead of a page saying the link no longer works.
+- a636a45: [battles] Tracking a battle from a roster that can't join it now says why, instead of opening setup with no army and no word.
+
 ## 0.357.1 (2026-12-24)
 
 ### Patch Changes

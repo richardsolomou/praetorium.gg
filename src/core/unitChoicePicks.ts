@@ -1,5 +1,5 @@
 import { type ChoiceClock, choiceLimitOf, type FrozenChoiceLimit } from './armyChoiceLimits'
-import { choiceUsesAcross, type ChoiceUseChange, choiceUseChange } from './armyChoiceUses'
+import { armyChoicePicks, choiceUsesAcross, type ChoiceUseChange, choiceUseChange } from './armyChoiceUses'
 import { attachedUnits } from './attachedUnits'
 import { armyChoiceClock, type ChoiceBattle } from './armyChoicePress'
 import type { ArmyChoiceUse, PlayerId, StratagemLimit, UnitState } from './battle'
@@ -526,6 +526,78 @@ export function unitChoiceRestriction(limits: readonly FrozenChoiceLimit[] | und
     units.some((selector) => matchesKeywordSelector(selector, keywords)),
   )
   return restriction && { source: restriction.source, only: restriction.only }
+}
+
+/**
+ * The army's pick of a rule a battle records, as a datasheet shows it: its latest round's options, up to as many as the
+ * rule allows at once, as Blessings of Khorne does.
+ */
+export const armyPickShown = (choice: BattleChoice, uses: readonly ArmyChoiceUse[]) =>
+  savedBattleChoice(choice, armyChoicePicks(uses, choice.rule.name).slice(-choice.limit))
+
+/**
+ * What reading a unit's own picks takes: the battle unit, the units it stands for as the battle stands
+ * (`unitChoiceKeys`), the picks their abilities give it, the limits its list froze, which hold some units to some options
+ * and say how long a pick lasts, and the army's clock.
+ */
+export type UnitPickSource = {
+  key: string
+  keys: readonly string[]
+  picks: readonly HeldChoicePick[]
+  /** The keywords of every unit it stands for, as a rule holding units with a keyword to some options reads them. */
+  keywords: readonly string[]
+  /** The army's units and the picks its units and Stratagems give, as a pick given to this one is read across them. */
+  army: PickArmy
+  limits?: readonly FrozenChoiceLimit[] | undefined
+  clock: ChoiceClock | null
+  /** The battle round its picks are read in where there is no clock. */
+  round: number
+}
+
+/**
+ * A unit's own picks of an army-wide rule: a group for each source giving one, its own, another unit's or a Stratagem's
+ * (`ShownUnitPick`), with what it holds now, the army's pick they replace or add to, the options the unit is held to, and
+ * what the unit has of the rule.
+ */
+export type UnitPickShown = {
+  groups: ShownUnitPick[]
+  armyPick: readonly string[]
+  restriction?: { source: string; only: string[] }
+  active: string[]
+}
+
+/**
+ * What a unit has of a rule from the uses a battle records, which its datasheet shows and the simulator fights with. A unit
+ * no recorded pick reaches gets one once `opened`, or once a use is recorded for it.
+ */
+export function readUnitPick(
+  choice: BattleChoice,
+  uses: readonly ArmyChoiceUse[],
+  unit: UnitPickSource,
+  armyPick: readonly string[],
+  opened = false,
+): UnitPickShown {
+  const rule = choice.rule.name
+  const restriction = unitChoiceRestriction(unit.limits, rule, unit.keywords)
+  const only = restriction && savedBattleChoice(choice, restriction.only)
+  const groups = unitPicksShown(choice, unit, unit.army, {
+    armyPick,
+    selectionLasts: choiceLimitOf(unit.limits, rule)?.selection?.lasts,
+    only: (held) => {
+      const other = unitChoiceRestriction(unit.limits, rule, held)
+      return other && savedBattleChoice(choice, other.only)
+    },
+    uses,
+    clock: unit.clock,
+    round: unit.round,
+    manual: opened || choiceUsesAcross(uses, rule, unit.keys).length > 0,
+  })
+  return {
+    groups,
+    armyPick,
+    ...(restriction && only ? { restriction: { source: restriction.source, only } } : {}),
+    active: unitPicksActive(armyPick, groups, only),
+  }
 }
 
 /**

@@ -234,7 +234,7 @@ describe('the recheck of the current version’s stored summaries', () => {
     const right = { ...row(2_002), ...priced }
     reads.repository.armySummaries.mockResolvedValue([row(2_001), right, { ...row(2_003), fingerprint: 'before an edit' }])
     const before = await read(2_001)
-    await currentSummariesRecheck()(() => true)
+    await currentSummariesRecheck()(() => true, true)
     expect({ before, after: await read(2_001), written: written() }).toEqual({
       before: [stored],
       after: [priced],
@@ -253,7 +253,7 @@ describe('the recheck of the current version’s stored summaries', () => {
     prices.cachedRosterAssessmentsFor.mockImplementation(async (lists: Parameters<typeof rosterAssessment>[0][]) =>
       lists.map((list) => rosterAssessment(list, null)),
     )
-    await currentSummariesRecheck()(() => true)
+    await currentSummariesRecheck()(() => true, true)
     expect(written()).toEqual([])
   })
 
@@ -263,7 +263,7 @@ describe('the recheck of the current version’s stored summaries', () => {
     timers.wait.mockImplementationOnce(async (ms) => {
       if (ms > 30_000) reads.repository.armySummaries.mockResolvedValue([row(2_006)])
     })
-    await currentSummariesRecheck()(() => true)
+    await currentSummariesRecheck()(() => true, true)
     expect(written()).toEqual([{ ...row(2_006), ...priced }])
   })
 
@@ -277,7 +277,7 @@ describe('the recheck of the current version’s stored summaries', () => {
       if (lists.length === 1) tries += 1
       throw new Error('list unreadable')
     })
-    await expect(currentSummariesRecheck()(() => true)).rejects.toThrow('list unreadable')
+    await expect(currentSummariesRecheck()(() => true, true)).rejects.toThrow('list unreadable')
     expect({ tries, corrected: written()[0] }).toEqual({ tries: 3, corrected: { ...row(2_008), ...priced } })
   })
 
@@ -286,7 +286,7 @@ describe('the recheck of the current version’s stored summaries', () => {
     reads.repository.armySummaries.mockResolvedValue([row(2_011)])
     reads.repository.armySummaries.mockRejectedValueOnce(new Error('no database'))
     reads.repository.storeArmySummaries.mockRejectedValueOnce(new Error('no database'))
-    await currentSummariesRecheck()(() => true)
+    await currentSummariesRecheck()(() => true, true)
     const corrected = written().at(-1)
     const waits = timers.wait.mock.calls.filter(([ms]) => ms >= 60_000).length
     // One wait before the first walk, and one before each of the two that followed a failure.
@@ -311,7 +311,7 @@ describe('the recheck of the current version’s stored summaries', () => {
     reads.repository.armySummaries.mockImplementation(async (lookups: { key: string }[]) =>
       limits.map(row).filter(({ key }) => lookups.some((lookup) => lookup.key === key)),
     )
-    await currentSummariesRecheck()(() => true)
+    await currentSummariesRecheck()(() => true, true)
     expect(written()).toHaveLength(limits.length)
   })
 
@@ -320,7 +320,7 @@ describe('the recheck of the current version’s stored summaries', () => {
     reads.repository.armySummaries.mockResolvedValue([row(2_010)])
     const before = await read(2_010)
     reads.repository.armySummaries.mockResolvedValue([{ ...row(2_010), ...priced }])
-    await currentSummariesRecheck()(() => true)
+    await currentSummariesRecheck()(() => true, true)
     expect({ before, after: await read(2_010), written: written() }).toEqual({ before: [stored], after: [priced], written: [] })
   })
 
@@ -331,7 +331,7 @@ describe('the recheck of the current version’s stored summaries', () => {
     const early = read(2_004)
     await vi.waitFor(() => expect(reads.repository.armySummaries).toHaveBeenCalledOnce())
     reads.repository.armySummaries.mockResolvedValue([row(2_004)])
-    await currentSummariesRecheck()(() => true)
+    await currentSummariesRecheck()(() => true, true)
     answer([row(2_004)])
     await early
     expect(await read(2_004)).toEqual([priced])
@@ -341,11 +341,21 @@ describe('the recheck of the current version’s stored summaries', () => {
     publicLists(2_005)
     reads.repository.armySummaries.mockResolvedValue([row(2_005)])
     const recheck = currentSummariesRecheck()
-    await recheck(() => pricedLists() === 0)
+    await recheck(() => pricedLists() === 0, true)
     const replaced = written().length
-    await recheck(() => true)
-    await recheck(() => true)
+    await recheck(() => true, true)
+    await recheck(() => true, true)
     expect({ replaced, written: written().length, priced: pricedLists() }).toEqual({ replaced: 0, written: 1, priced: 2 })
+  })
+
+  it('leaves every summary alone on a catalogue whose build failed, and corrects them once a later build succeeds', async () => {
+    publicLists(2_012)
+    reads.repository.armySummaries.mockResolvedValue([row(2_012)])
+    const recheck = currentSummariesRecheck()
+    await recheck(() => true, false)
+    const afterFailure = written()
+    await recheck(() => true, true)
+    expect({ afterFailure, later: written() }).toEqual({ afterFailure: [], later: [{ ...row(2_012), ...priced }] })
   })
 })
 

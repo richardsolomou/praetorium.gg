@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { inviteToBattle, startDraft, submit } from '../../functions'
 import { battleQuery, myDraftsQuery } from '../../queries'
 import { errorMessage } from '../../queryClient'
+import { asSentence } from '../../text'
 import { advanceOnboarding } from '../onboarding/onboarding'
 import { useStartBattle } from './useStartBattle'
 
@@ -28,30 +29,44 @@ export function useNewBattle() {
     mutationFn: async ({ rosterId, friendId }: Start) => {
       const draft = await startDraft({ data: { missionPackId: await defaultMissionPackId() } })
       // Setup still offers both, so either failing here is only a step left to do there.
+      let problem: string | null = null
       if (rosterId) {
         const screen = await queryClient.query(battleQuery(draft.token))
         if (screen?.kind === 'battle') {
-          const attached = await submit({
+          problem = await submit({
             data: { token: draft.token, expectedSeq: screen.view.seq, command: { kind: 'attach-saved-roster', rosterId } },
-          }).catch(() => {
-            posthog.capture('battle_roster_attach_failed', { reason: 'error' })
-            return null
-          })
-          // The battle's page opens on the screen held here, so it holds the one with the army, not the empty table read above.
-          if (attached?.screen) queryClient.setQueryData(battleQuery(draft.token).queryKey, attached.screen)
+          }).then(
+            ({ result, screen: answered }) => {
+              // The battle's page opens on the screen held here, so it holds the one with the army, not the empty table read above.
+              if (answered) queryClient.setQueryData(battleQuery(draft.token).queryKey, answered)
+              if (result.outcome === 'appended') return null
+              posthog.capture(
+                'battle_roster_attach_failed',
+                result.outcome === 'refused' ? { reason: 'refused', code: result.code } : { reason: 'stale' },
+              )
+              // Setup's words for a stale roster choice (`explain` in useCommand, kept out of this module's imports with the battle queue).
+              return result.outcome === 'refused' ? result.reason : 'The setup changed while that was saving. Choose the roster again.'
+            },
+            (error: unknown) => {
+              posthog.capture('battle_roster_attach_failed', { reason: 'error' })
+              return errorMessage(error)
+            },
+          )
         }
       }
       if (friendId) await inviteToBattle({ data: { token: draft.token, friendId } }).catch(() => null)
-      return draft
+      return { token: draft.token, problem }
     },
     onError: (error) => {
       posthog.capture('battle_creation_failed', { reason: 'request' })
       toast.error(errorMessage(error))
     },
-    onSuccess: async ({ token }) => {
+    onSuccess: async ({ token, problem }) => {
       void queryClient.invalidateQueries({ queryKey: battleQuery(token).queryKey })
       void queryClient.invalidateQueries({ queryKey: myDraftsQuery().queryKey })
       await navigate({ to: '/battles/$token', params: { token } })
+      // Setup says only "No army yet", so it is told there, once it shows, in the words setup's roster chooser uses.
+      if (problem) toast.error(`Your army wasn’t added. ${asSentence(problem)}`)
     },
   })
 }

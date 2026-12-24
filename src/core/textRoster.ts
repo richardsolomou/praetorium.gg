@@ -32,6 +32,8 @@ export type TextRosterUnit = {
   leading: string | null
   leader?: string | null
   models?: number | null
+  /** The number a list typed by hand prints before the unit's name, its models or its copies, which its datasheet's sizes tell apart. */
+  count?: number
   /** The points the list prints for the unit. */
   points?: number
   /** The list prints no size, which means the datasheet's own rather than one read from its wargear. */
