@@ -134,7 +134,7 @@ export function ArmyChoiceUses({ army, token, battle, actionable, pending, send,
       </Problem>
     )
   if (!choices.length) return null
-  // A unit's own pick, and any use the battle logged for one unit, shows on that unit's datasheet, not here.
+  // A unit's own pick is made on its datasheet, which shows it while it holds; the log keeps every unit's uses.
   return (
     <div data-army-choice-uses className="min-w-0 space-y-3">
       {choices.map((choice) => {
