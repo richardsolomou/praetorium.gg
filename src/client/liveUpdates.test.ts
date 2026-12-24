@@ -167,7 +167,8 @@ it('refetches a battle whose missed command was followed by another change', asy
 })
 
 /** A page the server rendered for `player-1` with its channels at these offsets, whose connection has just come up. */
-async function joinWith(history: (channel: string, options: { since: { offset: number } }) => unknown, me = 'player-1') {
+type Since = { since: { offset: number } }
+async function joinWith(history: (channel: string, options: Since) => unknown, me = 'player-1') {
   mocks.queries.setQueryData(meKey(), { id: me, role: 'user' })
   mocks.queries.setQueryData(livePositionsKey(), {
     'user:player-1': { offset: 3, epoch: 'a' },
@@ -193,10 +194,23 @@ it('refetches only what changed between the page’s render and its first connec
   ).toEqual([true, true, false])
 })
 
+it('keeps the player’s own data when only a public channel’s history is too short', async () => {
+  const history = (channel: string, { since }: Since) => ({
+    publications: [],
+    offset: since.offset + (channel === 'public:signals' ? 200 : 0),
+  })
+  expect(await joinWith(history)).toEqual([false, true, false])
+})
+
 it.each([
   ['its history no longer reaches back to the page', () => ({ publications: [], offset: 200 }), 'player-1'],
   ['the server refuses its position', () => Promise.reject(new Error('unrecoverable position')), 'player-1'],
-  ['the page was rendered for another player', () => ({ publications: [], offset: 3 }), 'player-2'],
+  // Every history is complete, so only the account differs.
+  [
+    'the page was rendered for another player',
+    (_channel: string, { since }: Since) => ({ publications: [], offset: since.offset }),
+    'player-2',
+  ],
 ])('refetches everything on joining when %s', async (_reason, history, me) => {
   expect(await joinWith(history, me)).toEqual([true, true, true])
 })

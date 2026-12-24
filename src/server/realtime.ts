@@ -24,7 +24,7 @@ const tokenLifetimeSeconds = 5 * 60
 const STATE_INVALIDATED = { code: 3014, reason: 'state invalidated' }
 const requestTimeoutMs = 5_000
 /** How long a page's render waits for its positions; without them its first connection refetches everything. */
-const POSITIONS_TIMEOUT_MS = 150
+const POSITIONS_TIMEOUT_MS = 500
 
 /** The server-side channels a viewer's connection follows. */
 const channelsOf = (viewer: RealtimeViewer) =>
@@ -107,12 +107,12 @@ export async function livePositions(environment: NodeJS.ProcessEnv, viewer: Real
       body: JSON.stringify({ commands: channels.map((channel) => ({ history: { channel, limit: 0 } })), parallel: true }),
       signal: AbortSignal.timeout(POSITIONS_TIMEOUT_MS),
     })
-    if (!response.ok) return null
+    if (!response.ok) throw new Error(`Realtime positions failed with status ${response.status}`)
     const { replies } = positionsSchema.parse(await response.json())
-    if (replies.length !== channels.length) return null
     return Object.fromEntries(channels.map((channel, index) => [channel, replies[index]!.history]))
-  } catch {
+  } catch (error) {
     // The page still opens, and its first connection refetches everything, as it does without positions.
+    reportServerFailure({ event: 'realtime_positions_failed', error }, 'warn')
     return null
   }
 }

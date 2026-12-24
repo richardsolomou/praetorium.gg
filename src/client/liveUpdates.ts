@@ -11,7 +11,7 @@ import {
   productFamilies,
   publicProductFamilies,
 } from './productSignals'
-import { setLiveProductConnected, setLiveProductRefresh } from './liveProductRefresh'
+import { setLiveProductRefresh } from './liveProductRefresh'
 import { holdRealtimeClient, realtimeToken, STATE_INVALIDATED } from './realtime'
 import { watchBattleAnswers } from './offline/confirmedBattles'
 import { battleCommandsSettled } from './pendingWrites'
@@ -137,25 +137,21 @@ const SESSION_SETTLE_MS = 5_000
 const HISTORY_LIMIT = 100
 
 /**
- * Everything published to this viewer's channels since the page was rendered, or null when any of it could be missing:
- * the page carries no positions, was rendered for someone else, or a channel's history no longer reaches back that far.
+ * What was published to each of this viewer's channels since the page was rendered, null for a channel whose history no
+ * longer reaches back that far. Null for them all when the page carries no positions or was rendered for someone else.
  */
 async function missedSince(client: Centrifuge, queryClient: QueryClient) {
   const positions = queryClient.getQueryData<LivePositions>(livePositionsKey())
   const me = queryClient.getQueryData<{ id: string; role: string } | null>(meKey())
   if (!positions || (me && !positions[`user:${me.id}`]) || (me?.role === 'admin' && !positions['admin:users'])) return null
-  try {
-    const missed = await Promise.all(
-      Object.entries(positions).map(async ([channel, since]) => {
-        const { publications, offset } = await client.history(channel, { since, limit: HISTORY_LIMIT })
-        if (publications.length !== offset - since.offset) throw new Error('The missed publications are gone')
-        return publications.map(({ data }) => ({ channel, data }))
-      }),
-    )
-    return missed.flat()
-  } catch {
-    return null
-  }
+  return Promise.all(
+    Object.entries(positions).map(async ([channel, since]) => {
+      const history = await client.history(channel, { since, limit: HISTORY_LIMIT }).catch(() => null)
+      // Fewer than the channel has counted since means some are gone.
+      const complete = history && history.publications.length === history.offset - since.offset
+      return { channel, publications: complete ? history.publications : null }
+    }),
+  )
 }
 
 /** Keeps every page's product queries current from the page's realtime connection, or by polling while it is down. */
@@ -198,34 +194,36 @@ export function useLiveProduct(signedIn: boolean) {
     const { client, release } = holdRealtimeClient({ signedIn })
     let stopped = false
     let synced = false
-    let resyncing = false
+    const unrecovered = new Set<string>()
     let settling: ReturnType<typeof setTimeout> | undefined
-    // Every server-side channel reports its failed recovery separately, and one refetch covers them all.
-    const resync = () => {
-      if (resyncing) return
-      resyncing = true
-      queueMicrotask(() => {
-        resyncing = false
-        refreshEverything()
-      })
+    // Every server-side channel reports its failed recovery separately, and one refetch covers them all. Every public
+    // battle fills the public channels, so a gap too long for those rereads only what they name, not the player's own data.
+    const resync = (channel = '') => {
+      if (!unrecovered.size)
+        queueMicrotask(() => {
+          const publicOnly = [...unrecovered].every((each) => each.startsWith('public:'))
+          unrecovered.clear()
+          if (stopped) return
+          if (publicOnly) refreshPublic()
+          else refreshEverything()
+        })
+      unrecovered.add(channel)
     }
     const joined = () => {
       setConnected(true)
-      setLiveProductConnected(true)
       // What changed between this page's reads and its first connection was never published to it.
       if (!synced) void catchUp()
       synced = true
     }
     const lost = ({ code }: { code: number }) => {
       setConnected(false)
-      setLiveProductConnected(false)
       // The session behind this connection ended or changed, so the page reads who is signed in again.
       if (code !== STATE_INVALIDATED && code < 3500) return
       clearTimeout(settling)
       settling = setTimeout(() => void queryClient.invalidateQueries({ queryKey: meKey() }), SESSION_SETTLE_MS)
     }
-    const subscribed = ({ wasRecovering, recovered }: { wasRecovering: boolean; recovered: boolean }) => {
-      if (wasRecovering && !recovered) resync()
+    const subscribed = ({ channel, wasRecovering, recovered }: { channel: string; wasRecovering: boolean; recovered: boolean }) => {
+      if (wasRecovering && !recovered) resync(channel)
     }
     const publication = ({ channel, data }: { channel: string; data: { scope?: string; scopes?: string[] } }) => {
       if (channel.startsWith('user:')) for (const scope of data.scopes ?? []) refresh(scope)
@@ -237,8 +235,11 @@ export function useLiveProduct(signedIn: boolean) {
     const catchUp = async () => {
       const missed = await missedSince(client, queryClient)
       if (stopped) return
-      if (missed) for (const each of missed) publication(each)
-      else resync()
+      if (!missed) return resync()
+      for (const { channel, publications } of missed) {
+        if (publications) for (const { data } of publications) publication({ channel, data })
+        else resync(channel)
+      }
     }
     if (client.state === State.Connected) joined()
     client.on('connected', joined)
@@ -255,7 +256,6 @@ export function useLiveProduct(signedIn: boolean) {
       clearTimeout(settling)
       stopped = true
       setConnected(false)
-      setLiveProductConnected(false)
       release()
     }
   }, [queryClient, refresh, refreshActivity, refreshEverything, refreshPublic, signedIn])
