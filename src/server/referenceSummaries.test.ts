@@ -7,7 +7,7 @@ import type { CanonicalCatalogue } from '../contracts/catalogue'
 import { withRuleSummaries } from '../core/sourceText'
 import { completeSteps } from '../shared/steps'
 import { referenceCorpusFor } from './referenceCorpus'
-import { detachmentWithSummaries, reminderSummary, ruleSummaryFinder } from './referenceSummaries'
+import { datasheetSummaries, detachmentWithSummaries, reminderSummary, ruleSummaryFinder } from './referenceSummaries'
 import { vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
 import { checkVsDataRelease, compactVsDataRelease } from './vsDataRelease'
 import { vsDataSummariesSteps } from './vsDataSummaries'
@@ -207,4 +207,79 @@ it('names the VS Data record of a battle alert as its battle screen finds it', (
     detachment: { kind: 'ability', id: 'necrons.test.awakened' },
     unrecorded: undefined,
   })
+})
+
+// A core ability another rule gives a unit carries no VS Data record of its own, so it reads the one of its name, as its
+// chip does: whatever value it prints, and with or without the `*` a conditional one prints. Benefit of Cover is a core rule.
+it('serves a core ability another rule gives a unit the summary of its name', () => {
+  const { summaries } = snapshot([
+    { kind: 'core-ability', id: 'lone-operative', aliases: [], summary: 'Hard to shoot from afar.' },
+    { kind: 'core-ability', id: 'feel-no-pain', aliases: [], summary: 'May ignore lost wounds.' },
+    { kind: 'core-rule', id: 'benefit-of-cover', aliases: [], summary: 'Harder to wound in cover.' },
+  ])
+  const granted = (name: string, kind: 'core' | 'datasheet' = 'core') => ({
+    id: `granted:${name}`,
+    name,
+    source: 'Bodyguard',
+    description: null,
+    kind,
+  })
+  const abilities = [
+    granted('Lone Operative'),
+    granted('Feel No Pain 4+*'),
+    granted('Benefit Of Cover'),
+    granted('Unrecorded'),
+    granted('Lone Operative', 'datasheet'),
+  ]
+  const found = datasheetSummaries(ruleSummaryFinder(summaries), {
+    catalogueId: 'necrons',
+    id: 'necrons-unit',
+    abilities,
+    keywordRules: [],
+  })
+  expect(found.abilities.map((summary) => summary?.record ?? null)).toEqual([
+    { kind: 'core-ability', id: 'lone-operative' },
+    { kind: 'core-ability', id: 'feel-no-pain' },
+    { kind: 'core-rule', id: 'benefit-of-cover' },
+    null,
+    null,
+  ])
+})
+
+it('says a Detachment rule has no description only where it has no summary either', () => {
+  const { summaries } = snapshot([{ kind: 'ability', id: 'necrons.test.awakened', aliases: [], summary: 'Your army wakes up.' }])
+  const detachment: CanonicalCatalogue['detachments'][number] = {
+    catalogueId: 'necrons',
+    faction: 'Necrons',
+    factionSlug: 'necrons',
+    id: 'test',
+    slug: 'test',
+    name: 'Test',
+    points: null,
+    dispositions: [],
+    rules: [
+      { name: 'Awakened', description: null, vsDataId: 'necrons.test.awakened' },
+      { name: 'Unrecorded', description: null },
+    ],
+    enhancements: [],
+    upgrades: [],
+    stratagems: [],
+    keywordRules: [],
+    attribution: 'VS Data',
+  }
+  const catalogue: CanonicalCatalogue = {
+    format: 'praetorium.canonical-catalogue.v1',
+    compilerVersion: 1,
+    revisions: {},
+    datasheets: [],
+    detachments: [detachment],
+    ruleDocuments: [],
+    issues: [],
+  }
+  const corpus = referenceCorpusFor({ canonicalCatalogue: () => catalogue, catalogue: () => null, rules: () => null, summaries })!
+  const sections = corpus.byId.get('detachment:necrons:test')!.sections.filter(({ id }) => id.startsWith('rule-'))
+  expect(sections.map(({ id, text, ruleSummary }) => ({ id, text, summary: ruleSummary?.text ?? null }))).toEqual([
+    { id: 'rule-awakened', text: '', summary: 'Your army wakes up.' },
+    { id: 'rule-unrecorded', text: 'Description unavailable.', summary: null },
+  ])
 })

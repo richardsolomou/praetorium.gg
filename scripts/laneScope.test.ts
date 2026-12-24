@@ -29,6 +29,8 @@ it('skips a change to code a lane never imports', () => {
 it('follows the points check through the code it imports', async () => {
   const imported = new Set([...(await laneClosures('points')).values()].flat())
   expect(imported).toContain('src/server/vsDataPoints.ts')
+  // What a list prices and is judged by, which the lane holds to an ASSESSMENT_VERSION bump.
+  expect(imported).toContain('src/server/rosterStatus.ts')
 })
 
 it('runs a lane for a change to code it imports', () => {

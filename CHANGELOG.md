@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.361.1 (2026-12-24)
+
+### Patch Changes
+
+- a0a283c: [assistant] Assistants no longer read "Description unavailable." beside a Detachment rule's summary, and get the summary of a core ability another rule gives a unit, such as Lone Operative.
+
 ## 0.361.0 (2026-12-24)
 
 ### Minor Changes
