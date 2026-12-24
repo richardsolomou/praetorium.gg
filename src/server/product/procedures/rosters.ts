@@ -22,7 +22,7 @@ import { picksKeepingCustom } from '../../../core/customUnits'
 import { orderVariantGroup } from '../../../core/rosterVariants'
 import { picksSchema } from '../../../contracts/schemas'
 import type * as schema from '../../../db/schema'
-import { rosterPrices, rosters } from '../../../db/schema'
+import { armySummaries, rosterPrices, rosters } from '../../../db/schema'
 import { pricingFingerprint } from '../../pricingFingerprint'
 import { rosterFromRow } from '../../rosterPersistence'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
@@ -1140,6 +1140,22 @@ export const lookUpArmySummaries = readProcedure({ lookups: t.string() }, async 
   const owners = new Map(lookups.map(({ key, userId }) => [key, userId]))
   const rows = lookups.length ? await tx.db.armySummaries.key.filterAny([...owners.keys()]) : []
   return rows.filter((row) => owners.get(row.key) === row.userId)
+})
+
+/**
+ * The version of each of these summaries stored now, the transaction that last wrote its row, so a reader that kept one
+ * learns whether it still stands without reading its units again.
+ */
+export const armySummaryVersions = readProcedure({ lookups: t.string() }, async (tx, input) => {
+  const lookups = decodePayload(armySummaryLookupSchema.array().max(ARMY_SUMMARIES_MAX), input.lookups, 'Invalid army summaries')
+  if (!lookups.length) return []
+  const owners = new Map(lookups.map(({ key, userId }) => [key, userId]))
+  const { key, userId } = armySummaries
+  const rows = await tx.sql
+    .select({ key, userId, version: sql<string>`xmin::text` })
+    .from(armySummaries)
+    .where(inArray(key, [...owners.keys()]))
+  return rows.flatMap((row) => (owners.get(row.key) === row.userId ? [{ key: row.key, version: row.version }] : []))
 })
 
 export const armySummaryCount = readProcedure({}, async (tx) => tx.db.armySummaries.count())

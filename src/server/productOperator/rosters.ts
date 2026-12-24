@@ -319,6 +319,11 @@ export function withRosters<B extends ProductBase>(Base: B) {
       return this.read('look_up_army_summaries', [JSON.stringify(lookups)], z.array(armySummaryRow))
     }
 
+    async armySummaryVersions(lookups: readonly ArmySummaryLookup[]) {
+      if (!lookups.length) return []
+      return this.read('army_summary_versions', [JSON.stringify(lookups)], z.array(z.object({ key: z.string(), version: z.string() })))
+    }
+
     async armySummaryCount() {
       return this.read('army_summary_count', [], z.number().int().nonnegative())
     }

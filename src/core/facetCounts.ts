@@ -32,31 +32,37 @@ const carriesChosen = (_row: unknown, _key: string, facet: Facet | undefined, va
 
 type Read<Row, Key extends string> = {
   row: Row
-  values: Partial<Record<Key, readonly string[]>>
+  /** What the row carries under each filter, in the order of the counting's `keys`. */
+  values: readonly (readonly string[] | undefined)[]
   /** The one filter that rules the row out, if any. */
   failing?: Key
   /** The chosen filters it cannot be read under yet. */
   unknown: readonly Key[]
 }
 
+const NO_FACET: Facet = { in: [], out: [] }
+
 /** Each row read once: what every filter sees in it, the one filter that rules it out, and the chosen filters it awaits. */
 function readRows<Row, Key extends string>(rows: readonly Row[], counting: FacetCounting<Row, Key>): Read<Row, Key>[] {
   const fits = counting.fits ?? carriesChosen
-  return rows.flatMap((row) => {
-    const values: Partial<Record<Key, readonly string[]>> = {}
-    const failing: Key[] = []
+  const asked = counting.keys.flatMap((key, at) => (facetActive(counting.chosen[key]) ? [{ key, at, chosen: counting.chosen[key] }] : []))
+  const read: Read<Row, Key>[] = []
+  rows: for (const row of rows) {
+    const values = counting.keys.map((key) => counting.valuesOf(row, key))
+    let failing: Key | undefined
     const unknown: Key[] = []
-    for (const key of counting.keys) {
-      const carried = counting.valuesOf(row, key)
-      values[key] = carried
-      const chosen = counting.chosen[key]
-      if (!facetActive(chosen)) continue
+    for (const { key, at, chosen } of asked) {
+      const carried = values[at]
       if (carried === undefined) unknown.push(key)
-      else if (!fits(row, key, chosen, carried)) failing.push(key)
+      else if (!fits(row, key, chosen, carried)) {
+        // A row two filters rule out counts under neither, whatever is still loading.
+        if (failing) continue rows
+        failing = key
+      }
     }
-    // A row two filters rule out counts under neither, whatever is still loading.
-    return failing.length > 1 ? [] : [{ row, values, failing: failing[0], unknown }]
-  })
+    read.push({ row, values, failing, unknown })
+  }
+  return read
 }
 
 type FacetCounts<Key extends string> = Partial<Record<Key, Record<string, number>>>
@@ -73,33 +79,33 @@ function countsOf<Row, Key extends string>(read: readonly Read<Row, Key>[], coun
   const { countedAs } = counting
   const fits = counting.fits ?? carriesChosen
   const counts: FacetCounts<Key> = {}
-  facets: for (const key of counting.keys) {
+  facets: for (const [at, key] of counting.keys.entries()) {
     const own = counting.chosen[key]
     const alone = !own?.all && !own?.out.length
-    const candidates = new Map<string, Facet>()
-    const counted = new Map<string, number>()
-    const seen = new Map<string, Set<string>>()
+    // `last` is the row a value was last seen in, so one carrying it twice counts once without a set for every row.
+    const tallies = new Map<string, { value: string; count: number; last: unknown; candidate: Facet; as?: Set<string> }>()
+    const counted: { value: string; count: number }[] = []
     for (const { row, values, failing, unknown } of read) {
       if (failing && failing !== key) continue
-      const carried = values[key]
+      const carried = values[at]
       if (carried === undefined || unknown.some((other) => other !== key)) continue facets
-      for (const value of carried.length > 1 ? new Set(carried) : carried) {
-        if (!alone) {
-          let candidate = candidates.get(value)
-          if (!candidate) candidates.set(value, (candidate = withCandidate(own, value)))
-          if (!fits(row, key, candidate, carried)) continue
-        }
+      for (const value of carried) {
+        let tally = tallies.get(value)
+        if (!tally)
+          tallies.set(value, (tally = { value, count: 0, last: undefined, candidate: alone ? NO_FACET : withCandidate(own, value) }))
+        if (tally.last === row) continue
+        tally.last = row
+        if (!alone && !fits(row, key, tally.candidate, carried)) continue
         if (countedAs) {
           const as = countedAs(row)
-          const before = seen.get(value)
-          if (before?.has(as)) continue
-          if (before) before.add(as)
-          else seen.set(value, new Set([as]))
+          if (tally.as?.has(as)) continue
+          tally.as = (tally.as ?? new Set()).add(as)
         }
-        counted.set(value, (counted.get(value) ?? 0) + 1)
+        if (!tally.count) counted.push(tally)
+        tally.count += 1
       }
     }
-    counts[key] = Object.fromEntries(counted)
+    counts[key] = Object.fromEntries(counted.map(({ value, count }) => [value, count]))
   }
   return counts
 }
@@ -144,14 +150,17 @@ export function countFacetsOutOf<Row, Key extends string>(rows: readonly Row[], 
 function outOf<Row, Key extends string>(read: readonly Read<Row, Key>[], counting: FacetCounting<Row, Key>): Partial<Record<Key, number>> {
   const fits = counting.fits ?? carriesChosen
   const totals: Partial<Record<Key, number>> = {}
-  for (const key of counting.keys) {
+  for (const [at, key] of counting.keys.entries()) {
     const own = counting.chosen[key]
     const standing = own && { ...own, in: own.all ? own.in : [] }
-    totals[key] = read.filter(({ row, values, failing }) => {
-      if (failing && failing !== key) return false
-      const carried = values[key]
-      return !facetActive(standing) || (carried !== undefined && fits(row, key, standing, carried))
-    }).length
+    const standingAsked = facetActive(standing)
+    let total = 0
+    for (const { row, values, failing } of read) {
+      if (failing && failing !== key) continue
+      const carried = values[at]
+      if (!standingAsked || (carried !== undefined && fits(row, key, standing, carried))) total += 1
+    }
+    totals[key] = total
   }
   return totals
 }

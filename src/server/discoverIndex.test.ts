@@ -4,6 +4,7 @@ import { discoverCountsSchema, rosterViewCountsSchema } from '../core/discoverCo
 const mocks = vi.hoisted(() => ({
   pages: vi.fn(),
   stored: vi.fn(),
+  summaryVersions: vi.fn(),
   versions: vi.fn(),
   community: vi.fn(),
   owners: vi.fn(),
@@ -23,7 +24,7 @@ vi.mock('./app', () => ({
       socialService: { friendships: mocks.friends },
     },
     winningLists: { lists: () => ({ lists: [] }) },
-    repository: { profilesByIds: mocks.owners },
+    repository: { profilesByIds: mocks.owners, armySummaryVersions: mocks.summaryVersions },
   }),
 }))
 vi.mock('./armySummaries', () => ({
@@ -36,6 +37,10 @@ vi.mock('./armySummaries', () => ({
 }))
 
 const army = {
+  battle: 'battle',
+  battleId: 'battle-id',
+  revision: 1,
+  player: { id: 'alice' },
   catalogueId: 'necrons',
   copied: { catalogueId: 'necrons', familyId: 'necrons', detachmentIds: [] },
   limit: 2000,
@@ -64,6 +69,9 @@ beforeEach(() => {
     yield { armies: [{ seated: ['alice', 'bob'], army }] }
   })
   mocks.stored.mockReset().mockResolvedValue([summary])
+  mocks.summaryVersions
+    .mockReset()
+    .mockImplementation(async (lookups: readonly { key: string }[]) => lookups.map(({ key }) => ({ key, version: '1' })))
   mocks.versions.mockReset().mockResolvedValue([])
   mocks.owners.mockReset().mockImplementation(async (ids: readonly string[]) => new Map(ids.map((id) => [id, { id, name: id }])))
   mocks.kept.mockReset().mockImplementation(async (lists: readonly unknown[]) => lists.map(() => undefined))
@@ -101,7 +109,7 @@ it('counts an army the summaries job has not reached under nothing while a filte
 it('serves no Played counts from an earlier read once its hold is over and the refresh fails', async () => {
   expect(played(await counts())).toBe(1)
   vi.advanceTimersByTime(61_000)
-  mocks.stored.mockRejectedValueOnce(new Error('summaries unavailable'))
+  mocks.summaryVersions.mockRejectedValueOnce(new Error('summaries unavailable'))
   await expect(counts()).rejects.toThrow('summaries unavailable')
 })
 
@@ -217,4 +225,25 @@ it('reads again only the rosters saved since the last read, and counts each with
   const { discoverRowsFor } = await import('./discoverIndex')
   const { rows } = await discoverRowsFor(null, new Map())
   expect(rows.filter((row) => row.source === 'community' && row.matches('renamed kept'))).toHaveLength(1)
+})
+
+it("reads a battle's army's summary again only once it was stored again, its battle changed or it was deleted", async () => {
+  const points = async () => {
+    vi.advanceTimersByTime(61_000)
+    return (await counts())!.points
+  }
+  expect(await points()).toEqual({ '1500-1999': 1 })
+  expect(await points()).toEqual({ '1500-1999': 1 })
+  expect(mocks.stored).toHaveBeenCalledTimes(1)
+  mocks.stored.mockResolvedValue([{ ...summary, points: 900 }])
+  mocks.summaryVersions.mockImplementation(async (lookups: readonly { key: string }[]) => lookups.map(({ key }) => ({ key, version: '2' })))
+  expect(await points()).toEqual({ 'under-1000': 1 })
+  mocks.stored.mockResolvedValue([undefined])
+  mocks.pages.mockImplementation(async function* () {
+    yield { armies: [{ seated: ['alice', 'bob'], army: { ...army, revision: 2 } }] }
+  })
+  expect(await points()).toEqual({})
+  mocks.summaryVersions.mockResolvedValue([])
+  expect(await points()).toEqual({})
+  expect(mocks.stored).toHaveBeenCalledTimes(3)
 })

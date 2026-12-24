@@ -1,5 +1,5 @@
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
-import type { ArmySummary } from '../core/armySummaries'
+import { ARMY_SUMMARIES_MAX, type ArmySummary, playedListing } from '../core/armySummaries'
 import { chunks, remember } from '../core/collections'
 import {
   addDiscoverCounts,
@@ -38,7 +38,7 @@ const COMMUNITY_MAX = 20_000
 /** The owners named in one read. */
 const OWNERS_BATCH = 500
 /** The lists counted before other requests get a turn, which takes a few milliseconds. */
-const COUNT_SLICE = 1_000
+const COUNT_SLICE = 2_000
 
 type Faction = NonNullable<Awaited<ReturnType<ReturnType<typeof app>['factionIndexFor']>>>['factions'][number]
 type CommunityRow = DiscoverRow & { ownerId: string; name: string; inRange: boolean }
@@ -77,6 +77,12 @@ type KeptRoster = Pick<DiscoverRow, 'catalogueId' | 'detachmentIds' | 'limit' | 
 }
 let keptRosters: ReadonlyMap<string, KeptRoster> = new Map()
 
+/** `fingerprintedUnder`, worked out once for each catalogue a read meets. */
+function fingerprintsUnder(versions: Awaited<ReturnType<typeof versionsNow>>) {
+  const revisions = new Map<string, string>()
+  return (catalogueId: string) => remember(revisions, catalogueId, () => fingerprintedUnder(catalogueId, versions))
+}
+
 const listingOf = ({ id, userId, catalogueId }: KeptRoster) => ({ id, userId, battleId: null, catalogueId })
 
 /**
@@ -87,8 +93,7 @@ const listingOf = ({ id, userId, catalogueId }: KeptRoster) => ({ id, userId, ba
 async function summarisedRosters(listed: readonly { id: string; version: string }[], reading: SummaryReading) {
   const { rosterService } = app().service
   const versions = await versionsNow()
-  const revisions = new Map<string, string>()
-  const underNow = (catalogueId: string) => remember(revisions, catalogueId, () => fingerprintedUnder(catalogueId, versions))
+  const underNow = fingerprintsUnder(versions)
   const found = new Map<string, { roster: KeptRoster; summary: ArmySummary | null }>()
   const kept = listed.flatMap(({ id, version }) => {
     const roster = keptRosters.get(id)
@@ -194,18 +199,54 @@ async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, 
   return { rows: held.value.filter(({ seated }) => !(viewerId && seated.includes(viewerId))), until: held.until }
 }
 
+/** A battle's army's stored summary, kept from one read to the next while its row, its battle and its prices stand. */
+type KeptSummary = { version: string; revision: number; under: string; summary: ArmySummary }
+let keptPlayed: ReadonlyMap<string, KeptSummary> = new Map()
+
+/** `storedPlayedSummaries` of these armies, reading the units of only those stored since the last read. `kept` takes each for the next. */
+async function playedSummaries(
+  armies: Parameters<typeof storedPlayedSummaries>[0],
+  underNow: (catalogueId: string) => string,
+  kept: Map<string, KeptSummary>,
+) {
+  const listings = armies.map((army) => playedListing(army))
+  const versionOf = new Map<string, string>()
+  for (const batch of chunks(listings, ARMY_SUMMARIES_MAX))
+    for (const { key, version } of await app().repository.armySummaryVersions(batch.map(({ id, userId }) => ({ key: id, userId }))))
+      versionOf.set(key, version)
+  const summaries = listings.map(({ id, revision, catalogueId }) => {
+    const held = keptPlayed.get(id)
+    const stands = held?.version === versionOf.get(id) && held?.revision === revision && held.under === underNow(catalogueId)
+    return stands ? held.summary : undefined
+  })
+  const unread = listings.flatMap(({ id }, index) => (!summaries[index] && versionOf.has(id) ? [index] : []))
+  const read = unread.length ? await storedPlayedSummaries(unread.map((index) => armies[index]!)) : []
+  for (const [at, index] of unread.entries()) summaries[index] = read[at]
+  for (const [index, { id, revision, catalogueId }] of listings.entries()) {
+    const summary = summaries[index]
+    if (summary) kept.set(id, { version: versionOf.get(id)!, revision, under: underNow(catalogueId), summary })
+  }
+  return summaries
+}
+
 /**
- * Each public battle's army as a row, priced from its stored summary (`storedPlayedSummaries`), so the read takes no
+ * Each public battle's army as a row, priced from its stored summary (`playedSummaries`), so the read takes no
  * battle log and prices nothing. An army the summaries job has not reached yet counts as unpriced: under every filter
  * its digest answers, and under none that needs its price, legality or units, whether it asks for a value or excludes one.
  */
 async function readPlayed(indexed: ReadonlyMap<string, Faction>, now: number) {
   const instance = app()
   const rows: PlayedRow[] = []
+  const underNow = fingerprintsUnder(await versionsNow())
+  const kept = new Map<string, KeptSummary>()
   // Past the shared feed cache, which a battle turned private without a battle signal, such as one whose seat became a
   // practice opponent, could otherwise outlive into this read's minute.
   for await (const { armies: walked } of instance.service.battleFeedService.playedArmyPages(await instance.battleFactionsFor(), false)) {
-    const summaries = await storedPlayedSummaries(walked.map(({ army }) => army))
+    const summaries = await playedSummaries(
+      walked.map(({ army }) => army),
+      underNow,
+      kept,
+    )
     const factionOf = await listFactionsFor(
       indexed,
       walked.flatMap(({ army }) => [army.catalogueId, army.copied.catalogueId]),
@@ -231,6 +272,7 @@ async function readPlayed(indexed: ReadonlyMap<string, Faction>, now: number) {
       })
     }
   }
+  keptPlayed = kept
   return rows
 }
 

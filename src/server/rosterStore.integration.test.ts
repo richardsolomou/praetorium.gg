@@ -124,8 +124,14 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       fielded: [],
     }
     const stored = async () => (await store.armySummaries([{ key: id, userId }])).length
+    const version = async (reader = userId) => (await store.armySummaryVersions([{ key: id, userId: reader }]))[0]?.version
     await store.storeArmySummaries([row])
     expect(await stored()).toBe(1)
+    const first = await version()
+    expect(await version()).toBe(first)
+    expect(await version('other')).toBeUndefined()
+    await store.storeArmySummaries([{ ...row, points: 5 }])
+    expect(await version()).not.toBe(first)
     await store.setRosterVisibility(id, userId, 'private', now + 1)
     await store.storeArmySummaries([row])
     expect(await stored()).toBe(0)
