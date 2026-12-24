@@ -1,7 +1,8 @@
+import { performance } from 'node:perf_hooks'
 import { z } from 'zod'
 import type { AppDatabase } from '../../db/database'
 import { callProduct } from '../product/dispatch'
-import type { ProductScope, Signals } from '../product/runtime'
+import type { ProductScope, Signals, TransactionTiming } from '../product/runtime'
 import type { SharedCache } from '../sharedCache'
 import { withServerSpan } from '../serverTelemetry'
 import { offlineContext, SYNC_PRODUCT_ACTIONS } from '../offlineContext'
@@ -75,7 +76,22 @@ export class ProductClient {
       context.applied = applied
       return result
     }
-    const run = () => withServerSpan(`product.${name}`, () => callProduct(this.database, this.publish, name, arguments_))
+    const run = () =>
+      withServerSpan(`product.${name}`, async (describe) => {
+        const timing: TransactionTiming = { attempts: 0, beginWaitMs: 0 }
+        const loop = performance.eventLoopUtilization()
+        try {
+          return await callProduct(this.database, this.publish, name, arguments_, timing)
+        } finally {
+          // `busy_ms` is all the work this process did meanwhile, this call's own included: a long call that was mostly
+          // busy waited for the thread, one with several attempts for other writes, and any other for the database.
+          describe({
+            attempts: timing.attempts,
+            begin_wait_ms: Math.round(timing.beginWaitMs),
+            busy_ms: Math.round(performance.eventLoopUtilization(loop).active),
+          })
+        }
+      })
     const scopes = shared && this.cache && SHARED_READS[name]?.(arguments_)
     return scopes ? this.cache.read(`${name}:${JSON.stringify(arguments_)}`, scopes, SHARED_ANSWER_SECONDS, run) : run()
   }

@@ -70,6 +70,7 @@ import type { BattleFaction } from '../shared/battleSummary'
 import { type Steps, stepThrough, stepwise } from '../shared/steps'
 import { planBattlefieldDigest } from './planBattlefields'
 import { anotherServerAnswers } from './otherServer'
+import { startupJobs } from './startupJobs'
 import { startup as timed } from './startupTimings'
 
 export type App = {
@@ -657,7 +658,7 @@ export function app(): App {
         useCatalogueLoaders(instance, next)
         catalogueDataDirectory = next
         startup.warm()
-        repriceRosters()
+        void repriceRosters()
       },
       collectionPhotos,
       photoScreening: screening,
@@ -683,21 +684,21 @@ export function app(): App {
     const swap = () => {
       useCatalogueLoaders(instance, catalogueDataDirectory)
       startup.warm()
-      repriceRosters()
+      void repriceRosters()
     }
     // A stored price answers only under the revision it was priced at, so each start and catalogue swap prices the lists
     // left without one, one run at a time; a swap during a run starts the next once it stops. A browser-test stack skips
     // it, since pricing every faction starves the browsers sharing its runner.
     let repricing = false
     let repriceAgain = false
-    function repriceRosters() {
+    async function repriceRosters() {
       if (process.env.LOCAL_TEST_MODE === 'true') return
       if (repricing) {
         repriceAgain = true
         return
       }
       repricing = true
-      void startup
+      await startup
         .ready()
         .then(() => import('./storedRosterPrices'))
         .then(({ refillRosterPrices }) => refillRosterPrices())
@@ -706,9 +707,16 @@ export function app(): App {
           repricing = false
           if (!repriceAgain) return
           repriceAgain = false
-          repriceRosters()
+          void repriceRosters()
         })
     }
+    const atStart = startupJobs(startup.ready)
+    // First, and with no wait before it: a new release may offer different medals, and a new database has no stored ratings
+    // yet. A read of the leaderboard refreshes it too, so none waits for this.
+    atStart('derived_tables_refresh', async () => {
+      await instance.service.standingsService.syncAchievementDefinitions()
+      await instance.service.standingsService.refreshStandings()
+    })
     sync.begin(catalogueDataDirectory, swap, instance.catalogue)
     const catalogueRefresh = setInterval(() => sync.begin(catalogueDataDirectory, swap, instance.catalogue), 60 * 60 * 1000)
     catalogueRefresh.unref()
@@ -731,17 +739,14 @@ export function app(): App {
       setInterval(syncDiscordRole, 60 * 60 * 1000).unref()
     }
     const refreshWinningLists = () =>
-      void instance.winningLists.refresh().catch((error: unknown) => {
+      instance.winningLists.refresh().catch((error: unknown) => {
         reportServerFailure({ event: 'winning_lists_refresh_failed', error }, 'warn')
       })
     // Previews, browser tests and CI each start with an empty cache, so only production and local development fetch.
     if (deploymentHost() === 'praetorium.gg' || process.env.NODE_ENV === 'development') {
       // After the catalogue is ready, because the first refresh also starts the first import.
-      void startup
-        .ready()
-        .then(refreshWinningLists)
-        .catch(() => undefined)
-      setInterval(refreshWinningLists, 6 * 60 * 60 * 1000).unref()
+      atStart('winning_lists_refresh', refreshWinningLists)
+      setInterval(() => void refreshWinningLists(), 6 * 60 * 60 * 1000).unref()
     }
     // Also at start, because deploys can arrive more often than hourly and restart the timer.
     void checkDatabaseBackup()
@@ -758,15 +763,16 @@ export function app(): App {
     setInterval(expireRosterEngagement, 60 * 60 * 1000).unref()
     // The product database records each reminder as it hands it out, so a restart or a second server never sends one twice; a claim
     // whose answer is lost is never sent, so the first one waits out the startup load rather than risk the call timing out.
-    const remindLeagueDeadlines = () => {
-      void instance.service.groupService
-        .remindLeagueDeadlines()
-        .catch((error: unknown) => reportServerFailure({ event: 'league_deadline_reminders_failed', error }))
-      void instance.service.groupService
-        .announceCompleteLeagues()
-        .catch((error: unknown) => reportServerFailure({ event: 'league_completion_announcements_failed', error }))
-    }
-    setInterval(remindLeagueDeadlines, 60 * 60 * 1000).unref()
+    const remindLeagueDeadlines = () =>
+      Promise.all([
+        instance.service.groupService
+          .remindLeagueDeadlines()
+          .catch((error: unknown) => reportServerFailure({ event: 'league_deadline_reminders_failed', error })),
+        instance.service.groupService
+          .announceCompleteLeagues()
+          .catch((error: unknown) => reportServerFailure({ event: 'league_completion_announcements_failed', error })),
+      ])
+    setInterval(() => void remindLeagueDeadlines(), 60 * 60 * 1000).unref()
     // A crash drops the freezes still queued off the click, so the sweep queues again every army still marked pending, each
     // by its own key, a page at a time in key order. A freeze stored or refused leaves the status index, so the sweep never
     // reads it again; one a worker put off stays pending for the next sweep.
@@ -810,29 +816,18 @@ export function app(): App {
         },
       )
     if (sync.state.status === 'ready') startup.warm()
-    repriceRosters()
+    atStart('roster_prices_refill', repriceRosters)
     // Hourly too, so prices an older release leaves behind while it still serves during a deploy are swept within the hour.
-    setInterval(repriceRosters, 60 * 60 * 1000).unref()
-    void startup.ready().then(remindLeagueDeadlines)
-    void startup
-      .ready()
-      .then(maintainPhotos)
-      .catch((error: unknown) => reportServerFailure({ event: 'collection_photo_maintenance_failed', error }))
-    // A new release may offer different medals, and a new database has no stored ratings yet; both catch up in the background.
-    void startup
-      .ready()
-      .then(async () => {
-        await instance.service.standingsService.syncAchievementDefinitions()
-        await instance.service.standingsService.refreshStandings()
-      })
-      .catch((error: unknown) => reportServerFailure({ event: 'derived_tables_refresh_failed', error }))
+    setInterval(() => void repriceRosters(), 60 * 60 * 1000).unref()
+    atStart('league_deadline_reminders', remindLeagueDeadlines)
+    atStart('collection_photo_maintenance', maintainPhotos)
     // Hourly as well as at start, since a sync can swap the army data in without a restart.
     if (push) {
       let noticing = false
-      const noticePointsChanges = () => {
+      const noticePointsChanges = async () => {
         if (noticing) return
         noticing = true
-        void startup
+        await startup
           .ready()
           .then(() => noticeRosterPointsChanges(repository, notifier))
           .catch((error: unknown) => reportServerFailure({ event: 'roster_points_notice_failed', error }))
@@ -840,19 +835,19 @@ export function app(): App {
             noticing = false
           })
       }
-      noticePointsChanges()
-      setInterval(noticePointsChanges, 60 * 60 * 1000).unref()
+      atStart('roster_points_notice', noticePointsChanges)
+      setInterval(() => void noticePointsChanges(), 60 * 60 * 1000).unref()
     }
     const storeSummaries = armySummariesJob()
     const storeArmySummaries = () =>
-      void startup
+      startup
         .ready()
         .then(storeSummaries)
         .catch((error: unknown) => reportServerFailure({ event: 'army_summaries_job_failed', error }))
-    storeArmySummaries()
+    atStart('army_summaries_job', storeArmySummaries)
     // Each minute, so a finished battle's army is priced about as soon as Discover's minute-long hold lets it count; a run
     // with nothing changed reads one revision.
-    setInterval(storeArmySummaries, 60 * 1000).unref()
+    setInterval(() => void storeArmySummaries(), 60 * 1000).unref()
     return instance
   }
   const instance = globalSingleton('praetorium.app', createApp)

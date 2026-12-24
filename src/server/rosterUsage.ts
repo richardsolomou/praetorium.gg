@@ -17,6 +17,7 @@ import type { FrozenCombat } from '../core/commands'
 import type { LoadedRules } from '../shared/rules'
 import { withVsDataSaves } from '../shared/vsDataSaves'
 import { servedVsDataUnits, vsDataUnitsOf } from './servedVsData'
+import { withServerSpan } from './serverTelemetry'
 import type { VsDataSummaries } from './vsDataSummaries'
 import { calculateRosterExportPrice, calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
 import { sealedTextFacts, sealedWithoutBooks, withAlliedBooks } from '../shared/rosterFiles'
@@ -168,23 +169,25 @@ async function frozenCombatOf(
 ): Promise<FrozenCombat | null> {
   const picks = fieldedPicks(built)
   if (!picks?.length) return null
-  try {
-    const units = summaries === undefined ? await servedVsDataUnits(built.catalogueId) : vsDataUnitsOf(summaries, built.catalogueId)
-    const roster = currentRosterIds({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks })
-    const list = { catalogueId: roster.catalogueId, detachmentIds: [...roster.detachmentIds], picks: roster.picks ?? [] }
-    const decorate = (combatant: FrozenCombatant) => withVsDataSaves(combatant, units)
-    return when === 'fielding'
-      ? frozenCombatIn(catalogue, rules, list, decorate)
-      : await frozenCombatInTurns(catalogue, rules, list, decorate, BACKGROUND_FREEZE)
-  } catch (error) {
-    console.error({
-      event: error instanceof FreezeRefused ? 'combat_freeze_refused' : 'combat_freeze_failed',
-      catalogueId: built.catalogueId,
-      when,
-      error,
-    })
-    return null
-  }
+  return withServerSpan('battle.combat_freeze', async (describe) => {
+    try {
+      const units = summaries === undefined ? await servedVsDataUnits(built.catalogueId) : vsDataUnitsOf(summaries, built.catalogueId)
+      const roster = currentRosterIds({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks })
+      const list = { catalogueId: roster.catalogueId, detachmentIds: [...roster.detachmentIds], picks: roster.picks ?? [] }
+      const decorate = (combatant: FrozenCombatant) => withVsDataSaves(combatant, units)
+      const frozen =
+        when === 'fielding'
+          ? frozenCombatIn(catalogue, rules, list, decorate)
+          : await frozenCombatInTurns(catalogue, rules, list, decorate, BACKGROUND_FREEZE)
+      describe({ when, outcome: 'frozen' })
+      return frozen
+    } catch (error) {
+      const refused = error instanceof FreezeRefused
+      describe({ when, outcome: refused ? 'refused' : 'failed' })
+      console.error({ event: refused ? 'combat_freeze_refused' : 'combat_freeze_failed', catalogueId: built.catalogueId, when, error })
+      return null
+    }
+  })
 }
 
 /**

@@ -61,6 +61,13 @@ export function countServerMetric(name: string, attributes: Record<string, strin
   if (reportsToTelemetry) serverTelemetry().posthog.metrics.count(name, 1, { attributes })
 }
 
-export function withServerSpan<T>(name: string, work: () => Promise<T>): Promise<T> {
-  return trackWork(name, () => (reportsToTelemetry ? serverTelemetry().posthog.withSpan(name, () => work()) : work()))
+/** `describe` adds what the work measured to its span: counts, times and fixed words only, never an id or a player's data. */
+type DescribeSpan = (attributes: Record<string, string | number>) => void
+
+export function withServerSpan<T>(name: string, work: (describe: DescribeSpan) => Promise<T>): Promise<T> {
+  return trackWork(name, () =>
+    reportsToTelemetry
+      ? serverTelemetry().posthog.withSpan(name, (span) => work((attributes) => void span.setAttributes(attributes)))
+      : work(() => {}),
+  )
 }

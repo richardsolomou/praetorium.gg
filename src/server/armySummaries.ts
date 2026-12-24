@@ -258,7 +258,7 @@ async function pricedNow<L extends { priceable: Priceable }>(
   try {
     const assessments = await cachedRosterAssessmentsFor(
       lists.map(({ priceable }) => priceable),
-      { cache: false },
+      { cache: false, background: true },
     )
     return lists.map((list, index) => ({ ...list, summary: summaryOf(assessments[index]!) }))
   } catch (error) {
