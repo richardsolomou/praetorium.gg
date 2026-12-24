@@ -1257,7 +1257,7 @@ export function snapShootingRoll(attacker: {
   return rolls.length ? Math.min(...rolls) : undefined
 }
 
-const STEALTH = /^stealth$/i
+export const STEALTH = /^stealth$/i
 
 export function combatRuleOptions(
   rules: readonly ActiveCombatRule[],

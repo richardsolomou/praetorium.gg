@@ -3,7 +3,14 @@ import { effectName } from './battleChoices'
 import { PHASES, type Phase } from './battlePhases'
 import { groupBy } from './collections'
 import { ACTIVATED_CONDITION, LEADING_CONDITION, UNSTATED_CONDITION } from './combatRuleCompiler'
-import { type CombatRule, type CombatRuleChoice, type CombatRuleEffect, shownRuleChoices, woundsRemainingRange } from './combatRules'
+import {
+  type CombatRule,
+  type CombatRuleChoice,
+  type CombatRuleEffect,
+  shownRuleChoices,
+  STEALTH,
+  woundsRemainingRange,
+} from './combatRules'
 import type { Datasheet } from './datasheet'
 import { isWrittenInvulnerableSave } from './datasheetStructure'
 import type { ReminderTiming } from './reminders'
@@ -134,7 +141,8 @@ function effectWords({ options, ...effect }: CombatRuleEffect) {
   if (words === undefined) return undefined
   const gains = [
     words,
-    cover ? 'Benefit of Cover' : '',
+    // Stealth is cover that [Ignores Cover] leaves in place (Core Rules 24.18), so its name says more than the cover does.
+    cover && !(ability && STEALTH.test(ability)) ? 'Benefit of Cover' : '',
     criticalHit ? `Critical Hits on ${criticalHit}+` : '',
     criticalWound ? `Critical Wounds on ${criticalWound}+` : '',
     feelNoPain ? `Feel No Pain ${feelNoPain}+` : '',
@@ -142,8 +150,7 @@ function effectWords({ options, ...effect }: CombatRuleEffect) {
     mortalFeelNoPain ? `Feel No Pain ${mortalFeelNoPain}+ against mortal wounds` : '',
     damageReduction ? `−${damageReduction} Damage taken` : '',
     statWords(unitStat),
-    // Stealth is the cover it gives, so beside it the name says nothing more.
-    cover && ability === 'Stealth' ? '' : (ability ?? ''),
+    ability ?? '',
   ].filter(Boolean)
   const ofWeapon = weapon ? `${weapon[0]!.toUpperCase()}${weapon.slice(1)}` : ''
   const weapons = [ofWeapon, requiresWeaponKeyword ? `${requiresWeaponKeyword} weapons` : ''].filter(Boolean).join(', ')
@@ -206,6 +213,9 @@ function conditionOf(
   return { condition }
 }
 
+/** Stealth's own rule states only the cover it gives, where a rule granting Stealth names it. */
+const namedStealth = (effect: CombatRuleEffect): CombatRuleEffect => (effect.options?.cover ? { ...effect, ability: 'Stealth' } : effect)
+
 /** A rule with more readings than this is a menu, as Orders are, which is named rather than listed. */
 const MOST_CHOICES = 3
 
@@ -218,7 +228,9 @@ function ruleLines(
 ): { lines: Placed[]; menu?: true } {
   // As a datasheet shows it, with what changes no roll, as Assault, and any save the datasheet already prints.
   const { appliedDefences: _printed, ...whole } = rule
-  const choices = shownRuleChoices(whole)
+  const choices = shownRuleChoices(whole).map((choice) =>
+    STEALTH.test(rule.name) ? { ...choice, effects: choice.effects.map(namedStealth) } : choice,
+  )
   const effects = choices.flatMap((choice) => choice.effects)
   const name = effects.flatMap(effectSlots).map((slot): Placed => ({ slot, line: { role: 'ability', text: ability.name, ability } }))
   if (rule.reading?.picks || choices.length > MOST_CHOICES) return { lines: name, menu: true }
@@ -493,14 +505,18 @@ export function remindersIn(lines: readonly PhaseLine[], woundsLeft?: number): R
     found.set(key, kept)
   }
   // What an ability always gives is not said again beside what it adds under a condition.
-  const given = new Set([...found.values()].flatMap(({ line, always }) => (always ? [`${line.ability.name}:${line.text}`] : [])))
+  const given = new Set(
+    [...found.values()].flatMap(({ line, always }) =>
+      always ? [line.text, ...line.text.split('; ')].map((text) => `${line.ability.name}:${text}`) : [],
+    ),
+  )
   return [...found.values()]
     .flatMap(({ line, conditions, always }): Reminder[] => {
       if (always) return [{ line, conditions: [] }]
-      // A weapon or a target a line is limited to reaches all of it, so such a line stays whole.
-      if (LIMITED.test(line.text)) return [{ line, conditions: [...conditions] }]
-      const added = line.text.split(', ').filter((part) => !given.has(`${line.ability.name}:${part}`))
-      return added.length ? [{ line: { ...line, text: added.join(', ') }, conditions: [...conditions] }] : []
+      // A weapon or a target reaches all of the part it limits, so a line of such parts loses only whole ones.
+      const joint = LIMITED.test(line.text) ? '; ' : ', '
+      const added = line.text.split(joint).filter((part) => !given.has(`${line.ability.name}:${part}`))
+      return added.length ? [{ line: { ...line, text: added.join(joint) }, conditions: [...conditions] }] : []
     })
     .toSorted((left, right) => ROLE_ORDER[left.line.role] - ROLE_ORDER[right.line.role])
 }

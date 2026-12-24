@@ -90,18 +90,33 @@ describe('what to remember of a unit', () => {
     expect(read(unitsOf([ability('Spores')], [spores]), 'shooting', false)).toEqual(['Benefit of Cover', 'Stealth (from over 12" away)'])
   })
 
-  it('says once the cover of a unit another of its rules gives Stealth', () => {
+  it('leaves out what an ability always gives where the rest of the line is limited apart from it', () => {
+    const phases = ['ranged' as const]
+    const tougher = { role: 'defender' as const, phases, condition: 'stronger' as const, options: { woundModifier: -1 } }
+    const shield = rule('Shield', [
+      { label: 'Active', effects: [tougher] },
+      { label: 'On an objective', effects: [tougher, { role: 'defender', phases, invulnerable: 3 }] },
+    ])
+    expect(read(unitsOf([ability('Shield')], [shield]), 'shooting', false)).toEqual([
+      '−1 to be Wounded if S is above T',
+      '3+ invulnerable save (on an objective)',
+    ])
+  })
+
+  it('says once the Stealth another of the unit’s rules gives it, apart from plain cover', () => {
     const cover = { role: 'defender' as const, phases: ['ranged' as const], options: { cover: true } }
     const stealth = ability('Stealth', { kind: 'core' })
+    // Stealth's own rule states the cover alone.
     const ofStealth = rule('Stealth', [{ label: 'Active', effects: [cover] }])
-    const granted = (label: string) =>
-      unitsOf([stealth, ability('Braziers')], [ofStealth, rule('Braziers', [{ label, effects: [{ ...cover, ability: 'Stealth' }] }])])
+    const beside = (label: string, effect: CombatRuleChoice['effects'][number]) =>
+      unitsOf([stealth, ability('Braziers')], [ofStealth, rule('Braziers', [{ label, effects: [effect] }])])
     const opened = (units: ReturnType<typeof unitsOf>) =>
       phaseReminders(units, reading('shooting', false)).flatMap((unit) => unit.reminders.map(({ line }) => [line.text, line.ability.name]))
-    expect(opened(granted('Active'))).toEqual([['Benefit of Cover', 'Braziers']])
-    // Its own Stealth still holds where the other rule doesn't, and on a unit no other rule gives it.
-    expect(opened(granted('On an objective'))).toContainEqual(['Benefit of Cover', 'Stealth'])
-    expect(opened(unitsOf([stealth], [ofStealth]))).toEqual([['Benefit of Cover', 'Stealth']])
+    const own = ['Stealth', 'Stealth']
+    expect(opened(beside('Active', { ...cover, ability: 'Stealth' }))).toEqual([['Stealth', 'Braziers']])
+    // Its own Stealth still holds where the other rule doesn't, or gives cover that [Ignores Cover] takes away.
+    expect(opened(beside('On an objective', { ...cover, ability: 'Stealth' }))).toContainEqual(own)
+    expect(opened(beside('Active', cover))).toEqual([own, ['Benefit of Cover', 'Braziers']])
   })
 
   it('says once who must lead a unit', () => {
