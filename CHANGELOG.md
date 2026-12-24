@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.358.3 (2026-12-24)
+
+### Patch Changes
+
+- 7199a86: [simulator] An open Breakdown stays open when you change a unit or swap sides, and modifiers, weapon switches and searches you start while a unit loads are kept.
+
 ## 0.358.2 (2026-12-24)
 
 ### Patch Changes

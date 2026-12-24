@@ -121,14 +121,21 @@ async function calculateFocusFire(
 /** Several units against the defender in turn, each meeting the exact losses the ones before it leave; null for one attacker. */
 export function useFocusFire(
   input: FocusFire | null,
-  { waiting, retry, entryPoint, onCompleted }: { waiting: boolean; retry: number; entryPoint: CombatEntryPoint; onCompleted?: () => void },
+  {
+    waiting,
+    retry,
+    entryPoint,
+    matchupKey,
+    onCompleted,
+  }: { waiting: boolean; retry: number; entryPoint: CombatEntryPoint; matchupKey: string; onCompleted?: () => void },
 ) {
   const completed = useEffectEvent(() => onCompleted?.())
-  // Once for each outcome while the matchup is open, as the one-attacker estimate reports.
-  const reported = useRef(new Set<string>())
+  // Once for each outcome of a matchup, as the one-attacker estimate reports.
+  const reported = useRef({ matchupKey, outcomes: new Set<string>() })
   const report = useEffectEvent((outcomeKind: 'calculated' | 'refused' | 'failed', attackers: number) => {
-    if (reported.current.has(outcomeKind)) return
-    reported.current.add(outcomeKind)
+    if (reported.current.matchupKey !== matchupKey) reported.current = { matchupKey, outcomes: new Set() }
+    if (reported.current.outcomes.has(outcomeKind)) return
+    reported.current.outcomes.add(outcomeKind)
     posthog.capture('combat_several_attackers_simulated', { source: entryPoint, outcome: outcomeKind, attackers })
   })
   const [outcome, setOutcome] = useState<{ key: string; answer: FocusFireOutcome } | null>(null)
