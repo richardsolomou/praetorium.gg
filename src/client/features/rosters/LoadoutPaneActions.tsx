@@ -24,7 +24,8 @@ import {
   type UnitAnnotationsProps,
 } from './builder/UnitAnnotations'
 import { usePaneToolsFolded } from './builder/Pane'
-import { CustomTag, focusAfterCustomising } from './builder/CustomUnit'
+import { CustomTag, focusAfterCustomising, UnitPoints } from './builder/CustomUnit'
+import type { CustomUnit } from '../../../core/customUnits'
 
 type LoadoutUnit = ReturnType<typeof useRosterPrice>['units'][number]
 
@@ -49,7 +50,9 @@ export function LoadoutPaneActions({
   edit,
   onEdit,
   custom = false,
+  customisation,
   onDone,
+  onRemoveCustom,
 }: {
   preview: { entryId: string } | null
   building: boolean
@@ -68,11 +71,15 @@ export function LoadoutPaneActions({
   onEdit?: () => void
   /** The selected unit is customised for narrative play. */
   custom?: boolean
+  /** The selected unit's customisation, whose points its cost shows, and while customising changes (`onChange`). */
+  customisation?: { custom?: CustomUnit; onChange?: (custom: CustomUnit) => void }
   /**
    * Turns customise mode off, keeping every change: given while it is on, here in the header so it stays in reach from
    * the statline at the top of a tall pane.
    */
   onDone?: () => void
+  /** Asks to put a customised unit back as its datasheet prints it, offered beside Done. */
+  onRemoveCustom?: () => void
 }) {
   // The pencil leaves with Read, so the stepper Edit draws in its place takes the focus.
   const stepper = useRef<HTMLSpanElement>(null)
@@ -88,6 +95,16 @@ export function LoadoutPaneActions({
     pickBases && unit && pickBases.entryId === unit.entryId && pickBases.pick === selected && pickBases.models === models
       ? pickBases.needs
       : null
+  const points = preview ? null : frozenUnit ? (
+    <UnitPoints points={frozenUnit.points} printed={frozenUnit.points} />
+  ) : unit ? (
+    <UnitPoints
+      points={unit.points}
+      printed={unit.printedPoints ?? unit.points}
+      custom={customisation?.custom}
+      onChange={customisation?.onChange}
+    />
+  ) : null
   return (
     <>
       {preview && (building || onEdit) ? (
@@ -154,39 +171,43 @@ export function LoadoutPaneActions({
           <span className="text-sm text-dim">{countLabel(frozenUnit.models, 'model')}</span>
         </span>
       ) : null}
-      {/* Last and pushed to the row's end, so a cost that changes with the model count moves nothing beside it. */}
       {!preview && onDone ? (
-        <Button
-          variant="outline"
-          size="sm"
-          className="px-2"
-          onClick={(event) => {
-            focusAfterCustomising(event.currentTarget, custom)
-            onDone()
-          }}
-        >
-          Done
-        </Button>
-      ) : !preview && custom ? (
-        <CustomTag />
-      ) : null}
-      {!preview && (unit || frozenUnit) ? <UnitCost points={frozenUnit?.points ?? unit!.points} /> : null}
+        // Done and the removal sit with the points at the row's end, clear of the model count, so a cost that changes with
+        // the model count moves nothing beside the stepper.
+        <span className="ml-auto inline-flex items-center gap-1.5">
+          {custom && onRemoveCustom ? (
+            <Button variant="ghost" size="sm" className="h-6 px-2 text-discarded hover:text-discarded" onClick={onRemoveCustom}>
+              Remove all
+            </Button>
+          ) : null}
+          <Button
+            variant="outline"
+            size="sm"
+            // As tall as the model stepper's buttons beside it, so the row's controls share their top and bottom.
+            className="h-6 px-2"
+            data-customise-done
+            onClick={(event) => {
+              focusAfterCustomising(event.currentTarget)
+              onDone()
+            }}
+          >
+            Done
+          </Button>
+          {points}
+        </span>
+      ) : (
+        <>
+          {!preview && custom ? <CustomTag /> : null}
+          {/* Last and pushed to the row's end, so a cost that changes with the model count moves nothing beside it. */}
+          {points}
+        </>
+      )}
     </>
   )
 }
 
 /** The Warlord mark, a small rounded toggle in the colour the roster's own Warlord line wears. */
 const WARLORD = 'inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-sm font-semibold transition-colors'
-
-/** What the unit costs, as the figure its row shows, at the end of the row, with its unit read aloud. */
-function UnitCost({ points }: { points: number }) {
-  return (
-    <span className="figure ml-auto pl-3 text-2xl leading-none text-bone">
-      {points}
-      <span className="sr-only"> pts</span>
-    </span>
-  )
-}
 
 /** What the loadout pane offers about the unit rather than its loadout, beside its name: simulate it, see its models, or open its datasheet. */
 export function LoadoutPaneTools({

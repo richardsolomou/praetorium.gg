@@ -103,9 +103,10 @@ export function CustomStatline({
           })}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge bleed-px-2 py-1.5">
-          {/* The one hint for every figure the pane changes, beside the first line's save: one under each line or weapon repeats. */}
+          {/* The one hint for every figure the pane changes, its points too, beside the first line's save: one under each line,
+              weapon or the points repeats. */}
           {index === hinted ? (
-            <span className="text-xs text-faint">Tap a figure here or in a weapon’s table to change it for this unit</span>
+            <span className="text-xs text-faint">Tap a figure here, in a weapon’s table or the points to change it for this unit</span>
           ) : (
             <span />
           )}

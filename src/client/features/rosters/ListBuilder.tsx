@@ -76,7 +76,7 @@ import { advanceOnboarding, ONBOARDING_FOCUS_EVENT, type OnboardingFocus } from 
 import { conversionPick, useConversionRow } from './RosterConversionChanges'
 import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
-import { CustomUnitSection, useCustomiseMode } from './builder/CustomUnit'
+import { RemoveCustomisation, useCustomiseMode } from './builder/CustomUnit'
 import { shownCustom } from './customUnitPicks'
 import { paneCustomStats } from './customUnitEdits'
 import { LoadoutPaneActions, LoadoutPaneTools } from './LoadoutPaneActions'
@@ -559,30 +559,39 @@ export function ListBuilder({
     [setPreview, setSelected, setShowing],
   )
   /**
-   * The unit's menu turns customise mode on and opens its pane at the controls. The mode is the open pane's, never the
+   * The unit's menu turns customise mode on and opens its pane, at its top. The mode is the open pane's, never the
    * unit's: turning it on writes nothing, and a customised unit opens again as its readers see it. Read, a frozen list or
    * a list taken in afresh ends it too. Further controls for the customisation hang on `customising`, never on
    * `pick.custom`, which a customised unit keeps outside the mode.
    */
   const {
     customising,
-    revealing: revealingCustom,
     start: startCustomising,
     done: doneCustomising,
-    revealed: customRevealed,
   } = useCustomiseMode(
     building && !frozen && showing === 'loadout' && preview === null && selected !== null ? picks[selected]?.key : undefined,
     takenIn,
   )
+  // The pane keeps its scroll from unit to unit, so the browser holds a section in place as the next unit's datasheet
+  // replaces the last. The menu's Customise on a unit the pane isn't showing draws the pane afresh instead, at its top,
+  // where the statline it changes first sits.
+  const [paneDrawn, setPaneDrawn] = useState(0)
   const customise = useCallback(
     (index: number) => {
       const key = selection.current.picks[index]?.key
       if (key === undefined) return
+      if (index !== selected || showing !== 'loadout' || preview !== null) setPaneDrawn((drawn) => drawn + 1)
       selectUnit(index)
       startCustomising(key)
     },
-    [selectUnit, startCustomising],
+    [selectUnit, startCustomising, selected, showing, preview],
   )
+  // Removing a customisation asks first, wherever it was asked from; from the pane's header, focus then goes to Done,
+  // since the button that asked goes with the customisation.
+  const [removingCustom, setRemovingCustom] = useState<{ key: number; takenIn: number; fromPane: boolean } | null>(null)
+  const removedCustom = useRef(false)
+  // A list taken in afresh numbers its units anew, so the key asked about may since name another unit.
+  const removingAt = removingCustom && removingCustom.takenIn === takenIn ? picks.findIndex((pick) => pick.key === removingCustom.key) : -1
   const reportUnit = useCallback(
     (index: number) => {
       const { picks: currentPicks, units: currentUnits, faction: rosterFaction, factions: books } = selection.current
@@ -795,6 +804,7 @@ export function ListBuilder({
     </Problem>
   ) : (
     <Loadout
+      key={paneDrawn}
       rosterEditor
       battleChoices={`roster:${savedId || draftId}`}
       catalogueId={loadoutCatalogueId}
@@ -820,21 +830,6 @@ export function ListBuilder({
           ? paneCustomStats(selectedPick?.custom, customising ? (custom) => edit.customise(selected, custom) : undefined)
           : undefined
       }
-      custom={
-        selected !== null && selectedPick && (customising || selectedPick.custom) ? (
-          <CustomUnitSection
-            key={selectedPick.key}
-            // A battle's frozen list keeps each unit's customisation whole, so its readers see the abilities too.
-            custom={selectedPick.custom ?? {}}
-            customising={customising}
-            onChange={(custom) => edit.customise(selected, custom)}
-            // Done sits in the pane's header, in reach from the statline at the top of a tall pane.
-            onRemove={() => edit.customise(selected, undefined)}
-            reveal={revealingCustom}
-            onRevealed={customRevealed}
-          />
-        ) : undefined
-      }
       footer={optimisticUnit ? <UnitPhoto entryId={optimisticUnit.entryId} name={optimisticUnit.name} /> : undefined}
       reference={
         <DatasheetPanel
@@ -853,6 +848,12 @@ export function ListBuilder({
           detachmentRuleOwners={ruleOwners}
           fielded={fielding}
           scoutsFor={selectedScoutsFor}
+          written={
+            selected !== null && selectedPick && (customising || selectedPick.custom)
+              ? // A battle's frozen list keeps each unit's customisation whole, so its readers see the abilities too.
+                { custom: selectedPick.custom ?? {}, onChange: customising ? (custom) => edit.customise(selected, custom) : undefined }
+              : undefined
+          }
         />
       }
     />
@@ -1141,6 +1142,10 @@ export function ListBuilder({
             onDetach={detach}
             onReport={reportUnit}
             onCustomise={customise}
+            onRemoveCustom={(index) => {
+              const key = picks[index]?.key
+              if (key !== undefined) setRemovingCustom({ key, takenIn, fromPane: false })
+            }}
             onAttach={attach}
             onEmbark={embark}
             onChooseUnit={openPicker}
@@ -1182,7 +1187,20 @@ export function ListBuilder({
                       edit={edit}
                       onEdit={toEdit}
                       custom={frozenSelected ? Boolean(frozenSelected.custom) : shownCustom(selectedPick ?? undefined)}
+                      customisation={
+                        selected !== null && !frozen
+                          ? {
+                              custom: selectedPick?.custom,
+                              onChange: customising ? (custom) => edit.customise(selected, custom) : undefined,
+                            }
+                          : undefined
+                      }
                       onDone={customising && !preview ? doneCustomising : undefined}
+                      onRemoveCustom={
+                        customising && selectedPick
+                          ? () => setRemovingCustom({ key: selectedPick.key, takenIn, fromPane: true })
+                          : undefined
+                      }
                     />
                   </>
                 )
@@ -1300,6 +1318,20 @@ export function ListBuilder({
         <RosterShareDialog open={sharing} onClose={() => setSharing(false)} {...rosterShare} />
         <RosterExportDialog exported={actions.exportText} onClose={actions.closeExport} />
         <RosterExchangeDialog exchange={actions.exchangeCode} onClose={actions.closeExchange} />
+        <RemoveCustomisation
+          open={removingAt >= 0 && building && !frozen}
+          onClose={() => setRemovingCustom(null)}
+          onConfirm={() => {
+            removedCustom.current = Boolean(removingCustom?.fromPane)
+            edit.customise(removingAt, undefined)
+            setRemovingCustom(null)
+          }}
+          finalFocus={() => {
+            if (!removedCustom.current) return true
+            removedCustom.current = false
+            return document.querySelector<HTMLElement>('[data-pane] [data-customise-done]') ?? true
+          }}
+        />
         {account.prompt}
         {savedId && (editable || locked) && !guest ? (
           <>
