@@ -1,8 +1,10 @@
-import { expect, test, type Page } from './test'
+import { expect, screenHydrated, test, type Page } from './test'
 import { chooseUnit, openImport, retryUntilVisible, signUp, uniqueName, waitForRosterSave } from './account'
 import { screenshot } from './screenshots'
 
 async function replaceTranslatedText(page: Page) {
+  // Text changed before React hydrates the screen no longer matches the server's page, which React then draws again.
+  await screenHydrated(page)
   await page.evaluate(() => {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
     const nodes: Text[] = []

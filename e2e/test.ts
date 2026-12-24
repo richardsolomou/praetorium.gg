@@ -44,6 +44,10 @@ function awaitSettled(page: Page) {
 /** What React reports, in a production build, when the browser's first render differs from the page the server drew. */
 const HYDRATION_ERROR = /Minified React error #(?:418|423|425);/
 
+/** Resolves once React holds the screen's own elements, later than the shell's `data-hydrated`, whether it hydrated them or drew them again. */
+export const screenHydrated = (page: Page) =>
+  page.waitForFunction(() => Object.keys(document.querySelector('main') ?? {}).some((key) => key.startsWith('__reactFiber$')))
+
 export const roundSummary = (page: Page) => page.locator('[data-round-summary]')
 
 /**

@@ -1,6 +1,6 @@
 import { signInAsPreview } from './account'
 import { downloadOfflineAppAtOnce, waitForOfflineApp } from './offline'
-import { expect, test } from './test'
+import { expect, screenHydrated, test } from './test'
 
 /**
  * Holds React's next few tasks once the shell has hydrated, so everything the shell starts, such as restoring what the
@@ -57,12 +57,8 @@ test('a returning player’s pages hydrate as the server drew them', { tag: '@ca
     PAGES.map(async (path) => {
       const reopened = await context.newPage()
       await reopened.goto(path)
-      // The copy is in use and React holds the page's own elements, hydrated or drawn again.
-      await reopened.waitForFunction(
-        () =>
-          window.PraetoriumReferenceCache?.version === 2 &&
-          Object.keys(document.querySelector('main') ?? {}).some((key) => key.startsWith('__reactFiber$')),
-      )
+      await reopened.waitForFunction(() => window.PraetoriumReferenceCache?.version === 2)
+      await screenHydrated(reopened)
       await reopened.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     }),
   )
