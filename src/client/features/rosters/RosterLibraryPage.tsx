@@ -501,6 +501,7 @@ export function RosterLibraryPage({
   const libraryShare = (roster: SavedRoster, title: string): RosterShareChoices => ({
     title,
     visibility: roster.visibility,
+    patrol: isPatrolList(roster),
     onVisibility: (visibility) => {
       if (guest) account.ask('share')
       else if (visibility !== roster.visibility) actions.access.mutate({ id: roster.id, visibility })

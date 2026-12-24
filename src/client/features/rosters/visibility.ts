@@ -1,5 +1,5 @@
 import { EyeOff, Globe, Link2 } from 'lucide-react'
-import { ROSTER_VISIBILITIES, type RosterVisibility } from '../../../core/savedRoster'
+import type { RosterVisibility } from '../../../core/savedRoster'
 
 export const VISIBILITY_NAME: Record<RosterVisibility, string> = {
   private: 'Private',
@@ -13,13 +13,13 @@ export const VISIBILITY_REACH: Record<RosterVisibility, string> = {
   public: 'Listed on your profile and for anyone to find',
 }
 
-export const VISIBILITY_DETAIL = Object.fromEntries(
-  ROSTER_VISIBILITIES.map((visibility) => [
-    visibility,
-    visibility === 'private'
-      ? VISIBILITY_NAME[visibility]
-      : `${VISIBILITY_NAME[visibility]} — ${VISIBILITY_REACH[visibility].toLowerCase()}`,
-  ]),
-) as Record<RosterVisibility, string>
+/** Who `visibility` lets open a list; Discover shows no Combat Patrol, so a public one is only on its owner's profile. */
+export const visibilityReach = (visibility: RosterVisibility, patrol: boolean) =>
+  patrol && visibility === 'public' ? 'Listed on your profile' : VISIBILITY_REACH[visibility]
+
+export const visibilityDetail = (visibility: RosterVisibility, patrol: boolean) =>
+  visibility === 'private'
+    ? VISIBILITY_NAME[visibility]
+    : `${VISIBILITY_NAME[visibility]} — ${visibilityReach(visibility, patrol).toLowerCase()}`
 
 export const VISIBILITY_ICON = { private: EyeOff, unlisted: Link2, public: Globe } satisfies Record<RosterVisibility, unknown>

@@ -198,6 +198,7 @@ export function PatrolRoster({
         onClose={() => setSharing(false)}
         title={shownName || 'Roster'}
         visibility={setup.visibility}
+        patrol
         onVisibility={ownsSaved ? (next) => next !== setup.visibility && actions.access.mutate(next) : undefined}
         choosing={actions.access.isPending ? actions.access.variables : null}
         visibilityError={actions.access.isError ? actions.access.error : undefined}

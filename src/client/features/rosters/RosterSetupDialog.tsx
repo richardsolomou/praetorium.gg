@@ -33,7 +33,7 @@ import {
 } from '../../../core/battle'
 import { rosterLabel } from '../../../core/rosterLabel'
 import { ROSTER_VISIBILITIES, type RosterVisibility } from '../../../core/savedRoster'
-import { VISIBILITY_DETAIL, VISIBILITY_NAME, VISIBILITY_REACH } from './visibility'
+import { VISIBILITY_NAME, visibilityDetail, visibilityReach } from './visibility'
 import { factionQuery } from '../../queries'
 import { advanceOnboarding } from '../onboarding/onboarding'
 import { SearchableSelect, type SearchableGroup } from '../../components/SearchableSelect'
@@ -510,13 +510,13 @@ export function RosterSetupDialog({
             <SelectContent>
               {ROSTER_VISIBILITIES.map((visibility) => (
                 <SelectItem key={visibility} value={visibility}>
-                  {VISIBILITY_DETAIL[visibility]}
+                  {visibilityDetail(visibility, patrolSize)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
           <p id="setup-visibility-reach" className="mt-1.5 text-xs text-dim">
-            {VISIBILITY_REACH[draft.visibility]}
+            {visibilityReach(draft.visibility, patrolSize)}
           </p>
         </div>
       )}
