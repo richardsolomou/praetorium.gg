@@ -7,8 +7,8 @@ import type { VsDataUnits } from './vsData'
  */
 export const VS_DATA_INDEX = 'index'
 
-/** Whose units an index entry names: enough to find the part holding the unit. */
-export type VsDataUnitIndex = Omit<VsDataUnits, 'units'> & { units: Record<string, { id: string }> }
+/** Units read for whose each is: the index holds only their ids, which name the part holding the unit; the whole holds them all. */
+export type VsDataUnitIndex = Omit<VsDataUnits, 'units'> & { units: Record<string, { id: string } | VsDataUnits['units'][string]> }
 
 /** The part holding a unit or ability, by its VS Data id. */
 export const vsDataPartOf = (id: string) => id.split('.', 1)[0]!

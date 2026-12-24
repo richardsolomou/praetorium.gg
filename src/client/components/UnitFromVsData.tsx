@@ -137,7 +137,7 @@ function useOwnerUnits(rules: readonly (OwnedRule | null)[]) {
     if (held.includes(undefined)) return undefined
     if (held.includes(null)) return null
     const [first, ...others] = held.map((part) => part!.abilities)
-    return { ...units, abilities: others.length ? Object.assign({}, first, ...others) : (first ?? {}) } as VsDataUnitIndex
+    return { ...units, abilities: others.length ? Object.assign({}, first, ...others) : (first ?? {}) }
   })
 }
 
@@ -148,7 +148,8 @@ function useOwnerUnits(rules: readonly (OwnedRule | null)[]) {
 export function useUnitAbilitySummary(name: string | undefined, enabled: boolean, id?: string): RuleSummary | null | undefined {
   const [catalogueId = '', subject = ''] = useContext(DatasheetUnit)?.split('#') ?? []
   const [units] = useOwnerUnits([enabled && subject && name ? { catalogueId, subject, id } : null])
-  return units && name ? abilitySummaryIn(units, subject, name, id) : units
+  if (!units) return units
+  return name ? abilitySummaryIn(units, subject, name, id) : null
 }
 
 /**
