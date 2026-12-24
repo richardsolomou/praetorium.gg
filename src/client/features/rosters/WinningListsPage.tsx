@@ -1,5 +1,5 @@
 import { GuideHelp } from '../onboarding/GuideHelp'
-import { hashKey, keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef } from 'react'
 import { Copy, ExternalLink, Trophy } from 'lucide-react'
@@ -163,12 +163,15 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
     })
   const choices = countedUnder(first?.tally)
   const active = Object.values(search).some(Boolean)
-  const choose = (next: WinningSearch) =>
+  const queryClient = useQueryClient()
+  const choose = (next: WinningSearch) => {
+    // Asked for at the press, so the lists are on their way while the page draws the choice.
+    void queryClient.prefetchInfiniteQuery(tournamentListsQuery(next))
     void navigate({ to: '/rosters', search: { view: 'tournament-lists', ...next }, replace: true, resetScroll: false })
+  }
   const chooseFacet = (key: string, facet: Facet | undefined) => choose({ ...search, [key]: facetText(facet) })
 
   // Once the page is up and idle, this device loads every list and answers the filters itself. What is on screen stays.
-  const queryClient = useQueryClient()
   const router = useRouter()
   const index = factionIndex.data
   const complete = Boolean(first && !first.checking)
@@ -283,8 +286,6 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
                   </p>
                 ) : null}
                 <WinningListRows
-                  // Another filter's lists are drawn afresh: moved into the rows of the last ones, each is drawn twice.
-                  key={hashKey([first?.asked])}
                   shown={shown}
                   // By its own book, else its family's where the index leaves that rules version out.
                   factionOf={(list) => factionById.get(list.catalogueId) ?? factionById.get(listFamilyId(list))}
@@ -300,7 +301,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
                     Retry loading more lists
                   </Button>
                 ) : pages.at(-1)?.next ? (
-                  // They stay while a filter's lists are on their way, as laying them out again holds a phone longer than the lists do.
+                  // They stay while a filter's lists are on their way: drawn again with each answer, they would hold it up.
                   <MoreLists loading={result.isFetching || updating} onLoad={loadMore} first={false} />
                 ) : null}
               </>
