@@ -35,7 +35,7 @@ export function writeSavedState(
   value: unknown,
   id: string,
   limit: number,
-  { retainPrevious = true, readBack = true }: { retainPrevious?: boolean; readBack?: boolean } = {},
+  { retainPrevious = true }: { retainPrevious?: boolean } = {},
 ) {
   const serialized = JSON.stringify(value)
   const size = new TextEncoder().encode(serialized).byteLength
@@ -47,7 +47,8 @@ export function writeSavedState(
   const file = new File(root, `${id}.tmp`)
   try {
     file.writeSync(serialized)
-    if (file.size !== size || (readBack && file.textSync() !== serialized)) throw new Error('Incomplete saved-data write')
+    // The size catches a short write. Reading the copy back would hold everything in memory twice and block the page meanwhile.
+    if (file.size !== size) throw new Error('Incomplete saved-data write')
     // Expo's overwriting move deletes the destination first, so each verified write takes a new generation name.
     file.moveSync(new File(root, `${generation}-${id}.json`))
   } finally {

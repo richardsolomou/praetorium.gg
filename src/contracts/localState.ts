@@ -83,12 +83,17 @@ function migrateDocuments(documents: LocalState['documents']) {
 
 const distinctOperations = ({ operations }: LocalState) => new Set(operations.map((operation) => operation.id)).size === operations.length
 
-export function parseLocalState(value: unknown): LocalState | null {
+/** `parseLocalState` without its size limit, for the native shell's saves, which measure the very bytes they store. */
+export function parseUnmeasuredState(value: unknown): LocalState | null {
   const parsed = localStateSchema.safeParse(value)
   if (!parsed.success) return null
   migrateDocuments(parsed.data.documents)
-  if (jsonByteLength(parsed.data) > MAX_LOCAL_STATE_BYTES) return null
   return distinctOperations(parsed.data) ? parsed.data : null
+}
+
+export function parseLocalState(value: unknown): LocalState | null {
+  const state = parseUnmeasuredState(value)
+  return state && jsonByteLength(state) <= MAX_LOCAL_STATE_BYTES ? state : null
 }
 
 /**

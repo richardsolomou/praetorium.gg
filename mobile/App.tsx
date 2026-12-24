@@ -211,7 +211,6 @@ function AppShell() {
   const [offlineView, setOfflineView] = useState<{ path: string; html: string } | null>(null)
   const [offlineRenderKey, setOfflineRenderKey] = useState(0)
   const offlinePath = useRef('/')
-  const [snapshotScript, setSnapshotScript] = useState(appSnapshotScript)
   const [historyBack, setHistoryBack] = useState(false)
   const [backSwipeGated, setBackSwipeGated] = useState(canGateBackSwipe)
   const authOpen = useRef(false)
@@ -401,7 +400,7 @@ function AppShell() {
           answer =
             action.state === undefined
               ? { ...readLocalState(action.owner), saved: true }
-              : storeLocalState(action.owner, action.state, action.epoch!, action.expectedRevision!, action.id)
+              : storeLocalState(action.owner, action.state, action.epoch!, action.expectedRevision!, action.id, action.brief)
         } catch (error) {
           captureNativeException('local_state_save', error)
           answer = { saved: false, error: 'Changes could not be saved on this device.' }
@@ -419,7 +418,6 @@ function AppShell() {
         let saved = false
         try {
           storeAppSnapshot(action.snapshot, action.id)
-          setSnapshotScript(appSnapshotScript(action.snapshot))
           saved = true
         } catch (error) {
           captureNativeException('app_snapshot_save', error)
@@ -648,8 +646,8 @@ function AppShell() {
   // react-native-webview reinstalls a live page's scripts and message handler whenever its start script changes, after
   // which that page's bridge requests go unanswered, so each web view keeps the restore script it was created with.
   const webViewKey = offlineView ? `saved-${offlineRenderKey}` : String(renderedShell.renderKey)
-  const [mountedSnapshot, setMountedSnapshot] = useState({ key: webViewKey, script: snapshotScript })
-  if (mountedSnapshot.key !== webViewKey) setMountedSnapshot({ key: webViewKey, script: snapshotScript })
+  const [mountedSnapshot, setMountedSnapshot] = useState(() => ({ key: webViewKey, script: appSnapshotScript() }))
+  if (mountedSnapshot.key !== webViewKey) setMountedSnapshot({ key: webViewKey, script: appSnapshotScript() })
 
   const bridgeScript = `${NATIVE_BRIDGE_SCRIPT}\n${nativeCapabilityScript('watch-battle', watchAvailable)}\n${nativeCapabilityScript('battle-activity', activityEnabled)}\n${nativeCapabilityScript('home-widget', homeWidgetAvailable)}\n${nativeCapabilityScript('screen-cover', canGateBackSwipe)}\n${nativeCapabilityScript(VERIFIED_AUTH_CAPABILITY, true)}`
   const refreshCapabilities = () =>

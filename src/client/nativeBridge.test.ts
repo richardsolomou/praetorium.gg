@@ -165,14 +165,14 @@ describe('work the shell keeps for this device', () => {
     sending: [{ holder: crypto.randomUUID(), operation, data: { log: [] } }],
     documents: { 'battle:one': { data: { log: [] }, serverVersion: 1 } },
   }
-  /** Asks a shell that answers every message with `state`, and calls it saved. */
-  const asked = (state: unknown, write = true) => {
+  /** Asks a shell that answers every message with `held`, and calls it saved. */
+  const asked = (held: { state: unknown } | { revision: number }, write = true) => {
     const page = Object.assign(new EventTarget(), {
       PraetoriumNative: { bridgeVersion: 3, capabilities: ['local-state'] },
       ReactNativeWebView: {
         postMessage: (message: string) => {
           const { id } = JSON.parse(message) as { id: string }
-          const detail = { id, epoch: 'epoch', state, saved: true }
+          const detail = { id, epoch: 'epoch', ...held, saved: true }
           queueMicrotask(() => page.dispatchEvent(new CustomEvent(NATIVE_EVENTS.localState, { detail })))
         },
       },
@@ -183,15 +183,19 @@ describe('work the shell keeps for this device', () => {
 
   it('says what an older shell dropped of a save, rather than what it was given', async () => {
     const { sending: _dropped, ...kept } = given
-    expect((await asked(kept)).state).not.toHaveProperty('sending')
+    expect((await asked({ state: kept })).state).not.toHaveProperty('sending')
+  })
+
+  it('keeps what it gave when the shell answers a save with its revision alone', async () => {
+    expect(await asked({ revision: 4 })).toEqual({ epoch: 'epoch', state: given, saved: true })
+    await expect(asked({ revision: 3 })).rejects.toThrow('could not be saved')
   })
 
   it.each([
     ['read from it', false],
     ['it answers a save with', true],
   ])('refuses damaged work %s', async (_, write) => {
-    await expect(asked({ ...given, sending: undefined, documents: { 'battle:one': { serverVersion: 'one' } } }, write)).rejects.toThrow(
-      'could not be saved',
-    )
+    const damaged = { ...given, sending: undefined, documents: { 'battle:one': { serverVersion: 'one' } } }
+    await expect(asked({ state: damaged }, write)).rejects.toThrow('could not be saved')
   })
 })

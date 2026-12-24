@@ -1,8 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { AppSnapshot } from '../../src/contracts/appSnapshot'
 
-const disk = vi.hoisted(() => ({ files: new Map<string, string>(), fault: '' }))
+/** `steps` keeps the files as each change on disk left them, which is what a kill right after it would leave. */
+const disk = vi.hoisted(() => ({ files: new Map<string, string>(), fault: '', steps: [] as Map<string, string>[] }))
 vi.mock('expo-file-system', () => {
+  const step = () => disk.steps.push(new Map(disk.files))
   class Directory {
     uri: string
     constructor(...parts: (string | { uri: string })[]) {
@@ -34,7 +36,10 @@ vi.mock('expo-file-system', () => {
       return new TextEncoder().encode(disk.files.get(this.uri) ?? '').byteLength
     }
     writeSync(text: string) {
+      disk.files.set(this.uri, text.slice(0, text.length / 2))
+      step()
       disk.files.set(this.uri, disk.fault === 'short' ? text.slice(0, -1) : text)
+      step()
       if (disk.fault === 'write') throw new Error('Disk full')
     }
     textSync() {
@@ -42,7 +47,9 @@ vi.mock('expo-file-system', () => {
       return disk.files.get(this.uri)!
     }
     delete() {
+      if (disk.fault === 'delete') throw new Error('Delete failed')
       disk.files.delete(this.uri)
+      step()
     }
     moveSync(destination: File, options?: { overwrite?: boolean }) {
       if (options?.overwrite) disk.files.delete(destination.uri)
@@ -50,6 +57,7 @@ vi.mock('expo-file-system', () => {
       disk.files.set(destination.uri, disk.files.get(this.uri)!)
       disk.files.delete(this.uri)
       this.uri = destination.uri
+      step()
     }
   }
   return { Directory, File, Paths: { document: 'documents' } }
@@ -63,6 +71,7 @@ const pack = { html: '<!doctype html><script>window.PraetoriumOffline={version:1
 beforeEach(() => {
   disk.files.clear()
   disk.fault = ''
+  disk.steps = []
 })
 
 it.each([false, true])('injects a saved reference through the JSON parser when the download uses JSON parsing=%s', (encoded) => {
@@ -137,6 +146,53 @@ it('keeps the last durable edit after a native write fails', async () => {
   expect(() => storeLocalState('alice', { ...first, revision: 2 }, saved.epoch, 1, 'second')).toThrow()
   disk.fault = ''
   expect(readLocalState('alice').state).toEqual(first)
+})
+it('answers a save after one that failed late with the work that landed', async () => {
+  const { readLocalState, storeLocalState } = await import('./localStateStorage')
+  const { emptyLocalState } = await import('../../src/contracts/localState')
+  const { epoch } = readLocalState('alice')
+  const first = { ...emptyLocalState('alice'), revision: 1 }
+  storeLocalState('alice', first, epoch, 0, 'first')
+  disk.fault = 'delete'
+  expect(() => storeLocalState('alice', { ...first, revision: 2 }, epoch, 1, 'second')).toThrow()
+  disk.fault = ''
+  expect(storeLocalState('alice', { ...first, revision: 2 }, epoch, 1, 'again', true)).toEqual({
+    epoch,
+    state: { ...first, revision: 2 },
+    saved: false,
+  })
+})
+it('keeps the previous or the new work readable after a kill at any step of a save', async () => {
+  const { readLocalState, storeLocalState } = await import('./localStateStorage')
+  const { emptyLocalState } = await import('../../src/contracts/localState')
+  const base = emptyLocalState('alice')
+  const work = (revision: number) => ({
+    ...base,
+    revision,
+    documents: { private: { data: `Army as of save ${revision}`, serverVersion: null } },
+  })
+  const { epoch } = readLocalState('alice')
+  storeLocalState('alice', work(1), epoch, 0, 'one')
+  storeLocalState('alice', work(2), epoch, 1, 'two')
+  disk.steps = []
+  storeLocalState('alice', work(3), epoch, 2, 'three')
+  // Half written, written, moved into place, oldest copy deleted, and last a copy the device lost half of after the move.
+  const kills = [...disk.steps]
+  const torn = new Map(disk.files)
+  const newest = [...torn.keys()].sort().at(-1)!
+  torn.set(newest, torn.get(newest)!.slice(0, 40))
+  const found: number[] = []
+  for (const files of [...kills, torn]) {
+    disk.files = new Map(files)
+    vi.resetModules()
+    const relaunched = await import('./localStateStorage')
+    const { state } = relaunched.readLocalState('alice')
+    expect(state).toEqual(work(state!.revision))
+    found.push(state!.revision)
+    expect(relaunched.storeLocalState('alice', work(4), epoch, state!.revision, 'four').saved).toBe(true)
+    expect(relaunched.readLocalState('alice').state).toEqual(work(4))
+  }
+  expect(found).toEqual([2, 2, 3, 3, 2])
 })
 it('prevents a late native save from resurrecting cleared work', async () => {
   const { readLocalState, storeLocalState } = await import('./localStateStorage')

@@ -1,5 +1,6 @@
 import demo from '../../mobile/watch/demo-battle.json'
 import { describe, expect, it, vi } from 'vitest'
+import { emptyLocalState } from '../../src/contracts/localState'
 import { NATIVE_EVENTS } from '../../src/contracts/nativeBridge'
 import { NATIVE_BRIDGE_SCRIPT, nativeAnswerScript, nativeCapabilityScript, parseNativeActionRequest } from './nativeActions'
 
@@ -16,6 +17,19 @@ describe('parseNativeActionRequest', () => {
       id: 'clear-1',
       snapshot: null,
     })
+  })
+
+  it('answers a save briefly only when the page asks and none of its work was dropped', () => {
+    const state = { ...emptyLocalState('alice'), documents: { one: { data: {}, serverVersion: 1 } } }
+    const brief = (message: Record<string, unknown>) => {
+      const request = { version: 3, type: 'native-local-state', id: 'save-1', owner: 'alice', epoch: 'epoch', expectedRevision: 0 }
+      const action = parseNativeActionRequest(JSON.stringify({ ...request, ...message }))
+      return action?.kind === 'local-state' ? action.brief : null
+    }
+    expect(brief({ state, brief: true })).toBe(true)
+    expect(brief({ state })).toBe(false)
+    expect(brief({ state: null, brief: true })).toBe(false)
+    expect(brief({ state: { ...state, addedLater: [] }, brief: true })).toBe(false)
   })
 
   it('rejects mismatched owners and private data without an owner', () => {
