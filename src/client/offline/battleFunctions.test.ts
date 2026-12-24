@@ -6,11 +6,12 @@ import { predictedBattle, projectBattles, workspaceScreen } from './battleFuncti
 import { ALICE, BOB, NAMES, log, started } from '../../core/battle.fixtures'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
 
-const construction = vi.hoisted(() => ({ data: vi.fn(() => false), local: vi.fn(() => null) }))
+const construction = vi.hoisted(() => ({ data: vi.fn(() => false), local: vi.fn(() => null), battlefield: vi.fn(() => null) }))
 vi.mock('./construction', () => ({
   hasLocalConstruction: construction.data,
   localRules: construction.local,
   loadLocalRules: async () => construction.local(),
+  battleRules: async () => construction.battlefield(),
 }))
 
 afterEach(() => {
@@ -19,6 +20,8 @@ afterEach(() => {
   construction.data.mockReturnValue(false)
   construction.local.mockReset()
   construction.local.mockReturnValue(null)
+  construction.battlefield.mockReset()
+  construction.battlefield.mockReturnValue(null)
 })
 
 function runtimeClient(onLine: boolean) {
@@ -107,8 +110,18 @@ it('keeps the connected battle screen while an earlier conflict awaits review', 
   expect(client.getQueryData(['battle', 'token'])).toBe(screen)
 })
 
-it('works out a command on the device at the next sequence before the service answers', () => {
+it('works out a command on the device at the next sequence before the service answers', async () => {
   construction.local.mockReturnValue({ rules: { missions: new Map() } } as never)
-  const battle = predictedBattle({ workspace: workspace(), viewerId: ALICE }, { kind: 'advance' })
+  const battle = await predictedBattle({ workspace: workspace(), viewerId: ALICE }, { kind: 'advance' })
   expect(battle?.screen.view.seq).toBe(workspace().log.length + 1)
+})
+
+it('checks the start of a battle with the terrain of its matchup, which the rules alone lack', async () => {
+  construction.local.mockReturnValue({ rules: { missions: new Map() } } as never)
+  const setup = { workspace: { ...workspace(), log: [] }, viewerId: ALICE }
+  const begin = { kind: 'begin-battle', firstPlayerId: ALICE, missions: 'later' } as const
+  expect(await predictedBattle(setup, begin)).toBeNull()
+  construction.local.mockReturnValue(null)
+  construction.battlefield.mockReturnValue({ rules: { missions: new Map() } } as never)
+  expect((await predictedBattle(setup, begin))?.screen.view.status).toBe('playing')
 })

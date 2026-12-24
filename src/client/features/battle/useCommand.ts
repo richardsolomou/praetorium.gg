@@ -59,7 +59,7 @@ type QueuedCommand = {
   /** A press made while another waited on its answer, saved on the device under the operation ID it is sent with. */
   saved?: ReturnType<typeof saveWaitingPress>
 }
-type Prediction = NonNullable<ReturnType<typeof predictedBattle>>
+type Prediction = NonNullable<Awaited<ReturnType<typeof predictedBattle>>>
 /** The newest screen worked out on this device as the cache holds it, and the service's screen to return to if a command throws. */
 type Projection = { battle: Prediction; shown: unknown; confirmed: unknown }
 
@@ -347,7 +347,7 @@ export async function showPrediction(
   const held = queryClient.getQueryData(key)
   if (held?.kind !== 'battle') return false
   const base = projection.current?.shown === held ? projection.current.battle : await savedBattleAt(token, held.view.seq)
-  const battle = base && predictedBattle(base, command)
+  const battle = base && (await predictedBattle(base, command))
   // The service answered meanwhile, so its screen stays.
   if (!battle || queryClient.getQueryData(key) !== held) return false
   const confirmed = predictions.has(held) ? projection.current?.confirmed : held
@@ -370,6 +370,9 @@ if (typeof window !== 'undefined') {
     event.returnValue = true
   })
 }
+
+/** How long a press's result may take to work out on this device before the controls say that it is on its way. */
+const WORKING_MS = 400
 
 /** How long the controls stay disabled after a press's result shows, so the second tap of a double tap lands on nothing. */
 export const DOUBLE_TAP_MS = 300
@@ -399,6 +402,9 @@ export function useCommand(token: string, seq: number) {
   /** The click that queued `unshown`, since one press may send several commands. */
   const press = useRef<Event | undefined>(undefined)
   const settled = useRef<number>(undefined)
+  /** Whether a press's result is slow to show, as while the rules are still being read, so the controls are disabled. */
+  const [working, setWorking] = useState(false)
+  const slow = useRef<number>(undefined)
   /** Whether the controls are disabled until the service answers, because the result could not show ahead of it. */
   const awaiting = useRef(false)
 
@@ -406,11 +412,19 @@ export function useCommand(token: string, seq: number) {
     seen.current = Math.max(seen.current, seq)
   }, [seq])
 
-  useEffect(() => () => window.clearTimeout(settled.current), [])
+  useEffect(
+    () => () => {
+      window.clearTimeout(settled.current)
+      window.clearTimeout(slow.current)
+    },
+    [],
+  )
 
   const settle = useCallback(() => {
     // The next screen puts a control under the same finger, so a double tap would act twice.
     setSettling(true)
+    setWorking(false)
+    window.clearTimeout(slow.current)
     window.clearTimeout(settled.current)
     settled.current = window.setTimeout(() => setSettling(false), DOUBLE_TAP_MS)
   }, [])
@@ -455,6 +469,8 @@ export function useCommand(token: string, seq: number) {
       if (blocking) {
         unshown.current.add(item)
         press.current = event
+        window.clearTimeout(slow.current)
+        slow.current = window.setTimeout(() => setWorking(unshown.current.size > 0), WORKING_MS)
       }
       if (!options?.background)
         predicting.current = predicting.current
@@ -488,5 +504,5 @@ export function useCommand(token: string, seq: number) {
     [drain, seq, setProblem, token],
   )
 
-  return { send, attachRoster, problem, pending: pending || settling }
+  return { send, attachRoster, problem, pending: pending || settling || working }
 }
