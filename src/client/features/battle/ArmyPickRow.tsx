@@ -14,6 +14,7 @@ import type { ArmyChoiceUse, Command } from '../../../core/battle'
 import { type BattleChoice, battleChipLabels, savedBattleChoice } from '../../../core/battleChoices'
 import { pressedClass } from '../../components/pressedClass'
 import { armyPickCorrectable, CorrectArmyPick } from './CorrectArmyPick'
+import { ArmyPickParts } from './ArmyPickParts'
 import type { Army } from '../../sides'
 import type { SendCommand } from './useCommand'
 
@@ -37,6 +38,7 @@ export function ArmyPickRow({
   choice,
   battle,
   disabled,
+  pending = false,
   groupLabel,
   onSend,
   className,
@@ -45,8 +47,13 @@ export function ArmyPickRow({
   army: Army
   choice: BattleChoice
   battle: ChoiceBattle
-  /** Whether this device can't record now: it doesn't play the army, or a command is on its way. */
+  /** Whether this device can't record: it doesn't play the army, or the battle isn't running. Its actions are hidden. */
   disabled: boolean
+  /**
+   * Whether a command is on its way: every control stays where it is, disabled, so Completed and Correct don't vanish
+   * and come back on each press.
+   */
+  pending?: boolean
   groupLabel: string
   onSend: SendPick
   className?: string
@@ -54,6 +61,7 @@ export function ArmyPickRow({
   unlimited: ReactNode
 }) {
   const clock = armyChoiceClock(battle, army.playerId)
+  const inert = disabled || pending
   // The switch is set for one moment: the next starts on Choose again, as the mock-up's rounds do.
   const moment = clock ? clock.order(clock.now) : null
   const [rolledAt, setRolledAt] = useState<number | null>(null)
@@ -62,6 +70,22 @@ export function ArmyPickRow({
   const rule = choice.rule.name
   const limit = choiceLimitOf(limits, rule)
   if (!clock || !limit || (!limit.selection && !limit.allActive)) return unlimited
+  // A pick made of parts, as Code Chivalric's Deed and Quality, has a row of its own.
+  if (limit.selection?.parts && !limit.allActive)
+    return (
+      <ArmyPickParts
+        army={army}
+        choice={choice}
+        battle={battle}
+        clock={clock}
+        limit={{ ...limit, selection: limit.selection }}
+        disabled={disabled}
+        pending={pending}
+        groupLabel={groupLabel}
+        onSend={onSend}
+        className={className}
+      />
+    )
   const selection = limit.selection
   const labels = choice.options.map(({ label }) => label)
   // Chosen and rolled options never mix at one moment, so once this moment has a pick the switch shows how it came.
@@ -173,7 +197,7 @@ export function ArmyPickRow({
         size="sm"
         aria-pressed={pressed || active.has(label)}
         aria-label={name}
-        disabled={disabled || Boolean(blocked)}
+        disabled={inert || Boolean(blocked)}
         // A blocked option keeps its look, so a spent one reads struck and an active one lit; one left over in a full
         // moment dims, as any disabled button does.
         className={cn(
@@ -224,7 +248,7 @@ export function ArmyPickRow({
           key={String(value)}
           type="button"
           aria-pressed={how === value}
-          disabled={disabled || picked !== null}
+          disabled={inert || picked !== null}
           className="min-h-8 px-2.5 text-xs text-dim aria-pressed:bg-primary/15 aria-pressed:text-primary"
           onClick={() => setRolledAt(value ? moment : null)}
         >
@@ -262,14 +286,20 @@ export function ArmyPickRow({
   const completion = selection.lasts === 'until-completed' && !disabled ? armyChoiceCompletion(army.choiceUses, rule) : null
   const completed = (place: string) =>
     completion ? (
-      <Button variant="ghost" size="sm" className={cn('h-8 px-2 text-xs text-parchment', place)} onClick={() => onSend(completion)}>
+      <Button
+        variant="ghost"
+        size="sm"
+        className={cn('h-8 px-2 text-xs text-parchment', place)}
+        disabled={pending}
+        onClick={() => onSend(completion)}
+      >
         Completed
       </Button>
     ) : null
   // Correct is the player's own: the opponent and spectators read the row only.
   const correct = (place: string) =>
     disabled || !armyPickCorrectable(army, choice, battle, clock) ? null : (
-      <CorrectArmyPick army={army} choice={choice} battle={battle} clock={clock} onSend={onSend} className={place} />
+      <CorrectArmyPick army={army} choice={choice} battle={battle} clock={clock} onSend={onSend} className={place} disabled={pending} />
     )
   const lines = (texts: readonly string[]) =>
     texts.map((text) => (

@@ -781,3 +781,53 @@ it('blocks no legal Oath, to a reader of parts or one before them, which strips 
     [[], 0],
   ])
 })
+
+it('limits each part of the Oath on its own, one Oath for the battle unless Heroes of Legend opens more', () => {
+  const [d1, d2] = DEEDS as [string, string]
+  const [q1, q2, q3] = QUALITIES as [string, string, string]
+  const limit = (heroes: boolean) => limitsOf(withFrozenChoiceLimits(fielded, knights(heroes)))![0]!
+  /** What the authority blocks of `added` recorded after `uses`, at its own moment. */
+  const blockOf = (heroes: boolean, uses: ArmyChoiceUse[], added: ArmyChoiceUse) =>
+    choiceChangeBlocks(limit(heroes), uses, clockAt({ round: added.round, phase: 'command', turn: ALICE }), {
+      removed: [],
+      added: [added],
+    }).get(added.option) ?? null
+  const chosen = { rolled: false }
+  const picked = [oathUse(d1, 1, { rolled: true }), oathUse(q1, 1, chosen)]
+  const fulfilled = [oathUse(d1, 1, { rolled: true, completed: 2 }), oathUse(q1, 1, chosen)]
+  expect({
+    'a rolled Deed and a chosen Quality at one moment': [blockOf(false, [], picked[0]!), blockOf(false, [picked[0]!], picked[1]!)],
+    'a second Deed or Quality at that moment': [
+      blockOf(false, picked, oathUse(d2, 1, chosen)),
+      blockOf(false, picked, oathUse(q2, 1, chosen)),
+    ],
+    'a new Deed or Quality once the Deed is completed, without Heroes of Legend': [
+      blockOf(false, fulfilled, oathUse(d2, 3, chosen)),
+      blockOf(false, fulfilled, oathUse(q2, 3, chosen)),
+    ],
+    'an extra Oath before the Deed is completed': [
+      blockOf(true, picked, oathUse(d2, 2, chosen)),
+      blockOf(true, picked, oathUse(q2, 2, chosen)),
+    ],
+    'an extra Oath once the Deed is completed': [
+      blockOf(true, fulfilled, oathUse(d2, 3, chosen)),
+      blockOf(true, fulfilled, oathUse(q2, 3, { rolled: true })),
+    ],
+    'a Deed or Quality picked before, chosen or rolled': [
+      blockOf(true, fulfilled, oathUse(d1, 3, chosen)),
+      blockOf(true, fulfilled, oathUse(d1, 3, { rolled: true })),
+      blockOf(true, fulfilled, oathUse(q1, 3, chosen)),
+    ],
+    'a third Quality before the extra Oath’s Deed is completed': [
+      blockOf(true, [...fulfilled, oathUse(d2, 3, chosen), oathUse(q2, 3, chosen)], oathUse(q3, 4, chosen)),
+    ],
+  }).toEqual({
+    'a rolled Deed and a chosen Quality at one moment': [null, null],
+    'a second Deed or Quality at that moment': ['locked', 'locked'],
+    'a new Deed or Quality once the Deed is completed, without Heroes of Legend': ['locked', 'locked'],
+    'an extra Oath before the Deed is completed': ['locked', 'locked'],
+    'an extra Oath once the Deed is completed': [null, null],
+    'a Deed or Quality picked before, chosen or rolled': ['spent', 'spent', 'active'],
+    'a third Quality before the extra Oath’s Deed is completed': ['locked'],
+  })
+})
