@@ -13,7 +13,7 @@ type PickerRequest = {
 
 /**
  * Builds one roster's picker between other requests. Each new battle size, detachment or waived rule prices every
- * datasheet the book offers, which otherwise holds the server's only thread for seconds.
+ * datasheet the book offers.
  */
 export async function preparePicker({ catalogueId, battleSize, waivedRules, detachmentIds }: PickerRequest) {
   const instance = app()

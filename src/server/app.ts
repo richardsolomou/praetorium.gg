@@ -286,7 +286,8 @@ const warmDiscoverCounts = () =>
     .then(([{ discoverCountsFor }, { discoverCountsSchema }]) => discoverCountsFor(discoverCountsSchema.parse({}), null, { warm: true }))
     .catch((error: unknown) => reportServerFailure({ event: 'discover_counts_warm_failed', error }, 'warn'))
 
-// Every start and catalogue swap begins with no roster's picker built, and a first build takes seconds.
+// Every start and catalogue swap begins with no roster's picker built. One takes well under a tenth of a second, but the
+// store keeps up to 200, so they are built once the server answers, between its requests, and never hold it back.
 const prepareRecentPickers = (current: () => boolean) =>
   import('./rosterPicker')
     .then((picker) => picker.prepareRecentPickers(current))
@@ -537,13 +538,14 @@ export function app(): App {
       trackWork('catalogue_warm', () =>
         warm(instance, untilBuilt, () => {
           const { construction } = instance
-          return Promise.all([
-            Promise.all([
-              timed.time('played armies', warmPlayedArmies),
-              timed.time('winning lists', () => instance.winningLists.prepare()),
-            ]).then(() => timed.time('discover counts', warmDiscoverCounts)),
-            timed.time('recent pickers', () => prepareRecentPickers(() => instance.construction === construction)),
-          ])
+          const reads = Promise.all([
+            timed.time('played armies', warmPlayedArmies),
+            timed.time('winning lists', () => instance.winningLists.prepare()),
+          ]).then(() => timed.time('discover counts', warmDiscoverCounts))
+          void Promise.all([reads, startup.ready()]).then(() =>
+            trackWork('recent_pickers', () => prepareRecentPickers(() => instance.construction === construction)),
+          )
+          return reads
         }),
       ),
     )
