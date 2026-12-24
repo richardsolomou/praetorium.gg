@@ -5,7 +5,7 @@ const predictions = new WeakMap<object, number>()
 /** Those the service has since answered otherwise, which the query cache no longer keeps for being ahead (`newestBattleScreen`). */
 const retired = new WeakSet<object>()
 
-export const markPrediction = (screen: Screen, confirmed: number) => void predictions.set(screen, confirmed)
+export const markPrediction = (screen: object, confirmed: number) => void predictions.set(screen, confirmed)
 export const isPrediction = (screen: object) => predictions.has(screen)
 /** Says that the service's own screen matches this one, so it is a prediction no longer. */
 export function confirmPrediction(screen: object) {
