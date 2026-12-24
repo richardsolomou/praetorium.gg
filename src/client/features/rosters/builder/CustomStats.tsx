@@ -285,19 +285,23 @@ export function CustomSaves({
   const groupOf = (save: ShownSave) =>
     groups.find(({ group, ids }) => (save.line ? ids.includes(save.line) : group.some((profile) => profile.id === save.key)))
   const named = groups.length > 1
+  // Each row with the line it sets and the profile it shows. A line's first row is keyed by the line, whatever save it
+  // shows, so a step from no save to one, or from typed saves to one, keeps the row and the stepper open in it.
   const rows = groups.flatMap((entry) => {
-    const own = saves.filter((save) => groupOf(save) === entry)
     const shown = entry.group[0]!
-    return own.length ? own : [{ key: `none:${shown.id}`, model: named ? shown.name : undefined, value: '—' }]
+    const own = saves.filter((save) => groupOf(save) === entry)
+    const listed = own.length ? own : [{ key: shown.id, model: named ? shown.name : undefined, value: '—' }]
+    return listed.map((save, at) => ({ save: at ? save : { ...save, key: `line:${shown.id}` }, entry, profile: save.key }))
   })
-  const ordered = [...rows, ...saves.filter((save) => !groupOf(save))]
+  const ordered = [...rows, ...saves.filter((save) => !groupOf(save)).map((save) => ({ save, entry: undefined, profile: save.key }))]
   if (!ordered.length) return null
+  const rowOf = new Map(ordered.map((row) => [row.save.key, row]))
   const figure = (save: ShownSave) => {
-    const entry = groupOf(save) ?? groups.find(({ group }) => save.key === `none:${group[0]!.id}`)
-    if (!entry) return null
-    const { ids, invulnerable, held } = entry
+    const row = rowOf.get(save.key)
+    if (!row?.entry) return null
+    const { ids, invulnerable, held } = row.entry
     const stored = custom.units?.[ids[0]!]?.invulnerable
-    const value = shownOf.get(save.key)?.values.find((each) => datasheetCharacteristicKindOf(each) === 'invulnerable-save')
+    const value = shownOf.get(row.profile)?.values.find((each) => datasheetCharacteristicKindOf(each) === 'invulnerable-save')
     // What else changed the save shown, a customisation aside, as an Enhancement does.
     const bonus = Boolean(value?.modifiers?.some((source) => source !== CUSTOM_MODIFIER))
     const label = save.model ? `${save.model} invulnerable save` : 'invulnerable save'
@@ -318,7 +322,7 @@ export function CustomSaves({
       />
     )
   }
-  return <InvulnerableSaves saves={ordered} look="panel" figure={figure} />
+  return <InvulnerableSaves saves={ordered.map((row) => row.save)} look="panel" figure={figure} />
 }
 
 /** What an ability the player wrote gives in the simulator, by the names its choices (`AbilityGrants`) have, in their order. */
