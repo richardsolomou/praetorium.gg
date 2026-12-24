@@ -146,7 +146,7 @@ export type App = {
   recordKofiSupporter: (supporter: KofiSupporter) => Promise<void>
   /** Recent tournament placings whose lists import cleanly, cached from 40k Stats, Mini Headquarters, and Listhammer. */
   winningLists: WinningListsStore
-  /** Resolves after installed catalogue data has paid its one-time preparation cost. */
+  /** Resolves after installed catalogue data has paid its one-time preparation cost, and rejects while it fails to load. */
   ready: () => Promise<void>
   /** Builds what a faction's first request would otherwise build, a step at a time. */
   construction: () => Steps<void>
@@ -177,6 +177,20 @@ function memoize<T>(work: () => T): () => T {
   }
 }
 
+const failedState = (error: unknown): SyncState => ({
+  status: 'failed',
+  detail: error instanceof Error ? error.message : 'army data could not be loaded',
+})
+
+/** Whether a snapshot another process keeps serves, asked by a timer too, where a failed read thrown on would stop the server. */
+export function installedState(installed: () => boolean): SyncState {
+  try {
+    return { status: installed() ? 'ready' : 'absent', detail: null }
+  } catch (error) {
+    return failedState(error)
+  }
+}
+
 /**
  * The one sync in flight, if any.
  *
@@ -199,7 +213,7 @@ const sync = {
       }
     }
     if (process.env.PRAETORIUM_LOCAL_DEV === 'true' || process.env.CATALOGUE_LIVE_DIR) {
-      this.state = installed() ? { status: 'ready', detail: null } : { status: 'absent', detail: null }
+      this.state = installedState(installed)
       return
     }
     const authoritativeReady = Boolean(installedSnapshot(directory))
@@ -283,7 +297,7 @@ export async function warm(
       break
     } catch (error) {
       if (!reported) reportServerFailure({ event: 'catalogue_load_failed', error })
-      sync.state = { status: 'failed', detail: error instanceof Error ? error.message : 'army data could not be loaded' }
+      sync.state = failedState(error)
       await otherServer.askAgain()
       if (!current()) return
     }
@@ -395,6 +409,18 @@ export function readiness(start: (untilBuilt: boolean) => Promise<void>) {
         await awaited
       } while (awaited !== current)
     },
+  }
+}
+
+/**
+ * What a health check waits for: the start, but no longer than until its catalogue fails to load. The start goes on
+ * reading it again, which can take as long as its files stay broken, and a check that waited along would only time out.
+ */
+export async function readyOrFailed(ready: () => Promise<void>, askEveryMs = 1_000) {
+  const settled = ready().then(() => true)
+  for (;;) {
+    if (sync.state.status === 'failed') throw new Error('Catalogue failed')
+    if (await Promise.race([settled, yieldToEventLoop(askEveryMs, false, { ref: false })])) return
   }
 }
 
@@ -707,7 +733,7 @@ export function app(): App {
         (error) => reportServerFailure({ event: 'winning_lists_import_failed', error }),
         winningListsObjects(process.env),
       ),
-      ready: startup.ready,
+      ready: () => readyOrFailed(startup.ready),
     }
     // Everything read from the snapshot is read again from the one now on disk.
     const swap = () => {
