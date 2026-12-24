@@ -32,22 +32,34 @@ import {
   opponentsQuery,
 } from '../queries'
 import { refreshBattleFeed } from './refreshBattleFeed'
+import { copied } from './copying'
+import { keepCarriedAnswers } from './accountReads'
 import { prepareBattles } from './prepareBattles'
 import { prepareRosters } from './prepareRosters'
 import { prepareSealedEvents } from './prepareSealedEvents'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../../core/rosterLibrary'
+import type { SavedCopyRead } from '../../server/functions/savedCopies'
 import { meKey } from '../queries/queryKeys'
+import { liveProductRefresh } from '../liveProductRefresh'
+import { isSignalled } from '../productSignals'
 
-/** How recent an answer a refresh keeps: the page's own reads and the realtime catch-up land just before it. */
+/** How recent an answer a refresh keeps: the page's own reads land just before it. */
 export const RECENT_ANSWER_MS = 60_000
 
 /**
  * Whether a refresh of saved screens asks for this query again. A roster price depends only on its key, which holds
- * every input, so asking again repeats the costliest read for the same answer.
+ * every input, so asking again repeats the costliest read for the same answer. What live updates cover is marked stale by
+ * them when it changed or when they cannot tell (`useLiveProduct`), so a connection that lost nothing repeats nothing.
  */
 export function refreshesSavedQuery({ queryKey, state }: { queryKey: readonly unknown[]; state: { dataUpdatedAt: number } }, now: number) {
   const family = String(queryKey[0])
-  return APP_SNAPSHOT_QUERIES.has(family) && family !== 'me' && family !== 'price' && now - state.dataUpdatedAt >= RECENT_ANSWER_MS
+  return (
+    APP_SNAPSHOT_QUERIES.has(family) &&
+    family !== 'me' &&
+    family !== 'price' &&
+    !(liveProductRefresh() && isSignalled({ queryKey })) &&
+    now - state.dataUpdatedAt >= RECENT_ANSWER_MS
+  )
 }
 
 /** How soon a changed screen joins the saved copy of the app's screens, once changes pause. */
@@ -75,6 +87,9 @@ export function AppPersistence() {
     let pendingRefresh = false
     let refreshedAt = -Infinity
     let accountChangePending = false
+    // Ends the refresh's wait for an idle page, which a hidden tab never is, once another tab changed the account.
+    let stopWaiting = () => {}
+    let accountMoved = new Promise<void>((resolve) => (stopWaiting = resolve))
     const save = () => {
       if (!ready || accountChangePending) return
       clearTimeout(timer)
@@ -117,37 +132,44 @@ export function AppPersistence() {
         const startedAt = Date.now()
         await client.invalidateQueries({ predicate: (query) => refreshesSavedQuery(query, startedAt) })
         if (!active || (client.getQueryData<{ id: string } | null>(meKey())?.id ?? null) !== (me?.id ?? null)) return
-        const stillSignedInAs = (id: string) => active && client.getQueryData<{ id: string }>(meKey())?.id === id
+        // An account notice counts before `me` is read again: until then this tab still holds the account that left.
+        const stillSignedInAs = (id: string | null) =>
+          active && !accountChangePending && (client.getQueryData<{ id: string } | null>(meKey())?.id ?? null) === id
+        // The page's own work goes first: each batch below waits until the browser has nothing else to do.
+        const idle = () => Promise.race([new Promise<void>((resolve) => void afterInitialScreen(router, resolve, 0, null)), accountMoved])
+        await idle()
+        if (!stillSignedInAs(me?.id ?? null)) return
+        const copy = <T,>(read: SavedCopyRead, work: () => Promise<T>) => copied(read, undefined, work)
         await Promise.allSettled([
-          refreshBattleFeed(client, publicBattlesQuery()),
+          copy('publicBattles', () => refreshBattleFeed(client, publicBattlesQuery())),
           ...(me
             ? [
-                refreshBattleFeed(client, battlesQuery()).then((feed) =>
-                  prepareBattles(client, battlesFrom(feed).slice(0, ROSTER_LIBRARY_BATCH_SIZE), () => stillSignedInAs(me.id)),
+                copy('myBattles', () => refreshBattleFeed(client, battlesQuery())).then((feed) =>
+                  prepareBattles(client, battlesFrom(feed).slice(0, ROSTER_LIBRARY_BATCH_SIZE), () => stillSignedInAs(me.id), idle),
                 ),
-                refreshBattleFeed(client, friendBattlesQuery()),
-                client.query({ ...homeRostersQuery(), staleTime: Infinity }),
-                client
-                  .query({ ...sealedEventsQuery(), staleTime: Infinity })
-                  .then((sealedEvents) => prepareSealedEvents(client, sealedEvents, me.id, () => stillSignedInAs(me.id))),
-                client.query({ ...collectionQuery(), staleTime: Infinity }),
-                client.query({ ...collectionCountsQuery(), staleTime: Infinity }),
-                client.query({ ...collectionProgressQuery(), staleTime: Infinity }),
-                client.query({ ...collectionWishesQuery(), staleTime: Infinity }),
-                client.query({ ...collectionCountsAsQuery(), staleTime: Infinity }),
-                client.query({ ...playerDefaultsQuery(), staleTime: Infinity }),
-                client.query({ ...rosterTagsQuery(), staleTime: Infinity }),
-                client.query({ ...opponentsQuery(), staleTime: Infinity }),
-                client.query({ ...friendshipsQuery(), staleTime: Infinity }),
-                client.query({ ...onboardingQuery(), staleTime: Infinity }),
-                client.query({ ...favouriteFactionsQuery(), staleTime: Infinity }),
-                client.query({ ...favouriteDetachmentsQuery(), staleTime: Infinity }),
-                client.query({ ...favouriteDatasheetsQuery(), staleTime: Infinity }),
-                client.query({ ...recentMatchupsQuery(), staleTime: Infinity }),
-                client.query({ ...abilityRemindersQuery(), staleTime: Infinity }),
-                client.query({ ...savedRosterSummariesQuery(), staleTime: Infinity }).then(async (summaries) => {
-                  await prepareRosters(client, summaries, () => stillSignedInAs(me.id))
-                }),
+                copy('friendBattles', () => refreshBattleFeed(client, friendBattlesQuery())),
+                copy('homeRosters', () => client.query({ ...homeRostersQuery(), staleTime: Infinity })),
+                copy('listSealedEvents', () => client.query({ ...sealedEventsQuery(), staleTime: Infinity })).then((sealedEvents) =>
+                  prepareSealedEvents(client, sealedEvents, me.id, () => stillSignedInAs(me.id), idle),
+                ),
+                copy('collection', () => client.query({ ...collectionQuery(), staleTime: Infinity })),
+                copy('collectionCounts', () => client.query({ ...collectionCountsQuery(), staleTime: Infinity })),
+                copy('collectionProgress', () => client.query({ ...collectionProgressQuery(), staleTime: Infinity })),
+                copy('collectionWishes', () => client.query({ ...collectionWishesQuery(), staleTime: Infinity })),
+                copy('collectionCountsAs', () => client.query({ ...collectionCountsAsQuery(), staleTime: Infinity })),
+                copy('playerDefaults', () => client.query({ ...playerDefaultsQuery(), staleTime: Infinity })),
+                copy('rosterTags', () => client.query({ ...rosterTagsQuery(), staleTime: Infinity })),
+                copy('opponents', () => client.query({ ...opponentsQuery(), staleTime: Infinity })),
+                copy('friendships', () => client.query({ ...friendshipsQuery(), staleTime: Infinity })),
+                copy('onboardingProgress', () => client.query({ ...onboardingQuery(), staleTime: Infinity })),
+                copy('favouriteFactions', () => client.query({ ...favouriteFactionsQuery(), staleTime: Infinity })),
+                copy('favouriteDetachments', () => client.query({ ...favouriteDetachmentsQuery(), staleTime: Infinity })),
+                copy('favouriteDatasheets', () => client.query({ ...favouriteDatasheetsQuery(), staleTime: Infinity })),
+                copy('recentMatchups', () => client.query({ ...recentMatchupsQuery(), staleTime: Infinity })),
+                copy('abilityReminders', () => client.query({ ...abilityRemindersQuery(), staleTime: Infinity })),
+                copy('savedRosterSummaries', () => client.query({ ...savedRosterSummariesQuery(), staleTime: Infinity })).then(
+                  (summaries) => prepareRosters(client, summaries, () => stillSignedInAs(me.id), idle),
+                ),
               ]
             : [client.query({ ...standingsQuery(), staleTime: Infinity })]),
         ])
@@ -170,6 +192,8 @@ export function AppPersistence() {
     const accountChanged = (event: StorageEvent) => {
       if (event.key !== APP_ACCOUNT_EVENT) return
       accountChangePending = true
+      stopWaiting()
+      accountMoved = new Promise((resolve) => (stopWaiting = resolve))
       window.PraetoriumAppSnapshot = undefined
       void readAppSnapshot()
         .catch(() => null)
@@ -185,6 +209,7 @@ export function AppPersistence() {
         }
         ready = true
         save()
+        void keepCarriedAnswers(client).catch(() => {})
       })
     })
     const cancelPreparation = afterInitialScreen(router, () => void refresh(), 10_000)

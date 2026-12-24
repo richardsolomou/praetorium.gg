@@ -78,8 +78,15 @@ export async function noticeRosterPointsChanges(
       const { id: rosterId, userId, updatedAt, name } = roster
       return [{ rosterId, userId, revision: pricedAt, updatedAt, points, name: name || 'Unnamed roster' }]
     })
+    // Only what a mark would say anew is stored, by the total too: a release can price a list otherwise under the same
+    // revision, and a mark left at the old total would read as a points change once the revision moves.
+    const moved = priced.filter(({ rosterId, userId, revision: pricedAt, updatedAt, points }) => {
+      const mark = marked.get(rosterId)
+      return !mark || mark.userId !== userId || mark.revision !== pricedAt || mark.updatedAt !== updatedAt || mark.points !== points
+    })
     const previous = []
-    for (const part of chunks(priced, ROSTER_POINTS_MARKS_MAX))
+    // Sent with no marks too, which records the revision as the newest, so a rollback to it later still sends no notice.
+    for (const part of moved.length ? chunks(moved, ROSTER_POINTS_MARKS_MAX) : [[]])
       previous.push(
         ...(await repository.replaceRosterPointsMarks(
           revision,

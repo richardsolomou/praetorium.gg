@@ -172,6 +172,11 @@ it('joins units the download sliced across parts, in their order, and asks the s
   const joined = (await read()) as typeof units
   expect(joined).toEqual(units)
   expect(Object.keys(joined.units)).toEqual(['warriors', 'immortals', 'lychguard'])
+  // A page that asks for one part gets it from the same slices, which every saved download holds the units in.
+  const part = (name: string) => referenceRead(['rule-units', null, name], () => Promise.reject(new Error('Network unavailable')))
+  expect(await part('necrons')).toEqual(units)
+  expect(await part('orks')).toEqual({ units: {}, abilities: {}, aliases: {} })
+  expect(await part('index')).toEqual({ ...units, abilities: {} })
   stub({ 'rule-units:current/0': asset('sliced-0'), 'rule-units:current/1': asset('sliced-missing') })
   expect(await read()).toBe('This reference is unavailable in the saved download. Connect and refresh the reference.')
 })

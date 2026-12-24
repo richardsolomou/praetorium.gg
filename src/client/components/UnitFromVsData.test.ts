@@ -2,11 +2,20 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
-import { ruleUnitsQuery } from '../queries/references'
+import { ruleUnitsPartQuery, ruleUnitsQuery } from '../queries/references'
 import { vsDataUnitSchema } from '../../shared/vsData'
 import { SummaryById } from './RuleText'
 import { unitOption } from '../../shared/vsDataUnitLines'
-import { unitTransport, useVsDataSummaries } from './UnitFromVsData'
+import {
+  DatasheetUnit,
+  datasheetUnit,
+  unitTransport,
+  useDatasheetAbilitySummary,
+  useVsDataSummaries,
+  useVsDataUnit,
+} from './UnitFromVsData'
+import { VS_DATA_INDEX, vsDataPart } from '../../shared/vsDataParts'
+import type { VsDataUnits } from '../../shared/vsData'
 
 it('bolds the keywords a transport carries, as BSData prints them', () => {
   expect(
@@ -219,7 +228,7 @@ it('reads the current release’s summary where a rules version failed to load, 
   // Not retried on mount, so the failed read shows as failed rather than as asked again.
   const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } })
   const id = 'world-eaters.berzerker-warband.blood-tithe'
-  const failed = client.getQueryCache().build(client, { queryKey: ruleUnitsQuery('old').queryKey })
+  const failed = client.getQueryCache().build(client, { queryKey: ruleUnitsPartQuery('old', 'world-eaters').queryKey })
   failed.setState({ ...failed.state, status: 'error', error: new Error('offline'), errorUpdateCount: 1, fetchStatus: 'idle' })
   client.setQueryData(ruleUnitsQuery(null).queryKey, {
     units: {},
@@ -239,4 +248,39 @@ it('reads the current release’s summary where a rules version failed to load, 
     ),
   )
   expect(markup).toBe('<p>current release</p>unread')
+})
+
+it('reads a datasheet from the index, its faction and the faction its rule is of, waiting for each and none where one fails', () => {
+  const oath = { blocks: [{ paragraph: [{ text: 'Pick one enemy.' }] }], questions: [] }
+  const units: VsDataUnits = {
+    units: { 'ravenwing-entry': { id: 'dark-angels.ravenwing', sizes: [3], models: [], options: [] } },
+    aliases: { 'oath-profile': 'space-marines.oath' },
+    abilities: { 'space-marines.oath': oath },
+  }
+  const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } })
+  const answer = (part: string) => client.setQueryData(ruleUnitsPartQuery(null, part).queryKey, vsDataPart(units, part))
+  const said = (value: unknown) => (value === undefined ? 'asked' : value ? 'read' : 'none')
+  function Sheet() {
+    const unit = useVsDataUnit('cat', 'ravenwing-entry')
+    const rule = useDatasheetAbilitySummary('Oath', 'oath-profile')
+    return `${said(unit)} ${said(rule)}`
+  }
+  const shown = () =>
+    renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client },
+        createElement(DatasheetUnit.Provider, { value: datasheetUnit('cat', 'ravenwing-entry') }, createElement(Sheet)),
+      ),
+    )
+  expect(shown()).toBe('asked asked')
+  answer(VS_DATA_INDEX)
+  expect(shown()).toBe('asked asked')
+  answer('dark-angels')
+  expect(shown()).toBe('read asked')
+  const marines = client.getQueryCache().build(client, { queryKey: ruleUnitsPartQuery(null, 'space-marines').queryKey })
+  marines.setState({ ...marines.state, status: 'error', error: new Error('offline'), errorUpdateCount: 1, fetchStatus: 'idle' })
+  expect(shown()).toBe('read none')
+  answer('space-marines')
+  expect(shown()).toBe('read read')
 })

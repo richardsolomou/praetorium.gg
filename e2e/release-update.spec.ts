@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, test } from './test'
+import { expect, screenHydrated, test } from './test'
 import { addUnit, createBattle, retryUntilVisible, openSetup, seededRoster, signUp, uniqueName } from './account'
 import manifest from '../package.json' with { type: 'json' }
 import { screenshot } from './screenshots'
@@ -191,6 +191,8 @@ test('a stale page reopens a tab where the reader left it', async ({ page }) => 
   await expect.poll(() => page.evaluate(() => 'previousDocument' in window).catch(() => true)).toBe(false)
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(1200)
   await screenshot(page, 'stale-tab-reopened.png')
+  // The app moves within the reloaded page, and leaving it before React holds its screen draws the page again.
+  await screenHydrated(page)
   await page.goBack()
   await expect.poll(() => new URL(page.url()).pathname).toBe('/rosters')
 })

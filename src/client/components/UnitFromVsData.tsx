@@ -1,51 +1,79 @@
-import { useQueries, useQuery } from '@tanstack/react-query'
-import { createContext, useCallback, useContext, useMemo } from 'react'
+import { useQueries, useQueryClient } from '@tanstack/react-query'
+import { createContext, useCallback, useContext } from 'react'
 import type { RuleSummary, RuleSummaryBlock } from '../../contracts/rules'
 import { catalogueEditionId } from '../../core/catalogueEdition'
 import { remember } from '../../core/collections'
 import { canonicalDetachmentName } from '../../core/detachmentName'
 import { routeSlug } from '../../core/slug'
 import type { VsDataInvulnerableSave, VsDataUnit, VsDataUnits } from '../../shared/vsData'
-import { ruleUnitsQuery } from '../queries/references'
-import { useAbilitySummaries } from '../ruleSummaries'
-import { abilitySummaryIn, datasheetAbilitySummary, unitsInBook } from '../../shared/vsDataAbilities'
+import { VS_DATA_INDEX, vsDataPart, type VsDataUnitIndex, vsDataPartOf } from '../../shared/vsDataParts'
+import { ruleUnitsPartQuery, ruleUnitsQuery } from '../queries/references'
+import { useAbilitySummaries, useSentRules } from '../ruleSummaries'
+import { abilityParts, abilitySummaryIn, datasheetAbilitySummary, unitsInBook } from '../../shared/vsDataAbilities'
 import { type Line, sharedLimitLines, transportLines, unitOption } from '../../shared/vsDataUnitLines'
 import { isVsOnlyEntry, VS_ONLY_ENTRY } from '../../shared/vsDataPoints'
+
+type PartAsked = { edition: string | null; part: string }
+/** One part of a rules version's units: undefined while asked for, null where it could not be read, which `failed` says. */
+type PartRead = { units: VsDataUnits | VsDataUnitIndex | null | undefined; failed: boolean }
+
+const partKey = ({ edition, part }: PartAsked) => `${edition ?? ''}/${part}`
+
+/** Reads the parts asked for (`vsDataPart`), so a page loads the factions it shows rather than every faction. */
+function useUnitParts(asked: readonly PartAsked[]) {
+  const client = useQueryClient()
+  const parts = [...new Map(asked.map((each) => [partKey(each), each]))]
+  const reads = useQueries({
+    queries: parts.map(([, { edition, part }]) => {
+      const query = ruleUnitsPartQuery(edition, part)
+      // Where the page holds the whole, as a roster's print pack reads it, a part starts from it, as fresh as it is.
+      const whole = client.getQueryState<VsDataUnits>(ruleUnitsQuery(edition).queryKey)
+      const units = whole?.data
+      return units ? { ...query, initialData: () => vsDataPart(units, part), initialDataUpdatedAt: whole.dataUpdatedAt } : query
+    }),
+    combine: (answers): Record<string, PartRead> =>
+      Object.fromEntries(
+        answers.map(({ data, isPending, isError }, at) => [
+          parts[at]![0],
+          { units: data ?? (isPending ? undefined : null), failed: !data && isError },
+        ]),
+      ),
+  })
+  return useCallback((each: PartAsked): PartRead => reads[partKey(each)] ?? { units: undefined, failed: false }, [reads])
+}
 
 /**
  * What VS Data's roster and transport data say of one datasheet's unit: undefined while asked for, null where it has none.
  * Read by its entry in the book, then by the VS Data unit the sheet names (`Datasheet.vsUnitId`) where it gives one.
  */
 export function useVsDataUnit(catalogueId: string, entryId: string, enabled = true, vsUnitId?: string): VsDataUnit | null | undefined {
-  return unitIn(useVsDataUnits(catalogueId, enabled), entryId, vsUnitId)
+  const { lookup } = useVsDataUnitLookup(catalogueId, enabled ? [{ book: catalogueId, entryId, vsUnitId }] : [])
+  return enabled ? lookup(catalogueId, entryId, vsUnitId) : null
 }
 
 /**
- * `useVsDataUnit` for any pick of a list, from the one answer for its rules version: the unit an entry of a book, the
+ * `useVsDataUnit` for each of `picks`, read in the one rules version `catalogueId` is of: the unit an entry of a book, the
  * list's own or an ally's, names. `failed` says the read failed, which is not an answer that VS Data holds nothing.
  */
-export function useVsDataUnitLookup(catalogueId: string, enabled = true) {
-  const { units, failed } = useEditionAnswer(catalogueEditionId(catalogueId), enabled)
-  const lookup = useCallback((book: string, entryId: string) => unitIn(units && bookOf(units, book), entryId), [units])
-  return { lookup, failed }
-}
-
-/** The VS Data units of the rules version `catalogueId` is of, as its book reads them (`unitsInBook`). */
-function useVsDataUnits(catalogueId: string, enabled: boolean): VsDataUnits | null | undefined {
-  const units = useEditionUnits(catalogueEditionId(catalogueId), enabled)
-  return useMemo(() => (units ? unitsInBook(units, catalogueId) : units), [units, catalogueId])
-}
-
-/** A rules version's VS Data units and abilities, the current one's where `edition` is null. */
-function useEditionUnits(edition: string | null, enabled: boolean): VsDataUnits | null | undefined {
-  return useEditionAnswer(edition, enabled).units
-}
-
-/** `useEditionUnits`, and whether its read failed with nothing cached, which is not an answer that it holds nothing. */
-function useEditionAnswer(edition: string | null, enabled: boolean) {
-  const { data, isPending, isError } = useQuery({ ...ruleUnitsQuery(edition), enabled })
-  if (!enabled) return { units: null, failed: false }
-  return { units: data ?? (isPending ? undefined : null), failed: !data && isError }
+export function useVsDataUnitLookup(catalogueId: string, picks: readonly { book: string; entryId: string; vsUnitId?: string }[]) {
+  const edition = catalogueEditionId(catalogueId)
+  const readIndex = useUnitParts(picks.length ? [{ edition, part: VS_DATA_INDEX }] : [])
+  const index = readIndex({ edition, part: VS_DATA_INDEX })
+  const ids = index.units ? picks.map(({ book, entryId, vsUnitId }) => unitIdIn(bookOf(index.units!, book), entryId, vsUnitId)) : []
+  const asked = ids.flatMap((id) => (id ? [{ edition, part: vsDataPartOf(id) }] : []))
+  const readPart = useUnitParts(asked)
+  const { units } = index
+  const lookup = useCallback(
+    (book: string, entryId: string, vsUnitId?: string): VsDataUnit | null | undefined => {
+      if (!units) return units
+      const id = unitIdIn(bookOf(units, book), entryId, vsUnitId)
+      if (!id) return null
+      const held = readPart({ edition, part: vsDataPartOf(id) }).units
+      return held ? (vsDataUnitById(held as VsDataUnits, id) ?? null) : held
+    },
+    [units, readPart, edition],
+  )
+  return { lookup, failed: index.failed || asked.some((part) => readPart(part).failed) }
 }
 
 type ServedUnit = VsDataUnits['units'][string]
@@ -58,14 +86,12 @@ export function vsDataUnitById(units: Pick<VsDataUnits, 'units'>, id: string): S
 }
 
 /**
- * A datasheet's unit: by its entry in the book, then by its own VS Data id, which the sheet names (`vsUnitId`) or a VS
- * pick's `vs:<id>` entry is, as an aliased unit picked that way, an ally or a migrated pick, is keyed by its alias alone.
+ * A datasheet's unit, by its VS Data id: by its entry in the book, else its own VS Data id, which the sheet names
+ * (`vsUnitId`) or a VS pick's `vs:<id>` entry is, as an aliased unit picked that way, an ally or a migrated pick, is keyed
+ * by its alias alone.
  */
-function unitIn(units: VsDataUnits | null | undefined, entryId: string, vsUnitId?: string) {
-  if (units === undefined) return undefined
-  const id = vsUnitId ?? (isVsOnlyEntry(entryId) ? entryId.slice(VS_ONLY_ENTRY.length) : undefined)
-  return units?.units[entryId] ?? (units && id ? vsDataUnitById(units, id) : undefined) ?? null
-}
+const unitIdIn = (index: VsDataUnitIndex, entryId: string, vsUnitId?: string) =>
+  index.units[entryId]?.id ?? vsUnitId ?? (isVsOnlyEntry(entryId) ? entryId.slice(VS_ONLY_ENTRY.length) : undefined)
 
 /**
  * Whose abilities the rules texts inside it are, so one VS Data reaches only through their owner can be found: a
@@ -85,15 +111,43 @@ export const ownerCatalogueId = (owner: string) => owner.slice(0, owner.indexOf(
 /** A faction as the owner of its army rules: VS Data names them `<faction>.<name>`. */
 export const factionRulesOwner = (catalogueId: string, factionSlug: string) => `${catalogueId}#@${factionSlug}`
 
+type OwnedRule = { catalogueId: string; subject: string; id?: string }
+/**
+ * For each rule, its rules version's units as its book reads them, with the abilities of the factions the rule can be
+ * found in (`abilityParts`). Undefined while asked for, null for no rule or where a read failed.
+ */
+function useOwnerUnits(rules: readonly (OwnedRule | null)[]) {
+  const readIndex = useUnitParts(
+    rules.flatMap((rule) => (rule ? [{ edition: catalogueEditionId(rule.catalogueId), part: VS_DATA_INDEX }] : [])),
+  )
+  const located = rules.map((rule) => {
+    if (!rule) return { units: null, parts: [] }
+    const edition = catalogueEditionId(rule.catalogueId)
+    const index = readIndex({ edition, part: VS_DATA_INDEX }).units
+    if (!index) return { units: index, parts: [] }
+    const units = bookOf(index, rule.catalogueId)
+    return { units, parts: abilityParts(units, rule.subject, rule.id).map((part) => ({ edition, part })) }
+  })
+  const readPart = useUnitParts(located.flatMap(({ parts }) => parts))
+  return located.map(({ units, parts }) => {
+    if (!units) return units
+    const held = [...new Set(parts.map((part) => readPart(part).units))]
+    if (held.includes(undefined)) return undefined
+    if (held.includes(null)) return null
+    const [first, ...others] = held.map((part) => part!.abilities)
+    return { ...units, abilities: others.length ? Object.assign({}, first, ...others) : (first ?? {}) }
+  })
+}
+
 /**
  * The summary of an ability of the datasheet or detachment around it, by the ability's name: how a rule whose text only
  * BSData prints reaches its VS Data record. Undefined while asked for, null where there is none or no owner around it.
  */
 export function useUnitAbilitySummary(name: string | undefined, enabled: boolean, id?: string): RuleSummary | null | undefined {
   const [catalogueId = '', subject = ''] = useContext(DatasheetUnit)?.split('#') ?? []
-  const units = useVsDataUnits(catalogueId, enabled && Boolean(subject && name))
-  if (units === undefined) return undefined
-  return units && name ? abilitySummaryIn(units, subject, name, id) : null
+  const [units] = useOwnerUnits([enabled && subject && name ? { catalogueId, subject, id } : null])
+  if (!units) return units
+  return name ? abilitySummaryIn(units, subject, name, id) : null
 }
 
 /**
@@ -103,15 +157,14 @@ export function useUnitAbilitySummary(name: string | undefined, enabled: boolean
  */
 export function useDatasheetAbilitySummary(name: string | undefined, id?: string): RuleSummary | null | undefined {
   const [catalogueId = '', subject = ''] = useContext(DatasheetUnit)?.split('#') ?? []
-  const units = useVsDataUnits(catalogueId, Boolean(subject && name))
-  if (units === undefined) return undefined
-  return datasheetAbilitySummary(units, subject, id, name)
+  const [units] = useOwnerUnits([subject && name ? { catalogueId, subject, id } : null])
+  return units ? datasheetAbilitySummary(units, subject, id, name) : units
 }
 
 // Each loaded answer's view from each book, as every rule a page draws reads the same few.
-const books = new WeakMap<VsDataUnits, Map<string, VsDataUnits>>()
-const bookOf = (units: VsDataUnits, catalogueId: string) => {
-  const ofBook = books.get(units) ?? new Map<string, VsDataUnits>()
+const books = new WeakMap<VsDataUnitIndex, Map<string, VsDataUnitIndex>>()
+const bookOf = (units: VsDataUnitIndex, catalogueId: string) => {
+  const ofBook = books.get(units) ?? new Map<string, VsDataUnitIndex>()
   books.set(units, ofBook)
   return remember(ofBook, catalogueId, () => unitsInBook(units, catalogueId))
 }
@@ -125,16 +178,14 @@ export type SourcedRule = { text: string; owner: string | null; name?: string; a
  * null where there is none.
  */
 export function useSourcedRuleSummaries(rules: readonly SourcedRule[]): (RuleSummary | null | undefined)[] {
-  const read = rules.map((rule) => {
-    const [catalogueId = '', subject = ''] = rule.owner?.split('#') ?? []
-    return { rule, catalogueId, subject, withUnits: Boolean(subject && rule.name) }
+  const asked = rules.map(({ owner, name, abilityId }) => {
+    const [catalogueId = '', subject = ''] = owner?.split('#') ?? []
+    return subject && name ? { catalogueId, subject, id: abilityId } : null
   })
-  const catalogues = [...new Set(read.flatMap(({ catalogueId, withUnits }) => (withUnits ? [catalogueId] : [])))]
-  const answers = useQueries({ queries: catalogues.map((catalogueId) => ruleUnitsQuery(catalogueEditionId(catalogueId))) })
-  const owns = read.map(({ rule, catalogueId, subject, withUnits }) => {
-    const answer = withUnits ? answers[catalogues.indexOf(catalogueId)] : undefined
-    const units = answer?.data ? bookOf(answer.data, catalogueId) : answer?.isPending ? undefined : null
-    return units === undefined ? undefined : datasheetAbilitySummary(units, subject, rule.abilityId, rule.name)
+  const owners = useOwnerUnits(asked)
+  const owns = rules.map(({ name }, at) => {
+    const units = owners[at]
+    return units ? datasheetAbilitySummary(units, asked[at]!.subject, asked[at]!.id, name) : units
   })
   const unowned = rules.flatMap((rule, at) => (rule.name && owns[at] === null ? [{ name: rule.name }] : []))
   const core = useAbilitySummaries(unowned)
@@ -145,24 +196,45 @@ export function useSourcedRuleSummaries(rules: readonly SourcedRule[]): (RuleSum
   })
 }
 
+/** Abilities by VS Data id in one rules version: undefined while asked for, null for one it does not publish. */
+function useAbilitiesById(edition: string | null, ids: readonly string[]) {
+  const read = useUnitParts(ids.map((id) => ({ edition, part: vsDataPartOf(id) })))
+  return (id: string): RuleSummary | null | undefined | 'failed' => {
+    const { units, failed } = read({ edition, part: vsDataPartOf(id) })
+    return failed ? 'failed' : units && (units.abilities[id] ?? null)
+  }
+}
+
+/**
+ * `useAbilitiesById` in the rules version `catalogueId` is of, then in the current one for each it does not publish or,
+ * with `orUnread`, could not be read for. One the page was sent with (`sendAbilityText`) shows until it is read.
+ */
+function useAbilitiesThenCurrent(catalogueId: string, ids: readonly (string | undefined)[], orUnread: boolean) {
+  const edition = catalogueEditionId(catalogueId)
+  const wanted = ids.filter((id): id is string => Boolean(id))
+  const own = useAbilitiesById(edition, wanted)
+  const isUnpublished = (id: string) => edition !== null && (own(id) === null || (orUnread && own(id) === 'failed'))
+  const current = useAbilitiesById(null, wanted.filter(isUnpublished))
+  const sent = useSentRules(edition)
+  return (id: string) => {
+    if (!id) return null
+    const read = isUnpublished(id) ? current(id) : own(id)
+    return read === undefined || read === 'failed' ? (sent?.[id] ?? read) : read
+  }
+}
+
 /**
  * The summaries of rules by VS Data id in the rules version `catalogueId` is of, then in the current one, as a rules
  * version plays a card its own release does not publish as the current release does. Each is undefined while asked for,
- * null where there is none.
+ * null where there is none. Only for the `ids` given, whose factions' parts it reads.
  */
 export function useVsDataSummaries(catalogueId: string, ids: readonly (string | undefined)[]) {
-  const wanted = ids.filter((id): id is string => Boolean(id))
-  const edition = catalogueEditionId(catalogueId)
-  const own = useEditionUnits(edition, wanted.length > 0)
   // A rules version that could not be read is asked of the current one too, as a battle's alert with blank words reads
   // the summary the current release gives its record (`reminderRuleSummary`).
-  const unpublished = edition !== null && own !== undefined && wanted.some((id) => !own?.abilities[id])
-  const current = useEditionUnits(null, unpublished)
+  const read = useAbilitiesThenCurrent(catalogueId, ids, true)
   return (id: string): RuleSummary | null | undefined => {
-    if (own === undefined) return undefined
-    const summary = own?.abilities[id]
-    if (summary || !unpublished) return summary ?? null
-    return current === undefined ? undefined : (current?.abilities[id] ?? null)
+    const summary = read(id)
+    return summary === 'failed' ? null : summary
   }
 }
 
@@ -171,25 +243,7 @@ export function useVsDataSummaries(catalogueId: string, ids: readonly (string | 
  * `useVsDataSummaries` reads it, but `'failed'` where a rules version it needed could not be read and nothing else asked:
  * a caller falls back to another reading only where the record is known to be unpublished.
  */
-export const useVsDataSummaryRead = (catalogueId: string, id: string) => useVsDataSummaryReads(catalogueId, [id])(id)
-
-function useVsDataSummaryReads(catalogueId: string, ids: readonly (string | undefined)[]) {
-  const wanted = ids.filter((id): id is string => Boolean(id))
-  const edition = catalogueEditionId(catalogueId)
-  const own = useEditionAnswer(edition, wanted.length > 0)
-  // Only an answer read is known to lack a record; a failed read sends nothing on to the current rules version.
-  const ownUnits = own.units
-  const unpublished = edition !== null && Boolean(ownUnits) && wanted.some((id) => !ownUnits?.abilities[id])
-  const current = useEditionAnswer(null, unpublished)
-  return (id: string): RuleSummary | null | undefined | 'failed' => {
-    if (own.failed) return 'failed'
-    if (ownUnits === undefined) return undefined
-    const summary = ownUnits?.abilities[id]
-    if (summary || !unpublished) return summary ?? null
-    if (current.failed) return 'failed'
-    return current.units === undefined ? undefined : (current.units?.abilities[id] ?? null)
-  }
-}
+export const useVsDataSummaryRead = (catalogueId: string, id: string) => useAbilitiesThenCurrent(catalogueId, [id], false)(id)
 
 /** What an invulnerable save applies to, as "Against ranged attacks", or nothing where it applies to every attack. */
 export const invulnerableSaveScope = (save: Pick<VsDataInvulnerableSave, 'against'>) =>

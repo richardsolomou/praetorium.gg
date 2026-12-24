@@ -288,7 +288,7 @@ export async function* combatLoadoutCandidates(
   const memberSelectionIndexes = new Set(memberSelections.map((unit) => unit!.selectionIndex))
   // Read once per search: only the members' wargear changes, and reading every other unit per candidate makes a
   // full army's search several times slower.
-  const outsideSupport = rosterProjectionCache().supportSources
+  const { supportSources: outsideSupport, ...shared } = rosterProjectionCache()
   // The roster as built for a candidate, reusing the members just built and every other unit as the roster built it.
   const prepared = (built: BuiltUnit[]) => {
     const replaced = new Map(memberSelections.map((unit, at) => [unit!.selectionIndex, built[at]!]))
@@ -354,7 +354,7 @@ export async function* combatLoadoutCandidates(
     if (!isLegal) return
     const updates = new Map(indexes.map((pickIndex, at) => [pickIndex, resolved[at]!]))
     const roster = data.picks.map((pick, pickIndex) => updates.get(pickIndex) ?? pick)
-    const cache = { supportSources: new Map(outsideSupport) }
+    const cache = { ...shared, supportSources: new Map(outsideSupport) }
     const projected = foughtCombatant(loaded, rules, { ...data, picks: roster }, prepared(built), {
       attachmentChoices: false,
       cache,

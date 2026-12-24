@@ -1,4 +1,6 @@
 import crypto from 'node:crypto'
+import { z } from 'zod'
+import type { LivePositions } from '../contracts/realtime'
 import { isSameOriginRequest } from './origins'
 import type { Signals } from './product/runtime'
 import { CentrifugoPublisher, type PublishOptions } from './realtimePublisher'
@@ -21,6 +23,12 @@ const tokenLifetimeSeconds = 5 * 60
 // centrifuge-js reconnects after this code with a fresh token, so the token route rechecks the session and admin role.
 const STATE_INVALIDATED = { code: 3014, reason: 'state invalidated' }
 const requestTimeoutMs = 5_000
+/** How long a page's render waits for its positions; without them its first connection refetches everything. */
+const POSITIONS_TIMEOUT_MS = 500
+
+/** The server-side channels a viewer's connection follows. */
+const channelsOf = (viewer: RealtimeViewer) =>
+  viewer ? [`user:${viewer.id}`, ...(viewer.admin ? ['admin:users'] : []), ...PUBLIC_CHANNELS] : PUBLIC_CHANNELS
 
 /** Centrifugo's server API and the secret it shares with this server; without both, live updates are off and clients poll. */
 export function realtimeConfig(environment: NodeJS.ProcessEnv) {
@@ -85,6 +93,36 @@ export function realtimeDisconnect(environment: NodeJS.ProcessEnv): (userId: str
 }
 
 /**
+ * Where each of the viewer's channels stands now, or null when live updates are off or do not answer in time. Taken before
+ * a page reads its data, so any change that data lacks is published after it.
+ */
+export async function livePositions(environment: NodeJS.ProcessEnv, viewer: RealtimeViewer): Promise<LivePositions | null> {
+  const config = realtimeConfig(environment)
+  if (!config) return null
+  const channels = channelsOf(viewer)
+  try {
+    const response = await fetch(`${config.apiUrl}/batch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': config.secret },
+      body: JSON.stringify({ commands: channels.map((channel) => ({ history: { channel, limit: 0 } })), parallel: true }),
+      signal: AbortSignal.timeout(POSITIONS_TIMEOUT_MS),
+    })
+    if (!response.ok) throw new Error(`Realtime positions failed with status ${response.status}`)
+    const { replies } = positionsSchema.parse(await response.json())
+    return Object.fromEntries(channels.map((channel, index) => [channel, replies[index]!.history]))
+  } catch (error) {
+    // The page still opens, and its first connection refetches everything, as it does without positions.
+    reportServerFailure({ event: 'realtime_positions_failed', error }, 'warn')
+    return null
+  }
+}
+
+/** Centrifugo leaves out an offset of zero. */
+const positionsSchema = z.object({
+  replies: z.array(z.object({ history: z.object({ offset: z.number().default(0), epoch: z.string().min(1) }) })),
+})
+
+/**
  * Answers `POST /api/realtime/token`: a connection token with the viewer's server-side channels, or, for `{ battle }`, a
  * subscription token for that battle's channel once the viewer is seated in it. A 401 or 403 is final for the client, and
  * a 404 says live updates are off, so it polls instead.
@@ -104,8 +142,10 @@ export async function realtimeTicket(
   const current = await viewer(request)
   const headers = { 'cache-control': 'no-store' }
   if (battle === undefined) {
-    const channels = current ? [`user:${current.id}`, ...(current.admin ? ['admin:users'] : []), ...PUBLIC_CHANNELS] : PUBLIC_CHANNELS
-    return Response.json({ token: signRealtimeToken(current?.id ?? '', { channels }, config.secret, now) }, { headers })
+    return Response.json(
+      { token: signRealtimeToken(current?.id ?? '', { channels: channelsOf(current) }, config.secret, now) },
+      { headers },
+    )
   }
   if (!current) return Response.json({ error: 'unauthenticated' }, { status: 401 })
   let id: string

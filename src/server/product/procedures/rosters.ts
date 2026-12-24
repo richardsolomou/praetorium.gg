@@ -1,9 +1,9 @@
-import { and, eq, gt, inArray, isNull, ne, notExists, or, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, isNull, ne, notExists, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_COLLECTION_DATASHEETS, MAX_COLLECTION_MODELS, MAX_COUNTS_AS, boundedProgress, countsAsList } from '../../../core/collection'
 import { MAX_DATASHEET_PHOTOS, rankCollectionPhotos } from '../../../core/collectionPhotos'
 import { customPointsBudget, pointsBudgetError } from '../../../core/battle'
-import { discoveryPage, rosterDiscoveryQuerySchema } from '../../../core/rosterDiscovery'
+import { discoveryPage, ROSTER_DISCOVERY_MAX_PAGE_SIZE, rosterDiscoveryQuerySchema } from '../../../core/rosterDiscovery'
 import {
   type PriceRevisions,
   ROSTER_PRICES_MAX,
@@ -62,7 +62,6 @@ export const rosterById = readProcedure({ id: t.string() }, async (tx, { id }) =
   return await tx.db.rosters.id.find(id)
 })
 
-// Every roster column but the saved list itself, for reads that sort or filter many lists and return few of them.
 /** The full rows of these rosters, in the order given. */
 async function rostersInOrder(ctx: Context, ids: readonly string[]) {
   const found = new Map((await ctx.db.rosters.id.filterAny(ids)).map((row) => [row.id, row]))
@@ -103,6 +102,27 @@ export const discoverRosters = readProcedure({ payload: t.string() }, async (tx,
     page.rows.map((row) => row.id),
   )
   return { ...page, rows: full.map((row) => ({ ...row, createdAt: safeNumber(row.createdAt), updatedAt: safeNumber(row.updatedAt) })) }
+})
+
+/**
+ * Every public roster `discoverRosters` lists for a signed-out reader, by ID, most recently saved first, for a reader of
+ * them all to take a batch at a time with `discoverableRostersByIds`: a page of `discoverRosters` reads every public
+ * roster's columns to find its own. `version` is the transaction that last wrote the row, so a reader that kept what it
+ * read at one version has it still: `updatedAt` stays when a roster's translations rewrite its picks.
+ */
+export const discoverableRosterVersions = readProcedure({}, async (tx) =>
+  tx.sql
+    .select({ id: rosters.id, version: sql<string>`xmin::text` })
+    .from(rosters)
+    .where(and(eq(rosters.visibility, 'public'), sql`${rosters.hasCustomUnits} is not true`))
+    .orderBy(desc(rosters.updatedAt), rosters.id),
+)
+
+/** Those of these rosters `discoverRosters` would still list, in the order given: one made private or deleted since is left out. */
+export const discoverableRostersByIds = readProcedure({ ids: t.array(t.string()) }, async (tx, { ids }) => {
+  if (!ids.length || ids.length > ROSTER_DISCOVERY_MAX_PAGE_SIZE || ids.some((id) => !validId(id)))
+    throw new SenderError('Invalid roster query')
+  return (await rostersInOrder(tx, ids)).filter((row) => row.visibility === 'public' && !row.hasCustomUnits)
 })
 
 /** A stored price's revision is the one its catalogue prices under now, read from `revisions` by its catalogue's ID. */
@@ -292,12 +312,14 @@ export const rosterSummariesByUser = readProcedure({ userId: t.string() }, async
 
 export const rosterGroupByUser = readProcedure({ userId: t.string(), baseRosterId: t.string() }, async (tx, { userId, baseRosterId }) => {
   if (!validId(userId) || !validId(baseRosterId)) throw new SenderError('Invalid roster query')
-  const rows = await tx.db.rosters.userId.filter(userId)
+  // Only the group's own rows, without their units, as this answers beside every roster its owner opens.
+  const inGroup = or(eq(rosters.baseRosterId, baseRosterId), and(eq(rosters.id, baseRosterId), isNull(rosters.baseRosterId)))
+  const rows = await tx.sql
+    .select({ id: rosters.id, name: rosters.name, automaticName: rosters.automaticName, createdAt: rosters.createdAt })
+    .from(rosters)
+    .where(and(eq(rosters.userId, userId), inGroup))
   if (rows.length > 1_000) throw new SenderError('Roster list exceeds the supported limit')
-  return orderVariantGroup(
-    rows.filter((row) => (row.baseRosterId ?? row.id) === baseRosterId),
-    baseRosterId,
-  ).map(({ id, name, automaticName }) => ({ id, name, automaticName }))
+  return orderVariantGroup(rows, baseRosterId).map(({ id, name, automaticName }) => ({ id, name, automaticName }))
 })
 
 export const rostersByIds = readProcedure({ userId: t.string(), ids: t.array(t.string()) }, async (tx, { userId, ids }) => {
@@ -309,12 +331,7 @@ export const rostersByIds = readProcedure({ userId: t.string(), ids: t.array(t.s
     ids.some((id) => !validId(id))
   )
     throw new SenderError('Invalid roster query')
-  const rows: StoredRoster[] = []
-  for (const id of ids) {
-    const row = await tx.db.rosters.id.find(id)
-    if (row?.userId === userId) rows.push(row)
-  }
-  return rows
+  return (await rostersInOrder(tx, ids)).filter((row) => row.userId === userId)
 })
 
 export const homeRostersByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {

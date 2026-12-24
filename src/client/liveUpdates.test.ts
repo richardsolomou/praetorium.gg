@@ -21,7 +21,11 @@ class Emitter {
 const mocks = vi.hoisted(() => ({
   effects: [] as (() => void | (() => void))[],
   queries: undefined as unknown as QueryClient,
-  client: undefined as unknown as Emitter & { state: string; newSubscription: ReturnType<typeof vi.fn> },
+  client: undefined as unknown as Emitter & {
+    state: string
+    newSubscription: ReturnType<typeof vi.fn>
+    history: ReturnType<typeof vi.fn>
+  },
   subscriptions: [] as (Emitter & { subscribe: ReturnType<typeof vi.fn> })[],
 }))
 
@@ -47,7 +51,7 @@ vi.mock('./realtime', () => ({
 
 import { useLiveBattle, useLiveProduct } from './liveUpdates'
 import { sendingBattleCommands } from './pendingWrites'
-import { battleReplayKey, meKey } from './queries/queryKeys'
+import { battleReplayKey, livePositionsKey, meKey } from './queries/queryKeys'
 
 const TOKEN = 'battle-token'
 const BATTLE: QueryKey = ['battle', TOKEN]
@@ -66,6 +70,7 @@ beforeEach(() => {
       return subscription
     }),
     removeSubscription: vi.fn(),
+    history: vi.fn(),
   })
 })
 afterEach(() => {
@@ -149,6 +154,65 @@ it('refetches a battle whose subscription could not recover what it missed', asy
   battle.emit('subscribed', { wasRecovering: true, recovered: false })
   await vi.advanceTimersByTimeAsync(0)
   expect(refetched(BATTLE)).toBe(true)
+})
+
+it('refetches a battle whose missed command was followed by another change', async () => {
+  const battle = await openBattle()
+  holding(BATTLE)
+  battle.emit('subscribed', { wasRecovering: true, recovered: true })
+  battle.emit('publication', { data: { changes: ['log'], seq: 9 } })
+  battle.emit('publication', { data: { changes: ['drafts'] } })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(refetched(BATTLE)).toBe(true)
+})
+
+/** A page the server rendered for `player-1` with its channels at these offsets, whose connection has just come up. */
+type Since = { since: { offset: number } }
+async function joinWith(history: (channel: string, options: Since) => unknown, me = 'player-1') {
+  mocks.queries.setQueryData(meKey(), { id: me, role: 'user' })
+  mocks.queries.setQueryData(livePositionsKey(), {
+    'user:player-1': { offset: 3, epoch: 'a' },
+    'public:signals': { offset: 7, epoch: 'b' },
+  })
+  holding(['friendships'], ['public-battles'], ['collection'])
+  mocks.client.history.mockImplementation(async (channel: string, options: never) => history(channel, options))
+  await openProduct()
+  return [['friendships'], ['public-battles'], ['collection']].map(refetched)
+}
+
+it('refetches nothing on joining when nothing was published since the page was rendered', async () => {
+  expect(await joinWith((_channel, { since }) => ({ publications: [], offset: since.offset }))).toEqual([false, false, false])
+})
+
+it('refetches only what changed between the page’s render and its first connection', async () => {
+  const published: Record<string, unknown[]> = {
+    'user:player-1': [{ data: { scopes: ['friends'] } }],
+    'public:signals': [{ data: { scope: 'battles' } }],
+  }
+  expect(
+    await joinWith((channel, { since }) => ({ publications: published[channel], offset: since.offset + published[channel]!.length })),
+  ).toEqual([true, true, false])
+})
+
+it('keeps the player’s own data when only a public channel’s history is too short', async () => {
+  const history = (channel: string, { since }: Since) => ({
+    publications: [],
+    offset: since.offset + (channel === 'public:signals' ? 200 : 0),
+  })
+  expect(await joinWith(history)).toEqual([false, true, false])
+})
+
+it.each([
+  ['its history no longer reaches back to the page', () => ({ publications: [], offset: 200 }), 'player-1'],
+  ['the server refuses its position', () => Promise.reject(new Error('unrecoverable position')), 'player-1'],
+  // Every history is complete, so only the account differs.
+  [
+    'the page was rendered for another player',
+    (_channel: string, { since }: Since) => ({ publications: [], offset: since.offset }),
+    'player-2',
+  ],
+])('refetches everything on joining when %s', async (_reason, history, me) => {
+  expect(await joinWith(history, me)).toEqual([true, true, true])
 })
 
 /** A page whose connection is up, past the refetch its first connection makes. */
