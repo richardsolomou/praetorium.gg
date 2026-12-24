@@ -128,8 +128,49 @@ it('prices in a warm-up no list whose rules version loads on demand and has noth
   expect({ summaries, priced: pricedLists() }).toEqual({ summaries: [null, null, priced], priced: 1 })
 })
 
-it('prices a list on the current rules version whatever is stored', async () => {
-  expect(await armySummariesFor([pricing(CURRENT)])).toEqual([priced])
+describe('a list on the current rules version', () => {
+  // This process remembers what it knows is stored, so each test takes a list of its own, told apart by its limit.
+  const input = (limit: number) => priceable(CURRENT, limit)
+  const row = (limit: number, revision = priceRevision(PRICES, EVERY)!) => storedRow(CURRENT, pricingFingerprint(input(limit), revision))
+  const read = (limit: number) => armySummariesFor([pricing(CURRENT, input(limit))])
+  const lookups = () => reads.repository.armySummaries.mock.calls.length
+
+  it('reads its stored summary without pricing it, and only once', async () => {
+    reads.repository.armySummaries.mockResolvedValue([row(1_001)])
+    const summaries = [await read(1_001), await read(1_001)]
+    expect({ summaries, priced: pricedLists(), lookups: lookups() }).toEqual({ summaries: [[stored], [stored]], priced: 0, lookups: 1 })
+  })
+
+  it('is priced and stored again once any rules version’s prices move', async () => {
+    reads.repository.armySummaries.mockResolvedValue([row(1_002)])
+    await read(1_002)
+    reads.everyPricesRevision.mockReturnValue('moved')
+    expect(await read(1_002)).toEqual([priced])
+    expect(reads.repository.storeArmySummaries).toHaveBeenCalledExactlyOnceWith([
+      { ...row(1_002, priceRevision(PRICES, 'moved')!), ...priced },
+    ])
+  })
+
+  it('is priced again once its version is an earlier one, whose row an earlier version’s prices alone key', async () => {
+    reads.repository.armySummaries.mockResolvedValue([row(1_003)])
+    reads.factionIndexFor.mockResolvedValue({
+      factions: [{ id: CURRENT, isDefault: false, edition: { id: 'mfm-1-7', status: 'released' } }],
+    })
+    expect(await read(1_003)).toEqual([priced])
+  })
+
+  it('is stored again by the next read when its write failed, and read no more once it is stored', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    reads.repository.armySummaries.mockResolvedValue([])
+    reads.repository.storeArmySummaries.mockRejectedValueOnce(new Error('no database'))
+    for (let time = 0; time < 3; time++) await read(1_004)
+    expect({ stores: stores(), lookups: lookups() }).toEqual({ stores: 2, lookups: 2 })
+  })
+
+  it('is never stored without a prices revision', async () => {
+    reads.pricesRevision.mockReturnValue(null)
+    expect({ summaries: await read(1_005), stores: stores() }).toEqual({ summaries: [priced], stores: 0 })
+  })
 })
 
 it('prices a list on a preview and never stores it, whatever is stored for its input', async () => {

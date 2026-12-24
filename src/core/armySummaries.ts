@@ -39,15 +39,14 @@ export const storedArmySummarySchema = armySummarySchema.extend({
 })
 export type StoredArmySummary = z.infer<typeof storedArmySummarySchema>
 
+type IndexedVersion = { id: string; isDefault: boolean; edition?: { id: string; status: 'preview' | 'released' | 'retired' } | null }
+
 /**
  * Whether a list priced on this catalogue is on a rules version this faction index names as before the current one and
- * not a preview. Only those public rosters' summaries are stored: a points update
- * reprices the current version in place, a preview changes until it is released, and a version this index does not name,
- * such as one a newer release added during a rolling deploy, is not known to be either.
+ * not a preview. A version this index does not name, such as one a newer release added during a rolling deploy, is not
+ * known to be either.
  */
-export function onEarlierRulesVersion(
-  factions: readonly { isDefault: boolean; edition?: { id: string; status: 'preview' | 'released' | 'retired' } | null }[],
-) {
+export function onEarlierRulesVersion(factions: readonly Pick<IndexedVersion, 'isDefault' | 'edition'>[]) {
   const known = new Set(factions.flatMap(({ edition }) => (edition ? [edition.id] : [])))
   const live = new Set(
     factions.flatMap(({ isDefault, edition }) => (edition && (isDefault || edition.status === 'preview') ? [edition.id] : [])),
@@ -56,6 +55,19 @@ export function onEarlierRulesVersion(
     const version = catalogueEditionId(catalogueId)
     return version !== null && known.has(version) && !live.has(version)
   }
+}
+
+/** Which rules version a public roster is on, of those whose summaries are stored; null for any other. */
+export type SummarisedVersion = 'earlier' | 'current' | null
+
+/**
+ * Which rules version a list priced on this catalogue is on, as this faction index names it. A preview changes until it
+ * is released, so its lists' summaries are never stored.
+ */
+export function summarisedVersions(factions: readonly IndexedVersion[]) {
+  const earlier = onEarlierRulesVersion(factions)
+  const current = new Set(factions.flatMap(({ id, isDefault, edition }) => (isDefault && edition?.status !== 'preview' ? [id] : [])))
+  return (catalogueId: string): SummarisedVersion => (current.has(catalogueId) ? 'current' : earlier(catalogueId) ? 'earlier' : null)
 }
 
 /**
@@ -83,28 +95,28 @@ export const playedListing = (army: {
 })
 
 /**
- * Whether a list's summary is stored: a finished battle's army's on every rules version, since its fingerprint moves with
- * its log and every version's prices; a public roster's only on an earlier version, `earlier` read as its doc says.
+ * Whether a list's summary is stored: a finished battle's army's on every rules version, a public roster's on the current
+ * one and any before it, `versions` read as `summarisedVersions` says.
  */
-export const keepsSummary = (listing: ArmyListing, earlier: (catalogueId: string) => boolean) =>
-  listing.battleId !== null || earlier(listing.catalogueId)
+export const keepsSummary = (listing: ArmyListing, versions: (catalogueId: string) => SummarisedVersion) =>
+  listing.battleId !== null || versions(listing.catalogueId) !== null
 
 /** Whether a stored summary answers for a list whose pricing input has this fingerprint now, on a version still stored. */
-export const servesListing = (row: StoredArmySummary, fingerprint: string, earlier: (catalogueId: string) => boolean) =>
-  row.fingerprint === fingerprint && (row.battleId !== null || earlier(row.catalogueId))
+export const servesListing = (row: StoredArmySummary, fingerprint: string, versions: (catalogueId: string) => SummarisedVersion) =>
+  row.fingerprint === fingerprint && (row.battleId !== null || versions(row.catalogueId) !== null)
 
 /**
- * The row to store for a listing priced as `priced`, or null when a roster was listed or priced on a version priced
- * live, or the list could not be priced at all.
+ * The row to store for a listing priced as `priced`, or null when a roster was listed or priced on a version whose
+ * summaries are not stored, or the list could not be priced at all.
  */
 export function summaryRow(
   listing: ArmyListing,
   priced: { catalogueId: string; fingerprint: string },
   summary: ArmySummary,
-  earlier: (catalogueId: string) => boolean,
+  versions: (catalogueId: string) => SummarisedVersion,
 ): StoredArmySummary | null {
-  if (summary.points === null || !keepsSummary(listing, earlier)) return null
-  if (listing.battleId === null && !earlier(priced.catalogueId)) return null
+  if (summary.points === null || !keepsSummary(listing, versions)) return null
+  if (listing.battleId === null && versions(priced.catalogueId) === null) return null
   const { id: key, userId, battleId } = listing
   return { key, userId, battleId, fingerprint: priced.fingerprint, catalogueId: priced.catalogueId, ...summary }
 }

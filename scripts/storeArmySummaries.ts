@@ -4,8 +4,8 @@ import {
   ARMY_SUMMARIES_MAX,
   type ArmyListing,
   type ArmySummary,
-  onEarlierRulesVersion,
   type StoredArmySummary,
+  summarisedVersions,
   summaryRow,
 } from '../src/core/armySummaries'
 import { catalogueEditionId } from '../src/core/catalogueEdition'
@@ -25,17 +25,18 @@ import { calculateRosterAssessment, savedRosterPriceInput } from '../src/shared/
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 
 /**
- * Checks the summaries of every public list on a rules version before the current one that is not a preview, and of every
- * army a finished public battle fielded on any, which the server stores itself (`armySummariesJob`,
- * `src/server/armySummaries.ts`). `--check` prices each list here as the server does, under the fingerprint it is stored
- * under (its pricing input, or a battle's army's log revision and prices), stores nothing, and prints, per rules version, how
- * many stored summaries differ from today's, are missing or were priced from other input, and how many stored rows no
- * list read here owns (extra), exiting non-zero unless the first three are 0, and, with `--all`, extra and lists it could
- * not store (a battle that changed while it was read) too. Both print counts only, never a list, player or ID.
+ * Checks the summaries of every public list on the current rules version or one before it, and of every army a finished
+ * public battle fielded on any, which the server stores itself (`src/server/armySummaries.ts`). `--check` prices each list
+ * here as the server does, under the fingerprint it is stored under (its pricing input, or a battle's army's log revision
+ * and prices), stores nothing, and prints, per rules version, how many stored summaries differ from today's, are missing or
+ * were priced from other input, and how many stored rows no list read here owns (extra), exiting non-zero unless the first
+ * three are 0, and, with `--all`, extra and lists it could not store (a battle that changed while it was read) too. A list
+ * on the current version is stored once Discover next reads it, so one saved since is missing until then. Both print
+ * counts only, never a list, player or ID.
  *
  * `--all` takes every public list whatever its version, and without `--check` stores them, to verify the store and the
- * check on a throwaway copy of production while every list is on the current version. Never run it against production:
- * the current version's rows would go stale at its next points update and still be served once it stops being current.
+ * check on a throwaway copy of production. Never run it against production: it stores previews' lists too, which the
+ * server never reads.
  *
  *   DATABASE_URL=… pnpm exec tsx scripts/storeArmySummaries.ts <catalogue directory> --check [--all]
  *   DATABASE_URL=<copy> pnpm exec tsx scripts/storeArmySummaries.ts <catalogue directory> --all
@@ -59,7 +60,7 @@ const editions = catalogueEditionLoaders(
 const database = connect(databaseUrl())
 const repository = new ProductRepository(new AccountRepository(database), new ProductOperator(database))
 const factions = async () => editions.battleFactions()
-const onEarlier = onEarlierRulesVersion(editions.factions()?.factions ?? [])
+const summarised = summarisedVersions(editions.factions()?.factions ?? [])
 const rosters = new RosterService(repository, Date.now)
 const battles = new BattleFeedService(repository, Date.now, new StandingsRefresh(repository, factions))
 
@@ -75,7 +76,7 @@ function summaryOf(roster: Priceable): ArmySummary {
   return { points, problem: verdict.problem, fielded }
 }
 
-const earlier = values.all ? () => true : onEarlier
+const versions = values.all ? (catalogueId: string) => summarised(catalogueId) ?? 'earlier' : summarised
 const counts = new Map<string, Record<string, number>>()
 const count = (version: string, label: string) => {
   const byLabel = counts.get(version) ?? {}
@@ -86,20 +87,24 @@ const versionOf = (catalogueId: string) => catalogueEditionId(catalogueId) ?? 'b
 
 const listed: { version: string; row: StoredArmySummary }[] = []
 // As `fingerprintOf` in `src/server/armySummaries.ts` keys a list's stored summary.
-const fingerprintOf = (listing: ArmyListing, priceable: Priceable) =>
-  listing.battleId === null
-    ? pricingFingerprint(priceable, editions.pricesRevision(priceable.catalogueId))
-    : playedFingerprint(listing, priceRevision(editions.pricesRevision(listing.catalogueId), editions.everyPricesRevision()))
+const fingerprintOf = (listing: ArmyListing, priceable: Priceable) => {
+  const every = (catalogueId: string) => priceRevision(editions.pricesRevision(catalogueId), editions.everyPricesRevision())
+  if (listing.battleId !== null) return playedFingerprint(listing, every(listing.catalogueId))
+  if (versions(priceable.catalogueId) !== 'current') return pricingFingerprint(priceable, editions.pricesRevision(priceable.catalogueId))
+  const revision = every(priceable.catalogueId)
+  return revision && pricingFingerprint(priceable, revision)
+}
 const add = (listing: ArmyListing, priceable: Priceable) => {
   const fingerprint = fingerprintOf(listing, priceable)
   const priced = { catalogueId: priceable.catalogueId, fingerprint: fingerprint ?? '' }
-  const row = fingerprint ? summaryRow(listing, priced, summaryOf(priceable), earlier) : null
+  const row = fingerprint ? summaryRow(listing, priced, summaryOf(priceable), versions) : null
   if (row) listed.push({ version: versionOf(row.catalogueId), row })
-  // A list folded onto a version priced live, or one its version could not price.
+  // A list folded onto a version whose summaries are not stored, or one its version could not price.
   else count(versionOf(priced.catalogueId), 'not storable')
 }
 
-for await (const page of publicRostersOn(rosters, earlier)) for (const { listing, priceable } of page) add(listing, priceable)
+for await (const page of publicRostersOn(rosters, (catalogueId) => versions(catalogueId) !== null))
+  for (const { listing, priceable } of page) add(listing, priceable)
 for await (const { armies: page } of battles.playedArmyPages(await factions())) {
   const { armies, changed } = await pickedArmies(
     battles,
@@ -128,7 +133,7 @@ for (const batch of chunks(listed, ARMY_SUMMARIES_MAX)) {
     else if (!isDeepStrictEqual({ ...kept }, { ...row })) count(version, 'differs')
   }
 }
-if (!listed.length) console.log(values.all ? 'No public lists' : 'No public lists on an earlier rules version or battles')
+if (!listed.length) console.log(values.all ? 'No public lists' : 'No public lists on a released rules version or battles')
 for (const [version, byLabel] of [...counts].sort(([left], [right]) => left.localeCompare(right)))
   console.log(
     `${version}: ${Object.entries(byLabel)
