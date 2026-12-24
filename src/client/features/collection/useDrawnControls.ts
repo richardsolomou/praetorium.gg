@@ -21,6 +21,9 @@ function drawNext() {
   })
 }
 
+/** How far a row is above or below the screen; zero on it. */
+const offScreen = ({ boundingClientRect: { top, bottom } }: IntersectionObserverEntry) => Math.max(0, top - window.innerHeight, -bottom)
+
 /**
  * Whether a list's row draws its controls yet: at once for the `first` ones, and for the rest once they come within a
  * screen or so of view, which is before a scroll, a tab stop or a screen reader gets there.
@@ -33,7 +36,8 @@ export function useDrawnControls<Row extends Element>(first: boolean) {
     if (drawn || !element) return
     observer ??= new IntersectionObserver(
       (entries) => {
-        for (const { isIntersecting, target } of entries)
+        // After a jump many arrive together, so those on the screen go first.
+        for (const { isIntersecting, target } of entries.toSorted((a, b) => offScreen(a) - offScreen(b)))
           if (isIntersecting) near.set(target, drawers.get(target)!)
           else near.delete(target)
         drawNext()
