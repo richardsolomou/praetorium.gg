@@ -201,7 +201,7 @@ describe('falling behind pace', () => {
   })
 
   it('allows the next round’s share once the side’s next turn begins', () => {
-    const next = clockOf(limited(100), ...started(), ...turns(12, ALICE))
+    const next = clockOf(limited(100), ...started(), ...turns(6, ALICE), ...turns(6, BOB))
     expect(behindPaceMs({ ...next, spans: [{ side: 0, round: 1, phase: 'end', ms: 30 * MINUTE }] }, null, 0)).toBe(0)
   })
 
