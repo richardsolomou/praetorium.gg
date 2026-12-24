@@ -13,6 +13,7 @@ import { currentRosterIds } from '../../../core/retiredCatalogueIds'
 import type { RosterPick } from '../../../core/roster'
 import { scoringMoment } from '../../../core/scoringDraft'
 import { commandSchema, frozenArmyRulesSchema, frozenCombatSchema, type FrozenCombat } from '../../../core/commands'
+import { FIXTURE_GROUP_LOCKED } from '../../../core/group'
 import { swissResultLocked } from '../../../core/swiss'
 import { isGuestSeat } from '../../../core/newBattle'
 import { externalPlayerKey, IMPORT_SOURCES, type ImportSource } from '../../../core/importSources'
@@ -41,6 +42,7 @@ import {
   externalRevisionScope,
   externalUserRevisionScope,
   GROUP_MEMBERS_ONLY,
+  movesFixture,
   hasScoringDrafts,
   idInput,
   indexGroupBattle,
@@ -250,6 +252,7 @@ export const submitBattle = procedure(
     const refusal =
       // A pick past its rule's limits is refused live, and accepted from a device's queue, which refused it before queuing.
       validate(state, input.userId, parsed.data, isOrganizer, queuedOperation(sync, input.expectedSeq, parsed.data.kind)) ??
+      ((await movesFixture(tx, input.battleId, state, parsed.data)) ? FIXTURE_GROUP_LOCKED : null) ??
       (parsed.data.kind === 'set-battle-group' && parsed.data.groupId && !(await battleGroupIds(tx, seats)).includes(parsed.data.groupId)
         ? GROUP_MEMBERS_ONLY
         : null) ??

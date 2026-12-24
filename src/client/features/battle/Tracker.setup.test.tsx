@@ -1,0 +1,261 @@
+// @vitest-environment happy-dom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
+import { act, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { toast } from 'sonner'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { Toaster } from '@/components/ui/sonner'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
+import { reduceBattle, type Command, type Secondary } from '../../../core/battle'
+import { battleClock } from '../../../core/battleClock'
+import { ALICE, BOB, builtRoster, log, NAMES } from '../../../core/battle.fixtures'
+import { battleView } from '../../../core/battleView'
+import type { MissionAward } from '../../../core/scoring'
+import { deploymentsQuery, gameReferencesQuery, terrainReferencesQuery } from '../../queries'
+import { battleMatchupIds } from './battlefieldLayout'
+import { Tracker } from './Tracker'
+
+;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const service = vi.hoisted(() => ({ detachmentRules: vi.fn(), gameReferences: vi.fn(), playBothSides: vi.fn() }))
+vi.mock('../../functions', async (importOriginal) => ({ ...(await importOriginal<object>()), ...service }))
+vi.mock('posthog-js', () => ({ posthog: { capture: () => {}, captureException: () => {} } }))
+
+const RULES = { core: [], stratagems: [], detachments: [], enhancements: [] }
+const deployment = (id: string, name: string): Deployment => ({
+  id,
+  name,
+  description: null,
+  zones: [],
+  attackerTerritory: null,
+  objectives: [],
+})
+const before = deployment('crucible-before-the-revision', 'Crucible of Battle')
+const after = deployment('crucible', 'Search and Destroy')
+// A layout a revision moved from the deployment the battle chose it with to another.
+const layout: TerrainLayout = {
+  id: 'layout-1',
+  name: 'Layout 1',
+  description: null,
+  matchupId: 'reconnaissance-vs-reconnaissance',
+  variant: null,
+  deploymentId: after.id,
+  pieces: [],
+  geometry: { board: { width: 44, height: 60 }, areas: [] },
+}
+const award: MissionAward = {
+  vp: 5,
+  per: null,
+  max: null,
+  mode: 'fixed',
+  group: null,
+  criteria: 'Held.',
+  trigger: { timing: 'end-of-turn', phase: null, playerTurn: null, roundMin: null, roundMax: null },
+}
+const card = (key: string): Secondary => ({ key, name: key, awards: [award] })
+const deck = [card('alpha'), card('beta')]
+const mission = { id: 'mission', name: 'Mission', deploymentIds: [after.id] }
+const pack = { id: 'pack', name: 'Pack', twists: [], fixedSecondaryCap: null, missions: [{ ...mission, card: card('mission') }] }
+
+type Entries = [string, Command][]
+const configure: Extract<Command, { kind: 'configure-battle' }> = {
+  kind: 'configure-battle',
+  limit: 2000,
+  missionPackId: pack.id,
+  terrainLayoutId: null,
+  twistId: null,
+  teamBattle: false,
+  playerCount: 2,
+  places: [1, 1],
+  clockLimitMinutes: null,
+}
+const armies: Entries = [
+  [ALICE, configure],
+  [ALICE, builtRoster('Ours', ['Plague Marines'])],
+  [BOB, builtRoster('Theirs', ['Plague Marines'])],
+]
+type Prep = Extract<Command, { kind: 'set-prep' }>
+const prep = (over: Partial<Prep> = {}): Prep => ({
+  kind: 'set-prep',
+  stratagems: [],
+  secondaries: [],
+  secondaryDeck: deck,
+  primary: card('mission'),
+  secondaryMode: 'tactical',
+  ...over,
+})
+const later: Entries = [...armies, [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE, missions: 'later' }]]
+
+let unmount = async () => {}
+beforeEach(() => {
+  service.detachmentRules.mockResolvedValue(RULES)
+  // Never answers, for a page still loading the mission packs; every other test is given them.
+  service.gameReferences.mockReturnValue(new Promise(() => {}))
+})
+afterEach(async () => {
+  await unmount()
+  // Toasts are kept outside React, so one left open would show in the next test file on this worker.
+  toast.dismiss()
+  vi.resetAllMocks()
+  localStorage.clear()
+})
+
+/** Renders the battle page, as Alice unless told otherwise; `show` swaps in the battle as the service answers once a command is appended. */
+async function renderBattle(start: Entries, { players = [ALICE, BOB], viewer = ALICE, packsLoaded = true } = {}) {
+  const names = NAMES.filter(({ id }) => players.includes(id))
+  const battle = (entries: Entries) => ({
+    view: battleView({ token: 'test' }, names, reduceBattle(players, log(...entries)), viewer, null, { missions: [mission, mission] }),
+    clock: battleClock(players, log(...entries)),
+  })
+  const sent: Command[] = []
+  const first = battle(start)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  client.setQueryData(deploymentsQuery().queryKey, [before, after])
+  client.setQueryData(terrainReferencesQuery(battleMatchupIds(first.view)).queryKey, { layouts: [layout], templates: [] })
+  const references = {
+    dispositions: [{ id: 'reconnaissance', name: 'Reconnaissance', text: null }],
+    packs: [pack],
+    detachmentPacks: [],
+    secondaries: deck,
+    deployments: [],
+  }
+  if (packsLoaded) client.setQueryData(gameReferencesQuery().queryKey, references as never)
+  let setShown: (shown: typeof first) => void = () => {}
+  function Page() {
+    const [shown, set] = useState(first)
+    setShown = set
+    return (
+      <TooltipProvider>
+        <Tracker
+          view={shown.view}
+          clock={shown.clock}
+          missions={[0, 1].map((side) => ({ side, mission: mission as never }))}
+          send={(command) => void sent.push(command)}
+          attachRoster={async () => true}
+          pending={false}
+          problem={null}
+        />
+        <Toaster />
+      </TooltipProvider>
+    )
+  }
+  const router = createRouter({ routeTree: createRootRoute({ component: Page }), history: createMemoryHistory({ initialEntries: ['/'] }) })
+  await router.load()
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    ),
+  )
+  unmount = async () => {
+    await act(async () => root.unmount())
+    client.clear()
+    container.remove()
+    unmount = async () => {}
+  }
+  const button = (name: string) => [...document.querySelectorAll('button')].find((candidate) => candidate.textContent?.trim() === name)
+  return {
+    sent,
+    show: (entries: Entries) => act(async () => setShown(battle(entries))),
+    button,
+    press: (name: string) => act(async () => button(name)!.click()),
+    open: (row: string) => act(async () => document.querySelector<HTMLButtonElement>(`[data-setup-row="${row}"] button`)!.click()),
+    /** Lets answers and navigation land until `check` holds. */
+    settles: (check: () => void) => vi.waitFor(() => act(async () => check()), { timeout: 5_000 }),
+    page: () => document.body.textContent ?? '',
+  }
+}
+
+it('lets a battle start by hand when an army’s rules don’t load, and deals its cards once they do', async () => {
+  service.detachmentRules.mockRejectedValue(new Error('down'))
+  const { sent, button, open, press, settles, page } = await renderBattle(armies)
+  await settles(() => expect(page()).toContain('The armies’ rules didn’t load'))
+  expect(button('Start battle')?.disabled).toBe(false)
+  expect(sent).toEqual([])
+
+  await open('missions')
+  await settles(() => expect(button('Try again')).toBeDefined())
+  service.detachmentRules.mockResolvedValue(RULES)
+  await press('Try again')
+  // Both sides' cards are recorded, and Start battle waits for them.
+  await settles(() => expect(sent.map((command) => command.kind)).toEqual(['set-prep', 'set-prep']))
+  expect(button('Start battle')?.disabled).toBe(true)
+})
+
+it('holds Start battle on a layout a revision moved, until the table uses the updated layout or clears it', async () => {
+  const moved: Entries = [
+    ...armies,
+    [ALICE, prep()],
+    [BOB, prep()],
+    [ALICE, { kind: 'set-battlefield', patternId: before.id, terrainLayoutId: layout.id }],
+  ]
+  const { sent, show, button, open, press, settles, page } = await renderBattle(moved)
+  await settles(() => expect(page()).toContain('The battlefield layout changed. Choose it again to start.'))
+  expect(button('Start battle')?.disabled).toBe(true)
+
+  await open('battlefield')
+  await settles(() => expect(button('Use the updated layout')).toBeDefined())
+  await press('Use the updated layout')
+  expect(sent.at(-1)).toEqual({ kind: 'set-battlefield', patternId: after.id, terrainLayoutId: layout.id })
+  await show([...moved, [ALICE, sent.at(-1)!]])
+  expect(button('Start battle')?.disabled).toBe(false)
+
+  await show(moved)
+  expect(button('Start battle')?.disabled).toBe(true)
+  await press('Clear battlefield')
+  expect(sent.at(-1)).toEqual({ kind: 'set-deployment', patternId: null })
+  await show([...moved, [ALICE, sent.at(-1)!]])
+  expect(button('Start battle')?.disabled).toBe(false)
+})
+
+it('deals both sides’ missions only by the press that asks for it, whatever was owed or kept by hand before', async () => {
+  const short: Entries = [...later, [ALICE, prep({ secondaryMode: 'fixed', secondaries: deck.slice(0, 1), primary: null })]]
+  const { sent, show, button, press, settles, page } = await renderBattle(short)
+  await settles(() => expect(button('Settle it now')).toBeDefined())
+  expect(button('Deal mission cards')).toBeUndefined()
+  await press('Settle it now')
+  await settles(() => expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Secondary missions'))
+
+  await show([...short, [ALICE, prep({ secondaryMode: 'fixed', secondaries: deck, primary: null })]])
+  await press('Keep scoring by hand')
+  expect(button('Deal mission cards')).toBeUndefined()
+  expect(page()).toContain('Scoring by hand')
+  await press('Deal them instead')
+  await settles(() => expect(button('Deal mission cards')).toBeDefined())
+  expect(sent).toEqual([])
+
+  await press('Deal mission cards')
+  expect(sent).toMatchObject([
+    { kind: 'set-prep', secondaryMode: 'fixed', primary: { key: 'mission' }, deals: { playerId: BOB, primary: { key: 'mission' } } },
+  ])
+})
+
+it('leaves starting with open places to the player who opened the battle', async () => {
+  const waiting: Entries = [[ALICE, { ...configure, places: [2, 1], playerCount: 3, teamBattle: true }]]
+  const { button, settles, page } = await renderBattle(waiting, { viewer: BOB })
+  await settles(() => expect(page()).toContain('Whoever opened the battle fills the open places, then it can start.'))
+  expect(button('Start battle')?.disabled).toBe(true)
+})
+
+it('never says a battle plays no mission pack, nor offers only that, while the packs load', async () => {
+  const { open, settles, page } = await renderBattle([[ALICE, configure]], { players: [ALICE], packsLoaded: false })
+  const row = () => document.querySelector('[data-setup-row="pack"]')?.textContent
+  await settles(() => expect(row()).toContain('Loading…'))
+  await open('pack')
+  await settles(() => expect(page()).toContain('Loading the mission packs…'))
+  expect(page()).not.toContain('You score by hand: enter VP and CP')
+})
+
+it('says when a press on the opponent’s card fails', async () => {
+  service.playBothSides.mockRejectedValue(new Error('Nobody else can join.'))
+  const { press, button, settles } = await renderBattle([[ALICE, configure]], { players: [ALICE] })
+  await settles(() => expect(button('Track here')).toBeDefined())
+  await press('Track here')
+  await settles(() => expect(document.querySelector('[data-sonner-toast]')?.textContent).toContain('Nobody else can join'))
+  expect(button('Track here')?.disabled).toBe(false)
+})

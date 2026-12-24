@@ -1,5 +1,16 @@
 import { expect, test, type Page } from './test'
-import { seededRoster, setupStep, signUp, startBattle, expectNoPageOverflow, practiceBattle, PHONE } from './account'
+import {
+  addUnit,
+  closeSetup,
+  openArmy,
+  seededRoster,
+  setupRow,
+  signUp,
+  startBattle,
+  expectNoPageOverflow,
+  practiceBattle,
+  PHONE,
+} from './account'
 import { chooseCombatUnit, openCombatBreakdown } from './combat'
 import { screenshot } from './screenshots'
 
@@ -32,25 +43,21 @@ test('opening a battle is operable from the keyboard', async ({ page }) => {
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/battles\/[^/]+$/)
   await expect(page.getByRole('heading', { name: /^Set up the battle/ })).toBeVisible()
-  // Setup answers from the keyboard too: the settled Tracking step expands and switches to Manual, which drops the Mission step.
-  const mission = page.getByRole('heading', { level: 2, name: 'Mission', exact: true })
-  await expect(mission).toBeVisible()
-  await page.getByRole('button', { name: 'Expand Tracking' }).focus()
+  // Setup answers from the keyboard too: the mission pack's row opens its choices, and playing none drops the battlefield.
+  await expect(setupRow(page, 'battlefield')).toBeVisible()
+  await setupRow(page, 'pack').getByRole('button').focus()
   await page.keyboard.press('Enter')
-  const manual = page.locator('#setup-format').getByRole('button', { name: /^Manual/ })
-  await expect(manual).toBeVisible()
-  // Tab from the Tracking toggle to Manual, as a keyboard player would.
+  const none = page.getByRole('dialog', { name: 'Mission pack', exact: true }).getByRole('button', { name: /^None/ })
+  await expect(none).toBeVisible()
+  // Tab to None, as a keyboard player would.
   for (let tabs = 0; tabs < 10; tabs++) {
-    if (await manual.evaluate((element) => element === document.activeElement)) break
+    if (await none.evaluate((element) => element === document.activeElement)) break
     await page.keyboard.press('Tab')
   }
-  await expect(manual).toBeFocused()
-  await expect(async () => {
-    await expect(manual).toBeFocused({ timeout: 2_000 })
-    await page.keyboard.press('Enter')
-    await expect(manual).toHaveAttribute('aria-pressed', 'true', { timeout: 2_000 })
-  }).toPass({ timeout: 20_000 })
-  await expect(mission).toBeHidden()
+  await expect(none).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(setupRow(page, 'pack')).toContainText('Scored by hand')
+  await expect(setupRow(page, 'battlefield')).toHaveCount(0)
 })
 
 test('reduced motion removes meaningful transitions', async ({ page }) => {
@@ -164,16 +171,17 @@ test.describe('a touch device', () => {
   test('keeps reserve counts, the battle scoreboard and phase control readable at double text size', async ({ page }) => {
     await signUp(page, 'Large text battle')
     const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty' })
+    await addUnit(page, 'Immortals')
     await practiceBattle(page, roster)
     await doubleText(page)
-    await setupStep(page, 'Reserves')
-    const reserves = page.getByRole('region', { name: 'Reserves', exact: true })
+    const reserves = await openArmy(page)
     await expect(reserves).toContainText('reserve points')
     const outside = await reserves.evaluate((section) => {
       const bounds = section.getBoundingClientRect()
       return [...section.querySelectorAll('.chip')].some((chip) => chip.getBoundingClientRect().right > bounds.right + 1)
     })
     expect(outside).toBe(false)
+    await closeSetup(reserves)
     await startBattle(page)
     const end = page.getByRole('button', { name: 'End the command phase' })
     await expect(end).toBeVisible()

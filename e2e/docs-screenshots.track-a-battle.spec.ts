@@ -4,11 +4,10 @@ import {
   advance,
   advanceButton,
   attachRoster,
-  chooseBattlefield,
-  chooseTracking,
+  beginBattle,
   seededRoster,
-  expandStep,
   newBattle,
+  sideCard,
   playBothSides,
   signUp,
   startBattle,
@@ -23,29 +22,24 @@ test('track a battle', async ({ page }) => {
   const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Necron army' })
 
   await newBattle(page)
-  await expect(page.locator('[data-face-off-side="1"]').getByRole('button', { name: 'Share a link' })).toBeVisible()
-  // The header and the first step, Opponent, without the steps below it or the bar pinned over them.
-  const later = await page.addStyleTag({ content: 'main ol > li:not(:first-child), [data-setup-bar] { display: none !important; }' })
-  await capture('track-a-battle-new-battle', page.locator('main .max-w-5xl').first())
-  await later.evaluate((element) => element.remove())
-  // A settled step starts folded to its answer; the docs show its choices.
-  await expandStep(page, 'format')
-  const tracking = page.getByRole('region', { name: 'Tracking', exact: true })
-  const hideBar = await page.addStyleTag({ content: '[data-setup-bar] { display: none !important; }' })
-  await capture('track-a-battle-tracking', tracking, tracking.getByRole('group', { name: 'How you track it' }))
-  await hideBar.evaluate((element) => element.remove())
-  await chooseTracking(page)
-  await playBothSides(page)
+  await expect(sideCard(page, 1).getByRole('button', { name: 'Share a link' })).toBeVisible()
+  // The page below the app's own frame, down to where the list ends.
+  await capture('track-a-battle-new-battle', page.locator('[data-battle-tracker]'))
 
-  await attachRoster(page, roster)
+  // Started before either army is in, then both go in: the battle offers to deal the mission cards.
+  await beginBattle(page)
+  await attachRoster(page, roster, { side: 0 })
   await attachRoster(page, roster, { side: 1 })
-  await chooseBattlefield(page)
-  const bar = page.locator('[data-setup-bar]')
-  await expect(bar).toContainText('2 left')
-  // A narrower window keeps the bar's count and Start battle close enough to read together.
-  await page.setViewportSize({ width: 720, height: 900 })
-  await capture('track-a-battle-setup-bar', bar, bar.getByRole('button', { name: 'Start battle' }), { padded: true })
-  await page.setViewportSize({ width: 1280, height: 900 })
+  const offer = page.locator('[data-deal-missions="offer"]')
+  await capture('track-a-battle-deal-missions', offer, offer.getByRole('button', { name: 'Deal mission cards' }))
+
+  await newBattle(page)
+  await playBothSides(page)
+  await attachRoster(page, roster, { side: 0 })
+  await attachRoster(page, roster, { side: 1 })
+  const start = page.locator('[data-start-battle]')
+  await expect(start).toContainText('2 left to set up')
+  await capture('track-a-battle-start', start, start.getByRole('button', { name: 'Start battle' }), { padded: true })
 
   await startBattle(page)
   await capture('track-a-battle-phase', page.locator('[data-turn-control]'), advanceButton(page))

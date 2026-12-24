@@ -32,6 +32,7 @@ import { tint } from './battleTints'
 import { Fact } from '../../components/Fact'
 import { BattlefieldFact } from './BattlefieldFact'
 import { ManualScore } from './ManualScore'
+import { OffLeaderboardNote } from './OffLeaderboardNote'
 import { MANUAL_TRACKING_LIMITS } from './manualTracking'
 import { SpectatorInvite } from './SpectatorInvite'
 import { chunks } from '../../../core/collections'
@@ -183,7 +184,7 @@ export function Spectator({
             ) : null}
             <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
               {view.settings.manual ? (
-                <Fact label="Tracking" value="Manual" />
+                <Fact label="Mission pack" value={missionPack?.name ?? 'None'} />
               ) : (
                 <>
                   <Fact label="Mission pack" value={missionPack?.name ?? patrol?.name ?? 'Not chosen'} />
@@ -194,7 +195,17 @@ export function Spectator({
               <Fact label="Battle size" value={battleSizeText(view) ?? 'Not set'} />
               {view.referee ? <Fact label="Referee" value={view.referee.name} /> : null}
             </dl>
-            {view.settings.manual ? <p className="text-xs text-dim">{MANUAL_TRACKING_LIMITS}</p> : null}
+            {view.settings.manual ? (
+              <p className="text-xs text-dim">
+                {view.status === 'finished'
+                  ? 'Scored by hand, without mission cards.'
+                  : view.settings.missionsLater && missionPack
+                    ? 'Scored by hand until both armies are in and the mission cards are dealt.'
+                    : MANUAL_TRACKING_LIMITS}
+              </p>
+            ) : null}
+            {/* The battle as it ended, so stepping back through its log never takes the line away. */}
+            <OffLeaderboardNote view={currentView} />
             {currentView.status === 'finished' ? null : (
               <SpectatorInvite view={currentView} className="phone-bleed border-t border-edge bleed-px-0 pt-3" />
             )}

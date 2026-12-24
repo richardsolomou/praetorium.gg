@@ -1,18 +1,21 @@
+import type { Locator } from '@playwright/test'
 import { expect, test } from './test'
 import {
   attachRoster,
   chooseBattlefield,
   createBattle,
   createRoster,
-  recordFirstTurn,
-  setupStep,
+  closeSetup,
+  openArmy,
+  openSetup,
+  setupRow,
+  sideCard,
   signUp,
   uniqueName,
   makeWarlord,
   expectNoPageOverflow,
   addUnit,
   PHONE,
-  expandStep,
 } from './account'
 import { screenshot } from './screenshots'
 
@@ -38,23 +41,22 @@ test('battle setup stays shared and does not wait for the other device', async (
   expect(await initialResponse.text()).not.toContain(aliceRoster)
   await alice.reload()
 
-  for (const name of ['Mission', 'Battlefield', 'Defender', 'Secondaries', 'Reserves', 'Deploy', 'First turn', 'Pre-battle rules']) {
-    await expect(alice.getByRole('region', { name, exact: true })).toHaveAttribute('data-locked', 'true')
-  }
-  // The lists set the battle's size, so Tracking asks for none.
-  await expandStep(alice, 'format')
-  await expect(alice.locator('#setup-format').getByRole('combobox', { name: 'Battle size' })).toHaveCount(0)
-  await expect(alice.locator('[data-setup-bar]')).toContainText('Your army')
-  // Setup is one page: nothing walks the table through its sections.
-  await expect(alice.getByRole('button', { name: 'Next', exact: true })).toHaveCount(0)
-  const aliceCard = alice.locator('[data-face-off-side="0"]')
+  const start = alice.locator('[data-start-battle]')
+  // Two armies, the battlefield and the attacker; the opponent has joined.
+  await expect(start).toContainText('4 left to set up')
+  await expect(setupRow(alice, 'battlefield')).toContainText('Once both armies are in')
+  await expect(setupRow(alice, 'missions')).toHaveCount(0)
+  // Nothing is required, so the battle can start from here.
+  await expect(start.getByRole('button', { name: 'Start battle', exact: true })).toBeEnabled()
+  // The lists set the battle's size unless the table names one.
+  await expect(setupRow(alice, 'size')).toContainText('Set by the armies')
+  const aliceCard = sideCard(alice, 0)
   await expect(aliceCard.getByRole('button', { name: 'Choose army', exact: true })).toBeVisible()
-  // A duel may play Combat Patrol beside the one standard pack, which it starts on.
-  const packs = alice.getByRole('group', { name: 'Mission pack' })
-  await expect(packs.getByRole('button')).toHaveCount(2)
-  await expect(packs.getByRole('button', { name: 'Combat Patrol', exact: true })).toHaveAttribute('aria-pressed', 'false')
-  await expect(alice.getByRole('button', { name: 'Reset setup' })).toHaveCount(0)
-  await expect(alice.getByRole('button', { name: 'Delete battle' })).toHaveCount(0)
+  // A duel may play Combat Patrol beside the one standard pack, which it starts on, or none.
+  const packs = await openSetup(alice, 'pack')
+  await expect(packs.getByRole('group', { name: 'Mission pack' }).getByRole('button')).toHaveCount(3)
+  await expect(packs.getByRole('button', { name: /^Combat Patrol/ })).toHaveAttribute('aria-pressed', 'false')
+  await closeSetup(packs)
   await alice.setViewportSize(PHONE)
   await expectNoPageOverflow(alice)
   await screenshot(alice, 'setup-combined-phone.png', { fullPage: true })
@@ -67,39 +69,34 @@ test('battle setup stays shared and does not wait for the other device', async (
   await alice.keyboard.press('Escape')
   await expect(rosterChooser).toBeHidden()
   await attachRoster(alice, aliceRoster)
-  await expect(bob.getByText(aliceRoster, { exact: true }).first()).toBeVisible()
-  await expect(alice.locator('[data-setup-bar]')).toContainText(`${bobName}’s army`)
+  await expect(sideCard(bob, 0).getByText(aliceRoster, { exact: true })).toBeVisible()
+  await expect(start).toContainText('3 left to set up')
+  // Another account's army is theirs to choose.
+  await expect(sideCard(alice, 1).getByRole('button', { name: /^Choose army/ })).toHaveCount(0)
   await attachRoster(bob, bobRoster)
-  await expect(alice.getByText(/^A 2,000-point battle, set by /)).toBeVisible()
-  await expect(bob.getByText(/^A 2,000-point battle, set by /)).toBeVisible()
-  await expect(alice.locator('[data-setup-bar]')).not.toContainText('army')
-  await expect(alice.getByRole('region', { name: 'Defender', exact: true })).toHaveAttribute('data-locked', 'false')
-  for (const name of ['Deploy', 'Pre-battle rules']) {
-    await setupStep(alice, name)
-    const section = alice.getByRole('region', { name, exact: true })
-    await expect(section.locator('article')).toHaveCount(2)
-    await expect(section.getByRole('button', { name: /^Show units/ })).toHaveCount(0)
-  }
+  await expect(setupRow(alice, 'size')).toContainText('2,000 points')
+  await expect(setupRow(bob, 'size')).toContainText('2,000 points')
+  await expect(setupRow(alice, 'missions')).toBeVisible()
+  await expect(setupRow(alice, 'battlefield')).not.toContainText('Once both armies are in')
 
   await attachRoster(alice, incursionRoster)
-  await expect(bob.getByText(incursionRoster, { exact: true }).first()).toBeVisible()
+  await expect(sideCard(bob, 0).getByText(incursionRoster, { exact: true })).toBeVisible()
   // A smaller list plays short against the bigger one rather than holding the battle up.
   const short = `${aliceName} brings 1,000 points and plays short.`
   await expect(alice.getByText(short)).toBeVisible()
   await expect(bob.getByText(short)).toBeVisible()
-  await expect(alice.getByText(/^A 2,000-point battle, set by /)).toBeVisible()
-  await expect(alice.locator('[data-setup-bar]')).not.toContainText('Battle size')
-  await expect(alice.getByText(bobRoster, { exact: true }).first()).toBeVisible()
+  await expect(setupRow(alice, 'size')).toContainText('2,000 points')
+  await expect(sideCard(alice, 1).getByText(bobRoster, { exact: true })).toBeVisible()
   await expect(aliceCard.getByText('0 of 1,000 pts · 0 units', { exact: true })).toBeVisible()
-  await expect(alice.locator('[data-face-off-side="1"]').getByText('0 of 2,000 pts · 0 units', { exact: true })).toBeVisible()
+  await expect(sideCard(alice, 1).getByText('0 of 2,000 pts · 0 units', { exact: true })).toBeVisible()
   await screenshot(alice, 'setup-mismatched-desktop.png', { fullPage: true })
   await alice.setViewportSize(PHONE)
   await screenshot(alice, 'setup-short-phone.png', { fullPage: true })
   await alice.setViewportSize({ width: 1440, height: 900 })
   await attachRoster(alice, aliceRoster)
-  await expect(bob.getByText(/^A 2,000-point battle, set by /)).toBeVisible()
+  await expect(setupRow(bob, 'size')).toContainText('2,000 points')
 
-  await alice.getByRole('button', { name: `Change roster for ${aliceName}` }).click()
+  await (await openArmy(alice)).getByRole('button', { name: `Change army for ${aliceName}` }).click()
   const rosterChooserAgain = alice.getByRole('dialog', { name: 'Choose your roster' })
   await expect(rosterChooserAgain).toBeVisible()
   await expect(rosterChooserAgain.getByText(/^Necrons\b/).first()).toBeVisible()
@@ -110,17 +107,18 @@ test('battle setup stays shared and does not wait for the other device', async (
   await screenshot(alice, 'setup-roster-dialog-phone.png', { fullPage: true })
   await alice.setViewportSize({ width: 1440, height: 900 })
   await alice.keyboard.press('Escape')
+  await expect(rosterChooserAgain).toBeHidden()
+  await closeSetup(await openArmy(alice))
 
   await chooseBattlefield(alice)
-  await expect(alice.getByRole('region', { name: 'Deploy', exact: true })).toHaveAttribute('data-locked', 'true')
-  await expect(bob.locator('#setup-battlefield')).toHaveAttribute('data-complete', 'true')
+  await expect(setupRow(bob, 'battlefield')).toHaveAttribute('data-done', 'true')
   // The board itself is what opens the board, rather than a button beside it.
-  await setupStep(alice, 'Battlefield')
-  await alice
+  const layouts = await openSetup(alice, 'battlefield')
+  await layouts
     .getByRole('button', { name: /^Enlarge terrain layout / })
     .first()
     .click()
-  const normalLayout = alice.getByRole('dialog')
+  const normalLayout = alice.getByRole('dialog').filter({ has: alice.getByText('Distance printed on the card') })
   await expect(normalLayout.getByRole('img')).toBeVisible()
   await expect(normalLayout.getByText('Distance printed on the card')).toBeVisible()
   // Layout A of Disruption against Priority Assets, the first disposition Awakened Dynasty offers.
@@ -133,65 +131,52 @@ test('battle setup stays shared and does not wait for the other device', async (
   await screenshot(alice, 'setup-battlefield-dialog-phone.png', { fullPage: true })
   await alice.setViewportSize({ width: 1440, height: 900 })
   await alice.keyboard.press('Escape')
+  await expect(normalLayout).toBeHidden()
+  await closeSetup(layouts)
 
-  await setupStep(bob, 'Defender')
-  const defenderChoice = bob.getByRole('group', { name: 'Defender' })
-  const defender = defenderChoice.getByRole('button', { name: new RegExp(aliceName) })
-  const aliceDefender = alice.getByRole('group', { name: 'Defender' }).getByRole('button', { name: new RegExp(aliceName) })
+  // Both devices answer at once, and the one that loses the race keeps the answer the other gave.
+  const [bobAttacker, aliceAttacker] = await Promise.all([openSetup(bob, 'attacker'), openSetup(alice, 'attacker')])
+  const defending = (dialog: Locator) =>
+    dialog.getByRole('group', { name: 'Defender' }).getByRole('button', { name: new RegExp(aliceName) })
   await Promise.all([
-    defender.click(),
-    // Bob's answer can settle the step first, which collapses it on Alice's device before her click lands.
-    aliceDefender.click({ timeout: 10_000 }).catch(() => expect(alice.locator('#setup-defender')).toHaveAttribute('data-complete', 'true')),
+    defending(bobAttacker).click(),
+    defending(aliceAttacker)
+      .click({ timeout: 10_000 })
+      .catch(() => {}),
   ])
+  for (const page of [alice, bob]) await expect(setupRow(page, 'attacker')).toContainText(`${bobName} attacks`)
   await expect(alice.getByText('Your opponent got there first. Try that again.')).toBeHidden()
   await expect(bob.getByText('Your opponent got there first. Try that again.')).toBeHidden()
-  await expect(alice.getByRole('region', { name: 'Deploy', exact: true })).toHaveAttribute('data-locked', 'false')
-  await expect(bob.locator('#setup-defender')).toHaveAttribute('data-complete', 'true')
-  // Settling the step collapses it, so it is opened again to read both answers.
-  await setupStep(bob, 'Defender')
-  await expect(defender).toContainText('Defender · deploys first')
-  await expect(defenderChoice.getByRole('button', { name: new RegExp(bobName) })).toContainText('Attacker · deploys second')
+  await expect(bobAttacker).toBeHidden()
+  const answered = await openSetup(bob, 'attacker')
+  await expect(defending(answered)).toContainText('Defender · deploys first')
+  await expect(answered.getByRole('button', { name: new RegExp(bobName) })).toContainText('Attacker · deploys second')
   await screenshot(bob, 'setup-defender.png', { fullPage: true })
-  await bob.setViewportSize(PHONE)
-  await expectNoPageOverflow(bob)
-  await screenshot(bob, 'setup-defender-phone.png', { fullPage: true })
-  await bob.setViewportSize({ width: 1440, height: 900 })
   await bob.close()
-  await setupStep(alice, 'Secondaries')
+
   // One device settles both sides' derived cards, so an absent opponent cannot block setup.
-  await expect(alice.locator('[data-setup-bar]')).not.toContainText('Mission cards')
+  if (await aliceAttacker.isVisible()) await closeSetup(aliceAttacker)
+  await expect(start).toContainText('Both armies and missions are in')
   // Both sides are drawn, and either can be changed from this device.
-  const secondaries = alice.getByRole('region', { name: 'Secondaries' })
-  await expect(secondaries.getByText(aliceName, { exact: true })).toHaveCount(1)
-  await expect(secondaries.getByText(bobName, { exact: true })).toHaveCount(1)
-  await expect(secondaries.getByRole('group', { name: 'Secondary play' })).toHaveCount(2)
-  await expect(secondaries.getByRole('button', { name: /^Fixed/ })).toHaveCount(2)
-  await expect(secondaries.getByRole('button', { name: /^Tactical/ })).toHaveCount(2)
-  await expect(secondaries.getByRole('button', { name: /^Change secondaries for / })).toHaveCount(0)
-  await alice.evaluate(() => window.scrollTo(0, 0))
-  await screenshot(alice, 'setup-armies.png', { fullPage: true })
-  await alice.setViewportSize(PHONE)
-  await screenshot(alice, 'setup-armies-phone.png', { fullPage: true })
+  const missions = await openSetup(alice, 'missions')
+  await expect(missions.getByText(aliceName, { exact: true })).toHaveCount(1)
+  await expect(missions.getByText(bobName, { exact: true })).toHaveCount(1)
+  await expect(missions.getByRole('button', { name: /^Fixed/ })).toHaveCount(2)
+  await expect(missions.getByRole('button', { name: /^Tactical/ })).toHaveCount(2)
+  await screenshot(alice, 'setup-missions.png', { fullPage: true })
+  await closeSetup(missions)
 
-  await alice.setViewportSize({ width: 1440, height: 900 })
-  await setupStep(alice, 'Reserves')
-  const reserves = alice.getByRole('region', { name: 'Reserves' })
-
-  await expect(reserves.getByText(/\d+\/1000 reserve points/)).toHaveCount(2)
-  await expect(reserves.getByRole('button', { name: /^Change reserves for / })).toHaveCount(0)
-  const aliceArmy = reserves.locator('article').filter({ hasText: aliceRoster })
-  await expect(aliceArmy.getByText('0/1000 reserve points')).toBeVisible()
-  await aliceArmy.getByRole('button', { name: 'Start Immortals in Strategic reserves', exact: true }).click()
-  await expect(aliceArmy.getByText(/[1-9]\d*\/1000 reserve points/)).toBeVisible()
-  await expectNoPageOverflow(alice)
+  const army = await openArmy(alice)
+  await expect(army.getByText('0/1000 reserve points')).toBeVisible()
+  await army.getByRole('button', { name: 'Start Immortals in Strategic reserves', exact: true }).click()
+  await expect(army.getByText(/[1-9]\d*\/1000 reserve points/)).toBeVisible()
   await screenshot(alice, 'setup-reserves.png', { fullPage: true })
   await alice.setViewportSize(PHONE)
   await expectNoPageOverflow(alice)
   await screenshot(alice, 'setup-reserves-phone.png', { fullPage: true })
-  await expect(alice.locator('[data-setup-bar]').getByRole('button', { name: 'Start battle', exact: true })).toBeDisabled()
-  await expect(alice.getByRole('region', { name: 'Pre-battle rules', exact: true })).toHaveAttribute('data-locked', 'true')
-  await recordFirstTurn(alice)
-  await expect(alice.getByRole('region', { name: 'Pre-battle rules', exact: true })).toHaveAttribute('data-locked', 'false')
+  await closeSetup(army)
+  await expect(setupRow(alice, 'attacker')).toBeVisible()
+  await expect(alice.locator('[data-row-side="0"]').first()).toContainText('1 held back')
 })
 
 test('both devices settle mandatory tactical cards without racing', async ({ browser }) => {
@@ -228,9 +213,9 @@ test('both devices settle mandatory tactical cards without racing', async ({ bro
 
   await attachRoster(alice, aliceRoster)
   await attachRoster(bob, bobRoster)
-  await expect(alice.getByText(bobRoster, { exact: true }).first()).toBeVisible()
-  await expect(alice.getByText(/^A 600-point battle, set by /)).toBeVisible()
-  await setupStep(alice, 'Battlefield')
+  await expect(sideCard(alice, 1).getByText(bobRoster, { exact: true })).toBeVisible()
+  await expect(setupRow(alice, 'size')).toContainText('600 points')
+  const layouts = await openSetup(alice, 'battlefield')
   const battlefields = [
     'King of the Colosseum 2.0',
     'King of the Colosseum 1.0',
@@ -238,22 +223,22 @@ test('both devices settle mandatory tactical cards without racing', async ({ bro
   ]
   for (const name of battlefields) await expect(alice.getByRole('button', { name: `Select ${name}`, exact: true })).toBeVisible()
   await alice.getByRole('button', { name: 'Select King of the Colosseum 2.0', exact: true }).click()
-  await expect(alice.locator('#setup-battlefield')).toHaveAttribute('data-complete', 'true')
+  await expect(layouts).toBeHidden()
+  await expect(setupRow(alice, 'battlefield')).toHaveAttribute('data-done', 'true')
+  await openSetup(alice, 'battlefield')
   await screenshot(alice, 'setup-colosseum-battlefield.png', { fullPage: true })
   await alice.getByRole('button', { name: 'Enlarge King of the Colosseum 2.0 battlefield' }).click()
-  await expect(alice.getByRole('dialog').getByRole('img')).toBeVisible()
-  await expect(alice.getByRole('dialog').getByText('Deployment depth')).toBeVisible()
-  await expect(alice.getByRole('dialog').locator('line[marker-end]')).toHaveCount(28)
-  await expect(alice.getByRole('dialog').getByText('≈ Approximate placement · nearest ⅛″')).toBeVisible()
-  await expect(alice.getByRole('dialog').locator('svg text').filter({ hasText: /^≈/ })).toHaveCount(26)
-  await expect(alice.getByRole('dialog').getByText('Measure to the marked wall corners', { exact: false })).toBeVisible()
-  await expect(alice.getByRole('dialog').locator('svg text').filter({ hasText: /^8″$/ })).toHaveCount(2)
-  await alice
-    .getByRole('dialog')
-    .locator('[data-slot="dialog-body"]')
-    .evaluate((body) => {
-      body.scrollTop = 0
-    })
+  const map = alice.getByRole('dialog').filter({ has: alice.getByText('Deployment depth') })
+  await expect(map.getByRole('img')).toBeVisible()
+  await expect(map.getByText('Deployment depth')).toBeVisible()
+  await expect(map.locator('line[marker-end]')).toHaveCount(28)
+  await expect(map.getByText('≈ Approximate placement · nearest ⅛″')).toBeVisible()
+  await expect(map.locator('svg text').filter({ hasText: /^≈/ })).toHaveCount(26)
+  await expect(map.getByText('Measure to the marked wall corners', { exact: false })).toBeVisible()
+  await expect(map.locator('svg text').filter({ hasText: /^8″$/ })).toHaveCount(2)
+  await map.locator('[data-slot="dialog-body"]').evaluate((body) => {
+    body.scrollTop = 0
+  })
   await screenshot(alice, 'setup-colosseum-measurements.png', { fullPage: true })
   await alice.setViewportSize(PHONE)
   await expectNoPageOverflow(alice)
@@ -261,16 +246,17 @@ test('both devices settle mandatory tactical cards without racing', async ({ bro
   await alice.keyboard.press('Escape')
   await screenshot(alice, 'setup-colosseum-battlefield-phone.png', { fullPage: true })
   await alice.setViewportSize({ width: 1440, height: 900 })
-  await setupStep(bob, 'Battlefield')
-  await expect(bob.locator('#setup-battlefield')).toHaveAttribute('data-complete', 'true')
-  await expect(bob.getByRole('button', { name: 'Selected King of the Colosseum 2.0', exact: true })).toBeVisible()
-  await setupStep(alice, 'Secondaries')
-  await expect(alice.getByRole('region', { name: 'Secondaries' }).getByText(aliceName, { exact: true })).toHaveCount(1)
-  await expect(alice.getByRole('region', { name: 'Secondaries' }).getByText(bobName, { exact: true })).toHaveCount(1)
-  await expect(alice.locator('[data-setup-bar]')).not.toContainText('Mission cards')
-  await expect(bob.locator('[data-setup-bar]')).not.toContainText('Mission cards')
-  await expect(alice.getByRole('region', { name: 'Secondaries' }).getByRole('button', { name: /^Tactical/ })).toHaveCount(2)
-  await expect(alice.getByRole('region', { name: 'Secondaries' }).getByRole('button', { name: /^Fixed/ })).toHaveCount(0)
+  await expect(map).toBeHidden()
+  await closeSetup(layouts)
+  const bobLayouts = await openSetup(bob, 'battlefield')
+  await expect(bobLayouts.getByRole('button', { name: 'Selected King of the Colosseum 2.0', exact: true })).toBeVisible()
+  await closeSetup(bobLayouts)
+  for (const page of [alice, bob]) await expect(page.locator('[data-start-battle]')).not.toContainText('Dealing')
+  const missions = await openSetup(alice, 'missions')
+  await expect(missions.getByText(aliceName, { exact: true })).toHaveCount(1)
+  await expect(missions.getByText(bobName, { exact: true })).toHaveCount(1)
+  await expect(missions.getByRole('button', { name: /^Tactical/ })).toHaveCount(2)
+  await expect(missions.getByRole('button', { name: /^Fixed/ })).toHaveCount(0)
   await expect(alice.getByText('Your opponent got there first. Try that again.')).toBeHidden()
   await expect(bob.getByText('Your opponent got there first. Try that again.')).toBeHidden()
   await screenshot(alice, 'setup-mandatory-secondaries.png', { fullPage: true })

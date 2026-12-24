@@ -403,6 +403,34 @@ it('has an agent begin a battle missing an army by hand, then says what still ke
   expect(next.setup.mayDeal).toBe(false)
 })
 
+it('has an agent begin a battle set to manual with an army missing, which stays by hand with nothing to deal', async () => {
+  rules.value = { primaries: [], secondaries: [], deployments: [], terrainLayouts: [], missions: new Map() }
+  const setup: [string, Command][] = [
+    [
+      ALICE,
+      {
+        kind: 'configure-battle',
+        limit: 2000,
+        missionPackId: null,
+        terrainLayoutId: null,
+        twistId: null,
+        clockLimitMinutes: null,
+        manual: true,
+      },
+    ],
+    [ALICE, roster('Ultramarines')],
+    [ALICE, { kind: 'set-first-turn', firstPlayerId: BOB }],
+  ]
+  seated(ALICE, setup)
+  const { begin } = (await call(ALICE, 'get_my_battle', { token: 'battle-1' })).result.structuredContent.next
+  expect(begin).toEqual({ send: { kind: 'begin-battle', firstPlayerId: BOB, missions: 'later' }, refusal: null, scoring: 'by-hand' })
+
+  seated(ALICE, [...setup, [ALICE, begin.send]])
+  const { next } = (await call(ALICE, 'get_my_battle', { token: 'battle-1' })).result.structuredContent
+  // Setup lists what a battle still waits for before its missions are dealt, and this one never deals any.
+  expect([next.stage, next.scoring, next.setup]).toEqual(['playing', 'by-hand', undefined])
+})
+
 it('deals both sides’ missions only when an agent asks for it, in one command', async () => {
   const card = (key: string) => ({ key, name: key, awards: [] })
   const deck = [card('assassination'), card('bring-it-down')]

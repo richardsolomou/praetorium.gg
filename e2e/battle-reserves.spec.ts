@@ -2,7 +2,8 @@ import { expect, test } from './test'
 import {
   chooseBattlefield,
   seededRoster,
-  setupStep,
+  closeSetup,
+  openArmy,
   signUp,
   startBattle,
   uniqueName,
@@ -18,20 +19,21 @@ test('a unit arriving from reserves mid-battle becomes a combat target', async (
   await addUnit(page, 'Immortals')
   await practiceBattle(page, roster)
   await chooseBattlefield(page)
-  await setupStep(page, 'Reserves')
-  const reserved = page.getByRole('region', { name: 'Reserves' }).locator('article').first()
+  const army = await openArmy(page)
+  const reserved = army.locator('article').first()
   await reserved.getByRole('button', { name: 'Start Immortals in Strategic reserves', exact: true }).click()
   await expect(reserved.getByRole('button', { name: 'Start Immortals in Battlefield', exact: true })).toBeVisible()
+  await closeSetup(army)
   await startBattle(page)
 
   const panel = playerPanel(page, 0)
   const simulate = panel.getByRole('button', { name: `Simulate ${player}'s combat`, exact: true })
   await expect(simulate).toHaveCount(0)
   await panel.getByRole('button', { name: `Units: ${roster}`, exact: true }).click()
-  const army = page.locator('[data-army-roster]')
-  await army.getByRole('button', { name: 'Set up Immortals on the battlefield', exact: true }).click()
-  await expect(army.locator('[data-unit="Immortals"]')).not.toContainText('Strategic reserves')
-  await army.getByRole('button', { name: 'Close', exact: true }).click()
+  const fielded = page.locator('[data-army-roster]')
+  await fielded.getByRole('button', { name: 'Set up Immortals on the battlefield', exact: true }).click()
+  await expect(fielded.locator('[data-unit="Immortals"]')).not.toContainText('Strategic reserves')
+  await fielded.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(simulate).toBeVisible()
   await expect(page.getByText(`${player} sets up their Immortals on the battlefield`)).toBeVisible()
 })

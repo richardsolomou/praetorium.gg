@@ -23,6 +23,8 @@ import {
   PHONE,
   startVisitorRoster,
   spelled,
+  openArmy,
+  sideCard,
 } from './account'
 import { productOperator, productSql, userIdFor, lastPathSegment } from './storage'
 import { screenshot } from './screenshots'
@@ -495,7 +497,7 @@ test('a battle’s roster chooser tells a variant apart from its base', async ({
   })
 
   await createBattle(page, { practice: true })
-  await page.locator('[data-face-off-side="0"]').getByRole('button', { name: 'Choose army', exact: true }).click()
+  await sideCard(page, 0).getByRole('button', { name: 'Choose army', exact: true }).click()
   const chooser = page.getByRole('dialog', { name: 'Choose your roster' })
   const group = chooser.locator('[data-roster-group]')
   await expect(group.locator('[data-roster]')).toHaveCount(2)
@@ -514,7 +516,7 @@ test('a battle’s roster chooser tells a variant apart from its base', async ({
   await expect(chooser).toBeHidden()
 
   await attachRoster(page, 'Dynasty 2k · 2')
-  await page.getByRole('button', { name: 'Change roster' }).click()
+  await (await openArmy(page)).getByRole('button', { name: /^Change army for / }).click()
   await expect(chooser.locator('[data-roster="Dynasty 2k · 2"]')).toHaveAttribute('aria-pressed', 'true')
   await expect(chooser.locator('[data-roster="Dynasty 2k"]')).toHaveAttribute('aria-pressed', 'false')
 })

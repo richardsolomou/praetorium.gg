@@ -101,3 +101,6 @@ export const HOME_GROUPS_SHOWN = 5
 /** Orders groups by their latest game, most recent first, with groups that have none last. */
 export const byLatestGame = (one: { lastBattleAt: number | null }, other: { lastBattleAt: number | null }) =>
   (other.lastBattleAt ?? 0) - (one.lastBattleAt ?? 0)
+
+/** Why a league's fixture can't be moved to another group, as the product database refuses it and the service codes it. */
+export const FIXTURE_GROUP_LOCKED = 'a league game counts for its league’s group'

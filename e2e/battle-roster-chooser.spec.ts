@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './test'
-import { BATTLE_PAGE, createBattle, retryUntilVisible, savedArmy, chooseOption, PHONE } from './account'
+import { armyPlace, BATTLE_PAGE, createBattle, retryUntilVisible, savedArmy, setupRow, PHONE } from './account'
 import type { ProductOperator } from '../src/server/productOperator'
 
 /** A practice battle at 2,000 points, opened straight in the product, and its token. */
@@ -18,14 +18,14 @@ async function strikeForceBattle(operator: ProductOperator, userId: string, pref
   return token
 }
 
-/** The viewer's own army on the face-off, which opens the chooser. */
-const yourArmy = (page: Page) => page.locator('[data-face-off-side="0"]')
+/** The viewer's own army, on its card or in a phone's list, which opens the chooser. */
+const yourArmy = (page: Page) => armyPlace(page, 0)
 
 const openChooser = async (page: Page) => {
   const chooser = page.getByRole('dialog', { name: 'Choose your roster' })
   await retryUntilVisible(chooser, () =>
     yourArmy(page)
-      .getByRole('button', { name: /^(Choose army|Change roster for )/ })
+      .getByRole('button', { name: /^Choose army|Choose$/ })
       .click(),
   )
   return chooser
@@ -41,11 +41,10 @@ test('a roster chooser with no list for the battle size hands over to the battle
   await expect(chooser).toContainText('is built for 2,000 points')
   await chooser.getByRole('button', { name: 'Choose a different battle size' }).click()
   await expect(chooser).toBeHidden()
-  const size = page.getByRole('combobox', { name: 'Battle size' })
-  await expect(size).toBeFocused()
-
-  await chooseOption(page, 'Battle size', /Incursion/)
-  await expect(size).toContainText('Incursion')
+  const size = page.getByRole('dialog', { name: 'Battle size', exact: true })
+  await size.getByRole('button', { name: /^Incursion/ }).click()
+  await expect(size).toBeHidden()
+  await expect(setupRow(page, 'size')).toContainText('Incursion')
   const again = await openChooser(page)
   await expect(again.locator(`[data-roster="${name}"]`)).toBeVisible()
 })

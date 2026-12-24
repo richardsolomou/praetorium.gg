@@ -4,17 +4,20 @@ import {
   attachRoster,
   chooseBattleSize,
   chooseFaction,
-  chooseTracking,
+  beginBattle,
   seededRoster,
   followLink,
   joinBattle,
   newBattle,
   playBothSides,
-  setupStep,
+  closeSetup,
+  openSetup,
+  setupRow,
+  sideCard,
   shareBattleLink,
   signUp,
   uniqueName,
-  expandStep,
+  playerPanel,
 } from './account'
 
 /** A node of the seroval tree a server function's answer carries: objects, arrays and strings here. */
@@ -86,30 +89,12 @@ test('a draft battle fills through its link and leaves the drafts once every arm
 
   const url = await newBattle(host)
   const path = new URL(url).pathname
-  const draft = host.getByRole('heading', { name: /^Set up the battle/ }).getByText('Draft', { exact: true })
-  await expect(draft).toBeVisible()
-  // Opponent is the first step and Tracking the second, though the log keeps Tracking's index first.
-  const steps = host.locator('main ol > li')
-  for (const [at, name] of ['Opponent', 'Tracking'].entries()) {
-    const heading = steps.nth(at).getByRole('heading', { level: 2 })
-    const number = steps.nth(at).locator('.step-number')
-    await expect(heading).toHaveText(name)
-    await expect(heading).toBeVisible()
-    await expect(number).toHaveText(String(at + 1))
-    await expect(number).toBeVisible()
-  }
-  // Guided is chosen from the start, so the Opponent step is open without answering Tracking.
-  await expandStep(host, 'format')
-  await expect(
-    host.locator('#setup-format').getByRole('group', { name: 'How you track it' }).getByRole('button', { pressed: true }),
-  ).toHaveText(/^Guided/)
-  await expect(host.locator('#setup-opponent')).toHaveAttribute('data-locked', 'false')
-  await chooseTracking(host)
+  // The battle page itself opens, with nothing required and the pack, size and clock already answered.
+  await expect(host.getByRole('heading', { name: 'Not started', exact: true })).toBeVisible()
+  await expect(host.locator('[data-start-battle]')).toContainText('5 left to set up')
+  for (const id of ['pack', 'size', 'clock', 'format']) await expect(setupRow(host, id)).toHaveAttribute('data-done', 'true')
   // Without friends, the opponent comes through a link, or the host tracks every side on this device.
-  await expect(host.locator('#setup-opponent').getByRole('group', { name: 'How they join' }).getByRole('button')).toHaveText([
-    /^Share a link/,
-    /^Track on this device/,
-  ])
+  await expect(sideCard(host, 1).getByRole('button')).toHaveText([/Share a link/, /Track here/])
   await attachRoster(host, hostRoster)
 
   // A draft with an army is offered back from the battles page, and stays out of the battles in progress.
@@ -121,10 +106,9 @@ test('a draft battle fills through its link and leaves the drafts once every arm
 
   await joinBattle(opponent, await shareBattleLink(host), 1)
   // Joining adds no command, so the host's page has to notice it before the opponent does anything else.
-  await expect(host.locator('[data-face-off-side="1"]')).toContainText(opponentName)
+  await expect(sideCard(host, 1)).toContainText(opponentName)
   await attachRoster(opponent, opponentRoster)
-  await expect(host.locator('[data-face-off-side="1"]').getByText(opponentRoster, { exact: true })).toBeVisible()
-  await expect(draft).toHaveCount(0)
+  await expect(sideCard(host, 1).getByText(opponentRoster, { exact: true })).toBeVisible()
 
   await host.goto('/battles')
   await expect(host.locator(`[data-battle-shelf="In progress"] a[href="${path}"]`).first()).toBeVisible()
@@ -136,17 +120,17 @@ test('a place you play goes back to the link after its army is chosen, and a dra
   await signUp(host, uniqueName('Played host'))
   const roster = await seededRoster(host, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Both armies' })
   await newBattle(host)
-  const draft = host.getByRole('heading', { name: /^Set up the battle/ }).getByText('Draft', { exact: true })
-  await chooseTracking(host)
   await playBothSides(host)
   await attachRoster(host, roster, { side: 0 })
   await attachRoster(host, roster, { side: 1 })
-  await expect(draft).toHaveCount(0)
 
-  const theirs = host.locator('[data-face-off-side="1"]')
-  await theirs.getByRole('button', { name: 'Invite a player instead' }).click()
-  await expect(theirs.getByRole('button', { name: 'Share a link' })).toBeVisible()
-  await expect(draft).toBeVisible()
+  await sideCard(host, 1)
+    .getByRole('button', { name: /^Change .+’s place$/ })
+    .click()
+  const players = host.getByRole('dialog', { name: 'Players', exact: true })
+  await players.getByRole('button', { name: 'Invite players instead' }).click()
+  await closeSetup(host.getByRole('dialog', { name: 'Add your opponent', exact: true }))
+  await expect(sideCard(host, 1).getByRole('button', { name: 'Share a link' })).toBeVisible()
 
   await host.goto('/battles')
   await host.locator('[data-draft-resume]').click({ button: 'right' })
@@ -161,11 +145,10 @@ test('a faction-only King of the Colosseum duel leaves its battlefield optional,
   // With one Colosseum on offer, a battle whose battlefield isn't optional would choose it by itself.
   const served = await serveOnlyLayout(host, 'King of the Colosseum 2.0')
   const url = await newBattle(host)
-  await chooseTracking(host)
   await playBothSides(host)
   const dialog = host.getByRole('dialog', { name: 'Faction and detachment only' })
   const field = async (side: 0 | 1, faction: string, detachment: string) => {
-    await host.locator(`[data-face-off-side="${side}"]`).getByRole('button', { name: 'Pick faction only' }).click()
+    await sideCard(host, side).getByRole('button', { name: 'Pick faction only' }).click()
     await expect(dialog).toBeVisible()
     // The first army names the size; the second plays at it.
     if (side === 0) await chooseBattleSize(dialog, /King of the Colosseum/)
@@ -179,66 +162,82 @@ test('a faction-only King of the Colosseum duel leaves its battlefield optional,
   await field(1, 'Orks', 'War Horde')
 
   // Nothing is chosen for the table: the layout waits for a press, and only a chosen one can be cleared.
-  const step = host.locator('#setup-battlefield')
-  const select = step.getByRole('button', { name: 'Select King of the Colosseum 2.0', exact: true })
-  // expandStep doesn't wait, so while the page is still rendering it can miss the Expand button and leave the step
-  // closed. Retry until the layout shows, whether the step opened by itself or needed the press.
-  const openBattlefield = () =>
-    expect(async () => {
-      await expandStep(host, 'battlefield')
-      await expect(select).toBeVisible({ timeout: 1_000 })
-    }).toPass({ timeout: 10_000 })
-  await openBattlefield()
-  const clear = step.getByRole('button', { name: 'Clear battlefield' })
-  const colosseums = step.getByRole('button', { name: /^Select(?:ed)? King of the Colosseum/ })
-  await expect(colosseums).toHaveCount(1)
+  const row = setupRow(host, 'battlefield')
+  let layouts = await openSetup(host, 'battlefield')
+  const colosseums = () => layouts.getByRole('button', { name: /^Select(?:ed)? King of the Colosseum/ })
+  await expect(colosseums()).toHaveCount(1)
   expect(served()).toBeGreaterThan(0)
-  await expect(clear).toHaveCount(0)
-  await select.click()
-  await expect(step.getByRole('button', { name: 'Selected King of the Colosseum 2.0', exact: true })).toBeVisible()
-  await expect(clear).toBeVisible()
-  await clear.click()
-  await expect(clear).toHaveCount(0)
-  await expect(select).toBeVisible()
-  // A cleared battlefield is not chosen again by itself, even when the step mounts afresh on a new page. A reload would
+  await expect(layouts.getByRole('button', { name: 'Clear battlefield' })).toHaveCount(0)
+  await layouts.getByRole('button', { name: 'Select King of the Colosseum 2.0', exact: true }).click()
+  await expect(layouts).toBeHidden()
+  await expect(row).toHaveAttribute('data-done', 'true')
+  layouts = await openSetup(host, 'battlefield')
+  await layouts.getByRole('button', { name: 'Clear battlefield' }).click()
+  await expect(layouts.getByRole('button', { name: 'Clear battlefield' })).toHaveCount(0)
+  await closeSetup(layouts)
+  await expect(row).toHaveAttribute('data-done', 'false')
+  // A cleared battlefield is not chosen again by itself, even when its dialog opens afresh on a new page. A reload would
   // take its terrain from the server's loader, which offers every Colosseum, so the battle opens from the battles page.
   const before = served()
   await host.goto('/battles')
   await host.locator('html[data-hydrated]').waitFor({ state: 'attached' })
   await followLink(host.locator(`a[href="${new URL(url).pathname}"]`).first(), url)
-  await openBattlefield()
-  await expect(colosseums).toHaveCount(1)
+  layouts = await openSetup(host, 'battlefield')
+  await expect(colosseums()).toHaveCount(1)
   expect(served()).toBeGreaterThan(before)
-  await expect(clear).toHaveCount(0)
+  await expect(layouts.getByRole('button', { name: 'Clear battlefield' })).toHaveCount(0)
+  await closeSetup(layouts)
 
-  // Both detachments offer two Force Dispositions, so First turn stays locked until each side plays one.
-  await setupStep(host, 'Mission')
-  const mission = host.locator('#setup-mission')
+  // Both detachments offer two Force Dispositions, so the missions wait until each side plays one.
+  await expect(setupRow(host, 'missions')).toHaveAttribute('data-done', 'false')
+  const missions = await openSetup(host, 'missions')
   // Each side is asked for its choice, rather than told its matchup has no mission.
-  await expect(mission).toContainText('Choose a Force Disposition to set the primary.')
-  await expect(mission).not.toContainText('No mission for this matchup.')
-  const priorityAssets = mission.getByRole('button', { name: /^Play Priority Assets for / })
+  await expect(missions).toContainText('Choose a Force Disposition to set the primary.')
+  await expect(missions).not.toContainText('No mission for this matchup.')
+  const priorityAssets = missions.getByRole('button', { name: /^Play Priority Assets for / })
   await priorityAssets.click()
   await expect(priorityAssets).toHaveAttribute('aria-pressed', 'true')
-  await expect(mission).toContainText('Waiting for the other side’s Force Disposition.')
-  // The locked step's First turn buttons stay disabled until the second side chooses.
-  const firstTurnButtons = host.locator('#setup-first-turn').getByRole('group', { name: 'First turn' }).getByRole('button')
-  await expect(firstTurnButtons.first()).toBeDisabled()
-  await mission.getByRole('button', { name: 'Play Purge the Foe for Orks', exact: true }).click()
-  await setupStep(host, 'Secondaries')
-  await expect(host.locator('[data-secondary-deck-ready]').first()).toBeAttached()
-  await expect(host.locator('[data-secondary-deck-ready="false"]')).toHaveCount(0)
-  // Not recordFirstTurn, which answers Defender: this duel starts with both Battlefield and Defender unanswered.
-  await setupStep(host, 'First turn')
-  const first = firstTurnButtons.first()
-  await expect(first).toBeEnabled()
-  await first.click()
-  await expect(host.locator('#setup-first-turn')).toHaveAttribute('data-complete', 'true')
-  await host.getByRole('button', { name: 'Start battle' }).click()
+  await expect(missions).toContainText('Waiting for the other side’s Force Disposition.')
+  await missions.getByRole('button', { name: 'Play Purge the Foe for Orks', exact: true }).click()
+  await expect(missions).not.toContainText('Waiting for the other side’s Force Disposition.')
+  await closeSetup(missions)
+  await expect(setupRow(host, 'missions')).toHaveAttribute('data-done', 'true')
+  await expect(host.locator('[data-start-battle]')).not.toContainText('Dealing')
+  // Both the battlefield and the attacker are left out, and the battle starts with its missions dealt all the same.
+  await beginBattle(host)
   await expect(
     host
       .getByRole('dialog', { name: /secondary missions$/ })
       .or(host.getByRole('heading', { name: 'command phase' }))
       .first(),
   ).toBeVisible()
+})
+
+test('a battle starts with nobody and nothing in, and deals its missions once both armies are', async ({ page }) => {
+  await signUp(page, uniqueName('Early starter'))
+  const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Late army' })
+  await newBattle(page)
+  await beginBattle(page)
+  await expect(page.getByRole('heading', { name: 'command phase' })).toBeVisible()
+  await expect(page.locator('[data-still-to-set-up]')).toContainText('Not fully set up')
+  await playerPanel(page, 0)
+    .getByRole('button', { name: /^More primary VP for / })
+    .click()
+  await expect(playerPanel(page, 0).locator('[data-stat="vp"]')).toHaveText('1')
+
+  await attachRoster(page, roster, { side: 0 })
+  await attachRoster(page, roster, { side: 1 })
+  const offer = page.locator('[data-deal-missions="offer"]')
+  await expect(offer).toContainText('Both armies are in. Deal the mission cards?')
+  await offer.getByRole('button', { name: 'Keep scoring by hand' }).click()
+  await page.getByRole('button', { name: 'Deal them instead' }).click()
+  await offer.getByRole('button', { name: 'Deal mission cards' }).click()
+  const draw = page.getByRole('dialog', { name: /secondary missions$/ })
+  await expect(draw).toBeVisible()
+  await expect(page.locator('[data-hand-scored]')).toContainText('1 VP entered by hand')
+
+  // One undo takes the cards back for both sides, and only a press deals them again.
+  await draw.getByRole('button', { name: 'Undo latest action' }).click()
+  await expect(offer).toBeVisible()
+  await expect(playerPanel(page, 0).locator('[data-stat="vp"]')).toHaveText('1')
 })

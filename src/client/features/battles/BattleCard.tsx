@@ -131,7 +131,7 @@ export function BattleCard({
   })
   const [ours, theirs] = readerSides(battle, viewerId)
   const lost = (side?: SummarySide) => side !== undefined && sideLost(battle, side.index)
-  const size = battle.settings.manual ? 'Manual tracking' : battle.settings.limit ? pointsLabel(battle.settings.limit) : null
+  const size = battle.settings.manual ? 'Scored by hand' : battle.settings.limit ? pointsLabel(battle.settings.limit) : null
   const battlefield = battle.battlefield !== undefined ? battle.battlefield : deploymentName(battle.deploymentId, deployments)
   return (
     <article

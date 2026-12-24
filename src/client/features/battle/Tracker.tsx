@@ -1,6 +1,6 @@
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { type TouchEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { readStoredValue, useStoredValue, writeStoredValue } from '../../storedValue'
@@ -20,7 +20,7 @@ import {
 } from '../../missionActionReminders'
 import { appliesInMode, type MissionAward } from '../../missionText'
 import { automaticAttemptsExhausted, claimAutomaticAttempt } from './automaticAttempts'
-import type { CommandProblem, SendCommand } from './useCommand'
+import type { CommandProblem, RosterAttachment, SendCommand } from './useCommand'
 import { useScoringDrafts } from './scoringDrafts'
 import {
   parseReminderDismissals,
@@ -77,9 +77,17 @@ import { advanceOnboarding, ONBOARDING_FOCUS_EVENT, storedOnboardingFocus, type 
 import { Fact } from '../../components/Fact'
 import { BattlefieldFact } from './BattlefieldFact'
 import { BattleNote } from './BattleNote'
-import { MANUAL_TRACKING_LIMITS } from './manualTracking'
+import { HAND_SCORING_FOR_NOW, MANUAL_TRACKING_LIMITS } from './manualTracking'
+import { MapCard } from './MapCard'
 import { errorMessage } from '../../queryClient'
-import { usePatrolPack } from './setup/patrol'
+import { EmptySide } from './setup/ArmySetup'
+import { NotSetUpLine, SetupChecklist, StillToSetUp } from './setup/Checklist'
+import { QuickStartPractice, useQuickStartPractice } from './setup/QuickStartPractice'
+import { RecordPrep } from './setup/Prep'
+import { SetupDialogs } from './setup/SetupDialogs'
+import { StartBattle } from './setup/StartBattle'
+import { BattleSetupProvider, useBattleSetup } from './setup/useBattleSetup'
+import { mayQuickStartPractice } from '../../../core/newBattle'
 
 type Props = {
   view: BattleView
@@ -87,6 +95,8 @@ type Props = {
   /** Each side's own mission, derived from both armies' dispositions, so it is the same on both devices. */
   missions: { side: number; mission: SideMission | null }[]
   send: SendCommand
+  /** Brings an army in, before the first turn or while the battle is scored by hand; absent for a battle the service does not hold. */
+  attachRoster?: (command: RosterAttachment) => Promise<boolean>
   pending: boolean
   problem: CommandProblem | null
   /**
@@ -96,7 +106,12 @@ type Props = {
   sampleReport?: readonly ReportEntry[]
 }
 
+/** The dialogs that bring an army in, whose choosers show what the service refused. */
+const SAID_IN_DIALOG = /^(choose-roster|faction-only-army)$/
 const EMPTY_KEYS: ReadonlySet<string> = new Set()
+/** Pinned under a phone's thumb, and an ordinary box at the head of the middle column from `lg`. */
+const TURN_BAR =
+  'fixed right-0 bottom-0 left-(--app-chrome-left) z-40 mb-0 border-t border-edge bg-sunken/98 px-4 pt-2.5 pb-2 backdrop-blur lg:relative lg:inset-auto lg:z-auto lg:mb-3 lg:overflow-hidden lg:rounded-xl lg:border lg:bg-panel lg:p-3 lg:shadow-part lg:backdrop-filter-none'
 const EMPTY_REMINDERS: readonly RosterReminder[] = []
 
 type ReminderPrompt = {
@@ -142,10 +157,15 @@ type Focus = (typeof VIEWS)[number]
  * allied pair is one side, because the rules make it one: they share the turn, the
  * command points, the cards and the score, and only the armies are separate.
  */
-export function Tracker({ view, clock, missions, send, pending, problem, sampleReport }: Props) {
+export function Tracker({ view, clock, missions, send, attachRoster, pending: sending, problem, sampleReport }: Props) {
+  const quickStart = useQuickStartPractice(view.token)
+  // The server sets the whole table up meanwhile, so this device holds its own writes until it has.
+  const pending = sending || quickStart.isPending
   const [focus, setFocus] = useState<Focus>('yours')
   useEffect(() => {
-    advanceOnboarding('battle', 'battle-setup-begin', 'battle-live-score')
+    if (view.status !== 'setup') advanceOnboarding('battle', 'battle-setup-begin', 'battle-live-score')
+  }, [view.status])
+  useEffect(() => {
     const reveal = (next: OnboardingFocus | undefined) => {
       if (next?.step === 'battle-live-side') setFocus('yours')
       if (next?.step === 'battle-live-options' || next?.step === 'battle-live-report') setFocus('battle')
@@ -185,6 +205,8 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
   // Refetches that change nothing keep their object identity through the query
   // cache's structural sharing, so these memos hold between commands too.
   const table = useMemo(() => sides(view, missions), [view, missions])
+  const setup = useBattleSetup({ view, table, send, pending })
+  const { settingUp } = setup
   const yours = table.find((side) => side.isViewer)
   const active = table.find((side) => side.isActive)
   const viewer = view.players.find((player) => player.isViewer)
@@ -267,8 +289,6 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
   const deckUnknown = referencesQuery.isPending || referencesQuery.isError
   const deployment = deploymentFor(view.deploymentId, deployments)
   const missionPack = references?.packs.find((entry) => entry.id === view.settings.missionPackId)
-  // A pack whose sides pick their primaries by Detachment, as Combat Patrol, is listed apart from the others.
-  const patrol = usePatrolPack(view.settings)
   const twist = missionPack?.twists.find((entry) => sameMissionId(entry.id, view.settings.twistId))
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -283,11 +303,16 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
   })
   // A toast, because the tap that failed may be anywhere on the page; the next command that lands clears it. Each failure
   // gets its own, since one reused while it is leaving the screen would leave with it.
+  // A dialog that sent the command says so itself, beside the choice it refused.
+  const saidInDialog = useRouterState({ select: (state) => SAID_IN_DIALOG.test(state.location.hash) })
+  const readInDialog = useRef<CommandProblem | null>(null)
   useEffect(() => {
-    if (!problem) return
+    // Once its dialog has said it, closing the dialog doesn't say it again.
+    if (saidInDialog) readInDialog.current = problem
+    if (!problem || problem === readInDialog.current) return
     const shown = toast.error(problem.text)
     return () => void toast.dismiss(shown)
-  }, [problem])
+  }, [problem, saidInDialog])
   const rulesFor = useCallback(
     (side: Side) => ruleResults.flatMap((result, index) => (ruleRequests[index]?.side === side.index && result.data ? [result.data] : [])),
     [ruleResults, ruleRequests],
@@ -327,7 +352,8 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
     [table, rulesFor],
   )
   const attemptedPrepRepairs = useRef(new Map<string, number>())
-  const repairSide = table.find(lostMissionCards)
+  // Only a battle that has dealt its missions can lose them: before that `RecordPrep` records them, or the table asks for them.
+  const repairSide = view.status === 'playing' && !view.settings.manual ? table.find(lostMissionCards) : undefined
   const repairPrimary = repairSide?.primaryCard ?? primaryDeck.find((card) => card.key === repairSide?.mission?.id) ?? null
   useEffect(() => {
     if (pending || promptMinimized || !references || !secondaryDeck.length || !repairSide || !repairPrimary) return
@@ -343,8 +369,10 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
       secondaryMode: repairSide.secondaryMode,
     })
   }, [pending, promptMinimized, references, repairPrimary, repairSide, secondaryDeck, send, view.seq])
-  // A battle whose second seat is still empty draws one side, not a gap where the other goes.
-  const oneSided = table.length < 2
+  // Before the first turn a side nobody sits on is a card of its own, with the ways to fill it.
+  const vacant = settingUp ? [0, 1].filter((index) => !table.some((side) => side.index === index)) : []
+  // A battle under way whose second seat is still empty draws one side, not a gap where the other goes.
+  const oneSided = table.length + vacant.length < 2
   // A side's own mission can state a lower ceiling than its pack's, and the
   // two sides need not be playing the same mission, so this is asked of each side.
   const guidesBySide = useMemo(
@@ -366,7 +394,10 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
   const home = yours ?? table[0]
   const shown = (side: Side) => (side === home ? 'yours' : 'theirs')
   const theirs = table.find((side) => side !== home)
+  /** What a tab's side, or the battle itself, still lacks once it runs. */
+  const missingOn = (side: number | undefined) => setup.items.filter((item) => !item.done && item.side === side).length
   const swipe = useSwipe((step) => {
+    if (settingUp) return
     const views = oneSided ? VIEWS.slice(0, 2) : VIEWS
     const next = views[views.indexOf(focus) + step]
     if (next) setFocus(next)
@@ -655,338 +686,411 @@ export function Tracker({ view, clock, missions, send, pending, problem, sampleR
   const cpGainDue = cpGainSide && undismissedCpGain(cpGainSide)
 
   return (
-    <BattleMinimizeContext.Provider value={registerMinimized}>
-      {/* Its phone gutter is named, so the side panels' rules can run out over it to the screen's edges. */}
-      <main data-battle-tracker className="w-full space-y-3 px-3 pb-32 [--gutter:--spacing(3)] lg:pb-8">
-        {combatSelection ? <BattleCombatDialog view={view} selection={combatSelection} onClose={() => setCombatSelection(null)} /> : null}
-        {missedDraft && missedMoments.length ? (
-          <MissedActionDialog
-            moments={missedMoments}
-            table={table}
-            draft={missedDraft}
-            send={send}
-            pending={pending}
-            onClose={() => setMissedDraft(null)}
-          />
-        ) : null}
-        <div data-battle-sticky-header className="sticky top-(--app-header) z-20 space-y-2 bg-void/95 pb-2 backdrop-blur lg:contents">
-          <Scoreboard view={view} clock={clock} sides={table} onboarding="battle-live-score" />
-
-          {/* Nobody across the table yet means neither a tab nor a column for them. */}
-          <Tabs value={focus} onValueChange={(value) => setFocus(value as Focus)} className="battle-focus-tabs lg:hidden">
-            <TabsList className={`grid w-full ${oneSided ? 'grid-cols-2' : 'grid-cols-3'}`}>
-              <TabsTrigger value="yours">
-                {home ? <SideDot side={home.index} /> : null}
-                {yours || !home ? 'Your side' : <span className="truncate">{sideName(home)}</span>}
-              </TabsTrigger>
-              <TabsTrigger value="battle">Battle</TabsTrigger>
-              {oneSided ? null : (
-                <TabsTrigger value="theirs">
-                  {theirs ? <SideDot side={theirs.index} /> : null}
-                  {yours || !theirs ? 'Opponent' : <span className="truncate">{sideName(theirs)}</span>}
-                </TabsTrigger>
-              )}
-            </TabsList>
-          </Tabs>
-        </div>
-
-        <div
-          {...swipe}
-          className={`mx-auto grid items-start gap-3 ${
-            oneSided
-              ? 'max-w-5xl lg:grid-cols-[minmax(0,1fr)_minmax(19rem,22rem)]'
-              : 'max-w-7xl lg:grid-cols-[minmax(0,1fr)_minmax(19rem,22rem)_minmax(0,1fr)]'
-          }`}
-        >
-          {/* The centre column comes first, so a slow connection streams the phase bar before both armies; `lg` places every column itself. */}
-          {/* Only its battle section lays out below `lg`, where the phase bar is pinned, so the column itself takes no row. */}
-          {/* As tall as the longer side, whose length its log fills. */}
-          <div className="min-w-0 space-y-3 max-lg:contents lg:col-start-2 lg:row-start-1 lg:flex lg:flex-col lg:self-stretch">
-            {/*
-             * One instance, moved by CSS rather than rendered twice: ending a phase is the
-             * most-pressed control in the game, so on a phone it sits under the thumb all
-             * game instead of behind the tab that holds the rest of the battle.
-             */}
-            <TurnControl
-              view={view}
-              clock={clock}
-              send={sendAction}
-              pending={pending || promptMinimized}
-              onAdvance={advance}
-              before={
-                spender && !view.settings.manual && view.status === 'playing' ? (
-                  <StratagemDialog
-                    view={view}
-                    sides={table}
-                    side={spender}
-                    coreKeys={(side) => coreKeysBySide.get(side.index) ?? EMPTY_KEYS}
-                    pending={pending || promptMinimized}
-                    send={sendAction}
-                    writtenFor={writtenFor}
-                    onRecordMissed={missedMoments.length ? recordMissedStratagem : undefined}
-                  />
-                ) : null
-              }
-              blockReason={promptMinimized ? 'Finish the open prompt to continue.' : blockReason}
-              /*
-               * `mb-0` because the column spaces its children with a bottom margin, and
-               * a margin on a fixed box sits between it and the edge it is pinned to.
-               * At `lg` it is an ordinary box in the column again and takes the gap back.
-               */
-              className="fixed right-0 bottom-0 left-(--app-chrome-left) z-40 mb-0 border-t border-edge bg-sunken/98 px-4 pt-2.5 pb-2 backdrop-blur lg:relative lg:inset-auto lg:z-auto lg:mb-3 lg:overflow-hidden lg:rounded-xl lg:border lg:bg-panel lg:p-3 lg:shadow-part lg:backdrop-filter-none"
+    <BattleSetupProvider value={setup.active ? setup : null}>
+      <BattleMinimizeContext.Provider value={registerMinimized}>
+        {/* Its phone gutter is named, so the side panels' rules can run out over it to the screen's edges. */}
+        <main data-battle-tracker className="w-full space-y-3 px-3 pb-32 [--gutter:--spacing(3)] lg:pb-8">
+          {combatSelection ? <BattleCombatDialog view={view} selection={combatSelection} onClose={() => setCombatSelection(null)} /> : null}
+          {missedDraft && missedMoments.length ? (
+            <MissedActionDialog
+              moments={missedMoments}
+              table={table}
+              draft={missedDraft}
+              send={send}
+              pending={pending}
+              onClose={() => setMissedDraft(null)}
             />
+          ) : null}
+          <div data-battle-sticky-header className="sticky top-(--app-header) z-20 space-y-2 bg-void/95 pb-2 backdrop-blur lg:contents">
+            <Scoreboard view={view} clock={clock} sides={table} onboarding="battle-live-score" />
 
-            <section className={`space-y-5 ${FILL} ${focus === 'battle' ? '' : 'max-lg:hidden'}`}>
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-base font-semibold text-bone">Battle details</h2>
-                  <BattleMenu
-                    canDelete={!sampleReport && view.creatorId === view.viewerId}
-                    pending={pending || promptMinimized || remove.isPending}
-                    actionRemindersEnabled={actionRemindersEnabled}
-                    timerPaused={clock.paused}
-                    token={sampleReport ? null : view.token}
-                    onTimerPausedChange={(paused) => sendAction({ kind: paused ? 'pause-clock' : 'resume-clock' })}
-                    players={view.players}
-                    onActionRemindersChange={view.settings.manual ? undefined : updateActionReminders}
-                    onRecordMissed={missedMoments.length ? () => setMissedDraft({}) : undefined}
-                    onConcede={(playerId) => sendAction({ kind: 'end-battle', reason: 'conceded', concededBy: playerId })}
-                    onFinishEarly={() => sendAction({ kind: 'end-battle', reason: 'finished-early' })}
-                    onDelete={() => {
-                      if (!promptMinimized) remove.mutate()
-                    }}
-                  />
-                </div>
-                <div className="space-y-3">
-                  <div className="flex items-start gap-2">
-                    <dl className="grid flex-1 grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                      {view.settings.manual ? (
-                        <Fact label="Tracking" value="Manual" />
-                      ) : (
-                        <>
-                          <Fact label="Mission" value={home?.mission?.name ?? 'Matched play'} />
-                          <Fact label="Mission pack" value={missionPack?.name ?? patrol?.name ?? 'Not chosen'} />
-                          <BattlefieldFact view={view} deployment={deployment} objectives />
-                          <Fact
-                            label="Attacker"
-                            value={view.players.find((player) => player.id === view.attackerId)?.name ?? 'Not chosen'}
-                          />
-                        </>
-                      )}
-                      <Fact label="Battle size" value={battleSizeText(view) ?? 'Not set'} />
-                      <Fact label="Format" value={formatName(table)} />
-                      {view.referee ? <Fact label="Referee" value={view.refereeing ? 'You' : view.referee.name} /> : null}
-                      {/*
-                       * A twist changes one rule for the whole battle, so it is not enough to
-                       * name it: the sentence it changes has to be readable from the table
-                       * without leaving the game to go and find the pack.
-                       */}
-                      {twist ? (
-                        <div className="min-w-0">
-                          <dt className="text-xs text-dim">Twist</dt>
-                          <dd>
-                            <TwistName twist={twist} />
-                            {primaryUnapplied(twist, view.settings.twistPrimaries === true) ? (
-                              <p className="text-xs text-discarded">Not applied: score the primary this twist gives you.</p>
-                            ) : null}
-                          </dd>
-                        </div>
-                      ) : null}
-                    </dl>
-                    <GuideHelp task="battle" step="battle-live-score">
-                      Playing guide
-                    </GuideHelp>
-                  </div>
-                  {view.settings.manual ? <p className="text-xs text-dim">{MANUAL_TRACKING_LIMITS}</p> : null}
-                </div>
-              </div>
-              <div data-onboarding="battle-live-report" className={FILL}>
-                <BattleEvents
-                  fill
-                  token={view.token}
-                  entries={sampleReport}
-                  players={reportPlayers(view.players)}
-                  sides={table}
+            {/* Nobody across the table yet means neither a tab nor a column for them. */}
+            {/* Before the first turn a phone shows one list to work down, so the tabs arrive with it. */}
+            <Tabs
+              value={focus}
+              onValueChange={(value) => setFocus(value as Focus)}
+              className={`battle-focus-tabs lg:hidden ${settingUp ? 'hidden' : ''}`}
+            >
+              <TabsList className={`grid w-full ${oneSided ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                <TabsTrigger value="yours">
+                  {home ? <SideDot side={home.index} /> : null}
+                  {yours || !home ? 'Your side' : <span className="truncate">{sideName(home)}</span>}
+                  <MissingCount count={missingOn(home?.index)} />
+                </TabsTrigger>
+                <TabsTrigger value="battle">
+                  Battle
+                  <MissingCount count={missingOn(undefined)} />
+                </TabsTrigger>
+                {oneSided ? null : (
+                  <TabsTrigger value="theirs">
+                    {theirs ? <SideDot side={theirs.index} /> : null}
+                    {yours || !theirs ? 'Opponent' : <span className="truncate">{sideName(theirs)}</span>}
+                    <MissingCount count={missingOn(theirs?.index)} />
+                  </TabsTrigger>
+                )}
+              </TabsList>
+            </Tabs>
+          </div>
+          {focus === 'battle' ? null : <NotSetUpLine setup={setup} onOpen={() => setFocus('battle')} />}
+
+          <div
+            {...swipe}
+            className={`mx-auto grid items-start gap-3 ${
+              oneSided
+                ? 'max-w-5xl lg:grid-cols-[minmax(0,1fr)_minmax(19rem,22rem)]'
+                : 'max-w-7xl lg:grid-cols-[minmax(0,1fr)_minmax(19rem,22rem)_minmax(0,1fr)]'
+            }`}
+          >
+            {/* The centre column comes first, so a slow connection streams the phase bar before both armies; `lg` places every column itself. */}
+            {/* Only its battle section lays out below `lg`, where the phase bar is pinned, so the column itself takes no row. */}
+            {/* As tall as the longer side, whose length its log fills. */}
+            <div className="min-w-0 space-y-3 max-lg:contents lg:col-start-2 lg:row-start-1 lg:flex lg:flex-col lg:self-stretch">
+              {/*
+               * One instance, moved by CSS rather than rendered twice: ending a phase is the
+               * most-pressed control in the game, so on a phone it sits under the thumb all
+               * game instead of behind the tab that holds the rest of the battle.
+               */}
+              {settingUp ? (
+                <StartBattle setup={setup} className={TURN_BAR} />
+              ) : (
+                <TurnControl
+                  view={view}
                   clock={clock}
-                  onWriteNote={() => setNoteFocusRequest((request) => (request ?? 0) + 1)}
-                  note={
-                    noteFocusRequest !== null ? (
-                      <BattleNote
-                        focusRequest={noteFocusRequest}
-                        onClose={() => setNoteFocusRequest(null)}
+                  send={sendAction}
+                  pending={pending || promptMinimized}
+                  onAdvance={advance}
+                  before={
+                    spender && !view.settings.manual && view.status === 'playing' ? (
+                      <StratagemDialog
+                        view={view}
+                        sides={table}
+                        side={spender}
+                        coreKeys={(side) => coreKeysBySide.get(side.index) ?? EMPTY_KEYS}
                         pending={pending || promptMinimized}
                         send={sendAction}
+                        writtenFor={writtenFor}
+                        onRecordMissed={missedMoments.length ? recordMissedStratagem : undefined}
                       />
                     ) : null
                   }
+                  blockReason={promptMinimized ? 'Finish the open prompt to continue.' : blockReason}
+                  /*
+                   * `mb-0` because the column spaces its children with a bottom margin, and
+                   * a margin on a fixed box sits between it and the edge it is pinned to.
+                   * At `lg` it is an ordinary box in the column again and takes the gap back.
+                   */
+                  className={TURN_BAR}
                 />
-              </div>
+              )}
 
-              {emptySettlementRetryNeeded ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={pending || promptMinimized}
-                  onClick={() => sendAction({ kind: 'settle-opponent-turn' })}
-                >
-                  Retry finishing the previous turn
-                </Button>
-              ) : null}
-            </section>
+              <section className={`space-y-5 ${FILL} ${focus === 'battle' || settingUp ? '' : 'max-lg:hidden'}`}>
+                {settingUp ? (
+                  <>
+                    {view.referee ? <Referee view={view} /> : null}
+                    <SetupChecklist setup={setup} />
+                    {quickStart.isPending || mayQuickStartPractice(view) ? <QuickStartPractice start={quickStart} /> : null}
+                  </>
+                ) : (
+                  <StillToSetUp setup={setup} />
+                )}
+                <div className="space-y-3">
+                  <div className={`flex items-center gap-2 ${settingUp ? 'justify-end' : 'justify-between'}`}>
+                    {/* The checklist above says all of this until the first turn, so only the menu stays. */}
+                    {settingUp ? null : <h2 className="text-base font-semibold text-bone">Battle details</h2>}
+                    <BattleMenu
+                      begun={!settingUp}
+                      canDelete={!sampleReport && view.creatorId === view.viewerId}
+                      pending={pending || promptMinimized || remove.isPending}
+                      actionRemindersEnabled={actionRemindersEnabled}
+                      timerPaused={clock.paused}
+                      token={sampleReport ? null : view.token}
+                      onTimerPausedChange={(paused) => sendAction({ kind: paused ? 'pause-clock' : 'resume-clock' })}
+                      players={view.players}
+                      onActionRemindersChange={view.settings.manual ? undefined : updateActionReminders}
+                      onRecordMissed={missedMoments.length ? () => setMissedDraft({}) : undefined}
+                      onConcede={(playerId) => sendAction({ kind: 'end-battle', reason: 'conceded', concededBy: playerId })}
+                      onFinishEarly={() => sendAction({ kind: 'end-battle', reason: 'finished-early' })}
+                      onDelete={() => {
+                        if (!promptMinimized) remove.mutate()
+                      }}
+                    />
+                  </div>
+                  <div className="space-y-3">
+                    <MapCard view={view} />
+                    {settingUp ? null : (
+                      <div className="flex items-start gap-2">
+                        <dl className="grid flex-1 grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                          {view.settings.manual ? null : <Fact label="Mission" value={home?.mission?.name ?? 'Matched play'} />}
+                          <Fact label="Mission pack" value={setup.packName} />
+                          {view.settings.manual && !deployment ? null : <BattlefieldFact view={view} deployment={deployment} objectives />}
+                          {view.settings.manual && !view.attackerId ? null : (
+                            <Fact
+                              label="Attacker"
+                              value={view.players.find((player) => player.id === view.attackerId)?.name ?? 'Not chosen'}
+                            />
+                          )}
+                          <Fact label="Battle size" value={battleSizeText(view) ?? 'Not set'} />
+                          <Fact label="Format" value={formatName(table)} />
+                          {view.referee ? <Fact label="Referee" value={view.refereeing ? 'You' : view.referee.name} /> : null}
+                          {/*
+                           * A twist changes one rule for the whole battle, so it is not enough to
+                           * name it: the sentence it changes has to be readable from the table
+                           * without leaving the game to go and find the pack.
+                           */}
+                          {twist ? (
+                            <div className="min-w-0">
+                              <dt className="text-xs text-dim">Twist</dt>
+                              <dd>
+                                <TwistName twist={twist} />
+                                {primaryUnapplied(twist, view.settings.twistPrimaries === true) ? (
+                                  <p className="text-xs text-discarded">Not applied: score the primary this twist gives you.</p>
+                                ) : null}
+                              </dd>
+                            </div>
+                          ) : null}
+                        </dl>
+                        <GuideHelp task="battle" step="battle-live-score">
+                          Playing guide
+                        </GuideHelp>
+                      </div>
+                    )}
+                    {view.settings.manual && !settingUp ? (
+                      <p className="text-xs text-dim">
+                        {setup.byHand && setup.standing.missionPack === 'in' ? HAND_SCORING_FOR_NOW : MANUAL_TRACKING_LIMITS}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+                {settingUp ? null : (
+                  <div data-onboarding="battle-live-report" className={FILL}>
+                    <BattleEvents
+                      fill
+                      token={view.token}
+                      entries={sampleReport}
+                      players={reportPlayers(view.players)}
+                      sides={table}
+                      clock={clock}
+                      onWriteNote={() => setNoteFocusRequest((request) => (request ?? 0) + 1)}
+                      note={
+                        noteFocusRequest !== null ? (
+                          <BattleNote
+                            focusRequest={noteFocusRequest}
+                            onClose={() => setNoteFocusRequest(null)}
+                            pending={pending || promptMinimized}
+                            send={sendAction}
+                          />
+                        ) : null
+                      }
+                    />
+                  </div>
+                )}
+
+                {emptySettlementRetryNeeded ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={pending || promptMinimized}
+                    onClick={() => sendAction({ kind: 'settle-opponent-turn' })}
+                  >
+                    Retry finishing the previous turn
+                  </Button>
+                ) : null}
+              </section>
+            </div>
+
+            {table.map((side) => (
+              <SidePanel
+                key={side.index}
+                view={view}
+                side={side}
+                onSimulate={setCombatSelection}
+                coreKeys={coreKeysBySide.get(side.index) ?? EMPTY_KEYS}
+                pending={pending || promptMinimized}
+                blocked={promptMinimized}
+                send={sendAction}
+                referenceFor={referenceFor}
+                writtenFor={writtenFor}
+                guides={guidesFor(side)}
+                onRecordMissed={missedMoments.length ? recordMissedStratagem : undefined}
+                className={`${focus === shown(side) && !settingUp ? '' : 'hidden lg:block'} ${side.index === 0 ? 'lg:col-start-1' : 'lg:col-start-3'} lg:row-start-1`}
+              />
+            ))}
+            {vacant.map((side) => (
+              <EmptySide
+                key={side}
+                setup={setup}
+                side={side}
+                className={`max-lg:hidden ${side ? 'lg:col-start-3' : 'lg:col-start-1'} lg:row-start-1`}
+              />
+            ))}
           </div>
 
-          {table.map((side) => (
-            <SidePanel
-              key={side.index}
-              view={view}
-              side={side}
-              onSimulate={setCombatSelection}
-              coreKeys={coreKeysBySide.get(side.index) ?? EMPTY_KEYS}
-              pending={pending || promptMinimized}
-              blocked={promptMinimized}
-              send={sendAction}
+          {activeScoringOpen && active && activeScoringDraft ? (
+            <ScoringDialog
+              key={activeScoringDraft.key}
+              answers={activeScoringDraft.answers}
+              onAnswersChange={activeScoringDraft.onAnswersChange}
+              side={active}
+              due={due}
+              moment={activeScoringMoment}
+              confirmLabel={view.phase === 'end' ? 'Pass the turn' : 'End the phase'}
+              pending={pending}
+              send={send}
               referenceFor={referenceFor}
-              writtenFor={writtenFor}
-              guides={guidesFor(side)}
-              onRecordMissed={missedMoments.length ? recordMissedStratagem : undefined}
-              className={`${focus === shown(side) ? '' : 'hidden lg:block'} ${side.index === 0 ? 'lg:col-start-1' : 'lg:col-start-3'} lg:row-start-1`}
+              round={view.round}
+              undo={view}
+              onCancel={() => send({ kind: 'cancel-advance', playerId: active.captain.id })}
+              onDone={(completedSecondaryKeys, scored) => {
+                const unresolved = discardableSecondaries(active).filter((key) => !completedSecondaryKeys.includes(key))
+                if (!scored) send({ kind: 'acknowledge-scoring', playerId: active.captain.id })
+                if (view.phase !== 'end' || !unresolved.length) send({ kind: 'advance', playerId: active.captain.id })
+              }}
             />
-          ))}
-        </div>
+          ) : null}
 
-        {activeScoringOpen && active && activeScoringDraft ? (
-          <ScoringDialog
-            key={activeScoringDraft.key}
-            answers={activeScoringDraft.answers}
-            onAnswersChange={activeScoringDraft.onAnswersChange}
-            side={active}
-            due={due}
-            moment={activeScoringMoment}
-            confirmLabel={view.phase === 'end' ? 'Pass the turn' : 'End the phase'}
-            pending={pending}
-            send={send}
-            referenceFor={referenceFor}
-            round={view.round}
-            undo={view}
-            onCancel={() => send({ kind: 'cancel-advance', playerId: active.captain.id })}
-            onDone={(completedSecondaryKeys, scored) => {
-              const unresolved = discardableSecondaries(active).filter((key) => !completedSecondaryKeys.includes(key))
-              if (!scored) send({ kind: 'acknowledge-scoring', playerId: active.captain.id })
-              if (view.phase !== 'end' || !unresolved.length) send({ kind: 'advance', playerId: active.captain.id })
-            }}
-          />
-        ) : null}
+          {owedScoringOpen && settlementSide && owedScoringDraft ? (
+            <ScoringDialog
+              key={owedScoringDraft.key}
+              answers={owedScoringDraft.answers}
+              onAnswersChange={owedScoringDraft.onAnswersChange}
+              side={settlementSide}
+              due={owedCards}
+              moment={view.endOfBattle ? 'end of battle' : 'end of their turn'}
+              confirmLabel={view.endOfBattle ? 'Finish battle' : 'Take the turn'}
+              pending={pending}
+              send={send}
+              referenceFor={referenceFor}
+              round={settlementRound ?? view.round}
+              undo={view}
+              onDone={() => send({ kind: 'settle-opponent-turn' })}
+            />
+          ) : null}
 
-        {owedScoringOpen && settlementSide && owedScoringDraft ? (
-          <ScoringDialog
-            key={owedScoringDraft.key}
-            answers={owedScoringDraft.answers}
-            onAnswersChange={owedScoringDraft.onAnswersChange}
-            side={settlementSide}
-            due={owedCards}
-            moment={view.endOfBattle ? 'end of battle' : 'end of their turn'}
-            confirmLabel={view.endOfBattle ? 'Finish battle' : 'Take the turn'}
-            pending={pending}
-            send={send}
-            referenceFor={referenceFor}
-            round={settlementRound ?? view.round}
-            undo={view}
-            onDone={() => send({ kind: 'settle-opponent-turn' })}
-          />
-        ) : null}
-
-        {discardOpen && active ? (
-          <DiscardSecondaryDialog
-            side={active}
-            keys={discardable}
-            initialSelection={
-              discardDrafts.get(turnDraftKey) ?? active.secondaries.filter((card) => card.beaconLost).map((card) => card.key)
-            }
-            onSelectionChange={(selected) => setDiscardDrafts((current) => new Map(current).set(turnDraftKey, selected))}
-            pending={pending}
-            send={send}
-            undo={view}
-            onDone={() => {
-              send({ kind: 'advance', playerId: active.captain.id })
-            }}
-          />
-        ) : null}
-
-        {drawOpen && active ? (
-          <DrawDialog
-            key={turnKey}
-            side={active}
-            initialSelection={drawDrafts.get(turnDraftKey)}
-            onSelectionChange={(selection) => setDrawDrafts((current) => new Map(current).set(turnDraftKey, selection))}
-            round={view.round}
-            undo={view}
-            pending={pending}
-            send={send}
-            referenceFor={referenceFor}
-            whenDrawnFor={whenDrawnFor}
-            onDone={() => send({ kind: 'acknowledge-draw', playerId: active.captain.id })}
-          />
-        ) : null}
-
-        {missionChoiceOpen && missionChoice ? (
-          <MissionSelectionDialog
-            key={choiceKey(missionChoice)}
-            view={view}
-            choice={missionChoice}
-            pending={pending}
-            send={send}
-            reference={referenceFor(missionChoice.cardKey)}
-            onClose={() => setSkippedChoices((current) => new Set(current).add(choiceKey(missionChoice)))}
-          />
-        ) : null}
-
-        <RoundSummary mark={roundSummary.mark} view={view} sides={table} onClose={roundSummary.close} />
-
-        {reminderShown ? (
-          <ReminderDialog
-            reminders={reminderShown.reminders}
-            moment={reminderShown.moment}
-            confirmLabel={reminderShown.confirmLabel}
-            summarySource={(reminder) => reminderSummarySource(reminder, viewer?.roster?.built)}
-            choiceUses={
-              viewerArmy && {
-                army: viewerArmy,
-                token: view.token,
-                battle: view,
-                // An alert left open from an earlier round would record this round's use.
-                actionable: view.status === 'playing' && reminderShown.context.round === view.round,
-                pending,
-                send,
+          {discardOpen && active ? (
+            <DiscardSecondaryDialog
+              side={active}
+              keys={discardable}
+              initialSelection={
+                discardDrafts.get(turnDraftKey) ?? active.secondaries.filter((card) => card.beaconLost).map((card) => card.key)
               }
-            }
-            onDismiss={(reminders, scope) => {
-              const last = reminders.length === reminderShown.reminders.length
-              for (const reminder of reminders) rememberReminder(reminder.key, scope, reminderShown.context)
-              if (last && reminderShown.advanceAfterDismissal && sameMoment(reminderShown.context, momentOf(view))) advanceNow()
-            }}
-            onDone={() => {
-              for (const reminder of reminderShown.reminders) rememberReminder(reminder.key, 'phase', reminderShown.context)
-              if (reminderShown.advanceAfterDismissal && sameMoment(reminderShown.context, momentOf(view))) advanceNow()
-            }}
-          />
-        ) : null}
+              onSelectionChange={(selected) => setDiscardDrafts((current) => new Map(current).set(turnDraftKey, selected))}
+              pending={pending}
+              send={send}
+              undo={view}
+              onDone={() => {
+                send({ kind: 'advance', playerId: active.captain.id })
+              }}
+            />
+          ) : null}
 
-        {cpGainSide && cpGainDue ? (
-          <CpGainDialog
-            key={`${cpGainSide.index}:${cpGainDue.ability}`}
-            side={cpGainSide}
-            due={cpGainDue}
-            moment={`Round ${view.round} · ${phaseName(view.phase)} phase`}
-            // Playing more than one side, the player is told which side a gain goes to, as both may hold the same ability.
-            sideName={table.filter((side) => side.played).length > 1 ? sideName(cpGainSide) : undefined}
-            pending={pending}
-            send={send}
-            onSkip={(scope) => rememberReminder(cpGainDismissalKey(cpGainSide.index, cpGainDue.ability), scope, reminderContext)}
-          />
-        ) : null}
-      </main>
-    </BattleMinimizeContext.Provider>
+          {drawOpen && active ? (
+            <DrawDialog
+              key={turnKey}
+              side={active}
+              initialSelection={drawDrafts.get(turnDraftKey)}
+              onSelectionChange={(selection) => setDrawDrafts((current) => new Map(current).set(turnDraftKey, selection))}
+              round={view.round}
+              undo={view}
+              pending={pending}
+              send={send}
+              referenceFor={referenceFor}
+              whenDrawnFor={whenDrawnFor}
+              onDone={() => send({ kind: 'acknowledge-draw', playerId: active.captain.id })}
+            />
+          ) : null}
+
+          {missionChoiceOpen && missionChoice ? (
+            <MissionSelectionDialog
+              key={choiceKey(missionChoice)}
+              view={view}
+              choice={missionChoice}
+              pending={pending}
+              send={send}
+              reference={referenceFor(missionChoice.cardKey)}
+              onClose={() => setSkippedChoices((current) => new Set(current).add(choiceKey(missionChoice)))}
+            />
+          ) : null}
+
+          <RoundSummary mark={roundSummary.mark} view={view} sides={table} onClose={roundSummary.close} />
+
+          {reminderShown ? (
+            <ReminderDialog
+              reminders={reminderShown.reminders}
+              moment={reminderShown.moment}
+              confirmLabel={reminderShown.confirmLabel}
+              summarySource={(reminder) => reminderSummarySource(reminder, viewer?.roster?.built)}
+              choiceUses={
+                viewerArmy && {
+                  army: viewerArmy,
+                  token: view.token,
+                  battle: view,
+                  // An alert left open from an earlier round would record this round's use.
+                  actionable: view.status === 'playing' && reminderShown.context.round === view.round,
+                  pending,
+                  send,
+                }
+              }
+              onDismiss={(reminders, scope) => {
+                const last = reminders.length === reminderShown.reminders.length
+                for (const reminder of reminders) rememberReminder(reminder.key, scope, reminderShown.context)
+                if (last && reminderShown.advanceAfterDismissal && sameMoment(reminderShown.context, momentOf(view))) advanceNow()
+              }}
+              onDone={() => {
+                for (const reminder of reminderShown.reminders) rememberReminder(reminder.key, 'phase', reminderShown.context)
+                if (reminderShown.advanceAfterDismissal && sameMoment(reminderShown.context, momentOf(view))) advanceNow()
+              }}
+            />
+          ) : null}
+
+          {cpGainSide && cpGainDue ? (
+            <CpGainDialog
+              key={`${cpGainSide.index}:${cpGainDue.ability}`}
+              side={cpGainSide}
+              due={cpGainDue}
+              moment={`Round ${view.round} · ${phaseName(view.phase)} phase`}
+              // Playing more than one side, the player is told which side a gain goes to, as both may hold the same ability.
+              sideName={table.filter((side) => side.played).length > 1 ? sideName(cpGainSide) : undefined}
+              pending={pending}
+              send={send}
+              onSkip={(scope) => rememberReminder(cpGainDismissalKey(cpGainSide.index, cpGainDue.ability), scope, reminderContext)}
+            />
+          ) : null}
+          {attachRoster && setup.active ? (
+            <SetupDialogs setup={setup} attachRoster={attachRoster} problem={problem?.text ?? null} onSimulate={setCombatSelection} />
+          ) : null}
+          {settingUp ? table.map((side) => <RecordPrep key={side.index} setup={setup} side={side} />) : null}
+        </main>
+      </BattleMinimizeContext.Provider>
+    </BattleSetupProvider>
   )
+}
+
+/** Who referees the battle, for the players and for the referee themselves. */
+function Referee({ view }: { view: BattleView }) {
+  return (
+    <p className="text-sm text-dim">
+      {view.refereeing ? (
+        'You’re refereeing: choose each army’s list and run any side from here. The players can join in from their phones.'
+      ) : (
+        <>
+          Refereed by{' '}
+          <Link to="/users/$userId" params={{ userId: view.referee!.id }} className="text-bone hover:underline">
+            {view.referee!.name}
+          </Link>
+        </>
+      )}
+    </p>
+  )
+}
+
+/** How much a phone's tab still lacks. */
+function MissingCount({ count }: { count: number }) {
+  return count ? (
+    <span className="grid size-4.5 shrink-0 place-items-center rounded-full border border-parchment text-3xs font-semibold text-bone">
+      {count}
+      <span className="sr-only"> still to set up</span>
+    </span>
+  ) : null
 }
 
 const needsCardReferences = (side: Side | undefined) =>

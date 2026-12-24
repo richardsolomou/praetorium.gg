@@ -24,7 +24,6 @@ import type { BattleWorkspace } from '../contracts/battleWorkspace'
 import { randomUUID } from 'node:crypto'
 import { connectedOperationFingerprint } from './connectedOperation'
 import { randomToken } from './random'
-import type { AdminBattle } from '../admin'
 import {
   actingSeat,
   battleCapacity,
@@ -48,7 +47,7 @@ import {
   pointsBudgetOf,
   pointsSpent,
 } from '../core/battle'
-import { type BattleView, battleView } from '../core/battleView'
+import { type BattleView, battleView, saysOffLeaderboard } from '../core/battleView'
 import { battleReport, type ReportEntry } from '../core/battleReport'
 import { battleClock, type BattleClock } from '../core/battleClock'
 import { ROSTER_NOT_USABLE } from '../core/rosterUse'
@@ -68,12 +67,13 @@ import { RosterService } from './services/rosterService'
 import { SocialService } from './services/socialService'
 import { BattleFeedService } from './services/battleFeedService'
 import { StandingsService } from './services/standingsService'
+import { AdminLeaderboardService } from './services/adminLeaderboardService'
 import { ProfileService } from './services/profileService'
 import { PreferencesService } from './services/preferencesService'
 import { actingSeatIn, foldHistory, mayWatch, mustFindBattle, isSeated, refereeIdIn, reportScore } from './services/battleHistory'
 import { StandingsRefresh } from './standingsRefresh'
 import type { ScoringDraft } from '../core/scoringDraft'
-import type { BattleCard, BattleHistory, RepositoryPort } from './productRepository'
+import type { BattleHistory, RepositoryPort } from './productRepository'
 import { servedBattleLog } from './savedPicks'
 
 /**
@@ -156,6 +156,7 @@ export class PraetoriumService {
   readonly socialService: SocialService
   readonly battleFeedService: BattleFeedService
   readonly standingsService: StandingsService
+  readonly adminLeaderboardService: AdminLeaderboardService
   readonly profileService: ProfileService
   readonly preferencesService: PreferencesService
 
@@ -198,6 +199,7 @@ export class PraetoriumService {
     )
     this.groupResultsService = new GroupResultsService(repository, clock, this.groupService, this.battleFeedService)
     this.standingsService = new StandingsService(repository, clock, battleFactions, standingsRefresh, this.sealedEventResultsService)
+    this.adminLeaderboardService = new AdminLeaderboardService(repository, standingsRefresh)
     this.profileService = new ProfileService(repository, this.battleFeedService, clock)
     this.preferencesService = new PreferencesService(repository, clock)
   }
@@ -670,12 +672,6 @@ export class PraetoriumService {
     return matchingSealedEventBattles(candidates, userId, input)
   }
 
-  /** Who sat at each of a player's latest battles and how far it got. The battles themselves still open through `mayWatch`. */
-  async adminPlayerBattles(userId: string): Promise<AdminBattle[]> {
-    const { battles } = await this.repository.battlesByUser(userId, { limit: 5 })
-    return battles.map(adminBattleSummary)
-  }
-
   /** False when there was no such battle to delete. */
   async deleteBattleAsAdmin(token: string) {
     const history = await this.repository.battleHistoryByToken(token)
@@ -824,13 +820,19 @@ export class PraetoriumService {
   ): Promise<{ workspace: BattleWorkspace; screen: SeatedScreen }> {
     const { history } = await this.mustAct(token, userId)
     const refereeName = await this.refereeName(history)
-    const workspace = this.workspace(history, userId, refereeName)
+    const { screen } = this.seatedScreen(history, userId, rules, refereeName)
+    const workspace = this.workspace(history, userId, refereeName, screen)
     if (!workspace) throw new Response('this battle exceeds the offline history limit', { status: 409 })
-    return { workspace, screen: this.seatedScreen(history, userId, rules, refereeName).screen }
+    return { workspace, screen }
   }
 
   /** The history a device keeps, with only `userId`'s own alerts and unit notes: a referee's has nobody's. */
-  private workspace(history: BattleHistory, userId: string, refereeName: string | null): BattleWorkspace | undefined {
+  private workspace(
+    { keptOff: _keptOff, imported: _imported, ...history }: BattleHistory,
+    userId: string,
+    refereeName: string | null,
+    { view }: SeatedScreen,
+  ): BattleWorkspace | undefined {
     if (history.log.length > 10_000) return undefined
     return {
       ...history,
@@ -838,6 +840,7 @@ export class PraetoriumService {
       serverSeq: history.log.at(-1)?.seq ?? 0,
       serverNow: this.clock(),
       ...(refereeName ? { refereeName } : {}),
+      ...(view.offLeaderboard ? { offLeaderboard: true } : {}),
     }
   }
 
@@ -854,7 +857,7 @@ export class PraetoriumService {
   async submitWithWorkspace(...args: SubmitArgs): Promise<SubmitAnswer & { workspace?: BattleWorkspace }> {
     const [, userId] = args
     const { answer, history, refereeName } = await this.answer(args)
-    return { ...answer, workspace: this.workspace(history, userId, refereeName) }
+    return { ...answer, workspace: this.workspace(history, userId, refereeName, answer.screen) }
   }
 
   /** The one place a command's answer is built, with the history it was drawn from for the device's copy. */
@@ -976,7 +979,9 @@ export class PraetoriumService {
     return {
       screen: {
         kind: 'battle',
-        view,
+        view: saysOffLeaderboard(state, history.players, { keptOff: Boolean(history.keptOff), imported: Boolean(history.imported) })
+          ? { ...view, offLeaderboard: true }
+          : view,
         clock: battleClock(...fold),
         mission: viewerSide === undefined ? null : missionForSide(viewerSide),
         missions: [...new Set(view.players.map((player) => player.side))].map((side) => ({ side, mission: missionForSide(side) })),
@@ -1045,17 +1050,6 @@ const JOIN_REFUSALS = {
   started: 'this battle has already started',
   full: 'everyone has already joined this battle',
 } as const
-
-function adminBattleSummary(history: BattleCard): AdminBattle {
-  return {
-    token: history.battle.token,
-    createdAt: history.battle.createdAt,
-    lastActivity: history.digest.lastCommandAt ?? history.battle.createdAt,
-    status: history.digest.status,
-    round: history.digest.round,
-    players: history.players.map(({ id, name, side }) => ({ id, name, side })),
-  }
-}
 
 /** The cards the server draws at random off the acting side's deck for a command that takes them; any other command, a chosen draw, or an empty deck comes back as submitted. */
 function withServerDraw(state: BattleState, actor: PlayerId, submitted: Command, randomIndex: (limit: number) => number): Command {

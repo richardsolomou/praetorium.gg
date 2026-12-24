@@ -1,5 +1,5 @@
 import { expect, test } from './test'
-import { seededRoster, signUp, uniqueName, addUnit, practiceBattle, PHONE } from './account'
+import { seededRoster, setupRow, signUp, uniqueName, addUnit, practiceBattle, PHONE } from './account'
 import { lastPathSegment } from './storage'
 
 test('a fielded roster opens as the frozen read-only roster view', async ({ page }) => {
@@ -9,8 +9,8 @@ test('a fielded roster opens as the frozen read-only roster view', async ({ page
   const rosterId = lastPathSegment(page.url())
 
   const battleUrl = await practiceBattle(page, rosterName)
-  // Every army in opens the steps that wait on them.
-  await expect(page.locator('#setup-mission')).toHaveAttribute('data-locked', 'false')
+  // Every army in brings the missions that wait on them.
+  await expect(setupRow(page, 'missions')).toBeVisible()
   const token = lastPathSegment(battleUrl)
   await page.goto(`/rosters/${rosterId}?battle=${token}`)
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex')

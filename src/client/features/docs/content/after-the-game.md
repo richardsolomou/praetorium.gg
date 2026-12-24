@@ -16,7 +16,7 @@ If the list you played is private or unlisted, you're asked whether to make it p
 
 ## The leaderboard
 
-The [leaderboard](/leaderboard) rates everyone on every guided battle they've finished. A rating drifts down while you don't play.
+The [leaderboard](/leaderboard) rates everyone on every battle they've finished with its mission cards dealt. A rating drifts down while you don't play. An administrator can keep a battle off it: the battle stays in your history, and its page says it doesn't count.
 
 A concession counts as a loss, and allies share their side's result. In a team battle, each side is rated on its players' average rating, so beating two players together counts like beating one player of that strength. Each army has one table, whatever rules version you played it under.
 

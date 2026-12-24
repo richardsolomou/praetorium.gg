@@ -194,7 +194,7 @@ components:
 ## Motion
 
 - Motion settles: `--ease-settle`, fast in, no overshoot, exits faster than entrances.
-- A line that becomes current (a tab's underline, the open phone tab's bar, a `now` line segment) draws out from its start, 280ms; a setup step's line draws down.
+- A line that becomes current (a tab's underline, the open phone tab's bar, a `now` line segment) draws out from its start, 280ms.
 - A discarded mission card's strike inks in.
 - A score, command point or roster points figure that changes rises into place, 260ms, keyed on its value.
 - Battle events that arrive while the log is open slide in at its top; the ones it opened with stay still.

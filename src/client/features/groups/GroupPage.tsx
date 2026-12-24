@@ -754,7 +754,7 @@ function GroupLeaderboard({ table, viewerId }: { table: GroupTable | null | unde
       </Intro>
       <Standings table={table.table} viewerId={viewerId ?? undefined} title="Leaderboard" empty="No games finished yet." />
       <p className="text-sm text-faint">
-        Guest, practice and manually tracked games don’t count.
+        Guest and practice games, and games scored by hand, don’t count.
         {table.partial ? ' Only the latest 10,000 games are counted.' : ''}
       </p>
     </div>

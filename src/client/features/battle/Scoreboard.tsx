@@ -26,6 +26,9 @@ type Props = { view: BattleView; clock: BattleClock; sides: Side[]; onboarding?:
 export function Scoreboard({ view, clock, sides, onboarding }: Props) {
   const active = view.players.find((player) => player.isActive)
   const finished = view.status === 'finished'
+  const settingUp = view.status === 'setup'
+  // Before the first turn a side nobody sits on yet still has its score to come, so the strip keeps its shape.
+  const vacant = settingUp ? [0, 1].filter((index) => !sides.some((side) => side.index === index)) : []
 
   return (
     <section
@@ -46,7 +49,7 @@ export function Scoreboard({ view, clock, sides, onboarding }: Props) {
        */}
       <div
         className={`mx-auto grid w-full items-center gap-x-3 gap-y-2 sm:min-h-14 sm:gap-x-6 max-sm:min-h-[4.5rem] ${finished ? 'max-sm:grid-cols-1' : ''} ${
-          sides.length > 1
+          sides.length + vacant.length > 1
             ? 'max-w-7xl grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @max-[16rem]:grid-cols-2'
             : 'max-w-3xl grid-cols-[minmax(0,1fr)_auto] @max-[16rem]:grid-cols-1'
         }`}
@@ -65,6 +68,18 @@ export function Scoreboard({ view, clock, sides, onboarding }: Props) {
             className={finished ? 'max-sm:hidden' : ''}
           />
         ))}
+        {vacant.map((index) => (
+          <p
+            key={index}
+            aria-hidden
+            className={cn(
+              'figure text-3xl leading-none font-bold text-faint sm:text-5xl lg:text-4xl',
+              sides.length ? 'order-3 text-right' : '',
+            )}
+          >
+            0
+          </p>
+        ))}
         {/* Across the top on a phone, so both sides' figures get half the width each below it. */}
         <div
           className={cn(
@@ -74,6 +89,11 @@ export function Scoreboard({ view, clock, sides, onboarding }: Props) {
         >
           {finished ? (
             <Result view={view} sides={sides} />
+          ) : settingUp ? (
+            <>
+              <p className="eyebrow shrink-0">Battle setup</p>
+              <h1 className="shrink-0 font-display text-lg leading-tight font-bold sm:text-xl">Not started</h1>
+            </>
           ) : (
             <>
               <p className="eyebrow shrink-0">
@@ -206,9 +226,9 @@ function SideScore({
         </p>
         {/* Whose turn it is, at a glance: the side taking it has its score underlined in green. */}
         <p className={`flex items-end gap-1.5 ${end ? 'flex-row-reverse' : ''}`}>
-          {/* Keyed on the value, so a new score rises into place and draws the eye across the table. */}
+          {/* Keyed on the value, so a new score rises into place and draws the eye across the table; named, as VP and CP can be equal. */}
           <span
-            key={side.total}
+            key={`vp-${side.total}`}
             data-stat="vp"
             className={cn(
               'figure animate-figure border-b-[3px] pb-0.5 text-3xl leading-none font-bold transition-colors duration-300 sm:text-5xl lg:text-4xl',
@@ -219,7 +239,7 @@ function SideScore({
             {side.total}
           </span>
           <span className="sr-only"> victory points</span>
-          <span key={side.cp} className="readout animate-figure pb-1.5 text-2xs text-dim">
+          <span key={`cp-${side.cp}`} className="readout animate-figure pb-1.5 text-2xs text-dim">
             {side.cp} CP
           </span>
         </p>

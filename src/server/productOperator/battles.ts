@@ -6,6 +6,7 @@ import { battleFoldArgs } from '../../core/offlineBattle'
 import { type ScoringDraft, scoringDraftSchema } from '../../core/scoringDraft'
 import { BATTLE_DIGEST_VERSION, type BattleDigest } from '../../core/battleDigest'
 import type { BattleOrder } from '../../core/battleFilter'
+import { FIXTURE_GROUP_LOCKED } from '../../core/group'
 import { queuedOperation } from '../connectedOperation'
 import { feedCursor, type ProductBase } from './client'
 
@@ -21,6 +22,10 @@ const battleSnapshot = z.object({
       operationId: z.uuid().optional(),
     }),
   ),
+  /** Set only on a battle read by its token that an administrator keeps off the leaderboard. */
+  keptOff: z.literal(true).optional(),
+  /** Set only on a battle read by its token that came from another tracker. */
+  imported: z.literal(true).optional(),
 })
 const battleLink = z.object({ invite: z.string(), invitedIds: z.array(z.string()) })
 
@@ -311,6 +316,10 @@ export function withBattles<B extends ProductBase>(Base: B) {
       return this.read('remove_battle', [battleId, userId], z.boolean())
     }
 
+    async battleCardsForOperator(battleIds: readonly string[]) {
+      return this.read('battle_cards_for_operator', [battleIds], battleFeedResult.shape.battles)
+    }
+
     /** Any battle, whoever opened it; the creator check in `deleteBattle` is the player's rule, not an administrator's. */
     async deleteBattleForOperator(battleId: string) {
       return this.read('delete_battle_for_operator', [battleId], z.boolean())
@@ -370,7 +379,10 @@ export function withBattles<B extends ProductBase>(Base: B) {
       // same rules over the log it refused against, before the resolver touched any state.
       const queued = queuedOperation(input.operationId ? { fingerprint: input.fingerprint } : undefined, input.expectedSeq, command.kind)
       const code =
-        commandRefusal(fold(log), input.userId, command, input.organizer, queued)?.code ?? externalRefusal?.code ?? 'unclassified'
+        (result.reason === FIXTURE_GROUP_LOCKED ? 'league-group-locked' : undefined) ??
+        commandRefusal(fold(log), input.userId, command, input.organizer, queued)?.code ??
+        externalRefusal?.code ??
+        'unclassified'
       return { result: { ...result, code }, log, ...application }
     }
   }

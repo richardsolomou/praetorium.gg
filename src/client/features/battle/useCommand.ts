@@ -16,7 +16,7 @@ import { writeAppSnapshot } from '../../offline/appStorage'
 import { isFetchNetworkFailure } from '../../networkErrors'
 import { battleCommandsPending, sendingBattleCommands } from '../../pendingWrites'
 import { forgetWaitingPress, predictedBattle, savedBattleAt, saveWaitingPress } from '../../offline/battleFunctions'
-import { asSentence } from '../../text'
+import { asSentence, formatList } from '../../text'
 
 /** An army the server builds before it is attached: a saved list it prices and freezes, or one from a faction alone. */
 export type RosterAttachment = Extract<z.infer<typeof submitSchema>['command'], { kind: 'attach-saved-roster' | 'attach-army-only' }>
@@ -41,6 +41,8 @@ export type SendCommand = (
     holds?: (view: BattleView) => string
     /** What the player is told when the command doesn't land, as which steps ahead of it were saved. */
     failed?: string
+    /** Counted in a battle scored by hand, so it is dropped, and said so, once the other device has dealt the mission cards. */
+    byHand?: boolean
   },
 ) => void
 /** Why a command failed, a new object each time, so the same reason twice in a row is said twice. */
@@ -53,6 +55,7 @@ type QueuedCommand = {
   complete?: (appended: boolean) => void
   holds?: (view: BattleView) => string
   failed?: string
+  byHand?: boolean
   /** How many times a stale later step was sent again (`holds`). */
   tries?: number
   /** The operation ID a press made while another waited on its answer was saved on the device under (`saveWaitingPress`). */
@@ -79,8 +82,28 @@ const STEP_RETRIES = 2
 
 const SETUP_CHANGED = 'That choice didn’t save. Choose it again.'
 
+/** What a player counting by hand is told once the other device's deal beats their last points. */
+function lostToDeal(commands: readonly SubmittedCommand[]) {
+  const lost = new Map<string, number>()
+  for (const command of commands) {
+    if (command.kind === 'score') lost.set(`${command.category} VP`, (lost.get(`${command.category} VP`) ?? 0) + command.delta)
+    if (command.kind === 'adjust-cp') lost.set('CP', (lost.get('CP') ?? 0) + command.delta)
+  }
+  const amounts = [...lost].filter(([, delta]) => delta)
+  if (!amounts.length) return null
+  const one = amounts.length === 1 && Math.abs(amounts[0]![1]) === 1
+  const onCard = amounts.every(([what, delta]) => what !== 'CP' && delta > 0)
+  const said = formatList(amounts.map(([what, delta]) => `${delta < 0 ? '−' : ''}${Math.abs(delta)} ${what}`))
+  const next = onCard ? `Add ${one ? 'it' : 'them'} on the card.` : 'Make the change again.'
+  return `${said} ${one ? 'wasn’t' : 'weren’t'} saved: the mission cards were just dealt. ${next}`
+}
+
 function explain({ result, screen }: Answer, item: QueuedCommand, queued: readonly QueuedCommand[]) {
   if (result.outcome === 'appended') return null
+  if (item.byHand && screen?.kind === 'battle' && !screen.view.settings.manual) {
+    const dropped = afterFailedCommand(queued, item, screen.view.seq).dropped
+    return lostToDeal([item, ...dropped].filter((press) => press.byHand).map((press) => press.command))
+  }
   if (result.outcome !== 'stale') return asSentence(result.reason)
   if (screen?.kind !== 'battle') return 'Your opponent got there first. Try that again.'
   const { view } = screen
@@ -408,6 +431,11 @@ export function useCommand(token: string, seq: number) {
 
   const send: SendCommand = useCallback(
     (command, options) => {
+      const held = options?.byHand ? queryClient.getQueryData(battleQuery(token).queryKey) : undefined
+      if (held?.kind === 'battle' && !held.view.settings.manual) {
+        setProblem(lostToDeal([command]))
+        return options?.complete?.(false)
+      }
       const blocking = !options?.background && options?.blocking !== false
       // The controls stay enabled until a result shows, so a second tap on them would act on a screen the first already changed.
       const event = lastClick
@@ -420,6 +448,7 @@ export function useCommand(token: string, seq: number) {
         complete: options?.complete,
         holds: options?.holds,
         failed: options?.failed,
+        byHand: options?.byHand,
       }
       // A command queued behind one still waiting on its answer is saved on the device now, against the history that one
       // leaves, rather than only when its turn to send comes.
@@ -446,7 +475,7 @@ export function useCommand(token: string, seq: number) {
           })
       void drain()
     },
-    [drain, queryClient, seq, settle, token],
+    [drain, queryClient, seq, setProblem, settle, token],
   )
 
   const attachRoster = useCallback(

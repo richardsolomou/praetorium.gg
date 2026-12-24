@@ -693,9 +693,38 @@ export const battleResults = pgTable(
     battleId: text('battle_id').primaryKey(),
     finishedAt: bigint('finished_at', { mode: 'bigint' }).notNull(),
     result: text('result').notNull(),
+    /** The most one side scored by hand before the battle dealt its missions; null where none did. Beside `result` as no rating reads it. */
+    handPoints: integer('hand_points'),
+    /** From the start of play to the last command; null for a score entered without a game tracked here. */
+    playedMs: bigint('played_ms', { mode: 'bigint' }),
   },
   (table) => [index('battle_results_finished_at_idx').on(table.finishedAt)],
 )
+
+/**
+ * The battles and players an administrator keeps off the leaderboard. A decision about the ranking rather than about the
+ * battle, so it never enters a log; deleting the row puts the battle or player back.
+ */
+export const leaderboardExclusions = pgTable('leaderboard_exclusions', {
+  /** `exclusionKey` of the kind and subject. */
+  key: text('key').primaryKey(),
+  kind: text('kind', { enum: ['battle', 'player'] }).notNull(),
+  /** The battle's or player's ID. */
+  subjectId: text('subject_id').notNull(),
+  /** The administrator who decided it, for administrators only; null once their account is deleted. */
+  excludedBy: text('excluded_by'),
+  excludedAt: bigint('excluded_at', { mode: 'bigint' }).notNull(),
+})
+
+/** Battles an administrator judged fine, which leaves them out of the leaderboard check while no reason beyond `reasons` applies. */
+export const leaderboardReviews = pgTable('leaderboard_reviews', {
+  battleId: text('battle_id').primaryKey(),
+  /** The `hintKey` of every reason the battle was listed for as it was judged. */
+  reasons: text('reasons').array().notNull(),
+  /** The administrator who judged it, for administrators only; null once their account is deleted. */
+  reviewedBy: text('reviewed_by'),
+  reviewedAt: bigint('reviewed_at', { mode: 'bigint' }).notNull(),
+})
 
 export const ratingSteps = pgTable(
   'rating_steps',

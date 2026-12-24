@@ -17,6 +17,7 @@ import {
   chooseOption,
   confirmScoring,
   playerPanel,
+  setupRow,
 } from './account'
 import { expectWorkSynced } from './storage'
 import { screenshot } from './screenshots'
@@ -84,7 +85,7 @@ test('source matchup nominations survive undo and reload', async ({ page, browse
   await attachRoster(page, hostRoster)
   await attachRoster(guest, guestRoster)
   await chooseBattlefield(page)
-  await expect(page.locator('#setup-battlefield')).toContainText('Search and Destroy')
+  await expect(setupRow(page, 'battlefield')).toContainText('Search and Destroy')
   await startBattle(page, undefined, false)
   await draw(page, ['Burden Of Trust', 'A Tempting Target'])
 

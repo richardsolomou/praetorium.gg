@@ -45,6 +45,20 @@ it('says why a roster choice did not stick when setup changed underneath it', as
   expect(setProblem).toHaveBeenLastCalledWith('The setup changed while that was saving. Choose the roster again.')
 })
 
+it('says which points counted by hand were lost to a deal on the other device', async () => {
+  writeAppSnapshot.mockResolvedValue(undefined)
+  submit.mockResolvedValueOnce({
+    result: { outcome: 'stale' },
+    screen: { kind: 'battle', view: { status: 'playing', seq: 1, settings: { manual: false } } },
+  })
+  const setProblem = vi.fn()
+  const score = (category: string, delta: number) => ({ command: { kind: 'score', category, delta } as never, basedOn: 0, byHand: true })
+  await drain({ setProblem, queued: { current: [score('secondary', 3), score('primary', 2)] } })
+  expect(setProblem).toHaveBeenLastCalledWith(
+    '3 secondary VP and 2 primary VP weren’t saved: the mission cards were just dealt. Add them on the card.',
+  )
+})
+
 describe('a setup choice another device moved past', () => {
   const stale = (view: object) => {
     writeAppSnapshot.mockResolvedValue(undefined)
