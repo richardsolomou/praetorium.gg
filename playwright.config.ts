@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 import path from 'node:path'
+import { runnerWorkers } from './scripts/e2eShard'
 import { baseURL, catalogue, centrifugoPort, internalPort, port, postgresPort, readyPort, root } from './e2e/stackEnv'
 
 delete process.env.NO_COLOR
@@ -10,10 +11,10 @@ export default defineConfig({
   testIgnore: process.env.DOCS_SCREENSHOTS ? [] : ['docs-screenshots.*.spec.ts'],
   outputDir: process.env.PLAYWRIGHT_OUTPUT_DIR ?? path.join('test-results', path.basename(root)),
   // Each stack, and so each CI shard, owns its Postgres and Centrifugo containers; scripts/e2eShard.ts assigns a shard's tests.
-  // Every test signs up its own players, so tests in one file can share a stack. Two workers is
-  // what one stack sustains: at three, live-update tests start timing out locally.
+  // Every test signs up its own players, so tests in one file can share a stack. A third worker makes live-update tests time
+  // out on a computer that is also running other work.
   fullyParallel: true,
-  workers: 2,
+  workers: process.env.CI ? runnerWorkers : 2,
   // One CI retry turns a flake into a minute on one runner instead of a full rerun; the
   // github reporter still reports the test as flaky, and a local run never retries.
   retries: process.env.CI ? 1 : 0,
