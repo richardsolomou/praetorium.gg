@@ -15,6 +15,7 @@ import { isFetchNetworkFailure } from '../../networkErrors'
 import { battleCommandsPending, sendingBattleCommands } from '../../pendingWrites'
 import { forgetWaitingPress, predictedBattle, savedBattleAt, saveWaitingPress } from '../../offline/battleFunctions'
 import { asSentence, formatList } from '../../text'
+import { confirmedSeq, confirmPrediction, isPrediction, markPrediction, retirePrediction } from '../../battlePredictions'
 import { standingSplit } from './setup/reservesModel'
 
 /** An army the server builds before it is attached: a saved list it prices and freezes, or one from a faction alone. */
@@ -65,12 +66,6 @@ type QueuedCommand = {
 type Prediction = NonNullable<Awaited<ReturnType<typeof predictedBattle>>>
 /** The newest screen worked out on this device as the cache holds it, and the service's screen to return to if a command throws. */
 type Projection = { battle: Prediction; shown: unknown; confirmed: unknown }
-
-/** Screens worked out on this device ahead of the service's answer, with the sequence the service last confirmed. */
-const predictions = new WeakMap<object, number>()
-
-/** The sequence the service last confirmed for `screen`, which commands are queued against while a prediction shows. */
-export const confirmedSeq = (screen: { view: { seq: number } }) => predictions.get(screen) ?? screen.view.seq
 
 /** Commands that change the result, felt as a success; every other one the player sends is a light tap. */
 const MOMENTS = new Set<string>(['score', 'score-secondary', 'score-settlement', 'acknowledge-scoring', 'begin-battle', 'end-battle'])
@@ -258,18 +253,19 @@ async function sendQueued({
         // A realtime refetch that landed while this command was in flight can hold a newer screen than its answer, and so can
         // the predictions of commands queued behind it, unless this one failed and they are about to be dropped. With none
         // queued, no prediction outlives the answer.
-        const shown = queryClient.setQueryData(battleQuery(token).queryKey, (held) =>
+        const key = battleQuery(token).queryKey
+        const held = queryClient.getQueryData(key)
+        const keepsHeld =
           answer.unread ||
           (held?.kind === 'battle' &&
             screen?.kind === 'battle' &&
             held.view.seq > screen.view.seq &&
-            (!predictions.has(held) || (result.outcome === 'appended' && queued.current.length > 0)))
-            ? held
-            : screen,
-        )
+            (!isPrediction(held) || (result.outcome === 'appended' && queued.current.length > 0)))
+        if (held && !keepsHeld) retirePrediction(held)
+        const shown = keepsHeld ? held : queryClient.setQueryData(key, screen)
         // Structural sharing keeps a prediction the answer matches exactly, which would otherwise go on reporting the
         // sequence before this command, so a remounted page sends its next command stale.
-        if (shown?.kind === 'battle' && screen?.kind === 'battle' && shown.view.seq === screen.view.seq) predictions.delete(shown)
+        if (shown?.kind === 'battle' && screen?.kind === 'battle' && shown.view.seq === screen.view.seq) confirmPrediction(shown)
         if (projection?.current && screen?.kind === 'battle') projection.current.confirmed = screen
         if (screen?.kind === 'battle') seen.current = Math.max(seen.current, screen.view.seq)
         if (answer.unread && result.outcome === 'appended') {
@@ -315,8 +311,11 @@ async function sendQueued({
       } catch (error) {
         // Whatever was behind this one was written against a history that never happened.
         const confirmed = projection?.current?.confirmed
-        if (confirmed)
-          queryClient.setQueryData(battleQuery(token).queryKey, (held) => (held && predictions.has(held) ? confirmed : held) as never)
+        const held = queryClient.getQueryData(battleQuery(token).queryKey)
+        if (confirmed && held && isPrediction(held)) {
+          retirePrediction(held)
+          queryClient.setQueryData(battleQuery(token).queryKey, confirmed as never)
+        }
         drop(item)
         for (const candidate of queued.current) drop(candidate)
         const signedOut = isSignedOut(error)
@@ -374,10 +373,10 @@ export async function showPrediction(
   const battle = base && (await predictedBattle(base, command))
   // The service answered meanwhile, so its screen stays.
   if (!battle || settled() || queryClient.getQueryData(key) !== held) return false
-  const confirmed = predictions.has(held) ? projection.current?.confirmed : held
+  const confirmed = isPrediction(held) ? projection.current?.confirmed : held
   // The cache keeps its own copy of what it is given.
   const shown = queryClient.setQueryData(key, battle.screen)!
-  predictions.set(shown, confirmedSeq(held))
+  markPrediction(shown, confirmedSeq(held))
   projection.current = { battle, shown, confirmed }
   return true
 }

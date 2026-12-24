@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import { writesPending } from '../../pendingWrites'
 
@@ -17,7 +17,9 @@ const device = vi.hoisted(() => ({
 vi.mock('../../offline/battleFunctions', () => device)
 
 import { OfflineRefusal } from '../../offline/offlineRefusal'
-import { afterFailedCommand, confirmedSeq, drainCommands, showPrediction } from './useCommand'
+import { confirmedSeq } from '../../battlePredictions'
+import { battleQuery } from '../../queries'
+import { afterFailedCommand, drainCommands, showPrediction } from './useCommand'
 
 const queued = (basedOn: number, background = false) => ({ basedOn, background })
 const begin = { command: { kind: 'begin-battle' } as never, basedOn: 0 }
@@ -294,9 +296,11 @@ it('shows a sync conflict to review without reporting it', async () => {
 })
 
 describe('a command shown before the service answers', () => {
-  const screen = (seq: number) => ({ kind: 'battle', view: { seq } })
+  const screen = (seq: number, by = 'this device') => ({ kind: 'battle', view: { seq, by } })
   async function predicted(...seqs: number[]) {
     const client = new QueryClient()
+    // As on the battle page, whose query keeps the newer of two screens.
+    new QueryObserver(client, { ...battleQuery('battle'), enabled: false }).subscribe(() => {})
     client.setQueryData(['battle', 'battle'], screen(4))
     device.savedBattleAt.mockResolvedValue({ workspace: {}, viewerId: 'alice' })
     const projection = { current: null }
@@ -334,6 +338,9 @@ describe('a command shown before the service answers', () => {
     submit.mockResolvedValueOnce({ result: { outcome: 'appended' }, screen: screen(5) })
     await drainTaps(client, projection, 1)
     expect(confirmedSeq(client.getQueryData(['battle', 'battle'])!)).toBe(5)
+    // It is the service's now, so an older read that lands late doesn't replace it.
+    client.setQueryData(['battle', 'battle'], screen(4))
+    expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(5))
   })
 
   it('keeps a landed command’s result, and sends the next one, when the battle after it could not be read', async () => {
@@ -361,6 +368,35 @@ describe('a command shown before the service answers', () => {
     submit.mockResolvedValueOnce({ result: { outcome: 'refused', reason: 'No.' }, screen: screen(4) })
     await drainTaps(client, projection, 1)
     expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(4))
+  })
+
+  it.each([
+    ['a stale one', [{ result: { outcome: 'stale', seq: 5 }, screen: screen(5, 'the other seat') }], 5],
+    [
+      'the step of a correction that came back stale',
+      [
+        { result: { outcome: 'appended', seq: 5 }, screen: screen(5) },
+        { result: { outcome: 'stale', seq: 6 }, screen: screen(6, 'the other seat') },
+      ],
+      6,
+    ],
+  ])('takes back what it showed for the commands dropped behind %s', async (_, answers, seq) => {
+    const { client, projection } = await predicted(5, 6, 7)
+    for (const answer of answers) submit.mockResolvedValueOnce(answer)
+    await drainTaps(client, projection, 3)
+    expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(seq, 'the other seat'))
+  })
+
+  it('stays shown over a refetch that lands behind it while its commands are on their way', async () => {
+    const { client, projection } = await predicted(5, 6)
+    submit.mockResolvedValueOnce({ result: { outcome: 'appended' }, screen: screen(5) }).mockReturnValueOnce(new Promise(() => {}))
+    client.setQueryData(['battle', 'battle'], screen(4, 'a refetch'))
+    expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(6))
+    submit.mockClear()
+    void drainTaps(client, projection, 2)
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(2))
+    client.setQueryData(['battle', 'battle'], screen(5, 'a refetch'))
+    expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(6))
   })
 
   it('returns to the service’s screen when sending the command fails', async () => {
