@@ -92,8 +92,11 @@ test('a player records each round of an army-wide pick and the opponent reads it
   const own = await datasheet(alice, aliceRoster, 'Intercessor Squad')
   await expect(armyRow(own).getByRole('button', { name: 'Devastator Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(armyRow(own).getByRole('button', { name: 'Tactical Doctrine', exact: true })).toBeEnabled()
-  // The squad's own use this round shows beside the army's, in its own group.
-  const squads = own.getByRole('group', { name: 'Combat Doctrines: Combat Doctrines, this unit only', exact: true })
+  // The squad's own use this round shows beside the army's, in its own group: Gladius Task Force's Adaptive Strategy
+  // where the pinned VS Data records that Stratagem's pick for its target, else one For this unit.
+  const squads = own.getByRole('group', {
+    name: /^Combat Doctrines: (Adaptive Strategy, Stratagem|Combat Doctrines, this unit only)$/,
+  })
   await expect(squads.getByRole('button', { name: 'Assault Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')
   const opponents = await datasheet(bob, aliceRoster, 'Intercessor Squad')
   await expect(armyRow(opponents).getByRole('button', { name: 'Devastator Doctrine', exact: true })).toHaveAttribute('aria-pressed', 'true')

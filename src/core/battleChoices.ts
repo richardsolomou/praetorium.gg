@@ -10,6 +10,7 @@ import {
   shownRuleChoices,
   woundsRemainingRange,
 } from './combatRules'
+import type { StratagemLimit } from './battle'
 import type { CombatOptions } from './combat'
 import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
 import { datasheetCharacteristicKind, datasheetProfileKind } from './datasheetStructure'
@@ -110,6 +111,8 @@ export type ChoiceOverride = { rule: string; selection: ChoiceSelection }
 export type ChoiceRestriction = { rule: string; only: string[]; units: string[] }
 /** A pick as a unit holds it, with the ability or Enhancement that gives it, as Strategic Acumen. */
 export type BattleChoicePick = ChoicePick & { source: string }
+/** A pick a Stratagem gives its target, named by the Stratagem (`source`), with its battle key and how often it may be used. */
+export type StratagemChoicePick = BattleChoicePick & { stratagem: string; stratagemLimit: StratagemLimit }
 
 /** The allowances these texts state for the unit's choices; a leader's only while `attached`. */
 export const allowancesWhile = (stated: readonly StatedAllowance[], attached: boolean): Allowance[] =>

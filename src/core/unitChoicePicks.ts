@@ -1,17 +1,26 @@
 import { type ChoiceClock, choiceLimitOf, type FrozenChoiceLimit } from './armyChoiceLimits'
 import { choiceUsesAcross, type ChoiceUseChange, choiceUseChange } from './armyChoiceUses'
 import { attachedUnits } from './attachedUnits'
-import type { ArmyChoiceUse, UnitState } from './battle'
-import { type BattleChoice, type BattleChoicePick, type ChoiceLasts, savedBattleChoice } from './battleChoices'
+import { armyChoiceClock, type ChoiceBattle } from './armyChoicePress'
+import type { ArmyChoiceUse, PlayerId, StratagemLimit, UnitState } from './battle'
+import {
+  type BattleChoice,
+  type BattleChoicePick,
+  type ChoiceLasts,
+  type ChoicePick,
+  savedBattleChoice,
+  type StratagemChoicePick,
+} from './battleChoices'
 import { PHASES } from './battlePhases'
 import { combatTextKey } from './combatRuleCompiler'
 import { matchesKeywordSelector } from './keywords'
 
 /**
- * A unit's own pick of an army-wide rule's options, as its datasheet offers it: the ability or Enhancement giving it, as
- * Strategic Acumen (none for one the player adds by hand, for a rule VS Data records no pick for), the member of the unit
- * holding it, the options it may take, whether it replaces the army's pick or adds to it, and how often and how long it
- * holds. `all` takes every option at once, with nothing to choose; `rolled` takes one from the dice.
+ * A unit's own pick of an army-wide rule's options, as its datasheet offers it: the ability, Enhancement or Stratagem
+ * giving it, as Strategic Acumen (none for one the player adds by hand, for a rule VS Data records no pick for), the
+ * member of the unit it is recorded under, the options it may take, whether it replaces the army's pick or adds to it,
+ * and how often and how long it holds. `all` takes every option at once, with nothing to choose; `rolled` takes one from
+ * the dice.
  */
 export type UnitPickGroup = {
   source?: string
@@ -22,7 +31,35 @@ export type UnitPickGroup = {
   rolled: boolean
   once: boolean
   lasts?: ChoiceLasts
+  /** Who gives it where the unit doesn't: another unit, as Marneus Calgar gives Master Tactician, or a Stratagem, by its key. */
+  from?: { unit: string; name: string; destroyed: boolean } | { stratagem: string }
+  /** The window one pick of it holds in across every unit it can go to: one unit holding it then keeps it from the rest. */
+  window?: PickWindow
+  /** The ability whose pick it copies, as Demi-company Commander copies a Captain's Strategic Acumen, and the units holding one now. */
+  copies?: { ability: string; from: string[] }
 }
+
+/** How often a pick another unit or a Stratagem gives can be made, across every unit it can go to. */
+export type PickWindow = 'phase' | 'turn' | 'round' | 'battle'
+
+/** A pick another unit gives one friendly unit it selects, with the battle unit giving it, its name, and whether it fell. */
+export type PickGiver = { pick: BattleChoicePick; key: string; name: string; destroyed: boolean }
+
+/**
+ * One unit of the army as the battle stands (`unitChoiceKeys`), with the picks its members' abilities give it and every
+ * keyword its members have, as another unit's datasheet reads it to tell who holds a pick or what a pick copies.
+ */
+export type PickLine = {
+  keys: readonly string[]
+  name: string
+  picks: readonly HeldChoicePick[]
+  keywords: readonly string[]
+  /** The member whose datasheet is open, which a pick For this unit is recorded under. */
+  key?: string
+}
+
+/** The army's units, the picks its units give others, and the picks its Stratagems give their target. */
+export type PickArmy = { lines: readonly PickLine[]; givers: readonly PickGiver[]; stratagems: readonly StratagemChoicePick[] }
 
 /** A pick a member of the unit holds, with the battle unit holding it. */
 export type HeldChoicePick = BattleChoicePick & { holder: string }
@@ -70,22 +107,122 @@ export function unitPickGroups(
   return picks.flatMap((pick) => {
     if (pick.to !== 'unit' || pick.copies || combatTextKey(pick.rule) !== rule || seen.has(pick.source)) return []
     seen.add(pick.source)
-    const named = pick.options
-      ? savedBattleChoice(choice, pick.options).filter((label) => ownOptions(choice).includes(label))
-      : ownOptions(choice)
-    const options = heldTo(pick.notArmyPick ? named.filter((label) => !armyPick.includes(label)) : named, only)
+    const options = pickOptions(choice, pick, armyPick, only)
+    return options.length ? [pickGroup(pick, pick.holder, options, selectionLasts)] : []
+  })
+}
+
+/** The options a pick may take for a unit: those it names, or any, but the army's where it says so, held to `only`. */
+function pickOptions(choice: BattleChoice, pick: ChoicePick, armyPick: readonly string[], only: readonly string[] | undefined) {
+  const named = pick.options
+    ? savedBattleChoice(choice, pick.options).filter((label) => ownOptions(choice).includes(label))
+    : ownOptions(choice)
+  return heldTo(pick.notArmyPick ? named.filter((label) => !armyPick.includes(label)) : named, only)
+}
+
+function pickGroup(
+  pick: BattleChoicePick,
+  holder: string,
+  options: string[],
+  selectionLasts: ChoiceLasts | undefined,
+  once = pick.limit === 'once-per-battle',
+): UnitPickGroup {
+  const lasts = pick.lasts ?? selectionLasts
+  return {
+    source: pick.source,
+    holder,
+    options,
+    with: pick.with ?? 'replaces',
+    all: Boolean(pick.all),
+    rolled: Boolean(pick.rolled),
+    once,
+    ...(lasts ? { lasts } : {}),
+  }
+}
+
+/** A pick's own limit as a window; one stating none is made once a battle round, as it is used once in its phase. */
+const pickWindow = (limit: ChoicePick['limit']): PickWindow =>
+  limit === 'once-per-turn' ? 'turn' : limit === 'once-per-battle' ? 'battle' : 'round'
+
+/** A Stratagem's limit as a window, which holds where its pick states none; one used without limit has none. */
+const stratagemWindow = (limit: StratagemLimit): PickWindow | undefined =>
+  limit === 'battle-round' ? 'round' : limit === 'unlimited' ? undefined : limit
+
+/**
+ * The groups the picks other units and Stratagems give a unit show on its datasheet: each friendly unit's pick for one
+ * unit it selects (`to: 'selected-friendly'`), as Marneus Calgar's Master Tactician, once for each unit giving it, and
+ * each Stratagem's pick for its target, as Adaptive Strategy, where the unit has a keyword the pick asks for, if any.
+ * A pick is recorded under the unit (`holder`), as its own is, and holds for the window its limit, or its Stratagem's,
+ * sets across every unit it can go to.
+ */
+export function givenPickGroups(
+  choice: BattleChoice,
+  army: Pick<PickArmy, 'givers' | 'stratagems'>,
+  target: { holder: string; keywords: readonly string[] },
+  armyPick: readonly string[],
+  selectionLasts: ChoiceLasts | undefined,
+  only?: readonly string[],
+): UnitPickGroup[] {
+  const rule = combatTextKey(choice.rule.name)
+  const fits = (pick: ChoicePick) =>
+    combatTextKey(pick.rule) === rule &&
+    !pick.copies &&
+    (!pick.recipientKeywords?.length || pick.recipientKeywords.some((selector) => matchesKeywordSelector(selector, target.keywords)))
+  const seen = new Set<string>()
+  const once = (id: string) => !seen.has(id) && Boolean(seen.add(id))
+  const fromUnits = army.givers.flatMap(({ pick, key, name, destroyed }) => {
+    if (pick.to !== 'selected-friendly' || !fits(pick) || !once(`${key}:${pick.source}`)) return []
+    const options = pickOptions(choice, pick, armyPick, only)
+    const window = pickWindow(pick.limit)
     if (!options.length) return []
-    const lasts = pick.lasts ?? selectionLasts
+    return [{ ...pickGroup(pick, target.holder, options, selectionLasts), from: { unit: key, name, destroyed }, window }]
+  })
+  const fromStratagems = army.stratagems.flatMap(({ stratagem, stratagemLimit, ...pick }) => {
+    if (pick.to !== 'target' || !fits(pick) || !once(`stratagem:${stratagem}`)) return []
+    const options = pickOptions(choice, pick, armyPick, only)
+    const window = pick.limit ? pickWindow(pick.limit) : stratagemWindow(stratagemLimit)
+    if (!options.length) return []
+    const group = pickGroup(pick, target.holder, options, selectionLasts, window === 'battle')
+    return [{ ...group, from: { stratagem }, ...(window ? { window } : {}) }]
+  })
+  return [...fromUnits, ...fromStratagems]
+}
+
+/** Another unit's pick now, as one that copies it reads it: the unit's name and keywords, the ability, and its options holding now. */
+export type CopiedPick = { name: string; keywords: readonly string[]; source: string; current: readonly string[] }
+
+/**
+ * The groups a unit's picks that copy another unit's show, as a Lieutenant's Demi-company Commander copies a Captain's
+ * Strategic Acumen: the options the units it may copy, by the ability and keywords it names, hold now, which may be none.
+ */
+export function copiedPickGroups(
+  choice: BattleChoice,
+  picks: readonly HeldChoicePick[],
+  copied: readonly CopiedPick[],
+  selectionLasts: ChoiceLasts | undefined,
+  only?: readonly string[],
+): UnitPickGroup[] {
+  const rule = combatTextKey(choice.rule.name)
+  const seen = new Set<string>()
+  return picks.flatMap((pick) => {
+    const copies = pick.copies
+    if (pick.to !== 'unit' || !copies || combatTextKey(pick.rule) !== rule || seen.has(pick.source)) return []
+    seen.add(pick.source)
+    const from = copied.filter(
+      (other) =>
+        other.current.length &&
+        combatTextKey(other.source) === combatTextKey(copies.ability) &&
+        (!copies.keywords?.length || copies.keywords.some((selector) => matchesKeywordSelector(selector, other.keywords))),
+    )
+    const held = new Set(from.flatMap((other) => other.current))
+    const options = heldTo(
+      ownOptions(choice).filter((label) => held.has(label)),
+      only,
+    )
     return [
       {
-        source: pick.source,
-        holder: pick.holder,
-        options,
-        with: pick.with ?? 'replaces',
-        all: Boolean(pick.all),
-        rolled: Boolean(pick.rolled),
-        once: pick.limit === 'once-per-battle',
-        ...(lasts ? { lasts } : {}),
+        ...pickGroup(pick, pick.holder, options, selectionLasts),
+        copies: { ability: copies.ability, from: from.map((other) => other.name) },
       },
     ]
   })
@@ -161,18 +298,24 @@ export function unitPickNow(
 
 /**
  * Which of a unit's groups each battle round's pick of a rule is, as a use names no source: one of every option a group
- * takes all at once is that group's, and any other the first group taking one at a time held by the member it was
- * recorded under, else the first such group. A unit holds one pick of a rule a round, so pressing another group's option
- * replaces the round's pick, as the fold keeps one per unit and round.
+ * takes all at once is that group's, and any other the first group taking one at a time that may take its option, held
+ * by the member it was recorded under, else any that may take it, else as before by holder alone. A unit holds one pick
+ * of a rule a round, so pressing another group's option replaces the round's pick, as the fold keeps one per unit and
+ * round. Two groups alike in all of that, as a Captain's own Strategic Acumen and Master Tactician given to him, can't be
+ * told apart, so the round is the first's.
  */
 export function unitPickRounds(groups: readonly UnitPickGroup[], own: readonly ArmyChoiceUse[]): Map<number, number> {
   const owners = new Map<number, number>()
   for (const round of new Set(own.map((use) => use.round))) {
     const uses = own.filter((use) => use.round === round)
     const used = new Set(uses.map((use) => combatTextKey(use.option)))
+    const last = uses.at(-1)
     const every = groups.findIndex((group) => group.all && group.options.every((label) => used.has(combatTextKey(label))))
-    const single = (holder?: string) => groups.findIndex((group) => !group.all && (holder === undefined || group.holder === holder))
-    owners.set(round, [every, single(uses.at(-1)?.unitKey), single()].find((index) => index >= 0) ?? 0)
+    const takes = (group: UnitPickGroup) => !last || group.options.some((label) => combatTextKey(label) === combatTextKey(last.option))
+    const single = (holder: string | undefined, fit: boolean) =>
+      groups.findIndex((group) => !group.all && (holder === undefined || group.holder === holder) && (!fit || takes(group)))
+    const found = [every, single(last?.unitKey, true), single(undefined, true), single(last?.unitKey, false), single(undefined, false)]
+    owners.set(round, found.find((index) => index >= 0) ?? 0)
   }
   return owners
 }
@@ -189,18 +332,104 @@ export function unitPicksNow(
   clock: ChoiceClock | null,
   round: number,
 ) {
+  return groupUses(choice, groups, uses, keys).map((own, index) => unitPickNow(choice, own, keys, groups[index]!.lasts, clock, round))
+}
+
+/** Each group's uses of a rule across the units the datasheet stands for, by the rounds that are its (`unitPickRounds`). */
+function groupUses(choice: BattleChoice, groups: readonly UnitPickGroup[], uses: readonly ArmyChoiceUse[], keys: readonly string[]) {
   const own = choiceUsesAcross(uses, choice.rule.name, keys)
   const owners = unitPickRounds(groups, own)
-  return groups.map((group, index) =>
-    unitPickNow(
-      choice,
-      own.filter((use) => owners.get(use.round) === index),
-      keys,
-      group.lasts,
-      clock,
-      round,
+  return groups.map((_, index) => own.filter((use) => owners.get(use.round) === index))
+}
+
+/**
+ * Whether a use falls in a pick's window now: any time for one made once a battle, else in the clock's round, and for one
+ * made once a turn or phase in its turn or phase too. Outside play, and for a use with no moment, nothing falls in it.
+ */
+export function inPickWindow(use: ArmyChoiceUse, window: PickWindow, clock: ChoiceClock | null) {
+  if (window === 'battle') return true
+  if (!clock || use.round !== clock.now.round) return false
+  if (window === 'round') return true
+  return use.turn === clock.now.turn && (window === 'turn' || use.phase === clock.now.phase)
+}
+
+/** Who gives a group: the same unit's ability, or the same Stratagem, gives the same pick on every datasheet. */
+const giverOf = (group: UnitPickGroup) =>
+  !group.from ? undefined : 'stratagem' in group.from ? `stratagem:${group.from.stratagem}` : `${group.from.unit}:${group.source}`
+
+/** What the datasheet reads a unit's picks of a rule by (`unitPicksShown`). */
+export type UnitPickRead = {
+  armyPick: readonly string[]
+  selectionLasts: ChoiceLasts | undefined
+  /** The options a unit with these keywords is held to, if any (`unitChoiceRestriction`). */
+  only: (keywords: readonly string[]) => readonly string[] | undefined
+  uses: readonly ArmyChoiceUse[]
+  clock: ChoiceClock | null
+  round: number
+  /** Whether a unit no recorded pick reaches gets one For this unit (`manualPickGroup`). */
+  manual: boolean
+}
+
+/** A group as the datasheet shows it: what it holds now, and the units holding the pick it gives in its window. */
+export type ShownUnitPick = { group: UnitPickGroup; now: ReturnType<typeof unitPickNow>; heldBy: string[] }
+
+/**
+ * Every group of a rule a unit's datasheet shows, with what each holds now: its own picks, those copying another unit's,
+ * those other units give it and those its army's Stratagems give their target (`givenPickGroups`), else one For this
+ * unit. A giver's pick another unit holds in its window names that unit (`heldBy`), so it isn't given twice; a destroyed
+ * giver's group shows only while its pick still holds, as it gives nothing new.
+ */
+export function unitPicksShown(choice: BattleChoice, line: PickLine, army: PickArmy, read: UnitPickRead): ShownUnitPick[] {
+  const host = line.keys[0]!
+  const groupsOf = (unit: PickLine, copied: readonly CopiedPick[]) => {
+    const only = read.only(unit.keywords)
+    return [
+      ...unitPickGroups(choice, unit.picks, read.armyPick, read.selectionLasts, only),
+      ...copiedPickGroups(choice, unit.picks, copied, read.selectionLasts, only),
+      ...givenPickGroups(choice, army, { holder: unit.keys[0]!, keywords: unit.keywords }, read.armyPick, read.selectionLasts, only),
+    ]
+  }
+  const others = army.lines
+    .filter((other) => !other.keys.some((key) => line.keys.includes(key)))
+    .map((other) => {
+      const groups = groupsOf(other, [])
+      const uses = groupUses(choice, groups, read.uses, other.keys)
+      return { other, groups, uses }
+    })
+  const copied = others.flatMap(({ other, groups, uses }) =>
+    groups.flatMap((group, index) =>
+      group.source
+        ? [
+            {
+              ...other,
+              source: group.source,
+              current: unitPickNow(choice, uses[index]!, other.keys, group.lasts, read.clock, read.round).current,
+            },
+          ]
+        : [],
     ),
   )
+  const recorded = groupsOf(line, copied)
+  const manual = manualPickGroup(choice, line.key ?? host, read.selectionLasts, read.only(line.keywords))
+  const groups = recorded.length || !read.manual ? recorded : [manual]
+  const nows = unitPicksNow(choice, groups, read.uses, line.keys, read.clock, read.round)
+  return groups.flatMap((group, index) => {
+    const now = nows[index]!
+    if (group.from && 'unit' in group.from && group.from.destroyed && !now.current.length) return []
+    // A copied option still shows once the unit it was copied from picks another.
+    const shown = group.copies ? { ...group, options: [...new Set([...group.options, ...now.current])] } : group
+    const giver = giverOf(group)
+    const window = group.window
+    const heldBy =
+      giver && window
+        ? others.flatMap(({ other, groups: theirs, uses }) =>
+            theirs.some((each, at) => giverOf(each) === giver && uses[at]!.some((use) => inPickWindow(use, window, read.clock)))
+              ? [other.name]
+              : [],
+          )
+        : []
+    return [{ group: shown, now, heldBy }]
+  })
 }
 
 /**
@@ -260,6 +489,18 @@ export function unitPickRecord(
   label: string,
 ) {
   return { change: unitPickPress(group, now.thisRound, label), unitKey: now.recordedUnder ?? group.holder }
+}
+
+/**
+ * The clock a unit's picks are read by: in play, the moment played, and once the battle ends, the turn it ended in, which
+ * the view names (`resumePlayerId`), so a pick still holding then still shows. A view from before it names that turn reads
+ * the last round's second turn, where most battles end.
+ */
+export function unitPickClock(battle: ChoiceBattle & { resumePlayerId?: PlayerId | null | undefined }, playerId: PlayerId) {
+  if (battle.status !== 'finished') return armyChoiceClock(battle, playerId)
+  const first = battle.players.find((player) => player.id === battle.firstPlayerId)
+  const last = battle.resumePlayerId ?? (first && battle.players.find((player) => player.side !== first.side)?.id)
+  return last ? armyChoiceClock({ ...battle, status: 'playing', activePlayerId: last }, playerId) : null
 }
 
 /** How long a unit's pick holds, as the line under it says it, or nothing where no end is recorded. */

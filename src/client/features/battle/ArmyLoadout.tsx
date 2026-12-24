@@ -7,8 +7,9 @@ import { combatantDatasheetQuery, setupPriceQuery } from '../../queries'
 import { Loadout } from '../rosters/builder/Loadout'
 import { CustomUnitSection } from '../rosters/builder/CustomUnit'
 import type { ChoiceBattle, UnitChoiceRead } from '../rosters/builder/BattleChoices'
-import { armyChoiceClock, type ChoiceBattle as ClockBattle } from '../../../core/armyChoicePress'
-import { type HeldChoicePick, unitChoiceKeys } from '../../../core/unitChoicePicks'
+import { type HeldChoicePick, unitChoiceKeys, unitPickClock } from '../../../core/unitChoicePicks'
+import { useArmyPickSources } from './armyPickSources'
+import { unitName } from './choiceUnits'
 import { sampleChoiceScope } from '../rosters/builder/battleChoicePicks'
 import { isSampleSeat } from '../../../contracts/battles'
 import { normalisePicks } from '../rosters/rosterPicks'
@@ -36,6 +37,7 @@ export function ArmyLoadout({
   choiceRound = 0,
   recordChoice,
   battle,
+  token,
 }: {
   army: Army
   unit: UnitState
@@ -48,7 +50,9 @@ export function ArmyLoadout({
    */
   recordChoice?: (rule: string, change: ChoiceUseChange & { rolled?: true }, unitKey?: string) => void
   /** The battle's moment and seats, which a unit's own pick is read against: how long it holds. */
-  battle?: ClockBattle
+  battle?: UnitPickBattle
+  /** The battle whose frozen copy of the army is read for the picks its other units give. */
+  token?: string
 }) {
   const built = army.roster!.built!
   const picks = normalisePicks(built.picks ?? [])
@@ -58,7 +62,7 @@ export function ArmyLoadout({
   const { data: priced, error, isPending } = useQuery(setupPriceQuery({ ...built, detachmentIds, fielded }, picks))
   const selected = priced?.units[army.units.findIndex((candidate) => candidate.key === unit.key)]
   const standing = standingLoadoutPicks(picks, army.units, priced?.units ?? [])
-  const unitChoices = useUnitChoices(army, unit, standing, priced?.units ?? [], battle, recordChoice)
+  const unitChoices = useUnitChoices(army, unit, standing, priced?.units, battle, token, recordChoice)
   const choiceBattle = {
     ...loadoutPicksBattle(picks, army.units, priced?.units ?? [], army.roster!.fieldedAt ?? 0),
     // In a battle the army's army-wide pick is its latest use the battle recorded, never the list's.
@@ -168,16 +172,10 @@ export function ArmyLoadout({
 
 const ignoreEdit = () => undefined
 
-/**
- * The clock a unit's own picks are read by: in play, the moment played, and once the battle ends, its last round's second
- * turn, where most battles end, so a pick still holding then still shows. The view names no turn once a battle ends.
- */
-function loadoutClock(battle: ClockBattle, playerId: Army['playerId']) {
-  if (battle.status !== 'finished') return armyChoiceClock(battle, playerId)
-  const first = battle.players.find((player) => player.id === battle.firstPlayerId)
-  const last = first && battle.players.find((player) => player.side !== first.side)
-  return last ? armyChoiceClock({ ...battle, status: 'playing', activePlayerId: last.id }, playerId) : null
-}
+/** The battle a unit's picks are read against: its moment, its seats, and whose turn it ended in (`unitPickClock`). */
+type UnitPickBattle = Parameters<typeof unitPickClock>[0]
+
+const NO_SOURCES = { lines: [], givers: [] }
 
 /**
  * What the datasheet reads of the unit's own picks (`UnitChoiceRead`): the units it stands for as the battle stands, the
@@ -189,11 +187,14 @@ function useUnitChoices(
   army: Army,
   unit: UnitState,
   standing: readonly RosterPick[],
-  priced: readonly { key: number; entryId: string }[],
-  battle: ClockBattle | undefined,
+  placed: readonly { key: number; entryId: string }[] | undefined,
+  battle: UnitPickBattle | undefined,
+  token: string | undefined,
   record: ((rule: string, change: ChoiceUseChange & { rolled?: true }, unitKey?: string) => void) | undefined,
 ): UnitChoiceRead {
   const built = army.roster!.built!
+  const priced = placed ?? []
+  const sources = useArmyPickSources(army, token, placed, Boolean(battle))
   const keys = unitChoiceKeys(army.units, unit.key)
   const fallen = fallenPicks(army.units, priced)
   // Outside a battle there is no unit pick to read, so no member's datasheet is asked for.
@@ -224,12 +225,18 @@ function useUnitChoices(
   const keywords = [...new Set(members.flatMap((_, at) => reads[at]?.data?.selected?.keywords ?? []))]
   return {
     key: unit.key,
+    name: keys
+      .flatMap((key) => army.units.find((each) => each.key === key) ?? [])
+      .map(unitName)
+      .join(' + '),
     keys,
     picks,
     keywords,
-    settled: reads.every((read, at) => read.isSuccess || !asked[at]),
+    // The other units are read too, so a pick another unit gives isn't read as missing, or held by nobody, while they load.
+    settled: reads.every((read, at) => read.isSuccess || !asked[at]) && Boolean(sources),
+    army: sources ?? NO_SOURCES,
     ...(built.choiceLimits ? { limits: built.choiceLimits } : {}),
-    clock: battle ? loadoutClock(battle, army.playerId) : null,
+    clock: battle ? unitPickClock(battle, army.playerId) : null,
     round: battle?.round ?? 0,
     ...(record ? { record } : {}),
   }
