@@ -275,12 +275,14 @@ export function RosterDiscoveryPage({
   const likeNames = loadoutNames(priced.flatMap(({ data }) => data?.units ?? []))
   /** The Unit filter value whose loadout the dialog is setting. */
   const [refining, setRefining] = useState<string | null>(null)
-  const own = new Set(chosenFactions.map((faction) => faction.displayName))
+  const own = new Map(chosenFactions.map((faction) => [faction.displayName, emblems.get(faction.slug)]))
   const unitGroups = [...groupBy(availableUnits, (unit) => unit.from)]
     .toSorted(([left], [right]) => Number(own.has(right)) - Number(own.has(left)) || left.localeCompare(right))
     .map(([label, units]) => ({
       label,
-      items: units.map(({ id, name }) => ({ label: name, value: id })).toSorted((left, right) => left.label.localeCompare(right.label)),
+      items: units
+        .map(({ id, name }) => ({ label: name, value: id, faction: own.get(label) }))
+        .toSorted((left, right) => left.label.localeCompare(right.label)),
     }))
   const dimensions: FilterDimension[] = [
     ...(discover ? [{ key: 'source', label: 'Source', groups: ungrouped([...DISCOVER_SOURCES]), pinned: true }] : []),

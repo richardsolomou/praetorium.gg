@@ -1,14 +1,19 @@
 import { type Facet, facetActive } from '../../../core/listFilter'
 import type { FilterDimension } from '../../components/FilterBar'
 import { FactionMark } from '../../components/FactionMark'
-import { shareLabel } from '../../text'
+import { countLabel, shareLabel } from '../../text'
 
-/** How many of each kind the line names; with no faction chosen the factions alone lead to the rest. */
-const NAMED: Readonly<Record<string, number>> = { faction: 6, detachment: 3, unit: 6 }
+const KINDS = [
+  { key: 'faction', title: 'Most taken factions' },
+  { key: 'detachment', title: 'Most taken Detachments' },
+  { key: 'unit', title: 'Most taken units' },
+] as const
+const NAMED = 6
 
 /**
- * What most of the tournament lists shown take, on one line under the filters it presses: a kind already filtered on
- * leaves it, so what stays is always a way to narrow further.
+ * What most of the tournament lists shown take, a line for each kind under the filters it presses: a kind already filtered
+ * on leaves, so what stays is always a way to narrow further. With no faction chosen, a Detachment or a unit says how many
+ * lists take it, since a share of every army's lists would mostly say how many play its faction.
  */
 export function MostTaken({
   dimensions,
@@ -19,44 +24,55 @@ export function MostTaken({
   value: Readonly<Record<string, Facet | undefined>>
   onChange: (key: string, facet: Facet) => void
 }) {
-  const open = dimensions.filter((dimension) => dimension.shares && !facetActive(value[dimension.key]))
-  const kinds = value.faction?.in.length ? open : open.filter(({ key }) => key === 'faction')
-  const named = kinds.flatMap(({ key, label, groups, shares }) => {
-    const options = groups
+  const across = !value.faction?.in.length
+  const optionsOf = (key: string) => {
+    const dimension = dimensions.find((candidate) => candidate.key === key)
+    return (dimension?.groups ?? [])
       .flatMap((group) => group.items)
-      .flatMap((option) => {
-        const share = shares!.of(Number(option.detail), option.value)
-        return share ? [{ option, share }] : []
+      .map((option) => {
+        const count = Number(option.detail)
+        return { option, count, share: dimension?.shares?.of(count, option.value) ?? null }
       })
-      .toSorted((left, right) => right.share - left.share || left.option.label.localeCompare(right.option.label))
-      .slice(0, NAMED[key])
-    return options.length ? [{ key, label, options }] : []
+  }
+  // Too few lists for a share are too few to call anything most taken.
+  const enough = optionsOf('faction').some(({ share }) => share)
+  const named = KINDS.flatMap(({ key, title }) => {
+    if (facetActive(value[key])) return []
+    const counted = across && key !== 'faction'
+    const options = optionsOf(key)
+      .filter(({ count, share }) => (counted ? enough && count > 0 : share))
+      .toSorted((left, right) => right.count - left.count || left.option.label.localeCompare(right.option.label))
+      .slice(0, NAMED)
+      .map(({ option, count, share }) => ({ option, taken: counted ? countLabel(count, 'list') : `${shareLabel(share!)}` }))
+    return options.length ? [{ key, title, options }] : []
   })
   if (!named.length) return null
   return (
-    <fieldset
-      aria-label="Most taken in these lists"
-      data-most-taken
-      className="no-scrollbar phone-bleed flex min-w-0 items-center gap-x-6 overflow-x-auto bleed-px-0 text-xs whitespace-nowrap max-sm:-my-1"
-    >
-      {named.map(({ key, label, options }, at) => (
-        <span key={key} className="flex shrink-0 items-center gap-x-4 text-dim">
-          <span aria-hidden>{at ? `${label}s` : `Most taken ${key === 'faction' ? 'factions' : `${label}s`}`}</span>
-          {options.map(({ option, share }) => (
+    <div data-most-taken className="text-xs">
+      {named.map(({ key, title, options }) => (
+        <fieldset
+          key={key}
+          aria-label={title}
+          className="no-scrollbar phone-bleed flex min-w-0 items-center gap-x-4 overflow-x-auto bleed-px-0 whitespace-nowrap text-dim"
+        >
+          <span aria-hidden className="shrink-0 sm:w-40">
+            {title}
+          </span>
+          {options.map(({ option, taken }) => (
             <button
               key={option.value}
               type="button"
-              aria-label={`${label}: ${option.label}, taken by ${shareLabel(share)} of lists`}
+              aria-label={`${option.label}, taken by ${taken}${taken.endsWith('%') ? ' of lists' : ''}`}
               onClick={() => onChange(key, { in: [option.value], out: [] })}
-              className="group flex h-11 shrink-0 items-center gap-1.5 sm:h-8"
+              className="group flex h-10 shrink-0 items-center gap-1.5 sm:h-8"
             >
               {option.faction ? <FactionMark faction={option.faction} size="sm" /> : null}
               <span className="text-bone underline decoration-runner-hi underline-offset-4 group-hover:text-info">{option.label}</span>
-              <span className="readout">{shareLabel(share)}</span>
+              <span className="readout">{taken}</span>
             </button>
           ))}
-        </span>
+        </fieldset>
       ))}
-    </fieldset>
+    </div>
   )
 }

@@ -139,9 +139,8 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
   const offeredBy = new Map<string, Set<string>>()
   for (const { slug, detachments } of families)
     for (const { name } of detachments) offeredBy.set(routeSlug(name), (offeredBy.get(routeSlug(name)) ?? new Set()).add(slug))
-  /** A Detachment's faction or, where several offer it, the book they share a heading with. */
-  const emblemOf = (detachment: string) => {
-    const every = offeredBy.get(detachment)
+  /** The faction a Detachment or unit belongs to or, where several do, the book they share a heading with. */
+  const emblemOf = (every: ReadonlySet<string> | undefined) => {
     // Among the factions chosen it wears theirs, where one alone offers it.
     const own = [...(every ?? [])].filter((slug) => facets.faction?.in.includes(slug))
     const offering = own.length ? new Set(own) : every
@@ -157,8 +156,15 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
         .flatMap(({ detachments }) => detachments.map((detachment) => [detachment.slug, detachment.name] as const)),
     ),
   ]
-    .map(([value, label]) => ({ value, label, faction: emblemOf(value) }))
+    .map(([value, label]) => ({ value, label, faction: emblemOf(offeredBy.get(value)) }))
     .toSorted((left, right) => left.label.localeCompare(right.label))
+  // Whose lists take each unit, so one a single faction fields wears its emblem and an ally of several armies wears none.
+  const fieldedBy = new Map<string, Set<string>>()
+  for (const { list, faction } of read) {
+    const slug = families.find(({ family }) => family === listFamilyId(list))?.slug
+    if (!slug || !faction) continue
+    for (const { id } of list.datasheets) fieldedBy.set(id, (fieldedBy.get(id) ?? new Set()).add(slug))
+  }
   // Units follow the factions chosen too, so the choices are what those lists field, once each, and an ID a link chose.
   const chosenUnits = new Set([...(facets.unit?.in ?? []), ...(facets.unit?.out ?? [])])
   const unitChoices = [
@@ -174,7 +180,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
         ),
     ),
   ]
-    .map(([value, label]) => ({ value, label }))
+    .map(([value, label]) => ({ value, label, faction: emblemOf(fieldedBy.get(value)) }))
     .toSorted((left, right) => left.label.localeCompare(right.label))
   const dimensions: FilterDimension[] = [
     { key: 'faction', label: 'Faction', groups: factionGroups, pinned: true },
