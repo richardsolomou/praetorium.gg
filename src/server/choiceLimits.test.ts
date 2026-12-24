@@ -513,14 +513,9 @@ it('keeps a selection at a battle moment and a roll whose duplicates have no eff
 })
 
 // Code Chivalric's Oath, a Deed and a Quality each chosen or rolled on its own as Read Mission Objectives ends, and Heroes
-// of Legend's extra Oaths, as VS Data is to record them (vs-data selection.parts). The option names are the record's
-// printed names, synthetic until a release carries the options.
-const DEEDS = ['We vow to lay low the tyrant...', 'We swear to reclaim the realm...', 'We pledge to reap a great tally...']
-const QUALITIES = [
-  '...with all our martial valour risen over all.',
-  '...and we are eager for the challenge.',
-  '...yet shall our legacy be unsullied.',
-]
+// of Legend's extra Oaths, as VS Data is to record them (vs-data selection.parts). The option names are placeholders.
+const DEEDS = ['First Deed', 'Second Deed', 'Third Deed']
+const QUALITIES = ['First Quality', 'Second Quality', 'Third Quality']
 const oath = {
   choose: 1,
   roll: { count: 1, spends: true, duplicates: 'no-effect' },
@@ -603,7 +598,10 @@ const oathUse = (name: string, round: number, extra: Pick<ArmyChoiceUse, 'rolled
 /** What the authority blocks of each use recorded in turn after the ones before it, by option. */
 const blocked = (limit: FrozenChoiceLimit, uses: ArmyChoiceUse[]) =>
   uses.flatMap((use, at) => {
-    const block = choiceChangeBlocks(limit, uses.slice(0, at), clockAt(use), { removed: [], added: [use] }).get(use.option)
+    const block = choiceChangeBlocks(limit, uses.slice(0, at), clockAt({ round: use.round, phase: 'command', turn: ALICE }), {
+      removed: [],
+      added: [use],
+    }).get(use.option)
     return block ? [`${use.option}: ${block}`] : []
   })
 

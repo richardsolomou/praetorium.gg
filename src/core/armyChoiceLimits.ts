@@ -1,12 +1,17 @@
 import type { ArmyChoiceUse, BattleMoment, PlayerId } from './battle'
 import { PHASES, type Phase } from './battlePhases'
-import type { ChoiceSelection } from './battleChoices'
+import type { ChoiceLasts, ChoiceSelection } from './battleChoices'
 import { foldedText } from './text'
 
 /** Spent options of a rule the army may pick again, `count` times between them, as a Detachment's rule gives them. */
 export type FrozenExtraUse = { source: string; options?: string[]; count: number }
 /** The only options of the rule units matching `units` can ever have, and the rule that says so. */
 export type FrozenChoiceRestriction = { source: string; only: string[]; units: string[] }
+/**
+ * One part of a pick made of parts as fielding froze it, with its own pick and how long it holds. Nothing limits a part on
+ * its own yet: the authority reads the whole selection around the parts, written so it limits no less than they do.
+ */
+export type FrozenChoicePart = { name: string; options: string[]; choose: number; roll?: ChoiceSelection['roll']; lasts: ChoiceLasts }
 /**
  * How the army picks one rule's options, as fielding froze it from the rules its list holds (`withFrozenChoiceLimits`):
  * the rule's selection, or the one another rule puts in its place (`selectionFrom`); the extra uses of spent options its
@@ -15,7 +20,7 @@ export type FrozenChoiceRestriction = { source: string; only: string[]; units: s
  */
 export type FrozenChoiceLimit = {
   rule: string
-  selection?: ChoiceSelection
+  selection?: Omit<ChoiceSelection, 'parts'> & { parts?: FrozenChoicePart[] }
   selectionFrom?: string
   extraUses?: FrozenExtraUse[]
   restrictions?: FrozenChoiceRestriction[]

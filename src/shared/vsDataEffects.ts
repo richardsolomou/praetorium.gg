@@ -546,7 +546,7 @@ const choiceLastsSchema = z.enum(['phase', 'battle-round', 'next-own-turn', 'nex
 /** A moment a new pick opens: a moment of the battle, in some battle rounds alone where `rounds` names them, or one before the first. */
 const choiceMomentSchema = z.union([
   timingSchema.extend({ rounds: z.array(z.int().min(1)).min(1).optional() }),
-  z.strictObject({ at: z.enum(['battle-formations', 'battle-start']) }),
+  z.strictObject({ at: z.enum(['read-mission-objectives', 'battle-formations', 'battle-start']) }),
 ])
 const selectionSchema = z.strictObject({
   choose: z.int().min(1),
@@ -556,6 +556,12 @@ const selectionSchema = z.strictObject({
   lasts: choiceLastsSchema,
   stacks: z.literal(true).optional(),
   starts: optionNamesSchema.optional(),
+  // A pick made of parts, each from its own options and lasting as long as its own `lasts` says, or the selection's:
+  // `choose` and `roll` pick from each part (vs-data selection.parts).
+  parts: z
+    .array(z.strictObject({ name: z.string().min(1), options: optionNamesSchema, lasts: choiceLastsSchema.optional() }))
+    .min(2)
+    .optional(),
 })
 /**
  * A rule's options and how they are picked, VS Data's `options`: by the army (`selection`), and by another rule's extra
@@ -914,14 +920,18 @@ const reminderTimingOf = (timing: z.infer<typeof timingSchema>) =>
 const phaseEnd = (phase: ReminderPhase, turn: ReminderTiming['turn']): ReminderTiming => ({ moment: 'phase-end', phase, turn })
 
 type VsDataChoiceMoment = z.infer<typeof choiceMomentSchema>
-type BeforeBattle = Extract<VsDataChoiceMoment, { at: 'battle-formations' | 'battle-start' }>
+type BeforeBattle = Extract<VsDataChoiceMoment, { at: 'read-mission-objectives' | 'battle-formations' | 'battle-start' }>
 const beforeBattle = (moment: VsDataChoiceMoment): moment is BeforeBattle =>
-  moment.at === 'battle-formations' || moment.at === 'battle-start'
-/** A selection with each moment a pick opens in a reminder's terms, so a reader matches it to the battle's moments as alerts are. */
+  moment.at === 'read-mission-objectives' || moment.at === 'battle-formations' || moment.at === 'battle-start'
+/**
+ * A selection with each moment a pick opens in a reminder's terms, so a reader matches it to the battle's moments as alerts are.
+ * Praetorium takes every moment before the first battle round from round 1, so Read Mission Objectives reads as battle
+ * formations, a moment a bundle from before it knows too.
+ */
 const choiceSelectionOf = ({ at, ...selection }: z.infer<typeof selectionSchema>): ChoiceSelection => ({
   ...selection,
   at: at.map((moment): ChoiceMoment => {
-    if (beforeBattle(moment)) return { moment: moment.at }
+    if (beforeBattle(moment)) return { moment: moment.at === 'read-mission-objectives' ? 'battle-formations' : moment.at }
     const { rounds, ...timing } = moment
     return { ...reminderTimingOf(timing), ...(rounds ? { rounds } : {}) }
   }),

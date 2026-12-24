@@ -72,7 +72,13 @@ export type ChoiceSelection = {
   lasts: ChoiceLasts
   stacks?: true
   starts?: string[]
+  parts?: ChoicePart[]
 }
+/**
+ * One part of a pick made of parts, as Code Chivalric's Oath is a Deed and a Quality: the selection's `choose` and `roll`
+ * pick from each part's own options, the pick holding as long as its own `lasts` says, or the selection's.
+ */
+export type ChoicePart = { name: string; options: string[]; lasts?: ChoiceLasts }
 /**
  * Spent options of another rule, by name, the army may pick again: any of them, or only `options`, `count` times between
  * them, while its army has a unit matching `whileArmyHas`, as Mastered Doctrines needs Marneus Calgar.

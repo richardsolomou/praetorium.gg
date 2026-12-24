@@ -1,5 +1,6 @@
 import type { FrozenChoiceLimit } from '../core/armyChoiceLimits'
 import { fieldedPicks, type Roster } from '../core/battle'
+import type { ChoiceSelection } from '../core/battleChoices'
 import { ROSTER_NAME_MAX_LENGTH } from '../core/battleFormat'
 import { CHOICE_LIMIT_ENTRIES_MAX, CHOICE_LIMITS_MAX, choiceLimitSchema } from '../core/commands'
 import { matchesKeywordSelector } from '../core/keywords'
@@ -60,6 +61,31 @@ function alwaysActivated(facts: TextFacts | undefined) {
     const choice = compiled?.choices[compiled.defaultChoice - 1]
     return choice && !choice.units && !choice.selected ? choice.effects.flatMap((effect) => effect.activates ?? []).map(key) : []
   })
+}
+
+/**
+ * A selection as fielding freezes it. A pick made of parts keeps each part's own pick and how long it holds, and around
+ * them the whole in the terms the pick authority, and a bundle from before parts that strips them, reads: `choose` the
+ * picks of every part at one moment, no roll of its own, since a roll of the whole would count a chosen part and a rolled
+ * one as two moments, and holding the battle while any part does, since a part that holds until completed would wait on
+ * one that never is. So no reader blocks a legal pick; each part's own limits wait on a reader of parts.
+ */
+const frozenSelection = ({ parts, ...selection }: ChoiceSelection) => {
+  if (!parts) return selection
+  const { roll, ...whole } = selection
+  const lasts = (part: (typeof parts)[number]) => part.lasts ?? selection.lasts
+  return {
+    ...whole,
+    choose: selection.choose * parts.length,
+    lasts: parts.some((part) => lasts(part) === 'battle') ? ('battle' as const) : selection.lasts,
+    parts: parts.map((part) => ({
+      name: part.name,
+      options: part.options,
+      choose: selection.choose,
+      ...(roll ? { roll } : {}),
+      lasts: lasts(part),
+    })),
+  }
 }
 
 /**
@@ -145,7 +171,7 @@ export function withFrozenChoiceLimits<T extends Roster>(roster: T, loaded: Load
       if (!selection && !extraUses.length && !restrictions.length && !allActive) continue
       const limit = choiceLimitSchema.safeParse({
         rule,
-        ...(selection ? { selection } : {}),
+        ...(selection ? { selection: frozenSelection(selection) } : {}),
         ...(override ? { selectionFrom: override.source } : {}),
         ...(extraUses.length ? { extraUses: extraUses.slice(0, CHOICE_LIMIT_ENTRIES_MAX) } : {}),
         ...(restrictions.length ? { restrictions: restrictions.slice(0, CHOICE_LIMIT_ENTRIES_MAX) } : {}),
