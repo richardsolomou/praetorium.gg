@@ -3,7 +3,7 @@ import { nicknamedUnit } from './unitNotes'
 import { attachedUnitList, attachedHost, attachedUnits } from './attachedUnits'
 import { refuse, sidePlayers } from './battlePrimitives'
 import { countedIn, type Passenger, type TransportLoad, transportLoad, transportRule } from './transport'
-import type { SubmittedUnit, UnitState, Command, Refusal, BattleState } from './battle'
+import type { GrantPick, SubmittedUnit, UnitState, Command, Refusal, BattleState } from './battle'
 
 export const UNIT_FORMATIONS = ['battlefield', 'strategic-reserves', 'deep-strike', 'embarked'] as const
 export type UnitFormation = (typeof UNIT_FORMATIONS)[number]
@@ -404,4 +404,21 @@ export function casualtyRefusal(units: readonly UnitState[], command: Extract<Ca
     if (left + command.delta > models * wounds) return refuse('out-of-range', 'that is more wounds than the unit has')
   }
   return embarkedCapacityError(units, unit, casualtyOutcome(unit, command))
+}
+
+const holdsDeployment = (unit: UnitState, ability: GrantPick['ability']) =>
+  ability === 'deep-strike' ? Boolean(unit.formationOptions?.includes(ability)) : Boolean(unit.prebattleRules?.includes(ability))
+
+/** Gives a unit a deployment ability a pick brings, or takes it away, without touching the arrays its roster froze. */
+export function giveDeployment(unit: UnitState, ability: GrantPick['ability'], on: boolean) {
+  if (ability === 'deep-strike')
+    unit.formationOptions = on ? [...(unit.formationOptions ?? []), ability] : unit.formationOptions?.filter((option) => option !== ability)
+  else unit.prebattleRules = on ? [...(unit.prebattleRules ?? []), ability] : unit.prebattleRules?.filter((rule) => rule !== ability)
+}
+
+/** Records a rule's pick of a unit, and gives it the ability the pick brings where it lacks it. */
+export function grantDeployment(unit: UnitState, rule: string, ability: GrantPick['ability']) {
+  const added = !holdsDeployment(unit, ability)
+  if (added) giveDeployment(unit, ability, true)
+  unit.picked = [...(unit.picked ?? []), { rule, ability, added }]
 }

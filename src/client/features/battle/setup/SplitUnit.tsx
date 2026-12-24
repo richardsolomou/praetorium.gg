@@ -11,7 +11,7 @@ import { Stepper } from '../../../components/Stepper'
 import type { Army } from '../../../sides'
 import { CHOOSABLE, CHOSEN } from './chrome'
 import { asSentence, formatList } from '../../../text'
-import { armyCombatantsQuery } from '../armyPickSources'
+import { armyCombatantsQuery, fieldedPlacement } from '../armyPickSources'
 
 export type SplitCommand = Extract<Command, { kind: 'split-unit' }>
 type Unit = Army['units'][number]
@@ -103,19 +103,16 @@ export function SplitUnitPanel({
     ...armyCombatantsQuery(army, view.token),
     enabled: kept.length > 0 && Boolean(army.roster?.built?.picks?.length),
   })
-  const abilities = datasheets.data?.[fieldedPlace(army.units, unit)]?.selected.abilities
-  const keeping = abilities
-    ? kept.filter((name) => abilities.some((ability) => sameWargear(ability.name, name)))
-    : datasheets.isError
-      ? kept
-      : []
+  const loading = kept.length > 0 && datasheets.isLoading
+  const placed = fieldedPlacement(army.units, army.roster?.built?.picks ?? [])[fieldedPlace(army.units, unit)]
+  const abilities = placed && datasheets.data?.[placed.key]?.selected.abilities
+  const keeping = abilities ? kept.filter((name) => abilities.some((ability) => sameWargear(ability.name, name))) : loading ? [] : kept
   const { keeps, ...plain } = draft
   const split: UnitSplit = keeping.length ? { ...plain, keeps: keeps ?? (1 as const) } : plain
 
   const lines = original.modelLines ?? [{ name: original.name, models: original.models, wargear: [] }]
   const riding = split.models.reduce((total, count) => total + count, 0)
   const refusal = refusalOf(split)
-  const loading = kept.length > 0 && datasheets.isLoading
   // Everyone who joined the unit, with whichever half they are now.
   const riders = army.units.filter((member) => member.attachedTo === unit.key || (secondHalf && member.attachedTo === secondHalf.key))
   const place = `the ${transport?.name ?? 'transport'}`

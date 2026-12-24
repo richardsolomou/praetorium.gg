@@ -308,14 +308,14 @@ const withFrozenWoundsRead = <T extends { selected: Datasheet; rules: CombatRule
  * The frozen units at `pickIndices` with `inactivePicks` gone, null for one the freeze holds as unavailable, or null
  * where the freeze holds any of them in no such set, which the caller reads from the catalogue. `asked` gives the picks a
  * battle asks with, whose `attachedTo` leaves out what a split squad's half isn't joined by while it stands, and the squads
- * the list could split: only one of those reads apart from a standing Leader (`apartKey`).
+ * the battle split: only one of those reads apart from a standing Leader (`apartKey`).
  */
 export function frozenCombatants(
   frozen: FrozenCombat,
   picks: readonly RosterPick[],
   pickIndices: readonly number[],
   inactivePicks: readonly number[],
-  asked?: { picks: readonly { attachedTo?: number }[]; splittable: readonly number[] },
+  asked?: { picks: readonly { attachedTo?: number }[]; split: readonly number[] },
 ): (FrozenCombatant | null)[] | null {
   const expanded = new Map<number, unknown>()
   const expand = (value: unknown): unknown => {
@@ -333,7 +333,7 @@ export function frozenCombatants(
     const host = attachmentHost(picks, pickIndex)
     const members = groups.get(host) ?? []
     const standing = members.filter((index) => !inactivePicks.includes(index))
-    const apart = asked?.splittable.includes(host)
+    const apart = asked?.split.includes(host)
       ? standing.filter(
           (index) => asked.picks[index]?.attachedTo === undefined && picks[index]!.attachedTo === host && standing.includes(host),
         )

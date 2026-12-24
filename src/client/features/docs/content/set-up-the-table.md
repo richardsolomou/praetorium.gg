@@ -46,7 +46,7 @@ Some transports split a unit in two before the battle: one half starts in the tr
 
 The halves are then two units for the rest of the battle, named **half 1** and **half 2**, each with its own models, wounds, datasheet and place in the simulator. Half 1 starts in the transport that split it. Half 2 can start anywhere the unit could, except in that transport. Half 1 takes the odd point when the unit's points don't divide evenly.
 
-**Change models** on half 1 sets the split again, and **Rejoin unit** puts the unit back on the battlefield as you fielded it. Both close once the first turn is rolled. Your saved roster never changes.
+**Change models** on half 1 sets the split again, and **Rejoin unit** puts the unit back on the battlefield as you fielded it. Both close once the first turn is rolled. Splitting or rejoining a unit clears a rule's pick of it, such as Informant Network's Infiltrators, so pick the half again. Your saved roster never changes.
 
 When the list doesn't say which models carry a piece of wargear, both halves show it as **either half**, so agree with your opponent who has it. A list attached before this was added has to be attached again before its units can be split.
 

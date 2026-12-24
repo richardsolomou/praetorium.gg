@@ -179,17 +179,24 @@ describe('a squad split from a Leader still on the table', () => {
     rulesHeld?.filter((rule) => rule.name === 'Banner').map((rule) => rule.id)
 
   it("keeps the Leader's rules for the units around him, as the catalogue reads the squad apart", () => {
-    const read = frozenCombatants(freeze([0]), picks, [0], [], { picks: apart, splittable: [0] })
+    const read = frozenCombatants(freeze([0]), picks, [0], [], { picks: apart, split: [0] })
     expect(read?.[0]?.companions).toEqual([])
     expect(banners(read?.[0]?.rules)).toHaveLength(1)
     expect(banners(read?.[0]?.rules)).toEqual(banners(fought(apart)))
     // Once he falls they no longer reach it.
-    expect(banners(frozenCombatants(freeze([0]), picks, [0], [1], { picks: apart, splittable: [0] })?.[0]?.rules)).toEqual([])
+    expect(banners(frozenCombatants(freeze([0]), picks, [0], [1], { picks: apart, split: [0] })?.[0]?.rules)).toEqual([])
   })
 
   it('leaves a freeze without that projection, and the Leader once his own half is gone, to the catalogue', () => {
-    expect(frozenCombatants(freeze([]), picks, [0], [], { picks: apart, splittable: [0] })).toBeNull()
-    expect(frozenCombatants(freeze([0]), picks, [1], [], { picks: apart, splittable: [0] })).toBeNull()
+    expect(frozenCombatants(freeze([]), picks, [0], [], { picks: apart, split: [0] })).toBeNull()
+    expect(frozenCombatants(freeze([0]), picks, [1], [], { picks: apart, split: [0] })).toBeNull()
+  })
+
+  it('reads the Leader’s own datasheet once he falls as before, in a battle that never split his squad', () => {
+    // An opened datasheet keeps its fallen unit's own pick active, with its attachment already cut.
+    const read = (split: number[]) => frozenCombatants(freeze([0]), picks, [1], [], { picks: apart, split })
+    expect(read([])?.[0]?.companions).toHaveLength(1)
+    expect(read([0])).toBeNull()
   })
 
   it('freezes and reads a list no transport splits as before', () => {
@@ -197,6 +204,6 @@ describe('a squad split from a Leader still on the table', () => {
       units: { '0:apart': _apart, ...units },
     } = freeze([0])
     expect(freeze([]).units).toEqual(units)
-    expect(frozenCombatants(freeze([]), picks, [0], [], { picks: apart, splittable: [] })?.[0]?.companions).toHaveLength(1)
+    expect(frozenCombatants(freeze([]), picks, [0], [], { picks: apart, split: [] })?.[0]?.companions).toHaveLength(1)
   })
 })

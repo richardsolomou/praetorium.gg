@@ -11,6 +11,14 @@ type Fielded = Pick<CombatRoster, 'picks' | 'battle'>
 /** The pick a roster's unit is read from. */
 export const unitPick = ({ battle }: Fielded, unitIndex: number) => battle?.units[unitIndex]?.split?.pickIndex ?? unitIndex
 
+/** The place of the split unit's half a unit is attached to, through another that joined it too; undefined where it is with none. */
+export function joinedHalf({ picks, battle }: Fielded, unitIndex: number): number | undefined {
+  const unit = battle?.units[unitIndex]
+  if (!unit || unit.split) return undefined
+  const host = picks[unitIndex]?.attachedTo
+  return unit.joins ?? (host === undefined ? undefined : joinedHalf({ picks, battle }, host))
+}
+
 /** Whether a pick has a unit to simulate: its own, or either half of a split one. */
 const pickAvailable = (roster: Fielded, pickIndex: number) =>
   roster.battle!.units.some((unit, index) => unit.available && unitPick(roster, index) === pickIndex)
@@ -23,8 +31,9 @@ export const inactivePicks = (roster: Fielded) =>
  * The list's picks as one of the roster's units is attached: a half of a split unit holds only those that joined it, while
  * the list attaches them to the one pick both halves read.
  */
-export function unitPicks({ picks, battle }: Fielded, unitIndex: number): readonly RosterPick[] {
-  const host = battle?.units[unitIndex]?.joins ?? unitIndex
+export function unitPicks(roster: Fielded, unitIndex: number): readonly RosterPick[] {
+  const { picks, battle } = roster
+  const host = joinedHalf(roster, unitIndex) ?? unitIndex
   const split = battle?.units[host]?.split?.pickIndex
   if (split === undefined || !picks.some((pick, index) => pick.attachedTo === split && battle!.units[index]?.joins !== host)) return picks
   return picks.map((pick, index) =>

@@ -3,7 +3,7 @@ import type { UnitState } from '../../../core/battle'
 import type { CombatCarrier } from '../../../core/combatLoadout'
 import { datasheetFixture } from '../../../core/datasheet.fixtures'
 import { battleCombatRoster } from './battleCombatRoster'
-import { comparedUnits, inactivePicks, unitPicks, unitReads } from './battleUnits'
+import { comparedUnits, inactivePicks, joinedHalf, unitPicks, unitReads } from './battleUnits'
 import { rosterCombatSnapshot } from './rosterCombat'
 
 const unit = (index: number, entryId: string, over: Partial<UnitState> = {}): UnitState => ({
@@ -193,6 +193,20 @@ describe('a split unit in the simulator', () => {
     expect([comparedUnits(embarked), inactivePicks(embarked)]).toEqual([[3], [0]])
     const fallen = battleCombatRoster(split({}, { destroyed: true, alive: 0 }))!
     expect([comparedUnits(fallen), inactivePicks(fallen), fallen.picks[2]!.attachedTo]).toEqual([[1, 2], [0], undefined])
+  })
+
+  it('takes a unit attached through another to the half they are with', () => {
+    const value = split()
+    const roster = battleCombatRoster({
+      ...value,
+      roster: {
+        ...value.roster,
+        built: { ...value.roster.built, picks: [...value.roster.built.picks, { entryId: 'protector', attachedTo: 2 }] },
+      },
+      units: [...value.units.slice(0, 3), unit(3, 'protector', { attachedTo: '2-leader', models: 1, alive: 1 }), value.units[3]!],
+    })!
+    expect([joinedHalf(roster, 3), joinedHalf(roster, 1)]).toEqual([4, undefined])
+    expect(unitPicks(roster, 3).map((pick) => pick.attachedTo)).toEqual([undefined, undefined, 1, 2])
   })
 
   it('reads an army nobody split in one request, as before', () => {

@@ -316,8 +316,8 @@ export function WargearRow({
 
 /** What a battle knows of a unit's models, asked of each row through whether the row carries a named piece. */
 export type StandingWargear = {
-  /** Whether the row carries what only the other half of a split unit holds, which this half's datasheet leaves out. */
-  absent?: (carries: (piece: string) => boolean) => boolean
+  /** For a split unit's half: its models, and whether a row carries what only the other half holds, which its datasheet leaves out. */
+  half?: { models: number; absent: (carries: (piece: string) => boolean) => boolean }
   /** Whether a piece the row carries is held by no model still standing. */
   fallen: (carries: (piece: string) => boolean) => boolean
   /** Whether the row carries what tells apart the models a player asked to see. */

@@ -75,6 +75,8 @@ import {
   casualtyRefusal,
   onTheTable,
   splitMoveRefusal,
+  giveDeployment,
+  grantDeployment,
 } from './battleUnits'
 import {
   sideDisposition,
@@ -2418,9 +2420,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       for (const unit of attached) {
         const held = unit.picked?.find((pick) => pick.rule === command.rule)
         if (command.picked && !held) {
-          const added = !holdsDeployment(unit, ability)
-          if (added) giveDeployment(unit, ability, true)
-          unit.picked = [...(unit.picked ?? []), { rule: command.rule, ability, added }]
+          grantDeployment(unit, command.rule, ability)
         } else if (!command.picked && held) {
           // Another pick for the same ability keeps it, and now stands for having added it.
           const other = unit.picked!.find((pick) => pick !== held && pick.ability === ability)
@@ -3586,13 +3586,3 @@ export function grantPickRefusal(
 /** The unit a list froze under this key, which both halves of a split one come from. */
 const fieldedOriginal = (player: Pick<PlayerState, 'roster'>, unitKey: string) =>
   player.roster?.built?.units.find((unit) => unit.key === unitKey)
-
-const holdsDeployment = (unit: UnitState, ability: GrantPick['ability']) =>
-  ability === 'deep-strike' ? Boolean(unit.formationOptions?.includes(ability)) : Boolean(unit.prebattleRules?.includes(ability))
-
-/** Gives a unit a deployment ability a pick brings, or takes it away, without touching the arrays its roster froze. */
-function giveDeployment(unit: UnitState, ability: GrantPick['ability'], on: boolean) {
-  if (ability === 'deep-strike')
-    unit.formationOptions = on ? [...(unit.formationOptions ?? []), ability] : unit.formationOptions?.filter((option) => option !== ability)
-  else unit.prebattleRules = on ? [...(unit.prebattleRules ?? []), ability] : unit.prebattleRules?.filter((rule) => rule !== ability)
-}

@@ -1,6 +1,6 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
-import { fieldedPlace, splitOriginKey, transportLabel, type UnitState } from '../../../core/battle'
+import { fieldedPlace, isSecondHalf, splitOriginKey, transportLabel, type UnitState } from '../../../core/battle'
 import type { Army } from '../../sides'
 import { combatantDatasheetQuery, setupPriceQuery } from '../../queries'
 import { Loadout } from '../rosters/builder/Loadout'
@@ -21,7 +21,7 @@ import type { StandingWargear } from '../rosters/builder/LoadoutControls'
 import { sameWargear } from '../../../core/wargearNames'
 import { frozenRulesBook } from '../../../shared/frozenArmyRules'
 import { useArmyFaction } from './sideRules'
-import { attachedHost, attachedUnitList, scoutingPassengers, standingAttachments } from '../../../core/attachedUnits'
+import { attachedUnitList, scoutingPassengers, standingAttachments } from '../../../core/attachedUnits'
 import { apartUnits, lostToOtherHalf } from '../../../core/unitSplit'
 import type { RosterPick } from '../../../core/roster'
 
@@ -355,8 +355,8 @@ export function fallenPicks(units: readonly PlacedUnit[], priced: readonly { key
 /**
  * The battle the list's in-battle picks are kept in: `fieldedAt` names this fielding of the list, each pick's place
  * gets the seqs at which its battle unit, matched as `standingLoadoutPicks` matches it, fell or stood again, and
- * `fallen` names the places destroyed now, whose rules no longer reach the units left. A split unit's place follows the
- * half `reader` stands with, so the other half's losses never change what this one shows.
+ * `fallen` names the places destroyed now, whose rules no longer reach the units left. Where a unit is split, its second
+ * half is kept at a place of its own, its pick's past the list's end, so neither half reads or writes the other's picks.
  */
 export function loadoutPicksBattle(
   picks: readonly RosterPick[],
@@ -365,14 +365,27 @@ export function loadoutPicksBattle(
   fieldedAt: number,
   reader?: UnitState,
 ): ChoiceBattle {
-  const host = reader && attachedHost(units as readonly UnitState[], reader)
   const changes: (readonly number[] | undefined)[] = picks.map(() => undefined)
-  for (const [at, { key, entryId }] of priced.entries()) {
-    const unit = units[at]
-    if (unit?.entryId !== entryId) continue
-    changes[key] = (host?.splitFrom && host.splitFrom.key === unit.key ? host : unit).destroyedSeqs
+  for (const [at, { key, entryId }] of priced.entries()) if (units[at]?.entryId === entryId) changes[key] = units[at].destroyedSeqs
+  const battle = { fielded: picks, fielding: fieldedAt, changes, fallen: fallenPicks(units, priced) }
+  if (!reader || !units.some((unit) => unit.splitFrom)) return battle
+  const army = units as readonly UnitState[]
+  const placeOf = (unit: UnitState | undefined) => {
+    const pick = unit && priced[fieldedPlace(army, unit)]
+    return pick && pick.entryId === unit.entryId ? pick.key + (isSecondHalf(unit) ? picks.length : 0) : undefined
   }
-  return { fielded: picks, fielding: fieldedAt, changes, fallen: fallenPicks(units, priced) }
+  const fielded: { attachedTo?: number }[] = [...picks, ...picks].map(() => ({}))
+  const fallen = new Set<number>()
+  for (const unit of army) {
+    const place = placeOf(unit)
+    if (place === undefined) continue
+    fielded[place] = { attachedTo: placeOf(army.find((host) => host.key === unit.attachedTo)) }
+    changes[place] = unit.destroyedSeqs
+    if (unit.destroyed) fallen.add(place)
+  }
+  const place = placeOf(reader)
+  const standing = standingAttachments(fielded, (index) => !fallen.has(index))
+  return { ...battle, fielded, ...(place === undefined ? {} : { kept: { place, standing } }) }
 }
 
 /**
@@ -388,21 +401,26 @@ export function standingWargearCounts(unit: UnitState): { name: string; count: n
   })
 }
 
-/** What a battle knows of a unit's wargear where its list tells no models apart. */
-const UNTOLD: StandingWargear = { fallen: () => false, sought: () => false, left: () => undefined }
-
 /** `lost` names what a split unit's half has none of (`lostToOtherHalf`), which its datasheet leaves out rather than strikes. */
 export function standingWargear(unit: UnitState, sought?: number, lost: readonly string[] = []): StandingWargear | undefined {
   const lines = unit.modelLines
   const standing = unit.lines
-  const absent = lost.length ? { absent: (carries: (piece: string) => boolean) => lost.some(carries) } : {}
-  if (!lines || !standing) return lost.length ? { ...absent, ...UNTOLD } : undefined
+  const half = unit.splitFrom && { models: unit.models, absent: (carries: (piece: string) => boolean) => lost.some(carries) }
+  if (!lines || !standing) {
+    if (!half) return undefined
+    // The datasheet is the whole unit's, so a half's counts are its own even where the list tells no models apart.
+    const left = (carries: (piece: string) => boolean) => {
+      const held = (unit.wargear ?? []).filter((piece) => carries(piece.name))
+      return held.length ? held.reduce((total, piece) => total + piece.count, 0) : undefined
+    }
+    return { half, fallen: () => false, sought: () => false, left }
+  }
   const holders = (piece: string) => lines.flatMap((line, at) => (line.wargear.some((held) => sameWargear(held.name, piece)) ? [at] : []))
   const pressed = sought === undefined ? [] : (lines[sought]?.wargear ?? []).map((piece) => piece.name)
   const own = pressed.filter((piece) => holders(piece).length === 1)
   const marks = own.length ? own : pressed
   return {
-    ...absent,
+    ...(half ? { half } : {}),
     fallen: (carries) =>
       lines.some((line) =>
         line.wargear.some((piece) => carries(piece.name) && holders(piece.name).every((at) => standing[at]!.alive === 0)),

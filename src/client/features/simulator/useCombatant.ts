@@ -18,7 +18,7 @@ import { survivingUnits } from '../rosters/builder/pricePlaceholder'
 import type { KeyedPick } from '../rosters/rosterPicks'
 import { draftModels, pickEditor, usePicks } from '../rosters/builder/usePicks'
 import { attachedHost, attachedUnit, attachmentHost, withoutUnit } from '../../../core/attachedUnits'
-import { inactivePicks, unitPick, unitPicks } from './battleUnits'
+import { inactivePicks, joinedHalf, unitPick, unitPicks } from './battleUnits'
 import { restoreWeaponPreferences, storeWeaponPreferences, type PreferenceMember, type StoredWeaponPreferences } from './combatPreferences'
 
 export type CombatRoster = {
@@ -118,7 +118,7 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
   const chosenPick = roster ? unitPick(roster, chosenIndex) : chosenIndex
   const pickIndex = attachmentHost(picks.positioned, chosenPick)
   /** Where the unit at `pickIndex` stands in the battle, which only a split unit's second half has apart from its pick. */
-  const unitIndex = pickIndex === chosenPick ? chosenIndex : (roster?.battle?.units[chosenIndex]?.joins ?? pickIndex)
+  const unitIndex = pickIndex === chosenPick ? chosenIndex : ((roster && joinedHalf(roster, chosenIndex)) ?? pickIndex)
   const battleMemberAt = (index: number) => roster?.battle?.units[index === pickIndex ? unitIndex : index]
   const battlePicks = useStableValue(roster?.battle ? rosterPicks! : null)
   const { resetPicks } = picks

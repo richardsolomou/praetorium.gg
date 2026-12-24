@@ -35,7 +35,7 @@ export async function frozenBattleCombatants(userId: string | null, data: Battle
   if (picks.length !== data.picks.length || picks.some((pick, index) => pick.entryId !== data.picks[index]!.entryId)) return null
   return frozenCombatants(fielded.frozen, fielded.picks, data.pickIndices, data.inactivePicks ?? [], {
     picks: data.picks,
-    splittable: fielded.splittable ?? [],
+    split: fielded.split ?? [],
   })
 }
 

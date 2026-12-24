@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { type Command, reduceBattle, splitOriginKey, type SubmittedUnit, validate } from './battle'
-import { ALICE, attachedRoster, BOB, log, NAMES, PLAYERS, text } from './battle.fixtures'
+import { ALICE, attachedRoster, BOB, CAROL, log, NAMES, PLAYERS, text } from './battle.fixtures'
 import { battleReport } from './battleReport'
 import { battleView } from './battleView'
 import { commandSchema } from './commands'
 import { sameLoggedCommand } from './offlineBattle'
+import { splitUnitPicks } from './unitSplit'
 
 const SQUAD = '0-kabalites'
 const LEADER = '1-archon'
@@ -174,6 +175,43 @@ describe('splitting a unit in setup', () => {
     expect(unit(SECOND_HALF, split(), inSecondVenom, split({ transportKey: SECOND_VENOM }))).toMatchObject({ formation: 'battlefield' })
   })
 
+  describe('beside a rule that picks the unit for a deployment ability', () => {
+    const scouted = () =>
+      army((list) => {
+        for (const each of [list[0]!, list[1]!]) each.formationOptions = []
+        list[0]!.grantPicks = [{ rule: 'Shadow Drop', ability: 'deep-strike', count: 2 }]
+      })
+    const pick = (unitKey: string): Command => ({ kind: 'pick-unit-grant', unitKey, rule: 'Shadow Drop', picked: true })
+    const read = (...commands: Command[]) =>
+      reduceBattle(PLAYERS, log([ALICE, scouted()], ...commands.map((command) => [ALICE, command] as [string, Command]))).players[0]!.units
+    const picked = (list: ReturnType<typeof read>) => list.filter((each) => each.picked).map((each) => [each.key, each.formation])
+
+    it('keeps each half’s pick, and its deep strike, through a changed split', () => {
+      const dropped: Command = { kind: 'set-unit-formation', unitKey: SECOND_HALF, formation: 'deep-strike' }
+      const changed = read(split(), pick(SECOND_HALF), dropped, split({ models: [0, 1, 1, 3] }))
+      expect(picked(changed)).toEqual([
+        [LEADER, 'deep-strike'],
+        [SECOND_HALF, 'deep-strike'],
+      ])
+      // The Archon goes with the other half, which the rule didn't pick.
+      expect(picked(read(split(), pick(SECOND_HALF), dropped, split({ joined: [LEADER] })))).toEqual([[SECOND_HALF, 'deep-strike']])
+    })
+
+    it('clears the pick of the whole unit on the first split, and a half’s on a rejoin', () => {
+      expect(picked(read(pick(SQUAD), split()))).toEqual([])
+      expect(read(split(), pick(SECOND_HALF), rejoin)).toEqual(read())
+    })
+  })
+
+  it('splits the army a player or their ally names, not their side captain’s', () => {
+    const allied = (...commands: [string, Command][]) =>
+      reduceBattle([BOB, ALICE, CAROL], log([BOB, army()], [ALICE, army()], ...commands), [0, 0, 1]).players.map(
+        (player) => player.units.length,
+      )
+    expect(allied([ALICE, split()])).toEqual([6, 7, 0])
+    expect(allied([BOB, { ...split(), playerId: ALICE }])).toEqual([6, 7, 0])
+  })
+
   it('puts the fielded unit back on the battlefield, whether it is rejoined or the split is undone', () => {
     const before = units(move(SQUAD, 'strategic-reserves'))
     expect(units(split(), move(SECOND_HALF, 'strategic-reserves'), rejoin)).toEqual(units())
@@ -254,6 +292,15 @@ describe('what a split may be', () => {
 })
 
 describe('reading a split', () => {
+  it('finds the picks the log holds split now, for the attachment a reader names', () => {
+    const entries = (...commands: Command[]) => log([ALICE, army()], ...commands.map((command) => [ALICE, command] as [string, Command]))
+    const picks = army().roster.built!.units.map((each) => ({ entryId: each.entryId! }))
+    const found = (...commands: Command[]) => splitUnitPicks(entries(...commands), ALICE, 1, picks)
+    expect([found(), found(split()), found(split(), rejoin), found(split(), { kind: 'undo', target: 2 })]).toEqual([[], [0], [], []])
+    expect(splitUnitPicks(entries(split(), army()), ALICE, 3, picks)).toEqual([])
+    expect(splitUnitPicks(entries(split()), BOB, 1, picks)).toEqual([])
+  })
+
   const view = (viewer: string, ...commands: Command[]) => battleView({ token: 'abc' }, NAMES, fold(...commands), viewer).players[0]!
 
   it('returns the split unit whole beside its halves, its notes to its owner alone', () => {

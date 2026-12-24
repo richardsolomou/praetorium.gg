@@ -341,13 +341,26 @@ export function Loadout({
   const lines = distinctUnitLines(sheet)
 
   const held = <Weapon extends WeaponProfileData>(profiles: readonly Weapon[]) =>
-    profiles.filter((weapon) => !standing?.absent?.((piece) => profilesCarry([weapon], piece)))
+    profiles.filter((weapon) => !standing?.half?.absent((piece) => profilesCarry([weapon], piece)))
   const read = showOptions ? null : viewedWeapons(unit, weapons, sheet.profiles, { slotLabels })
-  const viewed = read && {
-    ...read,
-    ranged: held(read.ranged),
-    melee: read.melee.map((group) => ({ ...group, weapons: held(group.weapons) })).filter((group) => group.weapons.length),
-  }
+  // The kinds of model are the whole unit's, so a half lists its melee weapons together, each with its own count.
+  const viewed =
+    read && standing?.half
+      ? {
+          ...read,
+          ranged: held(read.ranged),
+          melee: [
+            {
+              key: 'unit',
+              name: '',
+              count: standing.half.models,
+              weapons: held(weaponTotals(read.melee.flatMap((group) => group.weapons))),
+              slotOf: read.slotOf,
+              choose: read.melee.some((group) => group.choose),
+            },
+          ],
+        }
+      : read
   const mark: WeaponMark | undefined = standing
     ? (profiles) => {
         const carries = (piece: string) => profilesCarry(profiles, piece)

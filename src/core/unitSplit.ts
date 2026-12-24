@@ -1,7 +1,8 @@
 import { attachedHost, attachedUnits } from './attachedUnits'
 import { refuse } from './battlePrimitives'
-import type { HeldWargear, ModelLine, Refusal, SubmittedUnit, UnitState } from './battle'
-import { changedFormation, isFirstHalf, isSecondHalf, type UnitFormation, unitFormationRefusal } from './battleUnits'
+import type { HeldWargear, LoggedCommand, ModelLine, PlayerId, Refusal, SubmittedUnit, UnitState } from './battle'
+import { commandTarget } from './battleSides'
+import { changedFormation, grantDeployment, isFirstHalf, isSecondHalf, type UnitFormation, unitFormationRefusal } from './battleUnits'
 import { matchesKeywordSelector } from './keywords'
 import { nicknamedUnit } from './unitNotes'
 import { sameWargear } from './wargearNames'
@@ -38,6 +39,23 @@ export const splittablePicks = (units: readonly SubmittedUnit[], picks: readonly
     const unit = units.find((candidate) => candidate.key === `${at}-${pick.entryId}`)
     return unit && splittingTransports(units, unit).length ? [at] : []
   })
+
+/** The picks of an army fielded at `rosterSeq` whose units its battle holds split, by the log's standing `split-unit` commands. */
+export function splitUnitPicks(
+  log: readonly LoggedCommand[],
+  playerId: PlayerId,
+  rosterSeq: number,
+  picks: readonly { entryId: string }[],
+) {
+  const undone = new Set(log.flatMap(({ command }) => (command.kind === 'undo' ? [command.target] : [])))
+  const splits = new Map<string, boolean>()
+  for (const { seq, by, command } of log) {
+    if (seq <= rosterSeq || undone.has(seq) || commandTarget(command, by) !== playerId) continue
+    if (command.kind === 'attach-roster') break
+    if (command.kind === 'split-unit') splits.set(command.unitKey, command.split !== null)
+  }
+  return picks.flatMap((pick, at) => (splits.get(`${at}-${pick.entryId}`) ? [at] : []))
+}
 
 /** The first half's models on an even split, spread over the original's lines so each half gets as many of every kind as it can. */
 export function evenSplit(original: Pick<SubmittedUnit, 'models' | 'modelLines'>): number[] {
@@ -181,14 +199,22 @@ function tableWith(state: SplitTable, player: SplitArmy, units: readonly UnitSta
 
 /**
  * The army once a unit is split, its first half embarked in the splitting transport, or once its halves are rejoined on the
- * battlefield. A changed split leaves the second half where it started, if it may still start there with the models and
- * attached units it now has, else on the battlefield.
+ * battlefield. A changed split keeps each half's picks for a rule's deployment ability, and leaves the second half where it
+ * started, if it may still start there with the models and attached units it now has, else on the battlefield. The first
+ * split and a rejoin clear the picks, as the unit picked is no longer there.
  */
 export function unitsAfterSplit(state: SplitTable, player: SplitArmy, original: SubmittedUnit, split: UnitSplit | null): UnitState[] {
   const whole = rejoinedUnits(player.units, original)
   if (!split) return whole
   const units = placedUnits(halvedUnits(whole, original, split), original.key, 'embarked', split.transportKey)
   const second = secondHalfKey(whole, original.key)
+  for (const key of [original.key, second]) {
+    const half = player.units.find((unit) => unit.key === key && unit.splitFrom)
+    const attached = attachedUnits(units, key)
+    for (const { rule, ability } of half?.picked ?? [])
+      if (attached.some((unit) => unit.grantPicks?.some((offer) => offer.rule === rule)))
+        for (const unit of attached) grantDeployment(unit, rule, ability)
+  }
   const previous = player.units.find((unit) => unit.key === second)
   if (!previous || previous.formation === 'battlefield') return units
   const { formation, embarkedIn } = previous
