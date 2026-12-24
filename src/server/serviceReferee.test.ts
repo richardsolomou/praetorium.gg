@@ -173,8 +173,8 @@ it('keeps a player’s alerts, unit notes and freeze out of every answer to a pa
   for (const answer of [...answers('stranger'), ...answers(null)]) {
     expect(answer.workspace).toBeUndefined()
     expect(answer.marks?.log).toBeUndefined()
-    expect(answer.changes).not.toHaveProperty('log')
-    expect(answer.changes).not.toHaveProperty('copy')
+    expect(answer.changes?.log).toBeUndefined()
+    expect(answer.changes?.copy).toBeUndefined()
   }
 })
 
