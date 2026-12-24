@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.364.2 (2026-12-24)
+
+### Patch Changes
+
+- b2bf565: [events] A group's games and leagues now read the same way on every screen.
+
 ## 0.364.1 (2026-12-24)
 
 ### Patch Changes
