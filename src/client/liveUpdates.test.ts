@@ -1,4 +1,4 @@
-import { QueryClient, type QueryKey } from '@tanstack/react-query'
+import { QueryClient, QueryObserver, type QueryKey } from '@tanstack/react-query'
 import { State } from 'centrifuge'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -59,6 +59,7 @@ const BATTLE: QueryKey = ['battle', TOKEN]
 beforeEach(() => {
   vi.useFakeTimers()
   vi.stubGlobal('window', globalThis)
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }))
   mocks.effects = []
   mocks.subscriptions = []
   mocks.queries = new QueryClient()
@@ -247,4 +248,61 @@ it('rereads who is signed in once a session the server ended has had time to be 
   const early = refetched(meKey())
   await vi.advanceTimersByTimeAsync(1)
   expect([early, refetched(meKey())]).toEqual([false, true])
+})
+
+/** An open page whose friends are on screen, with how often they were read since, and the player's return to it. */
+async function awayFromFriends() {
+  await openProduct()
+  const read = vi.fn(async () => ({}))
+  mocks.queries.setQueryData(['friendships'], {})
+  const close = new QueryObserver(mocks.queries, { queryKey: ['friendships'], queryFn: read, staleTime: 30_000 }).subscribe(() => {})
+  await vi.advanceTimersByTimeAsync(60_000)
+  const comeBack = async (forMs: number) => {
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(forMs)
+    return read.mock.calls.length
+  }
+  return { read, comeBack, close }
+}
+const joins = (recovered: boolean) => {
+  mocks.client.state = State.Connected
+  mocks.client.emit('connected', {})
+  mocks.client.emit('subscribed', { channel: 'user:player-1', wasRecovering: true, recovered })
+}
+
+it.each([
+  ['the connection stayed up', State.Connected, async () => ({}), () => {}, 0],
+  ['the connection comes back and replays what was missed', State.Connecting, undefined, () => joins(true), 0],
+  ['the connection comes back and can’t say what was missed', State.Connecting, undefined, () => joins(false), 1],
+  ['the connection stays away', State.Connecting, undefined, () => {}, 1],
+  ['the system dropped the connection unseen', State.Connected, () => new Promise(() => {}), () => {}, 1],
+])('on the player’s return, when %s, rereads what is on screen only if it may have changed', async (_case, state, answer, then, reads) => {
+  const { read, comeBack, close } = await awayFromFriends()
+  mocks.client.state = state
+  if (answer) mocks.client.history.mockImplementation(answer)
+  const atOnce = await comeBack(500)
+  then()
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect([atOnce, read.mock.calls.length]).toEqual([0, reads])
+  close()
+})
+
+it('rereads what is on screen at once on the player’s return while live updates are off', async () => {
+  const { comeBack, close } = await awayFromFriends()
+  mocks.client.state = State.Disconnected
+  expect(await comeBack(0)).toBe(1)
+  close()
+})
+
+it('reads a change that was waiting for its window as soon as the player returns', async () => {
+  const { read, comeBack, close } = await awayFromFriends()
+  const signal = () => mocks.client.emit('publication', { channel: 'user:player-1', data: { scopes: ['friends'] } })
+  signal()
+  await vi.advanceTimersByTimeAsync(1)
+  signal()
+  await vi.advanceTimersByTimeAsync(1)
+  mocks.client.history.mockImplementation(async () => ({}))
+  const before = read.mock.calls.length
+  expect([before, await comeBack(0)]).toEqual([1, 2])
+  close()
 })
