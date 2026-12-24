@@ -102,6 +102,7 @@ export function catalogueEditionLoaders(
         const bookId = editionCatalogueId(editionId, id)
         const ready = preparedSummaries().get(bookId)
         if (ready) seedConstructionSummaries(catalogue, bookId, ready)
+        yield
       }
     return { catalogue, rules }
   }
@@ -369,6 +370,7 @@ export function catalogueEditionLoaders(
     for (const [catalogue, , id] of books) {
       const ready = preparedSummaries().get(id)
       if (ready) seedConstructionSummaries(catalogue, id, ready)
+      yield
     }
     for (const [catalogue, , id] of books) yield* stepThrough(unitSummaries(catalogue, id, { factionCards: true, nonMatchedPlay: true }))
   }

@@ -1,12 +1,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { remember } from '../core/collections'
 import type { TextFacts } from '../core/textFacts'
 import type { VsRosterData } from '../shared/vsDataLegality'
+import { completeSteps, type Steps } from '../shared/steps'
 import { textFactsOfVsData, vsDataEffectsPath, type VsDataEffectsFile } from '../shared/vsDataEffects'
 import { bsdataRecordsIn, successorAbilitiesIn } from './bsdataRecords'
 import { readCatalogueComposition } from './catalogueComposition'
-import { shareRecords } from './sharedJson'
+import { shareRecordsSteps } from './sharedJson'
 import { readVsDataRelease } from './vsDataSummaries'
 
 /**
@@ -14,20 +14,36 @@ import { readVsDataRelease } from './vsDataSummaries'
  * each record VS Data has read does, and the ability records the frozen maps and VS Data's aliases file each saved ID as.
  * Null where the snapshot keeps no effect blocks for the rules version.
  */
-export function vsRuleRecordsIn(
+export const vsRuleRecordsIn = (...args: Parameters<typeof vsRuleRecordsSteps>) => completeSteps(vsRuleRecordsSteps(...args))
+
+/** `vsRuleRecordsIn`, pausing between the files it reads and every few records. */
+export function* vsRuleRecordsSteps(
   /** The snapshot, which holds every rules version's release. */
   root: string,
   edition?: string,
-): Required<Pick<VsRosterData, 'facts' | 'abilities'>> | null {
+): Steps<Required<Pick<VsRosterData, 'facts' | 'abilities'>> | null> {
   const entry = readCatalogueComposition(root)?.editions.find((candidate) => (edition ? candidate.edition.id === edition : candidate.base))
   const file = entry && path.join(root, 'summaries', `${entry.summaries ?? entry.edition.id}.json`)
   const release = entry && readVsDataRelease(root, entry.edition.id)
+  yield
   if (!file || !release || !fs.existsSync(vsDataEffectsPath(file))) return null
-  const effects = shareRecords((JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')) as VsDataEffectsFile).effects)
+  const read = (JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')) as VsDataEffectsFile).effects
+  yield
+  const effects = yield* shareRecordsSteps(read)
+  yield
   // The record each BSData rule, profile or entry is, by VS Data's alias of it or the frozen map, on the datasheet it is one.
   const records = bsdataRecordsIn(release, entry.base ? null : entry.edition.id)
-  const facts = new Map<string, TextFacts>()
-  const factsOf = (record: string) => remember(facts, record, () => textFactsOfVsData(named(record, effects[record]!)))
+  yield
+  const facts: Record<string, TextFacts> = {}
+  let left = RECORDS_PER_STEP
+  for (const [record, blocks] of Object.entries(effects)) {
+    if (!left--) {
+      left = RECORDS_PER_STEP
+      yield
+    }
+    facts[record] = textFactsOfVsData(named(record, blocks))
+  }
+  yield
   const ability = (key: string | null) => key === null || key.startsWith('ability:')
   const only = <T extends string | null>(map: Readonly<Record<string, T>>, kept: (key: T) => boolean) =>
     Object.fromEntries(Object.entries(map).filter(([, key]) => kept(key)))
@@ -40,7 +56,7 @@ export function vsRuleRecordsIn(
   for (const [unit, { shared }] of Object.entries(release.units))
     for (const id of shared ?? []) if (id.split('.').length === 2 && names[id]) (unitRules[unit] ??= []).push(id)
   return {
-    facts: Object.fromEntries(Object.keys(effects).map((record) => [record, factsOf(record)])),
+    facts,
     abilities: {
       records: { byId: only(records.byId, ability), bySheet },
       names,
@@ -53,6 +69,9 @@ export function vsRuleRecordsIn(
     },
   }
 }
+
+/** How many records are read between two steps: a few milliseconds' work. */
+const RECORDS_PER_STEP = 50
 
 const CORE = 'core-ability:'
 const referenceNames = (blocks: Record<string, unknown> | undefined) =>

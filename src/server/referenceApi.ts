@@ -2,6 +2,7 @@ import { hash } from 'node:crypto'
 import { withRuleSummaries, withoutText } from '../core/sourceText'
 import { REFERENCE_KINDS, type ReferenceApiVersion, type ReferenceDocument, type ReferenceKind } from '../contracts/reference'
 import { app } from './app'
+import { completeStepsCooperatively } from './canonicalCatalogue'
 import {
   datasheetRoute,
   publishedRevisions,
@@ -16,7 +17,7 @@ import {
   REFERENCE_QUERY_MAX_LENGTH,
   REFERENCE_RANKING_VERSION,
   REFERENCE_RESULT_MAX,
-  indexFor,
+  prepareIndex,
   searchReference,
   validReferenceCursor,
   type ReferenceSearchInput,
@@ -121,7 +122,7 @@ export async function activeReferenceCorpus(catalogueId?: string) {
 /** Builds the corpus and its search index, so no read after a deploy has to. */
 export async function prepareReference() {
   const corpus = await activeReferenceCorpus()
-  if (corpus) indexFor(corpus)
+  if (corpus) await completeStepsCooperatively(prepareIndex(corpus))
 }
 
 /** One faction's planning units, with the corpus they came from; null while no snapshot can answer. */

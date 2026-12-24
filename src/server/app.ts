@@ -6,7 +6,7 @@ import { setTimeout as yieldToEventLoop } from 'node:timers/promises'
 import { deploymentHost } from '../adapters/posthog'
 import { reportServerFailure, serverTelemetry } from './serverTelemetry'
 import { trackWork, workInFlight } from './workInFlight'
-import { catalogueDirectory, loadCatalogue } from './catalogueIndex'
+import { catalogueDirectory, catalogueInstalled, loadCatalogueSteps } from './catalogueIndex'
 import { type LoadedCatalogue } from '../shared/catalogueIndex'
 import { loadRulesSteps } from './rules'
 import { type LoadedRules } from '../shared/rules'
@@ -150,6 +150,8 @@ export type App = {
   ready: () => Promise<void>
   /** Builds what a faction's first request would otherwise build, a step at a time. */
   construction: () => Steps<void>
+  /** Loads the base catalogue every other read starts from, a step at a time. */
+  baseCatalogue: () => Steps<void>
   /** Loads the default rules versions `construction` starts with, a step at a time, and nothing after them. */
   servingEditions: () => Steps<void>
 }
@@ -184,7 +186,8 @@ function memoize<T>(work: () => T): () => T {
 const sync = {
   state: { status: 'absent', detail: null } as SyncState,
   running: false,
-  begin(directory: string, onReady: () => void, catalogue: () => LoadedCatalogue | null) {
+  /** `installed` says whether the snapshot on disk serves, for an instance whose snapshot another process keeps. */
+  begin(directory: string, onReady: () => void, installed: () => boolean) {
     if (this.running) return
     const archive = process.env.CATALOGUE_SNAPSHOT_FILE?.trim()
     if (archive && installedSnapshot(directory)?.id !== catalogueLock.pointer.id) {
@@ -196,7 +199,7 @@ const sync = {
       }
     }
     if (process.env.PRAETORIUM_LOCAL_DEV === 'true' || process.env.CATALOGUE_LIVE_DIR) {
-      this.state = catalogue() ? { status: 'ready', detail: null } : { status: 'absent', detail: null }
+      this.state = installed() ? { status: 'ready', detail: null } : { status: 'absent', detail: null }
       return
     }
     const authoritativeReady = Boolean(installedSnapshot(directory))
@@ -248,7 +251,10 @@ const nextTurn = () => yieldToEventLoop(0, undefined, { ref: false })
  * (`otherServer`), which it would replace: that one keeps serving. Once none does, serving the rest beats serving nothing.
  */
 export async function warm(
-  instance: Pick<App, 'searchIndexFor' | 'canonicalCatalogue' | 'combatUnits' | 'catalogue' | 'construction' | 'servingEditions'>,
+  instance: Pick<
+    App,
+    'baseCatalogue' | 'searchIndexFor' | 'canonicalCatalogue' | 'combatUnits' | 'catalogue' | 'construction' | 'servingEditions'
+  >,
   untilBuilt = false,
   /**
    * Reads that are slow cold and want the serving build, started once it is built; they never reject. `current` says
@@ -257,21 +263,26 @@ export async function warm(
   afterServing: (current: () => boolean, built: boolean) => Promise<unknown> = async () => undefined,
   otherServer = { answers: () => anotherServerAnswers(), askAgain: () => yieldToEventLoop(ASK_AGAIN_MS, undefined, { ref: false }) },
 ) {
-  await nextTurn()
+  const { construction } = instance
+  const current = () => instance.construction === construction
   try {
+    // First, since nearly everything else reads it, and whatever asks for it sooner finishes it at once, holding every other request.
+    await inBackground(instance.baseCatalogue(), current)
+    // The warm-up of the loaders a swap brought in goes on from here.
+    if (!current()) return
+    if (!instance.catalogue()) {
+      sync.state = { status: 'absent', detail: null }
+      return
+    }
     await timed.time('prepared reference', async () => {
       await instance.searchIndexFor()
       instance.canonicalCatalogue()
       instance.combatUnits()
     })
-    // Every reference read keys its cache on this catalogue's revision, so the first one would otherwise load it.
-    instance.catalogue()
   } catch (error) {
     sync.state = { status: 'failed', detail: error instanceof Error ? error.message : 'army data could not be loaded' }
     return
   }
-  const { construction } = instance
-  const current = () => instance.construction === construction
   let built = true
   const failed = async (error: unknown) => {
     built = false
@@ -397,7 +408,8 @@ const hotReloadToken = {}
 
 function catalogueLoaders(directory: string) {
   const runtime = productionCatalogueRuntime(directory)
-  const catalogue = memoize(() => timed.held('base catalogue', () => loadCatalogue(directory)))
+  const base = stepwise(() => timed.steps('base catalogue', loadCatalogueSteps(directory)))
+  const catalogue = base.get
   const baseRules = stepwise(() => loadRulesSteps(directory, { catalogue: catalogue() ?? undefined }))
   const rules = baseRules.get
   // This snapshot's VS Data summaries: what they read of an older version goes when that version unloads, and reading
@@ -407,6 +419,9 @@ function catalogueLoaders(directory: string) {
     ...ON_DEMAND_VERSIONS,
     unloaded: (editionId) => void summaries?.then((held) => held?.forget(editionId)).catch(() => undefined),
   })
+  function* baseCatalogue() {
+    yield* stepThrough(base)
+  }
   function* construction() {
     yield* stepThrough(baseRules)
     yield* editions.construction()
@@ -428,6 +443,7 @@ function catalogueLoaders(directory: string) {
   return {
     catalogue,
     editions,
+    baseCatalogue,
     construction,
     servingEditions,
     canonical,
@@ -511,6 +527,7 @@ const catalogueFields = (getInstance: () => App, loaded: ReturnType<typeof catal
   combatUnits: loaded.combatUnits,
   collectionUnits: loaded.collectionUnits,
   vsDataSummaries: loaded.vsDataSummaries,
+  baseCatalogue: loaded.baseCatalogue,
   construction: loaded.construction,
   servingEditions: loaded.servingEditions,
   ...catalogueReads(getInstance, loaded),
@@ -723,8 +740,12 @@ export function app(): App {
       await instance.service.standingsService.syncAchievementDefinitions()
       await instance.service.standingsService.refreshStandings()
     })
-    sync.begin(catalogueDataDirectory, swap, instance.catalogue)
-    const catalogueRefresh = setInterval(() => sync.begin(catalogueDataDirectory, swap, instance.catalogue), 60 * 60 * 1000)
+    // Not read yet: the warm-up reads it between requests, and takes the state back if it does not serve.
+    sync.begin(catalogueDataDirectory, swap, () => catalogueInstalled(catalogueDataDirectory))
+    const catalogueRefresh = setInterval(
+      () => sync.begin(catalogueDataDirectory, swap, () => Boolean(instance.catalogue())),
+      60 * 60 * 1000,
+    )
     catalogueRefresh.unref()
     // Hourly, because a one-time sponsorship ends without GitHub announcing it.
     const refreshSponsors = () =>

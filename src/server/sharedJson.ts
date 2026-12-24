@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { hash } from 'node:crypto'
-import { completeSteps, type Steps } from '../shared/steps'
+import type { Steps } from '../shared/steps'
 
 /** Values parsed from each file content that something still holds, keyed by that content's hash. */
 const parsedFiles = new Map<string, WeakRef<object>>()
@@ -58,19 +58,14 @@ function shareStrings(value: unknown, strings: Map<string, string>): unknown {
   return value
 }
 
+/** How many records are shared between two steps: a few milliseconds' work. */
+const RECORDS_PER_STEP = 200
+
 /**
  * Replaces each record of `records`, in place, with an identical one already read from another file while anything
  * still holds it: every rules version's VS Data release repeats most records of the others unchanged. Treat the records
  * as read-only.
  */
-export function shareRecords<T extends object>(records: Record<string, T>) {
-  return completeSteps(shareRecordsSteps(records))
-}
-
-/** How many records are shared between two steps: a few milliseconds' work. */
-const RECORDS_PER_STEP = 200
-
-/** `shareRecords`, some records at a time. */
 export function* shareRecordsSteps<T extends object>(records: Record<string, T>): Steps<Record<string, T>> {
   let left = RECORDS_PER_STEP
   for (const [key, record] of Object.entries(records)) {

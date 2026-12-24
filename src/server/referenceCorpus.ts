@@ -1,7 +1,7 @@
 import { stratagemWindowsLabel } from '../core/reminders'
 import { costConditions } from '../core/datasheet'
 import { armyKeywords, withArmyRuleKeywords } from '../core/armyRuleKeywords'
-import { hash } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { currentMissionId } from '../core/legacyIds'
 import { currentRulePage } from '../core/legacyRuleIds'
 import { awardsOnce } from '../core/scoring'
@@ -199,6 +199,37 @@ export async function referenceCorpusCooperatively(sources: ReferenceSources): P
   })
 }
 
+/** How many entries of a list are hashed between two steps: a few milliseconds' work. */
+const ENTRIES_PER_STEP = 100
+
+/** `hash('sha256', JSON.stringify(value))` of a plain object, its lists and the lists its plain objects hold read in parts. */
+export function* jsonHashSteps(value: object): Steps<string> {
+  const digest = createHash('sha256')
+  function* add(part: object): Steps<void> {
+    if (Array.isArray(part)) {
+      digest.update('[')
+      for (let at = 0; at < part.length; at += ENTRIES_PER_STEP) {
+        digest.update(`${at ? ',' : ''}${JSON.stringify(part.slice(at, at + ENTRIES_PER_STEP)).slice(1, -1)}`)
+        yield
+      }
+      digest.update(']')
+      return
+    }
+    digest.update('{')
+    let first = true
+    for (const [key, held] of Object.entries(part) as [string, unknown][]) {
+      if (held === undefined) continue
+      digest.update(`${first ? '' : ','}${JSON.stringify(key)}:`)
+      first = false
+      if (held && typeof held === 'object') yield* add(held)
+      else digest.update(JSON.stringify(held))
+    }
+    digest.update('}')
+  }
+  yield* add(value)
+  return digest.digest('hex')
+}
+
 function* referenceCorpusSteps(sources: ReferenceSources): Steps<ReferenceCorpus | null> {
   const canonical = sources.canonicalCatalogue()
   if (!canonical) return null
@@ -255,7 +286,9 @@ function* referenceCorpusSteps(sources: ReferenceSources): Steps<ReferenceCorpus
   const documents = unsorted.toSorted(
     (left, right) => left.kind.localeCompare(right.kind) || left.title.localeCompare(right.title) || left.id.localeCompare(right.id),
   )
-  const revision = hash('sha256', JSON.stringify({ catalogue, documents }))
+  yield
+  const revision = yield* jsonHashSteps({ catalogue, documents })
+  yield
   const ids = new Map(byId(documents))
   // A rule addressed before VS Data outlined the documents keeps answering to the id it had then.
   for (const document of catalogue.ruleDocuments)
