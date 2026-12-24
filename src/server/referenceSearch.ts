@@ -85,6 +85,10 @@ export function searchReference(
 const EFFECT_REASONS = new Set(['ability', 'detachment rule', 'enhancement', 'upgrade', 'stratagem'])
 const documentsByUrl = new WeakMap<ReferenceDocument[], Map<string, ReferenceDocument>>()
 
+/** The document whose page is at `url`, which is how a name found in the search index leads to its record. */
+export const referenceDocumentAt = (corpus: Pick<ReferenceCorpus, 'documents'>, url: string) =>
+  remember(documentsByUrl, corpus.documents, () => new Map(corpus.documents.map((document) => [document.url, document]))).get(url)
+
 /**
  * Records the catalogue index finds by what one of their abilities or cards does but the corpus did not return, each
  * pointing at that ability's section. Ranked below every match the corpus made, its section summaries included.
@@ -99,10 +103,9 @@ function rankEffectPart(
   const kinds = input.kinds?.length ? new Set(input.kinds) : null
   const faction = input.faction ? normalize(referenceFaction(corpus, input.faction)?.name ?? input.faction) : null
   const found = new Set(named.map((result) => result.id))
-  const byUrl = remember(documentsByUrl, corpus.documents, () => new Map(corpus.documents.map((document) => [document.url, document])))
   return searchCatalogue(input.query.trim(), catalogue).flatMap((result) => {
     const reasons = (result.matchReasons ?? []).filter((reason) => EFFECT_REASONS.has(reason.kind))
-    const document = reasons.length ? byUrl.get(result.href) : undefined
+    const document = reasons.length ? referenceDocumentAt(corpus, result.href) : undefined
     if (!document || found.has(document.id) || (kinds && !kinds.has(document.kind))) return []
     if (faction && normalize(document.faction ?? '') !== faction) return []
     found.add(document.id)
