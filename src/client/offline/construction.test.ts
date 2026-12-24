@@ -151,7 +151,6 @@ const sharedWith = (archived: OfflineConstructionSource, base: OfflineConstructi
     files: archived.files.map((file, index) =>
       shareRuntimeData(file as unknown as RuntimeData, base.files[index] as unknown as RuntimeData, [String(index)]),
     ),
-    mfm: shareRuntimeData(archived.mfm, base.mfm),
     vsPoints: shareRuntimeData(archived.vsPoints!, base.vsPoints!),
     vsRoster: shareRuntimeData(archived.vsRoster!, base.vsRoster!),
     rules: shareRuntimeData(archived.rules, base.rules),
@@ -169,12 +168,17 @@ it('reconstructs shared archived construction only when selected and keeps its o
   })
 })
 
-// Every download published up to v0.361.0 carries an empty cards part, which a device that saved one still holds.
-it('reads a download saved with the empty cards part, a shared rules version too', async () => {
-  const datacards = packRuntimeData({ factions: new Map(), enhancements: new Map() })
-  const base = { ...source(80), datacards }
-  const archived = { ...sharedWith(source(1001, true), base), datacards: shareRuntimeData(datacards, datacards) }
-  saveDownload(base, [archived])
+// Every download published up to v0.361.0 carries an empty cards part, and up to v0.362.2 empty facts and field manual
+// parts, which a device that saved one still holds.
+it('reads a download saved with the empty parts, a shared rules version too', async () => {
+  const empty = {
+    datacards: packRuntimeData({ factions: new Map(), enhancements: new Map() }),
+    definitionFacts: packRuntimeData({ facts: [], keys: [] }),
+    mfm: packRuntimeData(null),
+  }
+  const shared = Object.fromEntries(Object.entries(empty).map(([name, part]) => [name, shareRuntimeData(part, part)]))
+  const base = { ...source(80), ...empty }
+  saveDownload(base, [{ ...sharedWith(source(1001, true), base), ...shared }])
   expect({
     base: (await localConstruction(spaceMarines.catalogueId))?.revision,
     points: assessedPoints((await localConstruction(codexList.catalogueId))!),

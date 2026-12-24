@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { MISSION_SUMMARIES, RULE_OUTLINE, RULE_SUMMARIES } from '../../src/contracts/rules'
 import { publishedSearchIndex } from '../../src/server/globalSearch'
-import { downloadedTextFacts, offlineSummaries, TREELESS_FILES } from '../../src/contracts/offlineReference'
+import { offlineSummaries, TREELESS_FILES } from '../../src/contracts/offlineReference'
 import { hash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { writeFile } from 'node:fs/promises'
@@ -84,8 +84,6 @@ export function sharedEdition(source: OfflineConstructionSource, base: OfflineCo
         index < 0 ? file : shareRuntimeData(file as unknown as RuntimeData, base.files[index] as unknown as RuntimeData, [String(index)])
       ) as (typeof source.files)[number]
     }),
-    definitionFacts: shareRuntimeData(source.definitionFacts!, base.definitionFacts!),
-    mfm: shareRuntimeData(source.mfm, base.mfm),
     ...(source.vsPoints && base.vsPoints ? { vsPoints: shareRuntimeData(source.vsPoints, base.vsPoints) } : {}),
     ...(source.vsRoster && base.vsRoster ? { vsRoster: shareRuntimeData(source.vsRoster, base.vsRoster) } : {}),
     ...(source.vsProfiles && base.vsProfiles ? { vsProfiles: shareRuntimeData(source.vsProfiles, base.vsProfiles) } : {}),
@@ -145,12 +143,11 @@ export function constructionPart(selectedCatalogue: LoadedCatalogue, selectedRul
     revision: selectedCatalogue.revision,
     ...(selectedCatalogue.edition ? { edition: selectedCatalogue.edition } : {}),
     files: [...TREELESS_FILES],
-    // No rules text is downloaded any more, so no text's facts are; the part stays, empty, as a tab on an earlier release
-    // may read it.
-    definitionFacts: packRuntimeData(downloadedTextFacts(new Map())),
     ...(selectedCatalogue.keywords ? { keywords: [...selectedCatalogue.keywords] } : {}),
     ...(selectedCatalogue.baseSizes ? { baseSizes: { ...selectedCatalogue.baseSizes } } : {}),
-    // No catalogue reads the field manual fork any more; the empty part stays, as a device checks that a download has one.
+    // Nothing reads the field manual fork, but every release that accepts version 2, from v0.348.2 until this reader stopped
+    // checking (`isConstructionSource`, 24 Dec 2026), refuses a download without the part. It can go once no tab or saved
+    // app on one of those releases is left to download; earlier releases refuse version 2 with or without it.
     mfm: packRuntimeData(null),
     ...(selectedCatalogue.vsPoints ? { vsPoints: packRuntimeData(selectedCatalogue.vsPoints) } : {}),
     // A device reads the shells already decided, so it never decides one itself.

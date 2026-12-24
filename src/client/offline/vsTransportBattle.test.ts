@@ -76,7 +76,6 @@ const offline = buildConstruction(
     version: 2,
     revision: 'test',
     files: [...TREELESS_FILES],
-    mfm: null,
     rules: packRuntimeData({}),
     vsRoster: packRuntimeData(vsRoster),
     vsProfiles: packRuntimeData(vsProfiles),
