@@ -470,7 +470,7 @@ export const LEAGUE_GAME_OPERATIONS = new Set(['update', 'submit', 'unseal', 'sh
 type GameHost = Extract<EventHost, { kind: 'group' }>
 
 export async function gamePastAt(ctx: Context, host: GameHost) {
-  return (await gamesPastAt(ctx, [host])).get(host.event.id)!
+  return (await gamesPastAt(ctx, [host])).get(host.event.id) ?? null
 }
 
 /** When each of these games moved or moves to Past, by event, null for one with no such time. */
