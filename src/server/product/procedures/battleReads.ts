@@ -28,6 +28,7 @@ import {
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import {
   dropBattleSummaries,
+  finishedAt,
   signalBattle,
   acceptedFriendIds,
   battleInviteIn,
@@ -196,13 +197,17 @@ async function foldSummary(ctx: Context, seated: BattleSeats): Promise<BattleSum
   }
 }
 
+/** Whether a stored summary still holds: this transaction has not changed the battle, and no other digest version folded it. */
+const summaryCurrent = (ctx: Context, row: { battleId: string; version: number }) =>
+  row.version === BATTLE_DIGEST_VERSION && !ctx.beforeCommit.has(summaryKey(row.battleId))
+
 /**
  * A stored summary, unless this transaction changed the battle or another digest version folded it. Each seat's copy is
  * read through the history reader (`historyCopy`), since a digest stored before a fold or retired-ID map holds the IDs it
  * read then, and refolding every stored digest for one would cost more than reading them.
  */
 function storedSummary(ctx: Context, row: RowOf<typeof schema.battleSummaries> | null | undefined): BattleSummary | undefined {
-  if (!row || row.version !== BATTLE_DIGEST_VERSION || ctx.beforeCommit.has(summaryKey(row.battleId))) return undefined
+  if (!row || !summaryCurrent(ctx, row)) return undefined
   const digest = JSON.parse(row.digest) as BattleDigest
   const seats = digest.seats.map((seat) => (seat.copied ? { ...seat, copied: historyCopy(seat.copied) } : seat))
   return { at: row.at, begun: row.begun, finishedAt: row.finishedAt, digest: { ...digest, seats } }
@@ -247,6 +252,16 @@ export async function summariesOf(ctx: Context, battleIds: readonly string[]) {
   }
   for (const battleId of held) if (!found.has(battleId)) found.set(battleId, await battleSummary(ctx, battleId))
   return found
+}
+
+/** When each of these battles that exists finished, null for one still being played, without reading its digest. */
+export async function finishesOf(ctx: Context, battleIds: readonly string[]) {
+  const finishes = new Map<string, number | null>()
+  const held = (await ctx.db.battles.id.filterAny([...new Set(battleIds)])).map((battle) => battle.id)
+  for (const row of await ctx.db.battleFinishes.battleId.filterAny(held))
+    if (summaryCurrent(ctx, row)) finishes.set(row.battleId, row.finishedAt === undefined ? null : safeNumber(row.finishedAt))
+  for (const battleId of held) if (!finishes.has(battleId)) finishes.set(battleId, await finishedAt(ctx, battleId))
+  return finishes
 }
 
 /** When a battle last had a command, or its creation before its first. */
@@ -1139,9 +1154,10 @@ export async function ratingChangesFor(tx: Context, tokens: readonly string[]) {
 
 /** The stored results of every finished battle this player sits in. */
 export const battleResultsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
-  const ids = (await tx.db.battleUsers.userId.filter(userId)).map((seat) => seat.battleId)
-  const results = new Map((await tx.db.battleResults.battleId.filterAny(ids)).map((row) => [row.battleId, row]))
-  return ids.flatMap((id) => results.get(id) ?? [])
+  const seats = await tx.db.battleUsers.userId.filter(userId)
+  const results = await tx.db.battleResults.battleId.filterAny(seats.map((seat) => seat.battleId))
+  const byBattle = new Map(results.map((row) => [row.battleId, row]))
+  return seats.flatMap((seat) => byBattle.get(seat.battleId) ?? [])
 })
 
 /** A player's stored medals, and whether a write since their last check could have changed them. */

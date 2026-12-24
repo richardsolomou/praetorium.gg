@@ -20,7 +20,7 @@ import { gameReferencesFor, matchupMission } from '../../../shared/gameReference
 import { app } from '../../../server/app'
 import { referenceRuleIndex, referenceRuleSection } from '../../../server/referenceCatalogue'
 import { previewFactions } from '../../../server/previewFaction'
-import { previewResponse } from '../../../server/previewImage'
+import { previewResponse } from '../../../server/previewResponse'
 
 async function ruleSources() {
   const [rules, canonical] = await Promise.all([app().rulesFor(), app().canonicalCatalogueFor()])
