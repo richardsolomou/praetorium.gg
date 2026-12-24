@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { onceReady, readiness, warm } from './app'
+import { installedState, onceReady, readiness, readyOrFailed, warm } from './app'
 import { prepareReference } from './referenceApi'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { Steps } from '../shared/steps'
@@ -90,6 +90,43 @@ it('reads a catalogue that failed to load again, reports it once, and is ready o
   ).length
   reported.mockRestore()
   expect({ loaded, reports }).toEqual({ loaded: ['waited', 'waited', 'base catalogue', 'search', 'canonical', 'simulator'], reports: 1 })
+})
+
+it('fails a health check while the catalogue fails to load, though the start goes on waiting, and answers it once loaded', async () => {
+  const reported = vi.spyOn(console, 'error').mockImplementation(() => {})
+  let whole = false
+  let mend = () => {}
+  const mended = new Promise<undefined>((resolve) => (mend = () => resolve(undefined)))
+  const steps = projections()
+  const baseCatalogue = function* (): Steps<void> {
+    yield
+    if (!whole) throw new Error('files are being replaced')
+    yield* steps.baseCatalogue()
+  }
+  const startup = readiness(() =>
+    warm({ ...steps, baseCatalogue, construction: construction(0).steps }, true, undefined, {
+      answers: async () => false,
+      askAgain: () => mended,
+    }),
+  )
+  let ready = false
+  startup.warm()
+  void startup.ready().then(() => (ready = true))
+  await expect(readyOrFailed(startup.ready, 1)).rejects.toThrow('Catalogue failed')
+  const readyWhileFailing = ready
+  whole = true
+  mend()
+  await startup.ready()
+  await expect(readyOrFailed(startup.ready, 1)).resolves.toBeUndefined()
+  reported.mockRestore()
+  expect(readyWhileFailing).toBe(false)
+})
+
+it('reads an installed catalogue that fails to load as failed, where its hourly check would otherwise stop the server', () => {
+  const broken = () => {
+    throw new Error('files are being replaced')
+  }
+  expect(installedState(broken)).toEqual({ status: 'failed', detail: 'files are being replaced' })
 })
 
 it('prepares nothing from a snapshot that holds no catalogue', async () => {

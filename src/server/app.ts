@@ -146,7 +146,7 @@ export type App = {
   recordKofiSupporter: (supporter: KofiSupporter) => Promise<void>
   /** Recent tournament placings whose lists import cleanly, cached from 40k Stats, Mini Headquarters, and Listhammer. */
   winningLists: WinningListsStore
-  /** Resolves after installed catalogue data has paid its one-time preparation cost. */
+  /** Resolves after installed catalogue data has paid its one-time preparation cost, and rejects while it fails to load. */
   ready: () => Promise<void>
   /** Builds what a faction's first request would otherwise build, a step at a time. */
   construction: () => Steps<void>
@@ -177,6 +177,20 @@ function memoize<T>(work: () => T): () => T {
   }
 }
 
+const failedState = (error: unknown): SyncState => ({
+  status: 'failed',
+  detail: error instanceof Error ? error.message : 'army data could not be loaded',
+})
+
+/** Whether a snapshot another process keeps serves, asked by a timer too, where a failed read thrown on would stop the server. */
+export function installedState(installed: () => boolean): SyncState {
+  try {
+    return { status: installed() ? 'ready' : 'absent', detail: null }
+  } catch (error) {
+    return failedState(error)
+  }
+}
+
 /**
  * The one sync in flight, if any.
  *
@@ -199,7 +213,7 @@ const sync = {
       }
     }
     if (process.env.PRAETORIUM_LOCAL_DEV === 'true' || process.env.CATALOGUE_LIVE_DIR) {
-      this.state = installed() ? { status: 'ready', detail: null } : { status: 'absent', detail: null }
+      this.state = installedState(installed)
       return
     }
     const authoritativeReady = Boolean(installedSnapshot(directory))
@@ -283,7 +297,7 @@ export async function warm(
       break
     } catch (error) {
       if (!reported) reportServerFailure({ event: 'catalogue_load_failed', error })
-      sync.state = { status: 'failed', detail: error instanceof Error ? error.message : 'army data could not be loaded' }
+      sync.state = failedState(error)
       await otherServer.askAgain()
       if (!current()) return
     }
@@ -395,6 +409,18 @@ export function readiness(start: (untilBuilt: boolean) => Promise<void>) {
         await awaited
       } while (awaited !== current)
     },
+  }
+}
+
+/**
+ * What a health check waits for: the start, but no longer than until its catalogue fails to load. The start goes on
+ * reading it again, which can take as long as its files stay broken, and a check that waited along would only time out.
+ */
+export async function readyOrFailed(ready: () => Promise<void>, askEveryMs = 1_000) {
+  const settled = ready().then(() => true)
+  for (;;) {
+    if (sync.state.status === 'failed') throw new Error('Catalogue failed')
+    if (await Promise.race([settled, yieldToEventLoop(askEveryMs, false, { ref: false })])) return
   }
 }
 
@@ -549,16 +575,20 @@ function useCatalogueLoaders(instance: App, directory: string) {
 export function app(): App {
   const createApp = (): App => {
     const telemetry = serverTelemetry()
-    recordServerStart()
     let catalogueDataDirectory = catalogueDirectory()
+    // Before anything is opened or recorded: data that does not match its compiled runtime throws here, and each health
+    // check, several a second while a server starts, creates the application again.
+    const loaded = catalogueLoaders(catalogueDataDirectory)
+    recordServerStart()
     const email = emailDelivery()
-    // The server entry migrates before the application starts, so the pool opens here without waiting.
-    const database = connect(databaseUrl())
+    // The server entry migrates before the application starts, so the pool opens here without waiting. One for the
+    // process, as the cache's connection is, so a creation that fails further on never opens another when tried again.
+    const database = globalSingleton('praetorium.database', () => connect(databaseUrl()))
     const valkeyUrl = process.env.VALKEY_URL?.trim()
     const operator = new ProductOperator(
       database,
       realtimePublisher(process.env),
-      valkeyUrl ? sharedCacheAt(valkeyUrl, process.env.VALKEY_PREFIX) : null,
+      valkeyUrl ? globalSingleton('praetorium.shared-cache', () => sharedCacheAt(valkeyUrl, process.env.VALKEY_PREFIX)) : null,
     )
     // Writes keep summaries current, so only a new digest version or imported battles leave any to fold. Lists skip a
     // battle without one, so the server reports healthy only once this is done; a failure is reported, not fatal.
@@ -612,7 +642,6 @@ export function app(): App {
         }),
       ),
     )
-    const loaded = catalogueLoaders(catalogueDataDirectory)
     const authOptions = {
       environment: process.env,
       email,
@@ -707,7 +736,7 @@ export function app(): App {
         (error) => reportServerFailure({ event: 'winning_lists_import_failed', error }),
         winningListsObjects(process.env),
       ),
-      ready: startup.ready,
+      ready: () => readyOrFailed(startup.ready),
     }
     // Everything read from the snapshot is read again from the one now on disk.
     const swap = () => {

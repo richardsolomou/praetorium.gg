@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import * as server from '../../server/functions'
+import * as server from './sharedReads'
 import { queryResource } from '../../contracts/localState'
 import {
   abilityRemindersKey,
