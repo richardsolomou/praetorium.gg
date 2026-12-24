@@ -1,8 +1,10 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import path from 'node:path'
 import { expect, it } from 'vitest'
 import { parse } from 'yaml'
-import { LANES, lanesPassedInFull, type Selected } from './testedLanes'
+import { importClosures } from './lib/moduleGraph'
+import { DECIDING_FILES, LANES, lanesPassedInFull, type Selected } from './testedLanes'
 
 const jobs = [
   'changes / changes',
@@ -84,6 +86,13 @@ it('looks for a tested merge only on main, and never fails the job over it', () 
     [undefined, "steps.run.outputs.id != ''", true],
     ['tested', "steps.run.outputs.id != ''", true],
   ])
+})
+
+// A pull request could otherwise weaken a helper and vouch for its own merge with it.
+it('lists every file that decides whether main skips a lane', async () => {
+  const run = ['scripts/testedLanes.ts', 'scripts/ciScope.ts', 'scripts/laneScope.ts']
+  const closures = await importClosures(path.join(import.meta.dirname, '..'), run)
+  expect(DECIDING_FILES).toEqual([...new Set([...closures.values()].flat())].toSorted())
 })
 
 // Main skips a lane on the word of a pull request's run, so a lane that did less there unseen would run nowhere. A new

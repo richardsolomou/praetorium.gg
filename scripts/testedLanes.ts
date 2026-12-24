@@ -4,7 +4,7 @@
  *
  * `node scripts/testedLanes.ts find` sets `id` to that run. GitHub, not the run, says what the run tested: it records the
  * merge commit a run took its workflow files from, and that commit has to hold HEAD's tree on HEAD's own parents. A pull
- * request that edits CI or this script finds none, since its edit could leave a lane out of both runs.
+ * request that edits CI, or the code that decides here, finds none, since its edit could leave a lane out of both runs.
  *
  * `node scripts/testedLanes.ts lanes <run>` sets `lanes` to those it passed in full. A pull request narrows some lanes to
  * its change, so this asks each lane's own selection again, on the same two commits, and leaves out a narrowed lane.
@@ -54,7 +54,23 @@ function testedCommit(run: Run, head: string, repository: string) {
   return first.sha
 }
 
-const editsCi = (file: string) => file === 'scripts/testedLanes.ts' || CI_FILES.test(file)
+/**
+ * This script, the selections it runs and what they import. What a selection reads, such as `e2e/selection.json`, gives
+ * the pull request's run and this script the same answer, so it isn't listed.
+ */
+export const DECIDING_FILES = [
+  'scripts/ciScope.ts',
+  'scripts/laneScope.ts',
+  'scripts/lib/compilerSources.ts',
+  'scripts/lib/entryPoint.ts',
+  'scripts/lib/git.ts',
+  'scripts/lib/moduleGraph.ts',
+  'scripts/lib/requiredEnv.ts',
+  'scripts/lib/stepOutput.ts',
+  'scripts/testedLanes.ts',
+]
+
+const editsCi = (file: string) => DECIDING_FILES.includes(file) || CI_FILES.test(file)
 
 /** The passed run that tested `tree` as the merge of `parents`, or null. */
 async function findRun(tree: string, parents: readonly string[]) {
