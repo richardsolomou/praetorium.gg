@@ -209,10 +209,11 @@ it('keeps a new ability while it has no name, saving nothing for it, with the fo
   await act(async () => button('Add ability')!.click())
   expect(nameFields()).toHaveLength(1)
   expect(document.activeElement).toBe(nameFields()[0])
-  expect(saved).toEqual([{ points: 5 }])
+  // An unnamed ability saves as an empty list, which the stored schema keeps and `isCustomPick` doesn't count.
+  expect(saved).toEqual([{ points: 5, abilities: [] }])
   await type(nameFields()[0]!, '  ')
   expect(nameFields()).toHaveLength(1)
-  expect(saved.at(-1)).toEqual({ points: 5 })
+  expect(saved.at(-1)).toEqual({ points: 5, abilities: [] })
   await type(nameFields()[0]!, ' Oath ')
   expect(saved.at(-1)).toEqual({ points: 5, abilities: [{ name: 'Oath', description: '' }] })
 })
