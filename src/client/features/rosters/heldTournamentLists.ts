@@ -11,7 +11,8 @@ type Held = {
   worker: Worker | null
   /** Whether it holds the lists, so it can answer. */
   ready: boolean
-  loading: boolean
+  /** The faction index the load under way counts with, or null while none is. */
+  loading: TournamentListsIndex | null
   loadedAt: number
   index: TournamentListsIndex
   changed: () => void
@@ -34,7 +35,7 @@ function stop(of: Held) {
 
 function load(of: Held) {
   if (!of.worker || of.loading) return
-  of.loading = true
+  of.loading = of.index
   send(of.worker, { kind: 'load', url: new URL('/api/tournament-lists', location.href).href, index: of.index })
 }
 
@@ -44,13 +45,17 @@ function heard(of: Held, answer: TournamentListsAnswer) {
     of.waiting.delete(answer.id)
     return
   }
-  of.loading = false
-  // A failed load leaves what is held as it is, and is tried again as a recheck is.
-  of.loadedAt = Date.now()
-  if (answer.kind === 'failed') return
-  const replaced = of.ready && answer.changed
-  of.ready = true
-  if (replaced) of.changed()
+  const moved = of.loading?.revision !== of.index.revision
+  of.loading = null
+  // A failed load leaves what is held as it is, tried again as a recheck is, or at the next filter while none are held.
+  of.loadedAt = answer.kind === 'failed' && !of.ready ? 0 : Date.now()
+  if (answer.kind === 'loaded') {
+    const replaced = of.ready && answer.changed
+    of.ready = true
+    if (replaced) of.changed()
+  }
+  // The factions changed while these loaded.
+  if (moved) load(of)
 }
 
 /**
@@ -67,7 +72,7 @@ export function holdTournamentLists(index: TournamentListsIndex, changed: () => 
     if (moved || Date.now() - held.loadedAt >= RECHECK_MS) load(held)
     return
   }
-  const starting: Held = { worker: null, ready: false, loading: false, loadedAt: 0, index, changed, waiting: new Map() }
+  const starting: Held = { worker: null, ready: false, loading: null, loadedAt: 0, index, changed, waiting: new Map() }
   held = starting
   void import('./tournamentLists.worker?worker&inline').then(
     ({ default: TournamentListsWorker }) => {
@@ -81,19 +86,28 @@ export function holdTournamentLists(index: TournamentListsIndex, changed: () => 
   )
 }
 
+/** Keeps what is held for a reader back on the tab, also where no connection lets the lists load again. */
+export const keepTournamentLists = () => clearTimeout(leaving)
+
 /** Lets the lists go once the reader has been away from the tab for a while. */
 export function releaseTournamentLists() {
   clearTimeout(leaving)
   leaving = setTimeout(() => held && stop(held), KEPT_MS)
 }
 
+/** Whether this device answers the tab's filters. */
+export const holdsTournamentLists = () => Boolean(held?.worker && held.ready)
+
 /** One page of the tab worked out on this device, or null where it holds no lists and the server has to be asked. */
 export function heldTournamentListsPage(asked: TournamentListsAsked): Promise<TournamentListsPage | null> {
   const from = held
-  if (!from?.worker || !from.ready) return Promise.resolve(null)
-  const id = ++asks
-  const answer = new Promise<TournamentListsPage | null>((resolve) => from.waiting.set(id, resolve))
-  send(from.worker, { kind: 'page', id, asked, now: Date.now() })
+  if (!from?.worker) return Promise.resolve(null)
+  let answer: Promise<TournamentListsPage | null> = Promise.resolve(null)
+  if (from.ready) {
+    const id = ++asks
+    answer = new Promise((resolve) => from.waiting.set(id, resolve))
+    send(from.worker, { kind: 'page', id, asked, now: Date.now() })
+  }
   if (Date.now() - from.loadedAt >= RECHECK_MS) load(from)
   return answer
 }

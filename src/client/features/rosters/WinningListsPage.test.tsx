@@ -10,7 +10,7 @@ import { WinningListsPage } from './WinningListsPage'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-type Asked = { after: string | null; faction?: { in: string[] }; unit?: { in: string[] } }
+type Asked = { after: string | null; q?: string; faction?: { in: string[] }; unit?: { in: string[] } }
 const server = vi.hoisted(() => ({ answer: (_asked: Asked): unknown => undefined }))
 // The server: it answers the tab's lists and the factions, and every other read of the page never arrives.
 vi.mock('../../functions', async (importOriginal) => {
@@ -27,6 +27,12 @@ vi.mock('../../functions', async (importOriginal) => {
     tournamentLists: async ({ data }: { data: Asked }) => server.answer(data),
   }
 })
+
+const device = vi.hoisted(() => ({ holds: false }))
+vi.mock('./heldTournamentLists', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  holdsTournamentLists: () => device.holds,
+}))
 
 const list = (id: string, catalogueId: string) => ({
   id,
@@ -52,6 +58,20 @@ const first = (lists: ReturnType<typeof list>[], total: number, next: string | n
   choices: { detachments: [], units: [] },
   tally: { counts: {}, totals: {} },
 })
+
+/** Every list, with three units to choose from. */
+const withUnits = {
+  ...first([list('One', 'orks')], 40),
+  choices: {
+    detachments: [],
+    units: [
+      ['boyz', 'Boyz', ['orks']],
+      ['gretchin', 'Gretchin', ['orks']],
+      ['warboss', 'Warboss', ['orks']],
+    ],
+  },
+  tally: { counts: { faction: { orks: 40 }, unit: { boyz: 30, gretchin: 25, warboss: 22 } }, totals: { faction: 40, unit: 40 } },
+}
 
 const container = document.createElement('div')
 let root: Root | undefined
@@ -108,6 +128,7 @@ beforeEach(() => {
 })
 afterEach(async () => {
   await act(async () => root?.unmount())
+  device.holds = false
   container.remove()
   vi.unstubAllGlobals()
 })
@@ -139,23 +160,12 @@ it('keeps the last lists on screen until a filter’s own arrive', async () => {
   await settled(() => expect(shown()).toEqual(['Two']))
 })
 
-it('keeps both of two names pressed before the first one’s lists arrive', async () => {
+it.each(['the server', 'this device'])('keeps both of two names pressed before the first one’s lists arrive from %s', async (from) => {
+  device.holds = from === 'this device'
   const asked: (string[] | undefined)[] = []
   server.answer = ({ unit }) => {
     asked.push(unit?.in)
-    if (unit) return new Promise(() => {})
-    return {
-      ...first([list('One', 'orks')], 40),
-      choices: {
-        detachments: [],
-        units: [
-          ['boyz', 'Boyz', ['orks']],
-          ['gretchin', 'Gretchin', ['orks']],
-          ['warboss', 'Warboss', ['orks']],
-        ],
-      },
-      tally: { counts: { faction: { orks: 40 }, unit: { boyz: 30, gretchin: 25, warboss: 22 } }, totals: { faction: 40, unit: 40 } },
-    }
+    return unit ? new Promise(() => {}) : withUnits
   }
   await open()
   await settled(() => expect(container.querySelector('[data-most-taken]')?.textContent).toContain('Gretchin'))
@@ -165,6 +175,50 @@ it('keeps both of two names pressed before the first one’s lists arrive', asyn
   expect([inLine('Boyz'), inLine('Gretchin'), inLine('Warboss')]).toEqual([0, 1, 2])
   await press('Warboss')
   await settled(() => expect(asked.at(-1)).toEqual(['gretchin', 'warboss']))
+})
+
+it('keeps both of two names picked in a filter’s own list while this device holds the lists', async () => {
+  device.holds = true
+  const asked: (string[] | undefined)[] = []
+  server.answer = ({ unit }) => {
+    asked.push(unit?.in)
+    return unit ? new Promise(() => {}) : withUnits
+  }
+  await open()
+  await settled(() => expect(container.querySelector('[data-filter="unit"] button')).not.toBeNull())
+  await act(async () => container.querySelector<HTMLElement>('[data-filter="unit"] button')!.click())
+  const pick = (label: string) =>
+    act(async () =>
+      [...document.querySelectorAll<HTMLElement>('[data-slot="popover-content"] li button')]
+        .find((row) => row.textContent?.includes(label))!
+        .click(),
+    )
+  await pick('Gretchin')
+  await pick('Warboss')
+  await settled(() => expect(asked.at(-1)).toEqual(['gretchin', 'warboss']))
+})
+
+it('keeps a letter typed as a search is asked for while this device holds the lists', async () => {
+  device.holds = true
+  const asked: (string | undefined)[] = []
+  server.answer = ({ q }) => {
+    asked.push(q)
+    return q ? new Promise(() => {}) : first([list('One', 'orks')], 1)
+  }
+  await open()
+  await settled(() => expect(shown()).toEqual(['One']))
+  const box = () => container.querySelector<HTMLInputElement>('[aria-label="Search lists"]')!
+  const type = (text: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box(), text)
+      box().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  await type('ork')
+  await settled(() => expect(asked.at(-1)).toBe('ork'))
+  await type('orks')
+  // Shorter than the box takes to ask again.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 150)))
+  expect(box().value).toBe('orks')
 })
 
 it('offers another try when the lists cannot be loaded', async () => {

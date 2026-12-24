@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { TournamentListsIndex, TournamentListsPage } from '../../../shared/tournamentListsPage'
 import type { TournamentListsAnswer, TournamentListsRequest } from './tournamentLists.worker'
-import { heldTournamentListsPage, holdTournamentLists, KEPT_MS, RECHECK_MS, releaseTournamentLists } from './heldTournamentLists'
+import {
+  heldTournamentListsPage,
+  holdTournamentLists,
+  keepTournamentLists,
+  KEPT_MS,
+  RECHECK_MS,
+  releaseTournamentLists,
+} from './heldTournamentLists'
 
 /** The worker, answered by hand. */
 const workers = vi.hoisted(() => [] as { sent: unknown[]; onmessage?: (event: { data: unknown }) => void; onerror?: () => void }[])
@@ -84,4 +91,36 @@ it('hands a waiting filter back to the server when the worker dies or the lists 
   releaseTournamentLists()
   vi.advanceTimersByTime(KEPT_MS)
   expect(await heldTournamentListsPage({ after: null })).toBeNull()
+})
+
+it('loads the lists again at the next filter after the first load failed', async () => {
+  await hold()
+  answer({ kind: 'failed' })
+  expect(await heldTournamentListsPage({ after: null })).toBeNull()
+  expect(sent('load')).toHaveLength(2)
+  answer({ kind: 'loaded', changed: true })
+  void heldTournamentListsPage({ after: null })
+  expect(sent('page')).toHaveLength(1)
+})
+
+it('counts again with factions that changed while the lists were loading', async () => {
+  await hold()
+  const newer = { ...index, revision: 'newer rules' }
+  holdTournamentLists(newer, changed)
+  expect(sent('load')).toHaveLength(1)
+  answer({ kind: 'loaded', changed: true })
+  expect(sent('load').at(-1)).toMatchObject({ index: newer })
+  answer({ kind: 'loaded', changed: true })
+  expect(changed).toHaveBeenCalledTimes(1)
+  expect(sent('load')).toHaveLength(2)
+})
+
+it('keeps the lists for a reader who comes back without a connection', async () => {
+  await hold()
+  answer({ kind: 'loaded', changed: true })
+  releaseTournamentLists()
+  keepTournamentLists()
+  vi.advanceTimersByTime(KEPT_MS)
+  void heldTournamentListsPage({ after: null })
+  expect(sent('page')).toHaveLength(1)
 })

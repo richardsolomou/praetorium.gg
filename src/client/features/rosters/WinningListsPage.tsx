@@ -53,7 +53,7 @@ import { NO_MATCHES_BESIDE_FILTERS } from './RosterFilters'
 import { SaveListToggle } from './SaveListToggle'
 import { warmOfflineFallbacks } from '../../offline/background'
 import { useDiscoverReloadScroll } from './discoverScroll'
-import { holdTournamentLists, releaseTournamentLists } from './heldTournamentLists'
+import { holdsTournamentLists, holdTournamentLists, keepTournamentLists, releaseTournamentLists } from './heldTournamentLists'
 import { MoreLists } from './DiscoveredRosterSkeleton'
 import { MostTaken } from './MostTaken'
 import { sharesByFaction, showsShares, tournamentShares } from './tournamentShares'
@@ -164,12 +164,16 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
   const choices = countedUnder(first?.tally)
   const active = Object.values(search).some(Boolean)
   const queryClient = useQueryClient()
+  const withFacet = (key: string, facet: Facet | undefined): WinningSearch => ({ ...search, [key]: facetText(facet) })
+  // Has this device work a choice's lists out ahead of drawing it. The server is left to the page's own read, which tries again.
+  const prepare = (next: WinningSearch) => {
+    if (holdsTournamentLists()) queryClient.infiniteQuery(tournamentListsQuery(next)).catch(() => {})
+  }
   const choose = (next: WinningSearch) => {
-    // Asked for at the press, so the lists are on their way while the page draws the choice.
-    void queryClient.prefetchInfiniteQuery(tournamentListsQuery(next))
+    prepare(next)
     void navigate({ to: '/rosters', search: { view: 'tournament-lists', ...next }, replace: true, resetScroll: false })
   }
-  const chooseFacet = (key: string, facet: Facet | undefined) => choose({ ...search, [key]: facetText(facet) })
+  const chooseFacet = (key: string, facet: Facet | undefined) => choose(withFacet(key, facet))
 
   // Once the page is up and idle, this device loads every list and answers the filters itself. What is on screen stays.
   const router = useRouter()
@@ -177,6 +181,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
   const complete = Boolean(first && !first.checking)
   useEffect(() => {
     if (!index || !complete) return
+    keepTournamentLists()
     const cancel = warmOfflineFallbacks(router, () =>
       holdTournamentLists(index, () => void queryClient.invalidateQueries({ queryKey: ['tournament-lists'] })),
     )
