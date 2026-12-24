@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.362.4 (2026-12-24)
+
+### Patch Changes
+
+- c833578: [app] The import and export guides show today's screens and the right steps to an exchange code.
+
 ## 0.362.3 (2026-12-24)
 
 ### Patch Changes
