@@ -1,15 +1,19 @@
 import { type PrintedTransport, vsTransport } from '../core/transport'
+import type { SplitsUnit } from '../core/unitSplit'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
+import { vsRecordFactsOf } from './vsDataLegality'
 import { type VsStatValues, vsUnitOf } from './vsDataProfiles'
 
-type VsDetails = { wounds: number | null; transportCapacity?: PrintedTransport; transportAbility?: string }
+type VsDetails = { wounds: number | null; transportCapacity?: PrintedTransport; transportAbility?: string; splitsUnit?: SplitsUnit }
 /** What a battle freezes of a fielded datasheet, from VS Data. */
 type BattleDetails = {
   entryId: string
   wounds?: number
   transportAbility?: string
   transportCapacity?: PrintedTransport
+  /** The units its Transport ability splits in two before the battle. */
+  splitsUnit?: SplitsUnit
 }
 
 /**
@@ -66,7 +70,10 @@ function vsDetailsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: stri
   // By the unit its book names in the current rules version, as a datasheet several books share is a different unit in each.
   const transportCapacity = transportOf(loaded, unit) ?? loaded.vsProfiles?.transports?.[entryId]
   const transportAbility = transportAbilityOf(loaded, unit)
-  if (transportCapacity && transportAbility) return { ...details, transportCapacity, transportAbility }
+  if (transportCapacity && transportAbility) {
+    const splitsUnit = vsRecordFactsOf(loaded, `ability:${transportAbility}`)?.splitsUnit
+    return { ...details, transportCapacity, transportAbility, ...(splitsUnit ? { splitsUnit } : {}) }
+  }
   // A transport whose record links no Transport ability, as the Squiggoth's doesn't, freezes VS Data's wounds and
   // capacity, which the embark checks read, without the ability's summary: no printed card stands in for it.
   return { ...details, ...(transportCapacity ? { transportCapacity } : {}) }

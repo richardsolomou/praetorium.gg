@@ -60,6 +60,37 @@ function equipmentOf(transport: Carrier) {
   return [...(transport.wargear ?? []), ...models]
 }
 
+type Split = Pick<UnitState, 'key' | 'splitFrom'>
+/** The half of a split unit that starts in the transport that split it, which keeps the unit's key and place. */
+export const isFirstHalf = (unit: Split) => unit.splitFrom?.key === unit.key
+export const isSecondHalf = (unit: Split) => unit.splitFrom !== undefined && unit.splitFrom.key !== unit.key
+
+/**
+ * The key of the fielded unit a battle unit comes from: its own, or for either half of a split unit the one it was fielded
+ * as. Every reader finds a unit's place in the list through it, as a second half stands after the list's units.
+ */
+export const splitOriginKey = (unit: Split) => unit.splitFrom?.key ?? unit.key
+
+/**
+ * Why a split unit's half cannot make this move in setup: its first half stays in the transport that split it until the unit
+ * is rejoined, and its second starts anywhere but there, as the rule says the other half starts in another one.
+ */
+export function splitMoveRefusal(
+  units: readonly UnitState[],
+  attached: readonly UnitState[],
+  formation: UnitFormation,
+  transportKey?: string,
+): Refusal | null {
+  for (const unit of attached) {
+    if (isFirstHalf(unit) && unit.embarkedIn && (formation !== 'embarked' || transportKey !== unit.embarkedIn))
+      return refuse('split-embarked', `${unit.name} starts in the transport that split it; rejoin the unit to move it`)
+    if (!isSecondHalf(unit) || formation !== 'embarked') continue
+    if (units.find((candidate) => candidate.key === unit.splitFrom!.key)?.embarkedIn === transportKey)
+      return refuse('split-embarked', `${unit.name} cannot start in the transport that split it`)
+  }
+  return null
+}
+
 /** What a transport holds if these passengers ride in it, or why they cannot. */
 export function transportLoadOf(
   transport: Carrier | undefined,
@@ -136,6 +167,8 @@ export function unitFormationRefusal(
   command: Pick<Extract<Command, { kind: 'set-unit-formation' }>, 'unitKey' | 'formation' | 'transportKey'>,
 ): Refusal | null {
   const attached = attachedUnits(player.units, command.unitKey)
+  const split = state.status === 'setup' ? splitMoveRefusal(player.units, attached, command.formation, command.transportKey) : null
+  if (split) return split
   if (command.formation === 'embarked') {
     if (!command.transportKey) return refuse('invalid-transport', 'choose a transport for the embarked unit')
     const transport = player.units.find((unit) => unit.key === command.transportKey)

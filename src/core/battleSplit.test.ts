@@ -272,7 +272,7 @@ describe('reading a split', () => {
         ability: 'Cherub',
         description: '',
         unit: { index: 0, name: 'Kabalite Warriors' },
-        timings: [{ phase: 'any', turn: 'your-turn' }],
+        timings: [{ moment: 'phase-start', phase: 'command', turn: 'your-turn' }],
       },
     ]
     const shown = (keeps: 1 | 2, ...fallen: string[]) => {

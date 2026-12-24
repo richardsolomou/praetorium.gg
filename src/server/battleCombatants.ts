@@ -33,7 +33,10 @@ export async function frozenBattleCombatants(userId: string | null, data: Battle
   const read = { catalogueId: data.catalogueId, detachmentIds: [], picks: fielded.picks, fielded: data.fielded }
   const picks = fieldedOrCurrentIds(read).picks ?? []
   if (picks.length !== data.picks.length || picks.some((pick, index) => pick.entryId !== data.picks[index]!.entryId)) return null
-  return frozenCombatants(fielded.frozen, fielded.picks, data.pickIndices, data.inactivePicks ?? [])
+  return frozenCombatants(fielded.frozen, fielded.picks, data.pickIndices, data.inactivePicks ?? [], {
+    picks: data.picks,
+    splittable: fielded.splittable ?? [],
+  })
 }
 
 /**
