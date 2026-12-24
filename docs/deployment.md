@@ -71,12 +71,12 @@ To turn it on, after a release holds the route:
 2. Under Installation, allow both user and guild install, with `applications.commands` as the only scope of each and no bot permissions.
 3. Copy the public key from General Information into the repository variable `DISCORD_RULES_PUBLIC_KEY`, and deploy.
 4. Set the Interactions Endpoint URL to `https://praetorium.gg/api/discord/interactions`. Discord saves it only once the site answers its signed test and refuses its forged one, so a refusal means the key isn't deployed or doesn't match.
-5. Register the commands from a checkout of the deployed release. `just discord-commands` prints them; `--apply` replaces the registered ones, and reads the application's ID and its OAuth2 client secret from the environment. Type the secret at the prompt, so no shell history keeps it:
+5. Register the commands from a checkout of the deployed release. `pnpm exec tsx scripts/registerDiscordCommands.ts` prints them; `--apply` replaces the registered ones, and reads the application's ID and its OAuth2 client secret from the environment. Type the secret at the prompt, so no shell history keeps it:
 
    ```sh
    export DISCORD_RULES_APPLICATION_ID=<application ID>
    read -rs DISCORD_RULES_CLIENT_SECRET && export DISCORD_RULES_CLIENT_SECRET
-   just discord-commands --apply
+   pnpm exec tsx scripts/registerDiscordCommands.ts --apply
    unset DISCORD_RULES_CLIENT_SECRET
    ```
 

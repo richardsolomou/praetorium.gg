@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 import {
   configureWebAssetRoute,
@@ -123,6 +124,10 @@ it('passes the Discord rules bot’s public key to production only, whose addres
       (config) => config.includes('DISCORD_RULES_PUBLIC_KEY=public-key'),
     ),
   ).toEqual([true, false])
+  // The deploy job must hand it over too, from a variable, since it is no secret.
+  expect(readFileSync('.github/workflows/dokploy-web.yml', 'utf8')).toContain(
+    'DISCORD_RULES_PUBLIC_KEY: ${{ vars.DISCORD_RULES_PUBLIC_KEY }}',
+  )
 })
 
 it('passes the IndexNow key to production', () => {
