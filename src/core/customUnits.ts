@@ -180,15 +180,18 @@ export const picksKeepingCustom = (picks: string, stored: string, listCatalogueI
   picks.includes('"custom"') || stored.includes('"custom"') ? withStoredCustom(picks, stored, listCatalogueId, (_sent, own) => own) : picks
 
 /**
- * Stored picks as a save from a client that reads customisations but not the abilities one takes away writes them: each
- * keeps those its stored copy takes away beside what the save changed. One whose other changes the save took off whole,
- * as Remove customisation does, keeps none.
+ * Stored picks as a save built without the abilities a customisation takes away writes them, from an app that can't read
+ * them or a page opened on a copy such an app left: each keeps those its stored copy takes away beside what the save
+ * changed, with any that page took away itself. One whose other changes the save took off whole, as Remove customisation
+ * does, keeps none.
  */
 export const picksKeepingRemoved = (picks: string, stored: string, listCatalogueId: string) =>
   stored.includes('"removed"')
     ? withStoredCustom(picks, stored, listCatalogueId, (sent, own) => {
         if (!own?.removed?.length) return sent
         const { removed, ...rest } = own
-        return !sent && isCustomPick({ custom: rest }) ? undefined : { ...sent, removed }
+        if (!sent && isCustomPick({ custom: rest })) return undefined
+        const added = (sent?.removed ?? []).filter(({ id }) => !removed.some((held) => held.id === id))
+        return { ...sent, removed: [...removed, ...added].slice(0, REMOVED_ABILITIES_MAX) }
       })
     : picks
