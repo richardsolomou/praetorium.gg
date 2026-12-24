@@ -11,7 +11,19 @@ import { playedBattle } from './standingsRefresh'
 import { battleSummary, type BattleFaction } from '../shared/battleSummary'
 import { freshDatabase } from '../db/testDatabase'
 import { user } from '../db/authSchema'
-import { battleImports, derivedState } from '../db/schema'
+import {
+  battleImports,
+  derivedState,
+  eventBattles,
+  groupLeaguePlayers,
+  groupLeagues,
+  groupMembers,
+  groups,
+  roundPairings,
+  sealedEventEntries,
+  sealedEvents,
+  tournaments,
+} from '../db/schema'
 import { workspaceScreen } from '../shared/workspaceBattle'
 import { PraetoriumService } from './service'
 import { ProductOperator } from './productOperator'
@@ -419,5 +431,69 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
     await service.standingsService.newAchievements(ALICE)
     await operator.registerPushToken({ userId: ALICE, token: 'device', platform: 'ios', now: NOW })
     expect((await service.standingsService.newAchievements(ALICE)).map((achievement) => achievement.id)).toEqual(['field-kit'])
+  })
+
+  it('reads a league or tournament as played only once each of its battles has ended', async () => {
+    const { operator, conceded, reopen } = product()
+    const { database } = fresh
+    const at = BigInt(NOW)
+    const terms = { description: '', visibility: 'public', admission: 'automatic', createdAt: at }
+    await conceded('fixture', ALICE, BOB, NOW)
+    await conceded('table', ALICE, BOB, NOW)
+    // One league with a battle and a bye, and one whose only fixture is void because its other player withdrew.
+    for (const [id, withdrawn, battleId] of [
+      ['played', false, 'fixture'],
+      ['void', true, undefined],
+    ] as const) {
+      await database.insert(groups).values({ ...terms, id, token: id, ownerId: ALICE, name: id })
+      await database.insert(groupLeagues).values({ id: `${id}-league`, groupId: id, seed: 1, createdAt: at, publishedAt: at })
+      for (const userId of [ALICE, BOB]) {
+        await database
+          .insert(groupMembers)
+          .values({ key: JSON.stringify([id, userId]), groupId: id, userId, status: 'accepted', role: 'member', joinedAt: at })
+        await database.insert(groupLeaguePlayers).values({
+          key: JSON.stringify([`${id}-league`, userId]),
+          leagueId: `${id}-league`,
+          userId,
+          joinedAt: at,
+          withdrawn: withdrawn && userId === BOB,
+        })
+      }
+      await database.insert(roundPairings).values([
+        { key: `${id}-1`, eventId: `${id}-league`, round: 1, table: 1, aId: ALICE, bId: BOB, battleId },
+        { key: `${id}-2`, eventId: `${id}-league`, round: 2, table: 1, aId: ALICE },
+      ])
+    }
+    await database.insert(sealedEvents).values({ id: 'cup-event', token: 'cup-event', createdAt: at, revealedAt: at, rounds: 1 })
+    await database.insert(tournaments).values({ ...terms, id: 'cup', token: 'cup', eventId: 'cup-event', ownerId: CAROL, name: 'Cup' })
+    await database.insert(sealedEventEntries).values(
+      [ALICE, BOB, CAROL, DAVE].map((userId) => ({
+        key: JSON.stringify(['cup-event', userId]),
+        eventId: 'cup-event',
+        userId,
+        status: 'accepted',
+        joinedAt: at,
+        droppedAt: userId === DAVE ? at : undefined,
+      })),
+    )
+    await database.insert(roundPairings).values([
+      { key: 'cup-1', eventId: 'cup-event', round: 1, table: 1, aId: ALICE, bId: BOB, battleId: 'table' },
+      // Never played, but over: one of its players dropped out.
+      { key: 'cup-2', eventId: 'cup-event', round: 1, table: 2, aId: CAROL, bId: DAVE },
+    ])
+    await database.insert(eventBattles).values({ battleId: 'table', eventId: 'cup-event' })
+
+    const cup = { token: 'cup', eventToken: 'cup-event', entrants: 4, finishedAt: NOW }
+    expect(await operator.achievementFacts(ALICE)).toMatchObject({
+      leagues: [NOW],
+      leaguesRun: [NOW],
+      tournaments: [{ ...cup, organised: false, played: true }],
+    })
+    expect((await operator.achievementFacts(CAROL)).tournaments).toEqual([{ ...cup, organised: true, played: true }])
+    expect((await operator.achievementFacts(DAVE)).tournaments).toEqual([{ ...cup, organised: false, played: false }])
+
+    await reopen('fixture', ALICE, NOW)
+    await reopen('table', ALICE, NOW)
+    expect(await operator.achievementFacts(ALICE)).toMatchObject({ leagues: [], leaguesRun: [], tournaments: [] })
   })
 })

@@ -40,12 +40,15 @@ export type TableApi<T extends PgTable> = {
     ? { row: Index<RowOf<T>, string> }
     : unknown)
 
+type View<Row> = { iter(): Promise<Row[]> } & {
+  [C in keyof Row]-?: Pick<Index<Row, Exclude<Row[C], undefined>>, 'find' | 'filter' | 'filterAny'>
+}
 type RosterHeader = Omit<RowOf<typeof schema.rosters>, (typeof views.rosterHeaders.without)[number]>
+export type SealedEntryHeader = Omit<RowOf<typeof schema.sealedEventEntries>, (typeof views.sealedEntryHeaders.without)[number]>
 
 export type Db = { [K in keyof Tables]: TableApi<Tables[K]> } & {
-  rosterHeaders: { iter(): Promise<RosterHeader[]> } & {
-    [C in keyof RosterHeader]-?: Pick<Index<RosterHeader, Exclude<RosterHeader[C], undefined>>, 'find' | 'filter' | 'filterAny'>
-  }
+  rosterHeaders: View<RosterHeader>
+  sealedEntryHeaders: View<SealedEntryHeader>
 }
 
 /** Drizzle over the transaction's own connection, for the few statements the table API cannot express. */
@@ -55,7 +58,11 @@ export type Transaction = PostgresJsDatabase
 const indexAliases: Partial<Record<keyof Tables, Record<string, string>>> = { collectionPhotos: { row: 'key' } }
 
 // Read-only views of a table without its widest columns, for reads that scan many rows and show few in full.
-const views = { rosterHeaders: { of: 'rosters', table: schema.rosters, without: ['picks', 'prep', 'tags'] } } as const
+const views = {
+  rosterHeaders: { of: 'rosters', table: schema.rosters, without: ['picks', 'prep', 'tags'] },
+  // Who entered an event and on what terms, never the list they sealed.
+  sealedEntryHeaders: { of: 'sealedEventEntries', table: schema.sealedEventEntries, without: ['rosterSnapshot'] },
+} as const
 
 const tableEntries = Object.entries(schema as Record<string, unknown>).filter((entry): entry is [keyof Tables, PgTable] =>
   is(entry[1], PgTable),

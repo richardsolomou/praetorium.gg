@@ -44,12 +44,14 @@ import {
   leagueFixtureUnfinished,
   leagueRoundOrderHolds,
 } from '../../../core/groupLeague'
+import { groupBy } from '../../../core/collections'
 import { TABLE_SHAPES, type TableShape } from '../../../core/tableShape'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import type * as schema from '../../../db/schema'
 import {
   acceptedFriendIds,
   answeredInSealedEvent,
+  battleIdsByGroup,
   battleSummary,
   byJoined,
   decodePayload,
@@ -59,14 +61,12 @@ import {
   eventTitle,
   fixClocks,
   gamePastAt,
-  groupBattleIds,
   groupBattlesRevision,
   hiddenListGameHosts,
   hostOfEvent,
   hostOrganizerIds,
   hostToken,
   idInput,
-  isGroupBattle,
   isGroupMember,
   leagueDeadlines,
   leagueGameHost,
@@ -87,6 +87,7 @@ import {
   safeNumber,
   sealedEventCommandIn,
   sealedEventEntriesFor,
+  summariesOf,
   textArg,
   touchEvent,
   touchGroup,
@@ -142,10 +143,17 @@ export async function squadPickRows(ctx: Context, eventId: string, at?: { round:
 
 /** Whether every team meeting of a round has its games paired; a bye has none to pair. */
 export async function squadRoundPaired(ctx: Context, event: SealedEventRow & { teamSize: number }, round: number) {
-  const tables = new Set((await roundPairings(ctx, event.id)).filter((pairing) => pairing.round === round).map((pairing) => pairing.table))
-  return (await squadMatchRows(ctx, event.id)).every(
-    (match) => match.round !== round || match.bId === undefined || tables.has(squadTables(match.table, event.teamSize).first),
-  )
+  return meetingsPaired(await squadMatchRows(ctx, event.id), await roundPairings(ctx, event.id), event.teamSize, round)
+}
+
+function meetingsPaired(
+  matches: readonly RowOf<typeof schema.squadMatches>[],
+  pairings: readonly RowOf<typeof schema.roundPairings>[],
+  teamSize: number,
+  round: number,
+) {
+  const tables = new Set(pairings.filter((pairing) => pairing.round === round).map((pairing) => pairing.table))
+  return matches.every((match) => match.round !== round || match.bId === undefined || tables.has(squadTables(match.table, teamSize).first))
 }
 
 export async function clearSquads(ctx: Context, eventId: string) {
@@ -169,12 +177,42 @@ export async function pairingFinished(
   return (await finishedAt(ctx, pairing.battleId)) !== null
 }
 
-/** A Swiss event is over once its final round is paired and every table has finished. */
-export async function swissFinished(ctx: Context, event: SealedEventRow) {
-  if (event.rounds === undefined || (await latestSwissRound(ctx, event)) !== event.rounds) return false
-  if (event.teamSize !== undefined && !(await squadRoundPaired(ctx, { ...event, teamSize: event.teamSize }, event.rounds))) return false
-  for (const pairing of await roundPairings(ctx, event.id)) if (!(await pairingFinished(ctx, pairing))) return false
-  return true
+/**
+ * When the last battle of each of these Swiss events ended, 0 with none played, leaving out an event that is not over: one is
+ * once its final round is paired and every table has finished, as `pairingFinished` says.
+ */
+export async function swissEnds(ctx: Context, events: readonly SealedEventRow[]) {
+  const swiss = events.filter((event) => event.rounds !== undefined)
+  const ids = swiss.map((event) => event.id)
+  const [allPairings, allMatches, entrants] = await Promise.all([
+    ctx.db.roundPairings.eventId.filterAny(ids),
+    ctx.db.squadMatches.eventId.filterAny(swiss.flatMap((event) => (event.teamSize === undefined ? [] : [event.id]))),
+    ctx.db.sealedEntryHeaders.eventId.filterAny(ids),
+  ])
+  const pairingsOf = groupBy(allPairings, (pairing) => pairing.eventId)
+  const matchesOf = groupBy(allMatches, (match) => match.eventId)
+  const dropped = new Set(entrants.flatMap((entry) => (entry.droppedAt === undefined ? [] : [entry.key])))
+  const hasDropped = (eventId: string, userId: string) => dropped.has(JSON.stringify([eventId, userId]))
+  const finishes = await finishesOf(
+    ctx,
+    allPairings.flatMap((pairing) => pairing.battleId ?? []),
+  )
+  const ends = new Map<string, number>()
+  for (const event of swiss) {
+    const pairings = pairingsOf.get(event.id) ?? []
+    const matches = matchesOf.get(event.id) ?? []
+    if (Math.max(0, ...(event.teamSize === undefined ? pairings : matches).map((row) => row.round)) !== event.rounds) continue
+    if (event.teamSize !== undefined && !meetingsPaired(matches, pairings, event.teamSize, event.rounds)) continue
+    const over = pairings.every(
+      ({ aId, bId, battleId }) =>
+        bId === undefined ||
+        hasDropped(event.id, aId) ||
+        hasDropped(event.id, bId) ||
+        (battleId !== undefined && typeof finishes.get(battleId) === 'number'),
+    )
+    if (over) ends.set(event.id, Math.max(0, ...pairings.map(({ battleId }) => (battleId && finishes.get(battleId)) || 0)))
+  }
+  return ends
 }
 
 /**
@@ -182,7 +220,7 @@ export async function swissFinished(ctx: Context, event: SealedEventRow) {
  * shows it, and a Swiss tournament until it is over. Other tournaments have no end, so they stay on.
  */
 export async function eventOn(ctx: Context, host: EventHost) {
-  if (host.kind === 'tournament') return !(await swissFinished(ctx, host.event))
+  if (host.kind === 'tournament') return !(await swissEnds(ctx, [host.event])).has(host.event.id)
   if (!(await pastHiddenListGame(ctx, host))) return true
   for (const row of await ctx.db.eventBattles.eventId.filter(host.event.id))
     if ((await ctx.db.battles.id.find(row.battleId)) && (await finishedAt(ctx, row.battleId)) === null) return true
@@ -284,20 +322,23 @@ export const sealedEventAddress = readProcedure({ token: t.string(), eventToken:
 
 /** Tournaments a player owns, helps run or entered, and the hidden-list games they entered or whose group they help run. */
 export async function personalEventIds(ctx: Context, userId: string) {
-  const ids = new Set<string>()
-  for (const row of await ctx.db.tournaments.ownerId.filter(userId)) ids.add(row.eventId)
-  for (const row of await ctx.db.tournamentAdmins.userId.filter(userId)) {
-    const tournament = await ctx.db.tournaments.id.find(row.tournamentId)
-    if (tournament) ids.add(tournament.eventId)
-  }
-  for (const entry of await ctx.db.sealedEventEntries.userId.filter(userId)) ids.add(entry.eventId)
-  for (const member of await ctx.db.groupMembers.userId.filter(userId)) {
-    const group = await ctx.db.groups.id.find(member.groupId)
-    if (group && isGroupOrganizer(group, await groupMemberRows(ctx, group), userId))
-      for (const game of await ctx.db.hiddenListGames.groupId.filter(group.id)) ids.add(game.eventId)
-  }
+  const [owned, adminOf, entered, memberships] = await Promise.all([
+    ctx.db.tournaments.ownerId.filter(userId),
+    ctx.db.tournamentAdmins.userId.filter(userId),
+    ctx.db.sealedEntryHeaders.userId.filter(userId),
+    ctx.db.groupMembers.userId.filter(userId),
+  ])
+  const [helped, groups] = await Promise.all([
+    ctx.db.tournaments.id.filterAny(adminOf.map((row) => row.tournamentId)),
+    ctx.db.groups.id.filterAny(memberships.map((member) => member.groupId)),
+  ])
+  const organized = groups.filter((group) =>
+    isGroupOrganizer(group, memberships.filter((row) => row.groupId === group.id).map(memberOf), userId),
+  )
+  const games = await ctx.db.hiddenListGames.groupId.filterAny(organized.map((group) => group.id))
+  const ids = new Set([...owned, ...helped, ...entered, ...games].map((row) => row.eventId))
   // A league's sealed lists show on its group's league, not among events.
-  for (const id of ids) if ((await ctx.db.hiddenListGames.eventId.find(id))?.leagueId !== undefined) ids.delete(id)
+  for (const game of await ctx.db.hiddenListGames.eventId.filterAny([...ids])) if (game.leagueId !== undefined) ids.delete(game.eventId)
   return ids
 }
 
@@ -307,149 +348,203 @@ export async function finishedAt(ctx: Context, battleId: string) {
   return at === undefined ? null : safeNumber(at)
 }
 
+/** `finishedAt` of each of these battles that exists. */
+async function finishesOf(ctx: Context, battleIds: readonly string[]) {
+  const finishes = new Map<string, number | null>()
+  for (const [battleId, { finishedAt: at }] of await summariesOf(ctx, [...new Set(battleIds)]))
+    finishes.set(battleId, at === undefined ? null : safeNumber(at))
+  return finishes
+}
+
 /** Whether a battle has left setup. */
 export async function hasBegun(ctx: Context, battleId: string) {
   return (await battleSummary(ctx, battleId)).begun
-}
-
-/** Each group league fixture's finish, null while one is unplayed; a bye or a fixture a player withdrew from has none. */
-export async function leagueFinishes(ctx: Context, leagueId: string, test: (pairing: { aId: string; bId: string | undefined }) => boolean) {
-  const withdrawn = new Set((await leaguePlayers(ctx, leagueId)).flatMap((row) => (row.withdrawn ? [row.userId] : [])))
-  const finishes: (number | null)[] = []
-  for (const pairing of (await ctx.db.roundPairings.eventId.filter(leagueId)).filter(test))
-    finishes.push(
-      pairing.bId === undefined || withdrawn.has(pairing.aId) || withdrawn.has(pairing.bId)
-        ? 0
-        : pairing.battleId === undefined
-          ? null
-          : await finishedAt(ctx, pairing.battleId),
-    )
-  return finishes
 }
 
 /** When every one of these finished, or null while any has not. */
 export const allFinished = (finishes: readonly (number | null)[]) =>
   finishes.length && finishes.every((at) => at !== null) ? Math.max(...(finishes as number[])) : null
 
-/** Everything but battle results that `src/core/achievements.ts` reads for one player, each as the time it happened. */
+/**
+ * Everything but battle results that `src/core/achievements.ts` reads for one player, each as the time it happened. Each
+ * kind of row is read once for everything the player has, since a check reads it all and an active player has hundreds.
+ */
 export const achievementFactsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   if (!validId(userId)) throw new SenderError('Invalid user ID')
-  const recruits = []
-  for (const seat of await tx.db.battleUsers.userId.filter(userId)) {
-    // A copied battle's seats are claimed by whoever links the source account, so nobody was recruited there.
-    if (seat.claimedSeat !== undefined || (await tx.db.battleImports.battleId.find(seat.battleId))) continue
-    const claimants = (await tx.db.battleUsers.battleId.filter(seat.battleId)).filter(
-      (other) => other.userId !== userId && other.claimedSeat !== undefined,
-    )
-    const battle = claimants.length ? await tx.db.battles.id.find(seat.battleId) : undefined
-    const at = battle ? await finishedAt(tx, seat.battleId) : null
-    if (!battle || at === null) continue
-    for (const other of claimants) recruits.push({ userId: other.userId, startedAt: safeNumber(battle.createdAt), at })
-  }
-  const tournaments = []
-  for (const eventId of await personalEventIds(tx, userId)) {
-    const event = await tx.db.sealedEvents.id.find(eventId)
-    const host = event && (await hostOfEvent(tx, event))
-    if (!event || host?.kind !== 'tournament' || !(await swissFinished(tx, event))) continue
-    const pairings = await roundPairings(tx, eventId)
-    const entries = (await sealedEventEntriesFor(tx, eventId)).filter((entry) => entry.status === 'accepted')
-    const own = entries.find((entry) => entry.userId === userId)
-    const ends: number[] = []
-    for (const pairing of pairings) if (pairing.battleId) ends.push((await finishedAt(tx, pairing.battleId)) ?? 0)
-    tournaments.push({
-      token: host.tournament.token,
-      eventToken: event.token,
-      entrants: entries.length,
-      finishedAt: Math.max(safeNumber(event.revealedAt ?? event.createdAt), ...ends),
-      organised: host.tournament.ownerId === userId || (await tournamentAdminIds(tx, host.tournament.id)).includes(userId),
-      played: own !== undefined && own.droppedAt === undefined,
-    })
-  }
-  const groups = []
-  for (const group of await tx.db.groups.ownerId.filter(userId)) {
-    const members = (await groupMembersOf(tx, group.id)).flatMap((row) => (row.status === 'accepted' ? [safeNumber(row.joinedAt)] : []))
-    const battles: number[] = []
-    for (const battleId of Array.from(await groupBattleIds(tx, group.id))) {
-      const at = await finishedAt(tx, battleId)
-      if (at !== null) battles.push(at)
-    }
-    groups.push({ members, battles })
-  }
-  const photos = []
-  for (const photo of (await tx.db.collectionPhotos.userId.filter(userId)).filter((row) => row.review !== 'held'))
-    photos.push({
-      at: safeNumber(photo.at),
-      likes: (await tx.db.collectionPhotoLikes.photoId.filter(photo.photoId)).flatMap((like) =>
-        like.userId === userId ? [] : [safeNumber(like.at)],
-      ),
-    })
-  const seats = (await tx.db.battleUsers.userId.filter(userId)).map((seat) => seat.battleId)
-  const finishedSeats = async (test: (battleId: string) => Promise<boolean>) => {
-    const finishes: number[] = []
-    for (const battleId of seats) {
-      const at = (await test(battleId)) ? await finishedAt(tx, battleId) : null
-      if (at !== null) finishes.push(at)
-    }
-    return finishes
-  }
-  const leagues = []
-  const leaguesRun = []
-  for (const member of await tx.db.groupMembers.userId.filter(userId)) {
-    const group = await tx.db.groups.id.find(member.groupId)
-    const league = group && (await tx.db.groupLeagues.groupId.find(group.id))
-    if (!group || league?.publishedAt === undefined || member.status !== 'accepted') continue
-    const player = await tx.db.groupLeaguePlayers.key.find(leaguePlayerKey(league.id, userId))
-    const played =
-      player &&
-      !player.withdrawn &&
-      allFinished(await leagueFinishes(tx, league.id, (pairing) => pairing.aId === userId || pairing.bId === userId))
-    if (played) leagues.push(played)
-    const ran =
-      isGroupOrganizer(group, await groupMemberRows(tx, group), userId) && allFinished(await leagueFinishes(tx, league.id, () => true))
-    if (ran) leaguesRun.push(ran)
-  }
-  const rosters = await tx.db.rosters.userId.filter(userId)
-  const collection = await tx.db.collection.userId.filter(userId)
-  const groupBattles = await finishedSeats((battleId) => isGroupBattle(tx, battleId))
-  const imports = await finishedSeats(async (battleId) => Boolean(await tx.db.battleImports.battleId.find(battleId)))
-  const loans: number[] = []
-  for (const roster of rosters) for (const loan of await tx.db.rosterLoans.rosterId.filter(roster.id)) loans.push(safeNumber(loan.lentAt))
-  const likesGiven: number[] = []
-  for (const like of await tx.db.collectionPhotoLikes.userId.filter(userId))
-    if ((await tx.db.collectionPhotos.photoId.find(like.photoId))?.userId !== userId) likesGiven.push(safeNumber(like.at))
+  const { db } = tx
+  const seats = await db.battleUsers.userId.filter(userId)
+  const seatIds = seats.map((seat) => seat.battleId)
+  const [imported, tagged, started, tournaments, owned, leagues, photos, rosters, collection, liked, entries, matchups] = await Promise.all(
+    [
+      db.battleImports.battleId.filterAny(seatIds),
+      db.groupBattles.battleId.filterAny(seatIds),
+      db.eventBattles.battleId.filterAny(seatIds),
+      tournamentFacts(tx, userId),
+      db.groups.ownerId.filter(userId),
+      memberLeagues(tx, userId),
+      db.collectionPhotos.userId.filter(userId),
+      db.rosterHeaders.userId.filter(userId),
+      db.collection.userId.filter(userId),
+      db.collectionPhotoLikes.userId.filter(userId),
+      db.sealedEntryHeaders.userId.filter(userId),
+      db.recentMatchups.userId.filter(userId),
+    ],
+  )
+  const importedIds = new Set(imported.map((row) => row.battleId))
+  // A copied battle's seats are claimed by whoever links the source account, so nobody was recruited there.
+  const hosted = seats.filter((seat) => seat.claimedSeat === undefined && !importedIds.has(seat.battleId))
+  const ownedIds = owned.map((group) => group.id)
+  const shown = photos.filter((row) => row.review !== 'held')
+  const [seated, games, ownedMembers, ownedBattles, likes, likedPhotos, lent] = await Promise.all([
+    db.battleUsers.battleId.filterAny(hosted.map((seat) => seat.battleId)),
+    db.hiddenListGames.eventId.filterAny(started.map((row) => row.eventId)),
+    db.groupMembers.groupId.filterAny(ownedIds),
+    battleIdsByGroup(tx, ownedIds),
+    db.collectionPhotoLikes.photoId.filterAny(shown.map((photo) => photo.photoId)),
+    db.collectionPhotos.photoId.filterAny(liked.map((like) => like.photoId)),
+    db.rosterLoans.rosterId.filterAny(rosters.map((roster) => roster.id)),
+  ])
+  const claims = seated.filter((seat) => seat.userId !== userId && seat.claimedSeat !== undefined)
+  const [recruited, finishes] = await Promise.all([
+    db.battles.id.filterAny(claims.map((seat) => seat.battleId)),
+    finishesOf(tx, [
+      ...seatIds,
+      ...Array.from(ownedBattles.values()).flat(),
+      ...leagues.flatMap(({ pairings }) => pairings.flatMap((pairing) => pairing.battleId ?? [])),
+    ]),
+  ])
+  const finished = (battleIds: readonly string[]) => battleIds.flatMap((battleId) => finishes.get(battleId) ?? [])
+  const startedAt = new Map(recruited.map((battle) => [battle.id, safeNumber(battle.createdAt)]))
+  const gameIds = new Set(games.map((game) => game.eventId))
+  const groupBattles = new Set([...tagged, ...started.filter((row) => gameIds.has(row.eventId))].map((row) => row.battleId))
+  const members = groupBy(ownedMembers, (row) => row.groupId)
+  const likesOf = groupBy(likes, (like) => like.photoId)
+  const ownPhotos = new Set(likedPhotos.flatMap((photo) => (photo.userId === userId ? [photo.photoId] : [])))
+  const [wishes, asked, answered, reminders, loadouts, factions, detachments, datasheets, devices] = await Promise.all([
+    db.collectionWishes.userId.filter(userId),
+    db.friendships.requesterId.filter(userId),
+    db.friendships.addresseeId.filter(userId),
+    db.abilityReminders.userId.filter(userId),
+    db.unitLoadouts.userId.filter(userId),
+    db.favouriteFactions.userId.filter(userId),
+    db.favouriteDetachments.userId.filter(userId),
+    db.favouriteDatasheets.userId.filter(userId),
+    db.pushTokens.userId.filter(userId),
+  ])
   return {
-    recruits,
+    recruits: claims.flatMap((claim) => {
+      const at = finishes.get(claim.battleId)
+      return typeof at === 'number' ? [{ userId: claim.userId, startedAt: startedAt.get(claim.battleId)!, at }] : []
+    }),
     tournaments,
-    groups,
-    photos,
-    groupBattles,
-    imports,
-    leagues,
-    leaguesRun,
-    seals: (await tx.db.sealedEventEntries.userId.filter(userId)).flatMap((entry) =>
-      entry.submittedAt === undefined ? [] : [safeNumber(entry.submittedAt)],
+    groups: owned.map((group) => ({
+      members: (members.get(group.id) ?? []).flatMap((row) => (row.status === 'accepted' ? [safeNumber(row.joinedAt)] : [])),
+      battles: finished(ownedBattles.get(group.id)!),
+    })),
+    photos: shown.map((photo) => ({
+      at: safeNumber(photo.at),
+      likes: (likesOf.get(photo.photoId) ?? []).flatMap((like) => (like.userId === userId ? [] : [safeNumber(like.at)])),
+    })),
+    groupBattles: finished(seatIds.filter((battleId) => groupBattles.has(battleId))),
+    imports: finished(seatIds.filter((battleId) => importedIds.has(battleId))),
+    leagues: leagues.flatMap(({ playing, pairings, withdrawn }) =>
+      playing
+        ? (leagueEnd(
+            pairings.filter((pairing) => pairing.aId === userId || pairing.bId === userId),
+            withdrawn,
+            finishes,
+          ) ?? [])
+        : [],
     ),
+    leaguesRun: leagues.flatMap(({ organizes, pairings, withdrawn }) =>
+      organizes ? (leagueEnd(pairings, withdrawn, finishes) ?? []) : [],
+    ),
+    seals: entries.flatMap((entry) => (entry.submittedAt === undefined ? [] : [safeNumber(entry.submittedAt)])),
     published: rosters.flatMap((roster) => (roster.visibility === 'public' ? [safeNumber(roster.createdAt)] : [])),
     collected: collection.map((row) => safeNumber(row.at)),
     painted: collection.reduce((sum, row) => sum + (row.painted ?? 0), 0),
-    wishes: (await tx.db.collectionWishes.userId.filter(userId)).map((row) => safeNumber(row.at)),
+    wishes: wishes.map((row) => safeNumber(row.at)),
     rosters: rosters.map((roster) => safeNumber(roster.createdAt)),
-    loans,
-    friends: [...(await tx.db.friendships.requesterId.filter(userId)), ...(await tx.db.friendships.addresseeId.filter(userId))].flatMap(
-      (row) => (row.acceptedAt === undefined ? [] : [safeNumber(row.acceptedAt)]),
-    ),
-    likesGiven,
-    simulations: (await tx.db.recentMatchups.userId.filter(userId)).map((row) => safeNumber(row.at)),
-    reminders: (await tx.db.abilityReminders.userId.filter(userId)).map((row) => safeNumber(row.updatedAt)),
-    loadouts: (await tx.db.unitLoadouts.userId.filter(userId)).map((row) => safeNumber(row.createdAt)),
-    favourites: [
-      ...(await tx.db.favouriteFactions.userId.filter(userId)),
-      ...(await tx.db.favouriteDetachments.userId.filter(userId)),
-      ...(await tx.db.favouriteDatasheets.userId.filter(userId)),
-    ].map((row) => safeNumber(row.at)),
-    app: (await tx.db.pushTokens.userId.filter(userId)).map((row) => safeNumber(row.createdAt)),
+    loans: lent.map((loan) => safeNumber(loan.lentAt)),
+    friends: [...asked, ...answered].flatMap((row) => (row.acceptedAt === undefined ? [] : [safeNumber(row.acceptedAt)])),
+    likesGiven: liked.flatMap((like) => (ownPhotos.has(like.photoId) ? [] : [safeNumber(like.at)])),
+    simulations: matchups.map((row) => safeNumber(row.at)),
+    reminders: reminders.map((row) => safeNumber(row.updatedAt)),
+    loadouts: loadouts.map((row) => safeNumber(row.createdAt)),
+    favourites: [...factions, ...detachments, ...datasheets].map((row) => safeNumber(row.at)),
+    app: devices.map((row) => safeNumber(row.createdAt)),
   }
 })
+
+/** The Swiss tournaments of a player's own that are over, with whether they ran each and played it through. */
+async function tournamentFacts(ctx: Context, userId: string) {
+  const ids = [...(await personalEventIds(ctx, userId))]
+  const [events, tournaments] = await Promise.all([ctx.db.sealedEvents.id.filterAny(ids), ctx.db.tournaments.eventId.filterAny(ids)])
+  const eventsById = new Map(events.map((event) => [event.id, event]))
+  const ends = await swissEnds(
+    ctx,
+    tournaments.flatMap((tournament) => eventsById.get(tournament.eventId) ?? []),
+  )
+  const over = tournaments.filter((tournament) => ends.has(tournament.eventId))
+  const [entries, admins] = await Promise.all([
+    ctx.db.sealedEntryHeaders.eventId.filterAny(over.map((tournament) => tournament.eventId)),
+    ctx.db.tournamentAdmins.tournamentId.filterAny(over.map((tournament) => tournament.id)),
+  ])
+  return over.map((tournament) => {
+    const event = eventsById.get(tournament.eventId)!
+    const entrants = entries.filter((entry) => entry.eventId === event.id && entry.status === 'accepted')
+    const own = entrants.find((entry) => entry.userId === userId)
+    return {
+      token: tournament.token,
+      eventToken: event.token,
+      entrants: entrants.length,
+      finishedAt: Math.max(safeNumber(event.revealedAt ?? event.createdAt), ends.get(event.id)!),
+      organised: tournament.ownerId === userId || admins.some((admin) => admin.tournamentId === tournament.id && admin.userId === userId),
+      played: own !== undefined && own.droppedAt === undefined,
+    }
+  })
+}
+
+/** Each published league of a group the player is a member of: its fixtures, who withdrew, and whether they play in it or run it. */
+async function memberLeagues(ctx: Context, userId: string) {
+  const memberships = (await ctx.db.groupMembers.userId.filter(userId)).filter((member) => member.status === 'accepted')
+  const groupIds = memberships.map((member) => member.groupId)
+  const [groups, all] = await Promise.all([ctx.db.groups.id.filterAny(groupIds), ctx.db.groupLeagues.groupId.filterAny(groupIds)])
+  const published = all.filter((league) => league.publishedAt !== undefined)
+  const leagueIds = published.map((league) => league.id)
+  const [players, fixtures] = await Promise.all([
+    ctx.db.groupLeaguePlayers.leagueId.filterAny(leagueIds),
+    ctx.db.roundPairings.eventId.filterAny(leagueIds),
+  ])
+  return published.flatMap((league) => {
+    const group = groups.find((row) => row.id === league.groupId)
+    if (!group) return []
+    const inLeague = players.filter((player) => player.leagueId === league.id)
+    return [
+      {
+        pairings: fixtures.filter((pairing) => pairing.eventId === league.id),
+        withdrawn: new Set(inLeague.flatMap((player) => (player.withdrawn ? [player.userId] : []))),
+        playing: inLeague.some((player) => player.userId === userId && !player.withdrawn),
+        organizes: isGroupOrganizer(group, memberships.filter((row) => row.groupId === group.id).map(memberOf), userId),
+      },
+    ]
+  })
+}
+
+/**
+ * When the last of these league fixtures finished, or null while one is unplayed. A bye, or one a player withdrew from, has no
+ * battle to wait for, and nothing but those is no league played.
+ */
+function leagueEnd(
+  pairings: readonly RowOf<typeof schema.roundPairings>[],
+  withdrawn: ReadonlySet<string>,
+  finishes: ReadonlyMap<string, number | null>,
+) {
+  const ends = pairings.map(({ aId, bId, battleId }) =>
+    bId === undefined || withdrawn.has(aId) || withdrawn.has(bId) ? 0 : ((battleId && finishes.get(battleId)) ?? null),
+  )
+  return allFinished(ends) || null
+}
 
 /** Public tournaments and every event of a player's own, their own first, then newest. */
 export const sealedEventsVisibleTo = readProcedure({ userId: t.string(), limit: t.u32() }, async (tx, { userId, limit }) => {
@@ -989,12 +1084,11 @@ export async function groupMembersOf(ctx: Context, groupId: string) {
 }
 
 export async function groupMemberRows(ctx: Context, group: GroupRow) {
-  return (await groupMembersOf(ctx, group.id)).map((row) => ({
-    userId: row.userId,
-    status: row.status as GroupMemberStatus,
-    role: row.role as GroupRole,
-    joinedAt: row.joinedAt,
-  }))
+  return (await groupMembersOf(ctx, group.id)).map(memberOf)
+}
+
+function memberOf(row: RowOf<typeof schema.groupMembers>) {
+  return { userId: row.userId, status: row.status as GroupMemberStatus, role: row.role as GroupRole, joinedAt: row.joinedAt }
 }
 
 export async function insertGroupMember(ctx: Context, groupId: string, userId: string, status: GroupMemberStatus, now: number) {

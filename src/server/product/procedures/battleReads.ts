@@ -1111,12 +1111,10 @@ export async function ratingChangesFor(tx: Context, tokens: readonly string[]) {
 
 /** The stored results of every finished battle this player sits in. */
 export const battleResultsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
-  const results = []
-  for (const seat of await tx.db.battleUsers.userId.filter(userId)) {
-    const row = await tx.db.battleResults.battleId.find(seat.battleId)
-    if (row) results.push(row)
-  }
-  return results
+  const seats = await tx.db.battleUsers.userId.filter(userId)
+  const results = await tx.db.battleResults.battleId.filterAny(seats.map((seat) => seat.battleId))
+  const byBattle = new Map(results.map((row) => [row.battleId, row]))
+  return seats.flatMap((seat) => byBattle.get(seat.battleId) ?? [])
 })
 
 /** A player's stored medals, and whether a write since their last check could have changed them. */
