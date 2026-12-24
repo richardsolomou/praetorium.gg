@@ -36,13 +36,15 @@ it.skipIf(!process.env.DATABASE_URL)(
         .values({ key: JSON.stringify([ALICE, BOB]), requesterId: ALICE, addresseeId: BOB, requestedAt: at, acceptedAt: at })
       for (const id of ['crew', 'other'])
         await database.insert(groups).values({ ...terms, id, token: id, name: id, visibility: 'private', ownerId: BOB })
-      for (const [groupId, status] of [
-        ['crew', 'accepted'],
-        ['other', 'pending'],
+      for (const [groupId, userId, status] of [
+        ['crew', BOB, 'accepted'],
+        ['other', BOB, 'accepted'],
+        ['crew', ALICE, 'accepted'],
+        ['other', ALICE, 'pending'],
       ] as const)
         await database
           .insert(groupMembers)
-          .values({ key: JSON.stringify([groupId, ALICE]), groupId, userId: ALICE, status, role: 'member', joinedAt: at })
+          .values({ key: JSON.stringify([groupId, userId]), groupId, userId, status, role: 'member', joinedAt: at })
       for (const [id, visibility, revealed] of [
         ['open', 'public', true],
         ['sealed', 'public', false],
@@ -206,19 +208,26 @@ it.skipIf(!process.env.DATABASE_URL)('closes a private group’s game to a playe
         })
     }
     const operator = new ProductOperator(database)
-    // The events a player finds Bob’s list from among their friends’ lists, and whether they open the group’s game and his list in it.
+    // The events a player finds Bob’s list from among their friends’ lists, whether they open the group’s game and his list in
+    // it, the events they find, and the ones they are offered for a battle against another member.
     const reads = async (userId: string) => ({
       listed: (await operator.friendSealedEventRosters(userId)).flatMap((row) => (row.userId === BOB ? [row.eventToken] : [])).toSorted(),
       list: (await operator.sealedEventRosters('crew', BOB, 'game', userId)) !== null,
       game: (await operator.sealedEventByToken('crew', 'game'))?.privateTo?.includes(userId),
+      events: (await operator.sealedEventsVisibleTo(userId, 100)).map((row) => row.event.token).toSorted(),
+      offered: (await operator.sealedEventBattleCandidates(userId, [userId, userId === CAROL ? 'dave' : CAROL]))
+        .map((row) => row.event.token)
+        .toSorted(),
     })
-    expect(await reads(ALICE)).toEqual({ listed: ['cup', 'game'], list: true, game: true })
+    const both = ['cup', 'game']
+    const member = { listed: both, list: true, game: true, events: both, offered: both }
+    expect(await reads(ALICE)).toEqual(member)
 
     expect(await operator.groupCommand({ op: 'leave', token: 'crew', userId: ALICE }, z.string())).toBe('left')
-    expect(await reads(ALICE)).toEqual({ listed: ['cup'], list: false, game: false })
-    for (const member of [CAROL, 'dave']) expect(await reads(member)).toEqual({ listed: ['cup', 'game'], list: true, game: true })
+    expect(await reads(ALICE)).toEqual({ listed: ['cup'], list: false, game: false, events: ['cup'], offered: ['cup'] })
+    for (const userId of [CAROL, 'dave']) expect(await reads(userId)).toEqual(member)
     // A player’s own list is never among their friends’, and stays theirs to open.
-    expect(await reads(BOB)).toEqual({ listed: [], list: true, game: true })
+    expect(await reads(BOB)).toEqual({ ...member, listed: [] })
   } finally {
     await local.close()
   }

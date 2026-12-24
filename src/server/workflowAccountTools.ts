@@ -133,6 +133,7 @@ export const workflowAccountTools = {
       const { options } = await instance.service.sealedEventService.tableBattlefields(
         token,
         eventToken,
+        owner,
         round,
         table,
         missionPackId,
