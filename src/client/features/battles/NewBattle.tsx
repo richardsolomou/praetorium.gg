@@ -29,10 +29,11 @@ export function useNewBattle() {
     mutationFn: async ({ rosterId, friendId }: Start) => {
       const draft = await startDraft({ data: { missionPackId: await defaultMissionPackId() } })
       // Setup still offers both, so either failing here is only a step left to do there.
+      let problem: string | null = null
       if (rosterId) {
         const screen = await queryClient.query(battleQuery(draft.token))
         if (screen?.kind === 'battle') {
-          const problem = await submit({
+          problem = await submit({
             data: { token: draft.token, expectedSeq: screen.view.seq, command: { kind: 'attach-saved-roster', rosterId } },
           }).then(
             ({ result, screen: answered }) => {
@@ -51,21 +52,21 @@ export function useNewBattle() {
               return errorMessage(error)
             },
           )
-          // Setup says only "No army yet", so the player is told why here, in the words its roster chooser uses.
-          if (problem) toast.error(`Your army wasn’t added. ${asSentence(problem)}`)
         }
       }
       if (friendId) await inviteToBattle({ data: { token: draft.token, friendId } }).catch(() => null)
-      return draft
+      return { token: draft.token, problem }
     },
     onError: (error) => {
       posthog.capture('battle_creation_failed', { reason: 'request' })
       toast.error(errorMessage(error))
     },
-    onSuccess: async ({ token }) => {
+    onSuccess: async ({ token, problem }) => {
       void queryClient.invalidateQueries({ queryKey: battleQuery(token).queryKey })
       void queryClient.invalidateQueries({ queryKey: myDraftsQuery().queryKey })
       await navigate({ to: '/battles/$token', params: { token } })
+      // Setup says only "No army yet", so it is told there, once it shows, in the words setup's roster chooser uses.
+      if (problem) toast.error(`Your army wasn’t added. ${asSentence(problem)}`)
     },
   })
 }
