@@ -387,6 +387,36 @@ describe('a command shown before the service answers', () => {
     expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(seq, 'the other seat'))
   })
 
+  it.each([
+    ['is refused', { result: { outcome: 'refused', reason: 'No.' }, screen: screen(4) }],
+    ['comes back stale', { result: { outcome: 'stale', seq: 5 }, screen: screen(5, 'the other seat') }],
+  ])('stays shown for the taps behind an automatic write that %s', async (_, answer) => {
+    const { client, projection } = await predicted(5, 6)
+    submit
+      .mockClear()
+      .mockResolvedValueOnce(answer)
+      .mockReturnValueOnce(new Promise(() => {}))
+    const tap = { command: { kind: 'advance' } as never, basedOn: 4 }
+    void drain({ queryClient: client, seen: { current: 4 }, queued: { current: [{ ...tap, background: true }, tap, tap] }, projection })
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(2))
+    expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(6))
+  })
+
+  it('stays shown for a correction whose stale step is sent again', async () => {
+    const { client, projection } = await predicted(5, 6, 7)
+    submit
+      .mockClear()
+      .mockResolvedValueOnce({ result: { outcome: 'appended', seq: 5 }, screen: screen(5) })
+      .mockResolvedValueOnce({ result: { outcome: 'stale', seq: 6 }, screen: screen(6, 'the other seat') })
+      .mockReturnValueOnce(new Promise(() => {}))
+    const step = { command: { kind: 'use-army-choice' } as never, basedOn: 4 }
+    const later = { ...step, holds: () => 'as it was' }
+    void drain({ queryClient: client, seen: { current: 4 }, queued: { current: [step, later, later] }, projection })
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(3))
+    expect(submit.mock.lastCall?.[0].data.expectedSeq).toBe(6)
+    expect(client.getQueryData(['battle', 'battle'])).toEqual(screen(7))
+  })
+
   it('stays shown over a refetch that lands behind it while its commands are on their way', async () => {
     const { client, projection } = await predicted(5, 6)
     submit.mockResolvedValueOnce({ result: { outcome: 'appended' }, screen: screen(5) }).mockReturnValueOnce(new Promise(() => {}))

@@ -250,17 +250,17 @@ async function sendQueued({
         if (!again && (!item.background || result.outcome === 'refused')) setProblem(problem)
         // Before the screen shows the answer, so a result still being worked out for this command never goes on top of it.
         if (!again) item.settled = true
+        // Whether what a prediction shows is still on its way: this command, about to be sent again, or the ones behind it. A
+        // failed one takes those with it, except a background write, which no prediction shows and which drops nothing
+        // (`afterFailedCommand`).
+        const onTheWay = again || (queued.current.length > 0 && (result.outcome === 'appended' || Boolean(item.background)))
         // A realtime refetch that landed while this command was in flight can hold a newer screen than its answer, and so can
-        // the predictions of commands queued behind it, unless this one failed and they are about to be dropped. With none
-        // queued, no prediction outlives the answer.
+        // a prediction, which gives way once nothing it shows is on its way.
         const key = battleQuery(token).queryKey
         const held = queryClient.getQueryData(key)
         const keepsHeld =
           answer.unread ||
-          (held?.kind === 'battle' &&
-            screen?.kind === 'battle' &&
-            held.view.seq > screen.view.seq &&
-            (!isPrediction(held) || (result.outcome === 'appended' && queued.current.length > 0)))
+          (held?.kind === 'battle' && screen?.kind === 'battle' && held.view.seq > screen.view.seq && (!isPrediction(held) || onTheWay))
         if (held && !keepsHeld) retirePrediction(held)
         const shown = keepsHeld ? held : queryClient.setQueryData(key, screen)
         // Structural sharing keeps a prediction the answer matches exactly, which would otherwise go on reporting the
