@@ -41,7 +41,8 @@ const id = z.string().min(1).max(64)
 
 /**
  * The format rules a fielded list waives. One only a later version knows is left out rather than refusing the command: a
- * server that is older, as during a deploy or after a rollback, would otherwise drop the whole army from its battle.
+ * server that is older, as during a deploy or after a rollback, would otherwise drop the whole army from its battle. A
+ * battle that server itself starts is stored without the waiver, and stays without it.
  */
 const storedWaivedRules = z.preprocess(
   (stored) => (Array.isArray(stored) ? stored.filter((rule) => FORMAT_RULE_IDS.some((known) => known === rule)) : stored),
