@@ -7,6 +7,7 @@ import { adminUsersQuery, heldCollectionPhotosQuery } from '../../queries'
 import { useSettled } from '../../useSettled'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageTabsList } from '../../components/PageTabs'
+import { AdminLeaderboard } from './AdminLeaderboard'
 import { AdminPhotos } from './AdminPhotos'
 import { AdminUserPanel } from './AdminUserPanel'
 import { AdminUsersTable } from './AdminUsersTable'
@@ -55,7 +56,7 @@ export function AdminUsers({
     <main className="ph-no-capture w-full">
       <PageHeader
         title="Administration"
-        description="Change a player’s access, help them sign in, delete their account, or review players’ photos."
+        description="Change a player’s access, help them sign in, delete their account, or review battles on the leaderboard and players’ photos."
       />
 
       <PageContent>
@@ -64,6 +65,7 @@ export function AdminUsers({
           <PageTabsList
             tabs={[
               { value: 'players', label: 'Players', count: usersResult.data?.total },
+              { value: 'leaderboard', label: 'Leaderboard' },
               // The count is what waits for review, so none says nothing rather than reading as no photos at all.
               { value: 'photos', label: 'Photos', count: held.data?.length || undefined },
             ]}
@@ -98,6 +100,9 @@ export function AdminUsers({
               onOpen={setOpened}
             />
             {usersResult.error ? <Problem error={usersResult.error} className="part p-4" /> : null}
+          </TabsContent>
+          <TabsContent value="leaderboard" className="mt-4">
+            <AdminLeaderboard />
           </TabsContent>
           <TabsContent value="photos" className="mt-4">
             <AdminPhotos />

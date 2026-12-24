@@ -8,7 +8,7 @@ import { appendLocalCommand, localBattleState, resolveLocalDraw } from '../core/
 import { hydrateAuthoritativeAwards, resolvedMissionForSide, battleRulesRefusal, battleViewRules, withRulesCards } from './battleRules'
 import type { LoadedRules } from './rules'
 
-type Workspace = Pick<BattleWorkspace, 'battle' | 'players' | 'log' | 'refereeName'>
+type Workspace = Pick<BattleWorkspace, 'battle' | 'players' | 'log' | 'refereeName' | 'offLeaderboard'>
 
 export const workspaceReport = ({ players, log }: Pick<BattleWorkspace, 'players' | 'log'>, rules: LoadedRules | undefined) =>
   battleReport(
@@ -41,7 +41,7 @@ export function workspaceScreen(workspace: Workspace, viewerId: string, rules: L
   const labels = new Map(report.map((entry) => [entry.seq, entry.text]))
   return {
     kind: 'battle' as const,
-    view,
+    view: workspace.offLeaderboard ? { ...view, offLeaderboard: true as const } : view,
     clock: battleClock(
       workspace.players.map((player) => player.id),
       workspace.log,

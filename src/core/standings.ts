@@ -30,7 +30,15 @@ export type StandingBattle = {
   result: { concededBy: string | null; reason?: string } | null
   lastActivity: number
   settings?: { manual?: boolean }
+  /** An administrator keeps this battle, or a player in it, off the leaderboard (`isKeptOff`). */
+  keptOff?: boolean
 }
+
+/** What administrators keep off the leaderboard: single battles, and every battle of some players. */
+export type KeptOff = { battleIds: ReadonlySet<string>; playerIds: ReadonlySet<string> }
+
+export const isKeptOff = ({ battleIds, playerIds }: KeptOff, battleId: string, seated: readonly string[]) =>
+  battleIds.has(battleId) || seated.some((id) => playerIds.has(id))
 
 export type Standing = {
   id: string
@@ -100,7 +108,8 @@ export function opponentScore(battle: StandingBattle, side: number) {
 }
 
 /**
- * Exclude practice, guest, and manually tracked battles entirely, including the account holders' side; all table shapes count together.
+ * Exclude practice, guest, and manually tracked battles entirely, including the account holders' side, and those an administrator
+ * keeps off; all table shapes count together.
  * The host plays a guest's side unverified, so counting it would let anyone rate themselves against opponents they made up.
  */
 export function counted<B extends StandingBattle>(battles: readonly B[], exclude: readonly string[]) {
@@ -110,6 +119,7 @@ export function counted<B extends StandingBattle>(battles: readonly B[], exclude
       battle.status === 'finished' &&
       battle.result?.reason !== 'reported' &&
       !battle.settings?.manual &&
+      !battle.keptOff &&
       !battle.playerIds.some((id) => excluded.has(id) || isGuestSeat(id)),
   )
 }

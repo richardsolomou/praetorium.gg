@@ -3,7 +3,8 @@ import { ADMIN_USER_PAGE_SIZES, ADMIN_USER_ROLES, ADMIN_USER_SORTS, type AdminUs
 export const DEFAULT_SORT: AdminUserSort = 'joined'
 export const DEFAULT_PAGE_SIZE = 25
 
-export type AdminTab = 'players' | 'photos'
+const ADMIN_TABS = ['players', 'leaderboard', 'photos'] as const
+export type AdminTab = (typeof ADMIN_TABS)[number]
 
 /** The tab and the players table's search, filter, order and page; defaults stay out of the address. */
 export type AdminSearch = {
@@ -20,7 +21,7 @@ export type AdminSearch = {
 }
 
 export function readAdminSearch(search: Record<string, unknown>): AdminSearch {
-  const tab = search.tab === 'players' || search.tab === 'photos' ? search.tab : undefined
+  const tab = ADMIN_TABS.find((value) => value === search.tab)
   // The router parses a numeric value such as `q=42` as a number.
   const q = typeof search.q === 'string' || typeof search.q === 'number' ? String(search.q).slice(0, 100) : ''
   const requested = typeof search.role === 'string' ? search.role.split(',') : []

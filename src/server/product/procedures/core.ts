@@ -23,6 +23,7 @@ import {
   dropCollectionPhoto,
   dropScoringDrafts,
   eventPoints,
+  exclusionKey,
   friendshipBetween,
   groupMemberRows,
   holdToSide,
@@ -346,6 +347,7 @@ export async function deleteBattle(ctx: Context, battleId: string) {
   await ctx.db.eventBattles.battleId.delete(battleId)
   await ctx.db.groupBattles.battleId.delete(battleId)
   await ctx.db.battleImports.battleId.delete(battleId)
+  await ctx.db.leaderboardExclusions.key.delete(exclusionKey('battle', battleId))
   for (const row of await ctx.db.importedSeats.battleId.filter(battleId)) await ctx.db.importedSeats.key.delete(row.key)
   await ctx.db.battleDrafts.battleId.delete(battleId)
   await ctx.db.battleInvites.battleId.delete(battleId)
@@ -704,6 +706,10 @@ export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { us
     .values({ id: userId, deletedAt: Number(ctx.now) })
     .onConflictDoNothing()
   await ctx.db.userOnboarding.userId.delete(userId)
+  await ctx.db.leaderboardExclusions.key.delete(exclusionKey('player', userId))
+  // What a former administrator kept off stays off, without saying who decided it.
+  for (const row of await ctx.db.leaderboardExclusions.excludedBy.filter(userId))
+    await ctx.db.leaderboardExclusions.key.update({ ...row, excludedBy: undefined })
   await ctx.db.pushPreferences.userId.delete(userId)
   for (const row of await ctx.db.notices.userId.filter(userId)) await ctx.db.notices.id.delete(row.id)
   await ctx.db.playerDefaults.userId.delete(userId)

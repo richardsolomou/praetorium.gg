@@ -8,4 +8,6 @@ export type BattleWorkspace = {
   serverNow: number
   /** Who referees the battle, which the log names only by id. */
   refereeName?: string
+  /** Kept off the leaderboard, which no log says (`BattleView`). */
+  offLeaderboard?: true
 }

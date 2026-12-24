@@ -1,7 +1,8 @@
 import { captureAppSnapshot, reconcileAppAccount } from '../offline/appSnapshot'
 import { clearSavedApp, writeAppSnapshot } from '../offline/appStorage'
 import { infiniteQueryOptions, keepPreviousData, queryOptions, type QueryClient } from '@tanstack/react-query'
-import type { AdminUsersRequest } from '../../admin'
+import { LEADERBOARD_CHECKS_PAGE_SIZE, type AdminUsersRequest } from '../../admin'
+import type { BattlesCursor } from '../../contracts/battles'
 import type { AdminCollectionPhotosCursor } from '../../contracts/collection'
 import {
   abilityReminders,
@@ -9,6 +10,8 @@ import {
   battleChoices,
   activeFriendInvite,
   calendarFeedToken,
+  adminLeaderboardChecks,
+  adminLeaderboardExclusions,
   adminPlayerBattles,
   adminUserConnections,
   adminUserSessions,
@@ -126,7 +129,21 @@ export const adminUserSessionsQuery = (userId: string) =>
 export const adminUserConnectionsQuery = (userId: string) =>
   queryOptions({ queryKey: [...adminKey(), 'connections', userId], queryFn: () => adminUserConnections({ data: { userId } }) })
 export const adminPlayerBattlesQuery = (userId: string) =>
-  queryOptions({ queryKey: [...adminKey(), 'player-battles', userId], queryFn: () => adminPlayerBattles({ data: { userId } }) })
+  infiniteQueryOptions({
+    queryKey: [...adminKey(), 'player-battles', userId],
+    queryFn: ({ pageParam }) => adminPlayerBattles({ data: { userId, before: pageParam } }).then(requirePage('player battles read')),
+    initialPageParam: null as BattlesCursor | null,
+    getNextPageParam: (page) => page.nextCursor,
+  })
+export const adminLeaderboardChecksQuery = () =>
+  infiniteQueryOptions({
+    queryKey: [...adminKey(), 'leaderboard-checks'],
+    queryFn: ({ pageParam }) => adminLeaderboardChecks({ data: { page: pageParam } }).then(requirePage('leaderboard check read')),
+    initialPageParam: 0,
+    getNextPageParam: (page, _pages, at) => ((at + 1) * LEADERBOARD_CHECKS_PAGE_SIZE < page.total ? at + 1 : undefined),
+  })
+export const adminLeaderboardExclusionsQuery = () =>
+  queryOptions({ queryKey: [...adminKey(), 'leaderboard-exclusions'], queryFn: () => adminLeaderboardExclusions() })
 export const heldCollectionPhotosQuery = () =>
   queryOptions({ queryKey: [...adminKey(), 'held-photos'], queryFn: () => heldCollectionPhotos() })
 export const adminCollectionPhotosQuery = () =>

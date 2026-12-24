@@ -119,6 +119,8 @@ export type BattleView = {
   /** What the battle has and misses, and what may be recorded now; absent from views an older server drew or a device cached. */
   setup?: BattleSetupStanding
   result: { reason: BattleEndReason; concededBy: PlayerId | null } | null
+  /** Set by the server on a battle kept off the leaderboard; it says neither why nor by whom, which are administrators' alone. */
+  offLeaderboard?: true
   missionChoices?: MissionChoiceView[]
   players: {
     id: PlayerId

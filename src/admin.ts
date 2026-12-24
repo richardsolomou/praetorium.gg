@@ -1,4 +1,5 @@
 import type { BattleStatus } from './core/battle'
+import type { LeaderboardHint } from './core/leaderboardCheck'
 
 export type AdminUser = {
   id: string
@@ -62,6 +63,10 @@ export type AdminAction =
   | 'sign-in-method-unlinked'
   | 'connection-revoked'
   | 'battle-deleted'
+  | 'battle-kept-off-leaderboard'
+  | 'battle-put-back-on-leaderboard'
+  | 'player-kept-off-leaderboard'
+  | 'player-put-back-on-leaderboard'
 
 export type AdminSession = {
   id: string
@@ -82,6 +87,19 @@ export type AdminConnection = {
   lastUsedAt: Date | null
 }
 
+/** Who keeps a battle or player off the leaderboard and since when; the name is null once that administrator's account is deleted. */
+export type AdminKeptOff = { by: string | null; at: number }
+
+/** A finished battle the leaderboard check found unusual, and why. */
+export type AdminCheckedBattle = { battle: AdminBattle; hints: LeaderboardHint[] }
+export const LEADERBOARD_CHECKS_PAGE_SIZE = 20
+
+/** Everything kept off the leaderboard, latest first. */
+export type AdminLeaderboardExclusions = {
+  players: { id: string; name: string; image: string | null; colour: string | null; keptOff: AdminKeptOff }[]
+  battles: AdminBattle[]
+}
+
 export type AdminBattle = {
   token: string
   createdAt: number
@@ -89,4 +107,6 @@ export type AdminBattle = {
   status: BattleStatus
   round: number
   players: { id: string; name: string; side: number }[]
+  /** Set while the battle itself is kept off the leaderboard, whatever is decided about its players. */
+  keptOff: AdminKeptOff | null
 }

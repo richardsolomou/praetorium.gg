@@ -24,7 +24,6 @@ import type { BattleWorkspace } from '../contracts/battleWorkspace'
 import { randomUUID } from 'node:crypto'
 import { connectedOperationFingerprint } from './connectedOperation'
 import { randomToken } from './random'
-import type { AdminBattle } from '../admin'
 import {
   actingSeat,
   battleCapacity,
@@ -69,12 +68,13 @@ import { RosterService } from './services/rosterService'
 import { SocialService } from './services/socialService'
 import { BattleFeedService } from './services/battleFeedService'
 import { StandingsService } from './services/standingsService'
+import { AdminLeaderboardService } from './services/adminLeaderboardService'
 import { ProfileService } from './services/profileService'
 import { PreferencesService } from './services/preferencesService'
 import { actingSeatIn, foldHistory, mayWatch, mustFindBattle, isSeated, refereeIdIn, reportScore } from './services/battleHistory'
 import { StandingsRefresh } from './standingsRefresh'
 import type { ScoringDraft } from '../core/scoringDraft'
-import type { BattleCard, BattleHistory, RepositoryPort } from './productRepository'
+import type { BattleHistory, RepositoryPort } from './productRepository'
 import { servedBattleLog } from './savedPicks'
 
 /**
@@ -157,6 +157,7 @@ export class PraetoriumService {
   readonly socialService: SocialService
   readonly battleFeedService: BattleFeedService
   readonly standingsService: StandingsService
+  readonly adminLeaderboardService: AdminLeaderboardService
   readonly profileService: ProfileService
   readonly preferencesService: PreferencesService
 
@@ -199,6 +200,7 @@ export class PraetoriumService {
     )
     this.groupResultsService = new GroupResultsService(repository, clock, this.groupService, this.battleFeedService)
     this.standingsService = new StandingsService(repository, clock, battleFactions, standingsRefresh, this.sealedEventResultsService)
+    this.adminLeaderboardService = new AdminLeaderboardService(repository, standingsRefresh)
     this.profileService = new ProfileService(repository, this.battleFeedService, clock)
     this.preferencesService = new PreferencesService(repository, clock)
   }
@@ -671,12 +673,6 @@ export class PraetoriumService {
     return matchingSealedEventBattles(candidates, userId, input)
   }
 
-  /** Who sat at each of a player's latest battles and how far it got. The battles themselves still open through `mayWatch`. */
-  async adminPlayerBattles(userId: string): Promise<AdminBattle[]> {
-    const { battles } = await this.repository.battlesByUser(userId, { limit: 5 })
-    return battles.map(adminBattleSummary)
-  }
-
   /** False when there was no such battle to delete. */
   async deleteBattleAsAdmin(token: string) {
     const history = await this.repository.battleHistoryByToken(token)
@@ -977,7 +973,7 @@ export class PraetoriumService {
     return {
       screen: {
         kind: 'battle',
-        view,
+        view: history.offLeaderboard ? { ...view, offLeaderboard: true } : view,
         clock: battleClock(...fold),
         mission: viewerSide === undefined ? null : missionForSide(viewerSide),
         missions: [...new Set(view.players.map((player) => player.side))].map((side) => ({ side, mission: missionForSide(side) })),
@@ -1046,17 +1042,6 @@ const JOIN_REFUSALS = {
   started: 'this battle has already started',
   full: 'everyone has already joined this battle',
 } as const
-
-function adminBattleSummary(history: BattleCard): AdminBattle {
-  return {
-    token: history.battle.token,
-    createdAt: history.battle.createdAt,
-    lastActivity: history.digest.lastCommandAt ?? history.battle.createdAt,
-    status: history.digest.status,
-    round: history.digest.round,
-    players: history.players.map(({ id, name, side }) => ({ id, name, side })),
-  }
-}
 
 /** The cards the server draws at random off the acting side's deck for a command that takes them; any other command, a chosen draw, or an empty deck comes back as submitted. */
 function withServerDraw(state: BattleState, actor: PlayerId, submitted: Command, randomIndex: (limit: number) => number): Command {

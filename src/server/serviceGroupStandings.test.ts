@@ -28,6 +28,7 @@ function repositoryFor({ members = [ALICE, BOB], visibility = 'private', counted
     groupByToken: vi.fn().mockResolvedValue(groupRecord(members, visibility, '1:1')),
     battlesByGroup: vi.fn().mockResolvedValue({ battles: [battleCard(history)], nextCursor: null }),
     practiceOpponents: vi.fn().mockResolvedValue([]),
+    leaderboardExclusions: vi.fn().mockResolvedValue([]),
     profilesByIds: vi.fn().mockResolvedValue(new Map()),
   }
 }
