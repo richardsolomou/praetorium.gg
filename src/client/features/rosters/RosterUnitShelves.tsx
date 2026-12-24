@@ -204,6 +204,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onDetach,
   onReport,
   onCustomise,
+  onUncustomise,
   onAttach,
   onEmbark,
   onChooseUnit,
@@ -246,6 +247,8 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onReport: (index: number) => void
   /** Turns customise mode on for a unit. */
   onCustomise?: (index: number) => void
+  /** Asks to put a customised unit back as its datasheet prints it. */
+  onUncustomise?: (index: number) => void
   onAttach: (index: number, direction: AttachDirection, choice: AttachChoice) => void
   onEmbark: (passengerKey: number, transportKey: number | undefined) => void
   onChooseUnit: () => void
@@ -280,6 +283,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
       onReport: !frozen || pick ? onReport : undefined,
       // Only a unit the builder prices can be customised: its points change applies to that price.
       onCustomise: !frozen && building && pick ? onCustomise : undefined,
+      onUncustomise: !frozen && building && shownCustom(pick) ? onUncustomise : undefined,
     }
   }
   // An unavailable unit is drawn as its card, never selectable, and any unit still attached to it keeps its own row.

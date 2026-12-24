@@ -24,7 +24,7 @@ import {
   type UnitAnnotationsProps,
 } from './builder/UnitAnnotations'
 import { usePaneToolsFolded } from './builder/Pane'
-import { CustomTag, focusAfterCustomising } from './builder/CustomUnit'
+import { CustomTag, focusAfterCustomising, UnitCost } from './builder/CustomUnit'
 
 type LoadoutUnit = ReturnType<typeof useRosterPrice>['units'][number]
 
@@ -49,6 +49,8 @@ export function LoadoutPaneActions({
   edit,
   onEdit,
   custom = false,
+  customPoints,
+  onCustomPoints,
   onDone,
 }: {
   preview: { entryId: string } | null
@@ -68,6 +70,10 @@ export function LoadoutPaneActions({
   onEdit?: () => void
   /** The selected unit is customised for narrative play. */
   custom?: boolean
+  /** The points its customisation adds or takes away, which its cost counts. */
+  customPoints?: number
+  /** Changes those points; given only in customise mode. */
+  onCustomPoints?: (points: number) => void
   /**
    * Turns customise mode off, keeping every change: given while it is on, here in the header so it stays in reach from
    * the statline at the top of a tall pane.
@@ -154,39 +160,32 @@ export function LoadoutPaneActions({
           <span className="text-sm text-dim">{countLabel(frozenUnit.models, 'model')}</span>
         </span>
       ) : null}
-      {/* Last and pushed to the row's end, so a cost that changes with the model count moves nothing beside it. */}
+      {/* `ml-2` over the row's tight gap is the gap between the figures before it. */}
+      {/* The cost is last and pushed to the row's end, so a cost that changes with the model count moves nothing beside it. */}
       {!preview && onDone ? (
         <Button
           variant="outline"
           size="sm"
-          className="px-2"
+          className="ml-2 px-2"
           onClick={(event) => {
-            focusAfterCustomising(event.currentTarget, custom)
+            focusAfterCustomising(event.currentTarget)
             onDone()
           }}
         >
           Done
         </Button>
       ) : !preview && custom ? (
-        <CustomTag />
+        <CustomTag className="ml-2" />
       ) : null}
-      {!preview && (unit || frozenUnit) ? <UnitCost points={frozenUnit?.points ?? unit!.points} /> : null}
+      {!preview && (unit || frozenUnit) ? (
+        <UnitCost points={frozenUnit?.points ?? unit!.points} custom={customPoints} onChange={onCustomPoints} />
+      ) : null}
     </>
   )
 }
 
 /** The Warlord mark, a small rounded toggle in the colour the roster's own Warlord line wears. */
 const WARLORD = 'inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-sm font-semibold transition-colors'
-
-/** What the unit costs, as the figure its row shows, at the end of the row, with its unit read aloud. */
-function UnitCost({ points }: { points: number }) {
-  return (
-    <span className="figure ml-auto pl-3 text-2xl leading-none text-bone">
-      {points}
-      <span className="sr-only"> pts</span>
-    </span>
-  )
-}
 
 /** What the loadout pane offers about the unit rather than its loadout, beside its name: simulate it, see its models, or open its datasheet. */
 export function LoadoutPaneTools({

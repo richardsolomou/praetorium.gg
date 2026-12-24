@@ -81,8 +81,8 @@ import { advanceOnboarding, ONBOARDING_FOCUS_EVENT, type OnboardingFocus } from 
 import { conversionPick, useConversionRow } from './RosterConversionChanges'
 import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
-import { CustomUnitSection, useCustomiseMode } from './builder/CustomUnit'
-import { shownCustom } from './customUnitPicks'
+import { customAbilities, useCustomiseMode } from './builder/CustomUnit'
+import { shownCustom, withCustomPoints } from './customUnitPicks'
 import { paneCustomStats } from './customUnitEdits'
 import { LoadoutPaneActions, LoadoutPaneTools } from './LoadoutPaneActions'
 import type { PickBases } from './builder/BaseSizes'
@@ -573,10 +573,8 @@ export function ListBuilder({
    */
   const {
     customising,
-    revealing: revealingCustom,
     start: startCustomising,
     done: doneCustomising,
-    revealed: customRevealed,
   } = useCustomiseMode(
     building && !frozen && showing === 'loadout' && preview === null && selected !== null ? picks[selected]?.key : undefined,
     takenIn,
@@ -589,6 +587,17 @@ export function ListBuilder({
       startCustomising(key)
     },
     [selectUnit, startCustomising],
+  )
+  // The unit whose customisation the player asked to remove, by its key and the take-in that numbered it (`usePicks`): a
+  // list taken in afresh under the question may give the key to another unit, so it closes unanswered.
+  const [uncustomising, setUncustomising] = useState<{ key: number; takenIn: number } | null>(null)
+  const uncustomised = uncustomising?.takenIn === takenIn ? picks.findIndex((pick) => pick.key === uncustomising.key) : -1
+  const askUncustomise = useCallback(
+    (index: number) => {
+      const key = selection.current.picks[index]?.key
+      if (key !== undefined) setUncustomising({ key, takenIn })
+    },
+    [setUncustomising, takenIn],
   )
   const reportUnit = useCallback(
     (index: number) => {
@@ -828,21 +837,6 @@ export function ListBuilder({
           ? paneCustomStats(selectedPick?.custom, customising ? (custom) => edit.customise(selected, custom) : undefined)
           : undefined
       }
-      custom={
-        selected !== null && selectedPick && (customising || selectedPick.custom) ? (
-          <CustomUnitSection
-            key={selectedPick.key}
-            // A battle's frozen list keeps each unit's customisation whole, so its readers see the abilities too.
-            custom={selectedPick.custom ?? {}}
-            customising={customising}
-            onChange={(custom) => edit.customise(selected, custom)}
-            // Done sits in the pane's header, in reach from the statline at the top of a tall pane.
-            onRemove={() => edit.customise(selected, undefined)}
-            reveal={revealingCustom}
-            onRevealed={customRevealed}
-          />
-        ) : undefined
-      }
       footer={optimisticUnit ? <UnitPhoto entryId={optimisticUnit.entryId} name={optimisticUnit.name} /> : undefined}
       reference={
         <DatasheetPanel
@@ -861,6 +855,11 @@ export function ListBuilder({
           detachmentRuleOwners={ruleOwners}
           fielded={fielding}
           scoutsFor={selectedScoutsFor}
+          // A battle's frozen list keeps each unit's customisation whole, so its readers see the abilities too.
+          customAbilities={customAbilities({
+            custom: selectedPick?.custom,
+            onChange: customising && selected !== null ? (custom) => edit.customise(selected, custom) : undefined,
+          })}
         />
       }
     />
@@ -1188,6 +1187,7 @@ export function ListBuilder({
             onDetach={detach}
             onReport={reportUnit}
             onCustomise={customise}
+            onUncustomise={askUncustomise}
             onAttach={attach}
             onEmbark={embark}
             onChooseUnit={openPicker}
@@ -1229,6 +1229,12 @@ export function ListBuilder({
                       edit={edit}
                       onEdit={toEdit}
                       custom={frozenSelected ? Boolean(frozenSelected.custom) : shownCustom(selectedPick ?? undefined)}
+                      customPoints={selectedPick?.custom?.points}
+                      onCustomPoints={
+                        customising && !preview && selected !== null
+                          ? (added) => edit.customise(selected, withCustomPoints(selectedPick?.custom ?? {}, added))
+                          : undefined
+                      }
                       onDone={customising && !preview ? doneCustomising : undefined}
                     />
                   </>
@@ -1368,6 +1374,19 @@ export function ListBuilder({
             onConfirm={() => removeRoster.mutate()}
           />
         ) : null}
+        <ConfirmDialog
+          open={uncustomised >= 0}
+          title="Remove this unit’s customisation?"
+          description="Its stats and points go back to its datasheet’s, the abilities you wrote go, and it plays as its datasheet prints it."
+          cancel="Keep customisation"
+          confirm="Remove customisation"
+          destructive
+          onClose={() => setUncustomising(null)}
+          onConfirm={() => {
+            edit.customise(uncustomised, undefined)
+            setUncustomising(null)
+          }}
+        />
         {savingLoadout !== null && picks[savingLoadout.index] ? (
           <SaveLoadoutDialog
             picks={picks}

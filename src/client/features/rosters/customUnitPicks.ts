@@ -38,3 +38,9 @@ export const shownCustom = (pick: { custom?: CustomUnit } | undefined) => isCust
 /** The abilities a player wrote, named as the card names Enhancements. */
 export const customAbilityNames = (custom: CustomUnit | undefined) =>
   savedCustom(custom)?.abilities?.map((ability) => ability.name.trim()) ?? []
+
+/** `custom` adding `points` to the unit's cost, or changing it no longer. */
+export function withCustomPoints(custom: CustomUnit, points: number): CustomUnit {
+  const { points: _previous, ...rest } = custom
+  return points ? { ...rest, points } : rest
+}

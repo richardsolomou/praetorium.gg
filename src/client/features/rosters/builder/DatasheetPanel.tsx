@@ -67,6 +67,8 @@ type Props = {
   everyWeapon?: boolean
   /** The units this transport makes the Scouts move for (`scoutingPassengers`), shown as the Scouts they give it. */
   scoutsFor?: readonly string[]
+  /** The abilities the unit's player wrote, or their fields, after its own (`customAbilities`). */
+  customAbilities?: ReactNode
 }
 
 /** The Scouts a Dedicated Transport takes from what it carries, as a chip added by its passengers. */
@@ -91,6 +93,7 @@ export function DatasheetPanel({
   fielded = false,
   everyWeapon = false,
   scoutsFor,
+  customAbilities,
 }: Props) {
   // Only once the player stops changing the list, so a held stepper asks once.
   const detachments = useSettled(detachmentIds)
@@ -181,6 +184,7 @@ export function DatasheetPanel({
         reminders={abilityReminders}
         detachmentRules={detachmentRules}
         detachmentRuleOwners={detachmentRuleOwners}
+        custom={customAbilities}
         keywords={
           sheet.keywords.length ? (
             <UnitKeywords key="keywords" className="min-w-0" sheet={sheet} heading={<h3 className={ROW_LABEL}>Keywords:</h3>} />
@@ -301,6 +305,7 @@ export function AbilitySummary({
   reminders,
   detachmentRules,
   detachmentRuleOwners,
+  custom,
   keywords,
 }: {
   abilities: Datasheet['abilities']
@@ -310,6 +315,8 @@ export function AbilitySummary({
   reminders?: ReminderControls
   detachmentRules?: readonly DetachmentRule[]
   detachmentRuleOwners?: Readonly<Record<string, string>>
+  /** The abilities the unit's player wrote, after the datasheet's own. */
+  custom?: ReactNode
   /** The unit's keywords, listed after its abilities as on a printed datasheet. */
   keywords?: ReactNode
 }) {
@@ -483,7 +490,14 @@ export function AbilitySummary({
   // As on a printed datasheet: one Abilities block, its CORE: and FACTION: chips over the datasheet's own abilities, then
   // the keywords. The list's detachment rules the unit plays under sit with the army-wide rules, under FACTION:.
   const above = [...sections.flatMap((part) => (part && 'row' in part ? [part.row] : [])), detachment].filter(Boolean)
-  const cards = sections.find((part) => part && 'cards' in part)?.cards
+  const printed = sections.find((part) => part && 'cards' in part)?.cards
+  const cards =
+    printed || custom ? (
+      <>
+        {printed}
+        {custom ? <div className={`phone-bleed ${printed ? '' : 'mt-2 border-t border-edge'}`}>{custom}</div> : null}
+      </>
+    ) : null
   const below = [keywords].filter(Boolean)
   const block =
     above.length || cards || below.length ? (

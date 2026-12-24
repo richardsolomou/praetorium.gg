@@ -1,14 +1,15 @@
 import { Plus, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Textarea } from '@/components/ui/textarea'
 import type { CustomUnit } from '../../../../core/customUnits'
-import { ConfirmDialog } from '../../../components/ConfirmDialog'
+import { HoverTooltip } from '../../../components/HoverTooltip'
 import { CountButton } from '../../../components/Stepper'
 import { signedLabel } from '../../../text'
-import { CUSTOM_POINTS_MAX, shownCustom, typedPoints } from '../customUnitPicks'
+import { CUSTOM_POINTS_MAX, typedPoints } from '../customUnitPicks'
 import { AbilityGrants } from './CustomStats'
 
 /** What the stored schema takes (`customAbilitySchema`, `customUnitSchema`). */
@@ -79,206 +80,174 @@ function CustomPoints({ points, onChange }: { points: number; onChange: (points:
 }
 
 /**
+ * What a unit costs, as the figure its row shows, at the end of the pane's header. A customisation's points read in its
+ * colour, from the cost without them; in customise mode the cost opens them, as every other figure opens its stepper.
+ */
+export function UnitCost({ points, custom = 0, onChange }: { points: number; custom?: number; onChange?: (custom: number) => void }) {
+  const figure = (
+    <>
+      {points}
+      <span className="sr-only"> pts</span>
+    </>
+  )
+  const look = `figure ml-auto text-2xl leading-none ${custom ? 'text-custom' : 'text-bone'}`
+  if (onChange)
+    return (
+      <Popover>
+        <PopoverTrigger
+          render={
+            <button
+              type="button"
+              aria-label={`Change points, ${points}`}
+              className={`${look} rounded-sm px-1.5 py-1 outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-primary aria-expanded:bg-raised ${custom ? 'bg-custom/10' : ''}`}
+            />
+          }
+        >
+          {figure}
+        </PopoverTrigger>
+        <PopoverContent align="end" side="bottom" className="w-auto p-2.5 text-bone">
+          <PopoverTitle className="sr-only">Change points</PopoverTitle>
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium text-dim">Points</span>
+            <CustomPoints points={custom} onChange={onChange} />
+          </div>
+          <p className="mt-1.5 text-xs text-faint">Added to the unit’s cost and the list’s total</p>
+        </PopoverContent>
+      </Popover>
+    )
+  if (!custom) return <span className={`${look} pl-3`}>{figure}</span>
+  return (
+    <span className={`${look} pl-3`}>
+      <HoverTooltip
+        className="text-custom"
+        label={`${points} pts, ${signedLabel(custom)} by Custom`}
+        title="Modified points"
+        // A unit never costs less than 0, so one brought there doesn't say what it cost before.
+        body={points > 0 ? `${points - custom} → ${points}` : `${signedLabel(custom)} points`}
+        note="Modified by Custom"
+      >
+        {points}
+      </HoverTooltip>
+    </span>
+  )
+}
+
+/**
  * Customise mode, a state of the open pane apart from the unit's customisation: on for the unit whose menu turned it on,
  * off once the player presses Done, opens another unit or closes the pane, so a customised unit opens again as its readers
  * see it. `openKey` is the key of the unit the pane shows, if any; `takenIn` counts the takes-in that number the units
- * afresh (`usePicks`), after which the same key may name another unit, so one ends the mode too. `revealing` holds from
- * the mode turning on until the section has scrolled itself into view (`revealed`), and goes with the mode.
+ * afresh (`usePicks`), after which the same key may name another unit, so one ends the mode too.
  */
 export function useCustomiseMode(openKey: number | undefined, takenIn = 0) {
-  const [mode, setMode] = useState<{ key: number; takenIn: number; revealing: boolean } | null>(null)
+  const [mode, setMode] = useState<{ key: number; takenIn: number } | null>(null)
   const on = mode !== null && mode.key === openKey && mode.takenIn === takenIn
   if (mode !== null && !on) setMode(null)
-  const start = useCallback((key: number) => setMode({ key, takenIn, revealing: true }), [takenIn])
+  const start = useCallback((key: number) => setMode({ key, takenIn }), [takenIn])
   const done = useCallback(() => setMode(null), [])
-  const revealed = useCallback(() => setMode((current) => current && { ...current, revealing: false }), [])
-  return { customising: on, revealing: on && mode.revealing, start, done, revealed }
+  return { customising: on, start, done }
+}
+
+/** Done, in the pane's header, takes away the button that held focus, so focus moves to the pane's title. */
+export function focusAfterCustomising(done: Element) {
+  done.closest('[data-pane]')?.querySelector<HTMLElement>('[data-pane-title]')?.focus({ preventScroll: true })
 }
 
 /**
- * Done, in the pane's header, takes away the button that held focus, so focus moves to what the pane still shows: the
- * section a customised unit keeps, else the pane's title.
+ * The abilities a player wrote for a unit, as the last of its own abilities. With `onChange`, while customise mode is on,
+ * they are fields to write them in; otherwise they read as anyone the list is shared with sees them, or not at all.
  */
-export function focusAfterCustomising(done: Element, customised: boolean) {
-  const pane = done.closest('[data-pane]')
-  pane?.querySelector<HTMLElement>(customised ? '[data-custom-unit]' : '[data-pane-title]')?.focus({ preventScroll: true })
-}
-
-/**
- * The points a customisation adds or takes away, and the abilities the player wrote, beside the unit's Enhancements.
- * Outside customise mode, or without `onChange`, it reads them out, as anyone the list is shared with sees them.
- */
-export function CustomUnitSection({
+export function customAbilities({
   custom,
-  customising = false,
-  onChange: edited,
-  onRemove,
-  reveal = false,
-  onRevealed,
+  onChange,
+  showPoints = false,
 }: {
-  custom: CustomUnit
-  /** Customise mode is on for the unit (`useCustomiseMode`), so the section shows its controls. */
-  customising?: boolean
+  custom: CustomUnit | undefined
   onChange?: (custom: CustomUnit) => void
-  /** Puts the unit back as its datasheet prints it, once the player confirms it. */
-  onRemove?: () => void
-  /** Just turned on: the pane, which opens at the top of a tall loadout, scrolls to the fields and keeps them in view. */
-  reveal?: boolean
-  onRevealed?: () => void
+  /** Says the points change too, where no cost beside the unit's name marks it. */
+  showPoints?: boolean
 }) {
+  const points = showPoints ? (custom?.points ?? 0) : 0
+  if (onChange) return <CustomAbilityFields custom={custom ?? {}} onChange={onChange} />
+  const written = (custom?.abilities ?? []).filter((ability) => ability.name.trim())
+  if (!written.length && !points) return null
+  return (
+    <>
+      {written.map((ability, position) => (
+        // oxlint-disable-next-line react/no-array-index-key -- Abilities never reorder, and two can share a name.
+        <article key={position} className={ABILITY_ROW}>
+          <h3 className="text-xs text-custom">{ability.name}</h3>
+          {ability.description ? <p className="mt-0.5 text-xs whitespace-pre-line text-dim">{ability.description}</p> : null}
+        </article>
+      ))}
+      {points ? (
+        <p className={`${ABILITY_ROW} text-xs`}>
+          <span className="text-dim">Custom points </span>
+          <span className="readout text-custom">{signedLabel(points)}</span>
+        </p>
+      ) : null}
+    </>
+  )
+}
+
+/** A row of the pane's Abilities, as `AbilitySummary` rules each. */
+const ABILITY_ROW = 'border-b border-edge bleed-px-2 py-2.5'
+
+function CustomAbilityFields({ custom, onChange }: { custom: CustomUnit; onChange: (custom: CustomUnit) => void }) {
   const id = useId()
-  const [removing, setRemoving] = useState(false)
-  // The confirmation goes with the mode: once a list taken in afresh ends it, the same unit may be another copy.
-  if (removing && !customising) setRemoving(false)
-  const onChange = customising ? edited : undefined
-  const section = useRef<HTMLElement>(null)
-  // Read when the reveal settles, so a parent drawing the callback afresh each render does not start it again.
-  const revealed = useRef(onRevealed)
-  useLayoutEffect(() => {
-    revealed.current = onRevealed
-  }, [onRevealed])
-  useEffect(() => {
-    const element = section.current
-    if (!reveal || !element) return
-    const show = () => element.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-    show()
-    // What the pane shows above the section, such as a unit's Enhancements, can still be loading and push it back out of
-    // view, so it keeps itself in view while that settles, until the player scrolls, taps or types themselves.
-    const grows = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(show)
-    if (element.parentElement) grows?.observe(element.parentElement)
-    const events = ['pointerdown', 'touchstart', 'wheel', 'keydown'] as const
-    const settle = () => {
-      grows?.disconnect()
-      revealed.current?.()
-    }
-    for (const event of events) window.addEventListener(event, settle, { passive: true, once: true })
-    const settled = window.setTimeout(settle, 2000)
-    return () => {
-      grows?.disconnect()
-      window.clearTimeout(settled)
-      for (const event of events) window.removeEventListener(event, settle)
-    }
-  }, [reveal])
-  const points = custom.points ?? 0
   const abilities = custom.abilities ?? []
-  const withPoints = (next: number) => {
-    const { points: _previous, ...rest } = custom
-    return next ? { ...rest, points: next } : rest
-  }
   const withAbilities = (next: CustomUnit['abilities'] & object) => {
     const { abilities: _previous, ...rest } = custom
     return next.length ? { ...rest, abilities: next } : rest
   }
   const change = (position: number, field: 'name' | 'description', value: string) =>
-    onChange?.(withAbilities(abilities.map((ability, index) => (index === position ? { ...ability, [field]: value } : ability))))
-  const shown = shownCustom({ custom })
-  // A confirmed removal takes away the button that held focus, so it moves to the points field (`focusAfterCustomising`).
-  const removed = useRef(false)
-  if (!onChange && !shown) return null
+    onChange(withAbilities(abilities.map((ability, index) => (index === position ? { ...ability, [field]: value } : ability))))
   return (
-    <section ref={section} data-custom-unit tabIndex={-1} aria-labelledby={`${id}-heading`} className="outline-none">
-      <h2 id={`${id}-heading`} className="rubric mb-3 flex items-center gap-2">
-        Custom abilities and points {shown ? <CustomTag /> : null}
-      </h2>
-      <div className="space-y-3">
-        {/* Turning the mode on scrolls here, past the statline and weapons a tall pane shows above, so this says where they
-            are, in the words the statline's own hint uses. */}
-        {onChange ? <p className="text-xs text-faint">Tap a figure in the statline or a weapon’s table above to change it.</p> : null}
-        {onChange ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium text-dim">Points</span>
-            <CustomPoints points={points} onChange={(next) => onChange(withPoints(next))} />
-            <span className="text-xs text-faint">Counted in the list’s total</span>
-          </div>
-        ) : points ? (
-          <p className="text-sm">
-            <span className="text-dim">Points </span>
-            <span className="readout">{signedLabel(points)}</span>
-          </p>
-        ) : null}
-        {abilities.map((ability, position) =>
-          onChange ? (
-            // oxlint-disable-next-line react/no-array-index-key -- Abilities never reorder, and each field is controlled.
-            <div key={position} className="space-y-1.5">
-              <div className="flex items-end gap-1.5">
-                <div className="min-w-0 flex-1 space-y-1">
-                  <Label htmlFor={`${id}-ability-${position}`}>Ability name</Label>
-                  <Input
-                    id={`${id}-ability-${position}`}
-                    value={ability.name}
-                    maxLength={CUSTOM_ABILITY_NAME_MAX_LENGTH}
-                    autoComplete="off"
-                    onChange={(event) => change(position, 'name', event.target.value)}
-                  />
-                </div>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`Remove ${ability.name.trim() || 'ability'}`}
-                  className="mb-0.5 text-faint hover:text-bone"
-                  onClick={() => onChange(withAbilities(abilities.filter((_, index) => index !== position)))}
-                >
-                  <Trash2 aria-hidden />
-                </Button>
-              </div>
-              <Textarea
-                aria-label={`What ${ability.name.trim() || 'the ability'} does`}
-                value={ability.description}
-                maxLength={CUSTOM_ABILITY_DESCRIPTION_MAX_LENGTH}
-                rows={2}
-                placeholder="What it does at the table"
-                onChange={(event) => change(position, 'description', event.target.value)}
-              />
-              <AbilityGrants
-                ability={ability}
-                onChange={(next) => onChange(withAbilities(abilities.map((each, index) => (index === position ? next : each))))}
+    <>
+      {abilities.map((ability, position) => (
+        // oxlint-disable-next-line react/no-array-index-key -- Abilities never reorder, and each field is controlled.
+        <div key={position} className={`${ABILITY_ROW} space-y-1.5`}>
+          <div className="flex items-end gap-1.5">
+            <div className="min-w-0 flex-1 space-y-1">
+              <Label htmlFor={`${id}-ability-${position}`}>Ability name</Label>
+              <Input
+                id={`${id}-ability-${position}`}
+                value={ability.name}
+                maxLength={CUSTOM_ABILITY_NAME_MAX_LENGTH}
+                autoComplete="off"
+                onChange={(event) => change(position, 'name', event.target.value)}
               />
             </div>
-          ) : ability.name.trim() ? (
-            // oxlint-disable-next-line react/no-array-index-key -- Abilities never reorder, and each field is controlled.
-            <div key={position}>
-              <p className="text-sm font-semibold text-achieved">{ability.name}</p>
-              {ability.description ? <p className="mt-0.5 text-sm whitespace-pre-line text-dim">{ability.description}</p> : null}
-            </div>
-          ) : null,
-        )}
-        {onChange ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {abilities.length < CUSTOM_ABILITIES_MAX ? (
-              <Button variant="outline" size="sm" onClick={() => onChange(withAbilities([...abilities, { name: '', description: '' }]))}>
-                <Plus aria-hidden /> Add ability
-              </Button>
-            ) : null}
-            {shown && onRemove ? (
-              // Amber sits too near the gold Custom tag above it, so this reads as the app's other removals that confirm.
-              <Button variant="destructive" size="sm" onClick={() => setRemoving(true)}>
-                Remove customisation
-              </Button>
-            ) : null}
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Remove ${ability.name.trim() || 'ability'}`}
+              className="mb-0.5 text-faint hover:text-bone"
+              onClick={() => onChange(withAbilities(abilities.filter((_, index) => index !== position)))}
+            >
+              <Trash2 aria-hidden />
+            </Button>
           </div>
-        ) : null}
-      </div>
-      {onRemove ? (
-        <ConfirmDialog
-          open={removing && customising}
-          title="Remove this unit’s customisation?"
-          description="Its stats and points go back to its datasheet’s, the abilities you wrote go, and it plays as its datasheet prints it."
-          cancel="Keep customisation"
-          confirm="Remove customisation"
-          destructive
-          onClose={() => setRemoving(false)}
-          onConfirm={() => {
-            removed.current = true
-            setRemoving(false)
-            onRemove()
-          }}
-          finalFocus={() => {
-            if (!removed.current) return true
-            removed.current = false
-            return section.current?.querySelector('input') ?? true
-          }}
-        />
+          <Textarea
+            aria-label={`What ${ability.name.trim() || 'the ability'} does`}
+            value={ability.description}
+            maxLength={CUSTOM_ABILITY_DESCRIPTION_MAX_LENGTH}
+            rows={2}
+            placeholder="What it does at the table"
+            onChange={(event) => change(position, 'description', event.target.value)}
+          />
+          <AbilityGrants
+            ability={ability}
+            onChange={(next) => onChange(withAbilities(abilities.map((each, index) => (index === position ? next : each))))}
+          />
+        </div>
+      ))}
+      {abilities.length < CUSTOM_ABILITIES_MAX ? (
+        <div className={ABILITY_ROW}>
+          <Button variant="outline" size="sm" onClick={() => onChange(withAbilities([...abilities, { name: '', description: '' }]))}>
+            <Plus aria-hidden /> Add ability
+          </Button>
+        </div>
       ) : null}
-    </section>
+    </>
   )
 }

@@ -189,16 +189,19 @@ describe('a custom unit in the loadout pane', () => {
     ])
   })
 
-  it('marks the abilities a customisation gives a weapon, even one that prints none, and nothing where it only takes some away', () => {
+  it('marks the abilities a customisation gives a weapon or takes away, even where one side has none', () => {
     const rifle = (...keywords: string[]) => ({
       profiles: [{ id: 'rifle', name: 'Rifle', type: 'Ranged Weapons', values: keywords.map((value) => ({ name: 'Keywords', value })) }],
     })
     const marked = (shown: string, keywords: string[], ...printed: string[]) =>
-      markedCustomFigures(rifle(shown), rifle(...printed), { weapons: { rifle: { keywords } } }).profiles[0]!.values
+      markedCustomFigures(rifle(...(shown ? [shown] : [])), rifle(...printed), { weapons: { rifle: { keywords } } }).profiles[0]!.values
     expect(marked('Lethal Hits', ['Lethal Hits'])).toEqual([
       { name: 'Keywords', value: 'Lethal Hits', baseValue: '', modifiers: ['Custom'] },
     ])
-    expect(marked('Heavy', ['Heavy'], 'Assault, Heavy')).toEqual([{ name: 'Keywords', value: 'Heavy' }])
+    expect(marked('Heavy', ['Heavy'], 'Assault, Heavy')).toEqual([
+      { name: 'Keywords', value: 'Heavy', baseValue: 'Assault, Heavy', modifiers: ['Custom'] },
+    ])
+    expect(marked('', [], 'Assault, Heavy')).toEqual([{ name: 'Keywords', value: '', baseValue: 'Assault, Heavy', modifiers: ['Custom'] }])
     expect(marked('Heavy, Anti-Monster 4+', ['Heavy', 'Anti-Monster 4+'], 'Heavy')).toEqual([
       { name: 'Keywords', value: 'Heavy, Anti-Monster 4+', baseValue: 'Heavy', modifiers: ['Custom'] },
     ])

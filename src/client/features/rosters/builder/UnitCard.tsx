@@ -1,4 +1,17 @@
-import { BellRing, BookmarkPlus, Copy, Crown, EllipsisVertical, MessageSquareWarning, Plus, Sparkles, Unlink, Users, X } from 'lucide-react'
+import {
+  BellRing,
+  BookmarkPlus,
+  Copy,
+  Crown,
+  EllipsisVertical,
+  MessageSquareWarning,
+  Plus,
+  Sparkles,
+  Undo2,
+  Unlink,
+  Users,
+  X,
+} from 'lucide-react'
 import { Fragment, type ReactElement, type ReactNode, useId } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -82,6 +95,8 @@ type Editing = {
   onReport?: () => void
   /** Turns customise mode on for the unit, opening its pane at the controls; absent where the unit doesn't build. */
   onCustomise?: () => void
+  /** Asks to put the unit back as its datasheet prints it; only a customised one offers it. */
+  onUncustomise?: () => void
   /** Customised for narrative play, as `isCustomPick` reads it. */
   custom?: boolean
   /** The abilities the player wrote for it. */
@@ -122,6 +137,7 @@ export function UnitCard({
   onDetach,
   onReport,
   onCustomise,
+  onUncustomise,
   custom = false,
   customAbilities = NONE,
   joined = NONE,
@@ -155,6 +171,7 @@ export function UnitCard({
     onDetach,
     onReport,
     onCustomise,
+    onUncustomise,
     onRemove,
   }
   // A reader keeps what only touches their own library or a report: saving the loadout and saying something is wrong.
@@ -549,6 +566,7 @@ export type UnitMenuActions = Pick<
   | 'onDetach'
   | 'onReport'
   | 'onCustomise'
+  | 'onUncustomise'
   | 'onRemove'
 > & {
   editable: boolean
@@ -600,6 +618,7 @@ function UnitActions({
   onDetach,
   onReport,
   onCustomise,
+  onUncustomise,
   onRemove,
 }: UnitMenuActions & {
   parts: typeof DROPDOWN_PARTS | typeof CONTEXT_PARTS
@@ -656,6 +675,11 @@ function UnitActions({
       {onCustomise ? (
         <Item onClick={onCustomise}>
           <Sparkles /> <span className="min-w-0 wrap-anywhere">{name ? `Customise ${name}` : 'Customise unit'}</span>
+        </Item>
+      ) : null}
+      {onUncustomise ? (
+        <Item onClick={onUncustomise}>
+          <Undo2 /> <span className="min-w-0 wrap-anywhere">{name ? `Remove customisation from ${name}` : 'Remove customisation'}</span>
         </Item>
       ) : null}
       {saving ? <Separator /> : null}

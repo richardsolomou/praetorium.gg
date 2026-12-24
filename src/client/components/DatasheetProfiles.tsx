@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, Fragment, useContext, type ReactNode } from 'react'
 import {
   datasheetCharacteristicKindOf,
   datasheetProfileKindOf,
@@ -15,6 +15,7 @@ import { KeywordList, type KeywordRule } from './Keyword'
 import { SectionHeading } from './SectionHeading'
 import {
   addedKeywords,
+  removedKeywords,
   profileTableColumns,
   profileTableValue,
   weaponProfileGroupName,
@@ -245,6 +246,8 @@ function WeaponProfile({
 }) {
   const keywords = weapon.values.find((value) => datasheetCharacteristicKindOf(value) === 'keywords')
   const keywordText = keywords?.value.trim()
+  const listed = Boolean(keywordText && keywordText !== '-' && keywordText !== '—')
+  const removed = keywords ? removedKeywords(keywords) : []
   const note = useContext(WeaponProfileNote)?.(weapon)
   const control = useContext(WeaponControl)
   return (
@@ -280,15 +283,26 @@ function WeaponProfile({
           ))}
       </div>
       {control?.abilities(weapon) ??
-        (keywordText && keywordText !== '-' && keywordText !== '—' ? (
+        (listed || removed.length ? (
           <p className="mt-1 text-xs text-bone">
-            <KeywordList
-              value={keywordText}
-              rules={rules}
-              added={addedKeywords(keywords!)}
-              note={addedBy(keywords!)}
-              custom={onlyCustom(keywords!.modifiers)}
-            />
+            {listed ? (
+              <KeywordList
+                value={keywordText!}
+                rules={rules}
+                added={addedKeywords(keywords!)}
+                note={addedBy(keywords!)}
+                custom={onlyCustom(keywords!.modifiers)}
+              />
+            ) : null}
+            {removed.map((keyword, index) => (
+              <Fragment key={keyword}>
+                {listed || index ? ', ' : null}
+                <s className="text-faint decoration-custom">
+                  <span className="sr-only">Removed by Custom: </span>
+                  {keyword}
+                </s>
+              </Fragment>
+            ))}
           </p>
         ) : null)}
     </div>

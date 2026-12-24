@@ -240,11 +240,11 @@ const MARKED_UNIT_STATS: Partial<Record<DatasheetCharacteristicKind, UnitStat>> 
 
 const MARKED_WEAPON_STATS: Partial<Record<DatasheetCharacteristicKind, WeaponStat>> = { ...WEAPON_STAT_OF, keywords: 'keywords' }
 
-/** A weapon's abilities marked as changed from the printed ones, where the customisation gives it any those lack. */
+/** A weapon's abilities marked as changed from the printed ones, where the customisation adds or takes away any. */
 function markedKeywords(value: Datasheet['profiles'][number]['values'][number], printed: string) {
   const held = new Set(splitWeaponKeywords(printed).map(combatKeywordKey))
   const own = splitWeaponKeywords(value.baseValue ?? value.value)
-  if (own.every((keyword) => held.has(combatKeywordKey(keyword)))) return value
+  if (held.size === own.length && own.every((keyword) => held.has(combatKeywordKey(keyword)))) return value
   return { ...value, baseValue: printed, modifiers: [CUSTOM_MODIFIER, ...(value.modifiers ?? [])] }
 }
 
@@ -276,13 +276,20 @@ export function markedCustomFigures<S extends Pick<Datasheet, 'profiles'>>(
       const changed = line ? kindsOf(MARKED_UNIT_STATS, custom.units?.[line]) : kindsOf(MARKED_WEAPON_STATS, custom.weapons?.[weapon])
       const base = printedOf.get(profile.id)
       if (!changed.size || !base) return profile
+      const printedKeywords = base.values.find((each) => datasheetCharacteristicKindOf(each) === 'keywords')
+      // One left with no abilities prints none, so the ones taken away stand as they were printed.
+      const emptied =
+        changed.has('keywords') && printedKeywords && !profile.values.some((each) => datasheetCharacteristicKindOf(each) === 'keywords')
+      const values = emptied
+        ? [...profile.values, { ...printedKeywords, value: '', baseValue: undefined, modifiers: undefined }]
+        : profile.values
       return {
         ...profile,
-        values: profile.values.map((value) => {
+        values: values.map((value) => {
           const kind = datasheetCharacteristicKindOf(value)
           const from = base.values.find((each) => datasheetCharacteristicKindOf(each) === kind)
           const printedValue = from && (from.baseValue ?? from.value)
-          // A weapon given abilities prints none before them, and one that only lost some has none to mark.
+          // A weapon given abilities prints none before them.
           if (kind === 'keywords') return changed.has(kind) ? markedKeywords(value, printedValue ?? '') : value
           // A unit can be given an invulnerable save its datasheet doesn't print, so the save is changed from none.
           const baseValue = kind === 'invulnerable-save' && (!printedValue || printedValue === '-') ? '—' : printedValue
