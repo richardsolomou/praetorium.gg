@@ -72,7 +72,19 @@ export function ArmyPickRow({
   const nameOf = (label: string) => choice.options.find((option) => option.label === label)?.name ?? label
   const uses = armyChoiceUsesOf(army.choiceUses, rule)
   const usesOf = (label: string) => uses.filter((use) => savedBattleChoice(choice, [use.option])[0] === label)
-  const active = new Set(savedBattleChoice(choice, standing.active))
+  // The authority lets a later pick stand even where it synced over the limit, as a Hyper-adaptation recorded offline in
+  // round 2 past round 1's, so a rule that doesn't build up reads active what stands without such picks: the valid one
+  // stays lit, and the one over the limit is marked red. Picks that build up keep one over the limit beside the rest.
+  const valid = selection?.stacks
+    ? standing
+    : armyChoiceStanding(
+        limits,
+        rule,
+        army.choiceUses.filter((use) => !use.overLimit),
+        clock,
+        labels,
+      )
+  const active = new Set(savedBattleChoice(choice, valid.active))
   const thisRound = (label: string) => usesOf(label).some((use) => use.round === battle.round && use.completed === undefined)
   const overLimit = (label: string) => usesOf(label).some((use) => use.overLimit)
   const press = (label: string) => armyChoicePress(limits, choice, army.choiceUses, clock, label, how)
