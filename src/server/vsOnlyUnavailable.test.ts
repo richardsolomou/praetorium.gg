@@ -300,6 +300,8 @@ describe('a pick VS Data builds but prices at none of its sizes', () => {
   it.each(cases)('is never free in a legal list, as $shape', ({ list: own, pick }) => {
     const price = calculateRosterPrice({ ...own, units: [pick] }, unpriced, null)!
     expect(price.errors.map((error) => error.message)).toContainEqual(expect.stringMatching(/no points cost/))
+    // Nor does it carry a printed cost for a customisation's points to total against (`UnitPoints`).
+    expect(price.units[0]).not.toHaveProperty('printedPoints')
     expect(calculateRosterTotals({ ...own, units: [pick] }, unpriced, null)).toBeNull()
   })
 

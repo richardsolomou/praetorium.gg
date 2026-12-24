@@ -60,11 +60,27 @@ export function placingLabel(placing: number) {
 /** "a, b and c": British English has no serial comma. */
 export const formatList = (items: readonly string[]) => new Intl.ListFormat('en-GB').format(items)
 
+/** The longest text, once folded, and the most words a search looks for; every search field takes less. */
+const SEARCH_LENGTH_MAX = 160
+const SEARCH_WORDS_MAX = 40
+
+/** What someone typed to search with, folded and then cut, since folding can lengthen a text. */
+export const searchedText = (typed: string) => foldedText(typed).slice(0, SEARCH_LENGTH_MAX)
+
+/** The words a search looks for in each candidate. */
+export const searchedWords = (words: readonly string[]) => words.slice(0, SEARCH_WORDS_MAX)
+
+/** The words of the latest searches, so a search prepares what was typed once however many texts it reads. */
+const latestSearches = new Map<string, readonly string[]>()
+
 /** Every word of the query appears in the text, whatever its case, accents or quote marks. */
 export function matchesSearch(text: string, query: string) {
+  let words = latestSearches.get(query)
+  if (!words) {
+    words = searchedWords(searchedText(query).split(/\s+/).filter(Boolean))
+    if (latestSearches.size >= 8) latestSearches.clear()
+    latestSearches.set(query, words)
+  }
   const folded = foldedText(text)
-  return foldedText(query)
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((word) => folded.includes(word))
+  return words.every((word) => folded.includes(word))
 }

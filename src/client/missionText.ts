@@ -7,6 +7,7 @@
  */
 import { appliesInMode, type MissionAward } from '../core/scoring'
 export { awardTotal } from '../core/scoring'
+export { momentsLabel, roundLabel, timingLabel, title } from '../core/awardTiming'
 
 export type { MissionAward } from '../core/scoring'
 
@@ -48,42 +49,8 @@ export function awardLimit(award: Pick<MissionAward, 'vp' | 'max'>): number | nu
   return Math.max(1, Math.ceil(award.max / award.vp))
 }
 
-export function timingLabel(trigger: MissionAward['trigger']) {
-  if (trigger.timing === 'end-of-battle') return 'End of battle'
-  if (trigger.timing === 'end-of-turn-or-final-round') return 'End of your opponent’s turn or the fifth battle round'
-  const owner =
-    trigger.playerTurn === 'your-turn'
-      ? 'your'
-      : trigger.playerTurn === 'opponent-turn'
-        ? 'your opponent’s'
-        : trigger.playerTurn === 'either'
-          ? 'either player’s'
-          : null
-  if (trigger.timing === 'end-of-turn') return `End of ${owner ? `${owner} ` : ''}turn`
-  if (trigger.timing === 'end-of-phase')
-    return `End of ${owner ? `${owner} ` : ''}${trigger.phase ? `${title(trigger.phase)} phase` : 'phase'}`
-  return [
-    trigger.timing ? title(trigger.timing) : null,
-    trigger.phase ? `${title(trigger.phase)} phase` : null,
-    owner ? `${title(owner)} turn` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ')
-}
-
 /** The token a battle saved for what a payout asks for, or null when it saved none. */
 export const conditionLabel = (award: MissionAward): string | null => award.criteria
-
-export function roundLabel(trigger: MissionAward['trigger']): string | null {
-  if (trigger.timing === 'end-of-battle') return null
-  const { roundMin: min, roundMax: max } = trigger
-  if (min === null && max === null) return 'Any battle round'
-  if (min === null && max === 2) return 'First & second battle rounds'
-  if (min !== null && max !== null && min === max) return `Battle round ${min}`
-  if (min !== null && max !== null) return `Battle rounds ${min}–${max}`
-  if (min !== null) return `Battle round ${min} onwards`
-  return `Through battle round ${max}`
-}
 
 /**
  * Whether a payout is one the side can actually use.
@@ -100,7 +67,3 @@ const triggerKey = (trigger: MissionAward['trigger']) =>
 /** The payouts that print under one heading: the same mode, claimed at the same moments. */
 export const groupKey = ({ award, triggers }: { award: MissionAward; triggers: readonly MissionAward['trigger'][] }) =>
   [award.mode, ...triggers.map(triggerKey)].join('/')
-/** When an award is claimed, every moment of it, for a line of text. */
-export const momentsLabel = (triggers: readonly MissionAward['trigger'][]) =>
-  triggers.map((trigger) => [timingLabel(trigger), roundLabel(trigger)].filter(Boolean).join(' · ')).join(' or ')
-export const title = (value: string) => value.replaceAll('-', ' ').replaceAll(/\b\w/g, (letter) => letter.toLocaleUpperCase())
