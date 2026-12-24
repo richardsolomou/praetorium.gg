@@ -306,15 +306,6 @@ export const holderFactsKey = (holder: string) => `@${holder}`
 export const sheetHolderFactsKey = (sheet: string, holder: string) => `@${sheet}/${holder}`
 
 /**
- * The facts as read on the datasheet `sheet`: a rule or profile's by its id are those recorded for that datasheet, where
- * its datasheets are different records, else those recorded for the id alone.
- */
-export function factsOnSheet(facts: TextFactsByKey | undefined, sheet: string | undefined): TextFactsByKey | undefined {
-  if (!facts || sheet === undefined) return facts
-  return { get: (key) => (key.startsWith('@') ? (facts.get(sheetHolderFactsKey(sheet, key.slice(1))) ?? facts.get(key)) : facts.get(key)) }
-}
-
-/**
  * A text's own words, where it has them, and the facts recorded for each token it carries: those recorded for the rule or
  * profile `holder` by its id in their place, where there are any.
  */
@@ -339,9 +330,6 @@ export function factsKey(text: string) {
  * holding the same words are records that read differently, as two datasheets printing alike for different rules.
  */
 export const heldFactsKey = (key: string, holder: string) => `${key}@${holder}`
-
-/** The text a `heldFactsKey` records facts for, or the key itself. */
-export const textOfFactsKey = (key: string) => key.split('@')[0]!
 
 /**
  * What one text says: the facts recorded for the rule or profile `holder` by its id where there are any, and otherwise
