@@ -71,13 +71,13 @@ describe('the leaderboard check', () => {
       playedMs,
     })
     const checks = leaderboardChecks({
-      battles: [battle('by-hand', 3, 50, 180 * MINUTE), battle('both', 1, 50, 5 * MINUTE)],
+      battles: [battle('instant', 3, null, 0), battle('both', 1, 41, 14 * MINUTE)],
       pairs: [duels('ann', 'bea', 'ann', 'ann', 'ann')],
       climbers: [],
     })
     expect(checks.map(({ battleId, hints }) => [battleId, hints.map((hint) => hint.kind)])).toEqual([
       ['both', ['hand-scored', 'short-game']],
-      ['by-hand', ['hand-scored']],
+      ['instant', ['short-game']],
     ])
   })
 })

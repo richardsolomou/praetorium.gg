@@ -21,7 +21,7 @@ export const QUICK_CLIMB_RATING = 1_150
 /** The most different people a new account can have played for its climb to rest on very few of them. */
 export const FEW_OPPONENTS = 2
 
-/** How many times over its threshold a finding still counts for more, so one extreme never hides several reasons at once. */
+/** How many times over its threshold a finding still counts for more, so one extreme never outweighs everything beside it. */
 const MAX_WEIGHT = 3
 
 export type LeaderboardHint =
@@ -90,7 +90,7 @@ export type LeaderboardCheckFacts = {
   climbers: readonly Parameters<typeof quickClimb>[0][]
 }
 
-/** Every battle a check found something in, the most suspicious first: battles with several findings, or extreme ones, lead. */
+/** Every battle a check found something in, the most suspicious first: more reasons lead, then the more extreme ones. */
 export function leaderboardChecks({ battles, pairs, climbers }: LeaderboardCheckFacts) {
   const found = new Map<string, Checked & { weight: number; hints: LeaderboardHint[] }>()
   const add = ({ battleId, finishedAt }: Checked, finding: Finding<LeaderboardHint['kind']> | null) => {
@@ -112,5 +112,7 @@ export function leaderboardChecks({ battles, pairs, climbers }: LeaderboardCheck
     const finding = quickClimb(climber)
     for (const { battleId, at } of climber.battles) add({ battleId, finishedAt: at }, finding)
   }
-  return [...found.values()].toSorted((one, other) => other.weight - one.weight || other.finishedAt - one.finishedAt)
+  return [...found.values()].toSorted(
+    (one, other) => other.hints.length - one.hints.length || other.weight - one.weight || other.finishedAt - one.finishedAt,
+  )
 }
