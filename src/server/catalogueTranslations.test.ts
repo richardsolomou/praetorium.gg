@@ -29,10 +29,20 @@ it('leaves out a sentence the community files give a name', () => {
     path.join(directory, 'translations', 'data', 'es.json'),
     JSON.stringify({ 'Swift Hunt': 'An invented sentence saying what this does.', 'Vile Vigour': 'Vigor vil.' }),
   )
-  fs.writeFileSync(path.join(directory, 'translations', 'data', 'ja.json'), JSON.stringify({ 'Swift Hunt': '架空の説明文である。' }))
+  fs.writeFileSync(
+    path.join(directory, 'translations', 'data', 'ja.json'),
+    JSON.stringify({
+      'Swift Hunt': '架空の説明文である。',
+      'Slow Hunt': '架空の説明文である．',
+      'Long Hunt': '架空の一文。続きには句点がない',
+      'Lost Hunt': '架空の説明文であり'.repeat(5),
+      'Null Hunt': '架空の警衛団（ルビ、架空の警衛団：カクウ・ノ・ケイエイダン）',
+    }),
+  )
 
   const translations = loadCatalogueTranslations(directory)
-  expect(translations.get('Swift Hunt')).toBeUndefined()
+  expect(['Swift Hunt', 'Slow Hunt', 'Long Hunt', 'Lost Hunt'].filter((name) => translations.has(name))).toEqual([])
+  expect(translations.get('Null Hunt')).toHaveLength(1)
   expect(translations.get('Vile Vigour')).toEqual(['Vigor vil.'])
   fs.rmSync(directory, { recursive: true })
 })

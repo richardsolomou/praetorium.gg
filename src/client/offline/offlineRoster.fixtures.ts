@@ -46,7 +46,6 @@ export function treelessDownload({ vsRoster, vsPoints }: VsLoaded): OfflineConst
     version: 2,
     revision: 'vs-only-fixture',
     files: [...TREELESS_FILES],
-    mfm: packRuntimeData(null),
     ...(vsPoints ? { vsPoints: packRuntimeData(vsPoints) } : {}),
     vsRoster: packRuntimeData({ ...vsRoster, construction: { ...construction, definitions } }),
     rules: packRuntimeData({}),

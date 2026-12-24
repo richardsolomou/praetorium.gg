@@ -9,14 +9,19 @@ const languageFile = z.record(z.string(), z.string())
 /** Longer strings are descriptions, which nothing matches a list against. */
 const NAME_MAX_LENGTH = 200
 
+/** Chinese and Japanese pack a word into two or three characters: their longest name here is under 30, a gloss included. */
+const UNSPACED_NAME_MAX_LENGTH = 40
+
 const wordCount = (text: string) => text.trim().split(/\s+/).length
+const unspacedLength = (text: string) => text.match(/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]/gu)?.length ?? 0
 /**
  * Whether a translation describes what the English only names: the community files give a few names a whole sentence, once
  * a rule's own text, which Praetorium never serves. A name printed with a full stop keeps about as many words, and none
- * ends in a Chinese or Japanese one.
+ * holds a Chinese or Japanese one.
  */
 const describes = (english: string, translated: string) =>
-  !english.endsWith('.') && (translated.endsWith('。') || (translated.endsWith('.') && wordCount(translated) > 2 * wordCount(english)))
+  unspacedLength(translated) > UNSPACED_NAME_MAX_LENGTH ||
+  (!english.endsWith('.') && (/[。．｡]/.test(translated) || (translated.endsWith('.') && wordCount(translated) > 2 * wordCount(english))))
 
 /**
  * Every name the official app prints in another language, from the base rules version's VS Data release, and every
