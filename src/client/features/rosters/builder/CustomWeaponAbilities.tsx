@@ -118,7 +118,11 @@ function WeaponAbilities({
         <PopoverTrigger render={<Button variant="outline" size="xs" aria-label={`Change abilities of ${weapon}`} />}>
           <Plus aria-hidden /> Ability
         </PopoverTrigger>
-        <PopoverContent align="start" side="bottom" className="w-80 max-w-[calc(100vw-1.5rem)] p-3 text-bone">
+        <PopoverContent
+          align="start"
+          side="bottom"
+          className="max-h-(--available-height) w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain p-3 text-bone"
+        >
           <PopoverTitle className="sr-only">Abilities of {weapon}</PopoverTitle>
           <AbilityChoices melee={melee} keywords={keywords} onChange={onChange} />
         </PopoverContent>
