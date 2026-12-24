@@ -1,15 +1,15 @@
 import { createHash } from 'node:crypto'
 import type { LoggedCommand } from '../core/battle'
 import { type ClockWalk, walkClock } from '../core/battleClock'
+import { RecentlyUsed } from '../core/collections'
 import { battleFoldArgs } from '../core/offlineBattle'
 
 type Seats = Parameters<typeof battleFoldArgs>[0]
 /** A walk with the digest of the entries it covers. */
-type HeldWalk = { walk: ClockWalk; digest: string; bytes: number }
+type HeldWalk = { walk: ClockWalk; digest: string }
 
-/** Near enough what one span or one closed phase takes in memory, and a walk's key and digest. */
-const ITEM_BYTES = 150
-const WALK_BYTES = 1_000
+/** A battle of over 600 commands holds about 20 KB, so these are some 10 MB of the longest ones. */
+const WALKS = 500
 
 /**
  * The clock walks of the battles read last, so a read goes on from the last one instead of refolding the battle once per
@@ -18,11 +18,11 @@ const WALK_BYTES = 1_000
  * entry the walk goes on over. Nothing is stored, so a restart begins with none.
  */
 export class BattleClocks {
-  /** Least recently used first. */
-  private readonly held = new Map<string, HeldWalk>()
-  private bytes = 0
+  private readonly held: RecentlyUsed<string, HeldWalk>
 
-  constructor(private readonly most = { walks: 1_000, bytes: 16_000_000 }) {}
+  constructor(walks = WALKS) {
+    this.held = new RecentlyUsed(walks)
+  }
 
   walk(battleId: string, players: Seats, log: readonly LoggedCommand[]): ClockWalk {
     const seats = battleFoldArgs(players, log)
@@ -36,16 +36,7 @@ export class BattleClocks {
       if (index + 1 === held?.walk.through && hash.copy().digest('base64') === held.digest) from = held.walk
     }
     const walk = walkClock([...seats], from)
-    const bytes = WALK_BYTES + key.length + ITEM_BYTES * (walk.clock.spans.length + walk.advances.size)
-    this.drop(key)
-    this.held.set(key, { walk, digest: hash.digest('base64'), bytes })
-    this.bytes += bytes
-    while (this.held.size > this.most.walks || this.bytes > this.most.bytes) this.drop(this.held.keys().next().value!)
+    this.held.set(key, { walk, digest: hash.digest('base64') })
     return walk
-  }
-
-  private drop(key: string) {
-    this.bytes -= this.held.get(key)?.bytes ?? 0
-    this.held.delete(key)
   }
 }
