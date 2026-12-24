@@ -13,7 +13,7 @@ type PickerRequest = {
 
 /**
  * Builds one roster's picker between other requests. Each new battle size, detachment or waived rule prices every
- * datasheet the book offers, which otherwise holds the server's only thread for seconds.
+ * datasheet the book offers.
  */
 export async function preparePicker({ catalogueId, battleSize, waivedRules, detachmentIds }: PickerRequest) {
   const instance = app()
@@ -26,17 +26,22 @@ export async function preparePicker({ catalogueId, battleSize, waivedRules, deta
 
 /**
  * Builds the pickers rosters opened most recently, one after another between other requests, since every start and
- * catalogue swap begins with none built. Stops once `current` says a newer catalogue replaced the one it builds for.
+ * catalogue swap begins with none built, and logs how long that took. Stops once `current` says a newer catalogue
+ * replaced the one it builds for.
  */
 export async function prepareRecentPickers(current: () => boolean) {
+  const from = performance.now()
+  let built = 0
   for (const picker of [...pickersOpened().list()]) {
     if (!current()) return
     // A rules version that is not the default loads only once a player reads it, so its pickers wait for that player.
     if (app().loadsOnDemand(picker.catalogueId)) continue
     try {
       await preparePicker(picker)
+      built++
     } catch (error) {
       reportServerFailure({ event: 'recent_picker_build_failed', error }, 'warn')
     }
   }
+  if (built) console.log(`Built ${built} recent pickers in ${Math.round(performance.now() - from)}ms`)
 }

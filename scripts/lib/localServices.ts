@@ -1,4 +1,7 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { createReadStream, createWriteStream } from 'node:fs'
+import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
 import { centrifugoEnvironment, centrifugoImage, centrifugoPort } from '../realtime.ts'
@@ -153,6 +156,39 @@ async function runServices(services: LocalServices, signal: AbortSignal) {
     signal,
   )
   await waitUntil(async () => (await docker(['exec', valkey, 'valkey-cli', 'ping'])).stdout.trim() === 'PONG', 'Valkey', signal)
+}
+
+/** Writes the stack's database to `file`, without the signing keys, which only the secret that made them can read. */
+export async function dumpDatabase(services: Pick<LocalServices, 'name'>, file: string) {
+  const [postgres] = containers(services)
+  const dump = spawn(
+    'docker',
+    ['exec', postgres, 'pg_dump', '--username=postgres', '--dbname=praetorium', '--format=custom', '--exclude-table-data=jwks'],
+    { stdio: ['ignore', 'pipe', 'inherit'] },
+  )
+  const [[status]] = await Promise.all([once(dump, 'exit'), pipeline(dump.stdout, createWriteStream(file))])
+  if (status !== 0) throw new Error(`pg_dump exited with status ${status}`)
+}
+
+/** Restores a `dumpDatabase` file into the stack's empty database, whole or not at all. */
+export async function restoreDatabase(services: Pick<LocalServices, 'name'>, file: string) {
+  const [postgres] = containers(services)
+  const restore = spawn(
+    'docker',
+    [
+      'exec',
+      '--interactive',
+      postgres,
+      'pg_restore',
+      '--username=postgres',
+      '--dbname=praetorium',
+      '--single-transaction',
+      '--exit-on-error',
+    ],
+    { stdio: ['pipe', 'inherit', 'inherit'] },
+  )
+  const [[status]] = await Promise.all([once(restore, 'exit'), pipeline(createReadStream(file), restore.stdin)])
+  if (status !== 0) throw new Error(`pg_restore exited with status ${status}`)
 }
 
 /** Stops and removes the stack's containers; a named volume keeps the database for the next start. */

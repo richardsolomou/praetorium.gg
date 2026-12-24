@@ -3,7 +3,7 @@ import { formatList } from './text.ts'
 type UnitKey = string | number
 type Attached<Key extends UnitKey> = { key: Key; attachedTo?: Key }
 
-type Deployable<Key extends UnitKey> = Attached<Key> & {
+export type Deployable<Key extends UnitKey> = Attached<Key> & {
   formationOptions?: readonly string[]
   prebattleRules?: readonly string[]
   /** The transport it is embarked within, by key, as a battle's unit holds it. */

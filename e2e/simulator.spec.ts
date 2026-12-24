@@ -276,7 +276,8 @@ test('automatic shooting and melee with stable edits', async ({ page }) => {
   await matchup(page)
   await closeCombatBreakdown(page)
   await atWidths(page, [390], async () => {
-    expect(await page.getByLabel('Results summary').evaluate((element) => element.getBoundingClientRect().height)).toBeLessThan(160)
+    // Uncapped damage names its unit beside the points, which takes a second line on a phone; the bar grows by no more than that.
+    expect(await page.getByLabel('Results summary').evaluate((element) => element.getBoundingClientRect().height)).toBeLessThan(180)
     const shootingEstimate = await combatEstimate(page, 'Shooting')
     await expect(shootingEstimate.locator('h3 svg')).toBeVisible()
     expect(
@@ -735,8 +736,9 @@ test('the simulator leads with one outcome and reveals its controls', async ({ p
   await expect(page.locator('[data-manual-modifiers]')).toHaveAttribute('open')
   await expect(page.getByRole('tab', { name: 'All', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('region', { name: 'Applied modifiers' })).toBeVisible()
-  await atWidths(page, [1440, 390], async () => {
-    expect(await summary.evaluate((element) => element.getBoundingClientRect().height)).toBeLessThan(160)
+  await atWidths(page, [1440, 390], async (width) => {
+    // As above, a phone gives the points line a second row.
+    expect(await summary.evaluate((element) => element.getBoundingClientRect().height)).toBeLessThan(width === 390 ? 180 : 160)
   })
   await expect(page.locator('[data-results-space]')).toHaveCount(0)
   const defender = page.getByRole('region', { name: 'Defender buffs', exact: true })

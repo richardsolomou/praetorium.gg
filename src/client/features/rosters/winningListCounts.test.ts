@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { winningListCounts, winningListFilters, type WinningListFacts } from './winningListCounts'
+import { listsOffering, winningListCounts, winningListFilters, type WinningListFacts } from './winningListCounts'
 
 // A list carries every slug of its faction's family: here two rules versions of one faction.
 const MARINES = ['marines', 'marines-old']
@@ -27,4 +27,15 @@ test('while one rules version is excluded, choosing another of its family counts
   expect(excluded.placing).toEqual({ '1': 1 })
   // Choosing `marines` keeps `marines-old` excluded, which rules out the family; choosing `marines-old` lifts it.
   expect(excluded.faction).toEqual({ 'marines-old': 2, orks: 1 })
+})
+
+test('a Detachment is read among the lists of the factions that offer it, beside the other filters', () => {
+  const offeredBy = new Map([
+    ['gladius', new Set(['marines'])],
+    ['wreckas', new Set(['orks'])],
+  ])
+  const read = (facets: Parameters<typeof winningListFilters>[0]) =>
+    listsOffering(lists, winningListFilters(facets, new Set([...MARINES, 'orks'])), offeredBy)
+  expect(read({})).toEqual({ gladius: 2, wreckas: 1 })
+  expect(read({ placing: { in: ['2'], out: [] } })).toEqual({ gladius: 1, wreckas: 0 })
 })

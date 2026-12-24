@@ -81,8 +81,13 @@ export function useRosterAutosave({
   }
   const save = useMutation({
     scope: { id: 'roster-autosave' },
+    // One of a run of edits: what follows a save is done once they pause (`createQueryClient`).
+    meta: { settles: true },
     mutationFn: async () => {
-      const { updatedAt } = await saveRoster({ data: draft, fromOlderCopy: fromOlderCopy.current })
+      // An edit that lands just as a save starts is the draft it sends, so record that one: going back to the draft the
+      // save was started for would otherwise read as already sent.
+      lastSaved.current = currentDraftKey
+      const { updatedAt } = await saveRoster({ data: draft, fromOlderCopy: fromOlderCopy.current, settling: true })
       return { key: currentDraftKey, updatedAt }
     },
     onSuccess: async ({ key, updatedAt }) => {
@@ -99,8 +104,8 @@ export function useRosterAutosave({
     },
   })
 
-  // Held steppers and typed names change many times a second; the settled values
-  // trigger one save per pause while the mutation still reads the newest draft.
+  // Held steppers and typed names change many times a second; the service is sent one save per pause while the mutation
+  // still reads the newest draft.
   const settledPicks = useSettled(annotated)
   const settledListName = useSettled(listName)
   const adoptSaved = useEffectEvent(reload)
@@ -131,7 +136,8 @@ export function useRosterAutosave({
       if (guest.onDraftChange(draft)) reportDiscoverEdit()
     } else save.mutate()
   }
-  // Leaving inside a settle pause would otherwise drop the last edit, and a seal right after would read the list without it.
+  // Without a device's store, leaving inside a settle pause would otherwise drop the last edit, and a seal right after would
+  // read the list without it. A full page load or a closed tab runs no unmount, so only a device keeps those.
   const saveDraftOnLeave = useRef(saveDraft)
   // Kept to the latest committed render's save, as leaving runs after the last commit.
   useEffect(() => {
@@ -139,13 +145,18 @@ export function useRosterAutosave({
   })
   useEffect(() => () => saveDraftOnLeave.current(), [])
   useEffect(() => {
-    // Saved when what it saves settles, the list below, not whenever saveDraft, new each render, is.
+    // A device keeps each edit at once, so leaving the page a moment after one keeps it, and its queue sends the list to
+    // the service once the edits pause (`SyncEngine.sync`). A visitor's list is only ever kept here. Without a device's
+    // store, as on a phone shell too old to keep saved work, the service is sent the list once it settles.
+    // Saved when what it saves changes, the list below, not whenever saveDraft, new each render, is, nor a visitor's
+    // handlers, which stay a visitor's.
     // eslint-disable-next-line react/exhaustive-effect-dependencies
+    if (!guest && !localEngine() && (settledListName !== listName || settledPicks !== annotated)) return
     saveDraft()
     // The mutation reads the complete rendered draft. A later render queues behind
     // this one, so the final request always contains the newest state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editable, settledListName, settledPicks, setup, storedPrep])
+  }, [editable, listName, annotated, settledListName, settledPicks, setup, storedPrep])
 
   /** Whether the server holds the draft this page shows. */
   const applied = useCallback(() => currentDraftKey === lastApplied.current, [currentDraftKey])
