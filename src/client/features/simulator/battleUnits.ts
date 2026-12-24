@@ -11,12 +11,13 @@ type Fielded = Pick<CombatRoster, 'picks' | 'battle'>
 /** The pick a roster's unit is read from. */
 export const unitPick = ({ battle }: Fielded, unitIndex: number) => battle?.units[unitIndex]?.split?.pickIndex ?? unitIndex
 
-/** The place of the split unit's half a unit is attached to, through another that joined it too; undefined where it is with none. */
+/** The place of the split unit's half a unit is attached to, through another that joined it too; undefined where it is with none, as once that half has fallen. */
 export function joinedHalf({ picks, battle }: Fielded, unitIndex: number): number | undefined {
   const unit = battle?.units[unitIndex]
-  if (!unit || unit.split) return undefined
+  if (!unit) return undefined
+  // Its attachment is cut once the half it joined is gone (`battleCombatRoster`), though `joins` still names that half.
   const host = picks[unitIndex]?.attachedTo
-  return unit.joins ?? (host === undefined ? undefined : joinedHalf({ picks, battle }, host))
+  return host === undefined ? undefined : (unit.joins ?? joinedHalf({ picks, battle }, host))
 }
 
 /** Whether a pick has a unit to simulate: its own, or either half of a split one. */

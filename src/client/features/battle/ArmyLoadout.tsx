@@ -345,10 +345,10 @@ type PlacedUnit = Pick<UnitState, 'entryId' | 'destroyed'> & Partial<Pick<UnitSt
  * unit's only once both halves are.
  */
 export function fallenPicks(units: readonly PlacedUnit[], priced: readonly { key: number; entryId: string }[]) {
-  const halfStands = (key: string | undefined) => units.some((unit) => unit.splitFrom && unit.splitFrom.key === key && !unit.destroyed)
+  const standingHalves = new Set(units.flatMap((unit) => (unit.splitFrom && !unit.destroyed ? [unit.splitFrom.key] : [])))
   return priced.flatMap(({ key, entryId }, at) => {
     const unit = units[at]
-    return unit?.destroyed && unit.entryId === entryId && !halfStands(unit.key) ? [key] : []
+    return unit?.destroyed && unit.entryId === entryId && !(unit.splitFrom && standingHalves.has(unit.splitFrom.key)) ? [key] : []
   })
 }
 

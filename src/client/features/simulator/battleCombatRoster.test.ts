@@ -196,17 +196,21 @@ describe('a split unit in the simulator', () => {
   })
 
   it('takes a unit attached through another to the half they are with', () => {
-    const value = split()
-    const roster = battleCombatRoster({
+    const fielded = (value: ReturnType<typeof split>) => ({
       ...value,
       roster: {
         ...value.roster,
         built: { ...value.roster.built, picks: [...value.roster.built.picks, { entryId: 'protector', attachedTo: 2 }] },
       },
       units: [...value.units.slice(0, 3), unit(3, 'protector', { attachedTo: '2-leader', models: 1, alive: 1 }), value.units[3]!],
-    })!
+    })
+    const roster = battleCombatRoster(fielded(split()))!
     expect([joinedHalf(roster, 3), joinedHalf(roster, 1)]).toEqual([4, undefined])
     expect(unitPicks(roster, 3).map((pick) => pick.attachedTo)).toEqual([undefined, undefined, 1, 2])
+    // Once that half falls they stand alone together, whatever the other half does.
+    const alone = battleCombatRoster(fielded(split({}, { destroyed: true, alive: 0 })))!
+    expect([joinedHalf(alone, 2), joinedHalf(alone, 3)]).toEqual([undefined, undefined])
+    expect(unitPicks(alone, 3).map((pick) => pick.attachedTo)).toEqual([undefined, undefined, undefined, 2])
   })
 
   it('reads an army nobody split in one request, as before', () => {

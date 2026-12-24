@@ -252,6 +252,9 @@ describe('the picks a battle datasheet is read with', () => {
   it('counts a split squad fallen only once both halves are', () => {
     const fallenOf = (halves: { first?: boolean; second?: boolean }) => fallenPicks(splitSquad(halves), squadsPriced)
     expect([fallenOf({ first: true }), fallenOf({ second: true }), fallenOf({ first: true, second: true })]).toEqual([[], [], [0]])
+    // A frozen read places the second half too.
+    const units = splitSquad({ second: true })
+    expect(fallenPicks(units, fieldedPlacement(units, squadPicks))).toEqual([])
   })
 
   it('keeps each half’s in-battle picks apart, its captain sharing his own half’s', () => {
