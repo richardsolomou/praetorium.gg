@@ -36,13 +36,15 @@ it.skipIf(!process.env.DATABASE_URL)(
         .values({ key: JSON.stringify([ALICE, BOB]), requesterId: ALICE, addresseeId: BOB, requestedAt: at, acceptedAt: at })
       for (const id of ['crew', 'other'])
         await database.insert(groups).values({ ...terms, id, token: id, name: id, visibility: 'private', ownerId: BOB })
-      for (const [groupId, status] of [
-        ['crew', 'accepted'],
-        ['other', 'pending'],
+      for (const [groupId, userId, status] of [
+        ['crew', BOB, 'accepted'],
+        ['other', BOB, 'accepted'],
+        ['crew', ALICE, 'accepted'],
+        ['other', ALICE, 'pending'],
       ] as const)
         await database
           .insert(groupMembers)
-          .values({ key: JSON.stringify([groupId, ALICE]), groupId, userId: ALICE, status, role: 'member', joinedAt: at })
+          .values({ key: JSON.stringify([groupId, userId]), groupId, userId, status, role: 'member', joinedAt: at })
       for (const [id, visibility, revealed] of [
         ['open', 'public', true],
         ['sealed', 'public', false],
