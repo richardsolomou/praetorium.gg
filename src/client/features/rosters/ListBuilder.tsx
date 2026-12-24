@@ -3,18 +3,7 @@ import { CompactLoadout } from './builder/compactLoadout'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { ArrowLeft, SlidersHorizontal } from 'lucide-react'
 import { posthog } from 'posthog-js'
-import {
-  type ComponentProps,
-  type ComponentType,
-  createElement,
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { attachedUnitCount, attachmentHost } from '../../../core/attachedUnits'
 import type { BuiltRoster, FormatRuleId, Secondary, Stratagem } from '../../../core/battle'
@@ -68,6 +57,7 @@ import { PhaseSheetDialog } from './PhaseSheetDialog'
 import { PhaseSheetPrint } from './PhaseSheetPrint'
 import { RosterStatsDialog } from './RosterStatsDialog'
 import type { ReadRoster } from './useRosterReading'
+import { RosterSimulator, usePreloadedSimulator } from './RosterSimulator'
 import { rosterDrops } from '../../../core/rosterStats'
 import { fieldedPicks, type CombatRoster } from '../simulator/useCombatant'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
@@ -184,9 +174,6 @@ export type FrozenRoster = {
 
 const READ_ONLY_PREFERENCE = 'praetorium.roster-read-only'
 const NO_VARIANTS: readonly RosterVariant[] = []
-/** The whole simulator, which a roster needs only once a player opens it. */
-const loadCombatDialog = () => import('../simulator/RosterCombatDialog').then((module) => module.RosterCombatDialog)
-type CombatDialogProps = ComponentProps<Awaited<ReturnType<typeof loadCombatDialog>>>
 
 /** Leaves Read for Edit, and says so, when the player adds a unit to a list they are reading. */
 function switchToEditToAdd(unitName: string) {
@@ -251,7 +238,8 @@ export function ListBuilder({
   const previewLimitId = useId()
   const abilityAlerts = useAbilityReminders(Boolean(guest))
   const [combatRoster, setCombatRoster] = useState<CombatRoster | null>(null)
-  const [CombatDialog, setCombatDialog] = useState<ComponentType<CombatDialogProps> | null>(null)
+  const closeCombat = useCallback(() => setCombatRoster(null), [])
+  usePreloadedSimulator()
   const [compareTargets, setCompareTargets] = useState(false)
   const [reference, setReference] = useState<{ entryId: string; route: Datasheet['referenceRoute'] | undefined } | null>(null)
   const [lending, setLending] = useState(false)
@@ -989,13 +977,6 @@ export function ListBuilder({
       void navigate({ to: '/simulator', search: { s: rosterMatchup(catalogueId, pick, simulatorSource, host) } })
       return
     }
-    void loadCombatDialog().then(
-      (loaded) => setCombatDialog(() => loaded),
-      () => {
-        setCombatRoster(null)
-        toast.error('The simulator could not be loaded. Check your connection and try again.')
-      },
-    )
     setCompareTargets(compare)
     setCombatRoster({
       ...setup,
@@ -1444,13 +1425,7 @@ export function ListBuilder({
             onClose={() => setSavingLoadout(null)}
           />
         ) : null}
-        {combatRoster && CombatDialog
-          ? createElement(CombatDialog, {
-              roster: combatRoster,
-              startWithRosters: compareTargets,
-              onClose: () => setCombatRoster(null),
-            })
-          : null}
+        {combatRoster ? <RosterSimulator roster={combatRoster} startWithRosters={compareTargets} onClose={closeCombat} /> : null}
         {planning ? (
           <PlanDeploymentDialog
             // A placeholder price stands for picks by datasheet alone, so a squad can wear a deleted squad's bases until the
