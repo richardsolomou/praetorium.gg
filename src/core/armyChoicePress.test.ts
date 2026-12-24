@@ -58,6 +58,24 @@ describe('pressing an army pick whose list froze its limits', () => {
     ])
   })
 
+  // In a later phase the switch still reads the window's pick as rolled, so a third drug presses rolled beside both.
+  it('refuses a third rolled drug pressed in a later phase than the roll, dropping neither rolled one', () => {
+    const DRUGS = 'Combat Drugs'
+    const drugs = choiceOf(DRUGS, ['Hypex', 'Serpentin', 'Painbringer'])
+    const limits = limited(DRUGS, {
+      choose: 1,
+      roll: { count: 2, spends: false, duplicates: 'no-effect' },
+      at: [ownCommand],
+      repeat: 'once-per-battle',
+      lasts: 'next-own-command-phase',
+    })
+    const uses = [use(DRUGS, 'Hypex', at(2), { rolled: true }), use(DRUGS, 'Serpentin', at(2), { rolled: true })]
+    expect(armyChoicePress(limits, drugs, uses, clockAt(at(2, ALICE, 'movement')), 'Painbringer', true)).toEqual({
+      change: { option: 'Painbringer', alongside: ['Hypex', 'Serpentin'], rolled: true },
+      blocked: 'at-once',
+    })
+  })
+
   it('keeps a pick from another of the round’s moments where the rule picks at either player’s Command phase', () => {
     const TITHE = 'Tithe'
     const tithe = choiceOf(TITHE, ['Skulls', 'Blood'])
