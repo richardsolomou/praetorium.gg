@@ -27,14 +27,15 @@ export const OPEN_SYNC_EVENT = 'praetorium-open-sync'
 export function SyncStatus() {
   const client = useQueryClient()
   const { data: me } = useQuery(meQuery())
-  const screenHydrated = useScreenHydrated()
-  // Battle filters read the same work, so an answer this early could reach that screen before it hydrates.
-  const { data: state } = useQuery({ ...localWorkQuery(), enabled: Boolean(me) && screenHydrated })
   const [online, setOnline] = useState(true)
   const [signingOut, setSigningOut] = useState(false)
   const [pendingOwner, setPendingOwner] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
+  const screenHydrated = useScreenHydrated()
+  // Battle filters read the same work, so an answer this early could reach that screen before it hydrates. A dialog opened
+  // by then still lists the work rather than call it synced.
+  const { data: state } = useQuery({ ...localWorkQuery(), enabled: Boolean(me) && (screenHydrated || open) })
   const [discard, setDiscard] = useState<string | null>(null)
   const [discardProblem, setDiscardProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
