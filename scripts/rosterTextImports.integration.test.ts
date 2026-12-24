@@ -266,6 +266,12 @@ Warboss - Warlord (100 pts)
     const result = imported(file)
     expect(result.units).toHaveLength(4)
     expect(result.unknown).toEqual([{ name: 'Gauntlet Task Force', reason: 'a list takes at most 3 detachments' }])
+    expect(result.unplaced).toEqual([
+      {
+        unit: 'Captain (entry 4)',
+        choices: [{ name: 'Linebreaker Onslaught', reason: 'an enhancement of the Gauntlet Task Force detachment' }],
+      },
+    ])
     expect(importedRosterDraft(result)?.detachmentIds).toHaveLength(3)
   })
 

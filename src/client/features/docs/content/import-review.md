@@ -14,6 +14,7 @@ The import left these out, each with a reason:
 
 - A unit with no matching datasheet. The reason may give the closest name ("the closest is …") or say it's another faction's ("a Drukhari datasheet, not …").
 - A detachment that doesn't exist for the faction.
+- A detachment past the third. A list takes at most three, so the import keeps the first three it finds. A list that names none takes the ones its enhancements belong to.
 - A datasheet, detachment or enhancement a data update removed ("removed in the 30 Sept 2026 data update").
 - A line the importer didn't understand.
 - A battle size Praetorium doesn't support, or a custom points budget it can't accept.
