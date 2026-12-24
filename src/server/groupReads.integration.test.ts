@@ -43,18 +43,16 @@ describe.skipIf(!process.env.DATABASE_URL)('reading a group', () => {
     const ids = Object.fromEntries(NAMES.map((name) => [name, randomUUID()])) as Record<Name, string>
     const now = new Date()
     const at = BigInt(now.getTime())
-    await database
-      .insert(user)
-      .values(
-        NAMES.map((name) => ({
-          id: ids[name],
-          name,
-          email: `${ids[name]}@example.com`,
-          emailVerified: true,
-          createdAt: now,
-          updatedAt: now,
-        })),
-      )
+    await database.insert(user).values(
+      NAMES.map((name) => ({
+        id: ids[name],
+        name,
+        email: `${ids[name]}@example.com`,
+        emailVerified: true,
+        createdAt: now,
+        updatedAt: now,
+      })),
+    )
     const { groupService } = service
     const { token } = await groupService.createGroup(ids.Owner, {
       name: 'Tuesday games',
