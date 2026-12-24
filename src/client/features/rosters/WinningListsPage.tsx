@@ -70,7 +70,7 @@ const LEGALITY_GROUPS = ungrouped([
 ])
 
 /** How long a press may wait to be drawn with its lists; past this it shows first, so it never seems missed. */
-const DRAWN_TOGETHER_MS = 100
+const DRAWN_TOGETHER_MS = 50
 
 type FirstPage = QueryData<typeof tournamentListsQuery>
 const NO_FACTIONS: NonNullable<QueryData<typeof factionIndexQuery>>['factions'] = []
