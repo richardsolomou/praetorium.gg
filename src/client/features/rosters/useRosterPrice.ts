@@ -5,6 +5,7 @@ import { type Fielded, setupPriceQuery } from '../../queries'
 import { keptUnits, pricedPicksOf, samePriceContext, survivingUnits } from './builder/pricePlaceholder'
 import { settledWarlord, withWarlord } from './builder/usePicks'
 import { type KeyedPick, unitsByPick } from './rosterPicks'
+import { useStableValue } from '../../useStableValue'
 
 const NO_UNITS = [] as const
 
@@ -139,7 +140,8 @@ export function useRosterPrice({
     () => new Map(!priceFailed ? priced?.unitLimits?.flatMap((unit) => (unit.listedAs ? [[unit.id, unit.listedAs] as const] : [])) : []),
     [priceFailed, priced?.unitLimits],
   )
-  const units = priced?.units ?? NO_UNITS
+  // Each price is a new answer, so a unit it leaves as it was keeps its object, and with it its card as drawn.
+  const units = useStableValue(priced?.units ?? NO_UNITS)
   /** The priced units by pick, with a gap at a pick the price could not build. */
   const pickUnits = useMemo(() => unitsByPick(units, picks.length), [units, picks.length])
 
