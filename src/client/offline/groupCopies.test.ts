@@ -96,6 +96,31 @@ it('keeps the saved screens of the groups a player may open, and of their games,
   expect(kept([...cup.keys(), home, [...home, 'left']])).toEqual([...cup.keys(), home])
 })
 
+it('saves no screen of a group it only asked about', async () => {
+  mocks.listGroups.mockResolvedValue([])
+  save([[sealedEventKey('unlisted-game'), { group: { token: 'unlisted' } }]])
+  await dropClosedGroups(client, 0)
+  expect(kept([sealedEventKey('unlisted-game'), groupKey('unlisted')])).toEqual([sealedEventKey('unlisted-game')])
+})
+
+it('drops nothing before it knows who the player is', async () => {
+  mocks.listGroups.mockResolvedValue([])
+  save(screens('mine'))
+  client.removeQueries({ queryKey: meKey() })
+  await dropClosedGroups(client, 0)
+  expect(kept(screens('mine').keys())).toHaveLength(screens('mine').size)
+})
+
+it('drops nothing once another player signed in while it asked', async () => {
+  mocks.listGroups.mockImplementation(async () => {
+    client.setQueryData(meKey(), { id: 'somebody else' })
+    return []
+  })
+  save(screens('theirs'))
+  await dropClosedGroups(client, 0)
+  expect(kept(screens('theirs').keys())).toHaveLength(screens('theirs').size)
+})
+
 it('leaves the screen in view to its own read', async () => {
   mocks.listGroups.mockResolvedValue([])
   save(screens('left'))

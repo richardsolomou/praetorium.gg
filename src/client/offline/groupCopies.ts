@@ -1,8 +1,8 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
 import type { LocalState } from '../../contracts/localState'
 import { hiddenFromViewer } from '../../core/group'
-import { openSealedEvent } from '../functions'
-import { groupQuery, groupsQuery } from '../queries/groups'
+import { openGroup, openSealedEvent } from '../functions'
+import { groupsQuery } from '../queries/groups'
 import { meKey, sealedEventKey } from '../queries/queryKeys'
 import { sealedEventsQuery } from '../queries/sealedEvents'
 import { localEngine } from './localRuntime'
@@ -35,16 +35,15 @@ async function closedEvents(client: QueryClient) {
       unknown.set(token, (name === 'sealed-event' ? rest[1] : rest[0]) ?? undefined)
   }
   const closed = new Set<unknown>()
-  for (const [token, eventToken] of unknown) {
-    const event = await client
-      .query({
-        queryKey: sealedEventKey(token, eventToken),
-        queryFn: () => openSealedEvent({ data: { token, eventToken } }),
-        staleTime: 0,
-      })
-      .catch(() => undefined)
-    if (event === null) closed.add(token)
-  }
+  // The answer is saved beside what was read under it, so the next check need not ask again.
+  await Promise.all(
+    [...unknown].map(async ([token, eventToken]) => {
+      const queryKey = sealedEventKey(token, eventToken)
+      const queryFn = () => openSealedEvent({ data: { token, eventToken } })
+      const event = await client.query({ queryKey, queryFn, staleTime: 0 }).catch(() => undefined)
+      if (event === null) closed.add(token)
+    }),
+  )
   return closed
 }
 
@@ -66,6 +65,10 @@ const idleEventDocuments = ({ documents, operations, sending = [] }: LocalState)
  * and stops at a hundred, so a group it leaves out is asked for itself. `staleTime` is how old an answer the lists may give.
  */
 export async function dropClosedGroups(client: QueryClient, staleTime: number) {
+  const player = () => client.getQueryData<{ id: string } | null>(meKey())
+  const me = player()
+  // Whose screens these are has to be known first: a member would read as anybody else.
+  if (me === undefined) return
   const cache = client.getQueryCache()
   const storage = localEngine()?.storage
   const documents = storage ? idleEventDocuments(await storage.read()) : []
@@ -76,8 +79,9 @@ export async function dropClosedGroups(client: QueryClient, staleTime: number) {
     if (isEvent(query)) saved.add(groupOf(query.state.data))
   }
   saved.delete(undefined)
-  const closed = saved.size ? await closedGroups(client, saved, staleTime) : new Set<unknown>()
-  if (!closed.size && !events.size) return
+  const closed = saved.size ? await closedGroups(client, saved, me?.id ?? null, staleTime) : new Set<unknown>()
+  // Another account's screens are not judged by what this one may open.
+  if ((!closed.size && !events.size) || player()?.id !== me?.id) return
   // What was read under an event goes with it.
   for (const query of cache.getAll()) if (isEvent(query) && closed.has(groupOf(query.state.data))) events.add(query.queryKey[1])
   client.removeQueries({
@@ -102,18 +106,24 @@ export async function dropClosedGroups(client: QueryClient, staleTime: number) {
 }
 
 /** Which of these groups the player may not open. */
-async function closedGroups(client: QueryClient, saved: ReadonlySet<unknown>, staleTime: number) {
+async function closedGroups(client: QueryClient, saved: ReadonlySet<unknown>, me: string | null, staleTime: number) {
   const [groups] = await Promise.all([
     client.query({ ...groupsQuery(), staleTime }),
     client.query({ ...sealedEventsQuery(), staleTime }).catch(() => null),
   ])
-  const me = client.getQueryData<{ id: string } | null>(meKey())?.id ?? null
   const closed = new Set<unknown>()
-  for (const token of saved) {
-    const line = groups.find((group) => group.token === token)
-    const group = line ? null : await client.query({ ...groupQuery(String(token)), staleTime: 0 })
-    const open = line ? line.visibility === 'public' || line.ownMember?.status === 'accepted' : group && !hiddenFromViewer(group, me)
-    if (!open) closed.add(token)
-  }
+  await Promise.all(
+    [...saved].map(async (token) => {
+      const line = groups.find((group) => group.token === token)
+      if (line ? line.visibility === 'public' || line.ownMember?.status === 'accepted' : await opens(String(token), me)) return
+      closed.add(token)
+    }),
+  )
   return closed
+}
+
+/** Whether a group answers this player with its games, asked past the saved screens so none is saved for the question. */
+async function opens(token: string, me: string | null) {
+  const group = await openGroup({ data: { token } })
+  return group !== null && !hiddenFromViewer(group, me)
 }
