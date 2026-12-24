@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.363.7 (2026-12-24)
+
+### Patch Changes
+
+- aa44de6: [events] A player who left a private group no longer sees its games among their events.
+- aa44de6: [events] A player who left a private group is no longer offered its games when starting a battle.
+
 ## 0.363.6 (2026-12-24)
 
 ### Patch Changes
