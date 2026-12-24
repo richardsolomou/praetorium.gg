@@ -150,7 +150,7 @@ export function ArmyPickRow({
       .filter(Boolean)
       .join(', ')
     // A held option that stands can't change: it reads as the active chips of a pick that builds up do, with nothing to
-    // press. One held but no longer standing, as a pick a later one synced over the limit replaced, stays a disabled chip.
+    // press. One held but not lit, as a Contract a later one synced over the limit replaced (`valid`), stays a disabled chip.
     if (blocked === 'locked' && (pressed || active.has(label)))
       return (
         <span
