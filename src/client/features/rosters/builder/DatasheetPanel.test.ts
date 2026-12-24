@@ -67,6 +67,48 @@ it('explains a unit’s ability by the VS Data record it is before the words its
   expect(markup).toContain('Roll eight dice.')
 })
 
+it('lists the abilities a unit picks from in a section of their own, under the rule and alert of the pick', () => {
+  const client = new QueryClient()
+  const text = (words: string) => ({ blocks: [{ paragraph: [{ text: words }] }], questions: [] })
+  client.setQueryData(ruleUnitsQuery(null).queryKey, {
+    units: {},
+    aliases: {},
+    abilities: { stars: text('Re-roll 1s.'), triarch: text('Pick one each battle round.'), ld: text('Get +1 Ld.') },
+  } satisfies VsDataUnits)
+  const ability = (id: string, name: string, offers?: string[]) => ({
+    id,
+    name,
+    description: null,
+    kind: 'datasheet' as const,
+    vsDataId: id,
+    ...(offers ? { offers } : {}),
+  })
+  const markup = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(AbilitySummary, {
+        abilities: [
+          ability('stars', 'Phaeron of the Stars'),
+          ability('triarch', 'Triarch Abilities', ['stars']),
+          ability('ld', 'The Silent King'),
+        ],
+        rules: [],
+        catalogueId: 'necrons',
+        reminders: { active: () => false, onSelect: () => {} },
+      }),
+    ),
+  )
+  const shown = markup
+    .replaceAll(/<[^>]*>/g, ' ')
+    .replaceAll(/\s+/g, ' ')
+    .trim()
+  expect(shown).toBe(
+    'Abilities The Silent King Get +1 Ld. Triarch Abilities 1 Pick one each battle round. Phaeron of the Stars Re-roll 1s.',
+  )
+  expect(markup).toContain('aria-label="Set alert for Triarch Abilities"')
+})
+
 describe('a unit’s ability the list’s detachment gives it', () => {
   const fury = 'world-eaters.possessed-slaughterband.brazen-fury'
   const summary = (text: string) => ({ blocks: [{ paragraph: [{ text }] }], questions: [] })

@@ -76,6 +76,7 @@ const recordSchema = refSchema.extend({
     interpretation: z.array(z.object({ question: z.string() })).optional(),
     parts: stratagemPartsSchema.optional(),
     ruleType: z.string().optional(),
+    offers: z.array(refSchema).optional(),
     detachment: z.object({ id: z.string() }).optional(),
     cp: z.number().int().optional(),
     stratagem: z.unknown().optional(),
@@ -656,6 +657,9 @@ export function compactVsDataRelease(directory: string, file: string) {
     ),
   ].toSorted()
   const absent = absentAbilitiesOf(current)
+  const offers = records.flatMap(({ kind, id, data }) =>
+    kind === 'ability' && data.offers ? [[id, data.offers.map((offered) => offered.id)] as const] : [],
+  )
   // Every category names the app data build it was converted from; a release built from several names the latest.
   const builds = manifest.categories.flatMap((category) =>
     category.sources.flatMap(({ revision }) => Number(/^data build (\d+)$/.exec(revision ?? '')?.[1]) || []),
@@ -681,6 +685,7 @@ export function compactVsDataRelease(directory: string, file: string) {
     ...(absent.names.length ? { absentAbilityNames: absent.names } : {}),
     ...(absent.detachments.length ? { absentDetachmentRules: absent.detachments } : {}),
     ...(retiredAbilities.length ? { retiredAbilities } : {}),
+    ...(offers.length ? { offers: Object.fromEntries(offers) } : {}),
     units,
     names,
     factions: Object.fromEntries(

@@ -506,6 +506,8 @@ export const vsDataSummariesSchema = z.object({
   retiredAbilities: z.array(z.string()).optional(),
   /** Each unit's datasheet data by VS Data id; its BSData aliases are in `entries` under `unit:<id>`. */
   units: z.record(z.string(), vsDataUnitSchema).default({}),
+  /** The abilities each ability has the player pick from, by VS Data id in printed order. */
+  offers: z.record(z.string(), z.array(z.string())).optional(),
   /** Each faction's VS Data id by its name. */
   factions: z.record(z.string(), z.string()).default({}),
   /** Every spelling the official app gives each name in any language, which imports read lists by. */

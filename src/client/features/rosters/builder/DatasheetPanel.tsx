@@ -12,6 +12,7 @@ import { useSettled } from '../../../useSettled'
 import { distinctUnitLines, UnitLines, WeaponSummary } from '../../../components/DatasheetProfiles'
 import { GRANTED_TAG_CLASS, Keyword, KeywordExplanation, KEYWORD_TAG_CLASS, UnitKeywords } from '../../../components/Keyword'
 import {
+  abilityPicks,
   abilitySectionOf,
   abilitySections,
   attachmentGroups,
@@ -327,8 +328,17 @@ export function AbilitySummary({
     const detachmentId = rule?.detachmentId ?? rule?.id?.split('/')[0]
     return detachmentId ? detachmentRuleOwners?.[detachmentId] : undefined
   }
-  const sections = Object.entries(abilitySections).map(([kind, title]) => {
-    const found = abilities.filter((ability) => abilitySectionOf(ability) === kind)
+  const { picks, always } = abilityPicks(abilities)
+  const groups: { kind: string; title: string; found: Datasheet['abilities']; pick?: Datasheet['abilities'][number] }[] = [
+    ...Object.entries(abilitySections).map(([kind, title]) => ({
+      kind,
+      title,
+      found: always.filter((ability) => abilitySectionOf(ability) === kind),
+    })),
+    // A pick's options stand under the rule that offers them, apart from what the unit always has.
+    ...picks.map(({ ability, options }) => ({ kind: `pick:${ability.id}`, title: ability.name, found: options, pick: ability })),
+  ]
+  const sections = groups.map(({ kind, title, found, pick }) => {
     if (!found.length) return null
     if (kind === 'core' || kind === 'faction') {
       const described = [
@@ -433,13 +443,18 @@ export function AbilitySummary({
       )
     })
     if (kind === 'datasheet') return { cards: articles }
+    const offered = pick?.vsDataId && catalogueId ? <SummaryById catalogueId={catalogueId} id={pick.vsDataId} /> : null
     const cards = <div className="phone-bleed mt-2 border-t border-edge">{articles}</div>
     return {
       section: (
         <section key={kind} data-ruled-rows>
-          <h2 className="rubric">
-            {title} <span className="readout text-faint">{found.length}</span>
-          </h2>
+          <div className="flex items-start justify-between gap-2">
+            <h2 className="rubric">
+              {title} <span className="readout text-faint">{found.length}</span>
+            </h2>
+            {pick && reminders ? <ReminderButton subject={pick} controls={reminders} rule={offered} /> : null}
+          </div>
+          {offered}
           {cards}
         </section>
       ),

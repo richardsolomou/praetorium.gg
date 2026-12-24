@@ -17,7 +17,7 @@ import {
 } from './canonicalCatalogue'
 import type { FixtureEntry as SelectionEntry } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
-import { intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlySnapshot } from './vsOnly.fixtures'
+import { intercessorSquad, pickRecords, spaceMarines, squadPick, vsOnlyCatalogue, vsOnlySnapshot } from './vsOnly.fixtures'
 
 const revisions = { definitions: 'definitions-revision', datacards: 'datacards-revision' }
 
@@ -268,6 +268,20 @@ describe('writing a snapshot’s canonical catalogue', () => {
         revisions: { summaries: 'vs-only-fixture' },
         read: written,
       })
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps the abilities a pick offers, which a page sets apart from those the unit always has', () => {
+    const root = vsOnlySnapshot(pickRecords)
+    try {
+      writeCanonicalCatalogue(root)
+
+      const abilities = loadCanonicalCatalogue(root)?.datasheets.flatMap((sheet) => sheet.abilities) ?? []
+      expect(abilities.flatMap(({ vsDataId, offers }) => (offers ? [[vsDataId, offers]] : []))).toEqual([
+        [squadPick.pick, squadPick.options],
+      ])
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
     }

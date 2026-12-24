@@ -10,7 +10,14 @@ import { FactionBreadcrumb } from './FactionBreadcrumb'
 import { datasheetProfilesByKind, isWrittenInvulnerableSave, NON_STATLINE_KINDS, statlineValues } from '../../../../core/datasheetStructure'
 import { abilityRecordKey, costConditions } from '../../../../core/datasheet'
 import type { Datasheet, StructuredDatasheetProfile } from '../../../../contracts/catalogue'
-import { abilitySectionOf, abilitySections, attachmentGroups, printsTransportRule, referenceAbilities } from '../../../datasheet'
+import {
+  abilityPicks,
+  abilitySectionOf,
+  abilitySections,
+  attachmentGroups,
+  printsTransportRule,
+  referenceAbilities,
+} from '../../../datasheet'
 import { useHiddenDatasheetSources } from '../../../datasheetSources'
 import { datasheetSlugQuery, referenceChangesQuery, topFourUnitListsQuery } from '../../../queries'
 import { baseFootprints } from './hobbyKitBases'
@@ -235,7 +242,8 @@ export function Abilities({
         />
       </span>
     ))
-  const of = (kind: AbilityKind) => abilities.filter((ability) => abilitySectionOf(ability) === kind)
+  const { picks, always } = abilityPicks(abilities)
+  const of = (kind: AbilityKind) => always.filter((ability) => abilitySectionOf(ability) === kind)
   const core = of('core')
   const faction = of('faction')
   const datasheet = of('datasheet')
@@ -262,6 +270,15 @@ export function Abilities({
     ) : null
   return [
     block,
+    ...picks.map(({ ability, options }) => (
+      <section id={`ability-${ability.id}`} key={ability.id} className="scroll-mt-header">
+        <SectionHeading title={ability.name} count={options.length} />
+        <div className="mb-3">
+          <AbilityRule ability={ability} rules={rules} catalogueId={catalogueId} summary={summaries?.[ability.id]} />
+        </div>
+        {cards(options)}
+      </section>
+    )),
     ...SEPARATE_ABILITY_KINDS.map((kind) => {
       const found = of(kind)
       return found.length ? (

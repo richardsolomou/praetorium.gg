@@ -16,7 +16,7 @@ import { datasheetUnit, type SourcedRule } from '../../components/UnitFromVsData
 import { useAbilitySummary } from '../../ruleSummaries'
 import { InvulnerableSaves, useInvulnerableSaves } from '../../components/InvulnerableSaves'
 import { conditionalName, unitKeywordsText } from '../../components/Keyword'
-import { ruleProfileSections, weaponProfileGroups, weaponShapedProfile } from '../../datasheet'
+import { abilityPicks, ruleProfileSections, weaponProfileGroups, weaponShapedProfile } from '../../datasheet'
 
 type Profile = Datasheet['profiles'][number]
 type Ability = Datasheet['abilities'][number]
@@ -134,6 +134,15 @@ export function RosterPrintDatasheet({
   const own = listed.filter((ability) => ability.kind !== 'core' && ability.kind !== 'faction')
   const shared = listed.filter((ability) => ability.kind === 'core' || ability.kind === 'faction')
   const extras = ruleProfileSections(sheet.profiles)
+  // A pick prints with its options after it, each named for it, so none reads as always active.
+  const { picks, always } = abilityPicks(own)
+  const printed = [
+    ...always.map((ability) => ({ ability, name: ability.name })),
+    ...picks.flatMap(({ ability, options }) => [
+      { ability, name: ability.name },
+      ...options.map((option) => ({ ability: option, name: `${ability.name}: ${option.name}` })),
+    ]),
+  ]
 
   return (
     <>
@@ -158,10 +167,10 @@ export function RosterPrintDatasheet({
       ) : null}
       {own.length || written?.length || shared.length || extras.length ? (
         <dl className="pack-abilities">
-          {own.map((ability) => (
+          {printed.map(({ ability, name }) => (
             <div key={ability.id}>
               <dt>
-                {ability.name}
+                {name}
                 {ability.source ? ` (${ability.source})` : ''}
               </dt>
               <dd>
