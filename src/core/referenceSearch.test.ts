@@ -88,3 +88,17 @@ it('finds a rule by a keyword its summary names, after the rules named for it', 
   const mentioned = { ...searched, datasheets: [keyworded], rules: [rule('Plunging Fire', 'The attacker is TOWERING.')] }
   expect(searchAll('towering', mentioned, null).map((result) => result.label)).toEqual(['Plunging Fire', 'Knight Paladin'])
 })
+
+it('finds a detachment by its name, a card’s name and what a card does, and a datasheet by a misspelt name', () => {
+  const detachment = {
+    search: 'awakened dynasty',
+    cards: [
+      { kind: 'stratagem' as const, name: 'Hungry Void', description: null },
+      { kind: 'stratagem' as const, name: 'Conquering Tyrant', description: 'Melee weapons get +1 Strength.' },
+    ],
+    result: { id: 'awakened', group: 'Detachments' as const, label: 'Awakened Dynasty', detail: 'Necrons', href: '/awakened' },
+  }
+  const searched = { ...index(0), detachments: [detachment], datasheets: [datasheet('Immortals')] }
+  const found = ['dynasty', 'hungry void', 'melee strength', 'imortals'].map((typed) => searchReference(typed, searched)[0]?.label)
+  expect(found).toEqual(['Awakened Dynasty', 'Awakened Dynasty', 'Awakened Dynasty', 'Immortals'])
+})

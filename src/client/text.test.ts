@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { asSentence, countLabel, matchesSearch } from './text'
 
 it('starts a refusal shown to the player with a capital letter', () => {
@@ -31,4 +31,11 @@ it('matches a search typed with a straight apostrophe', () => {
 
 it('matches search words in any order', () => {
   expect(matchesSearch('Captain in Terminator Armour', 'terminator captain')).toBe(true)
+})
+
+it('prepares what was typed once for a search, however many texts it reads', () => {
+  const prepared = vi.spyOn(String.prototype, 'normalize')
+  const found = Array.from({ length: 50 }, (_, at) => `Captain ${at}`).filter((text) => matchesSearch(text, 'Càptain 4'))
+  expect(found).toHaveLength(14)
+  expect(prepared.mock.contexts.filter((text) => String(text) === 'Càptain 4')).toHaveLength(1)
 })

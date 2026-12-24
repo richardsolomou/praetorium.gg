@@ -61,6 +61,29 @@ Production runs on hera's Dokploy as four services, staging as the same four, an
 - `/whats-new` reads `CHANGELOG.md`, which each release cuts to the releases it lists, moving older ones into `changelog/<month>.md`; correct or remove an entry by editing it.
 - Rotating `DISCORD_ANNOUNCEMENTS_WEBHOOK_URL` must keep the R2 receipts; inspect pending deliveries before retrying an announcement.
 
+## Discord rules bot
+
+A Discord application of its own answers slash commands from the public reference. Discord posts each command to `/api/discord/interactions`, signed with the application's key, and the answer is the response, so the server holds only the public key and no bot token. The Supporter role's application stays apart: its token can change roles, so nobody else may install it. Only production gets `DISCORD_RULES_PUBLIC_KEY` (a variable); without it, or with a value that isn't 64 hexadecimal digits, the address answers 404.
+
+To turn it on, after a release holds the route:
+
+1. In the Discord developer portal, create an application named Praetorium with `public/logo.svg`, exported as a PNG, as its icon, and set its terms to `https://praetorium.gg/terms` and its privacy policy to `https://praetorium.gg/privacy`.
+2. Under Installation, allow both user and guild install, with `applications.commands` as the only scope of each and no bot permissions.
+3. Copy the public key from General Information into the repository variable `DISCORD_RULES_PUBLIC_KEY`, and deploy.
+4. Set the Interactions Endpoint URL to `https://praetorium.gg/api/discord/interactions`. Discord saves it only once the site answers its signed test and refuses its forged one, so a refusal means the key isn't deployed or doesn't match.
+5. Register the commands from a checkout of the deployed release. `pnpm exec tsx scripts/registerDiscordCommands.ts` prints them; `--apply` replaces the registered ones, and reads the application's ID and its OAuth2 client secret from the environment. Type the secret at the prompt, so no shell history keeps it:
+
+   ```sh
+   export DISCORD_RULES_APPLICATION_ID=<application ID>
+   read -rs DISCORD_RULES_CLIENT_SECRET && export DISCORD_RULES_CLIENT_SECRET
+   pnpm exec tsx scripts/registerDiscordCommands.ts --apply
+   unset DISCORD_RULES_CLIENT_SECRET
+   ```
+
+6. Add the bot with the install link from Installation and run each command once. Publish the link in the docs and on the Apps page only after that.
+
+Run step 5 again after a release that changes `src/contracts/discordCommands.ts`. To turn the bot off, delete the variable and deploy: every command then fails in Discord until it is set again. Discord limits an unverified application to 100 servers, so ask for verification from the portal before it nears that.
+
 ## Answering support replies by email
 
 Players answer a support reply email by replying to it only while production has `SUPPORT_EMAIL_REPLY_SECRET` and `SUPPORT_EMAIL_WORKER_SECRET` (secrets of `main-only`, passed to production alone) besides the Support settings the reply email already needs. Without both, reply emails keep their template, which says a reply is waiting, and `/api/support-email-replies` answers 404. With both, a signed-in player's reply email carries the replies and a Reply-To of `reply+<ticket>.<signature>@praetorium.gg`, signed with `SUPPORT_EMAIL_REPLY_SECRET`.
