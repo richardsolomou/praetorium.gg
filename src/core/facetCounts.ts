@@ -85,6 +85,29 @@ export function countFacets<Row, Key extends string>(
   return counts
 }
 
+/**
+ * How many rows each filter's counts are out of: those every other filter keeps, less what the filter itself rules out,
+ * and holding all of its choices already made where it asks for all of them. A value's count over this is its share.
+ */
+export function countedOutOf<Row, Key extends string>(
+  rows: readonly Row[],
+  counting: FacetCounting<Row, Key>,
+): Partial<Record<Key, number>> {
+  const fits = counting.fits ?? carriesChosen
+  const read = readRows(rows, counting)
+  const totals: Partial<Record<Key, number>> = {}
+  for (const key of counting.keys) {
+    const own = counting.chosen[key]
+    const standing = own && { ...own, in: own.all ? own.in : [] }
+    totals[key] = read.filter(({ row, values, failing }) => {
+      if (failing && failing !== key) return false
+      const carried = values[key]
+      return !facetActive(standing) || (carried !== undefined && fits(row, key, standing, carried))
+    }).length
+  }
+  return totals
+}
+
 /** How many rows every chosen filter keeps, or `undefined` while a row they might keep awaits a fact. */
 export function countMatching<Row, Key extends string>(rows: readonly Row[], counting: FacetCounting<Row, Key>): number | undefined {
   const kept = new Set<unknown>()

@@ -134,6 +134,8 @@ test('Cleanse and Centre Ground prompt for scoring on the first turn', async ({ 
   await expect(page.getByRole('heading', { name: 'end phase' })).toBeVisible()
   await page.getByRole('button', { name: 'Pass the turn', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'command phase' })).toBeVisible()
+  // The new phase shows ahead of the service's answer too, so reload once the page would let a player leave without asking.
+  await expect.poll(() => page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true)
   await page.reload()
   await expect(playerPanel(page, 0).locator('[data-stat="secondary"]')).toHaveText('5')
   await page

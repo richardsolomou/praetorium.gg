@@ -1,14 +1,17 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import { parse, stringify } from 'yaml'
 import { mobileDeliveryChanged, mobileDeliveryFingerprint, validationToolingChanged } from './mobileDelivery'
 import { planMobileDelivery } from './mobileDeliveryPlan'
 
 let root: string
 let base: string
+/** The repository every test starts from, committed once and copied for each. */
+let fixture: string
+let fixtureBase: string
 const initialLock = {
   lockfileVersion: '9.0',
   settings: { autoInstallPeers: true },
@@ -91,8 +94,8 @@ function commit() {
   return git('rev-parse', 'HEAD')
 }
 
-beforeEach(() => {
-  root = mkdtempSync(path.join(os.tmpdir(), 'praetorium-mobile-delivery-'))
+beforeAll(() => {
+  root = fixture = mkdtempSync(path.join(os.tmpdir(), 'praetorium-mobile-delivery-'))
   git('init', '--quiet')
   file('package.json', JSON.stringify({ name: 'web', version: '1.0.0', packageManager: 'pnpm@11.15.0', engines: { node: '24' } }))
   file('pnpm-lock.yaml', stringify(initialLock))
@@ -103,7 +106,15 @@ beforeEach(() => {
     "import { parseLocalState } from '../../src/contracts/localState'\nexport const read = parseLocalState\n",
   )
   file('src/contracts/localState.ts', "import { z } from 'zod'\nexport const parseLocalState = z.string().parse\n")
-  base = commit()
+  fixtureBase = commit()
+})
+
+afterAll(() => rmSync(fixture, { recursive: true, force: true }))
+
+beforeEach(() => {
+  root = mkdtempSync(path.join(os.tmpdir(), 'praetorium-mobile-delivery-'))
+  cpSync(fixture, root, { recursive: true })
+  base = fixtureBase
 })
 
 afterEach(() => rmSync(root, { recursive: true, force: true }))

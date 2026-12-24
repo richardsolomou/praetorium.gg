@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { fromBase64Url, toBase64Url } from '../core/base64'
+import { COMBAT_PHASES, MAX_FOCUS_FIRE_ATTACKERS } from '../core/combat'
 import { combatAdjustmentsSchema } from '../core/combatAdjustments'
 import { idSchema, rosterPickSchema } from '../core/commands'
 
@@ -79,16 +80,25 @@ export function rosterSourceFromKey(sourceKey: string): SimulatorRosterSource {
   return { sealedEvent: { token: parts[0]!, eventToken: parts[1]!, userId: parts[2]! } }
 }
 
+/** Units attacking the same target after the attacking side, each shooting, fighting or both. */
+const otherAttackersSchema = z
+  .array(z.object({ side: sideSchema, phases: z.enum(['both', ...COMBAT_PHASES]) }))
+  .max(MAX_FOCUS_FIRE_ATTACKERS - 1)
+export type AttackerPhases = z.infer<typeof otherAttackersSchema>[number]['phases']
+
 /** Everything a shared simulator link restores; the first side attacks unless swapped. */
 const simulatorStateSchema = z.object({
   v: z.literal(1),
   sides: z.tuple([sideSchema.nullable(), sideSchema.nullable()]),
   swapped: z.boolean(),
   matchup: matchupSettingsSchema.optional(),
+  others: otherAttackersSchema.optional(),
 })
 export type SimulatorState = z.infer<typeof simulatorStateSchema>
 
 const MAX_LENGTH = 8_000
+/** Whether a link holds the whole matchup; one too long to open is never written into an address or kept. */
+export const simulatorLinkFits = (shared: string) => shared.length <= MAX_LENGTH
 
 export function encodeSimulatorState(state: SimulatorState) {
   return toBase64Url(new TextEncoder().encode(JSON.stringify(state)))
@@ -96,7 +106,7 @@ export function encodeSimulatorState(state: SimulatorState) {
 
 /** A link that does not decode to a valid matchup opens an empty simulator rather than a broken one. */
 export function decodeSimulatorState(value: string | undefined): SimulatorState | null {
-  if (!value || value.length > MAX_LENGTH) return null
+  if (!value || !simulatorLinkFits(value)) return null
   try {
     const parsed = simulatorStateSchema.safeParse(JSON.parse(new TextDecoder().decode(fromBase64Url(value))))
     return parsed.success ? parsed.data : null

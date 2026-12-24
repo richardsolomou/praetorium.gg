@@ -87,6 +87,32 @@ describe('an army-wide pick used during the battle', () => {
     ])
   })
 
+  // Two abilities giving one unit a pick, as Master Tactician and Author of the Codex, name their source; a log from before names none.
+  it('keeps each source’s use of a unit’s pick in a round apart, through the stored JSON, and one without a source replaces as before', () => {
+    const stored = (command: Command) => commandSchema.parse(JSON.parse(JSON.stringify(command)))
+    const sourced = (state: ReturnType<typeof after>) =>
+      state.players[0]!.choiceUses.map(({ option, unitKey, source }) => [option, unitKey, source])
+    const two: [string, Command][] = [
+      [ALICE, stored(use('Tactical Doctrine', { unitKey: 'u0', source: 'Master Tactician' }))],
+      [ALICE, stored(use('Assault Doctrine', { unitKey: 'u0', source: 'Author of the Codex' }))],
+    ]
+    expect([
+      sourced(after([ALICE, use('Tactical Doctrine', { unitKey: 'u0' })], [ALICE, use('Assault Doctrine', { unitKey: 'u0' })])),
+      sourced(after(...two)),
+      sourced(after(...two, [ALICE, stored(use('Devastator Doctrine', { unitKey: 'u0', source: 'Master Tactician' }))])),
+    ]).toEqual([
+      [['Assault Doctrine', 'u0', undefined]],
+      [
+        ['Tactical Doctrine', 'u0', 'Master Tactician'],
+        ['Assault Doctrine', 'u0', 'Author of the Codex'],
+      ],
+      [
+        ['Assault Doctrine', 'u0', 'Author of the Codex'],
+        ['Devastator Doctrine', 'u0', 'Master Tactician'],
+      ],
+    ])
+  })
+
   // A rule allowing two at once, as Blessings of Khorne, sends the round's other use alongside; before, the second replaced the first.
   it('keeps an option used beside this round’s other, through the stored JSON, and takes one back while keeping the other', () => {
     const stored = (command: Command) => commandSchema.parse(JSON.parse(JSON.stringify(command)))

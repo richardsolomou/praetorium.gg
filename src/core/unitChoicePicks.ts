@@ -321,8 +321,9 @@ export function unitPickRounds(groups: readonly UnitPickGroup[], own: readonly A
 }
 
 /**
- * Each group's own pick of a rule as the battle stands (`unitPickNow`), from the rounds that are its (`unitPickRounds`),
- * each lasting as its group's pick does, so a pick once per battle is spent by its own group's use only.
+ * Each group's own pick of a rule as the battle stands (`unitPickNow`): a use naming its source, its group's; the rest
+ * from the rounds that are a group's (`unitPickRounds`). Each lasts as its group's pick does, so a pick once per battle is
+ * spent by its own group's use only.
  */
 export function unitPicksNow(
   choice: BattleChoice,
@@ -338,8 +339,16 @@ export function unitPicksNow(
 /** Each group's uses of a rule across the units the datasheet stands for, by the rounds that are its (`unitPickRounds`). */
 function groupUses(choice: BattleChoice, groups: readonly UnitPickGroup[], uses: readonly ArmyChoiceUse[], keys: readonly string[]) {
   const own = choiceUsesAcross(uses, choice.rule.name, keys)
-  const owners = unitPickRounds(groups, own)
-  return groups.map((_, index) => own.filter((use) => owners.get(use.round) === index))
+  // A use naming a source no group here gives, as one this device can't read yet, is read by fit as an older use is.
+  const named = (use: ArmyChoiceUse) =>
+    use.source === undefined
+      ? -1
+      : groups.findIndex((group) => group.source !== undefined && combatTextKey(group.source) === combatTextKey(use.source!))
+  const owners = unitPickRounds(
+    groups,
+    own.filter((use) => named(use) < 0),
+  )
+  return groups.map((_, index) => own.filter((use) => (named(use) < 0 ? owners.get(use.round) : named(use)) === index))
 }
 
 /**

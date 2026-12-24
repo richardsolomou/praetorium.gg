@@ -4,7 +4,7 @@ import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice, unavailablePriceSelections } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
-import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { holdsVsData } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -23,7 +23,7 @@ describe.skipIf(!holdsVsData(directory))('a VS pick whose saved wargear VS Data 
     calculateRosterPrice({ ...list, disposition: null, limit: 2000, units: [pick] }, on, rules)?.errors.map((error) => error.message)
 
   beforeAll(() => {
-    ;({ catalogue: loaded, rules } = loadSnapshot(directory))
+    ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
     list = { catalogueId: tau, detachmentIds: [loaded.detachments.get(tau)!.options[0]!.id] }
     held = { entryId: ghostkeel, vs: vsFirstPickOf(loaded, list, ghostkeel)! }
     retired = {

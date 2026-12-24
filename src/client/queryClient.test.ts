@@ -3,6 +3,7 @@ import { createQueryClient, errorMessage } from './queryClient'
 import { writeAppSnapshot } from './offline/appStorage'
 import { SIGN_IN_REQUIRED } from '../core/session'
 import { CONNECTION_LOST_MESSAGE, HttpStatusError } from './networkErrors'
+import { SETTLE_MS } from './useSettled'
 
 const capture = vi.hoisted(() => vi.fn())
 vi.mock('posthog-js', () => ({ posthog: { capture } }))
@@ -42,6 +43,36 @@ it('persists refreshed data before a successful mutation finishes', async () => 
   expect(mutation.state.status).toBe('pending')
   finish()
   await expect(result).resolves.toBe('saved')
+  client.clear()
+})
+
+it('lets a run of edits kept on the device go without waiting, and refreshes onboarding and the snapshot once they pause', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('window', {})
+  vi.stubGlobal('navigator', { onLine: true })
+  const client = createQueryClient()
+  const refreshed = vi.spyOn(client, 'invalidateQueries')
+  // A snapshot write that never lands, as a slow phone's can take longer than the next press.
+  vi.mocked(writeAppSnapshot).mockImplementation(() => new Promise<void>(() => {}))
+  const edit = (models: number) =>
+    client
+      .getMutationCache()
+      .build(client, { meta: { settles: true }, mutationFn: async () => models })
+      .execute(undefined)
+  const kept = [await edit(6), await edit(7), await edit(8)]
+  const during = { refreshed: refreshed.mock.calls.length, written: vi.mocked(writeAppSnapshot).mock.calls.length }
+  await vi.advanceTimersByTimeAsync(SETTLE_MS)
+  expect({
+    kept,
+    during,
+    paused: { refreshed: refreshed.mock.calls.length, written: vi.mocked(writeAppSnapshot).mock.calls.length },
+  }).toEqual({
+    kept: [6, 7, 8],
+    during: { refreshed: 0, written: 0 },
+    paused: { refreshed: 1, written: 1 },
+  })
+  vi.mocked(writeAppSnapshot).mockReset().mockResolvedValue(undefined)
+  vi.useRealTimers()
   client.clear()
 })
 

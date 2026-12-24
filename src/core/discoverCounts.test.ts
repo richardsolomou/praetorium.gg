@@ -31,6 +31,16 @@ test('a choice beside others that must all be carried counts only the lists carr
   })
 })
 
+test('beside a chosen Detachment, others have a share within one faction and none across several', () => {
+  const lists = [row(['blitz']), ...Array.from({ length: 3 }, () => ({ ...row(['cadre']), catalogueId: 'tau' }))]
+  const both = new Map([...factions, ['tau', { id: 'tau', detachments: [{ id: 'cadre' }] }]])
+  const under = (faction: string[]) =>
+    discoverCounts(lists, { faction: { in: faction, out: [] }, detachment: { in: ['blitz'], out: [], all: true } }, both, 0)
+  expect(under(['orks']).outOf?.detachment).toBe(1)
+  expect(under(['orks', 'tau']).detachment).toEqual({ blitz: 1, cadre: 3 })
+  expect(under(['orks', 'tau']).outOf?.detachment).toBeUndefined()
+})
+
 test('a unit an army lists once is counted, and found, by any entry ID its lists hold it under', () => {
   const fielding = (entryId: string) => ({
     ...row([]),

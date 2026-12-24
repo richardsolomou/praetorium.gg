@@ -282,6 +282,11 @@ describe('a unit with two picks of one rule', () => {
     expect(active).toEqual([TACTICAL])
   })
 
+  it('reads a use naming Strategic Acumen as its own in the Tome’s round, the Tome’s read by fit as before', () => {
+    const { nows } = read([...tome, { ...use(TACTICAL, 1), source: 'Strategic Acumen' }], clockAt(1, ALICE, 'shooting'))
+    expect(nows.map((now) => now.current)).toEqual([[TACTICAL], [ASSAULT, DEVASTATOR, TACTICAL]])
+  })
+
   it('records a Strategic Acumen press in the Tome’s round in its place, under the Watch Master', () => {
     const { nows } = read(tome, clockAt(1, ALICE, 'shooting'))
     expect(unitPickRecord(groups[0]!, nows[0]!, TACTICAL)).toEqual({ change: { option: TACTICAL }, unitKey: 'captain' })

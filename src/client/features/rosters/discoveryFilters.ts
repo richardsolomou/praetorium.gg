@@ -4,7 +4,6 @@ import type { DiscoverCountsFilter } from '../../../core/discoverCounts'
 import type { TournamentDiscoveryFilter } from '../../../core/tournamentDiscovery'
 import { facetActive, facetMatches } from '../../../core/listFilter'
 import { editionFamilyId } from '../../../core/catalogueEdition'
-import { rulesVersionStatus } from '../../../core/rosterDiscoveryScope'
 import type { factionIndexQuery, QueryData } from '../../queries'
 import { facetsOf, periodSearch } from '../../searchParams'
 import { DISCOVER_FACETS, DISCOVERY_FACETS, type DiscoverSearch, type RosterDiscoverySearch } from './rosterSearch'
@@ -46,7 +45,7 @@ export function trendingFilters(search: DiscoverSearch, factions: IndexedFaction
 
 /** The filter the page's address asks for, read against the faction index. An address can name any rules version of a faction. */
 export function discoveryFilter(search: RosterDiscoverySearch, factions: IndexedFactions): RosterDiscoveryFilter {
-  const { faction, detachment, rules, size, disposition, legality, points, unit, owner } = facetsOf(search, DISCOVERY_FACETS)
+  const { faction, detachment, size, disposition, legality, points, unit, owner } = facetsOf(search, DISCOVERY_FACETS)
   const familyOf = (slug: string) => {
     const named = factions.find((entry) => entry.slug === slug)
     return named ? [editionFamilyId(named.id)] : []
@@ -55,7 +54,6 @@ export function discoveryFilter(search: RosterDiscoverySearch, factions: Indexed
   return {
     ...(facetActive(family) ? { faction: family } : {}),
     ...(facetActive(family) && detachment ? { detachment: detachment } : {}),
-    ...(rules ? { rules: rules } : {}),
     ...(size ? { size: size } : {}),
     ...(disposition ? { disposition: disposition } : {}),
     ...(legality ? { legality } : {}),
@@ -66,12 +64,10 @@ export function discoveryFilter(search: RosterDiscoverySearch, factions: Indexed
   }
 }
 
-/** The factions, in each rules version the filter allows, whose units the Unit filter offers. */
+/** The factions, in each rules version, whose units the Unit filter offers. */
 export const chosenFactionsOf = (filter: RosterDiscoveryFilter, factions: IndexedFactions) => {
   const families = new Set(filter.faction?.in ?? [])
-  return factions.filter(
-    (faction) => families.has(editionFamilyId(faction.id)) && facetMatches(filter.rules, [rulesVersionStatus(faction) ?? '']),
-  )
+  return factions.filter((faction) => families.has(editionFamilyId(faction.id)))
 }
 
 /** Every filter Discover's address holds, for counting what each choice would leave. */
