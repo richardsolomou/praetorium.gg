@@ -89,9 +89,14 @@ test('a published army is found, duplicated and edited without changing it, and 
   await expect(simulator.getByRole('group', { name: 'Attacking with', exact: true })).toContainText('Current roster')
   await simulator.getByRole('button', { name: 'Close', exact: true }).click()
   expect(await product.roster(sourceId)).toEqual(source)
+  // Going back loads Discover anew with more lists to come. A first frame that differs from the server's draws every list
+  // again and drops a press made meanwhile.
+  const redrawn: string[] = []
+  reader.on('pageerror', (error) => redrawn.push(error.message))
   await reader.goBack()
   await card.getByRole('button', { name: `Duplicate ${armyName}` }).click()
   await reader.waitForURL((url) => /^\/rosters\/[^/]+$/.test(url.pathname))
+  expect(redrawn).toEqual([])
   const copyId = lastPathSegment(reader.url())
   expect(copyId).not.toBe(sourceId)
   await expect(reader.getByLabel('List name')).toHaveValue(`Copy of ${armyName}`)

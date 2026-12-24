@@ -69,6 +69,7 @@ import { reportRuntimeMetrics } from './runtimeMetrics'
 import type { BattleFaction } from '../shared/battleSummary'
 import { type Steps, stepThrough, stepwise } from '../shared/steps'
 import { planBattlefieldDigest } from './planBattlefields'
+import { startup as timed } from './startupTimings'
 
 export type App = {
   refreshCatalogue: () => void
@@ -244,9 +245,11 @@ export async function warm(
 ) {
   await nextTurn()
   try {
-    await instance.searchIndexFor()
-    instance.canonicalCatalogue()
-    instance.combatUnits()
+    await timed.time('prepared reference', async () => {
+      await instance.searchIndexFor()
+      instance.canonicalCatalogue()
+      instance.combatUnits()
+    })
     // Every reference read keys its cache on this catalogue's revision, so the first one would otherwise load it.
     instance.catalogue()
   } catch (error) {
@@ -265,7 +268,7 @@ export async function warm(
     return
   }
   const serving = inBackground(construction(), current).catch(failed)
-  const prepared = untilBuilt ? serving.then(prepareReference) : serving
+  const prepared = untilBuilt ? serving.then(() => timed.time('reference corpus', prepareReference)) : serving
   const warmed = serving.then(afterServing)
   if (untilBuilt) await Promise.all([prepared, warmed])
 }
@@ -328,7 +331,9 @@ export function readiness(start: (untilBuilt: boolean) => Promise<void>) {
       if (answered) return
       current = next
       void next.then(() => {
-        if (current === next) answered = true
+        if (current !== next) return
+        answered = true
+        timed.finish()
       })
     },
     /** Settles once the latest warm-up has, even if a swap replaced the one in progress while waiting. */
@@ -357,7 +362,7 @@ const hotReloadToken = {}
 
 function catalogueLoaders(directory: string) {
   const runtime = productionCatalogueRuntime(directory)
-  const catalogue = memoize(() => loadCatalogue(directory))
+  const catalogue = memoize(() => timed.held('base catalogue', () => loadCatalogue(directory)))
   const baseRules = stepwise(() => loadRulesSteps(directory, { catalogue: catalogue() ?? undefined }))
   const rules = baseRules.get
   // This snapshot's VS Data summaries: what they read of an older version goes when that version unloads, and reading
@@ -499,9 +504,11 @@ export function app(): App {
     )
     // Writes keep summaries current, so only a new digest version or imported battles leave any to fold. Lists skip a
     // battle without one, so the server reports healthy only once this is done; a failure is reported, not fatal.
-    const summariesFolded = operator.refreshBattleSummaries().catch((error: unknown) => {
-      reportServerFailure({ event: 'battle_summary_refresh_failed', error })
-    })
+    const summariesFolded = timed
+      .time('battle summaries', () => operator.refreshBattleSummaries())
+      .catch((error: unknown) => {
+        reportServerFailure({ event: 'battle_summary_refresh_failed', error })
+      })
     const accounts = new AccountRepository(database)
     const repository = new ProductRepository(accounts, operator)
     // Armies fielded without a freeze freeze one battle at a time, off the player's click.
@@ -531,8 +538,11 @@ export function app(): App {
         warm(instance, untilBuilt, () => {
           const { construction } = instance
           return Promise.all([
-            Promise.all([warmPlayedArmies(), instance.winningLists.prepare()]).then(warmDiscoverCounts),
-            prepareRecentPickers(() => instance.construction === construction),
+            Promise.all([
+              timed.time('played armies', warmPlayedArmies),
+              timed.time('winning lists', () => instance.winningLists.prepare()),
+            ]).then(() => timed.time('discover counts', warmDiscoverCounts)),
+            timed.time('recent pickers', () => prepareRecentPickers(() => instance.construction === construction)),
           ])
         }),
       ),

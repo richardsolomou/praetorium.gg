@@ -14,9 +14,9 @@ on:
       node-version:
         value: ${{ jobs.browser-build.outputs.node-version }}
       runner-count:
-        value: ${{ jobs.browser-build.outputs.runner-count }}
+        value: ${{ jobs.browser-plan.outputs.runner-count }}
       runners:
-        value: ${{ jobs.browser-build.outputs.runners }}
+        value: ${{ jobs.browser-plan.outputs.runners }}
 
 permissions:
   contents: read
@@ -32,16 +32,19 @@ jobs:
     outputs:
       needed: ${{ steps.scope.outputs.needed }}
       node-version: ${{ steps.node.outputs.version }}
-      runner-count: ${{ steps.runners.outputs.count }}
-      runners: ${{ steps.runners.outputs.runners }}
     steps:
       - uses: actions/checkout@v7
         with:
           # The scope compares the merge commit with its first parent.
           fetch-depth: 2
-      - uses: richardsolomou/ras-stack/actions/setup-js@v1
+      # Not `setup-js`: it restores the whole pnpm store, which the dependency cache below makes useless, and every runner waits.
+      - uses: pnpm/action-setup@v6
         with:
-          install: 'false'
+          run_install: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
       - name: Record the build's Node version
         id: node
         run: node -p "'version=' + process.version" >> "$GITHUB_OUTPUT"
@@ -74,19 +77,86 @@ jobs:
         run: pnpm exec tsx scripts/browserTestBuild.ts
       - uses: ./.github/actions/verify-browser-build
         if: steps.scope.outputs.needed == 'true'
-      # Listing loads every spec, so it runs here once rather than on every runner.
-      - name: Plan the browser runners
+      - uses: actions/upload-artifact@v7
+        if: steps.scope.outputs.needed == 'true'
+        with:
+          name: browser-test-build
+          path: data-dev/e2e-build
+          include-hidden-files: true
+          # Every runner waits for this upload.
+          compression-level: 1
+          retention-days: 7
+
+  # Beside the build rather than in it: neither needs the other, and together they would share four processors.
+  browser-plan:
+    name: Browser-test plan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      runner-count: ${{ steps.runners.outputs.count }}
+      runners: ${{ steps.runners.outputs.runners }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The scope compares the merge commit with its first parent.
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # Beside the setup below. The seed starts these images and finishes a pull still under way, and it names their copies
+      # itself rather than wait for ci.yml's service-images job.
+      - name: Start pulling the service images
+        env:
+          IMAGE_MIRROR: ghcr.io/${{ github.repository }}-mirror
+        run: |
+          echo "SERVICE_IMAGES=$(node scripts/mirrorImages.ts names)" >> "$GITHUB_ENV"
+          node scripts/mirrorImages.ts names | jq -r '.[]' | xargs -n 1 -P 3 docker pull --quiet > /dev/null 2>&1 &
+      - uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+      - uses: ./.github/actions/e2e-dependencies
+      - name: Decide which browser specs the change can affect
+        id: scope
+        env:
+          HEAD_SHA: ${{ github.sha }}
+        run: BASE_SHA="$(git rev-parse "$HEAD_SHA^1")" node scripts/laneScope.ts e2e
+      - uses: ./.github/actions/catalogue-sync
+        if: steps.scope.outputs.needed == 'true'
+        with:
+          r2-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          r2-access-key-id: ${{ secrets.R2_CATALOGUE_READ_ACCESS_KEY_ID }}
+          r2-secret-access-key: ${{ secrets.R2_CATALOGUE_READ_SECRET_ACCESS_KEY }}
+      # Both run here once rather than on every runner: listing loads every spec, and seeding takes about 15 seconds where
+      # restoring its dump takes one. Without a dump each runner seeds its own database, so a seed that fails or hangs here
+      # costs time and hides nothing. The first runner always seeds its own, through the built bundle that previews run.
+      - name: Seed the players and plan the runners
         if: steps.scope.outputs.needed == 'true'
         id: runners
         env:
           # The account runs 20 jobs at once, and the other lanes hold about six while the runners start.
           MOST_RUNNERS: ${{ inputs.e2e-runners || '14' }}
           SPECS: ${{ steps.scope.outputs.specs }}
+          # Uploaded with the plan for the runners, which load the same specs.
+          PWTEST_CACHE_DIR: ${{ runner.temp }}/e2e-shards/compiled-specs
         run: |
           set -euo pipefail
           specs=()
           [ "$SPECS" = all ] || read -ra specs <<< "$SPECS"
-          PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/e2e-tests.json" pnpm exec playwright test --list --reporter=json "${specs[@]}" > /dev/null
+          PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/e2e-tests.json" pnpm exec playwright test --list --reporter=json "${specs[@]}" > /dev/null &
+          listing=$!
+          if ! timeout 180 pnpm exec tsx scripts/browserTestSeed.ts "$RUNNER_TEMP/e2e-shards/seed"; then
+            rm -rf "$RUNNER_TEMP/e2e-shards/seed"
+            echo '::warning::The players could not be seeded once, so each browser runner seeds its own.'
+          fi
+          wait "$listing"
           count="$(node --import tsx scripts/e2eShard.ts --plan "$RUNNER_TEMP/e2e-tests.json" "$RUNNER_TEMP/e2e-shards" "$MOST_RUNNERS")"
           {
             echo "runners=$(node -p 'JSON.stringify(Array.from({ length: Number(process.argv[1]) }, (_, index) => index + 1))' "$count")"
@@ -97,11 +167,4 @@ jobs:
         with:
           name: e2e-shards
           path: ${{ runner.temp }}/e2e-shards
-          retention-days: 7
-      - uses: actions/upload-artifact@v7
-        if: steps.scope.outputs.needed == 'true'
-        with:
-          name: browser-test-build
-          path: data-dev/e2e-build
-          include-hidden-files: true
           retention-days: 7

@@ -14,6 +14,10 @@ type Props = {
   illegal: boolean
   points: number
   limit: number
+  /** The total is an earlier price's, as the list's own price failed. */
+  outOfDate: boolean
+  /** The list has units and no price has answered for them. */
+  unchecked: boolean
   hasUnits: boolean
   editable: boolean
   onAddUnits: () => void
@@ -37,6 +41,8 @@ export function RosterBuilderFooter({
   illegal,
   points,
   limit,
+  outOfDate,
+  unchecked,
   hasUnits,
   editable,
   onAddUnits,
@@ -71,15 +77,20 @@ export function RosterBuilderFooter({
       root.removeProperty('--roster-footer-height')
     }
   }, [])
-  const status = over
-    ? { label: 'Over the limit', tone: 'text-destructive' }
-    : illegal
-      ? { label: 'Not legal', tone: 'text-destructive' }
-      : !hasUnits
-        ? { label: '', tone: 'text-dim' }
-        : points > limit
-          ? { label: 'Limit off', tone: 'text-dim' }
-          : { label: 'Legal', tone: 'text-achieved' }
+  // Whether the list is legal is only known from its own price, so a total from an earlier one says only that.
+  const status = unchecked
+    ? { label: 'Could not check', tone: 'text-discarded' }
+    : outOfDate
+      ? { label: 'Out of date', tone: 'text-discarded' }
+      : over
+        ? { label: 'Over the limit', tone: 'text-destructive' }
+        : illegal
+          ? { label: 'Not legal', tone: 'text-destructive' }
+          : !hasUnits
+            ? { label: '', tone: 'text-dim' }
+            : points > limit
+              ? { label: 'Limit off', tone: 'text-dim' }
+              : { label: 'Legal', tone: 'text-achieved' }
   return (
     <footer ref={footer} data-roster-footer className="@container sticky bottom-0 z-20 border-t border-edge bg-void px-4 pt-3.5 pb-2.5">
       {/* Along the top edge, over the border, so it takes no line of its own. */}
@@ -93,13 +104,17 @@ export function RosterBuilderFooter({
         <span data-onboarding="roster-points" className="block min-w-min @max-2xl:flex-1">
           {loading ? null : (
             <span className="sr-only">
-              {over
-                ? 'Over the points limit'
-                : illegal
-                  ? 'Roster is not legal'
-                  : points > limit
-                    ? 'Points limit switched off'
-                    : 'Within the points limit'}
+              {unchecked
+                ? 'Points could not be checked'
+                : outOfDate
+                  ? 'Points total is out of date'
+                  : over
+                    ? 'Over the points limit'
+                    : illegal
+                      ? 'Roster is not legal'
+                      : points > limit
+                        ? 'Points limit switched off'
+                        : 'Within the points limit'}
             </span>
           )}
           <span className="flex flex-wrap items-baseline gap-x-3">
@@ -109,6 +124,8 @@ export function RosterBuilderFooter({
             >
               {loading ? (
                 <span aria-label="Loading roster points">…</span>
+              ) : unchecked ? (
+                <span aria-hidden>–</span>
               ) : (
                 // Keyed on the value, so each unit added or removed answers with the total rising into place.
                 <span key={points} className="inline-block animate-figure">
@@ -122,9 +139,16 @@ export function RosterBuilderFooter({
               <Skeleton className="h-4 w-32 self-center" aria-hidden />
             ) : (
               <span className={`flex items-center gap-1 text-2xs whitespace-nowrap ${status.tone}`}>
-                {over || illegal ? <TriangleAlert className="size-3.5" aria-hidden /> : null}
-                {status.label ? <span aria-hidden>{status.label} · </span> : null}
-                <span data-stat="points-left">{points > limit ? `${points - limit} over` : `${limit - points} left`}</span>
+                {over || illegal || outOfDate || unchecked ? <TriangleAlert className="size-3.5" aria-hidden /> : null}
+                {status.label ? (
+                  <span aria-hidden>
+                    {status.label}
+                    {unchecked ? '' : ' · '}
+                  </span>
+                ) : null}
+                {unchecked ? null : (
+                  <span data-stat="points-left">{points > limit ? `${points - limit} over` : `${limit - points} left`}</span>
+                )}
               </span>
             )}
             <WaiverChip rules={waivers} />
@@ -206,13 +230,22 @@ export function RosterBuilderFooter({
 }
 
 /** The footer's total beside the title of the Add units pane, which covers the footer on smaller screens. */
-export function PickerPoints({ loading, points, limit, over }: { loading: boolean; points: number; limit: number; over: boolean }) {
+export function PickerPoints({
+  loading,
+  points,
+  limit,
+  over,
+  outOfDate,
+  unchecked,
+}: Pick<Props, 'loading' | 'points' | 'limit' | 'over' | 'outOfDate' | 'unchecked'>) {
   return (
     // Wraps under itself at large text rather than pushing the title out.
     <span data-picker-points className="readout flex flex-wrap items-baseline justify-end gap-x-2 whitespace-nowrap">
       <span className={`text-base font-semibold ${over ? 'text-destructive' : 'text-bone'}`}>
         {loading ? (
           <span aria-label="Loading roster points">…</span>
+        ) : unchecked ? (
+          '–'
         ) : (
           <span key={points} className="inline-block animate-figure">
             {points}
@@ -221,9 +254,17 @@ export function PickerPoints({ loading, points, limit, over }: { loading: boolea
         <span className="text-xs font-normal text-faint">/{limit}</span>
       </span>
       {loading ? null : (
-        <span className={`text-2xs ${over ? 'text-destructive' : 'text-dim'}`}>
+        <span className={`text-2xs ${unchecked || outOfDate ? 'text-discarded' : over ? 'text-destructive' : 'text-dim'}`}>
           {/* A total past a limit the player switched off is no problem to fix, so it says so as the footer does. */}
-          {over ? `${points - limit} over` : points > limit ? 'Limit off' : `${limit - points} left`}
+          {unchecked
+            ? 'Could not check'
+            : outOfDate
+              ? 'Out of date'
+              : over
+                ? `${points - limit} over`
+                : points > limit
+                  ? 'Limit off'
+                  : `${limit - points} left`}
         </span>
       )}
     </span>

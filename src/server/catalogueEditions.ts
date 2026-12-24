@@ -31,6 +31,7 @@ import { unitSummaries } from '../shared/cataloguePicker'
 import { completeSteps, type Steps, type Stepwise, stepThrough, stepwise } from '../shared/steps'
 import { vsDataSummariesSteps } from './vsDataSummaries'
 import { attachmentIndexFor } from '../shared/vsBookAttachments'
+import { startup as timed } from './startupTimings'
 
 /**
  * How many rules versions that are not the default stay loaded at once, and how long one stays after its last read.
@@ -354,14 +355,24 @@ export function catalogueEditionLoaders(
    * Reference lists come next because every faction and datasheet page reads one.
    */
   function* construction(): Steps<void> {
-    const books = yield* servingBooks()
+    const books = yield* timed.steps('default rules versions', servingBooks())
     if (!runtime) return
+    yield* timed.steps('faction lists', factionLists(books))
+    yield* timed.steps('pickers', pickers(books))
+    yield* timed.steps('attachments', attachments(books))
+  }
+  type ServedBook = [LoadedCatalogue, LoadedRules | null, string]
+  function* factionLists(books: ServedBook[]): Steps<void> {
     for (const [catalogue, , id] of books) {
       const ready = preparedSummaries().get(id)
       if (ready) seedConstructionSummaries(catalogue, id, ready)
     }
     for (const [catalogue, , id] of books) yield* stepThrough(unitSummaries(catalogue, id, { factionCards: true, nonMatchedPlay: true }))
+  }
+  function* pickers(books: ServedBook[]): Steps<void> {
     for (const [catalogue, , id] of books) yield* pickerConstruction(catalogue, id)
+  }
+  function* attachments(books: ServedBook[]): Steps<void> {
     // A list's first price, and its book's datasheet pages, read the book's attachment index, which takes up to a
     // second to build; built here, no request holds the others while it builds one.
     for (const [catalogue, , id] of books) {
@@ -369,13 +380,11 @@ export function catalogueEditionLoaders(
       yield
     }
   }
-  function* servingBooks(): Steps<[LoadedCatalogue, LoadedRules | null, string][]> {
+  function* servingBooks(): Steps<ServedBook[]> {
     const original = base()
     const originalRules = baseRules()
     yield
-    const books: [LoadedCatalogue, LoadedRules | null, string][] = original
-      ? original.factions.map((faction) => [original, originalRules, faction.id])
-      : []
+    const books: ServedBook[] = original ? original.factions.map((faction) => [original, originalRules, faction.id]) : []
     for (const { edition } of composition?.editions ?? []) {
       if (!edition.default) continue
       const { catalogue, rules } = yield* stepThrough(contextLoad(edition.id)!)

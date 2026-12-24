@@ -104,6 +104,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.runtime == 'true' && needs.changes.outputs.draft != 'true'
     uses: ./.github/workflows/ci-browser-build.yml
+    permissions:
+      contents: read
+      packages: read
     with:
       e2e-runners: ${{ inputs.e2e-runners }}
     secrets: inherit

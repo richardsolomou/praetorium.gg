@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 /** How long a run of changes settles for before anything is asked of the server. */
-const SETTLE_MS = 150
+export const SETTLE_MS = 150
 
 /**
  * The value as it stood once it stopped changing.
