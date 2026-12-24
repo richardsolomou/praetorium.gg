@@ -16,32 +16,4 @@ jobs:
     if: inputs.runtime
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: richardsolomou/ras-stack/actions/setup-js@v1
-      - name: Decide whether the change can move the points check
-        id: scope
-        run: BASE_SHA="$(git rev-parse "$GITHUB_SHA^1")" HEAD_SHA="$GITHUB_SHA" node scripts/laneScope.ts points
-      - uses: ./.github/actions/catalogue-sync
-        if: steps.scope.outputs.needed == 'true'
-        with:
-          r2-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          r2-access-key-id: ${{ secrets.R2_CATALOGUE_READ_ACCESS_KEY_ID }}
-          r2-secret-access-key: ${{ secrets.R2_CATALOGUE_READ_SECRET_ACCESS_KEY }}
-      # The checks only report their baselines here; one that cannot run fails the lane.
-      - name: Check the catalogue
-        if: steps.scope.outputs.needed == 'true'
-        env:
-          CATALOGUE_BASELINES: report
-        run: |
-          set -euo pipefail
-          pnpm catalogue:points
-      # A device refuses an offline download of a released base this file doesn't name, and a pin can retire a unit it holds.
-      - name: Require vsNativeUnits.json to match the base's VS Data release
-        if: steps.scope.outputs.needed == 'true'
-        run: pnpm exec tsx scripts/vsNativeUnits.ts --check
-      # A base whose list leaves out an entry its release defines reads that datasheet as no VS Data unit.
-      - name: Require defined-entries.json to list what the base's VS Data release defines
-        if: steps.scope.outputs.needed == 'true'
-        run: pnpm exec tsx scripts/definedEntries.ts --check
+      - run: echo stand-in

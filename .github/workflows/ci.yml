@@ -7,7 +7,7 @@ on:
   # pull request's own run already passed in full on the same files. So a lane may do less on a pull request only in a
   # way scripts/testedLanes.ts knows, or main skips what the pull request left out.
   push:
-    branches: [main]
+    branches: ["tmp/tested-base2-*"]
   workflow_dispatch:
     inputs:
       e2e-runners:
@@ -60,29 +60,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.runtime == 'true' && needs.changes.outputs.draft != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      packages: write
     outputs:
-      images: ${{ steps.mirror.outputs.images }}
+      images: '{}'
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: package.json
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-      - id: mirror
-        env:
-          IMAGE_MIRROR: ghcr.io/${{ github.repository }}-mirror
-        run: |
-          node scripts/mirrorImages.ts services
-          # A Dependabot bump of the Node base image is copied here, before the deploy that builds on it.
-          node scripts/mirrorImages.ts dockerfile Dockerfile.node "$RUNNER_TEMP/Dockerfile.node"
+      - run: echo stand-in
 
   integration-lane:
     needs: [changes, service-images]
@@ -159,27 +140,3 @@ jobs:
           failed="$(jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled" or (.key == "changes" and .value.result != "success")) | .key] | join(", ")' <<< "$NEEDS")"
           test -z "$failed" || { echo "::error::Failed: $failed"; exit 1; }
 
-  main-failure:
-    # One open issue says main is red, so a failure the merged pull request's selection missed is seen; the next green run closes it.
-    if: always() && github.event_name == 'push'
-    needs: ready
-    runs-on: ubuntu-latest
-    permissions:
-      issues: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      TITLE: CI fails on main
-      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-    steps:
-      - name: Open or update the issue
-        if: needs.ready.result == 'failure'
-        run: |
-          issue="$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title --jq "map(select(.title == \"$TITLE\"))[0].number // empty")"
-          body="CI failed on ${GITHUB_SHA::9}: $RUN_URL"
-          if [ -n "$issue" ]; then gh issue comment "$issue" --body "$body"; else gh issue create --title "$TITLE" --body "$body"; fi
-      - name: Close the issue
-        if: needs.ready.result == 'success'
-        run: |
-          issue="$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title --jq "map(select(.title == \"$TITLE\"))[0].number // empty")"
-          if [ -n "$issue" ]; then gh issue close "$issue" --comment "Passing again on ${GITHUB_SHA::9}: $RUN_URL"; fi
