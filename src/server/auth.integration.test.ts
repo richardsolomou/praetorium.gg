@@ -9,6 +9,7 @@ import { AccountRepository } from './accountRepository'
 import type { ProductOperator } from './productOperator'
 import { ProductRepository } from './productRepository'
 import { createAuth } from './auth'
+import { answerAuthPost, INTEGRITY_TOKEN_MAX } from './authPostRequest'
 import type { NativeAttestation } from './nativeAttestation'
 import { verifiedNativeAuthClientData, type NativeAuthPlatform } from '../contracts/nativeAuth'
 import { freshDatabase } from '../db/testDatabase'
@@ -1200,7 +1201,7 @@ it('signs the native shell in only through a start the app proves, and gives the
       shell?.user.email,
     ]).toEqual([
       403,
-      403,
+      409,
       403,
       200,
       302,
@@ -1238,13 +1239,59 @@ it('keeps verified native sign-in off for an app this server cannot verify or ha
     )
     .digest('base64url')
   const crossed = await nativePost(both, '/native-auth-token/verified/start', { ...start, nonce: androidNonce, assertion })
+  // Switched off between the nonce and the step that spends it.
+  const events: AuthEvent[] = []
+  const justOff = authFor({ ...githubEnvironment, NATIVE_SOCIAL_SIGN_IN_OFF: 'ios' }, [], events, undefined, fakeAttestation())
+  const nonce = String(await verifiedNonce(both, 'ios'))
+  const lateStart = await nativePost(justOff, '/native-auth-token/verified/start', { ...start, nonce, assertion })
+  const lateKey = await nativePost(justOff, '/native-auth-token/verified/key', { nonce, keyId: 'k', attestation: `attested:${nonce}` })
+  expect(events.map(({ properties }) => properties.reason)).toEqual(['switched_off', 'switched_off'])
   expect([
     await verifiedNonce(unconfigured, 'ios'),
     await verifiedNonce(iosOff, 'ios'),
     typeof (await verifiedNonce(iosOff, 'android')),
     await verifiedNonce(androidOnly, 'ios'),
     crossed.status,
-  ]).toEqual([403, 403, 'string', 403, 403])
+    lateStart.status,
+    lateKey.status,
+  ]).toEqual([503, 503, 'string', 503, 409, 503, 503])
+})
+
+it('takes the longest integrity token a start allows, and reports the steps answered before their endpoint', async () => {
+  const events: AuthEvent[] = []
+  const auth = authFor({ ...githubEnvironment, AUTH_RATE_LIMIT: 'on' }, [], events, undefined, {
+    ...fakeAttestation(),
+    verifyStart: async () => 'verified',
+  })
+  const post = async (step: string, body: Record<string, unknown>) =>
+    answerAuthPost(
+      new Request(`https://praetorium.gg/api/auth/native-auth-token/verified/${step}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'user-agent': 'PraetoriumNative/1.6.3', 'x-forwarded-for': '203.0.113.20' },
+        body: JSON.stringify({ platform: 'android', ...body }),
+      }),
+      (request) => auth.handler(request),
+      (properties) => events.push({ userId: '', event: 'native_sign_in_progressed', properties }),
+    )
+  const startWith = async (tokenLength: number) => {
+    const { nonce } = (await (await post('nonce', {})).json()) as { nonce: string }
+    const integrityToken = 'x'.repeat(tokenLength)
+    const start = { action: 'sign-in', provider: 'github', next: '/rosters', requestSignUp: false, challenge: 'c'.repeat(43) }
+    return (await post('start', { ...start, nonce, integrityToken })).status
+  }
+  const longest = await startWith(INTEGRITY_TOKEN_MAX)
+  const tooLong = await startWith(INTEGRITY_TOKEN_MAX + 1)
+  // Two nonces are spent of the address's twenty.
+  const nonces: number[] = []
+  for (let asked = 0; asked < 19; asked += 1) nonces.push((await post('nonce', {})).status)
+  const refused = events.map(({ properties }) => properties).filter(({ outcome }) => outcome === 'refused')
+
+  expect([longest, tooLong, nonces.at(-2), nonces.at(-1)]).toEqual([200, 400, 200, 429])
+  const shell = { outcome: 'refused', platform: 'android', app_version: '1.6.3' }
+  expect(refused).toEqual([
+    { ...shell, reason: 'invalid_request' },
+    { ...shell, reason: 'rate_limited' },
+  ])
 })
 
 it.each([
@@ -1252,6 +1299,7 @@ it.each([
   { reason: 'quota_spent' as const, status: 503 },
   { reason: 'credential_refused' as const, status: 503 },
   { reason: 'decode_error' as const, status: 503 },
+  { reason: 'unreadable_token' as const, status: 409 },
   { reason: 'certificate_mismatch' as const, status: 403 },
 ])('answers a start refused for $reason with $status, naming the reason only in its event', async ({ reason, status }) => {
   const events: AuthEvent[] = []
@@ -1446,7 +1494,7 @@ it("keeps an iOS key only from an attestation of the server's nonce, which it sp
     (await register(other, `attested:${nonce}`)).status,
     (await register(nonce, `attested:${nonce}`)).status,
     (await register(nonce, `attested:${nonce}`)).status,
-  ]).toEqual([403, 200, 403])
+  ]).toEqual([403, 200, 409])
 })
 
 it('answers a native callback the browser repeats with the answer it already gave', async () => {

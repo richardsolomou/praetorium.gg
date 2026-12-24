@@ -1,9 +1,10 @@
-import { byId, groupBy, remember } from './collections'
+import { byId, groupBy, RecentlyUsed, remember } from './collections'
 import type { Datasheet } from './datasheet'
 import {
   COMBAT_PHASES,
   calculateCombat,
   calculateCombatSequence,
+  combatOpenings,
   type CombatAfterLosses,
   type CombatInput,
   type CombatOptions,
@@ -23,6 +24,7 @@ import {
   sequencePreference,
   withoutAttackOrder,
   type CombatAttacker,
+  type CombatAttacksHeld,
   type CombatOpponent,
 } from './combatScenario'
 import { weaponPhase } from './datasheetStructure'
@@ -478,11 +480,25 @@ class SearchLimit extends Error {
  */
 type Scored = { loadout: OptimizedLoadout; inputs: [CombatInput[], CombatAfterLosses[]]; ordered?: () => Scored['inputs'] }
 
+/** The outcomes one call keeps, as many as it may work out (`SearchLimit`). */
+const MAX_OUTCOMES = 20_000
+/**
+ * Outcomes a search's calls share, each kept by everything it was calculated from, so a caller of many small calls repeats
+ * few. Such a caller keeps `outcomes` of them, as it holds them between calls.
+ */
+export const loadoutMemo = (outcomes = MAX_OUTCOMES) => ({
+  results: new RecentlyUsed<string, CombatResult>(outcomes),
+  openings: combatOpenings(),
+})
+
 export function optimizeLoadout(
   space: LoadoutCandidates,
   requested: LoadoutScoring,
   mode: LoadoutOptimizationMode = 'combined',
   maxWork?: number,
+  { results, openings } = loadoutMemo(),
+  /** Whether the best is calculated again as the simulator fields it; a caller that ranks many calls' bests needs none of them so. */
+  reported = true,
 ): LoadoutOptimization {
   if (mode === 'combined' && requested.sequenceError) throw new Error(requested.sequenceError)
   // A combined search reads each rule as the sequence applies it, so a once-per-battle save holds in its phase alone.
@@ -492,7 +508,6 @@ export function optimizeLoadout(
   let best: Scored | undefined
   let skipped = 0
   let reason: string | undefined
-  const results = new Map<string, CombatResult>()
   let work = 0
   let retainedBytes = 0
   for (const candidate of space.candidates) {
@@ -510,13 +525,13 @@ export function optimizeLoadout(
   // calculated in each phase's best attack order as the simulator then fields it. It keeps the outcome it won by, so a
   // caller comparing the best of several chunks picks what one chunk holding them all would.
   const { wipe, meanKills, meanDamage } = best.loadout.result
-  const reported = calculate(...(best.ordered?.() ?? best.inputs), true)
-  return { best: { ...best.loadout, result: reported, ranking: { wipe, meanKills, meanDamage } }, skipped, reason }
+  const outcome = reported ? calculate(...(best.ordered?.() ?? best.inputs), true) : best.loadout.result
+  return { best: { ...best.loadout, result: outcome, ranking: { wipe, meanKills, meanDamage } }, skipped, reason }
 
   function calculate(inputs: CombatInput[], meleeAfterLosses: CombatAfterLosses[], uncapped: boolean) {
     return mode === 'combined'
-      ? calculateCombatSequence(inputs, maxWork, [[], meleeAfterLosses], { uncapped })
-      : calculateCombatSequence([inputs[0]!], maxWork, [], { uncapped })
+      ? calculateCombatSequence(inputs, maxWork, [[], meleeAfterLosses], { uncapped, openings })
+      : calculateCombatSequence([inputs[0]!], maxWork, [], { uncapped, openings })
   }
 
   function optimizeCandidate(candidate: LoadoutCandidate): Scored | undefined {
@@ -529,11 +544,11 @@ export function optimizeLoadout(
     }))
     const attacker = { ...members[0]!, companions: members.slice(1) }
     if (!members.length) throw new Error('The attached unit could not be loaded.')
-    const profiles = new Map<CombatOpponent, ReturnType<typeof attackerRuleProfiles>>()
+    // One member's choices multiply the others', so the search asks about each member's own few over and over.
+    const against = new Map<CombatOpponent, { sheets: ReturnType<typeof attackerRuleProfiles>; held: CombatAttacksHeld }>()
     const attacksOn = (opponent: CombatOpponent, preferences: Record<string, string>) => {
-      let sheets = profiles.get(opponent)
-      if (!sheets) profiles.set(opponent, (sheets = attackerRuleProfiles(attacker, opponent)))
-      return combatAttacks(attacker, opponent, preferences, scoring.excluded, sheets)
+      const { sheets, held } = remember(against, opponent, () => ({ sheets: attackerRuleProfiles(attacker, opponent), held: new Map() }))
+      return combatAttacks(attacker, opponent, preferences, scoring.excluded, sheets, held)
     }
     for (const phase of phases) {
       const setup = scoring.phases[phase]
@@ -547,10 +562,10 @@ export function optimizeLoadout(
           JSON.stringify(combatRuleOptions(attacker.rules, 'attacker', phase, scoring.opponent.keywords))
       if (!sameDefences || !sameOptions) throw new Error('Some loadouts change unit-wide rules. Optimization could not finish.')
     }
-    const phaseInputs = (against: ReturnType<typeof combatAttacks>, setups: LoadoutPhases) =>
+    const phaseInputs = (attacks: ReturnType<typeof combatAttacks>, setups: LoadoutPhases) =>
       phases.map((phase) => {
         const setup = setups[phase]
-        const attack = against[phase]
+        const attack = attacks[phase]
         if (!setup || !attack.base)
           throw new Error(`${attack.plan.errors[0] ?? 'Some loadouts contain unsupported rules.'} Optimization could not finish.`)
         return (
@@ -581,11 +596,11 @@ export function optimizeLoadout(
         return
       }
       const [inputs, meleeAfterLosses] = scenario(preferences, attacks)
-      const key = JSON.stringify([inputs, meleeAfterLosses])
+      const key = JSON.stringify([mode, inputs, meleeAfterLosses])
       let result = results.get(key)
       if (!result) {
         retainedBytes += key.length * 2
-        if (results.size >= 20_000 || retainedBytes > 32 * 1024 * 1024) throw new SearchLimit()
+        if (results.size >= MAX_OUTCOMES || retainedBytes > 32 * 1024 * 1024) throw new SearchLimit()
         result = calculate(inputs, meleeAfterLosses, false)
         results.set(key, result)
       }

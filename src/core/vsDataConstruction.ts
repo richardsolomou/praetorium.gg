@@ -304,6 +304,23 @@ export type EnhancementData = {
   }
 }
 
+/**
+ * A Combat Patrol: a fixed force a player takes whole, under the ID of its Detachment. Its units are no `unit` definitions,
+ * so no army is offered them, and VS Data keeps no unit's ID, so nothing may save one.
+ */
+export type CombatPatrolData = {
+  units: {
+    id: string
+    name: string
+    /** On the one unit that holds the Warlord. */
+    warlord?: true
+    models: { name: string; count: number; wargear: { name: string; count: number }[] }[]
+  }[]
+  /** The Enhancements a player picks one of; `default` marks the one selected until they do. */
+  enhancements: { name: string; default?: true }[]
+  stratagems: string[]
+}
+
 type DataOf = {
   faction: FactionData
   'battle-size': BattleSizeData
@@ -318,6 +335,7 @@ type DataOf = {
   'weapon-profile': WeaponProfileData
   attachment: AttachmentData
   'transport-profile': TransportProfileData
+  'combat-patrol': CombatPatrolData
 }
 export type DefinitionKind = keyof DataOf
 export type Definition<K extends DefinitionKind = DefinitionKind> = { id: string; name: string; data: DataOf[K] }
