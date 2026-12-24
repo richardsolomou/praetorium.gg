@@ -575,16 +575,20 @@ function useCatalogueLoaders(instance: App, directory: string) {
 export function app(): App {
   const createApp = (): App => {
     const telemetry = serverTelemetry()
-    recordServerStart()
     let catalogueDataDirectory = catalogueDirectory()
+    // Before anything is opened or recorded: data that does not match its compiled runtime throws here, and each health
+    // check, several a second while a server starts, creates the application again.
+    const loaded = catalogueLoaders(catalogueDataDirectory)
+    recordServerStart()
     const email = emailDelivery()
-    // The server entry migrates before the application starts, so the pool opens here without waiting.
-    const database = connect(databaseUrl())
+    // The server entry migrates before the application starts, so the pool opens here without waiting. One for the
+    // process, as the cache's connection is, so a creation that fails further on never opens another when tried again.
+    const database = globalSingleton('praetorium.database', () => connect(databaseUrl()))
     const valkeyUrl = process.env.VALKEY_URL?.trim()
     const operator = new ProductOperator(
       database,
       realtimePublisher(process.env),
-      valkeyUrl ? sharedCacheAt(valkeyUrl, process.env.VALKEY_PREFIX) : null,
+      valkeyUrl ? globalSingleton('praetorium.shared-cache', () => sharedCacheAt(valkeyUrl, process.env.VALKEY_PREFIX)) : null,
     )
     // Writes keep summaries current, so only a new digest version or imported battles leave any to fold. Lists skip a
     // battle without one, so the server reports healthy only once this is done; a failure is reported, not fatal.
@@ -638,7 +642,6 @@ export function app(): App {
         }),
       ),
     )
-    const loaded = catalogueLoaders(catalogueDataDirectory)
     const authOptions = {
       environment: process.env,
       email,
