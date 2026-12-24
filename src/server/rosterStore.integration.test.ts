@@ -124,7 +124,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       fielded: [],
     }
     const stored = async () => (await store.armySummaries([{ key: id, userId }])).length
-    const version = async (reader = userId) => (await store.armySummaryVersions([{ key: id, userId: reader }]))[0]?.version
+    const version = async (reader: string = userId) => (await store.armySummaryVersions([{ key: id, userId: reader }]))[0]?.version
     await store.storeArmySummaries([row])
     expect(await stored()).toBe(1)
     const first = await version()
