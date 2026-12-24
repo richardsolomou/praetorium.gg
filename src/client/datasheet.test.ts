@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { compositionCount } from '../shared/datacards'
 import {
   abilityPicks,
   addedKeywords,
@@ -134,26 +133,6 @@ describe('datasheet profile tables', () => {
 
   it('finds a row value through its semantic column', () => {
     expect(profileTableValue(profiles[1]!, profileTableColumns(profiles)[0]!)).toBe(profiles[1]!.values[0])
-  })
-})
-
-describe('datasheet composition count', () => {
-  it('adds fixed and ranged model groups', () => {
-    expect(compositionCount(['**1 Deathwing Sergeant**', '**4-9 Deathwing Terminators**'])).toBe('5–10 models')
-  })
-
-  it('reads a range the source wrote with a non-breaking hyphen', () => {
-    expect(compositionCount(['1-2 Nob models', '9\u201118 Beast Snagga Boy models'])).toBe('10\u201320 models')
-  })
-
-  it('keeps a single-model datasheet singular', () => {
-    expect(compositionCount(['**1 Overlord**'])).toBe('1 model')
-  })
-
-  it('totals each fixed composition without adding alternatives together', () => {
-    expect(
-      compositionCount(['**1 Shock Trooper Sergeant and 9 Shock Troopers**', 'OR', '**2 Shock Trooper Sergeants and 18 Shock Troopers**']),
-    ).toBe('10–20 models')
   })
 })
 

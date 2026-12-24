@@ -4,13 +4,34 @@ import os from 'node:os'
 import path from 'node:path'
 import { eq, inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { VsPick } from '../../src/core/roster'
+import { detachmentIds } from '../../src/core/savedRoster'
 import { rosters, sealedEventEntries, sealedEvents } from '../../src/db/schema'
 import { freshDatabase } from '../../src/db/testDatabase'
 import { callProduct } from '../../src/server/product/dispatch'
 import { ProductOperator } from '../../src/server/productOperator'
 import { backUpRosters, restoreRosters, rewriteBatches } from './rosterRewrites'
-import { migratedPicks, rewriteOf } from './savedPickMigration'
+
+type Migration = {
+  rosterId: string
+  userId: string
+  updatedAt: number
+  catalogueId: string
+  detachmentId: string | null
+  borrowedDetachmentId: string | null
+  stored: string
+  migrated: string
+}
+/** A migrated row as `rewrite_roster_ids` takes it: written only while the row still holds what was read. */
+const rewriteOf = ({ stored, migrated, detachmentId, ...row }: Migration) => ({
+  rosterId: row.rosterId,
+  userId: row.userId,
+  updatedAt: row.updatedAt,
+  read: { catalogueId: row.catalogueId, detachmentId, borrowedDetachmentId: row.borrowedDetachmentId, picks: stored },
+  catalogueId: row.catalogueId,
+  detachmentIds: detachmentIds(detachmentId),
+  borrowedDetachmentId: row.borrowedDetachmentId,
+  picks: migrated,
+})
 
 describe.skipIf(!process.env.DATABASE_URL)('the saved-pick migration backup', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
@@ -52,7 +73,6 @@ describe.skipIf(!process.env.DATABASE_URL)('the saved-pick migration backup', ()
     const ids = inputs.map((each) => each.id)
     const rows = () => fresh.database.select().from(rosters).where(inArray(rosters.id, ids)).orderBy(rosters.id)
     const before = await rows()
-    const vs = { models: { trooper: 5 } } as unknown as VsPick
     const migrations = before.map((row) => ({
       rosterId: row.id,
       userId: row.userId,
@@ -61,7 +81,9 @@ describe.skipIf(!process.env.DATABASE_URL)('the saved-pick migration backup', ()
       detachmentId: row.detachmentId,
       borrowedDetachmentId: row.borrowedDetachmentId,
       stored: row.picks,
-      migrated: migratedPicks(row.picks, new Map([[0, vs]])),
+      migrated: JSON.stringify(
+        (JSON.parse(row.picks) as object[]).map((pick, at) => (at ? pick : { ...pick, vs: { models: { trooper: 5 } } })),
+      ),
     }))
 
     const file = path.join(directory, 'backup.ndjson')

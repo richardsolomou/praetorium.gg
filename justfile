@@ -133,10 +133,6 @@ catalogue-compile:
 catalogue-audit *args:
     pnpm exec tsx scripts/auditCanonicalCatalogue.ts {{ args }}
 
-# Build the data-update history seed from every published snapshot and the sources' own history: --out <file>
-catalogue-history-seed *args:
-    pnpm catalogue:history-seed {{ args }}
-
 # Check that VS Data prices every unit the synced catalogue lists
 points:
     pnpm catalogue:points

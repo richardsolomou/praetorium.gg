@@ -243,20 +243,6 @@ function vsReading(vsData: VsAttachment | undefined): Attachment | null {
   }
 }
 
-/** The attachment a datasheet page shows: its record's, with every host it takes in some army among its targets. */
-export function referenceAttachmentOf(entryId: string, index: AttachmentIndex): Attachment | null {
-  const attachment = attachmentOf(entryId, index)
-  return attachment && { ...attachment, targets: referenceHostsOf(attachment) }
-}
-
-/** Every host a reading names in some army, as it names them: its targets, then its conditions' and its joins'. */
-const referenceHostsOf = (attachment: Attachment) =>
-  uniqueNormalizedNames([
-    ...attachment.targets,
-    ...(attachment.conditional ?? []).flatMap((condition) => condition.targets ?? []),
-    ...(attachment.joins ?? []).flatMap((join) => join.targets ?? []),
-  ])
-
 /**
  * Who a Leader or Support ability says its model can join, as its words list them. An upgrade's claim `replaces` the
  * list its bearer's datasheet gives rather than adding to it, and counts only for a bearer matching `bearerKeywords`.
@@ -641,10 +627,6 @@ function errorMessage(refusal: AttachmentRefusal<{ name: string }>, role: HostRo
 export function armyIds(entryIds: readonly string[], detachmentIds: readonly string[] = []): Set<string> {
   return new Set([...detachmentIds, ...entryIds])
 }
-
-/** Every role the attachment can take, its own first, as a reference page lists Cato Sicarius both leading and supporting. */
-export const attachmentRoles = (attachment: Attachment): Attachment['kind'][] =>
-  attachment.swap && attachment.swap.kind !== attachment.kind ? [attachment.kind, attachment.swap.kind] : [attachment.kind]
 
 /**
  * The attachment as this army has it, its swap and conditions settled. `army` holds the army's entry, keyword and

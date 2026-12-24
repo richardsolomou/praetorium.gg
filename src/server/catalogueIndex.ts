@@ -30,18 +30,6 @@ export function catalogueDirectory(dataDirectory = process.env.DATA_DIR ?? '/dat
   const live = liveCatalogueRevision()
   return live ? path.join(live.directory, 'catalogue') : (process.env.CATALOGUE_DIR ?? path.join(path.resolve(dataDirectory), 'catalogue'))
 }
-/**
- * Whether a snapshot directory holds BSData's tree, pinned in its revision and present, as one published before the
- * catalogue went does. Nothing loads the tree any more (`loadCatalogue`).
- */
-export function holdsCatalogueTree(directory: string) {
-  return (
-    fs.existsSync(path.join(directory, 'revision.json')) &&
-    Boolean(readRevisions(directory).definitions) &&
-    fs.existsSync(path.join(directory, 'definitions'))
-  )
-}
-
 export function loadCatalogue(
   directory = catalogueDirectory(),
   edition?: CatalogueEdition,
