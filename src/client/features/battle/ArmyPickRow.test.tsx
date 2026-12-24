@@ -115,8 +115,8 @@ it('says a pick of a first-round-only rule holds for the battle, though one sync
   expect(chip('Abhor the Witch')).toEqual({ name: 'Abhor the Witch, held for the battle', pressable: false })
 })
 
-// The Contract picked reads active; every other one can't be pressed, and says the pick holds until it is completed.
-it('says a Contract holds until it is completed', async () => {
+// A held Contract a Contract synced over the limit replaced stays a disabled chip, saying it holds until it is completed.
+it('says a Contract holds until it is completed, though one synced over the limit replaced it', async () => {
   const AGENDA = 'Murderous Agenda'
   const agenda = {
     ...gift,
@@ -127,11 +127,9 @@ it('says a Contract holds until it is completed', async () => {
   const limits: FrozenChoiceLimit[] = [
     { rule: AGENDA, selection: { choose: 1, at: [firstRoundOnly], repeat: 'free', lasts: 'until-completed' } },
   ]
-  const chip = await row(limits, [use('Cull', 1, { rule: AGENDA })], 2, agenda)
-  expect([chip('Cull'), chip('Raid')]).toEqual([
-    { name: 'Cull, already active', pressable: false },
-    { name: 'Raid, held until completed', pressable: false },
-  ])
+  const uses = [use('Cull', 1, { rule: AGENDA }), use('Raid', 2, { rule: AGENDA, overLimit: 'locked' })]
+  const chip = await row(limits, uses, 2, agenda)
+  expect(chip('Cull')).toEqual({ name: 'Cull, held until completed', pressable: false })
 })
 
 // Code Chivalric's Oath as fielding freezes it: a Deed held until completed and a Quality for the battle, each chosen or

@@ -127,6 +127,28 @@ describe('pressing a pick made of parts', () => {
     ]).toEqual(['locked', 'locked', undefined])
   })
 
+  // Heroes of Legend as fielding freezes VS Data's record of it: another Oath at the start of each own turn, no option
+  // twice, the Qualities building up. Waiting for the current Oath to be fulfilled, and rolling again on a used option,
+  // are in no field it reads, so the limits alone hold the next Deed until this one is completed and refuse a used one.
+  it('holds Heroes of Legend’s next Deed until the Oath is fulfilled, and refuses a Deed already used', () => {
+    const heroes = limited(RULE, {
+      ...limits[0]!.selection,
+      at: [{ moment: 'battle-formations' }, { moment: 'turn-start', phase: null, turn: 'your-turn' }],
+      repeat: 'once-per-battle',
+      stacks: true,
+    })
+    const deed = use(RULE, 'First Deed', at(1), { rolled: true })
+    const fulfilled = { ...deed, completed: 2 }
+    const quality = use(RULE, 'First Quality', at(1), { rolled: true })
+    const press = (uses: ArmyChoiceUse[], option: string) => armyChoicePress(heroes, oath, uses, clockAt(at(3)), option, true).blocked
+    expect([
+      press([deed, quality], 'Second Deed'),
+      press([fulfilled, quality], 'First Deed'),
+      press([fulfilled, quality], 'Second Deed'),
+      press([fulfilled, quality], 'Second Quality'),
+    ]).toEqual(['locked', 'spent', undefined, undefined])
+  })
+
   it('completes the Deed alone, never the Quality picked after it', () => {
     const uses = [use(RULE, 'First Deed', at(1), { rolled: false }), use(RULE, 'First Quality', at(1), { rolled: true })]
     expect(armyChoiceCompletion(uses, RULE, limits[0]!.selection.parts![0])).toEqual({

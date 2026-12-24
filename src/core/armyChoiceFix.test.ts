@@ -218,9 +218,15 @@ describe('correcting a pick made of parts', () => {
     ])
   })
 
-  // Heroes of Legend opens a new Oath once the Deed is completed, so a Quality picked from it relies on that completion.
+  // Heroes of Legend, as fielding freezes VS Data's record of it, opens a new Oath at the start of each own turn once the
+  // Deed is completed, so a Quality picked from it relies on that completion.
   it('refuses to take back a Completed that an extra Quality relies on, and keeps a Deed never said rolled unsaid', () => {
-    const heroes = limited(RULE, { ...limits[0]!.selection!, at: [{ moment: 'battle-formations' }, ownCommand] })
+    const heroes = limited(RULE, {
+      ...limits[0]!.selection!,
+      at: [{ moment: 'battle-formations' }, { moment: 'turn-start', phase: null, turn: 'your-turn' }],
+      repeat: 'once-per-battle',
+      stacks: true,
+    })
     const completed = { ...deed, completed: 2 }
     const quality = use(RULE, 'First Quality', at(1), { rolled: false })
     const extra = use(RULE, 'Second Quality', at(3), { rolled: true })
