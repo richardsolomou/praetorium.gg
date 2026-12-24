@@ -1,5 +1,5 @@
 import { MapPin } from 'lucide-react'
-import { useId, useState } from 'react'
+import { type RefObject, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { attachedUnits, joinedWith, type AttachedUnit } from '../../../../core/attachedUnits'
@@ -8,6 +8,7 @@ import {
   canTransport,
   type Command,
   grantPickRefusal,
+  isFirstHalf,
   strategicReservePoints,
   strategicReserveSideTotals,
   transportAboard,
@@ -21,6 +22,7 @@ import { DatasheetUnit, datasheetUnit } from '../../../components/UnitFromVsData
 import { type Army, NO_UNITS, type Side, unitless } from '../../../sides'
 import { formationLabel, SetupNote, SetupSidePanel } from './chrome'
 import { reserveSections, reserveUnitLabel } from './reservesModel'
+import { halfModels, type SplitCommand, splitsOpen, SplitUnitPanel, transportsSplitting } from './SplitUnit'
 import { asSentence, countLabel } from '../../../text'
 import { Problem } from '../../../components/Problem'
 
@@ -42,15 +44,19 @@ type Props = {
 type Moves = {
   view: BattleView
   /** Sends a move, remembering which unit row it came from. */
-  move: (row: string, command: FormationCommand | PickCommand) => void
+  move: (row: string, command: FormationCommand | PickCommand | SplitCommand) => void
   /** The server's refusal of the latest move, for the row it came from. */
   refusalFor: (row: string) => string | null
+  /** The unit row redrawn under the other heading while its split button had the focus, which the button there takes back. */
+  refocusRef: RefObject<string | null>
 }
 
 /** Where every unit starts, with both sides’ units and formation controls always visible. */
 export function ReservesStep({ view, sides, send, problem, sentFrom, onSent, only }: Props) {
+  const refocusRef = useRef<string | null>(null)
   const moves: Moves = {
     view,
+    refocusRef,
     move: (row, command) => {
       onSent(row)
       send(command)
@@ -167,7 +173,30 @@ function UnitFormationRow({
   const reasonId = useId()
   const transportName = transportLabel(army.units, host.embarkedIn ?? '')
   const redeploying = redeploy && host.deployedAtRollOff === true && host.formation === 'battlefield'
+  const [splitting, setSplitting] = useState(false)
+  const halved = isFirstHalf(host)
+  const splittable = splitsOpen(moves.view) && (halved || transportsSplitting(army, host).length > 0)
+  // The button that splits the unit or changes its halves, which takes the focus back as the panel closes.
+  const opener = useRef<HTMLButtonElement>(null)
+  const closePanel = () => {
+    setSplitting(false)
+    opener.current?.focus()
+  }
+  const { refocusRef } = moves
+  // Without some of the units that joined it, a half can Deep Strike where the unit couldn't, so its row starts afresh there.
+  useLayoutEffect(() => {
+    const button = splittable ? opener.current : null
+    if (refocusRef.current === row) {
+      refocusRef.current = null
+      button?.focus()
+    }
+    return () => {
+      if (button && button === document.activeElement) refocusRef.current = row
+    }
+  }, [refocusRef, row, splittable])
   const offered = UNIT_FORMATIONS.filter((formation) => {
+    // The half in the transport that split its unit starts there until the unit is rejoined.
+    if (halved && moves.view.status === 'setup') return false
     if (formation === 'battlefield') return true
     // A unit that can Deep Strike starts on the battlefield or in deep strike. Strategic Reserves stays only for a
     // redeploy after the first-turn roll, which the rules count as a return to Strategic Reserves.
@@ -185,12 +214,13 @@ function UnitFormationRow({
   const refused = moves.refusalFor(row)
 
   return (
-    <div className="phone-bleed border-b border-edge bleed-px-0 pb-2">
+    <div data-reserve-unit={host.name} className="phone-bleed border-b border-edge bleed-px-0 pb-2">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 px-0.5">
         <span className="min-w-0">
           <span className="block text-sm font-semibold">{host.name}</span>
           {/* Named rather than counted, because which character is with them is the fact. */}
           {joined.length ? <span className="block text-3xs text-dim">{joinedWith(joined.map((character) => character.name))}</span> : null}
+          {host.splitFrom ? <span className="block text-3xs text-dim">{halfModels(host) ?? countLabel(host.models, 'model')}</span> : null}
         </span>
         {unit.prebattleRules.length ? (
           <span className="text-xs text-discarded">{unit.prebattleRules.map(formationLabel).join(' · ')}</span>
@@ -210,6 +240,31 @@ function UnitFormationRow({
             </span>
           </span>
           <span className="flex flex-wrap gap-1">
+            {splittable ? (
+              <Button
+                ref={opener}
+                variant="outline"
+                size="xs"
+                aria-expanded={splitting}
+                aria-label={halved ? `Change models in ${host.name}` : `Split ${host.name}`}
+                onClick={() => setSplitting(!splitting)}
+              >
+                {halved ? 'Change models' : 'Split unit'}
+              </Button>
+            ) : null}
+            {splittable && halved ? (
+              <Button
+                variant="outline"
+                size="xs"
+                aria-label={`Rejoin ${host.name}`}
+                onClick={() => {
+                  closePanel()
+                  moves.move(row, { kind: 'split-unit', unitKey: host.key, split: null, playerId: army.playerId })
+                }}
+              >
+                Rejoin unit
+              </Button>
+            ) : null}
             {choices.map(({ formation, command, refusal }) => {
               const returning = redeploying && formation === 'strategic-reserves'
               return (
@@ -236,6 +291,18 @@ function UnitFormationRow({
           </p>
         ))}
       </div>
+      {splitting && splittable ? (
+        <SplitUnitPanel
+          view={moves.view}
+          army={army}
+          unit={host}
+          onCancel={closePanel}
+          onSave={(command) => {
+            closePanel()
+            moves.move(row, command)
+          }}
+        />
+      ) : null}
       <GrantPicks army={army} unit={unit} row={row} moves={moves} />
       {canTransport(host) ? <TransportBoarding army={army} transport={host} units={units} row={row} moves={moves} /> : null}
       {refused ? <Problem className="mt-1 px-0.5 text-xs">{refused}</Problem> : null}

@@ -17,6 +17,7 @@ import { isFetchNetworkFailure } from '../../networkErrors'
 import { battleCommandsPending, sendingBattleCommands } from '../../pendingWrites'
 import { forgetWaitingPress, predictedBattle, savedBattleAt, saveWaitingPress } from '../../offline/battleFunctions'
 import { asSentence, formatList } from '../../text'
+import { standingSplit } from './setup/reservesModel'
 
 /** An army the server builds before it is attached: a saved list it prices and freezes, or one from a faction alone. */
 export type RosterAttachment = Extract<z.infer<typeof submitSchema>['command'], { kind: 'attach-saved-roster' | 'attach-army-only' }>
@@ -151,6 +152,12 @@ export function choiceStands(view: BattleScreen['view'], command: SubmittedComma
     case 'set-unit-formation': {
       const unit = acting()?.units.find((candidate) => candidate.key === command.unitKey)
       return unit?.formation === command.formation && unit.embarkedIn === command.transportKey
+    }
+    case 'split-unit': {
+      const units = acting()?.units ?? []
+      const now = standingSplit(units, command.unitKey)
+      const said = (split: typeof now) => split && [split.transportKey, split.models, split.joined.toSorted(), split.keeps]
+      return units.some((unit) => unit.key === command.unitKey) && JSON.stringify(said(now)) === JSON.stringify(said(command.split))
     }
     case 'set-prep': {
       const captain = acting()

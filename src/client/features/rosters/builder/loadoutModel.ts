@@ -1,6 +1,7 @@
 import { escapeRegExp } from '../../../../core/text'
 import { groupBy, uniqueBy } from '../../../../core/collections'
 import type { Datasheet } from '../../../../contracts/catalogue'
+import type { ModelLine } from '../../../../core/battle'
 import type { CombatFacts } from '../../../../core/combatReading'
 import type { VsPick } from '../../../../core/roster'
 import { VS_MODELS } from '../../../../core/unitChoices'
@@ -1138,9 +1139,18 @@ function withoutUpgradedCopies(kinds: ReturnType<typeof carriedByModel>, equippe
 
 /** How many melee weapons a kind of model holds that compete to be the one it fights with. */
 function meleeHeld(weapons: readonly WeaponProfileData[]) {
-  return weaponProfileGroups(weapons)
-    .filter((modes) => modes.some((profile) => !extraAttacks(profile)))
-    .reduce((total, modes) => total + (modes[0]?.count ?? 1), 0)
+  return choiceOfMelee(weapons).reduce((total, modes) => total + (modes[0]?.count ?? 1), 0)
+}
+
+/** The melee weapons a model fights with one of, each with its profiles: those without [EXTRA ATTACKS]. */
+const choiceOfMelee = (weapons: readonly WeaponProfileData[]) =>
+  weaponProfileGroups(weapons).filter((modes) => modes.some((profile) => !extraAttacks(profile)))
+
+/** Whether a battle's line of models holds more of these melee weapons than it has models, so one of them chooses. */
+export function lineChoosesMelee(line: Pick<ModelLine, 'models' | 'wargear'>, weapons: readonly WeaponProfileData[]) {
+  const choice = choiceOfMelee(weapons)
+  const held = line.wargear.filter((piece) => choice.some((modes) => profilesCarry(modes, piece.name)))
+  return held.reduce((total, piece) => total + piece.count, 0) > line.models
 }
 
 export type Band = 'Ranged' | 'Melee' | 'Wargear'

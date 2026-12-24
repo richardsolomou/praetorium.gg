@@ -62,6 +62,7 @@ function armyCommand(command: Command): boolean {
     'deploy-unit',
     'set-unit-formation',
     'pick-unit-grant',
+    'split-unit',
     'set-painted',
     // Allies on a side each keep their own army's picks.
     'use-army-choice',

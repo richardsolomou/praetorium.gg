@@ -30,6 +30,8 @@ import {
   NEW_ORDERS,
   newOrdersRefusal,
   type StratagemLimit,
+  splitOriginKey,
+  type SubmittedUnit,
   type UnitState,
   validate,
   atBattleEnd,
@@ -174,6 +176,8 @@ export type BattleView = {
     /** The seq of the command that fielded `roster`, which names that attachment where its time may not. */
     rosterSeq?: number | null
     units: UnitState[]
+    /** The split units as the list fielded them, whole, by which a reader finds a half's name, wargear and sizes; absent where none is split. */
+    splitOriginals?: SubmittedUnit[]
     /** What is still on the table, for the line a player actually glances at. */
     standing: number
     /** How many units the army plays after attachments are formed. */
@@ -395,6 +399,7 @@ export function battleView(
         roster: viewRoster(player.roster, player.units, player.id === viewerId),
         rosterSeq: player.rosterSeq,
         units: player.id === viewerId ? player.units : withoutUnitNotes(player.units),
+        ...splitOriginals(player, player.id === viewerId),
         unitCount: units.total,
         standing: units.standing,
         deployed: units.deployed,
@@ -449,6 +454,14 @@ export function battleView(
   }
 }
 
+/** The units of an army that are split, as fielded, with the notes only their owner reads. */
+function splitOriginals({ roster, units }: Pick<BattleState['players'][number], 'roster' | 'units'>, own: boolean) {
+  const split = new Set(units.flatMap((unit) => unit.splitFrom?.key ?? []))
+  if (!split.size) return {}
+  const originals = (roster?.built?.units ?? []).filter((unit) => split.has(unit.key))
+  return { splitOriginals: own ? originals : withoutUnitNotes(originals) }
+}
+
 /**
  * The roster without its frozen units, which travel once as the player's `units`, or what the simulator froze of them,
  * which only its battle read returns.
@@ -460,8 +473,14 @@ function viewRoster(roster: Roster | null, units: readonly UnitState[], own: boo
     ? {
         reminders: reminders?.filter((reminder) => {
           if (!reminder.unit) return true
-          const unit = units[reminder.unit.index]
-          return unit !== undefined && (!unit.destroyed || reminder.whileDestroyed === true)
+          // The list's units keep their places, a split one's first half its own; an alert lasts while either half holds its rule.
+          const fielded = units[reminder.unit.index]?.key
+          return units.some(
+            (unit) =>
+              splitOriginKey(unit) === fielded &&
+              !unit.splitFrom?.without?.includes(reminder.ability) &&
+              (!unit.destroyed || reminder.whileDestroyed === true),
+          )
         }),
         remindersEnabled,
       }

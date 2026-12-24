@@ -1,4 +1,5 @@
 import type { SubmittedUnit } from '../../../core/battle'
+import { heldWargearName } from '../../../core/unitSplit'
 import { countLabel } from '../../text'
 import { PointsChip } from './builder/PointsChip'
 
@@ -21,7 +22,7 @@ export function FieldedUnit({
   reason?: Reason
 }) {
   const taken = [
-    ...(unit.wargear ?? []).map((piece) => `${piece.count}× ${piece.name}`),
+    ...(unit.wargear ?? []).map((piece) => `${piece.count}× ${heldWargearName(piece)}`),
     ...(unit.enhancements ?? []),
     ...(unit.upgrades ?? []),
   ]

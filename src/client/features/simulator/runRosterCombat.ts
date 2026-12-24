@@ -5,10 +5,11 @@ import { COMBAT_BATCH_SIZE } from '../../../contracts/combatCalculation'
 import { errorMessage } from '../../queryClient'
 import { forEachConcurrently } from '../../../shared/forEachConcurrently'
 import { noExclusions, strongestWeaponPreferences, type CombatAnswer, type CombatRequest } from '../../../core/combatMatchup'
+import { comparedUnits, inactivePicks, unitReads } from './battleUnits'
 import type { CombatRoster } from './useCombatant'
 import { readRosterCombatCache, writeRosterCombatCache } from './rosterCombatCache'
 import { rosterCombatSnapshot, type RosterCombatUnit } from './rosterCombat'
-import { rosterCombatIndices, rosterCombatRequest, summarizeRosterCombat, type RosterCombatSummary } from '../../../core/rosterCombatTable'
+import { rosterCombatRequest, summarizeRosterCombat, type RosterCombatSummary } from '../../../core/rosterCombatTable'
 
 const MAX_ROSTER_MATCHUPS = 2500
 export const ROSTER_COMBAT_TIMEOUT = 300_000
@@ -31,53 +32,57 @@ export async function runRosterCombat({
   const attackingRosters = 'picks' in attacker ? [attacker] : attacker
   const defendingRosters = 'picks' in defender ? [defender] : defender
   const unitIndices = (rosters: readonly CombatRoster[]) =>
-    rosters.flatMap((roster, rosterIndex) =>
-      rosterCombatIndices(roster.picks)
-        .filter(
-          (pickIndex) => (!roster.battle || roster.battle.units[pickIndex]?.available) && (!roster.only || pickIndex === roster.pickIndex),
-        )
-        .map((pickIndex) => ({ rosterIndex, pickIndex })),
-    )
+    rosters.flatMap((roster, rosterIndex) => comparedUnits(roster).map((unitIndex) => ({ rosterIndex, unitIndex })))
   const rows = unitIndices(attackingRosters)
   const columns = unitIndices(defendingRosters)
   if (!rows.length || !columns.length) throw new Error('Choose two rosters with units to compare.')
   if (rows.length * columns.length > MAX_ROSTER_MATCHUPS)
     throw new Error(`Compare at most ${MAX_ROSTER_MATCHUPS.toLocaleString('en')} pairings at a time. Choose smaller rosters.`)
-  const prepare = async (rosters: readonly CombatRoster[], indices: { rosterIndex: number; pickIndex: number }[]) => {
+  const prepare = async (rosters: readonly CombatRoster[], indices: { rosterIndex: number; unitIndex: number }[]) => {
     type Projection = Awaited<ReturnType<typeof combatantDatasheets>>[number] | { error: string }
     const projections: Projection[][] = []
     await forEachConcurrently(
       rosters,
       CONCURRENT_MATCHUPS,
       async (roster, rosterIndex) => {
-        const pickIndices = indices.filter((index) => index.rosterIndex === rosterIndex).map((index) => index.pickIndex)
-        if (!pickIndices.length) {
+        const { reads, placed } = unitReads(
+          roster,
+          indices.filter((index) => index.rosterIndex === rosterIndex).map((index) => index.unitIndex),
+        )
+        if (!placed.length) {
           projections[rosterIndex] = []
           return
         }
         try {
-          projections[rosterIndex] = await combatantDatasheets({
-            signal,
-            data: {
-              catalogueId: roster.catalogueId,
-              detachmentIds: [...roster.detachmentIds],
-              picks: [...roster.picks],
-              pickIndices,
-              inactivePicks: roster.battle?.units.flatMap((unit, index) => (unit.available ? [] : [index])) ?? [],
-              // A battle's army is a fielded list, which the server reads through the history reader as it reads the freeze.
-              ...(roster.battle?.army ? { battle: roster.battle.army, fielded: true } : {}),
-            },
-          })
+          const answers = await Promise.all(
+            reads.map(async ({ picks, pickIndices }) =>
+              pickIndices.length
+                ? await combatantDatasheets({
+                    signal,
+                    data: {
+                      catalogueId: roster.catalogueId,
+                      detachmentIds: [...roster.detachmentIds],
+                      picks: [...picks],
+                      pickIndices,
+                      inactivePicks: inactivePicks(roster),
+                      // A battle's army is a fielded list, which the server reads through the history reader as it reads the freeze.
+                      ...(roster.battle?.army ? { battle: roster.battle.army, fielded: true } : {}),
+                    },
+                  })
+                : [],
+            ),
+          )
+          projections[rosterIndex] = placed.map(({ read, at }) => answers[read]![at]!)
         } catch (error) {
           signal.throwIfAborted()
-          projections[rosterIndex] = pickIndices.map(() => ({ error: errorMessage(error) }))
+          projections[rosterIndex] = placed.map(() => ({ error: errorMessage(error) }))
         }
       },
       signal,
     )
     signal.throwIfAborted()
     const positions = rosters.map(() => 0)
-    return indices.map(({ rosterIndex, pickIndex }): RosterCombatUnit => {
+    return indices.map(({ rosterIndex, unitIndex }): RosterCombatUnit => {
       const roster = rosters[rosterIndex]!
       const data = projections[rosterIndex]![positions[rosterIndex]!]!
       positions[rosterIndex]! += 1
@@ -85,17 +90,18 @@ export async function runRosterCombat({
       try {
         if (!data) throw new Error('This unit could not be loaded under the roster’s selected rules.')
         if ('error' in data) throw new Error(data.error)
+        const half = roster.battle?.units[unitIndex]?.split && roster.battle.units[unitIndex]
         return {
           rosterIndex,
-          pickIndex,
-          name: [data.selected.name, ...data.companions.map((member) => member.selected.name)].join(' + '),
+          pickIndex: unitIndex,
+          name: [half ? half.name : data.selected.name, ...data.companions.map((member) => member.selected.name)].join(' + '),
           ...owner,
-          snapshot: rosterCombatSnapshot(data, roster.picks, roster.battle ? { units: roster.battle.units, pickIndex } : undefined),
+          snapshot: rosterCombatSnapshot(data, roster.picks, roster.battle ? { units: roster.battle.units, unitIndex } : undefined),
           live: Boolean(roster.battle),
           ...(data.attachmentErrors.length ? { error: data.attachmentErrors.map((error) => error.message).join('; ') } : {}),
         }
       } catch (error) {
-        return { rosterIndex, pickIndex, name: `Unit ${pickIndex + 1}`, ...owner, snapshot: null, error: errorMessage(error) }
+        return { rosterIndex, pickIndex: unitIndex, name: `Unit ${unitIndex + 1}`, ...owner, snapshot: null, error: errorMessage(error) }
       }
     })
   }

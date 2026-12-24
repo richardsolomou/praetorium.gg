@@ -93,4 +93,30 @@ describe('armyShelves', () => {
       ['a', 'z'],
     ])
   })
+
+  it('puts the second half of a split unit straight after its first, whichever half the Warlord leads', () => {
+    const half = (place: number, at: 1 | 2, overrides: Partial<UnitState> = {}) =>
+      unit({
+        key: at === 1 ? `${place}-squad` : `${place}-half-2`,
+        name: `Squad, half ${at}`,
+        group: 'battleline',
+        splitFrom: { key: `${place}-squad` },
+        ...overrides,
+      })
+    const order = (units: UnitState[]) => armyShelves(units, true)[0]!.entries.map((members) => members.map((entry) => entry.key))
+    // Two squads of one name, both split, so their names alone would put the first halves together.
+    const [first, other] = [half(0, 1), half(1, 1)]
+    const captain = unit({ key: '2-captain', group: 'character', warlord: true, attachedTo: '1-half-2' })
+    expect(order([first, other, captain, half(0, 2), half(1, 2)])).toEqual([
+      ['1-squad'],
+      ['1-half-2', '2-captain'],
+      ['0-squad'],
+      ['0-half-2'],
+    ])
+    // A half whose other half is destroyed keeps its own place.
+    expect(order([half(0, 1, { destroyed: true, alive: 0 }), unit({ key: 'a', name: 'Aa', group: 'battleline' }), half(0, 2)])).toEqual([
+      ['a'],
+      ['0-half-2'],
+    ])
+  })
 })

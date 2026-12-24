@@ -7,8 +7,9 @@ import { DialogBody, DialogDescription, DialogHeader, DialogTitle } from '../../
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
 import { casualtyOutcome, type Command, onTheTable, transportLabel, type UnitState } from '../../../core/battle'
 import { battleUnitCounts } from '../../../core/attachedUnits'
+import { heldWargearName } from '../../../core/unitSplit'
 import type { SendCommand } from './useCommand'
-import { armyShelves } from './armyUnits'
+import { armyShelves, halvesTogether } from './armyUnits'
 import { type Army, NO_UNITS, type Side, unitless } from '../../sides'
 import { ArmyIdentity } from './ArmyIdentity'
 import { Section } from '../rosters/builder/Section'
@@ -174,7 +175,7 @@ export function ArmyRoster({
        */}
       {lost.length ? (
         <Section title="Destroyed" count={lost.length} open={destroyedOpen} onOpenChange={setDestroyedOpen}>
-          <div className="phone-bleed">{lost.map((unit) => card(unit))}</div>
+          <div className="phone-bleed">{halvesTogether(lost, (unit) => unit).map((unit) => card(unit))}</div>
         </Section>
       ) : null}
     </div>
@@ -340,7 +341,7 @@ function BattleUnit({
       unit={{
         entryId: unit.entryId ?? unit.key,
         name: unit.name,
-        wargear: standingWargearCounts(unit),
+        wargear: standingWargearCounts(unit).map((piece) => ({ ...piece, name: heldWargearName(piece) })),
         attachment: null,
         enhancements: unit.enhancements ?? [],
         upgrades: unit.upgrades ?? [],
@@ -518,6 +519,8 @@ function ModelLines({
   return (
     <ul data-model-lines className="flex w-full min-w-0 flex-col gap-1.5">
       {lines.map((line, at) => {
+        // A split unit's half keeps the lines of the models its other half took, so a line's place names the same models on both.
+        if (!line.models) return null
         const { alive, damage } = standing[at]!
         const wounds = line.wounds ?? unit.wounds
         const rowClassName = `flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 ${alive ? '' : 'text-dim'}`
@@ -540,7 +543,11 @@ function ModelLines({
               {line.wargear.length ? (
                 <span className="block truncate text-2xs text-dim">
                   {/* A piece not carried one each, such as one storm bolter among four, says how many so it isn't read as everyone's. */}
-                  {line.wargear.map((piece) => (piece.count === line.models ? piece.name : `${piece.count}× ${piece.name}`)).join(', ')}
+                  {line.wargear
+                    .map((piece) =>
+                      piece.count === line.models && !piece.either ? piece.name : `${piece.count}× ${heldWargearName(piece)}`,
+                    )
+                    .join(', ')}
                 </span>
               ) : null}
             </span>

@@ -223,6 +223,14 @@ function describe(
       if (targetId === by) return command.deployed ? `${who} put ${unit} on the table` : `${who} held ${unit} in reserve`
       return command.deployed ? `${who} puts ${whose} ${unit} on the table` : `${who} holds ${whose} ${unit} in reserve`
     }
+    case 'split-unit': {
+      const unit = player?.roster?.built?.units.find((candidate) => candidate.key === command.unitKey)
+      const name = unit?.name ?? 'a unit'
+      if (!command.split) return `${who} puts ${whose} ${name} back together`
+      const first = command.split.models.reduce((total, count) => total + count, 0)
+      const transport = transportLabel(player?.units ?? [], command.split.transportKey) ?? 'a transport'
+      return `${who} splits ${whose} ${name}: ${first} start in ${transport}, ${(unit?.models ?? first) - first} in the other half`
+    }
     case 'pick-unit-grant': {
       const unit = player?.units.find((candidate) => candidate.key === command.unitKey)?.name ?? 'a unit'
       return command.picked

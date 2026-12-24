@@ -30,6 +30,7 @@ import { ReminderButton, type ReminderControls } from '../ReminderButton'
 import { Problem } from '../../../components/Problem'
 import { abilityRecordKey } from '../../../../core/datasheet'
 import { formatList } from '../../../../core/text'
+import { sameWargear } from '../../../../core/wargearNames'
 import type { DetachmentRule } from './useDetachmentRules'
 import { useWrittenAbilities } from './CustomUnit'
 
@@ -71,6 +72,8 @@ type Props = {
   scoutsFor?: readonly string[]
   /** The abilities the player wrote for the unit, listed with its own, and changed there while customising. */
   written?: WrittenAbilities
+  /** Abilities a split unit's half left with the other one, by name, which its datasheet leaves out. */
+  without?: readonly string[]
 }
 
 type WrittenAbilities = Parameters<typeof useWrittenAbilities>[0]
@@ -98,6 +101,7 @@ export function DatasheetPanel({
   everyWeapon = false,
   scoutsFor,
   written,
+  without,
 }: Props) {
   // Only once the player stops changing the list, so a held stepper asks once.
   const detachments = useSettled(detachmentIds)
@@ -179,7 +183,8 @@ export function DatasheetPanel({
         // The save shown with the profile, here or in the loadout around it, stands for the ability writing it out.
         abilities={[
           ...referenceAbilities(sheet.abilities, sheet.attachments).filter(
-            (ability) => !saves.length || !isWrittenInvulnerableSave(ability.name),
+            (ability) =>
+              (!saves.length || !isWrittenInvulnerableSave(ability.name)) && !without?.some((name) => sameWargear(name, ability.name)),
           ),
           ...carriedScouts(scoutsFor),
         ]}

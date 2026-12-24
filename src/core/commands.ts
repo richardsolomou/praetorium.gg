@@ -542,6 +542,12 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
                 transportRule: z.string().max(4_000).optional(),
                 transportAbility: z.string().max(200).optional(),
                 transportCapacity: printedTransportSchema.optional(),
+                splitsUnit: z
+                  .object({
+                    selectors: z.array(z.string().min(1).max(200)).min(1).max(20),
+                    oneHalfKeeps: z.array(name).min(1).max(10).optional(),
+                  })
+                  .optional(),
                 keywords: z.array(z.string().max(100)).max(60).optional(),
                 startsEmbarkedIn: id.optional(),
                 cpGains: z
@@ -576,6 +582,22 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
     unitKey: id,
     formation: z.enum(UNIT_FORMATIONS),
     transportKey: id.optional(),
+    playerId: id.optional(),
+  }),
+  z.object({
+    kind: z.literal('split-unit'),
+    // The original unit's key, which the half in the transport keeps; null puts the halves back together.
+    unitKey: id,
+    split: z
+      .object({
+        transportKey: id,
+        // The first half's models, by the original's model lines in order, or one count for a unit without lines.
+        models: z.array(z.number().int().min(0).max(100)).min(1).max(MODEL_LINES_MAX),
+        // The attached units that go with the first half.
+        joined: z.array(id).max(20),
+        keeps: z.union([z.literal(1), z.literal(2)]).optional(),
+      })
+      .nullable(),
     playerId: id.optional(),
   }),
   z.object({ kind: z.literal('pick-unit-grant'), unitKey: id, rule: name, picked: z.boolean(), playerId: id.optional() }),

@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SimulatorSide } from '../../../contracts/simulatorState'
+import type { UnitState } from '../../../core/battle'
 import { BATTLE_PICK, type CombatRule, type CombatRuleChoice } from '../../../core/combatRules'
 import { datasheetFixture } from '../../../core/datasheet.fixtures'
 import type { RosterPick } from '../../../core/roster'
 import { rosterCombatant } from '../../../shared/rosterCombatRules'
 import { preferenceBook } from '../../../server/combatPreferences.fixtures'
+import { battleCombatRoster } from './battleCombatRoster'
 import { type CombatRoster, useCombatant } from './useCombatant'
 
 const hooks = vi.hoisted(() => ({
@@ -231,6 +233,59 @@ it('detaches a leader the battle reports destroyed', () => {
   renderBattle(attached({ entryId: 'leader' }))
   hooks.effects.forEach((effect) => effect())
   expect(renderBattle(attached({ entryId: 'leader' })).picks.positioned[1]?.attachedTo).toBeUndefined()
+})
+
+describe('a unit attached through another to a split half', () => {
+  const PICKS = [{ entryId: 'squad' }, { entryId: 'leader', attachedTo: 0 }, { entryId: 'support', attachedTo: 1 }]
+  const SUPPORT = 2
+  /** A squad split three and two, its Leader with the second half and a Support unit with the Leader. */
+  const army = (second: Partial<UnitState> = {}) => {
+    const unit = (key: string, entryId: string, models: number, over: Partial<UnitState> = {}): UnitState => ({
+      key,
+      entryId,
+      name: key,
+      points: 100,
+      models,
+      alive: models,
+      damage: 0,
+      destroyed: false,
+      deployed: true,
+      formation: 'battlefield',
+      ...over,
+    })
+    const splitFrom = { key: '0-squad' }
+    const units = [
+      unit('0-squad', 'squad', 3, { splitFrom }),
+      unit('1-leader', 'leader', 1, { attachedTo: '0-half-2' }),
+      unit('2-support', 'support', 1, { attachedTo: '1-leader' }),
+      unit('0-half-2', 'squad', 2, { splitFrom, ...second }),
+    ]
+    const built = {
+      catalogueId: 'cat',
+      revision: 'rev',
+      limit: 2000,
+      detachment: 'Detachment',
+      disposition: 'disposition',
+      detachmentIds: ['detachment'],
+      picks: PICKS,
+      units: [],
+    }
+    const roster = battleCombatRoster({ name: 'Player', roster: { name: 'Army', text: '', built }, units })!
+    return { ...roster, pickIndex: SUPPORT }
+  }
+  const shown = (roster: CombatRoster) => {
+    renderBattle(roster)
+    hooks.effects.forEach((effect) => effect())
+    const { pickIndex, models, picks } = renderBattle(roster)
+    return { pickIndex, models, attachedTo: picks.positioned.map((pick) => pick.attachedTo) }
+  }
+
+  it('opens the half they are with, and only them once that half falls', () => {
+    expect(shown(army())).toEqual({ pickIndex: 0, models: 2, attachedTo: [undefined, 0, 1] })
+    // The Leader hosts them now, though the squad's other half still stands at the place the list gave their unit.
+    const fallen = army({ destroyed: true, alive: 0 })
+    expect(shown(fallen)).toEqual({ pickIndex: 1, models: 1, attachedTo: [undefined, undefined, 1] })
+  })
 })
 
 describe('a rule whose option the battle recorded for the unit', () => {

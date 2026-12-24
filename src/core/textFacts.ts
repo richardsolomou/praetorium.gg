@@ -2,6 +2,7 @@ import type { AttachmentClaim } from './attach'
 import type { ChoiceExtraUse, ChoiceOverride, ChoicePick, ChoiceRestriction, ChoiceSelection, StatedAllowance } from './battleChoices'
 import type { CombatFacts } from './combatReading'
 import type { ReminderSuggestion } from './reminders'
+import type { SplitsUnit } from './unitSplit'
 import type { FrozenCpGain, FrozenEventCpGain } from './abilityCp'
 import type { CoreAbility, WeaponProfileData } from './vsDataConstruction'
 import { hasTextTokens, textKey, textTokensIn, withoutText } from './sourceText'
@@ -166,6 +167,8 @@ export type TextFacts = {
   scopedMovementTools?: { tool: string; recipients: string[] }[]
   /** The most VS Data's `movement` entries always add to the rule's own unit's charge rolls, as Sigismund's Heir's 1. */
   chargeBonus?: number
+  /** The units a transport splits in two before the battle, and the abilities only one half keeps, by VS Data's `roster.splitsUnit`. */
+  splitsUnit?: SplitsUnit
   /** What the text allows a unit's battle choices, as a second Order, and the options it offers by their plural, as Orders. */
   battleChoiceAllowances?: StatedAllowance[]
   offeredOptions?: string[]

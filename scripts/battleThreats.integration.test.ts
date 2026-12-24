@@ -51,8 +51,8 @@ describe.skipIf(!holdsVsData(directory))('how far an army’s units reach in bat
     }
     const picks = [pick('Fire Dragons'), { ...pick('Fuegan'), attachedTo: 0 }]
     const units = [unitOf(picks[0]!.entryId, 0), unitOf(picks[1]!.entryId, 1, `0-${picks[0]!.entryId}`)]
-    const { rows, request } = survivingUnits(units, picks)
-    return { list, picks, range: armyThreats(rows, rosterCombatants(loaded, rules, { ...list, ...request }))[0]?.range }
+    const { rows, requests } = survivingUnits(units, picks)
+    return { list, picks, range: armyThreats(rows, rosterCombatants(loaded, rules, { ...list, ...requests[0]! }))[0]?.range }
   }
 
   // Burning Lance gives the unit's Melta weapons 6" more while Fuegan leads it.
@@ -67,8 +67,8 @@ describe.skipIf(!holdsVsData(directory))('how far an army’s units reach in bat
     const list = { catalogueId, detachmentIds: [detachment.id] }
     const entryId = unitNamed(loaded, catalogueId, 'Commander in Coldstar Battlesuit')
     const picks = [{ entryId, vs: vsFirstPickOf(loaded, list, entryId)! }]
-    const { rows, request } = survivingUnits([unitOf(entryId, 0)], picks)
-    const [threat] = armyThreats(rows, rosterCombatants(loaded, rules, { ...list, ...request }))
+    const { rows, requests } = survivingUnits([unitOf(entryId, 0)], picks)
+    const [threat] = armyThreats(rows, rosterCombatants(loaded, rules, { ...list, ...requests[0]! }))
     // The Detachment's Superior Craftsmanship takes the burst cannon's 18" to 24".
     expect([threat?.range, longest(list, picks, 0)]).toEqual([24, 24])
   })

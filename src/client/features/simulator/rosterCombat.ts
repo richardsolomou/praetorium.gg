@@ -14,6 +14,7 @@ import { fieldedRoster, fieldingPlayer } from '../rosters/fieldedRoster'
 type ProjectedCombatant = Omit<NonNullable<Awaited<ReturnType<typeof combatantDatasheet>>>, 'battleChoiceAllowances'>
 export type RosterCombatUnit = {
   rosterIndex: number
+  /** Its place in the roster, as `CombatRoster.pickIndex` names a unit. */
   pickIndex: number
   name: string
   /** Whose list the unit comes from, when a side fields more than one. */
@@ -65,10 +66,11 @@ function atBattleHealth<T extends CombatMember>(unit: T, live: LiveUnit) {
 export function rosterCombatSnapshot(
   projected: ProjectedCombatant,
   picks: readonly RosterPick[],
-  live?: { units: NonNullable<CombatRoster['battle']>['units']; pickIndex: number },
+  /** The battle army and the unit's place in it, which a split unit's second half has apart from its pick. */
+  live?: { units: NonNullable<CombatRoster['battle']>['units']; unitIndex: number },
 ): CombatantSnapshot {
   // An attached unit is one unit, so its members' copies of a rule all start on its host's recorded options.
-  const recorded = live?.units[live.pickIndex]?.picks
+  const recorded = live?.units[live.unitIndex]?.picks
   const data = {
     ...projected,
     rules: withBattlePicks(projected.rules, recorded),
@@ -78,7 +80,7 @@ export function rosterCombatSnapshot(
     [...data.rules, ...data.companions.flatMap((member) => member.rules)],
     live
       ? Object.assign(
-          combatDamageStateSelections(data.rules, live.units[live.pickIndex]!),
+          combatDamageStateSelections(data.rules, live.units[live.unitIndex]!),
           ...data.companions.map((member) =>
             combatDamageStateSelections(member.rules, live.units[member.pickIndex] ?? { models: 0, damage: 0 }),
           ),
@@ -112,5 +114,5 @@ export function rosterCombatSnapshot(
         return live ? atBattleHealth(fielded, live.units[member.pickIndex]!) : fielded
       }),
   }
-  return live ? atBattleHealth(snapshot, live.units[live.pickIndex]!) : snapshot
+  return live ? atBattleHealth(snapshot, live.units[live.unitIndex]!) : snapshot
 }

@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query'
 import { Shield, Swords } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { useMemo, useState } from 'react'
@@ -13,11 +12,10 @@ import { Problem } from '../../components/Problem'
 import { RuleText } from '../../components/RuleText'
 import { DatasheetUnit, datasheetUnit } from '../../components/UnitFromVsData'
 import { RetiredRulesVersion } from '../../offline/offlineRefusal'
-import { combatantDatasheetsQuery } from '../../queries'
 import type { Army, Side } from '../../sides'
 import { CARD_NAME_LINK } from './battleTints'
 import { PANEL_BAND, PANEL_INSET } from './panelBand'
-import { survivingUnits } from './threats'
+import { useSurvivingUnits } from './useSurvivingUnits'
 
 const ROW = cn('py-2', PANEL_INSET)
 const ICON = { attack: Swords, defence: Shield, penalty: null, ability: null }
@@ -40,20 +38,8 @@ function ArmyReminders({ view, side, army }: { view: BattleView; side: Side; arm
   const [opened, setOpened] = useState<PhaseLine | null>(null)
   const token = storedBattleToken(view.token)
   const built = army.roster?.built
-  const { rows, request } = useMemo(() => survivingUnits(army.units, built?.picks), [army.units, built?.picks])
-  const reads = request.pickIndices.length > 0
-  const { data, error } = useQuery({
-    // The same read as Threats, so opening it asks for nothing more.
-    ...combatantDatasheetsQuery({
-      catalogueId: built?.catalogueId ?? '',
-      detachmentIds: built?.detachmentIds ?? [],
-      ...request,
-      fielded: true,
-      fieldedAt: army.roster?.fieldedAt,
-      ...(token && army.rosterSeq ? { battle: { token, playerId: army.playerId, rosterSeq: army.rosterSeq } } : {}),
-    }),
-    enabled: reads,
-  })
+  // The same read as Threats, so opening it asks for nothing more.
+  const { rows, reads, data, error } = useSurvivingUnits(army, token)
   const units = useMemo(() => phaseUnits(rows, data), [rows, data])
   const standing = useMemo(
     () =>

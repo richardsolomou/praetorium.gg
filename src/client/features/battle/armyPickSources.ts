@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import type { UnitState } from '../../../core/battle'
+import { fieldedPlace, isSecondHalf, type UnitState } from '../../../core/battle'
 import type { BattleChoicePick } from '../../../core/battleChoices'
 import { type PickArmy, type PickGiver, type PickLine, unitChoiceKeys } from '../../../core/unitChoicePicks'
 import { storedBattleToken } from '../../../contracts/battles'
@@ -58,26 +58,30 @@ export function useArmyPickSources(
 /**
  * The pick each battle unit was fielded from, read without pricing the list, as where its rules version has left the
  * snapshot and only its frozen copy reads: setup's units follow the list's picks in order, so each takes the next pick
- * naming its datasheet, and one naming none matches no pick.
+ * naming its datasheet, and one naming none matches no pick. A split unit's second half stands after them and was fielded
+ * from the pick its first half was.
  */
 export function fieldedPlacement(
-  units: readonly Pick<UnitState, 'entryId'>[],
+  units: readonly Pick<UnitState, 'key' | 'entryId' | 'splitFrom'>[],
   picks: readonly { entryId: string }[],
 ): { key: number; entryId: string }[] {
   let next = 0
-  return units.map(({ entryId }) => {
+  const placed = units.map((unit) => {
+    const { entryId } = unit
+    if (isSecondHalf(unit)) return { key: -1, entryId: '' }
     const at = entryId ? picks.findIndex((pick, index) => index >= next && pick.entryId === entryId) : -1
     if (at < 0) return { key: -1, entryId: '' }
     next = at + 1
     return { key: at, entryId: entryId! }
   })
+  return units.map((unit, at) => (isSecondHalf(unit) ? (placed[fieldedPlace(units, unit)] ?? placed[at]!) : placed[at]!))
 }
 
 /**
  * The army's units as the battle stands, each attached unit once (`unitChoiceKeys`), with the picks and keywords its
  * standing members' combatants give, and every unit's pick for a friendly unit it selects, a destroyed one's marked so. A
  * destroyed unit is a line too, marked so, as a pick given it still holds in its window.
- * A battle unit reads the combatant of the pick priced at its place, and none where they differ.
+ * A battle unit reads the combatant of the pick priced at the place it was fielded at, and none where they differ.
  */
 export function armyPickSources(
   units: readonly UnitState[],
@@ -85,9 +89,9 @@ export function armyPickSources(
   combatants: readonly Combatant[],
 ): Omit<PickArmy, 'stratagems'> {
   const combatantOf = (key: string) => {
-    const at = units.findIndex((unit) => unit.key === key)
-    const pick = priced[at]
-    return pick && pick.entryId === units[at]!.entryId ? combatants[pick.key] : undefined
+    const unit = units.find((candidate) => candidate.key === key)
+    const pick = unit && priced[fieldedPlace(units, unit)]
+    return pick && pick.entryId === unit.entryId ? combatants[pick.key] : undefined
   }
   const lines: PickLine[] = []
   for (const unit of units) {
