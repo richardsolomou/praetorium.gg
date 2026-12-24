@@ -157,5 +157,7 @@ export function useFocusFire(
     /** The last sequence calculated, kept on screen while a new one is. */
     calculated: answer && 'result' in answer ? answer : undefined,
     error: current && answer && 'error' in answer ? answer.error : undefined,
+    /** The units can't attack as they are set up, so calculating again would say the same. */
+    refused: Boolean(current && answer && 'refused' in answer),
   }
 }

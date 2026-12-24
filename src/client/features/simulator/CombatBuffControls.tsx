@@ -145,7 +145,8 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
                   .filter(Boolean)
                   .join(' · ')
                 return (
-                  <div key={rule.id} className="min-w-0 space-y-0.5">
+                  // Two units fielded together can each print the same rule.
+                  <div key={`${rule.source}:${rule.id}`} className="min-w-0 space-y-0.5">
                     {picks ? (
                       <div className="space-y-1.5">
                         <div className="text-xs text-dim">{labelContent}</div>

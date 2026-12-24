@@ -19,10 +19,10 @@ Use the **+** beside the side's name. It only lists units that can legally join.
 
 Choose the first attacker, then **Add another attacker**, up to six in all. Each has its own unit, members, loadout and detachments, and can come from a roster. **Attacks in** says whether it shoots, fights or does both, and **Rules & buffs** under it holds its own rules.
 
-Every unit shoots in the order listed, then every unit fights in the same order. Each one attacks whatever the units before it might leave, with the exact chance of each outcome.
+Every unit shoots in the order listed, then every unit fights in the same order. The arrow beside **Attacker 3** and later moves that unit one place earlier. Each one attacks whatever the units before it might leave, with the exact chance of each outcome.
 
 - Weapon choices on the added units take the option that does most against the defender.
-- **Manual modifiers** to attacks, such as **Cover**, apply to the first unit only. The ones under **Defender** apply against every unit, apart from its **Command Re-roll**, which is spent against the first.
+- **Manual modifiers** to attacks, such as **Cover**, apply to **Attacker 1** only. The ones under **Defender** apply against every unit, apart from its **Command Re-roll**, which is spent against the first.
 - A stratagem can be used once in a phase, so turn it on for one attacker.
 
 Swapping sides leaves the added units behind, and swapping back brings them back.

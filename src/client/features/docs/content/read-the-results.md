@@ -6,10 +6,10 @@ A higher average doesn't always mean a better chance to wipe the unit. Only the 
 
 If the attacker would usually destroy the whole target, you may see **uncapped kills** instead of models lost. That's the average models destroyed if the target had enough models to absorb every attack.
 
-Under those figures, two more weigh the result against points. Hover or tap either for what it counts.
+Under **avg. damage** and **avg. models lost**, two more figures weigh the result against points. Hover or tap either for what it counts.
 
-- **Wounds per 100 pts** is the wounds the target loses on average for every 100 points attacking, attached units included. It counts wounds actually lost, so it stops at the target's total.
-- **Enemy pts removed** is the points of the models destroyed on average. Each unit's points, enhancements included, are shared equally between its models at the size it was fielded, so a wounded model still standing removes nothing.
+- **Per 100 pts** is the wounds the target loses on average for every 100 points attacking, attached units included. It counts wounds actually lost, so it stops at the target's total.
+- **Pts lost** is the points of the enemy models destroyed on average. Each unit's points, enhancements included, are shared equally between its models at the size it was fielded, so a wounded model still standing removes nothing.
 
 If a unit on either side has no points, the figure that needs them is left out.
 
@@ -25,7 +25,7 @@ Hover or tap a wounds or models figure to see the chance of at least each number
 
 ## See where each weapon's attacks stop
 
-Further down **Breakdown**, **Shooting by weapon** and **Melee by weapon** follow each weapon through its phase on its own, as averages:
+Further down **Breakdown**, **Shooting by weapon** and **Melee by weapon** follow each weapon through its phase on its own, as averages. Each step stands as high as the attacks still going, so the biggest drop is the roll that stops most of them:
 
 - **Attacks** it makes while the target still stands. A weapon makes none once the weapons before it have destroyed the target.
 - **Hits**, with extra hits from Sustained Hits.
@@ -37,7 +37,7 @@ Each weapon's damage adds up to the **Wounds** figure of that phase. Mortal woun
 
 ## Compare several attackers
 
-With more than one attacker, the bar shows what they do together. **Breakdown** starts with **Damage by attacker**: the wounds and models each unit takes, and its share of the damage. A unit attacking later meets a weaker target, so its share depends on the order. The phases and weapons below that are the first unit's on its own.
+With more than one attacker, the bar shows what they do together. **Breakdown** starts with **Damage by attacker**: the wounds and models each unit takes, and its share of the damage as a bar. A unit attacking later meets a weaker target, so its share depends on the order. The phases and weapons below that are the first unit's on its own.
 
 ## Recent simulations and sharing
 

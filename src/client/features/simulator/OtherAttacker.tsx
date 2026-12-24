@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent } from 'react'
-import { X } from 'lucide-react'
+import { ArrowUp, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { AttackerPhases } from '../../../contracts/simulatorState'
 import { ControlTooltip } from '../../components/ControlTooltip'
@@ -33,6 +33,9 @@ const PHASE_CHOICES = [
   ['melee', 'Melee only'],
 ] as const
 
+/** A small icon with a thumb's reach around it. */
+const TOUCH = 'max-sm:-mx-1 max-sm:-my-2 max-sm:size-11'
+
 /** Another unit attacking the same defender, chosen and equipped as the first is. */
 export function OtherAttacker({
   side,
@@ -43,6 +46,7 @@ export function OtherAttacker({
   defender,
   onPhases,
   onReport,
+  onEarlier,
   onRemove,
 }: {
   /** Its heading, such as "Attacker 2". */
@@ -54,6 +58,8 @@ export function OtherAttacker({
   defender: Combatant
   onPhases: (phases: AttackerPhases) => void
   onReport: (report: OtherAttackerReport) => void
+  /** Attacks before the unit now ahead of it, where that one can move. */
+  onEarlier?: () => void
   onRemove: () => void
 }) {
   const combatant = useCombatant(roster, initial)
@@ -87,27 +93,52 @@ export function OtherAttacker({
   return (
     // Only the first attacker's side opens the roster comparison, which fields one roster against another.
     <CompareRostersContext.Provider value={null}>
-      <section aria-label={side} className="phone-bleed border-t border-edge bleed-px-0 pb-3">
+      <section
+        aria-label={side}
+        tabIndex={-1}
+        className="phone-bleed scroll-mt-header scroll-mb-60 border-t border-edge bleed-px-0 pb-1.5 outline-none"
+      >
         <CombatantCard
           side={side}
           combatant={combatant}
           rosters={rosters}
           headingAction={
-            <ControlTooltip label={`Remove ${side.toLowerCase()}`}>
-              <Button variant="ghost" size="icon-sm" aria-label={`Remove ${side.toLowerCase()}`} onClick={onRemove}>
-                <X aria-hidden />
-              </Button>
-            </ControlTooltip>
+            <>
+              {onEarlier && combatant.pick ? (
+                <ControlTooltip label="Attack earlier">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className={TOUCH}
+                    aria-label={`Move ${side.toLowerCase()} earlier`}
+                    onClick={onEarlier}
+                  >
+                    <ArrowUp aria-hidden />
+                  </Button>
+                </ControlTooltip>
+              ) : null}
+              <ControlTooltip label="Remove from this attack">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className={TOUCH}
+                  aria-label={`Remove ${side.toLowerCase()} from this attack`}
+                  onClick={onRemove}
+                >
+                  <X aria-hidden />
+                </Button>
+              </ControlTooltip>
+            </>
           }
         />
-        <Choice label="Attacks in" ariaLabel={`${side} attacks in`} value={phases} choices={PHASE_CHOICES} onChange={onPhases} />
+        <Choice inline label="Attacks in" ariaLabel={`${side} attacks in`} value={phases} choices={PHASE_CHOICES} onChange={onPhases} />
         {unit ? (
-          <details className="mt-2">
-            <summary className="flex cursor-pointer list-none items-center gap-1.5 py-1.5 text-xs text-dim outline-none hover:text-bone focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
+          <details>
+            <summary className="flex cursor-pointer list-none min-h-11 items-center gap-1.5 text-xs text-dim sm:min-h-9 outline-none hover:text-bone focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
               <DisclosureChevron className="size-3.5" />
               Rules & buffs
             </summary>
-            <div className="pt-2">
+            <div className="pt-1 pb-2">
               <CombatBuffControls side={side} combatant={combatant} opponent={defender} />
             </div>
           </details>

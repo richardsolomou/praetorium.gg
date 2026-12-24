@@ -446,7 +446,7 @@ export function SimulatorBody({
                 secondRosters={rosterNavigation(1)}
                 fieldedRoster={fieldedRoster}
                 otherRosters={(index) => rosterNavigation(index + 2)}
-                onOtherRemoved={() => rosterRequests.current.forEach((_, index) => index > 1 && newRequest(index))}
+                onOthersReordered={() => rosterRequests.current.forEach((_, index) => index > 1 && newRequest(index))}
                 initial={
                   linked && sides
                     ? {
@@ -481,7 +481,7 @@ export function CombatSimulatorMatchup({
   firstRosters,
   secondRosters,
   otherRosters,
-  onOtherRemoved,
+  onOthersReordered,
   fieldedRoster,
   inDialog = false,
   initial,
@@ -496,8 +496,8 @@ export function CombatSimulatorMatchup({
   firstRosters?: RosterNavigation
   secondRosters?: RosterNavigation
   otherRosters?: (index: number) => RosterNavigation
-  /** The units after a removed one move up a place, so a roster still opening for any of them no longer has one. */
-  onOtherRemoved?: () => void
+  /** Units after the first changed places, so a roster still opening for any of them no longer has one. */
+  onOthersReordered?: () => void
   /** The roster a side names, with its current contents. */
   fieldedRoster?: (side: SessionSide | null) => CombatRoster | undefined
   inDialog?: boolean
@@ -616,6 +616,18 @@ export function CombatSimulatorMatchup({
       if (!held || Object.entries(change).every(([field, value]) => held[field as keyof OtherSlot] === value)) return slots
       return slots.map((slot) => (slot === held ? { ...slot, ...change } : slot))
     })
+  // Adding, moving and removing a unit each take away or displace the button that was pressed, so the focus follows the unit.
+  const attackers = useRef<HTMLDivElement>(null)
+  const focusNext = useRef<number | 'add' | null>(null)
+  useEffect(() => {
+    if (focusNext.current === null) return
+    const place = joined.findIndex(({ key }) => key === focusNext.current)
+    const sections = attackers.current?.querySelectorAll<HTMLElement>(':scope > section')
+    const target = place < 0 ? attackers.current?.querySelector<HTMLElement>('[data-add-attacker]') : sections?.[place]
+    focusNext.current = null
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView({ block: 'nearest' })
+  }, [joined])
   const joining = joined.flatMap(({ report, phases }) => (report?.joining ? [{ ...report.joining, phases }] : []))
   const linkedOthers = joined.length ? { others: joined.map((slot) => ({ side: otherSide(slot), phases: slot.phases })) } : {}
   const state = JSON.stringify({ v: 1, sides: [first.shared, second.shared], swapped: reversed, matchup, ...linkedOthers })
@@ -681,6 +693,7 @@ export function CombatSimulatorMatchup({
       attackerControl={
         <CombatantCard
           side="Attacker"
+          heading={joined.length ? 'Attacker 1' : 'Attacker'}
           combatant={attacker}
           rosters={reversed ? secondRosters : firstRosters}
           headingAction={
@@ -734,7 +747,7 @@ export function CombatSimulatorMatchup({
       }}
       otherAttackers={
         attacker.pick || joined.length ? (
-          <>
+          <div ref={attackers}>
             {joined.map((slot, index) => (
               <OtherAttackerCard
                 key={slot.key}
@@ -746,8 +759,20 @@ export function CombatSimulatorMatchup({
                 defender={defender}
                 onPhases={(phases) => editOther(slot.key, { phases })}
                 onReport={(report) => editOther(slot.key, { report })}
+                onEarlier={
+                  index
+                    ? () => {
+                        onOthersReordered?.()
+                        focusNext.current = slot.key
+                        editOthers((slots) =>
+                          slots.map((held, at) => (at === index - 1 ? slots[index]! : at === index ? slots[index - 1]! : held)),
+                        )
+                      }
+                    : undefined
+                }
                 onRemove={() => {
-                  onOtherRemoved?.()
+                  onOthersReordered?.()
+                  focusNext.current = 'add'
                   editOthers((slots) => slots.filter(({ key }) => key !== slot.key))
                 }}
               />
@@ -755,22 +780,27 @@ export function CombatSimulatorMatchup({
             <div className="phone-bleed space-y-2 border-t border-edge bleed-px-0 py-3">
               {joined.length ? (
                 <p className="text-xs text-dim">
-                  Units attack in this order, every unit shooting before any fights, and each meets what the ones before it leave. Manual
-                  modifiers to attacks apply to the first unit only.
+                  They attack in this order: every unit shoots, then every unit fights, and each meets what the ones before it leave. Manual
+                  modifiers to attacks apply to Attacker 1 only.
                 </p>
               ) : null}
               {joined.length < MAX_FOCUS_FIRE_ATTACKERS - 1 ? (
                 <Button
                   variant="outline"
-                  size="sm"
-                  onClick={() => editOthers((slots) => [...slots, { key: nextKey.current++, side: null, phases: 'both' }])}
+                  data-add-attacker
+                  className="max-sm:h-11"
+                  onClick={() => {
+                    const key = nextKey.current++
+                    focusNext.current = key
+                    editOthers((slots) => [...slots, { key, side: null, phases: 'both' }])
+                  }}
                 >
                   <Plus aria-hidden />
                   Add another attacker
                 </Button>
               ) : null}
             </div>
-          </>
+          </div>
         ) : null
       }
       defenderControl={<CombatantCard side="Defender" combatant={defender} rosters={reversed ? firstRosters : secondRosters} />}

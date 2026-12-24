@@ -324,6 +324,22 @@ export function CombatMatchup({
     [optimizationKey, setPreferences],
   )
   const combinedError = several ? focusFire?.error : currentOutcome?.answer.combined?.error
+  const retryable = !(several && focusFire?.refused)
+  // Held between calculations, as the results it sits in are drawn again only when something they show changes.
+  const combinedProblem = useMemo(
+    () =>
+      combinedError ? (
+        <Problem className={several ? 'text-xs' : 'mt-3'}>
+          {several ? combinedError : `Combined estimate: ${combinedError}`}
+          {retryable ? (
+            <Button className="ml-2" size="sm" variant="outline" onClick={retryCalculation}>
+              Retry
+            </Button>
+          ) : null}
+        </Problem>
+      ) : null,
+    [combinedError, several, retryable, retryCalculation],
+  )
   return (
     <>
       {/*
@@ -421,14 +437,7 @@ export function CombatMatchup({
             />
           </section>
         </div>
-        {combinedError ? (
-          <Problem className="mt-3">
-            Combined estimate: {combinedError}
-            <Button className="ml-2" size="sm" variant="outline" onClick={retryCalculation}>
-              Retry
-            </Button>
-          </Problem>
-        ) : null}
+        {several ? null : combinedProblem}
       </div>
       <CombatResults
         ranged={scenarios.ranged ? outcome?.answer.ranged?.result : undefined}
@@ -439,6 +448,7 @@ export function CombatMatchup({
         efficiency={efficiency}
         attackers={sequence?.shares}
         alone={several ? { name: shown.attacker ?? 'Attacker', combined: own } : undefined}
+        refused={several ? combinedProblem : undefined}
         updating={resultsUpdating}
         failed={failed || Boolean(joining?.failed)}
         inDialog={inDialog}

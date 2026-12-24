@@ -19,8 +19,20 @@ export type DrillQuestion = {
 }
 export type DrillAnswer = { question: DrillQuestion; guess: number }
 
+const leeway = (average: number) => Math.max(1, average / 5)
+
 /** Within one wound of the average, or a fifth of it for an attack that does more than five. */
-export const closeGuess = (guess: number, average: number) => Math.abs(guess - average) <= Math.max(1, average / 5)
+export const closeGuess = (guess: number, average: number) => Math.abs(guess - average) <= leeway(average)
+
+/** The lowest and highest guess that count as close, out of the wounds the target has. */
+export const closeRange = (average: number, wounds: number) => ({
+  from: Math.max(0, Math.ceil(average - leeway(average))),
+  to: Math.min(wounds, Math.floor(average + leeway(average))),
+})
+
+/** What a guess was, in the words an answer and the results both use. */
+export const guessVerdict = (guess: number, average: number) =>
+  closeGuess(guess, average) ? 'Close' : guess > average ? 'Too high' : 'Too low'
 
 /** The phase the unit does most in, which is the one a player would use it for, or none where neither is worth asking about. */
 export function drillPhase(answer: Partial<Record<CombatPhase, { result?: CombatResult } | null>>): CombatPhase | null {
