@@ -44,6 +44,9 @@ import {
   type Roster,
   type SubmitResult,
   type BattleState,
+  type PlayerId,
+  type Refusal,
+  undrawnSecondaries,
   openPlaces,
   pointsBudgetOf,
   pointsSpent,
@@ -911,17 +914,7 @@ export class PraetoriumService {
         snapshot: { seats: history.players, log: history.log },
         ...operation,
       },
-      (state) => {
-        if (groupRefusal) return groupRefusal
-        if (command.kind === 'begin-battle') return rules ? setupReferenceError(state, rules) : null
-        if (command.kind === 'set-prep' && state.status === 'playing') {
-          return rules ? repairPrepReferenceError(state, actor, command, rules) : null
-        }
-        if (command.kind === 'set-prep') return rules ? setupPrepError(state, command, rules) : null
-        if (command.kind === 'score' || command.kind === 'score-secondary' || command.kind === 'score-settlement')
-          return rules ? scoringCapError(state, actor, command, rules) : null
-        return null
-      },
+      (state) => groupRefusal ?? (rules ? rulesRefusal(state, actor, command, rules) : null),
       (state, submitted) => {
         if (rules) hydrateAuthoritativeAwards(state, rules)
         if (rules && submitted.kind === 'set-prep')
@@ -936,30 +929,8 @@ export class PraetoriumService {
             ),
           }
         }
-        if (sync) return submitted
-        if (submitted.kind === 'use-new-orders') {
-          const player = commandArmy(state, actor, submitted)
-          const remaining = (player?.secondaryDeck ?? []).filter(
-            (candidate) => !player?.secondaries.some((secondary) => secondary.key === candidate.key),
-          )
-          return remaining.length ? { ...submitted, secondary: remaining[this.randomIndex(remaining.length)]! } : submitted
-        }
-        if (submitted.kind !== 'draw-secondary' && submitted.kind !== 'draw-secondaries') return submitted
-        if (submitted.kind === 'draw-secondaries' && submitted.selected) return submitted
-        // Whose deck this is comes from the domain, so the cards cannot be taken off
-        // one side's deck and recorded against another's.
-        const player = commandArmy(state, actor, submitted)
-        const remaining = (player?.secondaryDeck ?? []).filter(
-          (candidate) => !player?.secondaries.some((secondary) => secondary.key === candidate.key),
-        )
-        if (!remaining.length) return submitted
-        if (submitted.kind === 'draw-secondary') return { ...submitted, secondary: remaining[this.randomIndex(remaining.length)]! }
-        const available = [...remaining]
-        const secondaries = submitted.secondaries
-          .slice(0, available.length)
-          .map(() => available.splice(this.randomIndex(available.length), 1)[0]!)
-          .filter(Boolean)
-        return { ...submitted, secondaries }
+        // A synced offline command keeps the cards its device drew.
+        return sync ? submitted : withServerDraw(state, actor, submitted, this.randomIndex)
       },
     )
     // A fielded list the append stored without a freeze, refused at fielding or past the battle's budget, freezes off the
@@ -1094,6 +1065,34 @@ function adminBattleSummary(history: BattleCard): AdminBattle {
     round: history.digest.round,
     players: history.players.map(({ id, name, side }) => ({ id, name, side })),
   }
+}
+
+/** What the loaded rules refuse of a command against the state it would land on, or null. */
+function rulesRefusal(state: BattleState, actor: PlayerId, command: Command, rules: LoadedRules): Refusal | null {
+  if (command.kind === 'begin-battle') return setupReferenceError(state, rules)
+  if (command.kind === 'set-prep') {
+    return state.status === 'playing' ? repairPrepReferenceError(state, actor, command, rules) : setupPrepError(state, command, rules)
+  }
+  if (command.kind === 'score' || command.kind === 'score-secondary' || command.kind === 'score-settlement')
+    return scoringCapError(state, actor, command, rules)
+  return null
+}
+
+/** The cards the server draws at random off the acting side's deck for a command that takes them; any other command, a chosen draw, or an empty deck comes back as submitted. */
+function withServerDraw(state: BattleState, actor: PlayerId, submitted: Command, randomIndex: (limit: number) => number): Command {
+  if (submitted.kind !== 'use-new-orders' && submitted.kind !== 'draw-secondary' && submitted.kind !== 'draw-secondaries') return submitted
+  if (submitted.kind === 'draw-secondaries' && submitted.selected) return submitted
+  // Whose deck this is comes from the domain, so the cards cannot be taken off
+  // one side's deck and recorded against another's.
+  const player = commandArmy(state, actor, submitted)
+  const remaining = player ? undrawnSecondaries(player) : []
+  if (!remaining.length) return submitted
+  if (submitted.kind !== 'draw-secondaries') return { ...submitted, secondary: remaining[randomIndex(remaining.length)]! }
+  const secondaries = submitted.secondaries
+    .slice(0, remaining.length)
+    .map(() => remaining.splice(randomIndex(remaining.length), 1)[0]!)
+    .filter(Boolean)
+  return { ...submitted, secondaries }
 }
 
 /** How an appended command finished the battle, read from the folds on either side of it rather than from its kind. */

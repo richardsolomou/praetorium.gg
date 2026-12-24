@@ -51,15 +51,12 @@ const name = z.string().min(1).max(ROSTER_NAME_MAX_LENGTH)
 export const CHOICE_LIMITS_MAX = 24
 export const CHOICE_LIMIT_ENTRIES_MAX = 16
 const choiceOptions = z.array(name).min(1).max(CHOICE_LIMIT_ENTRIES_MAX)
+const choiceCount = z.number().int().min(1).max(CHOICE_LIMIT_ENTRIES_MAX)
+const choiceRoll = z.object({ count: choiceCount, spends: z.boolean(), duplicates: z.enum(['rerolled', 'no-effect']) })
+const choiceLasts = z.enum(['phase', 'battle-round', 'next-own-turn', 'next-own-command-phase', 'battle', 'until-completed'])
 const choiceSelectionSchema = z.object({
-  choose: z.number().int().min(1).max(CHOICE_LIMIT_ENTRIES_MAX),
-  roll: z
-    .object({
-      count: z.number().int().min(1).max(CHOICE_LIMIT_ENTRIES_MAX),
-      spends: z.boolean(),
-      duplicates: z.enum(['rerolled', 'no-effect']),
-    })
-    .optional(),
+  choose: choiceCount,
+  roll: choiceRoll.optional(),
   at: z
     .array(
       z.union([
@@ -72,9 +69,16 @@ const choiceSelectionSchema = z.object({
     .min(1)
     .max(CHOICE_LIMIT_ENTRIES_MAX),
   repeat: z.enum(['free', 'once-per-battle']),
-  lasts: z.enum(['phase', 'battle-round', 'next-own-turn', 'next-own-command-phase', 'battle', 'until-completed']),
+  lasts: choiceLasts,
   stacks: z.literal(true).optional(),
   starts: choiceOptions.optional(),
+  // Each part's own pick of a pick made of parts (`ChoicePart`). A bundle from before parts strips them and reads the
+  // whole around them, which the compile writes never to limit more than the parts do.
+  parts: z
+    .array(z.object({ name, options: choiceOptions, choose: choiceCount, roll: choiceRoll.optional(), lasts: choiceLasts }))
+    .min(2)
+    .max(CHOICE_LIMIT_ENTRIES_MAX)
+    .optional(),
 })
 /** One rule's frozen pick limits (`FrozenChoiceLimit`), which only fielding writes; it drops any this refuses. */
 export const choiceLimitSchema = z.object({
@@ -589,6 +593,9 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
     // An earlier moment the use is recorded at instead, beside that round's others, or the corrected use moves to.
     missed,
     unitKey: id.optional(),
+    // The ability or Stratagem giving a unit's pick, as Master Tactician, so two givers' picks in one round stay apart.
+    // Read before anything sends it; a reader before it strips it and keeps the unit's newest pick that round.
+    source: name.optional(),
     playerId: id.optional(),
   }),
   z.object({ kind: z.literal('wound-unit'), unitKey: id, delta: z.number().int(), line: modelLine, playerId: id.optional() }),

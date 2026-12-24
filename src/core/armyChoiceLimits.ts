@@ -185,6 +185,37 @@ export function carriedOver(limit: FrozenChoiceLimit | undefined, uses: () => re
   return (option: string) => active.some((each) => sameOption(each, option))
 }
 
+/**
+ * What a correction of an army use to `option` (null: taken back), or a move of it into battle round `movedTo`, does to the
+ * copies later rounds carried of it (`carriedOver`), as the picked option still standing there: each later round with uses
+ * of the rule that carries its option holds one, until a round with uses of the rule carries none, as where the option
+ * was dropped or picked again, which starts a chain of its own. A round with no uses of the rule leaves the pick standing,
+ * so the chain goes on past it. Each copy follows the use to its new option, and goes where the use is taken back, where
+ * its round already has that option, or where a move leaves it before the use: null in the map.
+ */
+export function correctedCarries(
+  allUses: readonly ArmyChoiceUse[],
+  use: ArmyChoiceUse | undefined,
+  option: string | null,
+  movedTo?: number,
+): Map<ArmyChoiceUse, ArmyChoiceUse | null> {
+  const changes = new Map<ArmyChoiceUse, ArmyChoiceUse | null>()
+  if (!use || use.unitKey !== undefined) return changes
+  const uses = armyChoiceUsesOf(allUses, use.rule)
+  const rounds = [...new Set(uses.map((each) => each.round))].filter((round) => round > use.round).sort((left, right) => left - right)
+  for (const round of rounds) {
+    const copy = uses.find((each) => each.round === round && each.carried && sameOption(each.option, use.option))
+    if (!copy) break
+    const held = option !== null && uses.some((each) => each !== copy && each.round === round && sameOption(each.option, option))
+    if (option === null || held || (movedTo !== undefined && round <= movedTo)) changes.set(copy, null)
+    else if (!sameOption(copy.option, option)) {
+      const { overLimit: _stale, ...kept } = copy
+      changes.set(copy, { ...kept, option })
+    }
+  }
+  return changes
+}
+
 /** Whether a use spends its option: a once-per-battle rule's, unless it was rolled, or may have been, where a roll spends nothing. */
 const spends = (use: ArmyChoiceUse, selection: ChoiceSelection) =>
   selection.repeat === 'once-per-battle' && (!selection.roll || selection.roll.spends || use.rolled === false)
@@ -234,6 +265,11 @@ function locked(selection: ChoiceSelection, uses: readonly ArmyChoiceUse[], roun
   if (!latest.length) return false
   // Once completed, any option may be picked again, from the round it was completed in.
   if (selection.lasts === 'until-completed') return latest.some((use) => !completedBy(use, round))
+  return picksOnlyAtStart(selection)
+}
+
+/** Whether a rule picks only in the first battle round or before it, so its pick holds for the battle. */
+export function picksOnlyAtStart(selection: ChoiceSelection) {
   return selection.at.every(
     (moment) => !('phase' in moment) || moment.firstRoundOnly || Boolean(moment.rounds?.every((only) => only === 1)),
   )

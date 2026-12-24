@@ -31,6 +31,7 @@ import { unitSummaries } from '../shared/cataloguePicker'
 import { completeSteps, type Steps, type Stepwise, stepThrough, stepwise } from '../shared/steps'
 import { vsDataSummariesSteps } from './vsDataSummaries'
 import { attachmentIndexFor } from '../shared/vsBookAttachments'
+import { startup as timed } from './startupTimings'
 
 /**
  * How many rules versions that are not the default stay loaded at once, and how long one stays after its last read.
@@ -85,13 +86,16 @@ export function catalogueEditionLoaders(
   function* editionSteps(configuration: NonNullable<ReturnType<typeof configured>>): Steps<EditionContext> {
     const editionId = configuration.edition.id
     const target = editionDirectory(directory, configuration)
-    const catalogue = yield* loadCatalogueSteps(target, configuration.edition, { snapshotDirectory: directory })
+    // The base's own rules version is the base's release under its own IDs, so what the base read serves both.
+    const original = configuration.base ? (base() ?? undefined) : undefined
+    const catalogue = yield* loadCatalogueSteps(target, configuration.edition, { snapshotDirectory: directory, base: original })
     if (!catalogue) throw new Error(`edition ${editionId} has no catalogue data`)
     const rules = yield* loadRulesSteps(target, {
       iconDirectory: path.join(directory, 'icons'),
       snapshotDirectory: directory,
       rulesVersion: editionId,
       catalogue,
+      base: original && baseRules(),
     })
     if (runtime)
       for (const id of configuration.edition.catalogueIds) {
@@ -354,14 +358,24 @@ export function catalogueEditionLoaders(
    * Reference lists come next because every faction and datasheet page reads one.
    */
   function* construction(): Steps<void> {
-    const books = yield* servingBooks()
+    const books = yield* timed.steps('default rules versions', servingBooks())
     if (!runtime) return
+    yield* timed.steps('faction lists', factionLists(books))
+    yield* timed.steps('pickers', pickers(books))
+    yield* timed.steps('attachments', attachments(books))
+  }
+  type ServedBook = [LoadedCatalogue, LoadedRules | null, string]
+  function* factionLists(books: ServedBook[]): Steps<void> {
     for (const [catalogue, , id] of books) {
       const ready = preparedSummaries().get(id)
       if (ready) seedConstructionSummaries(catalogue, id, ready)
     }
     for (const [catalogue, , id] of books) yield* stepThrough(unitSummaries(catalogue, id, { factionCards: true, nonMatchedPlay: true }))
+  }
+  function* pickers(books: ServedBook[]): Steps<void> {
     for (const [catalogue, , id] of books) yield* pickerConstruction(catalogue, id)
+  }
+  function* attachments(books: ServedBook[]): Steps<void> {
     // A list's first price, and its book's datasheet pages, read the book's attachment index, which takes up to a
     // second to build; built here, no request holds the others while it builds one.
     for (const [catalogue, , id] of books) {
@@ -369,13 +383,11 @@ export function catalogueEditionLoaders(
       yield
     }
   }
-  function* servingBooks(): Steps<[LoadedCatalogue, LoadedRules | null, string][]> {
+  function* servingBooks(): Steps<ServedBook[]> {
     const original = base()
     const originalRules = baseRules()
     yield
-    const books: [LoadedCatalogue, LoadedRules | null, string][] = original
-      ? original.factions.map((faction) => [original, originalRules, faction.id])
-      : []
+    const books: ServedBook[] = original ? original.factions.map((faction) => [original, originalRules, faction.id]) : []
     for (const { edition } of composition?.editions ?? []) {
       if (!edition.default) continue
       const { catalogue, rules } = yield* stepThrough(contextLoad(edition.id)!)
@@ -540,7 +552,8 @@ export function catalogueEditionLoaders(
      * One revision of what every rules version in this snapshot prices from, which moves with a correction to any of them
      * and with how each is set up: its status, whether it is default or the base, which VS Data release it reads, and
      * which books it holds, since those decide how a version's picks are read and checked. A list can price a pick in
-     * the earlier rules version it was saved in, so a price stored for it answers under this too. A version's name or
+     * the earlier rules version it was saved in, so a price stored for it answers under this too, and so does the release
+     * pinned for a version no longer listed (`summaries.earlier`), which such a pick still builds on. A version's name or
      * description moves nothing.
      */
     everyPricesRevision: () => {
@@ -560,7 +573,10 @@ export function catalogueEditionLoaders(
             ] as const,
         )
         .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      every ??= hash('sha256', JSON.stringify([byId, setUp]), 'base64url')
+      const retired = (composition?.baseSources?.summaries?.earlier ?? [])
+        .map(({ release, revision }) => [release, revision] as const)
+        .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      every ??= hash('sha256', JSON.stringify([byId, setUp, retired]), 'base64url')
       return every
     },
     battleFactions: () => {

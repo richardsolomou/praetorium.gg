@@ -189,3 +189,23 @@ describe('battle roster sides', () => {
     expect(decodeSimulatorState(encodeSimulatorState(fromBattle))?.sides[0]?.roster).toEqual({ battle, pickIndex: 2 })
   })
 })
+
+describe('several attackers', () => {
+  const others = (count: number): SimulatorState => ({
+    ...state,
+    others: Array.from({ length: count }, () => ({ side: state.sides[1]!, phases: 'ranged' as const })),
+  })
+  it('restores every unit and the phases it attacks in', () => {
+    expect(decodeSimulatorState(encodeSimulatorState(others(5)))).toEqual(others(5))
+  })
+
+  it('opens no matchup with more attackers than are calculated', () => {
+    expect(decodeSimulatorState(encodeSimulatorState(others(6)))).toBeNull()
+  })
+
+  it('leaves a link made before them as it was', () => {
+    const earlier =
+      'eyJ2IjoxLCJzaWRlcyI6W3siY2F0YWxvZ3VlSWQiOiJuZWNyb25zIiwicGljayI6eyJlbnRyeUlkIjoiaW1tb3J0YWxzIn0sInJ1bGVzIjp7fX0sbnVsbF0sInN3YXBwZWQiOmZhbHNlfQ'
+    expect(encodeSimulatorState(decodeSimulatorState(earlier)!)).toBe(earlier)
+  })
+})

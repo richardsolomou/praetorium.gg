@@ -44,7 +44,8 @@ function useAccountControls() {
       const owner = me?.id
       // Forgotten while the session still exists, since the server only lets an account remove its own device.
       await Promise.all([forgetThisDevice(), forgetThisBrowser()])
-      const result = await authClient.signOut()
+      // Kept alive, so leaving or closing the page right after the press still signs the player out.
+      const result = await authClient.signOut({ fetchOptions: { keepalive: true } })
       if (result.error) throw new Error('Sign-out failed. Your saved work is still on this device. Try again.')
       stopLocalRuntime()
       clearWatchBattle()

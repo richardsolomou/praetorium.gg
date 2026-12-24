@@ -10,6 +10,7 @@ import {
   shownRuleChoices,
   woundsRemainingRange,
 } from './combatRules'
+import type { StratagemLimit } from './battle'
 import type { CombatOptions } from './combat'
 import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
 import { datasheetCharacteristicKind, datasheetProfileKind } from './datasheetStructure'
@@ -80,7 +81,14 @@ export type ChoiceSelection = {
   lasts: ChoiceLasts
   stacks?: true
   starts?: string[]
+  parts?: ChoicePart[]
 }
+/**
+ * One part of a pick made of parts, as Code Chivalric's Oath is a Deed and a Quality: its own options, `choose` of them or
+ * `roll` dice instead, holding as long as `lasts` says. Nothing limits a part on its own yet: the pick authority reads the
+ * selection around the parts, which never limits more than they do (`choiceSelectionOf` in vsDataEffects).
+ */
+export type ChoicePart = { name: string; options: string[]; choose: number; roll?: ChoiceSelection['roll']; lasts: ChoiceLasts }
 /**
  * Spent options of another rule, by name, the army may pick again: any of them, or only `options`, `count` times between
  * them, while its army has a unit matching `whileArmyHas`, as Mastered Doctrines needs Marneus Calgar.
@@ -110,6 +118,8 @@ export type ChoiceOverride = { rule: string; selection: ChoiceSelection }
 export type ChoiceRestriction = { rule: string; only: string[]; units: string[] }
 /** A pick as a unit holds it, with the ability or Enhancement that gives it, as Strategic Acumen. */
 export type BattleChoicePick = ChoicePick & { source: string }
+/** A pick a Stratagem gives its target, named by the Stratagem (`source`), with its battle key and how often it may be used. */
+export type StratagemChoicePick = BattleChoicePick & { stratagem: string; stratagemLimit: StratagemLimit }
 
 /** The allowances these texts state for the unit's choices; a leader's only while `attached`. */
 export const allowancesWhile = (stated: readonly StatedAllowance[], attached: boolean): Allowance[] =>

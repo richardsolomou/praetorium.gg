@@ -1,16 +1,23 @@
 # Docker Hub refuses CI runners' anonymous pulls once they hit its rate limit; public ECR serves the same official image.
 # The deploy pulls these digests from a GHCR copy instead (scripts/mirrorImages.ts); Dependabot bumps this reference.
 # Every architecture shares one build, so hashed assets match across image variants; only production dependencies differ.
-FROM --platform=$BUILDPLATFORM public.ecr.aws/docker/library/node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS build
-
+FROM --platform=$BUILDPLATFORM public.ecr.aws/docker/library/node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS toolchain
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
 RUN npm install --global pnpm@12.13.0
 WORKDIR /app
 
+# Each release bumps these versions. Without them the installs, and the image's dependency layer, stay the same until a
+# dependency changes, so a release builds, pushes and pulls the application alone.
+FROM toolchain AS manifests
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY mobile/package.json mobile/package.json
+RUN node -e "for (const file of ['package.json', 'mobile/package.json']) fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file)), version: undefined }))"
+
+FROM toolchain AS modules
+COPY --from=manifests /app ./
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --filter praetorium.gg --frozen-lockfile
 
+FROM toolchain AS build
 COPY . .
 ARG VITE_POSTHOG_HOST
 ARG VITE_POSTHOG_PROJECT_TOKEN
@@ -19,7 +26,11 @@ ARG GITHUB_SHA
 ARG POSTHOG_UPLOAD_SOURCEMAPS=false
 ARG HOG_HOST
 ARG HOG_PROJECT_ID
-RUN --mount=type=cache,target=/root/.cache/praetorium/runtime \
+# pnpm would see the versions the install went without and install again, mobile's dependencies included, before a script.
+ENV pnpm_config_verify_deps_before_run=false
+# The build's own dependencies are mounted, so they never enter the layer the image copies.
+RUN --mount=type=bind,from=modules,source=/app/node_modules,target=/app/node_modules,rw \
+    --mount=type=cache,target=/root/.cache/praetorium/runtime \
     --mount=type=secret,id=posthog_api_key,env=HOG_PERSONAL_API_KEY \
     set -eu; \
     if [ "$POSTHOG_UPLOAD_SOURCEMAPS" = true ]; then \
@@ -42,18 +53,14 @@ RUN --mount=type=cache,target=/root/.cache/praetorium/runtime \
     # The build's PostHog plugin uploads every client chunk and fails the build when an upload fails, so a dropped
     # connection reruns the build. The maps left after it belong to workers, which carry no chunk id to upload under.
     uploading pnpm build; \
-    find .output/public -type f -name '*.map' -delete; \
-    rm -rf node_modules
+    find .output/public -type f -name '*.map' -delete
 # Resolve sharp from the target platform's production dependencies.
 RUN rm -rf .output/server/node_modules/sharp .output/server/node_modules/@img
 
 # Installing for the target architecture from the build platform avoids running pnpm under emulation;
 # no production dependency needs its install script.
-FROM --platform=$BUILDPLATFORM public.ecr.aws/docker/library/node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS dependencies
-RUN npm install --global pnpm@12.13.0
-WORKDIR /app
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY mobile/package.json mobile/package.json
+FROM toolchain AS dependencies
+COPY --from=manifests /app ./
 ARG TARGETARCH
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     CI=true pnpm install --filter praetorium.gg --prod --frozen-lockfile --ignore-scripts \
@@ -62,14 +69,15 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
 FROM public.ecr.aws/docker/library/node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY --from=build --chown=node:node /app /app
 COPY --from=dependencies --chown=node:node /app/node_modules /app/node_modules
 RUN node -e "require('sharp')({ create: { width: 1, height: 1, channels: 3, background: 'black' } }).webp().toBuffer()"
+RUN mkdir /data && chown node:node /data
+# Linked, so BuildKit adds this layer without unpacking the cached ones under it. A linked copy can't look names up: 1000 is node.
+COPY --link --from=build --chown=1000:1000 /app /app
 
 ARG GITHUB_SHA
 LABEL org.opencontainers.image.source="https://github.com/richardsolomou/praetorium.gg"
 ENV NODE_ENV=production PORT=3000 DATA_DIR=/data CATALOGUE_RUNTIME_FETCH=true CATALOGUE_UPDATE_MODE=off GITHUB_SHA=$GITHUB_SHA
-RUN mkdir /data && chown node:node /data
 USER node
 EXPOSE 3000
 CMD ["node", "scripts/nodeServer.ts"]

@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
-import { type Dispatch, type SetStateAction, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type Dispatch, type SetStateAction, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RosterPick } from '../../../core/roster'
 import { type Fielded, setupPriceQuery } from '../../queries'
 import { keptUnits, pricedPicksOf, samePriceContext, survivingUnits } from './builder/pricePlaceholder'
@@ -36,18 +36,27 @@ export function useRosterPrice({
   settles?: boolean
 }) {
   const priceRequest = setupPriceQuery(frozen ? { ...setup, fielded: frozen } : setup, positioned, editable)
+  /** An earlier answer with whatever the list has since let go of taken out of it, or nothing where it priced another setup. */
+  const standIn = <T extends { units: readonly { key: number }[] }>(previous: T | null | undefined, previousKey?: readonly unknown[]) => {
+    if (!previous || !samePriceContext(previousKey, priceRequest.queryKey)) return undefined
+    const kept = survivingUnits(previousKey?.at(-1), positioned)
+    if (!kept) return undefined
+    const units = keptUnits(previous.units, kept)
+    return units === previous.units ? previous : { ...previous, units: [...units] }
+  }
+  // A frozen list already carries its cards and its total; the price is only the
+  // applied datasheet behind a unit somebody opened.
+  const enabled = Boolean(setup.catalogueId) && (!frozen || selected !== null)
   const {
-    data: priced,
+    data: answer,
     dataUpdatedAt: pricedAt,
-    isPlaceholderData: pricePending,
+    isPlaceholderData,
     isPending: priceLoading,
-    isError: priceFailed,
+    isError: requestFailed,
     refetch: retryPrice,
   } = useQuery({
     ...priceRequest,
-    // A frozen list already carries its cards and its total; the price is only the
-    // applied datasheet behind a unit somebody opened.
-    enabled: Boolean(setup.catalogueId) && (!frozen || selected !== null),
+    enabled,
     /**
      * The last answer, with whatever the list has since let go of taken out of it.
      *
@@ -55,14 +64,38 @@ export function useRosterPrice({
      * is not counted until then: a number one request behind corrects itself, and a
      * number this page worked out for itself could be wrong in ways it cannot know.
      */
-    placeholderData: (previous, previousQuery) => {
-      if (!previous || !samePriceContext(previousQuery?.queryKey, priceRequest.queryKey)) return undefined
-      const kept = survivingUnits(previousQuery?.queryKey.at(-1), positioned)
-      if (!kept) return undefined
-      const units = keptUnits(previous.units, kept)
-      return units === previous.units ? previous : { ...previous, units: [...units] }
-    },
+    placeholderData: (previous, previousQuery) => standIn(previous, previousQuery?.queryKey),
   })
+  // Reconnecting asks again for a list without an answer of its own, as one that failed offline. The app's queries run
+  // whatever the connection, which turns the query's own reconnect refetch off, and a refetch joins a read under way
+  // unless the query holds data, so one begun offline, which can wait on the device's rules with no end, is cancelled first.
+  const queryClient = useQueryClient()
+  const askAgain = useEffectEvent(() => {
+    if (!enabled || (answer && !isPlaceholderData)) return
+    void queryClient.cancelQueries({ queryKey: priceRequest.queryKey, exact: true }).then(() => retryPrice())
+  })
+  // The browser's own event, as React Query's online state starts online in every page and hears the connection only
+  // while something listens, so a builder opened offline would never hear it come back.
+  useEffect(() => {
+    const online = () => askAgain()
+    window.addEventListener('online', online)
+    return () => window.removeEventListener('online', online)
+  }, [])
+  // A failed price drops its placeholder, so the last answer is held here: a list that can't be priced, as offline before
+  // the rules download, keeps its cards at their last price, which is marked out of date, rather than reading as empty.
+  const [last, setLast] = useState<{ answer: NonNullable<typeof answer>; key: readonly unknown[] }>()
+  if (answer && !isPlaceholderData && last?.answer !== answer) setLast({ answer, key: priceRequest.queryKey })
+  // A price settles as null where the service can't price the list, as without its army's catalogue, which is failing too.
+  const failedFor = !frozen && !answer && (requestFailed || answer === null) ? hashKey(priceRequest.queryKey) : null
+  // Both read as failed, so a list holding an earlier price still offers Retry and drops the limits that price no longer proves.
+  const priceFailed = requestFailed || failedFor !== null
+  // Worked out again only for another failed request, as the key holds the picks `standIn` reads.
+  // oxlint-disable-next-line react/memo-dependencies, react-hooks/exhaustive-deps
+  const held = useMemo(() => (failedFor ? standIn(last?.answer, last?.key) : undefined), [failedFor, last])
+  // Held only while the answer is missing or null, which then still reads as unpriced where nothing is held.
+  const priced = held ?? answer
+  /** Whether the units and total shown are an earlier price's, as while the list reprices or after its price failed. */
+  const pricePending = isPlaceholderData || held !== undefined
   // The picks the last settled price was built from, which a placeholder keeps units of (`placeholderData`).
   const [pricedFrom, setPricedFrom] = useState(positioned)
   if (priced && !pricePending && pricedFrom !== positioned) setPricedFrom(positioned)
@@ -121,6 +154,8 @@ export function useRosterPrice({
     units,
     pickUnits,
     pricePending,
+    /** The units and total are an earlier price's because the list's own price failed. */
+    priceOutOfDate: held !== undefined,
     pricedPicks,
     priceLoading,
     priceFailed,

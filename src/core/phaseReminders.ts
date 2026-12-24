@@ -5,6 +5,7 @@ import { groupBy } from './collections'
 import { ACTIVATED_CONDITION, LEADING_CONDITION, UNSTATED_CONDITION } from './combatRuleCompiler'
 import { type CombatRule, type CombatRuleChoice, type CombatRuleEffect, shownRuleChoices, woundsRemainingRange } from './combatRules'
 import type { Datasheet } from './datasheet'
+import { isWrittenInvulnerableSave } from './datasheetStructure'
 import type { ReminderTiming } from './reminders'
 import { routeSlug } from './slug'
 
@@ -28,6 +29,8 @@ export type PhaseAbility = {
   vsDataId?: string
   /** It is the army's own rule, as Waaagh! is, rather than a unit's or a Detachment's. */
   armyRule?: true
+  /** What a player wrote of their custom unit's own ability, which no record summarises. */
+  words?: string
 }
 /** `attack` and `defence` are what the unit gains, `penalty` what holds its own attacks back, and `ability` a name alone. */
 export type PhaseLine = {
@@ -42,10 +45,13 @@ export type PhaseLine = {
   ability: PhaseAbility
 }
 /** `round` keeps it to the turn that opens the battle round, or the one that closes it. */
-type Slot = { phase: Phase | 'any'; turn: TurnScope; round?: true; firstRoundOnly?: true }
-type Placed = { slot: Slot; line: PhaseLine }
-/** Everything a unit does, by phase. `key` is null for the army's own rules, which come first. */
-export type PhaseUnit = { key: string | null; name: string; placed: readonly Placed[] }
+export type Slot = { phase: Phase | 'any'; turn: TurnScope; round?: true; firstRoundOnly?: true }
+export type Placed = { slot: Slot; line: PhaseLine }
+/**
+ * Everything a unit does, by phase. `key` is null for the army's own rules, which come first. `untimed` are the abilities
+ * no phase is recorded for, which a battle leaves to the datasheet and a whole list's phase sheet names (`phaseSheet`).
+ */
+export type PhaseUnit = { key: string | null; name: string; placed: readonly Placed[]; untimed: readonly PhaseAbility[] }
 
 const FIGHT: Slot = { phase: 'fight', turn: 'either' }
 const THEIR_SHOOTING: Slot = { phase: 'shooting', turn: 'opponent-turn' }
@@ -61,7 +67,7 @@ const CORE_SLOTS: Record<string, { slot: Slot; role: PhaseLine['role'] }> = {
 }
 
 /** A timing as the phase a player looks for it in: a turn starts in its Command phase and ends in its End phase. */
-function timingSlots({ firstRoundOnly, ...timing }: ReminderTiming): Slot[] {
+export function timingSlots({ firstRoundOnly, ...timing }: ReminderTiming): Slot[] {
   return momentSlots(timing).map((slot) => (firstRoundOnly ? { ...slot, firstRoundOnly: true } : slot))
 }
 function momentSlots({ moment, phase, turn }: Omit<ReminderTiming, 'firstRoundOnly'>): Slot[] {
@@ -276,6 +282,19 @@ const shortName = (name: string) => name.replace(/\s*\(once per [^)]*\)$/i, '')
 const RULE_SCOPES = new Set<CombatRule['scope']>(['unit', 'attached', 'detachment'])
 const ofArmy = (kind: string) => kind === 'faction' || kind === 'detachment'
 
+/** Core abilities the list itself answers, by who is attached to whom, or that `CORE_SLOTS` places for a unit whose every model has them. */
+const SETTLED_CORE = new Set(['leader', 'support', ...Object.keys(CORE_SLOTS)])
+/**
+ * Whether an ability with no phase says nothing more to a player reading the list: one the list or the datasheet's own
+ * figures already state, or a chip granted under a condition, whose granting rule is listed itself.
+ */
+const settledBefore = ({ kind, name, condition }: Datasheet['abilities'][number]) =>
+  (kind === 'core' && (SETTLED_CORE.has(coreSlug(name)) || Boolean(condition) || name.endsWith('*'))) ||
+  routeSlug(name) === 'transport' ||
+  isPrintedState(name)
+/** A datasheet's damaged profile or its invulnerable save written out, which are figures rather than something to do. */
+export const isPrintedState = (name: string) => /\bwounds remaining\b/i.test(name) || isWrittenInvulnerableSave(name)
+
 /**
  * Everything an army does, by phase: its own rules once, then each unit in `rows` order. `projections` answer the rows that
  * have a `pickIndex`, in order, as `combatantDatasheets` does.
@@ -283,6 +302,7 @@ const ofArmy = (kind: string) => kind === 'faction' || kind === 'detachment'
 export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly PhaseProjection[] = []): PhaseUnit[] {
   let read = 0
   const army: Placed[] = []
+  const armyUntimed: PhaseAbility[] = []
   // An army rule can also reach a unit whose datasheet doesn't print it, as an Order does, and stays the army's there.
   const armyRules = new Set(
     projections.flatMap((projection) =>
@@ -296,6 +316,7 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
     const projection = projections[read++]
     if (!projection) return []
     const own: Placed[] = []
+    const untimed: PhaseAbility[] = []
     const attached = projection.companions.length > 0
     // An Attached unit can hold one rule on several members, as a leader's: it shows once, by the first to hold it.
     const shown = new Set<string>()
@@ -329,23 +350,26 @@ export function phaseUnits(rows: readonly PhaseUnitRow[], projections: readonly 
           members,
         )
         ;(ofArmy(ability.kind) ? army : own).push(...placed)
+        if (!placed.length && !settledBefore(ability)) (ofArmy(ability.kind) ? armyUntimed : untimed).push(of)
       }
       // Rules the unit holds that none of its abilities names, as a Detachment's or its leader's.
       for (const rule of rules) {
         const slug = routeSlug(rule.name)
         if (matched.has(rule) || shown.has(slug)) continue
         const vsDataId = rule.summaryVsDataId ?? rule.vsDataId
-        const of = subject(rule.name, vsDataId ? { vsDataId } : {})
+        const of = subject(rule.name, { ...(vsDataId ? { vsDataId } : {}), ...(rule.customAbility ? { words: rule.description } : {}) })
         const { lines, menu } = ruleLines(rule, of, attached, bearer)
         // The army's own row already names a menu its units are given picks from.
         if (menu && armyRules.has(slug)) continue
         if (lines.length) shown.add(slug)
+        // A player's own ability is on no datasheet, so it is named here where its grants place it in no phase.
+        else if (rule.customAbility) untimed.push(of)
         ;(rule.scope === 'detachment' || armyRules.has(slug) ? army : own).push(...lines)
       }
     }
-    return [{ key, name, placed: own }]
+    return [{ key, name, placed: own, untimed }]
   })
-  return [{ key: null, name: 'Army rules', placed: army }, ...units]
+  return [{ key: null, name: 'Army rules', placed: army, untimed: armyUntimed }, ...units]
 }
 
 /** What to remember of one ability now, with each condition it holds under; none where it always does. */
@@ -420,11 +444,16 @@ function worthNaming({ slot, line }: Placed, reading: Reading, standing: UnitSta
 
 function remindersOf(unit: PhaseUnit, now: Reading): Reminder[] {
   const standing = unit.key === null ? undefined : now.standing.get(unit.key)
-  const woundsLeft = standing?.woundsLeft
+  return remindersIn(
+    unit.placed.filter((placed) => actsNow(placed.slot, now) && worthNaming(placed, now, standing)).map(({ line }) => line),
+    standing?.woundsLeft,
+  )
+}
+
+/** Lines read together, each once with every condition it holds under. */
+export function remindersIn(lines: readonly PhaseLine[], woundsLeft?: number): Reminder[] {
   const found = new Map<string, { line: PhaseLine; conditions: Set<string>; always: boolean }>()
-  for (const placed of unit.placed) {
-    const { slot, line } = placed
-    if (!actsNow(slot, now) || !worthNaming(placed, now, standing)) continue
+  for (const line of lines) {
     const range = line.bearer ? null : woundsRemainingRange(line.condition ?? '')
     const damaged = range && woundsLeft !== undefined
     if (damaged && (woundsLeft < range.min || woundsLeft > range.max)) continue

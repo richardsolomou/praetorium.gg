@@ -193,12 +193,14 @@
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* None at all: `transition-property` starts as `all`, so any duration here makes every element draw its old size
+     * for a few frames after a resize. */
+    transition-duration: 0s !important;
   }
 
   /* Its own rule: a browser without this pseudo-element would drop the whole list above. */
   ::details-content {
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
   }
 }
 
@@ -411,6 +413,11 @@ html[data-native-app='true'] [data-native-app-content][data-immersive='true'] {
   /* The round summary covers the bars and keeps room at its foot for a toast, so its button is never under one. */
   html:has([data-round-summary]) {
     --toast-bottom: calc(1rem + env(safe-area-inset-bottom));
+  }
+
+  /* The roster's points bar reports its height too, so a message about a unit never covers the total it changed. */
+  html:has([data-roster-footer]) {
+    --toast-bottom: calc(4.5rem + var(--roster-footer-height, 5rem) + env(safe-area-inset-bottom));
   }
 
   html:not([data-native-app='true']) [data-turn-control],
@@ -784,6 +791,54 @@ html[data-native-app='true'] [data-battle-sticky-header] {
   /* A Stratagem's part labels scale with the pack's small print rather than the screen's label size. */
   .pack-stratagem dt {
     font-size: 0.9em;
+  }
+
+  /*
+   * The phase sheet runs on through its columns, so a short phase leaves no gap beside it, and each phase opens on a solid
+   * bar a player can find across a table. A Stratagem's parts run on as sentences, since a column has no room for labels.
+   */
+  .pack-phases {
+    column-gap: 5mm;
+    font-size: 7.5pt;
+
+    @media print, (width >= 40rem) {
+      columns: 3;
+    }
+
+    .pack-section > h2 {
+      column-span: none;
+      margin: 0 0 1.2mm;
+      padding: 0.6mm 1.5mm;
+      background: #000 !important;
+      color: white !important;
+      font-size: 10pt;
+      print-color-adjust: exact;
+    }
+    .pack-subhead {
+      margin-top: 0;
+      border-bottom: 0.6pt solid #000 !important;
+    }
+    .pack-rule {
+      margin-bottom: 1.6mm;
+    }
+    .pack-stratagem {
+      :is(dl, dl > div) {
+        display: block;
+      }
+      dl > div + div {
+        margin-top: 0.4mm;
+      }
+      dt {
+        display: inline;
+        font-weight: 700;
+      }
+      dt::after {
+        content: ': ';
+      }
+      :is(dd, dd > p:first-child) {
+        display: inline;
+      }
+    }
   }
 }
 

@@ -1,5 +1,7 @@
-import { expect, it, vi } from 'vitest'
-import { type Command, type Roster, commandRefusal, reduceBattle } from '../core/battle'
+import { describe, expect, it, vi } from 'vitest'
+import { type ChoiceClock, choiceChangeBlocks, type FrozenChoiceLimit } from '../core/armyChoiceLimits'
+import { type ArmyChoiceUse, type BattleMoment, type Command, type Roster, commandRefusal, reduceBattle } from '../core/battle'
+import { PHASES } from '../core/battlePhases'
 import { ALICE, BOB, PLAYERS, log, roster as opponentList, turns } from '../core/battle.fixtures'
 import { commandSchema } from '../core/commands'
 import { withFrozenChoiceLimits } from '../shared/choiceLimits'
@@ -507,5 +509,275 @@ it('keeps a selection at a battle moment and a roll whose duplicates have no eff
   }
   expect(limitsOf({ ...fielded, built: { ...fielded.built!, choiceLimits: [{ rule: 'Combat Doctrines', selection }] as never } })).toEqual([
     { rule: 'Combat Doctrines', selection },
+  ])
+})
+
+// Nurgle's Gift and the four rules that change its pick, each record's `options` as VS Data v1.3.1 releases it
+// (rules-mfm-1-7-v1.3.1), under the Space Marines fixture's faction and Detachment IDs.
+describe('Nurgle’s Gift as the v1.3.1 records freeze it', () => {
+  const gift = 'death-guard.nurgles-gift-aura'
+  const maladies = 'death-guard.champions-of-contagion.manifold-maladies'
+  const ingredient = 'death-guard.champions-of-contagion.final-ingredient'
+  const cornucophagus = 'death-guard.champions-of-contagion.cornucophagus'
+  const pox = 'death-guard.paragons-of-putrescence.host-of-the-hybridised-pox'
+  const NAMES: Record<string, string> = {
+    [ingredient]: 'Final Ingredient',
+    [cornucophagus]: 'Cornucophagus',
+    [pox]: 'Host of the Hybridised Pox',
+  }
+  const plagues = ['Skullsquirm Blight', 'Rattlejoint Ague', 'Scabrous Soulrot']
+  const giftPick = (to: 'army' | 'unit') => ({
+    options: { picks: [{ lasts: 'battle', limit: 'once-per-battle', rule: ref(gift), to, with: 'adds' }] },
+  })
+  const records = [
+    rule(gift, 'Nurgle’s Gift (Aura)', {
+      options: { offered: ['Plagues'], selection: { at: [{ at: 'battle-formations' }], choose: 1, lasts: 'battle', repeat: 'free' } },
+      combat: combat({ choices: plagues.map((plague) => ({ ...option(plague), armyWide: true })), default: 0 }),
+    }),
+    rule(maladies, 'Manifold Maladies', {
+      combat: null,
+      options: {
+        overrides: [
+          {
+            rule: ref(gift),
+            selection: { at: [{ at: 'battle-formations' }, { at: 'round-start' }], choose: 1, lasts: 'battle', repeat: 'free' },
+          },
+        ],
+      },
+    }),
+    rule(ingredient, NAMES[ingredient]!, giftPick('army')),
+    rule(cornucophagus, NAMES[cornucophagus]!, giftPick('unit')),
+    rule(pox, NAMES[pox]!, giftPick('unit')),
+  ]
+  /** A Death Guard list under `detachmentRules`, its second squad bearing `enhancement`. */
+  const army = (detachmentRules: string[], enhancement?: string): Roster => {
+    const enhancements = enhancement ? [enhancement] : []
+    const catalogue = vsOnlyCatalogue(
+      vsOnlyLoaded({
+        definitions: {
+          faction: { [spaceMarines.faction]: vsRecord('Death Guard', { armyRules: [gift] }) },
+          detachment: {
+            [gladiusTaskForce.id]: vsRecord('Champions of Contagion', {
+              faction: spaceMarines.faction,
+              rules: detachmentRules,
+              enhancements,
+            }),
+          },
+          enhancement: Object.fromEntries(
+            enhancements.map((id) => [
+              id,
+              vsRecord(NAMES[id]!, { detachment: gladiusTaskForce.id, type: 'model', eligibility: { anyOf: [{}] } }),
+            ]),
+          ),
+          unit: { [intercessorSquad.unit]: squadRecordWith({ abilities: [] }) },
+        },
+        factions: [
+          {
+            id: spaceMarines.faction,
+            detachments: [{ id: gladiusTaskForce.id, dp: 3, enhancements: enhancements.map((id) => ({ id, points: 20 })) }],
+            units: [],
+          },
+        ] as never,
+        rules: records,
+      }),
+    )
+    const bearer = enhancement ? { ...pick, vs: { ...pick.vs, enhancement } } : pick
+    return withFrozenChoiceLimits({ ...fielded, built: { ...fielded.built!, picks: [pick, bearer] } }, catalogue)
+  }
+  const press = (picked: string, alongside?: string[]): Command => ({
+    kind: 'use-army-choice',
+    rule: 'Nurgle’s Gift (Aura)',
+    option: picked,
+    ...(alongside ? { alongside } : {}),
+  })
+  /** Round 2's answers, Rattlejoint Ague picked at battle formations: a new Gift alone, and one beside it, then what is active. */
+  const round2 = (list: Roster) => {
+    const entries: [string, Command][] = [
+      [ALICE, stored(list)],
+      [BOB, opponentList('Tyranids')],
+      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+      [ALICE, press('Rattlejoint Ague')],
+      ...turns(6, ALICE),
+      ...turns(6, BOB),
+    ]
+    const start = reduceBattle(PLAYERS, log(...entries))
+    const beside = press('Scabrous Soulrot', ['Rattlejoint Ague'])
+    const after = reduceBattle(PLAYERS, log(...entries, [ALICE, beside]))
+    return {
+      alone: commandRefusal(start, ALICE, press('Scabrous Soulrot'))?.code ?? null,
+      beside: commandRefusal(start, ALICE, beside)?.code ?? null,
+      active: after.players[0]!.choiceUses.filter((use) => use.round === 2).map((use) => [use.option, use.carried]),
+    }
+  }
+  const once = {
+    rule: 'Nurgle’s Gift (Aura)',
+    selection: expect.objectContaining({ choose: 1, at: [{ moment: 'battle-formations' }], repeat: 'free', lasts: 'battle' }),
+  }
+  const eachRound = {
+    rule: 'Nurgle’s Gift (Aura)',
+    selection: expect.objectContaining({ at: [{ moment: 'battle-formations' }, expect.objectContaining({ moment: 'round-start' })] }),
+    selectionFrom: 'Manifold Maladies',
+  }
+
+  it('picks one Gift for the battle', () => {
+    const list = army([])
+    expect([limitsOf(list), round2(list)]).toEqual([[once], { alone: 'pick-limit', beside: 'pick-limit', active: expect.anything() }])
+  })
+
+  it('picks a new Gift in place of the last as each round begins under Manifold Maladies', () => {
+    const list = army([maladies])
+    expect([limitsOf(list), round2(list)]).toEqual([[eachRound], { alone: null, beside: 'pick-limit', active: expect.anything() }])
+  })
+
+  it('takes a second Gift for the army beside the first while Final Ingredient adds one', () => {
+    const list = army([maladies], ingredient)
+    expect([limitsOf(list), round2(list)]).toEqual([
+      [{ ...eachRound, addedBy: ['Final Ingredient'] }],
+      {
+        alone: null,
+        beside: null,
+        active: [
+          ['Rattlejoint Ague', true],
+          ['Scabrous Soulrot', undefined],
+        ],
+      },
+    ])
+  })
+
+  // Both give their bearer's unit a second Gift, its own pick on the datasheet: the army's limits stay as they are.
+  it.each([
+    ['Cornucophagus', cornucophagus],
+    ['Host of the Hybridised Pox', pox],
+  ])('leaves the army one Gift beside %s', (_, enhancement) => {
+    const list = army([], enhancement)
+    expect([limitsOf(list), round2(list)]).toEqual([[once], { alone: 'pick-limit', beside: 'pick-limit', active: expect.anything() }])
+  })
+})
+
+// Code Chivalric's Oath, a Deed and a Quality each chosen or rolled on its own as Read Mission Objectives ends, and Heroes
+// of Legend's extra Oaths, as VS Data is to record them (vs-data selection.parts). The option names are placeholders.
+const DEEDS = ['First Deed', 'Second Deed', 'Third Deed']
+const QUALITIES = ['First Quality', 'Second Quality', 'Third Quality']
+const oath = {
+  choose: 1,
+  roll: { count: 1, spends: true, duplicates: 'no-effect' },
+  at: [{ at: 'read-mission-objectives' }],
+  repeat: 'free',
+  lasts: 'until-completed',
+  parts: [
+    { name: 'Deed', options: DEEDS },
+    { name: 'Quality', options: QUALITIES, lasts: 'battle' },
+  ],
+}
+const knights = (heroes: boolean) =>
+  catalogueWith(['x.code-chivalric'], heroes ? ['x.heroes-of-legend'] : [], [
+    rule('x.code-chivalric', 'Code Chivalric', {
+      options: { selection: oath },
+      combat: combat({
+        choices: [
+          ...DEEDS.map((name) => ({ option: name, armyWide: true, conditions: [{ kind: 'option' }], effects: [] })),
+          ...QUALITIES.map((name) => ({ ...option(name), armyWide: true })),
+        ],
+        default: 0,
+      }),
+    }),
+    rule('x.heroes-of-legend', 'Heroes of Legend', {
+      options: {
+        overrides: [
+          {
+            rule: ref('x.code-chivalric'),
+            selection: {
+              ...oath,
+              at: [{ at: 'read-mission-objectives' }, { at: 'turn-start', turn: 'own' }],
+              repeat: 'once-per-battle',
+              stacks: true,
+            },
+          },
+        ],
+      },
+    }),
+  ])
+const partsOf = (roll: Record<string, unknown>) => [
+  { name: 'Deed', options: DEEDS, choose: 1, roll, lasts: 'until-completed' },
+  { name: 'Quality', options: QUALITIES, choose: 1, roll, lasts: 'battle' },
+]
+
+it('freezes a pick in parts with each part’s own pick, and the whole in the terms a reader before parts reads', () => {
+  const parts = partsOf(oath.roll)
+  expect([limitsOf(withFrozenChoiceLimits(fielded, knights(false))), limitsOf(withFrozenChoiceLimits(fielded, knights(true)))]).toEqual([
+    [{ rule: 'Code Chivalric', selection: { choose: 2, at: [{ moment: 'battle-formations' }], repeat: 'free', lasts: 'battle', parts } }],
+    [
+      {
+        rule: 'Code Chivalric',
+        selection: {
+          choose: 2,
+          at: [{ moment: 'battle-formations' }, { moment: 'turn-start', phase: null, turn: 'your-turn' }],
+          repeat: 'once-per-battle',
+          lasts: 'battle',
+          stacks: true,
+          parts,
+        },
+        selectionFrom: 'Heroes of Legend',
+      },
+    ],
+  ])
+})
+
+// Alice's army, going first; until a reader of parts limits each part, the pick authority reads the whole. A bundle from
+// before parts strips them, from the facts it is sent as from the list it freezes, and reads the same whole.
+const clockAt = (now: BattleMoment): ChoiceClock => ({
+  now,
+  order: (moment) => ((moment.round - 1) * 2 + (moment.turn === ALICE ? 0 : 1)) * PHASES.length + PHASES.indexOf(moment.phase),
+  own: (turn) => turn === ALICE,
+})
+const oathUse = (name: string, round: number, extra: Pick<ArmyChoiceUse, 'rolled' | 'completed'> = {}): ArmyChoiceUse => ({
+  rule: 'Code Chivalric',
+  option: name,
+  round,
+  phase: 'command',
+  turn: ALICE,
+  ...extra,
+})
+/** What the authority blocks of each use recorded in turn after the ones before it, by option. */
+const blocked = (limit: FrozenChoiceLimit, uses: ArmyChoiceUse[]) =>
+  uses.flatMap((use, at) => {
+    const block = choiceChangeBlocks(limit, uses.slice(0, at), clockAt({ round: use.round, phase: 'command', turn: ALICE }), {
+      removed: [],
+      added: [use],
+    }).get(use.option)
+    return block ? [`${use.option}: ${block}`] : []
+  })
+
+it('blocks no legal Oath, to a reader of parts or one before them, which strips them', () => {
+  const frozen = (heroes: boolean) => {
+    const limit = limitsOf(withFrozenChoiceLimits(fielded, knights(heroes)))![0]!
+    const { parts: _parts, ...stripped } = limit.selection!
+    return [limit, { ...limit, selection: stripped }]
+  }
+  // A chosen Deed and a rolled Quality, then the Quality corrected to another in round 2.
+  const deed = oathUse(DEEDS[0]!, 1, { rolled: false })
+  const quality = oathUse(QUALITIES[0]!, 1, { rolled: true })
+  const corrected = (limit: FrozenChoiceLimit) =>
+    choiceChangeBlocks(limit, [deed, quality], clockAt({ round: 2, phase: 'command', turn: ALICE }), {
+      removed: [quality],
+      added: [{ ...quality, option: QUALITIES[1]! }],
+    }).size
+  // With Heroes of Legend, an extra Oath as each Deed is completed, no option twice, the earlier Qualities staying.
+  const extraOaths = [
+    oathUse(DEEDS[0]!, 1, { rolled: true, completed: 2 }),
+    oathUse(QUALITIES[0]!, 1, { rolled: false }),
+    oathUse(DEEDS[1]!, 3, { rolled: false, completed: 4 }),
+    oathUse(QUALITIES[1]!, 3, { rolled: true }),
+    oathUse(DEEDS[2]!, 5, { rolled: true }),
+    oathUse(QUALITIES[2]!, 5, { rolled: true }),
+  ]
+  expect([
+    ...frozen(false).map((limit) => [blocked(limit, [deed, quality]), corrected(limit)]),
+    ...frozen(true).map((limit) => [blocked(limit, extraOaths), corrected(limit)]),
+  ]).toEqual([
+    [[], 0],
+    [[], 0],
+    [[], 0],
+    [[], 0],
   ])
 })

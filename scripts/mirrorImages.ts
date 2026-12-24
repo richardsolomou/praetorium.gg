@@ -3,6 +3,7 @@
 // files keep the source references, so Dependabot still bumps them.
 //
 //   node scripts/mirrorImages.ts services                  sets the `images` output: the local stack's images, as copies
+//   node scripts/mirrorImages.ts names                     prints those copies' names without checking that they exist
 //   node scripts/mirrorImages.ts dockerfile <from> <to>    writes <from> to <to> with each pinned base image as its copy
 //
 // IMAGE_MIRROR names the GHCR prefix, and Docker must be signed in to it. A service image the mirror can't serve fails the
@@ -58,6 +59,10 @@ if (command === 'services') {
   console.error(`Service images: ${images}`)
   if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, `images=${images}\n`)
   else console.log(images)
+} else if (command === 'names') {
+  console.log(
+    JSON.stringify(Object.fromEntries(Object.entries(serviceImages).map(([name, source]) => [name, mirroredImage(source, mirror)]))),
+  )
 } else if (command === 'dockerfile' && paths.length === 2) {
   const [from, to] = paths as [string, string]
   let dockerfile = await readFile(from, 'utf8')
@@ -72,5 +77,5 @@ if (command === 'services') {
   }
   await writeFile(to, dockerfile)
 } else {
-  throw new Error('Usage: node scripts/mirrorImages.ts services | dockerfile <from> <to>')
+  throw new Error('Usage: node scripts/mirrorImages.ts services | names | dockerfile <from> <to>')
 }

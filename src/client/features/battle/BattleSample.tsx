@@ -14,7 +14,7 @@ import { asSentence } from '../../text'
 import { PaintedBattle } from './battleColours'
 import { Scoreboard } from './Scoreboard'
 import { Tracker } from './Tracker'
-import { DOUBLE_TAP_MS, type SendCommand } from './useCommand'
+import { type CommandProblem, DOUBLE_TAP_MS, type SendCommand } from './useCommand'
 
 type Answer = Awaited<ReturnType<typeof sampleBattle>>
 
@@ -36,7 +36,7 @@ export function BattleSample() {
     gcTime: 0,
   })
   const [played, setPlayed] = useState<Answer | null>(null)
-  const [problem, setProblem] = useState<string | null>(null)
+  const [problem, setProblem] = useState<CommandProblem | null>(null)
   const [sending, setSending] = useState(0)
   // Held briefly after each answer, as the tracker holds its controls: the next screen puts a control under the same
   // finger, so a double tap would act twice.
@@ -62,13 +62,13 @@ export function BattleSample() {
       if (queuedOn !== basis.current) {
         // Dropped with the command that failed ahead of it.
       } else if (next.length > SAMPLE_COMMAND_LIMIT) {
-        setProblem('The sample battle can’t go any further. Start over to play it again.')
+        setProblem({ text: 'The sample battle can’t go any further. Start over to play it again.' })
         basis.current += 1
       } else {
         try {
           const answer = await sampleBattle({ data: { commands: next } })
           if (queuedOn === basis.current) {
-            setProblem(answer.refusal && asSentence(answer.refusal))
+            setProblem(answer.refusal ? { text: asSentence(answer.refusal) } : null)
             setSettling(true)
             window.clearTimeout(settled.current)
             settled.current = window.setTimeout(() => setSettling(false), DOUBLE_TAP_MS)
@@ -81,7 +81,7 @@ export function BattleSample() {
           }
         } catch {
           if (queuedOn === basis.current) {
-            setProblem('The sample battle didn’t answer. Try again.')
+            setProblem({ text: 'The sample battle didn’t answer. Try again.' })
             basis.current += 1
           }
         }
@@ -152,7 +152,7 @@ export function BattleSample() {
             </p>
             {problem ? (
               <p role="alert" className="mt-2 text-center text-sm text-destructive">
-                {problem}
+                {problem.text}
               </p>
             ) : null}
           </div>

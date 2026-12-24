@@ -2,6 +2,7 @@ import {
   Archive,
   ArchiveRestore,
   Calculator,
+  ChartNoAxesColumn,
   Copy,
   Download,
   EllipsisVertical,
@@ -9,6 +10,7 @@ import {
   GitBranchPlus,
   Group,
   List,
+  ListOrdered,
   HandHelping,
   Lock,
   LockOpen,
@@ -71,6 +73,8 @@ export function RosterActionsMenu({
   onDelete,
   onTestTargets,
   onPlanDeployment,
+  onPhaseSheet,
+  onStats,
   onReadOnlyMode,
 }: {
   editable: boolean
@@ -104,6 +108,8 @@ export function RosterActionsMenu({
   onDelete: () => void
   onTestTargets: () => void
   onPlanDeployment: () => void
+  onPhaseSheet: () => void
+  onStats: () => void
   onReadOnlyMode: (next: boolean) => void
 }) {
   const battle = useNewBattle()
@@ -194,6 +200,17 @@ export function RosterActionsMenu({
       <MapPinned /> Plan deployment
     </DropdownMenuItem>
   ) : null
+  // Both read the current data, so a list a battle or tournament froze offers neither.
+  const readItems = !frozen ? (
+    <>
+      <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_phase_sheet_opened', onPhaseSheet)}>
+        <ListOrdered /> Phase sheet
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_stats_opened', onStats)}>
+        <ChartNoAxesColumn /> List stats
+      </DropdownMenuItem>
+    </>
+  ) : null
 
   // One trigger for both menus, so the guide finds the same control on a list the reader can edit and one they can't.
   const actionsTrigger = (
@@ -219,6 +236,7 @@ export function RosterActionsMenu({
         ) : null}
         {testTargets}
         {planItem}
+        {readItems}
       </MenuSection>
     ) : null
 

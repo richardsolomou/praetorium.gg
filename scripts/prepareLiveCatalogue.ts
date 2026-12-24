@@ -2,7 +2,8 @@
  * `tsx scripts/prepareLiveCatalogue.ts <target> [--publish]` follows upstream from the target's published live
  * catalogue, as a replica's refresh does, and prepares the result for this checkout's compiler, so the release's new
  * replica downloads its catalogue instead of compiling it. With `--publish`, which only releases pass, it publishes
- * the refreshed catalogue for the replica to start from.
+ * the refreshed catalogue for the replica to start from. RELEASE_JOB names this run's release job when it runs beside
+ * this one: publishing waits for it, since a failed release would leave the running version without an archive it can use.
  *
  * `tsx scripts/prepareLiveCatalogue.ts --pinned` prepares the pinned snapshot, which a replica starts from when the
  * live catalogue is unavailable.
@@ -18,6 +19,7 @@ import { catalogueAuthoring, compilerFingerprint } from './lib/compilerSources'
 import { refreshLiveCatalogue } from './lib/liveCatalogue'
 import { fetchLiveCatalogue, publishLiveCatalogue } from './lib/liveCatalogueArchive'
 import { liveRevisionId, prepareLiveRevision, readLiveRevisionSources } from './lib/liveCatalogueRefresh'
+import { runJobs, waitForReleaseJob } from './releasedRevision'
 
 const {
   values: { pinned = false, publish = false },
@@ -51,6 +53,7 @@ try {
     const directory = path.join(live.directory, 'catalogue')
     if (!refreshed) await prepareCatalogueOutputs(directory, path.join(staging, 'outputs'), compiler)
     else if (publish) {
+      if (process.env.RELEASE_JOB) await waitForReleaseJob(process.env.RELEASE_JOB, runJobs)
       const { key } = readLiveRevisionSources(live.directory)
       console.log(`Live catalogue archive ${await publishLiveCatalogue(directory, target, { authoring, sources: key }, published)}`)
     }

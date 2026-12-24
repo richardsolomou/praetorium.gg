@@ -10,7 +10,7 @@ import type { LoadedRules } from '../src/shared/rules'
 import { savedVersionOf, vsDefinitionsOf, vsUnitIdOf } from '../src/shared/vsDataBuild'
 import { SAVED_CHOICE_UNAVAILABLE } from '../src/shared/vsDataLegality'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
-import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { holdsSummaries } from './lib/vsSnapshotPicks'
 
 // Saved picks still hold the VS IDs of two retired rules versions, which the snapshot keeps only the construction files
@@ -22,7 +22,7 @@ describe.skipIf(!holdsSummaries(directory))('saved picks of a retired release li
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
   beforeAll(() => {
-    ;({ catalogue: loaded, rules } = loadSnapshot(directory))
+    ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
   })
 
   /** A pick as the retired version saved it: its first pick there, with `options` over it. */

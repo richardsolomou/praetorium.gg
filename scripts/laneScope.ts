@@ -8,6 +8,7 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { CI_FILES } from './ciScope.ts'
 import { testFile } from './lib/compilerSources.ts'
 import { isEntryPoint } from './lib/entryPoint.ts'
 import { changedFiles } from './lib/git.ts'
@@ -15,10 +16,7 @@ import { importClosures } from './lib/moduleGraph.ts'
 import { stepOutput } from './lib/stepOutput.ts'
 
 /** Dependencies, the toolchain and CI itself, which every lane reads. */
-const everything = [
-  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|mise\.toml|tsconfig\.json)$/,
-  /^\.github\/(?:workflows\/ci(?:-[a-z0-9-]+)?\.yml|actions\/)/,
-]
+const everything = [/^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|mise\.toml|tsconfig\.json)$/, CI_FILES]
 const catalogueData = /^catalogue(?:\.json|\/)/
 // The browser stack reads these by path or through tools other than the bundler: route files, styles, the database module, migrations, bundled skills.
 const browserInputs = [/^(?:src|e2e|public|drizzle|plugin\/skills)\//, /^CHANGELOG\.md$/, catalogueData]
@@ -41,6 +39,7 @@ const lanes = {
       'scripts/catalogueRefresh.ts',
       'scripts/compileCatalogueRuntime.ts',
       'scripts/browserTestBuild.ts',
+      'scripts/browserTestSeed.ts',
       // Playwright's web server starts localDev.ts, which starts nodeServer.ts as its own process.
       'scripts/localDev.ts',
       'scripts/nodeServer.ts',

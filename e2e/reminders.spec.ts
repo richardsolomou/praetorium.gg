@@ -229,6 +229,8 @@ test('Cleanse expires when another device ends the Shooting phase', async ({ bro
   const hostRoster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty' })
   await setupBattle(page, opponent, { hostRoster, guestRoster, openingSecondaries: ['Cleanse', 'Assassination'] })
   await advance(page)
+  // The pass shows on the player's own screen first; pressed before it arrives here, this ends the same Command phase.
+  await expect(opponent.getByRole('heading', { name: 'movement phase' })).toBeVisible()
   await advance(opponent)
   const reminder = page.getByRole('dialog', { name: /Battle reminders?/ })
   await expect(reminder.getByRole('heading', { name: 'Cleanse', exact: true })).toBeVisible()
@@ -442,7 +444,8 @@ test('an alert for the end of the opponent’s Fight phase shows before the turn
   await page.goto('/')
   await advance(opponent)
   await advance(opponent)
-  await expect(opponent.getByRole('heading', { name: 'command phase' })).toBeVisible()
+  // The player's draw also opens on the opponent's device and hides the board from role queries, so read the phase itself.
+  await expect(opponent.locator('[data-scoreboard] h1')).toContainText('command phase', { ignoreCase: true })
   await page.goto(battle)
 
   const reminder = page.getByRole('dialog', { name: 'Battle reminder', exact: true })
