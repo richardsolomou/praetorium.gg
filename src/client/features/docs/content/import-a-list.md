@@ -40,6 +40,7 @@ With **Tournament lists** as the only source, the **Faction**, **Detachment** an
 
 Under the filters on **Discover**, a line names the most taken factions. Once you choose a faction, a line each names its most taken Detachments and units instead. They count every list that matches, from any source, and choosing a **Source** narrows them to it. On the [Tournament lists](/rosters?view=tournament-lists) page all three lines show before you choose a faction, with how many lists take each Detachment and unit, and you can also filter by the date played. Choose a name to see only the lists that take it. You can choose several Detachments and units: the page then shows lists that take all of them, and the numbers say how many of those also take each other one. Press a chosen name again to let it go.
 
+- Where a line shows shares, it starts with how many lists they are of.
 - The counts and shares follow your search and other filters. Lists that are no longer legal count unless you filter them out with **Legality**.
 - A list counts once for a unit, however many copies it takes. A list can take several Detachments, so their shares can add up to more than 100%.
 - With fewer than 20 lists you see how many take each choice instead of a share, as one list would move a percentage too far.

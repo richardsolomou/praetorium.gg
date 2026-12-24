@@ -28,9 +28,9 @@ it('counts beside one choice as pressing beside it narrows, and leaves any of se
 })
 
 it.each([
-  [8, 'Aberrants, taken by 6 lists'],
-  [20, 'Aberrants, taken by 30% of lists'],
-])('names what a faction with %i lists takes', (lists, named) => {
+  [8, 'Most taken units', 'Aberrants, taken by 6 lists'],
+  [20, 'Most taken units of 20 lists', 'Aberrants, taken by 30% of lists'],
+])('names what a faction with %i lists takes', (lists, title, named) => {
   const items = [
     { label: 'Aberrants', value: 'aberrants' },
     { label: 'Goliath Truck', value: 'truck' },
@@ -39,6 +39,7 @@ it.each([
   const html = renderToStaticMarkup(
     createElement(MostTaken, { dimensions: [unit], value: { faction: { in: ['genestealer-cults'], out: [] } }, onChange: () => {} }),
   )
+  expect(html).toContain(`aria-label="${title}"`)
   expect(html).toContain(`aria-label="${named}"`)
   expect(html).not.toContain('Goliath Truck')
 })

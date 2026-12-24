@@ -85,7 +85,10 @@ export function MostTaken({
       pressed: chosen.includes(option.value),
       taken: counted || share === null ? countLabel(count, 'list') : shareLabel(share),
     }))
-    return options.length ? [{ key, title, options }] : []
+    // A share says nothing without how many lists it is of; a count already says it.
+    const lists = dimensions.find((dimension) => dimension.key === key)?.shares?.lists
+    const shared = !counted && lists !== undefined && shown.some(({ share }) => share !== null)
+    return options.length ? [{ key, title: shared ? `${title} of ${countLabel(lists, 'list')}` : title, options }] : []
   })
   if (!named.length) return null
   return (
