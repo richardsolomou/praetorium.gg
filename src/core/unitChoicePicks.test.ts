@@ -12,6 +12,9 @@ import {
   unitPickGroups,
   unitPickNow,
   unitPickPress,
+  unitPickRecord,
+  unitPicksActive,
+  unitPicksNow,
   unitUseHolds,
 } from './unitChoicePicks'
 
@@ -246,6 +249,48 @@ describe('a unit that picks for itself', () => {
     const both = choiceOf('Doctrina Imperatives', ['Protector Imperative', 'Conqueror Imperative'])
     both.options.push({ label: 'Both · Transcendent Cogitation', effects: [], combines: 'Transcendent Cogitation' })
     expect(manualPickGroup(both, 'kastelans', 'battle-round').options).toEqual(['Protector Imperative', 'Conqueror Imperative'])
+  })
+})
+
+describe('a unit with two picks of one rule', () => {
+  // A Watch Master's Strategic Acumen, and The Tome of Ectoclades he bears.
+  const picks = [held('imperial-agents.watch-master.strategic-acumen'), held('deathwatch.black-spear-task-force.the-tome-of-ectoclades')]
+  const groups = unitPickGroups(combatDoctrines, picks, [DEVASTATOR], undefined)
+  const tome = [use(ASSAULT, 1), use(DEVASTATOR, 1), use(TACTICAL, 1)]
+  const read = (uses: ArmyChoiceUse[], clock: ChoiceClock) => {
+    const nows = unitPicksNow(combatDoctrines, groups, uses, ['captain'], clock, clock.now.round)
+    return {
+      nows,
+      active: unitPicksActive(
+        [DEVASTATOR],
+        groups.map((group, index) => ({ group, now: nows[index]! })),
+      ),
+    }
+  }
+
+  it('shows a group for each, and every doctrine once the Tome is used', () => {
+    expect(groups.map((group) => group.source)).toEqual(['Strategic Acumen', 'The Tome of Ectoclades'])
+    const { nows, active } = read(tome, clockAt(1, ALICE, 'shooting'))
+    expect(nows.map((now) => now.current)).toEqual([[], [ASSAULT, DEVASTATOR, TACTICAL]])
+    expect(active).toEqual([DEVASTATOR, ASSAULT, TACTICAL])
+  })
+
+  it('reads a later Strategic Acumen pick as its own, the Tome spent and over', () => {
+    const { nows, active } = read([...tome, use(TACTICAL, 2)], clockAt(2, ALICE, 'shooting'))
+    expect(nows[0]).toMatchObject({ current: [TACTICAL], thisRound: [TACTICAL], rounds: [2] })
+    expect(nows[1]).toMatchObject({ current: [], thisRound: [], rounds: [1] })
+    expect(active).toEqual([TACTICAL])
+  })
+
+  it('records a Strategic Acumen press in the Tome’s round in its place, under the Watch Master', () => {
+    const { nows } = read(tome, clockAt(1, ALICE, 'shooting'))
+    expect(unitPickRecord(groups[0]!, nows[0]!, TACTICAL)).toEqual({ change: { option: TACTICAL }, unitKey: 'captain' })
+  })
+
+  it('shows no group for a pick left with no option the unit may take', () => {
+    const benedictions = choiceOf('Benedictions of the Omnissiah', ['Panegyric Procession', 'Citation in Savagery'])
+    const autosermon = held('adeptus-mechanicus.data-psalm-conclave.data-blessed-autosermon')
+    expect(unitPickGroups(benedictions, [autosermon], ['Panegyric Procession'], undefined, ['Panegyric Procession'])).toEqual([])
   })
 })
 

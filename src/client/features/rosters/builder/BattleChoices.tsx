@@ -29,6 +29,7 @@ import type { ArmyChoiceUse } from '../../../../core/battle'
 import {
   armyChoicePicks,
   type ChoiceUseChange,
+  choiceUsesAcross,
   choiceUsesOf,
   datasheetChoiceChange,
   recordsArmyUses,
@@ -37,12 +38,13 @@ import { type ChoiceClock, choiceLimitOf, type FrozenChoiceLimit } from '../../.
 import {
   type HeldChoicePick,
   manualPickGroup,
-  unitActiveOptions,
   unitChoiceRestriction,
   type UnitPickGroup,
   unitPickGroups,
-  unitPickNow,
-  unitPickPress,
+  type unitPickNow,
+  unitPickRecord,
+  unitPicksActive,
+  unitPicksNow,
 } from '../../../../core/unitChoicePicks'
 import { UnitPick } from './UnitPick'
 
@@ -101,18 +103,24 @@ export type UnitChoiceRead = {
   key: string
   keys: readonly string[]
   picks: readonly HeldChoicePick[]
+  /** The keywords of every unit it stands for, as a rule holding units with a keyword to some options reads them. */
+  keywords: readonly string[]
+  /** Whether every unit it stands for has been read, so a pick isn't read as missing while its holder loads. */
+  settled: boolean
   limits?: readonly FrozenChoiceLimit[]
   clock: ChoiceClock | null
+  /** The battle round its picks are read in where there is no clock. */
+  round: number
   record?: (rule: string, change: ChoiceUseChange & { rolled?: true }, unitKey: string) => void
 }
 
 /**
- * A unit's own pick of an army-wide rule as its datasheet shows it: its group, where it has one (`UnitPickGroup`), what it
- * holds now, the army's pick it replaces or adds to, the options the unit is held to, and what the unit has of the rule.
+ * A unit's own picks of an army-wide rule as its datasheet shows them: a group for each source giving one
+ * (`UnitPickGroup`) with what it holds now, the army's pick they replace or add to, the options the unit is held to, and
+ * what the unit has of the rule.
  */
 export type UnitPickShown = {
-  group?: UnitPickGroup
-  now: ReturnType<typeof unitPickNow>
+  groups: { group: UnitPickGroup; now: ReturnType<typeof unitPickNow> }[]
   armyPick: readonly string[]
   restriction?: { source: string; only: string[] }
   active: string[]
@@ -176,29 +184,30 @@ export function useBattleChoices({
   // options whatever the army picks, as the Death Company to Assault Doctrine.
   const unit = armyUses?.unit
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
-  const keywords = data?.selected?.keywords
   const ownPicks = useStableValue<Record<string, UnitPickShown>>(
     Object.fromEntries(
       choices.flatMap((choice) => {
-        if (!unit || !armyUses || !logged(choice)) return []
+        if (!unit?.settled || !armyUses || !logged(choice)) return []
         const rule = choice.rule.name
         const selectionLasts = choiceLimitOf(unit.limits, rule)?.selection?.lasts
-        const restriction = unitChoiceRestriction(unit.limits, rule, keywords ?? [])
+        const restriction = unitChoiceRestriction(unit.limits, rule, [...(data?.selected?.keywords ?? []), ...unit.keywords])
         const only = restriction && savedBattleChoice(choice, restriction.only)
         const armyPick = picked[rule] ?? []
-        const [own] = unitPickGroups(choice, unit.picks, armyPick, selectionLasts, only)
-        const lasts = own ? own.lasts : selectionLasts
-        const now = unitPickNow(choice, armyUses.uses, unit.keys, lasts, unit.clock, armyUses.round)
+        const recorded = unitPickGroups(choice, unit.picks, armyPick, selectionLasts, only)
         // A unit with no pick VS Data records gets one once For this unit opens it, or once a use is recorded for it.
-        const group =
-          own ??
-          (now.rounds.length || opened.has(`${unit.key}:${rule}`) ? manualPickGroup(choice, unit.key, selectionLasts, only) : undefined)
+        const used = choiceUsesAcross(armyUses.uses, rule, unit.keys).length > 0
+        const groups = recorded.length
+          ? recorded
+          : used || opened.has(`${unit.key}:${rule}`)
+            ? [manualPickGroup(choice, unit.key, selectionLasts, only)]
+            : []
+        const nows = unitPicksNow(choice, groups, armyUses.uses, unit.keys, unit.clock, unit.round)
+        const each = groups.map((group, index) => ({ group, now: nows[index]! }))
         const shown: UnitPickShown = {
-          ...(group ? { group } : {}),
-          now,
+          groups: each,
           armyPick,
           ...(restriction && only ? { restriction: { source: restriction.source, only } } : {}),
-          active: unitActiveOptions(armyPick, now.current, group?.with, only),
+          active: unitPicksActive(armyPick, each, only),
         }
         return [[rule, shown]]
       }),
@@ -229,11 +238,12 @@ export function useBattleChoices({
     choices,
     chosen: picked,
     unitPicks: ownPicks,
-    /** Presses an option of the unit's own pick of a rule. */
-    pressUnit: (rule: string, label: string) => {
-      const shown = ownPicks[rule]
-      if (!shown?.group || !unit?.record) return
-      unit.record(rule, unitPickPress(shown.group, shown.now.thisRound, label), shown.now.recordedUnder ?? shown.group.holder)
+    /** Presses an option of one of the unit's own picks of a rule, its `index`th group. */
+    pressUnit: (rule: string, index: number, label: string) => {
+      const shown = ownPicks[rule]?.groups[index]
+      if (!shown || !unit?.record) return
+      const { change, unitKey } = unitPickRecord(shown.group, shown.now, label)
+      unit.record(rule, change, unitKey)
     },
     /** Opens a pick for the unit alone of a rule VS Data records none for it, where this device records the unit's uses. */
     openUnitPick: unit?.record ? (rule: string) => setOpened((current) => new Set([...current, `${unit.key}:${rule}`])) : undefined,
@@ -280,7 +290,7 @@ type Props = {
   /** In a battle, the unit's own pick of each army-wide rule, beside the army's. */
   unitPicks?: Readonly<Record<string, UnitPickShown>>
   /** Presses an option of the unit's own pick; none where this device only reads it. */
-  onUnitPress?: (rule: string, label: string) => void
+  onUnitPress?: (rule: string, index: number, label: string) => void
   /** Opens a pick for the unit alone, For this unit. */
   onOpenUnitPick?: (rule: string) => void
   rules: Datasheet['keywordRules']
@@ -446,7 +456,7 @@ export function BattleChoices({ choices, chosen, onChoose, locked, unitPicks, on
               <UnitPick
                 choice={choice}
                 shown={unitPick}
-                onPress={onUnitPress && ((label) => onUnitPress(rule.name, label))}
+                onPress={onUnitPress && ((index, label) => onUnitPress(rule.name, index, label))}
                 onOpen={onOpenUnitPick && (() => onOpenUnitPick(rule.name))}
               />
             </div>

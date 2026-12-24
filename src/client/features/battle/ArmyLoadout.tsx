@@ -169,9 +169,21 @@ export function ArmyLoadout({
 const ignoreEdit = () => undefined
 
 /**
+ * The clock a unit's own picks are read by: in play, the moment played, and once the battle ends, its last round's second
+ * turn, where most battles end, so a pick still holding then still shows. The view names no turn once a battle ends.
+ */
+function loadoutClock(battle: ClockBattle, playerId: Army['playerId']) {
+  if (battle.status !== 'finished') return armyChoiceClock(battle, playerId)
+  const first = battle.players.find((player) => player.id === battle.firstPlayerId)
+  const last = first && battle.players.find((player) => player.side !== first.side)
+  return last ? armyChoiceClock({ ...battle, status: 'playing', activePlayerId: last.id }, playerId) : null
+}
+
+/**
  * What the datasheet reads of the unit's own picks (`UnitChoiceRead`): the units it stands for as the battle stands, the
  * picks each one's abilities give, read from each one's datasheet as the unit's own is read, and the army's clock and
- * frozen limits. A member whose datasheet hasn't loaded yet gives nothing until it has.
+ * frozen limits. The unit's picks aren't read until every member's datasheet has loaded, so a pick isn't read as missing
+ * while its holder loads.
  */
 function useUnitChoices(
   army: Army,
@@ -190,8 +202,9 @@ function useUnitChoices(
     const pick = priced[at]
     return pick && pick.entryId === army.units[at]!.entryId ? [{ key, pickIndex: pick.key, entryId: pick.entryId }] : []
   })
+  const asked = members.map(({ pickIndex, entryId }) => standing[pickIndex]?.entryId === entryId)
   const reads = useQueries({
-    queries: members.map(({ pickIndex, entryId }) => ({
+    queries: members.map(({ pickIndex, entryId }, at) => ({
       ...combatantDatasheetQuery(
         built.catalogueId,
         entryId,
@@ -201,21 +214,24 @@ function useUnitChoices(
         fallen.filter((index) => index !== pickIndex),
         { at: army.roster!.fieldedAt },
       ),
-      enabled: standing[pickIndex]?.entryId === entryId,
+      enabled: asked[at],
     })),
   })
   const picks: HeldChoicePick[] = members.flatMap(({ key }, at) =>
     (reads[at]?.data?.battleChoicePicks ?? []).map((pick) => ({ ...pick, holder: key })),
   )
+  // An attached unit has every keyword its members have, as a rule holding units with one to some options reads it.
+  const keywords = [...new Set(members.flatMap((_, at) => reads[at]?.data?.selected?.keywords ?? []))]
   return {
     key: unit.key,
     keys,
     picks,
+    keywords,
+    settled: reads.every((read, at) => read.isSuccess || !asked[at]),
     ...(built.choiceLimits ? { limits: built.choiceLimits } : {}),
-    clock: battle ? armyChoiceClock(battle, army.playerId) : null,
-    ...(record
-      ? { record: (rule: string, change: ChoiceUseChange & { rolled?: true }, unitKey: string) => record(rule, change, unitKey) }
-      : {}),
+    clock: battle ? loadoutClock(battle, army.playerId) : null,
+    round: battle?.round ?? 0,
+    ...(record ? { record } : {}),
   }
 }
 

@@ -46,12 +46,17 @@ export function unitChoiceKeys(units: readonly Pick<UnitState, 'key' | 'attached
 const ownOptions = (choice: BattleChoice) =>
   choice.options.flatMap(({ label, combines }) => (combines || choice.together?.labels.includes(label) ? [] : [label]))
 
+/** The labels a unit held to `only` of a rule's options may have, all of them where it's held to none. */
+const heldTo = (labels: readonly string[], only: readonly string[] | undefined) =>
+  only ? labels.filter((label) => only.some((kept) => combatTextKey(kept) === combatTextKey(label))) : [...labels]
+
 /**
  * The groups a unit's own picks of `choice` show on its datasheet, from the picks its members' abilities give it
  * (`to: 'unit'`): only the options each may take, those the army picked left out where it may take any but those
  * (`notArmyPick`), and none past what the unit is held to (`only`). A pick copying another unit's is that unit's to give.
  * A pick that doesn't say whether it adds or replaces replaces, as a rule such as Combat Doctrines allows one at a time;
- * one with no end of its own lasts as the rule's selection does. Each source shows once, its first holder's.
+ * one with no end of its own lasts as the rule's selection does. Each source shows once, its first holder's, and one
+ * left with no option the unit may take shows none.
  */
 export function unitPickGroups(
   choice: BattleChoice,
@@ -61,8 +66,6 @@ export function unitPickGroups(
   only?: readonly string[],
 ): UnitPickGroup[] {
   const rule = combatTextKey(choice.rule.name)
-  const allowed = (labels: readonly string[]) =>
-    only ? labels.filter((label) => only.some((kept) => combatTextKey(kept) === combatTextKey(label))) : [...labels]
   const seen = new Set<string>()
   return picks.flatMap((pick) => {
     if (pick.to !== 'unit' || pick.copies || combatTextKey(pick.rule) !== rule || seen.has(pick.source)) return []
@@ -70,7 +73,8 @@ export function unitPickGroups(
     const named = pick.options
       ? savedBattleChoice(choice, pick.options).filter((label) => ownOptions(choice).includes(label))
       : ownOptions(choice)
-    const options = allowed(pick.notArmyPick ? named.filter((label) => !armyPick.includes(label)) : named)
+    const options = heldTo(pick.notArmyPick ? named.filter((label) => !armyPick.includes(label)) : named, only)
+    if (!options.length) return []
     const lasts = pick.lasts ?? selectionLasts
     return [
       {
@@ -92,7 +96,7 @@ export function unitPickGroups(
  * lasting as the rule's selection does, so a rule missing from the data never blocks a legal pick.
  */
 export function manualPickGroup(choice: BattleChoice, holder: string, selectionLasts: ChoiceLasts | undefined, only?: readonly string[]) {
-  const options = ownOptions(choice).filter((label) => !only || only.some((kept) => combatTextKey(kept) === combatTextKey(label)))
+  const options = heldTo(ownOptions(choice), only)
   const group: UnitPickGroup = { holder, options, with: 'replaces', all: false, rolled: false, once: false }
   return selectionLasts ? { ...group, lasts: selectionLasts } : group
 }
@@ -155,6 +159,64 @@ export function unitPickNow(
   }
 }
 
+/**
+ * Which of a unit's groups each battle round's pick of a rule is, as a use names no source: one of every option a group
+ * takes all at once is that group's, and any other the first group taking one at a time held by the member it was
+ * recorded under, else the first such group. A unit holds one pick of a rule a round, so pressing another group's option
+ * replaces the round's pick, as the fold keeps one per unit and round.
+ */
+export function unitPickRounds(groups: readonly UnitPickGroup[], own: readonly ArmyChoiceUse[]): Map<number, number> {
+  const owners = new Map<number, number>()
+  for (const round of new Set(own.map((use) => use.round))) {
+    const uses = own.filter((use) => use.round === round)
+    const used = new Set(uses.map((use) => combatTextKey(use.option)))
+    const every = groups.findIndex((group) => group.all && group.options.every((label) => used.has(combatTextKey(label))))
+    const single = (holder?: string) => groups.findIndex((group) => !group.all && (holder === undefined || group.holder === holder))
+    owners.set(round, [every, single(uses.at(-1)?.unitKey), single()].find((index) => index >= 0) ?? 0)
+  }
+  return owners
+}
+
+/**
+ * Each group's own pick of a rule as the battle stands (`unitPickNow`), from the rounds that are its (`unitPickRounds`),
+ * each lasting as its group's pick does, so a pick once per battle is spent by its own group's use only.
+ */
+export function unitPicksNow(
+  choice: BattleChoice,
+  groups: readonly UnitPickGroup[],
+  uses: readonly ArmyChoiceUse[],
+  keys: readonly string[],
+  clock: ChoiceClock | null,
+  round: number,
+) {
+  const own = choiceUsesAcross(uses, choice.rule.name, keys)
+  const owners = unitPickRounds(groups, own)
+  return groups.map((group, index) =>
+    unitPickNow(
+      choice,
+      own.filter((use) => owners.get(use.round) === index),
+      keys,
+      group.lasts,
+      clock,
+      round,
+    ),
+  )
+}
+
+/**
+ * What the unit has of a rule from all its groups' picks now: each one's options, in place of the army's where any of
+ * those holding replaces it, else beside it (`unitActiveOptions`).
+ */
+export function unitPicksActive(
+  armyPick: readonly string[],
+  shown: readonly { group: UnitPickGroup; now: { current: readonly string[] } }[],
+  only?: readonly string[],
+) {
+  const holding = shown.filter(({ now }) => now.current.length)
+  const own = [...new Set(holding.flatMap(({ now }) => now.current))]
+  return unitActiveOptions(armyPick, own, holding.some(({ group }) => group.with === 'replaces') ? 'replaces' : 'adds', only)
+}
+
 /** What the unit has of a rule: the army's pick, or the unit's own in its place or beside it, held to its `only` options. */
 export function unitActiveOptions(
   armyPick: readonly string[],
@@ -163,7 +225,7 @@ export function unitActiveOptions(
   only?: readonly string[],
 ) {
   const picked = !own.length ? armyPick : how === 'adds' ? [...new Set([...armyPick, ...own])] : own
-  return only ? picked.filter((label) => only.some((kept) => combatTextKey(kept) === combatTextKey(label))) : [...picked]
+  return heldTo(picked, only)
 }
 
 /**
@@ -185,6 +247,19 @@ export function unitPickPress(group: UnitPickGroup, thisRound: readonly string[]
   if (group.all) return thisRound.length ? { option: null } : choiceUseChange([], group.options)
   if (thisRound.includes(label)) return { option: null }
   return { option: label, ...(group.rolled ? { rolled: true as const } : {}) }
+}
+
+/**
+ * The `use-army-choice` a press of `label` in a unit's group sends (`unitPickPress`), under the member this round's pick
+ * of the group was recorded under, so a press on any member of an attached unit changes the one pick, else the member
+ * holding the group.
+ */
+export function unitPickRecord(
+  group: UnitPickGroup,
+  now: { thisRound: readonly string[]; recordedUnder?: string | undefined },
+  label: string,
+) {
+  return { change: unitPickPress(group, now.thisRound, label), unitKey: now.recordedUnder ?? group.holder }
 }
 
 /** How long a unit's pick holds, as the line under it says it, or nothing where no end is recorded. */
