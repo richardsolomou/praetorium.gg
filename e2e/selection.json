@@ -67,6 +67,7 @@
       "battle-roster-snapshot.spec.ts",
       "battle-sample.spec.ts",
       "battle-simulator.spec.ts",
+      "battle-split-unit.spec.ts",
       "battle.spec.ts",
       "collaborative-setup.spec.ts",
       "combat-service.spec.ts",
