@@ -85,7 +85,7 @@ export const rostersByUser = readProcedure(
 )
 
 /** A Combat Patrol is nobody's own list, so whatever reads the lists anyone can discover leaves it out. */
-const takesPatrol = (row: { detachmentId: string | null }) => isPatrolList({ detachmentIds: detachmentIds(row.detachmentId) })
+const takesPatrol = (row: { detachmentId?: string | null }) => isPatrolList({ detachmentIds: detachmentIds(row.detachmentId) })
 
 /** The longest discovery query parsed; one with every filter and the price revisions stays far below it. */
 const ROSTER_DISCOVERY_MAX_PAYLOAD = 200_000
