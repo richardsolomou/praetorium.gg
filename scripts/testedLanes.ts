@@ -60,14 +60,19 @@ function testedCommit(run: Run, head: string, repository: string) {
  */
 export const DECIDING_FILES = [
   'scripts/ciScope.ts',
+  'scripts/integrationDurations.json',
   'scripts/laneScope.ts',
+  'scripts/lib/chunkImportMapPlugin.ts',
   'scripts/lib/compilerSources.ts',
   'scripts/lib/entryPoint.ts',
   'scripts/lib/git.ts',
+  'scripts/lib/integrationSequencer.ts',
+  'scripts/lib/integrationShards.ts',
   'scripts/lib/moduleGraph.ts',
   'scripts/lib/requiredEnv.ts',
   'scripts/lib/stepOutput.ts',
   'scripts/testedLanes.ts',
+  'vitest.integration.config.ts',
 ]
 
 const editsCi = (file: string) => DECIDING_FILES.includes(file) || CI_FILES.test(file)

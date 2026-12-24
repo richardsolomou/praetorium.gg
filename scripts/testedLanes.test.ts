@@ -90,8 +90,10 @@ it('looks for a tested merge only on main, and never fails the job over it', () 
 
 // A pull request could otherwise weaken a helper and vouch for its own merge with it.
 it('lists every file that decides whether main skips a lane', async () => {
-  const run = ['scripts/testedLanes.ts', 'scripts/ciScope.ts', 'scripts/laneScope.ts']
-  const closures = await importClosures(path.join(import.meta.dirname, '..'), run)
+  const script = fs.readFileSync(new URL('testedLanes.ts', import.meta.url), 'utf8')
+  // Every repository file the script names, so a selection it starts to run is followed too.
+  const named = [...script.matchAll(/'((?:scripts\/|vitest\.)[\w./]+\.ts)'/g)].map(([, file]) => file!)
+  const closures = await importClosures(path.join(import.meta.dirname, '..'), [...new Set(named)])
   expect(DECIDING_FILES).toEqual([...new Set([...closures.values()].flat())].toSorted())
 })
 
