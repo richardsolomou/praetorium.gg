@@ -8,6 +8,7 @@ import {
   coalescedBy,
   invalidateAdminProductQueries,
   invalidateEveryProductQuery,
+  isSignalled,
   productFamilies,
   publicProductFamilies,
 } from './productSignals'
@@ -133,6 +134,9 @@ const SIGNAL_WINDOW_MS = 10_000
  */
 const SESSION_SETTLE_MS = 5_000
 
+/** How long a return to the page waits for its connection to say what changed before rereading what may be old. */
+const RETURN_WAIT_MS = 1_500
+
 /** The most a channel keeps (`history_size` in `scripts/realtime.ts`), so a longer gap shows as publications missing. */
 const HISTORY_LIMIT = 100
 
@@ -209,10 +213,32 @@ export function useLiveProduct(signedIn: boolean) {
         })
       unrecovered.add(channel)
     }
+    let returning: ReturnType<typeof setTimeout> | undefined
+    const caughtUp = () => {
+      clearTimeout(returning)
+      returning = undefined
+    }
+    /** Rereads what the return left to the connection, once the connection can't answer for it. */
+    const rereadOld = () => {
+      caughtUp()
+      void queryClient.refetchQueries({ type: 'active', stale: true, predicate: isSignalled }, { cancelRefetch: false })
+    }
+    const returned = () => {
+      if (document.visibilityState !== 'visible' || returning !== undefined) return
+      // The system stops a page's timers while the app is away, so a signal held for its window would wait that out now.
+      refresh.flush()
+      refreshPublic.flush()
+      if (client.state === State.Disconnected) return rereadOld()
+      returning = setTimeout(rereadOld, RETURN_WAIT_MS)
+      // An answer over a connection that stayed up comes after everything published to it. One the system dropped unseen
+      // never answers, and one being reopened replays what it missed as it joins.
+      if (client.state === State.Connected) void client.history('public:signals', { limit: 0 }).then(caughtUp, () => {})
+    }
     const joined = () => {
       setConnected(true)
       // What changed between this page's reads and its first connection was never published to it.
-      if (!synced) void catchUp()
+      if (synced) caughtUp()
+      else void catchUp().then(caughtUp)
       synced = true
     }
     const lost = ({ code }: { code: number }) => {
@@ -247,7 +273,10 @@ export function useLiveProduct(signedIn: boolean) {
     client.on('disconnected', lost)
     client.on('subscribed', subscribed)
     client.on('publication', publication)
+    document.addEventListener('visibilitychange', returned)
     return () => {
+      document.removeEventListener('visibilitychange', returned)
+      caughtUp()
       client.off('connected', joined)
       client.off('connecting', lost)
       client.off('disconnected', lost)
