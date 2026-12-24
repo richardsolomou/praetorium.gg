@@ -14,7 +14,6 @@ import { servedVsDataUnits } from '../servedVsData'
 import { standaloneSnapshot } from '../../core/combatantSnapshot'
 import { combatMatchup, strongestWeaponPreferences, type CombatRequest } from '../../core/combatMatchup'
 import { combatRuleSelections } from '../../core/combatRules'
-import { completeAnswer } from '../../shared/combatAnswerCache'
 import { matchupInputs } from '../../shared/matchupInputs'
 import { datasheetCombatant } from '../../shared/rosterCombatRules'
 import { withVsDataSaves } from '../../shared/vsDataSaves'
@@ -61,7 +60,7 @@ async function matchupSide({ rules, ...data }: z.output<typeof matchupEstimateSc
 
 /**
  * A matchup's weapon choices and result in one answer, for a screen still loading the units, with what they were worked out
- * from (`matchupInputs`). Null where a unit does not load or any part is refused, which the screen then works out and names.
+ * from (`matchupInputs`). Null where a unit does not load, which the screen then names.
  */
 export const estimateMatchup = createServerFn({ method: 'POST' })
   .validator(matchupEstimateSchema)
@@ -76,8 +75,7 @@ export const estimateMatchup = createServerFn({ method: 'POST' })
       const preferences = await strongestWeaponPreferences(attacker, defender, data, adjustments, calculate)
       const matchup = combatMatchup(attacker, defender, { preferences, excluded, allocation })
       const [answer] = await calculate([{ ...matchup.request(adjustments), breakdown: true }])
-      if (!answer || !completeAnswer(answer)) return null
-      return { inputs: await matchupInputs(attacker, defender, data, adjustments), preferences, answer }
+      return { inputs: await matchupInputs(attacker, defender, data, adjustments), preferences, answer: answer! }
     }),
   )
 
