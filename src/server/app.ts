@@ -150,7 +150,7 @@ export type App = {
   ready: () => Promise<void>
   /** Builds what a faction's first request would otherwise build, a step at a time. */
   construction: () => Steps<void>
-  /** Loads the base catalogue every other read starts from, a step at a time. */
+  /** Loads the base catalogue and the prepared reference, which every other read starts from, a step at a time. */
   baseCatalogue: () => Steps<void>
   /** Loads the default rules versions `construction` starts with, a step at a time, and nothing after them. */
   servingEditions: () => Steps<void>
@@ -274,11 +274,9 @@ export async function warm(
       sync.state = { status: 'absent', detail: null }
       return
     }
-    await timed.time('prepared reference', async () => {
-      await instance.searchIndexFor()
-      instance.canonicalCatalogue()
-      instance.combatUnits()
-    })
+    await instance.searchIndexFor()
+    instance.canonicalCatalogue()
+    instance.combatUnits()
   } catch (error) {
     sync.state = { status: 'failed', detail: error instanceof Error ? error.message : 'army data could not be loaded' }
     return
@@ -421,6 +419,7 @@ function catalogueLoaders(directory: string) {
   })
   function* baseCatalogue() {
     yield* stepThrough(base)
+    yield* editions.preparation()
   }
   function* construction() {
     yield* stepThrough(baseRules)
