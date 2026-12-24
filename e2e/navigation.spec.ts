@@ -1057,7 +1057,7 @@ test('a player can enter through the roster library and browse the product', asy
   await page.goto('/factions/dark-angels')
   const darkAngelsDatasheets = page.getByRole('link', { name: /Datasheets/ })
   // Its own cards and the Legends and Crucible pages it lists beside them.
-  await expect(darkAngelsDatasheets).toHaveText(/^Datasheets\s*36$/)
+  await expect(darkAngelsDatasheets).toHaveText(/^Datasheets\s*39$/)
   await expect(page.getByText('Detachments', { exact: true }).locator('..')).toContainText('3')
   await expect(page.getByText('Gladius Task Force', { exact: true })).toHaveCount(0)
   await screenshot(page, 'dark-angels-faction-content.png', { fullPage: true })
