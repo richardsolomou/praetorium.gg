@@ -580,12 +580,15 @@ const SETUP_DIALOGS = {
   clock: 'Chess clock',
   format: 'Format',
   group: 'Group',
+  reserves: 'Reserves',
+  deploy: 'Deployment',
+  moves: 'Pre-battle moves',
 } as const
 
-/** Opens the dialog a part of the checklist is answered in, and returns it. */
+/** Opens the dialog a part of the checklist is answered in, and returns it: by its words, as a box to tick has none. */
 export async function openSetup(page: Page, id: keyof typeof SETUP_DIALOGS) {
   const dialog = page.getByRole('dialog', { name: SETUP_DIALOGS[id], exact: true })
-  await retryUntilVisible(dialog, () => setupRow(page, id).getByRole('button').first().click({ timeout: 2_000 }))
+  await retryUntilVisible(dialog, () => setupRow(page, id).getByRole('button').filter({ hasText: /\w/ }).first().click({ timeout: 2_000 }))
   return dialog
 }
 
@@ -599,7 +602,7 @@ export async function closeSetup(dialog: Locator) {
 export const armyPlace = (page: Page, side: 0 | 1) =>
   onPhone(page) ? page.locator(`[data-setup-row^="army-"][data-row-side="${side}"]`) : sideCard(page, side)
 
-/** Opens everything about an army that is in: its list, battle ready, where its units start, and the ways to replace it. */
+/** Opens everything about an army that is in: its list, battle ready, and the ways to replace it. */
 export async function openArmy(page: Page, side: 0 | 1 = 0, name?: string) {
   const dialog = page.getByRole('dialog').filter({ has: page.getByRole('switch', { name: /^Battle ready for / }) })
   const place = name ? armyPlace(page, side).filter({ hasText: name }) : armyPlace(page, side)
@@ -1115,7 +1118,7 @@ export async function startBattle(page: Page, firstSide?: string, takeOpeningTur
   await chooseBattlefield(page)
   await chooseDefender(page)
   // Every side's cards are recorded, so the battle starts with its missions dealt rather than scored by hand.
-  await expect(page.locator('[data-start-battle]')).toContainText('Both armies and missions are in')
+  await expect(page.locator('[data-start-battle]')).toHaveAttribute('data-scoring', 'dealt')
   await beginBattle(page, firstSide)
   // The hand is dealt over the board, and a modal hides the board from the accessibility
   // tree, so the prompt has to be cleared before the phase can be read.

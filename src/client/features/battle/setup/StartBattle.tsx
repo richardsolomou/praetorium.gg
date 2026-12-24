@@ -9,6 +9,7 @@ import { battleQuery } from '../../../queries'
 import { errorMessage } from '../../../queryClient'
 import { sideName, sideOf } from '../../../sides'
 import { useHydrated } from '../../../useClientValue'
+import { PrebattleMoves } from './PrebattleUnits'
 import { SetupSideChoice } from './SetupSideChoice'
 import type { BattleSetup } from './useBattleSetup'
 
@@ -40,7 +41,14 @@ export function StartBattle({ setup, className }: { setup: BattleSetup; classNam
     }
   }, [])
   return (
-    <section ref={section} data-onboarding="battle-setup-begin" data-turn-control data-start-battle className={cn('space-y-2', className)}>
+    <section
+      ref={section}
+      data-onboarding="battle-setup-begin"
+      data-turn-control
+      data-start-battle
+      data-scoring={standing.scoring}
+      className={cn('space-y-2', className)}
+    >
       <span className="grid auto-cols-fr grid-flow-col gap-1" aria-hidden>
         {items.map((item, at) => (
           <span
@@ -145,6 +153,7 @@ export function StartDialog({ setup }: { setup: BattleSetup }) {
               if (captain) send?.({ kind: 'set-first-turn', firstPlayerId: captain })
             }}
           />
+          <PrebattleMoves sides={table} />
           {openCount ? (
             <p className="text-sm text-dim">
               Nobody has joined{view.players.length > 1 ? ' every place' : ''}, so you track{' '}

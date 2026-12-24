@@ -38,6 +38,8 @@ test('track a battle', async ({ page }) => {
   await attachRoster(page, roster, { side: 0 })
   await attachRoster(page, roster, { side: 1 })
   const start = page.locator('[data-start-battle]')
+  // The deployment steps ticked off, so the count is what the table still chooses.
+  for (const box of await page.getByRole('button', { name: /^(Reserves|Deployment|Pre-battle moves) done$/ }).all()) await box.click()
   await expect(start).toContainText('2 left to set up')
   await capture('track-a-battle-start', start, start.getByRole('button', { name: 'Start battle' }), { padded: true })
 

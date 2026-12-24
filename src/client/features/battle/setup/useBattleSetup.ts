@@ -32,6 +32,7 @@ import { useUpdatedBattlefield } from './Battlefield'
 import { refreshTable, playsEverySide, useDraft, useInvitePlayersInstead, usePlayEverySide, useShareBattle } from './OpponentStep'
 import { patrolPlayable, usePatrolPack } from './patrol'
 import type { Configure } from './configure'
+import { useDeployTicks } from './deploySteps'
 import { leftToSetUp, nextItem, scoredByHandForNow, setupItems, setupStanding } from './setupItems'
 
 /** How often the page asks whether someone has joined an open place, as joining adds no command that would say so. */
@@ -100,6 +101,7 @@ export function useBattleSetup({
     ),
   ).filter((result) => result.isError && !result.data)
   const rulesFailed = active && standing.scoring !== 'dealt' && failedRules.length > 0
+  const { ticked, tick } = useDeployTicks(token, table)
   const items = setupItems(view, table, {
     standing,
     battlefieldMoved,
@@ -108,6 +110,7 @@ export function useBattleSetup({
     handScoring,
     packProblem,
     rulesFailed,
+    ticked: send ? ticked : undefined,
   })
 
   const open = openPlaces(view)
@@ -249,6 +252,8 @@ export function useBattleSetup({
     sizeNote,
     standing,
     items,
+    /** Ticks a deployment step off on this device, or takes the tick back. */
+    tick,
     /** Before the first turn. */
     settingUp,
     /** Under way, and scored by hand until its armies and missions are in. */

@@ -70,7 +70,8 @@ test('battle setup stays shared and does not wait for the other device', async (
   await expect(rosterChooser).toBeHidden()
   await attachRoster(alice, aliceRoster)
   await expect(sideCard(bob, 0).getByText(aliceRoster, { exact: true })).toBeVisible()
-  await expect(start).toContainText('3 left to set up')
+  // Her army is one less to choose, and brings its reserves and deployment.
+  await expect(start).toContainText('5 left to set up')
   // Another account's army is theirs to choose.
   await expect(sideCard(alice, 1).getByRole('button', { name: /^Choose army/ })).toHaveCount(0)
   await attachRoster(bob, bobRoster)
@@ -156,7 +157,7 @@ test('battle setup stays shared and does not wait for the other device', async (
 
   // One device settles both sides' derived cards, so an absent opponent cannot block setup.
   if (await aliceAttacker.isVisible()) await closeSetup(aliceAttacker)
-  await expect(start).toContainText('Both armies and missions are in')
+  await expect(start).toHaveAttribute('data-scoring', 'dealt')
   // Both sides are drawn, and either can be changed from this device.
   const missions = await openSetup(alice, 'missions')
   await expect(missions.getByText(aliceName, { exact: true })).toHaveCount(1)
@@ -166,7 +167,8 @@ test('battle setup stays shared and does not wait for the other device', async (
   await screenshot(alice, 'setup-missions.png', { fullPage: true })
   await closeSetup(missions)
 
-  const army = await openArmy(alice)
+  const reserves = await openSetup(alice, 'reserves')
+  const army = reserves.locator('article').first()
   await expect(army.getByText('0/1000 reserve points')).toBeVisible()
   await army.getByRole('button', { name: 'Start Immortals in Strategic reserves', exact: true }).click()
   await expect(army.getByText(/[1-9]\d*\/1000 reserve points/)).toBeVisible()
@@ -174,9 +176,14 @@ test('battle setup stays shared and does not wait for the other device', async (
   await alice.setViewportSize(PHONE)
   await expectNoPageOverflow(alice)
   await screenshot(alice, 'setup-reserves-phone.png', { fullPage: true })
-  await closeSetup(army)
+  // Done moves the step under what is left, on this device, and it stays there.
+  await reserves.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(reserves).toBeHidden()
+  await alice.reload()
   await expect(setupRow(alice, 'attacker')).toBeVisible()
-  await expect(alice.locator('[data-row-side="0"]').first()).toContainText('1 held back')
+  await expect(setupRow(alice, 'reserves')).toHaveAttribute('data-done', 'true')
+  await expect(setupRow(alice, 'reserves')).toContainText('Immortals in strategic reserves')
+  await expect(start).toContainText('1 left to set up')
 })
 
 test('both devices settle mandatory tactical cards without racing', async ({ browser }) => {

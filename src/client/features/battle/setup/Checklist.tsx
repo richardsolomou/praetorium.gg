@@ -9,11 +9,13 @@ import { clockLimitLabel } from '../../../components/ClockLimitChoice'
 import { battleGroupsQuery, deploymentsQuery } from '../../../queries'
 import { type Army, formatName, type Side, sideName, sideOf } from '../../../sides'
 import { deploymentFor } from '../../../battleSummary'
+import { parseStored, useStoredValue } from '../../../storedValue'
 import { formatList } from '../../../text'
 import { GuideHelp } from '../../onboarding/GuideHelp'
 import { armySummary } from './ArmySetup'
-import { Ring } from './chrome'
+import { Ring, TickBox } from './chrome'
 import { DealMissions } from './DealMissions'
+import { type DeployStep, deployStepText, isDeployStep, placedKey, placedSchema } from './deploySteps'
 import type { SetupItem } from './setupItems'
 import type { BattleSetup } from './useBattleSetup'
 
@@ -24,6 +26,8 @@ function Row({
   title,
   done,
   next = false,
+  settled = false,
+  onTick,
   value,
   detail,
   brings,
@@ -38,6 +42,10 @@ function Row({
   title: string
   done: boolean
   next?: boolean
+  /** Done and out of the way under what is left: one line, struck through. */
+  settled?: boolean
+  /** Ticks it off, or takes the tick back, for a part only the player knows is done. */
+  onTick?: () => void
   value?: ReactNode
   /** What was set on it, under its answer. */
   detail?: ReactNode
@@ -48,30 +56,41 @@ function Row({
   className?: string
   children?: ReactNode
 }) {
+  const words = settled ? (
+    <span className="min-w-0 flex-1 truncate text-sm text-dim">
+      <span className="sr-only">Done: </span>
+      <span className="line-through">
+        {title}
+        {value ? <> · {value}</> : null}
+      </span>
+    </span>
+  ) : (
+    <span className="min-w-0 flex-1">
+      <span className="sr-only">{done ? 'Done: ' : 'To do: '}</span>
+      {done ? (
+        <>
+          <span className="block text-xs text-dim">{title}</span>
+          <span className="block font-semibold break-words text-bone">{value}</span>
+          {detail ? <span className="block text-xs text-dim">{detail}</span> : null}
+        </>
+      ) : (
+        <>
+          <span className="block font-semibold text-bone">{title}</span>
+          {brings ? <span className="block text-xs text-pretty text-dim">{brings}</span> : null}
+        </>
+      )}
+    </span>
+  )
   const body = (
     <>
-      <Ring done={done} next={next} />
-      <span className="min-w-0 flex-1">
-        <span className="sr-only">{done ? 'Done: ' : 'To do: '}</span>
-        {done ? (
-          <>
-            <span className="block text-xs text-dim">{title}</span>
-            <span className="block font-semibold break-words text-bone">{value}</span>
-            {detail ? <span className="block text-xs text-dim">{detail}</span> : null}
-          </>
-        ) : (
-          <>
-            <span className="block font-semibold text-bone">{title}</span>
-            {brings ? <span className="block text-xs text-pretty text-dim">{brings}</span> : null}
-          </>
-        )}
-      </span>
+      {onTick ? null : <Ring done={done} next={next} />}
+      {words}
       {onPress && action ? (
         next ? (
           <span className="shrink-0 rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground">{action}</span>
         ) : (
-          <span className="flex shrink-0 items-center gap-1 text-sm text-info">
-            {action}
+          <span className={cn('flex shrink-0 items-center gap-1 text-sm', settled ? 'text-dim' : 'text-info')}>
+            <span className={settled ? 'sr-only' : undefined}>{action}</span>
             <ChevronRight className="size-4" aria-hidden />
           </span>
         )
@@ -79,22 +98,46 @@ function Row({
     </>
   )
   // On a phone the row runs to the screen's edges, its ring and words on the gutter.
-  const row = 'flex min-h-15 w-full items-center gap-3 bleed-px-2 py-2 text-left'
+  const row = cn(
+    'flex w-full min-w-0 items-center gap-3 bleed-px-2 py-2 text-left',
+    settled ? 'min-h-11' : 'min-h-15',
+    // Beside a tick of its own, which takes the gutter on its side.
+    onTick && 'pl-0',
+  )
   return (
     <li
       data-setup-row={id}
       data-row-side={side}
       data-done={done}
       data-next={next || undefined}
-      className={cn('border-b border-edge', next && 'bg-raised', className)}
+      // Contained, or a settled row's single line would set the list's width.
+      className={cn('border-b border-edge [contain:inline-size]', next && 'bg-raised', className)}
     >
-      {onPress ? (
-        <button type="button" className={cn(row, 'hover:bg-raised')} onClick={onPress}>
-          {body}
-        </button>
-      ) : (
-        <div className={row}>{body}</div>
-      )}
+      <div className="flex items-stretch">
+        {onTick ? (
+          <button
+            type="button"
+            aria-pressed={done}
+            aria-label={`${title} done`}
+            className="flex shrink-0 items-center pr-3 pl-[max(--spacing(2),var(--phone-bleed,0px))]"
+            onClick={(event) => {
+              const box = event.currentTarget
+              onTick()
+              // The row moves with its tick, which drops the focus a keyboard is on.
+              requestAnimationFrame(() => box.focus({ preventScroll: true }))
+            }}
+          >
+            <TickBox done={done} next={next} />
+          </button>
+        ) : null}
+        {onPress ? (
+          <button type="button" className={cn(row, 'hover:bg-raised')} onClick={onPress}>
+            {body}
+          </button>
+        ) : (
+          <div className={row}>{body}</div>
+        )}
+      </div>
       {children ? (
         <div className="bleed-px-2 pb-3 pl-[calc(max(--spacing(2),var(--phone-bleed,0px))+--spacing(8.5))]">{children}</div>
       ) : null}
@@ -111,17 +154,42 @@ function armyTitle(setup: BattleSetup, army: Army, side: Side) {
   return `${army.playerName}’s army`
 }
 
+const STEP_TITLES: Record<DeployStep, string> = { reserves: 'Reserves', deploy: 'Deployment', moves: 'Pre-battle moves' }
+
 /** Its side's players and armies are on their own cards on a wide screen, so only a phone's one list holds them. */
 const ON_SIDE_CARD = 'lg:hidden'
 
-function ItemRow({ setup, item }: { setup: BattleSetup; item: SetupItem }) {
+function ItemRow({ setup, item, settled = false }: { setup: BattleSetup; item: SetupItem; settled?: boolean }) {
   const { table, view, draft } = setup
   const { data: deployments } = useQuery(deploymentsQuery())
+  const placed = new Set(parseStored(placedSchema, useStoredValue(placedKey(view.token))))
   const next = setup.next?.id === item.id
-  const row = { id: item.id, side: item.side, done: item.done, next, className: item.side === undefined ? undefined : ON_SIDE_CARD }
+  const row = {
+    id: item.id,
+    side: item.side,
+    done: item.done,
+    next,
+    settled,
+    className: item.side === undefined ? undefined : ON_SIDE_CARD,
+  }
   // A part that waits on another says for what, and has nothing to press until then.
   const ask = (open: () => void, may = true) => (setup.readOnly || !may || (!item.done && item.waits) ? undefined : open)
 
+  if (isDeployStep(item.kind)) {
+    const step = item.kind
+    const text = deployStepText(step, table, placed)
+    return (
+      <Row
+        {...row}
+        title={STEP_TITLES[step]}
+        value={text}
+        brings={text}
+        action={step === 'reserves' ? 'Choose' : 'Open'}
+        onTick={() => setup.tick(step, !item.done)}
+        onPress={() => setup.openDialog(step)}
+      />
+    )
+  }
   if (item.kind === 'place') {
     const viewerSide = table.find((side) => side.isViewer)?.index ?? 0
     const ally = item.side === viewerSide && !view.refereeing
@@ -307,12 +375,14 @@ function DefaultRows({ setup }: { setup: BattleSetup }) {
 }
 
 /**
- * The battle's setup as one list to work down. Before the first turn every part shows, ticked with its answer once it is
- * in; a wide screen leaves each side's players and armies to that side's card.
+ * The battle's setup as a to-do list. What is left comes first and what is in moves under it, struck through and still open
+ * to change, so the next part is always at the top; what the battle plays by has a list of its own. A wide screen leaves
+ * each side's players and armies to that side's card.
  */
 export function SetupChecklist({ setup }: { setup: BattleSetup }) {
   // A reader with no seat sees both sides' cards at every width, so the list holds only what the table shares.
   const items = setup.readOnly ? setup.items.filter((item) => item.side === undefined) : setup.items
+  const settled = items.filter((item) => item.done)
   return (
     <section data-onboarding="battle-setup-size" data-setup-checklist aria-labelledby="setup-checklist-title">
       <div className="flex items-center justify-between gap-2">
@@ -328,12 +398,41 @@ export function SetupChecklist({ setup }: { setup: BattleSetup }) {
         </div>
         <span className="text-xs text-dim">{setup.left ? `${setup.left} left` : 'Nothing left'}</span>
       </div>
-      <ul className="phone-bleed mt-1 border-t border-edge">
-        {items.map((item) => (
-          <ItemRow key={item.id} setup={setup} item={item} />
-        ))}
-        <DefaultRows setup={setup} />
-      </ul>
+      {setup.readOnly ? (
+        <ul className="phone-bleed mt-1 border-t border-edge">
+          {items.map((item) => (
+            <ItemRow key={item.id} setup={setup} item={item} />
+          ))}
+          <DefaultRows setup={setup} />
+        </ul>
+      ) : (
+        <>
+          {/* One run of rows, so a part keeps its row as it moves down. */}
+          <ul className="phone-bleed mt-1 border-t border-edge">
+            {[
+              ...items.filter((item) => !item.done).map((item) => <ItemRow key={item.id} setup={setup} item={item} />),
+              ...(settled.length
+                ? [
+                    <li
+                      key="settled"
+                      className={cn(
+                        'border-b border-edge bleed-px-2 pt-5 pb-1 text-sm font-semibold text-dim',
+                        settled.every((item) => item.side !== undefined) && ON_SIDE_CARD,
+                      )}
+                    >
+                      Done
+                    </li>,
+                  ]
+                : []),
+              ...settled.map((item) => <ItemRow key={item.id} setup={setup} item={item} settled />),
+            ]}
+          </ul>
+          <h3 className="mt-6 text-base font-semibold text-bone">Battle settings</h3>
+          <ul className="phone-bleed mt-1 border-t border-edge">
+            <DefaultRows setup={setup} />
+          </ul>
+        </>
+      )}
     </section>
   )
 }

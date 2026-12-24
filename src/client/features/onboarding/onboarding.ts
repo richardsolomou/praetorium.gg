@@ -222,7 +222,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     href: '/battles',
     title: 'Fill in what you like',
     description:
-      'Work down what is missing: your army, your opponent, their army, the battlefield and who attacks. Nothing is required, and you can add any of it during the game. Mission pack, battle size, format and chess clock are already answered, so change them only if you want to.',
+      'Work down what is missing: your army, your opponent, their army, the battlefield, who attacks, then reserves and deployment. Nothing is required, and you can add any of it during the game. Mission pack, battle size, format and chess clock are already answered, so change them only if you want to.',
     placement: 'bottom',
     next: 'battle-setup-begin',
     nextLabel: 'Next',

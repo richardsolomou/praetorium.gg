@@ -2,7 +2,7 @@ import { expect, test, type Page } from './test'
 import {
   addUnit,
   closeSetup,
-  openArmy,
+  openSetup,
   seededRoster,
   setupRow,
   signUp,
@@ -174,7 +174,7 @@ test.describe('a touch device', () => {
     await addUnit(page, 'Immortals')
     await practiceBattle(page, roster)
     await doubleText(page)
-    const reserves = await openArmy(page)
+    const reserves = await openSetup(page, 'reserves')
     await expect(reserves).toContainText('reserve points')
     const outside = await reserves.evaluate((section) => {
       const bounds = section.getBoundingClientRect()
