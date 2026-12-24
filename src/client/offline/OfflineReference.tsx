@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { afterInitialScreen } from './background'
 import { requestNativeOfflineSave, supportsNativeOffline } from '../nativeBridge'
-import { offlineData, referenceData, setPublishedReference } from './runtime'
+import { offlineData, referenceData, savedReferenceLookedFor, setPublishedReference } from './runtime'
 import { applyReferenceData } from './referenceData'
 import { saveReference, savedReference, storePart, storesEvery } from './referenceStore'
 import { offlineAppVersion, offlineApplication, offlineReferenceVersion } from './download'
@@ -175,7 +175,10 @@ export function OfflineReference() {
       started = true
       void restore()
         .catch(() => {})
-        .then(() => refresh())
+        .then(() => {
+          savedReferenceLookedFor()
+          return refresh()
+        })
     })
     const cancelDownloads = afterInitialScreen(
       router,
