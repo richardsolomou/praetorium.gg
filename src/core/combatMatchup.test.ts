@@ -193,12 +193,14 @@ describe('Fire Overwatch and Plunging Fire in a matchup', () => {
   it('names every modifier Fire Overwatch leaves without effect, Plunging Fire among them', () => {
     const { scenario } = matchup(armed(['Infantry'], 5))
     expect(scenario('ranged', adjusted)).toEqual(scenario('ranged', {}))
-    expect(ignoredAdjustments(adjusted, scenario).map(({ modifier }) => modifier)).toEqual([
-      'ranged.plungingFire',
-      'ranged.cover',
-      'ranged.hitModifier',
-      'weapons.ranged.skill',
-      'weapons.ranged.sustained',
+    const reason = expect.stringContaining('Fire Overwatch hits on its own unmodified roll')
+    expect(ignoredAdjustments({ ...adjusted, ranged: { ...adjusted.ranged, commandReroll: 'hit' } }, scenario)).toEqual([
+      { modifier: 'ranged.plungingFire', value: true, reason },
+      { modifier: 'ranged.cover', value: true, reason },
+      { modifier: 'ranged.hitModifier', value: 1, reason },
+      { modifier: 'ranged.commandReroll', value: 'hit', reason },
+      { modifier: 'weapons.ranged.skill', value: 1, reason },
+      { modifier: 'weapons.ranged.sustained', value: 1, reason },
     ])
   })
 

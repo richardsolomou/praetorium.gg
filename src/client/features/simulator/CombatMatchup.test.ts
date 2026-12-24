@@ -257,6 +257,46 @@ it('gives an attached unit one set of single-die re-rolls however many members f
   )
 })
 
+it('shows the roll Fire Overwatch hits on, and why modifiers to it do nothing', () => {
+  const attacker = (keywords: string[], snapShooting?: number): CombatantSnapshot => ({
+    ...unit,
+    sheet: datasheetFixture({
+      keywords,
+      profiles: [
+        ...unit.sheet.profiles,
+        {
+          id: 'gun',
+          name: 'Gun',
+          type: 'Ranged Weapons',
+          count: 1,
+          values: Object.entries({ Range: '24"', A: '3', BS: '3+', S: '4', AP: '0', D: '1' }).map(([name, value]) => ({ name, value })),
+        },
+      ],
+    }),
+    carriers: [{ name: 'Model', models: 1, weapons: [{ name: 'Gun', count: 1, profileIds: ['gun'] }] }],
+    rules: snapShooting ? [{ name: 'Fire Overwatch', effects: [{ role: 'attacker', phases: ['ranged'], options: { snapShooting } }] }] : [],
+  })
+  const adjustments: CombatAdjustments = { ranged: { plungingFire: true, hitModifier: 1 }, weapons: { all: { sustained: 1 } } }
+  const markup = renderToStaticMarkup(
+    createElement(CombatMatchup, {
+      attacker: attacker(['Infantry'], 5),
+      defender: unit,
+      preferences: {},
+      onPreferencesChange: () => {},
+      ...slots,
+      initialSettings: { adjustments, preferences: {}, excluded: { ranged: [], melee: [] }, allocation: [] },
+    }),
+  )
+  expect(markup).toContain('Fire Overwatch hits on this unmodified roll')
+  expect(markup.slice(markup.indexOf('aria-label="Applied modifiers"'))).toContain('<li>No manual overrides</li>')
+  const reasonOn = (side: CombatantSnapshot, ...asked: Parameters<ReturnType<typeof matchupModifiers>['noEffectReason']>) => {
+    const matchup = combatMatchup(side, unit, { preferences: {}, excluded: { ranged: [], melee: [] }, allocation: [] })
+    return matchupModifiers(matchup, adjustments, matchup.request(adjustments)).noEffectReason(...asked)
+  }
+  expect(reasonOn(attacker(['Infantry'], 5), 'all', 'weapon', 'sustained', 1)).toMatch(/^Fire Overwatch hits on its own unmodified roll/)
+  expect(reasonOn(attacker(['Aircraft']), 'ranged', 'attack', 'plungingFire')).toContain('AIRCRAFT')
+})
+
 it('explains when equipment invalidates a previously selected weapon profile', () => {
   const markup = renderToStaticMarkup(
     createElement(CombatMatchup, {

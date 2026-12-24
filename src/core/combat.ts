@@ -266,7 +266,8 @@ function hitRolls(weapon: CombatWeapon, options: CombatOptions) {
   const cover = ranged && (options.cover || indirect) && (!weapon.ignoresCover || options.stealth === true) && !weapon.psychic
   // Plunging Fire needs a target its attacker sees, which Indirect Fire does without.
   const plunging = Number(ranged && options.plungingFire === true && !indirect)
-  // BS is kept between 2+ and 6+ after every modifier, so one that improves it past 2+ still offsets the Benefit of Cover.
+  // BS is kept between 2+ and 6+ after a manual step, Cover and Plunging Fire, so a step past 2+ still offsets Cover. A rule's
+  // own change is kept there before it gets here (`adjustedCharacteristic`).
   const skill = Math.max(
     2,
     Math.min(

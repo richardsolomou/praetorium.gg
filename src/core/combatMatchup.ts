@@ -16,6 +16,7 @@ import {
   type CombatWorkBudget,
 } from './combat'
 import { uniqueBy } from './collections'
+import { without as withoutFields } from './combatAdjustmentEffects'
 import {
   adjustCombatTarget,
   combineAttackAdjustments,
@@ -532,7 +533,7 @@ function phaseMatchup(
   const weaponAdjustment = (phase: CombatPhase, adjustments: CombatAdjustments): WeaponAdjustment => {
     const adjustment = combineWeaponAdjustments(adjustments.weapons?.all ?? {}, adjustments.weapons?.[phase] ?? {})
     if (phase !== 'ranged' || !snapShooting) return adjustment
-    return without(adjustment, SNAP_SHOOTING_IGNORES.weapon)
+    return withoutFields(adjustment, ...SNAP_SHOOTING_IGNORES.weapon)
   }
   const scenario = (phase: CombatPhase, adjustments: CombatAdjustments): CombatInput | null => {
     const defences = defencesIn(phase, adjustments)
@@ -608,15 +609,12 @@ function asSnapShooting({ commandReroll, singleRerolls, ...options }: CombatOpti
   const rerolls = singleRerolls?.filter((kind) => kind !== 'hit') ?? []
   return {
     ...DEFAULT_COMBAT_OPTIONS,
-    ...without(options, SNAP_SHOOTING_IGNORES.options),
+    ...withoutFields(options, ...SNAP_SHOOTING_IGNORES.options),
     snapShooting: hitsOn,
     ...(commandReroll && commandReroll !== 'hit' ? { commandReroll } : {}),
     ...(rerolls.length ? { singleRerolls: rerolls } : {}),
   }
 }
-
-const without = <Holder extends object, Field extends keyof Holder>(holder: Holder, fields: readonly Field[]) =>
-  Object.fromEntries(Object.entries(holder).filter(([field]) => !fields.includes(field as Field))) as Omit<Holder, Field>
 
 const resolved = (calculate: () => CombatResult) => {
   try {

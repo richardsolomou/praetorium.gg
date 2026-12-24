@@ -8,12 +8,17 @@ import {
   rerollRank,
   rollAdjustmentMatters,
   saveAdjustmentMatters,
-  SNAP_SHOOTING_IGNORES,
   type CombatInput,
   type CombatOptions,
   type CombatPhase,
 } from '../../../core/combat'
-import { onlyTorrentAttacks, splitSustained, sustainedMixedReason } from '../../../core/combatAdjustmentEffects'
+import {
+  onlyTorrentAttacks,
+  SNAP_SHOOTING_REASON,
+  snapShootingIgnores,
+  splitSustained,
+  sustainedMixedReason,
+} from '../../../core/combatAdjustmentEffects'
 import type { combatMatchup, CombatRequest } from '../../../core/combatMatchup'
 import type { CombatAdjustments, TargetAdjustment, WeaponAdjustment } from '../../../core/combatAdjustments'
 import { formatList, signedLabel } from '../../text'
@@ -89,7 +94,6 @@ export const grants = [
   ['devastating', 'Devastating Wounds'],
   ['damageReroll', 'Re-roll damage 1s'],
 ] as const
-const HIT_FIELDS = new Set<string>([...SNAP_SHOOTING_IGNORES.options, ...SNAP_SHOOTING_IGNORES.weapon])
 export const phases = COMBAT_PHASES.map((phase) => [phase, PHASE_TITLES[phase]] as const)
 
 /** Whether each manual modifier changes the calculation, why not, and what the calculation applies, for the current settings. */
@@ -156,14 +160,22 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
     value === undefined || value === null || modifierChoiceHasEffect(scope, source, field, value)
       ? undefined
       : noEffectReason(scope, source, field, value)
-  const noEffectReason = (scope: PhaseScope, source: AdjustmentSource, field: string, candidate?: unknown) => {
-    const affected = scope === 'all' ? phases.map(([phase]) => phase) : [scope]
+  const noEffectReason = (
+    scope: PhaseScope,
+    source: AdjustmentSource,
+    field: string,
+    candidate?: unknown,
+    affected: readonly CombatPhase[] = scope === 'all' ? COMBAT_PHASES : [scope],
+  ): string => {
+    // Snap Shooting has a reason of its own, so any other is given for the phases with attacks it leaves.
+    const attacking = affected.filter((phase) => scenarios[phase]?.weapons.length)
+    const others = attacking.filter((phase) => !snapShootingIgnores(scenarios[phase], field, candidate))
+    if (others.length < attacking.length)
+      return others.length ? `${SNAP_SHOOTING_REASON} ${noEffectReason(scope, source, field, candidate, others)}` : SNAP_SHOOTING_REASON
     const active = affected.flatMap((phase) => (scenarios[phase] ? [scenarios[phase]] : []))
-    if (HIT_FIELDS.has(field) && active.length && active.every((input) => input.options.snapShooting))
-      return 'Fire Overwatch hits on its own unmodified roll, with no re-rolls or Critical Hits, whatever the BS or modifiers.'
     if (field === 'plungingFire' && matchup.aircraft) return 'Plunging Fire has no effect when either unit is an AIRCRAFT unit.'
     if (
-      scope === 'all' &&
+      affected.length > 1 &&
       source !== 'target' &&
       source !== 'feelNoPain' &&
       !['hitModifier', 'woundModifier', 'skill', 'strength', 'attacks', 'ap', 'damage'].includes(field)
