@@ -1,5 +1,6 @@
 import { QueryClient, QueryObserver, type QueryKey } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { emptyLocalState, type LocalOperation, type LocalState } from '../../contracts/localState'
 import {
   groupBattlesKey,
   groupKey,
@@ -12,12 +13,29 @@ import {
   sealedEventRosterKey,
 } from '../queries/queryKeys'
 import { dropClosedGroups } from './groupCopies'
+import type { LocalChange } from './syncEngine'
 
-const mocks = vi.hoisted(() => ({ listGroups: vi.fn(), listSealedEvents: vi.fn(async () => []), openGroup: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  listGroups: vi.fn(),
+  listSealedEvents: vi.fn(async () => []),
+  openGroup: vi.fn(),
+  openSealedEvent: vi.fn(),
+}))
+const device = vi.hoisted(() => ({ work: undefined as unknown as LocalState, meanwhile: (work: LocalState) => work }))
 vi.mock('../functions', () => mocks)
+vi.mock('./localRuntime', () => ({
+  localEngine: () => ({
+    storage: {
+      read: async () => device.work,
+      change: async (update: LocalChange) => (device.work = update(device.meanwhile(device.work))),
+    },
+  }),
+}))
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 beforeEach(() => {
   client.setQueryData(meKey(), { id: 'me' })
+  device.work = emptyLocalState('me')
+  device.meanwhile = (work) => work
   // How each group the list leaves out answers when it is asked for itself; one that is gone answers nothing.
   mocks.openGroup.mockImplementation(async ({ data: { token } }: { data: { token: string } }) =>
     token === 'gone' ? null : { visibility: token === 'unlisted' ? 'public' : 'private', members: [], games: [] },
@@ -98,4 +116,67 @@ it('asks for no list on a device that saved no group', async () => {
   save([[sealedEventKey('cup'), { group: null }]])
   await dropClosedGroups(client, 0)
   expect(mocks.listGroups).not.toHaveBeenCalled()
+})
+
+it('keeps a list saved without its event until the event itself says the player may not open it', async () => {
+  mocks.listGroups.mockResolvedValue([line('mine', 'private', 'accepted')])
+  mocks.openSealedEvent.mockImplementation(async ({ data: { token, eventToken } }: { data: { token: string; eventToken?: string } }) => {
+    if (token === 'unreachable') throw new Error('offline')
+    if (token === 'cup') return { group: null }
+    // An old link names the group beside its event, and the group alone names none.
+    return token === 'mine' && eventToken === 'mine-game' ? { group: { token: 'mine' } } : null
+  })
+  const lists = (['cup', 'unreachable', 'mine', 'closed'] as const).map((token) => sealedEventRosterKey(token, `${token}-game`, 'rival'))
+  const others = [sealedEventBattlesKey('closed', 'closed-game'), sealedEventResultsKey('closed', 'closed-game')]
+  save([...lists, ...others].map((key) => [key, {}]))
+
+  await dropClosedGroups(client, 0)
+  expect(kept([...lists, ...others])).toEqual(lists.slice(0, 3))
+
+  mocks.openSealedEvent.mockClear()
+  await dropClosedGroups(client, 0)
+  expect(mocks.openSealedEvent.mock.calls.map(([{ data }]) => data.token)).toEqual(['unreachable'])
+})
+
+const work = (id: string, resource: string, more: Partial<LocalOperation> = {}): LocalOperation => ({
+  id,
+  kind: 'updateSealedEvent',
+  resource,
+  input: {},
+  createdAt: 1,
+  status: 'pending',
+  ...more,
+})
+const event = (group: string | null) => ({ data: { group: group && { token: group } }, serverVersion: null })
+
+it('clears what a synced action left of a closed group’s game, and never one that unsent work needs', async () => {
+  mocks.listGroups.mockResolvedValue([line('mine', 'private', 'accepted')])
+  device.work = {
+    ...device.work,
+    documents: {
+      'sealed-event:synced': event('left'),
+      'sealed-event:waiting': event('left'),
+      'sealed-event:refused': event('left'),
+      'sealed-event:needed': event('left'),
+      'sealed-event:sending': event('left'),
+      'sealed-event:changed-meanwhile': event('left'),
+      'sealed-event:open': event('mine'),
+      'sealed-event:cup': event(null),
+      'roster:list': { data: { name: 'My list' }, serverVersion: 1 },
+    },
+    operations: [
+      work('1', 'sealed-event:waiting'),
+      work('2', 'sealed-event:refused', { status: 'refused' }),
+      work('3', 'battle:new', { kind: 'createSealedEventBattle', dependencies: ['sealed-event:needed'] }),
+    ],
+    sending: [{ holder: crypto.randomUUID(), operation: work('4', 'sealed-event:sending'), data: null }],
+  }
+  const before = device.work
+  device.meanwhile = (now) => ({ ...now, operations: [...now.operations, work('5', 'sealed-event:changed-meanwhile')] })
+
+  await dropClosedGroups(client, 0)
+
+  const { 'sealed-event:synced': _synced, ...rest } = before.documents
+  expect(device.work.documents).toEqual(rest)
+  expect(device.work.operations.map(({ id }) => id)).toEqual(['1', '2', '3', '5'])
 })
