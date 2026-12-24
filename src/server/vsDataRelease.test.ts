@@ -1190,6 +1190,62 @@ it('keeps a rule’s options beside each pick limit, naming every rule a limit i
   ])
 })
 
+// Code Chivalric's Oath is a Deed and a Quality, each picked on its own as Read Mission Objectives ends, and Heroes of
+// Legend puts its own selection in place (vs-data selection.parts): a reader that refused either held back both blocks.
+it('keeps a selection in parts at Read Mission Objectives, and an override of it, naming the rule it overrides', () => {
+  fs.rmSync(directory, { recursive: true })
+  const code = { kind: 'ability', id: 'imperial-knights.code-chivalric' }
+  const oath = {
+    choose: 1,
+    roll: { count: 1, spends: true, duplicates: 'no-effect' },
+    at: [{ at: 'read-mission-objectives' }],
+    repeat: 'free',
+    lasts: 'until-completed',
+    parts: [
+      { name: 'Deed', options: ['Deed A', 'Deed B'] },
+      { name: 'Quality', options: ['Quality A', 'Quality B'], lasts: 'battle' },
+    ],
+  }
+  const heroes = { ...oath, at: [...oath.at, { at: 'turn-start', turn: 'own' }], repeat: 'once-per-battle', stacks: true }
+  const records = [
+    {
+      ...record,
+      ...code,
+      name: 'Code Chivalric',
+      data: { facts: { format: 'vs-data-facts', version: '1', fields: { options: { selection: oath } } } },
+    },
+    {
+      ...record,
+      id: 'imperial-knights.questoris-companions.heroes-of-legend',
+      name: 'Heroes of Legend',
+      data: { facts: { format: 'vs-data-facts', version: '1', fields: { options: { overrides: [{ rule: code, selection: heroes }] } } } },
+    },
+  ]
+  writeFiles(directory, vsDataReleaseFiles(records, 'MFM 1.7'))
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const effects = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects
+  const facts = (id: string) => {
+    const { choiceSelection, choiceOverrides } = textFactsOfVsData(effects[`ability:${id}`])
+    return { choiceSelection, choiceOverrides }
+  }
+  // Praetorium takes every moment before the first battle round from round 1, so it reads Read Mission Objectives as
+  // battle formations, the moment a reader before it knows.
+  const compacted = { ...oath, at: [{ moment: 'battle-formations' }] }
+  expect([facts(code.id), facts('imperial-knights.questoris-companions.heroes-of-legend')]).toEqual([
+    { choiceSelection: compacted, choiceOverrides: undefined },
+    {
+      choiceSelection: undefined,
+      choiceOverrides: [
+        {
+          rule: 'Code Chivalric',
+          selection: { ...heroes, at: [{ moment: 'battle-formations' }, { moment: 'turn-start', phase: null, turn: 'your-turn' }] },
+        },
+      ],
+    },
+  ])
+})
+
 // A transport's `splitsUnit` sits in the same `roster` block as `movement` and `addsUnits` (vs-data#269).
 it('keeps a roster block that splits a transported unit, with the movement beside it', () => {
   fs.rmSync(directory, { recursive: true })

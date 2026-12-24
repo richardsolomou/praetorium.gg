@@ -1,5 +1,7 @@
 import { expect, it, vi } from 'vitest'
-import { type Command, type Roster, commandRefusal, reduceBattle } from '../core/battle'
+import { type ChoiceClock, choiceChangeBlocks, type FrozenChoiceLimit } from '../core/armyChoiceLimits'
+import { type ArmyChoiceUse, type BattleMoment, type Command, type Roster, commandRefusal, reduceBattle } from '../core/battle'
+import { PHASES } from '../core/battlePhases'
 import { ALICE, BOB, PLAYERS, log, roster as opponentList, turns } from '../core/battle.fixtures'
 import { commandSchema } from '../core/commands'
 import { withFrozenChoiceLimits } from '../shared/choiceLimits'
@@ -507,5 +509,134 @@ it('keeps a selection at a battle moment and a roll whose duplicates have no eff
   }
   expect(limitsOf({ ...fielded, built: { ...fielded.built!, choiceLimits: [{ rule: 'Combat Doctrines', selection }] as never } })).toEqual([
     { rule: 'Combat Doctrines', selection },
+  ])
+})
+
+// Code Chivalric's Oath, a Deed and a Quality each chosen or rolled on its own as Read Mission Objectives ends, and Heroes
+// of Legend's extra Oaths, as VS Data is to record them (vs-data selection.parts). The option names are the record's
+// printed names, synthetic until a release carries the options.
+const DEEDS = ['We vow to lay low the tyrant...', 'We swear to reclaim the realm...', 'We pledge to reap a great tally...']
+const QUALITIES = [
+  '...with all our martial valour risen over all.',
+  '...and we are eager for the challenge.',
+  '...yet shall our legacy be unsullied.',
+]
+const oath = {
+  choose: 1,
+  roll: { count: 1, spends: true, duplicates: 'no-effect' },
+  at: [{ at: 'read-mission-objectives' }],
+  repeat: 'free',
+  lasts: 'until-completed',
+  parts: [
+    { name: 'Deed', options: DEEDS },
+    { name: 'Quality', options: QUALITIES, lasts: 'battle' },
+  ],
+}
+const knights = (heroes: boolean) =>
+  catalogueWith(['x.code-chivalric'], heroes ? ['x.heroes-of-legend'] : [], [
+    rule('x.code-chivalric', 'Code Chivalric', {
+      options: { selection: oath },
+      combat: combat({
+        choices: [
+          ...DEEDS.map((name) => ({ option: name, armyWide: true, conditions: [{ kind: 'option' }], effects: [] })),
+          ...QUALITIES.map((name) => ({ ...option(name), armyWide: true })),
+        ],
+        default: 0,
+      }),
+    }),
+    rule('x.heroes-of-legend', 'Heroes of Legend', {
+      options: {
+        overrides: [
+          {
+            rule: ref('x.code-chivalric'),
+            selection: {
+              ...oath,
+              at: [{ at: 'read-mission-objectives' }, { at: 'turn-start', turn: 'own' }],
+              repeat: 'once-per-battle',
+              stacks: true,
+            },
+          },
+        ],
+      },
+    }),
+  ])
+const partsOf = (roll: Record<string, unknown>) => [
+  { name: 'Deed', options: DEEDS, choose: 1, roll, lasts: 'until-completed' },
+  { name: 'Quality', options: QUALITIES, choose: 1, roll, lasts: 'battle' },
+]
+
+it('freezes a pick in parts with each part’s own pick, and the whole in the terms a reader before parts reads', () => {
+  const parts = partsOf(oath.roll)
+  expect([limitsOf(withFrozenChoiceLimits(fielded, knights(false))), limitsOf(withFrozenChoiceLimits(fielded, knights(true)))]).toEqual([
+    [{ rule: 'Code Chivalric', selection: { choose: 2, at: [{ moment: 'battle-formations' }], repeat: 'free', lasts: 'battle', parts } }],
+    [
+      {
+        rule: 'Code Chivalric',
+        selection: {
+          choose: 2,
+          at: [{ moment: 'battle-formations' }, { moment: 'turn-start', phase: null, turn: 'your-turn' }],
+          repeat: 'once-per-battle',
+          lasts: 'battle',
+          stacks: true,
+          parts,
+        },
+        selectionFrom: 'Heroes of Legend',
+      },
+    ],
+  ])
+})
+
+// Alice's army, going first; until a reader of parts limits each part, the pick authority reads the whole.
+const clockAt = (now: BattleMoment): ChoiceClock => ({
+  now,
+  order: (moment) => ((moment.round - 1) * 2 + (moment.turn === ALICE ? 0 : 1)) * PHASES.length + PHASES.indexOf(moment.phase),
+  own: (turn) => turn === ALICE,
+})
+const oathUse = (name: string, round: number, extra: Pick<ArmyChoiceUse, 'rolled' | 'completed'> = {}): ArmyChoiceUse => ({
+  rule: 'Code Chivalric',
+  option: name,
+  round,
+  phase: 'command',
+  turn: ALICE,
+  ...extra,
+})
+/** What the authority blocks of each use recorded in turn after the ones before it, by option. */
+const blocked = (limit: FrozenChoiceLimit, uses: ArmyChoiceUse[]) =>
+  uses.flatMap((use, at) => {
+    const block = choiceChangeBlocks(limit, uses.slice(0, at), clockAt(use), { removed: [], added: [use] }).get(use.option)
+    return block ? [`${use.option}: ${block}`] : []
+  })
+
+it('blocks no legal Oath, to a reader of parts or one before them, which strips them', () => {
+  const frozen = (heroes: boolean) => {
+    const limit = limitsOf(withFrozenChoiceLimits(fielded, knights(heroes)))![0]!
+    const { parts: _parts, ...stripped } = limit.selection!
+    return [limit, { ...limit, selection: stripped }]
+  }
+  // A chosen Deed and a rolled Quality, then the Quality corrected to another in round 2.
+  const deed = oathUse(DEEDS[0]!, 1, { rolled: false })
+  const quality = oathUse(QUALITIES[0]!, 1, { rolled: true })
+  const corrected = (limit: FrozenChoiceLimit) =>
+    choiceChangeBlocks(limit, [deed, quality], clockAt({ round: 2, phase: 'command', turn: ALICE }), {
+      removed: [quality],
+      added: [{ ...quality, option: QUALITIES[1]! }],
+    }).size
+  // With Heroes of Legend, an extra Oath as each Deed is completed, no option twice, the earlier Qualities staying.
+  const extraOaths = [
+    oathUse(DEEDS[0]!, 1, { rolled: true, completed: 2 }),
+    oathUse(QUALITIES[0]!, 1, { rolled: false }),
+    oathUse(DEEDS[1]!, 3, { rolled: false, completed: 4 }),
+    oathUse(QUALITIES[1]!, 3, { rolled: true }),
+    oathUse(DEEDS[2]!, 5, { rolled: true }),
+    oathUse(QUALITIES[2]!, 5, { rolled: true }),
+  ]
+  expect([
+    ...frozen(false).map((limit) => [blocked(limit, [deed, quality]), corrected(limit)]),
+    ...frozen(true).map((limit) => [blocked(limit, extraOaths), corrected(limit)]),
+  ]).toEqual([
+    [[], 0],
+    [[], 0],
+    [[], 0],
+    [[], 0],
   ])
 })
