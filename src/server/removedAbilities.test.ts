@@ -29,7 +29,13 @@ import {
 const drilled = `${intercessorSquad.unit}.drilled`
 const vanguard = `${gravisCaptain.unit}.vanguard`
 const strategist = `${gravisCaptain.unit}.strategist`
-const attaches = `${gravisCaptain.unit}.attaches`
+// By their names these let the Captain embark with the squad it leads (`deploymentRules`).
+const embarking = [
+  ['Attachés', undefined],
+  ['Authority of the Inquisition', undefined],
+  ['Loyal Protector', 3],
+] as const
+const embarkingId = (name: string) => `${gravisCaptain.unit}.${name.toLowerCase().replaceAll(/[^a-z]+/g, '-')}`
 const rule = (id: string, name: string, fields: Record<string, unknown>) => ({
   kind: 'ability',
   id,
@@ -39,38 +45,44 @@ const rule = (id: string, name: string, fields: Record<string, unknown>) => ({
   data: { facts: { format: 'vs-data-facts', version: '1', fields } },
 })
 const captainRecord = characterRecord('Captain in Gravis Armour', ['CHARACTER', 'GRAVIS', 'CAPTAIN'])
-const loaded = vsOnlyProfiled(
-  vsOnlyLoaded(
-    joinedRecords(squadProfileRecords, gravisCaptainRecords, {
-      definitions: {
-        unit: {
-          [intercessorSquad.unit]: squadRecordWith({
-            abilities: [drilled],
-            coreAbilities: [{ ability: 'deep-strike' }, { ability: 'feel-no-pain', threshold: 6 }],
-          }),
-          [gravisCaptain.unit]: {
-            ...captainRecord,
-            data: { ...captainRecord.data, abilities: [vanguard, strategist, attaches], coreAbilities: [{ ability: 'leader' }] },
+/** The release, with `held` among the Captain's abilities. */
+const releaseWith = (held: readonly string[] = []) =>
+  vsOnlyProfiled(
+    vsOnlyLoaded(
+      joinedRecords(squadProfileRecords, gravisCaptainRecords, {
+        definitions: {
+          unit: {
+            [intercessorSquad.unit]: squadRecordWith({
+              abilities: [drilled],
+              coreAbilities: [{ ability: 'deep-strike' }, { ability: 'feel-no-pain', threshold: 6 }],
+            }),
+            [gravisCaptain.unit]: {
+              ...captainRecord,
+              data: {
+                ...captainRecord.data,
+                abilities: [vanguard, strategist, ...held.map(embarkingId)],
+                coreAbilities: [{ ability: 'leader' }],
+              },
+            },
           },
         },
-      },
-      factions: [{ id: spaceMarines.faction, detachments: [], units: [gravisCaptainPoints] }],
-      rules: [
-        rule(drilled, 'Drilled', {
-          combat: {
-            readings: [{ choices: [{ conditions: [], effects: [{ role: 'attacker', rolls: { hitReroll: 'ones' } }] }], default: 1 }],
-            trees: [[{ reading: 0 }]],
-            contexts: { 'own.one.known': 0, 'own.many.known': 0 },
-          },
-        }),
-        rule(vanguard, 'Vanguard', { grants: { abilities: [{ ability: 'Infiltrators', to: 'unit', named: true }] } }),
-        rule(strategist, 'Strategist', { cpGain: { timing: { at: 'round-start' } } }),
-        // By its name it lets the Captain embark with the squad it leads (`deploymentRules`).
-        rule(attaches, 'Attachés', {}),
-      ],
-    }),
-  ),
-)
+        factions: [{ id: spaceMarines.faction, detachments: [], units: [gravisCaptainPoints] }],
+        rules: [
+          rule(drilled, 'Drilled', {
+            combat: {
+              readings: [{ choices: [{ conditions: [], effects: [{ role: 'attacker', rolls: { hitReroll: 'ones' } }] }], default: 1 }],
+              trees: [[{ reading: 0 }]],
+              contexts: { 'own.one.known': 0, 'own.many.known': 0 },
+            },
+          }),
+          rule(vanguard, 'Vanguard', { grants: { abilities: [{ ability: 'Infiltrators', to: 'unit', named: true }] } }),
+          rule(strategist, 'Strategist', { cpGain: { timing: { at: 'round-start' } } }),
+          ...held.map((name) => rule(embarkingId(name), name, {})),
+        ],
+      }),
+    ),
+  )
+const loaded = releaseWith()
 const list = { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds] }
 const without = (...removed: [id: string, name: string][]): CustomUnit => ({ removed: removed.map(([id, name]) => ({ id, name })) })
 const pickOf = (entryId: string, custom?: CustomUnit): RosterPick => ({
@@ -106,12 +118,21 @@ it('leaves points and legality as printed, and counts the unit as custom', () =>
   expect([isCustomPick(squad(without(deepStrike))), isCustomPick(squad({ removed: [] }))]).toEqual([true, false])
 })
 
-it('leaves what a transport counts as printed', () => {
-  const leader = priced([squad(), captain(without([attaches, 'Attachés']))]).units[1]!
-  expect([
-    names([pickOf(gravisCaptain.entryId, without([attaches, 'Attachés']))]).includes('Attachés'),
-    leader.embarksWithBodyguard,
-  ]).toEqual([false, true])
+it.each(embarking)('leaves what a transport counts as printed once %s is taken away', (name, embarkedSpace) => {
+  const release = releaseWith([name])
+  const leading = (custom?: CustomUnit) => {
+    const units = [squad(), captain(custom)]
+    return calculateRosterPrice({ ...list, disposition: null, waivedRules: [], units }, release, null)!.units[1]!
+  }
+  const space = (unit: ReturnType<typeof leading>) => [unit.embarksWithBodyguard, unit.embarkedSpace]
+  const custom = without([embarkingId(name), name])
+  const picks = [pickOf(gravisCaptain.entryId, custom)]
+  const sheet = rosterLoadoutDatasheets(release, { ...list, entryId: gravisCaptain.entryId, picks, pickIndex: 0 }, null).selected!
+  expect(sheet.removedAbilities?.map(({ ability }) => ability.name)).toEqual([name])
+  expect([space(leading()), space(leading(custom))]).toEqual([
+    [true, embarkedSpace],
+    [true, embarkedSpace],
+  ])
 })
 
 it('takes what a leader’s removed ability gave from the unit it leads', () => {

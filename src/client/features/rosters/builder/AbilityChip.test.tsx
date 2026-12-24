@@ -149,20 +149,23 @@ const removed = [
   { id: 'core-ability:stealth', name: 'Stealth' },
   { id: 'marines.drill', name: 'Bolter Drill' },
 ]
-const placed = () => {
-  const text = document.body.textContent
-  return ['Leader', 'Stealth', 'Feel No Pain', 'Bolter Drill', 'Marks'].map((name) => text.indexOf(name))
-}
+/** The unit's abilities in the order the panel names them, whatever each name stands in. */
+const order = () =>
+  [...document.body.querySelectorAll('[data-slot="datasheet-content"] :is(button, s, h2, h3, span)')]
+    .map((each) => abilities.find(({ name }) => name === each.lastChild?.textContent || name === each.firstChild?.textContent)?.name)
+    .filter((name, at, all) => name !== undefined && all.indexOf(name) === at)
+
+const PRINTED = ['Leader', 'Stealth', 'Feel No Pain 5+', 'Oath of Moment', 'Bolter Drill', 'Marks']
 
 it('keeps abilities the sheet lost where the datasheet prints them, to put back while customising and struck through to a reader', async () => {
   await mount(panel({ custom: { removed }, onChange: () => {} }))
   expect(buttons()).toEqual(expect.arrayContaining(['Put Stealth back', 'Put Bolter Drill back']))
-  expect(placed()).toEqual(placed().toSorted((a, b) => a - b))
+  expect(order().filter((name) => name !== 'Mark A')).toEqual(PRINTED)
   await act(async () => root.unmount())
   await mount(panel({ custom: { removed } }))
   expect([...document.body.querySelectorAll('s')].map((each) => each.textContent)).toEqual([
     'Removed by Custom: Stealth',
     'Removed by Custom: Bolter Drill',
   ])
-  expect(placed()).toEqual(placed().toSorted((a, b) => a - b))
+  expect(order().filter((name) => name !== 'Mark A')).toEqual(PRINTED)
 })
