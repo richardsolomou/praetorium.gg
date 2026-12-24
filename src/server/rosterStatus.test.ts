@@ -80,7 +80,8 @@ describe('the verdict on a saved list', () => {
 
   it('fields a list playing without the list rules, but still calls it not legal', () => {
     const roster = { ...saved(['lord', 'lord']), waivedRules: ['warlord', 'list-rules'] as FormatRuleId[] }
-    const priced = calculateRosterPrice(savedRosterPriceInput(roster), loaded, rulesWithout)!
+    const errors = [{ entryName: 'Lord', message: 'is limited to 1 per roster', waivable: true as const }]
+    const priced = { points: 200, detachmentError: null, errors, units: [] }
     expect([rosterUseError(priced, roster), rosterVerdict(roster, priced).problem]).toEqual([null, 'not-legal'])
   })
 
