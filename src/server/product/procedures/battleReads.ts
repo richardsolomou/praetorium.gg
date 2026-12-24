@@ -47,6 +47,7 @@ import {
   idInput,
   MAX_ID_LENGTH,
   namedHost,
+  privateReaders,
   pageCursorInput,
   removeBattlePlayerIn,
   safeNumber,
@@ -474,8 +475,10 @@ export const battleFeed = readProcedure({ payload: t.string() }, async (tx, { pa
     throw new SenderError('Invalid battle feed scope')
   }
 
-  const event = input.scope === 'sealed-event' ? (await namedHost(tx, input.hostToken!, input.eventToken!))?.event : undefined
+  const host = input.scope === 'sealed-event' ? await namedHost(tx, input.hostToken!, input.eventToken!) : undefined
+  const event = host?.event
   if (input.scope === 'sealed-event' && event?.revealedAt === undefined) return { battles: [], nextCursor: null }
+  if (host && (await privateReaders(tx, host))?.includes(input.viewerId ?? '') === false) return { battles: [], nextCursor: null }
   const group = input.groupToken ? await tx.db.groups.token.find(input.groupToken) : undefined
   if ((input.scope === 'group' || input.scope === 'group-league') && !group) return { battles: [], nextCursor: null }
   const pastLeague = input.scope === 'group-league' && input.eventToken ? await tx.db.pastGroupLeagues.id.find(input.eventToken) : undefined

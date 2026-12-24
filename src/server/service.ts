@@ -237,7 +237,11 @@ export class PraetoriumService {
     const allowed = byId(invitable)
     // Joining a group is consent to play its members, so a group game needs no friendship; the product database checks membership again.
     const groupToken = typeof input === 'object' ? input.groupToken : undefined
-    const { group = null, league = null } = (groupToken && (await this.groupService.groupWithLeague(groupToken, userId))) || {}
+    const {
+      id: groupId = null,
+      group = null,
+      league = null,
+    } = (groupToken && (await this.groupService.groupWithLeague(groupToken, userId))) || {}
     if (groupToken) {
       const members = new Set(group?.members.filter((member) => member.status === 'accepted').map((member) => member.userId))
       if (!group || !members.has(userId) || invited.some((id) => !members.has(id)))
@@ -280,7 +284,7 @@ export class PraetoriumService {
           clockLimitMinutes: null,
           ...(settings.manual ? { manual: true } : {}),
         },
-        ...(group ? [{ kind: 'set-battle-group' as const, groupId: group.id }] : []),
+        ...(groupId ? [{ kind: 'set-battle-group' as const, groupId }] : []),
         ...(refereeId ? [{ kind: 'appoint-referee' as const, refereeId }] : []),
         ...(fixture && league?.clockLimitMinutes ? [{ kind: 'fix-clock' as const, minutes: league.clockLimitMinutes }] : []),
       ],

@@ -553,10 +553,15 @@ export type SealedEventAllowance = (typeof SEALED_EVENT_ALLOWANCES)[number]
 export type SealedEventAllowanceOption = Omit<FormatRule, 'id'> & { id: SealedEventAllowance }
 export const sealedEventAllowancesSchema = z.array(z.enum(SEALED_EVENT_ALLOWANCES)).max(SEALED_EVENT_ALLOWANCES.length)
 
-/** A stored rule that no longer parses reads as strict matched play, never as allowing everything. */
+/**
+ * A stored rule that no longer parses reads as strict matched play, never as allowing everything. An allowance only a
+ * later version knows is left out alone, so an older server, as after a rollback, keeps the event's other house rules.
+ */
 export function parseSealedEventAllowances(stored: string): SealedEventAllowance[] {
   try {
-    return sealedEventAllowancesSchema.catch([]).parse(JSON.parse(stored))
+    const allowances: unknown = JSON.parse(stored)
+    const known = Array.isArray(allowances) ? allowances.filter((id) => SEALED_EVENT_ALLOWANCES.some((option) => option === id)) : []
+    return sealedEventAllowancesSchema.catch([]).parse(known)
   } catch {
     return []
   }
