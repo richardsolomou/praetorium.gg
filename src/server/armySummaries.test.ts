@@ -167,6 +167,19 @@ describe('a list on the current rules version', () => {
     expect({ stores: stores(), lookups: lookups() }).toEqual({ stores: 2, lookups: 2 })
   })
 
+  it('waits for the write before it, so a read that prices every list takes one connection', async () => {
+    reads.repository.armySummaries.mockResolvedValue([])
+    const finish: (() => void)[] = []
+    reads.repository.storeArmySummaries.mockImplementation(() => new Promise<void>((resolve) => finish.push(resolve)))
+    await read(1_006)
+    await read(1_007)
+    const started = stores()
+    finish[0]!()
+    await vi.waitFor(() => expect(stores()).toBe(2))
+    finish[1]!()
+    expect(started).toBe(1)
+  })
+
   it('is never stored without a prices revision', async () => {
     reads.pricesRevision.mockReturnValue(null)
     expect({ summaries: await read(1_005), stores: stores() }).toEqual({ summaries: [priced], stores: 0 })
