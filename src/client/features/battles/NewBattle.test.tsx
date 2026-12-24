@@ -28,19 +28,29 @@ const service = vi.hoisted(() => ({
     string
   >,
   refused: { 'saved-unnamed': 'name your army' } as Record<string, string>,
+  // The player's lists, or null where they can't be read.
+  lists: null as { id: string; detachmentIds: string[] }[] | null,
+  packId: undefined as string | null | undefined,
 }))
-beforeEach(() => Object.assign(service, { history: [] }))
+beforeEach(() => Object.assign(service, { history: [], lists: null, packId: undefined }))
 // Toasts outlive the page that raised them, as in the app, so a test's toast would show in the next one's.
 afterEach(() => toast.dismiss())
 const screen = () => ({ kind: 'battle', view: battleView({ token: TOKEN }, NAMES, reduceBattle(PLAYERS, service.history), ALICE) })
 vi.mock('../../functions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../functions')>()),
-  gameReferences: async () => ({ packs: [] }),
+  gameReferences: async () => ({ packs: [{ id: 'usual-pack' }], detachmentPacks: [{ id: 'patrol-pack' }] }),
+  savedRosterSummaries: async () => {
+    if (!service.lists) throw new Error('Connection lost')
+    return service.lists
+  },
   deployments: async () => [],
   terrainReferences: async () => [],
   faction: async () => ({ displayName: 'Death Guard' }),
   detachmentRules: async () => [],
-  startDraft: async () => ({ token: TOKEN }),
+  startDraft: async ({ data }: { data: { missionPackId: string | null } }) => {
+    service.packId = data.missionPackId
+    return { token: TOKEN }
+  },
   openBattle: async () => screen(),
   submit: async ({ data }: { data: { expectedSeq: number; command: { kind: string; rosterId?: string } } }) => {
     const rosterId = data.command.rosterId ?? ''
@@ -109,6 +119,16 @@ async function startFromRoster(rosterId: string) {
 
 it('opens a battle started from a roster with that army already chosen', async () => {
   expect(await startFromRoster('saved-plague-company')).toEqual({ opened: 'opened', army: 'Plague Company', told: [] })
+})
+
+it.each([
+  ['a Combat Patrol', [{ id: 'saved-plague-company', detachmentIds: ['combat-patrol:death-guard.plague'] }], 'patrol-pack'],
+  ['any other list', [{ id: 'saved-plague-company', detachmentIds: ['plague-company'] }], 'usual-pack'],
+  ['a list while the saved lists can’t be read', null, 'usual-pack'],
+])('starts %s on its mission pack with its army chosen', async (_case, lists, packId) => {
+  service.lists = lists
+  const { army } = await startFromRoster('saved-plague-company')
+  expect([service.packId, army]).toEqual([packId, 'Plague Company'])
 })
 
 // Setup still offers the army chooser, so the battle opens either way, but the player is told why theirs is not in it.

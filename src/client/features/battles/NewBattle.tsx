@@ -28,11 +28,9 @@ export function useNewBattle() {
     onMutate: ({ rosterId, friendId, source = rosterId ? 'roster' : friendId ? 'friend' : undefined }: Start) =>
       posthog.capture('battle_creation_started', source ? { source } : {}),
     mutationFn: async ({ rosterId, friendId }: Start) => {
-      const patrol =
-        Boolean(rosterId) &&
-        (await queryClient.query({ ...savedRosterSummariesQuery(), staleTime: 'static' }))?.some(
-          (roster) => roster.id === rosterId && isPatrolList(roster),
-        )
+      // Unread lists only cost a patrol its pack, which setup still offers.
+      const saved = rosterId ? await queryClient.query({ ...savedRosterSummariesQuery(), staleTime: 'static' }).catch(() => null) : null
+      const patrol = saved?.some((roster) => roster.id === rosterId && isPatrolList(roster))
       const draft = await startDraft({ data: { missionPackId: (patrol ? await patrolPackId() : null) ?? (await defaultMissionPackId()) } })
       // Setup still offers both, so either failing here is only a step left to do there.
       let problem: string | null = null
