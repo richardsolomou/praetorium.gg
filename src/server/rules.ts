@@ -50,6 +50,7 @@ export function* loadRulesSteps(
   // the ones its release lists for it; a listed card its release does not type plays as the base release types it. No
   // card is read here: a Stratagem's or Enhancement's words are its VS Data summary, and its combat is its record's facts.
   const vsData = readVsDataRelease(snapshotDirectory)
+  yield
   const releases = [rulesVersion ? readVsDataRelease(snapshotDirectory, rulesVersion) : null, vsData].filter((release) => release !== null)
   const pools = releases.map((release) => vsDataStratagems(release.stratagems, release.detachments))
   const inDetachment = (name: string, factions: readonly string[]) => {

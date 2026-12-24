@@ -3,6 +3,8 @@ import { Worker } from 'node:worker_threads'
 import { globalSingleton } from '../lib/globalSingleton'
 import type { CombatAnswer, CombatRequest } from '../core/combatMatchup'
 import type { LoadoutCandidates, LoadoutOptimization, LoadoutOptimizationMode, LoadoutScoring } from '../core/combatLoadouts'
+import type { CombatAdjustments } from '../core/combatAdjustments'
+import type { PairingUnit, RosterPairing } from '../core/rosterPairing'
 import { CombatAnswerCache, completeAnswer } from '../shared/combatAnswerCache'
 import { combatAnswerStore, type CombatAnswerStore } from './combatAnswerStore'
 
@@ -157,6 +159,15 @@ export type OptimizeLoadoutMessage = {
   mode: LoadoutOptimizationMode
   maxWork: number
 }
+/** The two sides of a roster table and the pairings of them, by index, that one worker answers, each as it is done. */
+export type RosterTableMessage = {
+  kind: 'roster-table'
+  attackers: PairingUnit[]
+  defenders: PairingUnit[]
+  adjustments: CombatAdjustments
+  cells: [number, number][]
+}
+export type RosterTableReply = { cell: [number, number]; pairing: RosterPairing }
 export type OptimizeLoadoutReply = { optimized: LoadoutOptimization } | { error: string }
 
 const production = () => process.env.NODE_ENV === 'production'

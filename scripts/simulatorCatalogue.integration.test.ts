@@ -222,6 +222,24 @@ describe.skipIf(!holdsSummaries(directory))('simulator catalogue projections', (
       ).toEqual([['Cadian Command Squad', 1, 3, [{ unit: 'Nork Deddog', value: 4 }]]])
     })
 
+    // A search keeps what a loadout seldom changes, such as the Detachment's judged rules, between the loadouts it tries.
+    it('fields each loadout a search tries as the simulator fields that loadout alone', async () => {
+      const list = roster()
+      const { options } = snapshot.catalogue.detachments.get(list.catalogueId)!
+      const data = { ...list, detachmentIds: [options.find((option) => option.name === 'Combined Arms')!.id], pickIndex: 1 }
+      const search = combatLoadoutCandidates(snapshot.catalogue, data, new AbortController().signal, snapshot.rules)
+      const found = []
+      for await (const batch of search) found.push(...batch.candidates)
+      expect(found.length).toBeGreaterThan(10)
+      for (const { members: fielded } of found) {
+        const picks = data.picks.map((pick, at) => fielded.find(({ pickIndex }) => pickIndex === at)?.pick ?? pick)
+        const alone = rosterCombatant(snapshot.catalogue, snapshot.rules, { ...data, picks })!
+        expect(fielded.map(({ sheet, carriers, rules, models }) => ({ sheet, carriers, rules, models }))).toEqual(
+          [alone, ...alone.companions].map(({ selected, carriers, rules, models }) => ({ sheet: selected, carriers, rules, models })),
+        )
+      }
+    })
+
     it('counts Ogryn Bodyguard as calculated', () => {
       const projected = rosterCombatant(snapshot.catalogue, snapshot.rules, { ...roster(), pickIndex: 2 })!
       expect(projected.rules.find((rule) => rule.name === 'Ogryn Bodyguard')?.included).toBe(true)

@@ -73,6 +73,7 @@ it.each([
   ['an ability', { abilities: [{ name: 'Champion', description: '', grant: { lethal: true } }] }],
   ["an ability's grants", { abilities: [{ name: 'Champion', description: '', grants: { lethalHits: true } }] }],
   ['a unit line', { units: { 'space-marines.intercessor-squad.intercessor': { T: 5 } } }],
+  ['an ability taken away', { removed: [{ id: 'core-ability:deep-strike', name: 'Deep Strike', gone: true }] }],
   ['a weapon line', { weapons: { 'space-marines.bolt-rifle': { skil: 3 } } }],
 ])("refuses an agent's unknown key in %s", (_where, custom) => {
   expect(agentPick.safeParse({ entryId: intercessorSquad.entryId, custom }).success).toBe(false)

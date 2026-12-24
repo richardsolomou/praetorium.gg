@@ -47,6 +47,12 @@ export type VsRosterUnit = {
   enhancement?: string
   warlord?: string
   allegiance?: string
+  /**
+   * The printed abilities the player took away from a custom unit (`removedAbilityIds`), by VS Data ID, a typed core
+   * ability's as `core-ability:<ability>`. Only what its abilities do reads it (`vsActingAbilities`): VS Data's checks, who
+   * may join whom and the unit's own keywords stand as printed.
+   */
+  without?: readonly string[]
 }
 export type VsRoster = {
   faction: string
@@ -535,6 +541,25 @@ export function checkVsUnit(
  */
 export const CRUCIBLE_UNITS_PER_ROSTER = 3
 
+type CountedUnit = { unit: string; keywords: readonly string[] }
+const countedUnits = new WeakMap<VsDataDefinitions, WeakMap<VsRoster, CountedUnit[]>>()
+
+/**
+ * The roster's defined units with the keywords limits count each by. A price asks the allowance of every datasheet in
+ * the book against one roster object, which nothing changes once built, so its units are read once for all of them.
+ */
+function countedUnitsOf(definitions: VsDataDefinitions, roster: VsRoster): readonly CountedUnit[] {
+  const read = countedUnits.get(definitions) ?? new WeakMap<VsRoster, CountedUnit[]>()
+  countedUnits.set(definitions, read)
+  const units =
+    read.get(roster) ??
+    roster.units
+      .filter((picked) => definitions.get('unit', picked.unit))
+      .map((picked) => ({ unit: picked.unit, keywords: countedKeywordsOf(definitions, roster, picked) }))
+  read.set(roster, units)
+  return units
+}
+
 /**
  * How many copies of `unit` the roster may hold, by the limits `checkVsRoster` reads: its own for the battle size, its
  * faction's keyword limits and its ally entry's, each less what the roster's other units already count against it. An
@@ -550,8 +575,8 @@ export function vsUnitAllowance(
   if (!record) return { limit: null, unlockedBy: null }
   const size = roster.battleSize ? definitions.get('battle-size', roster.battleSize)?.data : undefined
   const faction = definitions.get('faction', roster.faction)?.data
-  const others = roster.units.filter((picked) => picked.unit !== unit && definitions.get('unit', picked.unit))
-  const othersKeywords = others.map((picked) => countedKeywordsOf(definitions, roster, picked))
+  const others = countedUnitsOf(definitions, roster).filter((picked) => picked.unit !== unit)
+  const othersKeywords = others.map((picked) => picked.keywords)
   const keywords = countedKeywordsOf(definitions, roster, { unit, size: record.data.sizes[0] })
   const found: { limit: number; unlockedBy: string | null }[] = []
   const own =
@@ -626,9 +651,24 @@ const keywordNames = (keywords: readonly string[]) =>
  * (`abilities`) but any the wargear it can take brings, which it holds only with that choice, and its Enhancement.
  */
 export function vsHeldAbilities(definitions: VsDataDefinitions, picked: VsRosterUnit): Set<string> {
-  const bound = choiceBound(definitions, picked.unit)
-  const own = (definitions.get('unit', picked.unit)?.data.abilities ?? []).filter((id) => !bound.has(id))
-  return new Set([...own, ...vsCarriedAbilities(definitions, picked), ...(picked.enhancement ? [picked.enhancement] : [])])
+  return new Set([
+    ...vsOwnAbilities(definitions, picked.unit),
+    ...vsCarriedAbilities(definitions, picked),
+    ...(picked.enhancement ? [picked.enhancement] : []),
+  ])
+}
+
+/** A unit's own abilities, whatever wargear it takes: those its record links that no wargear it can take brings. */
+export function vsOwnAbilities(definitions: VsDataDefinitions, unit: string): string[] {
+  const bound = choiceBound(definitions, unit)
+  return (definitions.get('unit', unit)?.data.abilities ?? []).filter((id) => !bound.has(id))
+}
+
+/** The abilities a picked unit holds (`vsHeldAbilities`) but those its player took away (`VsRosterUnit.without`). */
+export function vsActingAbilities(definitions: VsDataDefinitions, picked: VsRosterUnit): Set<string> {
+  const held = vsHeldAbilities(definitions, picked)
+  for (const id of picked.without ?? []) held.delete(id)
+  return held
 }
 
 /** The abilities the wargear a picked unit carries brings (`rules`). */

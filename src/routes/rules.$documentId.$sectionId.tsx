@@ -1,5 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { RuleSectionPage } from '../client/features/reference/rules/RuleSectionPage'
+import { sendSectionText } from '../client/features/reference/sentRuleText'
 import { ruleIndexQuery, ruleSectionQuery } from '../client/queries'
 import { referencePageHead, ruleSectionPreview } from '../client/linkPreview'
 
@@ -10,6 +11,7 @@ export const Route = createFileRoute('/rules/$documentId/$sectionId')({
       context.queryClient.query({ ...ruleSectionQuery(params.documentId, params.sectionId), staleTime: 'static' }),
     ])
     if (!section) throw notFound()
+    await sendSectionText(context.queryClient, section.section)
     return { index, section }
   },
   head: ({ loaderData, match }) => {

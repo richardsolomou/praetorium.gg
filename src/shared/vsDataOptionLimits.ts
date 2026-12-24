@@ -1,4 +1,5 @@
 import type { RuleSummaryBlock } from '../contracts/rules'
+import { cachedIn } from '../core/collections'
 import type { OptionGroup, Per, VsDataDefinitions } from '../core/vsDataConstruction'
 import { optionRequirements, requirements } from '../core/vsDataRoster'
 import { servedOptions } from './vsDataServedOptions'
@@ -82,7 +83,11 @@ const plainText = (blocks: readonly RuleSummaryBlock[]) =>
  * model carries the option for. Null for an option with a limit these words can't say faithfully, which is never stated
  * without it.
  */
-export function vsOptionStatements(definitions: VsDataDefinitions, unitId: string): UnitOptionStatements {
+export const vsOptionStatements = (definitions: VsDataDefinitions, unitId: string): UnitOptionStatements =>
+  cachedIn(unitStatements, definitions, unitId, () => optionStatementsOf(definitions, unitId))
+const unitStatements = new WeakMap<VsDataDefinitions, Map<string, UnitOptionStatements>>()
+
+function optionStatementsOf(definitions: VsDataDefinitions, unitId: string): UnitOptionStatements {
   const unit = definitions.get('unit', unitId)?.data
   const records = definitions.optionsOf(unitId)
   const { model: modelName, wargear: wargearName } = namesIn(definitions)

@@ -60,6 +60,25 @@ export const customAbilitySchema = z.object({
   attachedUnit: z.boolean().optional(),
 })
 
+/** A printed ability the player took away, by its VS Data ID, with its name for when the datasheet no longer has it. */
+export const removedAbilitySchema = z.object({ id: z.string().min(1).max(256), name: z.string().trim().min(1).max(200) })
+export const REMOVED_ABILITIES_MAX = 20
+
+/** An ability that says who joins whom or what a transport carries, which lists and battles read from the unit itself. */
+export const staysPrinted = (name: string) => /^(leader|support|transport|firing deck\b.*)$/i.test(name.trim())
+
+/**
+ * Whether a player can take an ability of a sheet away: the unit's own and its core ones, by the ID a customisation names
+ * them by (`removableId`). An army's rule, and what wargear, an Enhancement or another unit gives, change where they come
+ * from. `removedAbilityIds` holds a stored customisation to the same.
+ */
+export const isRemovableAbility = (ability: { id: string; name: string; kind: string; source?: string; vsDataId?: string }) =>
+  (ability.kind === 'core' || ability.kind === 'datasheet') &&
+  !ability.source &&
+  !staysPrinted(ability.name) &&
+  (ability.vsDataId !== undefined || ability.id.startsWith('core-ability:'))
+export const removableId = (ability: { id: string; vsDataId?: string }) => ability.vsDataId ?? ability.id
+
 export const atMost = (count: number) => (lines: object) => Object.keys(lines).length <= count
 
 export type CustomUnit = {
@@ -69,6 +88,8 @@ export type CustomUnit = {
   units?: Record<string, z.infer<typeof unitStatsSchema>>
   /** By VS Data weapon-line ID. */
   weapons?: Record<string, z.infer<typeof weaponStatsSchema>>
+  /** Printed abilities taken away. */
+  removed?: z.infer<typeof removedAbilitySchema>[]
 }
 
 const changesLine = (lines: Record<string, object> | undefined) =>
@@ -81,12 +102,21 @@ const changesLine = (lines: Record<string, object> | undefined) =>
 export const isCustomPick = (pick: { custom?: CustomUnit } | undefined): boolean => {
   const custom = pick?.custom
   if (!custom) return false
-  return Boolean(custom.points) || Boolean(custom.abilities?.length) || changesLine(custom.units) || changesLine(custom.weapons)
+  return (
+    Boolean(custom.points) ||
+    Boolean(custom.abilities?.length) ||
+    Boolean(custom.removed?.length) ||
+    changesLine(custom.units) ||
+    changesLine(custom.weapons)
+  )
 }
 
 /** Whether a pick changes a weapon's range or abilities, which an app from before they could change can't read. */
 export const changesWeaponRows = (pick: { custom?: CustomUnit }) =>
   Object.values(pick.custom?.weapons ?? {}).some(({ range, keywords }) => range !== undefined || keywords !== undefined)
+
+/** Whether a pick takes a printed ability away, which an app from before that can't read. */
+export const removesAbilities = (pick: { custom?: CustomUnit }) => Boolean(pick.custom?.removed?.length)
 
 /** Whether a list's picks as stored hold a custom unit, which a roster's `hasCustomUnits` column keeps for Discover. */
 export const savedListIsCustom = (picks: string) =>
@@ -102,18 +132,22 @@ export function pricedCustom(custom: CustomUnit | undefined): CustomUnit | undef
   return isCustomPick({ custom: priced }) ? priced : undefined
 }
 
+type StoredPick = { entryId: string; catalogueId?: string; custom?: CustomUnit }
+
 /**
- * Stored picks as a save from a client that can't read customisations writes them, both as JSON: each pick takes the
- * customisation the roster stores on the same copy of its datasheet, the nth pick of one `entryId` and book matching the
- * nth stored one, and whatever the save sent in its place is dropped. Books compare by family, the list's own as none, so
- * a move to another rules version keeps them, as `frozenPickKey` compares them. Order among copies of one datasheet
- * decides the match: other units can move, but swapping two copies, or adding or removing one before another, moves the
- * customisation with the position. Not `frozenPickKey`, which ignores `vs` and so tells no VS pick's copies apart.
- * Unchanged where neither holds one.
+ * Sent picks as JSON, each with the customisation `merged` makes of its own and of the one the roster stores on the same
+ * copy of its datasheet: the nth pick of one `entryId` and book matches the nth stored one. Books compare by family, the
+ * list's own as none, so a move to another rules version keeps them, as `frozenPickKey` compares them. Order among copies
+ * of one datasheet decides the match: other units can move, but swapping two copies, or adding or removing one before
+ * another, moves the customisation with the position. Not `frozenPickKey`, which ignores `vs` and so tells no VS pick's
+ * copies apart.
  */
-export function picksKeepingCustom(picks: string, stored: string, listCatalogueId: string) {
-  if (!picks.includes('"custom"') && !stored.includes('"custom"')) return picks
-  type StoredPick = { entryId: string; catalogueId?: string; custom?: CustomUnit }
+function withStoredCustom(
+  picks: string,
+  stored: string,
+  listCatalogueId: string,
+  merged: (sent: CustomUnit | undefined, stored: CustomUnit | undefined) => CustomUnit | undefined,
+) {
   const list = editionFamilyId(listCatalogueId)
   const copyKey = (pick: StoredPick, copies: Map<string, number>) => {
     const book = pick.catalogueId ? editionFamilyId(pick.catalogueId) : null
@@ -131,9 +165,33 @@ export function picksKeepingCustom(picks: string, stored: string, listCatalogueI
   const sentCopies = new Map<string, number>()
   return JSON.stringify(
     (JSON.parse(picks) as StoredPick[]).map((pick) => {
-      const { custom: _sent, ...rest } = pick
-      const custom = kept.get(copyKey(pick, sentCopies))
+      const { custom: sent, ...rest } = pick
+      const custom = merged(sent, kept.get(copyKey(pick, sentCopies)))
       return custom ? { ...rest, custom } : rest
     }),
   )
 }
+
+/**
+ * Stored picks as a save from a client that can't read customisations writes them: each keeps the stored customisation
+ * of its copy (`withStoredCustom`), and whatever the save sent in its place is dropped. Unchanged where neither holds one.
+ */
+export const picksKeepingCustom = (picks: string, stored: string, listCatalogueId: string) =>
+  picks.includes('"custom"') || stored.includes('"custom"') ? withStoredCustom(picks, stored, listCatalogueId, (_sent, own) => own) : picks
+
+/**
+ * Stored picks as a save built without the abilities a customisation takes away writes them, from an app that can't read
+ * them or a page opened on a copy such an app left: each keeps those its stored copy takes away beside what the save
+ * changed, with any that page took away itself. One whose other changes the save took off whole, as Remove customisation
+ * does, keeps none.
+ */
+export const picksKeepingRemoved = (picks: string, stored: string, listCatalogueId: string) =>
+  stored.includes('"removed"')
+    ? withStoredCustom(picks, stored, listCatalogueId, (sent, own) => {
+        if (!own?.removed?.length) return sent
+        const { removed, ...rest } = own
+        if (!sent && isCustomPick({ custom: rest })) return undefined
+        const added = (sent?.removed ?? []).filter(({ id }) => !removed.some((held) => held.id === id))
+        return { ...sent, removed: [...removed, ...added].slice(0, REMOVED_ABILITIES_MAX) }
+      })
+    : picks

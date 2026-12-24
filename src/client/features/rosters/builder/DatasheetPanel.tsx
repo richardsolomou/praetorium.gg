@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { type ReactNode, useEffect } from 'react'
+import { Fragment, type ReactNode, useEffect } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { datasheetProfilesByKind, isWrittenInvulnerableSave } from '../../../../core/datasheetStructure'
@@ -9,7 +9,7 @@ import type { Datasheet, DatasheetRelationship } from '../../../../contracts/cat
 import { datasheetQuery, factionIndexQuery, type Fielded } from '../../../queries'
 import { factionFor } from '../../../factions'
 import { useSettled } from '../../../useSettled'
-import { distinctUnitLines, UnitLines, WeaponSummary } from '../../../components/DatasheetProfiles'
+import { distinctUnitLines, RemovedName, UnitLines, WeaponSummary } from '../../../components/DatasheetProfiles'
 import { GRANTED_TAG_CLASS, Keyword, KeywordExplanation, KEYWORD_TAG_CLASS, UnitKeywords } from '../../../components/Keyword'
 import {
   abilityPicks,
@@ -32,6 +32,8 @@ import { abilityRecordKey } from '../../../../core/datasheet'
 import { formatList } from '../../../../core/text'
 import { sameWargear } from '../../../../core/wargearNames'
 import type { DetachmentRule } from './useDetachmentRules'
+import { abilityRemoval, printedAbilities } from './AbilityChip'
+import { StaleChanges } from './CustomStats'
 import { useWrittenAbilities } from './CustomUnit'
 
 const ROW_LABEL = 'eyebrow mr-1'
@@ -182,12 +184,13 @@ export function DatasheetPanel({
       <AbilitySummary
         // The save shown with the profile, here or in the loadout around it, stands for the ability writing it out.
         abilities={[
-          ...referenceAbilities(sheet.abilities, sheet.attachments).filter(
+          ...referenceAbilities(printedAbilities(sheet), sheet.attachments).filter(
             (ability) =>
               (!saves.length || !isWrittenInvulnerableSave(ability.name)) && !without?.some((name) => sameWargear(name, ability.name)),
           ),
           ...carriedScouts(scoutsFor),
         ]}
+        removed={sheet.removedAbilities?.map(({ ability }) => ability)}
         rules={sheet.keywordRules}
         catalogueId={catalogueId}
         reminders={abilityReminders}
@@ -307,8 +310,11 @@ function DatasheetLoading() {
   )
 }
 
+const NO_ABILITIES: Datasheet['abilities'] = []
+
 export function AbilitySummary({
   abilities,
+  removed = NO_ABILITIES,
   rules,
   catalogueId,
   reminders,
@@ -318,6 +324,8 @@ export function AbilitySummary({
   written: writtenAbilities,
 }: {
   abilities: Datasheet['abilities']
+  /** Those of `abilities` the player took away. */
+  removed?: Datasheet['abilities']
   rules: Datasheet['keywordRules']
   /** The list's catalogue, whose rules version a VS pick's ability summary (`vsDataId`) is read in. */
   catalogueId?: string
@@ -329,6 +337,7 @@ export function AbilitySummary({
   written?: WrittenAbilities
 }) {
   const written = useWrittenAbilities(writtenAbilities)
+  const removal = abilityRemoval(writtenAbilities, abilities, removed)
   const ownerOf = (rule: DetachmentRule | undefined) => {
     const detachmentId = rule?.detachmentId ?? rule?.id?.split('/')[0]
     return detachmentId ? detachmentRuleOwners?.[detachmentId] : undefined
@@ -353,6 +362,14 @@ export function AbilitySummary({
       const row = (
         <ChipRow key={kind} label={kind === 'core' ? 'Core:' : 'Faction:'}>
           {found.map((ability) => {
+            const chip = removal.chip(ability)
+            if (chip) return <Fragment key={ability.id}>{chip}</Fragment>
+            if (removal.isGone(ability))
+              return (
+                <span key={ability.id} className="chip inline-flex min-h-6 items-center border-dashed border-custom/60 py-0.5 leading-none">
+                  <RemovedName name={ability.name} />
+                </span>
+              )
             const note = ability.source ? `Added by ${ability.source}` : undefined
             // A faction ability VS Data gives the unit by its record, as Strategic Commander, prints no text of its own,
             // nor does one a Detachment's grant links to its record, as Cursed Legion's Strategic Commander.
@@ -431,14 +448,17 @@ export function AbilitySummary({
         ) : (
           worded
         )
+      const gone = removal.isGone(ability)
       const body = (
         <>
           <div className="flex items-start justify-between gap-2">
-            <h3 className="text-xs">{ability.source ?? ability.name}</h3>
-            {reminders ? <ReminderButton subject={ability} controls={reminders} rule={text} /> : null}
+            <h3 className="min-w-0 text-xs">
+              {removal.chip(ability) ?? (gone ? <RemovedName name={ability.name} /> : (ability.source ?? ability.name))}
+            </h3>
+            {reminders && !gone ? <ReminderButton subject={ability} controls={reminders} rule={text} /> : null}
           </div>
           {ability.source ? <p className="eyebrow mt-1">{ability.name}</p> : null}
-          {text}
+          {gone ? null : text}
         </>
       )
       return (
@@ -448,19 +468,22 @@ export function AbilitySummary({
       )
     })
     if (kind === 'datasheet') return { cards: articles }
+    const pickGone = pick !== undefined && removal.isGone(pick)
     const offered = pick?.vsDataId && catalogueId ? <SummaryById catalogueId={catalogueId} id={pick.vsDataId} /> : null
     const cards = <div className="phone-bleed mt-2 border-t border-edge">{articles}</div>
     return {
       section: (
         <section key={kind} data-ruled-rows>
           <div className="flex items-start justify-between gap-2">
-            <h2 className="rubric">
-              {title} <span className="readout text-faint">{found.length}</span>
+            <h2 className="rubric min-w-0">
+              {(pick && removal.chip(pick)) ?? (pickGone ? <RemovedName name={title} /> : title)}{' '}
+              {pickGone ? null : <span className="readout text-faint">{found.length}</span>}
             </h2>
-            {pick && reminders ? <ReminderButton subject={pick} controls={reminders} rule={offered} /> : null}
+            {pick && reminders && !pickGone ? <ReminderButton subject={pick} controls={reminders} rule={offered} /> : null}
           </div>
-          {offered}
-          {cards}
+          {/* The options it has the player pick from go with it. */}
+          {pickGone ? null : offered}
+          {pickGone ? null : cards}
         </section>
       ),
     }
@@ -514,10 +537,17 @@ export function AbilitySummary({
   const own = sections.find((part) => part && 'cards' in part)?.cards
   const writtenCards = written.cards.length ? written.cards : null
   const cards =
-    own || writtenCards ? (
+    own || writtenCards || removal.stale.length ? (
       <div className="phone-bleed mt-2 border-t border-edge">
         {own}
         {writtenCards}
+        {removal.stale.length ? (
+          <StaleChanges
+            what={formatList(removal.stale.map(({ name }) => name))}
+            count={removal.stale.length}
+            onRemove={() => removal.forget(removal.stale.map(({ id }) => id))}
+          />
+        ) : null}
       </div>
     ) : null
   const below = [keywords].filter(Boolean)

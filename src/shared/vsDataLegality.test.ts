@@ -235,7 +235,9 @@ const unit = (over: Partial<CheckedUnit> & Pick<CheckedUnit, 'entryId'>): Checke
 })
 const option = (id: string, name: string) => ({ name: 'Choice', options: [{ id, name, count: 1 }] as never })
 const errors = (units: CheckedUnit[], detachmentIds = ['bs-guard']) =>
-  vsDataErrors(data, { catalogueId: 'bs-host', detachmentIds, limit: 1000 }, units)
+  // Which errors a roster may waive is told apart in its own test.
+  vsDataErrors(data, { catalogueId: 'bs-host', detachmentIds, limit: 1000 }, units)?.map(({ waivable: _waivable, ...error }) => error) ??
+  null
 
 describe('vsDataErrors', () => {
   it('refuses a size the player chose that VS Data does not field', () => {
@@ -478,6 +480,7 @@ describe('vsDataErrors', () => {
         entryId: 'bs-lord',
         entryName: 'bs-lord',
         message: 'Crown belongs to another detachment',
+        waivable: true,
       })
     })
 
@@ -486,7 +489,21 @@ describe('vsDataErrors', () => {
         vsPickErrors(data, { catalogueId: 'bs-titan', detachmentIds: [], limit: 1000 }, [
           squad({ options: { 'host.squad.guns': { 'host.squad.plasma': 2 } } }),
         ]),
-      ).toEqual([{ entryId: 'bs-squad', entryName: 'Squad', message: 'takes at most 1 Plasma gun, has 2' }])
+      ).toEqual([{ entryId: 'bs-squad', entryName: 'Squad', message: 'takes at most 1 Plasma gun, has 2', waivable: true }])
+    })
+
+    it('lets a roster waive a rule it breaks, but not a choice nothing can read or a missing Detachment', () => {
+      const told = vsDataErrors(data, { catalogueId: 'bs-host', detachmentIds: [], limit: 1000 }, [
+        squad({ options: { 'host.squad.guns': { 'host.squad.plasma': 2 } } }),
+        squad({ options: { 'host.squad.gone': { 'host.squad.plasma': 1 } } }),
+      ])
+      expect(new Map(told?.map((error) => [error.message, Boolean(error.waivable)]))).toEqual(
+        new Map([
+          ['takes at most 1 Plasma gun, has 2', true],
+          ['a saved choice is no longer available; reselect this unit’s options', false],
+          ['needs one to three Detachments', false],
+        ]),
+      )
     })
   })
 })

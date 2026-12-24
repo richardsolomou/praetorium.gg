@@ -1,4 +1,6 @@
+import { focusManager, QueryObserver, type QueryKey } from '@tanstack/react-query'
 import { afterEach, expect, it, vi } from 'vitest'
+import { setLiveProductRefresh } from './liveProductRefresh'
 import { createQueryClient, errorMessage } from './queryClient'
 import { writeAppSnapshot } from './offline/appStorage'
 import { SIGN_IN_REQUIRED } from '../core/session'
@@ -73,6 +75,22 @@ it('lets a run of edits kept on the device go without waiting, and refreshes onb
   })
   vi.mocked(writeAppSnapshot).mockReset().mockResolvedValue(undefined)
   vi.useRealTimers()
+  client.clear()
+})
+
+it.each([
+  ['a write may still finish a task', ['roster', 'friend', 'battle'], true],
+  ['no write can finish another task', ['roster', 'friend', 'battle', 'tournament'], false],
+])('refreshes onboarding after a save only while %s', async (_case, completedTasks, refreshed) => {
+  vi.stubGlobal('window', {})
+  vi.stubGlobal('navigator', { onLine: true })
+  const client = createQueryClient()
+  client.setQueryData(['onboarding'], { completedTasks })
+  await client
+    .getMutationCache()
+    .build(client, { mutationFn: async () => 'saved' })
+    .execute(undefined)
+  expect(client.getQueryState(['onboarding'])?.isInvalidated).toBe(refreshed)
   client.clear()
 })
 
@@ -155,4 +173,35 @@ it('says a timed-out request took too long instead of quoting the browser', () =
 
 it.each(['Failed to fetch', 'Load failed'])('says the connection dropped instead of quoting the browser: %s', (message) => {
   expect(errorMessage(new TypeError(message))).toBe(CONNECTION_LOST_MESSAGE)
+})
+
+it('rereads at once on the player’s return only their own lists and battles, and what no signal would name', async () => {
+  const client = createQueryClient()
+  client.mount()
+  const read = vi.fn(async ({ queryKey }: { queryKey: QueryKey }) => queryKey)
+  const screen = ['home-rosters', 'battles', 'battle', 'friendships', 'public-battles', 'notifications', 'collection'].map((name) => [name])
+  for (const key of screen) client.setQueryData(key, key, { updatedAt: 1 })
+  const close = screen.map((queryKey) => new QueryObserver(client, { queryKey, queryFn: read, refetchOnMount: false }).subscribe(() => {}))
+  // A change named before the player left, whose read never finished.
+  await client.invalidateQueries({ queryKey: ['collection'], refetchType: 'none' })
+  const comeBack = async () => {
+    read.mockClear()
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    return read.mock.calls.map(([{ queryKey }]) => queryKey[0])
+  }
+  setLiveProductRefresh(true)
+  const live = await comeBack()
+  for (const key of screen) client.setQueryData(key, key, { updatedAt: 1 })
+  setLiveProductRefresh(false)
+  const alone = await comeBack()
+  expect({ live, alone }).toEqual({
+    live: ['home-rosters', 'battles', 'battle', 'collection'],
+    alone: screen.map(([name]) => name),
+  })
+  for (const stop of close) stop()
+  focusManager.setFocused(undefined)
+  client.unmount()
+  client.clear()
 })

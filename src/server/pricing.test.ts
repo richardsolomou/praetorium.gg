@@ -1,3 +1,4 @@
+import { blockingErrors } from '../core/rosterLegality'
 import { describe, expect, it, vi } from 'vitest'
 import { checkRoster } from 'vs-data/roster'
 import type { OptionalRuleId } from '../core/battle'
@@ -1645,9 +1646,10 @@ describe('a unit that must be the Warlord beside a Warlord with no catalogue tre
       { ...loaded, vsRoster },
       rulesWithout,
     )!
-    expect(priced.errors.filter((error) => error.message === 'Primarch must be the warlord').map((error) => error.entryId)).toEqual([
-      'primarch',
-    ])
+    const told = priced.errors.filter((error) => error.message === 'Primarch must be the warlord')
+    expect(told.map((error) => error.entryId)).toEqual(['primarch'])
+    // The Warlord has its own rule to waive, so a list playing without the list rules is still held to it.
+    expect(blockingErrors(told, ['list-rules'])).toEqual(told)
   })
   it.each([
     { size: 'a core battle size', limit: 2_000, rule: 'warlord' as const },

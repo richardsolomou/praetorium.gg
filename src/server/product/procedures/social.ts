@@ -23,9 +23,9 @@ import { SenderError, t, type Context, type RowOf, procedure, readProcedure } fr
 import { sameLoggedCommand } from '../../../core/offlineBattle'
 import { connectedOperationFingerprint, queuedOperation } from '../../connectedOperation'
 import type * as schema from '../../../db/schema'
-import { battleCombatFreezes } from '../../../db/schema'
+import { battleCombatFreezes, battleDrafts, battleUsers, rosters } from '../../../db/schema'
 import { deletedUser, user } from '../../../db/authSchema'
-import { and, asc, eq, gt } from 'drizzle-orm'
+import { and, asc, eq, gt, isNull, ne, sql } from 'drizzle-orm'
 import {
   dropBattleSummaries,
   signalBattle,
@@ -801,25 +801,32 @@ export async function onboardingData(ctx: Context, userId: string) {
   if (!validId(userId)) throw new SenderError('Invalid user ID')
   const tasks = (await ctx.db.userOnboardingTasks.userId.filter(userId)).map(({ task, state }) => ({ task, state }))
   if (tasks.length > 100) throw new SenderError('Too many onboarding tasks')
-  const roster = (await ctx.db.rosters.userId.filter(userId)).some((row) => row.picks !== '[]')
-  const friend = (await acceptedFriendIds(ctx, userId)).size > 0
-  const tournament = Boolean(
-    (await ctx.db.tournaments.ownerId.filter(userId))[0] || (await ctx.db.sealedEventEntries.userId.filter(userId))[0],
-  )
-  let battle = false
-  for (const seat of await ctx.db.battleUsers.userId.filter(userId)) {
-    if (await ctx.db.battleDrafts.battleId.find(seat.battleId)) continue
-    battle = true
-    break
-  }
+  const one = { one: sql`1` }
+  // One row answers each of these, so none reads everything an active player has.
+  const [built, played, friends, owned, entered] = await Promise.all([
+    ctx.sql
+      .select(one)
+      .from(rosters)
+      .where(and(eq(rosters.userId, userId), ne(rosters.picks, '[]')))
+      .limit(1),
+    ctx.sql
+      .select(one)
+      .from(battleUsers)
+      .leftJoin(battleDrafts, eq(battleDrafts.battleId, battleUsers.battleId))
+      .where(and(eq(battleUsers.userId, userId), isNull(battleDrafts.battleId)))
+      .limit(1),
+    acceptedFriendIds(ctx, userId),
+    ctx.db.tournaments.ownerId.find(userId),
+    ctx.db.sealedEntryHeaders.userId.find(userId),
+  ])
   return {
     welcomed: (await ctx.db.userOnboarding.userId.find(userId))?.welcomed ?? false,
     tasks,
     facts: {
-      roster,
-      friend,
-      battle,
-      tournament,
+      roster: built.length > 0,
+      friend: friends.size > 0,
+      battle: played.length > 0,
+      tournament: Boolean(owned ?? entered),
     },
   }
 }
@@ -923,6 +930,8 @@ export const rosterInput = z
     source: z.enum(ROSTER_SOURCES),
     // Sent by servers that start a choice on its printed default; a save from an older one keeps its units' cheapest.
     printedDefaults: z.literal(true).optional(),
+    // Sent by clients that read the printed abilities a customisation takes away; a save from an older one keeps them.
+    removedAbilities: z.literal(true).optional(),
     // Sent by clients that read a unit's customisation; a save from an older one keeps each unit's stored one.
     customUnits: z.literal(true).optional(),
     // Sent by clients that read Combat Patrol lists; a save from an older one keeps what a stored one fields.

@@ -137,6 +137,11 @@ export type Datasheet = {
    * profiles' saves stand as printed, and VS Data's typed saves for them don't (`withSaves`, `shownSaves`).
    */
   customSaves?: string[]
+  /**
+   * The printed abilities the player took away from a custom unit, which only its readers' sheets name: nothing they did
+   * counts. `after` is the ID of the ability printed before each, none for the first.
+   */
+  removedAbilities?: { ability: Datasheet['abilities'][number]; after: string | null }[]
   /** The abilities of the enhancements the unit takes, which pages print with the choice instead of as abilities. */
   enhancements?: Datasheet['abilities']
   composition: string[]

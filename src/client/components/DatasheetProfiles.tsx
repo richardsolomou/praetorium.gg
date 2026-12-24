@@ -297,10 +297,7 @@ function WeaponProfile({
             {removed.map((keyword, index) => (
               <Fragment key={keyword}>
                 {listed || index ? ', ' : null}
-                <s className="text-faint decoration-custom">
-                  <span className="sr-only">Removed by Custom: </span>
-                  {keyword}
-                </s>
+                <RemovedName name={keyword} />
               </Fragment>
             ))}
           </p>
@@ -308,6 +305,14 @@ function WeaponProfile({
     </div>
   )
 }
+
+/** An ability its player's customisation took away, as everyone else reads it: named, and struck through. */
+export const RemovedName = ({ name }: { name: string }) => (
+  <s className="text-faint decoration-custom">
+    <span className="sr-only">Removed by Custom: </span>
+    {name}
+  </s>
+)
 
 type DisplayValue = Profile['values'][number]
 

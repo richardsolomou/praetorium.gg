@@ -68,7 +68,9 @@ export function WaiverChip({ rules }: { rules: readonly FormatRule[] }) {
             </li>
           ))}
         </ul>
-        <span className="mt-1.5 block text-dim">Nothing is checked against them, and everyone this list plays sees what it waives.</span>
+        <span className="mt-1.5 block text-dim">
+          None of them stops this list from being played, and everyone it plays sees what it waives.
+        </span>
       </TooltipContent>
     </Tooltip>
   )
@@ -102,7 +104,7 @@ function WaiverList({ rules }: { rules: readonly FormatRule[] }) {
 
 type WaivingRoster = Parameters<typeof rosterWaivers>[0] & { id: string; name: string }
 
-/** Asks before a waiving list is brought anyway; `consequence` finishes "Praetorium has not checked them, so …". */
+/** Asks before a waiving list is brought anyway; `consequence` finishes "Praetorium does not hold the list to them, so …". */
 export function WaiverConfirmDialog<Roster extends WaivingRoster>({
   roster,
   noun,
@@ -136,7 +138,7 @@ export function WaiverConfirmDialog<Roster extends WaivingRoster>({
         </AlertDialogHeader>
         <WaiverList rules={rules} />
         <p className="text-sm text-dim">
-          Praetorium has not checked {one ? 'it' : 'them'}, so {consequence}
+          Praetorium does not hold the {noun} to {one ? 'it' : 'them'}, so {consequence}
         </p>
         <AlertDialogFooter className="sm:flex-wrap">
           {roster ? (

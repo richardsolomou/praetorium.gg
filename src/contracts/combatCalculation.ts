@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { combatSchema, MAX_FOCUS_FIRE_ATTACKERS } from '../core/combat'
-import { battleArmy, combatLoadoutSchema, fielded, fieldedAt, fieldedOrCurrentIds, freezeStatus } from './schemas'
+import { battleArmy, combatLoadoutSchema, datasheetSchema, fielded, fieldedAt, fieldedOrCurrentIds, freezeStatus } from './schemas'
+import { combatRuleChoicesSchema, matchupSettingsSchema } from './simulatorState'
 
 export const COMBAT_BATCH_SIZE = 4
 const afterLossesSchema = z
@@ -42,3 +43,13 @@ export const rosterCombatantsSchema = z
   })
   .overwrite(fieldedOrCurrentIds)
   .refine(({ picks, pickIndices }) => pickIndices.every((index) => index < picks.length), 'A selected unit is missing.')
+
+const matchupSideSchema = datasheetSchema.safeExtend({
+  pickIndex: z.int().min(0).max(99),
+  battle: z.undefined().optional(),
+  /** The rule choices the player made, over each rule's own default. */
+  rules: combatRuleChoicesSchema,
+})
+/** Two units no battle holds, and the matchup's settings, for the server to load, pick weapons for and calculate in one go. */
+export const matchupEstimateSchema = matchupSettingsSchema.extend({ attacker: matchupSideSchema, defender: matchupSideSchema })
+export type MatchupEstimateRequest = z.input<typeof matchupEstimateSchema>

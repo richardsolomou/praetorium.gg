@@ -1,6 +1,16 @@
 import { hashKey, queryOptions, type QueryKey } from '@tanstack/react-query'
 import type { RosterPick } from '../../core/roster'
-import { combatantDatasheetRead, combatantDatasheetsRead, combatLoadouts, combatUnits, offeredPicks, recentMatchups } from '../functions'
+import type { MatchupEstimateRequest } from '../../contracts/combatCalculation'
+import { withTimeout } from '../abortSignals'
+import {
+  combatantDatasheetRead,
+  combatantDatasheetsRead,
+  combatLoadouts,
+  combatUnits,
+  estimateMatchup,
+  offeredPicks,
+  recentMatchups,
+} from '../functions'
 import { SSR_STALE_TIME } from './shared'
 import { type Fielded, fieldedRequest } from './rosters'
 import { combatUnitsKey, recentMatchupsKey } from './queryKeys'
@@ -110,5 +120,13 @@ export const offeredPicksQuery = (side: {
     queryKey: ['offered-picks', side.catalogueId, side.detachmentIds, side.picks],
     queryFn: ({ signal }) =>
       offeredPicks({ data: { catalogueId: side.catalogueId, detachmentIds: [...side.detachmentIds], picks: [...side.picks] }, signal }),
+    staleTime: Infinity,
+  })
+
+/** A matchup's weapon choices and result, worked out by the server while the units load. */
+export const matchupEstimateQuery = (request: MatchupEstimateRequest) =>
+  queryOptions({
+    queryKey: ['matchup-estimate', request],
+    queryFn: ({ signal }) => estimateMatchup({ data: request, signal: withTimeout(signal, 16_000) }),
     staleTime: Infinity,
   })

@@ -94,6 +94,8 @@ type SaveRosterInput = {
   copiedFromRosterId?: string | null
   /** Sent by code that starts a choice on its printed default; without it the product database keeps each unit on its cheapest. */
   printedDefaults?: boolean
+  /** Sent by code that reads the abilities a customisation takes away; without it the product database keeps the stored ones. */
+  removedAbilities?: boolean
   /** Sent by code that reads a unit's customisation; without it the product database keeps each unit's stored one. */
   customUnits?: boolean
   combatPatrols?: boolean
@@ -170,6 +172,14 @@ export function withRosters<B extends ProductBase>(Base: B) {
       )
     }
 
+    async discoverableRosterVersions() {
+      return this.read('discoverable_roster_versions', [], z.array(z.object({ id: z.string(), version: z.string() })))
+    }
+
+    async discoverableRostersByIds(ids: readonly string[]) {
+      return this.read('discoverable_rosters_by_ids', [ids], z.array(rosterRow).max(ROSTER_DISCOVERY_MAX_PAGE_SIZE))
+    }
+
     /** The base first, then its variants in the order they were made. */
     async rosterGroupByUser(userId: string, baseRosterId: string) {
       return this.read(
@@ -216,6 +226,7 @@ export function withRosters<B extends ProductBase>(Base: B) {
             optionalRules: input.optionalRules ?? '[]',
             borrowedDetachmentId: input.borrowedDetachmentId ?? null,
             printedDefaults: input.printedDefaults === true ? true : undefined,
+            removedAbilities: input.removedAbilities === true ? true : undefined,
             customUnits: input.customUnits === true ? true : undefined,
             combatPatrols: input.combatPatrols === true ? true : undefined,
           }),
@@ -345,8 +356,8 @@ export function withRosters<B extends ProductBase>(Base: B) {
       )
     }
 
+    /** Records the revision even with no marks to store. */
     async replaceRosterPointsMarks(catalogueRevision: string, marks: readonly RosterPointsMark[]) {
-      if (!marks.length) return []
       return this.read('replace_roster_points_marks', [catalogueRevision, JSON.stringify(marks)], z.array(rosterPointsMark))
     }
   }

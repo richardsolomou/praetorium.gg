@@ -52,6 +52,37 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     expect((await store.rosterSummariesByUser(userId))[0]?.unitCount).toBe(2)
   })
 
+  it('knows a revision that moved no points mark as an earlier one, so a rollback to it stores nothing', async () => {
+    const store = new ProductOperator(fresh.database)
+    const id = randomUUID()
+    const userId = randomUUID()
+    const now = Date.now()
+    await store.saveRoster({
+      id,
+      userId,
+      name: 'Marked',
+      catalogueId: 'catalogue-proof',
+      detachmentId: null,
+      disposition: null,
+      limit: 1_000,
+      picks: '[]',
+      prep: null,
+      tags: '[]',
+      waivedRules: '[]',
+      optionalRules: '[]',
+      borrowedDetachmentId: null,
+      visibility: 'private',
+      source: 'editable',
+      now,
+    })
+    const mark = (points: number) => ({ rosterId: id, userId, revision: `prices-${points}`, updatedAt: now, points })
+    const [unmoved, corrected] = [randomUUID(), randomUUID()]
+    await store.replaceRosterPointsMarks(unmoved, [])
+    await store.replaceRosterPointsMarks(corrected, [mark(1_010)])
+    const rolledBack = await store.replaceRosterPointsMarks(unmoved, [mark(1_000)])
+    expect([rolledBack, await store.replaceRosterPointsMarks(corrected, [mark(1_010)])]).toEqual([[], [mark(1_010)]])
+  })
+
   it('keeps roster writes atomic and owned', async () => {
     const store = new ProductOperator(fresh.database)
     const id = randomUUID()
@@ -184,6 +215,66 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     await store.setRosterVisibility(id, userId, 'public', now + 4)
     await store.deleteRoster(id, userId)
     expect(await discovered()).toEqual([])
+  })
+
+  it('walks the same rosters in the same order as discovery, and leaves out one unshared or deleted meanwhile', async () => {
+    const store = new ProductOperator(fresh.database)
+    const now = Date.now()
+    const save = async (name: string, visibility: 'public' | 'unlisted' | 'private', at: number, picks: unknown[] = []) => {
+      const id = randomUUID()
+      const userId = randomUUID()
+      await store.saveRoster({
+        id,
+        userId,
+        name,
+        catalogueId: 'walked',
+        detachmentId: null,
+        disposition: null,
+        limit: 1_000,
+        picks: JSON.stringify(picks),
+        prep: null,
+        tags: '[]',
+        waivedRules: '[]',
+        optionalRules: '[]',
+        borrowedDetachmentId: null,
+        visibility,
+        source: 'editable',
+        customUnits: true,
+        now: at,
+      })
+      return { id, userId }
+    }
+    const first = await save('Bravo', 'public', now + 10_000)
+    const second = await save('Alpha', 'public', now + 7_000)
+    const last = await save('Zulu', 'public', now + 5_000)
+    const kept = [
+      await save('Hidden', 'private', now + 9_000),
+      await save('Linked', 'unlisted', now + 9_000),
+      await save('Custom', 'public', now + 9_000, [{ entryId: 'captain', custom: { abilities: [{ name: 'Champion', description: '' }] } }]),
+    ]
+    const discovered = await store.discoverRosters({
+      audience: 'public',
+      viewerId: null,
+      sort: 'updated-desc',
+      catalogueIds: null,
+      detachmentIds: null,
+      before: null,
+      limit: 50,
+    })
+    const listed = await store.discoverableRosterVersions()
+    const ids = listed.map((row) => row.id)
+    expect(ids.slice(0, 50)).toEqual(discovered.rows.map((row) => row.id))
+    expect(ids.slice(0, 3)).toEqual([first.id, second.id, last.id])
+    const read = async () => (await store.discoverableRostersByIds([first, last, second, ...kept].map(({ id }) => id))).map((row) => row.id)
+    expect(await read()).toEqual([first.id, last.id, second.id])
+    // A release's translations rewrite a roster's picks at the same `updatedAt`.
+    await fresh.database.update(rosters).set({ picks: '[]' }).where(eq(rosters.id, last.id))
+    const versions = new Map((await store.discoverableRosterVersions()).map((row) => [row.id, row.version]))
+    const moved = listed.filter((row) => versions.get(row.id) !== row.version).map((row) => row.id)
+    expect(moved).toEqual([last.id])
+    await store.setRosterVisibility(first.id, first.userId, 'private', now + 20_000)
+    await store.deleteRoster(second.id, second.userId)
+    expect(await read()).toEqual([last.id])
   })
 
   it('keeps a public list with a custom unit out of discovery and its counts until its customisation is gone', async () => {
@@ -429,6 +520,9 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     await store.saveRoster({ ...input(variant, null, 4), name: 'Renamed' })
     expect((await store.rosterSummariesByUser(userId)).find((row) => row.id === variant)?.baseRosterId).toBe(base)
     expect((await store.rosterGroupByUser(userId, base)).map((row) => row.id)).toEqual([base, variant, nested])
+    expect(await store.rosterGroupByUser('other', base)).toEqual([])
+    expect((await store.rostersByIds(userId, [nested, base, randomUUID()])).map((row) => row.id)).toEqual([nested, base])
+    expect(await store.rostersByIds('other', [base])).toEqual([])
   })
 
   it('hands a variant group to its oldest remaining list when its base splits off', async () => {
@@ -991,6 +1085,42 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
         })
       ).rows.some((row) => row.id === input.id)
     expect([await found('public'), await found('friends')]).toEqual([false, true])
+    // What Discover's counts read.
+    const listed = (await store.discoverableRosterVersions()).some((row) => row.id === input.id)
+    expect([listed, await store.discoverableRostersByIds([input.id])]).toEqual([false, []])
+  })
+
+  it('keeps the abilities a customisation takes away through saves from an app that reads the rest of it', async () => {
+    const store = new ProductOperator(fresh.database)
+    const removed = [{ id: 'core-ability:deep-strike', name: 'Deep Strike' }]
+    const picks = (captain?: object, squad?: object) =>
+      JSON.stringify([
+        { entryId: 'captain', ...(captain ? { custom: captain } : {}) },
+        { entryId: 'squad', ...(squad ? { custom: squad } : {}) },
+      ])
+    const input = {
+      ...lockedInput(randomUUID()),
+      customUnits: true,
+      removedAbilities: true,
+      picks: picks({ points: 20, removed }, { removed }),
+    }
+    await store.saveRoster(input)
+    const { removedAbilities: _reads, ...older } = input
+    const stored = async () => (JSON.parse((await store.roster(input.id))!.picks) as RosterPick[]).map((pick) => pick.custom ?? null)
+
+    // It changes the Captain's points, and reads the squad as customised in nothing.
+    expect(await store.saveRoster({ ...older, picks: picks({ points: 30 }, {}), now: input.now + 1 })).toBe('updated')
+    expect(await stored()).toEqual([{ points: 30, removed }, { removed }])
+    // A page of this app opened on a copy that one left takes another away.
+    const stealth = { id: 'core-ability:stealth', name: 'Stealth' }
+    expect(await store.saveRoster({ ...older, picks: picks({ points: 30 }, { removed: [stealth] }), now: input.now + 2 })).toBe('updated')
+    expect(await stored()).toEqual([{ points: 30, removed }, { removed: [...removed, stealth] }])
+    // Its Remove customisation takes the Captain's off whole.
+    expect(await store.saveRoster({ ...older, picks: picks(), now: input.now + 3 })).toBe('updated')
+    expect(await stored()).toEqual([null, { removed: [...removed, stealth] }])
+    // This app puts the squad's back.
+    expect(await store.saveRoster({ ...input, picks: picks(), now: input.now + 4 })).toBe('updated')
+    expect(await stored()).toEqual([null, null])
   })
 
   it("keeps each unit's customisation through a device's queued save that can't read it, past a locked list's check", async () => {

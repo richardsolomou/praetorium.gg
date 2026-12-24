@@ -1,9 +1,9 @@
-import { and, eq, gt, inArray, isNull, ne, notExists, or, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, isNull, ne, notExists, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_COLLECTION_DATASHEETS, MAX_COLLECTION_MODELS, MAX_COUNTS_AS, boundedProgress, countsAsList } from '../../../core/collection'
 import { MAX_DATASHEET_PHOTOS, rankCollectionPhotos } from '../../../core/collectionPhotos'
 import { customPointsBudget, pointsBudgetError } from '../../../core/battle'
-import { discoveryPage, rosterDiscoveryQuerySchema } from '../../../core/rosterDiscovery'
+import { discoveryPage, ROSTER_DISCOVERY_MAX_PAGE_SIZE, rosterDiscoveryQuerySchema } from '../../../core/rosterDiscovery'
 import {
   type PriceRevisions,
   ROSTER_PRICES_MAX,
@@ -17,7 +17,7 @@ import { lockedRosterRefusal, storedRosterContent } from '../../../core/rosterLo
 import { detachmentIds, ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
 import { picksHoldingRecords } from '../../../core/frozenPicks'
-import { picksKeepingCustom } from '../../../core/customUnits'
+import { picksKeepingCustom, picksKeepingRemoved } from '../../../core/customUnits'
 import { isPatrolList } from '../../../core/combatPatrol'
 import { orderVariantGroup } from '../../../core/rosterVariants'
 import { picksSchema } from '../../../contracts/schemas'
@@ -63,7 +63,6 @@ export const rosterById = readProcedure({ id: t.string() }, async (tx, { id }) =
   return await tx.db.rosters.id.find(id)
 })
 
-// Every roster column but the saved list itself, for reads that sort or filter many lists and return few of them.
 /** The full rows of these rosters, in the order given. */
 async function rostersInOrder(ctx: Context, ids: readonly string[]) {
   const found = new Map((await ctx.db.rosters.id.filterAny(ids)).map((row) => [row.id, row]))
@@ -85,6 +84,9 @@ export const rostersByUser = readProcedure(
   },
 )
 
+/** A Combat Patrol is nobody's own list, so whatever reads the lists anyone can discover leaves it out. */
+const takesPatrol = (row: { detachmentId: string | null }) => isPatrolList({ detachmentIds: detachmentIds(row.detachmentId) })
+
 /** The longest discovery query parsed; one with every filter and the price revisions stays far below it. */
 const ROSTER_DISCOVERY_MAX_PAYLOAD = 200_000
 
@@ -94,15 +96,10 @@ export const discoverRosters = readProcedure({ payload: t.string() }, async (tx,
   const { audience, viewerId, inPointsRangeUnder } = query
   if (audience === 'friends' && !viewerId) throw new SenderError('Invalid roster discovery')
   const outside = inPointsRangeUnder ? await outsidePointsRange(tx, inPointsRangeUnder) : null
-  // A list with a custom unit stays on its owner's profile and link but is never discovered, counted or trending. A Combat
-  // Patrol is nobody's own list, so Discover leaves it out too, while friends still see each other's.
+  // A list with a custom unit stays on its owner's profile and link but is never discovered, counted or trending. Friends
+  // still see each other's Combat Patrols.
   const rows = (await tx.db.rosterHeaders.visibility.filter('public'))
-    .filter(
-      (row) =>
-        !row.hasCustomUnits &&
-        !outside?.has(row.id) &&
-        !(audience === 'public' && isPatrolList({ detachmentIds: detachmentIds(row.detachmentId) })),
-    )
+    .filter((row) => !row.hasCustomUnits && !outside?.has(row.id) && !(audience === 'public' && takesPatrol(row)))
     .map((row) => ({ ...row, createdAt: safeNumber(row.createdAt), updatedAt: safeNumber(row.updatedAt) }))
   const page = discoveryPage(rows, query, audience === 'friends' ? await acceptedFriendIds(tx, viewerId!) : undefined)
   const full = await rostersInOrder(
@@ -110,6 +107,28 @@ export const discoverRosters = readProcedure({ payload: t.string() }, async (tx,
     page.rows.map((row) => row.id),
   )
   return { ...page, rows: full.map((row) => ({ ...row, createdAt: safeNumber(row.createdAt), updatedAt: safeNumber(row.updatedAt) })) }
+})
+
+/**
+ * Every public roster `discoverRosters` lists for a signed-out reader, by ID, most recently saved first, for a reader of
+ * them all to take a batch at a time with `discoverableRostersByIds`: a page of `discoverRosters` reads every public
+ * roster's columns to find its own. `version` is the transaction that last wrote the row, so a reader that kept what it
+ * read at one version has it still: `updatedAt` stays when a roster's translations rewrite its picks.
+ */
+export const discoverableRosterVersions = readProcedure({}, async (tx) => {
+  const rows = await tx.sql
+    .select({ id: rosters.id, version: sql<string>`xmin::text`, detachmentId: rosters.detachmentId })
+    .from(rosters)
+    .where(and(eq(rosters.visibility, 'public'), sql`${rosters.hasCustomUnits} is not true`))
+    .orderBy(desc(rosters.updatedAt), rosters.id)
+  return rows.flatMap((row) => (takesPatrol(row) ? [] : [{ id: row.id, version: row.version }]))
+})
+
+/** Those of these rosters `discoverRosters` would still list, in the order given: one made private or deleted since is left out. */
+export const discoverableRostersByIds = readProcedure({ ids: t.array(t.string()) }, async (tx, { ids }) => {
+  if (!ids.length || ids.length > ROSTER_DISCOVERY_MAX_PAGE_SIZE || ids.some((id) => !validId(id)))
+    throw new SenderError('Invalid roster query')
+  return (await rostersInOrder(tx, ids)).filter((row) => row.visibility === 'public' && !row.hasCustomUnits && !takesPatrol(row))
 })
 
 /** A stored price's revision is the one its catalogue prices under now, read from `revisions` by its catalogue's ID. */
@@ -299,12 +318,14 @@ export const rosterSummariesByUser = readProcedure({ userId: t.string() }, async
 
 export const rosterGroupByUser = readProcedure({ userId: t.string(), baseRosterId: t.string() }, async (tx, { userId, baseRosterId }) => {
   if (!validId(userId) || !validId(baseRosterId)) throw new SenderError('Invalid roster query')
-  const rows = await tx.db.rosters.userId.filter(userId)
+  // Only the group's own rows, without their units, as this answers beside every roster its owner opens.
+  const inGroup = or(eq(rosters.baseRosterId, baseRosterId), and(eq(rosters.id, baseRosterId), isNull(rosters.baseRosterId)))
+  const rows = await tx.sql
+    .select({ id: rosters.id, name: rosters.name, automaticName: rosters.automaticName, createdAt: rosters.createdAt })
+    .from(rosters)
+    .where(and(eq(rosters.userId, userId), inGroup))
   if (rows.length > 1_000) throw new SenderError('Roster list exceeds the supported limit')
-  return orderVariantGroup(
-    rows.filter((row) => (row.baseRosterId ?? row.id) === baseRosterId),
-    baseRosterId,
-  ).map(({ id, name, automaticName }) => ({ id, name, automaticName }))
+  return orderVariantGroup(rows, baseRosterId).map(({ id, name, automaticName }) => ({ id, name, automaticName }))
 })
 
 export const rostersByIds = readProcedure({ userId: t.string(), ids: t.array(t.string()) }, async (tx, { userId, ids }) => {
@@ -316,12 +337,7 @@ export const rostersByIds = readProcedure({ userId: t.string(), ids: t.array(t.s
     ids.some((id) => !validId(id))
   )
     throw new SenderError('Invalid roster query')
-  const rows: StoredRoster[] = []
-  for (const id of ids) {
-    const row = await tx.db.rosters.id.find(id)
-    if (row?.userId === userId) rows.push(row)
-  }
-  return rows
+  return (await rostersInOrder(tx, ids)).filter((row) => row.userId === userId)
 })
 
 export const homeRostersByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
@@ -444,14 +460,16 @@ const withStoredPatrol = (current: StoredRoster, input: ReturnType<typeof parseR
 /**
  * A save of a stored roster with each pick's record as the roster stores it in this transaction (`picksHoldingRecords`),
  * so a record the capture wrote after the server read the roster is kept, and a locked list saved unchanged still is.
- * A save from a client that can't read customisations keeps each unit's stored one (`picksKeepingCustom`), checked
- * before the lock, so it neither drops one nor reads as an edit of a locked list.
+ * A save from a client that can't read customisations keeps each unit's stored one (`picksKeepingCustom`), and one from a
+ * client that can't read the abilities they take away keeps those (`picksKeepingRemoved`), both checked before the lock,
+ * so it neither drops one nor reads as an edit of a locked list.
  */
 function withStoredRecords(current: StoredRoster | null, input: ReturnType<typeof parseRoster>) {
   if (!current) return input
   if (!input.combatPatrols && isPatrolList({ detachmentIds: detachmentIds(current.detachmentId) })) return withStoredPatrol(current, input)
   const picks = picksHoldingRecords(input.picks, current.picks)
-  return { ...input, picks: input.customUnits ? picks : picksKeepingCustom(picks, current.picks, input.catalogueId) }
+  if (!input.customUnits) return { ...input, picks: picksKeepingCustom(picks, current.picks, input.catalogueId) }
+  return { ...input, picks: input.removedAbilities ? picks : picksKeepingRemoved(picks, current.picks, input.catalogueId) }
 }
 
 export async function saveRosterIn(tx: Context, sent: ReturnType<typeof parseRoster>) {
