@@ -14,14 +14,15 @@ const generations = (root: Directory) =>
     .sort()
     .toReversed()
 
-export function readSavedState<T>(name: string, limit: number, parse: (value: unknown) => T | null): T | null {
+/** Reads the newest copy that `parse` accepts, telling it whether that is the newest there is or one before it. */
+export function readSavedState<T>(name: string, limit: number, parse: (value: unknown, newest: boolean) => T | null): T | null {
   const root = directory(name)
   if (!root.exists) return null
-  for (const entry of generations(root)) {
+  for (const [age, entry] of generations(root).entries()) {
     try {
       const file = new File(root, entry)
       if (file.size > limit) continue
-      const value = parse(JSON.parse(file.textSync()))
+      const value = parse(JSON.parse(file.textSync()), age === 0)
       if (value) return value
     } catch {
       // A prior generation remains readable after an interrupted replacement.

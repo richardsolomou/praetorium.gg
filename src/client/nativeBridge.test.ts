@@ -165,13 +165,15 @@ describe('work the shell keeps for this device', () => {
     sending: [{ holder: crypto.randomUUID(), operation, data: { log: [] } }],
     documents: { 'battle:one': { data: { log: [] }, serverVersion: 1 } },
   }
+  const sent: Record<string, unknown>[] = []
   /** Asks a shell that answers every message with `held`, and calls it saved. */
   const asked = (held: { state: unknown } | { revision: number }, write = true) => {
     const page = Object.assign(new EventTarget(), {
       PraetoriumNative: { bridgeVersion: 3, capabilities: ['local-state'] },
       ReactNativeWebView: {
         postMessage: (message: string) => {
-          const { id } = JSON.parse(message) as { id: string }
+          const { id, ...request } = JSON.parse(message) as { id: string }
+          sent.push(request)
           const detail = { id, epoch: 'epoch', ...held, saved: true }
           queueMicrotask(() => page.dispatchEvent(new CustomEvent(NATIVE_EVENTS.localState, { detail })))
         },
@@ -188,6 +190,7 @@ describe('work the shell keeps for this device', () => {
 
   it('keeps what it gave when the shell answers a save with its revision alone', async () => {
     expect(await asked({ revision: 4 })).toEqual({ epoch: 'epoch', state: given, saved: true })
+    expect(sent.at(-1)).toHaveProperty('brief', true)
     await expect(asked({ revision: 3 })).rejects.toThrow('could not be saved')
   })
 

@@ -42,7 +42,7 @@ export type NativeActionRequest =
   | { kind: 'notices'; readIds: string[]; unread: number }
   | { kind: 'share'; title?: string; url: string }
 
-/** Whether nothing the page sent was dropped here, such as a field newer than this shell: only the full answer shows a loss. */
+/** Whether every document and field of the state was kept, not one newer than this shell: only the full answer shows that loss. */
 const keptWhole = (kept: LocalState, given: unknown) => {
   const { documents, ...fields } = given as Record<string, unknown>
   return (

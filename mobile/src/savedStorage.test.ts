@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { AppSnapshot } from '../../src/contracts/appSnapshot'
 
 /** `steps` keeps the files as each change on disk left them, which is what a kill right after it would leave. */
-const disk = vi.hoisted(() => ({ files: new Map<string, string>(), fault: '', steps: [] as Map<string, string>[] }))
+const disk = vi.hoisted(() => ({ files: new Map<string, string>(), fault: '', reads: 0, steps: [] as Map<string, string>[] }))
 vi.mock('expo-file-system', () => {
   const step = () => disk.steps.push(new Map(disk.files))
   class Directory {
@@ -43,6 +43,7 @@ vi.mock('expo-file-system', () => {
       if (disk.fault === 'write') throw new Error('Disk full')
     }
     textSync() {
+      disk.reads++
       if (disk.fault === 'read' && this.name.includes('new')) throw new Error('Unreadable')
       return disk.files.get(this.uri)!
     }
@@ -62,7 +63,7 @@ vi.mock('expo-file-system', () => {
   }
   return { Directory, File, Paths: { document: 'documents' } }
 })
-import { readAppSnapshot, storeAppSnapshot } from './appSnapshotStorage'
+import { appSnapshotScript, readAppSnapshot, storeAppSnapshot } from './appSnapshotStorage'
 import { offlineReferenceDataScript, readOfflineReference, storeOfflineReference } from './offlineReferenceStorage'
 import { referenceJsonExpression } from '../../src/contracts/embeddedReference'
 
@@ -111,8 +112,10 @@ it('recovers the previous reference when the newest generation cannot be read', 
 it('removes every account snapshot generation on sign-out', () => {
   storeAppSnapshot(snapshot, 'old')
   storeAppSnapshot(snapshot, 'new')
+  expect(appSnapshotScript()).toContain('"owner":"alice"')
   storeAppSnapshot(null, 'clear')
   expect(readAppSnapshot()).toBeNull()
+  expect(appSnapshotScript()).toBe('window.PraetoriumAppSnapshot=null;')
 })
 
 it('keeps each account’s offline work in its own durable partition', async () => {
@@ -146,6 +149,32 @@ it('keeps the last durable edit after a native write fails', async () => {
   expect(() => storeLocalState('alice', { ...first, revision: 2 }, saved.epoch, 1, 'second')).toThrow()
   disk.fault = ''
   expect(readLocalState('alice').state).toEqual(first)
+})
+it('saves over work it knows without reading it, and answers briefly', async () => {
+  const { readLocalState, storeLocalState } = await import('./localStateStorage')
+  const { emptyLocalState } = await import('../../src/contracts/localState')
+  const { epoch } = readLocalState('alice')
+  const first = { ...emptyLocalState('alice'), revision: 1 }
+  disk.reads = 0
+  storeLocalState('alice', first, epoch, 0, 'first', true)
+  expect(storeLocalState('alice', { ...first, revision: 2 }, epoch, 1, 'second', true)).toEqual({ epoch, revision: 2, saved: true })
+  expect(disk.reads).toBe(0)
+  expect(readLocalState('alice').state?.revision).toBe(2)
+})
+it('refuses a save over an older copy once the newest one reads again', async () => {
+  const { readLocalState, storeLocalState } = await import('./localStateStorage')
+  const { emptyLocalState } = await import('../../src/contracts/localState')
+  const { epoch } = readLocalState('alice')
+  const first = { ...emptyLocalState('alice'), revision: 1 }
+  storeLocalState('alice', first, epoch, 0, 'old')
+  storeLocalState('alice', { ...first, revision: 2 }, epoch, 1, 'new')
+  vi.resetModules()
+  const relaunched = await import('./localStateStorage')
+  disk.fault = 'read'
+  expect(relaunched.readLocalState('alice').state?.revision).toBe(1)
+  disk.fault = ''
+  const answer = relaunched.storeLocalState('alice', { ...first, revision: 2 }, epoch, 1, 'late')
+  expect(answer).toEqual({ epoch, state: { ...first, revision: 2 }, saved: false })
 })
 it('answers a save after one that failed late with the work that landed', async () => {
   const { readLocalState, storeLocalState } = await import('./localStateStorage')
