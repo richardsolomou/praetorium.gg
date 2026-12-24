@@ -18,10 +18,11 @@ const reads = vi.hoisted(() => ({
 const prices = vi.hoisted(() => ({ heldRosterAssessments: vi.fn(), cachedRosterAssessmentsFor: vi.fn() }))
 
 vi.mock('./app', () => ({ app: () => reads }))
+const timers = vi.hoisted(() => ({ wait: vi.fn(async (_ms: number) => undefined) }))
 vi.mock('./rosterPrices', () => prices)
 vi.mock('node:timers/promises', async (original) => ({
   ...(await original<typeof import('node:timers/promises')>()),
-  setTimeout: async () => undefined,
+  setTimeout: timers.wait,
 }))
 
 const OLD = 'old~book'
@@ -230,19 +231,29 @@ describe('the recheck of the current version’s stored summaries', () => {
   it('corrects a row a pricing change left under an unchanged key, for readers of this process too, and reports how many', async () => {
     publicLists(2_001, 2_002, 2_003)
     const right = { ...row(2_002), ...priced }
-    reads.repository.armySummaries.mockResolvedValue([row(2_001), right])
+    reads.repository.armySummaries.mockResolvedValue([row(2_001), right, { ...row(2_003), fingerprint: 'before an edit' }])
     const before = await read(2_001)
     await currentSummariesRecheck()(() => true)
     expect({ before, after: await read(2_001), written: written() }).toEqual({
       before: [stored],
       after: [priced],
-      // The list with no row that answers is left to its next reader.
+      // The list edited since its row was stored is left to its next reader.
       written: [{ ...row(2_001), ...priced }],
     })
     expect(prices.cachedRosterAssessmentsFor.mock.calls.filter(([lists]) => lists.length)).toEqual([
       [[input(2_001), input(2_002)], { cache: false }],
     ])
     expect(warned).toHaveBeenCalledExactlyOnceWith({ event: 'army_summaries_corrected', summaries: 1 })
+  })
+
+  it('corrects what the server it replaced stored until it stopped, half a minute after this one was ready', async () => {
+    publicLists(2_006)
+    reads.repository.armySummaries.mockResolvedValue([{ ...row(2_006), ...priced }])
+    timers.wait.mockImplementationOnce(async (ms) => {
+      if (ms > 30_000) reads.repository.armySummaries.mockResolvedValue([row(2_006)])
+    })
+    await currentSummariesRecheck()(() => true)
+    expect(written()).toEqual([{ ...row(2_006), ...priced }])
   })
 
   it('keeps a correction from a read that began before it', async () => {
