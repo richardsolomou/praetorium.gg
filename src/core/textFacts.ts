@@ -197,6 +197,11 @@ export type TextFacts = {
    * enemy can be targeted with them.
    */
   coreStratagemChanges?: true
+  /**
+   * Set where VS Data's `orders`, `resources` or `statuses` says the rule issues Orders, gains or spends an army resource,
+   * or gives a status, none of which changes an attack by itself: the rule that names the Order or status does.
+   */
+  armyState?: true
   /** The unmodified Hit rolls the rule has its unit's Fire Overwatch attacks hit on, in place of Snap Shooting's 6. */
   overwatchHits?: OverwatchHit[]
   /** Null where the words take no part in combat. */
