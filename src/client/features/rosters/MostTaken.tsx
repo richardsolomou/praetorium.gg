@@ -1,5 +1,6 @@
 import { type Facet, facetActive } from '../../../core/listFilter'
 import type { FilterDimension } from '../../components/FilterBar'
+import { FactionMark } from '../../components/FactionMark'
 import { shareLabel } from '../../text'
 
 /** How many of each kind the line names; with no faction chosen the factions alone lead to the rest. */
@@ -32,6 +33,15 @@ export function MostTaken({
     return options.length ? [{ key, label, options }] : []
   })
   if (!named.length) return null
+  // Detachments and units have no emblem of their own, so the one faction they belong to leads them.
+  const chosen = value.faction?.in ?? []
+  const army =
+    chosen.length === 1
+      ? dimensions
+          .find(({ key }) => key === 'faction')
+          ?.groups.flatMap((group) => group.items)
+          .find((option) => option.value === chosen[0])?.faction
+      : undefined
   return (
     <fieldset
       aria-label="Most taken in these lists"
@@ -40,7 +50,10 @@ export function MostTaken({
     >
       {named.map(({ key, label, options }, at) => (
         <span key={key} className="flex shrink-0 items-center gap-x-4 text-dim">
-          <span aria-hidden>{at ? `${label}s` : `Most taken ${key === 'faction' ? 'factions' : `${label}s`}`}</span>
+          <span aria-hidden className="flex items-center gap-1.5">
+            {army && !at ? <FactionMark faction={army} size="sm" /> : null}
+            {at ? `${label}s` : `Most taken ${key === 'faction' ? 'factions' : `${label}s`}`}
+          </span>
           {options.map(({ option, share }) => (
             <button
               key={option.value}
@@ -49,6 +62,7 @@ export function MostTaken({
               onClick={() => onChange(key, { in: [option.value], out: [] })}
               className="group flex h-11 shrink-0 items-center gap-1.5 sm:h-8"
             >
+              {option.faction ? <FactionMark faction={option.faction} size="sm" /> : null}
               <span className="text-bone underline decoration-runner-hi underline-offset-4 group-hover:text-info">{option.label}</span>
               <span className="readout">{shareLabel(share)}</span>
             </button>
