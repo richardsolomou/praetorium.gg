@@ -329,6 +329,23 @@ it('keeps the question open when a start is refused, and closes it once for one 
   expect(dialog()?.textContent).toContain('Battle size')
 })
 
+it('leaves open the dialog a player went to after dismissing the question a start was sent from', async () => {
+  const { answer, open, press, settles } = await renderBattle([...armies, [ALICE, prep()], [BOB, prep()]])
+  const dialog = () => document.querySelector('[role="dialog"]')
+  const starts = () => [...document.querySelectorAll('button')].find((candidate) => candidate.textContent?.startsWith('Start, '))
+  await press('Start battle')
+  await settles(() => expect(dialog()?.textContent).toContain('Who goes first?'))
+  await act(async () => dialog()!.querySelector<HTMLButtonElement>('fieldset button')!.click())
+  await settles(() => expect(starts()).toBeDefined())
+  await act(async () => starts()!.click())
+  await act(async () => dialog()!.querySelector<HTMLButtonElement>('button[aria-label="Close"], [data-slot="dialog-close"]')!.click())
+  await settles(() => expect(dialog()).toBeNull())
+  await open('size')
+  await settles(() => expect(dialog()?.textContent).toContain('Battle size'))
+  await answer((options) => options.shown?.())
+  expect(dialog()?.textContent).toContain('Battle size')
+})
+
 it('ticks deployment off while every unit on the table is placed, and lets the player take that back', async () => {
   const { open, settles } = await renderBattle(armies)
   const done = () => document.querySelector<HTMLElement>('[data-setup-row="deploy"]')!.dataset.done
