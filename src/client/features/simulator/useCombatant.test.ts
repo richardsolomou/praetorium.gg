@@ -37,10 +37,9 @@ const hooks = vi.hoisted(() => ({
   calculating: 0,
   waiting: 0,
 }))
-vi.mock('../../functions', async (actual) => ({
-  ...(await actual<typeof import('../../functions')>()),
-  loadoutSearch: async () => hooks.stream(),
-}))
+// Only what the loadout search takes from each: the real modules load every server function, past the server's stubs below.
+vi.mock('../../functions', () => ({ loadoutSearch: async () => hooks.stream() }))
+vi.mock('../../queryClient', () => ({ errorMessage: (cause: Error) => cause.message }))
 vi.mock('./combatWorker', () => ({
   default: function CombatWorker() {
     return hooks.worker()

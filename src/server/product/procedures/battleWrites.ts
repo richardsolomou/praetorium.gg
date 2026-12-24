@@ -28,6 +28,7 @@ import { alliedSealedEventRosterLimit } from '../../../core/sealedEvent'
 import { swissResultLocked } from '../../../core/swiss'
 import { HIDDEN_LIST_GAME_SIDES } from '../../../core/group'
 import { boundedProgress, countsAsList, MAX_COLLECTION_MODELS, MAX_COUNTS_AS, wishMove } from '../../../core/collection'
+import { groupBy } from '../../../core/collections'
 import { guestSeatId, isGuestSeat } from '../../../core/newBattle'
 import { externalPlayerKey } from '../../../core/importSources'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
@@ -38,6 +39,7 @@ import {
   battleData,
   battleGroupIds,
   battleState,
+  byJoined,
   claimImportedIn,
   countsAsId,
   decodePayload,
@@ -50,8 +52,7 @@ import {
   friendshipKey,
   fixtureGroupId,
   GROUP_MEMBERS_ONLY,
-  groupActivity,
-  groupMemberRows,
+  groupActivities,
   heldSide,
   idInput,
   indexGroupBattle,
@@ -137,19 +138,21 @@ export const groupsVisibleTo = readProcedure({ userId: t.string(), limit: t.u32(
     if (group.visibility === 'public' || own.has(group.id)) groups.push(group)
   }
   groups.sort((a, b) => Number(own.has(b.id)) - Number(own.has(a.id)) || Number(b.createdAt - a.createdAt))
-  const listed = []
-  for (const group of groups.slice(0, limit)) {
-    const members = await groupMemberRows(tx, group)
+  const listed = groups.slice(0, limit)
+  const listedIds = listed.map((group) => group.id)
+  const [members, activities] = await Promise.all([tx.db.groupMembers.groupId.filterAny(listedIds), groupActivities(tx, listedIds)])
+  const membersOf = groupBy(members.sort(byJoined), (member) => member.groupId)
+  return listed.map((group) => {
+    const inGroup = membersOf.get(group.id) ?? []
     const ownMember = own.get(group.id)
-    listed.push({
+    return {
       group,
-      adminIds: members.filter((member) => member.role === 'admin').map((member) => member.userId),
-      memberCount: members.filter((member) => member.status === 'accepted').length,
-      ...(await groupActivity(tx, group.id)),
+      adminIds: inGroup.filter((member) => member.role === 'admin').map((member) => member.userId),
+      memberCount: inGroup.filter((member) => member.status === 'accepted').length,
+      ...(activities.get(group.id) ?? { battleCount: 0, lastBattleAt: null }),
       ownMember: ownMember ? { status: ownMember.status, role: ownMember.role } : null,
-    })
-  }
-  return listed
+    }
+  })
 })
 
 /** The group a battle counts for, and the groups it could, for its setup; a league fixture has its league's alone. */
