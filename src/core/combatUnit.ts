@@ -65,7 +65,7 @@ export function combatUnitTarget(
   const unit = withBearerEffects(defender)
   const members = [unit, ...(unit.companions ?? [])] as readonly CombatMember[]
   if (members.some((member) => member.allocationRequired))
-    return { target: null, labels: [], error: "Choose the defender's surviving models." }
+    return { target: null, labels: [], members: [], error: "Choose the defender's surviving models." }
   const built = members.map((member) => {
     let ambiguous = false
     const grants = member.sheet.abilities.flatMap((ability) => {
@@ -103,8 +103,8 @@ export function combatUnitTarget(
     }
   })
   const error = built.find((part) => part.error)?.error
-  if (error) return { target: null, labels: [], error }
-  if (members.length === 1) return built[0]!
+  if (error) return { target: null, labels: [], members: [], error }
+  if (members.length === 1) return { ...built[0]!, members: built[0]!.labels.map(() => 0) }
   const groups = built.flatMap((part, index) =>
     part.target!.groups.map((group, at) => ({
       ...group,
@@ -132,9 +132,11 @@ export function combatUnitTarget(
         labels: built.flatMap((part, index) =>
           part.labels.map((label) => (label === members[index]!.sheet.name ? label : `${members[index]!.sheet.name} · ${label}`)),
         ),
+        /** The member each group's models belong to, by its place in the unit. */
+        members: built.flatMap((part, index) => part.labels.map(() => index)),
         error: null,
       }
-    : { target: null, labels: [], error: 'This attached unit exceeds the supported model or defence-group limit.' }
+    : { target: null, labels: [], members: [], error: 'This attached unit exceeds the supported model or defence-group limit.' }
 }
 
 /**

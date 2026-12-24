@@ -198,7 +198,7 @@ export function BattleFilters({
       }}
       onClear={() => onChange({})}
       sort={<BattleOrderMenu order={order} onOrder={onOrder} />}
-      summary={updating ? 'Updating…' : null}
+      updating={updating}
     />
   )
 }

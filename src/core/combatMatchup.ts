@@ -45,6 +45,8 @@ export type CombatRequest = Record<CombatPhase, CombatInput | null> & {
    * `calculateCombatSteps` takes them (`focusFireSteps`). Such a request is answered with them alone.
    */
   steps?: { inputs: CombatInput[]; afterLosses: (CombatAfterLosses[] | undefined)[] }
+  /** Answers each phase alone with what every weapon does in it (`CombatResult.breakdown`). */
+  breakdown?: boolean
 }
 type CombatPhaseAnswer = { result?: CombatResult; error?: string } | null
 export type CombatAnswer = Record<CombatPhase, CombatPhaseAnswer> & {
@@ -137,18 +139,21 @@ export type FocusFireAttack = {
   phase: CombatPhase
   adjustments: CombatAdjustments
   preferences: Readonly<Record<string, string>>
+  /** Weapons left out of each phase; every weapon attacks without it. */
+  excluded?: Readonly<Record<CombatPhase, readonly string[]>>
 }
 
 /**
  * Each attacker's attacks on one defender as a sequence resolves them in order: every step's matchup, its calculation, and
  * its attacks once earlier steps destroy members whose defences the rest of the defender shared. Rules apply as a
  * shoot-then-fight sequence applies them (`ruleInSequence`), so a rule used in one phase of the battle holds in every
- * step of that phase alone. A `steps` request resolves the inputs in order.
+ * step of that phase alone. A `steps` request resolves the inputs in order. `allocation` is the defender's, as a
+ * matchup's choices hold it, so every step meets its groups in one order.
  */
-export function focusFireSteps(defender: CombatantSnapshot, attacks: readonly FocusFireAttack[]) {
+export function focusFireSteps(defender: CombatantSnapshot, attacks: readonly FocusFireAttack[], allocation: readonly string[] = []) {
   const target = inSequence(defender)
-  return attacks.map(({ attacker, phase, adjustments, preferences }) => {
-    const choices = { preferences: { ...preferences }, excluded: noExclusions(), allocation: [] }
+  return attacks.map(({ attacker, phase, adjustments, preferences, excluded = noExclusions() }) => {
+    const choices = { preferences: { ...preferences }, excluded, allocation }
     const { matchup, afterLossesIn } = phasesWithLosses(inSequence(attacker), target, choices)
     return { matchup, input: matchup.scenario(phase, adjustments), afterLosses: afterLossesIn(phase, adjustments) }
   })
@@ -405,6 +410,7 @@ function phaseMatchup(
       ? {
           ...built,
           labels,
+          members: order.map((index) => built.members[index]!),
           target: {
             ...built.target,
             groups: order.map((index) => built.target!.groups[index]!),
@@ -539,6 +545,16 @@ function phaseMatchup(
       ]),
     )
   }
+  /** Each weapon of a phase's scenario by its place there: its name, how many attack, and the attached unit's member carrying it. */
+  const weaponNames = (phase: CombatPhase) => {
+    const attack = attacks?.[phase]
+    const members = attacker ? [attacker, ...(attacker.companions ?? [])] : []
+    return (attack?.base?.profileIds ?? []).map((id, index) => ({
+      name: attack!.plan.active.find((entry) => entry.profile.id === id)?.profile.name ?? 'Weapon',
+      count: attack!.base!.weapons[index]!.count,
+      ...(members.length > 1 ? { unit: members[Number(/^attached:(\d+):/.exec(attack!.sequence[index]!)?.[1] ?? 0)]?.sheet.name } : {}),
+    }))
+  }
   const phaseSetup = (phase: CombatPhase, adjustments: CombatAdjustments) => {
     const defences = defencesIn(phase, adjustments)
     return defences
@@ -561,6 +577,7 @@ function phaseMatchup(
     plans: { ranged: attacks?.ranged.plan ?? null, melee: attacks?.melee.plan ?? null },
     scenario,
     hitRolls,
+    weaponNames,
     phaseSetup,
     sequenceError: defender ? combatUnitSequenceError(defender, target?.target?.groups) : undefined,
   }
@@ -578,9 +595,10 @@ const resolved = (calculate: () => CombatResult) => {
 export function resolveCombatRequest(request: CombatRequest, maxWork?: number | CombatWorkBudget): CombatAnswer {
   if (request.steps)
     return { ranged: null, melee: null, steps: calculateCombatSteps(request.steps.inputs, maxWork, request.steps.afterLosses) }
+  const { breakdown } = request
   const answer: CombatAnswer = {
-    ranged: request.ranged ? resolved(() => calculateCombat(request.ranged!, maxWork)) : null,
-    melee: request.melee ? resolved(() => calculateCombat(request.melee!, maxWork)) : null,
+    ranged: request.ranged ? resolved(() => calculateCombat(request.ranged!, maxWork, { breakdown })) : null,
+    melee: request.melee ? resolved(() => calculateCombat(request.melee!, maxWork, { breakdown })) : null,
   }
   if (request.ranged && request.melee && answer.ranged?.result && answer.melee?.result) {
     const sequence = request.sequence ?? { ranged: request.ranged, melee: request.melee, meleeAfterLosses: request.meleeAfterLosses }
