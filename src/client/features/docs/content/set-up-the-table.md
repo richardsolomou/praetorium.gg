@@ -14,7 +14,7 @@ Nothing here has to be done before you play. What is left is at the top of the l
 
 **Reserves, Deployment and Pre-battle moves** show once an army with units is in, and each covers every army on the table. Only you know when these are done, so tick the box beside each one, or press **Done** inside it. [Deploy the armies](/docs/set-up-the-table#deploy-the-armies) explains them.
 
-**Battle settings** holds the format, mission pack, battle size and chess clock, already ticked with their usual answers. Change them only if you want to. The [chess clock](/docs/play-the-game#chess-clock) and [points rules](/docs/set-up-the-table#battle-size-and-points) have their own sections. **Group** joins them when everyone at the table shares one.
+**Battle settings** holds the format, mission pack, battle size and chess clock, already filled in with their usual answers. Change them only if you want to. The [chess clock](/docs/play-the-game#chess-clock) and [points rules](/docs/set-up-the-table#battle-size-and-points) have their own sections. **Group** joins them when everyone at the table shares one.
 
 What an organizer has fixed, such as sealed lists, the battlefield or the clock, shows as done and can't be changed.
 
@@ -33,7 +33,7 @@ Press an army that is in to open it. Anyone at the table can do this for either 
 
 ## Deploy the armies
 
-These are on the list once an army with units is in. Anyone at the table can do them for either side.
+These are on the list once an army with units is in. Anyone at the table can do them for either side. A wide screen shows both sides; on a phone, switch with **Your side** and **Opponent**.
 
 - **Reserves** moves units into strategic reserves or deep strike, or embarks them in transports. Anything you leave alone starts on the battlefield. A unit with Deep Strike starts on the battlefield or in deep strike. Units your roster [starts embarked](/docs/set-up-a-unit#start-units-embarked) are already inside. If a transport can't fit one, a note says so and that unit starts on the battlefield. A rule that lets you pick units as the battle begins, such as Thunderhawk Insertion's Deep Strike or Verminous Haze's Infiltrators, shows on each unit it can pick. Pick up to as many units as the rule allows; a unit picked for Deep Strike can then start in deep strike, and a unit picked for Scouts or Infiltrators shows under the pre-battle moves. A pick is for this battle only, and datasheets leave these abilities out. Check any distance the rule asks for yourself, and any further limit the note under its pick mentions.
 - **Deployment** ticks units off as they go down, and is done once every unit is placed. **To place** and **Placed** narrow the list, which shows the units embarked in each transport. The ticks stay on the device you tapped them on.

@@ -19,7 +19,8 @@ import type { BattleView } from '../../../../core/battleView'
 import { RuleText, SummaryById, SummaryByName } from '../../../components/RuleText'
 import { DatasheetUnit, datasheetUnit } from '../../../components/UnitFromVsData'
 import { type Army, NO_UNITS, type Side, unitless } from '../../../sides'
-import { formationLabel, SetupNote, SetupSidePanel } from './chrome'
+import { cn } from '@/lib/utils'
+import { formationLabel, offPhone, SetupNote, SetupSidePanel } from './chrome'
 import { reserveSections, reserveUnitLabel } from './reservesModel'
 import { asSentence, countLabel } from '../../../text'
 import { Problem } from '../../../components/Problem'
@@ -35,6 +36,8 @@ type Props = {
   /** The unit row that sent the latest move, owned by the page so a move elsewhere clears it. */
   sentFrom: string | null
   onSent: (row: string) => void
+  /** The side a phone shows, where a wide screen shows both. */
+  shown?: number
 }
 /** Everything a unit row needs to judge and send a move, and to say why one was refused. */
 type Moves = {
@@ -46,7 +49,7 @@ type Moves = {
 }
 
 /** Where every unit starts, with both sides’ units and formation controls always visible. */
-export function ReservesStep({ view, sides, send, problem, sentFrom, onSent }: Props) {
+export function ReservesStep({ view, sides, send, problem, sentFrom, onSent, shown }: Props) {
   const moves: Moves = {
     view,
     move: (row, command) => {
@@ -65,17 +68,17 @@ export function ReservesStep({ view, sides, send, problem, sentFrom, onSent }: P
       ) : null}
       <div className={`grid items-start gap-6 ${sides.length > 1 ? 'md:grid-cols-2' : ''}`}>
         {sides.map((side) => (
-          <ReserveSide key={side.index} side={side} moves={moves} />
+          <ReserveSide key={side.index} side={side} moves={moves} className={offPhone(side, shown)} />
         ))}
       </div>
     </div>
   )
 }
 
-function ReserveSide({ side, moves }: { side: Side; moves: Moves }) {
+function ReserveSide({ side, moves, className }: { side: Side; moves: Moves; className: string }) {
   const totals = side.armies.length > 1 ? strategicReserveSideTotals(side.armies) : null
   return (
-    <SetupSidePanel side={side} className="space-y-3">
+    <SetupSidePanel side={side} className={cn('space-y-3', className)}>
       {totals ? (
         <span className="block text-xs text-dim">
           {totals.points}/{totals.limit} reserve points shared

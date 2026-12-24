@@ -7,7 +7,8 @@ import { FilterChip } from '../../../components/FilterChip'
 import { type Army, NO_UNITS, type Side, sideName, unitless } from '../../../sides'
 import { parseStored, useStoredValue, writeStoredValue } from '../../../storedValue'
 import { shelvesOf } from '../../../unitGroups'
-import { formationLabel, SetupSidePanel } from './chrome'
+import { cn } from '@/lib/utils'
+import { formationLabel, offPhone, SetupSidePanel } from './chrome'
 import { onTable, placedId, placedSchema, unitsWith } from './deploySteps'
 import { reserveUnitLabel } from './reservesModel'
 import { OUTLINE_TAG } from '../../../components/rosterSetup'
@@ -23,11 +24,11 @@ type Standing = AttachedUnit<Army['units'][number]>
  * it carries, because Scouts asks that every model in the unit has it.
  * Nothing is recorded: where a model stands is the board's business.
  */
-export function PrebattleUnits({ sides }: { sides: Side[] }) {
+export function PrebattleUnits({ sides, shown }: { sides: Side[]; shown?: number }) {
   return (
     <div className={`grid items-start gap-6 ${sides.length > 1 ? 'md:grid-cols-2' : ''}`}>
       {sides.map((side) => (
-        <SetupSidePanel key={side.index} side={side} className="space-y-3">
+        <SetupSidePanel key={side.index} side={side} className={cn('space-y-3', offPhone(side, shown))}>
           {side.armies.map((army) => {
             const units = attachedUnitList(army.units)
             const standing = units.filter(onTable)
@@ -94,8 +95,11 @@ export function DeployUnits({
   sides,
   storageKey,
   onAllPlaced,
+  shown: shownSide,
 }: {
   sides: Side[]
+  /** The side a phone shows, where a wide screen shows both. */
+  shown?: number
   storageKey: string
   /** Told when the last unit goes down, and when one comes back up. */
   onAllPlaced: (placed: boolean) => void
@@ -127,7 +131,7 @@ export function DeployUnits({
       </div>
       <div className={`grid items-start gap-6 ${sides.length > 1 ? 'md:grid-cols-2' : ''}`}>
         {sides.map((side) => (
-          <SetupSidePanel key={side.index} side={side} className="space-y-3">
+          <SetupSidePanel key={side.index} side={side} className={cn('space-y-3', offPhone(side, shownSide))}>
             {side.armies.map((army) => {
               const units = attachedUnitList(army.units)
               const standing = units.filter(onTable)

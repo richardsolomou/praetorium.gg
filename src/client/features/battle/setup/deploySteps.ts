@@ -64,6 +64,15 @@ export function deployStepText(step: DeployStep, table: readonly Side[], placed:
   ].join(' · ')
 }
 
+/** What one side has of a step, as short as its tab on a phone needs: units placed, held back or making a move. */
+export function deployStepCount(step: DeployStep, side: Side, placed: ReadonlySet<string>) {
+  if (step === 'moves') return String(unitsWith([side], 'scouts').length)
+  const units = fielded([side])
+  const down = units.filter(({ unit }) => onTable(unit))
+  if (step === 'reserves') return `${units.length - down.length} held`
+  return `${down.filter(({ army, unit }) => placed.has(placedId(army, unit))).length}/${down.length}`
+}
+
 const ticksSchema = z.record(z.string(), z.string())
 const ticksKey = (token: string) => `praetorium.deploy-steps.${token}`
 

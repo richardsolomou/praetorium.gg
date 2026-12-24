@@ -62,6 +62,9 @@ export function SetupSidePanel({
   )
 }
 
+/** Hides a side a phone's switch isn't on; from `md` a dialog lists both beside each other. */
+export const offPhone = (side: Side, shown: number | undefined) => (shown === undefined || side.index === shown ? '' : 'max-md:hidden')
+
 /**
  * How a chosen thing looks, wherever setup asks for one.
  *

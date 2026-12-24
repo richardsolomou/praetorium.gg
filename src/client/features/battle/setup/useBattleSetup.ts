@@ -243,7 +243,7 @@ export function useBattleSetup({
     const short = shortSides(view)[0]
     const shortSide = short && table.find((side) => side.index === short.side)
     if (short && shortSide) return { text: `${sideName(shortSide)} brings ${pointsLabel(short.points)} and plays short.`, problem: false }
-    return settings.sizeFromRosters ? { text: 'Set by the armies', problem: false } : undefined
+    return undefined
   })()
 
   return {

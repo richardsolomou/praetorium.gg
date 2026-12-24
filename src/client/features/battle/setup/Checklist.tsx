@@ -61,7 +61,12 @@ function Row({
       <span className="sr-only">Done: </span>
       <span className="line-through">
         {title}
-        {value ? <> · {value}</> : null}
+        {value ? (
+          <>
+            {' · '}
+            <span>{value}</span>
+          </>
+        ) : null}
       </span>
     </span>
   ) : (
@@ -145,6 +150,51 @@ function Row({
   )
 }
 
+/** What the battle plays by, on one line: already answered, so it is neither ticked nor as tall as a part to fill in. */
+function SettingRow({
+  id,
+  title,
+  value,
+  detail,
+  action,
+  onPress,
+}: {
+  id: string
+  title: string
+  value: ReactNode
+  detail?: ReactNode
+  action?: string
+  onPress?: () => void
+}) {
+  const body = (
+    <>
+      <span className="shrink-0 text-sm text-dim">{title}</span>
+      <span className="min-w-0 flex-1 text-right">
+        <span className="block truncate text-sm font-medium text-bone">{value}</span>
+        {detail ? <span className="block text-xs text-pretty text-dim">{detail}</span> : null}
+      </span>
+      {onPress ? (
+        <span className="flex shrink-0 items-center text-info">
+          <span className="sr-only">{action}</span>
+          <ChevronRight className="size-4" aria-hidden />
+        </span>
+      ) : null}
+    </>
+  )
+  const row = 'flex min-h-11 w-full items-center gap-3 bleed-px-2 py-1.5 text-left'
+  return (
+    <li data-setup-row={id} data-done className="border-b border-edge">
+      {onPress ? (
+        <button type="button" className={cn(row, 'hover:bg-raised')} onClick={onPress}>
+          {body}
+        </button>
+      ) : (
+        <div className={row}>{body}</div>
+      )}
+    </li>
+  )
+}
+
 /** How a place's army is headed: yours and theirs in a duel, by its player or its place in any other. */
 function armyTitle(setup: BattleSetup, army: Army, side: Side) {
   if (army.isViewer) return 'Your army'
@@ -184,7 +234,7 @@ function ItemRow({ setup, item, settled = false }: { setup: BattleSetup; item: S
         title={STEP_TITLES[step]}
         value={text}
         brings={text}
-        action={step === 'reserves' ? 'Choose' : 'Open'}
+        action="Open"
         onTick={() => setup.tick(step, !item.done)}
         onPress={() => setup.openDialog(step)}
       />
@@ -339,10 +389,9 @@ function DefaultRows({ setup }: { setup: BattleSetup }) {
     Boolean(view.groupId || (!openCount && groups?.options.length))
   return (
     <>
-      <Row id="format" done title="Format" value={format} {...change('format', Boolean(places) && !view.sealedEventToken)} />
-      <Row
+      <SettingRow id="format" title="Format" value={format} {...change('format', Boolean(places) && !view.sealedEventToken)} />
+      <SettingRow
         id="pack"
-        done
         title="Mission pack"
         value={settings.missionPackId === null ? 'None. Scored by hand' : setup.packName}
         {...change(
@@ -350,9 +399,8 @@ function DefaultRows({ setup }: { setup: BattleSetup }) {
           setup.standing.maySetMissionPack && !(view.sealedEventToken && pack && (setup.references?.packs.length ?? 0) < 2),
         )}
       />
-      <Row
+      <SettingRow
         id="size"
-        done
         title="Battle size"
         value={sizeName(setup)}
         detail={
@@ -360,15 +408,14 @@ function DefaultRows({ setup }: { setup: BattleSetup }) {
         }
         {...change('size', !view.sealedEventToken)}
       />
-      <Row
+      <SettingRow
         id="clock"
-        done
         title="Chess clock"
         value={settings.clockLimitMinutes ? clockLimitLabel(settings.clockLimitMinutes) : 'No limit'}
         {...change('clock', !(view.clockFixed && settings.clockLimitMinutes))}
       />
       {groupable ? (
-        <Row id="group" done title="Group" value={groups?.current?.name ?? 'No group'} {...change('group', !groups?.locked)} />
+        <SettingRow id="group" title="Group" value={groups?.current?.name ?? 'No group'} {...change('group', !groups?.locked)} />
       ) : null}
     </>
   )

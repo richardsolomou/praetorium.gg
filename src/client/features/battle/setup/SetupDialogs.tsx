@@ -1,12 +1,15 @@
 import { type ReactNode, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { factionOnlyFormat } from '../../../../core/battle'
 import { ClockLimitChoice } from '../../../components/ClockLimitChoice'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/Dialog'
-import type { Side } from '../../../sides'
+import { type Side, sideName } from '../../../sides'
+import { parseStored, useStoredValue } from '../../../storedValue'
 import type { BattleCombatSelection } from '../../simulator/BattleCombatDialog'
 import { MissionDetailsDialog, type MissionDetails } from '../MissionCards'
+import { SideDot } from '../PlayerName'
 import type { RosterAttachment } from '../useCommand'
 import { ArmyChooser } from './ArmiesStep'
 import { ArmyDetails, LeaveSeat, OpenPlaces, SidePlaces } from './ArmySetup'
@@ -20,7 +23,7 @@ import { Missions } from './Missions'
 import { OpponentStep, RemovePlayerDialog, type Way } from './OpponentStep'
 import { DeployUnits, PrebattleUnits } from './PrebattleUnits'
 import { ReservesStep } from './ReservesStep'
-import { type DeployStep, isDeployStep, placedKey } from './deploySteps'
+import { type DeployStep, deployStepCount, isDeployStep, placedKey, placedSchema } from './deploySteps'
 import { StartDialog } from './StartBattle'
 import type { BattleSetup } from './useBattleSetup'
 
@@ -294,11 +297,16 @@ function DeployStepDialog({ setup, problem }: { setup: BattleSetup; problem: str
   const { dialog, table, view, closeDialog, tick } = setup
   /** The unit row whose move the latest refusal answers. */
   const [sentFrom, setSentFrom] = useState<string | null>(null)
+  const placed = new Set(parseStored(placedSchema, useStoredValue(placedKey(view.token))))
   const step = setup.items.find((item) => item.id === dialog && isDeployStep(item.kind))
   const kind = step && isDeployStep(step.kind) ? step.kind : undefined
   const sides = table
     .filter((side) => side.armies.some((army) => army.units.length))
     .toSorted((left, right) => Number(right.isViewer) - Number(left.isViewer))
+  // Each step opens on the viewer's side, whichever was read last in another.
+  const [chosen, setChosen] = useState<{ step: DeployStep; side: number } | null>(null)
+  const shown =
+    sides.length > 1 ? (sides.find((side) => chosen?.step === kind && side.index === chosen?.side) ?? sides[0])!.index : undefined
   return (
     <SetupDialog
       open={Boolean(kind)}
@@ -320,19 +328,44 @@ function DeployStepDialog({ setup, problem }: { setup: BattleSetup; problem: str
       }
       onClose={closeDialog}
     >
+      {kind && shown !== undefined ? (
+        // The battle page's own side tabs: both armies one above the other would be a long scroll each time the sides alternate.
+        <Tabs
+          value={String(shown)}
+          onValueChange={(value) => setChosen({ step: kind, side: Number(value) })}
+          className="battle-focus-tabs md:hidden"
+        >
+          <TabsList className="grid w-full grid-cols-2">
+            {sides.map((side) => (
+              <TabsTrigger key={side.index} value={String(side.index)}>
+                <SideDot side={side.index} />
+                {side.isViewer ? (
+                  'Your side'
+                ) : sides.some((other) => other.isViewer) ? (
+                  'Opponent'
+                ) : (
+                  <span className="truncate">{sideName(side)}</span>
+                )}
+                <span className="readout text-xs text-dim">{deployStepCount(kind, side, placed)}</span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      ) : null}
       {kind === 'reserves' ? (
         <ReservesStep
           view={view}
           sides={sides}
+          shown={shown}
           send={(command) => setup.send?.(command)}
           problem={problem}
           sentFrom={sentFrom}
           onSent={setSentFrom}
         />
       ) : kind === 'deploy' ? (
-        <DeployUnits sides={sides} storageKey={placedKey(view.token)} onAllPlaced={(placed) => tick('deploy', placed)} />
+        <DeployUnits sides={sides} shown={shown} storageKey={placedKey(view.token)} onAllPlaced={(all) => tick('deploy', all)} />
       ) : (
-        <PrebattleUnits sides={sides} />
+        <PrebattleUnits sides={sides} shown={shown} />
       )}
     </SetupDialog>
   )
