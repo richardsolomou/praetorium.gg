@@ -106,7 +106,7 @@ jobs:
       runtime: ${{ needs.changes.outputs.runtime == 'true' }}
     secrets: inherit
 
-  # Main runs this even when it skips the browser tests: pull requests restore the dependency and build caches it saves.
+  # Main runs the build even when it skips the browser tests: pull requests restore the dependency and build caches it saves.
   browser-build:
     needs: changes
     if: needs.changes.outputs.runtime == 'true' && needs.changes.outputs.draft != 'true'
@@ -116,6 +116,7 @@ jobs:
       packages: read
     with:
       e2e-runners: ${{ inputs.e2e-runners }}
+      plan: ${{ !contains(needs.changes.outputs.tested, 'e2e') }}
     secrets: inherit
 
   e2e-lane:
