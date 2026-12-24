@@ -766,7 +766,9 @@ export const sealedEventBattleCandidates = readProcedure(
       const event = await tx.db.sealedEvents.id.find(own.eventId)
       if (!event || event.revealedAt === undefined) continue
       const host = await hostOfEvent(tx, event)
-      if (!host || (await pastHiddenListGame(tx, host)) || (await privateReaders(tx, host))?.includes(userId) === false) continue
+      if (!host || (await pastHiddenListGame(tx, host))) continue
+      // A player who left a group, public or private, no longer starts its games' battles, so `create-battle` would refuse them.
+      if (host.kind === 'group' && !(await isGroupMember(tx, host.group.id, userId))) continue
       const participants = (await sealedEventEntriesFor(tx, event.id)).filter(
         (entry) => participantIds.includes(entry.userId) && entry.status === 'accepted' && entry.rosterSnapshot !== undefined,
       )
