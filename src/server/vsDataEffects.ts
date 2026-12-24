@@ -27,7 +27,9 @@ export function* vsRuleRecordsSteps(
   const release = entry && readVsDataRelease(root, entry.edition.id)
   yield
   if (!file || !release || !fs.existsSync(vsDataEffectsPath(file))) return null
-  const read = (JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')) as VsDataEffectsFile).effects
+  const text = fs.readFileSync(vsDataEffectsPath(file), 'utf8')
+  yield
+  const read = (JSON.parse(text) as VsDataEffectsFile).effects
   yield
   const effects = yield* shareRecordsSteps(read)
   yield
