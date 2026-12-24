@@ -1,5 +1,19 @@
 # praetorium
 
+## 0.354.3 (2026-12-24)
+
+### Patch Changes
+
+- a419577: [reference] Rules summaries and datasheets follow VS Data's newest releases: [rules-mfm-1-7-v1.3.1](https://github.com/richardsolomou/vs-data/releases/tag/rules-mfm-1-7-v1.3.1).
+
+## 0.354.2 (2026-12-24)
+
+### Patch Changes
+
+- f833017: [battles] Correct on an army-wide pick fixes one recorded by mistake: change it, take it back, set it chosen or rolled, move it to its real moment, or add one you forgot.
+- 6682326: [battles] An army-wide pick's row now shows what its rule allows: options used up for the battle, extra uses left, picks that hold all battle, picks that build up and, for rules you can roll for, a Choose / Rolled switch.
+- 6682326: [battles] A Murderous Agenda Contract now has a Completed button in its row, so you can pick a new Contract once you complete it.
+
 ## 0.354.1 (2026-12-24)
 
 ### Patch Changes
