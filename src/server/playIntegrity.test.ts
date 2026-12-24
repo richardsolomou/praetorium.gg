@@ -61,12 +61,14 @@ describe('Play Integrity verdicts', () => {
 
   it.each<[string, { token?: () => Response; verdict?: () => Response }, { reason: string; status?: number }]>([
     ['a refused service account', { token: () => Response.json({}, { status: 400 }) }, { reason: 'credential_refused', status: 400 }],
+    ['too many token requests', { token: () => Response.json({}, { status: 429 }) }, { reason: 'google_unreachable', status: 429 }],
     [
       'an account without access to the app',
       { verdict: () => Response.json({}, { status: 403 }) },
       { reason: 'credential_refused', status: 403 },
     ],
-    ['a token Google cannot read', { verdict: () => Response.json({}, { status: 400 }) }, { reason: 'decode_error', status: 400 }],
+    ['a token Google cannot read', { verdict: () => Response.json({}, { status: 400 }) }, { reason: 'unreadable_token', status: 400 }],
+    ['an app Google does not know', { verdict: () => Response.json({}, { status: 404 }) }, { reason: 'decode_error', status: 404 }],
     ['an answer that is no verdict', { verdict: () => new Response('<html>secret-payload') }, { reason: 'decode_error', status: 200 }],
     ["Google's own failure", { verdict: () => Response.json({}, { status: 503 }) }, { reason: 'google_unreachable', status: 503 }],
     [

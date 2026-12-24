@@ -1,5 +1,29 @@
 # praetorium
 
+## 0.363.0 (2026-12-24)
+
+### Minor Changes
+
+- e971ff7: [battles] With a chess clock set, the scoreboard now says how many minutes you are behind pace, and your time left turns amber for the last 10 minutes and red once you are over time.
+
+## 0.362.11 (2026-12-24)
+
+### Patch Changes
+
+- 8efc291: [simulator] Abilities that only issue Orders, gain tokens or dice, or give a unit a status are no longer listed as not calculated.
+
+## 0.362.10 (2026-12-24)
+
+### Patch Changes
+
+- 3999674: [app] When the check before signing in with Apple, Google, Discord or GitHub takes too long, the app now asks you to try again instead of saying this copy can't sign in.
+
+## 0.362.9 (2026-12-24)
+
+### Patch Changes
+
+- 9c27051: [battles] **Don't forget**, **Watch out for** and a roster's phase sheet now say when an ability holds if a rule gives it only for a time, such as Lone Operative for Lion El'Jonson.
+
 ## 0.362.8 (2026-12-24)
 
 ### Patch Changes

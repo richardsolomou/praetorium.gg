@@ -1,3 +1,4 @@
+import { BATTLE_ROUNDS } from './battlePhases'
 import {
   type BattleState,
   type BattleStep,
@@ -156,6 +157,19 @@ export function clockMs(clock: BattleClock, now: number | null, match: ClockMatc
 /** The time a side has left on its clock at `now`, which goes below zero once it runs out, or null without a limit. */
 export function remainingMs(clock: BattleClock, now: number | null, side: number): number | null {
   return clock.limitMs ? clock.limitMs - clockMs(clock, now, { side }) : null
+}
+
+/** The share of its time a side plans to have used by the end of each round: early turns move and shoot with more models. */
+const PACE = [0.24, 0.48, 0.67, 0.86]
+
+/**
+ * How far a side is past the time planned for the rounds up to its latest one, or zero while it keeps up. Null without a
+ * limit, before its first turn, and in the last round, whose plan is to end on zero, as the time left already says.
+ */
+export function behindPaceMs(clock: BattleClock, now: number | null, side: number): number | null {
+  const round = latestTurnRound(clock, side)
+  if (!clock.limitMs || round === null || round >= BATTLE_ROUNDS) return null
+  return Math.max(0, clockMs(clock, now, { side }) - PACE[round - 1]! * clock.limitMs)
 }
 
 /** The latest battle round in which a side has played, or null before its first turn. */

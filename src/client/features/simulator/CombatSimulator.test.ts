@@ -29,9 +29,14 @@ vi.mock('react', async (original) => ({
     return (hooks.slots[index] ??= { current: initial })
   },
   useCallback: (callback: unknown) => callback,
+  useMemo: (compute: () => unknown) => compute(),
   // Layout effects finish before any event handler can run, so the double runs them at once.
   useLayoutEffect: (effect: () => void) => effect(),
   useEffect: () => {},
+}))
+vi.mock('@tanstack/react-query', async (original) => ({
+  ...(await original<typeof import('@tanstack/react-query')>()),
+  useQueryClient: () => null,
 }))
 vi.mock('./useCombatant', () => ({
   useCombatant: (_roster: unknown, initial: unknown) => {
