@@ -3,7 +3,8 @@ import { z } from 'zod'
 import { MAX_COLLECTION_DATASHEETS, MAX_COLLECTION_MODELS, MAX_COUNTS_AS, boundedProgress, countsAsList } from '../../../core/collection'
 import { MAX_DATASHEET_PHOTOS, rankCollectionPhotos } from '../../../core/collectionPhotos'
 import { customPointsBudget, pointsBudgetError } from '../../../core/battle'
-import { discoveryPage, rosterDiscoveryQuerySchema } from '../../../core/rosterDiscovery'
+import { discoveryPage, ROSTER_DISCOVERY_MAX_PAGE_SIZE, rosterDiscoveryQuerySchema } from '../../../core/rosterDiscovery'
+import { compareRosters } from '../../../core/rosterSort'
 import {
   type PriceRevisions,
   ROSTER_PRICES_MAX,
@@ -103,6 +104,30 @@ export const discoverRosters = readProcedure({ payload: t.string() }, async (tx,
     page.rows.map((row) => row.id),
   )
   return { ...page, rows: full.map((row) => ({ ...row, createdAt: safeNumber(row.createdAt), updatedAt: safeNumber(row.updatedAt) })) }
+})
+
+/**
+ * Every public roster `discoverRosters` lists for a signed-out reader, by ID, most recently saved first, for a reader of
+ * them all to take a batch at a time with `discoverableRostersByIds`: a page of `discoverRosters` reads every public
+ * roster's columns to find its own.
+ */
+export const discoverableRosterIds = readProcedure({}, async (tx) => {
+  const { id, name, limit, createdAt, updatedAt } = rosters
+  const found = await tx.sql
+    .select({ id, name, limit, createdAt, updatedAt })
+    .from(rosters)
+    .where(and(eq(rosters.visibility, 'public'), sql`${rosters.hasCustomUnits} is not true`))
+  return found
+    .map((row) => ({ ...row, createdAt: Number(row.createdAt), updatedAt: Number(row.updatedAt) }))
+    .sort(compareRosters('updated-desc'))
+    .map((row) => row.id)
+})
+
+/** Those of these rosters `discoverRosters` would still list, in the order given: one made private or deleted since is left out. */
+export const discoverableRostersByIds = readProcedure({ ids: t.array(t.string()) }, async (tx, { ids }) => {
+  if (!ids.length || ids.length > ROSTER_DISCOVERY_MAX_PAGE_SIZE || ids.some((id) => !validId(id)))
+    throw new SenderError('Invalid roster query')
+  return (await rostersInOrder(tx, ids)).filter((row) => row.visibility === 'public' && !row.hasCustomUnits)
 })
 
 /** A stored price's revision is the one its catalogue prices under now, read from `revisions` by its catalogue's ID. */

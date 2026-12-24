@@ -235,14 +235,24 @@ export class RosterService {
   /** Public rosters anyone can find, newest save first, named and pictured for their owner; a roster whose owner has no account is left out. */
   async discoverRosters(query: RosterDiscoveryQuery) {
     const { rows, total, nextCursor } = await this.repository.discoverRosters(query)
+    return { rosters: await this.withOwners(rows), total, nextCursor }
+  }
+
+  /** Every public roster anyone can find, by ID, newest save first, to read in batches with `discoverableRosters`. */
+  async discoverableRosterIds() {
+    return this.repository.discoverableRosterIds()
+  }
+
+  /** Those of these rosters anyone can still find, as `discoverRosters` lists them. */
+  async discoverableRosters(ids: readonly string[]) {
+    return this.withOwners(await this.repository.discoverableRostersByIds(ids))
+  }
+
+  private async withOwners(rows: Awaited<ReturnType<RepositoryPort['discoverRosters']>>['rows']) {
     const owners = await this.repository.profilesByIds(rows.map((row) => row.userId))
     const owned = rows.filter((row) => owners.has(row.userId))
     const summaries = readerSummaries(owned)
-    return {
-      rosters: owned.map((row, index) => ({ summary: summaries[index]!, owner: owners.get(row.userId)!, priceable: rosterFromRow(row) })),
-      total,
-      nextCursor,
-    }
+    return owned.map((row, index) => ({ summary: summaries[index]!, owner: owners.get(row.userId)!, priceable: rosterFromRow(row) }))
   }
 
   async discoverRoster(id: string, viewerId: string | null) {

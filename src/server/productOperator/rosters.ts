@@ -169,6 +169,14 @@ export function withRosters<B extends ProductBase>(Base: B) {
       )
     }
 
+    async discoverableRosterIds() {
+      return this.read('discoverable_roster_ids', [], z.array(z.string()))
+    }
+
+    async discoverableRostersByIds(ids: readonly string[]) {
+      return this.read('discoverable_rosters_by_ids', [ids], z.array(rosterRow).max(ROSTER_DISCOVERY_MAX_PAGE_SIZE))
+    }
+
     /** The base first, then its variants in the order they were made. */
     async rosterGroupByUser(userId: string, baseRosterId: string) {
       return this.read(

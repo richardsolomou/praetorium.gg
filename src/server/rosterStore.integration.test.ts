@@ -186,6 +186,60 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     expect(await discovered()).toEqual([])
   })
 
+  it('walks the same rosters in the same order as discovery, and leaves out one unshared or deleted meanwhile', async () => {
+    const store = new ProductOperator(fresh.database)
+    const now = Date.now()
+    const save = async (name: string, visibility: 'public' | 'unlisted' | 'private', at: number, picks: unknown[] = []) => {
+      const id = randomUUID()
+      const userId = randomUUID()
+      await store.saveRoster({
+        id,
+        userId,
+        name,
+        catalogueId: 'walked',
+        detachmentId: null,
+        disposition: null,
+        limit: 1_000,
+        picks: JSON.stringify(picks),
+        prep: null,
+        tags: '[]',
+        waivedRules: '[]',
+        optionalRules: '[]',
+        borrowedDetachmentId: null,
+        visibility,
+        source: 'editable',
+        customUnits: true,
+        now: at,
+      })
+      return { id, userId }
+    }
+    const first = await save('Bravo', 'public', now + 10_000)
+    const tied = await save('Alpha', 'public', now + 10_000)
+    const last = await save('Zulu', 'public', now + 5_000)
+    const kept = [
+      await save('Hidden', 'private', now + 9_000),
+      await save('Linked', 'unlisted', now + 9_000),
+      await save('Custom', 'public', now + 9_000, [{ entryId: 'captain', custom: { abilities: [{ name: 'Champion', description: '' }] } }]),
+    ]
+    const discovered = await store.discoverRosters({
+      audience: 'public',
+      viewerId: null,
+      sort: 'updated-desc',
+      catalogueIds: null,
+      detachmentIds: null,
+      before: null,
+      limit: 50,
+    })
+    const ids = await store.discoverableRosterIds()
+    expect(ids.slice(0, 50)).toEqual(discovered.rows.map((row) => row.id))
+    expect(ids.slice(0, 3)).toEqual([tied.id, first.id, last.id])
+    const read = async () => (await store.discoverableRostersByIds([first, last, tied, ...kept].map(({ id }) => id))).map((row) => row.id)
+    expect(await read()).toEqual([first.id, last.id, tied.id])
+    await store.setRosterVisibility(first.id, first.userId, 'private', now + 20_000)
+    await store.deleteRoster(tied.id, tied.userId)
+    expect(await read()).toEqual([last.id])
+  })
+
   it('keeps a public list with a custom unit out of discovery and its counts until its customisation is gone', async () => {
     const store = new ProductOperator(fresh.database)
     const id = randomUUID()

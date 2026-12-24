@@ -1,4 +1,8 @@
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
+import { chunks } from '../core/collections'
 import {
+  addDiscoverCounts,
+  addRosterViewCounts,
   discoverCounts,
   type DiscoverCountsFilter,
   type DiscoverRow,
@@ -7,7 +11,7 @@ import {
   type RosterViewCountsFilter,
 } from '../core/discoverCounts'
 import { matchesPlayedArmy } from '../core/playedArmies'
-import { discoverySearch, ROSTER_DISCOVERY_MAX_PAGE_SIZE, type RosterDiscoveryCursor, spendsItsPoints } from '../core/rosterDiscovery'
+import { discoverySearch, ROSTER_DISCOVERY_MAX_PAGE_SIZE, spendsItsPoints } from '../core/rosterDiscovery'
 import { againstFamilies, namedArmyIds } from '../core/rosterDiscoveryScope'
 import { matchesSearch } from '../core/text'
 import { tournamentEventSize } from '../core/tournamentDiscovery'
@@ -20,14 +24,16 @@ import { reportServerFailure } from './serverTelemetry'
 
 /** How long one read of every public roster serves every reader's counts; a roster saved meanwhile counts after it. */
 const COMMUNITY_HOLD_MS = 60_000
-/** The most public rosters counted, in the largest pages; past it the counts are left out rather than undercounted. */
-const COMMUNITY_PAGES = 400
+/** The most public rosters counted; past it the counts are left out rather than undercounted. */
+const COMMUNITY_MAX = 20_000
+/** The lists counted before other requests get a turn, which takes a few milliseconds. */
+const COUNT_SLICE = 1_000
 
 type Faction = NonNullable<Awaited<ReturnType<ReturnType<typeof app>['factionIndexFor']>>>['factions'][number]
 type CommunityRow = DiscoverRow & { ownerId: string; name: string; inRange: boolean }
 /**
  * The public rosters read, whether each was priced (a warm-up leaves some unpriced, which Discover counts from a reader's read),
- * and whether the read stopped at its page cap with more left, so the rows are only the most recently saved.
+ * and whether the read stopped at its cap with more left, so the rows are only the most recently saved.
  */
 type CommunityRead = { rows: CommunityRow[]; whole: boolean; capped: boolean }
 type PlayedRow = DiscoverRow & { seated: readonly string[] }
@@ -49,17 +55,10 @@ const named = (
 async function readCommunity(indexed: ReadonlyMap<string, Faction>, reading: SummaryReading): Promise<CommunityRead | null> {
   const rows: CommunityRow[] = []
   let whole = true
-  let before: RosterDiscoveryCursor | null = null
-  for (let page = 0; page < COMMUNITY_PAGES; page++) {
-    const { rosters, nextCursor } = await app().service.rosterService.discoverRosters({
-      audience: 'public',
-      viewerId: null,
-      sort: 'updated-desc',
-      catalogueIds: null,
-      detachmentIds: null,
-      before,
-      limit: ROSTER_DISCOVERY_MAX_PAGE_SIZE,
-    })
+  const { rosterService } = app().service
+  const ids = await rosterService.discoverableRosterIds()
+  for (const batch of chunks(ids.slice(0, COMMUNITY_MAX), ROSTER_DISCOVERY_MAX_PAGE_SIZE)) {
+    const rosters = await rosterService.discoverableRosters(batch)
     const summaries = await armySummariesFor(
       rosters.map(({ priceable, owner }) => ({
         listing: { id: priceable.id, userId: owner.id, battleId: null, catalogueId: priceable.catalogueId },
@@ -96,11 +95,10 @@ async function readCommunity(indexed: ReadonlyMap<string, Faction>, reading: Sum
         matches: (q) => words.some((word) => word !== undefined && matchesSearch(word, q)),
       })
     }
-    if (!nextCursor) return { rows, whole, capped: false }
-    before = nextCursor
   }
   // Too many to count, but the most recent still serve a reader that can do with some, such as wishlist suggestions.
-  return { rows, whole: false, capped: true }
+  const capped = ids.length > COMMUNITY_MAX
+  return { rows, whole: whole && !capped, capped }
 }
 
 function communityRows(indexed: ReadonlyMap<string, Faction>, reading: SummaryReading) {
@@ -193,25 +191,38 @@ function tournamentRows(indexed: ReadonlyMap<string, Faction>) {
   }))
 }
 
+/** What `count` makes of each slice of the rows, so counting thousands of lists never holds up other requests. */
+async function countInSlices<Row, Counts>(rows: readonly Row[], count: (slice: readonly Row[]) => Counts) {
+  const counted = [count(rows.slice(0, COUNT_SLICE))]
+  for (let at = COUNT_SLICE; at < rows.length; at += COUNT_SLICE) {
+    await yieldToEventLoop()
+    counted.push(count(rows.slice(at, at + COUNT_SLICE)))
+  }
+  return counted
+}
+
 /**
  * How many lists Discover holds under each value of each filter beside the others in use, over every list it could show
  * this reader: other players' public rosters, battles they did not sit in, and tournament lists. Null while the public
- * rosters are too many to count whole, or when the battles' read this reader joined finished after its minute.
+ * rosters are too many to count whole, or when the battles' read this reader joined, or the counting, finished after its
+ * minute.
  */
 export async function discoverCountsFor(filter: DiscoverCountsFilter, viewerId: string | null, reading: SummaryReading = {}) {
   const factions = (await app().factionIndexFor())?.factions ?? []
   const indexed = await listedFactions(factions)
   const now = Date.now()
-  const { rows, whole } = await discoverRowsFor(viewerId, indexed, reading, now)
+  const { rows, whole, until } = await discoverRowsFor(viewerId, indexed, reading, now)
   if (!whole) return null
   const read = filter.against ? { ...filter, against: againstFamilies(filter.against, factions) } : filter
-  return discoverCounts(rows, read, indexed, now)
+  const counted = await countInSlices(rows, (slice) => discoverCounts(slice, read, indexed, now))
+  return Date.now() < until ? addDiscoverCounts(counted) : null
 }
 
 /**
  * Every list Discover could show this reader, as `discoverCountsFor` counts them, and whether that is all of them: false
  * while the public rosters are too many to read whole, or when the battles' read this reader joined finished after its
- * minute. A reader that can do with some of them, such as wishlist suggestions, takes the rows either way.
+ * minute, which ends at `until`. A reader that can do with some of them, such as wishlist suggestions, takes the rows
+ * either way.
  */
 export async function discoverRowsFor(
   viewerId: string | null,
@@ -228,7 +239,7 @@ export async function discoverRowsFor(
     ...(playedCurrent ?? []),
     ...tournamentRows(indexed),
   ]
-  return { rows, whole: Boolean(community && !community.capped && playedCurrent) }
+  return { rows, whole: Boolean(community && !community.capped && playedCurrent), until: played?.until ?? 0 }
 }
 
 /**
@@ -236,7 +247,7 @@ export async function discoverRowsFor(
  * every list that tab could show this reader, read as its own feed reads them: public rosters of the reader's friends, or
  * of anybody but the reader, whether or not they spend their points, and armies of battles the reader did not sit in.
  * Null while those lists cannot all be counted: the public rosters are too many, a warm-up left one unpriced, or the
- * battles' read this reader joined finished after its minute.
+ * battles' read this reader joined, or the counting of it, finished after its minute.
  */
 export async function rosterViewCountsFor(filter: RosterViewCountsFilter, viewerId: string | null): Promise<RosterViewCounts | null> {
   const factions = (await app().factionIndexFor())?.factions ?? []
@@ -245,7 +256,9 @@ export async function rosterViewCountsFor(filter: RosterViewCountsFilter, viewer
   if (filter.view === 'played') {
     const played = await playedRows(viewerId, indexed, now)
     const read = filter.against ? { ...filter, against: againstFamilies(filter.against, factions) } : filter
-    return played && rosterViewCounts(played.rows, read, indexed, now)
+    if (!played) return null
+    const counted = await countInSlices(played.rows, (slice) => rosterViewCounts(slice, read, indexed, now))
+    return Date.now() < played.until ? addRosterViewCounts(filter.view, counted) : null
   }
   if (filter.view === 'friends' && !viewerId) return null
   const { q } = filter
@@ -260,5 +273,5 @@ export async function rosterViewCountsFor(filter: RosterViewCountsFilter, viewer
   const rows = community.rows
     .filter(({ ownerId }) => (friendIds ? friendIds.has(ownerId) : ownerId !== viewerId))
     .map((row) => ({ ...row, matches: () => found(row) }))
-  return rosterViewCounts(rows, filter, indexed, now)
+  return addRosterViewCounts(filter.view, await countInSlices(rows, (slice) => rosterViewCounts(slice, filter, indexed, now)))
 }

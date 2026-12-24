@@ -19,7 +19,10 @@ export type FacetCounting<Row, Key extends string> = {
   chosen: Partial<Record<Key, Facet | undefined>>
   /** What a row carries under a filter, or `undefined` while that is still loading: it is unknown, not empty. */
   valuesOf: (row: Row, key: Key) => readonly string[] | undefined
-  /** Whether a row is inside one filter, where a list reads a filter otherwise than by the values it carries. */
+  /**
+   * Whether a row is inside one filter, where a list reads a filter otherwise than by the values it carries. A filter
+   * asking for a single value the row carries, and ruling none out, must take the row: that count never asks.
+   */
   fits?: (row: Row, key: Key, facet: Facet | undefined, values: readonly string[]) => boolean
   /** Rows counted as one, such as a list and its variants: each value counts the ones any of them matches once. */
   countedAs?: (row: Row) => string
@@ -56,31 +59,67 @@ function readRows<Row, Key extends string>(rows: readonly Row[], counting: Facet
   })
 }
 
+type FacetCounts<Key extends string> = Partial<Record<Key, Record<string, number>>>
+
 /**
  * How many rows each value of each filter would leave beside every other filter in use, as `withCandidate` reads the
  * value. A filter is left out while a row its count could include awaits a fact, so a value still loading is never
  * counted as none.
  */
-export function countFacets<Row, Key extends string>(
-  rows: readonly Row[],
-  counting: FacetCounting<Row, Key>,
-): Partial<Record<Key, Record<string, number>>> {
+export const countFacets = <Row, Key extends string>(rows: readonly Row[], counting: FacetCounting<Row, Key>) =>
+  countsOf(readRows(rows, counting), counting)
+
+function countsOf<Row, Key extends string>(read: readonly Read<Row, Key>[], counting: FacetCounting<Row, Key>): FacetCounts<Key> {
+  const { countedAs } = counting
   const fits = counting.fits ?? carriesChosen
-  const read = readRows(rows, counting)
-  const counts: Partial<Record<Key, Record<string, number>>> = {}
+  const counts: FacetCounts<Key> = {}
   facets: for (const key of counting.keys) {
-    const counted = new Map<string, Set<unknown>>()
+    const own = counting.chosen[key]
+    const alone = !own?.all && !own?.out.length
+    const candidates = new Map<string, Facet>()
+    const counted = new Map<string, number>()
+    const seen = new Map<string, Set<string>>()
     for (const { row, values, failing, unknown } of read) {
       if (failing && failing !== key) continue
       const carried = values[key]
       if (carried === undefined || unknown.some((other) => other !== key)) continue facets
-      for (const value of new Set(carried)) {
-        if (!fits(row, key, withCandidate(counting.chosen[key], value), carried)) continue
-        const seen = counted.get(value) ?? new Set()
-        counted.set(value, seen.add(counting.countedAs ? counting.countedAs(row) : row))
+      for (const value of carried.length > 1 ? new Set(carried) : carried) {
+        if (!alone) {
+          let candidate = candidates.get(value)
+          if (!candidate) candidates.set(value, (candidate = withCandidate(own, value)))
+          if (!fits(row, key, candidate, carried)) continue
+        }
+        if (countedAs) {
+          const as = countedAs(row)
+          const before = seen.get(value)
+          if (before?.has(as)) continue
+          if (before) before.add(as)
+          else seen.set(value, new Set([as]))
+        }
+        counted.set(value, (counted.get(value) ?? 0) + 1)
       }
     }
-    counts[key] = Object.fromEntries([...counted].map(([value, seen]) => [value, seen.size]))
+    counts[key] = Object.fromEntries(counted)
+  }
+  return counts
+}
+
+/** Tallies of separate rows added up, by value. */
+export function addTallies(tallies: readonly Readonly<Record<string, number>>[]): Record<string, number> {
+  const sum = new Map<string, number>()
+  for (const tally of tallies) for (const [value, count] of Object.entries(tally)) sum.set(value, (sum.get(value) ?? 0) + count)
+  return Object.fromEntries(sum)
+}
+
+/**
+ * The `countFacets` of all rows from those of separate slices of them when rows are not `countedAs` one another.
+ * A filter one slice left out, as a row in it awaits a fact, is left out of the whole.
+ */
+export function addFacetCounts<Key extends string>(keys: readonly Key[], slices: readonly FacetCounts<Key>[]): FacetCounts<Key> {
+  const counts: FacetCounts<Key> = {}
+  for (const key of keys) {
+    const tallies = slices.flatMap((slice) => slice[key] ?? [])
+    if (tallies.length === slices.length) counts[key] = addTallies(tallies)
   }
   return counts
 }
@@ -89,12 +128,17 @@ export function countFacets<Row, Key extends string>(
  * How many rows each filter's counts are out of: those every other filter keeps, less what the filter itself rules out,
  * and holding all of its choices already made where it asks for all of them. A value's count over this is its share.
  */
-export function countedOutOf<Row, Key extends string>(
-  rows: readonly Row[],
-  counting: FacetCounting<Row, Key>,
-): Partial<Record<Key, number>> {
-  const fits = counting.fits ?? carriesChosen
+export const countedOutOf = <Row, Key extends string>(rows: readonly Row[], counting: FacetCounting<Row, Key>) =>
+  outOf(readRows(rows, counting), counting)
+
+/** `countFacets` and `countedOutOf` from one reading of the rows. */
+export function countFacetsOutOf<Row, Key extends string>(rows: readonly Row[], counting: FacetCounting<Row, Key>) {
   const read = readRows(rows, counting)
+  return { counts: countsOf(read, counting), outOf: outOf(read, counting) }
+}
+
+function outOf<Row, Key extends string>(read: readonly Read<Row, Key>[], counting: FacetCounting<Row, Key>): Partial<Record<Key, number>> {
+  const fits = counting.fits ?? carriesChosen
   const totals: Partial<Record<Key, number>> = {}
   for (const key of counting.keys) {
     const own = counting.chosen[key]

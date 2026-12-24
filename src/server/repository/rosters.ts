@@ -12,6 +12,8 @@ export const withRosters = forwarding([
   'homeRostersByUser',
   'publicRostersByUser',
   'discoverRosters',
+  'discoverableRosterIds',
+  'discoverableRostersByIds',
   'rosterSummariesByUser',
   'rosterGroupByUser',
   'roster',

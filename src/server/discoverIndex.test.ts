@@ -1,14 +1,22 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { discoverCountsSchema, rosterViewCountsSchema } from '../core/discoverCounts'
 
-const mocks = vi.hoisted(() => ({ pages: vi.fn(), stored: vi.fn(), community: vi.fn(), priced: vi.fn(), friends: vi.fn(), named: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  pages: vi.fn(),
+  stored: vi.fn(),
+  ids: vi.fn(),
+  community: vi.fn(),
+  priced: vi.fn(),
+  friends: vi.fn(),
+  named: vi.fn(),
+}))
 vi.mock('./app', () => ({
   app: () => ({
     factionIndexFor: async () => ({ factions: [] }),
     battleFactionsFor: async () => [],
     factionFor: async () => null,
     service: {
-      rosterService: { discoverRosters: mocks.community, ownerIdsNamed: mocks.named },
+      rosterService: { discoverableRosterIds: mocks.ids, discoverableRosters: mocks.community, ownerIdsNamed: mocks.named },
       battleFeedService: { playedArmyPages: mocks.pages },
       socialService: { friendships: mocks.friends },
     },
@@ -46,7 +54,8 @@ beforeEach(() => {
     yield { armies: [{ seated: ['alice', 'bob'], army }] }
   })
   mocks.stored.mockReset().mockResolvedValue([summary])
-  mocks.community.mockReset().mockResolvedValue({ rosters: [], nextCursor: null })
+  mocks.ids.mockReset().mockResolvedValue([])
+  mocks.community.mockReset().mockResolvedValue([])
   mocks.priced.mockReset().mockImplementation(async (lists: readonly unknown[]) => lists.map(() => summary))
   mocks.friends.mockReset().mockResolvedValue({ friends: [{ id: 'friend' }], incoming: [], outgoing: [] })
   mocks.named.mockReset().mockResolvedValue([])
@@ -87,11 +96,11 @@ it('serves no Played counts from an earlier read once its hold is over and the r
 it('answers no counts when the response leaves after the Played read’s minute, though that read settled within it', async () => {
   const { counts: read } = await load()
   let finish!: (value: unknown) => void
-  mocks.community.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+  mocks.ids.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
   const answer = read()
   await vi.waitFor(() => expect(mocks.stored).toHaveBeenCalledOnce())
   vi.advanceTimersByTime(61_000)
-  finish({ rosters: [], nextCursor: null })
+  finish([])
   expect(await answer).toBeNull()
 })
 
@@ -104,7 +113,8 @@ const roster = (owner: string, name = `${owner}'s list`, points = 1000) => ({
 })
 
 function publicRosters(...rosters: ReturnType<typeof roster>[]) {
-  mocks.community.mockResolvedValue({ rosters, nextCursor: null })
+  mocks.ids.mockResolvedValue(rosters.map(({ priceable }) => priceable.id))
+  mocks.community.mockImplementation(async (ids: readonly string[]) => rosters.filter(({ priceable }) => ids.includes(priceable.id)))
   mocks.priced.mockImplementation(async (lists: readonly { priceable: { id: string } }[]) =>
     lists.map(({ priceable }) => ({ ...summary, points: rosters.find((each) => each.priceable.id === priceable.id)!.points })),
   )
@@ -125,6 +135,14 @@ it("counts only the viewer's accepted friends' public rosters on Friends", async
 it("counts every public roster but the viewer's own on Public, those that do not spend their points included", async () => {
   publicRosters(roster('friend', 'Full', 1990), roster('stranger', 'Half', 1000), roster('viewer'))
   expect((await viewCounts({ view: 'public' }))?.size).toEqual({ '2000': 2 })
+})
+
+it('counts every public roster when they take several batches to read and several slices to count', async () => {
+  publicRosters(...Array.from({ length: 2_345 }, (_, index) => roster('friend', `List ${index}`, index % 3 ? 1990 : 900)))
+  const { points, owner } = (await viewCounts({ view: 'friends', size: { in: ['2000'], out: [] } }))!
+  expect({ points, owner }).toEqual({ points: { 'under-1000': 782, '1500-1999': 1563 }, owner: { friend: 2_345 } })
+  const answer = await counts({})
+  expect({ source: answer?.source, outOf: answer?.outOf?.points }).toEqual({ source: { community: 1_563, played: 1 }, outOf: 1_564 })
 })
 
 it('finds rosters by a search as the Public tab does, an owner the account search names included', async () => {
