@@ -175,14 +175,16 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
     const active = affected.flatMap((phase) => (scenarios[phase] ? [scenarios[phase]] : []))
     if (field === 'plungingFire' && matchup.aircraft) return 'Plunging Fire has no effect when either unit is an AIRCRAFT unit.'
     if (
-      affected.length > 1 &&
+      scope === 'all' &&
       source !== 'target' &&
       source !== 'feelNoPain' &&
       !['hitModifier', 'woundModifier', 'skill', 'strength', 'attacks', 'ap', 'damage'].includes(field)
     ) {
       const phaseChoices = source === 'weapon' ? adjustments.weapons : adjustments
       if (affected.every((phase) => Object.hasOwn(phaseChoices?.[phase] ?? {}, field)))
-        return 'Shooting and Melee both override this All choice.'
+        return affected.length > 1
+          ? 'Shooting and Melee both override this All choice.'
+          : `The ${affected[0]} choice replaces this All choice.`
     }
     if (field === 'criticalWound' && active.every((input) => input.weapons.every((weapon) => !weapon.devastating && !weapon.criticalAp)))
       return 'Those rolls already wound, and no included weapon has Devastating Wounds or another critical-wound effect.'

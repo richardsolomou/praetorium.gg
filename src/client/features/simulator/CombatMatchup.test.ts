@@ -6,7 +6,7 @@ import type { CombatAnswer, CombatantSnapshot } from '../../../core/combatMatchu
 import { CombatMatchup } from './CombatMatchup'
 import { withManualModifiers, withPenalisedHitRoll } from './PhaseWeapons'
 import { combatOutcomeEvent } from './useCombatOutcome'
-import { matchupModifiers, withAttackerCommandReroll, withDefenderCommandReroll } from './matchupModifiers'
+import { matchupModifiers, type MatchupModifiers, withAttackerCommandReroll, withDefenderCommandReroll } from './matchupModifiers'
 import type { CombatAdjustments } from '../../../core/combatAdjustments'
 import { ignoredAdjustments } from '../../../core/combatAdjustmentEffects'
 import { combatMatchup } from '../../../core/combatMatchup'
@@ -258,7 +258,7 @@ it('gives an attached unit one set of single-die re-rolls however many members f
 })
 
 it('shows the roll Fire Overwatch hits on, and why modifiers to it do nothing', () => {
-  const attacker = (keywords: string[], snapShooting?: number): CombatantSnapshot => ({
+  const attacker = (keywords: string[], snapShooting?: number, weapons = ['Gun']): CombatantSnapshot => ({
     ...unit,
     sheet: datasheetFixture({
       keywords,
@@ -271,9 +271,16 @@ it('shows the roll Fire Overwatch hits on, and why modifiers to it do nothing', 
           count: 1,
           values: Object.entries({ Range: '24"', A: '3', BS: '3+', S: '4', AP: '0', D: '1' }).map(([name, value]) => ({ name, value })),
         },
+        {
+          id: 'sword',
+          name: 'Sword',
+          type: 'Melee Weapons',
+          count: 1,
+          values: Object.entries({ A: '3', WS: '3+', S: '4', AP: '0', D: '1' }).map(([name, value]) => ({ name, value })),
+        },
       ],
     }),
-    carriers: [{ name: 'Model', models: 1, weapons: [{ name: 'Gun', count: 1, profileIds: ['gun'] }] }],
+    carriers: [{ name: 'Model', models: 1, weapons: weapons.map((name) => ({ name, count: 1, profileIds: [name.toLowerCase()] })) }],
     rules: snapShooting ? [{ name: 'Fire Overwatch', effects: [{ role: 'attacker', phases: ['ranged'], options: { snapShooting } }] }] : [],
   })
   const adjustments: CombatAdjustments = { ranged: { plungingFire: true, hitModifier: 1 }, weapons: { all: { sustained: 1 } } }
@@ -289,12 +296,17 @@ it('shows the roll Fire Overwatch hits on, and why modifiers to it do nothing', 
   )
   expect(markup).toContain('Fire Overwatch hits on this unmodified roll')
   expect(markup.slice(markup.indexOf('aria-label="Applied modifiers"'))).toContain('<li>No manual overrides</li>')
-  const reasonOn = (side: CombatantSnapshot, ...asked: Parameters<ReturnType<typeof matchupModifiers>['noEffectReason']>) => {
+  const reasonOn = (side: CombatantSnapshot, set: CombatAdjustments, ...asked: Parameters<MatchupModifiers['noEffectReason']>) => {
     const matchup = combatMatchup(side, unit, { preferences: {}, excluded: { ranged: [], melee: [] }, allocation: [] })
-    return matchupModifiers(matchup, adjustments, matchup.request(adjustments)).noEffectReason(...asked)
+    return matchupModifiers(matchup, set, matchup.request(set)).noEffectReason(...asked)
   }
-  expect(reasonOn(attacker(['Infantry'], 5), 'all', 'weapon', 'sustained', 1)).toMatch(/^Fire Overwatch hits on its own unmodified roll/)
-  expect(reasonOn(attacker(['Aircraft']), 'ranged', 'attack', 'plungingFire')).toContain('AIRCRAFT')
+  const overwatch = 'Fire Overwatch hits on its own unmodified roll, with no re-rolls or Critical Hits, whatever the BS or modifiers.'
+  expect(reasonOn(attacker(['Infantry'], 5), adjustments, 'all', 'weapon', 'sustained', 1)).toBe(overwatch)
+  expect(reasonOn(attacker(['Aircraft']), adjustments, 'ranged', 'attack', 'plungingFire')).toContain('AIRCRAFT')
+  const overridden: CombatAdjustments = { all: { hitReroll: 'failed' }, ranged: { hitReroll: 'ones' }, melee: { hitReroll: 'none' } }
+  expect(reasonOn(attacker(['Infantry'], 5, ['Gun', 'Sword']), overridden, 'all', 'attack', 'hitReroll', 'failed')).toBe(
+    `${overwatch} The melee choice replaces this All choice.`,
+  )
 })
 
 it('explains when equipment invalidates a previously selected weapon profile', () => {

@@ -272,7 +272,8 @@ export function ignoredAdjustments(
     const rerolled =
       leaf.field === 'commandReroll' &&
       (leaf.value === 'hit' || leaf.value === 'wound') &&
-      reached.every((phase) => alreadyRerolled(scenarios[phase]!, leaf.value as 'hit' | 'wound'))
+      others.length > 0 &&
+      others.every((phase) => alreadyRerolled(scenarios[phase]!, leaf.value as 'hit' | 'wound'))
     if (!unchanged && !rerolled && !sustained) return []
     const reasons = [
       ...(snap.length ? [SNAP_SHOOTING_REASON] : []),
