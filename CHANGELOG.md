@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.362.11 (2026-12-24)
+
+### Patch Changes
+
+- 8efc291: [simulator] Abilities that only issue Orders, gain tokens or dice, or give a unit a status are no longer listed as not calculated.
+
 ## 0.362.10 (2026-12-24)
 
 ### Patch Changes
