@@ -1642,7 +1642,9 @@ test('several attackers and their defender each hold their own rules and buffs',
   await expect(attacker).toHaveCount(1)
   await expect(page.getByRole('region', { name: 'Defender', exact: true }).locator('[data-unit-buffs]')).toHaveCount(1)
   const overwatch = page.getByRole('switch', { name: 'Attacker 1 Fire Overwatch', exact: true })
-  if (!(await overwatch.isVisible())) await attacker.locator('summary').click()
+  // The shared section stands open here by default, which opens neither unit's list.
+  await expect(attacker).not.toHaveAttribute('open')
+  await attacker.locator('summary').click()
   await overwatch.click()
   await expect(overwatch).toBeChecked()
   // A choice made under the unit is the matchup's own, and outlives the unit that moved it there.
