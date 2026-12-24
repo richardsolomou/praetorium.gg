@@ -1503,8 +1503,8 @@ it('reads a CP gain as a block that acts outside a fight', () => {
   expect([blocks, actsOutsideCombat(textFactsOfVsData(blocks))]).toEqual([fields, true])
 })
 
-// What a rule changes about Fire Overwatch and Heroic Intervention (vs-data#267) is kept as a block, and no fight the
-// simulator runs is either Stratagem's, so it leaves out a rule that only changes them rather than list it as not calculated.
+// What a rule changes about Fire Overwatch and Heroic Intervention (vs-data#267) is kept as a block. The simulator leaves out
+// a rule that only changes them rather than list it as not calculated: Fire Overwatch itself reads the Hit rolls it gives.
 it('reads a coreStratagems block as one that acts outside a fight', () => {
   const release = path.join(directory, 'release')
   const coreStratagems = [
@@ -1514,6 +1514,12 @@ it('reads a coreStratagems block as one that acts outside a fight', () => {
       target: 'unit',
       hitsOn: 5,
       hitsOnInstead: { hitsOn: 4, conditions: [{ kind: 'stated', label: 'On an objective marker you control' }] },
+    },
+    {
+      stratagem: 'fire-overwatch',
+      target: 'unit',
+      hitsOn: 3,
+      conditions: [{ kind: 'leading' }, { kind: 'for-units', keywords: ['GUARDIANS'] }],
     },
     { stratagem: 'heroic-intervention', target: 'unit', cp: { add: -1 }, otherUses: 'uncounted', perTarget: 'phase', optional: true },
     {
@@ -1531,6 +1537,11 @@ it('reads a coreStratagems block as one that acts outside a fight', () => {
   compactVsDataRelease(release, file)
   const blocks = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects['ability:necrons.test.phase-shift']
   expect([blocks, actsOutsideCombat(textFactsOfVsData(blocks))]).toEqual([fields, true])
+  expect(textFactsOfVsData(blocks).overwatchHits).toEqual([
+    { hitsOn: 5 },
+    { hitsOn: 4, when: 'On an objective marker you control' },
+    { hitsOn: 3, led: true, keywords: ['GUARDIANS'] },
+  ])
 })
 
 // Destroyed models a rule brings back (vs-data#268) return after the phase's attacks or in another phase, so compaction

@@ -341,7 +341,10 @@ export function resolveShootingType(
   members: readonly { sheet: Datasheet; carriers: readonly CombatCarrier[] }[],
   targetKeywords: readonly string[],
   preferences: Readonly<Record<string, string>>,
-) {
+  /** Whether the unit's attacks are Snap Shooting, a type of its own that every weapon fires in. */
+  snapShooting = false,
+): { types: ShootingType[]; chosen: ShootingType } {
+  if (snapShooting) return { types: ['normal'], chosen: 'normal' }
   const carried = members.flatMap(({ sheet, carriers }) =>
     datasheetProfilesByKind(sheet).ranged.filter((profile) =>
       carriers.some(({ weapons }) => weapons.some((piece) => combatEquipmentMatches(piece, profile))),

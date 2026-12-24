@@ -49,6 +49,7 @@ const rollSteps = (rolls: readonly number[], restoreSix: boolean) => [
 const situations = {
   ranged: [
     ['cover', 'Cover (−1 BS)'],
+    ['plungingFire', 'Plunging Fire (+1 BS)'],
     ['halfRange', 'Half range'],
     ['heavy', 'Heavy'],
   ],

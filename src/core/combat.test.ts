@@ -1471,3 +1471,43 @@ describe('what each weapon’s attacks come to', () => {
     expect(result.damage).toEqual(calculateCombat(scenario).damage)
   })
 })
+
+describe('Snap Shooting', () => {
+  /** Mean hits of twelve attacks by a weapon, before the target can fall. */
+  const hits = (weapon: Partial<CombatInput['weapons'][number]>, options: Partial<CombatInput['options']>) => {
+    const scenario = input()
+    Object.assign(scenario.weapons[0]!, { attacks: { dice: 0, sides: 6, bonus: 12 }, ...weapon })
+    Object.assign(scenario.options, options)
+    return calculateCombat(scenario, undefined, { breakdown: true }).breakdown!.weapons[0]?.hits
+  }
+
+  it('hits on an unmodified 6 alone, whatever the BS, modifiers and re-rolls', () => {
+    const helped = { hitModifier: 1, hitReroll: 'failed', commandReroll: 'hit', plungingFire: true } as const
+    expect(hits({ skill: 2 }, { snapShooting: 6, ...helped })).toBeCloseTo(2, 9)
+    expect(hits({ skill: 6 }, { snapShooting: 6, cover: true, hitModifier: -1 })).toBeCloseTo(2, 9)
+  })
+
+  it('hits on the better roll a rule gives it', () => {
+    expect(hits({ skill: 6 }, { snapShooting: 5 })).toBeCloseTo(4, 9)
+    expect(hits({ skill: 6 }, { snapShooting: 2 })).toBeCloseTo(10, 9)
+  })
+
+  it('scores no Critical Hits, so Sustained Hits and Lethal Hits do nothing', () => {
+    expect(hits({ sustained: 2, criticalHit: 4 }, { snapShooting: 6 })).toBeCloseTo(2, 9)
+    const wounds = (lethal: boolean) => {
+      const scenario = input()
+      Object.assign(scenario.weapons[0]!, { lethal, strength: 2 })
+      Object.assign(scenario.options, { snapShooting: 6 })
+      return calculateCombat(scenario).meanDamage
+    }
+    expect(wounds(true)).toBe(wounds(false))
+  })
+
+  it('leaves Torrent hitting without a roll', () => expect(hits({ torrent: true }, { snapShooting: 6 })).toBeCloseTo(12, 9))
+
+  it('reaches no target past 24 inches, however far the weapon does', () => {
+    expect(hits({ range: 48 }, { snapShooting: 6, distance: 24 })).toBeCloseTo(2, 9)
+    expect(hits({ range: 48 }, { snapShooting: 6, distance: 25 })).toBeUndefined()
+    expect(hits({ range: 48 }, { distance: 25 })).toBeCloseTo(8, 9)
+  })
+})

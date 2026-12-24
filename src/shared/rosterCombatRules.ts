@@ -13,14 +13,16 @@ import { foughtList, type FoughtList } from './rosterDetachments'
 import { attachmentErrors } from '../core/attach'
 import { feelNoPainRoll } from '../core/combatProfiles'
 import { uniqueBy } from '../core/collections'
+import { compareText } from '../core/text'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import { attachedUnit, attachedUnits, attachmentHost } from '../core/attachedUnits'
 import { hasTextTokens } from '../core/sourceText'
-import type { TextFacts } from '../core/textFacts'
+import type { OverwatchHit, TextFacts } from '../core/textFacts'
 import { heldRecordCombat } from './vsDataEffects'
 import { abilityRecordFacts, vsHeldRuleFactsOf, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
 import { actsOutsideCombat, FEEL_NO_PAIN_FACTS, recordedPhases, UNREAD_COMBAT, withUnreadPlacements } from './vsDataEffects'
-import { COMBAT_PHASES } from '../core/combat'
+import { COMBAT_PHASES, SNAP_SHOOTING } from '../core/combat'
+import { matchesKeywordSelector } from '../core/keywords'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 import { abilityGrantsIn, allowancesIn, choicePicksIn, combatFactsIn, offeredOptionsOf } from './textFacts'
 import { recordedCombatText, type CombatFacts } from '../core/combatReading'
@@ -33,7 +35,7 @@ import {
   woundsRemainingRange,
 } from '../core/combatRules'
 import { allowancesWhile, type BattleChoiceAllowance, type BattleChoicePick, type StratagemChoicePick } from '../core/battleChoices'
-import { datasheetCharacteristicKind, datasheetProfileKind } from '../core/datasheetStructure'
+import { datasheetCharacteristicKind, datasheetProfileKind, weaponPhase } from '../core/datasheetStructure'
 import type { RosterPick } from '../core/roster'
 import {
   type DatasheetContext,
@@ -902,6 +904,47 @@ const ownRecordFacts = (facts: TextFacts | undefined): TextFacts =>
       ? { ...facts, combat: UNRECORDED_COMBAT }
       : facts
 
+/** VS Data's record of the Fire Overwatch Stratagem, which shoots as Snap Shooting (Core Rules 15.08 and 15.09). */
+const FIRE_OVERWATCH = 'core.fire-overwatch'
+/**
+ * The abilities whose summary gives their unit's Fire Overwatch a better Hit roll that VS Data types in no `coreStratagems`
+ * block yet, so the Stratagem says it leaves them out. Remove each once its record states its `hitsOn`.
+ */
+const UNTYPED_OVERWATCH_HITS: ReadonlySet<string> = new Set([
+  'astra-militarum.malcador-defender.armoured-defender',
+  'grey-knights.fires-of-purgation.precognicient-volleys-upgrade',
+  'leagues-of-votann.ironkin-steeljacks-with-heavy-volkanite-disintegrators.purge-response',
+  'space-marines.firestrike-servo-turrets.sentinel-protocols-once-per-phase-per-unit',
+  'tau-empire.drone-sentry-turret.sentinel-protocols',
+])
+
+/**
+ * What Fire Overwatch does for a unit, as the combat its record, which states none, would give: Snap Shooting on the best
+ * Hit roll its members' abilities always give, then each better one a condition the player confirms gives. TITANIC units
+ * cannot be its target: the record's `stratagem.target.excludedKeywords`, which a rules version does not compact.
+ */
+function overwatchCombat(hits: readonly (OverwatchHit & { by: string })[], leftOut: readonly string[]): CombatFacts {
+  const always = Math.min(SNAP_SHOOTING.hitsOn, ...hits.flatMap(({ hitsOn, when, more }) => (when || more ? [] : [hitsOn])))
+  const label = (hitsOn: number) => (hitsOn === SNAP_SHOOTING.hitsOn ? 'Hits on 6s' : `Hits on ${hitsOn}+`)
+  const choices = uniqueBy(
+    [
+      { hitsOn: always, label: [label(always), ...leftOut.map((name) => `${name} is not calculated`)].join(' · ') },
+      ...hits
+        .filter(({ hitsOn, when, more }) => (when || more) && hitsOn < always)
+        .map(({ hitsOn, when, by }) => ({ hitsOn, label: `${when ?? `With ${by}`} · ${label(hitsOn).toLowerCase()}` })),
+    ],
+    (choice) => choice.label,
+  ).map((choice) => ({
+    label: choice.label,
+    effects: [{ role: 'attacker' as const, phases: ['ranged' as const], options: { snapShooting: choice.hitsOn } }],
+  }))
+  return {
+    judging: { target: { excluded: ['TITANIC'], allowed: [] } },
+    readings: UNREAD_COMBAT.readings,
+    leaves: [{ compiled: { choices, defaultChoice: 0 }, legacy: [], legacyDefault: 0, roles: ['attacker'] }],
+  }
+}
+
 function rosterCombatRules(
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
@@ -1257,16 +1300,52 @@ function rosterCombatRules(
       )
     }
     const written = options.flatMap((option) => vsDetachmentStratagems(loaded, rules, option.id))
+    // Fire Overwatch's record states no combat block, so what its shooting does is read from the abilities of the whole
+    // Attached unit, each member of which then offers the same choices; one with no ranged weapon makes none of its attacks.
+    const held = [
+      { abilities: [...sheet.abilities, ...(sheet.enhancements ?? [])], pick: selectedPick },
+      ...others.flatMap(({ unit, source }) =>
+        source && attached.includes(unit.pickIndex)
+          ? [{ abilities: [...source.abilities, ...source.enhancements], pick: data.picks[unit.pickIndex]! }]
+          : [],
+      ),
+    ].flatMap(({ abilities, pick }) =>
+      abilities.flatMap((ability) => {
+        const record = recordOf(ability, pick.entryId)
+        return record ? [{ by: ability.name, record, led: pick.attachedTo !== undefined }] : []
+      }),
+    )
+    const overwatch = sheet.profiles.some((profile) => weaponPhase(profile.type) === 'ranged')
+      ? overwatchCombat(
+          held
+            .flatMap(({ by, record, led }) =>
+              (vsRecordFactsOf(loaded, record as VsRuleKey)?.overwatchHits ?? [])
+                .filter(
+                  (hit) =>
+                    (!hit.led || led) && (!hit.keywords || hit.keywords.some((selector) => matchesKeywordSelector(selector, unitKeywords))),
+                )
+                .map((hit) => ({ ...hit, by })),
+            )
+            .toSorted((a, b) => b.hitsOn - a.hitsOn || compareText(a.by, b.by)),
+          held
+            .filter(({ record }) => UNTYPED_OVERWATCH_HITS.has(record.slice('ability:'.length)))
+            .map(({ by }) => by)
+            .toSorted(compareText),
+        )
+      : undefined
     // A core Stratagem reads the VS Data record its key names, as a Detachment's does. One whose record writes no combat
     // block, as Rapid Ingress's, takes no part: every list holds the core Stratagems, and none of these changes an attack.
     const core = rules.core.flatMap((stratagem) => {
       const vsDataId = currentStratagemId(stratagem.key)
-      return factsOf(vsDataId)?.combat ? [{ id: stratagem.key, name: stratagem.name, cp: stratagem.cp, vsDataId }] : []
+      return factsOf(vsDataId)?.combat || (vsDataId === FIRE_OVERWATCH && overwatch)
+        ? [{ id: stratagem.key, name: stratagem.name, cp: stratagem.cp, vsDataId }]
+        : []
     })
     for (const stratagem of [...written, ...core]) {
       // A Stratagem reads its combat by its VS Data record alone, as its rules do: one VS Data states takes no part is left
       // out, one it holds no reading for is not calculated. Its card gives its name and cost.
-      const recordedFacts = recorded(factsOf(stratagem.vsDataId))
+      const recordedFacts =
+        stratagem.vsDataId === FIRE_OVERWATCH && overwatch ? { combat: overwatch } : recorded(factsOf(stratagem.vsDataId))
       if (recordedFacts === null) continue
       // A record's Stratagem fights in the phases its own effects reach, whatever phase its card is used in, as Black
       // Crusade, used in the Movement phase, keeps its shooting effects. One that states no effect is listed in both.
