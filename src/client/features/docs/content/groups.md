@@ -8,7 +8,7 @@ Each group on the page shows the armies of its latest games faint behind it. Und
 
 ## Set up a group
 
-Under **Who can find it**, **Public** lists the group on the groups page. **Private link** keeps it to people you send the link to, and only members can see its leaderboard.
+Under **Who can find it**, **Public** lists the group on the groups page. **Private link** keeps it to people you send the link to, and only members can see its games, leagues and leaderboard.
 
 Under **Who gets in**, choose **Anyone who joins** or **You approve**. Requests wait at the top of the group page under **Asking to join**. Switching to **Anyone who joins** lets in everyone waiting.
 

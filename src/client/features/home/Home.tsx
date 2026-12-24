@@ -69,7 +69,7 @@ export function Home() {
   const groups = memberships.map(({ token, name, battleCount, lastBattleAt, ownMember }): HomeGroup => ({
     token,
     name,
-    battles: battleCount,
+    battles: battleCount ?? 0,
     lastBattleAt,
     pending: ownMember?.status === 'pending',
     place: summaries ? (summaryOf.get(token)?.place ?? null) : undefined,

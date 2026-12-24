@@ -43,7 +43,7 @@ export class GroupResultsService {
   async groupStandings(token: string, viewerId: string | null, factions: readonly BattleFaction[] = []) {
     const found = await this.groupService.groupWithLeague(token, viewerId)
     if (!found || hiddenFromViewer(found.group, viewerId)) return null
-    return this.standingsOf(token, found.group, found.battlesRevision, viewerId, factions)
+    return this.standingsOf(token, found, viewerId, factions)
   }
 
   /**
@@ -55,8 +55,8 @@ export class GroupResultsService {
     const read = async (token: string) => {
       const found = await this.groupService.groupWithLeague(token, viewerId)
       if (!found || hiddenFromViewer(found.group, viewerId)) return null
-      const { group, league, battlesRevision } = found
-      const { table, recent } = await this.standingsOf(token, group, battlesRevision, viewerId, factions)
+      const { group, league } = found
+      const { table, recent } = await this.standingsOf(token, found, viewerId, factions)
       const place = table.rows.findIndex((row) => row.id === viewerId)
       const playing = new Set(league?.players.filter((player) => !player.withdrawn).map((player) => player.userId))
       const next = league?.publishedAt
@@ -92,7 +92,7 @@ export class GroupResultsService {
     const read = async (token: string) => {
       const found = await this.groupService.groupWithLeague(token, viewerId)
       if (!found || hiddenFromViewer(found.group, viewerId)) return null
-      const { recent } = await this.standingsOf(token, found.group, found.battlesRevision, viewerId, factions)
+      const { recent } = await this.standingsOf(token, found, viewerId, factions)
       return { token, armies: latestArmies(recent) }
     }
     return (await Promise.all(tokens.map(read))).filter((entry) => entry !== null)
@@ -100,8 +100,7 @@ export class GroupResultsService {
 
   private async standingsOf(
     token: string,
-    group: NonNullable<Awaited<ReturnType<GroupService['groupWithLeague']>>>['group'],
-    battlesRevision: string,
+    { id, group, battlesRevision }: NonNullable<Awaited<ReturnType<GroupService['groupWithLeague']>>>,
     viewerId: string | null,
     factions: readonly BattleFaction[],
   ) {
@@ -113,7 +112,7 @@ export class GroupResultsService {
     ])
     // Which hidden-list game each battle came from, so the page can name it and leave a game's battles inside its card.
     const gameOf = new Map<string, string>()
-    const counted = this.battleFeedService.battleSummaries(groupBattlesOf(group, histories, gameOf), viewerId, null, factions)
+    const counted = this.battleFeedService.battleSummaries(groupBattlesOf({ ...group, id }, histories, gameOf), viewerId, null, factions)
     const exclude = practice.map((opponent) => opponent.id)
     // A group rates its battles as the site-wide leaderboard does, so what is kept off one is kept off both.
     const keptOff = keptOffBy(exclusions)
@@ -202,10 +201,16 @@ export class GroupResultsService {
     page: { before?: BattlesCursor | null; filter?: BattleFilter; order?: BattleOrder },
     factions: readonly BattleFaction[] = [],
   ) {
-    const group = await this.groupService.group(token, viewerId)
-    if (!group || hiddenFromViewer(group, viewerId)) return { battles: [], nextCursor: null, games: {} }
+    const { id, group } = (await this.groupService.groupWithLeague(token, viewerId)) ?? {}
+    if (!id || !group || hiddenFromViewer(group, viewerId)) return { battles: [], nextCursor: null, games: {} }
     const gameOf = new Map<string, string>()
-    const found = await this.battleFeedService.filteredFeed((read) => this.groupFeed(group, read, gameOf), page, viewerId, null, factions)
+    const found = await this.battleFeedService.filteredFeed(
+      (read) => this.groupFeed({ ...group, id }, read, gameOf),
+      page,
+      viewerId,
+      null,
+      factions,
+    )
     return {
       ...found,
       games: Object.fromEntries(
@@ -216,9 +221,9 @@ export class GroupResultsService {
 
   /** How many of a group's battles each filter value would show; null to a reader the group hides them from, or past one count's walk. */
   async groupBattleCounts(token: string, viewerId: string | null, filter: BattleFilter, factions: readonly BattleFaction[] = []) {
-    const group = await this.groupService.group(token, viewerId)
-    if (!group || hiddenFromViewer(group, viewerId)) return null
-    return this.battleFeedService.feedCounts((read) => this.groupFeed(group, read, new Map()), filter, viewerId, null, factions)
+    const { id, group } = (await this.groupService.groupWithLeague(token, viewerId)) ?? {}
+    if (!id || !group || hiddenFromViewer(group, viewerId)) return null
+    return this.battleFeedService.feedCounts((read) => this.groupFeed({ ...group, id }, read, new Map()), filter, viewerId, null, factions)
   }
 
   /** A page of the battles played for a group, noting in `gameOf` the hidden-list game each came from. */
