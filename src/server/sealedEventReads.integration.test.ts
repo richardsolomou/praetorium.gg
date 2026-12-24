@@ -9,7 +9,8 @@ const NOW = Date.UTC(2026, 9, 1)
 it.skipIf(!process.env.DATABASE_URL)(
   'names a friend’s sealed list only once it is revealed, and only in an event the reader may find',
   async () => {
-    const { database, close } = await freshDatabase()
+    const local = await freshDatabase()
+    const { database } = local
     try {
       const at = BigInt(NOW)
       const terms = { description: '', admission: 'automatic', createdAt: at }
@@ -59,7 +60,7 @@ it.skipIf(!process.env.DATABASE_URL)(
       // A list of events carries no entrant's sealed list but the reader's own.
       expect(JSON.stringify(await operator.sealedEventsVisibleTo(CAROL, 100))).not.toContain('Bob’s list')
     } finally {
-      await close()
+      await local.close()
     }
   },
 )
