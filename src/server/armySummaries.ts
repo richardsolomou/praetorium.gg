@@ -53,13 +53,17 @@ type VersionOf = (catalogueId: string) => SummarisedVersion
  * prices (`playedFingerprint`), which needs no picks; a roster on the current rules version has its own (`currentFingerprint`).
  * Null for a list whose version names no prices revision.
  */
-const fingerprintOf = ({ listing, priceable }: { listing: ArmyListing; priceable: Priceable }, versions: VersionOf) => {
+export const fingerprintOf = ({ listing, priceable }: { listing: ArmyListing; priceable: Priceable }, versions: VersionOf) => {
   if (listing.battleId !== null) return playedFingerprint(listing, priceRevisionFor(listing.catalogueId))
   if (versions(priceable.catalogueId) === 'current') return currentFingerprint(priceable, priceRevisionFor(priceable.catalogueId))
   return pricingFingerprint(priceable, app().pricesRevision(priceable.catalogueId))
 }
 
-const versionsNow = async () => summarisedVersions((await app().factionIndexFor())?.factions ?? [])
+/** Everything but the roster itself that `fingerprintOf` reads for one on this catalogue, so its fingerprint stands while this does. */
+export const fingerprintedUnder = (catalogueId: string, versions: VersionOf) =>
+  [versions(catalogueId), priceRevisionFor(catalogueId), app().pricesRevision(catalogueId)].join('|')
+
+export const versionsNow = async () => summarisedVersions((await app().factionIndexFor())?.factions ?? [])
 
 /**
  * The current version's rosters' summaries this process knows are stored. Discover's counts read every public list each
@@ -77,7 +81,7 @@ async function storeRows(rows: readonly StoredArmySummary[], versions: VersionOf
 }
 
 /** The stored summary that answers for each list now, by position, or undefined for one with none for its fingerprint. */
-async function storedSummaries(lists: readonly { listing: ArmyListing; fingerprint: string | null }[], versions: VersionOf) {
+export async function storedSummaries(lists: readonly { listing: ArmyListing; fingerprint: string | null }[], versions: VersionOf) {
   const summaries: (ArmySummary | undefined)[] = Array(lists.length)
   const kept = lists.flatMap(({ listing, fingerprint }, index) => {
     if (fingerprint === null || !keepsSummary(listing, versions)) return []
