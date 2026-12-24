@@ -272,8 +272,8 @@ export function withGroupsAndTournaments<B extends ProductBase>(Base: B) {
       return new Map(pairs)
     }
 
-    async sealedEventByToken(token: string, eventToken?: string) {
-      return this.read('sealed_event_by_token', [token, eventToken ?? ''], sealedEventRecord.nullable())
+    async sealedEventByToken(token: string, eventToken?: string, lists = true) {
+      return this.read('sealed_event_by_token', [token, eventToken ?? '', lists], sealedEventRecord.nullable())
     }
 
     async sealedEventAddress(token: string, eventToken?: string) {

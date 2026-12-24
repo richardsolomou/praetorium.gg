@@ -75,7 +75,10 @@ export function withNotifications<B extends ProductBase>(Base: B) {
     }
 
     async noticesByUser(userId: string, now: number) {
-      return this.read('notices_by_user', [userId, now], z.array(storedNotice))
+      const read = z.object({ notices: z.array(storedNotice), expired: z.boolean() })
+      const { notices, expired } = await this.read('notices_by_user', [userId, now], read)
+      if (expired) await this.read('drop_expired_notices', [userId, now], z.null())
+      return notices
     }
 
     async markNoticesRead(userId: string, ids: readonly string[], now: number) {

@@ -92,6 +92,8 @@ test('a roster still waiting to sync opens in a new tab and a missing one shows 
   const tab = await context.newPage()
   await tab.goto(`/rosters/${id}`)
   await expect(tab.getByLabel('List name')).toHaveValue(name)
+  await tab.goto('/rosters')
+  await expect(tab.locator('[data-roster]')).toHaveCount(1)
   await tab.goto(`/rosters/${crypto.randomUUID()}`)
   await expect(tab.getByRole('heading', { name: 'No such roster' })).toBeVisible()
 })

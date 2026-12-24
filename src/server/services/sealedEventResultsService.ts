@@ -67,6 +67,11 @@ export class SealedEventResultsService {
     }
   }
 
+  /** An event's players, teams and pairings, without the lists they sealed, which no table reads and most of an event's rows hold. */
+  private tablesOf(token: string, viewerId: string | null, eventToken: string): Promise<SwissSnapshot | null> {
+    return this.sealedEventService.sealedEvent(token, viewerId, eventToken, [], false)
+  }
+
   /** A revealed event's results table and who has met whom, from the battles this reader may watch. */
   async sealedEventResults(
     sealedEventToken: string,
@@ -76,7 +81,7 @@ export class SealedEventResultsService {
     viewerId: string | null = null,
     includeTableBattles = false,
   ) {
-    const first = await this.sealedEventService.sealedEvent(sealedEventToken, viewerId, eventToken)
+    const first = await this.tablesOf(sealedEventToken, viewerId, eventToken)
     if (!first?.revealedAt) return null
     const readBattles = () =>
       this.sealedEventBattles(sealedEventToken, eventToken, { limit: SEALED_EVENT_RESULTS_BATTLE_LIMIT }, rules, factions, viewerId)
@@ -88,7 +93,7 @@ export class SealedEventResultsService {
     let torn = false
     if (sealedEvent.rounds !== null)
       for (let attempt = 1; ; attempt++) {
-        const after = await this.sealedEventService.sealedEvent(sealedEventToken, viewerId, eventToken)
+        const after = await this.tablesOf(sealedEventToken, viewerId, eventToken)
         if (!after?.revealedAt) return null
         if (sameSwissSnapshot(sealedEvent, after)) break
         if (attempt === 2) {
@@ -265,13 +270,19 @@ export class SealedEventResultsService {
 }
 
 type SealedEventRead = NonNullable<Awaited<ReturnType<SealedEventService['sealedEvent']>>>
+type SwissSnapshot = Pick<
+  SealedEventRead,
+  'revealedAt' | 'rounds' | 'scheduleFirst' | 'organizer' | 'teams' | 'squads' | 'squadMatches' | 'pairings'
+> & {
+  entries: Pick<SealedEventRead['entries'][number], 'userId' | 'name' | 'status' | 'dropped' | 'squadId'>[]
+}
 
 /** Whether two lists hold the same rows, in order, by `keys`. */
 const sameRows = <Row>(one: readonly Row[], other: readonly Row[], keys: readonly (keyof Row)[]) =>
   one.length === other.length && one.every((row, index) => keys.every((key) => row[key] === other[index]?.[key]))
 
 /** Whether two reads of a Swiss event agree on everything its tables are built from: pairings, drops, teams and their byes. */
-function sameSwissSnapshot(before: SealedEventRead, after: SealedEventRead) {
+function sameSwissSnapshot(before: SwissSnapshot, after: SwissSnapshot) {
   return (
     before.rounds === after.rounds &&
     sameRows(before.pairings, after.pairings, ['round', 'table', 'aId', 'bId', 'battleToken']) &&
