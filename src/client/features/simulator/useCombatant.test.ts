@@ -8,7 +8,7 @@ import { rosterCombatant } from '../../../shared/rosterCombatRules'
 import { preferenceBook } from '../../../server/combatPreferences.fixtures'
 import { battleCombatRoster } from './battleCombatRoster'
 import { type CombatRoster, useCombatant } from './useCombatant'
-import { matchupEstimateSchema } from '../../../contracts/combatCalculation'
+import { COMBAT_BATCH_SIZE, matchupEstimateSchema } from '../../../contracts/combatCalculation'
 import {
   type CombatAnswer,
   type CombatRequest,
@@ -32,6 +32,9 @@ const hooks = vi.hoisted(() => ({
   optimization: null as unknown,
   stream: vi.fn(),
   worker: vi.fn(),
+  /** How many calculations the server's pool holds now, and the most it held at once. */
+  calculating: 0,
+  waiting: 0,
 }))
 vi.mock('../../functions', async (actual) => ({
   ...(await actual<typeof import('../../functions')>()),
@@ -127,7 +130,14 @@ vi.mock('../../../shared/rosterCombatRules', async (actual) => ({
 vi.mock('../../../server/rpc', () => ({ rpc: (work: () => unknown) => work(), mutationRpc: (work: () => unknown) => work() }))
 vi.mock('../../../server/servedVsData', () => ({ servedVsDataUnits: async () => null }))
 vi.mock('../../../server/combatCalculationPool', () => ({
-  combatCalculationPool: { calculate: async (request: CombatRequest) => resolveCombatRequest(request) },
+  combatCalculationPool: {
+    calculate: async (request: CombatRequest) => {
+      hooks.waiting = Math.max(hooks.waiting, ++hooks.calculating)
+      await Promise.resolve()
+      hooks.calculating--
+      return resolveCombatRequest(request)
+    },
+  },
 }))
 
 const initial: SimulatorSide = {
@@ -482,7 +492,13 @@ it('is worked out by the server from the units the screen fields, with the choic
   }
   const attacker = side({})
   const defender = side({ attached: [{ entryId: 'leader' }] })
-  const settings = { preferences: {}, excluded: noExclusions(), allocation: [], adjustments: { all: { hitModifier: 1 } } }
+  // Set in another order than the server reads them in.
+  const settings = {
+    preferences: {},
+    excluded: noExclusions(),
+    allocation: [],
+    adjustments: { ranged: { cover: true }, all: { woundModifier: 1, hitModifier: 1 } },
+  }
   const estimate = estimateMatchup as unknown as (input: {
     data: unknown
   }) => Promise<{ inputs: string; preferences: Record<string, string>; answer: CombatAnswer } | null>
@@ -503,4 +519,6 @@ it('is worked out by the server from the units the screen fields, with the choic
   expect(found?.preferences).toEqual(preferences)
   const matchup = combatMatchup(attacker.snapshot, defender.snapshot, { ...settings, preferences })
   expect(found?.answer).toEqual(resolveCombatRequest({ ...matchup.request(settings.adjustments), breakdown: true }))
+  // A few at a time, as the pool refuses every player's calculations once too many wait.
+  expect(hooks.waiting).toBeLessThanOrEqual(COMBAT_BATCH_SIZE)
 })

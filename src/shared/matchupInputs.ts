@@ -1,6 +1,6 @@
 import type { CombatAdjustments } from '../core/combatAdjustments'
 import type { CombatantSnapshot, CombatMatchupChoices } from '../core/combatMatchup'
-import { compareText } from '../core/text'
+import { canonicalJson } from '../core/text'
 
 /**
  * A digest of everything a matchup's weapon choices and result are worked out from. The screen takes a result the server
@@ -12,15 +12,8 @@ export async function matchupInputs(
   { preferences, excluded, allocation }: CombatMatchupChoices,
   adjustments: CombatAdjustments,
 ) {
-  const inputs = JSON.stringify([
-    attacker,
-    defender,
-    Object.entries(preferences).toSorted(([left], [right]) => compareText(left, right)),
-    excluded.ranged,
-    excluded.melee,
-    allocation,
-    adjustments,
-  ])
+  // The units are built alike on both sides, but the player sets the rest in any order.
+  const inputs = JSON.stringify([attacker, defender, canonicalJson([preferences, excluded, allocation, adjustments])])
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(inputs))
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
