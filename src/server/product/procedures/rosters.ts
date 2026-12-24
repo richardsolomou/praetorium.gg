@@ -312,12 +312,14 @@ export const rosterSummariesByUser = readProcedure({ userId: t.string() }, async
 
 export const rosterGroupByUser = readProcedure({ userId: t.string(), baseRosterId: t.string() }, async (tx, { userId, baseRosterId }) => {
   if (!validId(userId) || !validId(baseRosterId)) throw new SenderError('Invalid roster query')
-  const rows = await tx.db.rosters.userId.filter(userId)
+  // Only the group's own rows, without their units, as this answers beside every roster its owner opens.
+  const inGroup = or(eq(rosters.baseRosterId, baseRosterId), and(eq(rosters.id, baseRosterId), isNull(rosters.baseRosterId)))
+  const rows = await tx.sql
+    .select({ id: rosters.id, name: rosters.name, automaticName: rosters.automaticName, createdAt: rosters.createdAt })
+    .from(rosters)
+    .where(and(eq(rosters.userId, userId), inGroup))
   if (rows.length > 1_000) throw new SenderError('Roster list exceeds the supported limit')
-  return orderVariantGroup(
-    rows.filter((row) => (row.baseRosterId ?? row.id) === baseRosterId),
-    baseRosterId,
-  ).map(({ id, name, automaticName }) => ({ id, name, automaticName }))
+  return orderVariantGroup(rows, baseRosterId).map(({ id, name, automaticName }) => ({ id, name, automaticName }))
 })
 
 export const rostersByIds = readProcedure({ userId: t.string(), ids: t.array(t.string()) }, async (tx, { userId, ids }) => {
@@ -329,12 +331,7 @@ export const rostersByIds = readProcedure({ userId: t.string(), ids: t.array(t.s
     ids.some((id) => !validId(id))
   )
     throw new SenderError('Invalid roster query')
-  const rows: StoredRoster[] = []
-  for (const id of ids) {
-    const row = await tx.db.rosters.id.find(id)
-    if (row?.userId === userId) rows.push(row)
-  }
-  return rows
+  return (await rostersInOrder(tx, ids)).filter((row) => row.userId === userId)
 })
 
 export const homeRostersByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {

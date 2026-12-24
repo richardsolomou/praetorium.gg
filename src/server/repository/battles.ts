@@ -52,6 +52,7 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
     'battleGroups',
     'battleChanges',
     'battleChangesRevision',
+    'playedRevisionsForOperator',
     'submit',
   ])(Base) {
     /** The battle as created, which for a draft may be the untouched one its creator already had. */
