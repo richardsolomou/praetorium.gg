@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { buildConstruction, loadConstructionData, retiredFromDownload } from './constructionSource'
+import { buildConstruction, constructionSource, loadConstructionData, retiredFromDownload } from './constructionSource'
 import { downloadedRoster } from '../../contracts/offlineReference'
 import { packRuntimeData } from '../../contracts/runtimeData'
 import { shareRuntimeData } from '../../contracts/sharedRuntimeData'
@@ -100,12 +100,14 @@ it('reads VS Data record facts alike from a download holding each distinct facts
       ],
     }
     const built = buildConstruction(saved as never, data as never).catalogue
-    return [built.vsRoster?.facts, built.vsRosterIn?.('mfm-1-5')?.facts]
+    // A list on the current rules version's own book ID reads that pick too.
+    const own = buildConstruction(constructionSource(data as never, `${base.id}~sm`)!, data as never).catalogue
+    return [built.vsRoster?.facts, built.vsRosterIn?.('mfm-1-5')?.facts, own.vsRosterIn?.('mfm-1-5')?.facts]
   }
   expect(JSON.stringify(packRuntimeData(downloadedRoster(roster(facts)))).match(/linkedWeapon/g)).toHaveLength(1)
   expect([read(downloadedRoster), read((held) => held)]).toEqual([
-    [facts, earlierFacts],
-    [facts, earlierFacts],
+    [facts, earlierFacts, earlierFacts],
+    [facts, earlierFacts, earlierFacts],
   ])
 })
 
