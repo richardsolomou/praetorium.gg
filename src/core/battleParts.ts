@@ -14,6 +14,8 @@ export const BATTLE_PARTS_VERSION = 1
 
 /** Entries of a list that only grows, as the report, that share a part. */
 const CHUNK = 25
+/** The share of a screen's text past which the full screen is as good as the parts that differ. */
+const MOST_DIFFERING = 0.5
 /** The longest marks a page sends, as they go in a read's address. */
 const MARKS_SENT_MAX = 3_000
 
@@ -189,13 +191,9 @@ function digestsIn(marks: string): Map<string, string> | null {
 
 /**
  * The marks of `screen` and, for a page that holds `marks`, the parts it lacks: null where they are no marks, or where
- * more than `most` of the screen differs and the full one is as good.
+ * more than `MOST_DIFFERING` of the screen differs.
  */
-export function screenChanges(
-  screen: PartedScreen,
-  marks: string | undefined,
-  most = 0.5,
-): { marks: string; changes: ScreenChanges | null } {
+export function screenChanges(screen: PartedScreen, marks: string | undefined): { marks: string; changes: ScreenChanges | null } {
   const parts = partsOf(screen)
   const texts = new Map([...parts].map(([name, part]) => [name, textOf(part)]))
   const digests = new Map([...texts].map(([name, text]) => [name, digestOf(text)]))
@@ -204,7 +202,7 @@ export function screenChanges(
   if (!held) return { marks: now, changes: null }
   const differing = [...parts.keys()].filter((name) => held.get(name) !== digests.get(name))
   const weight = (names: Iterable<string>) => [...names].reduce((total, name) => total + texts.get(name)!.length, 0)
-  if (weight(differing) > weight(parts.keys()) * most) return { marks: now, changes: null }
+  if (weight(differing) > weight(parts.keys()) * MOST_DIFFERING) return { marks: now, changes: null }
   return {
     marks: now,
     changes: {
