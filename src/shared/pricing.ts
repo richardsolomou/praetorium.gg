@@ -1467,7 +1467,7 @@ export function calculateRosterAssessment(
   return assessment
 }
 
-export const uniqueNames = (names: readonly string[]): string[] => uniqueBy(names, routeSlug)
+export const uniqueNames = (names: readonly string[]): string[] => uniqueBy([...names], routeSlug)
 
 export const findEnhancementDescription = (
   descriptions: ReadonlyMap<string, string>,
