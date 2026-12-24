@@ -6,7 +6,9 @@ import {
   type LoggedCommand,
   type Phase,
   type PlayerId,
+  reduceBattle,
   replay,
+  standingBattle,
   stepOnto,
 } from './battle'
 
@@ -42,7 +44,13 @@ export type AdvanceTime = { phase: number; turn: number | null }
 export type AdvanceTimes = ReadonlyMap<number, AdvanceTime>
 
 /** What a walk of a log's first `through` entries found: read-only, and small beside the battle it walked. */
-export type ClockWalk = { readonly through: number; readonly clock: BattleClock; readonly advances: AdvanceTimes }
+export type ClockWalk = {
+  readonly through: number
+  readonly clock: BattleClock
+  readonly advances: AdvanceTimes
+  /** Whose turn and phase the walk left the battle in, paused or not. */
+  readonly stood: Omit<ClockSpan, 'ms'> | null
+}
 
 const spanKey = ({ side, round, phase }: Omit<ClockSpan, 'ms'>) => `${side}:${round}:${phase}`
 
@@ -71,11 +79,20 @@ type WalkReader = {
  * undone ones included, and gives each gap between commands to wherever the battle
  * stood during it. Returning to a phase adds to its time rather than restarting it.
  * Each undo refolds the log so far, which bounds the work by undos times log length. `from`, the walk of this same log's
- * first entries, spares the undos among them: one fold stands the battle where that walk left it. A walk is never changed.
+ * first entries, spares the undos among them: the first command after it folds with all before it. A walk is never changed.
  * A `reader` reads the battle at every logged command, so its walk goes from the log's start.
  */
-export function walkClock([playerIds, log, playerSides, automatedPlayerIds = []]: Seats, from?: ClockWalk, reader?: WalkReader): ClockWalk {
-  if (from?.through === log.length) return from
+export function walkClock(seats: Seats, from?: ClockWalk, reader?: WalkReader): ClockWalk {
+  return from?.through === seats[1].length ? from : walkBattle(seats, from, reader).walk
+}
+
+/** A log's clock with the battle it folds to (`reduceBattle`), from one fold where `from` covers its undos. */
+export function walkBattle(
+  [playerIds, log, playerSides, automatedPlayerIds = []]: Seats,
+  from?: ClockWalk,
+  reader?: WalkReader,
+): { walk: ClockWalk; state: BattleState } {
+  if (from?.through === log.length) return { walk: from, state: reduceBattle(playerIds, log, playerSides, automatedPlayerIds) }
   const advances = new Map(from?.advances)
   const fold = (entries: readonly LoggedCommand[]) => {
     const folded = emptyBattle(playerIds, playerSides, automatedPlayerIds)
@@ -83,17 +100,17 @@ export function walkClock([playerIds, log, playerSides, automatedPlayerIds = []]
     for (const step of replay(folded, entries)) reader?.step(step)
     return folded
   }
-  let state = fold(log.slice(0, from?.through ?? 0))
+  let state = from ? undefined : fold([])
   const spans = new Map(from?.clock.spans.map((span) => [spanKey(span), { ...span }]))
   let running = from?.clock.running ?? null
   let holder = from?.clock.holder ?? null
-  let stood = from ? position(state) : null
-  const clock = (): BattleClock => ({
+  let stood = from?.stood ?? null
+  const clockOf = ({ clockPaused, settings }: BattleState): BattleClock => ({
     spans: [...spans.values()],
     running,
-    paused: state.clockPaused,
+    paused: clockPaused,
     holder,
-    limitMs: state.settings.clockLimitMinutes ? state.settings.clockLimitMinutes * 60_000 : null,
+    limitMs: settings.clockLimitMinutes ? settings.clockLimitMinutes * 60_000 : null,
   })
   for (const [offset, entry] of log.slice(from?.through ?? 0).entries()) {
     const index = (from?.through ?? 0) + offset
@@ -104,7 +121,7 @@ export function walkClock([playerIds, log, playerSides, automatedPlayerIds = []]
       spans.set(key, span)
     }
     let step: BattleStep | undefined
-    if (entry.command.kind === 'undo') state = fold(log.slice(0, index + 1))
+    if (!state || entry.command.kind === 'undo') state = fold(log.slice(0, index + 1))
     else {
       step = stepOnto(state, entry)
       state.seq = entry.seq
@@ -123,9 +140,11 @@ export function walkClock([playerIds, log, playerSides, automatedPlayerIds = []]
     running = at && holder !== null && !state.clockPaused ? { ...at, side: holder, since: entry.at } : null
     // Read once the clock has settled it, so an advance's line can say the time it closed.
     if (step) reader?.step(step)
-    reader?.passed(entry, state, clock)
+    const passed = state
+    reader?.passed(entry, passed, () => clockOf(passed))
   }
-  return { through: log.length, clock: clock(), advances }
+  const whole = standingBattle(state ?? fold(log))
+  return { walk: { through: log.length, clock: clockOf(whole), advances, stood }, state: whole }
 }
 
 export const battleClock = (...seats: Seats): BattleClock => walkClock(seats).clock

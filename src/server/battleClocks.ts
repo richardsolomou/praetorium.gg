@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import type { LoggedCommand } from '../core/battle'
-import { type ClockWalk, walkClock } from '../core/battleClock'
+import type { BattleState, LoggedCommand } from '../core/battle'
+import { type ClockWalk, walkBattle, walkClock } from '../core/battleClock'
 import { RecentlyUsed } from '../core/collections'
 import { battleFoldArgs } from '../core/offlineBattle'
 
@@ -25,8 +25,24 @@ export class BattleClocks {
   }
 
   walk(battleId: string, players: Seats, log: readonly LoggedCommand[]): ClockWalk {
-    const seats = battleFoldArgs(players, log)
-    const [ids, , sides, automated] = seats
+    return this.heldOr(battleId, players, log, (from) => ({ walk: walkClock([...battleFoldArgs(players, log)], from) })).walk
+  }
+
+  /**
+   * The walk with the battle the log folds to, both from one fold. `served` is the log as it is served (`servedBattleLog`),
+   * which the battle is folded from. The digest covers the stored one: serving only gives a pick its `vs`, which no walk reads.
+   */
+  read(battleId: string, players: Seats, log: readonly LoggedCommand[], served = log): { walk: ClockWalk; state: BattleState } {
+    return this.heldOr(battleId, players, log, (from) => walkBattle([...battleFoldArgs(players, served)], from))
+  }
+
+  private heldOr<T extends { walk: ClockWalk }>(
+    battleId: string,
+    players: Seats,
+    log: readonly LoggedCommand[],
+    walked: (from?: ClockWalk) => T,
+  ): T {
+    const [ids, , sides, automated] = battleFoldArgs(players, log)
     const key = JSON.stringify([battleId, ids, sides, automated])
     const held = this.held.get(key)
     const hash = createHash('sha256')
@@ -35,8 +51,8 @@ export class BattleClocks {
       hash.update(JSON.stringify(entry)).update('\n')
       if (index + 1 === held?.walk.through && hash.copy().digest('base64') === held.digest) from = held.walk
     }
-    const walk = walkClock([...seats], from)
-    this.held.set(key, { walk, digest: hash.digest('base64') })
-    return walk
+    const read = walked(from)
+    this.held.set(key, { walk: read.walk, digest: hash.digest('base64') })
+    return read
   }
 }

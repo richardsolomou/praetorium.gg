@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { combatFreezeQueue, SWEEP_PAGE, sweepPendingFreezes } from './combatFreezeQueue'
+import { ANSWER_FIRST_MS, combatFreezeQueue, SWEEP_PAGE, sweepPendingFreezes } from './combatFreezeQueue'
 
 it('freezes one battle at a time, never queues the same one twice while it waits, and goes on past a failure', async () => {
   const order: string[] = []
@@ -24,6 +24,20 @@ it('freezes one battle at a time, never queues the same one twice while it waits
     ['failing', undefined],
     ['second', 4],
   ])
+})
+
+it('starts an army’s freeze only once the player who chose it has had time to be answered', async () => {
+  vi.useFakeTimers()
+  const freeze = vi.fn(async () => {})
+  const queue = combatFreezeQueue(freeze)
+  queue('battle', 2)
+  queue('battle', 3)
+  await vi.advanceTimersByTimeAsync(ANSWER_FIRST_MS - 1)
+  expect(freeze).not.toHaveBeenCalled()
+  // Both were chosen together, so the second owes no wait of its own.
+  await vi.advanceTimersByTimeAsync(1)
+  expect(freeze).toHaveBeenCalledTimes(2)
+  vi.useRealTimers()
 })
 
 it('finishes what waits when the server is told to stop, without its rests, and stops waiting at the deadline', async () => {

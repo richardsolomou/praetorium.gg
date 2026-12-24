@@ -78,12 +78,12 @@ export function heldRecordsOf(loaded: LoadedCatalogue, roster: GainRoster) {
 }
 
 /** Each pick's gains (`pickCpGains`), with the picks that build, in the order a list's frozen units follow them. */
-function readCpGains(loaded: LoadedCatalogue, roster: GainRoster) {
+function readCpGains(loaded: LoadedCatalogue, roster: GainRoster, recordsOf = heldRecordsOf) {
   const facts = loaded.vsRoster?.facts
   const found = new Map<number, PickCpGains>()
   // A rules version none of whose records gains CP, as every one before VS Data wrote `cpGain`, has nothing to walk.
   if (!facts || !loaded.vsRoster?.abilities || !typesCpGains(facts)) return { found, placed: [] }
-  const { held: heldByPick, placed } = heldRecordsOf(loaded, roster)
+  const { held: heldByPick, placed } = recordsOf(loaded, roster)
   for (const unit of placed) {
     const held = heldByPick.get(unit.pickIndex)
     if (!held) continue
@@ -154,9 +154,10 @@ function claimCpGains(detachmentClaims: readonly string[], picks: ReadonlyMap<nu
  * decides that its units or Detachments hold (`claimCpGains`), which the side claims by name when the rule gives the CP
  * (`claimAbilityCpGains`); whatever a sender put in any of them is dropped. It reads the picks the fold plays
  * (`fieldedPicks`), and freezes no unit's gains where they no longer build into the units the list froze, one for one;
- * the list's own gains hold whatever its units are.
+ * the list's own gains hold whatever its units are. `recordsOf` finds the records its picks hold, for a caller that reads
+ * them again.
  */
-export function withFrozenCpGains<T extends Roster>(roster: T, loaded: LoadedCatalogue): T {
+export function withFrozenCpGains<T extends Roster>(roster: T, loaded: LoadedCatalogue, recordsOf = heldRecordsOf): T {
   const built = roster.built
   if (!built) return roster
   const { eventCpGains: _sentEvents, claimCpGains: _sentClaims, ...kept } = built
@@ -167,7 +168,9 @@ export function withFrozenCpGains<T extends Roster>(roster: T, loaded: LoadedCat
     const current = currentRosterIds({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks })
     const list = { catalogueId: current.catalogueId, detachmentIds: current.detachmentIds, picks: current.picks ?? [] }
     const events = detachmentEventCpGains(loaded, list)
-    const { found: gains, placed } = picks.length ? readCpGains(loaded, list) : { found: new Map<number, PickCpGains>(), placed: [] }
+    const { found: gains, placed } = picks.length
+      ? readCpGains(loaded, list, recordsOf)
+      : { found: new Map<number, PickCpGains>(), placed: [] }
     const claims = claimCpGains(detachmentClaimCpGains(loaded, list), gains)
     const army = {
       ...kept,
