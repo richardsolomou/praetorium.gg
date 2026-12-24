@@ -1,14 +1,15 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
+import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
 import type { Datasheet } from '../../../../contracts/catalogue'
-import type { CustomUnit } from '../../../../core/customUnits'
+import { CUSTOM_MODIFIER, type CustomUnit } from '../../../../core/customUnits'
 import { datasheetCharacteristicKindOf, datasheetProfilesByKind, statlineValues } from '../../../../core/datasheetStructure'
 import { upgradedFrom } from '../../../../core/upgradedWeapon'
 import { printedWeaponName } from '../../../../core/wargearNames'
 import { characteristicProfileGroups } from '../../../components/DatasheetProfiles'
-import { useTypedSaves } from '../../../components/InvulnerableSaves'
+import { InvulnerableSaves, type ShownSave, useInvulnerableSaves, useTypedSaves } from '../../../components/InvulnerableSaves'
 import { Chip } from '../../simulator/CombatControls'
 import { ChipFamily, hitRerolls, StepModifier, sustainedAmounts, woundRerolls } from '../../simulator/ManualModifiers'
 import { grants, sustainedKey } from '../../simulator/matchupModifiers'
@@ -37,9 +38,10 @@ const printedValue = (profile: Profile | undefined, kind: string) => {
 }
 
 /**
- * The unit's statline while its player customises it: each figure opens a stepper that sets it for this unit alone, and
- * the invulnerable save is set beside them. Lines that read alike change together, as the pane shows them as one. Below,
- * changes to lines the datasheet no longer prints (`available`, every line it could take) say they no longer apply.
+ * The unit's statline while its player customises it: each figure opens a stepper that sets it for this unit alone, its
+ * invulnerable save in the saves below (`CustomSaves`). Lines that read alike change together, as the pane shows them as
+ * one. Below, changes to lines the datasheet no longer prints (`available`, every line it could take) say they no longer
+ * apply.
  */
 export function CustomStatline({
   sheet,
@@ -53,20 +55,14 @@ export function CustomStatline({
   available?: Pick<Datasheet, 'profiles'>
 }) {
   const printedOf = new Map(printed.profiles.map((profile) => [profile.id, profile]))
-  // Saves held against some attacks or on a condition, which the statline leaves out, though the line prints them.
-  const typed = useTypedSaves(printed) ?? []
   const groups = characteristicProfileGroups(datasheetProfilesByKind(sheet).unit)
   const stale = available ? staleLines(custom, available) : []
-  const hinted = groups.findIndex((group) => group.some((profile) => unitLineOf(profile.id)))
-  const lines = groups.map((group, index) => {
+  const lines = groups.map((group) => {
     const shown = group[0]!
     const ids = [...new Set(group.flatMap((profile) => unitLineOf(profile.id) ?? []))]
     if (!ids.length) return null
     const base = printedOf.get(shown.id)
     const stored = custom.units?.[ids[0]!]
-    // Only the datasheet's own save: the shown one carries the customisation, which would read as printed.
-    const invulnerable = printedValue(base, 'invulnerable-save')
-    const held = invulnerable ? undefined : typedSaves(typed, ids)
     return (
       <section key={shown.id} data-slot="unit-profile" className="phone-bleed">
         {groups.length > 1 ? <p className="eyebrow bleed-px-2 pb-1 text-faint">{shown.name}</p> : null}
@@ -87,41 +83,15 @@ export function CustomStatline({
                 name={value.name}
                 label={value.name}
                 value={value.value}
-                changed={stored?.[stat] !== undefined}
+                options={numberSteps(stat, printedValue(base, kind), stored?.[stat])}
+                stored={stored?.[stat]}
+                onChange={(next) => onChange(withUnitStat(custom, ids, stat, next))}
+                // Square, as the plain figures beside it are, so the line between two figures runs straight to the table's edges.
                 className="px-1 py-2"
-              >
-                <StepModifier
-                  name={value.name}
-                  label={value.name}
-                  tone="custom"
-                  options={numberSteps(stat, printedValue(base, kind), stored?.[stat])}
-                  value={stored?.[stat]}
-                  onChange={(next) => onChange(withUnitStat(custom, ids, stat, next))}
-                />
-              </FigureStepper>
+                figureClassName="mt-0.5"
+              />
             )
           })}
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge bleed-px-2 py-1.5">
-          {/* The one hint for every figure the pane changes, its points too, beside the first line's save: one under each line,
-              weapon or the points repeats. */}
-          {index === hinted ? (
-            <span className="text-xs text-faint">Tap a figure here, in a weapon’s table or the points to change it for this unit</span>
-          ) : (
-            <span />
-          )}
-          <StepModifier
-            name="Invuln"
-            label="invulnerable save"
-            tone="custom"
-            wide
-            options={invulnerableSteps(invulnerable, held)}
-            value={stored?.invulnerable}
-            onChange={(next) => onChange(withUnitStat(custom, ids, 'invulnerable', next))}
-          />
-          {held && stored?.invulnerable === undefined ? (
-            <span className="w-full text-right text-xs text-faint">* {held.label}, as printed</span>
-          ) : null}
         </div>
       </section>
     )
@@ -144,45 +114,99 @@ export function CustomStatline({
   )
 }
 
+/** A figure to tap while customising, as the model count is a figure to hover; Custom Gold, as the mode is. */
+export const TAPPABLE = 'underline decoration-custom/60 decoration-dotted underline-offset-4'
+
 /**
  * A figure the player can change for this unit: tapped, it opens its one stepper under it, and Escape closes the stepper
- * back onto it. The statline and each weapon's table share it, so one habit changes both.
+ * back onto it. The statline, each weapon's table and the saves share it, so one habit changes them all. A changed figure
+ * says what the datasheet printed under it, and its stepper offers to go back to that, which stores nothing.
  */
-function FigureStepper({
+function FigureStepper<T>({
   name,
   label,
   value,
-  changed,
+  options,
+  stored,
+  onChange,
   className,
-  children,
+  figureClassName = '',
+  eyebrow = true,
+  tone = 'custom',
+  note,
+  printedAs,
 }: {
   name: string
   /** What the figure is, said with its value to a screen reader: the stat, and on a weapon the weapon's name before it. */
   label: string
   value: string
-  changed: boolean
+  /** The stepper's choices, worst to best, `undefined` among them for what the datasheet prints. */
+  options: readonly (readonly [T | undefined, string])[]
+  /** What the customisation stores, `undefined` where it leaves the figure as printed. */
+  stored: T | undefined
+  onChange: (next: T | undefined) => void
   className: string
-  children: ReactNode
+  figureClassName?: string
+  /** Whether the figure names itself above its value, as a statline's do; a save's row names it beside. */
+  eyebrow?: boolean
+  /** `info` where something else, as an Enhancement, also changes the figure shown, which then reads as that change does. */
+  tone?: 'custom' | 'info'
+  /** Said under the stepper, about what it offers. */
+  note?: ReactNode
+  /** What the datasheet prints, where its step's own words are too short to say it, as a starred save is. */
+  printedAs?: string
 }) {
+  const [open, setOpen] = useState(false)
+  const changed = stored !== undefined
+  const printed = printedAs ?? options.find(([option]) => option === undefined)?.[1]
+  const was = changed && printed !== undefined && tone === 'custom' ? printed : undefined
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
           <button
             type="button"
-            aria-label={`Change ${label}, ${value}`}
-            className={`min-w-0 rounded-sm text-center outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-primary aria-expanded:bg-raised ${changed ? 'bg-custom/10' : ''} ${className}`}
+            aria-label={`Change ${label}, ${value}${was === undefined ? '' : `, was ${was}`}`}
+            className={`min-w-0 outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-primary aria-expanded:bg-raised ${changed && tone === 'custom' ? 'bg-custom/10' : ''} ${className}`}
           />
         }
       >
-        <p className="eyebrow">{name}</p>
-        <p className={`readout mt-0.5 text-base ${changed ? 'font-semibold text-custom' : 'text-bone'}`}>{value}</p>
+        {eyebrow ? <span className="eyebrow block">{name}</span> : null}
+        <span
+          className={`readout block text-base ${figureClassName} ${tone === 'info' ? 'font-semibold text-info' : changed ? 'font-semibold text-custom' : 'text-bone'}`}
+        >
+          <span className={TAPPABLE}>{value}</span>
+        </span>
+        {/* Wraps rather than widening its column, so a long figure such as D6+3 still fits a phone's statline. */}
+        {was === undefined ? null : <span className="block text-xs leading-tight text-faint">was {was}</span>}
       </PopoverTrigger>
-      <PopoverContent align="center" side="bottom" className="w-auto p-2.5 text-bone">
+      <PopoverContent align="center" side="bottom" className="w-auto max-w-72 p-2.5 text-bone">
         <PopoverTitle className="sr-only">Change {label}</PopoverTitle>
-        {children}
+        <StepModifier name={name} label={label} tone="custom" wide={!eyebrow} options={options} value={stored} onChange={onChange} />
+        {note}
+        {was === undefined ? null : (
+          // Closing the stepper behind it, as the button itself goes once the figure is back, and focus with it.
+          <BackTo
+            printed={was}
+            onClick={() => {
+              onChange(undefined)
+              setOpen(false)
+            }}
+          />
+        )}
       </PopoverContent>
     </Popover>
+  )
+}
+
+/** A changed figure's way back to what the datasheet prints, under its stepper. */
+export function BackTo({ printed, onClick }: { printed: string; onClick: () => void }) {
+  return (
+    <div className="mt-2 border-t border-edge pt-1.5">
+      <Button variant="ghost" size="xs" className="w-full text-dim" onClick={onClick}>
+        Back to {printed}
+      </Button>
+    </div>
   )
 }
 
@@ -201,30 +225,113 @@ export function customWeaponFigures({ printed, custom, onChange }: Edit & { prin
     const stored = custom.weapons?.[line]
     // A profile's mode marker (`➤`) is for the eye; a screen reader says the weapon and its mode.
     const label = `${printedWeaponName(weapon.name).replace(/^➤\s*/, '')} ${value.name}`
-    return (
-      <FigureStepper name={value.name} label={label} value={value.value} changed={stored?.[stat] !== undefined} className="w-full py-0.5">
-        {stat === 'attacks' || stat === 'damage' ? (
-          <StepModifier
-            name={value.name}
-            label={label}
-            tone="custom"
-            options={diceSteps(from, stored?.[stat])}
-            value={stored?.[stat]}
-            onChange={(next) => onChange(withWeaponStat(custom, line, stat, next))}
-          />
-        ) : (
-          <StepModifier
-            name={value.name}
-            label={label}
-            tone="custom"
-            options={numberSteps(stat, from, stored?.[stat])}
-            value={stored?.[stat]}
-            onChange={(next) => onChange(withWeaponStat(custom, line, stat, next))}
-          />
-        )}
-      </FigureStepper>
+    const figure = {
+      name: value.name,
+      label,
+      value: value.value,
+      // Its padding taken back out of the row, so its figures sit level with a figure no stepper changes, as Range.
+      className: '-my-0.5 w-full rounded-sm py-0.5',
+    }
+    return stat === 'attacks' || stat === 'damage' ? (
+      <FigureStepper
+        {...figure}
+        options={diceSteps(from, stored?.[stat])}
+        stored={stored?.[stat]}
+        onChange={(next) => onChange(withWeaponStat(custom, line, stat, next))}
+      />
+    ) : (
+      <FigureStepper
+        {...figure}
+        options={numberSteps(stat, from, stored?.[stat])}
+        stored={stored?.[stat]}
+        onChange={(next) => onChange(withWeaponStat(custom, line, stat, next))}
+      />
     )
   }
+}
+
+/**
+ * The unit's invulnerable saves while its player customises it, as the pane shows them otherwise (`DatasheetSaves`), each
+ * save of the unit's own lines a figure to tap that sets that line's save, as Invuln did beside the statline. A line
+ * printing none has a row too, a dash to tap, so a save can be given to a unit that has none. A save its wargear gives its
+ * bearers is no line's, so it stays as it reads; one an Enhancement also changes reads in Chart Blue, as on the statline.
+ */
+export function CustomSaves({
+  sheet,
+  lines,
+  printed,
+  custom,
+  onChange,
+}: Edit & {
+  /** What the pane shows the saves of: its distinct lines, wargear's saves and the customisation's (`DatasheetSaves`). */
+  sheet: Pick<Datasheet, 'id' | 'vsUnitId' | 'profiles' | 'bearerSaves' | 'customSaves'>
+  /** Every line, as the statline takes them, whose alike lines a save changes together. */
+  lines: Pick<Datasheet, 'profiles'>
+  printed: Pick<Datasheet, 'id' | 'vsUnitId' | 'profiles'>
+}) {
+  const saves = useInvulnerableSaves(sheet)
+  // Saves held against some attacks or on a condition, which the statline leaves out, though the line prints them.
+  const typed = useTypedSaves(printed) ?? []
+  const printedOf = new Map(printed.profiles.map((profile) => [profile.id, profile]))
+  const shownOf = new Map(sheet.profiles.map((profile) => [profile.id, profile]))
+  const groups = characteristicProfileGroups(datasheetProfilesByKind(lines).unit).flatMap((group) => {
+    const ids = [...new Set(group.flatMap((profile) => unitLineOf(profile.id) ?? []))]
+    if (!ids.length) return []
+    // Only the datasheet's own save: the shown one carries the customisation and any bonus, which would read as printed.
+    const invulnerable = printedValue(printedOf.get(group[0]!.id), 'invulnerable-save')
+    const held = invulnerable ? undefined : typedSaves(typed, ids)
+    return [{ group, ids, invulnerable, held }]
+  })
+  const groupOf = (save: ShownSave) =>
+    groups.find(({ group, ids }) => (save.line ? ids.includes(save.line) : group.some((profile) => profile.id === save.key)))
+  const named = groups.length > 1
+  const rows = groups.flatMap((entry) => {
+    const own = saves.filter((save) => groupOf(save) === entry)
+    const shown = entry.group[0]!
+    return own.length ? own : [{ key: `none:${shown.id}`, model: named ? shown.name : undefined, value: '—' }]
+  })
+  const ordered = [...rows, ...saves.filter((save) => !groupOf(save))]
+  if (!ordered.length) return null
+  const figure = (save: ShownSave) => {
+    const entry = groupOf(save) ?? groups.find(({ group }) => save.key === `none:${group[0]!.id}`)
+    if (!entry) return null
+    const { ids, invulnerable, held } = entry
+    const stored = custom.units?.[ids[0]!]?.invulnerable
+    const value = shownOf.get(save.key)?.values.find((each) => datasheetCharacteristicKindOf(each) === 'invulnerable-save')
+    // What else changed the save shown, a customisation aside, as an Enhancement does.
+    const bonus = Boolean(value?.modifiers?.some((source) => source !== CUSTOM_MODIFIER))
+    const label = save.model ? `${save.model} invulnerable save` : 'invulnerable save'
+    return (
+      <FigureStepper
+        name="Invuln"
+        label={label}
+        value={save.value}
+        options={invulnerableSteps(invulnerable, held)}
+        stored={stored}
+        onChange={(next) => onChange(withUnitStat(custom, ids, 'invulnerable', next))}
+        className="-my-1 rounded-sm px-1 py-1 text-right"
+        eyebrow={false}
+        tone={bonus ? 'info' : 'custom'}
+        printedAs={invulnerable ? undefined : (held?.label ?? 'none')}
+        // The stepper reads typed saves as their best, starred, as it has room for no more; this names them.
+        note={held ? <p className="mt-1.5 text-xs text-faint">* {held.label}, as printed</p> : null}
+      />
+    )
+  }
+  return <InvulnerableSaves saves={ordered} look="panel" figure={figure} />
+}
+
+/** What an ability the player wrote gives in the simulator, by the names its choices (`AbilityGrants`) have, in their order. */
+export function abilityEffects(ability: Ability): string[] {
+  const given = ability.grants ?? {}
+  const sustained = sustainedKey(given.sustained)
+  return [
+    ...grants.flatMap(([field, name]) => (given[field] ? [name] : [])),
+    ...(sustained ? [`Sustained Hits ${sustained}`] : []),
+    ...hitRerolls.flatMap(([value, name]) => (value === given.hitReroll ? [name] : [])),
+    ...woundRerolls.flatMap(([value, name]) => (value === given.woundReroll ? [name] : [])),
+    ...(given.feelNoPain ? [`Feel No Pain ${given.feelNoPain}+`] : []),
+  ]
 }
 
 /**
@@ -233,6 +340,11 @@ export function customWeaponFigures({ printed, custom, onChange }: Edit & { prin
  */
 export function AbilityGrants({ ability, onChange }: { ability: Ability; onChange: (ability: Ability) => void }) {
   const given = ability.grants ?? {}
+  // Behind one button until wanted, as most abilities a player writes are told at the table rather than simulated; one that
+  // already gives something shows its choices.
+  const [shown, setShown] = useState(() => Object.keys(given).length > 0)
+  // The button goes as it opens the choices, so the first of them takes the focus it held.
+  const opened = useRef(false)
   const set = <K extends keyof typeof given>(field: K, value: (typeof given)[K] | undefined) => {
     const { [field]: _previous, ...rest } = given
     const next = value === undefined ? rest : { ...rest, [field]: value }
@@ -241,35 +353,58 @@ export function AbilityGrants({ ability, onChange }: { ability: Ability; onChang
   }
   return (
     <div className="space-y-2">
-      <fieldset
-        className="flex min-w-0 flex-wrap gap-1.5"
-        aria-label={`What ${ability.name.trim() || 'the ability'} gives in the simulator`}
-      >
-        {grants.map(([field, name]) => (
-          <Chip key={field} label={name} checked={Boolean(given[field])} onChange={(on) => set(field, on || undefined)} />
-        ))}
-        <StepModifier
-          name="Sustained"
-          label="Sustained Hits"
-          options={[[undefined, '—'], ...Object.keys(sustainedAmounts).map((key) => [key, key] as const)]}
-          value={sustainedKey(given.sustained)}
-          onChange={(key) => set('sustained', key === undefined ? undefined : sustainedAmounts[key])}
-        />
-        <ChipFamily value={given.hitReroll} options={hitRerolls} onChange={(value) => set('hitReroll', value)} ineffective={() => false} />
-        <ChipFamily
-          value={given.woundReroll}
-          options={woundRerolls}
-          onChange={(value) => set('woundReroll', value)}
-          ineffective={() => false}
-        />
-        <StepModifier
-          name="FNP"
-          label="Feel No Pain"
-          options={[[undefined, '—'], ...[6, 5, 4, 3, 2].map((roll) => [roll, `${roll}+`] as const)]}
-          value={given.feelNoPain ?? undefined}
-          onChange={(roll) => set('feelNoPain', roll)}
-        />
-      </fieldset>
+      {shown ? (
+        <fieldset
+          ref={(choices) => {
+            if (!choices || !opened.current) return
+            opened.current = false
+            choices.querySelector<HTMLElement>('button')?.focus()
+          }}
+          className="flex min-w-0 flex-wrap gap-1.5"
+          aria-label={`What ${ability.name.trim() || 'the ability'} gives in the simulator`}
+        >
+          {grants.map(([field, name]) => (
+            <Chip key={field} label={name} checked={Boolean(given[field])} onChange={(on) => set(field, on || undefined)} />
+          ))}
+          <StepModifier
+            name="Sustained"
+            label="Sustained Hits"
+            options={[[undefined, '—'], ...Object.keys(sustainedAmounts).map((key) => [key, key] as const)]}
+            value={sustainedKey(given.sustained)}
+            onChange={(key) => set('sustained', key === undefined ? undefined : sustainedAmounts[key])}
+          />
+          <ChipFamily
+            value={given.hitReroll}
+            options={hitRerolls}
+            onChange={(value) => set('hitReroll', value)}
+            ineffective={() => false}
+          />
+          <ChipFamily
+            value={given.woundReroll}
+            options={woundRerolls}
+            onChange={(value) => set('woundReroll', value)}
+            ineffective={() => false}
+          />
+          <StepModifier
+            name="FNP"
+            label="Feel No Pain"
+            options={[[undefined, '—'], ...[6, 5, 4, 3, 2].map((roll) => [roll, `${roll}+`] as const)]}
+            value={given.feelNoPain ?? undefined}
+            onChange={(roll) => set('feelNoPain', roll)}
+          />
+        </fieldset>
+      ) : (
+        <Button
+          variant="outline"
+          size="xs"
+          onClick={() => {
+            opened.current = true
+            setShown(true)
+          }}
+        >
+          <Plus aria-hidden /> Simulator effect
+        </Button>
+      )}
       <label className="flex items-center gap-2 text-xs text-dim">
         <Switch
           checked={Boolean(ability.attachedUnit)}

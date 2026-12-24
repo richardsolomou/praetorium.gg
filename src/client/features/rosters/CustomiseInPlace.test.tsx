@@ -153,6 +153,33 @@ it('customises a unit in place, from its points to Done, and removes the customi
   expect(menuItem(/customisation/)).toBeUndefined()
 })
 
+it('puts a changed figure back with Back to, storing nothing, so the unit is no longer customised', async () => {
+  await mount({ initial: listOf([squad()]), guest: { onDraftChange: () => true, onReviewedChange: () => true, onSave: () => {} } })
+  await customise()
+  await click(named(/^Change T, /))
+  await click(named('More T'))
+  await until(() => named(/^Change T, \d+, was \d+$/), 'marked T changed, with what it was')
+  const was = named(/^Change T, /)!
+    .getAttribute('aria-label')!
+    .match(/was (\d+)$/)![1]!
+  await click(named(`Back to ${was}`))
+  await until(() => named(`Change T, ${was}`), 'put T back')
+  await click(named('Done'))
+  await until(() => !named('Done'), 'left customise mode')
+  // A printed value stored would still count as a customisation, tagging the unit.
+  expect(header()?.textContent).not.toContain('Custom')
+})
+
+it('gives a unit with no invulnerable save one from its saves’ row', async () => {
+  await mount({ initial: listOf([squad()]), guest: { onDraftChange: () => true, onReviewedChange: () => true, onSave: () => {} } })
+  await customise()
+  await until(() => named('Change invulnerable save, —'), 'offered a dash to tap for the save it has none of')
+  await click(named('Change invulnerable save, —'))
+  await click(named('More invulnerable save'))
+  await until(() => named('Change invulnerable save, 6+, was none'), 'set the save from its row')
+  expect(named('Change invulnerable save, —')).toBeUndefined()
+})
+
 it('opens the points only on a priced list, closes them when the price fails, and never reopens them by itself', async () => {
   await mount({ initial: listOf([squad()]), guest: { onDraftChange: () => true, onReviewedChange: () => true, onSave: () => {} } })
   await customise()

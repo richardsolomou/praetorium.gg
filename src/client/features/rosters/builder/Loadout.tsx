@@ -3,7 +3,7 @@ import { DatasheetSaves } from '../../../components/InvulnerableSaves'
 import { usePostHog } from '@posthog/react'
 import { cloneElement, type ReactElement, type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react'
 import { EditPencil } from './EditPencil'
-import { CustomStatline, customWeaponFigures } from './CustomStats'
+import { CustomSaves, CustomStatline, customWeaponFigures } from './CustomStats'
 import { markedCustomFigures } from '../customUnitEdits'
 import { type CustomUnit, isCustomPick } from '../../../../core/customUnits'
 import type { Datasheet } from '../../../../contracts/catalogue'
@@ -426,6 +426,10 @@ export function Loadout({
       />
     )
   const Container = embedded ? 'div' : ScrollArea
+  // The saves of the lines the pane shows, wargear's and what the customisation sets among them.
+  const savesSheet = profile
+    ? { id: unit.entryId, profiles: lines.length > 1 ? lines : [profile], bearerSaves: sheet.bearerSaves, customSaves: sheet.customSaves }
+    : null
   const unitKey = datasheetUnit(catalogueId, unit.entryId)
 
   return (
@@ -452,17 +456,10 @@ export function Loadout({
                   ) : profile ? (
                     <UnitLines profile={profile} lines={lines} keywordRules={rules} />
                   ) : null}
-                  {/* In customise mode too: Invuln sets the unit's own save, and this shows what it ends up with. */}
-                  {profile ? (
-                    <DatasheetSaves
-                      sheet={{
-                        id: unit.entryId,
-                        profiles: lines.length > 1 ? lines : [profile],
-                        bearerSaves: sheet.bearerSaves,
-                        customSaves: sheet.customSaves,
-                      }}
-                      look="panel"
-                    />
+                  {customising && printedSheet && savesSheet ? (
+                    <CustomSaves sheet={savesSheet} lines={sheet} printed={printedSheet} {...customising} />
+                  ) : savesSheet ? (
+                    <DatasheetSaves sheet={savesSheet} look="panel" />
                   ) : null}
                   <BattleChoices
                     choices={battle.choices}

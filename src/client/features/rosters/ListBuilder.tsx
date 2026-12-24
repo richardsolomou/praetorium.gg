@@ -1216,6 +1216,7 @@ export function ListBuilder({
               variant="loadout"
               open={variantsShown || (showing === 'loadout' && Boolean(selected !== null || preview))}
               threeColumn={editable}
+              customising={!variantsShown && customising && !preview}
               title={variantsShown ? 'Variants' : (preview?.name ?? frozenSelected?.name ?? selectedUnit?.name ?? 'Unit')}
               ariaLabel={variantsShown ? 'Variants' : preview ? 'Datasheet' : 'Loadout'}
               backLabel={

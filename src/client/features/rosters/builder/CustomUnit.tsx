@@ -10,7 +10,7 @@ import { ConfirmDialog } from '../../../components/ConfirmDialog'
 import { ModifiedMark } from '../../../components/DatasheetProfiles'
 import { CountButton } from '../../../components/Stepper'
 import { CUSTOM_POINTS_MAX, savedCustom, typedTotal } from '../customUnitPicks'
-import { AbilityGrants } from './CustomStats'
+import { abilityEffects, AbilityGrants, BackTo, TAPPABLE } from './CustomStats'
 
 /** What the stored schema takes (`customAbilitySchema`, `customUnitSchema`). */
 export const CUSTOM_ABILITY_NAME_MAX_LENGTH = 60
@@ -119,19 +119,30 @@ function PointsControl({
         render={
           <button
             type="button"
-            aria-label={`Change points, ${total}`}
+            aria-label={`Change points, ${total}${changed ? `, was ${printed}` : ''}`}
             // Until the latest edit is priced, a press opens nothing, and says so.
             aria-disabled={settled ? undefined : true}
             aria-busy={settled ? undefined : true}
-            className={`${POINTS_FIGURE} -my-1 -mr-1 rounded-sm py-1 pr-1 outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-primary aria-busy:cursor-wait aria-expanded:bg-raised ${changed ? 'bg-custom/10 text-custom' : 'text-bone'}`}
+            className={`${POINTS_FIGURE} -my-1 -mr-1 inline-flex flex-col items-end rounded-sm py-1 pr-1 outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-primary aria-busy:cursor-wait aria-expanded:bg-raised ${changed ? 'bg-custom/10 text-custom' : 'text-bone'}`}
           />
         }
       >
-        {total}
+        <span className={TAPPABLE}>{total}</span>
+        {/* Under the total rather than beside it, so a four-digit total keeps its room on a phone. */}
+        {changed ? <span className="mt-1 font-sans text-xs leading-none font-normal text-faint">was {printed}</span> : null}
       </PopoverTrigger>
       <PopoverContent align="end" side="bottom" className="w-auto p-2.5 text-bone">
         <PopoverTitle className="sr-only">Change points</PopoverTitle>
         <PointsStepper total={total} printed={printed} onChange={(next) => onChange(withPoints(custom ?? {}, next - printed))} />
+        {changed ? (
+          <BackTo
+            printed={String(printed)}
+            onClick={() => {
+              onChange(withPoints(custom ?? {}, 0))
+              setOpen(false)
+            }}
+          />
+        ) : null}
       </PopoverContent>
     </Popover>
   )
@@ -198,8 +209,9 @@ type Ability = NonNullable<CustomUnit['abilities']>[number]
 /**
  * The abilities a player wrote, among the unit's own in its Abilities section: `cards` to list after them, and while
  * customising (`onChange`) `action`, the Add ability button for the section's heading. Outside the mode each named one
- * reads as text, marked as customised. A new ability takes the focus in its name; removing one moves it to the next, else
- * the one before, else Add ability.
+ * reads as text, marked as customised. In it each folds to a card of its name, words and simulator effects, whose Edit
+ * opens it as a form until Close; a new one opens as a form, the focus in its name. Removing one moves the focus to the
+ * next, else the one before, else Add ability.
  */
 export function useWrittenAbilities(written: { custom: CustomUnit; onChange?: (custom: CustomUnit) => void } | undefined): {
   action: ReactNode
@@ -209,7 +221,11 @@ export function useWrittenAbilities(written: { custom: CustomUnit; onChange?: (c
   // Where focus goes once the list has as many abilities as the press made: the change reaches here a render or more after
   // the press, with the list's picks, and until then the field named can be the one going.
   const focus = useRef<{ id: string; count: number } | null>(null)
+  // The abilities open as a form, by position; the others read as cards, each with Edit.
+  const [editing, setEditing] = useState<ReadonlySet<number>>(() => new Set())
   const abilities = written?.custom.abilities ?? []
+  // Every ability folds again once the mode ends, so the next time it starts they read as cards.
+  if (!written?.onChange && editing.size) setEditing(new Set())
   useEffect(() => {
     if (focus.current === null || focus.current.count !== abilities.length) return
     const target = document.getElementById(focus.current.id)
@@ -240,6 +256,16 @@ export function useWrittenAbilities(written: { custom: CustomUnit; onChange?: (c
       )),
     }
   }
+  const editId = (position: number) => `${id}-edit-${position}`
+  const toggle = (position: number, open: boolean) => {
+    setEditing((before) => {
+      const next = new Set(before)
+      if (open) next.add(position)
+      else next.delete(position)
+      return next
+    })
+    focus.current = { id: open ? nameId(position) : editId(position), count: abilities.length }
+  }
   return {
     action:
       abilities.length < CUSTOM_ABILITIES_MAX ? (
@@ -249,55 +275,102 @@ export function useWrittenAbilities(written: { custom: CustomUnit; onChange?: (c
           size="xs"
           onClick={() => {
             onChange(withAbilities([...abilities, { name: '', description: '' }]))
+            setEditing((before) => new Set(before).add(abilities.length))
             focus.current = { id: nameId(abilities.length), count: abilities.length + 1 }
           }}
         >
           <Plus aria-hidden /> Add ability
         </Button>
       ) : null,
-    cards: abilities.map((ability, position) => (
-      // oxlint-disable-next-line react/no-array-index-key -- Abilities never reorder, and each field is controlled.
-      <article key={position} data-written-ability className="relative space-y-1.5 border-b border-edge bleed-px-2 py-2.5">
-        <div className="flex items-end gap-1.5">
-          <div className="min-w-0 flex-1 space-y-1">
-            <Label htmlFor={nameId(position)}>Ability name</Label>
-            <Input
-              id={nameId(position)}
-              value={ability.name}
-              maxLength={CUSTOM_ABILITY_NAME_MAX_LENGTH}
-              autoComplete="off"
-              onChange={(event) => set(position, { ...ability, name: event.target.value })}
-            />
+    cards: abilities.map((ability, position) => {
+      const name = ability.name.trim()
+      if (!editing.has(position)) {
+        const effects = abilityEffects(ability)
+        return (
+          // oxlint-disable-next-line react/no-array-index-key -- Abilities never reorder, and each field is controlled.
+          <article key={position} data-written-ability className={`${ABILITY_CARD} ph-no-capture`}>
+            <div className="flex items-start justify-between gap-2">
+              <h3 className={`min-w-0 pt-0.5 text-xs wrap-anywhere ${name ? 'text-custom' : 'text-faint'}`}>{name || 'Unnamed ability'}</h3>
+              <Button
+                id={editId(position)}
+                variant="ghost"
+                size="xs"
+                aria-label={`Edit ${name || 'ability'}`}
+                className="-mt-0.5 -mr-1.5 text-dim"
+                onClick={() => toggle(position, true)}
+              >
+                Edit
+              </Button>
+            </div>
+            {ability.description ? <p className="mt-1.5 font-rules text-sm whitespace-pre-line text-dim">{ability.description}</p> : null}
+            {effects.length ? (
+              <ul aria-label="In the simulator" className="mt-2 flex flex-wrap gap-1.5">
+                {effects.map((effect) => (
+                  <li key={effect} className="rounded-md border border-custom/60 bg-custom/10 px-2 py-0.5 text-xs text-custom">
+                    {effect}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </article>
+        )
+      }
+      return (
+        // oxlint-disable-next-line react/no-array-index-key -- Abilities never reorder, and each field is controlled.
+        <article key={position} data-written-ability className={`${ABILITY_CARD} space-y-1.5`}>
+          <div className="flex items-end gap-1.5">
+            <div className="min-w-0 flex-1 space-y-1">
+              <Label htmlFor={nameId(position)}>Ability name</Label>
+              <Input
+                id={nameId(position)}
+                value={ability.name}
+                maxLength={CUSTOM_ABILITY_NAME_MAX_LENGTH}
+                autoComplete="off"
+                onChange={(event) => set(position, { ...ability, name: event.target.value })}
+              />
+            </div>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Remove ${name || 'ability'}`}
+              className="mb-0.5 text-faint hover:text-bone"
+              onClick={() => {
+                onChange(withAbilities(abilities.filter((_, at) => at !== position)))
+                // The ones after it move up a place, and their being open with them.
+                setEditing((before) => new Set([...before].flatMap((at) => (at < position ? [at] : at > position ? [at - 1] : []))))
+                // The one taking the focus, by where it was and where it moves to: its name where open, else its Edit.
+                const at = (was: number, now: number) => (editing.has(was) ? nameId(now) : editId(now))
+                focus.current = {
+                  id: abilities.length > position + 1 ? at(position + 1, position) : position > 0 ? at(position - 1, position - 1) : addId,
+                  count: abilities.length - 1,
+                }
+              }}
+            >
+              <Trash2 aria-hidden />
+            </Button>
           </div>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Remove ${ability.name.trim() || 'ability'}`}
-            className="mb-0.5 text-faint hover:text-bone"
-            onClick={() => {
-              onChange(withAbilities(abilities.filter((_, at) => at !== position)))
-              focus.current = {
-                id: abilities.length > position + 1 ? nameId(position) : position > 0 ? nameId(position - 1) : addId,
-                count: abilities.length - 1,
-              }
-            }}
-          >
-            <Trash2 aria-hidden />
-          </Button>
-        </div>
-        <Textarea
-          aria-label={`What ${ability.name.trim() || 'the ability'} does`}
-          value={ability.description}
-          maxLength={CUSTOM_ABILITY_DESCRIPTION_MAX_LENGTH}
-          rows={2}
-          placeholder="What it does at the table"
-          onChange={(event) => set(position, { ...ability, description: event.target.value })}
-        />
-        <AbilityGrants ability={ability} onChange={(next) => set(position, next)} />
-      </article>
-    )),
+          <Textarea
+            aria-label={`What ${name || 'the ability'} does`}
+            value={ability.description}
+            maxLength={CUSTOM_ABILITY_DESCRIPTION_MAX_LENGTH}
+            rows={2}
+            placeholder="What it does at the table"
+            onChange={(event) => set(position, { ...ability, description: event.target.value })}
+          />
+          <AbilityGrants ability={ability} onChange={(next) => set(position, next)} />
+          <div className="flex justify-end">
+            <Button variant="outline" size="xs" aria-label={`Close ${name || 'ability'}`} onClick={() => toggle(position, false)}>
+              Close
+            </Button>
+          </div>
+        </article>
+      )
+    }),
   }
 }
+
+/** A written ability while customising: a row as the unit's own abilities are, with the Custom Gold edge the pane has in the mode. */
+const ABILITY_CARD = 'relative border-b border-l-2 border-edge border-l-custom bleed-px-2 py-2.5'
 
 /** Asks before putting a unit back as its datasheet prints it, from wherever the player chose to. */
 export function RemoveCustomisation({ open, onClose, onConfirm }: { open: boolean; onClose: () => void; onConfirm: () => void }) {

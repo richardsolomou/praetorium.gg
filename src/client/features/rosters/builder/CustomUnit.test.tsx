@@ -224,12 +224,16 @@ it.each([
 ])('moves the focus to %s when an ability is removed', async (_target, position, focused) => {
   const abilities = ['First', 'Second', 'Third'].map((name) => ({ name, description: '' }))
   await mount(<Writing initial={{ abilities }} saved={[]} />)
+  await act(async () => button(`Edit ${abilities[position]!.name}`)!.click())
   await act(async () => button(`Remove ${abilities[position]!.name}`)!.click())
-  expect((document.activeElement as HTMLInputElement).value).toBe(focused)
+  // The one taking the focus reads as a card, so its Edit takes it.
+  expect(document.activeElement).toBe(button(`Edit ${focused}`))
 })
 
 it('moves the focus to Add ability when the only ability is removed', async () => {
   await mount(<Writing initial={{ abilities: [{ name: 'Oath', description: '' }] }} saved={[]} />)
+  await act(async () => button('Edit Oath')!.click())
+  expect(document.activeElement).toBe(nameFields()[0])
   await act(async () => button('Remove Oath')!.click())
   expect(document.activeElement).toBe(button('Add ability'))
 })

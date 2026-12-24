@@ -113,8 +113,9 @@ export function LoadoutPaneActions({
     <Button
       variant="outline"
       size="sm"
-      // As tall as the model stepper's buttons beside it, so the row's controls share their top and bottom.
-      className="ml-1 h-6 px-2"
+      // As tall as the model stepper's buttons beside it, so the row's controls share their top and bottom. Custom Gold, as the
+      // pane's top edge is while customising.
+      className="ml-1 h-6 border-custom bg-custom px-2 font-semibold text-void hover:bg-custom/85 hover:text-void dark:border-custom dark:bg-custom dark:hover:bg-custom/85"
       onClick={(event) => {
         focusAfterCustomising(event.currentTarget)
         onDone()
