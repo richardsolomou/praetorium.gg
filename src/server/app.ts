@@ -50,8 +50,8 @@ import type { CanonicalCatalogue } from '../contracts/catalogue'
 import type { ServingCatalogue } from './referenceLookups'
 import type { CatalogueHistoryEntry } from '../core/catalogueHistory'
 import { combatUnitsFor } from '../shared/combatUnits'
-import type { CatalogueTranslations } from '../shared/catalogueTranslations'
-import { loadCatalogueTranslations } from './catalogueTranslations'
+import { type CatalogueTranslations, prepareEnglishNames } from '../shared/catalogueTranslations'
+import { loadCatalogueTranslationsSteps } from './catalogueTranslations'
 import { removedNamesOf, type RemovedNames } from '../shared/importMismatch'
 import { battleSizesByEdition, factionIndexFor, factionsFor } from '../shared/factionReferences'
 import { battleDetachmentData, type BattleDetachmentData } from '../shared/battleDetachmentData'
@@ -96,6 +96,8 @@ export type App = {
   canonicalCatalogueFor: (catalogueId?: string) => Promise<ServingCatalogue | null>
   /** Catalogue names in other languages, which read a list exported in another language. */
   catalogueTranslations: () => CatalogueTranslations
+  /** Reads every name an import matches a list by, a step at a time. */
+  importNames: () => Steps<void>
   /** Stratagems and mission cards, null when that source has not been synced. */
   rules: () => LoadedRules | null
   rulesFor: (catalogueId?: string) => Promise<LoadedRules | null>
@@ -341,6 +343,11 @@ const warmDiscoverCounts = () =>
     .then(([{ discoverCountsFor }, { discoverCountsSchema }]) => discoverCountsFor(discoverCountsSchema.parse({}), null, { warm: true }))
     .catch((error: unknown) => reportServerFailure({ event: 'discover_counts_warm_failed', error }, 'warn'))
 
+// The first list imported after a start or a catalogue swap would otherwise read them at once, holding every other request.
+// A release imports each tournament list again when it is first read, so that comes within minutes.
+const prepareImportNames = (names: Steps<void>, current: () => boolean) =>
+  inBackground(names, current).catch((error: unknown) => reportServerFailure({ event: 'import_names_warm_failed', error }, 'warn'))
+
 // Every start and catalogue swap begins with no roster's picker built. One takes well under a tenth of a second, but the
 // store keeps up to 200, so they are built once the server answers, between its requests, and never hold it back.
 const prepareRecentPickers = (current: () => boolean) =>
@@ -450,6 +457,14 @@ function catalogueLoaders(directory: string) {
     ...ON_DEMAND_VERSIONS,
     unloaded: (editionId) => void summaries?.then((held) => held?.forget(editionId)).catch(() => undefined),
   })
+  const history = memoize(() => loadCatalogueHistory(directory))
+  const removals = memoize(() => removedNamesOf(history() ?? []))
+  const translations = stepwise(() => loadCatalogueTranslationsSteps(directory))
+  function* importNames() {
+    yield* prepareEnglishNames(yield* stepThrough(translations))
+    yield
+    removals()
+  }
   function* baseCatalogue() {
     yield* stepThrough(base)
     yield* editions.preparation()
@@ -486,9 +501,10 @@ function catalogueLoaders(directory: string) {
     },
     vsDataSummaries,
     rules,
-    history: memoize(() => loadCatalogueHistory(directory)),
-    removals: memoize(() => removedNamesOf(loadCatalogueHistory(directory) ?? [])),
-    translations: memoize(() => loadCatalogueTranslations(directory)),
+    history,
+    removals,
+    translations: translations.get,
+    importNames,
     combatUnits: memoize(() => editions.combatUnits()),
     collectionUnits: memoize(() => editions.collectionUnits()),
     searchIndex: memoize(() => editions.searchIndex()),
@@ -556,6 +572,7 @@ const catalogueFields = (getInstance: () => App, loaded: ReturnType<typeof catal
   catalogueHistory: loaded.history,
   catalogueRemovals: loaded.removals,
   catalogueTranslations: loaded.translations,
+  importNames: loaded.importNames,
   combatUnits: loaded.combatUnits,
   collectionUnits: loaded.collectionUnits,
   vsDataSummaries: loaded.vsDataSummaries,
@@ -637,7 +654,9 @@ export function app(): App {
             timed.time('winning lists', () => instance.winningLists.prepare()),
           ]).then(() => timed.time('discover counts', warmDiscoverCounts))
           return onceReady(reads, startup.ready, () =>
-            trackWork('recent_pickers', () => prepareRecentPickers(current)).then(() => recheckSummaries(current, built)),
+            prepareImportNames(instance.importNames(), current)
+              .then(() => trackWork('recent_pickers', () => prepareRecentPickers(current)))
+              .then(() => recheckSummaries(current, built)),
           )
         }),
       ),
