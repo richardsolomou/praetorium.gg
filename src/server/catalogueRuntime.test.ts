@@ -230,6 +230,8 @@ it('reads the startup reference once, though another read asks for it part way t
   withEditions(true)
   const runtime = readCatalogueRuntime(directory, output)
   const steps = runtime.startupSteps()
+  // Past the point where it looks for a copy already parsed, so a read of its own would leave two.
+  steps.next()
   steps.next()
   const own = runtime.read('version-1.canonical').datasheets[0]!
   expect(completeSteps(steps).canonical.datasheets.some((sheet) => sheet === own)).toBe(true)
