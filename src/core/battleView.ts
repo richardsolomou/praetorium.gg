@@ -38,8 +38,10 @@ import {
   type BuiltRoster,
   undrawnSecondaries,
   refereeSeat,
+  type Refusal,
 } from './battle'
 import { battleUnitCounts } from './attachedUnits'
+import { battleSetupStanding, type BattleSetupStanding, type SetupMission } from './battleSetup'
 import { isPracticeSeat, playedSeatName } from './newBattle'
 import { withoutUnitNotes } from './unitNotes'
 import {
@@ -114,6 +116,8 @@ export type BattleView = {
   momentSeq: number
   drawAcknowledged: boolean
   settings: BattleSettings
+  /** What the battle has and misses, and what may be recorded now; absent from views an older server drew or a device cached. */
+  setup?: BattleSetupStanding
   result: { reason: BattleEndReason; concededBy: PlayerId | null } | null
   missionChoices?: MissionChoiceView[]
   players: {
@@ -205,6 +209,8 @@ export type BattleView = {
     primaryCard: Secondary | null
     missionSelections?: MissionSelectionView[]
     finalPrimary: number
+    /** What the side scored by hand before its battle dealt missions, on no card, corrections aside; absent where nothing changed over. */
+    handScored?: { primary: number; secondary: number }
     secondaryMode: SecondaryMode
     /** Whether this side has a secondary deck, without exposing the cards in it. */
     secondaryDeckReady: boolean
@@ -261,8 +267,11 @@ export function battleView(
   viewerId: PlayerId,
   /** The referee's name, which only the account database knows. */
   refereeName: string | null = null,
-  /** The ceilings of the battle's mission pack (`scoreGuides`), which only the rules know. */
-  guides: BattleView['guides'] = { primary: PRIMARY_GUIDE, secondary: SECONDARY_GUIDE },
+  /** What only the rules know (`battleViewRules`). */
+  {
+    guides = { primary: PRIMARY_GUIDE, secondary: SECONDARY_GUIDE },
+    ...deals
+  }: { guides?: BattleView['guides']; dealRefusal?: Refusal | null; missions?: readonly (SetupMission | null)[] } = {},
 ): BattleView {
   const refereeing = refereeSeat(state, viewerId) !== null
   const automated = new Set(players.filter((player) => player.automated).map((player) => player.id))
@@ -299,6 +308,7 @@ export function battleView(
     momentSeq: state.momentSeq,
     drawAcknowledged: state.drawAcknowledged,
     settings: state.settings,
+    setup: battleSetupStanding(state, deals),
     result: state.result,
     missionChoices: state.pendingSettlement
       ? []
@@ -324,6 +334,9 @@ export function battleView(
     players: state.players.map((player) => {
       const resources = sideCaptain(state, player.side)
       const units = battleUnitCounts(player.units)
+      // A battle scored by hand plays no cards, so those chosen for later show only in `setup`: a screen that found them here,
+      // an older one included, would deal or score them.
+      const cards = state.settings.missionsLater ? { ...resources, secondaries: [], secondaryDeck: null } : resources
       return {
         id: player.id,
         side: player.side,
@@ -385,13 +398,14 @@ export function battleView(
           units: saved.units.map((unit) => ({ ...unit, status: savedMissionUnitStatus(state, unit) })),
         })),
         finalPrimary: resources.finalPrimary,
+        ...(resources.handScored ? { handScored: resources.handScored } : {}),
         secondaryMode: resources.secondaryMode,
-        secondaryDeckReady: Boolean(resources.secondaryDeck?.length),
+        secondaryDeckReady: Boolean(cards.secondaryDeck?.length),
         secondariesDrawnThisTurn: resources.secondariesDrawnThisTurn,
         secondaryDrawTarget: secondaryDrawTarget(resources),
         secondariesToReview: resources.secondariesToReview,
-        remainingSecondaries: undrawnSecondaries(resources),
-        secondaries: resources.secondaries.map((secondary) => ({
+        remainingSecondaries: undrawnSecondaries(cards),
+        secondaries: cards.secondaries.map((secondary) => ({
           key: secondary.key,
           name: secondary.name,
           awards: secondary.awards,

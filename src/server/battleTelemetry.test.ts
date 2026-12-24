@@ -353,6 +353,8 @@ it('counts the armies a battle begins with by the saved lists they were fielded 
     guest_seats: 0,
     limit: 2000,
     manual: false,
+    missions_later: false,
+    armies_missing: 0,
     sealed_event: false,
     refereed: false,
     round: 1,
@@ -363,6 +365,36 @@ it('counts the armies a battle begins with by the saved lists they were fielded 
     armies_with_variants: 1,
     delivery: 'direct',
   })
+})
+
+it('tells a battle begun before its armies from a manual one, and says when it deals its missions', async () => {
+  const view = (settings: object, rosters: (object | null)[]) =>
+    ({
+      settings: { playerCount: 2, limit: null, ...settings },
+      players: rosters.map((roster, at) => ({ id: `player-${at}`, automated: false, roster })),
+      sealedEventToken: null,
+      clockFixed: false,
+      round: 1,
+    }) as unknown as BattleView
+  const sent = (name: string) => mocks.capture.mock.calls.filter(([, event]) => event === name).map(([, , properties]) => properties)
+  const begin: Command = { kind: 'begin-battle', firstPlayerId: 'player', missions: 'later' }
+  const open = view({ manual: true, missionsLater: true }, [{ name: 'List', text: '' }, null])
+  await captureBattleCommand('player', 'battle-id', begin, { ...appended, screen: { view: open } }, 1, 'direct')
+  expect(sent('battle_started')).toEqual([expect.objectContaining({ manual: true, missions_later: true, armies_missing: 1 })])
+
+  const list = { name: 'List', text: '' }
+  const cards = { kind: 'set-prep' } as unknown as Command
+  await captureBattleCommand(
+    'player',
+    'battle-id',
+    cards,
+    { ...appended, dealt: true, screen: { view: view({}, [list, list]) } },
+    1,
+    'direct',
+  )
+  // Cards repaired in a battle that deals its missions already change nothing over.
+  await captureBattleCommand('player', 'battle-id', cards, { ...appended, screen: { view: view({}, [list, list]) } }, 1, 'direct')
+  expect(sent('battle_missions_dealt')).toEqual([expect.objectContaining({ battle_id: 'battle-id', manual: false, round: 1 })])
 })
 
 it('sends no army counts when any saved list cannot be read, so a failed read never looks like none', async () => {

@@ -4,6 +4,7 @@ import {
   builtDetachments,
   FIXED_SECONDARIES,
   isKotcLimit,
+  missionsOpen,
   MAX_EXEMPT_CP,
   rosterlessDuel,
   scoringDue,
@@ -75,9 +76,16 @@ const configureBattle = z
       .describe(
         'For a twist whose replacesPrimary is shared: the candidate primary id the players agreed on or rolled for. Changing the twist clears it.',
       ),
-    manual: z.boolean().optional().describe('true tracks the battle by hand, without mission cards, stratagems or CP automation.'),
+    manual: z
+      .boolean()
+      .optional()
+      .describe(
+        'true tracks the battle by hand for good, without mission cards, stratagems or CP automation. Not needed to start early: begin-battle with missions later is scored by hand only until the missions are in.',
+      ),
   })
-  .describe('Format step: changes only the battle settings given and keeps the rest.')
+  .describe(
+    'Format step: changes only the battle settings given and keeps the rest. In a battle under way and scored by hand until its missions are in, only the mission pack and twist can change.',
+  )
 
 const setSecondaries = z
   .object({
@@ -91,7 +99,13 @@ const setSecondaries = z
     playerId: z.string().min(1).max(64).optional().describe('Any seat on the side to prepare; omit for your own side.'),
   })
   .describe(
-    "Secondaries step: records the side's mission cards (its primary, the secondary deck and its stratagems) with the chosen secondary mode. Every side needs this before begin-battle.",
+    "Secondaries step: records the side's mission cards (its primary, the secondary deck and its stratagems) with the chosen secondary mode. Every side needs this before a battle begins with its missions dealt. In a battle under way and scored by hand it records only the mode, for deal-missions to deal.",
+  )
+
+const dealMissions = z
+  .object({ kind: z.literal('deal-missions') })
+  .describe(
+    'A battle under way and scored by hand, once next.setup.mayDeal is true: deals both sides their mission cards. From here the battle scores cards, adds CP each Command phase and offers stratagems; points so far stay. Only send it when the players ask to; undo takes it back.',
   )
 
 const drawSecondaries = z
@@ -154,6 +168,7 @@ export const agentCommandSchema = z.discriminatedUnion('kind', [
     attackerId: 'The attacking side’s player id.',
   }),
   setSecondaries,
+  dealMissions,
   command(
     'set-unit-formation',
     'Reserves step: where a unit starts; units left alone start on the battlefield. In play, battlefield records a reserve arriving or a unit disembarking.',
@@ -175,9 +190,11 @@ export const agentCommandSchema = z.discriminatedUnion('kind', [
     },
   ),
   command('set-first-turn', 'First turn step: who won the roll-off to go first.', { firstPlayerId: 'That side’s player id.' }),
-  command('begin-battle', 'Starts the first Command phase once next.begin.refusal is null.', {
+  command('begin-battle', 'Starts the first Command phase once next.begin.refusal is null. Send next.begin.send as it is.', {
     firstPlayerId: 'Who takes the first turn, as set-first-turn recorded it.',
-    attackerId: 'The attacker, as set-attacker recorded it.',
+    attackerId: 'The attacker, as set-attacker recorded it; leave it out when nobody chose one.',
+    missions:
+      'dealt once both armies and missions are in; later starts without them, scored by hand with score and adjust-cp until deal-missions. A battlefield and attacker are optional either way.',
   }),
   command(
     'settle-opponent-turn',
@@ -287,7 +304,12 @@ export const agentCommandSchema = z.discriminatedUnion('kind', [
 
 /** The kinds this file builds; every other kind is the domain's own shape and passes through `commandSchema`. */
 type Assembled = z.output<
-  typeof configureBattle | typeof attachSavedRoster | typeof setSecondaries | typeof drawSecondaries | typeof useNewOrders
+  | typeof configureBattle
+  | typeof attachSavedRoster
+  | typeof setSecondaries
+  | typeof dealMissions
+  | typeof drawSecondaries
+  | typeof useNewOrders
 >
 type Submitted = z.infer<typeof submitSchema>['command']
 
@@ -352,6 +374,29 @@ async function missionCards(
   }
 }
 
+/** The one `set-prep` that deals both sides' missions, each playing its secondaries as recorded so far. */
+async function dealtMissions(owner: string, token: string, rules: LoadedRules): Promise<Command> {
+  const { screen } = await app().service.seatedBattle(token, owner, rules)
+  const { setup } = screen.view
+  if (!setup?.mayDeal)
+    throw new Response(setup?.problem?.message ?? 'this battle has no missions to deal now; read next.setup', { status: 400 })
+  const deck = rules.secondaries.map(asSecondary)
+  const cards = setup.sides.map(async ({ side, captainId, mission, secondaryMode, fixed }) => {
+    const primary = rules.primaries.find((card) => card.key === mission?.id)
+    if (!captainId || !primary) throw new Response('each side picks its primary on the battle page', { status: 400 })
+    return {
+      playerId: captainId,
+      stratagems: await sidePool(screen.view, side),
+      secondaries: fixed.map((key) => deck.find((card) => card.key === key) ?? { key, name: key }),
+      secondaryDeck: deck,
+      primary: asSecondary(primary),
+      secondaryMode,
+    }
+  })
+  const [own, other] = await Promise.all(cards)
+  return { kind: 'set-prep', ...own!, deals: other! }
+}
+
 /** The site's command for what an agent sent, filling in what the page would. */
 export async function agentBattleCommand(owner: string, token: string, sent: object): Promise<Submitted> {
   const submitted = sent as Assembled
@@ -361,15 +406,21 @@ export async function agentBattleCommand(owner: string, token: string, sent: obj
     if (!rules) throw new Response('Mission cards are unavailable right now.', { status: 503 })
     return missionCards(owner, token, submitted, rules)
   }
+  if (submitted.kind === 'deal-missions') {
+    if (!rules) throw new Response('Mission cards are unavailable right now.', { status: 503 })
+    return dealtMissions(owner, token, rules)
+  }
   if (submitted.kind === 'configure-battle') {
     const { settings } = (await app().service.seatedBattle(token, owner, rules)).state
     // The same follow-on changes the setup page makes: a twist belongs to its pack, and a manual battle has no pack, twist or layout.
-    const manual = submitted.manual ?? settings.manual ?? false
+    // One scored by hand only until its missions are in is no manual battle, and has none to turn off.
+    const byHand = Boolean(settings.manual && !settings.missionsLater)
+    const manual = submitted.manual ?? byHand
     const missionPackId = manual
       ? null
       : submitted.missionPackId !== undefined
         ? submitted.missionPackId
-        : settings.manual && rules
+        : byHand && rules
           ? (gameReferencesFor(rules).packs[0]?.id ?? null)
           : settings.missionPackId
     const twistId = manual
@@ -439,11 +490,13 @@ function setupSteps(
   const named = names(view)
   const sides = [...new Set(view.players.map((player) => player.side))].toSorted((left, right) => left - right)
   const captains = sides.map((side) => sideCaptain(state, side))
-  const manual = view.settings.manual === true
+  const open = missionsOpen(state)
+  const manual = view.settings.manual === true && !open
   // A duel of faction-only armies has no units to place, so its battlefield and Defender are optional and it skips Reserves and Deploy.
   const rosterless = rosterlessDuel(state)
   const step = (name: string, done: boolean, send: string, extra: Record<string, unknown> = {}) => ({ step: name, done, send, ...extra })
   const cardsReady = (captain: (typeof captains)[number]) => {
+    if (open) return captain.secondaryMode !== 'fixed' || captain.secondaries.length === FIXED_SECONDARIES
     const missionId = screen.missions.find((entry) => entry.side === captain.side)?.mission?.id
     if (!missionId) return true
     if (captain.primaryCard?.key !== missionId || !captain.secondaryDeck?.length) return false
@@ -540,6 +593,21 @@ function battlefields(view: BattleView, rules: LoadedRules, missions: { mission:
   })
 }
 
+/** The battlefields and secondary cards the setup steps choose from. */
+function setupOptions(view: BattleView, rules: LoadedRules, missions: Parameters<typeof battlefields>[2]) {
+  return {
+    battlefields: battlefields(view, rules, missions),
+    secondaryOptions: rules.secondaries.map((card) => ({
+      key: card.key,
+      name: card.name,
+      fixed: card.awards.some((award) => award.mode === 'fixed'),
+    })),
+  }
+}
+
+/** The steps settled once a battle begins, which one scored by hand until its missions are in no longer asks. */
+const BEGUN_STEPS: ReadonlySet<string> = new Set(['Reserves', 'Deploy', 'First turn'])
+
 /** Each probe's refusal, so the agent reads what the domain accepts now rather than guessing. */
 function probes(state: BattleState, by: string, commands: Command[]) {
   return commands.map((probe) => ({ kind: probe.kind, refusal: validate(state, by, probe) }))
@@ -560,33 +628,36 @@ export function battleNext(
   if (state.status === 'finished') return { stage: 'finished' as const, result: view.result, undoable: view.undoable }
   if (state.status === 'setup') {
     const firstPlayerId = state.firstPlayerId ?? owner
-    const begin: Command = { kind: 'begin-battle', firstPlayerId, ...(state.attackerId ? { attackerId: state.attackerId } : {}) }
-    const rosterless = rosterlessDuel(state)
-    // The page also waits for the roll-offs the domain leaves to the table.
+    const missions = view.setup?.scoring === 'dealt' ? 'dealt' : 'later'
+    const begin: Command = {
+      kind: 'begin-battle',
+      firstPlayerId,
+      ...(state.attackerId ? { attackerId: state.attackerId } : {}),
+      missions,
+    }
     const refusal =
       [
         validate(state, owner, begin),
-        rules && setupReferenceError(state, rules)?.message,
-        !state.attackerId && !state.settings.manual && !rosterless && 'record the attacker with set-attacker',
+        rules && setupReferenceError(state, rules, missions)?.message,
         !state.firstPlayerId && 'record who takes the first turn with set-first-turn',
       ].find((reason): reason is string => typeof reason === 'string') ?? null
     const ready = view.players.every((player) => player.roster)
     return {
       stage: 'setup' as const,
       steps: setupSteps(view, state, screen),
-      ...(ready && rules && !view.settings.manual
-        ? {
-            battlefields: battlefields(view, rules, screen.missions),
-            secondaryOptions: rules.secondaries.map((card) => ({
-              key: card.key,
-              name: card.name,
-              fixed: card.awards.some((award) => award.mode === 'fixed'),
-            })),
-          }
-        : {}),
-      begin: { send: begin, refusal },
+      ...(ready && rules && !view.settings.manual ? setupOptions(view, rules, screen.missions) : {}),
+      begin: { send: begin, refusal, scoring: missions === 'dealt' ? 'dealt' : 'by-hand' },
     }
   }
+  // What a battle scored by hand still waits for before it deals missions, answered with the same commands as in setup.
+  const setup = missionsOpen(state)
+    ? {
+        steps: setupSteps(view, state, screen).filter(({ step }) => !BEGUN_STEPS.has(step)),
+        problem: view.setup?.problem?.message ?? null,
+        mayDeal: view.setup?.mayDeal ?? false,
+        ...(rules ? setupOptions(view, rules, view.setup?.sides ?? []) : {}),
+      }
+    : null
   const active = state.activePlayerId ? sideCaptain(state, state.players.find((player) => player.id === state.activePlayerId)!.side) : null
   const playerId = active?.id
   const settlement = state.pendingSettlement
@@ -609,6 +680,8 @@ export function battleNext(
   )
   return {
     stage: 'playing' as const,
+    scoring: state.settings.manual ? ('by-hand' as const) : ('dealt' as const),
+    ...(setup ? { setup } : {}),
     round: state.round,
     phase: state.phase,
     activePlayer: active && {
@@ -644,7 +717,7 @@ export function battleNext(
 }
 
 const BATTLE_HELP =
-  'next says what the battle expects: in setup, each step in table order with done and the command that answers it, the battlefields and secondary cards on offer, and begin.refusal until begin-battle would be accepted; in play, the round, phase, active player, a pending settlement of the previous turn, cards scoring now, the turn commands allowed now and why advance is refused, stratagems usable now per side, the sides that can use New Orders now, and the undoable seq.'
+  'next says what the battle expects: in setup, each step in table order with done and the command that answers it, the battlefields and secondary cards on offer, and begin with the command to send, its refusal until begin-battle would be accepted, and whether it would start dealt or by-hand; in play, whether scoring is dealt or by-hand, setup with what a battle scored by hand still waits for and mayDeal once deal-missions can deal its missions, the round, phase, active player, a pending settlement of the previous turn, cards scoring now, the turn commands allowed now and why advance is refused, stratagems usable now per side, the sides that can use New Orders now, and the undoable seq.'
 
 const REPORT_PAGE = 200
 

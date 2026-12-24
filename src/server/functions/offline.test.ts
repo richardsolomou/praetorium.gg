@@ -205,6 +205,18 @@ it('captures a newly applied synced battle command and lifecycle without its con
   ])
 })
 
+it('captures a synced command that dealt a battle’s missions', async () => {
+  mocks.submitWithWorkspace.mockResolvedValue({
+    result: { outcome: 'appended', seq: 2 },
+    applied: true,
+    battleId: 'battle-id',
+    dealt: true,
+  })
+  const cards = { stratagems: [], secondaries: [], primary: null, secondaryMode: 'tactical' as const }
+  await invoke({ data: { ...input(), command: { kind: 'set-prep', ...cards, deals: { ...cards, playerId: 'other' } } } })
+  expect(mocks.capture).toHaveBeenLastCalledWith('actor', 'battle_missions_dealt', { battle_id: 'battle-id', delivery: 'sync' })
+})
+
 it.each([false, undefined])('does not recapture a synced battle command without a new atomic application (%j)', async (applied) => {
   mocks.submitWithWorkspace.mockResolvedValue({ result: { outcome: 'appended', seq: 2 }, applied })
   await invoke({ data: { ...input(), command: { kind: 'begin-battle', firstPlayerId: 'actor' } } })

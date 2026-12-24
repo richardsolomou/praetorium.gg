@@ -367,3 +367,10 @@ it('reads an award a battle logged with the cumulative flag it no longer keeps',
   }
   expect(missionAwardSchema.safeParse(award).success).toBe(true)
 })
+
+it('keeps how a battle began and the other side’s cards that deal its missions, which its log reads back', () => {
+  const cards = { stratagems: [], secondaries: [], secondaryDeck: [{ key: 'a', name: 'A' }], primary: null, secondaryMode: 'tactical' }
+  const begin = { kind: 'begin-battle', firstPlayerId: 'alice', missions: 'later' }
+  const deal = { kind: 'set-prep', ...cards, deals: { ...cards, playerId: 'bob' } }
+  expect([commandSchema.parse(begin), commandSchema.parse(deal)]).toEqual([begin, deal])
+})

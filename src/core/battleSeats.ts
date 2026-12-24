@@ -38,6 +38,14 @@ export function stillFilling(state: {
   return state.status === 'setup' && (openPlaces(state).some(Boolean) || state.players.some((player) => !player.roster))
 }
 
+/** A battle under way that is scored by hand until its armies and missions are in, so its setup still takes answers. */
+export const missionsOpen = (state: { status: string; settings: Pick<BattleSettings, 'missionsLater'> }) =>
+  state.status === 'playing' && state.settings.missionsLater === true
+
+/** Whether the table can still answer setup: before the battle begins, or while it is scored by hand until its missions are in. */
+export const setupOpen = (state: { status: string; settings: Pick<BattleSettings, 'missionsLater'> }) =>
+  state.status === 'setup' || missionsOpen(state)
+
 type Seating = { refereeId: PlayerId | null; players: readonly { id: PlayerId; side: number }[] }
 
 /**

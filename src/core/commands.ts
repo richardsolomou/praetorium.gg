@@ -566,6 +566,9 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
     kind: z.literal('set-prep'),
     ...battlePrep.shape,
     playerId: id.optional(),
+    // The other side's cards, which make it deal the missions of a battle scored by hand. A reader before it strips it and
+    // records the first side's cards alone.
+    deals: battlePrep.extend({ playerId: id }).optional(),
   }),
   z.object({ kind: z.literal('deploy-unit'), unitKey: id, deployed: z.boolean(), playerId: id.optional() }),
   z.object({
@@ -662,7 +665,14 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('acknowledge-scoring'), playerId: id.optional() }),
   z.object({ kind: z.literal('select-secret'), secondary, playerId: id.optional() }),
   z.object({ kind: z.literal('reveal-secret'), playerId: id.optional() }),
-  z.object({ kind: z.literal('begin-battle'), firstPlayerId: id, attackerId: id.optional() }),
+  // `missions` absent, as in every log from before it, begins a battle whose whole table is set. A reader before it strips it
+  // and folds a battle scored by hand as one that dealt missions from the start.
+  z.object({
+    kind: z.literal('begin-battle'),
+    firstPlayerId: id,
+    attackerId: id.optional(),
+    missions: z.enum(['dealt', 'later']).optional(),
+  }),
   z.object({
     kind: z.literal('adjust-cp'),
     delta: z.number().int(),

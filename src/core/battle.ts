@@ -42,7 +42,7 @@ import {
   type SavedMissionSelection,
 } from './missionSelections'
 import { PHASES, type Phase, type StratagemWindow, type TurnScope, BATTLE_ROUNDS, stratagemTimingRefusal } from './battlePhases'
-import { PLAYERS_PER_BATTLE, battleCapacity } from './battleSeats'
+import { PLAYERS_PER_BATTLE, battleCapacity, missionsOpen, setupOpen } from './battleSeats'
 import {
   DETACHMENTS_MAX,
   ROSTER_NAME_MAX_LENGTH,
@@ -108,7 +108,7 @@ import { nicknamedUnit } from './unitNotes'
 import type { ReminderMoment } from './reminders'
 
 export { PHASES, type Phase, TURN_SCOPES, type TurnScope, type StratagemWindow, BATTLE_ROUNDS } from './battlePhases'
-export { actingSeat, battleCapacity, openPlaces, refereeSeat, stillFilling } from './battleSeats'
+export { actingSeat, battleCapacity, missionsOpen, openPlaces, refereeSeat, setupOpen, stillFilling } from './battleSeats'
 export {
   DETACHMENTS_MAX,
   DEFAULT_GAME_LIMIT,
@@ -569,6 +569,9 @@ type BattlePrep = {
   secondaryMode: SecondaryMode
 }
 
+/** The other side's cards in the `set-prep` that deals a battle's missions, and a seat on that side. */
+type DealtPrep = BattlePrep & { playerId: PlayerId }
+
 export type BattleEndReason = 'completed' | 'finished-early' | 'conceded' | 'reported'
 
 export type BattleSettings = {
@@ -599,6 +602,11 @@ export type BattleSettings = {
   sharedArmyPoints?: boolean
   /** The table keeps its own score: no mission pack, cards, caps, automatic CP or battle ready bonus. */
   manual?: boolean
+  /**
+   * The battle began before both sides' armies and missions were in (`begin-battle` with `missions: 'later'`), so the table
+   * scores it by hand (`manual`) until a player deals them: the `set-prep` with `deals` takes both away (`dealMissions`).
+   */
+  missionsLater?: true
   /** The time each side has for the whole battle on its chess clock; absent means no limit. */
   clockLimitMinutes?: number
 }
@@ -730,6 +738,10 @@ export type Command =
   | { kind: 'fix-battlefield'; patternId: string; terrainLayoutId: string }
   /** The organizer's chess clock limit for an event's battle, which its players can't change; null hands the choice back to them. */
   | { kind: 'fix-clock'; minutes: number | null }
+  /**
+   * A side's cards. With `deals`, the other side's beside them, it turns a battle scored by hand until its missions are in
+   * (`missionsLater`) into one that deals them: one command, so one undo takes it all back and no side is dealt alone.
+   */
   | ({
       kind: 'set-prep'
       stratagems: Stratagem[]
@@ -737,6 +749,7 @@ export type Command =
       secondaryDeck?: Secondary[]
       primary: Secondary | null
       secondaryMode: SecondaryMode
+      deals?: DealtPrep
     } & OnBehalfOf)
   /** `cp` overrides the printed cost, for the stratagems whose price depends on the board. */
   | ({ kind: 'use-stratagem'; key: string; cp?: number } & OnBehalfOf & Missed)
@@ -770,7 +783,12 @@ export type Command =
   /** Only in logs from before secret missions were retired: the card folds as an ordinary draw, and its reveal as nothing. */
   | ({ kind: 'select-secret'; secondary: Secondary } & OnBehalfOf)
   | ({ kind: 'reveal-secret' } & OnBehalfOf)
-  | { kind: 'begin-battle'; firstPlayerId: PlayerId; attackerId?: PlayerId }
+  /**
+   * `missions` says whether the battle deals its missions from the start or is scored by hand until they are in
+   * (`missionsLater`); either way it may begin without a battlefield or an Attacker, who then stays unnamed. A command
+   * without it, as every one before the field existed, needs the whole table set and names an Attacker for one left out.
+   */
+  | { kind: 'begin-battle'; firstPlayerId: PlayerId; attackerId?: PlayerId; missions?: 'dealt' | 'later' }
   /**
    * `ability` names what a gain came from, such as a typed CP gain claimed from its prompt (`dueAbilityCpGains`). `exempt`
    * marks a gain of 1 to `MAX_EXEMPT_CP` the rules exempt from the 1 CP a battle round beyond Core CP.
@@ -820,6 +838,15 @@ const GUIDED_COMMANDS: ReadonlySet<Command['kind']> = new Set([
   'settle-opponent-turn',
   'request-advance',
   'cancel-advance',
+])
+
+/** The setup answers a battle scored by hand until its missions are in still takes while it is played. */
+const OPEN_SETUP_COMMANDS: ReadonlySet<Command['kind']> = new Set([
+  'set-attacker',
+  'set-side-disposition',
+  'set-deployment',
+  'set-battlefield',
+  'set-prep',
 ])
 
 /**
@@ -1029,6 +1056,8 @@ export type PlayerState = {
   painted: boolean
   /** Each round's use of the army's army-wide picks, in the order they were recorded (`use-army-choice`). */
   choiceUses: ArmyChoiceUse[]
+  /** What the side scored by hand before its battle dealt missions, corrections aside; absent where nothing changed over. */
+  handScored?: { primary: number; secondary: number }
   corrections: { cp: number; primary: number; secondary: number }
   correctionByRound: { primary: number[]; secondary: number[] }
 }
@@ -1134,6 +1163,10 @@ export type BattleState = {
    * that offers them (`dueAbilityCpGains`); a new round clears them.
    */
   cpGainsReached: ReachedCpGain[]
+  /** Begun with `missions`, so it may have started without a battlefield or an Attacker, each still recorded once in play. */
+  begunOpen?: true
+  /** The moment a battle scored by hand began dealing missions (`dealMissions`); absent where it never changed over. */
+  dealtFrom?: BattleMoment
 }
 
 /** A typed CP gain whose moment came this battle round while its holder qualified: the side, the holder, and the gain. */
@@ -1167,7 +1200,7 @@ export function reduceBattle(
 /** One command as it actually happened, and what the fold knew either side of it. */
 type BattleStep = {
   entry: LoggedCommand
-  before: { round: number; phase: Phase; active: PlayerId | null }
+  before: { round: number; phase: Phase; active: PlayerId | null; byHand: boolean }
   /** The army the command changed, which is not always the one that sent it. */
   army: PlayerState | undefined
 }
@@ -1189,7 +1222,7 @@ export function* replay(state: BattleState, log: readonly LoggedCommand[]): Gene
 
   for (const entry of log) {
     if (entry.command.kind === 'undo' || undone.has(entry.seq)) continue
-    const before = { round: state.round, phase: state.phase, active: state.activePlayerId }
+    const before = { round: state.round, phase: state.phase, active: state.activePlayerId, byHand: missionsOpen(state) }
     applyEntry(state, entry)
     const actor = state.players.find((candidate) => candidate.id === entry.by)
     const targetId = commandTarget(entry.command, entry.by)
@@ -1412,14 +1445,23 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
     return refuse('unknown-player', 'that player is not in this battle')
   }
   const player = targetArmy(state, actor, command)
-  if (state.settings.manual && GUIDED_COMMANDS.has(command.kind))
-    return refuse('manual-tracking', 'this battle is tracked manually, without missions or stratagems')
+  if (state.settings.manual && GUIDED_COMMANDS.has(command.kind) && !(missionsOpen(state) && OPEN_SETUP_COMMANDS.has(command.kind)))
+    return refuse(
+      'manual-tracking',
+      state.settings.missionsLater
+        ? 'this battle is scored by hand until both armies and their missions are in'
+        : 'this battle is tracked manually, without missions or stratagems',
+    )
 
   switch (command.kind) {
     case 'select-mission':
       return missionSelectionRefusal(state, by, player, command)
     case 'configure-battle': {
-      if (state.status !== 'setup') return refuse('battle-started', 'the battle has started')
+      if (!setupOpen(state)) return refuse('battle-started', 'the battle has started')
+      if (state.status === 'playing') {
+        const refusal = playingSettingsRefusal(state, command)
+        if (refusal) return refusal
+      }
       if (
         state.battlefieldFixed &&
         (command.terrainLayoutId !== state.settings.terrainLayoutId || command.missionPackId !== state.settings.missionPackId)
@@ -1479,7 +1521,8 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         ? null
         : refuse('unknown-setup-step', 'choose a setup section')
     case 'set-attacker':
-      if (state.status !== 'setup') return refuse('battle-started', 'the battle has started')
+      if (!setupOpen(state) && !(state.status === 'playing' && state.begunOpen && state.attackerId === null))
+        return refuse('battle-started', 'the battle has started')
       return state.players.some((candidate) => candidate.id === command.attackerId)
         ? null
         : refuse('unknown-player', 'that attacker is not in this battle')
@@ -1489,7 +1532,7 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         ? null
         : refuse('unknown-player', 'that player is not in this battle')
     case 'set-side-disposition': {
-      if (state.status !== 'setup') return refuse('battle-started', 'the battle has started')
+      if (!setupOpen(state)) return refuse('battle-started', 'the battle has started')
       if (state.dispositionsSealed) return refuse('sealed-event-sealed', 'each side’s force disposition is sealed')
       if (state.battlefieldFixed) return refuse('battlefield-fixed', 'the organizer set this battlefield for these Force Dispositions')
       return sideDispositionChoices(state, command.side).includes(command.disposition)
@@ -1497,7 +1540,7 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         : refuse('disposition-not-brought', 'that force disposition is not one this side brought')
     }
     case 'set-side-warlord': {
-      if (state.status !== 'setup') return refuse('battle-started', 'the battle has started')
+      if (!setupOpen(state)) return refuse('battle-started', 'the battle has started')
       if (state.warlordsSealed) return refuse('sealed-event-sealed', 'each side’s Warlord is sealed')
       return sideWarlordChoices(state, command.side).includes(command.playerId)
         ? null
@@ -1516,7 +1559,7 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
       if (command.roster.frozenCombat && !command.roster.built) return refuse('invalid-roster', 'only a built list freezes its units')
       if (command.roster.text.length > ROSTER_MAX_LENGTH) return refuse('invalid-roster', 'that list is too long')
       const built = command.roster.built
-      if ((state.status !== 'setup' || !state.settings.sizeFromRosters) && built && !fitsBattleSize(state.settings, built))
+      if ((!setupOpen(state) || !state.settings.sizeFromRosters) && built && !fitsBattleSize(state.settings, built))
         return refuse('roster-size-mismatch', 'that roster does not match the battle size')
       if (built?.detachmentPointBudget !== undefined) {
         const detachmentError = detachmentPointsError(built.detachments ?? [], built.detachmentPointBudget, built.waivedRules)
@@ -1584,46 +1627,18 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         (requiredPlayers === 4 && sideSizes.some((size) => size !== 2))
       )
         return refuse('invalid-sides', 'players must be seated on two valid sides')
-      if (state.players.some((candidate) => !candidate.roster))
-        return state.settings.teamBattle
-          ? refuse('missing-roster', 'every army needs a list')
-          : refuse('missing-roster', 'both armies need a list')
-      if (state.settings.sizeFromRosters && state.settings.limit === null)
-        return refuse('roster-format-mismatch', 'choose matching roster formats for each side')
+      if (command.missions !== 'later') {
+        const unlisted = missingRosterRefusal(state)
+        if (unlisted) return unlisted
+      }
       if (!state.players.some((candidate) => candidate.id === command.firstPlayerId))
         return refuse('unknown-player', 'that player is not in this battle')
-      // A side of allies plays one Force Disposition, and it decides the primary each
-      // side is set. Starting without it would hand the answer to whichever seat is first.
-      if (
-        state.players.some(
-          (candidate) => sideDispositionChoices(state, candidate.side).length > 1 && !sideDisposition(state, candidate.side),
-        )
-      )
-        return refuse('missing-disposition', 'each side must choose the force disposition it plays')
-      if (state.players.some((candidate) => sideWarlordChoices(state, candidate.side).length > 1 && !sideWarlord(state, candidate.side)))
-        return refuse('missing-warlord', 'each side of allies must choose whose Warlord leads it')
       if (command.attackerId && !state.players.some((candidate) => candidate.id === command.attackerId))
         return refuse('unknown-player', 'that attacker is not in this battle')
-      if (state.players.some((candidate) => candidate.roster?.built && !fitsBattleSize(state.settings, candidate.roster.built))) {
-        return refuse('roster-size-mismatch', 'every roster must match the battle size')
-      }
-      if (!state.settings.teamBattle && !state.settings.sizeFromSides && !pointsBudgetsAgree(state))
-        return refuse('roster-format-mismatch', 'choose matching points budgets for each side')
-      const armyProblem = teamArmyProblems(state)[0]
-      if (armyProblem) return refuse(armyProblem.code, armyProblem.message)
-      for (const candidate of state.players) {
-        const reserveError = strategicReserveSideError(state, candidate)
-        if (reserveError) return reserveError
-      }
-      // A faction-only army stays at a table that no longer takes one, once its places go back to the link or an ally
-      // joins, until a saved list replaces it. A sealed event's lists drop their saved IDs when they are sealed, so a
-      // sealed list with no units is never one.
-      if (!state.sealedEventToken && !allowsFactionOnly(state) && state.players.some(isFactionOnlyArmy))
-        return refuse(
-          'faction-only-army',
-          state.settings.teamBattle ? 'every army in a team battle needs a list' : 'choose a saved list for this battle',
-        )
-      return null
+      if (command.missions === 'later') return null
+      if (command.missions === 'dealt' && !missionsIn(state))
+        return refuse('mission-cards-unprepared', 'every side must prepare its mission cards')
+      return armiesRefusal(state) ?? startingReserveRefusal(state)
     }
     case 'adjust-cp': {
       if (state.status !== 'playing') return refuse('battle-not-running', 'the battle is not running')
@@ -1684,7 +1699,11 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
       if (player[command.category] + command.delta < 0) return refuse('below-zero', 'that would go below zero')
       // Once secondaries are named, they are scored by name: two ways of adding to
       // the same total is how a breakdown stops adding up.
-      if (command.category === 'secondary' && player.secondaries.length) return refuse('score-by-name', 'score the secondary by name')
+      // Fixed cards already chosen in a battle still scored by hand score nothing until its missions are in. One dealt its
+      // missions mid-game may hold a deck and no card yet, and its next card's score would drop points no card holds.
+      const named = player.secondaries.length > 0 || (state.dealtFrom !== undefined && Boolean(player.secondaryDeck?.length))
+      if (command.category === 'secondary' && named && !state.settings.missionsLater)
+        return refuse('score-by-name', 'score the secondary by name')
       return null
     }
     case 'correct-player': {
@@ -1818,26 +1837,33 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
     }
     // The bonus is for a painted army, settled before the battle and paid as it begins.
     case 'set-painted':
-      return state.status === 'setup' ? null : refuse('battle-started', 'the battle ready bonus is set before the battle begins')
+      return setupOpen(state) ? null : refuse('battle-started', 'the battle ready bonus is set before the battle begins')
     case 'wound-unit':
     case 'damage-unit':
       if (state.status !== 'playing') return refuse('battle-not-running', 'the battle is not running')
       return casualtyRefusal(player.units, command)
     case 'set-deployment':
     case 'set-battlefield': {
-      // The battlefield is shared, so either player may set it, and only before the
-      // first turn — moving the deployment zones mid-battle is not a thing.
-      if (state.status !== 'setup') return refuse('battle-started', 'the battle has started')
+      // The battlefield is shared, so either player may set it, before the first turn or while a battle under way is still
+      // scored by hand. After that only one never recorded may be, as moving the deployment zones mid-battle is not a thing.
+      const unrecorded =
+        state.deploymentId === null ||
+        (command.kind === 'set-battlefield' && state.settings.terrainLayoutId === null && command.patternId === state.deploymentId)
+      if (!setupOpen(state) && !(state.status === 'playing' && state.begunOpen && unrecorded))
+        return refuse('battle-started', 'the battle has started')
       if (state.battlefieldFixed) return refuse('battlefield-fixed', 'the organizer set this battlefield')
       return null
     }
     case 'set-prep': {
       if (state.status === 'finished') return refuse('battle-over', 'the battle is over')
-      if (state.status === 'playing' && !canRepairPlayingPrep(player, command))
+      if (command.deals) return dealsRefusal(state, player, command, command.deals)
+      if (state.status === 'playing' && !missionsOpen(state) && !canRepairPlayingPrep(player, command))
         return refuse('cards-settled', 'cards are settled before the battle begins')
-      if (isKotcLimit(state.settings.limit) && command.secondaryMode !== 'tactical')
-        return refuse('not-tactical', 'King of the Colosseum requires tactical secondaries')
-      return validatePrep(command)
+      // Scored by hand, a side records only how it plays its secondaries: its primary comes with the cards that deal the
+      // missions, so no write a device makes by itself can deal them.
+      if (missionsOpen(state) && command.primary)
+        return refuse('cards-settled', 'a battle scored by hand takes its primaries as its missions are dealt')
+      return prepRefusal(state, command)
     }
     case 'use-stratagem': {
       if (state.status !== 'playing') return refuse('battle-not-running', 'the battle is not running')
@@ -2020,6 +2046,121 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
 
 const reopenRefusal = (state: BattleState) => (state.status === 'finished' ? null : refuse('battle-not-over', 'the battle is not over'))
 
+function missingRosterRefusal(state: BattleState): Refusal | null {
+  if (state.players.every((candidate) => candidate.roster)) return null
+  return refuse('missing-roster', state.settings.teamBattle ? 'every army needs a list' : 'both armies need a list')
+}
+
+/** Why the armies on the table can't play a battle that deals missions, wherever its missions are dealt from. */
+export function armiesRefusal(state: BattleState): Refusal | null {
+  const unlisted = missingRosterRefusal(state)
+  if (unlisted) return unlisted
+  if (state.settings.sizeFromRosters && state.settings.limit === null)
+    return refuse('roster-format-mismatch', 'choose matching roster formats for each side')
+  // A side of allies plays one Force Disposition, and it decides the primary each
+  // side is set. Starting without it would hand the answer to whichever seat is first.
+  if (
+    state.players.some((candidate) => sideDispositionChoices(state, candidate.side).length > 1 && !sideDisposition(state, candidate.side))
+  )
+    return refuse('missing-disposition', 'each side must choose the force disposition it plays')
+  if (state.players.some((candidate) => sideWarlordChoices(state, candidate.side).length > 1 && !sideWarlord(state, candidate.side)))
+    return refuse('missing-warlord', 'each side of allies must choose whose Warlord leads it')
+  if (state.players.some((candidate) => candidate.roster?.built && !fitsBattleSize(state.settings, candidate.roster.built)))
+    return refuse('roster-size-mismatch', 'every roster must match the battle size')
+  if (!state.settings.teamBattle && !state.settings.sizeFromSides && !pointsBudgetsAgree(state))
+    return refuse('roster-format-mismatch', 'choose matching points budgets for each side')
+  const armyProblem = teamArmyProblems(state)[0]
+  if (armyProblem) return refuse(armyProblem.code, armyProblem.message)
+  // A faction-only army stays at a table that no longer takes one, once its places go back to the link or an ally
+  // joins, until a saved list replaces it. A sealed event's lists drop their saved IDs when they are sealed, so a
+  // sealed list with no units is never one.
+  if (!state.sealedEventToken && !allowsFactionOnly(state) && state.players.some(isFactionOnlyArmy))
+    return refuse(
+      'faction-only-army',
+      state.settings.teamBattle ? 'every army in a team battle needs a list' : 'choose a saved list for this battle',
+    )
+  return null
+}
+
+/** The reserve cap counts what starts off the table, so a battle already under way is never held to it. */
+function startingReserveRefusal(state: BattleState): Refusal | null {
+  for (const candidate of state.players) {
+    const refusal = strategicReserveSideError(state, candidate)
+    if (refusal) return refusal
+  }
+  return null
+}
+
+type MissionCards = Pick<PlayerState, 'primaryCard' | 'secondaryMode' | 'secondaries' | 'secondaryDeck'>
+
+/** Whether a side's cards are in: its primary and a deck to draw from or both fixed cards. A pack that deals no secondaries records no deck. */
+export function sideMissionsIn(cards: MissionCards): boolean {
+  if (!cards.primaryCard) return false
+  if (cards.secondaryMode === 'tactical') return Boolean(cards.secondaryDeck?.length)
+  return !cards.secondaryDeck?.length || cards.secondaries.length === FIXED_SECONDARIES
+}
+
+const captains = (state: BattleState) => [...new Set(state.players.map((player) => player.side))].map((side) => sideCaptain(state, side))
+
+/**
+ * Whether a battle can deal its missions as it begins: a mission pack, every army and each side's cards.
+ */
+export function missionsIn(state: BattleState): boolean {
+  return state.settings.missionPackId !== null && state.players.every((player) => player.roster) && captains(state).every(sideMissionsIn)
+}
+
+/**
+ * Why these cards for both sides can't turn a battle scored by hand into one that deals its missions: it isn't one, its armies
+ * could not have begun the battle, or a side's cards are not all there.
+ */
+function dealsRefusal(state: BattleState, player: PlayerState, command: Extract<Command, { kind: 'set-prep' }>, deals: DealtPrep) {
+  if (state.status === 'setup') return refuse('battle-not-started', 'a battle not yet begun deals its missions as it begins')
+  if (!missionsOpen(state)) return refuse('cards-settled', 'this battle already deals its missions')
+  const other = state.players.find((candidate) => candidate.id === deals.playerId)
+  if (!other) return refuse('unknown-player', 'that player is not in this battle')
+  if (other.side === player.side) return refuse('invalid-sides', 'missions are dealt to both sides together')
+  if (state.settings.missionPackId === null)
+    return refuse('mission-cards-unprepared', 'choose a mission pack before its missions are dealt')
+  const armies = armiesRefusal(state)
+  if (armies) return armies
+  for (const prep of [command, deals]) {
+    const refusal = prepRefusal(state, prep)
+    if (refusal) return refusal
+    if (!sideMissionsIn({ ...prep, primaryCard: prep.primary, secondaryDeck: prep.secondaryDeck ?? null }))
+      return refuse('mission-cards-unprepared', 'every side must prepare its mission cards')
+  }
+  return null
+}
+
+function prepRefusal(state: BattleState, prep: BattlePrep): Refusal | null {
+  if (isKotcLimit(state.settings.limit) && prep.secondaryMode !== 'tactical')
+    return refuse('not-tactical', 'King of the Colosseum requires tactical secondaries')
+  return validatePrep(prep)
+}
+
+/** What a battle under way and still scored by hand may not change: its size, seats, points and clock. */
+function playingSettingsRefusal(state: BattleState, command: Extract<Command, { kind: 'configure-battle' }>): Refusal | null {
+  const { settings } = state
+  const kept = (left: unknown, right: unknown) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null)
+  // A size the lists could not settle may still be named, or pasted lists would keep the battle scored by hand for good.
+  const sized = command.limit === (settings.sizeFromRosters ? null : settings.limit) || settings.limit === null
+  if (
+    !sized ||
+    !kept(command.places ?? settings.places, settings.places) ||
+    battleCapacity({ ...command, places: command.places ?? settings.places }) !== battleCapacity(settings) ||
+    (command.teamBattle ?? false) !== settings.teamBattle ||
+    !kept(command.armyPoints, settings.armyPoints) ||
+    (command.sharedArmyPoints ?? false) !== (settings.sharedArmyPoints ?? false) ||
+    (command.sizeFromSides ?? false) !== (settings.sizeFromSides ?? false) ||
+    !kept(command.clockLimitMinutes, settings.clockLimitMinutes)
+  )
+    return refuse('battle-started', 'only the mission pack and twist can change once the battle has started')
+  const resized = { ...settings, limit: command.limit }
+  return state.players.some((player) => player.roster?.built && !fitsBattleSize(resized, player.roster.built))
+    ? refuse('roster-size-mismatch', 'every roster must match the battle size')
+    : null
+}
+
 function apply(state: BattleState, by: PlayerId, command: Command, seq: number, at: number) {
   // An event's organizer may reopen a battle without a seat in it, so this one needs no actor.
   if (command.kind === 'reopen-battle') return reopenBattle(state)
@@ -2053,6 +2194,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       applyMissionSelection(state, player, command, seq)
       return
     case 'configure-battle': {
+      if (missionsOpen(state)) return changeMissions(state, command)
       const missionPackChanged = state.settings.missionPackId !== command.missionPackId
       const places = command.places ?? state.settings.places
       state.settings = {
@@ -2171,8 +2313,8 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       if (state.status === 'setup') {
         state.deploymentId = null
         state.settings.terrainLayoutId = null
-        inferBattleSize(state)
       }
+      inferBattleSize(state)
       return
     }
     case 'detach-roster': {
@@ -2267,6 +2409,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
     case 'set-prep': {
       if (state.status === 'playing' && canRepairPlayingPrep(player, command)) repairPrep(player, command)
       else applyPrep(player, command)
+      if (command.deals && missionsOpen(state)) dealMissions(state, command.deals)
       if (state.status === 'playing' && sameSide(state, state.activePlayerId, player.id)) state.drawAcknowledged = false
       return
     }
@@ -2347,6 +2490,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       return
     }
     case 'acknowledge-scoring': {
+      if (state.settings.missionsLater) return
       state.scoringAcknowledged = true
       return
     }
@@ -2361,7 +2505,15 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       state.firstPlayerId = command.firstPlayerId
       // A duel of faction-only armies may start without a Defender, so it has no Attacker rather than one made up from
       // the first turn; every other battle folds as it always has.
-      state.attackerId = command.attackerId ?? state.attackerId ?? (rosterlessDuel(state) ? null : command.firstPlayerId)
+      state.attackerId =
+        command.attackerId ?? state.attackerId ?? (command.missions || rosterlessDuel(state) ? null : command.firstPlayerId)
+      if (command.missions) state.begunOpen = true
+      // A battle its table chose to track by hand for good stays so, whichever way it begins.
+      if (command.missions === 'later' && !state.settings.manual) {
+        state.settings = { ...state.settings, manual: true, missionsLater: true }
+        // Primaries are recorded only as they are dealt, against the armies and pack the battle then has.
+        for (const seated of state.players) seated.primaryCard = null
+      }
       state.result = null
       enterTurn(state, command.firstPlayerId, null, seq)
       state.cpGainsReached = []
@@ -2413,6 +2565,8 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       return
     }
     case 'request-advance': {
+      // Undo passes over a request, so taking back the cards that dealt the missions can leave one with nothing to review.
+      if (state.settings.missionsLater) return
       state.advanceRequested = true
       state.scoringAcknowledged = false
       return
@@ -2845,7 +2999,10 @@ const roundChoiceOptions = ({ option, alongside = [] }: Extract<Command, { kind:
 
 function applySecondaryScore(player: PlayerState, key: string, delta: number, round: number) {
   player.scored = { ...player.scored, [key]: (player.scored[key] ?? 0) + delta }
-  player.secondary = Object.values(player.scored).reduce((total, points) => total + points, player.corrections.secondary)
+  player.secondary = Object.values(player.scored).reduce(
+    (total, points) => total + points,
+    player.corrections.secondary + (player.handScored?.secondary ?? 0),
+  )
   const rounds = [...(player.scoredByRound[key] ?? Array(BATTLE_ROUNDS).fill(0))]
   rounds[round - 1] = (rounds[round - 1] ?? 0) + delta
   player.scoredByRound = { ...player.scoredByRound, [key]: rounds }
@@ -2862,6 +3019,47 @@ function detachRoster(state: BattleState, player: PlayerState) {
   player.units = []
   player.painted = false
   applyPrep(player, null)
+}
+
+/** Changes the pack and twist of a battle scored by hand, and its size where the lists left it open; everything else stands. */
+function changeMissions(state: BattleState, command: Extract<Command, { kind: 'configure-battle' }>) {
+  const { twistPrimaries: _primaries, twistPrimaryId: _primary, ...kept } = state.settings
+  const packChanged = kept.missionPackId !== command.missionPackId
+  const named = kept.limit === null && command.limit !== null
+  if (named) delete kept.sizeFromRosters
+  state.settings = {
+    ...kept,
+    ...(named ? { limit: command.limit } : {}),
+    missionPackId: command.missionPackId,
+    twistId: command.twistId,
+    ...(command.twistId && command.twistPrimaries ? { twistPrimaries: true as const } : {}),
+    ...(command.twistId && command.twistPrimaryId ? { twistPrimaryId: command.twistPrimaryId } : {}),
+  }
+  if (packChanged) {
+    state.deploymentId = null
+    state.settings.terrainLayoutId = null
+  }
+}
+
+/**
+ * Turns a battle scored by hand into one that deals missions, from the moment being played on. The points it holds stay
+ * totals of their rounds, on no card. CP comes with the next Command phase, and the round's extra gain is open again, as
+ * hand scoring never told one from the CP every Command phase brings.
+ */
+function dealMissions(state: BattleState, { playerId, ...prep }: DealtPrep) {
+  const other = state.players.find((player) => player.id === playerId)
+  if (other) applyPrep(sideCaptain(state, other.side), prep)
+  const { manual: _manual, missionsLater: _later, ...settings } = state.settings
+  state.settings = settings
+  const now = playedMoment(state)
+  if (now) state.dealtFrom = now
+  for (const player of state.players) {
+    player.handScored = {
+      primary: player.primary - player.corrections.primary,
+      secondary: player.secondary - player.corrections.secondary,
+    }
+    player.bonusCpByRound = Array(BATTLE_ROUNDS).fill(0)
+  }
 }
 
 function applyPrep(player: PlayerState, prep: BattlePrep | null | undefined) {
@@ -3276,7 +3474,7 @@ function enterTurn(state: BattleState, playerId: PlayerId, settlementRound: numb
 }
 
 function inferBattleSize(state: BattleState) {
-  if (!state.settings.sizeFromRosters || state.status !== 'setup') return
+  if (!state.settings.sizeFromRosters || !setupOpen(state)) return
   state.settings.limit = rosterBattleFormat(state).limit
 }
 
