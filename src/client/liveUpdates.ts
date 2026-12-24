@@ -218,18 +218,25 @@ export function useLiveProduct(signedIn: boolean) {
       clearTimeout(returning)
       returning = undefined
     }
-    /** Rereads what the return left to the connection, once the connection can't answer for it. */
-    const rereadOld = () => {
+    /**
+     * Rereads what the return left to the connection, once the connection can't answer for it. The library's own stale mark
+     * is set by a timer, which the system stops while the app is away.
+     */
+    const rereadFrom = (returnedAt: number) => {
       caughtUp()
-      void queryClient.refetchQueries({ type: 'active', stale: true, predicate: isSignalled }, { cancelRefetch: false })
+      void queryClient.refetchQueries(
+        { type: 'active', predicate: (query) => isSignalled(query) && query.state.dataUpdatedAt < returnedAt },
+        { cancelRefetch: false },
+      )
     }
     const returned = () => {
       if (document.visibilityState !== 'visible' || returning !== undefined) return
       // The system stops a page's timers while the app is away, so a signal held for its window would wait that out now.
       refresh.flush()
       refreshPublic.flush()
-      if (client.state === State.Disconnected) return rereadOld()
-      returning = setTimeout(rereadOld, RETURN_WAIT_MS)
+      const now = Date.now()
+      if (client.state === State.Disconnected) return rereadFrom(now)
+      returning = setTimeout(() => rereadFrom(now), RETURN_WAIT_MS)
       // An answer over a connection that stayed up comes after everything published to it. One the system dropped unseen
       // never answers, and one being reopened replays what it missed as it joins.
       if (client.state === State.Connected) void client.history('public:signals', { limit: 0 }).then(caughtUp, () => {})
