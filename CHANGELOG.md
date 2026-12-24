@@ -1,5 +1,14 @@
 # praetorium
 
+## 0.363.6 (2026-12-24)
+
+### Patch Changes
+
+- 7bc50f9: [assistant] Comparing two rosters through an assistant no longer keeps everybody else waiting for their pages.
+- 0497f08: [rosters] The numbers beside Discover's filters show up sooner.
+- 8e8df2a: [rosters] A unit you have already opened opens again at once after you change another unit in the roster.
+- 543616f: [simulator] A whole list's units load faster, and an assistant finds a unit's best loadout sooner.
+
 ## 0.363.5 (2026-12-24)
 
 ### Patch Changes
